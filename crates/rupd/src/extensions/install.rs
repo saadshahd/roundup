@@ -171,14 +171,15 @@ impl Host {
                 ));
             }
         };
-        let id = format!(
-            "{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |elapsed| elapsed.as_nanos())
-        );
-        let staged = self.staging().join(&id);
+        std::fs::create_dir_all(self.staging()).map_err(RpcError::internal)?;
+        let staged = tempfile::Builder::new()
+            .prefix("stage-")
+            .tempdir_in(self.staging())
+            .map_err(RpcError::internal)?
+            .keep();
+        let id = staged
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
         let fetched = staged.clone();
         let from = source.clone();
         let result = tokio::task::spawn_blocking(move || fetch(&from, &fetched))

@@ -284,7 +284,7 @@ async fn xm5_the_switch_approves_as_today() {
     );
     let host = &fx.daemon.extensions;
     let staged = host.stage(from(&origin.path().join("pkg"))).await.unwrap();
-    host.install(&CommitParams { id: staged.id }).unwrap().0;
+    host.install(&CommitParams { id: staged.id }).unwrap();
     loaded(&fx, "fresh").await;
     host.set_on(&contracts::extension::SetOnParams {
         dir: "fresh".into(),
@@ -308,7 +308,7 @@ async fn xm8_an_update_alert_lists_only_the_added_capabilities() {
     source(&pkg, "0.1.0", &["decide"], &marker);
     let host = &fx.daemon.extensions;
     let first = host.stage(from(&pkg)).await.unwrap();
-    host.install(&CommitParams { id: first.id }).unwrap().0;
+    host.install(&CommitParams { id: first.id }).unwrap();
     loaded(&fx, "fresh").await;
     source(&pkg, "0.2.0", &["decide", "panel"], &marker);
     let next = host
@@ -340,7 +340,7 @@ async fn xm8_the_install_record_holds_source_and_version_and_no_hash() {
     source(&pkg, "0.1.0", &[], &origin.path().join("ran"));
     let host = &fx.daemon.extensions;
     let staged = host.stage(from(&pkg)).await.unwrap();
-    host.install(&CommitParams { id: staged.id }).unwrap().0;
+    host.install(&CommitParams { id: staged.id }).unwrap();
     let record: Value = serde_json::from_slice(
         &std::fs::read(extensions(fx.root.path()).join("fresh/rup-install.json")).unwrap(),
     )

@@ -125,12 +125,17 @@ pub(super) async fn run(args: &[String]) -> ExitCode {
         ["key", dir, name] => call(&client, "extension.settings", json!({"dir": dir}))
             .await
             .map(|page| {
-                let shown = page["settings"]
-                    .as_array()
+                let shown = page
+                    .get("settings")
+                    .and_then(|rows| rows.as_array())
                     .into_iter()
                     .flatten()
-                    .find(|row| row["decl"]["name"] == *name)
-                    .map_or("not set", |row| row["value"].as_str().unwrap_or("not set"));
+                    .find(|row| row.pointer("/decl/name").is_some_and(|n| n == *name))
+                    .map_or("not set", |row| {
+                        row.get("value")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("not set")
+                    });
                 println!("{shown}");
             }),
         _ => {
@@ -155,7 +160,7 @@ async fn commit(
         eprintln!("rup: not installed");
         return Err(ExitCode::from(FAILED));
     }
-    let row = call(client, method, json!({"id": staged["id"]})).await?;
+    let row = call(client, method, json!({"id": staged.get("id")})).await?;
     println!("{row:#}");
     Ok(())
 }
