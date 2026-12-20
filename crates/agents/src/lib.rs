@@ -533,7 +533,9 @@ mod extension_state;
 mod feedback_draft;
 mod handoff;
 mod tool_git;
-pub use handoff::{NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, note_ask, note_cut};
+pub use handoff::{
+    NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, missing_note, note_ask, note_cut,
+};
 mod import_work;
 mod jobs;
 pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};

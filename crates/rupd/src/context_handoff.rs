@@ -251,16 +251,23 @@ impl Day {
         pad: &str,
         sender: Option<&Arc<messages::Messages>>,
     ) -> Result<(), RpcError> {
-        let note: contracts::pad::Pad = self
+        let read: Result<contracts::pad::Pad, RpcError> = self
             .reader
             .call("pad", "pad.read", json!({"name": pad}), Actor::user())
-            .await?;
+            .await;
+        let note = match read {
+            Ok(note) => note.text,
+            Err(err) if err.code == rpc::code::NOT_FOUND => {
+                agents::missing_note(&self.agents.pickable(id)?.name)
+            }
+            Err(err) => return Err(err),
+        };
         let ctx = Ctx {
             actor: Actor::user(),
             bus: self.bus.clone(),
             touches: self.touches(),
         };
-        let (text, carry) = crate::handoff::with_unread(sender, id, note.text);
+        let (text, carry) = crate::handoff::with_unread(sender, id, note);
         let moved = |node: &contracts::agent::RailNode, details: &str| carry.moved(node, details);
         self.agents
             .start_pickup(&ctx, id, pad, &text, false, Some(&moved))

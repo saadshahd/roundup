@@ -147,19 +147,24 @@ impl Daemon {
         id: &str,
         briefing: bool,
     ) -> Result<RailNode, RpcError> {
-        self.agents.pickable(id)?;
+        let predecessor = self.agents.pickable(id)?;
         let pad = format!("note-{id}");
-        let read = self
+        let read: Result<contracts::pad::Pad, RpcError> = self
             .reader()
             .call("pad", "pad.read", json!({"name": pad}), actor.clone())
             .await;
-        let note: contracts::pad::Pad = match read {
+        let note: String = match read {
             Err(err) if err.code == rpc::code::NOT_FOUND => {
-                self.write_note_from_conversation(actor, id, &pad).await?
+                match self.write_note_from_conversation(actor, id, &pad).await {
+                    Err(err) if err.code == rpc::code::NOT_FOUND => {
+                        agents::missing_note(&predecessor.name)
+                    }
+                    written => written?.text,
+                }
             }
-            read => read?,
+            read => read?.text,
         };
-        let (text, carry) = with_unread(self.sender.get(), id, note.text);
+        let (text, carry) = with_unread(self.sender.get(), id, note);
         let moved = |node: &RailNode, details: &str| carry.moved(node, details);
         self.agents
             .start_pickup(
