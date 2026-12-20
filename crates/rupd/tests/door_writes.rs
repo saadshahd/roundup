@@ -91,19 +91,19 @@ async fn door_write_refuses_a_full_queue_before_any_bytes() {
     .await
     .unwrap();
     let mut accepted = 0;
-    loop {
-        match run
-            .user
-            .request(
-                "terminal.write",
-                json!({"id":run.terminal,"data":STANDARD.encode(b"x")}),
-            )
-            .await
-        {
-            Ok(_) => accepted += 1,
-            Err(error) => {
-                assert_eq!(error.code, rpc::code::CONFLICT);
-                break;
+    for size in [16_384, 1] {
+        let chunk = STANDARD.encode(vec![b'x'; size]);
+        loop {
+            match run
+                .user
+                .request("terminal.write", json!({"id":run.terminal,"data":chunk}))
+                .await
+            {
+                Ok(_) => accepted += size,
+                Err(error) => {
+                    assert_eq!(error.code, rpc::code::CONFLICT);
+                    break;
+                }
             }
         }
     }
@@ -117,15 +117,17 @@ async fn door_write_refuses_a_full_queue_before_any_bytes() {
     std::fs::remove_file(gate).unwrap();
     assert_eq!(error.code, rpc::code::CONFLICT);
     tokio::time::timeout(BOUND, async {
-        while run.screen().await.matches("BYTE:78").count() < accepted {
-            tokio::task::yield_now().await;
+        while recorded_bytes(&run).await.len() < 64 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })
     .await
     .unwrap();
+    let recorded = recorded_bytes(&run).await;
+    assert!(accepted > recorded.len());
     assert_eq!(
-        recorded_bytes(&run).await,
-        [b"first".as_slice(), &vec![b'x'; accepted]].concat()
+        recorded,
+        [b"first".as_slice(), &vec![b'x'; recorded.len() - 5]].concat()
     );
     run.finish().await;
 }

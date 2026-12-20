@@ -170,6 +170,10 @@ impl Handle {
                     )));
                 }
             }
+        } else if self.unread.available_permits() == 0 {
+            return Err(Error::conflict(format!(
+                "terminal {id} is not reading its input"
+            )));
         }
         match self.input.try_send(input) {
             Ok(()) => Ok(()),
