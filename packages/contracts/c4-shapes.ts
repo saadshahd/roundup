@@ -322,6 +322,9 @@ type BeforeMethodSelectors = { [K in keyof BeforeRpcMethods]: K extends Selector
   : K extends "todo.list" ? { params: BeforeRpcMethods[K]["params"]; result: import("./generated/todo/TodoRow").TodoRow[] }
   : K extends "pad.list" ? { params: BeforeRpcMethods[K]["params"]; result: import("./generated/pad/PadRow").PadRow[] }
   : K extends "pad.create" ? { params: BeforeRpcMethods[K]["params"] & { visibility?: import("./generated/agent/RailVisibility").RailVisibility }; result: BeforeRpcMethods[K]["result"] }
+  : K extends "message.send" ? { params: BeforeRpcMethods[K]["params"] & { urgent?: boolean | null }; result: BeforeRpcMethods[K]["result"] }
+  : K extends "agent.prompt" ? { params: BeforeRpcMethods[K]["params"]; result: BeforeRpcMethods[K]["result"] & { text?: string | null } }
+  : K extends "agent.stop" ? { params: BeforeRpcMethods[K]["params"]; result: import("./generated/agent/StopReply").StopReply }
   : K extends "project.get" ? { params: BeforeRpcMethods[K]["params"]; result: BeforeRpcMethods[K]["result"] & { machine: string | null } }
   : K extends "project.open" ? { params: BeforeRpcMethods[K]["params"] & { machine?: string | null }; result: { path: string } }
   : BeforeRpcMethods[K] };

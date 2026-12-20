@@ -2,4 +2,5 @@
 export type PromptReply = {
 	waiting?: boolean | null,
 	message?: number | null,
+	text?: string | null,
 };

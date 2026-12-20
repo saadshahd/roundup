@@ -360,6 +360,7 @@ pub fn types() -> specta::Types {
         .register::<crate::message::Reason>()
         .register::<crate::message::Message>()
         .register::<crate::message::SendParams>()
+        .register::<crate::message::Urgent>()
         .register::<crate::message::MessageId>()
         .register::<crate::message::ListParams>()
         .register::<crate::message::Delivery>()

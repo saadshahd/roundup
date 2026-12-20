@@ -35,6 +35,8 @@ async fn ax11208d_agent_prompt_to_a_long_turn_answers_waiting_inside_the_bound()
     .expect("the reply came inside the bound")
     .expect("no -32004 for a working child");
     assert_eq!(reply["waiting"], true, "{reply}");
+    let text = reply["text"].as_str().unwrap();
+    assert!(text.contains("working") && text.contains("held"), "{reply}");
     let held = run
         .user
         .request("message.list", json!({"to": run.child}))

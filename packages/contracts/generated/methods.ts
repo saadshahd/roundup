@@ -173,6 +173,7 @@ import type { ResumeWorkParams as message_ResumeWorkParams } from "./message/Res
 import type { Route as message_Route } from "./message/Route";
 import type { SendParams as message_SendParams } from "./message/SendParams";
 import type { SetRouteParams as message_SetRouteParams } from "./message/SetRouteParams";
+import type { Urgent as message_Urgent } from "./message/Urgent";
 import type { AppendParams as pad_AppendParams } from "./pad/AppendParams";
 import type { AppendSectionParams as pad_AppendSectionParams } from "./pad/AppendSectionParams";
 import type { CreateParams as pad_CreateParams } from "./pad/CreateParams";
@@ -426,6 +427,7 @@ export type RpcMethods = {
   "message.send": { params: message_SendParams; result: message_Message };
   "message.get": { params: message_MessageId; result: message_Message };
   "message.list": { params: message_ListParams; result: message_Message[] };
+  "message.takeUrgent": { params: agent_NodeId; result: message_Urgent };
   "message.drop": { params: message_MessageId; result: message_Message };
   "message.dropUnsent": { params: agent_NodeId; result: message_Message[] };
   "route.set": { params: message_SetRouteParams; result: message_Route };

@@ -507,6 +507,7 @@ async fn fold_pending(inner: &Arc<Inner>, door: &str) {
         kind: MessageKind::Note,
         body: PREFIX.to_owned(),
         reply_to: None,
+        urgent: None,
     };
     loop {
         let foldable = {
@@ -667,6 +668,7 @@ async fn send_digest(
         kind: MessageKind::Note,
         body,
         reply_to: None,
+        urgent: None,
     };
     crate::trip(inner, "push")?;
     messages

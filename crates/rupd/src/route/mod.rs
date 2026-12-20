@@ -288,6 +288,9 @@ impl Daemon {
         rpc::reply(&contracts::agent::PromptReply {
             waiting: Some(true),
             message: Some(message),
+            text: Some(format!(
+                "Agent is working and the text is held as Message {message}; it is written when the Agent is idle."
+            )),
         })
     }
 

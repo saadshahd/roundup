@@ -436,6 +436,7 @@ mod ay9_tests {
                     kind: MessageKind::Note,
                     body: "check when idle".into(),
                     reply_to: None,
+                    urgent: None,
                 },
             )
             .await
@@ -482,6 +483,7 @@ mod ay9_tests {
                     kind: MessageKind::Note,
                     body: "no terminal".into(),
                     reply_to: None,
+                    urgent: None,
                 },
             )
             .await
@@ -580,6 +582,7 @@ mod ay14_batch_tests {
                         kind: MessageKind::Note,
                         body: body.into(),
                         reply_to: None,
+                        urgent: None,
                     },
                 )
                 .await
@@ -683,6 +686,7 @@ mod ay19_tests {
             kind: MessageKind::Note,
             body: body.into(),
             reply_to: None,
+            urgent: None,
         }
     }
 
