@@ -516,38 +516,3 @@ fn gt2_a_cell_the_engine_calls_narrow_stays_in_its_neighbours_run() -> Result<()
     }
     Ok(())
 }
-
-#[test]
-#[ignore = "timing bench, run by hand"]
-fn dod_bench_shape_row_non_ascii_runs() -> Result<(), Box<dyn Error>> {
-    let (device, queue) = headless_device()?;
-    let mut atlas = GlyphAtlas::new(&device, atlas_layout(&device));
-    let mut shaper = RowShaper::new(FontConfig::default())?;
-    let theme = ThemePalette::default();
-    let texts = [
-        "fn main() { println!(\"héllo wörld — ünïcode ✓\"); }",
-        "┌──────────────┐ │ 漢字かな交じり文 │ └──────────────┘",
-        "git status → modified: src/lib.rs · café résumé naïve",
-    ];
-    let rows: Vec<RenderRow> = texts
-        .iter()
-        .enumerate()
-        .map(|(i, t)| make_text_row(i as u64 + 1, t, 80, &theme, true))
-        .collect();
-    let mut cached = CachedRow::default();
-    for row in &rows {
-        shaper.shape_row(0, 80, row, &theme, &device, &queue, &mut atlas, &mut cached)?;
-    }
-    let iterations = 20_000usize;
-    let start = std::time::Instant::now();
-    for i in 0..iterations {
-        let row = &rows[i % rows.len()];
-        shaper.shape_row(0, 80, row, &theme, &device, &queue, &mut atlas, &mut cached)?;
-    }
-    let elapsed = start.elapsed();
-    println!(
-        "dod_bench shape_row non-ascii: {:.0} ns/row over {iterations} rows",
-        elapsed.as_nanos() as f64 / iterations as f64
-    );
-    Ok(())
-}
