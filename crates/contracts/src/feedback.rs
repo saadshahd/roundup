@@ -24,7 +24,7 @@ pub struct SendParams {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "AF1: what an Agent saves with `feedback.draft`.")]
+#[schemars(description = "AF10: what an Agent saves with `feedback.draft`.")]
 pub struct DraftParams {
     #[schemars(
         description = "Free text: which roundup tool, hook or App action failed, its error text and what you were doing."
@@ -36,21 +36,91 @@ pub struct DraftParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Option<specta_typescript::Number>)]
     pub issue: Option<u64>,
+    #[schemars(
+        description = "The roundup tool that failed, when a draft for it exists the text is added to it as a note; omit for a new draft."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub tool: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "AF1: an Agent's saved draft, as the user's dialog shows it.")]
+#[schemars(description = "AF10: the draft a `feedback.draft` call added to or made.")]
+pub struct Drafted {
+    pub draft: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "AF9: one failed call of an Agent.")]
+pub struct Call {
+    #[schemars(description = "Unix milliseconds.")]
+    #[specta(type = specta_typescript::Number)]
+    pub time: u64,
+    pub agent: String,
+    pub error: String,
+    pub input: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "AF10: an Agent's note on a draft.")]
+pub struct Note {
+    #[schemars(description = "Unix milliseconds.")]
+    #[specta(type = specta_typescript::Number)]
+    pub time: u64,
+    pub agent: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "AF9, AF10, AF14: a Feedback draft, as the user's pane shows it.")]
 pub struct Draft {
+    pub id: String,
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Option<specta_typescript::Number>)]
     pub issue: Option<u64>,
+    #[schemars(description = "The tool of the failure the draft is keyed by.")]
+    pub tool: String,
+    pub calls: Vec<Call>,
+    pub notes: Vec<Note>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "AF2: the Agent whose draft the user reads or discards.")]
-pub struct DraftOf {
+#[schemars(description = "AF14: the Agent whose drafts the user lists; every draft when absent.")]
+pub struct DraftsOf {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub agent: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "AF14: the draft the user reads, discards, drops or restores.")]
+pub struct DraftId {
+    pub draft: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "AF14: the drafts the user merges, the first chosen first.")]
+pub struct DraftsMerge {
+    pub drafts: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "AF13: a call `rup` held while no Daemon answered.")]
+pub struct HeldCall {
+    #[schemars(description = "Unix milliseconds.")]
+    #[specta(type = specta_typescript::Number)]
+    pub time: u64,
     pub agent: String,
+    pub tool: String,
+    pub error: String,
+    pub input: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "AF13: the held calls `rup` hands over.")]
+pub struct Failed {
+    pub calls: Vec<HeldCall>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

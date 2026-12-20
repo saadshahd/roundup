@@ -167,13 +167,12 @@ pub enum EventData {
         causes: Vec<RemovalCause>,
     },
     #[schemars(
-        description = "AF1, AF2: an Agent's draft report was saved (`draft` set) or discarded (`draft` absent)."
+        description = "AF11, AF14: the Feedback drafts that include an Agent changed; `drafts` is their ids."
     )]
     #[serde(rename = "feedback.drafted")]
     FeedbackDrafted {
         agent: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        draft: Option<crate::feedback::Draft>,
+        drafts: Vec<String>,
     },
     #[serde(rename = "rail.renamed")]
     RailRenamed { id: String, name: String },
