@@ -8,6 +8,7 @@ pub(crate) enum Query {
     Background,
     DeviceAttributes,
     Scheme,
+    Notices,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,12 +33,15 @@ impl Palette {
         })
     }
 
-    pub fn answer(&self, query: Query, out: &mut Keys) {
+    pub fn answer(&self, query: Query, notices: bool, out: &mut Keys) {
         match query {
             Query::Foreground => osc_colour(10, self.foreground, out),
             Query::Background => osc_colour(11, self.background, out),
             Query::DeviceAttributes => out.extend_from_slice(b"\x1b[?62;22c"),
             Query::Scheme => self.notice(out),
+            Query::Notices => {
+                let _ = write!(out, "\x1b[?2031;{}$y", if notices { 1 } else { 2 });
+            }
         }
     }
 
@@ -107,6 +111,9 @@ pub(crate) fn from_csi(
             Some(Request::Ask(Query::DeviceAttributes))
         }
         (Some(b'?'), None, 'n') if params == [&[996u16][..]] => Some(Request::Ask(Query::Scheme)),
+        (Some(b'?'), Some(b'$'), 'p') if params == [&[2031u16][..]] => {
+            Some(Request::Ask(Query::Notices))
+        }
         (Some(b'?'), None, 'h' | 'l') if params.contains(&&[2031u16][..]) => {
             Some(Request::Notices(last == 'h'))
         }

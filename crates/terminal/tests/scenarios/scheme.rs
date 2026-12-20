@@ -157,6 +157,24 @@ async fn x20_a_colour_query_after_a_switch_gets_the_new_colours() {
 }
 
 #[tokio::test]
+async fn x21_a_mode_2031_query_reports_whether_notices_are_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let (terminals, _) = open(&dir);
+    terminals.set_scheme(params(Scheme::Dark)).await.unwrap();
+    let mut spawned = terminals
+        .spawn(sh(
+            dir.path(),
+            &script(r"\033[?2031$p\033[?2031h\033[?2031$p\033[c"),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        typed_back(&mut spawned).await,
+        hex("\x1b[?2031;2$y\x1b[?2031;1$y\x1b[?62;22c")
+    );
+}
+
+#[tokio::test]
 async fn x17_a_colour_that_is_not_hex_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let (terminals, _) = open(&dir);

@@ -140,7 +140,7 @@ pub(super) fn publish(
             recorder.locked("recorder lock")?.read(data, at)?;
         }
         let log = Arc::clone(&screen.locked("terminal screen lock")?.log);
-        let (seen, reported, offset, mut log) = {
+        let (seen, reported, offset, mut log, notices) = {
             let mut state = screen.locked("terminal screen lock")?;
             let offset = state.after;
             let parsed = state
@@ -149,6 +149,7 @@ pub(super) fn publish(
             let reported = state.status.feed(data, (shared.clock)());
             state.after += read as u64;
             let log = log.locked("terminal log lock")?;
+            let notices = state.scheme_notices;
             let seen = match parsed {
                 Some(Ok(seen)) => {
                     for request in &seen.requests {
@@ -165,7 +166,7 @@ pub(super) fn publish(
                 }
                 None => Seen::default(),
             };
-            (seen, reported, offset, log)
+            (seen, reported, offset, log, notices)
         };
         {
             log.push(data);
@@ -183,7 +184,7 @@ pub(super) fn publish(
         for records in reported.changes {
             shared.changed(number, records);
         }
-        shared.answer(slot, number, &seen.requests);
+        shared.answer(slot, number, notices, &seen.requests);
         seen.titles
             .into_iter()
             .try_for_each(|title| shared.retitle(number, title))?;
@@ -213,7 +214,14 @@ impl Shared {
         }
     }
 
-    pub(super) fn answer(&self, slot: slots::Slot, number: u64, requests: &[scheme::Request]) {
+    /// Answers `requests` in order; `notices` is whether mode 2031 was on before the first.
+    pub(super) fn answer(
+        &self,
+        slot: slots::Slot,
+        number: u64,
+        mut notices: bool,
+        requests: &[scheme::Request],
+    ) {
         let palette = match self.scheme.locked("terminal scheme lock") {
             Ok(palette) => *palette,
             Err(err) => {
@@ -223,8 +231,12 @@ impl Shared {
         };
         let mut replies = Keys::new();
         for request in requests {
-            if let (scheme::Request::Ask(query), Some(palette)) = (request, palette) {
-                palette.answer(*query, &mut replies);
+            match (request, palette) {
+                (scheme::Request::Notices(on), _) => notices = *on,
+                (scheme::Request::Ask(query), Some(palette)) => {
+                    palette.answer(*query, notices, &mut replies);
+                }
+                (scheme::Request::Ask(_), None) => {}
             }
         }
         if !replies.is_empty() {

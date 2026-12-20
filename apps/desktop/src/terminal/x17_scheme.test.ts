@@ -47,6 +47,17 @@ it("x17_the_emulator_leaves_a_colour_query_and_da1_to_the_daemon", async () => {
   emulator.dispose();
 });
 
+it("x21_the_emulator_leaves_the_mode_2031_query_to_the_daemon", async () => {
+  const emulator = createXtermEmulators(undefined, () => ({ activate() {}, dispose() {}, onContextLoss() { return { dispose() {} }; } }))("t-x21");
+  const typed: string[] = [];
+
+  emulator.onInput((bytes) => typed.push(new TextDecoder().decode(bytes)));
+  await new Promise<void>((resolve) => emulator.write(new TextEncoder().encode("\x1b[?2031$p\x1b[?2026$p"), resolve));
+
+  expect(typed).toEqual(["\x1b[?2026;2$y"]);
+  emulator.dispose();
+});
+
 it("x17_ending_the_connection_stops_following_the_window", async () => {
   const window = scheme(false);
   const app = createFakeApp();
