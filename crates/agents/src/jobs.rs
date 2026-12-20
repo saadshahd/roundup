@@ -58,7 +58,6 @@ pub(crate) fn prompt_row_empty(lines: &[String]) -> bool {
 }
 
 impl Shared {
-    /// HB4: a delivery written over unsent user typing starts after a line break.
     pub(crate) fn on_a_new_line_after_typing(&self, terminal: &str, mut bytes: Vec<u8>) -> Vec<u8> {
         if self
             .terminals
