@@ -17,7 +17,7 @@ Policy amendment: supersede only the opening-place restriction of U54 (`scenario
 | `⌘N` | Same New Agent action as U32: one `agent.spawn` with the selected context | No Project call or Agent start |
 | `⇧⌘N` | U33's prompt field opens focused; no `agent.spawn` before submit | No prompt or Agent start |
 | `⌘T` | U165's one `terminal.open` in the selected Workstream and its focused Bubble | No Terminal opened |
-| `⇧⌘T` (initial quick-add setting) | Capture opens ready for typing; selection is unchanged | One existing Project chooser opens; choosing a path opens that Project and then Capture; cancelling opens/files nothing |
+| `⌥⌘T` (initial quick-add setting) | Capture opens ready for typing; selection is unchanged | One existing Project chooser opens; choosing a path opens that Project and then Capture; cancelling opens/files nothing |
 | `⌘K` | U2239's leader is armed without moving focus; next `S` reaches the existing Shelf action once and ends the wait | No leader armed and no Project action |
 | `⌘/` | The existing Ask action opens/focuses Ask from a closed state and toggles it from its open state, retaining its draft | No Ask submit or Project action |
 | `?` | U4324a Help dialog, or its text-entry exclusion | Help on the non-editable first-run surface; typing remains excluded |
