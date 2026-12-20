@@ -6,7 +6,7 @@ P17 holds six rules, each with a Gate (`P17.G1` to `P17.G6`) and an Observer (`P
 
 **PP1 cost follows change.** Policy. Gate P17.G1 and Observer P17.O1: a fixture at 1× and 100× with the same change does work within 10%; 60 quiet seconds fire no roundup timer and start no child process. Search and export meet their response budget at 100×. Judged by the review run against the PR's two fixture runs.
 
-**PP2 no cache of roundup's own data.** Policy. Gate P17.G2 and Observer P17.O2: a write to the source that leaves a derived value unchanged until a reader, timer or miss refreshes it makes that value a cache, and the PR deletes it and speeds the read. A compiled constant or a value its writer updates in the same step is no cache. A sample PR adding a timer-refreshed cache of Todo counts is rejected citing rule 2.
+**PP2 a cache is never the first fix.** Policy. Gate P17.G2 and Observer P17.O2: a write to the source that leaves a derived value unchanged until a reader, timer or miss refreshes it makes that value a cache. The PR deletes it and speeds the read, unless a with and without table (`docs/perf.md`, "Layout rewrites: audit cases") shows the cache beats every redesign tried against it. A compiled constant or a value its writer updates in the same step is no cache. A sample PR adding a timer-refreshed cache of Todo counts, with no such table, is rejected citing rule 2.
 
 **PP3 outside state folds on its change.** Policy. Gate P17.G3 and Observer P17.O3: a copy of git, GitHub or transcript state updates on its source's change signal, or only while something is pending, or right after roundup's own act, and shows its age. A copy refreshed by a timer or a read fails review citing rule 3.
 
