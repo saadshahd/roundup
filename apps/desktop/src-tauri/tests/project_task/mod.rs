@@ -210,3 +210,130 @@ fn c11074b_a_closed_connection_starts_the_reopen() {
         fx.file("starts").lines().count() == 2
     });
 }
+
+fn restored(
+    fx: &Fixture,
+    paths: &[&Path],
+) -> (
+    App<MockRuntime>,
+    Arc<AppState>,
+    Arc<std::sync::Mutex<Vec<String>>>,
+) {
+    let open: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
+    let saved = json!({ "open": open, "recent": [], "names": {} });
+    std::fs::create_dir_all(fx.dir.path().join("data")).unwrap();
+    std::fs::write(fx.dir.path().join("data/projects.json"), saved.to_string()).unwrap();
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let state = Arc::new(AppState::new(fx.config.clone()));
+    let refusals = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (handle, restoring, reported) = (
+        app.handle().clone(),
+        Arc::clone(&state),
+        Arc::clone(&refusals),
+    );
+    tauri::async_runtime::spawn(async move {
+        restoring
+            .restore(&handle, |message| reported.lock().unwrap().push(message))
+            .await
+    });
+    (app, state, refusals)
+}
+
+fn ping(state: &AppState, project: &Path) -> Result<Value, rpc::RpcError> {
+    tauri::async_runtime::block_on(async {
+        tokio::time::timeout(
+            WAIT,
+            state.rpc(&project.display().to_string(), "daemon.ping", Value::Null),
+        )
+        .await
+        .expect("the call settles")
+    })
+}
+
+#[test]
+fn s6505b_a_restored_project_still_starting_is_listed_running_and_its_calls_wait() {
+    let fx = Fixture::new(concat!(
+        "if [ \"$(basename \"$1\")\" = my-project ]; then read go < '{dir}/go'; fi\n",
+        "ln -s \"{dir}/real-$(basename \"$1\").sock\" \"$RUPD_SOCKET\"\n",
+        bound!(),
+        "\nexec cat"
+    ));
+    let second = fx.second_project("second-project");
+    fx.serve_real_daemon_named("my-project");
+    fx.serve_real_daemon_named("second-project");
+    let (_app, state, _) = restored(&fx, &[&fx.project, &second]);
+    eventually("the restore to list both Projects", || {
+        state.projects().unwrap().len() == 2
+    });
+
+    let listed = state.projects().unwrap();
+    let calling = {
+        let state = Arc::clone(&state);
+        let second = second.clone();
+        std::thread::spawn(move || ping(&state, &second))
+    };
+    std::thread::sleep(Duration::from_millis(100));
+    fx.release();
+
+    assert!(
+        listed.iter().all(|project| project.running),
+        "a Project whose Daemon is starting is not an exited one: {listed:?}"
+    );
+    let pong = calling
+        .join()
+        .unwrap()
+        .expect("a call made while the Daemon starts waits for it");
+    assert_eq!(pong["pong"], true);
+}
+
+#[test]
+fn s6505b_a_restored_project_whose_first_start_fails_stays_listed_running_and_connects() {
+    let fx = Fixture::new(concat!(
+        "name=\"$(basename \"$1\")\"\n",
+        "echo x >> \"{dir}/starts-$name\"\n",
+        "if [ \"$name\" = second-project ] && [ \"$(wc -l < \"{dir}/starts-$name\")\" -eq 1 ]; then\n",
+        "  echo 'project.db: unable to open database file' >&2; exit 3\n",
+        "fi\n",
+        "ln -s \"{dir}/real-$name.sock\" \"$RUPD_SOCKET\"\n",
+        bound!(),
+        "\nexec cat"
+    ));
+    let second = fx.second_project("second-project");
+    fx.serve_real_daemon_named("my-project");
+    fx.serve_real_daemon_named("second-project");
+    let (_app, state, refusals) = restored(&fx, &[&fx.project, &second]);
+    eventually("the second Project's first start to fail", || {
+        refusals.lock().unwrap().len() == 1
+    });
+
+    let listed_exited = {
+        let (state, second) = (Arc::clone(&state), second.display().to_string());
+        let fx_starts = fx.dir.path().join("starts-second-project");
+        std::thread::spawn(move || {
+            let mut exited = Vec::new();
+            while std::fs::read_to_string(&fx_starts)
+                .unwrap_or_default()
+                .lines()
+                .count()
+                < 2
+            {
+                exited.extend(
+                    state
+                        .projects()
+                        .unwrap()
+                        .into_iter()
+                        .filter(|project| project.path == second && !project.running),
+                );
+                std::thread::yield_now();
+            }
+            exited
+        })
+    };
+    let pong = ping(&state, &second).expect("a call made during the backoff waits for the retry");
+
+    assert_eq!(pong["pong"], true);
+    assert_eq!(listed_exited.join().unwrap(), []);
+    assert_eq!(fx.file("starts-second-project").lines().count(), 2);
+    assert_eq!(fx.file("starts-my-project").lines().count(), 1);
+    assert!(refusals.lock().unwrap()[0].contains("unable to open database file"));
+}
