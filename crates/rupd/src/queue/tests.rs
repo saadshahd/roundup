@@ -106,7 +106,10 @@ async fn a3194_the_todo_moves_to_the_new_workstream_and_is_owned_by_its_door() {
     let project = tempfile::tempdir().unwrap();
     let daemon = daemon(project.path());
     let id = todo(&daemon, "Ship it", "").await;
-    let made = start(&daemon, id, json!({"kind": "queued"})).await.unwrap();
+    let first = todo(&daemon, "First", "").await;
+    let made = start(&daemon, id, json!({"kind": "afterTodo", "todo": first}))
+        .await
+        .unwrap();
     let ws = made["id"].as_str().unwrap();
     assert_eq!(
         (made["kind"].as_str(), made["name"].as_str()),
@@ -176,7 +179,7 @@ async fn a3194_the_orders_seed_comes_from_the_todo() {
     let project = tempfile::tempdir().unwrap();
     let daemon = daemon(project.path());
     let id = todo(&daemon, "Fix the login flow now", "Users get logged out").await;
-    let made = start(&daemon, id, json!({"kind": "queued"})).await.unwrap();
+    let made = start(&daemon, id, json!({"kind": "now"})).await.unwrap();
     assert_eq!(made["work"]["kind"], "work");
     assert_eq!(made["work"]["title"], "Fix the login flow now");
     assert!(
