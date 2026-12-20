@@ -209,7 +209,7 @@ async fn rs9995a_a_report_is_accepted_while_the_door_has_32_pending() {
 }
 
 #[tokio::test]
-async fn pd11239c_a_worktree_folder_names_its_project() {
+async fn pd11239c_default_project_maps_only_own_worktree_folders() {
     let dir = tempfile::tempdir().unwrap();
     let db = storage::connect(dir.path()).unwrap();
     db.execute(
@@ -232,7 +232,7 @@ async fn pd11239c_a_worktree_folder_names_its_project() {
 }
 
 #[tokio::test]
-async fn pd11239a_a_tool_without_project_runs_in_the_callers_project() {
+async fn pd11239a_default_project_fills_the_callers_key() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = fixture(dir.path());
     for method in ["message.progress", "message.reconcileWork"] {
