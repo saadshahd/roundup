@@ -54,9 +54,9 @@ impl Provider for Fake {
     }
 }
 
-fn shadow() -> Toggles {
+fn advising() -> Toggles {
     Toggles {
-        permission_advice_shadow: true,
+        permission_advice: true,
         ..Toggles::default()
     }
 }
@@ -109,7 +109,7 @@ fn prompt(event: &str) -> Value {
 
 #[tokio::test]
 async fn pva2_a_prompt_gets_one_verdict_line_and_its_answer_joins_it() {
-    let r = rig(shadow()).await;
+    let r = rig(advising()).await;
     r.hook(prompt("PermissionRequest")).await;
     until_holds("the advisor is asked", || r.asked() == 1).await;
     r.hook(prompt("PostToolUse")).await;
@@ -133,7 +133,7 @@ async fn pva2_a_prompt_gets_one_verdict_line_and_its_answer_joins_it() {
 
 #[tokio::test]
 async fn pva2_the_turn_end_answers_an_open_prompt_deny() {
-    let r = rig(shadow()).await;
+    let r = rig(advising()).await;
     r.hook(prompt("PermissionRequest")).await;
     until_holds("the advisor is asked", || r.asked() == 1).await;
     r.hook(json!({"hook_event_name": "Stop", "last_assistant_message": "Done."}))
@@ -145,10 +145,10 @@ async fn pva2_the_turn_end_answers_an_open_prompt_deny() {
 #[tokio::test]
 async fn pva2_a_verdict_changes_no_status() {
     let mut seen = Vec::new();
-    for toggles in [Toggles::default(), shadow()] {
+    for toggles in [Toggles::default(), advising()] {
         let r = rig(toggles).await;
         r.hook(prompt("PermissionRequest")).await;
-        if toggles.permission_advice_shadow {
+        if toggles.permission_advice {
             until_holds("the advisor is asked", || r.asked() == 1).await;
         }
         let tree = r.f.tree().await;
@@ -160,7 +160,7 @@ async fn pva2_a_verdict_changes_no_status() {
 
 #[tokio::test]
 async fn pva1_a_doors_prompt_gets_no_record() {
-    let r = rig(shadow()).await;
+    let r = rig(advising()).await;
     let workstream = r.f.workstream("team", None).await;
     let door =
         r.f.call("rail.startDoor", json!({"id": workstream}))
