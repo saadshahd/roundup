@@ -565,6 +565,7 @@ mod spare;
 mod spawn;
 mod spots;
 mod steer;
+mod steer_error;
 mod store;
 mod wiring;
 mod worktree_hold;
