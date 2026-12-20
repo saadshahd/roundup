@@ -185,7 +185,6 @@ exit 0
 });
 
 test('test_ci7615c_a_retry_starts_after_the_earlier_attempts_dpkg_is_gone', async () => {
-  // apt-get here is the real failure: the attempt's bash dies to `timeout`, its child keeps the lock for 2 s and ignores TERM.
   const realTimeout = execFileSync('bash', ['-c', 'command -v timeout']).toString().trim();
   const dir = mkdtempSync(join(tmpdir(), 'ci7615c-'));
   const bin = join(dir, 'bin');
