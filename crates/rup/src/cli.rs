@@ -704,12 +704,14 @@ async fn connect_holding(
     let shown = socket.display().to_string();
     let handshake = async {
         let client = rpc::Client::connect(&socket).await.map_err(|err| {
-            crate::pending::hold(
-                &socket,
-                actor,
-                tool,
-                &serde_json::to_string(arguments).unwrap_or_default(),
-            );
+            if let Some((tool, arguments)) = call {
+                crate::pending::hold(
+                    &socket,
+                    actor,
+                    tool,
+                    &serde_json::to_string(arguments).unwrap_or_default(),
+                );
+            }
             match err.kind() {
                 std::io::ErrorKind::PermissionDenied => gone(
                     &shown,

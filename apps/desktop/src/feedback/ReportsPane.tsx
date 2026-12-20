@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import type { Draft } from "@contracts/feedback/Draft";
 import { plainFailure } from "../app/refusalCopy";
 import { requestFeedback } from "../feedbackRequest";
@@ -31,7 +31,7 @@ export const ReportsPane = (props: { agent: string }) => {
 
   const load = async () => {
     try {
-      setDrafts(await app.rpc("feedback.drafts", { agent: props.agent }));
+      setDrafts(await app.rpc("feedback.drafts", { agent: untrack(() => props.agent) }));
     } catch (error) {
       if (!(error instanceof Error)) throw error;
 
@@ -81,7 +81,7 @@ export const ReportsPane = (props: { agent: string }) => {
   });
 
   const merge = () => attempt("merge", async () => {
-    const merged = await app.rpc("feedback.draftMerge", { drafts: [...chosen()] });
+    const merged = await app.rpc("feedback.draftMerge", { drafts: [...untrack(chosen)] });
 
     setChosen([]);
     await load();
