@@ -246,7 +246,6 @@ printf '{"m": {"limit": 1, "note": "P9.O1"}}\n' >crates/perf/budgets.json
 expect pass 'pp8_a_budget_file_citation_counts' loop/rules.sh principle-gates
 expect pass 'pp8_main_passes' bash -c "cd '$(cd "$(dirname "$script")/.." && pwd)' && loop/rules.sh principle-gates"
 
-# L126 PR bodies open with the owner's part and end with the For Agents fold
 fold=$'<details><summary>For Agents</summary>\n\nRefs #1\nScenarios: X1\n\n</details>'
 attribution='🤖 Generated with [Claude Code](https://claude.com/claude-code)'
 body_check() { printf '%s\n' "$1" | loop/rules.sh pr-body; }
