@@ -121,8 +121,9 @@ impl Daemon {
         row: Option<&'static Policy>,
         actor: Option<Actor>,
         method: &str,
-        params: Value,
+        mut params: Value,
     ) -> Result<rpc::Reply, RpcError> {
+        self.default_project(method, &mut params);
         match row {
             None => Err(RpcError::method_not_found(method)),
             Some(row) => {
