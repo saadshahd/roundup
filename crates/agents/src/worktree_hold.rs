@@ -42,7 +42,7 @@ pub(super) struct Holds {
     refs: std::sync::OnceLock<Vec<Handle>>,
     /// The first Worktree `git2` could not read, logged once.
     unfolded: std::sync::OnceLock<()>,
-    opening: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    opening: Mutex<HashMap<String, Arc<Opening>>>,
     folds: Folds,
     #[cfg(test)]
     opens: Arc<std::sync::atomic::AtomicUsize>,
@@ -56,19 +56,36 @@ impl Default for Folds {
     }
 }
 
+#[derive(Default)]
+struct Opening {
+    gate: Arc<tokio::sync::Mutex<()>>,
+    failed: Mutex<Option<RpcError>>,
+}
+
 pub(super) struct FirstRead<'a> {
     holds: &'a Holds,
     id: String,
-    gate: OwnedMutexGuard<()>,
+    opening: Arc<Opening>,
+    _gate: OwnedMutexGuard<()>,
+}
+
+impl FirstRead<'_> {
+    pub(super) fn fail(&self, err: &RpcError) {
+        self.holds.forget(&self.id, &self.opening);
+        *self
+            .opening
+            .failed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(err.clone());
+    }
 }
 
 impl Drop for FirstRead<'_> {
     fn drop(&mut self) {
         let mut opening = self.holds.opening.lock().unwrap_or_else(|e| e.into_inner());
-        let mine = OwnedMutexGuard::mutex(&self.gate);
         if opening
             .get(&self.id)
-            .is_some_and(|gate| Arc::ptr_eq(gate, mine) && Arc::strong_count(gate) == 2)
+            .is_some_and(|open| Arc::ptr_eq(open, &self.opening) && Arc::strong_count(open) == 2)
         {
             opening.remove(&self.id);
         }
@@ -76,19 +93,36 @@ impl Drop for FirstRead<'_> {
 }
 
 impl Holds {
-    pub(super) async fn first_read(&self, id: &str) -> FirstRead<'_> {
-        let gate = self
+    fn forget(&self, id: &str, opening: &Arc<Opening>) {
+        let mut map = self.opening.lock().unwrap_or_else(|e| e.into_inner());
+        if map.get(id).is_some_and(|open| Arc::ptr_eq(open, opening)) {
+            map.remove(id);
+        }
+    }
+
+    pub(super) async fn first_read(&self, id: &str) -> Result<FirstRead<'_>, RpcError> {
+        let opening = self
             .opening
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .entry(id.to_owned())
             .or_default()
             .clone();
-        FirstRead {
+        let gate = opening.gate.clone().lock_owned().await;
+        if let Some(err) = opening
+            .failed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+        {
+            return Err(err);
+        }
+        Ok(FirstRead {
             holds: self,
             id: id.to_owned(),
-            gate: gate.lock_owned().await,
-        }
+            opening,
+            _gate: gate,
+        })
     }
 
     pub(super) fn kept(
