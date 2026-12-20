@@ -358,18 +358,7 @@ app-bundle channel="source" n="":
     mkdir -p target/app-bundle-inputs/extensions/hum target/app-bundle-inputs/extensions/really
     cp -R extensions/hum/dist extensions/hum/defaults extensions/hum/rup-extension.json extensions/hum/package.json target/app-bundle-inputs/extensions/hum/
     cp -R extensions/really/dist extensions/really/rup-extension.json extensions/really/package.json target/app-bundle-inputs/extensions/really/
-    python3 - <<'PY'
-    import json, pathlib
-    root = pathlib.Path("target/app-bundle-inputs/extensions")
-    rows = []
-    for name in ["hum", "really"]:
-        manifest = json.loads((root / name / "rup-extension.json").read_text())
-        row = {"name": manifest["name"], "source": "bundled"}
-        if "version" in manifest:
-            row["version"] = manifest["version"]
-        rows.append(row)
-    (root / "index.json").write_text(json.dumps(rows, indent=2) + "\n")
-    PY
+    printf '[]\n' > target/app-bundle-inputs/extensions/index.json
     cd apps/desktop/src-tauri
     npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri build --ci --target "$triple" --features custom-protocol,gpu-terminal --bundles app --no-sign --runner ../../../tools/sidecar/cargo-runner.sh --config tauri.bundle.conf.json ${overlay[@]+"${overlay[@]}"}
     # `--no-sign` skips the update archive's signature too, so the archive is signed on its own.
@@ -468,9 +457,9 @@ app-bundle-check bundle:
                         "const m = await import(process.argv[1]);"
                         "if (typeof m.register !== 'function') process.exit(1)",
                         str(really / "dist/index.js")], check=True)
-        listed = [row["name"] for row in json.loads((binaries / "extensions/index.json").read_text())]
-        if listed != ["hum", "really"]:
-            raise SystemExit(f"index.json lists {listed}, not hum and really")
+        listed = json.loads((binaries / "extensions/index.json").read_text())
+        if not isinstance(listed, list) or any(row["name"] in ("hum", "really") or row["source"] == "bundled" for row in listed):
+            raise SystemExit(f"index.json lists a bundled Extension: {listed}")
         print(json.dumps({"really": "loads with the bundled node", "index": listed}), flush=True)
         environment = os.environ.copy()
         for name in ["ROUNDUP_RUPD_BIN", "ROUNDUP_RUP_BIN", "ROUNDUP_SIDECAR_DIR"]:
