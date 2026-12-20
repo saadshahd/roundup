@@ -414,7 +414,6 @@ const useTabDrag = (deps: TabDragDeps) => {
     );
   };
 
-  // SB14: a drag that starts on the tab keeps the tab mounted until its release settles, so its pointer handlers and capture outlive the pull.
   const [tabHeld, setTabHeld] = createSignal(false);
 
   const onTabPointerDown = (event: PointerEvent) => {
@@ -424,7 +423,6 @@ const useTabDrag = (deps: TabDragDeps) => {
 
   const onTabPointerUp = (event: PointerEvent) => {
     settle(event);
-    // The click ending a press follows in the same task; release the tab after it.
     setTimeout(() => setTabHeld(false));
   };
 
