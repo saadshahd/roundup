@@ -514,6 +514,31 @@ impl agents::Wiring for DaemonWiring {
             .await
             .map(|_| agents::Delivery::Sent)
     }
+
+    async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError> {
+        let ctx = Ctx {
+            actor: by,
+            bus: self.bus.clone(),
+            touches: Arc::clone(&self.touches),
+        };
+        let owner = Actor {
+            kind: ActorKind::Agent,
+            id: to,
+            parent: None,
+        };
+        for todo in self.todos.list_all()? {
+            let owned = todo
+                .owner
+                .as_ref()
+                .is_some_and(|o| o.kind == ActorKind::Agent && o.id == from);
+            if owned && !todo.done {
+                self.todos
+                    .set_owner(&ctx, todo.id, Some(owner.clone()))
+                    .await?;
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
