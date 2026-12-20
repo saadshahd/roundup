@@ -69,7 +69,7 @@ async fn run(args: Args) -> std::io::Result<u8> {
                 settle_s: 0.0,
                 intervals: vec![],
                 footprint_bytes: BTreeMap::new(),
-                errors: vec!["phase not collected".into()],
+                errors: vec![idle::NOT_COLLECTED.into()],
                 raw: root.display().to_string(),
             })
         })
@@ -98,6 +98,9 @@ async fn run(args: Args) -> std::io::Result<u8> {
     let report = idle::conclude(phases, native.provenance, errors);
     let raw = serde_json::to_vec_pretty(&report)?;
     std::fs::write(&args.out, &raw)?;
+    if let Some(first) = report.findings.first().filter(|f| f.phase == "round") {
+        println!("perf-idle: {}", first.result);
+    }
     println!("{}", String::from_utf8_lossy(&raw));
     Ok(report.exit)
 }
