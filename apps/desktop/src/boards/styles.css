@@ -200,6 +200,7 @@
 .board-canvas {
   position: absolute;
   inset: 0;
+  isolation: isolate;
 }
 
 .note-layer {
