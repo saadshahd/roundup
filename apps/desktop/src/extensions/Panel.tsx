@@ -342,9 +342,7 @@ const drawHistory = (element: Of<"history-fold">): JSX.Element => {
   </div>;
 };
 
-type Part = "all" | "icons" | "default";
-
-const drawActions = (element: Of<"action-bar">, _id: string, context: Context, part: Part = "all"): JSX.Element =>
+const drawActions = (element: Of<"action-bar">, _id: string, context: Context, primaryOnly?: boolean): JSX.Element =>
   <div class="panel-actions">
     <For each={element.children}>{id => {
       const child = context.panel.elements[id];
@@ -353,9 +351,9 @@ const drawActions = (element: Of<"action-bar">, _id: string, context: Context, p
 
       const primary = id === element.default && (!asking(child) || child.action.answer);
 
-      if (part === "icons" && primary) return null;
+      if (primaryOnly === false && primary) return null;
 
-      if (part === "default" && !primary) return null;
+      if (primaryOnly && !primary) return null;
 
       return primary ? drawDefault(child, id, context) : drawQuiet(child, id, context);
     }}</For>
@@ -371,9 +369,9 @@ const drawDetail = (ids: readonly string[], context: Context): JSX.Element => {
   if (heading === undefined || barElement?.kind !== "action-bar") return drawAll(ids, context);
 
   return <>
-    <div class="panel-detail-head">{draw(heading, context)}{drawActions(barElement, bar ?? "", context, "icons")}</div>
+    <div class="panel-detail-head">{draw(heading, context)}{drawActions(barElement, bar ?? "", context, false)}</div>
     {drawAll(rest, context)}
-    {drawActions(barElement, bar ?? "", context, "default")}
+    {drawActions(barElement, bar ?? "", context, true)}
   </>;
 };
 
