@@ -65,12 +65,27 @@ pub enum ShareError {
 /// The keys GitHub lists for a login, as `ssh-<algorithm> <base64>` lines: the owner's own `gh api users/<login>/keys`.
 pub trait GithubKeys: Send + Sync {
     fn keys(&self, login: &str) -> Result<Vec<String>, String>;
+
+    fn login(&self) -> Result<String, String> {
+        Err("no login".to_owned())
+    }
 }
 
 /// The owner's `gh`, through the Daemon's own environment.
 pub struct Gh;
 
 impl GithubKeys for Gh {
+    fn login(&self) -> Result<String, String> {
+        let out =
+            rpc::busy::output(rpc::busy::command("gh").args(["api", "user", "--jq", ".login"]))
+                .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            return Err(err.lines().next().unwrap_or("gh failed").to_owned());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    }
+
     fn keys(&self, login: &str) -> Result<Vec<String>, String> {
         let out = rpc::busy::output(rpc::busy::command("gh").args([
             "api",
@@ -140,6 +155,7 @@ pub struct Share {
     tailcat: Option<Arc<tailcat::Tailcat>>,
     store: Option<PathBuf>,
     relay: Mutex<String>,
+    login: Mutex<Option<String>>,
     random: fn(&mut [u8]) -> Result<(), getrandom::Error>,
     state: Mutex<State>,
 }
@@ -147,6 +163,19 @@ pub struct Share {
 impl Share {
     pub fn owner_key(&self) -> &str {
         &self.owner_key
+    }
+
+    pub fn owner_login(&self) -> String {
+        if let Some(login) = self.login.lock().clone() {
+            return login;
+        }
+        match self.github.login() {
+            Ok(login) if !login.is_empty() => {
+                *self.login.lock() = Some(login.clone());
+                login
+            }
+            _ => String::new(),
+        }
     }
 
     fn random_hex(&self, bytes: usize) -> Result<String, ShareError> {
@@ -169,6 +198,7 @@ impl Share {
             tailcat: None,
             store: None,
             relay: Mutex::default(),
+            login: Mutex::default(),
             random: getrandom::fill,
             state: Mutex::default(),
         }
