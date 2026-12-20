@@ -360,6 +360,11 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                         .ok()
                         .map(|ms| ("ROUNDUP_FIRST_PROMPT_BOUND_MS", ms)),
                 )
+                .envs(
+                    std::fs::read_to_string(project.join("hot-cpu"))
+                        .ok()
+                        .map(|percent| ("RUPD_HOT_CPU", percent)),
+                )
                 .env("RUPD_TERMINAL_INPUT_GATE", project.join("input-gate"))
                 .env("ROUNDUP_DATA_DIR", data)
                 .env("ROUNDUP_CLAUDE_BIN", project.join("claude"))
