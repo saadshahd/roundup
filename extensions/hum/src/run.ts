@@ -687,10 +687,9 @@ export const createRuns = (host: Host, library: Library) => {
 			}
 		}
 
-		run.agent = undefined;
-		run.held = "stuck";
-		run.why = `commit failed: ${brief(said)}`;
+		Object.assign(run, { agent: undefined, held: "stuck", why: `commit failed: ${brief(said)}` });
 		parked.set(id, run);
+		await show(id, run, "", ["Restart", "Stop"]);
 		await finish(id);
 
 		return false;
