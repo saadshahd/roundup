@@ -26,7 +26,7 @@ pub fn isolate(
     );
 }
 
-pub fn end_cores(home: &Path, path: &std::ffi::OsStr) {
+pub fn end_cores(home: &Path, core: &Path, path: &std::ffi::OsStr) {
     let Ok(sessions) = std::fs::read_dir(home.join(".local/state/herdr-core")) else {
         return;
     };
@@ -35,7 +35,7 @@ pub fn end_cores(home: &Path, path: &std::ffi::OsStr) {
         .flatten()
         .filter(|entry| entry.path().is_dir() && scratch(&entry.file_name()))
     {
-        let _ = Command::new("herdr-core")
+        let _ = Command::new(core)
             .env_clear()
             .env("HOME", home)
             .env("HC_SESSION", session.file_name())
