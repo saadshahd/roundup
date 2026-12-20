@@ -745,27 +745,6 @@ impl Agents {
             .collect()
     }
 
-    /// GA11166a: each Agent whose run is open and whose Status reads `working`, from the run alone.
-    pub fn working_agents(&self) -> std::collections::HashSet<String> {
-        self.shared
-            .runs()
-            .iter()
-            .filter(|(_, agent)| match &agent.slot {
-                Slot::Running(run) => {
-                    !run.closing()
-                        && !run.ended()
-                        && run
-                            .view()
-                            .status
-                            .as_ref()
-                            .is_none_or(|status| status.kind == Kind::Working)
-                }
-                _ => false,
-            })
-            .map(|(id, _)| id.to_string())
-            .collect()
-    }
-
     /// A8473e: the memory guard is about to kill Agent `id`'s program; its run end names the guard.
     pub fn note_guard_end(&self, id: &str) {
         let Some(id) = AgentId::parse(id) else {

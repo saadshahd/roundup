@@ -736,7 +736,6 @@ impl Rail {
         )?)
     }
 
-    /// GA11166c: `id` was allocated and its node is no longer on the Rail.
     pub fn removed(&self, id: AgentId) -> Result<bool, StoreError> {
         Ok(id.get() <= self.last_id()? && view::load_one(&self.db, id.get())?.is_none())
     }

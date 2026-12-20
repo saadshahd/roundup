@@ -34,6 +34,26 @@ impl Module for Agents {
 }
 
 impl Agents {
+    pub fn working_agents(&self) -> std::collections::HashSet<String> {
+        self.shared
+            .runs()
+            .iter()
+            .filter(|(_, agent)| match &agent.slot {
+                Slot::Running(run) => {
+                    !run.closing()
+                        && !run.ended()
+                        && run
+                            .view()
+                            .status
+                            .as_ref()
+                            .is_none_or(|status| status.kind == Kind::Working)
+                }
+                _ => false,
+            })
+            .map(|(id, _)| id.to_string())
+            .collect()
+    }
+
     fn known_node(&self, id: &str) -> Result<(), RpcError> {
         self.shared.rail().node(crate::rail::agent_id(id)?)?;
         Ok(())
@@ -156,8 +176,8 @@ impl Agents {
             let agent = crate::rail::agent_id(&id)?;
             if shared.rail().removed(agent)? {
                 log::info!(
-                    "agents: {} {} stopped Agent {id}, which is already removed; nothing changed",
-                    format!("{:?}", ctx.actor.kind),
+                    "agents: {:?} {} stopped Agent {id}, which is already removed; nothing changed",
+                    ctx.actor.kind,
                     ctx.actor.id
                 );
                 return Ok(());
