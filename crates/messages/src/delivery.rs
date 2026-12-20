@@ -48,6 +48,14 @@ fn spawn_status_listener(inner: Arc<Inner>, mut events: rpc::Live) {
                     let _ = inner.completed.send("on_channel");
                 }
                 Ok(contracts::Event {
+                    data: EventData::MessageDelivered(reply),
+                    ..
+                }) => {
+                    crate::pushes::drop_answered(&inner, &reply).await;
+                    #[cfg(test)]
+                    let _ = inner.completed.send("on_delivered");
+                }
+                Ok(contracts::Event {
                     data: EventData::RailRenamed { id, name },
                     ..
                 }) => {
