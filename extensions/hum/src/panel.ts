@@ -37,6 +37,8 @@ export type Row = {
 	/** HU114: the Agent the Todo's current step started, else the latest the run started. */
 	readonly agent?: string | undefined;
 	readonly kind?: string | undefined;
+	readonly line?: number | undefined;
+	readonly after?: string | undefined;
 	/** HU104: the files a landed Todo's worktree holds that did not land. */
 	readonly unlanded?: readonly string[] | undefined;
 };
@@ -86,6 +88,11 @@ const addRow = (elements: Panel["elements"], row: Row, group: Group, wait: Wait 
 	children.push(`${id}-state`);
 	elements[`${id}-state`] = { kind: "fact-row", icon, label: "State", glyph: "none", value: row.chip, mono: false };
 
+	if (row.after !== undefined) {
+		children.push(`${id}-after`);
+		elements[`${id}-after`] = { kind: "fact-row", icon: "clock", label: "Waits for", glyph: "none", value: row.after, mono: false };
+	}
+
 	if (row.kind !== undefined) {
 		children.push(`${id}-kind`);
 		elements[`${id}-kind`] = { kind: "fact-row", icon: "list-checks", label: "Kind", glyph: "none", value: row.kind, mono: false };
@@ -104,6 +111,8 @@ const addRow = (elements: Panel["elements"], row: Row, group: Group, wait: Wait 
 	} else if (wait !== undefined) {
 		wait.choices.forEach((choice, index) => buttons.push([`${id}-choice-${index}`, answer(row.todo, choice)]));
 		buttons.push([`${id}-note`, quiet(row.todo)]);
+	} else if (group === "queued" && row.after !== undefined) {
+		buttons.push([`${id}-start`, answer(row.todo, "Start next")], [`${id}-note`, quiet(row.todo)]);
 	} else if (agent !== undefined && (group === "running" || group === "landed")) {
 		buttons.push([`${id}-open`, { kind: "button", label: "Open Agent", action: { name: "open", args: {}, open: { agent } } }], [`${id}-note`, quiet(row.todo)]);
 	} else {
@@ -168,7 +177,7 @@ export const panelOf = (waits: readonly Wait[], rows: readonly Row[]): Panel => 
 	const asked = new Map(waits.map((each) => [each.todo, each]));
 	const all = [...rows, ...waits.flatMap((each): Row[] => (rows.some((row) => row.todo === each.todo) ? [] : [{ todo: each.todo, title: each.title, state: "queued", chip: "queued" }]))];
 	const groupOf = (row: Row): Group => (row.state === "stuck" ? "stuck" : asked.has(row.todo) ? "asks" : row.state);
-	const sorted = all.map((row) => ({ row, group: groupOf(row) })).toSorted((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || a.row.todo - b.row.todo);
+	const sorted = all.map((row) => ({ row, group: groupOf(row) })).toSorted((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || (a.row.line ?? 0) - (b.row.line ?? 0) || a.row.todo - b.row.todo);
 	const of = (group: Group): Row[] => sorted.flatMap((each) => (each.group === group ? [each.row] : []));
 	const needing = sorted.flatMap((each) => (each.group === "stuck" || each.group === "asks" ? [each.row.todo] : []));
 	const landed = of("landed").length;

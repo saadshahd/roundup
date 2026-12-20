@@ -727,7 +727,7 @@ async fn pd11239a_each_tool_runs_without_project_in_the_callers_project() {
         ("pad.restore", json!({"id": "absent"})),
         (
             "pad.redoDelete",
-            json!({"restored_operation": "a", "operation": "b", "expected_incarnation": "c", "expected_revision": 0, "expected_home": null}),
+            json!({"restoredOperation": "a", "operation": "b", "expectedIncarnation": "c", "expectedRevision": 0, "expectedHome": null}),
         ),
     ];
     for (method, params) in calls {
