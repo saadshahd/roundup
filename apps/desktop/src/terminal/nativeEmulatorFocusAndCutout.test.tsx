@@ -223,7 +223,6 @@ describe("NativeEmulator bubble cutout, focus handoff, and perf keystroke probe"
     expect(stack.dataset.gpuBubbleFocused).toBeUndefined();
 
     floating.show(body, true);
-    // GT3: the hide sent by park() waits two paints before the visible rect that follows it goes out.
     await afterPaint();
     await settle();
     expect(stack.dataset.gpuBubbleFocused).toBe("true");
