@@ -105,14 +105,16 @@ export const ProjectPage = () => {
     </div>
   );
 
-  return <>
-    <SettingsGroup name={copy.worktreesGroup}><div class="app-dialog-form settings-project-form">
-      {markControl("check", () => <label class="app-dialog-field settings-check-field">
+  const checkField = () => markControl("check", () => <label class="app-dialog-field settings-check-field">
           <span>{copy.checkField}</span>
           <textarea class="field-frame" rows={1} aria-label={copy.checkField} value={checkText()} disabled={savedCheck() === undefined}
             onInput={event => setCheckText(event.currentTarget.value)} onBlur={() => void commitCheck()}
             onKeyDown={event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); void commitCheck(); } }} />
-        </label>)}
+        </label>);
+
+  return <>
+    <SettingsGroup name={copy.worktreesGroup}><div class="app-dialog-form settings-project-form">
+      {checkField()}
     </div></SettingsGroup>
     <Show when={roles().length}><SettingsGroup name={copy.modelsGroup}><div class="settings-models-row settings-models-head" aria-hidden="true"><span /><span>{copy.engine}</span><span>{copy.model}</span><span>{copy.effort}</span></div><For each={roles()}>{modelRow}</For></SettingsGroup></Show>
   </>;
