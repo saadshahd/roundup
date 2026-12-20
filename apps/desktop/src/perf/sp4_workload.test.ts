@@ -14,7 +14,7 @@ afterEach(() => {
   document.querySelector(".switcher")?.remove();
 });
 
-const fakeSwitcher = (values: string[]) => {
+const fakeSwitcher = (values: string[], app = false) => {
   const keys: string[] = [];
   const picked: string[] = [];
 
@@ -25,13 +25,21 @@ const fakeSwitcher = (values: string[]) => {
 
     if (event.code === "KeyP" && event.metaKey && event.shiftKey) {
       document.body.insertAdjacentHTML("beforeend", `<div class="switcher"><input />${values.map((value) => `<div class="app-combobox-item" data-value="${value}"></div>`).join("")}</div>`);
-      document.querySelector(".app-combobox-item")?.setAttribute("data-highlighted", "");
-    } else if (event.key === "ArrowDown") {
+      const last = app ? document.querySelector(`.app-combobox-item[data-value="${picked.at(-1)}"]`) : null;
+
+      (last ?? document.querySelector(".app-combobox-item"))?.setAttribute("data-highlighted", "");
+    } else if (event.key === "ArrowDown" || (app && event.key === "ArrowUp")) {
       const list = [...document.querySelectorAll(".app-combobox-item")];
       const now = list.findIndex((item) => item.hasAttribute("data-highlighted"));
+      const next = !app ? (now + 1) % list.length : Math.min(list.length - 1, Math.max(0, now + (event.key === "ArrowDown" ? 1 : -1)));
 
-      list[now]?.removeAttribute("data-highlighted");
-      list[(now + 1) % list.length]?.setAttribute("data-highlighted", "");
+      const move = () => {
+        list[now]?.removeAttribute("data-highlighted");
+        list[next]?.setAttribute("data-highlighted", "");
+      };
+
+      if (app) queueMicrotask(move);
+      else move();
     } else if (event.key === "Enter") {
       picked.push(document.querySelector(".app-combobox-item[data-highlighted]")?.getAttribute("data-value") ?? "");
       close();
@@ -45,6 +53,13 @@ const fakeSwitcher = (values: string[]) => {
 };
 
 const deps = (probe: Parameters<typeof runSwitchWorkload>[0]["probe"]) => ({ probe, sleep: async () => {}, random: () => 0, until: async () => {} });
+
+const settling = (probe: Parameters<typeof runSwitchWorkload>[0]["probe"]) => ({
+  ...deps(probe),
+  until: async (find: () => boolean) => {
+    for (let tick = 0; tick < 50 && !find(); tick += 1) await Promise.resolve();
+  },
+});
 
 const counting = () => {
   let opens = 0;
@@ -116,12 +131,13 @@ const logging = (shown: (value: string) => boolean, settle: "sample" | "dropped"
 };
 
 it("sp11_every_step_is_marked", async () => {
-  fakeSwitcher(["agent:a1", "terminal:t1", "agent:a2", "agent:a3", "terminal:t2"]);
+  const fake = fakeSwitcher(["agent:a1", "terminal:t1", "agent:a2", "agent:a3", "terminal:t2"], true);
 
   const shownNow = (value: string) => value === "agent:a1";
-  const report = await runSwitchWorkload(deps(logging(shownNow, "sample")));
+  const report = await runSwitchWorkload(settling(logging(shownNow, "sample")));
 
   expect(report.switch_steps).toHaveLength(110);
+  expect(fake.picked).toEqual(report.switch_steps.map((entry) => entry.value));
   expect(report.switch_steps.every((entry) => entry.outcome === "sample")).toBe(true);
   expect(report.switch_steps.some((entry) => entry.value === "agent:a1")).toBe(false);
 

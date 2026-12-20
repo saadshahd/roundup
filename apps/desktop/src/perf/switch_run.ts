@@ -41,6 +41,8 @@ const field = () => document.querySelector<HTMLInputElement>(".switcher input");
 
 const items = () => [...document.querySelectorAll<HTMLElement>(".switcher .app-combobox-item")];
 
+const highlighted = () => document.querySelector<HTMLElement>(".switcher .app-combobox-item[data-highlighted]")?.dataset.value;
+
 /** The key registry's press for opening the Switcher, as a keydown init (`meta+shift+KeyP`), so a rebind moves the probe with it. */
 export const openInit = (press = CHORDS["switcher.open"].presses[0] ?? ""): KeyboardEventInit => {
   const parts = press.split("+");
@@ -94,10 +96,20 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until, target: c
     const target = items().find((item) => kindOf(item.dataset.value ?? "") === wanted && item.dataset.value !== last[wanted] && !probe.shown(item.dataset.value ?? ""));
 
     if (input && target) {
-      // Arrow down to the entry: a highlight moves only by key, as it does for the user.
-      for (let hop = 0; hop < items().length && !items().find((item) => item.hasAttribute("data-highlighted"))?.isSameNode(target); hop += 1) key(input, { key: "ArrowDown", code: "ArrowDown" });
-
       const value = target.dataset.value ?? "";
+
+      // Arrow to the entry by key, as the user does: the list stops at either end and a highlight lands after its keydown.
+      for (let hop = 0; hop < items().length && highlighted() !== value; hop += 1) {
+        const from = highlighted();
+        const rows = items().map((item) => item.dataset.value);
+        const arrow = rows.indexOf(value) > rows.indexOf(from) ? "ArrowDown" : "ArrowUp";
+
+        key(input, { key: arrow, code: arrow });
+        await until(() => highlighted() !== from, 600);
+      }
+
+      if (highlighted() !== value) throw new Error(`switch step ${step + 1} could not highlight ${value} in the Switcher`);
+
       const before = probe.log().length;
 
       last[wanted] = value;
