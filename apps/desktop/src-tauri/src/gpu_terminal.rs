@@ -19,6 +19,8 @@ mod gt7_link_tests;
 mod gtc1_command_list_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod u418_paste_image_tests;
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::plugin::TauriPlugin;

@@ -17,6 +17,21 @@ let pendingHide: CenterSurface | null = null;
 
 let pendingHideHost: HTMLElement | null = null;
 
+const revealWaiters = new Map<CenterSurface, Array<() => void>>();
+
+const revealPendingFor = (state: CenterSurface): boolean =>
+  active !== null && active !== state && !active.nativeVisible && !active.parked && !active.disposed;
+
+const settleRevealWaiters = (): void => {
+  for (const [state, resolvers] of revealWaiters) {
+    if (revealPendingFor(state)) continue;
+
+    revealWaiters.delete(state);
+
+    for (const resolve of resolvers) resolve();
+  }
+};
+
 const clearFlagIfUnbacked = (host: HTMLElement | null): void => {
   if (!host || host.dataset.gpuTerminal !== "true") return;
 
@@ -91,12 +106,21 @@ export const claimCenterSlot = (state: CenterSurface, host: HTMLElement): void =
   }
 
   active = state;
+  settleRevealWaiters();
 };
 
 export const completeCenterReveal = (state: CenterSurface): void => {
   if (active === null && !state.parked && !state.disposed) active = state;
 
   if (handoff !== null && handoff !== state) flushHandoff(false);
+
+  settleRevealWaiters();
+};
+
+export const centerRevealSettled = (state: CenterSurface): Promise<void> => {
+  if (!revealPendingFor(state)) return Promise.resolve();
+
+  return new Promise(resolve => revealWaiters.set(state, [...(revealWaiters.get(state) ?? []), resolve]));
 };
 
 export const deferCenterPark = (state: CenterSurface, host: HTMLElement): boolean => {
@@ -116,7 +140,10 @@ export const deferCenterPark = (state: CenterSurface, host: HTMLElement): boolea
     return true;
   }
 
-  if (active === state) active = null;
+  if (active === state) {
+    active = null;
+    settleRevealWaiters();
+  }
 
   if (handoff !== null && handoff !== state && handoffHost === host) {
     schedulePendingHide(handoff, host);
@@ -130,6 +157,8 @@ export const releaseCenterSurface = (state: CenterSurface): void => {
     active = null;
 
     if (handoff !== null && handoff !== state && handoffHost === state.host) flushHandoff(true);
+
+    settleRevealWaiters();
   }
 
   if (pendingHide === state) {

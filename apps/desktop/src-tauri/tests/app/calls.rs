@@ -322,3 +322,65 @@ fn s1_a_project_path_ending_in_dotdot_is_named_after_the_directory_it_reaches() 
     let reached = fx.dir.path().file_name().unwrap().to_str().unwrap();
     assert_eq!(opened["name"], reached);
 }
+
+#[test]
+fn cr11076a_a_refused_daemon_connection_names_project_and_operation() {
+    let fx = Fixture::new(SERVE_AND_WAIT);
+    fx.serve_real_daemon();
+    let (_app, webview) = app(fx.config.clone(), None);
+    open(&webview, &fx.project);
+    let socket = fx.real_daemon_socket();
+    std::fs::remove_file(&socket).unwrap();
+    drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+    let path = fx.project.display().to_string();
+    let parent = fx.dir.path().display().to_string();
+    let (events, _received) = event_channel();
+    let (output, _frames) = {
+        let (tx, rx) = mpsc::channel();
+        (
+            Channel::<InvokeResponseBody>::new(move |body| {
+                tx.send(body).unwrap();
+                Ok(())
+            }),
+            rx,
+        )
+    };
+    let (requests, _asked) = event_channel();
+    let calls = [
+        (
+            "subscribe",
+            "subscribe to events",
+            json!({ "path": path, "channel": events }),
+        ),
+        (
+            "terminal_output",
+            "stream Terminal output",
+            json!({ "path": path, "id": "1", "channel": output }),
+        ),
+        (
+            "action_serve",
+            "take requests",
+            json!({ "path": path, "channel": requests, "registration": "r" }),
+        ),
+        (
+            "link_read",
+            "read a link",
+            json!({ "path": path, "url": "https://example.com" }),
+        ),
+    ];
+
+    for (cmd, operation, args) in calls {
+        let error = invoke(&webview, cmd, args).unwrap_err();
+        let message = error["message"].as_str().unwrap();
+
+        assert_eq!(error["code"], code::INTERNAL, "{cmd}");
+        assert!(message.contains("my-project"), "{cmd}: {message}");
+        assert!(message.contains(operation), "{cmd}: {message}");
+        assert!(
+            message.contains("Daemon is not running"),
+            "{cmd}: {message}"
+        );
+        assert!(!message.contains(&parent), "{cmd}: {message}");
+        assert_ne!(message, "Connection refused (os error 111)", "{cmd}");
+    }
+}
