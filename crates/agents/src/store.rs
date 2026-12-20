@@ -151,6 +151,7 @@ impl Agents {
                 ci_commands: Default::default(),
                 ending: ending::State {
                     kill: Arc::clone(&terminals) as Arc<dyn KillsTerminals>,
+                    lost: Default::default(),
                 },
                 terminals,
                 clock: Arc::new(|| now_ms().max(0)),
@@ -704,6 +705,7 @@ pub(super) mod tests {
             ci_commands: Default::default(),
             ending: ending::State {
                 kill: Arc::clone(&terminals) as Arc<dyn crate::KillsTerminals>,
+                lost: Default::default(),
             },
             terminals,
             clock,
@@ -823,6 +825,7 @@ pub(super) mod tests {
             ci_commands: Default::default(),
             ending: ending::State {
                 kill: Arc::new(FailingKill),
+                lost: Default::default(),
             },
             clock: Arc::new(|| 0),
             shell: "/bin/sh".into(),
@@ -933,6 +936,7 @@ pub(super) mod tests {
             ci_commands: Default::default(),
             ending: ending::State {
                 kill: Arc::new(FlakyKill(std::sync::atomic::AtomicBool::new(false))),
+                lost: Default::default(),
             },
             clock: Arc::new(|| 0),
             shell: "/bin/sh".into(),

@@ -537,6 +537,7 @@ pub use handoff::{NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, note_ask
 mod import_work;
 mod jobs;
 pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};
+pub use owners::LostChild;
 mod card_asks;
 mod clear;
 mod model_wiring;
