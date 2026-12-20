@@ -24,6 +24,19 @@ fn o9_the_brief_and_the_tool_description_name_order_and_prompt() {
     );
 }
 
+#[test]
+fn o18_the_spawn_description_names_the_ask_cap() {
+    let description = agent_spawn()
+        .tool
+        .description
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        description.contains("at most 200 characters"),
+        "{description}"
+    );
+}
+
 use rmcp::model::ProtocolVersion;
 use rmcp::service::{RoleClient, RunningService};
 use serde_json::json;
