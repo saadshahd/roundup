@@ -414,16 +414,16 @@ const useTabDrag = (deps: TabDragDeps) => {
     );
   };
 
-  const [tabHeld, setTabHeld] = createSignal(false);
+  const [tabDragging, setTabDragging] = createSignal(false);
 
   const onTabPointerDown = (event: PointerEvent) => {
-    setTabHeld(true);
+    setTabDragging(true);
     onPointerDown(event);
   };
 
   const onTabPointerUp = (event: PointerEvent) => {
     settle(event);
-    setTimeout(() => setTabHeld(false));
+    setTimeout(() => setTabDragging(false));
   };
 
   const onTabClick = () => {
@@ -443,7 +443,7 @@ const useTabDrag = (deps: TabDragDeps) => {
     onPointerDown,
     onPointerMove,
     onTabClick,
-    tabHeld,
+    tabDragging,
     onTabPointerDown,
     onTabPointerUp,
   };
@@ -601,7 +601,7 @@ export const BoardCentre = () => {
           )}
         </Show>
       </section>
-      <Show when={(shown() === null || drag.tabHeld()) && place().home !== null}>
+      <Show when={(shown() === null || drag.tabDragging()) && place().home !== null}>
         <BoardTabButton
           progress={progress}
           here={tab.here()}
