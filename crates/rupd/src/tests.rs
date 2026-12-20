@@ -89,15 +89,10 @@ fn x14_daemon_observer_capacity_matches_its_receiver() {
     assert_eq!(receiver.try_recv().unwrap().actor.id, "1");
 }
 
-struct RailReply(Value);
+struct RailReply(Vec<contracts::agent::RailNode>);
 
-#[async_trait::async_trait]
-impl Module for RailReply {
-    fn namespaces(&self) -> &'static [&'static str] {
-        &["rail"]
-    }
-
-    async fn call(&self, _ctx: &Ctx, _method: &str, _params: Value) -> Result<Value, RpcError> {
+impl agents::RailRead for RailReply {
+    fn tree(&self) -> Result<Vec<contracts::agent::RailNode>, RpcError> {
         Ok(self.0.clone())
     }
 }
@@ -127,8 +122,7 @@ async fn r16_rail_reply_preserves_every_field_and_row_order_on_the_socket() {
          "can_make_workstream":false, "can_save_as_mode":false, "can_continue_here":false}
     ]);
 
-    serde_json::from_value::<Vec<contracts::agent::RailNode>>(nodes.clone()).unwrap();
-    daemon.register(Arc::new(RailReply(nodes.clone())));
+    daemon.rail = Arc::new(RailReply(serde_json::from_value(nodes.clone()).unwrap()));
     let (client, server) = UnixStream::pair().unwrap();
     let handler = tokio::spawn(handle(server, Arc::new(daemon)));
     let (read, mut write) = client.into_split();

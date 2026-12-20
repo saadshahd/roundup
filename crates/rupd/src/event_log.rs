@@ -161,27 +161,19 @@ impl EventLog for SqliteLog {
         self.write()
     }
 
-    fn read(&self, after: u64, limit: usize) -> Result<Vec<Event>, RpcError> {
+    fn read(&self, after: u64, limit: usize) -> Result<Vec<(u64, Bytes)>, RpcError> {
         // Keep persisted numbers intact while excluding retired notifications from replay.
         // Filter before the limit so a page of retired rows cannot hide later ordinary Events.
-        let page: Vec<(u64, Bytes)> = {
-            let kept = self.kept.lock();
-            let start = kept.ring.partition_point(|(seq, _)| *seq <= after);
-            kept.ring
-                .iter()
-                .skip(start)
-                .filter(|(seq, _)| kept.retired.binary_search(seq).is_err())
-                .take(limit)
-                .cloned()
-                .collect()
-        };
-        page.iter()
-            .map(|(seq, json)| {
-                let mut event: Event = serde_json::from_slice(json).map_err(RpcError::internal)?;
-                event.seq = Some(*seq);
-                Ok(event)
-            })
-            .collect()
+        let kept = self.kept.lock();
+        let start = kept.ring.partition_point(|(seq, _)| *seq <= after);
+        Ok(kept
+            .ring
+            .iter()
+            .skip(start)
+            .filter(|(seq, _)| kept.retired.binary_search(seq).is_err())
+            .take(limit)
+            .cloned()
+            .collect())
     }
 
     fn bounds(&self) -> Result<(u64, u64), RpcError> {
@@ -235,7 +227,13 @@ mod tests {
 
         let seen: Vec<_> = (0..2).map(|_| live.try_recv().unwrap().seq).collect();
         assert_eq!(seen, [Some(1), Some(2)]);
-        let saved = SqliteLog::open(dir.path()).unwrap().read(0, 10).unwrap();
+        let saved: Vec<Event> = SqliteLog::open(dir.path())
+            .unwrap()
+            .read(0, 10)
+            .unwrap()
+            .iter()
+            .map(|(_, json)| serde_json::from_slice(json).unwrap())
+            .collect();
         assert_eq!(
             saved.iter().map(|e| e.seq).collect::<Vec<_>>(),
             [Some(1), Some(2)]
@@ -276,7 +274,7 @@ mod tests {
         fn append(&self, event: &Event) -> Result<u64, RpcError> {
             self.log.append(event)
         }
-        fn read(&self, after: u64, limit: usize) -> Result<Vec<Event>, RpcError> {
+        fn read(&self, after: u64, limit: usize) -> Result<Vec<(u64, Bytes)>, RpcError> {
             self.first_read_bounds
                 .lock()
                 .get_or_insert_with(|| self.bounds_read.load(std::sync::atomic::Ordering::SeqCst));
@@ -540,8 +538,8 @@ mod tests {
             .read(0, usize::MAX)
             .unwrap();
         assert_eq!(
-            saved.iter().map(|e| e.seq).collect::<Vec<_>>(),
-            (1..=total).map(Some).collect::<Vec<_>>()
+            saved.iter().map(|(seq, _)| *seq).collect::<Vec<_>>(),
+            (1..=total).collect::<Vec<_>>()
         );
     }
 
@@ -576,7 +574,7 @@ mod tests {
                 .read(0, usize::MAX)
                 .unwrap()
                 .iter()
-                .map(|e| e.seq.unwrap())
+                .map(|(seq, _)| *seq)
                 .collect::<Vec<_>>()
         };
 

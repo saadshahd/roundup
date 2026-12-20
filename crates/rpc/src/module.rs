@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -21,8 +22,8 @@ pub const EVENT_WINDOW: u64 = 10_000;
 pub trait EventLog: Send + Sync {
     /// Save `event` and return its Event number.
     fn append(&self, event: &Event) -> Result<u64, RpcError>;
-    /// Up to `limit` saved Events numbered above `after`, oldest first, each carrying its number.
-    fn read(&self, after: u64, limit: usize) -> Result<Vec<Event>, RpcError>;
+    /// Up to `limit` saved Events numbered above `after`, oldest first, each with its saved text.
+    fn read(&self, after: u64, limit: usize) -> Result<Vec<(u64, Bytes)>, RpcError>;
     /// The oldest number the log still keeps and the highest it has saved; the oldest is the
     /// highest plus one when the log is empty.
     fn bounds(&self) -> Result<(u64, u64), RpcError>;
@@ -46,7 +47,8 @@ const FRAME_HEAD: &[u8] = br#"{"jsonrpc":"2.0","method":"event","params":"#;
 pub struct Published(Arc<Encoded>);
 
 struct Encoded {
-    event: Event,
+    seq: Option<u64>,
+    event: Option<Event>,
     line: Bytes,
     json: std::ops::Range<usize>,
 }
@@ -56,21 +58,46 @@ impl Published {
         let mut line = Vec::with_capacity(512);
         line.extend_from_slice(FRAME_HEAD);
         serde_json::to_writer(&mut line, &event).map_err(RpcError::internal)?;
+        Ok(Self::framed(event.seq, Some(event), line))
+    }
+
+    pub fn saved(seq: u64, json: &[u8]) -> Self {
+        let mut line = Vec::with_capacity(FRAME_HEAD.len() + json.len() + 2);
+        line.extend_from_slice(FRAME_HEAD);
+        line.extend_from_slice(json);
+        Self::framed(Some(seq), None, line)
+    }
+
+    fn framed(seq: Option<u64>, event: Option<Event>, mut line: Vec<u8>) -> Self {
         let end = line.len();
         line.extend_from_slice(b"}\n");
-        Ok(Self(Arc::new(Encoded {
+        Self(Arc::new(Encoded {
+            seq,
             event,
             line: Bytes::from(line),
             json: FRAME_HEAD.len()..end,
-        })))
+        }))
     }
 
-    pub fn event(&self) -> &Event {
-        &self.0.event
+    pub fn seq(&self) -> Option<u64> {
+        self.0.seq
     }
 
-    pub fn into_event(self) -> Event {
-        Arc::try_unwrap(self.0).map_or_else(|shared| shared.event.clone(), |encoded| encoded.event)
+    pub fn event(&self) -> Result<Cow<'_, Event>, RpcError> {
+        match &self.0.event {
+            Some(event) => Ok(Cow::Borrowed(event)),
+            None => decode(self.0.seq, &self.json()).map(Cow::Owned),
+        }
+    }
+
+    pub fn into_event(self) -> Result<Event, RpcError> {
+        match Arc::try_unwrap(self.0) {
+            Ok(Encoded {
+                event: Some(event), ..
+            }) => Ok(event),
+            Ok(encoded) => decode(encoded.seq, &encoded.line.slice(encoded.json)),
+            Err(shared) => Self(shared).event().map(Cow::into_owned),
+        }
     }
 
     /// The whole notification, newline included.
@@ -83,20 +110,38 @@ impl Published {
     }
 }
 
+fn decode(seq: Option<u64>, json: &[u8]) -> Result<Event, RpcError> {
+    let mut event: Event = serde_json::from_slice(json).map_err(RpcError::internal)?;
+    event.seq = seq.or(event.seq);
+    Ok(event)
+}
+
 /// A live receiver of Events, in Event-number order.
 pub struct Live(broadcast::Receiver<Published>);
 
 impl Live {
     pub async fn recv(&mut self) -> Result<Event, broadcast::error::RecvError> {
-        self.0.recv().await.map(Published::into_event)
+        loop {
+            if let Ok(event) = self.0.recv().await?.into_event() {
+                return Ok(event);
+            }
+        }
     }
 
     pub fn blocking_recv(&mut self) -> Result<Event, broadcast::error::RecvError> {
-        self.0.blocking_recv().map(Published::into_event)
+        loop {
+            if let Ok(event) = self.0.blocking_recv()?.into_event() {
+                return Ok(event);
+            }
+        }
     }
 
     pub fn try_recv(&mut self) -> Result<Event, broadcast::error::TryRecvError> {
-        self.0.try_recv().map(Published::into_event)
+        loop {
+            if let Ok(event) = self.0.try_recv()?.into_event() {
+                return Ok(event);
+            }
+        }
     }
 }
 
@@ -184,7 +229,7 @@ impl Bus {
                     next.and_then(|seq| {
                         event.seq = Some(seq);
                         let published = Published::new(event)?;
-                        log.append_encoded(published.event(), &published.json())?;
+                        log.append_encoded(&*published.event()?, &published.json())?;
                         *highest = Some(seq);
                         Ok(published)
                     })
@@ -248,11 +293,13 @@ impl Bus {
         let mut last = after;
         while last < highest {
             let chunk = log.read(last, CHUNK)?;
-            let Some(newest) = chunk.last().and_then(|event| event.seq) else {
+            let Some((newest, _)) = chunk.last() else {
                 break;
             };
-            last = newest;
-            events.extend(chunk);
+            last = *newest;
+            for (seq, json) in &chunk {
+                events.push(decode(Some(*seq), json)?);
+            }
         }
         Ok((events, highest))
     }
@@ -332,9 +379,14 @@ impl Subscription {
         self.replay_end
     }
 
-    /// The next Event; `None` once the Bus closes and the log is read out.
+    /// The next Event, skipping saved text that no longer decodes; `None` once the log and Bus end.
     pub async fn next(&mut self) -> Option<Event> {
-        self.next_published().await.map(Published::into_event)
+        loop {
+            match self.next_published().await?.into_event() {
+                Ok(event) => return Some(event),
+                Err(err) => log::warn!("rpc: a saved Event was skipped: {}", err.message),
+            }
+        }
     }
 
     /// `next`, as the one encoded buffer every subscriber of the Event shares.
@@ -348,7 +400,7 @@ impl Subscription {
                 continue;
             }
             match self.live.recv().await {
-                Ok(event) => match event.event().seq {
+                Ok(event) => match event.seq() {
                     Some(seq) if seq <= self.last => {}
                     Some(seq) => {
                         self.fill(seq - 1);
@@ -380,17 +432,16 @@ impl Subscription {
     fn read_log(&mut self, until: u64) -> Result<(), RpcError> {
         let Some(log) = &self.log else { return Ok(()) };
         while self.last < until {
-            let events = log.read(self.last, CHUNK)?;
-            if events.is_empty() {
+            let saved = log.read(self.last, CHUNK)?;
+            if saved.is_empty() {
                 break;
             }
-            for event in events {
-                let seq = event.seq.unwrap_or(0);
+            for (seq, json) in saved {
                 if seq > until {
                     return Ok(());
                 }
                 self.last = seq;
-                self.backlog.push_back(Published::new(event)?);
+                self.backlog.push_back(Published::saved(seq, &json));
             }
         }
         Ok(())
