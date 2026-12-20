@@ -1,3 +1,4 @@
+import { markDeadKey } from "./dead";
 import { focusCentre, inCentre, isTextEntry, layerOpen } from "./focus";
 
 /** U7158: a press that types a character: a character or a dead key, with no ⌘, Ctrl or Option and no composition under way.
@@ -20,6 +21,7 @@ const LISTS = "[role=tree], [role=treegrid], [role=listbox], [role=grid]";
 export const strayKey = (event: KeyboardEvent, modal: boolean): void => {
   if (modal || !types(event) || !(event.target instanceof Element) || isTextEntry(event.target) || inCentre(event.target) || layerOpen()) return;
 
+  markDeadKey(event);
   const to = focusCentre();
 
   if (!to) {
