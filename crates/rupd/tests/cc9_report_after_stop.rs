@@ -40,7 +40,7 @@ impl Run {
         let dir = tempfile::tempdir().unwrap();
         let project = dir.path();
         let fake = project.join("fake-claude");
-        let script = "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\ncat >> \"$(dirname \"$0\")/asked\"\n";
+        let script = "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nif [ \"$1\" = -p ]; then exit 1; fi\ncat >> \"$(dirname \"$0\")/asked\"\n";
         std::fs::write(&fake, script).unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
         let rup = project.join("rup");
