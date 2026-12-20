@@ -95,8 +95,6 @@ impl Reader {
             .inspect_err(|err| log::warn!("Pads of {door} not cleared: {err}"))
             .ok()
     }
-        }
-    }
 
     pub(crate) fn agents(&self) -> Option<&Arc<agents::Agents>> {
         self.agents.as_ref()
