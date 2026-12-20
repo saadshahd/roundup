@@ -154,7 +154,6 @@ sys.exit(bad)
 PY
 }
 
-# L126: a PR body (the file named, else stdin) opens with `Stopped:` or `Before:` and ends with the For Agents fold of `.agents/data/pr.md`; only blank lines, the attribution line and attached captures may follow the fold.
 pr_body() {
   awk '
     { sub(/\r$/, "") }
