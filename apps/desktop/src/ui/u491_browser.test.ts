@@ -88,7 +88,7 @@ it("u492_tab_leaves_toast_for_next_document_control", async () => {
 it("u7059_pointer_in_a_gap_keeps_the_stack_fanned_out", async () => {
   await browser("set", "viewport", "1280", "800");
   await load();
-  await read(`(() => { for (const id of ['a', 'b', 'c']) window.__providers.toast.show({ id, name: 'Card ' + id, content: 'Body ' + id, duration: Infinity }); })()`);
+  await read(`(() => { for (const id of ['a', 'b', 'c']) window.__providers.toast.show({ id, name: 'Card ' + id, content: 'Body ' + id, duration: 3_600_000 }); })()`);
   await wait(`document.querySelectorAll('.app-toast').length === 3`);
   await read(`document.documentElement.style.cssText += '--header-height: 24px;'`);
   const rects = `[...document.querySelectorAll('.app-toast')].map((card) => card.getBoundingClientRect()).sort((a, b) => a.top - b.top)`;

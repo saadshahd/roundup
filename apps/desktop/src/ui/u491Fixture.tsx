@@ -33,7 +33,7 @@ function u491Fixture() {
     <button data-button="quiet" onClick={() => setOpen(!open())}>Shelf</button>
     <button data-button="quiet" onClick={() => { widths.rail.commit(480); widths.shelf.commit(560); }}>Wide</button>
     <button data-button="quiet" onClick={() => { widths.rail.commit(348); widths.shelf.commit(320); }}>Default</button>
-    <button data-button="quiet" onClick={() => toast.show({ id: "agent", glyph: <KindGlyph kind="error" decorative />, name: "Agent with a very long name that remains readable", content: "Could not save the result.\nThe directory is unavailable; choose another directory and try again.", duration: Infinity })}>Notify</button>
+    <button data-button="quiet" onClick={() => toast.show({ id: "agent", glyph: <KindGlyph kind="error" decorative />, name: "Agent with a very long name that remains readable", content: "Could not save the result.\nThe directory is unavailable; choose another directory and try again.", duration: 3_600_000 })}>Notify</button>
     <output aria-label="Activations">{activations()}</output><output aria-label="Ends">{ends()}</output>
   </>}
     rail={<><p>Agents</p><textarea aria-label="Selection" style={{ font: "inherit", border: "0", padding: "var(--space-2)", color: "var(--text)", background: "var(--ground)" }}>Retained selection</textarea><div style={{ display: "contents" }}><Splitter side={side(widths.rail)} class="rail-edge" /></div></>}
