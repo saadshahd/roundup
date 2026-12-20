@@ -174,8 +174,7 @@ pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
         .map(|line| line.trim_end())
         .filter(|line| {
             let line = line.trim_start();
-            !line.is_empty()
-                && !line.starts_with(['│', '╭', '╰', '─', '>', '❯'])
+            !line.is_empty() && !line.starts_with(['│', '╭', '╰', '─', '>', '❯'])
         })
         .collect::<Vec<_>>()
         .join("\n");

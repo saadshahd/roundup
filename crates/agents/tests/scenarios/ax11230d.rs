@@ -49,7 +49,8 @@ async fn ax11230d_two_deliveries_at_one_idle_are_separate_turns() {
     signal(&f, &id, "UserPromptSubmit").await;
     first.await.unwrap().unwrap();
     signal(&f, &id, "Stop").await;
-    f.until(|tree| status_of(tree, &id).kind == Kind::Idle).await;
+    f.until(|tree| status_of(tree, &id).kind == Kind::Idle)
+        .await;
 
     let next = {
         let (f, id) = (Arc::clone(&f), id.clone());

@@ -5,13 +5,13 @@
     clippy::indexing_slicing
 )]
 mod a24;
-mod ax11230d;
 mod a26;
 mod a33;
 mod a34;
 mod a8473e;
 mod a8473g;
 mod ate;
+mod ax11230d;
 mod ay15_restart;
 mod c7684_repeat_scan;
 mod c7704_spots;
