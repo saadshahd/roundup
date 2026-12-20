@@ -108,6 +108,7 @@ pub struct Git {
     scan_reads: Arc<std::sync::atomic::AtomicUsize>,
     /// DS9740c: each file's landed state with the stamp of the reads it came from.
     landed: Arc<Mutex<landed::Judged>>,
+    commits: Arc<fold::Commits>,
     /// CP5: the time one call-path trace has.
     call_limit: Duration,
     /// RA4: (build scripts and proc macros off, outgoing calls only) for Rust traces. Lean on, outgoing
@@ -162,6 +163,7 @@ impl Git {
             host: Arc::default(),
             scan_reads: Arc::default(),
             landed: Arc::default(),
+            commits: Arc::default(),
             call_limit: call_paths::LIMIT,
             call_levers: (true, false),
             network_limit: None,
@@ -216,6 +218,7 @@ impl Git {
             host: self.host.clone(),
             scan_reads: self.scan_reads.clone(),
             landed: self.landed.clone(),
+            commits: self.commits.clone(),
             bases: self.bases.clone(),
             worktree_root: self.worktree_root.clone(),
             reads: self.reads.clone(),
