@@ -305,7 +305,11 @@ mod tests {
         let mut dead = user(false);
         let (registry, _dir, orphan) = registry_with_helper(dead.id());
         let old = orphan.0.id().to_string();
-        drop(std::process::Command::new("pkill").args(["-P", &old]).status());
+        drop(
+            std::process::Command::new("pkill")
+                .args(["-P", &old])
+                .status(),
+        );
         let ip: IpAddr = "10.0.0.7".parse().unwrap();
         let mine = Bonjour::publish_via(&registry, &fake(), "h", ip, 443).unwrap();
         assert!(!alive(&old));
