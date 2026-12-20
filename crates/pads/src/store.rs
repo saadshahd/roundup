@@ -208,7 +208,6 @@ impl Store {
         Ok(rows.into_iter().map(|(pad, _)| pad).collect())
     }
 
-    /// Every Pad with a need, in no set order.
     pub fn needing(&self) -> rusqlite::Result<Vec<Pad>> {
         let mut stmt = self.db.prepare(
             "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.position, p.need, p.kept
