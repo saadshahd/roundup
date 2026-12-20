@@ -971,7 +971,7 @@ async fn wa10647a_change_before_the_root_watch_arms_is_marked() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn wf8928i_reads_during_a_first_read_open_no_second_fold() {
+async fn wf8928k_reads_during_a_first_read_open_no_second_fold() {
     let fixture = Fixture::new(1, no_pull(), false).await;
     let (holds, id) = (&fixture.shared.worktree_holds, &fixture.ids[0]);
     holds.kept.lock().unwrap().remove(id);

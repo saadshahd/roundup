@@ -1,6 +1,6 @@
 # Worktree and GitHub state fold
 
-Module: `crates/agents` and `crates/rupd`, the Worktree state readers (`crates/agents/src/worktrunk.rs`, `crates/agents/src/worktree/reads.rs`, `crates/agents/src/worktree_hold.rs`) and the stream owner registration of `crates/agents/src/file_stream.rs`. Ids: WF8928a–WF8928j. Work order: [#8928](https://github.com/saadshahd/roundup/issues/8928). Terms: Daemon, Agent, Project, Worktree, Adopted Worktree (`GLOSSARY.md`). Principles: P17 (G1, G3).
+Module: `crates/agents` and `crates/rupd`, the Worktree state readers (`crates/agents/src/worktrunk.rs`, `crates/agents/src/worktree/reads.rs`, `crates/agents/src/worktree_hold.rs`) and the stream owner registration of `crates/agents/src/file_stream.rs`. Ids: WF8928a–WF8928h, WF8928j, WF8928k. Work order: [#8928](https://github.com/saadshahd/roundup/issues/8928). Terms: Daemon, Agent, Project, Worktree, Adopted Worktree (`GLOSSARY.md`). Principles: P17 (G1, G3).
 
 These clauses move Worktree and GitHub state from readers that start `wt` and `git` children on a timer or a call to a fold written by the change stream (FE8927b, `scenarios/file-event-stream.md`). A read returns the folded state and starts no child. No public RPC or contract field changes except the fold's age (WF8928g). The test names below are implementation acceptance, not claims that tests exist.
 
@@ -26,9 +26,9 @@ These clauses move Worktree and GitHub state from readers that start `wt` and `g
 
 **WF8928h A landing, a removal and Changes run their own git at once.** Given the user lands, removes or opens Changes for a Worktree, when the action starts, then its own git calls run at that moment and wait for no fold; the fold afterwards equals what they wrote. Test: `wf8928h_user_actions_run_git_without_waiting_for_the_fold`; the existing landing, removal and Changes tests keep passing. Idle CPU of the Daemon with 10 idle Agents is under 1% of a core, measured as process CPU-time deltas over 30 minutes for every roundup process and the children it starts, never `ps` %CPU or `rup busy` alone (policy: measured on the user's Mac and recorded on #8928). After a commit, a push and a check ending the Rail marks update as fast as today (policy: the existing Rail observers stay green).
 
-**WF8928i Reads during a first read wait for it.** Given a Worktree the Daemon has not read yet, when four `agent.worktreeState` reads of it arrive together, then one fold opens, the other three wait for it and answer the state it kept. Live case, 2026-12-19: 51 Agent Worktrees, each first read starting its own full fold, filled tokio's 512 blocking threads, held `rupd` at 500–1000% CPU and starved Terminal input. Test: `wf8928i_reads_during_a_first_read_open_no_second_fold` (`crates/agents/src/worktree_hold_tests.rs`, counting fold opens).
-
 **WF8928j Folds run three at a time.** Given three folds running, whatever the number of Worktrees, when a fourth Worktree's first read arrives, then its fold opens only once one of the three ends; a fold whose caller stops waiting keeps its place until it ends, so no more than three fold threads ever run. Test: `wf8928j_a_fourth_fold_waits_while_three_run`.
+
+**WF8928k Reads during a first read wait for it.** Given a Worktree the Daemon has not read yet, when four `agent.worktreeState` reads of it arrive together, then one fold opens, the other three wait for it and answer the state it kept. Live case, 2026-12-19: 51 Agent Worktrees, each first read starting its own full fold, filled tokio's 512 blocking threads, held `rupd` at 500–1000% CPU and starved Terminal input. Test: `wf8928k_reads_during_a_first_read_open_no_second_fold` (`crates/agents/src/worktree_hold_tests.rs`, counting fold opens).
 
 ## Not
 
