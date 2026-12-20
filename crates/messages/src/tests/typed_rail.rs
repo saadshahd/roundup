@@ -8,7 +8,6 @@ impl agents::RailRead for Typed {
     }
 }
 
-/// Once the Daemon hands Messages the Rail, a Rail read never calls the agents module's `rail.tree`.
 #[tokio::test]
 async fn dod_a_handed_rail_is_read_typed() {
     let dir = tempfile::tempdir().unwrap();

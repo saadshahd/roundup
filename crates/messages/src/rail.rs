@@ -1,9 +1,6 @@
-//! How Messages read the Rail: typed from the Rail itself once the Daemon hands it over, else
-//! through the `rail.tree` method of the agents module.
 use super::*;
 
 impl Messages {
-    /// Read the Rail from `rail` from now on, with no JSON encode and decode per read.
     pub fn set_rail(&self, rail: Arc<dyn agents::RailRead>) {
         let _ = self.inner.rail.set(rail);
     }
