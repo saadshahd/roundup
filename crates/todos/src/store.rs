@@ -196,6 +196,15 @@ impl Store {
         list_in(&self.db)
     }
 
+    pub(crate) fn any_unassigned_homed(&self) -> Result<bool, Error> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM todos WHERE done = 0 AND owner IS NULL AND home IS NOT NULL
+             AND (handling IS NULL OR handling <> '\"user\"'))",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn update(
         &self,
