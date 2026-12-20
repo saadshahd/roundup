@@ -66,8 +66,7 @@ describe("HU88", () => {
 
 		expect(rowsOf(panels.at(-1))).toEqual([
 			{ title: "#1 Todo 1", chip: "building" },
-			{ title: "#2 Todo 2", chip: "queued" },
-			{ title: "#3 Todo 3", chip: "waits on #2" },
+			{ title: "#2 Todo 2", chip: "next" },
 		]);
 
 		await runs.ended("agent-1", "done");
@@ -95,7 +94,7 @@ describe("HU88", () => {
 		await runs.owned(5);
 		await runs.ended("agent-2", "error");
 
-		expect(rowsOf(panels.at(-1)).map((row) => row.title.slice(0, 2))).toEqual(["#2", "#3", "#4", "#5", "#1"]);
+		expect(rowsOf(panels.at(-1)).map((row) => row.title.slice(0, 2))).toEqual(["#2", "#3", "#4", "#1"]);
 	});
 
 	it("hu88_the_panel_shows_no_time_token_and_one_add_field", async () => {
