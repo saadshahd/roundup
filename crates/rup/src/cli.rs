@@ -177,6 +177,22 @@ fn specs(door: bool) -> Vec<Spec> {
                 }
                 fields.sort_by_key(|field| !field.positional);
             }
+            if offer.method == "todo.assign" {
+                let at = fields.iter().take_while(|field| field.positional).count();
+                fields.insert(
+                    at,
+                    Field {
+                        name: "agent".into(),
+                        kind: Kind::Text(Vec::new()),
+                        required: false,
+                        positional: true,
+                        doc: "The Agent to own the Todo, by id or name; the same as `--owner <agent>`."
+                            .into(),
+                        sample: None,
+                        object: false,
+                    },
+                );
+            }
             // T28: `rup todo ref add|remove <id> <url>`, the one command with a group between noun and verb.
             let verb = match offer.method {
                 "todo.addRef" => "ref add".to_owned(),
@@ -610,6 +626,15 @@ fn arguments(spec: &Spec, leaf: &ArgMatches) -> Result<JsonObject, Usage> {
             continue;
         }
         if spec.offered.method == "api.list" && field.name == "quiet" {
+            continue;
+        }
+        if spec.offered.method == "todo.assign" && field.name == "agent" {
+            if let Some(agent) = leaf.get_one::<String>("agent") {
+                if leaf.get_one::<String>("owner").is_some() {
+                    return Err(Usage("pass the Agent or --owner, not both".into()));
+                }
+                out.insert("owner".into(), Value::String(agent.clone()));
+            }
             continue;
         }
         if let Some(value) = value_of(&field.kind, &field.name, leaf, &mut input)? {

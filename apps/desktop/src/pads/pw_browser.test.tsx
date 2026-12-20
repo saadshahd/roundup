@@ -594,7 +594,7 @@ it("pk3_a_pick_in_a_walk_step_keeps_the_walk_open_and_sends_no_finish", async ()
   fireEvent.click(second);
 
   await waitFor(() => expect(m.messages()).toHaveLength(1));
-  expect(m.messages()[0]).toMatchObject({ body: "picked B in “choice”" });
+  expect(m.messages()[0]).toMatchObject({ body: "picked B “Two” in pick 1 of “choice”" });
   expect(document.querySelector(".ask-input")).toBeNull();
   expect(walkEl()).not.toBeNull();
   expect(await step()).toEqual([1, 2]);

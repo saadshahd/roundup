@@ -38,7 +38,7 @@ it("pk4_a_todo_body_draws_a_pick_block_and_a_pick_sends_one_note_naming_the_todo
   fireEvent.click(second);
   fireEvent.click(second);
 
-  await waitFor(() => expect(mounted.app.calls.filter((call) => call.method === "message.send")).toEqual([expect.objectContaining({ params: expect.objectContaining({ to: "docs", body: "picked B in “Fix the save toast”" }) })]));
+  await waitFor(() => expect(mounted.app.calls.filter((call) => call.method === "message.send")).toEqual([expect.objectContaining({ params: expect.objectContaining({ to: "docs", body: "picked B “Long” in pick 1 of “Fix the save toast”" }) })]));
   expect(input()).toBeNull();
   expect(editor?.getText()).toBe(body);
   expect(changed).toBe(0);

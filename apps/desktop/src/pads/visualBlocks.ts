@@ -11,7 +11,10 @@ export type VisualContext = {
   readonly: boolean;
   /** Replaces this block's text, as the user's own edit of the document. */
   replace(text: string): void;
+  place?(): BlockPlace;
 };
+
+export type BlockPlace = { n: number; heading: string | null };
 
 /** Fills `host` with the rendering and returns what releases it. */
 export type VisualMount = (host: HTMLElement, context: VisualContext) => () => void;
@@ -76,6 +79,22 @@ const blocksOf = (doc: DocumentNode, kinds: ReadonlyMap<string, VisualKind>) => 
   });
 
   return blocks;
+};
+
+const placeOf = (doc: DocumentNode, blocks: Block[], index: number): BlockPlace => {
+  const at = blocks[index]?.pos ?? 0;
+  const isPick = (block: Block) => String(block.node.attrs.language ?? "").trim().toLowerCase() === "pick";
+  let heading: string | null = null;
+
+  doc.descendants((node, pos) => {
+    if (pos >= at) return false;
+
+    if (node.type.name === "heading") heading = node.textContent;
+
+    return true;
+  });
+
+  return { n: blocks.slice(0, index + 1).filter(isPick).length, heading };
 };
 
 const focusedIn = (state: EditorState, { node, pos }: Block) =>
@@ -188,6 +207,7 @@ export const visualBlocks = (kinds: ReadonlyMap<string, VisualKind>, readonly: (
                     slot.own = next;
                     replaceText(view, target, next);
                   },
+                  place: () => placeOf(view.state.doc, blocksOf(view.state.doc, kinds), index),
                 });
 
                 release = () => {
