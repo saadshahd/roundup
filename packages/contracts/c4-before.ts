@@ -536,9 +536,7 @@ export type project_ProjectModels = { roles: Array<project_RoleModels>, };
 
 export type project_ProjectSettings = { worktrees: project_Worktrees, 
 
-models: project_ProjectModels, mcp: project_Mcp, 
-
-workstreamCap: number | null, };
+models: project_ProjectModels, mcp: project_Mcp, };
 
 export type project_RenameParams = { name: string, };
 
@@ -731,8 +729,6 @@ priority: "low" | "medium" | "high" | "urgent" | null, };
 
 export type workstream_AutoParams = { id: string, auto: boolean, };
 
-export type workstream_CapParams = { cap: number | null, };
-
 
 
 
@@ -740,13 +736,11 @@ export type workstream_QueueEntry = { workstream: string, start: workstream_Star
 
 export type workstream_QueueFailure = { code: bigint, message: string, };
 
-export type workstream_QueueMoveParams = { workstream: string, index: number, };
-
-export type workstream_QueueState = { running: number, cap: number | null, entries: Array<workstream_QueueEntry>, };
+export type workstream_QueueState = { entries: Array<workstream_QueueEntry>, };
 
 export type workstream_QueuedWorkstream = { workstream: string, };
 
-export type workstream_StartChoice = { "kind": "now" } | { "kind": "queued" } | { "kind": "afterTodo", todo: number, };
+export type workstream_StartChoice = { "kind": "now" } | { "kind": "afterTodo", todo: number, };
 
 export type workstream_StartWorkstreamParams = { id: number, name: string, start: workstream_StartChoice, };
 
@@ -1018,10 +1012,8 @@ export type Before = {
   "todo/UpdateParams": todo_UpdateParams;
   "todo/Values": todo_Values;
   "workstream/AutoParams": workstream_AutoParams;
-  "workstream/CapParams": workstream_CapParams;
   "workstream/QueueEntry": workstream_QueueEntry;
   "workstream/QueueFailure": workstream_QueueFailure;
-  "workstream/QueueMoveParams": workstream_QueueMoveParams;
   "workstream/QueueState": workstream_QueueState;
   "workstream/QueuedWorkstream": workstream_QueuedWorkstream;
   "workstream/StartChoice": workstream_StartChoice;
@@ -1160,9 +1152,7 @@ export type BeforeRpcMethods = {
   "todo.startWorkstream": { params: workstream_StartWorkstreamParams; result: agent_RailNode };
   "workstream.queue": { params: null; result: workstream_QueueState };
   "workstream.dequeue": { params: workstream_QueuedWorkstream; result: null };
-  "workstream.queueMove": { params: workstream_QueueMoveParams; result: null };
   "workstream.startNow": { params: workstream_QueuedWorkstream; result: agent_RailNode };
-  "project.setWorkstreamCap": { params: workstream_CapParams; result: null };
 };
 
 export type RpcMethodName = keyof BeforeRpcMethods;

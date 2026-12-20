@@ -542,15 +542,6 @@ impl Daemon {
         self.queuer().dequeue(p)
     }
 
-    pub(super) async fn workstream_queue_move(
-        &self,
-        conn: &mut Conn,
-        p: contracts::workstream::QueueMoveParams,
-    ) -> Result<(), RpcError> {
-        user_queue(conn)?;
-        self.queuer().queue_move(p)
-    }
-
     pub(super) async fn workstream_start_now(
         &self,
         conn: &mut Conn,
@@ -558,15 +549,6 @@ impl Daemon {
     ) -> Result<contracts::agent::RailNode, RpcError> {
         user_queue(conn)?;
         self.queuer().start_now(&conn.actor, p).await
-    }
-
-    pub(super) async fn project_set_workstream_cap(
-        &self,
-        conn: &mut Conn,
-        p: contracts::workstream::CapParams,
-    ) -> Result<(), RpcError> {
-        user_queue(conn)?;
-        self.queuer().set_cap(p)
     }
 }
 

@@ -242,10 +242,8 @@ type After = {
   "todo/UpdateParams": import("./generated/todo/UpdateParams").UpdateParams;
   "todo/Values": import("./generated/todo/Values").Values;
   "workstream/AutoParams": import("./generated/workstream/AutoParams").AutoParams;
-  "workstream/CapParams": import("./generated/workstream/CapParams").CapParams;
   "workstream/QueueEntry": import("./generated/workstream/QueueEntry").QueueEntry;
   "workstream/QueueFailure": import("./generated/workstream/QueueFailure").QueueFailure;
-  "workstream/QueueMoveParams": import("./generated/workstream/QueueMoveParams").QueueMoveParams;
   "workstream/QueueState": import("./generated/workstream/QueueState").QueueState;
   "workstream/QueuedWorkstream": import("./generated/workstream/QueuedWorkstream").QueuedWorkstream;
   "workstream/StartChoice": import("./generated/workstream/StartChoice").StartChoice;

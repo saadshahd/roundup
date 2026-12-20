@@ -179,9 +179,7 @@ pub enum EventData {
     RailRenamed { id: String, name: String },
     #[serde(rename = "project.requested")]
     ProjectRequested(project::Requested),
-    #[schemars(
-        description = "A3195: the Queue or the Project's cap changed; read `workstream.queue`."
-    )]
+    #[schemars(description = "A3195: the Queue changed; read `workstream.queue`.")]
     #[serde(rename = "workstream.queueChanged")]
     WorkstreamQueueChanged,
     #[schemars(
