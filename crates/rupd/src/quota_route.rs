@@ -3,6 +3,25 @@ use crate::*;
 use serde_json::Value;
 
 impl Daemon {
+    pub fn start_limits(self: &Arc<Self>) {
+        let daemon = Arc::downgrade(self);
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(600));
+            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            let mut first = true;
+            loop {
+                every.tick().await;
+                let Some(daemon) = daemon.upgrade() else {
+                    break;
+                };
+                if first || daemon.agents.working() {
+                    daemon.agents.refresh_limits();
+                }
+                first = false;
+            }
+        });
+    }
+
     pub(crate) fn watch_quota(&self, params: &Value) {
         let (Some(id), Some(payload)) = (
             params.get("id").and_then(Value::as_str),
@@ -10,9 +29,12 @@ impl Daemon {
         ) else {
             return;
         };
-        let Some(until) = agents::claude_code::quota_exhausted(payload, self.agents.now()) else {
+        let Some(until) = agents::claude_code::quota_exhausted(payload, self.agents.now())
+            .or_else(|| self.agents.note_spent(id, payload))
+        else {
             return;
         };
+        self.agents.refresh_limits();
         if !self.context.try_hand(id) {
             return;
         }

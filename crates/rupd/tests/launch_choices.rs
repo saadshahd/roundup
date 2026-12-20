@@ -34,7 +34,8 @@ impl Run {
                 .env("ROUNDUP_AGY_BIN", dir.path().join("agy"))
                 .env("ROUNDUP_SIDECAR_DIR", dir.path().join("unused-sidecar"))
                 .env("CLAUDE_CONFIG_DIR", dir.path().join("config"))
-                .env("FAKE_CLAUDE_LAUNCH_LOG", dir.path().join("launches"));
+                .env("FAKE_CLAUDE_LAUNCH_LOG", dir.path().join("launches"))
+                .env("FAKE_CLAUDE_USAGE_LOG", dir.path().join("usage-reads"));
         });
         let user = Client::connect(&daemon.socket).await.unwrap();
         Self {
@@ -705,4 +706,32 @@ async fn ar4_an_idle_daemon_starts_no_headroom_poll() {
         !run.dir.path().join("launches").exists(),
         "an idle daemon launched a vendor process"
     );
+}
+
+#[tokio::test]
+async fn ar8_an_idle_daemon_starts_no_read_after_its_start_read() {
+    let run = Run::start().await;
+    let reads = || {
+        std::fs::read_to_string(run.dir.path().join("usage-reads"))
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while reads() == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the start read");
+    let after_start = reads();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(reads(), after_start);
+}
+
+#[tokio::test]
+async fn ar8_a_missing_command_reads_as_no_reading_and_starts_still_work() {
+    let run = Run::start().await;
+    let listed = run.user.request("models.list", Value::Null).await.unwrap();
+    assert!(listed["engines"].as_array().is_some_and(|e| !e.is_empty()));
 }

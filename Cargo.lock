@@ -39,6 +39,7 @@ dependencies = [
  "git2",
  "hashlink",
  "imagesize",
+ "jiff 1.1.0",
  "jsonc-parser",
  "libproc",
  "log",

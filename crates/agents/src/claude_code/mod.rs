@@ -57,9 +57,11 @@ use crate::brief::WORKSTREAM_GUIDANCE;
 // `profiles.rs` still names it here; its own PR moves that import.
 pub(crate) use crate::brief::Role;
 pub(crate) use discovery::ImportCandidate;
+mod limit;
 pub use launch::{
     ExtensionSkills, Folders, INTENT_MISSING, Launcher, Request, STATE_EVENTS, settings_marker,
 };
+pub(crate) use limit::read_limits;
 pub(crate) use models::quota_headroom;
 pub use models::{LaunchFacts, Lean, Permission, efforts, engines, models, quota_exhausted};
 pub use profiles::{PROFILES, Profile, SCOUT_TOOLS, SCOUT_TOOLS_NO_MCP, profile};

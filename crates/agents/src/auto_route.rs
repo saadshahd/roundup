@@ -51,6 +51,7 @@ pub(crate) struct Window {
 pub(crate) struct Reading {
     pub headroom: QuotaHeadroom,
     pub burn_ratio: f64,
+    pub read_at: Option<i64>,
 }
 
 impl Reading {
@@ -62,6 +63,14 @@ impl Reading {
                 cost_weight,
             },
             burn_ratio: 1.0,
+            read_at: None,
+        }
+    }
+
+    pub(crate) fn read_at(self, now: i64) -> Self {
+        Self {
+            read_at: Some(now),
+            ..self
         }
     }
 
@@ -92,6 +101,8 @@ impl Reading {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tier {
     Subscription,
+    Unread,
+    Free,
     PayAsYouGo,
     Local,
 }
@@ -146,17 +157,25 @@ fn eligible(class: WorkClass, candidate: &Candidate) -> bool {
 }
 
 pub(crate) fn auto_route(class: WorkClass, candidates: &[Candidate]) -> Result<Routed, Conflict> {
-    for tier in [Tier::Subscription, Tier::PayAsYouGo, Tier::Local] {
+    for tier in [
+        Tier::Subscription,
+        Tier::Unread,
+        Tier::Free,
+        Tier::PayAsYouGo,
+        Tier::Local,
+    ] {
         let best = candidates
             .iter()
             .enumerate()
             .filter(|(_, c)| c.tier == tier && eligible(class, c))
             .max_by(|(_, a), (_, b)| score(a).total_cmp(&score(b)));
         if let Some((index, c)) = best {
-            let route_reason = format!(
-                "{} {} {}: highest pass rate with headroom, cheapest tier",
-                c.engine, c.model, c.effort
-            );
+            let why = match tier {
+                Tier::Free => "every plan is out, so a free model",
+                Tier::Unread => "no limit reading yet, so after every engine with one",
+                _ => "highest pass rate with headroom, cheapest tier",
+            };
+            let route_reason = format!("{} {} {}: {why}", c.engine, c.model, c.effort);
             return Ok(Routed {
                 index,
                 route_reason,
@@ -287,5 +306,54 @@ mod tests {
         let again = auto_route(WorkClass::JobBuild, &pool);
         assert!(start.elapsed() < std::time::Duration::from_millis(1));
         assert_eq!(first, again);
+    }
+
+    #[test]
+    fn ar9_a_free_model_is_not_picked_while_a_plan_model_has_headroom() {
+        let pool = [
+            cand("free", Tier::Free, 100.0, 0.1, 1.0, 10),
+            cand("plan", Tier::Subscription, 30.0, 5.0, 1.0, 6),
+        ];
+        assert_eq!(auto_route(WorkClass::Fix, &pool).unwrap().index, 1);
+    }
+
+    #[test]
+    fn ar9_a_free_model_is_picked_when_every_plan_is_out() {
+        let pool = [
+            cand("plan", Tier::Subscription, 0.0, 5.0, 1.0, 10),
+            cand("free", Tier::Free, 100.0, 0.1, 1.0, 6),
+            cand("api", Tier::PayAsYouGo, 100.0, 9.0, 1.0, 10),
+        ];
+        let routed = auto_route(WorkClass::Fix, &pool).unwrap();
+        assert_eq!(routed.index, 1);
+        assert!(routed.route_reason.contains("every plan is out"));
+    }
+
+    #[test]
+    fn ar9_the_door_goes_to_a_plan_model_not_a_free_one() {
+        let pool = [
+            cand("free", Tier::Free, 100.0, 0.1, 1.0, 10),
+            cand("plan", Tier::Subscription, 20.0, 5.0, 1.0, 6),
+        ];
+        assert_eq!(auto_route(WorkClass::Door, &pool).unwrap().index, 1);
+    }
+
+    #[test]
+    fn ar9_the_scoring_rule_is_unchanged_within_a_tier() {
+        let pool = [
+            cand("a", Tier::Free, 80.0, 5.0, 1.0, 9),
+            cand("b", Tier::Free, 80.0, 2.0, 1.0, 8),
+        ];
+        assert_eq!(auto_route(WorkClass::JobBuild, &pool).unwrap().index, 1);
+    }
+
+    #[test]
+    fn ar8_an_engine_with_no_reading_sorts_after_every_engine_with_one() {
+        let pool = [
+            cand("unread", Tier::Unread, 100.0, 0.1, 1.0, 10),
+            cand("read", Tier::Subscription, 30.0, 5.0, 1.0, 6),
+        ];
+        assert_eq!(auto_route(WorkClass::Fix, &pool).unwrap().index, 1);
+        assert_eq!(auto_route(WorkClass::Fix, &pool[..1]).unwrap().index, 0);
     }
 }
