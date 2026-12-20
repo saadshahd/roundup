@@ -135,7 +135,7 @@ Slowness comes from cost that grows with history, Agent count or time, and from 
    | a bitset | `Vec<bool>` | the flags are read or counted as a set |
 
    A cache is never the first fix: redesign first (P17.2). A rewrite lands only with its measured pair; one that measures no faster than the shape it replaces is dropped (`docs/perf.md`, "Layout rewrites: audit cases").
-   - Gate P17.G4: does a PR that adds or changes a hot-path structure carry no before and after table of allocations and time per operation, or does the table show no gain, or does a hot path still hold a shape from the Instead-of column that the table does not justify keeping?
+   - Gate P17.G4: does a PR that adds or changes a hot-path structure carry no before and after table of allocations and time per operation, or does the table show no gain, or does the PR leave a changed hot-path structure in a shape from the Instead-of column with no table showing why it stays?
    - Observer P17.O4: the PR's before and after table of allocations and time per operation, from one observer command on one host (`docs/perf.md`, R25–R27).
 5. **The user waits on nothing roundup holds.** Typing echo p95 is at most 2 ms above a plain terminal on the same Mac, ten Agents working. A local action (select a Rail row, switch Terminal, open a Pad, Todo or Changes) paints its final layout in the next frame (16 ms p95) with no Loading frame; model, git and GitHub content arrives in place at final size.
    - Gate P17.G5: does a local action show a Loading frame, or paint a layout that changes size when content arrives, or does a path add to typing echo?
