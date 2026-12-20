@@ -270,9 +270,9 @@ def keep(branch, issue, run_url):
         # `.agents/data/pr.md`'s title and body lines, which the fix run finishing the draft keeps.
         print(call('pr', 'create', '--draft', '--base', 'main', '--head', branch, '--title',
                    f"{ids}: {order['title']}" if ids else order['title'], '--body',
-                   f'Refs #{issue}\n' + (f'Scenarios: {ids}\n' if ids else '') + f'\nThe run {run_url} ended with these '
-                   'commits and no open PR, so `keep` pushed them with a fresh App token and opened this draft (L23); a '
-                   'fix run finishes it.'), end='')
+                   orders.for_agents('Before: a build run ended with commits and no PR. Now: the loop pushed them to this draft, '
+                                     'which a fix run finishes.', f'Refs #{issue}\n' + (f'Scenarios: {ids}\n' if ids else '')
+                                     + f'\nThe run {run_url} left the commits; `keep` pushed them with a fresh App token (L23).')), end='')
     finally:
         call('api', '-X', 'DELETE', '/installation/token')
 
@@ -530,23 +530,23 @@ def link(pr, issue=None):
     """L82: the loop writes PR `pr`'s `Closes #<issue>` when `orders.delivers` finds all the Issue's work in it, else
     `Refs #<issue>`, and its `Scenarios:` line, never the Builder: the Issue is `issue`, else the one the branch's work Key
     names, else the one the body links; `Scenarios:` is the Issue's line, else the diff's scenarios. A wrong or missing
-    line is replaced in place; `Closes` or `Fixes` naming the Issue stays, `Refs` becomes `Closes`. Returns the PR with its new body."""
+    line moves both to the top of the For Agents section; `Closes` or `Fixes` naming the Issue stays, `Refs` becomes `Closes`. Returns the PR with its new body."""
     body = original = pr['body'] or ''
-    found = LINKED.search(body)
+    found = re.search(r'^(?:Refs|Closes|Fixes) #(\d+).*$', body, re.M)
     issue = issue or issue_of(pr['headRefName']) or (int(found[1]) if found else None)
-    ids = ''
+    ids, lines = '', []
     if issue is None:
         print(f"PR #{pr['number']} names no Issue and no work Key finds one; no Closes or Refs line to write", file=sys.stderr)
     else:
         verb = 'Closes' if orders.delivers(pr['number'], target := orders.gh('api', f'repos/{{owner}}/{{repo}}/issues/{issue}')) else 'Refs'
         verb = 'Refs' if verb == 'Closes' and orders.awaits_mac(target) and flag(issue, f"PR #{pr['number']} delivers the build; its `Done when` still needs a Mac observation.", NEEDS_MAC) is None else verb
-        if not found or int(found[1]) != issue or (verb == 'Closes' and found[0].startswith('Refs')):
-            body = f"{verb} #{issue}\n{re.sub(r'^(?:Refs|Closes|Fixes):? #?\d+.*\n?', '', body, count=1, flags=re.M)}"
+        lines.append(found[0] if found and int(found[1]) == issue and not (verb == 'Closes' and found[0].startswith('Refs')) else f'{verb} #{issue}')
         ids = orders.field(target['body'] or '', 'Scenarios', '')
     ids = ids or ', '.join(changed_scenarios(pr['number'], pr['headRefOid']))
-    if ids and (line := f'Scenarios: {ids}') not in body.splitlines():
-        body = re.sub(r'^Scenarios:.*\n?', '', body, count=1, flags=re.M)
-        body = re.sub(r'^((?:Refs|Closes|Fixes) #\d+.*)$', lambda m: f'{m[1]}\n{line}', body, count=1, flags=re.M) if LINKED.search(body) else f'{line}\n{body}'
+    if not set(lines := lines + [f'Scenarios: {ids}'] * bool(ids)) <= set(body.splitlines()):
+        for pattern in [r'^(?:Refs|Closes|Fixes):? #?\d+.*\n?'] * (issue is not None) + [r'^Scenarios:.*\n?'] * bool(ids):
+            body = re.sub(pattern, '', body, count=1, flags=re.M)
+        body = orders.for_agents(re.sub(r'\n{3,}', '\n\n', body).lstrip('\n'), '\n'.join(lines))
     if body != original:
         call('api', '-X', 'PATCH', f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}", '-f', f'body={body}')
     return dict(pr, body=body)
@@ -709,7 +709,7 @@ def park(current, why):
     held = parked(current)
     text = re.sub(r'\nMain: \S+$', '', held or f'Parked: {why}') + f'\nMain: {main}'
     body = current['body'] or ''
-    body = PARKED.sub(lambda _: text, body, count=1) if held else f'{body.rstrip()}\n\n{text}\n'
+    body = PARKED.sub(lambda _: text, body, count=1) if held else orders.for_agents(body, text)
     call('api', '-X', 'PATCH', f'repos/{{owner}}/{{repo}}/pulls/{pr}', '-f', f'body={body}')
     comment(pr, f"{PARK}\nHead: {current['headRefOid']}\nMain: {main}\n\n{text.splitlines()[0]}")
     if not current['isDraft']:
@@ -801,7 +801,7 @@ def fix_task(pr, head, cause, run_id=0, output=None):
                         'Push to that branch. End as `.agents/builder.md` says: a ready PR with auto-merge armed, or a '
                         'draft with a `Stopped:` line. When the failure lies outside this PR\'s diff (`main` fails it too, '
                         'or it comes from outside the repository, such as an advisory database) and no change inside the '
-                        'PR clears it, push nothing and leave a draft whose body holds a paragraph starting `Parked:` '
+                        'PR clears it, push nothing and leave a draft whose For Agents section holds a paragraph starting `Parked:` '
                         'naming the failing check, its cause and the evidence: the PR waits for `main` to move, and this '
                         'run counts no attempt.'])
 

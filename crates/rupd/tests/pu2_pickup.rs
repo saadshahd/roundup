@@ -212,3 +212,39 @@ async fn pu2_a_failed_start_keeps_the_old_agent() {
     assert!(!err.message.is_empty());
     assert_eq!(tree(&run).await, before);
 }
+
+#[tokio::test]
+async fn hb2_a_pickup_moves_the_open_todos_of_the_ended_agent_to_the_new_one() {
+    let (run, a) = stopped_with_note("Next step: x").await;
+    let mut ids = Vec::new();
+    for owner in [json!(a), json!("child")] {
+        let todo = run
+            .user
+            .request("todo.create", json!({"title": "t"}))
+            .await
+            .unwrap();
+        run.user
+            .request("todo.assign", json!({"id": todo["id"], "owner": owner}))
+            .await
+            .unwrap();
+        ids.push(todo["id"].clone());
+    }
+    let b = run
+        .user
+        .request("agent.pickUp", json!({"id": a}))
+        .await
+        .unwrap()["id"]
+        .clone();
+    let todos = run.user.request("todo.list", Value::Null).await.unwrap();
+    let owner = |id: &Value| {
+        todos
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| &t["id"] == id)
+            .unwrap()["owner"]["id"]
+            .clone()
+    };
+    assert_eq!(owner(&ids[0]), b);
+    assert_ne!(owner(&ids[1]), b);
+}

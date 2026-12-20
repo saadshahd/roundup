@@ -451,6 +451,18 @@ impl Agents {
         if let Some(started) = started {
             started(&fresh, &details);
         }
+        if let Err(err) = self
+            .shared
+            .wiring
+            .hand_over_todos(ctx.actor.clone(), id.to_owned(), fresh.id.clone())
+            .await
+        {
+            log::warn!(
+                "agents: Todos of {id} not handed to {}: {}",
+                fresh.id,
+                err.message
+            );
+        }
         self.shared.retire(Actor::user(), id).await?;
         Ok(fresh)
     }

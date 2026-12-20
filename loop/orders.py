@@ -150,6 +150,17 @@ def marked(number, marker, since=0):
             if c['user']['login'] == BOT and c['body'].startswith(marker) and created(c['created_at']) >= since]
 
 
+FOR_AGENTS = '<details><summary>For Agents</summary>'
+
+
+def for_agents(body, text):
+    """`body` with `text` as the first paragraph of its For Agents section (`.agents/data/pr.md`), which ends the body
+    and is added when absent."""
+    if FOR_AGENTS in body:
+        return body.replace(FOR_AGENTS, f'{FOR_AGENTS}\n\n{text}', 1)
+    return f'{body.rstrip()}\n\n{FOR_AGENTS}\n\n{text}\n\n</details>\n'.lstrip()
+
+
 def field(body, name, default=None):
     found = re.findall(r'^' + re.escape(name) + r': (.+)$', body, re.M)
     if not found and default is not None:
