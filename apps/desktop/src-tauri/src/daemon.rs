@@ -49,8 +49,21 @@ impl Secret {
 
     /// A connection to `socket` whose first call is `app.attest`, so it holds the Daemon's trust in
     /// this App.
-    pub async fn connect(&self, socket: &Path) -> Result<Client, RpcError> {
-        let client = Client::connect(socket).await.map_err(RpcError::internal)?;
+    pub async fn connect(
+        &self,
+        socket: &Path,
+        project: &str,
+        operation: &str,
+    ) -> Result<Client, RpcError> {
+        let client = Client::connect(socket).await.map_err(|err| {
+            RpcError::internal(format!(
+                "{project}: could not {operation}; its Daemon is not running ({err})"
+            ))
+        })?;
+        self.attest(client).await
+    }
+
+    async fn attest(&self, client: Client) -> Result<Client, RpcError> {
         client
             .request("app.attest", serde_json::json!({ "secret": &*self.0 }))
             .await?;
@@ -230,8 +243,11 @@ async fn connect_after_bound(
         .map_err(|err| format!("could not read bound notification: {err}"))?;
     let secret = Secret::parse(&signal)?;
     drop(stdout);
+    let client = Client::connect(socket)
+        .await
+        .map_err(|err| format!("could not connect after bound notification: {err}"))?;
     let client = secret
-        .connect(socket)
+        .attest(client)
         .await
         .map_err(|err| format!("could not connect after bound notification: {err}"))?;
     client
