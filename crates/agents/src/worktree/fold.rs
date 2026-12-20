@@ -5,7 +5,9 @@
 //! `docs/evidence/crates/agents/evidence/z3802d/README.md`) or the Project is on a Machine.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use contracts::agent::{ChangedStatus, WorktreeState};
 use git2::{
@@ -22,6 +24,8 @@ use super::{Git, Worktree, canonical_path};
 /// More changed paths than this at once read the whole status, once, in place of a read each.
 const PATHS: usize = 64;
 const PATCH_IDS: usize = 4096;
+const SHAPES: usize = 16_384;
+const UPSTREAM: usize = 2048;
 
 /// One entry as `git status --porcelain -z` prints it: its index and working letters, and the path
 /// a rename came from.
@@ -63,6 +67,7 @@ pub(crate) struct Reads {
     /// Ahead and behind counted again.
     pub(crate) counts: usize,
     pub(crate) patches: usize,
+    pub(crate) shapes: usize,
 }
 
 /// A Worktree's status entries, ahead and behind, and which of its changes the Base's upstream
@@ -85,31 +90,74 @@ pub(crate) struct Fold {
     /// U7371b: the branch holds commits beyond the Base's upstream (else the Base), and each one's
     /// change is already there.
     integrated: bool,
+    unread: usize,
     reads: Reads,
-    patch_ids: PatchIds,
+    commits: Arc<Commits>,
 }
 
-struct PatchIds {
-    cache: LruCache<Oid, Option<Oid>>,
-    computed: usize,
+pub(crate) struct Commits(Mutex<Known>);
+
+struct Known {
+    shapes: LruCache<Oid, Option<u64>>,
+    patch_ids: LruCache<Oid, Option<Oid>>,
 }
 
-impl PatchIds {
-    fn new() -> Self {
-        Self {
-            cache: LruCache::new(PATCH_IDS),
-            computed: 0,
-        }
+impl Default for Commits {
+    fn default() -> Self {
+        Self(Mutex::new(Known {
+            shapes: LruCache::new(SHAPES),
+            patch_ids: LruCache::new(PATCH_IDS),
+        }))
+    }
+}
+
+impl Commits {
+    fn shape(
+        &self,
+        repo: &Repository,
+        oid: Oid,
+        reads: &mut Reads,
+    ) -> Result<Option<u64>, git2::Error> {
+        self.known(
+            oid,
+            |known| &mut known.shapes,
+            &mut reads.shapes,
+            || shape(repo, oid),
+        )
     }
 
-    fn of(&mut self, repo: &Repository, oid: Oid) -> Result<Option<Oid>, git2::Error> {
-        if let Some(id) = self.cache.get(&oid) {
-            return Ok(*id);
+    fn patch_id(
+        &self,
+        repo: &Repository,
+        oid: Oid,
+        reads: &mut Reads,
+    ) -> Result<Option<Oid>, git2::Error> {
+        self.known(
+            oid,
+            |known| &mut known.patch_ids,
+            &mut reads.patches,
+            || patch_id(repo, oid),
+        )
+    }
+
+    fn known<T: Copy>(
+        &self,
+        oid: Oid,
+        table: fn(&mut Known) -> &mut LruCache<Oid, T>,
+        read_count: &mut usize,
+        read: impl FnOnce() -> Result<T, git2::Error>,
+    ) -> Result<T, git2::Error> {
+        if let Some(fact) = table(&mut self.lock()).get(&oid) {
+            return Ok(*fact);
         }
-        let id = patch_id(repo, oid)?;
-        self.computed += 1;
-        self.cache.insert(oid, id);
-        Ok(id)
+        let fact = read()?;
+        *read_count += 1;
+        table(&mut self.lock()).insert(oid, fact);
+        Ok(fact)
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Known> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -120,12 +168,12 @@ impl Git {
         if !matches!(self.remote(), Ok(None)) {
             return Err("the Project is on a Machine".into());
         }
-        Fold::open(worktree).map_err(|err| err.message().to_owned())
+        Fold::open(worktree, self.commits.clone()).map_err(|err| err.message().to_owned())
     }
 }
 
 impl Fold {
-    fn open(worktree: &Worktree) -> Result<Self, git2::Error> {
+    fn open(worktree: &Worktree, commits: Arc<Commits>) -> Result<Self, git2::Error> {
         let mut fold = Self {
             worktree: worktree.clone(),
             root: canonical_path(&worktree.path),
@@ -139,8 +187,9 @@ impl Fold {
             behind: 0,
             ahead: 0,
             integrated: false,
+            unread: 0,
             reads: Reads::default(),
-            patch_ids: PatchIds::new(),
+            commits,
         };
         fold.apply(&Changes {
             rescan: true,
@@ -229,10 +278,7 @@ impl Fold {
 
     #[cfg(test)]
     pub(crate) fn reads(&self) -> Reads {
-        Reads {
-            patches: self.patch_ids.computed,
-            ..self.reads
-        }
+        self.reads
     }
 
     /// Reads one changed path, and the other side of a rename it is part of, so git2 pairs it again.
@@ -284,12 +330,15 @@ impl Fold {
     fn count(&mut self, repo: &Repository) -> Result<(), git2::Error> {
         self.reads.counts += 1;
         let tips = &self.tips;
+        let mut unread = 0;
         (self.behind, self.ahead) = if tips.is_empty() {
             (0, 0)
         } else if let Some(upstream) = self.upstream {
             let mut unlanded = BTreeSet::new();
             for tip in tips {
-                unlanded.extend(unlanded_commits(repo, &mut self.patch_ids, upstream, *tip)?);
+                let read = unlanded_commits(repo, &self.commits, &mut self.reads, upstream, *tip)?;
+                unread = unread.max(read.unread);
+                unlanded.extend(read.commits);
             }
             let behind = match self.base {
                 Some(base) => walk(repo, &[base], tips)?.len(),
@@ -308,9 +357,18 @@ impl Fold {
             )
         };
         self.integrated = match (self.branch, self.upstream.or(self.base)) {
-            (Some(branch), Some(target)) => integrated(repo, &mut self.patch_ids, branch, target)?,
+            (Some(branch), Some(target)) => {
+                integrated(repo, &self.commits, &mut self.reads, branch, target)?
+            }
             _ => false,
         };
+        if unread > 0 && self.unread == 0 {
+            log::info!(
+                "worktree fold: {}: {unread} upstream commits past the oldest {UPSTREAM} unread; ahead counts their patches unlanded",
+                self.worktree.path.display()
+            );
+        }
+        self.unread = unread;
         Ok(())
     }
 
@@ -628,14 +686,18 @@ fn beyond_every_ref(repo: &Repository, branch: &str, tips: &[Oid]) -> Result<usi
 /// patch is there, or merging `branch` into `target` changes nothing (a squash).
 fn integrated(
     repo: &Repository,
-    patch_ids: &mut PatchIds,
+    commits: &Commits,
+    reads: &mut Reads,
     branch: Oid,
     target: Oid,
 ) -> Result<bool, git2::Error> {
     if walk(repo, &[branch], &[target])?.is_empty() {
         return Ok(false);
     }
-    if unlanded_commits(repo, patch_ids, target, branch)?.is_empty() {
+    if unlanded_commits(repo, commits, reads, target, branch)?
+        .commits
+        .is_empty()
+    {
         return Ok(true);
     }
     let (ours, theirs) = (repo.find_commit(target)?, repo.find_commit(branch)?);
@@ -648,39 +710,52 @@ fn integrated(
     Ok(changed.deltas().len() == 0)
 }
 
+#[derive(Default)]
+struct Unlanded {
+    commits: Vec<Oid>,
+    unread: usize,
+}
+
 /// LR8672a: `rev-list --right-only --cherry-pick upstream...tip`, the commits of `tip` whose patch
-/// `upstream` lacks.
+/// `upstream` lacks, reading only the oldest `UPSTREAM` commits `upstream` holds (LR8672i).
 fn unlanded_commits(
     repo: &Repository,
-    patch_ids: &mut PatchIds,
+    commits: &Commits,
+    reads: &mut Reads,
     upstream: Oid,
     tip: Oid,
-) -> Result<Vec<Oid>, git2::Error> {
+) -> Result<Unlanded, git2::Error> {
     let ours = walk(repo, &[tip], &[upstream])?;
     if ours.is_empty() {
-        return Ok(ours);
+        return Ok(Unlanded::default());
     }
     let theirs = walk(repo, &[upstream], &[tip])?;
     let mut shapes = HashSet::new();
     for oid in &ours {
-        shapes.extend(files(repo, *oid)?);
+        shapes.extend(commits.shape(repo, *oid, reads)?);
     }
     let mut landed = HashSet::new();
-    for oid in theirs {
-        if files(repo, oid)?.is_some_and(|files| shapes.contains(&files)) {
-            landed.extend(patch_ids.of(repo, oid)?);
+    for oid in theirs.iter().rev().take(UPSTREAM) {
+        if commits
+            .shape(repo, *oid, reads)?
+            .is_some_and(|shape| shapes.contains(&shape))
+        {
+            landed.extend(commits.patch_id(repo, *oid, reads)?);
         }
     }
     let mut unlanded = Vec::new();
     for oid in ours {
-        if !patch_ids
-            .of(repo, oid)?
+        if !commits
+            .patch_id(repo, oid, reads)?
             .is_some_and(|id| landed.contains(&id))
         {
             unlanded.push(oid);
         }
     }
-    Ok(unlanded)
+    Ok(Unlanded {
+        commits: unlanded,
+        unread: theirs.len().saturating_sub(UPSTREAM),
+    })
 }
 
 /// A commit's patch id; none for a merge, which git never matches by patch.
@@ -691,14 +766,68 @@ fn patch_id(repo: &Repository, oid: Oid) -> Result<Option<Oid>, git2::Error> {
     diff.map(|diff| diff.patchid(None)).transpose()
 }
 
-fn files(repo: &Repository, oid: Oid) -> Result<Option<Vec<Vec<u8>>>, git2::Error> {
-    let diff = commit_diff(repo, oid, &mut DiffOptions::new())?;
-    Ok(diff.map(|diff| {
-        diff.deltas()
-            .flat_map(|delta| [delta.old_file(), delta.new_file()])
-            .map(|file| file.path_bytes().unwrap_or_default().to_vec())
+fn shape(repo: &Repository, oid: Oid) -> Result<Option<u64>, git2::Error> {
+    let commit = repo.find_commit(oid)?;
+    let parent = match commit.parent_count() {
+        0 => None,
+        1 => Some(commit.parent(0)?.tree()?),
+        _ => return Ok(None),
+    };
+    let mut paths = Vec::new();
+    changed_paths(
+        repo,
+        parent.as_ref(),
+        Some(&commit.tree()?),
+        &mut Vec::new(),
+        &mut paths,
+    )?;
+    let mut hasher = DefaultHasher::new();
+    paths.hash(&mut hasher);
+    Ok(Some(hasher.finish()))
+}
+
+fn changed_paths(
+    repo: &Repository,
+    old: Option<&Tree>,
+    new: Option<&Tree>,
+    prefix: &mut Vec<u8>,
+    out: &mut Vec<Vec<u8>>,
+) -> Result<(), git2::Error> {
+    let entries = |tree: Option<&Tree>| -> BTreeMap<Vec<u8>, (Oid, i32, Option<ObjectType>)> {
+        tree.into_iter()
+            .flat_map(Tree::iter)
+            .map(|e| (e.name_bytes().to_vec(), (e.id(), e.filemode(), e.kind())))
             .collect()
-    }))
+    };
+    let (old, new) = (entries(old), entries(new));
+    let names: BTreeSet<&Vec<u8>> = old.keys().chain(new.keys()).collect();
+    for name in names {
+        let (before, after) = (old.get(name), new.get(name));
+        if before == after {
+            continue;
+        }
+        let subtree = |entry: Option<&(Oid, i32, Option<ObjectType>)>| {
+            entry
+                .filter(|(_, _, kind)| *kind == Some(ObjectType::Tree))
+                .map(|(id, _, _)| repo.find_tree(*id))
+                .transpose()
+        };
+        let is_file = |entry: Option<&(Oid, i32, Option<ObjectType>)>| {
+            entry.is_some_and(|(_, _, kind)| *kind != Some(ObjectType::Tree))
+        };
+        let len = prefix.len();
+        prefix.extend_from_slice(name);
+        if is_file(before) || is_file(after) {
+            out.push(prefix.clone());
+        }
+        let (before, after) = (subtree(before)?, subtree(after)?);
+        if before.is_some() || after.is_some() {
+            prefix.push(b'/');
+            changed_paths(repo, before.as_ref(), after.as_ref(), prefix, out)?;
+        }
+        prefix.truncate(len);
+    }
+    Ok(())
 }
 
 fn commit_diff<'repo>(
