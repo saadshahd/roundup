@@ -155,6 +155,7 @@ export const installFakeExcalidraw = (): FakeExcalidraw => {
           current = config;
           latest = config.initialData.elements;
           config.excalidrawAPI({
+            refresh: () => undefined,
             updateScene: scene => {
               fake.sceneUpdates += 1;
 
