@@ -132,7 +132,6 @@ fn main() {
             });
         if wanted {
             let ok = std::panic::catch_unwind(|| {
-                // The saved-window and panel observers show real AppKit windows on this desktop.
                 if name.starts_with("u3787e_") || name.starts_with("u3787f_panel_") {
                     assert!(
                         std::env::var_os("CI").is_some()
