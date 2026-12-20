@@ -57,6 +57,14 @@ if sys.argv[1:3] == ["plugin", "test"]:
     sys.exit(0)
 
 
+if sys.argv[1:3] == ["-p", "/usage"]:
+    if os.environ.get("FAKE_CLAUDE_USAGE_LOG"):
+        with open(os.environ["FAKE_CLAUDE_USAGE_LOG"], "a") as log:
+            log.write(" ".join(sys.argv[1:]) + "\n")
+    print(json.dumps({"type": "result", "is_error": False, "result": "Current week (all models): 10% used \u00b7 resets Dec 23 at 4pm (Europe/London)"}))
+    sys.exit(0)
+
+
 if "--rewind-files" in sys.argv:
     if "FAKE_CLAUDE_REWIND_LOG" in os.environ:
         with open(os.environ["FAKE_CLAUDE_REWIND_LOG"], "a") as log:
