@@ -8,7 +8,8 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::unix::pipe::Sender;
 use tokio::net::{UnixListener, UnixStream};
 
-const SHUTDOWN_BOUND: Duration = Duration::from_secs(2);
+const SHUTDOWN_BOUND: Duration = Duration::from_secs(6);
+const LOCK_WAIT: Duration = Duration::from_secs(3);
 
 fn main() -> io::Result<()> {
     let begun = std::time::Instant::now();
@@ -56,7 +57,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
         .map_or_else(std::env::current_dir, |dir| Ok(PathBuf::from(dir)))?;
     // N1: the Project's data lives in the App's data dir, never in the Project dir.
     let data = rupd::data::data_dir()?;
-    let _project_lock = match rupd::data::lock_project(&data, &project) {
+    let _project_lock = match rupd::data::lock_project(&data, &project, LOCK_WAIT) {
         Ok(lock) => lock,
         Err(err) => {
             let _ = writeln!(io::stderr(), "rupd: refusing to start: {err}");

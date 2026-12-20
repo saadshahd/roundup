@@ -21,7 +21,7 @@ use wait_timeout::ChildExt as _;
 mod rupd_harness;
 
 const EXIT_BOUND: Duration = Duration::from_secs(15);
-const RL1_BOUND: Duration = Duration::from_secs(5);
+const RL1_BOUND: Duration = Duration::from_secs(8);
 
 fn start(attached: bool, stdin: impl FnOnce(&mut Command)) -> Running {
     let dir = tempfile::tempdir().unwrap();
