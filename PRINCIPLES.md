@@ -123,8 +123,19 @@ Slowness comes from cost that grows with history, Agent count or time, and from 
 3. **Outside state folds on its change.** A copy of state roundup does not own (git, GitHub, Claude Code transcripts) updates only on that source's change signal; where none exists, only while something is pending (a running check, armed auto-merge) or right after roundup's own act (a push, an Agent's `gh` command). It shows its age.
    - Gate P17.G3: is a copy of outside state refreshed by a timer or by a read, or does it show no age?
    - Observer P17.O3: with nothing pending and no act of roundup's own, a copy's source is read zero times in 60 s; a change signal or an act refreshes it once.
-4. **Data in the layout its hottest reader walks.** On a path that runs per keystroke, per output chunk, per event or per tick: live items in a flat array addressed by slot handles, not a map keyed by id; bits packed into a handle only when fixed for its life; a field a loop reads alone stored apart; small lists inline; flags as bits; each lookup on the structure that fits its common answer.
-   - Gate P17.G4: does a per-keystroke, per-chunk, per-event or per-tick path walk a map keyed by id, an array of wide records for one field, or a heap list that is usually small, with no stated allocations and time per operation before and after?
+4. **Data in the layout its hottest reader walks.** A hot path is Rust code that runs per keystroke, per output chunk, per event or per tick in `crates/agents`, `crates/terminal`, the Daemon (`crates/rupd`) or the GPUI terminal. Cold paths (once per user action, per RPC write, at startup, or at most 1 Hz), UI copy and the web App are outside. On a hot path each shape on the right gives way to the one on the left:
+
+   | Use | Instead of | Applies when |
+   |---|---|---|
+   | flat array indexed by a dense integer handle | `HashMap`/`BTreeMap` keyed by that integer | the keys are dense and the path looks up or walks them |
+   | an index into that array as the link | `Rc`, `Arc`, `Box` or a reference between items | the items live in one array |
+   | tag bits in the handle's upper bits | a side table read each step for the tag | the tag is fixed for the handle's life |
+   | one array per field (structure of arrays) | an array of records | a loop reads one field of many records |
+   | inline capacity (`smallvec` or `arrayvec`) | a heap `Vec` | the path allocates the list on every operation and it usually holds under the capacity |
+   | a bitset | `Vec<bool>` | the flags are read or counted as a set |
+
+   A cache is never the fix: a slow design is redesigned (P17.2). A rewrite lands only with its measured pair; one that measures no faster than the shape it replaces is dropped (`docs/perf.md`, "Layout rewrites: audit cases").
+   - Gate P17.G4: does a PR that adds or changes a hot-path structure carry no before and after table of allocations and time per operation, or does the table show no gain, or does a hot path still hold a shape from the Instead-of column that the table does not justify keeping?
    - Observer P17.O4: the PR's before and after table of allocations and time per operation, from one observer command on one host (`docs/perf.md`, R25–R27).
 5. **The user waits on nothing roundup holds.** Typing echo p95 is at most 2 ms above a plain terminal on the same Mac, ten Agents working. A local action (select a Rail row, switch Terminal, open a Pad, Todo or Changes) paints its final layout in the next frame (16 ms p95) with no Loading frame; model, git and GitHub content arrives in place at final size.
    - Gate P17.G5: does a local action show a Loading frame, or paint a layout that changes size when content arrives, or does a path add to typing echo?
