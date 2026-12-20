@@ -49,6 +49,14 @@ pub(crate) struct Changes {
     pub(crate) rescan: bool,
 }
 
+impl Changes {
+    pub(crate) fn note_path(&mut self, path: &Path) {
+        if self.paths.len() <= PATHS {
+            self.paths.insert(path.to_owned());
+        }
+    }
+}
+
 /// What a fold has read since it opened, for the tests that count it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Reads {

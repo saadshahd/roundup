@@ -467,7 +467,7 @@ impl Shared {
                     if change.rescan {
                         changes.rescan = true;
                     } else {
-                        changes.paths.insert(change.path.clone());
+                        changes.note_path(&change.path);
                     }
                 });
             }
