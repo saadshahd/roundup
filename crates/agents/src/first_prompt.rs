@@ -157,7 +157,7 @@ impl Shared {
             retry_enter: true,
         };
         Some(
-            self.prompt(id, text, Some(attempt), true, Some(record))
+            self.prompt(id, text, Some(attempt), true, false, Some(record))
                 .await,
         )
     }

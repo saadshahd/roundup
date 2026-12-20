@@ -212,6 +212,7 @@ pub(crate) mod tests {
             unread: Arc::new(tokio::sync::Semaphore::new(crate::UNREAD_BYTES)),
             ended: program_ended,
             recorder: Arc::new(OnceLock::new()),
+            line: crate::draft::Line::new(crate::Draft::Clear),
         }));
         (id, queued)
     }

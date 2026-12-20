@@ -584,6 +584,31 @@ impl Store {
             .map_err(Error::internal)
     }
 
+    pub(crate) fn resend(&self, id: u32) -> Result<bool, Error> {
+        let first = self
+            .db
+            .execute(
+                "INSERT OR IGNORE INTO message_resent (message_id) VALUES (?1)",
+                params![id],
+            )
+            .map_err(Error::internal)?
+            == 1;
+        if first {
+            self.clear_flight(id)?;
+        }
+        Ok(first)
+    }
+
+    pub(crate) fn resent(&self, id: u32) -> Result<bool, Error> {
+        self.db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM message_resent WHERE message_id = ?1)",
+                params![id],
+                |row| row.get(0),
+            )
+            .map_err(Error::internal)
+    }
+
     pub(crate) fn clear_flight(&self, id: u32) -> Result<(), Error> {
         self.db
             .execute(

@@ -135,6 +135,7 @@ impl Agents {
                 text,
                 Some(attempt),
                 true,
+                false,
                 Some(PromptRecord {
                     attempt: None,
                     revision: None,

@@ -1,3 +1,4 @@
+use agents::PromptError;
 use agents::claude_code::inbox::Entry;
 use contracts::agent::Inbox;
 
@@ -36,8 +37,10 @@ pub trait NoteInbox: Send + Sync {
         Vec::new()
     }
     fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox>;
-    async fn prompt(&self, _agent: &str, _text: &str) -> Result<(), RpcError> {
-        Err(RpcError::internal("typed delivery is not supported"))
+    async fn prompt(&self, _agent: &str, _text: &str) -> Result<(), agents::PromptError> {
+        Err(agents::PromptError::Rail(RpcError::internal(
+            "typed delivery is not supported",
+        )))
     }
 }
 
@@ -107,10 +110,8 @@ impl NoteInbox for agents::Agents {
         self.inbox_write(agent, notes)
     }
 
-    async fn prompt(&self, agent: &str, text: &str) -> Result<(), RpcError> {
-        self.prompt(agent, agents::Steer::Instruction(text))
-            .await
-            .map_err(RpcError::from)
+    async fn prompt(&self, agent: &str, text: &str) -> Result<(), agents::PromptError> {
+        self.prompt(agent, agents::Steer::Message(text)).await
     }
 }
 
@@ -163,7 +164,11 @@ fn load_typed_queue(
             if failure::awaits_receipt(inner, agent, m.id) {
                 continue;
             }
-            unconfirmed.push(m.id);
+            if failure::has_receipt_record(inner, agent, at, m.id) || !store.resend(m.id)? {
+                unconfirmed.push(m.id);
+            } else {
+                fresh.push(m);
+            }
         } else {
             fresh.push(m);
         }
@@ -211,11 +216,12 @@ fn quote_header_lines(text: &str) -> String {
     out
 }
 
-fn typed_header(from: &str, kind: MessageKind, id: u32) -> String {
+fn typed_header(from: &str, kind: MessageKind, id: u32, resent: bool) -> String {
+    let again = if resent { ", resent" } else { "" };
     if kind == MessageKind::Question {
-        format!("[from {from}, question #{id} — answer with replyTo: {id}]")
+        format!("[from {from}, question #{id}{again} — answer with replyTo: {id}]")
     } else {
-        format!("[from {from}]")
+        format!("[from {from}{again}]")
     }
 }
 
@@ -231,7 +237,7 @@ async fn render_typed_batch(
     if !senders.is_empty() && observe_rail_nodes(inner).await.is_err() {
         return Ok(None);
     }
-    let (names, payloads) = {
+    let (names, payloads, resent) = {
         let store = lock(&inner.store);
         let mut names = std::collections::HashMap::new();
         for id in senders {
@@ -241,12 +247,20 @@ async fn render_typed_batch(
             names.insert(id.to_owned(), name);
         }
         let payloads = store.payloads(notes)?;
-        (names, payloads)
+        let mut resent = Vec::new();
+        for note in notes {
+            resent.push(store.resent(note.id)?);
+        }
+        (names, payloads, resent)
     };
     let mut empty_ids = Vec::new();
     let mut typed_ids = Vec::new();
     let mut text_out = String::new();
-    for (note, text) in notes.iter().zip(pushes::bodies_of(notes, &payloads)) {
+    for ((note, text), resent) in notes
+        .iter()
+        .zip(pushes::bodies_of(notes, &payloads))
+        .zip(resent)
+    {
         if text.is_empty() {
             empty_ids.push(note.id);
             continue;
@@ -261,7 +275,7 @@ async fn render_typed_batch(
         } else {
             note.from.id.as_str()
         };
-        let header = typed_header(from, note.kind, note.id);
+        let header = typed_header(from, note.kind, note.id, resent);
         if !text_out.is_empty() {
             text_out.push_str("\n\n");
         }
@@ -323,16 +337,19 @@ pub(crate) async fn deliver_typed(
     let Some(inbox) = inner.inbox.get() else {
         return Ok(());
     };
+    let unsent = |reason| -> Result<(), Error> {
+        for id in &typed_ids {
+            lock(&inner.store).clear_flight(*id)?;
+        }
+        failure::hold(inner, &typed_ids, Some(reason));
+        Ok(())
+    };
     if let Ok(nodes) = load_rail_nodes(inner).await
         && nodes.iter().any(|node| {
             node.id == agent && node.channel() == Some(contracts::agent::Channel::Missing)
         })
     {
-        for id in &typed_ids {
-            lock(&inner.store).clear_flight(*id)?;
-        }
-        failure::hold(inner, &typed_ids, Some(failure::NO_CHANNEL));
-        return Ok(());
+        return unsent(failure::NO_CHANNEL);
     }
     match inbox.prompt(agent, &text).await {
         Ok(()) => {
@@ -347,22 +364,18 @@ pub(crate) async fn deliver_typed(
             }
             failure::forget_settled(inner)?;
         }
-        Err(err) if err.code == code::BUSY => {
-            for id in &typed_ids {
-                lock(&inner.store).clear_flight(*id)?;
-            }
-            failure::hold(inner, &typed_ids, Some(failure::RECEIVER_BUSY));
-        }
-        Err(err) if err.code == code::NOT_ACCEPTED => {
+        Err(PromptError::Busy { .. }) => unsent(failure::RECEIVER_BUSY)?,
+        Err(PromptError::Wait { .. }) => unsent(failure::DRAFT_OPEN)?,
+        Err(PromptError::NotAccepted { .. }) => {
             failure::typed_unreceipted(inner, agent, at, &typed_ids);
         }
-        Err(err) if err.code == code::NOT_FOUND => {
+        Err(PromptError::NotFound { .. }) => {
             for id in &typed_ids {
                 lock(&inner.store).clear_flight(*id)?;
             }
             failure::record(inner, agent, failure::WRITE_FAILED);
         }
-        Err(err) => {
+        Err(PromptError::Rail(err)) => {
             for id in &typed_ids {
                 lock(&inner.store).clear_flight(*id)?;
             }
@@ -398,7 +411,7 @@ mod ay9_tests {
         fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
             Err(Inbox::Missing)
         }
-        async fn prompt(&self, agent: &str, text: &str) -> Result<(), RpcError> {
+        async fn prompt(&self, agent: &str, text: &str) -> Result<(), PromptError> {
             lock(&self.typed).push((agent.to_owned(), text.to_owned()));
             Ok(())
         }
@@ -504,10 +517,13 @@ mod ay14_tests {
     #[test]
     fn b10848_a_typed_question_header_names_its_id() {
         assert_eq!(
-            typed_header("Ann", MessageKind::Question, 370),
+            typed_header("Ann", MessageKind::Question, 370, false),
             "[from Ann, question #370 — answer with replyTo: 370]"
         );
-        assert_eq!(typed_header("Ann", MessageKind::Note, 370), "[from Ann]");
+        assert_eq!(
+            typed_header("Ann", MessageKind::Note, 370, false),
+            "[from Ann]"
+        );
     }
 
     #[test]
@@ -624,13 +640,18 @@ mod ay19_tests {
         fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
             Err(Inbox::Missing)
         }
-        async fn prompt(&self, _: &str, text: &str) -> Result<(), RpcError> {
+        async fn prompt(&self, _: &str, text: &str) -> Result<(), PromptError> {
             if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
-                return Err(RpcError::internal("the Terminal refused the write"));
+                return Err(PromptError::Rail(RpcError::internal(
+                    "the Terminal refused the write",
+                )));
             }
             lock(&self.typed).push(text.to_owned());
             if self.late.load(std::sync::atomic::Ordering::SeqCst) {
-                return Err(RpcError::not_accepted("agy-1 did not accept the prompt"));
+                return Err(PromptError::NotAccepted {
+                    id: "agy-1".into(),
+                    name: "agy-1".into(),
+                });
             }
             Ok(())
         }
@@ -800,9 +821,12 @@ mod dcl1b_tests {
     async fn unconfirmed() -> (Messages, Arc<super::ay19_tests::Typist>, Ctx, u32) {
         let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
         let sent = messages.send(&ctx, note("hello")).await.unwrap();
-        lock(&messages.inner.store)
-            .record_flight(sent.id, sent.id)
-            .unwrap();
+        {
+            let store = lock(&messages.inner.store);
+            store.record_flight(sent.id, sent.id).unwrap();
+            assert!(store.resend(sent.id).unwrap());
+            store.record_flight(sent.id, sent.id).unwrap();
+        }
         lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
         crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
         (messages, typist, ctx, sent.id)
@@ -848,6 +872,34 @@ mod dcl1b_tests {
 
         crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
         assert!(lock(&typist.typed).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod tg10_tests {
+    use super::ay19_tests::{idle_agy, note};
+    use super::*;
+    use contracts::agent::Channel;
+
+    #[tokio::test(start_paused = true)]
+    async fn tg10_unacked_requeued_once() {
+        let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
+        let sent = messages.send(&ctx, note("hello")).await.unwrap();
+        lock(&messages.inner.store)
+            .record_flight(sent.id, sent.id)
+            .unwrap();
+        lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
+        typist.late.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+        assert_eq!(*lock(&typist.typed), ["[from you, resent]\nhello"]);
+
+        lock(&messages.inner.failures).typed.clear();
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+        assert_eq!(lock(&typist.typed).len(), 1);
+        assert_eq!(
+            messages.delivery_failure("agy-1"),
+            Some(failure::UNCONFIRMED)
+        );
     }
 }
 

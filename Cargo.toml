@@ -23,6 +23,7 @@ specta = { version = "=2.0.0-rc.27", features = ["derive"] }
 specta-serde = "=0.0.14"
 specta-typescript = "=0.0.14"
 vt100 = "=0.16.2"
+vte = "=0.15.0"
 regex = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "macros", "sync", "time"] }
 
