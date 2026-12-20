@@ -94,3 +94,16 @@ process.exit(0);
         0o600
     );
 }
+
+#[test]
+fn op3_a_symlinked_socket_folder_still_launches_with_typing_only() {
+    let fx = fixture();
+    let elsewhere = fx.data.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let socket =
+        super::inbox_socket(fx.var(), &fx.data, crate::id::AgentId::parse("7").unwrap()).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, socket.parent().unwrap()).unwrap();
+    launch_with(fx.var(), &fx.request()).unwrap();
+    let plugin = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(plugin.contains("const SOCKET = null;"), "{plugin}");
+}

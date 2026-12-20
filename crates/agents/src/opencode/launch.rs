@@ -76,20 +76,15 @@ pub(crate) fn inbox_socket(
     super::inbox::socket_path(&temp, &plugin_dir(data, id))
 }
 
-fn socket_folder(socket: &Path) -> Result<(), RpcError> {
+fn socket_folder(socket: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     let Some(folder) = socket.parent() else {
-        return Ok(());
+        return false;
     };
-    if is_symlink(folder) {
-        return Err(RpcError::new(
-            code::INVALID_PARAMS,
-            format!("{} is a symlink", folder.display()),
-        ));
-    }
-    std::fs::create_dir_all(folder).map_err(RpcError::internal)?;
-    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
-        .map_err(RpcError::internal)
+    !is_symlink(folder)
+        && std::fs::create_dir_all(folder).is_ok()
+        && std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700)).is_ok()
+        && super::inbox::private(socket)
 }
 
 /// Where the pinned moo.md plugin unpacks, inside the naming plugin's folder so `discard` removes both.
@@ -155,10 +150,7 @@ pub(super) fn launch_with(
         .rup
         .to_str()
         .ok_or_else(|| RpcError::internal("rup path is not UTF-8"))?;
-    let socket = inbox_socket(&var, request.data, id);
-    if let Some(socket) = &socket {
-        socket_folder(socket)?;
-    }
+    let socket = inbox_socket(&var, request.data, id).filter(|socket| socket_folder(socket));
     let plugin = plugin_script(
         rup,
         id,

@@ -18,6 +18,14 @@ pub(crate) fn socket_path(temp: &Path, plugin_dir: &Path) -> Option<PathBuf> {
     (path.as_os_str().len() <= SOCKET_PATH_MAX).then_some(path)
 }
 
+pub(crate) fn private(socket: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    socket
+        .parent()
+        .and_then(|folder| std::fs::symlink_metadata(folder).ok())
+        .is_some_and(|meta| meta.is_dir() && meta.permissions().mode() & 0o077 == 0)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Reply {
     Absent,
@@ -32,6 +40,9 @@ pub(crate) fn hand(
     session: Option<&str>,
     within: Duration,
 ) -> Reply {
+    if !private(socket) {
+        return Reply::Absent;
+    }
     let Ok(mut stream) = UnixStream::connect(socket) else {
         return Reply::Absent;
     };
@@ -83,7 +94,9 @@ mod tests {
     use std::os::unix::net::UnixListener;
 
     fn serve(reply: &'static str) -> (tempfile::TempDir, PathBuf, std::thread::JoinHandle<String>) {
+        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         let path = dir.path().join("s.sock");
         let listener = UnixListener::bind(&path).unwrap();
         let handle = std::thread::spawn(move || {
@@ -139,6 +152,23 @@ mod tests {
         let reply = hand(&path, 1, "hi", None, Duration::from_millis(100));
         assert!(matches!(reply, Reply::Unacked(_)), "{reply:?}");
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn op1_a_symlinked_or_shared_socket_folder_is_never_used() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, path, _handle) = serve("{\"ok\":true,\"id\":\"msg_rup_abc_12\"}\n");
+        let outside = tempfile::tempdir().unwrap();
+        let link = outside.path().join("rup-oc");
+        std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+        assert_eq!(
+            hand(&link.join("s.sock"), 12, "hi", None, REPLY_WITHIN),
+            Reply::Absent
+        );
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(hand(&path, 12, "hi", None, REPLY_WITHIN), Reply::Absent);
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(hand(&path, 12, "hi", None, REPLY_WITHIN), Reply::Acked);
     }
 
     #[test]

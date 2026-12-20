@@ -166,6 +166,11 @@ fn plugin_on(
     )
     .unwrap();
     std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+    std::fs::set_permissions(
+        socket.parent().unwrap(),
+        std::os::unix::fs::PermissionsExt::from_mode(0o700),
+    )
+    .unwrap();
     let _ = std::fs::remove_file(&socket);
     let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
     let taken = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
