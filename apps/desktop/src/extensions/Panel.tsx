@@ -146,20 +146,28 @@ const Ticks = (props: { track: Of<"step-track"> }) =>
     <For each={props.track.steps}>{(_step, index) => <span class="panel-mini-tick" data-state={tickState(index(), props.track)} />}</For>
   </span>;
 
+const chipOf = (name: string | null | undefined, context: Context) => {
+  const named = name ? context.panel.elements[name] : undefined;
+
+  return named?.kind === "chip" ? named : undefined;
+};
+
+const drawTrackedWait = (element: Of<"wait-row">, id: string, track: Of<"step-track">, context: Context, gap: boolean): JSX.Element => {
+  const chip = chipOf(element.chip, context);
+  const split = NUMBERED.exec(element.title);
+
+  return <ListboxItem class="panel-wait" value={id} data-tracked="" data-tone={element.tone ?? undefined} data-gap={gap ? "" : undefined}>
+    <span class="panel-wait-number">{split ? split[1]?.slice(1) : ""}</span>
+    <span class="panel-wait-title" dir="auto">{split ? split[2] : element.title}</span>
+    {chip ? <span class="panel-wait-words" data-tone={chip.tone}>{chip.text}</span> : <Ticks track={track} />}
+  </ListboxItem>;
+};
+
 const drawWait = (element: Of<"wait-row">, id: string, context: Context, gap = false): JSX.Element => {
-  const named = element.chip ? context.panel.elements[element.chip] : undefined;
-  const chip = named?.kind === "chip" ? named : undefined;
+  const chip = chipOf(element.chip, context);
   const tracked = element.track ? context.panel.elements[element.track] : undefined;
 
-  if (tracked?.kind === "step-track") {
-    const split = NUMBERED.exec(element.title);
-
-    return <ListboxItem class="panel-wait" value={id} data-tracked="" data-tone={element.tone ?? undefined} data-gap={gap ? "" : undefined}>
-      <span class="panel-wait-number">{split ? split[1]?.slice(1) : ""}</span>
-      <span class="panel-wait-title" dir="auto">{split ? split[2] : element.title}</span>
-      {chip ? <span class="panel-wait-words" data-tone={chip.tone}>{chip.text}</span> : <Ticks track={tracked} />}
-    </ListboxItem>;
-  }
+  if (tracked?.kind === "step-track") return drawTrackedWait(element, id, tracked, context, gap);
 
   const Icon = icons[element.icon];
 

@@ -615,7 +615,7 @@ async fn epc8068b_an_unknown_kind_icon_or_field_is_refused_with_a_cause() {
         (with("wait", json!({"icon": "skull"})), "skull"),
         (with("go", json!({"icon": "skull"})), "skull"),
         (with("fact", json!({"glyph": "maybe"})), "maybe"),
-        (with("value", json!({"tone": "green"})), "green"),
+        (with("value", json!({"tone": "purple"})), "purple"),
         (with("fact", json!({"cost": "3 dollars"})), "cost"),
     ] {
         let shown = fx.show(&bad).await;

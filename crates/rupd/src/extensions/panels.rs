@@ -350,7 +350,7 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
             } if long(label)
                 || skipped.iter().enumerate().any(|(at, step)| {
                     usize::try_from(*step).map_or(true, |step| step >= steps.len())
-                        || skipped[..at].contains(step)
+                        || skipped.iter().take(at).any(|earlier| earlier == step)
                 })
                 || actions.len() > steps.len()
                 || actions.iter().flatten().any(|action| {
