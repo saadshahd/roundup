@@ -382,7 +382,7 @@ pub(crate) async fn deliver_typed(
             }
             Handover::Unacked(_) => {
                 failure::typed_unreceipted(inner, agent, at, &[*id]);
-                let rest: Vec<u32> = pieces[handed + 1..].iter().map(|(id, _)| *id).collect();
+                let rest: Vec<u32> = pieces.iter().skip(handed + 1).map(|(id, _)| *id).collect();
                 unsent(&rest, failure::RECEIVER_BUSY)?;
                 return Ok(());
             }

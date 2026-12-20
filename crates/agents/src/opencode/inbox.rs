@@ -13,7 +13,7 @@ pub(crate) const ID_PREFIX: &str = "msg_rup_";
 
 pub(crate) fn socket_path(temp: &Path, plugin_dir: &Path) -> Option<PathBuf> {
     let digest = Sha256::digest(plugin_dir.as_os_str().as_encoded_bytes());
-    let name: String = digest[..8].iter().map(|b| format!("{b:02x}")).collect();
+    let name: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
     let path = temp.join("rup-oc").join(format!("{name}.sock"));
     (path.as_os_str().len() <= SOCKET_PATH_MAX).then_some(path)
 }
