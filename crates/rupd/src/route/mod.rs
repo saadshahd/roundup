@@ -286,7 +286,7 @@ impl Daemon {
             }
         }
         let nodes = self.extensions.on_rail(nodes);
-        Ok(rpc::Reply::Value(rpc::reply(&nodes)?))
+        rpc::json(&nodes)
     }
 
     async fn queue_refused_prompt(
@@ -730,6 +730,44 @@ mod tests {
             assert_eq!(reply["error"]["code"], code::NOT_FOUND);
             assert!(input.0.lock().is_empty());
         }
+    }
+    /// `cargo test -p rupd --release --lib dod_rail_tree_bench -- --ignored --nocapture`
+    #[test]
+    #[ignore = "timing loop"]
+    fn dod_rail_tree_bench() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (dir, daemon, mut conn, _input) = fixture();
+        let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
+        for n in 3..303 {
+            db.execute(
+                "INSERT INTO nodes(id,kind,name,ord) VALUES(?1,'agent','Agent',?1)",
+                [n],
+            )
+            .unwrap();
+        }
+        let ask = || json!({"jsonrpc":"2.0", "id":7, "method":"rail.tree"});
+        let rounds: u64 = 300;
+        let mut bytes = 0;
+        let start = std::time::Instant::now();
+        let allocated = allocation_counter::measure(|| {
+            for _ in 0..rounds {
+                let line = rt
+                    .block_on(daemon.dispatch_parsed(&mut conn, ask(), None))
+                    .unwrap()
+                    .into_line()
+                    .unwrap();
+                bytes = line.len();
+            }
+        });
+        println!(
+            "rail.tree, 300 nodes, {bytes} B: {:.0} us, {} allocs, {} B allocated per call",
+            start.elapsed().as_micros() as f64 / rounds as f64,
+            allocated.count_total / rounds,
+            allocated.bytes_total / rounds
+        );
     }
     #[tokio::test]
     async fn r5638e_replies_preserve_arbitrary_ids() {
