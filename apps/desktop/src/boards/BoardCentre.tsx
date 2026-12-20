@@ -414,6 +414,20 @@ const useTabDrag = (deps: TabDragDeps) => {
     );
   };
 
+  // SB14: a drag that starts on the tab keeps the tab mounted until its release settles, so its pointer handlers and capture outlive the pull.
+  const [tabHeld, setTabHeld] = createSignal(false);
+
+  const onTabPointerDown = (event: PointerEvent) => {
+    setTabHeld(true);
+    onPointerDown(event);
+  };
+
+  const onTabPointerUp = (event: PointerEvent) => {
+    settle(event);
+    // The click ending a press follows in the same task; release the tab after it.
+    setTimeout(() => setTabHeld(false));
+  };
+
   const onTabClick = () => {
     if (moved) {
       moved = false;
@@ -431,6 +445,9 @@ const useTabDrag = (deps: TabDragDeps) => {
     onPointerDown,
     onPointerMove,
     onTabClick,
+    tabHeld,
+    onTabPointerDown,
+    onTabPointerUp,
   };
 };
 
@@ -586,14 +603,14 @@ export const BoardCentre = () => {
           )}
         </Show>
       </section>
-      <Show when={shown() === null && place().home !== null}>
+      <Show when={(shown() === null || drag.tabHeld()) && place().home !== null}>
         <BoardTabButton
           progress={progress}
           here={tab.here()}
           colours={tab.colours()}
-          onPointerDown={drag.onPointerDown}
+          onPointerDown={drag.onTabPointerDown}
           onPointerMove={drag.onPointerMove}
-          onPointerUp={drag.settle}
+          onPointerUp={drag.onTabPointerUp}
           onClick={drag.onTabClick}
         />
       </Show>

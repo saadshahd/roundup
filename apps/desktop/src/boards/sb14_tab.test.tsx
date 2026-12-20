@@ -185,6 +185,23 @@ it("sb15_the_tab_opens_the_board_and_only_while_it_is_shut", async () => {
   expect(centre()).not.toBeNull();
 });
 
+it("sb14_dragging_the_tab_down_follows_the_pointer_and_settles_open_then_the_tab_leaves", async () => {
+  await shutFixture();
+
+  pointer("pointerdown", 0, 0, tab());
+  pointer("pointermove", 50, 40, tab());
+  await waitFor(() => expect(centre()).not.toBeNull());
+  expect(document.querySelector(".board-tab")).not.toBeNull();
+  await waitFor(() => expect(progress()).toBeCloseTo(50 / HEIGHT));
+
+  pointer("pointermove", 300, 500, tab());
+  await waitFor(() => expect(progress()).toBeCloseTo(300 / HEIGHT));
+  pointer("pointerup", 300, 1000, tab());
+  await waitFor(() => expect(progress()).toBe(1));
+  await waitFor(() => expect(document.querySelector(".board-tab")).toBeNull());
+  expect(centre()).not.toBeNull();
+});
+
 it("sb14_the_tab_shows_a_dot_per_present_agent", async () => {
   const fixture = await shutFixture();
 
