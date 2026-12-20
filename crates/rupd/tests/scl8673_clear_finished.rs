@@ -559,24 +559,6 @@ async fn pa10_a_kept_pad_stays() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn scl11244a_a_pad_an_open_jobs_order_names_stays_and_an_unnamed_pad_leaves() {
-    let run = Run::start().await;
-    run.pad("audit").await;
-    run.pad("scratch").await;
-    let node = run
-        .call(
-            "agent.spawn",
-            json!({"name": "reader", "parent": run.door, "cwd": run.dir.path(), "role": "job",
-                "order": {"kind": "work", "title": "Read", "ask": "Read the Pad audit", "done": "Read", "limits": []}}),
-        )
-        .await;
-    run.turn(node["id"].as_str().unwrap()).await;
-    run.settle().await;
-    assert_eq!(run.pad_names().await, ["audit"]);
-    run.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn pa10_one_open_need_keeps_every_pad_of_the_workstream() {
     let run = Run::start().await;
     run.pad("asking").await;

@@ -538,3 +538,67 @@ async fn scl9784a_a_delivered_order_carries_the_key_and_delivery() {
             .all(|d| !d["text"].as_str().unwrap().contains("message_report"))
     );
 }
+
+impl Run {
+    async fn pad(&self, name: &str) {
+        as_door(
+            &self.daemon,
+            &self.door,
+            "pad.create",
+            json!({"name": name, "text": "notes"}),
+        )
+        .await;
+        call(
+            &self.daemon,
+            "pad.move",
+            json!({"name": name, "home": self.door}),
+        )
+        .await;
+    }
+
+    async fn pad_names(&self) -> Vec<String> {
+        let pads = call(&self.daemon, "pad.list", Value::Null).await;
+        pads.as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    async fn job_ordering(&self, ask: &str) -> String {
+        let order = json!({"kind":"work","ask":ask,"done":"Done","limits":[]});
+        self.spawn(json!({"role":"job","order":order})).await
+    }
+
+    async fn open_job_settled(&self, job: &str) {
+        self.stop(job).await;
+        self.pass().await;
+        let stop = self.notes("[stopped]").await;
+        self.take_in(&stop).await;
+        self.pass().await;
+    }
+}
+
+#[tokio::test]
+async fn scl11244a_a_pad_an_open_jobs_order_names_stays_and_an_unnamed_pad_leaves() {
+    let run = Run::start().await;
+    run.pad("audit").await;
+    run.pad("scratch").await;
+    let job = run.job_ordering("Fix 11244: read the Pad audit").await;
+    run.open_job_settled(&job).await;
+    assert_eq!(run.notes("[settled]").await.len(), 1);
+    assert_eq!(run.pad_names().await, ["audit"]);
+}
+
+#[tokio::test]
+async fn scl11244c_once_the_job_has_reported_the_next_settle_clears_its_pad() {
+    let run = Run::start().await;
+    run.pad("audit").await;
+    let job = run.job_ordering("Read the Pad audit").await;
+    run.open_job_settled(&job).await;
+    assert_eq!(run.pad_names().await, ["audit"]);
+    run.report_without_output(&job).await;
+    run.stop(&job).await;
+    run.pass().await;
+    assert!(run.pad_names().await.is_empty());
+}
