@@ -195,7 +195,6 @@ impl Store {
             "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.position, p.need, p.kept, p.key
              FROM pads p JOIN pad_sources s ON s.pad_key = p.key ORDER BY p.position IS NULL, p.position",
         )?;
-        // Each row carries its stored folded name, so a comparison folds nothing.
         let mut rows = stmt
             .query_map([], |row| {
                 Ok((
