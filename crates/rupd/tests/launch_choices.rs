@@ -717,13 +717,22 @@ async fn ar8_an_idle_daemon_starts_no_read_after_its_start_read() {
             .lines()
             .count()
     };
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while reads() == 0 {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+    let (seen, events) = std::sync::mpsc::channel();
+    let mut watcher = notify::recommended_watcher(move |event| {
+        let _ = seen.send(event);
     })
-    .await
-    .expect("the start read");
+    .unwrap();
+    notify::Watcher::watch(
+        &mut watcher,
+        run.dir.path(),
+        notify::RecursiveMode::NonRecursive,
+    )
+    .unwrap();
+    let end = std::time::Instant::now() + Duration::from_secs(5);
+    while reads() == 0 {
+        let left = end.saturating_duration_since(std::time::Instant::now());
+        events.recv_timeout(left).expect("the start read").unwrap();
+    }
     let after_start = reads();
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert_eq!(reads(), after_start);

@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::io::{Read as _, Write as _};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 pub(crate) const BOUND: Duration = Duration::from_secs(10);
@@ -91,6 +91,7 @@ pub(crate) struct Limits {
     readers: Vec<(&'static str, Reader)>,
     cache: Mutex<HashMap<(String, String), Reading>>,
     flights: Mutex<HashSet<&'static str>>,
+    landed: Condvar,
 }
 
 static GLOBAL: OnceLock<Arc<Limits>> = OnceLock::new();
@@ -124,6 +125,7 @@ impl Limits {
             readers,
             cache: Mutex::default(),
             flights: Mutex::default(),
+            landed: Condvar::new(),
         })
     }
 
@@ -183,6 +185,7 @@ impl Limits {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .remove(id);
+            me.landed.notify_all();
         });
     }
 
@@ -214,11 +217,13 @@ mod tests {
         Ok(vec![(group.to_owned(), reading(used))])
     }
 
-    fn wait(until: impl Fn() -> bool) {
-        let end = Instant::now() + Duration::from_secs(5);
-        while !until() && Instant::now() < end {
-            std::thread::sleep(Duration::from_millis(5));
-        }
+    fn idle(limits: &Limits) {
+        let flights = limits.flights.lock().unwrap();
+        let (_guard, timeout) = limits
+            .landed
+            .wait_timeout_while(flights, Duration::from_secs(5), |f| !f.is_empty())
+            .unwrap();
+        assert!(!timeout.timed_out());
     }
 
     #[test]
@@ -233,12 +238,7 @@ mod tests {
         let seen = limits.reading("e", "", Reading::unknown(1.0));
         assert!(began.elapsed() < Duration::from_millis(300));
         assert_eq!(seen.read_at, None);
-        wait(|| {
-            limits
-                .reading("e", "", Reading::unknown(1.0))
-                .read_at
-                .is_some()
-        });
+        idle(&limits);
         let seen = limits.reading("e", "", Reading::unknown(1.0));
         assert!((seen.headroom.remaining_pct - 90.0).abs() < 1e-9);
     }
@@ -269,7 +269,7 @@ mod tests {
             }) as Reader,
         )]);
         limits.refresh("e");
-        wait(|| limits.flights.lock().unwrap().is_empty());
+        idle(&limits);
         assert_eq!(limits.reading("e", "", Reading::unknown(1.0)).read_at, None);
     }
 
@@ -285,7 +285,7 @@ mod tests {
         let limits = Limits::new(vec![("e", slow)]);
         limits.refresh_all();
         limits.refresh_all();
-        wait(|| limits.flights.lock().unwrap().is_empty());
+        idle(&limits);
         assert_eq!(count.load(Ordering::SeqCst), 1);
     }
 
