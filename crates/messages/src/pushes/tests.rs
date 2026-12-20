@@ -45,6 +45,7 @@ async fn b5640d_flush_reads_once_for_waiting_slots_and_never_for_sent_only() {
             slot.waiting.push(("child-id".into(), entry(), 7));
             lock(&rail.nodes).push(live(id));
         }
+        lock(&rail.nodes).push(live("child-id"));
     }
     flush(&messages.inner).await;
     assert_eq!(rail.reads.load(Ordering::SeqCst), 1);
@@ -164,6 +165,7 @@ async fn dcl8_kept_back_changes_survive_a_reopen() {
         door.terminal_id = None;
     }
     lock(&rail.nodes).push(stopped);
+    lock(&rail.nodes).push(live("child-id"));
     push(&messages.inner, "stopped", "child-id", &entry(), true).await;
     push(&messages.inner, "stopped", "child-id", &entry(), true).await;
     drop(messages);
@@ -183,6 +185,7 @@ async fn b5640d_flush_preserves_lifecycle_and_retries() {
         door.terminal_id = None;
     }
     lock(&rail.nodes).push(stopped);
+    lock(&rail.nodes).push(live("child-id"));
     {
         let mut ledger = messages.inner.pushes.lock().await;
         for id in ["m", "stopped", "removed"] {
