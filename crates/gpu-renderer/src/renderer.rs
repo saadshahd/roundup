@@ -12,6 +12,7 @@ use crate::types::{
 struct SurfaceState {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
+    alpha_modes: Vec<wgpu::CompositeAlphaMode>,
 }
 
 pub struct GpuTerminalRenderer {
@@ -169,7 +170,11 @@ impl GpuTerminalRenderer {
         Ok(Self {
             device,
             queue,
-            surface: Some(SurfaceState { surface, config }),
+            surface: Some(SurfaceState {
+                surface,
+                config,
+                alpha_modes: caps.alpha_modes,
+            }),
             offscreen: None,
             offscreen_pipelines: None,
             pipelines,
@@ -302,9 +307,14 @@ impl GpuTerminalRenderer {
         }
 
         let (surface_tex, suboptimal) = {
-            let Some(surface_state) = &self.surface else {
+            let Some(surface_state) = &mut self.surface else {
                 return Err(RenderError::NoSurface);
             };
+            let alpha_mode = alpha_mode_for(snapshot.theme.bg, &surface_state.alpha_modes);
+            if surface_state.config.alpha_mode != alpha_mode {
+                surface_state.config.alpha_mode = alpha_mode;
+                self.surface_needs_reconfigure = true;
+            }
             if self.surface_needs_reconfigure {
                 surface_state
                     .surface
@@ -780,6 +790,14 @@ fn pick_surface_format(
         }
     }
     formats.first().copied().ok_or(RenderError::NoSurfaceFormat)
+}
+
+fn alpha_mode_for(bg: Rgba, modes: &[wgpu::CompositeAlphaMode]) -> wgpu::CompositeAlphaMode {
+    if bg.a == u8::MAX && modes.contains(&wgpu::CompositeAlphaMode::Opaque) {
+        wgpu::CompositeAlphaMode::Opaque
+    } else {
+        pick_alpha_mode(modes)
+    }
 }
 
 fn pick_alpha_mode(modes: &[wgpu::CompositeAlphaMode]) -> wgpu::CompositeAlphaMode {

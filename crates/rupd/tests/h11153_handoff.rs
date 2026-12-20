@@ -137,6 +137,46 @@ async fn h11153a_an_order_that_fits_after_wrapping_is_handed_off() {
 }
 
 #[tokio::test]
+async fn h11191a_an_order_that_fits_only_without_the_pin_line_is_refused_with_pad_advice() {
+    let mut run = Run::start().await;
+    run.user
+        .request("pad.create", json!({"name":"plan","text":"the detail"}))
+        .await
+        .unwrap();
+    let pin = json!({"facts":["one","two"],"draft":"d"});
+    let node = run
+        .user
+        .request(
+            "agent.spawn",
+            json!({"name":"pinned","cwd":run.dir.path(),"parent":null,"pin":pin,
+                "order":{"kind":"work","title":"Pinned","ask":"hold","done":"d","limits":[]}}),
+        )
+        .await
+        .unwrap();
+    run.child = node["id"].as_str().unwrap().to_owned();
+    let caller = identified(&run, &run.child).await;
+    let before = tree(&run).await.len();
+    let err = caller
+        .request(
+            "agent.handoff",
+            json!({"order":order(&"a".repeat(8_000)),"pad":"plan"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, rpc::code::INVALID_PARAMS);
+    assert!(
+        err.message
+            .contains("put the detail in the Pad `plan`, keep the order short"),
+        "{}",
+        err.message
+    );
+    assert!(!err.message.contains("body must be"), "{}", err.message);
+    let nodes = tree(&run).await;
+    assert_eq!(nodes.len(), before);
+    assert!(nodes.iter().any(|n| n["id"] == run.child.as_str()));
+}
+
+#[tokio::test]
 async fn h11153b_the_builder_prompt_lists_the_doors_answers_as_settled() {
     let (run, caller) = scene().await;
     let first = ask(&caller, "which database?").await;

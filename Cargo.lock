@@ -3593,6 +3593,7 @@ version = "0.0.0"
 dependencies = [
  "block2",
  "dispatch2",
+ "gpu-renderer",
  "gpu-terminal-host",
  "log",
  "muda",
