@@ -488,10 +488,8 @@ impl Agents {
         if request.by_user_named {
             rail.set_user_named(crate::rail::agent_id(&node.id)?)?;
         }
-        if request.settle_name
-            && let Some(slot) = self.shared.runs().slot_mut(&node.id)
-        {
-            slot.settle_name();
+        if let Some(slot) = self.shared.runs().slot_mut(&node.id) {
+            slot.request_start(request.settle_name, request.branch.as_deref());
         }
         Ok((node.base.id, attempt))
     }

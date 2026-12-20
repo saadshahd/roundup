@@ -158,6 +158,8 @@ fn a14_a_non_signal_observation_for_a_starting_id_is_still_not_found() {
             attempt: contracts::agent::Ordinal::parse("1").unwrap(),
             since: 0,
             named: false,
+            branch: None,
+            branch: None,
             parked: VecDeque::new(),
         },
     );
@@ -276,6 +278,8 @@ fn a14_a_signal_released_once_the_agent_is_registered_never_outruns_the_parked_o
                 attempt: contracts::agent::Ordinal::parse("1").unwrap(),
                 since: 0,
                 named: false,
+                branch: None,
+                branch: None,
                 parked: VecDeque::from([(
                     Actor::daemon(),
                     json!({"hook_event_name":"PreToolUse", "tool_name":"Bash"}),
