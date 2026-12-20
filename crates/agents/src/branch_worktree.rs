@@ -120,7 +120,11 @@ impl Agents {
                 }
                 let same = match node.worktree() {
                     Some(worktree) => worktree.branch == *branch,
-                    None => self.shared.runs().slot(&node.id).is_some(),
+                    None => self
+                        .shared
+                        .runs()
+                        .slot(&node.id)
+                        .is_some_and(|slot| slot.requested_branch() == Some(branch.as_str())),
                 };
                 if same {
                     found = Some(node.id.clone());

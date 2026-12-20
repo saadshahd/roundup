@@ -22,6 +22,7 @@ pub(crate) enum Slot {
         since: i64,
         /// A `rail.rename` came while it started; its first prompt must not undo it.
         named: bool,
+        branch: Option<String>,
         /// Signals that reached `agent.signal` in this window, in arrival order, applied once
         /// the Agent is registered (A14).
         parked: VecDeque<(Actor, Value)>,
@@ -83,6 +84,22 @@ impl Slot {
     pub(crate) fn closing(&self) -> bool {
         matches!(self, Self::Closing | Self::ResumeCleanup { .. })
             || matches!(self, Self::Running(run) if run.life.closing())
+    }
+
+    pub(crate) fn requested_branch(&self) -> Option<&str> {
+        match self {
+            Self::Starting { branch, .. } => branch.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn request_start(&mut self, settle: bool, requested: Option<&str>) {
+        if settle {
+            self.settle_name();
+        }
+        if let Self::Starting { branch, .. } = self {
+            *branch = requested.map(str::to_owned);
+        }
     }
 
     /// The node's name is final: no prompt renames it.

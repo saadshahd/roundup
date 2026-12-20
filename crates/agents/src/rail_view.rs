@@ -433,6 +433,7 @@ impl Shared {
                 attempt,
                 since,
                 named: false,
+                branch: None,
                 parked: VecDeque::new(),
             },
         );
