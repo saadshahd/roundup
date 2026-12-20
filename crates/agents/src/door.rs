@@ -458,6 +458,7 @@ impl Agents {
                     permission: permission_mode.into(),
                     size,
                     branch: None,
+                    base: None,
                     prompt: None,
                 },
                 first,

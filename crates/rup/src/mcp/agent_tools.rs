@@ -110,3 +110,24 @@ pub(super) fn agent_set_visibility() -> Offered {
     offer.tool.name = "agent_set_visibility".into();
     offer
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn swb11068a_agent_spawn_offers_worktree_base() {
+        let spawn = commands(false)
+            .into_iter()
+            .find(|offer| offer.method == "agent.spawn")
+            .expect("agent.spawn is offered");
+        let schema = serde_json::Value::Object((*spawn.tool.input_schema).clone());
+        let base = &schema["$defs"]["SpawnWorktree"]["properties"]["base"];
+        assert!(
+            base["description"]
+                .as_str()
+                .is_some_and(|text| text.contains("default\nbranch")),
+            "{base}"
+        );
+    }
+}
