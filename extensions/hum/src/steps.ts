@@ -12,7 +12,6 @@ export const PROOF_MARK = "hum-proof: ";
 
 export const reads = (run: Run) => ({ touched: () => [], talks: run.talks, clear: run.clear, review: run.review });
 
-/** Follows the `always` transitions of states that run no role and ask nothing, to the first state that does. */
 export const settled = (run: Run, from: string, via: string[] = []): string | undefined => {
 	let state: string | undefined = from;
 
@@ -29,7 +28,6 @@ export const settled = (run: Run, from: string, via: string[] = []): string | un
 	return state;
 };
 
-/** HU67: the model of the most specific `tiers` row for the step's purpose and the change's level; a row naming the role or the level beats one that omits it, and a step before the change has a level takes a row with none. */
 export const modelOf = (config: Config, run: Run, role: string): string | undefined => {
 	const purpose = config.roles[role]?.purpose;
 	const rows = run.kind.tiers.filter((row) => row.purpose === purpose && row.size === undefined && (row.role === undefined || row.role === role) && (row.level === undefined || row.level === run.level?.name));
@@ -39,7 +37,6 @@ export const modelOf = (config: Config, run: Run, role: string): string | undefi
 	return best === undefined ? undefined : config.models[best.tier];
 };
 
-/** HU67: a docs Todo whose change touches a path outside `docsOnly.paths` takes the fallback kind, on the same branch. */
 export const movesKind = (config: Config, library: { readonly kinds: Readonly<Record<string, Kind>> }, nameOf: (kind: Kind) => string, run: Run, change: Change): Kind | undefined => {
 	const { kind, paths } = config.docsOnly;
 
