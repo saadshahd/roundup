@@ -739,6 +739,45 @@ async fn ar8_an_idle_daemon_starts_no_read_after_its_start_read() {
 }
 
 #[tokio::test]
+async fn ar8_a_limit_error_reads_the_limits_again() {
+    let auto = Auto::start().await;
+    let reads = || {
+        std::fs::read_to_string(auto.run.dir.path().join("usage-reads"))
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+    let (seen, events) = std::sync::mpsc::channel();
+    let mut watcher = notify::recommended_watcher(move |event| {
+        let _ = seen.send(event);
+    })
+    .unwrap();
+    notify::Watcher::watch(
+        &mut watcher,
+        auto.run.dir.path(),
+        notify::RecursiveMode::NonRecursive,
+    )
+    .unwrap();
+    let end = std::time::Instant::now() + Duration::from_secs(5);
+    while reads() == 0 {
+        let left = end.saturating_duration_since(std::time::Instant::now());
+        events.recv_timeout(left).expect("the start read").unwrap();
+    }
+    let node = auto.spawn("auto").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let before = reads();
+    auto.exhaust(&node, RESETS_AT).await;
+    let end = std::time::Instant::now() + Duration::from_secs(5);
+    while reads() == before {
+        let left = end.saturating_duration_since(std::time::Instant::now());
+        events
+            .recv_timeout(left)
+            .expect("the read after the error")
+            .unwrap();
+    }
+}
+
+#[tokio::test]
 async fn ar8_a_missing_command_reads_as_no_reading_and_starts_still_work() {
     let run = Run::start().await;
     let listed = run.user.request("models.list", Value::Null).await.unwrap();

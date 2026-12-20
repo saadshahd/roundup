@@ -5,21 +5,14 @@ use serde_json::Value;
 impl Daemon {
     pub fn start_limits(self: &Arc<Self>) {
         let daemon = Arc::downgrade(self);
-        tokio::spawn(async move {
-            let mut every = tokio::time::interval(std::time::Duration::from_secs(600));
-            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            let mut first = true;
-            loop {
-                every.tick().await;
-                let Some(daemon) = daemon.upgrade() else {
-                    break;
-                };
-                if first || daemon.agents.working() {
-                    daemon.agents.refresh_limits();
-                }
-                first = false;
-            }
-        });
+        tokio::spawn(read_limits_every(
+            std::time::Duration::from_secs(600),
+            move || {
+                let daemon = daemon.upgrade()?;
+                Some((daemon.agents.working(), daemon))
+            },
+            |daemon| daemon.agents.refresh_limits(),
+        ));
     }
 
     pub(crate) fn watch_quota(&self, params: &Value) {
@@ -49,6 +42,26 @@ impl Daemon {
             }
             watch.release(&id);
         });
+    }
+}
+
+async fn read_limits_every<D>(
+    period: std::time::Duration,
+    state: impl Fn() -> Option<(bool, D)>,
+    read: impl Fn(&D),
+) {
+    let mut every = tokio::time::interval(period);
+    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut first = true;
+    loop {
+        every.tick().await;
+        let Some((working, daemon)) = state() else {
+            break;
+        };
+        if first || working {
+            read(&daemon);
+        }
+        first = false;
     }
 }
 
@@ -98,5 +111,40 @@ impl Day {
             .start_reroute(&ctx, id, &pad, &text, Some(&moved))
             .await
             .map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    #[tokio::test(start_paused = true)]
+    async fn ar8_readings_refresh_on_start_every_ten_minutes_while_working_and_after_a_limit_error()
+    {
+        let reads = Arc::new(AtomicUsize::new(0));
+        let working = Arc::new(AtomicBool::new(false));
+        let period = std::time::Duration::from_secs(600);
+        let task = tokio::spawn(read_limits_every(
+            period,
+            {
+                let working = Arc::clone(&working);
+                move || Some((working.load(Ordering::SeqCst), ()))
+            },
+            {
+                let reads = Arc::clone(&reads);
+                move |()| {
+                    reads.fetch_add(1, Ordering::SeqCst);
+                }
+            },
+        ));
+        tokio::task::yield_now().await;
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        tokio::time::sleep(period * 3).await;
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        working.store(true, Ordering::SeqCst);
+        tokio::time::sleep(period).await;
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
+        task.abort();
     }
 }

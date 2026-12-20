@@ -32,6 +32,7 @@ fs-more = "0.8.1"
 sha2 = "0.10"
 base64.workspace = true
 imagesize = "0.15"
+jiff = "1.1"
 shlex = "2.0.1"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 wait-timeout = "0.2.1"
@@ -42,7 +43,6 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["process"] }
 unicode-normalization = "0.1"
 url = "2"
-jiff = "1.1"
 time = { version = "0.3.55", features = ["parsing", "formatting"] }
 lsp-server = "0.10.0"
 netstat2 = "0.11"
