@@ -602,7 +602,6 @@ async fn u3078h_exact_external_resolution_survives_reopen() {
                 .args([
                     "message",
                     "resolve-result",
-                    q["project"].as_str().unwrap(),
                     q["id"].as_str().unwrap(),
                     q["report"].as_str().unwrap(),
                     &source.url,
@@ -701,4 +700,55 @@ async fn u3078h_unusable_external_evidence_leaves_the_effect_unknown() {
                 .contains(&observed)
         );
     }
+}
+
+#[tokio::test]
+async fn pd11239a_each_tool_runs_without_project_in_the_callers_project() {
+    let e = Evidence::start().await;
+    let id = e.report["request"]["id"].clone();
+    let report = e.report["report"].clone();
+    let own = json!({"id": id});
+    let result = json!({"id": id, "report": report});
+    for (method, params) in [
+        ("message.progress", own.clone()),
+        ("message.reconcileWork", own),
+        ("message.verifyResult", result.clone()),
+    ] {
+        e.client.request(method, params).await.unwrap();
+    }
+    let accepted = e
+        .client
+        .request(
+            "message.acceptResult",
+            json!({"id": id, "report": e.report["report"], "evidence": "checked"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        e.progress().await["results"][0]["acceptances"],
+        json!([accepted])
+    );
+}
+
+#[tokio::test]
+async fn pd11239b_a_report_with_only_its_own_fields_is_recorded() {
+    let e = Evidence::start().await;
+    let progress = e.progress().await;
+    let recorded = &progress["results"][0]["report"];
+    assert_eq!(*recorded, e.report);
+    assert_eq!(recorded["author"]["id"], e.report["request"]["id"]);
+}
+
+#[tokio::test]
+async fn pd11239c_a_worktree_folder_names_its_project() {
+    let e = Evidence::start().await;
+    let refusal = e.bad.as_array().unwrap()[1].clone();
+    assert!(
+        refusal["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("belongs to another Project"),
+        "{refusal}"
+    );
+    assert_eq!(e.progress().await["results"].as_array().unwrap().len(), 4);
 }

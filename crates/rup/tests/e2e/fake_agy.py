@@ -102,7 +102,7 @@ def file_report(report_log):
     )
     done = subprocess.run(
         [
-            os.environ["FAKE_AGY_RUP"], "message", "report", project, agent, "sd4", delivery,
+            os.environ["FAKE_AGY_RUP"], "message", "report", "sd4", delivery,
             "Parser checked", "Nothing", "--target", json.dumps({"id": "parser", "revision": "v1"}),
             "--output", json.dumps({"project": pub["project"], "id": pub["id"]}),
             "--state", json.dumps("reported"),
