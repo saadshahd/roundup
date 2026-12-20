@@ -25,6 +25,7 @@ mod fork_open;
 mod fpc;
 mod g10;
 mod g15;
+mod hb4_delivery;
 mod hu19_ci_changes;
 mod hu33_ci_continue;
 mod hu34_commands;
