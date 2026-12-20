@@ -19,12 +19,13 @@ const GUARD_PARAMS = {
 	touches: z.strictObject({ paths: z.array(z.string().min(1)).min(1) }),
 	/** Passes where a run can talk with the owner: hum's runs are Rail rows the owner sees. */
 	talks: z.undefined(),
+	clear: z.undefined(),
 	/** Passes when the level the change was placed at has this `review`; fails before the change has a level. */
 	reviews: z.strictObject({ review: z.enum(REVIEWS) }),
 } as const;
 
 /** What a kind's guards read as its machine runs: the paths the change touches, and whether a run can talk with the owner. */
-type MachineReads = { readonly touched: Touched; readonly talks: boolean; readonly review?: string | undefined };
+type MachineReads = { readonly touched: Touched; readonly talks: boolean; readonly clear?: boolean | undefined; readonly review?: string | undefined };
 
 /** Where no run is at hand: no change to read, and no run that talks. */
 const NO_RUN: MachineReads = { touched: noChange, talks: false };
@@ -32,13 +33,14 @@ const NO_RUN: MachineReads = { touched: noChange, talks: false };
 type Guard = (args: { readonly event: { readonly type: string } }, params: Json) => boolean;
 
 /** The guards' implementations, reading the change and the runs through `reads`. */
-const guardsOf = ({ touched, talks, review }: MachineReads) => ({
+const guardsOf = ({ touched, talks, clear, review }: MachineReads) => ({
 	touches: (_, params) => {
 		const { paths } = GUARD_PARAMS.touches.parse(params);
 
 		return touched().some((path) => paths.some((glob) => picomatch(glob, { dot: true })(path)));
 	},
 	talks: () => talks,
+	clear: () => clear === true,
 	reviews: (_, params) => review !== undefined && GUARD_PARAMS.reviews.parse(params).review === review,
 } satisfies Record<string, Guard>);
 
@@ -106,3 +108,11 @@ export const interactionOf = (kind: Kind, state: string) => {
 
 	return node?.invoke === undefined ? node?.meta?.interaction : undefined;
 };
+
+const BUILD_LINE = /^[ \t]*(?:#+[ \t]*|\*\*)?(?:outcome|build|what to build)\b/im;
+
+const DONE_LINE = /^[ \t]*(?:#+[ \t]*|\*\*)?(?:done when|done means|acceptance|definition of done)\b/im;
+
+export const isClear = (body: string): boolean => BUILD_LINE.test(body) && DONE_LINE.test(body);
+
+export const talksAt = (kind: Kind, state: string): boolean => kind.machine.states[state]?.tags?.includes("talk") === true;

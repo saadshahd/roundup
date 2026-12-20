@@ -18,6 +18,8 @@ export type Run = {
 	/** Whether the run can talk with the owner: true on this Mac, false on the runner (`talks`). */
 	readonly talks: boolean;
 	agent?: string;
+	clear?: boolean;
+	skipped?: string[];
 	/** The latest step Agent, whose Worktree Landing lands (HU66). */
 	last?: string;
 	agents?: Record<string, string>;
