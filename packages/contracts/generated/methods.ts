@@ -129,9 +129,9 @@ import type { Staged as extension_install_Staged } from "./extension_install/Sta
 import type { Check as feedback_Check } from "./feedback/Check";
 import type { Draft as feedback_Draft } from "./feedback/Draft";
 import type { DraftId as feedback_DraftId } from "./feedback/DraftId";
+import type { DraftMerge as feedback_DraftMerge } from "./feedback/DraftMerge";
 import type { DraftParams as feedback_DraftParams } from "./feedback/DraftParams";
 import type { Drafted as feedback_Drafted } from "./feedback/Drafted";
-import type { DraftsMerge as feedback_DraftsMerge } from "./feedback/DraftsMerge";
 import type { DraftsOf as feedback_DraftsOf } from "./feedback/DraftsOf";
 import type { Failed as feedback_Failed } from "./feedback/Failed";
 import type { Filed as feedback_Filed } from "./feedback/Filed";
@@ -530,7 +530,7 @@ export type RpcMethods = {
   "feedback.drafts": { params: feedback_DraftsOf; result: feedback_Draft[] };
   "feedback.draftDrop": { params: feedback_DraftId; result: null };
   "feedback.draftRestore": { params: feedback_DraftId; result: null };
-  "feedback.draftMerge": { params: feedback_DraftsMerge; result: feedback_Draft };
+  "feedback.draftMerge": { params: feedback_DraftMerge; result: feedback_Draft };
   "feedback.failed": { params: feedback_Failed; result: null };
   "feedback.check": { params: null; result: feedback_Check };
   "project.open": { params: project_OpenParams; result: project_Opened };

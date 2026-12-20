@@ -224,7 +224,7 @@
     Method { name: "feedback.drafts", params: "feedback_DraftsOf", result: "feedback_Draft[]" },
     Method { name: "feedback.draftDrop", params: "feedback_DraftId", result: "null" },
     Method { name: "feedback.draftRestore", params: "feedback_DraftId", result: "null" },
-    Method { name: "feedback.draftMerge", params: "feedback_DraftsMerge", result: "feedback_Draft" },
+    Method { name: "feedback.draftMerge", params: "feedback_DraftMerge", result: "feedback_Draft" },
     Method { name: "feedback.failed", params: "feedback_Failed", result: "null" },
     Method { name: "feedback.check", params: "null", result: "feedback_Check" },
     Method { name: "project.open", params: "project_OpenParams", result: "project_Opened" },

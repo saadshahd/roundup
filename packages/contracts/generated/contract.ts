@@ -108,7 +108,7 @@ export const CONTRACT = {
     "feedback.draftDiscard": "01ab25e2be4c9218",
     "feedback.draftDrop": "cea2b1bb7752c763",
     "feedback.draftGet": "338e651c352bec7f",
-    "feedback.draftMerge": "0ad3ba193c53f742",
+    "feedback.draftMerge": "368150f1abc37d5d",
     "feedback.draftRestore": "05574e4607e8c31c",
     "feedback.drafts": "b776f1d596948d04",
     "feedback.failed": "3b3cbb0ecc143683",

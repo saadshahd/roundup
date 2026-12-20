@@ -19,7 +19,6 @@ fn read(path: &Path) -> Vec<HeldCall> {
         .unwrap_or_default()
 }
 
-/// AF13: an Agent's call that found no Daemon waits on disk beside the socket; the call's own outcome is untouched.
 pub fn hold(socket: &Path, actor: &Actor, tool: &str, input: &str) {
     if actor.kind != ActorKind::Agent {
         return;
@@ -46,7 +45,6 @@ pub fn hold(socket: &Path, actor: &Actor, tool: &str, input: &str) {
     }
 }
 
-/// AF13: the held calls go to a Daemon that answered; the file goes only after it answers, and any failure keeps it.
 pub async fn hand_over(client: &rpc::Client, socket: &Path) {
     let path = path(socket);
     let calls = read(&path);

@@ -130,7 +130,7 @@ export const ReportsPane = (props: { agent: string }) => {
       </Show>
       <div class="reports-actions">
         <BusyButton kind="quiet" busy={busy() === "drop"} busyLabel={copy.dropping} onClick={() => void drop(draft())}>{copy.drop}</BusyButton>
-        <BusyButton kind="primary" busyLabel={copy.back} disabled={textOf(draft()).trim() === ""} onClick={() => requestFeedback({ kind: "draft", draft: draft().id, text: textOf(draft()) })}>{copy.send}</BusyButton>
+        <BusyButton kind="primary" busyLabel={copy.sending} disabled={textOf(draft()).trim() === ""} onClick={() => requestFeedback({ kind: "draft", draft: draft().id, text: textOf(draft()) })}>{copy.send}</BusyButton>
       </div>
     </>}</Show>
     <FloatingLine message={failure()} dismiss={() => setFailure(null)} />

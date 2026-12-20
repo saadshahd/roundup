@@ -101,7 +101,7 @@ pub struct DraftId {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "AF14: the drafts the user merges, the first chosen first.")]
-pub struct DraftsMerge {
+pub struct DraftMerge {
     pub drafts: Vec<String>,
 }
 
