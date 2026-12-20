@@ -1,4 +1,3 @@
-//! WF8928j and WF8928m through `agent.worktreeState`: the fold limit and a failed first read shared by the reads that waited.
 #![allow(clippy::unwrap_used)]
 use super::*;
 
