@@ -212,7 +212,12 @@ async fn urgent(agent_id: &str) -> ExitCode {
     }
     let event = serde_json::from_str::<Value>(&input)
         .ok()
-        .and_then(|payload| payload["hook_event_name"].as_str().map(str::to_owned))
+        .and_then(|payload| {
+            payload
+                .get("hook_event_name")
+                .and_then(|name| name.as_str())
+                .map(str::to_owned)
+        })
         .unwrap_or_else(|| "PostToolUse".to_owned());
     match tokio::time::timeout(CONTEXT_DEADLINE, take_urgent(agent_id)).await {
         Ok(Ok(urgent)) if !urgent.text.is_empty() => {

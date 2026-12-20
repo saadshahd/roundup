@@ -788,12 +788,11 @@ fn last_event_at(child: NodeRef<'_>, meta: &str, from: &impl View) -> Option<i64
         return None;
     }
     let told = from.latest_message(child.id, meta);
-    if !child.is_end() {
-        if let Some(&(_, _, ended, _)) = final_text(child, from)
-            && told.is_none_or(|message| message.at <= ended)
-        {
-            return Some(ended);
-        }
+    if !child.is_end()
+        && let Some(&(_, _, ended, _)) = final_text(child, from)
+        && told.is_none_or(|message| message.at <= ended)
+    {
+        return Some(ended);
     }
     Some(told.map_or(status.since, |message| message.at))
 }

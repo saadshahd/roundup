@@ -289,7 +289,7 @@ impl Daemon {
             waiting: Some(true),
             message: Some(message),
             text: Some(format!(
-                "Agent is working and the text is held as Message {message}; it is written when the Agent is idle."
+                "Agent is working and the text is queued as Message {message}; it is written when the Agent is idle."
             )),
         })
     }

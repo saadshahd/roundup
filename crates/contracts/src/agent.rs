@@ -734,7 +734,7 @@ pub struct PromptParams {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "The reply to a Steer: `waiting` is true when the Agent was busy and the text was queued as the Message `message`, written when it is idle; `text` then says the Agent is working and the text is held."
+    description = "The reply to a Steer: `waiting` is true when the Agent was busy and the text was queued as the Message `message`, written when it is idle; `text` then says the Agent is working and the text is queued."
 )]
 pub struct PromptReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
