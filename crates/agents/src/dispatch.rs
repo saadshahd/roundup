@@ -153,7 +153,16 @@ impl Agents {
         let shared = &self.shared;
         {
             let NodeId { id } = p;
-            let ci = shared.rail().ci_link(crate::rail::agent_id(&id)?)?;
+            let agent = crate::rail::agent_id(&id)?;
+            if shared.rail().removed(agent)? {
+                log::info!(
+                    "agents: {} {} stopped Agent {id}, which is already removed; nothing changed",
+                    format!("{:?}", ctx.actor.kind),
+                    ctx.actor.id
+                );
+                return Ok(());
+            }
+            let ci = shared.rail().ci_link(agent)?;
             if let Some(link) = ci {
                 return self.stop_ci(ctx, &id, &link).await;
             }
