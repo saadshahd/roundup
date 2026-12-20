@@ -16,6 +16,49 @@ const MAX_PENDING_SCROLL_SLOTS = 4;
 
 const encoder = new TextEncoder();
 
+const SENTINEL_KEYS = new Map(Object.entries({
+  Backspace: "\x7f",
+  Enter: "\r",
+  Tab: "\t",
+  Escape: "\x1b",
+  Delete: "\x1b[3~",
+  ArrowUp: "\x1b[A",
+  ArrowDown: "\x1b[B",
+  ArrowRight: "\x1b[C",
+  ArrowLeft: "\x1b[D",
+  Home: "\x1b[H",
+  End: "\x1b[F",
+  PageUp: "\x1b[5~",
+  PageDown: "\x1b[6~",
+}));
+
+const SENTINEL_ALT_KEYS = new Map(Object.entries({
+  Backspace: "\x1b\x7f",
+  Enter: "\x1b\r",
+  ArrowLeft: "\x1bb",
+  ArrowRight: "\x1bf",
+}));
+
+const ctrlKeyByte = (key: string): string | null => {
+  if (key.length !== 1) return null;
+
+  const code = key.toUpperCase().charCodeAt(0);
+
+  return code >= 0x40 && code <= 0x5f ? String.fromCharCode(code - 0x40) : null;
+};
+
+const sentinelKeyBytes = (event: KeyboardEvent): string | null => {
+  if (event.isComposing || event.metaKey || event.key === "Dead") return null;
+
+  if (event.ctrlKey) return event.altKey ? null : ctrlKeyByte(event.key);
+
+  if (event.altKey) return SENTINEL_ALT_KEYS.get(event.key) ?? null;
+
+  if (event.key === "Tab" && event.shiftKey) return "\x1b[Z";
+
+  return SENTINEL_KEYS.get(event.key) ?? null;
+};
+
 const sameScrollSign = (a: number, b: number): boolean => (a === 0 && b === 0) || a * b > 0;
 
 const canMergeScroll = (a: GpuMousePayload, b: GpuMousePayload): boolean =>
@@ -310,13 +353,24 @@ const attachSentinelFocusListeners = (deps: NativeSurfaceInputDeps) => {
   };
 
   makeEventListener(deps.sentinel, "keydown", (event: KeyboardEvent) => {
-    if (event.isTrusted || !printable(event)) return;
+    if (deps.isDisposed()) return;
+
+    if (!event.isTrusted && printable(event)) {
+      event.preventDefault();
+      const terminalId = deps.id();
+
+      deps.probe?.input(terminalId);
+      send(deps.probe?.frame?.(event.key, terminalId) ?? event.key);
+
+      return;
+    }
+
+    const bytes = sentinelKeyBytes(event);
+
+    if (bytes === null) return;
 
     event.preventDefault();
-    const terminalId = deps.id();
-
-    deps.probe?.input(terminalId);
-    send(deps.probe?.frame?.(event.key, terminalId) ?? event.key);
+    send(bytes);
   });
   makeEventListener(deps.sentinel, "keypress", (event: KeyboardEvent) => {
     if (!printable(event)) return;
