@@ -66,7 +66,6 @@ impl Agents {
         ))
     }
 
-    /// AX11208d: whether Agent `id` has a live turn open, so a prompt to it can only wait.
     pub fn is_working(&self, id: &str) -> bool {
         matches!(
             self.shared.runs().slot(id),

@@ -745,6 +745,16 @@ pub struct PromptReply {
     pub message: Option<u32>,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "AX11208c: the reply to a Stop; `already_ended` is present, naming the Agent and its last Status Kind, when the Agent had ended before the call."
+)]
+pub struct StopReply {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub already_ended: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
     description = "A Signal for an Agent (a Claude Code hook payload); `report` (MC20) `<agent>:<seq>` is idempotent."

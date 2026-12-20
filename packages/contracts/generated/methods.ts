@@ -68,6 +68,7 @@ import type { SpawnPrompt as agent_SpawnPrompt } from "./agent/SpawnPrompt";
 import type { Spots as agent_Spots } from "./agent/Spots";
 import type { SpotsParams as agent_SpotsParams } from "./agent/SpotsParams";
 import type { StartDoorParams as agent_StartDoorParams } from "./agent/StartDoorParams";
+import type { StopReply as agent_StopReply } from "./agent/StopReply";
 import type { WakeParams as agent_WakeParams } from "./agent/WakeParams";
 import type { Woken as agent_Woken } from "./agent/Woken";
 import type { WorktreeState as agent_WorktreeState } from "./agent/WorktreeState";
@@ -308,7 +309,7 @@ export type RpcMethods = {
   "agent.setModePrompt": { params: agent_ModePromptParams; result: null };
   "agent.extras": { params: null; result: agent_Extras };
   "agent.extras_add": { params: agent_ExtrasAddParams; result: agent_RailNode };
-  "agent.stop": { params: agent_NodeId; result: null };
+  "agent.stop": { params: agent_NodeId; result: agent_StopReply };
   "agent.prompt": { params: agent_PromptParams; result: agent_PromptReply };
   "agent.interrupt": { params: agent_NodeId; result: null };
   "agent.worktreeState": { params: agent_WorktreeStateParams; result: agent_WorktreeState };
