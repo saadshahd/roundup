@@ -10,8 +10,6 @@ import { Field } from "../ui/Field";
 import { copy } from "./copy";
 import "./reports.css";
 
-export const reportsSurface = (agent: string) => `reports:${agent}`;
-
 const UNDO_MS = 8000;
 
 const newest = (draft: Draft) => Math.max(0, ...draft.calls.map(call => call.time), ...draft.notes.map(note => note.time));
@@ -96,7 +94,7 @@ export const ReportsPane = (props: { agent: string }) => {
           <For each={listed()}>{draft => <li class="reports-row" data-draft={draft.id}>
             <Checkbox checked={chosen().includes(draft.id)} onCheckedChange={on => choose(draft.id, on)}>
               <span class="reports-first">{firstLine(textOf(draft))}</span>
-              <span class="reports-counts">{copy.calls(draft.calls.length)} · {copy.notes(draft.notes.length)}</span>
+              <span class="reports-counts">{copy.counts(draft.calls.length, draft.notes.length)}</span>
             </Checkbox>
             <BusyButton kind="row-action" busyLabel={copy.open} onClick={() => setOpened(draft.id)}>{copy.open}</BusyButton>
           </li>}</For>
@@ -114,7 +112,7 @@ export const ReportsPane = (props: { agent: string }) => {
       <h3 class="reports-head">{copy.callsHead}</h3>
       <ul class="reports-calls">
         <For each={draft().calls}>{call => <li class="reports-call">
-          <span class="reports-meta">{copy.time(call.time)} · {call.agent}</span>
+          <span class="reports-meta">{copy.stamp(call.time, call.agent)}</span>
           <span class="reports-error">{call.error}</span>
           <code class="reports-input">{call.input}</code>
         </li>}</For>
@@ -123,7 +121,7 @@ export const ReportsPane = (props: { agent: string }) => {
         <h3 class="reports-head">{copy.notesHead}</h3>
         <ul class="reports-notes">
           <For each={draft().notes}>{note => <li class="reports-note">
-            <span class="reports-meta">{copy.time(note.time)} · {note.agent}</span>
+            <span class="reports-meta">{copy.stamp(note.time, note.agent)}</span>
             <span class="reports-text">{note.text}</span>
           </li>}</For>
         </ul>

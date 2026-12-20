@@ -8,9 +8,9 @@ import { useConnectedProject } from "../state/connectedProject";
 import "../keys/styles.css";
 import { copy } from "./copy";
 import { logFailureAs } from "../app/log";
-import { ReportsPane, reportsSurface } from "../feedback/ReportsPane";
+import { reportsSurface } from "../reports/reportsSurface";
 import { BusyButton } from "../ui/BusyButton";
-import { Show, createEffect, createMemo, onCleanup } from "solid-js";
+import { Show, createEffect, createMemo, lazy, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { IconButton } from "../ui/IconButton";
 import { TreeItem } from "@ui-sdk/solid/tree";
@@ -110,6 +110,8 @@ const PhoneMark = (props: { id: string }) => {
   </span>}</Show>;
 };
 
+const ReportsPane = lazy(() => import("../reports/ReportsPane").then(module => ({ default: module.ReportsPane })));
+
 const ReportMark = (props: { node: RailNode }) => {
   const { drawer, project } = useConnectedProject();
   const count = () => isDoor(props.node) ? props.node.feedback_drafts : 0;
@@ -123,7 +125,7 @@ const ReportMark = (props: { node: RailNode }) => {
     else drawer.open(() => <ReportsPane agent={props.node.id} />, activationSource(event), { kind, project: project.path });
   };
 
-  return <span class="action-slot" data-slot="report"><Show when={count()}>{shown => <IconButton aria-label={copy.reportsDrafted(shown())} class="report-mark" data-count={shown()} {...ownKeys} onClick={toggle}><span aria-hidden="true">{copy.reportMark}</span> {shown()}</IconButton>}</Show></span>;
+  return <span class="action-slot" data-slot="report"><Show when={count()}>{total => <IconButton aria-label={copy.reportsDrafted(total())} class="report-mark" data-count={total()} {...ownKeys} onClick={toggle}><span aria-hidden="true">{copy.reportMark}</span> {total()}</IconButton>}</Show></span>;
 };
 
 /** U7205c: the age in the row's one trailing slot. */

@@ -12,7 +12,7 @@ import { ConnectedProjectContext, connectProject } from "../state/connectedProje
 import { createFakeApp } from "../testing/fakeApp";
 import { agent } from "../testing/nodes";
 import { ToastHost } from "../testing/toastHost";
-import { Feedback } from "./Feedback";
+import { Feedback } from "../feedback/Feedback";
 
 const ISSUE = "https://github.com/saadshahd/roundup/issues/7300";
 
