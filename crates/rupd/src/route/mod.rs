@@ -501,7 +501,13 @@ impl Daemon {
             None
         };
         let ctx = self.ctx(conn.actor.clone());
-        if row.after == After::PromptQueue && crate::hot::above(self.observers.hot_cpu).is_some() {
+        if row.after == After::PromptQueue
+            && crate::hot::above(self.observers.hot_cpu).is_some()
+            && params
+                .get("id")
+                .and_then(Value::as_str)
+                .is_some_and(|id| self.agents.live_agents().contains(id))
+        {
             return self.queue_prompt(conn, &params).await;
         }
         let outcome =
