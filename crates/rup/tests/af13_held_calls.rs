@@ -131,7 +131,7 @@ fn af13_the_hold_keeps_the_newest_200() {
     let socket = dir.path().join("rupd.sock");
     for number in 0..205 {
         let text = format!("n{number}");
-        rup(&socket, Some("a1"), &["pad", "create", "--title", &text]);
+        rup(&socket, Some("a1"), &["pad", "create", &text]);
     }
     let calls = held(&socket);
     assert_eq!(calls.len(), 200);
