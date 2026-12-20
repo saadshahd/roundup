@@ -24,6 +24,7 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         isolate::end_cores(
             self.home.path(),
+            Path::new("herdr-core"),
             &std::env::var_os("PATH").unwrap_or_default(),
             false,
         );
@@ -62,7 +63,7 @@ pub(crate) async fn finish<T>(
     let search = std::env::var_os("PATH").unwrap_or_default();
     let homes = std::fs::read_dir(&path).into_iter().flatten().flatten();
     for home in std::iter::once(path.clone()).chain(homes.map(|entry| entry.path())) {
-        isolate::end_cores(&home, &search, false);
+        isolate::end_cores(&home, Path::new("herdr-core"), &search, false);
     }
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

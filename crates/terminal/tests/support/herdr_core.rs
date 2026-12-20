@@ -629,6 +629,18 @@ fn main() -> io::Result<()> {
                 }
             }
         }
+        Some("server") if args.next().as_deref() == Some("stop") => {
+            let session = std::env::var_os("HC_SESSION").unwrap_or_default();
+            let home = std::env::var_os("HOME").unwrap_or_default();
+            let pid = std::path::Path::new(&home)
+                .join(".local/state/herdr-core")
+                .join(session)
+                .join("herdr-core.pid");
+            if let Ok(pid) = std::fs::read_to_string(&pid) {
+                let _ = std::process::Command::new("kill").arg(pid.trim()).status();
+            }
+            Ok(())
+        }
         Some("serve") => {
             let tmp = std::path::PathBuf::from(args.next().unwrap_or_default());
             listen(&tmp)
