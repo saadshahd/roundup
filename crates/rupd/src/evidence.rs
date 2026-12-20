@@ -5,7 +5,7 @@ use contracts::deliverable::{PublishedTarget, Resolution, UnavailableCause};
 use contracts::message::*;
 use messages::Messages;
 use rpc::{Module, RpcError};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{Conn, Daemon};
 
@@ -40,6 +40,44 @@ impl Daemon {
             Ok(value) => value,
         };
         serde_json::from_value(value).map_err(RpcError::internal)
+    }
+
+    pub(crate) fn default_project(&self, method: &str, params: &mut Value) {
+        const OWN_PROJECT: [&str; 13] = [
+            "message.report",
+            "message.progress",
+            "message.reconcileWork",
+            "message.acceptResult",
+            "message.resolveResult",
+            "message.resumeWork",
+            "message.verifyResult",
+            "deliverable.get",
+            "deliverable.move",
+            "deliverable.remove",
+            "deliverable.resolve",
+            "pad.restore",
+            "pad.redoDelete",
+        ];
+        let Some(fields) = params
+            .as_object_mut()
+            .filter(|_| OWN_PROJECT.contains(&method))
+        else {
+            return;
+        };
+        let named = fields.get("project").and_then(Value::as_str).unwrap_or("");
+        if named.is_empty() || (!self.names_project(named) && self.names_worktree(named)) {
+            fields.insert("project".into(), json!(self.project_key));
+        }
+    }
+
+    fn names_worktree(&self, text: &str) -> bool {
+        let folder = std::path::Path::new(text);
+        self.rail.tree().is_ok_and(|nodes| {
+            nodes
+                .iter()
+                .filter_map(|node| node.worktree())
+                .any(|worktree| std::path::Path::new(&worktree.path) == folder)
+        })
     }
 
     /// U9569b: a Project is named by its key or by its folder path.
