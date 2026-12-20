@@ -213,12 +213,17 @@ fn settings_json(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
         signal_hook,
         { "type": "command", "command": format!("{rup} context {id}"), "timeout": 5 },
     ] }]);
+    let tool_signal = json!([{ "hooks": [
+        signal_hook.clone(),
+        { "type": "command", "command": format!("{rup} urgent {id}"), "timeout": 5 },
+    ] }]);
     let hooks: Map<String, Value> = STATE_EVENTS
         .iter()
         .chain(&super::super::background::BACKGROUND_EVENTS)
         .map(|event| {
             let hook = match *event {
                 "SessionStart" => &session_start,
+                "PreToolUse" | "PostToolUse" => &tool_signal,
                 _ => &signal,
             };
             ((*event).to_owned(), hook.clone())

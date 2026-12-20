@@ -105,6 +105,7 @@ pub(super) struct Inner {
     pub(super) rail_changes: std::sync::atomic::AtomicU64,
     pub(super) sweep_quiet: Mutex<Option<(u64, (i64, i64))>>,
     pub(super) waiting: Mutex<IdLabels>,
+    pub(super) urgent: Mutex<std::collections::BTreeSet<u32>>,
     pub(super) inbox: std::sync::OnceLock<Arc<dyn NoteInbox>>,
     pub(super) rail: std::sync::OnceLock<Arc<dyn agents::RailRead>>,
 }
@@ -155,6 +156,7 @@ impl Messages {
             rewrite: Mutex::default(),
             failures: Mutex::default(),
             waiting: Mutex::default(),
+            urgent: Mutex::default(),
             rail_changes: std::sync::atomic::AtomicU64::new(0),
             sweep_quiet: Mutex::new(None),
             inbox: std::sync::OnceLock::new(),

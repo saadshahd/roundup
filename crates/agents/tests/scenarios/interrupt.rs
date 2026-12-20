@@ -230,3 +230,32 @@ async fn h8790_a_held_message_is_written_when_the_interrupt_ends_the_turn() {
     assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
     assert_eq!(read(&typed(&f)), b"\x1b");
 }
+
+#[tokio::test]
+async fn ax11208b_an_unconfirmed_interrupt_names_the_running_tool_call() {
+    let (f, id) = working(IGNORES, BOUND).await;
+    signal(&f, &id, "PreToolUse").await;
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert!(
+        err.message.contains("do not retry") && err.message.contains("Bash"),
+        "{}",
+        err.message
+    );
+    tokio::time::sleep(BOUND).await;
+    assert_eq!(read(&typed(&f)), b"\x1b", "a second byte was written");
+}
+
+#[tokio::test]
+async fn ax11208b_an_unconfirmed_interrupt_with_no_known_tool_call_says_so() {
+    let (f, id) = working(IGNORES, BOUND).await;
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert!(
+        err.message.contains("no tool call is known"),
+        "{}",
+        err.message
+    );
+}

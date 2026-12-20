@@ -198,6 +198,7 @@ impl Messages {
             kind: MessageKind::Note,
             body: c.body.clone(),
             reply_to: None,
+            urgent: None,
         };
         let sent = self
             .send_message_with(

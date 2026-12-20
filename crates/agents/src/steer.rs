@@ -871,12 +871,7 @@ impl Shared {
                 _ => {
                     let name = self.rail().name_or_gone(id)?;
                     log::warn!("agents: {id}: the title did not change after the interrupt");
-                    RpcError::new(
-                        code::NOT_ACKED,
-                        format!(
-                            "{name} did not acknowledge the interrupt; Escape written; outcome uncertain; do not retry"
-                        ),
-                    )
+                    RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name))
                 }
             },
         };

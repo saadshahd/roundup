@@ -932,9 +932,13 @@ pub(crate) const CONTEXT_START: &str = "\n\n<roundup-context>\n";
 /// E3: what the `SessionStart` hook prints so Claude Code adds `text` to the model's context: the
 /// vendor's own JSON, `hookSpecificOutput.additionalContext`.
 pub fn session_start_context(text: &str) -> String {
+    hook_context("SessionStart", text)
+}
+
+pub fn hook_context(event: &str, text: &str) -> String {
     serde_json::json!({
         "hookSpecificOutput": {
-            "hookEventName": "SessionStart",
+            "hookEventName": event,
             "additionalContext": text,
         }
     })

@@ -302,12 +302,18 @@ fn a4_the_settings_hold_one_command_per_state_event_and_two_at_start() {
     ]);
     let at_start =
         json!([{"hooks": [signal, {"type": "command", "command": context, "timeout": 5}]}]);
+    let urgent = json!([{"hooks": [
+        signal,
+        {"type": "command", "command": [s.rup.to_str().unwrap(), "urgent", "7"], "timeout": 5}
+    ]}]);
     let expected: serde_json::Map<String, Value> = EVENTS
         .iter()
         .filter(|event| **event != "PermissionRequest")
         .map(|event| {
             let hook = if **event == *"SessionStart" {
                 &at_start
+            } else if ["PreToolUse", "PostToolUse"].contains(event) {
+                &urgent
             } else {
                 &entry
             };
