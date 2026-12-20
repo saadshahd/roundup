@@ -66,11 +66,6 @@
   text-align: center;
 }
 
-.app-dialog-checkbox {
-  min-height: var(--space-5);
-  align-items: center;
-}
-
 .app-dialog-actions {
   display: flex;
   justify-content: flex-end;
