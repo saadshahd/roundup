@@ -125,7 +125,10 @@ impl Agents {
                 .hand_over_todos(ctx.actor.clone(), from.to_owned(), id.clone())
                 .await
         {
-            log::warn!("agents: Todos of {from} not handed to {id}: {}", err.message);
+            log::warn!(
+                "agents: Todos of {from} not handed to {id}: {}",
+                err.message
+            );
         }
         // U6000e: the starting row is published before the worktree, config and launch steps.
         ctx.emit(EventData::RailChanged);
