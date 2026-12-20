@@ -657,8 +657,8 @@ async fn af12_a_sent_draft_is_gone_after_restart() {
 async fn af13_held_calls_show_as_a_draft_after_rupd_starts() {
     let mut s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
-    let held = |agent: &str, time: u64| json!({"time": time, "agent": agent, "tool": "agent_get", "error": "no Daemon", "input": "{}"});
-    let handed = json!({"calls": [held(&id, 1000), held("ghost", 500)]});
+    let pending = |agent: &str, time: u64| json!({"time": time, "agent": agent, "tool": "agent_get", "error": "no Daemon", "input": "{}"});
+    let handed = json!({"calls": [pending(&id, 1000), pending("ghost", 500)]});
     call_as(
         &s.daemon,
         agent_actor(&id),

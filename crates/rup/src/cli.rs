@@ -672,7 +672,7 @@ async fn connect_holding(
     let shown = socket.display().to_string();
     let handshake = async {
         let client = rpc::Client::connect(&socket).await.map_err(|err| {
-            crate::held::hold(
+            crate::pending::hold(
                 &socket,
                 actor,
                 tool,
@@ -699,7 +699,7 @@ async fn connect_holding(
                 format!("no answer within {} s", CALL_TIMEOUT.as_secs()),
             )
         })??;
-    crate::held::hand_over(&client, &socket).await;
+    crate::pending::hand_over(&client, &socket).await;
     Ok(client)
 }
 

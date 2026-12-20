@@ -106,8 +106,8 @@ pub struct DraftMerge {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "AF13: a call `rup` held while no Daemon answered.")]
-pub struct HeldCall {
+#[schemars(description = "AF13: a call `rup` pending while no Daemon answered.")]
+pub struct PendingCall {
     #[schemars(description = "Unix milliseconds.")]
     #[specta(type = specta_typescript::Number)]
     pub time: u64,
@@ -118,9 +118,9 @@ pub struct HeldCall {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "AF13: the held calls `rup` hands over.")]
+#[schemars(description = "AF13: the pending calls `rup` hands over.")]
 pub struct Failed {
-    pub calls: Vec<HeldCall>,
+    pub calls: Vec<PendingCall>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

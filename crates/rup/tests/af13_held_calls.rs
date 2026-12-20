@@ -26,7 +26,7 @@ fn rup(socket: &Path, agent: Option<&str>, args: &[&str]) -> Output {
 }
 
 fn held(socket: &Path) -> Vec<Value> {
-    let bytes = std::fs::read(socket.with_file_name("held-calls.json")).unwrap();
+    let bytes = std::fs::read(socket.with_file_name("pending-calls.json")).unwrap();
     serde_json::from_slice(&bytes).unwrap()
 }
 
@@ -105,7 +105,7 @@ async fn af13_held_calls_are_handed_over_when_rupd_answers_and_the_file_goes() {
     assert_eq!(output.status.code(), Some(0));
     let params = handed(&mut requests).await.expect("held calls handed over");
     assert_eq!(params["calls"], Value::Array(first));
-    assert!(!socket.with_file_name("held-calls.json").exists());
+    assert!(!socket.with_file_name("pending-calls.json").exists());
 }
 
 #[tokio::test]

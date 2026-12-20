@@ -1,10 +1,10 @@
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use contracts::feedback::{Failed, HeldCall};
+use contracts::feedback::{Failed, PendingCall};
 use contracts::{Actor, ActorKind};
 
-const FILE: &str = "held-calls.json";
+const FILE: &str = "pending-calls.json";
 const KEEP: usize = 200;
 const HAND_OVER: Duration = Duration::from_secs(2);
 
@@ -12,7 +12,7 @@ fn path(socket: &Path) -> PathBuf {
     socket.with_file_name(FILE)
 }
 
-fn read(path: &Path) -> Vec<HeldCall> {
+fn read(path: &Path) -> Vec<PendingCall> {
     std::fs::read(path)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -25,10 +25,9 @@ pub fn hold(socket: &Path, actor: &Actor, tool: &str, input: &str) {
     }
     let path = path(socket);
     let mut calls = read(&path);
-    calls.push(HeldCall {
-        time: SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0)),
+    calls.push(PendingCall {
+        time: u64::try_from(time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000)
+            .unwrap_or(0),
         agent: actor.id.clone(),
         tool: tool.to_owned(),
         error: "no Daemon".to_owned(),

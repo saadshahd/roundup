@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use super::*;
 use crate::rail::Kept;
 use contracts::event::EventData;
-use contracts::feedback::{Call, Draft, DraftParams, Drafted, HeldCall, Note};
+use contracts::feedback::{Call, Draft, DraftParams, Drafted, Note, PendingCall};
 
 const NO_DAEMON: &str = "no Daemon";
 
@@ -86,21 +86,21 @@ impl Agents {
         Ok(())
     }
 
-    pub fn record_held_calls(&self, held: &[HeldCall]) -> Result<(), RpcError> {
+    pub fn record_pending_calls(&self, pending: &[PendingCall]) -> Result<(), RpcError> {
         let mut agents = BTreeSet::new();
         {
             let mut rail = self.shared.rail();
-            for held in held {
+            for pending in pending {
                 let call = Call {
-                    time: held.time,
-                    agent: held.agent.clone(),
-                    error: held.error.clone(),
-                    input: held.input.clone(),
+                    time: pending.time,
+                    agent: pending.agent.clone(),
+                    error: pending.error.clone(),
+                    input: pending.input.clone(),
                 };
-                let key = key_of(NO_DAEMON, "", &held.error);
+                let key = key_of(NO_DAEMON, "", &pending.error);
                 let text = composed(NO_DAEMON, &call);
                 rail.feedback_record(&key, NO_DAEMON, &call, &text)?;
-                agents.insert(held.agent.clone());
+                agents.insert(pending.agent.clone());
             }
         }
         self.announce(agents);

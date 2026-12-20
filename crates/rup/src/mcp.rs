@@ -751,7 +751,7 @@ impl Shim {
             Ok(client) => client,
             Err(gone) => {
                 if matches!(gone, Gone::Unreachable(_, Some(_))) {
-                    crate::held::hold(
+                    crate::pending::hold(
                         &self.socket,
                         &self.actor,
                         &offer.tool.name,
@@ -761,7 +761,7 @@ impl Shim {
                 return Err(gone);
             }
         };
-        crate::held::hand_over(&client, &self.socket).await;
+        crate::pending::hand_over(&client, &self.socket).await;
         if offer.delivery == Delivery::WaitsForUser {
             return Ok(client
                 .request(offer.method, &params)

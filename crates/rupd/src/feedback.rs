@@ -169,13 +169,13 @@ impl Daemon {
         self.agents.save_feedback_draft(&conn.actor.id, p)
     }
 
-    pub(crate) async fn record_held_calls(
+    pub(crate) async fn record_pending_calls(
         &self,
         conn: &mut Conn,
         p: Failed,
     ) -> Result<(), RpcError> {
         Self::agent_only(conn, "feedback.failed")?;
-        self.agents.record_held_calls(&p.calls)
+        self.agents.record_pending_calls(&p.calls)
     }
 
     pub(crate) async fn read_feedback_draft(

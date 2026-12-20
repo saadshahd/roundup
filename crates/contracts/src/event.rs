@@ -170,10 +170,7 @@ pub enum EventData {
         description = "AF11, AF14: the Feedback drafts that include an Agent changed; `drafts` is their ids."
     )]
     #[serde(rename = "feedback.drafted")]
-    FeedbackDrafted {
-        agent: String,
-        drafts: Vec<String>,
-    },
+    FeedbackDrafted { agent: String, drafts: Vec<String> },
     #[serde(rename = "rail.renamed")]
     RailRenamed { id: String, name: String },
     #[serde(rename = "project.requested")]
