@@ -909,3 +909,91 @@ async fn ep25_hello_components_lists_statechart() {
             .any(|kind| kind == "statechart")
     );
 }
+
+fn flow_panel() -> Value {
+    json!({
+        "root": "list",
+        "elements": {
+            "list": {"kind": "stack", "children": ["track", "wait-1", "line"]},
+            "track": {"kind": "step-track", "steps": ["Talk", "Plan", "Build"], "at": 1, "passed": [], "skipped": [0], "tone": "accent", "label": "Agent"},
+            "wait-1": {"kind": "wait-row", "icon": "clock", "title": "#1 Title", "track": "track", "children": []},
+            "line": {"kind": "sentence", "parts": [
+                {"text": "+41", "tone": "green", "mono": true},
+                {"text": "src/a.rs", "tone": "accent"},
+            ]},
+        },
+    })
+}
+
+async fn read_flow() -> Value {
+    let fx = Fx::start().await;
+    assert!(fx.show(&flow_panel()).await["render"].is_string());
+    fx.plain()
+        .await
+        .request("panel.read", json!({"dir": "hum"}))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn ep26_accent_and_green_shades_are_shown() {
+    let fx = Fx::start().await;
+    let shown = fx.show(&flow_panel()).await;
+    assert!(shown["render"].is_string(), "{shown}");
+}
+
+#[tokio::test]
+async fn ep26_an_unknown_shade_is_refused() {
+    let fx = Fx::start().await;
+    let mut panel = flow_panel();
+    panel["elements"]["track"]["tone"] = json!("purple");
+    let shown = fx.show(&panel).await;
+    assert!(
+        shown["refused"]["cause"]
+            .as_str()
+            .unwrap()
+            .contains("purple")
+    );
+}
+
+#[tokio::test]
+async fn ep27_skipped_steps_are_shown() {
+    let read = read_flow().await;
+    assert_eq!(read["panel"]["elements"]["track"]["skipped"], json!([0]));
+}
+
+#[tokio::test]
+async fn ep27_a_skipped_index_outside_the_steps_is_refused() {
+    let fx = Fx::start().await;
+    for skipped in [json!([3]), json!([1, 1])] {
+        let mut panel = flow_panel();
+        panel["elements"]["track"]["skipped"] = skipped;
+        let shown = fx.show(&panel).await;
+        let said = shown["refused"]["cause"].as_str().unwrap();
+        assert!(said.contains("track"), "{said}");
+    }
+}
+
+#[tokio::test]
+async fn ep28_a_row_track_is_shown() {
+    let read = read_flow().await;
+    assert_eq!(read["panel"]["elements"]["wait-1"]["track"], json!("track"));
+}
+
+#[tokio::test]
+async fn ep28_a_track_naming_no_step_track_is_refused() {
+    let fx = Fx::start().await;
+    for track in ["nowhere", "line"] {
+        let mut panel = flow_panel();
+        panel["elements"]["wait-1"]["track"] = json!(track);
+        let shown = fx.show(&panel).await;
+        let said = shown["refused"]["cause"].as_str().unwrap();
+        assert!(said.contains("wait-1") && said.contains(track), "{said}");
+    }
+}
+
+#[tokio::test]
+async fn ep29_a_mono_part_is_shown() {
+    let read = read_flow().await;
+    assert_eq!(read["panel"]["elements"]["line"]["parts"][0]["mono"], true);
+}

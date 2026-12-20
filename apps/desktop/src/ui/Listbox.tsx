@@ -13,5 +13,5 @@ export const Listbox = (props: {
     {props.children}
   </UiListbox>;
 
-export const ListboxItem = (props: { class?: string; value: string; children: JSX.Element }): JSX.Element =>
-  <UiListboxItem class={props.class} value={props.value}>{props.children}</UiListboxItem>;
+export const ListboxItem = (props: { class?: string; value: string; children: JSX.Element; "data-tracked"?: string | undefined; "data-tone"?: string | undefined; "data-gap"?: string | undefined }): JSX.Element =>
+  <UiListboxItem class={props.class} value={props.value} data-tracked={props["data-tracked"]} data-tone={props["data-tone"]} data-gap={props["data-gap"]}>{props.children}</UiListboxItem>;

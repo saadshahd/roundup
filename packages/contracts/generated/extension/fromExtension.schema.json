@@ -394,6 +394,12 @@
                 }
               ]
             },
+            "track": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "kind": {
               "type": "string",
               "const": "wait-row"
@@ -477,6 +483,14 @@
             "label": {
               "type": "string",
               "maxLength": 200
+            },
+            "skipped": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              }
             },
             "kind": {
               "type": "string",
@@ -776,7 +790,9 @@
       "enum": [
         "text",
         "amber",
-        "red"
+        "red",
+        "accent",
+        "green"
       ]
     },
     "Tone": {
@@ -950,6 +966,12 @@
         "link": {
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "mono": {
+          "type": [
+            "boolean",
             "null"
           ]
         }
