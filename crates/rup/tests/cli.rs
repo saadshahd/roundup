@@ -977,6 +977,8 @@ async fn i13_agent_spawn_help_example_is_a_minimal_accepted_work_order() {
     assert_eq!(code(&output), 0, "{}", err(&output));
 }
 
+#[path = "cli/ax11230c.rs"]
+mod ax11230c;
 #[path = "cli/cw2_scout_role.rs"]
 mod cw2_scout_role;
 #[path = "cli/json_flag_help.rs"]
