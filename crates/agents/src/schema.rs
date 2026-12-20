@@ -55,7 +55,7 @@ fn migrations() -> Vec<M<'static>> {
         M::up(include_str!("../migrations/041/up.sql")),
         M::up(include_str!("../migrations/042/up.sql")),
         M::up(include_str!(
-            "../../storage/migrations/project/0105-feedback-drafts.sql"
+            "../../storage/migrations/project/0106-feedback-drafts.sql"
         )),
     ]
 }
