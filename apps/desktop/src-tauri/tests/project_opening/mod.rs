@@ -87,6 +87,7 @@ fn s9313b_readonly_project_first_line_names_the_permission_fault() {
         .map(|e| e.unwrap().path().join("project.db"))
         .find(|p| p.is_file())
         .expect("first open creates project.db");
+    _app.state::<AppState>().close();
     drop(_app);
     for side in ["-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{side}", db.display()));
