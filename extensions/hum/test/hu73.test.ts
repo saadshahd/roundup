@@ -89,7 +89,7 @@ describe("HU73", () => {
 
 		const setting = manifest.settings.find((s: { name: string }) => s.name === "defaultKind");
 
-		expect(setting.default).toBe("Ask");
-		expect(setting.choices).toEqual(["Ask", "check", "docs", "feature", "fix", "hotfix"]);
+		expect(setting.default).toBe("Infer");
+		expect(setting.choices).toEqual(["Infer", "Ask", "check", "docs", "feature", "fix", "hotfix"]);
 	});
 });
