@@ -226,18 +226,25 @@ pub struct Landed {
 pub enum Order {
     Work {
         #[schemars(
-            description = "O14: the short name of the order; absent from an old caller's JSON."
+            description = "O14, O18: the short name of the order, at most six words (JSON Schema has no word count); absent from an old caller's JSON."
         )]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         title: Option<String>,
+        #[schemars(
+            length(max = 200),
+            description = "O7, O18: what the Agent is asked to do, at most 200 characters."
+        )]
         ask: String,
         #[schemars(
-            description = "O7: how the Agent knows it is done; absent from an old caller's JSON."
+            description = "O7, O18: how the Agent knows it is done, with no length cap; absent from an old caller's JSON."
         )]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         done: Option<String>,
+        #[schemars(
+            description = "O7, O18: what the Agent must not do; no cap on the count or on each limit."
+        )]
         limits: Vec<String>,
     },
     Clarification {
@@ -297,14 +304,15 @@ impl Order {
     pub fn validate_explicit(&self) -> Result<(), Error> {
         self.validate()?;
         if let Self::Work { title, ask, .. } = self {
-            if ask.trim().chars().count() > ASK_CAP {
-                return Err(Error::OrderAskTooLong);
+            let chars = ask.trim().chars().count();
+            if chars > ASK_CAP {
+                return Err(Error::OrderAskTooLong(chars));
             }
-            if title
+            let words = title
                 .as_deref()
-                .is_some_and(|title| title.split_whitespace().count() > TITLE_CAP)
-            {
-                return Err(Error::OrderTitleTooLong);
+                .map_or(0, |title| title.split_whitespace().count());
+            if words > TITLE_CAP {
+                return Err(Error::OrderTitleTooLong(words));
             }
         }
         Ok(())

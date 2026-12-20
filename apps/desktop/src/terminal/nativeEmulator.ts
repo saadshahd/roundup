@@ -14,7 +14,7 @@ import { terminalThemeFor } from "./theme";
 import type { TurnRows } from "./turns";
 import { allocateSurfaceId, callNativeNow, createNativeCaller, releaseSurfaceId, sameFontConfig, themeToPalette, ZERO_RECT, type FontConfig, type NativeCaller, type RectState, type SerializedScreen } from "./nativeProtocol";
 import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutFocused, setBubbleCutoutRect } from "./nativeBubbleCutout";
-import { claimCenterSlot, completeCenterReveal, deferCenterPark, hasLiveCenterBacking, releaseCenterSurface } from "./nativeCenterHandoff";
+import { centerRevealSettled, claimCenterSlot, completeCenterReveal, deferCenterPark, hasLiveCenterBacking, releaseCenterSurface } from "./nativeCenterHandoff";
 import { subscribeNativeSurfaceEvents } from "./nativeSurfaceEvents";
 import { afterHoleCloses, createNativeDom, currentDpr, DEFAULT_SIZE, FIT_SETTLE_MS, hasMeasuredRect, isBubbleHost, isElementHidden, isSurfaceHostVisible, measureSurfaceRect, observeSurfaceLayout, prepareNativeHost, sameRectState } from "./nativeSurfaceGeometry";
 import { attachNativeSurfaceInput, createNativeFocusQueue, isExternalDomFocus, isExternalEditableFocus, type NativeFocusQueue, type NativeSurfaceInput } from "./nativeSurfaceInput";
@@ -305,7 +305,7 @@ const sendSetRect = (state: NativeState, next: RectState): void => {
 
   if (!next.visible) state.nativeVisible = false;
 
-  void afterHoleCloses(hidingShown).then(() => state.caller.call("gpu_terminal_set_rect", {
+  void afterHoleCloses(hidingShown).then(() => hidingShown && state.host && !isBubbleHost(state.host) ? centerRevealSettled(state) : undefined).then(() => state.caller.call("gpu_terminal_set_rect", {
     terminalId: state.surfaceId,
     rect: next.rect,
     dpr: next.dpr,
