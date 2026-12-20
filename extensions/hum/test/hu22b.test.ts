@@ -38,9 +38,9 @@ const STEPS = {
 		["asking", "answered", "building"],
 	],
 	feature: [
-		["ideating", "done", "shaping"],
+		["ideating", "agreed", "shaping"],
 		["ideating", "error", "stuck"],
-		["shaping", "done", "planning-after-talk"],
+		["shaping", "agreed", "planning-after-talk"],
 		["shaping", "error", "stuck"],
 		["planning", "error", "stuck"],
 		["planning", "plan-ready", "building"],
