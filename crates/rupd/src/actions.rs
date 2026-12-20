@@ -400,6 +400,79 @@ impl Daemon {
         self.extensions.set_setting(self, p)
     }
 
+    pub(super) async fn extension_set_secret(
+        &self,
+        conn: &mut Conn,
+        p: contracts::extension_install::SetSecretParams,
+    ) -> Result<(), RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
+        self.extensions.set_secret(&p)
+    }
+
+    pub(super) async fn extension_remove(
+        &self,
+        conn: &mut Conn,
+        p: contracts::extension_install::RemoveParams,
+    ) -> Result<(), RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
+        let _ = self.extensions.remove(&p)?.await;
+        Ok(())
+    }
+
+    pub(super) async fn extension_stage(
+        &self,
+        conn: &mut Conn,
+        p: contracts::extension_install::StageParams,
+    ) -> Result<contracts::extension_install::Staged, RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Wrote, "extension:staging")?;
+        self.extensions.stage(p).await
+    }
+
+    pub(super) async fn extension_install(
+        &self,
+        conn: &mut Conn,
+        p: contracts::extension_install::CommitParams,
+    ) -> Result<contracts::extension_install::ExtensionRow, RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Wrote, "extension:install")?;
+        let (row, scan) = self.extensions.install(&p)?;
+        let _ = scan.await;
+        Ok(row)
+    }
+
+    pub(super) async fn extension_update(
+        &self,
+        conn: &mut Conn,
+        p: contracts::extension_install::CommitParams,
+    ) -> Result<contracts::extension_install::ExtensionRow, RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Wrote, "extension:update")?;
+        let (row, scan) = self.extensions.update(&p)?;
+        let _ = scan.await;
+        Ok(row)
+    }
+
+    pub(super) async fn extension_available(
+        &self,
+        conn: &mut Conn,
+    ) -> Result<Vec<contracts::extension_install::AvailableExtension>, RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Read, "extension:available")?;
+        Ok(self.extensions.available())
+    }
+
+    pub(super) async fn extension_list(
+        &self,
+        conn: &mut Conn,
+    ) -> Result<Vec<contracts::extension_install::ExtensionRow>, RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Read, "extension:list")?;
+        Ok(self.extensions.list(self))
+    }
+
     /// HU9: behind `Gate::Attested`, like `extension.approve`.
     pub(super) async fn extension_set_on(
         &self,

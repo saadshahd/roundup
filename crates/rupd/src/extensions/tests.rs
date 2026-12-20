@@ -23,6 +23,7 @@ mod hu81;
 mod hu93;
 mod hu97;
 mod oc8711e;
+mod xm;
 
 struct Wire {
     lines: tokio::io::Lines<BufReader<OwnedReadHalf>>,
@@ -887,9 +888,7 @@ fn github_manifest(granted: Vec<contracts::extension::Capability>) -> super::man
         uses: granted.clone(),
         dir: "hum".into(),
         granted,
-        settings: Vec::new(),
-        description: None,
-        commands: Vec::new(),
+        ..Default::default()
     }
 }
 

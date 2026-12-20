@@ -119,6 +119,13 @@ import type { SetOnResult as extension_SetOnResult } from "./extension/SetOnResu
 import type { SetSettingParams as extension_SetSettingParams } from "./extension/SetSettingParams";
 import type { SettingsRead as extension_SettingsRead } from "./extension/SettingsRead";
 import type { SupervisionParams as extension_SupervisionParams } from "./extension/SupervisionParams";
+import type { AvailableExtension as extension_install_AvailableExtension } from "./extension_install/AvailableExtension";
+import type { CommitParams as extension_install_CommitParams } from "./extension_install/CommitParams";
+import type { ExtensionRow as extension_install_ExtensionRow } from "./extension_install/ExtensionRow";
+import type { RemoveParams as extension_install_RemoveParams } from "./extension_install/RemoveParams";
+import type { SetSecretParams as extension_install_SetSecretParams } from "./extension_install/SetSecretParams";
+import type { StageParams as extension_install_StageParams } from "./extension_install/StageParams";
+import type { Staged as extension_install_Staged } from "./extension_install/Staged";
 import type { Check as feedback_Check } from "./feedback/Check";
 import type { Draft as feedback_Draft } from "./feedback/Draft";
 import type { DraftOf as feedback_DraftOf } from "./feedback/DraftOf";
@@ -464,6 +471,13 @@ export type RpcMethods = {
   "extension.setSetting": { params: extension_SetSettingParams; result: null };
   "extension.setOn": { params: extension_SetOnParams; result: extension_SetOnResult };
   "extension.capabilities": { params: null; result: extension_ExtensionCapabilities[] };
+  "extension.setSecret": { params: extension_install_SetSecretParams; result: null };
+  "extension.remove": { params: extension_install_RemoveParams; result: null };
+  "extension.stage": { params: extension_install_StageParams; result: extension_install_Staged };
+  "extension.install": { params: extension_install_CommitParams; result: extension_install_ExtensionRow };
+  "extension.update": { params: extension_install_CommitParams; result: extension_install_ExtensionRow };
+  "extension.available": { params: null; result: extension_install_AvailableExtension[] };
+  "extension.list": { params: null; result: extension_install_ExtensionRow[] };
   "panel.click": { params: extension_PanelClick; result: null };
   "panel.read": { params: extension_PanelRead; result: extension_CurrentPanel };
   "share.open": { params: share_OpenParams; result: share_OpenKnock };

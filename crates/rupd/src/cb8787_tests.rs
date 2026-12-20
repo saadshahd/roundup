@@ -225,6 +225,10 @@ mod reads {
             "payload grows by design: one row per deliverable",
         ),
         (
+            "extension.list",
+            "payload grows by design: one row per Extension",
+        ),
+        (
             "message.list",
             "payload grows by design: one row per Message returned",
         ),

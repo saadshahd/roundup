@@ -12,6 +12,7 @@ import { Select } from "../ui/Select";
 import { createMessageToast } from "../ink/messageToast";
 import { failureOf } from "../app/failureOf";
 import type { ConnectedProject } from "../state/connectedProject";
+import { AllExtensions } from "./AllExtensions";
 
 type ExtensionEntry = { dir: string; name: string };
 
@@ -64,6 +65,16 @@ const Row = (props: { refused?: string | null | undefined; children: JSX.Element
   return <div class="extension-row" data-invalid={props.refused ? "" : undefined}>{props.children}</div>;
 };
 
+const SecretRow = (props: { label: string; state: string; save: (value: string) => Promise<void> }) => {
+  const [typed, setTyped] = createSignal("");
+
+  return <label class="extension-text"><span>{props.label}</span>
+    <input class="field-frame" type="password" autocomplete="off" aria-label={props.label} value={typed()} onInput={event => setTyped(event.currentTarget.value)} />
+    <span>{props.state}</span>
+    <BusyButton kind="quiet" busyLabel={copy.secretSaving} onClick={() => props.save(typed()).then(() => setTyped(""))}>{copy.secretSave}</BusyButton>
+  </label>;
+};
+
 /** HU10: the page of one Extension, drawn from what it declares, for the Project it is about. Each change is one `extension.setSetting`, and a refusal shows on its row with the Daemon's reason. */
 export const ExtensionPage = (props: { connection: ConnectedProject; dir: string; name: string }) => {
   // One page per Extension and Project: the Show and For that mount it key on both.
@@ -113,10 +124,17 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
     await failureOf(read);
   };
 
+  const saveSecret = async (name: string, value: string) => {
+    refuse(name, await failureOf(async () => { await app.rpc("extension.setSecret", { dir, name, value }); }));
+    await failureOf(read);
+  };
+
   const control = (setting: SettingValue) => {
     if (setting.type === "bool") return <Switch checked={setting.value === true} onCheckedChange={checked => void write(setting.name, checked)}>{setting.label}</Switch>;
 
     if (setting.type === "choice") return <Select label={setting.label} choices={(setting.choices ?? []).map(value => ({ value, label: value }))} value={String(setting.value)} onValueChange={value => void write(setting.name, value)} />;
+
+    if (setting.type === "secret") return <SecretRow label={setting.label} state={setting.value === "set" ? copy.secretSet : copy.secretNotSet} save={value => saveSecret(setting.name, value)} />;
 
     if (setting.type === "text") return <label class="extension-text"><span>{setting.label}</span>
       <input class="field-frame" type="text" aria-label={setting.label} value={String(setting.value)} onBlur={event => { if (event.currentTarget.value.trim() !== setting.value) void write(setting.name, event.currentTarget.value.trim()); }}
@@ -155,18 +173,24 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
   </SettingsGroup>;
 };
 
+const ALL = "extensions:all";
+
 const tabOf = (dir: string) => `extension:${dir}`;
 
 /** HU10: the Extensions category of the Settings list, after General: one item per Extension that declares settings. */
 export const ExtensionTabs = (props: { entries: ExtensionEntry[] }) => (
-  <Show when={props.entries.length > 0}>
+  <>
     <div class="settings-category" aria-hidden="true">{copy.settingsExtensions}</div>
+    <Tabs.Trigger value={ALL}>{copy.allExtensions}</Tabs.Trigger>
     <For each={props.entries}>{entry => <Tabs.Trigger value={tabOf(entry.dir)}>{entry.name}</Tabs.Trigger>}</For>
-  </Show>
+  </>
 );
 
 export const ExtensionContents = (props: { entries: ExtensionEntry[]; connection: ConnectedProject | undefined }) => (
+  <>
+  <Tabs.Content value={ALL}><Show when={props.connection} keyed>{open => <AllExtensions connection={open} />}</Show></Tabs.Content>
   <For each={props.entries}>{entry => <Tabs.Content value={tabOf(entry.dir)}>
     <Show when={props.connection} keyed>{open => <ExtensionPage connection={open} dir={entry.dir} name={entry.name} />}</Show>
   </Tabs.Content>}</For>
+  </>
 );

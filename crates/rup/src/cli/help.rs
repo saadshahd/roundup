@@ -245,6 +245,9 @@ pub fn help_text() -> String {
     text.push_str(
         "\n  data\n    rup data fork <folder> --name <name> --colour <colour> [--project <key>[:option]...]...\n        Copy the live data folder into a new Fork data folder.\n        Example: rup data fork ~/forks/login --name Login --colour teal\n",
     );
+    text.push_str(
+        "\n  ext\n    rup ext list | add <npm|git|path> [--yes] | update <extension> [--yes] | remove <extension> | key <extension> <setting> [--stdin]\n        Find, add, update, key and remove Extensions.\n        Example: rup ext add ./my-extension --yes\n",
+    );
     text.push_str("\n  other\n");
     for (usage, what) in OTHER {
         text.push_str(&format!("    {usage}\n        {what}.\n"));

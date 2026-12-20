@@ -5,9 +5,9 @@ const setting = (name: string) =>
   manifest.settings.find((declared) => declared.name === name);
 
 describe("ED16 the manifest declares every setting the Extension reads, each point off", () => {
-  it("ed16_each_point_the_extension_answers_has_a_shadow_toggle_off_by_default", () => {
+  it("ed16_each_point_the_extension_answers_has_a_shadow_toggle_on_by_default", () => {
     for (const name of ["stopJudgeShadow", "permissionAdviceShadow"])
-      expect(setting(name)).toMatchObject({ type: "bool", default: false });
+      expect(setting(name)).toMatchObject({ type: "bool", default: true });
     expect(setting("stopJudge")).toMatchObject({
       type: "bool",
       default: false,

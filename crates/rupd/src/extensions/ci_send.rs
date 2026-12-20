@@ -134,7 +134,7 @@ impl Host {
                 Ok((change, pads))
             })
             .map_err(RpcError::internal)?;
-        let settings = Self::settings_get(daemon, manifest)?;
+        let settings = daemon.extensions.settings_get(daemon, manifest)?;
         Ok(CiPayload {
             run_key: mint_run_key()?,
             hold: lease.hold.to_string(),
