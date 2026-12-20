@@ -68,7 +68,7 @@ pub use profiles::{PROFILES, Profile, SCOUT_TOOLS, SCOUT_TOOLS_NO_MCP, profile};
 pub use skills::{BANNED, skill_body, skills};
 pub(crate) use start_context::{CONTEXT_START, verbatim_bytes};
 pub use start_context::{
-    LEAD_IN, hook_context, read_start_context, session_start_context, steer_bytes,
+    LEAD_IN, hook_context, permission_allow, read_start_context, session_start_context, steer_bytes,
 };
 pub use status_label::transient_cause;
 use status_label::{Wait, hook_status};

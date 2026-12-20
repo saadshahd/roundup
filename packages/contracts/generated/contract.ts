@@ -35,6 +35,7 @@ export const CONTRACT = {
     "agent.move": "a413e81e46a1b88e",
     "agent.offshoot": "e79fc59c0d717d3d",
     "agent.ownedChanges": "87a1a536ad077489",
+    "agent.permissionAdvice": "5ae3a57a1edcf838",
     "agent.pickUp": "fbd65e718e703a1d",
     "agent.postSpots": "bb632b7b99a57413",
     "agent.printedCommands": "4f47166592fea733",

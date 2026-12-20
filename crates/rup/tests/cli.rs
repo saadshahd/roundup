@@ -384,7 +384,7 @@ async fn i4_exit_codes_are_0_1_and_2_as_the_help_lists() {
 async fn i4_a_hook_command_with_bad_usage_exits_1_not_2() {
     let dir = tempfile::tempdir().unwrap();
     let run = on(&dir.path().join("none"));
-    for hook in ["signal", "context"] {
+    for hook in ["signal", "context", "permission"] {
         for extra in [&[][..], &["a1", "b2"], &["--bogus"]] {
             let args: Vec<&str> = std::iter::once(hook).chain(extra.iter().copied()).collect();
             let output = run.rup(&args).await;
@@ -394,6 +394,18 @@ async fn i4_a_hook_command_with_bad_usage_exits_1_not_2() {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn pva5_a_permission_hook_with_no_daemon_prints_nothing_and_exits_0() {
+    let dir = tempfile::tempdir().unwrap();
+    let prompt = br#"{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"ls"}}"#;
+    let output = on(&dir.path().join("none"))
+        .with_stdin(prompt)
+        .rup(&["permission", "a1"])
+        .await;
+    assert_eq!(code(&output), 0, "{}", err(&output));
+    assert_eq!(out(&output), "");
 }
 
 #[tokio::test]

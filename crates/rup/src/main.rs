@@ -11,6 +11,9 @@ use serde_json::{Value, json};
 
 /// How long `rup context` waits for the Daemon: inside the 5 s Claude Code gives a hook.
 const CONTEXT_DEADLINE: Duration = Duration::from_secs(4);
+/// PVA5: how long a child's `PermissionRequest` waits for roundup's verdict before the user sees
+/// the prompt (A8473a amended for this event only).
+const PERMISSION_DEADLINE: Duration = Duration::from_secs(3);
 
 mod agy_approve;
 mod ci_setup;
@@ -52,6 +55,7 @@ async fn main() -> ExitCode {
                 | "signal"
                 | "context"
                 | "urgent"
+                | "permission"
                 | "agy-approve"
                 | "stop-handover"
         )
@@ -62,7 +66,15 @@ async fn main() -> ExitCode {
     if options.json
         && matches!(
             command.first(),
-            Some(&("mcp" | "signal" | "context" | "urgent" | "agy-approve" | "stop-handover"))
+            Some(
+                &("mcp"
+                    | "signal"
+                    | "context"
+                    | "urgent"
+                    | "permission"
+                    | "agy-approve"
+                    | "stop-handover")
+            )
         )
     {
         eprintln!(
@@ -95,6 +107,10 @@ async fn main() -> ExitCode {
         ["context", ..] => Err("usage: rup context <agent-id>".into()),
         ["urgent", agent_id] if !agent_id.starts_with('-') => return urgent(agent_id).await,
         ["urgent", ..] => Err("usage: rup urgent <agent-id>".into()),
+        ["permission", agent_id] if !agent_id.starts_with('-') => {
+            return permission(agent_id).await;
+        }
+        ["permission", ..] => Err("usage: rup permission <agent-id>".into()),
         ["mcp"] => return mcp::run(Actor::user()).await,
         ["mcp", agent_id] => {
             let agent = Actor {
@@ -241,6 +257,45 @@ async fn urgent(agent_id: &str) -> ExitCode {
         Err(_) => eprintln!("rup: the Daemon at {} did not answer in time", socket()),
     }
     ExitCode::SUCCESS
+}
+
+/// PVA5: Claude Code runs this as a child's second `PermissionRequest` hook. It prints an allow
+/// decision only when the Daemon says the advisor approved the call within the deadline; a miss,
+/// an error or a late answer prints nothing, so the user sees the prompt. It always exits 0.
+async fn permission(agent_id: &str) -> ExitCode {
+    let mut input = String::new();
+    if std::io::stdin().read_to_string(&mut input).is_err() {
+        return ExitCode::SUCCESS;
+    }
+    let Ok(payload) = serde_json::from_str::<Value>(&input) else {
+        return ExitCode::SUCCESS;
+    };
+    let asked = tokio::time::timeout(PERMISSION_DEADLINE, permission_verdict(agent_id, &payload));
+    match asked.await {
+        Ok(Ok(verdict)) if verdict.allow => print!("{}", agents::claude_code::permission_allow()),
+        Ok(Ok(_)) => {}
+        Ok(Err(why)) => eprintln!("rup: no permission verdict from {}: {why}", socket()),
+        Err(_) => eprintln!("rup: the Daemon at {} did not answer in time", socket()),
+    }
+    ExitCode::SUCCESS
+}
+
+async fn permission_verdict(
+    agent_id: &str,
+    payload: &Value,
+) -> Result<contracts::agent::PermissionVerdict, String> {
+    let client = identified(agent_id).await?;
+    let reply = client
+        .request(
+            "agent.permissionAdvice",
+            contracts::agent::PermissionParams {
+                id: agent_id.to_owned(),
+                payload: agents::cut_payload(payload),
+            },
+        )
+        .await
+        .map_err(hung_up)?;
+    serde_json::from_value(reply).map_err(|err| format!("the reply is unreadable: {err}"))
 }
 
 async fn take_urgent(agent_id: &str) -> Result<contracts::message::Urgent, String> {
