@@ -318,6 +318,11 @@ async fn a7_stop_only_applies_to_agents_and_doors() {
     let f = Fixture::new();
     let workstream = f.workstream("plain", None).await;
     assert_eq!(f.stop(&workstream).await.unwrap(), json!({}));
+}
+
+#[tokio::test]
+async fn ax11208c_stopping_an_id_that_never_named_an_agent_answers_not_found() {
+    let f = Fixture::new();
     assert_eq!(f.stop("999").await.unwrap_err().code, code::NOT_FOUND);
 }
 

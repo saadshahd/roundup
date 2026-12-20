@@ -188,7 +188,7 @@ async fn i17_a_broken_object_owner_is_bad_usage() {
     assert!(err(&output).contains("--owner"), "{}", err(&output));
 }
 
-const REPORT: [&str; 8] = ["message", "report", "p", "me", "k", "d", "r", "n"];
+const REPORT: [&str; 6] = ["message", "report", "k", "d", "r", "n"];
 
 fn report_with(state: &str) -> Vec<String> {
     let mut args: Vec<String> = REPORT.iter().map(|s| (*s).to_owned()).collect();
