@@ -45,6 +45,9 @@ pub trait NoteInbox: Send + Sync {
     async fn hand_over(&self, _agent: &str, _message: u32, _text: &str) -> Handover {
         Handover::Typed
     }
+    fn read_stop(&self, _agent: &str, _attempt: &str, _payload: &Value) -> agents::StopRead {
+        agents::StopRead::Off
+    }
 }
 
 #[async_trait]
@@ -120,6 +123,10 @@ impl NoteInbox for agents::Agents {
     async fn hand_over(&self, agent: &str, message: u32, text: &str) -> Handover {
         agents::Agents::hand_over(self, agent, message, text).await
     }
+
+    fn read_stop(&self, agent: &str, attempt: &str, payload: &Value) -> agents::StopRead {
+        agents::Agents::read_stop(self, agent, attempt, payload)
+    }
 }
 
 struct TypedGuard<'a> {
@@ -136,7 +143,7 @@ impl Drop for TypedGuard<'_> {
     }
 }
 
-fn load_typed_queue(
+pub(crate) fn load_typed_queue(
     inner: &Inner,
     agent: &str,
     at: store::Binding,
@@ -167,6 +174,9 @@ fn load_typed_queue(
     let mut fresh = Vec::with_capacity(pending.len());
     let mut unconfirmed = Vec::new();
     for m in pending {
+        if crate::handover::awaits(inner, agent, at.0, m.id) {
+            continue;
+        }
         if store.in_flight(m.id)? {
             if failure::awaits_receipt(inner, agent, m.id) {
                 continue;
@@ -232,9 +242,9 @@ fn typed_header(from: &str, kind: MessageKind, id: u32, resent: bool) -> String 
     }
 }
 
-type Piece = (u32, String);
+pub(crate) type Piece = (u32, String);
 
-fn joined(pieces: &[Piece]) -> String {
+pub(crate) fn joined(pieces: &[Piece]) -> String {
     pieces
         .iter()
         .map(|(_, text)| text.as_str())
@@ -242,7 +252,7 @@ fn joined(pieces: &[Piece]) -> String {
         .join("\n\n")
 }
 
-async fn render_typed_batch(
+pub(crate) async fn render_typed_batch(
     inner: &Arc<Inner>,
     notes: &[Message],
 ) -> Result<Option<(Vec<u32>, Vec<Piece>)>, Error> {
@@ -297,7 +307,13 @@ async fn render_typed_batch(
     Ok(Some((empty_ids, pieces)))
 }
 
-fn landed(inner: &Inner, inbox: &dyn NoteInbox, agent: &str, notes: &[Message], ids: &[u32]) {
+pub(crate) fn landed(
+    inner: &Inner,
+    inbox: &dyn NoteInbox,
+    agent: &str,
+    notes: &[Message],
+    ids: &[u32],
+) {
     confirm_ids(inner, agent, ids);
     for note in notes.iter().filter(|note| ids.contains(&note.id)) {
         inbox.submitted(agent, &note.from);
@@ -787,6 +803,10 @@ mod dcl1b_tests {
 #[cfg(test)]
 #[path = "note_inbox_op_tests.rs"]
 mod op_tests;
+
+#[cfg(test)]
+#[path = "handover_tests.rs"]
+mod handover_tests;
 
 #[cfg(test)]
 mod tg10_tests {

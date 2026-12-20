@@ -303,6 +303,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Mode first prompt (`ModePromptParams`, `RailNode.mode_prompt`, `agent.setModePrompt`) | First prompt | — |
 | Claude inbox (`CoordinationSink`, `with_coordination`, `coordinate`) | same | — |
 | Hand-over (`Handover`, `Agents::hand_over`, `NoteInbox::hand_over`: one Message handed to an Agent's Engine plugin, delivered only on its acknowledgement; `Typed` when no plugin takes it) | none | — |
+| Stop hand-over (`StopRead`, `StopTurn`, `Agents::read_stop`, `message.stopHandover`, `rup stop-handover`: at an Engine's Stop hook, the Messages typed delivery would take go to the Engine in one reason that continues its turn, delivered only when the next Stop of that turn says so) | none | — |
 | Mcp | same | — |
 | Tool call | same | — |
 | Stray | same | — |

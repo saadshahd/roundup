@@ -136,6 +136,7 @@ export const CONTRACT = {
     "message.resumeWork": "eb41be955fe911da",
     "message.retryDelivery": "d2072f04c148165c",
     "message.send": "724edde964c778fd",
+    "message.stopHandover": "c1fd3a78393170a3",
     "message.takeUrgent": "847f80ef8abb9700",
     "message.verifyResult": "56ac2cd591b57b21",
     "models.list": "e135644577bcc30d",
