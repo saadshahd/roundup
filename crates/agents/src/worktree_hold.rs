@@ -9,12 +9,13 @@ use crate::pr_checks::Evidence;
 use crate::worktree::{Changes, Fold, WorktreeError};
 use contracts::agent::{WorktreeCi, WorktreeCiState, WorktreePr, WorktreeStateEvent};
 use std::collections::HashSet;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, OwnedMutexGuard, Semaphore};
 
 /// Changes arriving within this window recompute once.
 const QUIET: Duration = Duration::from_millis(250);
 /// While a check runs or auto-merge is armed on a kept branch, GitHub is asked again this often.
 const PENDING: Duration = Duration::from_secs(60);
+const FOLDS: usize = 3;
 
 struct Kept {
     record: contracts::agent::Worktree,
@@ -41,9 +42,55 @@ pub(super) struct Holds {
     refs: std::sync::OnceLock<Vec<Handle>>,
     /// The first Worktree `git2` could not read, logged once.
     unfolded: std::sync::OnceLock<()>,
+    opening: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    folds: Folds,
+    #[cfg(test)]
+    opens: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+struct Folds(Arc<Semaphore>);
+
+impl Default for Folds {
+    fn default() -> Self {
+        Self(Arc::new(Semaphore::new(FOLDS)))
+    }
+}
+
+pub(super) struct FirstRead<'a> {
+    holds: &'a Holds,
+    id: String,
+    gate: OwnedMutexGuard<()>,
+}
+
+impl Drop for FirstRead<'_> {
+    fn drop(&mut self) {
+        let mut opening = self.holds.opening.lock().unwrap_or_else(|e| e.into_inner());
+        let mine = OwnedMutexGuard::mutex(&self.gate);
+        if opening
+            .get(&self.id)
+            .is_some_and(|gate| Arc::ptr_eq(gate, mine) && Arc::strong_count(gate) == 2)
+        {
+            opening.remove(&self.id);
+        }
+    }
 }
 
 impl Holds {
+    pub(super) async fn first_read(&self, id: &str) -> FirstRead<'_> {
+        let gate = self
+            .opening
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(id.to_owned())
+            .or_default()
+            .clone();
+        FirstRead {
+            holds: self,
+            id: id.to_owned(),
+            gate: gate.lock_owned().await,
+        }
+    }
+
     pub(super) fn kept(
         &self,
         id: &str,
@@ -240,9 +287,15 @@ impl Shared {
         let location = self.rail().worktree_location(crate::rail::agent_id(id)?)?;
         let (git, _) = self.git.at(location.as_ref(), &self.project_dir);
         let worktree = worktree::Worktree::of(id, &record, location);
-        let opened = tokio::task::spawn_blocking(move || git.fold(&worktree))
-            .await
-            .map_err(joined)?;
+        #[cfg(test)]
+        let opens = self.worktree_holds.opens.clone();
+        let opened = self
+            .on_fold(move || {
+                #[cfg(test)]
+                opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                git.fold(&worktree)
+            })
+            .await?;
         match opened {
             Ok(fold) => {
                 let fold = Arc::new(Mutex::new(fold));
@@ -262,6 +315,26 @@ impl Shared {
         }
     }
 
+    async fn on_fold<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, RpcError> {
+        let place = self
+            .worktree_holds
+            .folds
+            .0
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?;
+        tokio::task::spawn_blocking(move || {
+            let _place = place;
+            work()
+        })
+        .await
+        .map_err(joined)
+    }
+
     /// The fold's state and branch tip once it folded `changes`; none, and `git` reads the
     /// Worktree from then on, when `git2` failed.
     async fn folded(
@@ -271,13 +344,13 @@ impl Shared {
         fold: Arc<Mutex<Fold>>,
         changes: Changes,
     ) -> Result<Option<(WorktreeState, Option<String>)>, RpcError> {
-        let folded = tokio::task::spawn_blocking(move || {
-            let mut fold = fold.lock().unwrap_or_else(|e| e.into_inner());
-            fold.apply(&changes)
-                .map(|()| (fold.state(), fold.branch_tip()))
-        })
-        .await
-        .map_err(joined)?;
+        let folded = self
+            .on_fold(move || {
+                let mut fold = fold.lock().unwrap_or_else(|e| e.into_inner());
+                fold.apply(&changes)
+                    .map(|()| (fold.state(), fold.branch_tip()))
+            })
+            .await?;
         Ok(folded
             .inspect_err(|err| {
                 log::warn!("worktree fold: {}: {err}; git reads it", record.path);
