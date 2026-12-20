@@ -70,7 +70,6 @@ impl Todos {
         Ok(self.store()?.list()?)
     }
 
-    /// Whether an open, unowned Todo with a Home exists whose Handling is not `user`.
     pub fn any_unassigned_homed(&self) -> Result<bool, RpcError> {
         Ok(self.store()?.any_unassigned_homed()?)
     }

@@ -197,8 +197,6 @@ async fn t13_a_move_of_a_todo_made_by_an_agent_or_an_extension_is_the_same() {
     }
 }
 
-/// Auto's pre-check: only an open, unowned Todo with a Home that the user alone does not settle
-/// counts.
 #[tokio::test]
 async fn dod_any_unassigned_homed_counts_only_what_auto_takes() {
     for (home, handling, owned, done, expected) in [

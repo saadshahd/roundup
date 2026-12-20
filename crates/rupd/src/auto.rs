@@ -127,14 +127,12 @@ fn handling_line(handling: Option<Handling>) -> &'static str {
     }
 }
 
-/// Tell each Auto Door of its unassigned Todos. `todos`, when given, answers first whether any
-/// Todo qualifies, so a pass with none reads no Todo row.
 pub(super) async fn tell(
     reader: &digest::Reader,
     todos: Option<&todos::Todos>,
 ) -> Result<(), RpcError> {
     // RT8881b: only an open unowned Todo with a Door can be told, so an event that leaves none
-    // must not read the whole Rail, nor every Todo when the store answers that alone.
+    // must not read the whole Rail.
     if let Some(todos) = todos
         && !todos.any_unassigned_homed()?
     {
