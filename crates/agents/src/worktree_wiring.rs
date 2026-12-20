@@ -32,6 +32,11 @@ impl Agents {
                 return Ok(state);
             }
         }
+        let turn = self.shared.worktree_holds.first_read(id);
+        let _turn = turn.lock().await;
+        if let Some(state) = self.shared.worktree_holds.kept(id, &record) {
+            return Ok(state);
+        }
         let (state, fold) = self.shared.first_worktree_state(id, fresh).await?;
         self.shared.hold_worktree(id, record, state.clone(), fold);
         Ok(state)

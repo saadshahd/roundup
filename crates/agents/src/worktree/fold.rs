@@ -684,13 +684,65 @@ fn patch_id(repo: &Repository, oid: Oid) -> Result<Option<Oid>, git2::Error> {
 }
 
 fn files(repo: &Repository, oid: Oid) -> Result<Option<Vec<Vec<u8>>>, git2::Error> {
-    let diff = commit_diff(repo, oid, &mut DiffOptions::new())?;
-    Ok(diff.map(|diff| {
-        diff.deltas()
-            .flat_map(|delta| [delta.old_file(), delta.new_file()])
-            .map(|file| file.path_bytes().unwrap_or_default().to_vec())
+    let commit = repo.find_commit(oid)?;
+    let parent = match commit.parent_count() {
+        0 => None,
+        1 => Some(commit.parent(0)?.tree()?),
+        _ => return Ok(None),
+    };
+    let mut paths = Vec::new();
+    changed_paths(
+        repo,
+        parent.as_ref(),
+        Some(&commit.tree()?),
+        &mut Vec::new(),
+        &mut paths,
+    )?;
+    Ok(Some(paths))
+}
+
+fn changed_paths(
+    repo: &Repository,
+    old: Option<&Tree>,
+    new: Option<&Tree>,
+    prefix: &mut Vec<u8>,
+    out: &mut Vec<Vec<u8>>,
+) -> Result<(), git2::Error> {
+    let entries = |tree: Option<&Tree>| -> BTreeMap<Vec<u8>, (Oid, i32, Option<ObjectType>)> {
+        tree.into_iter()
+            .flat_map(Tree::iter)
+            .map(|e| (e.name_bytes().to_vec(), (e.id(), e.filemode(), e.kind())))
             .collect()
-    }))
+    };
+    let (old, new) = (entries(old), entries(new));
+    let names: BTreeSet<&Vec<u8>> = old.keys().chain(new.keys()).collect();
+    for name in names {
+        let (before, after) = (old.get(name), new.get(name));
+        if before == after {
+            continue;
+        }
+        let subtree = |entry: Option<&(Oid, i32, Option<ObjectType>)>| {
+            entry
+                .filter(|(_, _, kind)| *kind == Some(ObjectType::Tree))
+                .map(|(id, _, _)| repo.find_tree(*id))
+                .transpose()
+        };
+        let is_file = |entry: Option<&(Oid, i32, Option<ObjectType>)>| {
+            entry.is_some_and(|(_, _, kind)| *kind != Some(ObjectType::Tree))
+        };
+        let len = prefix.len();
+        prefix.extend_from_slice(name);
+        if is_file(before) || is_file(after) {
+            out.push(prefix.clone());
+        }
+        let (before, after) = (subtree(before)?, subtree(after)?);
+        if before.is_some() || after.is_some() {
+            prefix.push(b'/');
+            changed_paths(repo, before.as_ref(), after.as_ref(), prefix, out)?;
+        }
+        prefix.truncate(len);
+    }
+    Ok(())
 }
 
 fn commit_diff<'repo>(

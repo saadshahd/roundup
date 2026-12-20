@@ -363,6 +363,26 @@ async fn wf8928e_worktree_state_cost_is_flat_in_worktree_count() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn wf8928i_reads_arriving_together_fold_a_worktree_once() {
+    let fixture = Fixture::new(1, no_pull(), false).await;
+    let (holds, id) = (&fixture.shared.worktree_holds, &fixture.ids[0]);
+    let read = || fixture.agents.worktree_state(id, false);
+    holds.kept.lock().unwrap().remove(id);
+    let region = stats_alloc::Region::new(crate::ALLOCATOR);
+    read().await.unwrap();
+    let one = region.change().bytes_allocated;
+    holds.kept.lock().unwrap().remove(id);
+    let region = stats_alloc::Region::new(crate::ALLOCATOR);
+    let all = tokio::join!(read(), read(), read(), read());
+    let four = region.change().bytes_allocated;
+    assert!([all.0, all.1, all.2, all.3].iter().all(Result::is_ok));
+    assert!(
+        four < one * 2,
+        "four reads at once allocated {four} bytes, one {one}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn wf8928f_other_tool_worktrees_are_never_read() {
     let fixture = Fixture::new(2, no_pull(), true).await;
     let other = fixture._dirs[2].path().join("other");

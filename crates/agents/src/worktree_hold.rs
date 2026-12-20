@@ -41,6 +41,7 @@ pub(super) struct Holds {
     refs: std::sync::OnceLock<Vec<Handle>>,
     /// The first Worktree `git2` could not read, logged once.
     unfolded: std::sync::OnceLock<()>,
+    first_reads: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl Holds {
@@ -53,6 +54,15 @@ impl Holds {
         kept.get(id)
             .filter(|kept| &kept.record == record)
             .map(|kept| kept.state.clone())
+    }
+
+    pub(super) fn first_read(&self, id: &str) -> Arc<tokio::sync::Mutex<()>> {
+        self.first_reads
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(id.to_owned())
+            .or_default()
+            .clone()
     }
 
     /// Notes what moved in `id`'s Worktree, for the worker to fold.
