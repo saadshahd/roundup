@@ -100,3 +100,8 @@ Tests (`sb16_`): the ones above, plus `sb16_a_started_board_agent_is_remembered_
 - **Late failure.** A first send that fails after 120 s keeps the notes, shows the failure and offers `Retry`; that `Retry` sends one `agent.prompt` holding them. Test `sb17_a_late_failure_then_retry_sends_the_notes_once`.
 - **New notes.** A note written while the first send is held is not part of it, and a send after the first settles carries only the notes not yet delivered. Test `sb17_a_note_written_while_a_send_is_held_goes_in_the_next_send`.
 Tests (`sb17_`): the ones above.
+
+**SB18 A cancelled tab drag never leaves the tab on an open Board.** Found by the review of PR #11063 (Issue #11126). Amends SB15's top-tab clause: the tab shows only while the Board is shut. Given a shut Board and a pointer down on the top tab, then:
+- **Cancel.** A move past the threshold pulls the Board open, then `pointercancel` (or a lost pointer capture) arrives with no `pointerup`: the Board settles as a release would (SB14), and once it is open the tab is gone, not kept until the next pointer down and up on it. Test `sb18_a_cancelled_tab_drag_removes_the_tab_from_an_open_board`.
+- **Release.** A normal `pointerup` after the same move behaves as before. Test `sb18_a_released_tab_drag_removes_the_tab_from_an_open_board`.
+Tests (`sb18_`): the two above.
