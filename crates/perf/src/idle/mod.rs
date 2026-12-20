@@ -39,18 +39,8 @@ pub fn power_source(batt: &str) -> Result<&str, Error> {
 
 /// The `[profile.release]` table of a Cargo manifest as written, without its header.
 pub fn release_profile(manifest: &str) -> Option<String> {
-    let mut lines = manifest
-        .lines()
-        .skip_while(|l| l.trim() != "[profile.release]");
-    lines.next()?;
-    Some(
-        lines
-            .take_while(|l| !l.trim_start().starts_with('['))
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .collect::<Vec<_>>()
-            .join("; "),
-    )
+    let table: toml::Table = manifest.parse().ok()?;
+    Some(table.get("profile")?.get("release")?.to_string())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
