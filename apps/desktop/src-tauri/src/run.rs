@@ -6,6 +6,14 @@ use tauri::{AppHandle, Manager, RunEvent, Runtime};
 use crate::idle;
 use crate::{AppState, Channel, Config, build_with_feedback, diagnostics};
 
+/// CH7077d: what an installed build takes from the login shell when opened from Finder.
+const LOGIN_SHELL_VARS: [&str; 4] = [
+    "PATH",
+    "TYPESAFE_API_KEY",
+    "OPENROUTER_API_KEY",
+    "OPENAI_API_KEY",
+];
+
 /// The Tauri context built from `tauri.conf.json` and `capabilities/`; tests build it on the mock
 /// runtime to check what the webview is allowed to call. Defined once because embedding it twice
 /// in one test binary is a duplicate-symbol linker warning.
@@ -62,17 +70,18 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     let context = crate::context();
     let channel = Channel::of(&context.config().identifier);
-    // CH7077d: opened from Finder, an installed build has launchd's PATH; it takes the login
-    // shell's, so `claude` and `herdr-core` resolve. Before any thread starts, as it sets PATH.
+    // CH7077d: opened from Finder, an installed build has launchd's environment; it takes the
+    // login shell's PATH, so `claude` and `herdr-core` resolve, and its model keys, so the really
+    // Extension finds them (ED12). Before any thread starts, as it sets the environment.
     if channel.installed()
-        && let Err(error) = fix_path_env::fix()
+        && let Err(error) = fix_path_env::fix_vars(&LOGIN_SHELL_VARS)
     {
         let cause = match error {
             fix_path_env::Error::Shell(error) => format!("IO {:?}", error.kind()),
             fix_path_env::Error::InvalidOutput(_) => "unreadable shell output".to_owned(),
             fix_path_env::Error::EchoFailed(_) => "the login shell failed".to_owned(),
         };
-        diagnostics::report("read the login shell's PATH", &cause);
+        diagnostics::report("read the login shell's PATH and keys", &cause);
     }
     let config = Config::from_env(channel).inspect_err(|cause| {
         diagnostics::report("configure App", &cause.to_string());
