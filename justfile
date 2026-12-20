@@ -357,9 +357,7 @@ app-bundle channel="source" n="":
     rm -rf target/app-bundle-inputs/extensions
     mkdir -p target/app-bundle-inputs/extensions/hum target/app-bundle-inputs/extensions/really
     cp -R extensions/hum/dist extensions/hum/defaults extensions/hum/rup-extension.json extensions/hum/package.json target/app-bundle-inputs/extensions/hum/
-    # XM2, XM13: really ships built and off, with no defaults folder.
     cp -R extensions/really/dist extensions/really/rup-extension.json extensions/really/package.json target/app-bundle-inputs/extensions/really/
-    # XM2: the index the Available list reads, written from the shipped manifests so it cannot drift.
     python3 - <<'PY'
     import json, pathlib
     root = pathlib.Path("target/app-bundle-inputs/extensions")
@@ -459,7 +457,6 @@ app-bundle-check bundle:
                         "if (typeof m.register !== 'function') process.exit(1)",
                         str(hum / "dist/index.js")], check=True)
         print(json.dumps({"hum": "loads with the bundled node"}), flush=True)
-        # XM2, XM13: really comes in the bundle built, loads with the bundled node, and the index lists both.
         really = binaries / "extensions/really"
         for name in ["rup-extension.json", "package.json", "dist/index.js"]:
             if not (really / name).is_file():
