@@ -1,6 +1,6 @@
-# The Board surface (SB1 to SB17)
+# The Board surface (SB1 to SB19)
 
-Module: `apps/desktop/src/boards` (the webview). Ids: SB1 to SB17. The Board mounts `@excalidraw/excalidraw` (already bundled for Pads) over the Project centre screen and syncs its scene with the Daemon's `board.read`, `board.edit`, `board.presence` and `board.changed` contract (#10005).
+Module: `apps/desktop/src/boards` (the webview). Ids: SB1 to SB19. The Board mounts `@excalidraw/excalidraw` (already bundled for Pads) over the Project centre screen and syncs its scene with the Daemon's `board.read`, `board.edit`, `board.presence` and `board.changed` contract (#10005).
 
 **SB1 ⌘S pulls the Board over the centre, and it persists per Workstream.** Given an open Project with a Workstream selected, pressing `⌘S` from any focus context opens the Board over the centre: its header names the Board, the Workstream and who is present (SB7), and `board.read { home }` loads the Workstream's items into Excalidraw. Pressing `⌘S` again or `Esc` closes it; reopening restores the Board's items from the Daemon. Tests (`sb1_`): `sb1_a_key_pull_opens_the_board_over_the_centre`, `sb1_the_board_persists_between_pulls`.
 
@@ -105,3 +105,7 @@ Tests (`sb17_`): the ones above.
 - **Cancel.** A move past the threshold pulls the Board open, then `pointercancel` (or a lost pointer capture) arrives with no `pointerup`: the Board settles as a release would (SB14), and once it is open the tab is gone, not kept until the next pointer down and up on it. Test `sb18_a_cancelled_tab_drag_removes_the_tab_from_an_open_board`.
 - **Release.** A normal `pointerup` after the same move behaves as before. Test `sb18_a_released_tab_drag_removes_the_tab_from_an_open_board`.
 Tests (`sb18_`): the two above.
+
+**SB19 A click on a reopened Board selects the shape under the pointer.** Found by the owner, 2026-12-20: "The sketch board when I open and close and open the selection and mouse reading is [totally] wrong and broken". Cause: Excalidraw reads its container's screen offset only on mount, window resize, scroll and its own resize, and maps every pointer event through that cached offset. The reopened Board mounts its canvas while the open motion still slides it in from above (the first open loads Excalidraw slowly enough to mount after the motion), so every later pointer lands one slide offset away. The same holds for any Excalidraw canvas that moves without resizing, such as a Pad drawing while the Pad slides in. Given a Board with one filled box, then:
+- **Reopen.** Opening the Board, closing it by the grip and opening it again, a click at the box's centre selects the box (`Note` and `Polish` show). Test `sb19_a_click_on_a_reopened_board_selects_the_shape_under_the_pointer`.
+- **Every canvas follows its place.** Each Excalidraw canvas of the App (the Board and Pad drawings) tells Excalidraw to measure its container again whenever the container moves on screen, through `followPlace` (`ui/followPlace.ts`, Floating UI's `autoUpdate`). Lint rule `anti-slop/require-canvas-follow-place` rejects a file that hands Excalidraw an `excalidrawAPI` callback and never calls `followPlace`. Test `sb19_lint_rejects_an_excalidraw_handle_with_no_follow_place`.
