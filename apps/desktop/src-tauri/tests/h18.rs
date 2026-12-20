@@ -942,7 +942,10 @@ mod s6 {
                 )
                 .unwrap();
                 let restored = AppState::new(config);
-                tauri::async_runtime::block_on(restored.restore(app.handle())).unwrap();
+                tauri::async_runtime::block_on(
+                    restored.restore(app.handle(), |message| panic!("restore refused: {message}")),
+                )
+                .unwrap();
                 assert_eq!(
                     restored.recent_projects().unwrap(),
                     vec![newer.display().to_string(), project.display().to_string()]

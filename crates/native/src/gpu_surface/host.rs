@@ -434,6 +434,8 @@ pub(crate) use ime_view::paste_tests;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use window_host::focus_tests;
 #[cfg(all(test, target_os = "macos"))]
+pub(crate) use window_host::opacity_tests;
+#[cfg(all(test, target_os = "macos"))]
 pub(crate) use window_host::tests;
 
 #[cfg(test)]

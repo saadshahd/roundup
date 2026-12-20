@@ -25,6 +25,7 @@ mod oc8734_tests;
 mod rc8901_tests;
 mod routes;
 mod send;
+mod typed_rail;
 mod u3782_tests;
 
 struct FakeRail(StdMutex<Vec<RailNode>>);

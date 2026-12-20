@@ -260,7 +260,8 @@ fn s5810b_restore_reports_each_refusal_without_losing_projects() {
     for all in [false, true] {
         let root = dir.path().join(if all { "all" } else { "mixed" });
         std::fs::create_dir_all(&root).unwrap();
-        let config = crate::config::tests::startup_config(&root, false);
+        let mut config = crate::config::tests::startup_config(&root, false);
+        config.reopen_waits = [std::time::Duration::from_millis(50); 3];
         let paths: Vec<_> = ["first", "middle", "last"]
             .map(|name| root.join(name))
             .into();
@@ -473,5 +474,87 @@ fn s5810c_fatal_startup_stages_report_before_exit() {
             .find(expected)
             .unwrap_or_else(|| panic!("{stage}: {stderr}"));
         assert!(report < stderr.find("observer: returned after reporting").unwrap());
+    }
+}
+
+#[test]
+fn s5810e_no_test_path_reaches_a_native_dialog_or_window_ungated() {
+    use std::path::{Path, PathBuf};
+
+    fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = manifest.join("../../..");
+    let mut files = Vec::new();
+    for dir in [
+        manifest.join("src"),
+        manifest.join("tests"),
+        root.join("crates/native/src"),
+    ] {
+        sources(&dir, &mut files);
+    }
+    let reaches = |needle: String, owners: &[&str]| {
+        let found: Vec<_> = files
+            .iter()
+            .filter(|path| std::fs::read_to_string(path).unwrap().contains(&needle))
+            .map(|path| {
+                path.canonicalize()
+                    .unwrap()
+                    .strip_prefix(root.canonicalize().unwrap())
+                    .unwrap()
+                    .display()
+                    .to_string()
+            })
+            .collect();
+        for file in &found {
+            assert!(
+                owners.contains(&file.as_str()),
+                "{file} reaches `{needle}`; only {owners:?} may, so no test can show it on a desktop"
+            );
+        }
+    };
+    let src = "apps/desktop/src-tauri/src";
+    let tests = "apps/desktop/src-tauri/tests";
+    reaches(
+        ["Dialog", "Ext"].concat(),
+        &[
+            &format!("{src}/diagnostics.rs"),
+            &format!("{src}/commands.rs"),
+        ],
+    );
+    reaches(
+        ["diagnostics::", "message"].concat(),
+        &[&format!("{src}/run.rs")],
+    );
+    reaches(
+        ["tauri::Builder::", "default"].concat(),
+        &[
+            &format!("{src}/run.rs"),
+            &format!("{tests}/saved_window/mod.rs"),
+            &format!("{tests}/capture_panel/mod.rs"),
+        ],
+    );
+    reaches(
+        ["makeKey", "AndOrderFront"].concat(),
+        &["crates/native/src/menu.rs"],
+    );
+    for gated in [
+        format!("{tests}/s2297a.rs"),
+        "crates/native/src/webkit_rate.rs".into(),
+    ] {
+        assert!(
+            std::fs::read_to_string(root.join(&gated))
+                .unwrap()
+                .contains("ROUNDUP_ALLOW_WINDOW"),
+            "{gated} runs real windows without the ROUNDUP_ALLOW_WINDOW gate"
+        );
     }
 }

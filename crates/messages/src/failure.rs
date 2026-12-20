@@ -254,7 +254,7 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
     if waiting.is_empty() {
         return Ok(None);
     }
-    let Ok(nodes) = delivery::load_rail_nodes(inner).await else {
+    let Ok(nodes) = load_rail_nodes(inner).await else {
         for agent in &waiting {
             record(inner, agent, UNREADABLE);
         }

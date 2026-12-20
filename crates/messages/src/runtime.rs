@@ -106,6 +106,7 @@ pub(super) struct Inner {
     pub(super) sweep_quiet: Mutex<Option<(u64, (i64, i64))>>,
     pub(super) waiting: Mutex<IdLabels>,
     pub(super) inbox: std::sync::OnceLock<Arc<dyn NoteInbox>>,
+    pub(super) rail: std::sync::OnceLock<Arc<dyn agents::RailRead>>,
 }
 
 impl Drop for Inner {
@@ -157,6 +158,7 @@ impl Messages {
             rail_changes: std::sync::atomic::AtomicU64::new(0),
             sweep_quiet: Mutex::new(None),
             inbox: std::sync::OnceLock::new(),
+            rail: std::sync::OnceLock::new(),
         });
         Ok(Self { inner })
     }

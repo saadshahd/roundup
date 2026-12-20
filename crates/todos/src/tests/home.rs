@@ -196,3 +196,37 @@ async fn t13_a_move_of_a_todo_made_by_an_agent_or_an_extension_is_the_same() {
         assert_eq!(get_home(&h, n).await, Value::Null);
     }
 }
+
+#[tokio::test]
+async fn dod_any_unassigned_homed_counts_only_what_auto_takes() {
+    for (home, handling, owned, done, expected) in [
+        (false, None, false, false, false),
+        (true, None, false, false, true),
+        (true, Some("sandbox"), false, false, true),
+        (true, Some("user"), false, false, false),
+        (true, None, true, false, false),
+        (true, None, false, true, false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let h = Harness::new(dir.path());
+        made(&h, json!({"title":"t","handling":handling})).await;
+        if home {
+            h.call("todo.move", json!({"id":1,"home":"1"}))
+                .await
+                .unwrap();
+        }
+        if owned {
+            h.call("todo.assign", json!({"id":1,"owner":Actor::user()}))
+                .await
+                .unwrap();
+        }
+        if done {
+            h.call("todo.complete", json!({"id":1})).await.unwrap();
+        }
+        assert_eq!(
+            h.todos.any_unassigned_homed().unwrap(),
+            expected,
+            "home {home}, handling {handling:?}, owned {owned}, done {done}"
+        );
+    }
+}
