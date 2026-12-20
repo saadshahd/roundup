@@ -57,7 +57,7 @@ async fn pq11081a_agent_prompt_under_load_answers_waiting_and_writes_once() {
     .unwrap();
     tokio::time::timeout(child_run::BOUND, async {
         while messages(&run).await[0]["status"] != "delivered" {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
