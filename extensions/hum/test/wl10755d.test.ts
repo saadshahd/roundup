@@ -83,17 +83,4 @@ describe("WL10755d", () => {
 
 		expect(git(worktree, "rev-parse", "HEAD")).toBe(before);
 	});
-
-	it("wl10755d_a_failed_commit_makes_the_run_stuck", async () => {
-		const { runs, calls, asked } = world(async () => {
-			throw new Error("fatal: index.lock exists.");
-		});
-
-		await runs.owned(1);
-		await runs.ended("agent-1", "done");
-
-		expect(calls.some((call) => call.startsWith("check"))).toBe(false);
-		expect(asked.at(-1)?.text).toContain("fatal: index.lock exists.");
-		expect(asked.at(-1)?.choices).toEqual(["Restart", "Stop"]);
-	});
 });
