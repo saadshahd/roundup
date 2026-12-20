@@ -235,7 +235,6 @@ pub(crate) struct Supervisor<R: Runtime> {
     cause: OpenCause,
     /// Opens waiting for the current start or backoff to settle.
     waiters: Vec<Reply<Project>>,
-    /// Calls waiting while a start is under way or due (S6505b).
     accesses: Vec<Reply<Access>>,
     starting: Option<Starting>,
     retry: Option<Instant>,
@@ -275,7 +274,6 @@ impl<R: Runtime> Supervisor<R> {
                 Phase::Open(open) => {
                     let _ = reply.send(Ok(open.access()));
                 }
-                // A start under way or due is not an exit: the call waits for it (S6505b).
                 Phase::Exited if *self.running.borrow() => self.accesses.push(reply),
                 Phase::Exited => {
                     let _ = reply.send(Err(exited()));
@@ -388,7 +386,6 @@ impl<R: Runtime> Supervisor<R> {
         self.begin_attempt();
     }
 
-    /// A start under way counts as running, so `projects` never lists it as exited (S6505b).
     fn begin_attempt(&mut self) {
         self.running.send_replace(true);
         let shared = Arc::clone(&self.shared);
@@ -447,8 +444,6 @@ impl<R: Runtime> Supervisor<R> {
                         self.stop_starting(&err);
                         return ControlFlow::Break(());
                     }
-                    // A restored Project retries as a recovery does: the last App's Daemon may
-                    // still be letting go of it (S6505b).
                 }
                 self.failures = (self.failures + 1).min(GIVE_UP);
                 if self.waiters.is_empty() {
@@ -456,7 +451,6 @@ impl<R: Runtime> Supervisor<R> {
                     self.notify(None, recovery, Some(err.message.clone()));
                 }
                 match self.shared.config.reopen_wait(self.failures) {
-                    // A retry is due, so the Project stays listed as starting (S6505b).
                     Some(wait) => self.retry = Some(Instant::now() + wait),
                     None => {
                         self.stop_starting(&err);
@@ -468,7 +462,6 @@ impl<R: Runtime> Supervisor<R> {
         ControlFlow::Continue(())
     }
 
-    /// No start is under way or due: list the Project as exited and fail the calls that waited.
     fn stop_starting(&mut self, err: &RpcError) {
         self.running.send_replace(false);
         for reply in self.accesses.drain(..) {

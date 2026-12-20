@@ -211,9 +211,6 @@ fn c11074b_a_closed_connection_starts_the_reopen() {
     });
 }
 
-/// Stores `paths` as the open list, then restores it as a launch does (S10), on an App without
-/// the App's own setup, so it runs on every platform; the restore runs on, unawaited. Each refusal
-/// the restore reports lands in the returned list, never in a native dialog (S5810b).
 fn restored(
     fx: &Fixture,
     paths: &[&Path],
@@ -255,7 +252,6 @@ fn ping(state: &AppState, project: &Path) -> Result<Value, rpc::RpcError> {
 
 #[test]
 fn s6505b_a_restored_project_still_starting_is_listed_running_and_its_calls_wait() {
-    // The first saved Project starts slowly; the second waits behind it (Daemons start one at a time).
     let fx = Fixture::new(concat!(
         "if [ \"$(basename \"$1\")\" = my-project ]; then read go < '{dir}/go'; fi\n",
         "ln -s \"{dir}/real-$(basename \"$1\").sock\" \"$RUPD_SOCKET\"\n",
@@ -292,8 +288,6 @@ fn s6505b_a_restored_project_still_starting_is_listed_running_and_its_calls_wait
 
 #[test]
 fn s6505b_a_restored_project_whose_first_start_fails_stays_listed_running_and_connects() {
-    // The previous App's Daemon still holds the second Project at its first start, as on
-    // 2026-12-19 23:05; every later start serves.
     let fx = Fixture::new(concat!(
         "name=\"$(basename \"$1\")\"\n",
         "echo x >> \"{dir}/starts-$name\"\n",
@@ -312,7 +306,6 @@ fn s6505b_a_restored_project_whose_first_start_fails_stays_listed_running_and_co
         refusals.lock().unwrap().len() == 1
     });
 
-    // Sample the list through the backoff: a retry is due, so the tab must never read as exited.
     let listed_exited = {
         let (state, second) = (Arc::clone(&state), second.display().to_string());
         let fx_starts = fx.dir.path().join("starts-second-project");
@@ -331,7 +324,7 @@ fn s6505b_a_restored_project_whose_first_start_fails_stays_listed_running_and_co
                         .into_iter()
                         .filter(|project| project.path == second && !project.running),
                 );
-                std::thread::sleep(Duration::from_millis(5));
+                std::thread::yield_now();
             }
             exited
         })

@@ -31,8 +31,7 @@ pub struct Project {
     pub path: String,
 }
 
-/// One entry of `projects` (S8): `running` is false once that Project's Daemon exited or failed
-/// to start; a start under way counts as running (S6505b).
+/// One entry of `projects` (S8): `running` is false once its Daemon exited or gave up starting.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Listed {
     pub name: String,
@@ -106,7 +105,6 @@ impl Projects {
         }
         slots.shift_remove(path);
         let (commands, receiver) = mpsc::unbounded_channel();
-        // The task starts with an open, so its Daemon is starting, not exited (S6505b).
         let (running_tx, running) = watch::channel(true);
         commands.send(open).map_err(|_| not_open(path))?;
         spawn(receiver, running_tx, commands.downgrade());
