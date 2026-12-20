@@ -19,8 +19,6 @@ const PRUNE_SLACK: u64 = 1_000;
 
 struct Kept {
     ring: VecDeque<(u64, Bytes)>,
-    /// The numbers of kept rows that hold a retired notification, ascending: found once as the log
-    /// opens, since no Event written now can be one.
     retired: Vec<u64>,
     unwritten: Vec<(u64, Bytes)>,
     highest: u64,
@@ -94,8 +92,6 @@ impl SqliteLog {
                     ])?;
                 }
             }
-            // Trim once per `PRUNE_SLACK` Event numbers: the batch holds the number that closes a
-            // slack interval, or none does. No query, so a write that trims nothing reads nothing.
             let (first, newest) = (
                 batch.first().map_or(0, |(seq, _)| *seq),
                 batch.last().map_or(0, |(seq, _)| *seq),
@@ -168,7 +164,6 @@ impl EventLog for SqliteLog {
     fn read(&self, after: u64, limit: usize) -> Result<Vec<Event>, RpcError> {
         // Keep persisted numbers intact while excluding retired notifications from replay.
         // Filter before the limit so a page of retired rows cannot hide later ordinary Events.
-        // Only the cheap handles are taken under the lock: decoding runs after emits resume.
         let page: Vec<(u64, Bytes)> = {
             let kept = self.kept.lock();
             let start = kept.ring.partition_point(|(seq, _)| *seq <= after);
