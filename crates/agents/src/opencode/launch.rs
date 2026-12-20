@@ -84,7 +84,6 @@ fn socket_folder(socket: &Path) -> bool {
     !is_symlink(folder)
         && std::fs::create_dir_all(folder).is_ok()
         && std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700)).is_ok()
-        && super::inbox::private(socket)
 }
 
 /// Where the pinned moo.md plugin unpacks, inside the naming plugin's folder so `discard` removes both.
