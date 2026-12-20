@@ -2,6 +2,7 @@ import { makeEventListener } from "@solid-primitives/event-listener";
 import PQueue from "p-queue";
 import { onCleanup } from "solid-js";
 import { logFailureAs } from "../app/log";
+import { deadKeyPressing } from "../keys/dead";
 import { copy as appCopy } from "./copy";
 import type { EchoProbe } from "./emulator";
 import { LINK_CLICK_MS } from "./linkGestures";
@@ -84,6 +85,7 @@ export type NativeSurfaceInput = {
   cancelMove: () => void;
   cancelScroll: () => void;
   clearWebviewBlur: () => void;
+  holdForDeadKey: () => boolean;
   setHover: (segments: HoverSegment[] | null) => void;
   deliverLink: (printed: Printed, emit: (printed: Printed) => void) => void;
   clearInteractive: () => void;
@@ -237,8 +239,48 @@ const createNativeLinkSurface = (
   return { setHover, deliverLink, clear, flushPendingLink, beginDown, finishUp, cancelPointer };
 };
 
-const attachSentinelFocusListeners = (deps: NativeSurfaceInputDeps): (() => void) => {
+const attachSentinelFocusListeners = (deps: NativeSurfaceInputDeps) => {
   let sentinelBlurredByWebview = false;
+  let composing = false;
+  let deferred = false;
+
+  const takeNativeFocus = (): void => {
+    if (deps.isDisposed() || !deps.isAttached() || deps.isParked() || composing) return;
+
+    if (document.activeElement !== deps.sentinel) return;
+
+    deps.setNativeFocus(true, true);
+  };
+
+  const holdForDeadKey = (): boolean => {
+    if (!deadKeyPressing()) return false;
+
+    deferred = true;
+    setTimeout(() => {
+      if (composing || !deferred) return;
+      deferred = false;
+      takeNativeFocus();
+    }, 0);
+
+    return true;
+  };
+
+  makeEventListener(deps.sentinel, "compositionstart", () => { composing = true; });
+  makeEventListener(deps.sentinel, "compositionend", (event: CompositionEvent) => {
+    composing = false;
+
+    if (event.data) for (const listener of deps.inputListeners) listener(encoder.encode(event.data), true);
+
+    deps.sentinel.textContent = "";
+
+    if (deferred) {
+      deferred = false;
+      takeNativeFocus();
+    }
+  });
+  makeEventListener(deps.sentinel, "beforeinput", (event: InputEvent) => {
+    if (!event.isComposing) event.preventDefault();
+  });
 
   makeEventListener(deps.sentinel, "focus", (event: FocusEvent) => {
     if (deps.isDisposed() || !deps.isAttached() || deps.isParked() || deps.isSyncingFocusFromNative()) return;
@@ -254,6 +296,9 @@ const attachSentinelFocusListeners = (deps: NativeSurfaceInputDeps): (() => void
     }
 
     sentinelBlurredByWebview = false;
+
+    if (holdForDeadKey()) return;
+
     deps.setNativeFocus(true, true);
   });
   const printable = (event: KeyboardEvent): boolean => !deps.isDisposed() && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.length === 1;
@@ -306,8 +351,9 @@ const attachSentinelFocusListeners = (deps: NativeSurfaceInputDeps): (() => void
     deps.setNativeFocus(false, true);
   });
 
-  return () => {
-    sentinelBlurredByWebview = false;
+  return {
+    clear: () => { sentinelBlurredByWebview = false; },
+    holdForDeadKey,
   };
 };
 
@@ -573,12 +619,13 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps): NativeSu
     queueScroll(event);
   }, { passive: false });
 
-  const clearWebviewBlur = attachSentinelFocusListeners(deps);
+  const { clear: clearWebviewBlur, holdForDeadKey } = attachSentinelFocusListeners(deps);
 
   return {
     cancelMove,
     cancelScroll,
     clearWebviewBlur,
+    holdForDeadKey,
     setHover: links.setHover,
     deliverLink: links.deliverLink,
     clearInteractive: () => {

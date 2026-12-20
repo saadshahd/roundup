@@ -62,6 +62,8 @@ export const createNativeDom = (id: string, ariaLabel: string) => {
   sentinel.className = "gpu-terminal-sentinel";
   sentinel.tabIndex = 0;
   sentinel.setAttribute("role", "textbox");
+  sentinel.setAttribute("contenteditable", "plaintext-only");
+  sentinel.spellcheck = false;
   sentinel.setAttribute("aria-label", ariaLabel);
 
   surface.append(sentinel);
