@@ -1,3 +1,5 @@
+use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use contracts::extension::{Capability, SettingKind};
@@ -5,8 +7,11 @@ use contracts::extension_install::{
     CommitParams, ExtensionSource, RemoveParams, SetSecretParams, StageParams,
 };
 use serde_json::{Value, json};
+use tokio::net::UnixListener;
 
-use super::{Fx, extensions, with, with_bundled};
+use crate::Daemon;
+
+use super::{Fx, extensions, with};
 use crate::route::policy::{Gate, policy};
 
 fn keyed(root: &std::path::Path, folder: &str, name: &str, leaves: &[&std::path::Path]) {
@@ -485,5 +490,29 @@ fn xm9_the_value_line_holds_rates_and_times_only() {
         "the price is low",
     ] {
         assert!(at(line).is_err(), "{line}");
+    }
+}
+
+async fn with_bundled(bundled: &Path) -> Fx {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data");
+    let (mut daemon, watchers) = Daemon::open(&data).unwrap();
+    let mut host =
+        crate::extensions::Host::for_test(extensions(root.path()), "node", Duration::from_secs(10));
+    host.bundle(bundled.to_path_buf(), None);
+    daemon.extensions = host;
+    let daemon = Arc::new(daemon);
+    let (events, _) = daemon.subscribe();
+    let socket = root.path().join("ext.sock");
+    tokio::spawn(crate::serve(
+        UnixListener::bind(&socket).unwrap(),
+        Arc::clone(&daemon),
+        watchers,
+    ));
+    Fx {
+        root,
+        socket,
+        daemon,
+        events,
     }
 }

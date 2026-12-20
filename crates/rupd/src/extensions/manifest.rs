@@ -51,8 +51,11 @@ fn rates_only(line: &str) -> bool {
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect();
-    let counted = words.windows(2).any(|pair| {
-        pair[0].chars().all(|c| c.is_ascii_digit()) && matches!(pair[1], "call" | "calls")
+    let counted = words.windows(2).any(|pair| match pair {
+        [number, unit] => {
+            number.chars().all(|c| c.is_ascii_digit()) && matches!(*unit, "call" | "calls")
+        }
+        _ => false,
     });
     !lower.contains('$')
         && !counted

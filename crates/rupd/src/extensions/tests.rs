@@ -125,30 +125,6 @@ async fn with(early: impl FnOnce(&Path)) -> Fx {
     .await
 }
 
-async fn with_bundled(bundled: &Path) -> Fx {
-    let root = tempfile::tempdir().unwrap();
-    let data = root.path().join("data");
-    let (mut daemon, watchers) = Daemon::open(&data).unwrap();
-    let mut host =
-        crate::extensions::Host::for_test(extensions(root.path()), "node", Duration::from_secs(10));
-    host.bundle(bundled.to_path_buf(), None);
-    daemon.extensions = host;
-    let daemon = Arc::new(daemon);
-    let (events, _) = daemon.subscribe();
-    let socket = root.path().join("ext.sock");
-    tokio::spawn(crate::serve(
-        UnixListener::bind(&socket).unwrap(),
-        Arc::clone(&daemon),
-        watchers,
-    ));
-    Fx {
-        root,
-        socket,
-        daemon,
-        events,
-    }
-}
-
 impl Fx {
     async fn user(&self) -> Wire {
         Wire::connect(&self.socket).await

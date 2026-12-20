@@ -9,7 +9,6 @@ import { createMessageToast } from "../ink/messageToast";
 import type { ConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
 
-/** XM1: every bundled and installed Extension folder, with Add (XM5), Update (XM8) and Remove or Reset (XM10). Each change is one native alert, then one call. */
 export const AllExtensions = (props: { connection: ConnectedProject }) => {
   const { app } = untrack(() => props.connection);
   const [rows, setRows] = createSignal<ExtensionRow[]>([]);
