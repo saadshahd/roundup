@@ -260,7 +260,8 @@ fn s5810b_restore_reports_each_refusal_without_losing_projects() {
     for all in [false, true] {
         let root = dir.path().join(if all { "all" } else { "mixed" });
         std::fs::create_dir_all(&root).unwrap();
-        let config = crate::config::tests::startup_config(&root, false);
+        let mut config = crate::config::tests::startup_config(&root, false);
+        config.reopen_waits = [std::time::Duration::from_millis(50); 3];
         let paths: Vec<_> = ["first", "middle", "last"]
             .map(|name| root.join(name))
             .into();
@@ -476,8 +477,6 @@ fn s5810c_fatal_startup_stages_report_before_exit() {
     }
 }
 
-/// S5810e: a test run never puts a native dialog or window on the desktop of whoever runs it.
-/// Each native surface has one owner file; a new reach, or a missing gate, fails here.
 #[test]
 fn s5810e_no_test_path_reaches_a_native_dialog_or_window_ungated() {
     use std::path::{Path, PathBuf};
@@ -502,7 +501,6 @@ fn s5810e_no_test_path_reaches_a_native_dialog_or_window_ungated() {
     ] {
         sources(&dir, &mut files);
     }
-    // Needles are built in pieces so this file does not match itself.
     let reaches = |needle: String, owners: &[&str]| {
         let found: Vec<_> = files
             .iter()
@@ -548,7 +546,6 @@ fn s5810e_no_test_path_reaches_a_native_dialog_or_window_ungated() {
         ["makeKey", "AndOrderFront"].concat(),
         &["crates/native/src/menu.rs"],
     );
-    // The harnesses that run those real windows refuse unless CI or ROUNDUP_ALLOW_WINDOW=1 allows it.
     for gated in [
         format!("{tests}/s2297a.rs"),
         "crates/native/src/webkit_rate.rs".into(),

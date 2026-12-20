@@ -235,6 +235,7 @@ pub(crate) struct Supervisor<R: Runtime> {
     cause: OpenCause,
     /// Opens waiting for the current start or backoff to settle.
     waiters: Vec<Reply<Project>>,
+    accesses: Vec<Reply<Access>>,
     starting: Option<Starting>,
     retry: Option<Instant>,
     connecting: Option<Connecting>,
@@ -259,6 +260,7 @@ impl<R: Runtime> Supervisor<R> {
             first: true,
             cause: OpenCause::User,
             waiters: Vec::new(),
+            accesses: Vec::new(),
             starting: None,
             retry: None,
             connecting: None,
@@ -268,17 +270,15 @@ impl<R: Runtime> Supervisor<R> {
     async fn command(&mut self, command: Command) -> ControlFlow<()> {
         match command {
             Command::Open { cause, reply } => self.open(cause, reply),
-            Command::Access { reply } => {
-                let _ = reply.send(match &self.phase {
-                    Phase::Open(open) => Ok(Access {
-                        client: Arc::clone(&open.client),
-                        socket: open.socket.path().to_path_buf(),
-                        secret: open.secret.clone(),
-                        run: open.run,
-                    }),
-                    Phase::Exited => Err(exited()),
-                });
-            }
+            Command::Access { reply } => match &self.phase {
+                Phase::Open(open) => {
+                    let _ = reply.send(Ok(open.access()));
+                }
+                Phase::Exited if *self.running.borrow() => self.accesses.push(reply),
+                Phase::Exited => {
+                    let _ = reply.send(Err(exited()));
+                }
+            },
             Command::Attach { run, what, reply } => {
                 let kept = match &mut self.phase {
                     Phase::Open(open) if run.is_none_or(|run| run == open.run) => {
@@ -387,6 +387,7 @@ impl<R: Runtime> Supervisor<R> {
     }
 
     fn begin_attempt(&mut self) {
+        self.running.send_replace(true);
         let shared = Arc::clone(&self.shared);
         let path = PathBuf::from(&self.path);
         self.starting = Some(Box::pin(async move { shared.start(&path).await }));
@@ -416,7 +417,11 @@ impl<R: Runtime> Supervisor<R> {
                     actions: None,
                     connected: (!first).then_some(connected),
                 });
-                self.running.send_replace(true);
+                if let Phase::Open(open) = &self.phase {
+                    for reply in self.accesses.drain(..) {
+                        let _ = reply.send(Ok(open.access()));
+                    }
+                }
                 if !first {
                     self.connecting = Some(Connecting {
                         run,
@@ -434,12 +439,11 @@ impl<R: Runtime> Supervisor<R> {
             }
             Err(err) => {
                 if first {
-                    self.settle(Err(err));
-                    return if self.cause == OpenCause::User {
-                        ControlFlow::Break(())
-                    } else {
-                        ControlFlow::Continue(())
-                    };
+                    self.settle(Err(err.clone()));
+                    if self.cause == OpenCause::User {
+                        self.stop_starting(&err);
+                        return ControlFlow::Break(());
+                    }
                 }
                 self.failures = (self.failures + 1).min(GIVE_UP);
                 if self.waiters.is_empty() {
@@ -448,11 +452,21 @@ impl<R: Runtime> Supervisor<R> {
                 }
                 match self.shared.config.reopen_wait(self.failures) {
                     Some(wait) => self.retry = Some(Instant::now() + wait),
-                    None => self.settle(Err(err)),
+                    None => {
+                        self.stop_starting(&err);
+                        self.settle(Err(err));
+                    }
                 }
             }
         }
         ControlFlow::Continue(())
+    }
+
+    fn stop_starting(&mut self, err: &RpcError) {
+        self.running.send_replace(false);
+        for reply in self.accesses.drain(..) {
+            let _ = reply.send(Err(err.clone()));
+        }
     }
 
     fn settle(&mut self, result: Result<Project, RpcError>) {
@@ -514,6 +528,15 @@ impl<R: Runtime> Supervisor<R> {
 }
 
 impl Open {
+    fn access(&self) -> Access {
+        Access {
+            client: Arc::clone(&self.client),
+            socket: self.socket.path().to_path_buf(),
+            secret: self.secret.clone(),
+            run: self.run,
+        }
+    }
+
     fn attach(&mut self, what: Attachment) {
         match what {
             Attachment::Subscription(pump) => self.subscription = Some(pump),
