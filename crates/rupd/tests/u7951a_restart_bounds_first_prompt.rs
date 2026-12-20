@@ -431,3 +431,40 @@ async fn u9571e_a_note_read_after_the_grace_takes_one_turn() {
     tokio::time::sleep(Duration::from_secs(3)).await;
     one_turn(&run, &node, "Do the thing").await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u9571f_a_question_drawn_after_the_bound_is_not_typed_into() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path();
+    let clock = Arc::new(AtomicI64::new(1_000));
+    let run = start(project, &clock).await;
+    let fake = project.join("fake-claude");
+    std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile [ ! -f ask ]; do sleep 0.05; done\nprintf 'Adding a new directory:\\n /tmp/extra\\n\\nIs this a directory you created or one you trust?\\n'\nwhile read line; do printf '%s\\n' \"$line\" >> typed.log; done\n").unwrap();
+    let silent = spawn(&run.client, project, "silent", "Do the thing").await;
+    until_silent_idle(&run, &clock, &silent).await;
+    assert_eq!(
+        first_delivery(&run, silent["id"].as_str().unwrap()).await["state"],
+        "uncertain"
+    );
+
+    std::fs::write(project.join("ask"), "").unwrap();
+    until("the question needs-you", || async {
+        (status(&run.client, &silent).await["kind"] == "needs-you").then_some(())
+    })
+    .await;
+    let id = silent["id"].clone();
+    let socket = project.join(format!("rupd-{}.sock", std::process::id()));
+    let prompted = tokio::spawn(async move {
+        let user = Client::connect(&socket).await.unwrap();
+        user.request("agent.prompt", json!({"id":id,"text":"again please"}))
+            .await
+    });
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert!(
+        std::fs::read_to_string(project.join("typed.log")).is_err_and(|_| true)
+            || !std::fs::read_to_string(project.join("typed.log"))
+                .unwrap()
+                .contains("again please")
+    );
+    prompted.abort();
+}
