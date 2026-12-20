@@ -317,7 +317,7 @@ async fn a7_start_door_names_a_node_by_its_exact_id() {
 async fn a7_stop_only_applies_to_agents_and_doors() {
     let f = Fixture::new();
     let workstream = f.workstream("plain", None).await;
-    assert_eq!(f.stop(&workstream).await.unwrap(), Value::Null);
+    assert_eq!(f.stop(&workstream).await.unwrap(), json!({}));
     assert_eq!(f.stop("999").await.unwrap_err().code, code::NOT_FOUND);
 }
 
