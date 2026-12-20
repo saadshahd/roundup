@@ -371,6 +371,11 @@ async fn run(args: &Args) -> Result<u8, Box<dyn std::error::Error>> {
         )?;
     }
     let (exit, failures) = judged(&reports, limit, &budgets, &loads, args.flood);
+    for (index, report) in reports.iter().enumerate() {
+        for step in perf::webview::dropped_steps(report) {
+            log::info!("run {}: {step}", index + 1);
+        }
+    }
     for message in failures {
         log::info!("{message}");
     }

@@ -199,7 +199,7 @@ it("pk10_a_pick_sends_one_note_to_the_named_door_with_the_exact_body_and_leaves_
 
   pickOption(2);
   await waitFor(() => expect(line()).not.toBe(""));
-  expect(sends(app)).toEqual([{ to: "docs", kind: "note", body: "picked C in “Plan”", replyTo: null }]);
+  expect(sends(app)).toEqual([{ to: "docs", kind: "note", body: "picked C “Plain” in pick 1 of “Plan”", replyTo: null }]);
   expect(input()).toBeNull();
 });
 
@@ -270,7 +270,7 @@ it("pk10_a_todo_pick_names_the_todo", async () => {
   const { app } = await mountPad(three(), undefined, "Fix the save toast");
 
   pickOption(0);
-  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ to: "docs", body: "picked A in “Fix the save toast”" })]));
+  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ to: "docs", body: "picked A “Flow” in pick 1 of “Fix the save toast”" })]));
 });
 
 it("pk10_a_block_with_no_agent_line_sends_to_the_pads_home_workstream", async () => {
@@ -278,7 +278,7 @@ it("pk10_a_block_with_no_agent_line_sends_to_the_pads_home_workstream", async ()
 
   pickOption(1);
   await waitFor(() => expect(line()).not.toBe(""));
-  expect(sends(app)).toEqual([expect.objectContaining({ to: "ops", body: "picked B in “Plan”" })]);
+  expect(sends(app)).toEqual([expect.objectContaining({ to: "ops", body: "picked B “Grid” in pick 1 of “Plan”" })]);
   expect(input()).toBeNull();
 });
 
@@ -372,7 +372,7 @@ it("pk8_two_drawing_options_draw_select_and_pick_whatever_their_size", async () 
   expect(options().map((node) => node.textContent)).toEqual([expect.stringContaining("With the move"), expect.stringContaining("Without the move")]);
   fireEvent.click(at(0));
   fireEvent.click(at(0));
-  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ to: "sk", body: "picked A in “Plan”" })]));
+  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ to: "sk", body: "picked A “With the move” in pick 1 of “Plan”" })]));
 });
 
 it("pk8_a_pad_of_twelve_drawing_picks_draws_each_one", async () => {
@@ -391,14 +391,14 @@ it("pk9_a_nested_door_is_named_by_its_rail_name", async () => {
   const { app } = await mountPad(block("Sketching Skill For Structure", option("A1", code), option("B1", code)), nested);
 
   pickOption(0);
-  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ to: "sk", body: "picked A in “Plan”" })]));
+  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ to: "sk", body: "picked A “A1” in pick 1 of “Plan”" })]));
 });
 
 it("pk9_the_name_ignores_case_and_surrounding_spaces", async () => {
   const { app } = await mountPad(block("  sketching skill for structure ", option("A1", code), option("B1", code)), nested);
 
   pickOption(1);
-  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ to: "sk", body: "picked B in “Plan”" })]));
+  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ to: "sk", body: "picked B “B1” in pick 1 of “Plan”" })]));
 });
 
 it("pk9_an_unknown_or_ambiguous_name_sends_nothing_without_a_home", async () => {
@@ -413,4 +413,47 @@ it("pk9_an_unknown_or_ambiguous_name_sends_nothing_without_a_home", async () => 
   pickOption(0);
   await waitFor(() => expect(line()).not.toBe(""));
   expect(sends(twin.app)).toEqual([]);
+});
+
+it("pk11_two_blocks_offering_the_same_letter_send_bodies_that_name_each_block", async () => {
+  const { app } = await mountPad(`${block("docs", option("Short", code), option("Long", code))}\n${block("docs", option("Tight", code), option("Loose", code))}`);
+
+  pickOption(0);
+  await waitFor(() => expect(sends(app)).toHaveLength(1));
+  pickOption(2);
+  await waitFor(() => expect(sends(app)).toHaveLength(2));
+  expect(sends(app)).toEqual([
+    expect.objectContaining({ body: "picked A “Short” in pick 1 of “Plan”" }),
+    expect.objectContaining({ body: "picked A “Tight” in pick 2 of “Plan”" }),
+  ]);
+  fireEvent.click(at(2));
+  await waitFor(() => expect(sends(app)).toHaveLength(3));
+  expect(sends(app)[2]).toEqual(sends(app)[1]);
+});
+
+it("pk11_the_body_carries_the_caption_and_the_nearest_heading", async () => {
+  const { app } = await mountPad(`# Top\n\n${block("docs", option("One", code), option("Two", code))}\n## Feedback Drafts\n\ntext\n\n${block("docs", option("Tight", code), option("Loose", code))}`);
+
+  pickOption(3);
+  await waitFor(() => expect(sends(app)).toHaveLength(1));
+  expect(sends(app)[0]).toEqual(expect.objectContaining({ body: "picked B “Loose” in pick 2 under “Feedback Drafts” of “Plan”" }));
+  pickOption(0);
+  await waitFor(() => expect(sends(app)).toHaveLength(2));
+  expect(sends(app)[1]).toEqual(expect.objectContaining({ body: "picked A “One” in pick 1 under “Top” of “Plan”" }));
+});
+
+it("pk11_a_block_under_no_heading_names_only_its_place", async () => {
+  const { app } = await mountPad(three());
+
+  pickOption(1);
+  await waitFor(() => expect(sends(app)).toHaveLength(1));
+  expect(sends(app)[0]).toEqual(expect.objectContaining({ body: "picked B “Grid” in pick 1 of “Plan”" }));
+});
+
+it("pk11_a_todo_pick_names_its_block_in_the_todos_body", async () => {
+  const { app } = await mountPad(`## Options\n\n${three()}`, undefined, "Fix the save toast");
+
+  pickOption(0);
+  await waitFor(() => expect(sends(app)).toHaveLength(1));
+  expect(sends(app)[0]).toEqual(expect.objectContaining({ body: "picked A “Flow” in pick 1 under “Options” of “Fix the save toast”" }));
 });
