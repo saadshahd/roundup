@@ -2,8 +2,7 @@ use super::*;
 
 impl Pushes {
     async fn quiet(&self, entry: &DigestEntry) {
-        self.messages
-            .push_digest("top", &entry.name, entry, false)
+        self.push_digest("top", &entry.name, entry, false)
             .await;
     }
 
