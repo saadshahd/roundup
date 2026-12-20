@@ -466,22 +466,20 @@ async fn u9571f_a_question_drawn_after_the_bound_is_not_typed_into() {
             .unwrap_or_default()
             .is_empty()
     );
-    assert!(!prompted.is_finished());
     assert_eq!(
         first_delivery(&run, silent["id"].as_str().unwrap()).await["state"],
         "uncertain"
     );
 
     std::fs::write(project.join("clear"), "").unwrap();
-    until("the prompt typed once", || async {
-        std::fs::read_to_string(&typed)
-            .unwrap_or_default()
-            .contains("again please")
-            .then_some(())
+    until("the cleared question idle", || async {
+        (status(&run.client, &silent).await["kind"] == "idle").then_some(())
     })
     .await;
-    prompted.await.unwrap().unwrap();
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let log = std::fs::read_to_string(&typed).unwrap();
-    assert_eq!(log.matches("again please").count(), 1, "{log:?}");
+    assert_eq!(prompted.await.unwrap().unwrap()["waiting"], true);
+    assert!(
+        std::fs::read_to_string(&typed)
+            .unwrap_or_default()
+            .is_empty()
+    );
 }
