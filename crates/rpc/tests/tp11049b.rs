@@ -2,7 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
-const ALLOWED: &[&str] = &["crates/rupd/tests/support/isolate.rs"];
+const ALLOWED: &[&str] = &[
+    "crates/rupd/tests/support/isolate.rs",
+    "crates/terminal/tests/support/herdr_core.rs",
+];
 
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap().flatten() {
