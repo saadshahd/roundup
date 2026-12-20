@@ -747,7 +747,21 @@ impl Shim {
                 },
             );
         }
-        let client = self.connect().await?;
+        let client = match self.connect().await {
+            Ok(client) => client,
+            Err(gone) => {
+                if matches!(gone, Gone::Unreachable(_, Some(_))) {
+                    crate::held::hold(
+                        &self.socket,
+                        &self.actor,
+                        &offer.tool.name,
+                        &serde_json::to_string(&params).unwrap_or_default(),
+                    );
+                }
+                return Err(gone);
+            }
+        };
+        crate::held::hand_over(&client, &self.socket).await;
         if offer.delivery == Delivery::WaitsForUser {
             return Ok(client
                 .request(offer.method, &params)

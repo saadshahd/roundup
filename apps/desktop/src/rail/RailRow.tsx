@@ -8,7 +8,7 @@ import { useConnectedProject } from "../state/connectedProject";
 import "../keys/styles.css";
 import { copy } from "./copy";
 import { logFailureAs } from "../app/log";
-import { requestFeedback } from "../feedbackRequest";
+import { ReportsPane, reportsSurface } from "../feedback/ReportsPane";
 import { BusyButton } from "../ui/BusyButton";
 import { Show, createEffect, createMemo, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
@@ -110,11 +110,20 @@ const PhoneMark = (props: { id: string }) => {
   </span>}</Show>;
 };
 
-/** AF2: the mark of a report this Agent drafted, in the slot every row keeps; it opens Send feedback with the draft. */
 const ReportMark = (props: { node: RailNode }) => {
-  const drafted = () => isDoor(props.node) && props.node.feedback_draft;
+  const { drawer, project } = useConnectedProject();
+  const count = () => isDoor(props.node) ? props.node.feedback_drafts : 0;
 
-  return <span class="action-slot" data-slot="report"><Show when={drafted()}><Tip kind="changing" text={copy.reportDrafted}>{trigger => <IconButton {...trigger()} aria-label={copy.reportDrafted} class="report-mark" {...ownKeys} onClick={event => { event.stopPropagation(); requestFeedback({ kind: "draft", agent: props.node.id }); }}><Icon name="bug" /></IconButton>}</Tip></Show></span>;
+  const toggle = (event: MouseEvent) => {
+    event.stopPropagation();
+
+    const kind = reportsSurface(props.node.id);
+
+    if (drawer.content() !== null && drawer.surface()?.kind === kind) drawer.close(activationSource(event));
+    else drawer.open(() => <ReportsPane agent={props.node.id} />, activationSource(event), { kind, project: project.path });
+  };
+
+  return <span class="action-slot" data-slot="report"><Show when={count()}>{shown => <IconButton aria-label={copy.reportsDrafted(shown())} class="report-mark" data-count={shown()} {...ownKeys} onClick={toggle}><span aria-hidden="true">{copy.reportMark}</span> {shown()}</IconButton>}</Show></span>;
 };
 
 /** U7205c: the age in the row's one trailing slot. */

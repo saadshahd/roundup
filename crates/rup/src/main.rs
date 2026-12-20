@@ -15,6 +15,7 @@ const CONTEXT_DEADLINE: Duration = Duration::from_secs(4);
 mod agy_approve;
 mod ci_setup;
 mod cli;
+mod held;
 mod machine;
 mod mcp;
 mod seq;

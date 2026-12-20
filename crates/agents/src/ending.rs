@@ -438,11 +438,11 @@ impl Shared {
                 rail.detach_terminal(crate::rail::agent_id(id)?)
             };
             if remove {
+                rail.feedback_forget_agent(id)?;
                 // A failed delete keeps the node, so its facts stay with it.
                 if result.is_ok() {
                     self.events.links.forget(id);
                     self.events.inbox.forget(id);
-                    self.drafts.forget(id);
                     runs.forget(id);
                 } else {
                     runs.take(id);
