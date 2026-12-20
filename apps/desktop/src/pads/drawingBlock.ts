@@ -1,4 +1,5 @@
 import { appDark, followAppAppearance } from "../settings/preferences";
+import { followPlace } from "../ui/followPlace";
 import { boxesOf, boxTargets, drawnSource } from "./boxLines";
 import { copy } from "./copy";
 import { mapSceneColours, unmapColours } from "./drawingColours";
@@ -76,6 +77,7 @@ export const exportDrawing = async (canvas: CanvasApi, text: string) => {
 export const mountDrawing = (canvas: CanvasApi): VisualMount => (host, { text, readonly, replace }) => {
   let root: ReturnType<typeof createRoot> | undefined;
   let stopAppearance: (() => void) | undefined;
+  let stopPlace: (() => void) | undefined;
   // Loading may touch versions; only the user's own gesture counts as an edit.
   let touched = false;
   // U7414c: the drawing shows clean (Excalidraw's view mode, no tool bars) until Edit.
@@ -173,6 +175,9 @@ export const mountDrawing = (canvas: CanvasApi): VisualMount => (host, { text, r
         UIOptions: { canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false } },
         excalidrawAPI: (next) => {
           api = next;
+
+          if (live) stopPlace ??= followPlace(surface, () => api?.refresh());
+
           handle ??= fitted ? undefined : next;
         },
         onChange: (current, next) => {
@@ -253,6 +258,7 @@ export const mountDrawing = (canvas: CanvasApi): VisualMount => (host, { text, r
     live = false;
     document.removeEventListener("pointerdown", outside, true);
     stopAppearance?.();
+    stopPlace?.();
     // Unmounting during React's own render pass throws; defer it.
     queueMicrotask(() => root?.unmount());
   };

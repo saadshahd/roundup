@@ -155,3 +155,19 @@ fn b56_the_session_start_of_a_prompted_spawn_is_not_a_finish() {
     assert_eq!(a.signal(20, "Stop"), Some(Kind::Idle));
     assert_eq!(a.adapter.view().finished, 1);
 }
+
+#[test]
+fn u9571f_a_question_drawn_after_the_silent_lapse_is_needs_you_then_idle() {
+    let mut a = Clocked::new();
+    a.adapter = ClaudeCode::starting(|| 0);
+    assert_eq!(a.at(1, Observation::Silent), Some(Kind::Idle));
+    let question = [
+        "Adding a new directory:",
+        "/tmp/extra",
+        "Is this a directory you created or one you trust?",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(a.at(2, Observation::Screen(question)), Some(Kind::NeedsYou));
+    assert_eq!(a.at(3, Observation::Screen(vec![])), Some(Kind::Idle));
+}

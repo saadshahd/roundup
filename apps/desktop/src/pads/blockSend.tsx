@@ -22,7 +22,7 @@ export type Delivery =
 export type ShowDelivery = (delivery: Delivery) => void;
 
 /** PK10: a block's one send; `text` is the Message without its ` in “<name>”`. */
-export type BlockSend = (agent: string | null, text: string, show: ShowDelivery) => void;
+export type BlockSend = (agent: string | null, text: string, show: ShowDelivery, joint?: string) => void;
 
 /** PK10: a block's delivery line and the setter that drives it; the space is kept when idle (P17.G5). */
 export const DeliveryLine = (props: { delivery: Delivery }) => {
@@ -63,7 +63,7 @@ export const useBlockSend = (source: () => BlockSource | undefined): BlockSend =
   const connected = useContext(ConnectedProjectContext);
   let turn = 0;
 
-  return (agent, text, show) => {
+  return (agent, text, show, joint) => {
     const wanted = agent?.trim().toLowerCase();
     const doors = (connected?.rail.nodes ?? []).filter(isDoor);
     const named = wanted === undefined ? [] : doors.filter((node) => node.name.trim().toLowerCase() === wanted);
@@ -75,7 +75,7 @@ export const useBlockSend = (source: () => BlockSource | undefined): BlockSend =
       return;
     }
 
-    const body = copy.sentBody(text, source()?.name ?? "");
+    const body = copy.sentBody(text, source()?.name ?? "", joint);
 
     const clear = async (turnAtSend: number) => {
       const owner = source();
