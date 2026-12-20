@@ -2,7 +2,7 @@
 
 Module: `crates/agents` (resume, dispatch, reach, convert, auto), `crates/messages` (send). Ids: AP1–AP6. Work order: #7627. Amends A5335b, A4452d, DCR2, M7, M16 and B1's and B9's refusal of a Message to a `done` receiver; adds no RPC method and no public type.
 
-Policy: an Agent may do anything the user can do in roundup. P9 already lets roundup start an Agent on an Agent's tool call. The one exception protects the user's input: no Agent types into a Terminal while the Agent there waits on the user (a question or permission prompt, A3564a). Out of scope, each keeping its rule: sign-in and credentials (`phone.*`, `share.*`, `feedback.*`, the secret of `app.attest`, `agents.settings` and a permission mode), spend (Model and Effort, P8 and M12; the P9 starts: `ask.*`, `agent.callItADay`, `agent.pickUp`, `todo.startWorkstream`, `workstream.*`, `project.setWorkstreamCap`), the owner merge, and the prompts only a human answers (`action.serve`, `action.run`, `todo.answer`, `terminal.measure`). AP7 opens the rest.
+Policy: an Agent may do anything the user can do in roundup. P9 already lets roundup start an Agent on an Agent's tool call. The one exception protects the user's input: no Agent types into a Terminal while the Agent there waits on the user (a question or permission prompt, A3564a). Out of scope, each keeping its rule: sign-in and credentials (`phone.*`, `share.*`, `feedback.*`, the secret of `app.attest`, `agents.settings` and a permission mode), spend (Model and Effort, P8 and M12; the P9 starts: `ask.*`, `agent.callItADay`, `agent.pickUp`, `todo.startWorkstream`, `workstream.*`), the owner merge, and the prompts only a human answers (`action.serve`, `action.run`, `todo.answer`, `terminal.measure`). AP7 opens the rest.
 
 ## Checks on main
 

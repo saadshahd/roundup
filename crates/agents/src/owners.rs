@@ -34,6 +34,8 @@ struct Stored {
     /// UKR4: the Channel as last read, so a reopen keeps it.
     #[serde(default)]
     channel: Option<Channel>,
+    #[serde(default)]
+    draft: Option<terminal::Draft>,
 }
 
 impl Agents {
@@ -94,6 +96,7 @@ impl Agents {
             background,
             status,
             channel,
+            draft: Some(adopted.draft),
         })
         .map_err(RpcError::internal)?;
         let dir = file
@@ -251,6 +254,7 @@ impl Agents {
             background: None,
             status: None,
             channel: None,
+            draft: None,
         });
         let socket = stored.socket.clone().or(listed.socket);
         if !self.reattach(id, stored).await {
@@ -269,6 +273,43 @@ impl Agents {
         if let Err(error) = self.save_owner(id, &terminal, inherited) {
             log::warn!("agents: could not save {id}'s owner: {error}");
         }
+    }
+
+    pub async fn save_drafts(&self) {
+        let mut saved = self.drafts();
+        loop {
+            self.shared.terminals.draft_moved().await;
+            let now = self.drafts();
+            for (id, terminal, draft) in &now {
+                let was = saved
+                    .iter()
+                    .find(|(_, t, _)| t == terminal)
+                    .map_or(terminal::Draft::Clear, |(_, _, was)| *was);
+                if was != *draft {
+                    self.save_current_owner(id, None);
+                }
+            }
+            saved = now;
+        }
+    }
+
+    fn drafts(&self) -> Vec<(String, String, terminal::Draft)> {
+        let terminals: Vec<(String, String)> = self
+            .shared
+            .runs()
+            .iter()
+            .filter_map(|(id, agent)| match &agent.slot {
+                Slot::Running(run) => Some((id.to_string(), run.terminal_id().to_owned())),
+                _ => None,
+            })
+            .collect();
+        terminals
+            .into_iter()
+            .filter_map(|(id, terminal)| {
+                let draft = self.shared.terminals.draft(&terminal)?;
+                Some((id, terminal, draft))
+            })
+            .collect()
     }
 
     /// The sockets the kept owners' programs inherited as `RUPD_SOCKET` (S1, S3): the reopened
@@ -308,6 +349,7 @@ impl Agents {
             rows: stored.rows,
             program: stored.program.clone(),
             machine: node.machine(),
+            draft: stored.draft.unwrap_or(terminal::Draft::Unknown),
         };
         let Ok(spawned) = self
             .shared
@@ -446,6 +488,7 @@ impl Shared {
                 .node(crate::rail::agent_id(id).ok()?)
                 .ok()?
                 .machine(),
+            draft: stored.draft.unwrap_or(terminal::Draft::Unknown),
         };
         let spawned = self
             .terminals

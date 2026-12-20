@@ -8,13 +8,29 @@ impl Terminals {
     }
 
     pub async fn write(&self, id: &str, bytes: &[u8]) -> Result<(), RpcError> {
-        Ok(self.write_at(id, bytes, (self.shared.clock)())?)
+        Ok(self.write_at(id, bytes, (self.shared.clock)(), false)?)
     }
 
-    pub(super) fn write_at(&self, id: &str, bytes: &[u8], received: f64) -> Result<(), Error> {
+    pub async fn write_user(&self, id: &str, bytes: &[u8]) -> Result<(), RpcError> {
+        Ok(self.write_at(id, bytes, (self.shared.clock)(), true)?)
+    }
+
+    pub(super) fn write_at(
+        &self,
+        id: &str,
+        bytes: &[u8],
+        received: f64,
+        user: bool,
+    ) -> Result<(), Error> {
         let slot = self.slot(id)?;
         self.refuse_read_only_at(id, slot)?;
         let handle = self.running_at(id, slot)?;
+        if user
+            && let Some(entered) = draft::typed(bytes)
+            && handle.line.key(entered)
+        {
+            self.shared.drafts.notify_one();
+        }
         let samples = match handle.recorder.get() {
             Some(recorder) => recorder.locked("recorder lock")?.receive(bytes, received)?,
             None => Vec::new(),
@@ -35,6 +51,31 @@ impl Terminals {
                 })
         })
         .await
+    }
+
+    pub async fn write_when_clear(
+        &self,
+        id: &str,
+        quiet: Duration,
+        effect: impl FnOnce(&mut dyn Write) -> Result<(), RpcError> + Send + 'static,
+    ) -> Result<Result<(), Wait>, RpcError> {
+        let handle = self.handle(id);
+        let wait = Arc::new(OnceLock::new());
+        let seen = Arc::clone(&wait);
+        self.write_with(id, move |writer| {
+            match handle
+                .as_ref()
+                .and_then(|handle| handle.line.wait(tokio::time::Instant::now(), quiet))
+            {
+                Some(why) => {
+                    let _ = seen.set(why);
+                    Ok(())
+                }
+                None => effect(writer),
+            }
+        })
+        .await?;
+        Ok(wait.get().copied().map_or(Ok(()), Err))
     }
 
     pub async fn write_with(
@@ -113,6 +154,7 @@ pub(crate) mod tests {
                 unread: Arc::new(tokio::sync::Semaphore::new(UNREAD_BYTES)),
                 ended: program_ended,
                 recorder: Arc::new(OnceLock::new()),
+                line: crate::draft::Line::new(crate::Draft::Clear),
             }));
         }
         let keys: Vec<u8> = (0..1100).map(|n| b"abcdefgh \x7f\r"[n % 11]).collect();
@@ -120,7 +162,7 @@ pub(crate) mod tests {
         let mut sink = Sink(Arc::clone(&written));
         let clock = || 0.0;
         let mut type_key = |key: &[u8]| {
-            terminals.write_at(&id, key, 0.0).unwrap();
+            terminals.write_at(&id, key, 0.0, true).unwrap();
             let Ok(next) = queued.try_recv() else {
                 panic!("no input queued")
             };
@@ -207,6 +249,7 @@ pub(crate) mod tests {
                 unread: Arc::new(tokio::sync::Semaphore::new(UNREAD_BYTES)),
                 ended: program_ended,
                 recorder: Arc::new(OnceLock::new()),
+                line: crate::draft::Line::new(crate::Draft::Clear),
             }));
         }
         (terminals, id, release, written, seen, dir)
@@ -252,5 +295,44 @@ pub(crate) mod tests {
         terminals.write(&id, b"z").await.unwrap();
         settled(&mut seen, &written, UNREAD_BYTES + 1).await;
         assert_eq!(written.lock().unwrap().last(), Some(&b'z'));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn tg6_user_keys_after_effect() {
+        let (terminals, id, release, written, mut seen, _dir) = gated().await;
+        release.send(()).unwrap();
+        let terminals = Arc::new(terminals);
+        let (started, effect_started) = tokio::sync::oneshot::channel();
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let typing = {
+            let (terminals, id) = (Arc::clone(&terminals), id.clone());
+            tokio::spawn(async move {
+                terminals
+                    .write_when_clear(&id, Duration::ZERO, move |writer| {
+                        writer.write_all(b"[paste]").unwrap();
+                        started.send(()).unwrap();
+                        wait.recv().unwrap();
+                        writer.write_all(b"\r").unwrap();
+                        Ok(())
+                    })
+                    .await
+            })
+        };
+        effect_started.await.unwrap();
+        terminals.write_user(&id, b"u").await.unwrap();
+        go.send(()).unwrap();
+        assert_eq!(typing.await.unwrap().unwrap(), Ok(()));
+        settled(&mut seen, &written, 9).await;
+        assert_eq!(*written.lock().unwrap(), b"[paste]\ru");
+
+        let wait = terminals
+            .write_when_clear(&id, Duration::ZERO, |writer| {
+                writer.write_all(b"[again]").unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+        assert_eq!(wait, Err(Wait::Draft));
+        assert_eq!(*written.lock().unwrap(), b"[paste]\ru");
     }
 }

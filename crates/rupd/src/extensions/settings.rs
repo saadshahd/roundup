@@ -59,7 +59,13 @@ impl Host {
             .settings
             .iter()
             .map(|decl| {
-                let value = self.shown_value(&manifest.name, decl, &set);
+                let blank = decl.kind == SettingKind::Command
+                    && !manifest.granted.contains(&Capability::Run);
+                let value = if blank {
+                    Value::from("")
+                } else {
+                    self.shown_value(&manifest.name, decl, &set)
+                };
                 (decl.name.clone(), value)
             })
             .collect();
@@ -80,6 +86,15 @@ impl Host {
             .ok_or_else(|| RpcError::new(code::INVALID_PARAMS, "$.settings.set needs a name"))?
             .to_owned();
         let value = params.get("value").cloned().unwrap_or(Value::Null);
+        let command = manifest
+            .settings
+            .iter()
+            .any(|decl| decl.name == name && decl.kind == SettingKind::Command);
+        if command {
+            return Err(RpcError::forbidden(format!(
+                "setting \"{name}\" is a command: only the user writes it, in the App"
+            )));
+        }
         self.set_setting(
             daemon,
             SetSettingParams {
@@ -140,9 +155,23 @@ impl Host {
         decl: &SettingDecl,
         set: &std::collections::BTreeMap<String, Value>,
     ) -> Value {
-        if decl.kind == SettingKind::Secret {
-            let kept = self.secrets.has(&secrets::account(extension, &decl.name));
-            return Value::from(if kept { "set" } else { "not set" });
+        let account = secrets::account(extension, &decl.name);
+        match decl.kind {
+            SettingKind::Secret => {
+                return Value::from(if self.secrets.has(&account) {
+                    "set"
+                } else {
+                    "not set"
+                });
+            }
+            SettingKind::Headers => {
+                let names = secrets::headers(self.secrets.as_ref(), &account);
+                return names
+                    .into_iter()
+                    .map(|(name, _)| (name, Value::from("set")))
+                    .collect();
+            }
+            _ => {}
         }
         set.get(&decl.name).unwrap_or(&decl.default).clone()
     }
@@ -175,11 +204,11 @@ impl Host {
                     format!("{} declares no setting \"{}\"", p.dir, p.name),
                 )
             })?;
-        if decl.kind == SettingKind::Secret {
+        if secrets::kept(decl.kind) {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
                 format!(
-                    "setting \"{}\" is a secret: use extension.setSecret",
+                    "setting \"{}\" is kept in the Keychain: use extension.setSecret",
                     p.name
                 ),
             ));

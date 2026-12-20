@@ -129,6 +129,7 @@ enum DueKind {
         sent: bool,
         retry: bool,
         asks: Vec<String>,
+        orders: Vec<String>,
     },
 }
 
@@ -242,6 +243,7 @@ pub(crate) async fn settle_doors(
         }
         let marker = marker(&children);
         let mut jobs = Vec::new();
+        let mut orders = Vec::new();
         let mut open_err = false;
         for child in &children {
             let attempt = child
@@ -257,7 +259,10 @@ pub(crate) async fn settle_doors(
                     .collect())
             }) {
                 Ok(true) => match stopped_by_door(agents, &child.id) {
-                    Ok(false) => jobs.push(child.name.clone()),
+                    Ok(false) => {
+                        jobs.push(child.name.clone());
+                        orders.extend(agents.order_text(&child.id));
+                    }
                     Ok(true) => {}
                     Err(err) => {
                         log::warn!("settlement could not read how {} ended: {err}", child.id);
@@ -315,6 +320,7 @@ pub(crate) async fn settle_doors(
         found.push(Due {
             kind: DueKind::Settled {
                 asks,
+                orders,
                 sent: publishing.as_deref() == Some(&marker)
                     && state.has_settled_note(&door.id, &marker),
                 retry: publishing.as_deref() == Some(&marker),
@@ -347,7 +353,12 @@ pub(crate) async fn settle_doors(
                     log::warn!("stop note for {door} not sent: {err}");
                 }
             }
-            DueKind::Settled { sent, retry, asks } => {
+            DueKind::Settled {
+                sent,
+                retry,
+                asks,
+                orders,
+            } => {
                 if !sent {
                     // Written before the note, so a crash after sending finds the note by its token.
                     let settled = match store.row(&door) {
@@ -362,7 +373,7 @@ pub(crate) async fn settle_doors(
                         continue;
                     }
                     let at = provenance::now_ms();
-                    let mut settled = reader.settle_pads(&door, at);
+                    let mut settled = reader.settle_pads(&door, at, &orders);
                     if retry && settled.as_ref().is_none_or(|s| s.cleared.is_empty()) {
                         let since = store.pass_at(&door).unwrap_or(i64::MAX);
                         settled = reader.last_settle_pads(&door, since).or(settled);

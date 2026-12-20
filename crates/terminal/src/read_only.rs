@@ -33,7 +33,6 @@ impl Terminals {
                 handle: None,
                 read_only: true,
                 screen: Arc::new(Mutex::new(ScreenState::new(cols, rows))),
-                last_user_input: None,
             },
         );
         self.shared

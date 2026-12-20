@@ -9,7 +9,7 @@ use rpc::Client;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{self, Write},
     path::{Path, PathBuf},
     process::Stdio,
@@ -31,13 +31,6 @@ pub(super) struct Native {
     settings: Option<Settings>,
     first_receipt: Option<f64>,
     helpers: BTreeMap<u32, u64>,
-}
-#[derive(Deserialize)]
-struct Host {
-    display_power: String,
-    release: String,
-    accounting_verified: String,
-    cursor_enabled: bool,
 }
 impl Native {
     pub fn new(root: &Path) -> io::Result<Self> {
@@ -106,39 +99,36 @@ impl Native {
         }
         String::from_utf8(stdout).map_err(failure)
     }
-    pub async fn prepare(&mut self, app: &Path, host: &Path) -> io::Result<()> {
+    pub async fn prepare(&mut self, app: &Path) -> io::Result<()> {
         self.provenance
             .insert("evidence".into(), self.root.display().to_string());
         self.provenance.insert("clock_correlation".into(), "observer monotonic seconds; producer origin bounded by launch and first start receipt; renderer origin no earlier than launch; ambiguous overlaps refused".into());
-        let host_raw = std::fs::read(host)
-            .map_err(|e| failure(format!("host input {}: {e}", host.display())))?;
-        std::fs::write(self.root.join("host.json"), &host_raw)?;
-        let host: Host = serde_json::from_slice(&host_raw).map_err(failure)?;
-        if host.display_power.trim().is_empty()
-            || host.release.trim().is_empty()
-            || host.accounting_verified.trim().is_empty()
-            || !host.cursor_enabled
-        {
-            return Err(failure(
-                "host input needs display/power, release settings, verified tool accounting and ordinary enabled cursor",
-            ));
-        }
+        let batt = self
+            .command("/usr/bin/pmset", &["-g".into(), "batt".into()])
+            .await?;
+        let source = idle::power_source(&batt).map_err(failure)?;
+        let modes = self.command("/usr/bin/pmset", &["-g".into()]).await?;
+        let low_power: Vec<_> = modes
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.contains("powermode"))
+            .collect();
+        let display_power = format!("{source}; {}", low_power.join("; "));
+        // Refuse mislabeled release builds; C9 implementation must be present before calibration.
+        let release_table = idle::release_profile(&std::fs::read_to_string("Cargo.toml")?)
+            .ok_or_else(|| {
+                failure("release-profile implementation #3807 is not present; #3777 was specification only")
+            })?;
+        let rustc = self.command("rustc", &["-V".into()]).await?;
+        let release = format!("{}; [profile.release] {release_table}", rustc.trim());
         self.provenance
-            .insert("display_power".into(), host.display_power.clone());
-        self.provenance
-            .insert("release".into(), host.release.clone());
+            .insert("display_power".into(), display_power.clone());
+        self.provenance.insert("release".into(), release.clone());
         let commit = self
             .command("git", &["rev-parse".into(), "HEAD".into()])
             .await?;
         self.provenance
             .insert("commit".into(), commit.trim().into());
-        // Refuse mislabeled release builds; C9 implementation must be present before calibration.
-        let manifest = std::fs::read_to_string("Cargo.toml")?;
-        if !manifest.contains("[profile.release]") {
-            return Err(failure(
-                "release-profile implementation #3807 is not present; #3777 was specification only",
-            ));
-        }
         let macos = self.command("/usr/bin/sw_vers", &[]).await?;
         self.provenance.insert("macos".into(), macos);
         let hardware = self
@@ -186,12 +176,44 @@ impl Native {
                 &["/usr/bin/top".into(), "/usr/bin/footprint".into()],
             )
             .await?;
-        tools.push_str(&host.accounting_verified);
+        let pid = std::process::id().to_string();
+        let top = self
+            .command(
+                "/usr/bin/top",
+                &[
+                    "-l",
+                    "1",
+                    "-c",
+                    "d",
+                    "-F",
+                    "-R",
+                    "-stats",
+                    "pid,command,cpu,idlew",
+                    "-pid",
+                ]
+                .map(String::from)
+                .into_iter()
+                .chain([pid.clone()])
+                .collect::<Vec<_>>(),
+            )
+            .await?;
+        let (cpu, _) = idle::parse_top(&top).map_err(failure)?;
+        if !cpu.contains_key(&std::process::id()) {
+            return Err(failure("top -c d sample lacks the observer PID"));
+        }
+        let ledger = self
+            .command(
+                "/usr/bin/footprint",
+                &["-p".into(), pid, "-f".into(), "bytes".into()],
+            )
+            .await?;
+        idle::parse_footprint(&ledger).map_err(failure)?;
+        tools.push_str("verified: top -c d IDLEW/%CPU and footprint -f bytes phys_footprint parsed for the observer PID");
         self.provenance.insert("tools".into(), tools);
         self.provenance.insert("commands".into(), "top -l 0 -s 1 -c d -F -R -stats pid,command,cpu,idlew (-pid PID for each measured); footprint -p PID -f bytes after top; python3 libSystem responsibility lookup; sysinfo inventory".into());
         self.settings = Some(Settings {
             hashes,
-            release: host.release,
+            release,
             renderer: String::new(),
             terminal: String::new(),
             project: String::new(),
@@ -200,7 +222,7 @@ impl Native {
             scale: 0.0,
             physical_width: 0,
             physical_height: 0,
-            display_power: host.display_power,
+            display_power,
         });
         Ok(())
     }
@@ -309,7 +331,7 @@ impl Native {
             }
         })
         .await
-        .map_err(failure)?;
+        .map_err(|e| failure(format!("connect to {} (30 s): {e}", socket.display())))?;
         let mut agents = Vec::new();
         for _ in 0..10 {
             let node: RailNode = request(
@@ -320,12 +342,22 @@ impl Native {
             .await?;
             agents.push(node.base.id);
         }
+        let mut rail = String::from("no rail.tree answer");
         let mut baseline = tokio::time::timeout(Duration::from_secs(30), async {
             let mut readiness = tokio::time::interval(Duration::from_millis(100));
             readiness.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 readiness.tick().await;
                 let nodes: Vec<RailNode> = request(&client, "rail.tree", Value::Null).await?;
+                rail = format!(
+                    "{} nodes; statuses {:?}; with Terminal {}",
+                    nodes.len(),
+                    nodes
+                        .iter()
+                        .map(|n| n.status().map(|s| format!("{:?}: {}", s.kind, s.label)))
+                        .collect::<BTreeSet<_>>(),
+                    nodes.iter().filter(|n| n.terminal_id().is_some()).count()
+                );
                 if nodes.len() == 10
                     && nodes.iter().all(|n| {
                         n.status().is_some_and(|s| s.kind == Kind::Idle)
@@ -337,23 +369,40 @@ impl Native {
             }
         })
         .await
-        .map_err(failure)??;
+        .map_err(|e| {
+            failure(format!(
+                "ten idle Agents with Terminals (30 s): {e}; last {rail}"
+            ))
+        })??;
+        let mut shown = String::from("no App journal row");
         let view = tokio::time::timeout(Duration::from_secs(30), async {
             let mut readiness = tokio::time::interval(Duration::from_millis(50));
             readiness.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 readiness.tick().await;
-                if let Ok(j) = self.journal(app, false)
-                    && let Some(v) = j.latest()
-                    && v.terminal.is_some()
-                    && v.renderer.is_some()
-                {
-                    break v.clone();
+                match self.journal(app, false) {
+                    Err(e) => shown = format!("journal: {e}"),
+                    Ok(j) => match j.latest() {
+                        None => shown = "no webview row".into(),
+                        Some(v) if v.terminal.is_some() && v.renderer.is_some() => {
+                            break v.clone();
+                        }
+                        Some(v) => {
+                            shown = format!(
+                                "webview terminal {:?}, renderer {:?}",
+                                v.terminal, v.renderer
+                            );
+                        }
+                    },
                 }
             }
         })
         .await
-        .map_err(failure)?;
+        .map_err(|e| {
+            failure(format!(
+                "App shows a Terminal and renderer (30 s): {e}; last {shown}"
+            ))
+        })?;
         let (physical_width, physical_height, scale) = self
             .journal(app, false)?
             .geometry()
@@ -432,7 +481,7 @@ impl Native {
             )?;
         }
         log::info!(
-            "All samples retained. Unhide roundup, wait five seconds, then quit this run's App normally. This drains renderer delivery and writes checkpoint/end (60 s deadline)."
+            "All samples retained. Unhide roundup, wait five seconds, then close this run's App window (Command-W); Command-Q skips the checkpoint. This drains renderer delivery and writes checkpoint/end (60 s deadline)."
         );
         let final_journal = tokio::time::timeout(Duration::from_secs(60), async {
             let mut readiness = tokio::time::interval(Duration::from_millis(100));

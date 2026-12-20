@@ -32,7 +32,7 @@ describe("u2694 the Rail's system menu", () => {
 
   it("u2694b_stopping_a_door_calls_agent_stop", async () => {
     const { app } = await mountRail([door("w", "idle", "ready")]);
-    app.handlers["agent.stop"] = () => null;
+    app.handlers["agent.stop"] = () => ({});
 
     open("w");
     await app.pickMenu(copy.stop);
@@ -149,7 +149,7 @@ describe("u2694 the Rail's system menu", () => {
 
   it("u2694a_choosing_an_item_runs_its_action_and_null_runs_nothing", async () => {
     const { app } = await mountRail([agent("a", "idle", "idle")]);
-    app.handlers["agent.stop"] = () => null;
+    app.handlers["agent.stop"] = () => ({});
 
     open("a");
     await app.closeMenu();
@@ -388,12 +388,12 @@ it.each([
     },
   },
   {
-    name: "Queued Workstream row",
-    expected: [["start-now", "1"], ["dequeue", "1"], ["move-up", "1"], ["move-down", "1"], ["folder", "4"], ["editor", "4"], ["alerts", "5"], ["no-phone-access", "5"], ["share", "5"], ["add", "6"], ["move-to-later", "6"], ["remove", "7"]],
+    name: "Workstream row waiting on a Todo",
+    expected: [["start-now", "1"], ["dequeue", "1"], ["folder", "4"], ["editor", "4"], ["alerts", "5"], ["no-phone-access", "5"], ["share", "5"], ["add", "6"], ["move-to-later", "6"], ["remove", "7"]],
     receivers: [],
     mount: async () => {
       const { app, connected } = await mountRail([workstream("first"), workstream("middle", { order: 1 }), workstream("last", { order: 2 })]);
-      app.handlers["workstream.queue"] = () => ({ running: 1, cap: 1, entries: ["first", "middle", "last"].map(workstream => ({ workstream, start: { kind: "queued" as const } })) });
+      app.handlers["workstream.queue"] = () => ({ entries: ["first", "middle", "last"].map((workstream, index) => ({ workstream, start: { kind: "afterTodo" as const, todo: index + 1 } })) });
       await connected.queue.refresh();
 
       return { app, target: rowOf("middle") };

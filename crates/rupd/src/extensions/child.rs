@@ -165,6 +165,7 @@ impl Child {
                         Capability::Github,
                         Capability::Ci,
                         Capability::Decide,
+                        Capability::Run,
                     ],
                     granted,
                     components: contracts::extension::COMPONENTS.map(str::to_owned).to_vec(),

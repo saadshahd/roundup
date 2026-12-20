@@ -6,12 +6,47 @@ pub(super) struct State {
     /// is a concrete type a test cannot otherwise make fail on demand.
     pub(super) kill: Arc<dyn KillsTerminals>,
     pub(super) lost: std::sync::Mutex<Vec<String>>,
+    pub(super) continuing: std::sync::Mutex<std::collections::HashSet<String>>,
+}
+
+pub struct Continuing {
+    shared: Arc<Shared>,
+    id: String,
+}
+
+impl Drop for Continuing {
+    fn drop(&mut self) {
+        if let Ok(mut continuing) = self.shared.ending.continuing.lock() {
+            continuing.remove(&self.id);
+        }
+    }
 }
 
 /// AF8717e, AF8717f: one release or sweep of ended folders at a time, so two never take the same one.
 static FOLDER_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Agents {
+    pub fn continuing(&self, id: &str) -> Option<Continuing> {
+        self.shared
+            .ending
+            .continuing
+            .lock()
+            .ok()?
+            .insert(id.to_owned())
+            .then(|| Continuing {
+                shared: Arc::clone(&self.shared),
+                id: id.to_owned(),
+            })
+    }
+
+    pub fn is_continuing(&self, id: &str) -> bool {
+        self.shared
+            .ending
+            .continuing
+            .lock()
+            .is_ok_and(|continuing| continuing.contains(id))
+    }
+
     pub fn note_shutdown(
         &self,
         by: contracts::agent::EndedBy,

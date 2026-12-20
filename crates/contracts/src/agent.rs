@@ -734,7 +734,7 @@ pub struct PromptParams {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "The reply to a Steer: `waiting` is true when the Agent was busy and the text was queued as the Message `message`, written when it is idle."
+    description = "The reply to a Steer: `waiting` is true when the Agent was busy and the text was queued as the Message `message`, written when it is idle; `text` then says the Agent is working and the text is queued."
 )]
 pub struct PromptReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -743,6 +743,19 @@ pub struct PromptReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub message: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub text: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "AX11208c: the reply to a Stop; `already_ended` is present, naming the Agent and its last Status Kind, when the Agent had ended before the call."
+)]
+pub struct StopReply {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub already_ended: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]

@@ -2,6 +2,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use contracts::extension::SettingKind;
+use serde_json::Value;
+
 #[cfg(any(test, not(target_os = "macos")))]
 use parking_lot::Mutex;
 
@@ -17,6 +20,17 @@ pub(crate) trait SecretStore: Send + Sync {
 
 pub(crate) fn account(extension: &str, setting: &str) -> String {
     format!("{extension}/{setting}")
+}
+
+pub(crate) fn kept(kind: SettingKind) -> bool {
+    matches!(kind, SettingKind::Secret | SettingKind::Headers)
+}
+
+pub(crate) fn headers(store: &dyn SecretStore, account: &str) -> serde_json::Map<String, Value> {
+    store
+        .get(account)
+        .and_then(|kept| serde_json::from_str(&kept).ok())
+        .unwrap_or_default()
 }
 
 pub(crate) fn system() -> Arc<dyn SecretStore> {

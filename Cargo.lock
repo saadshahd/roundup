@@ -39,6 +39,7 @@ dependencies = [
  "git2",
  "hashlink",
  "imagesize",
+ "jiff 1.1.0",
  "jsonc-parser",
  "libproc",
  "log",
@@ -4370,6 +4371,7 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
+ "toml 1.1.6+spec-1.1.0",
 ]
 
 [[package]]
@@ -6787,6 +6789,7 @@ dependencies = [
  "qos-threads",
  "regex",
  "rpc",
+ "serde",
  "serde_json",
  "sha2",
  "smallvec",
@@ -6796,6 +6799,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "vt100",
+ "vte 0.15.0",
  "which",
 ]
 

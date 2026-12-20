@@ -57,6 +57,7 @@ struct Book {
     db: Option<rusqlite::Connection>,
     hold_working: bool,
     last_kind: HashMap<(String, String), Kind>,
+    clock: Option<crate::Clock>,
 }
 
 #[derive(Default)]
@@ -237,7 +238,12 @@ impl Seen {
             db: Some(db),
             hold_working: false,
             last_kind: HashMap::new(),
+            clock: None,
         })))
+    }
+
+    pub fn set_clock(&self, clock: crate::Clock) {
+        self.book().clock = Some(clock);
     }
 
     pub fn hold_working_digests(&self, on: bool) {
@@ -312,6 +318,10 @@ impl Seen {
                 }
                 book.told.record(key, told(&entry, child, from), None);
             }
+            let entry = match &book.clock {
+                Some(clock) => aged(entry, clock(), last_event_at(child, id, from)),
+                None => entry,
+            };
             items.push(DigestItem::Child(entry));
         }
         if children.len() > CHILDREN {
@@ -772,6 +782,35 @@ fn entry(
     )
 }
 
+fn last_event_at(child: NodeRef<'_>, meta: &str, from: &impl View) -> Option<i64> {
+    let status = child.status?;
+    if from.undelivered_of(child.id).is_some() && !child.is_end() {
+        return None;
+    }
+    let told = from.latest_message(child.id, meta);
+    if !child.is_end()
+        && let Some(&(_, _, ended, _)) = final_text(child, from)
+        && told.is_none_or(|message| message.at <= ended)
+    {
+        return Some(ended);
+    }
+    Some(told.map_or(status.since, |message| message.at))
+}
+
+fn aged(mut entry: DigestEntry, now: i64, at: Option<i64>) -> DigestEntry {
+    let Some(at) = at else {
+        return entry;
+    };
+    let minutes = now.saturating_sub(at).max(0) / 60_000;
+    let age = match minutes {
+        0 => "just now".to_owned(),
+        1..=59 => format!("{minutes}m ago"),
+        _ => format!("{}h ago", minutes / 60),
+    };
+    entry.last = format!("{} ({age})", entry.last.trim_end());
+    fit(entry, ENTRY_BYTES)
+}
+
 fn final_text<'a>(
     child: NodeRef<'_>,
     from: &'a impl View,
@@ -833,6 +872,8 @@ pub(crate) fn fit(mut entry: DigestEntry, max: usize) -> DigestEntry {
     entry
 }
 
+#[cfg(test)]
+mod ax11208e_tests;
 #[cfg(test)]
 mod dtc7_tests;
 #[cfg(test)]

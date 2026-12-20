@@ -156,7 +156,6 @@ export const copy = {
   newWorkstreamTitle: sharedCopy.newWorkstreamTitle,
   startNow: sharedCopy.startNow,
   inboxFull: "inbox full",
-  queuedBadge: (place: number) => `queued · ${place}`,
   afterBadge: (id: number) => `after #${id}`,
   takeOutOfQueue: "Remove from queue",
   assign: sharedCopy.assign,

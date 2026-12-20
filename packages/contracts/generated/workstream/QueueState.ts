@@ -2,7 +2,5 @@
 
 import type * as workstream$QueueEntry from "./QueueEntry";
 export type QueueState = {
-	running: number,
-	cap: number | null,
 	entries: workstream$QueueEntry.QueueEntry[],
 };

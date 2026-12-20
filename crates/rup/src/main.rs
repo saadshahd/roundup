@@ -45,7 +45,7 @@ async fn main() -> ExitCode {
     if let [first, .., "--json"] = command[..]
         && matches!(
             first,
-            "ping" | "busy" | "mcp" | "signal" | "context" | "agy-approve"
+            "ping" | "busy" | "mcp" | "signal" | "context" | "urgent" | "agy-approve"
         )
     {
         options.json = true;
@@ -54,7 +54,7 @@ async fn main() -> ExitCode {
     if options.json
         && matches!(
             command.first(),
-            Some(&("mcp" | "signal" | "context" | "agy-approve"))
+            Some(&("mcp" | "signal" | "context" | "urgent" | "agy-approve"))
         )
     {
         eprintln!(
@@ -80,6 +80,8 @@ async fn main() -> ExitCode {
         ["context", agent_id] if !agent_id.starts_with('-') => return context(agent_id).await,
         // As for `signal`: only exit 1, never 2.
         ["context", ..] => Err("usage: rup context <agent-id>".into()),
+        ["urgent", agent_id] if !agent_id.starts_with('-') => return urgent(agent_id).await,
+        ["urgent", ..] => Err("usage: rup urgent <agent-id>".into()),
         ["mcp"] => return mcp::run(Actor::user()).await,
         ["mcp", agent_id] => {
             let agent = Actor {
@@ -202,6 +204,51 @@ async fn context(agent_id: &str) -> ExitCode {
         ),
     }
     ExitCode::SUCCESS
+}
+
+async fn urgent(agent_id: &str) -> ExitCode {
+    let mut input = String::new();
+    if std::io::stdin().read_to_string(&mut input).is_err() {
+        return ExitCode::SUCCESS;
+    }
+    let event = serde_json::from_str::<Value>(&input)
+        .ok()
+        .and_then(|payload| {
+            payload
+                .get("hook_event_name")
+                .and_then(|name| name.as_str())
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "PostToolUse".to_owned());
+    match tokio::time::timeout(CONTEXT_DEADLINE, take_urgent(agent_id)).await {
+        Ok(Ok(urgent)) if !urgent.text.is_empty() => {
+            print!(
+                "{}",
+                agents::claude_code::hook_context(&event, &urgent.text)
+            );
+        }
+        Ok(Ok(_)) => {}
+        Ok(Err(why)) => eprintln!(
+            "rup: no urgent Messages from the Daemon at {}: {why}",
+            socket()
+        ),
+        Err(_) => eprintln!("rup: the Daemon at {} did not answer in time", socket()),
+    }
+    ExitCode::SUCCESS
+}
+
+async fn take_urgent(agent_id: &str) -> Result<contracts::message::Urgent, String> {
+    let client = identified(agent_id).await?;
+    let reply = client
+        .request(
+            "message.takeUrgent",
+            NodeId {
+                id: agent_id.to_owned(),
+            },
+        )
+        .await
+        .map_err(hung_up)?;
+    serde_json::from_value(reply).map_err(|err| format!("the reply is unreadable: {err}"))
 }
 
 fn socket() -> String {

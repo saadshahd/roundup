@@ -183,14 +183,17 @@ fn is_bundled() -> bool {
     std::env::current_exe().is_ok_and(|exe| exe.to_string_lossy().contains(".app/Contents/"))
 }
 
-/// Sends banners as roundup (its icon, its permission, its click target) when running from the `.app` bundle; a dev build has no bundle and keeps the default sender.
+/// Sends banners as roundup from the `.app` bundle; a dev build names Finder itself, or the library opens a `use_default` dialog.
 #[cfg(target_os = "macos")]
 fn bundle(identifier: &str) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        if is_bundled()
-            && let Err(error) = mac_notification_sys::set_application(identifier)
-        {
+        let sender = if is_bundled() {
+            identifier
+        } else {
+            "com.apple.Finder"
+        };
+        if let Err(error) = mac_notification_sys::set_application(sender) {
             log::warn!(target: "roundup::shell", "set banner application: {error}");
         }
     });

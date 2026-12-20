@@ -114,6 +114,7 @@ impl Intake {
                             &part.text,
                             None,
                             true,
+                            false,
                             Some(crate::PromptRecord {
                                 attempt: None,
                                 revision: None,

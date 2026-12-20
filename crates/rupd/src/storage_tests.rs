@@ -40,6 +40,7 @@ fn standalone_messages(current: &mut Connection, digest: bool) {
             include_str!("../../storage/migrations/project/0087-wake-due-at.sql"),
             include_str!("../../storage/migrations/project/0052-message-payload.sql"),
             include_str!("../../storage/migrations/project/0104-message-receiver-reads.sql"),
+            include_str!("../../storage/migrations/project/0105-message-resent.sql"),
         ]
     };
     for step in sql {

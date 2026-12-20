@@ -299,6 +299,7 @@ const words = new Map(Object.entries({
   ci: "Start, answer and stop a Todo's run on GitHub CI through your GitHub sign-in (gh)",
   asks: "Receive what you type in the Ask bar when you name its Mode",
   "todos.own": "Own the Todos you hand it, and ask you on their threads",
+  run: "Run a command you set",
 }));
 
 export const wordsOf = (capability: Capability) => words.get(capability) ?? capability;

@@ -123,6 +123,7 @@ pub(crate) struct History {
 pub(crate) fn auto_candidates(
     only: impl Fn(&str) -> bool,
     history: &History,
+    limits: &crate::limits::Limits,
 ) -> Vec<auto_route::Candidate> {
     let mut out = Vec::new();
     for offer in list()
@@ -130,7 +131,7 @@ pub(crate) fn auto_candidates(
         .into_iter()
         .filter(|offer| offer.id != AUTO && only(&offer.id))
     {
-        let reading = if offer.id == agy::engine().0 {
+        let none = if offer.id == agy::engine().0 {
             agy::quota_headroom()
         } else if offer.id == codex::engine().0 {
             codex::quota_headroom()
@@ -148,16 +149,29 @@ pub(crate) fn auto_candidates(
             .unwrap_or_default();
         for model in &offer.models {
             let key = (offer.id.clone(), model.id.clone());
+            let group = if offer.id == agy::engine().0 {
+                agy::group_of(&model.id)
+            } else {
+                ""
+            };
+            let reading = limits.reading(&offer.id, group, none);
             let mut headroom = reading.headroom;
             if let Some(until) = history.exhausted.get(&key) {
                 headroom.remaining_pct = 0.0;
                 headroom.resets_at = *until;
             }
+            let tier = if opencode::is_free(&model.id) {
+                auto_route::Tier::Free
+            } else if reading.read_at.is_none() && limits.reads(&offer.id) {
+                auto_route::Tier::Unread
+            } else {
+                auto_route::Tier::Subscription
+            };
             out.push(auto_route::Candidate {
                 engine: offer.id.clone(),
                 model: model.id.clone(),
                 effort: effort.clone(),
-                tier: auto_route::Tier::Subscription,
+                tier,
                 headroom,
                 burn_ratio: reading.burn_ratio,
                 outcomes: history.outcomes.get(&key).copied().unwrap_or_default(),
@@ -171,8 +185,9 @@ pub(crate) fn route_auto(
     class: auto_route::WorkClass,
     only: impl Fn(&str) -> bool,
     history: &History,
+    limits: &crate::limits::Limits,
 ) -> Result<Resolved, RpcError> {
-    let candidates = auto_candidates(only, history);
+    let candidates = auto_candidates(only, history, limits);
     match auto_route::auto_route(class, &candidates) {
         Ok(routed) => {
             let pick = candidates
@@ -445,7 +460,13 @@ mod tests {
 
     #[test]
     fn ar1_route_auto_returns_a_route_reason() {
-        let routed = route_auto(auto_route::WorkClass::Fix, |_| true, &History::default()).unwrap();
+        let routed = route_auto(
+            auto_route::WorkClass::Fix,
+            |_| true,
+            &History::default(),
+            &crate::limits::Limits::new(Vec::new()),
+        )
+        .unwrap();
         assert!(routed.model.is_some());
         let reason = routed.route_reason.unwrap();
         assert!(reason.contains(&routed.engine));
@@ -460,7 +481,13 @@ mod tests {
         assert_eq!((auto.id.as_str(), auto.label.as_str()), (AUTO, "Automatic"));
         assert!(auto.models.is_empty() && auto.efforts.is_empty());
         assert_ne!(current(), AUTO);
-        let routed = route_auto(auto_route::WorkClass::Fix, |_| true, &History::default()).unwrap();
+        let routed = route_auto(
+            auto_route::WorkClass::Fix,
+            |_| true,
+            &History::default(),
+            &crate::limits::Limits::new(Vec::new()),
+        )
+        .unwrap();
         assert_ne!(routed.engine, AUTO);
     }
 
@@ -487,10 +514,58 @@ mod tests {
     #[test]
     fn ar2_a_scout_routes_only_among_the_engines_it_may_run_on() {
         let capable = |id: &str| claude_code::engines().iter().any(|(own, _)| *own == id);
-        let routed =
-            route_auto(auto_route::WorkClass::Scout, capable, &History::default()).unwrap();
+        let routed = route_auto(
+            auto_route::WorkClass::Scout,
+            capable,
+            &History::default(),
+            &crate::limits::Limits::new(Vec::new()),
+        )
+        .unwrap();
         assert!(capable(&routed.engine));
-        assert!(route_auto(auto_route::WorkClass::Scout, |_| false, &History::default()).is_err());
+        assert!(
+            route_auto(
+                auto_route::WorkClass::Scout,
+                |_| false,
+                &History::default(),
+                &crate::limits::Limits::new(Vec::new())
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn ar8_an_engine_with_no_reading_routes_after_every_engine_with_one() {
+        let cc = claude_code::engines()[0].0;
+        let cx = codex::engine().0;
+        let reader: crate::limits::Reader = std::sync::Arc::new(|_| Err("down".into()));
+        let limits = crate::limits::Limits::new(vec![(cc, reader.clone()), (cx, reader)]);
+        let read = auto_route::Reading::from_windows(
+            &[auto_route::Window {
+                used_pct: 70.0,
+                resets_at: i64::MAX,
+                window_secs: 604_800,
+            }],
+            0,
+            3.0,
+        );
+        limits.settle(cc, Ok(vec![(String::new(), read)]), 1);
+        let both = |id: &str| id == cc || id == cx;
+        let routed = route_auto(
+            auto_route::WorkClass::Fix,
+            both,
+            &History::default(),
+            &limits,
+        )
+        .unwrap();
+        assert_eq!(routed.engine, cc);
+        let only_unread = route_auto(
+            auto_route::WorkClass::Fix,
+            |id| id == cx,
+            &History::default(),
+            &limits,
+        )
+        .unwrap();
+        assert_eq!(only_unread.engine, cx);
     }
 
     #[test]

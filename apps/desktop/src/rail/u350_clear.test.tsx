@@ -11,7 +11,7 @@ it("u350_workstream_actions_have_no_clear", async () => {
     door("blocked", "blocked", "waiting for Todo")];
 
   const { app, rail, connected } = await mountRail(nodes, [exitedTerminal("stopped", 0), exitedTerminal("resumable", 0)]);
-  app.handlers["workstream.queue"] = () => ({ running: 1, cap: null, entries: [{ workstream: "queued", start: { kind: "queued" } }, { workstream: "todo-blocked", start: { kind: "afterTodo", todo: 7 } }] });
+  app.handlers["workstream.queue"] = () => ({ entries: [{ workstream: "queued", start: { kind: "afterTodo", todo: 6 } }, { workstream: "todo-blocked", start: { kind: "afterTodo", todo: 7 } }] });
   await connected.queue.refresh();
 
   for (const node of nodes) {

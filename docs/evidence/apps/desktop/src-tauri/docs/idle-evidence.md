@@ -106,8 +106,8 @@ exit once and reads the fixed webview checkpoint. It requires nonzero matching
 sequence, zero pending records and no renderer error, then records `checkpoint`
 and exits. Reading this final checkpoint detaches the webview evidence listeners;
 the collection interval ends there, before webview destruction. Missing/unresponsive checkpoints fail after a three-second shutdown-only
-deadline. After the final sample, unhide the App to drain suspended delivery, then quit it
-normally; killing it provides no complete journal. Keep those later transitions
+deadline. After the final sample, unhide the App to drain suspended delivery, then close its
+window (Command-W); Command-Q skips the checkpoint and killing it provides no complete journal. Keep those later transitions
 in the stream with their timestamps rather than deleting them.
 
 ## Consumer refusal rules
