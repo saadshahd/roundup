@@ -49,7 +49,7 @@ export function createToast(policy: {
 
       const duration = card.duration ?? DURATION;
 
-      if (!Number.isFinite(duration) && !card.body) throw new Error(`toast ${card.id} has no time and no body whose controls close it (U492b)`);
+      if (!Number.isFinite(duration) && !card.body) throw new Error("A Toast with no time needs a body whose controls close it (U492b)");
       const data: Meta = { glyph: card.glyph, label: card.label, body: card.body, extra: card.extra, duration, closing: false, silent: false };
 
       store({ id: card.id, type: card.type ?? "info", title: card.name, description: card.content, duration, data, onDismiss() {

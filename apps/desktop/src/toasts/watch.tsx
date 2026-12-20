@@ -157,6 +157,11 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
     push({ key: item, item, kind: "error", name: event.data.file, line: event.data.cause, selected: false, open: () => null });
   });
 
+  /** U492c: a card for an Agent leaves with the state that raised it. */
+  const withdrawUnlessRaised = (id: string, kind: string) => {
+    if (kind !== "needs-you" && kind !== "error") withdraw(owned(agentItem(id)));
+  };
+
   const stopEvents = events.subscribe((event) => {
     if (event.name === "agent.status") {
       const { id, status } = event.data;
@@ -166,7 +171,7 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
 
       if (before === undefined || before === status.kind) return;
 
-      if (status.kind !== "needs-you" && status.kind !== "error") withdraw(owned(agentItem(id)));
+      withdrawUnlessRaised(id, status.kind);
 
       const node = rail.nodes.find((each) => each.id === id);
 
