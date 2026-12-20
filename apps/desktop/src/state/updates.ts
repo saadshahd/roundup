@@ -1,7 +1,7 @@
 import { createContext, createEffect, createSignal, onCleanup, untrack, useContext } from "solid-js";
 import type { Accessor } from "solid-js";
 import { appSettings } from "../settings/preferences";
-import type { App, AppSettingsPage, EarlierVersion, UpdateFacts, UpdateProgress } from "../app/seam";
+import type { App, AppSettingsPage, EarlierVersion, EarlierVersions, UpdateFacts, UpdateProgress } from "../app/seam";
 
 /** U7208: the two programs an update row names. */
 export const PROGRAMS = ["roundup", "core"] as const;
@@ -31,6 +31,7 @@ export type Updates = {
   /** Reads both feeds now; the facts arrive as `updates-changed`. A second call while one runs does nothing. */
   check(): Promise<void>;
   earlier: Accessor<EarlierVersion[] | null>;
+  channel: Accessor<EarlierVersions["channel"] | null>;
   reading: Accessor<boolean>;
   earlierFailed: Accessor<boolean>;
   dismissEarlier(): void;
@@ -56,6 +57,7 @@ export const createUpdates = (app: App, looking: Accessor<boolean> = () => appSe
   >({});
 
   const [earlier, setEarlier] = createSignal<EarlierVersion[] | null>(null);
+  const [channel, setChannel] = createSignal<EarlierVersions["channel"] | null>(null);
   const [reading, setReading] = createSignal(false);
   const [earlierFailed, setEarlierFailed] = createSignal(false);
   const [picked, setPicked] = createSignal<string | null>(null);
@@ -106,6 +108,7 @@ export const createUpdates = (app: App, looking: Accessor<boolean> = () => appSe
       }
     },
     earlier,
+    channel,
     reading,
     earlierFailed,
     dismissEarlier: () => setEarlierFailed(false),
@@ -116,7 +119,10 @@ export const createUpdates = (app: App, looking: Accessor<boolean> = () => appSe
       setReading(true);
 
       try {
-        setEarlier(await app.earlierVersions());
+        const read = await app.earlierVersions();
+
+        setChannel(read.channel);
+        setEarlier(read.versions);
       } catch (cause) {
         if (!(cause instanceof Error)) throw cause;
 
@@ -174,7 +180,7 @@ export const createUpdates = (app: App, looking: Accessor<boolean> = () => appSe
 };
 
 /** What Settings shows when nothing provides the facts: no rows. */
-const unknown: Updates = { facts: () => null, progress: () => null, running: () => false, failure: () => null, dismiss: () => {}, earlier: () => null, reading: () => false, earlierFailed: () => false, dismissEarlier: () => {}, readEarlier: async () => {}, picked: () => null, pick: async () => {}, checking: () => false, checkFailed: () => false, looking: () => true, dismissCheck: () => {}, check: async () => {}, update: async () => {}, show: () => {}, onShow: () => () => {} };
+const unknown: Updates = { facts: () => null, progress: () => null, running: () => false, failure: () => null, dismiss: () => {}, earlier: () => null, channel: () => null, reading: () => false, earlierFailed: () => false, dismissEarlier: () => {}, readEarlier: async () => {}, picked: () => null, pick: async () => {}, checking: () => false, checkFailed: () => false, looking: () => true, dismissCheck: () => {}, check: async () => {}, update: async () => {}, show: () => {}, onShow: () => () => {} };
 
 const UpdatesContext = createContext<Updates>(unknown);
 

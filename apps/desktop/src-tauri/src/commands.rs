@@ -172,7 +172,7 @@ async fn install_update<R: Runtime>(app: AppHandle<R>) -> Result<(), RpcError> {
 #[tauri::command]
 async fn earlier_versions<R: Runtime>(
     app: AppHandle<R>,
-) -> Result<Vec<crate::earlier::Earlier>, RpcError> {
+) -> Result<crate::earlier::EarlierList, RpcError> {
     crate::earlier::list(&app).await.map_err(|why| {
         crate::diagnostics::report("read the earlier versions", &why);
         RpcError::new(rpc::code::INTERNAL, why)

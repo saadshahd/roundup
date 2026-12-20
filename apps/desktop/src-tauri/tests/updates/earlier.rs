@@ -99,6 +99,8 @@ fn u10408a_the_list_command_reads_versions_json_and_drops_installed_and_newer() 
 
     let list = invoke(&stable.webview, "earlier_versions", json!({})).unwrap();
 
+    assert_eq!(list["channel"], "Stable");
+    let list = &list["versions"];
     let shown: Vec<(&str, bool)> = list
         .as_array()
         .unwrap()

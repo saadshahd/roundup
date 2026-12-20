@@ -139,6 +139,7 @@ export const copy = {
   earlierVersions: "Earlier versions",
   looking: "Looking…",
   noEarlierVersions: "No earlier versions.",
+  devKeepsNewest: "The Dev channel keeps only the newest build.",
   earlierFailed: "Couldn't read the version list. Try again.",
   dataNewer: "Your data is newer than this version.",
   install: "Install",

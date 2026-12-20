@@ -149,6 +149,7 @@ export type FakeApp = AppSeam & {
   updateCheckFailure: RpcError | null;
   updateCheckFacts: UpdateFacts | null;
   earlier: EarlierVersion[];
+  channel: "Stable" | "Dev" | "Source";
   earlierReads: number;
   earlierFailure: RpcError | null;
   earlierInstalls: string[];
@@ -290,6 +291,7 @@ export const createFakeApp = (): FakeApp => {
     updateCheckFailure: null,
     updateCheckFacts: null,
     earlier: [],
+    channel: "Stable",
     earlierReads: 0,
     earlierFailure: null,
     earlierInstalls: [],
@@ -586,7 +588,7 @@ export const createFakeApp = (): FakeApp => {
 
       if (app.earlierFailure) throw app.earlierFailure;
 
-      return app.earlier;
+      return { channel: app.channel, versions: app.earlier };
     },
     installEarlierVersion: async (version) => {
       app.earlierInstalls.push(version);

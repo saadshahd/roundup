@@ -49,19 +49,19 @@ export const PhoneSettings = (props: { app: App; project: () => string | null; c
     }
   }, { loadingValue: null });
 
-  const [phones] = createSignal(async (): Promise<PhoneSession[]> => {
+  const [phones] = createSignal(async (): Promise<PhoneSession[] | null> => {
     try { return await calls().rpc("phone.list", null); }
     catch (error) {
       if (!(error instanceof Error)) throw error;
 
       fail(error);
 
-      return [];
+      return null;
     }
-  }, { loadingValue: [] });
+  }, { loadingValue: null });
 
   createEffect(phones, list => {
-    if (afterSignOut === null) return;
+    if (afterSignOut === null || list === null) return;
 
     const index = Math.min(afterSignOut, list.length - 1);
 
@@ -153,7 +153,7 @@ export const PhoneSettings = (props: { app: App; project: () => string | null; c
           <button data-button="quiet" class="word" type="button" data-phone-focus="done" onClick={close}>{copy.phoneDone}</button>
         </section>}</Show>
         <ul class="settings-phones settings-rows" aria-label={copy.phonesHeading} tabindex="-1" data-phone-focus="list">
-          <For each={phones()}>{(phone, index) => <li class="settings-phone">
+          <For each={phones() ?? []}>{(phone, index) => <li class="settings-phone">
             <span class="settings-phone-name">{phone.name}</span>
             <span class="settings-phone-facts">{copy.phoneFacts(phone.open ? copy.phoneOpen(phone.open.name) : copy.phoneNothingOpen, copy.phoneSeen(phone.last_seen_secs))}</span>
             <BusyButton kind="quiet" class="settings-phone-out" data-phone-focus={`out-${index()}`} busy={signingOut() === phone.id} busyLabel={copy.phoneSigningOut} aria-label={copy.phoneSignOutLabel(phone.name)} onClick={() => { afterSignOut = index();
@@ -161,7 +161,7 @@ export const PhoneSettings = (props: { app: App; project: () => string | null; c
  return signOut(phone); }}>{copy.phoneSignOut}</BusyButton>
           </li>}</For>
         </ul>
-        <Show when={phones().length === 0}><p class="settings-hint settings-phone-note">{copy.noPhones}</p></Show>
+        <Show when={phones()?.length === 0}><p class="settings-hint settings-phone-note">{copy.noPhones}</p></Show>
       </Show>
     </>}</Show>
   </div>;

@@ -47,9 +47,20 @@ async fn entries<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<(Version, Entry)>
     Ok(older)
 }
 
-pub(crate) async fn list<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<Earlier>, String> {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EarlierList {
+    pub channel: &'static str,
+    pub versions: Vec<Earlier>,
+}
+
+pub(crate) async fn list<R: Runtime>(app: &AppHandle<R>) -> Result<EarlierList, String> {
     let schema = storage::migrations().len();
-    Ok(entries(app)
+    let channel = match app.state::<AppState>().config().channel {
+        Channel::Stable => "Stable",
+        Channel::Dev => "Dev",
+        Channel::Source => "Source",
+    };
+    let versions = entries(app)
         .await?
         .into_iter()
         .map(|(_, entry)| Earlier {
@@ -57,7 +68,8 @@ pub(crate) async fn list<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<Earlier>,
             version: entry.version,
             date: entry.date,
         })
-        .collect())
+        .collect();
+    Ok(EarlierList { channel, versions })
 }
 
 pub(crate) async fn install<R: Runtime>(app: &AppHandle<R>, version: &str) -> Result<(), String> {
