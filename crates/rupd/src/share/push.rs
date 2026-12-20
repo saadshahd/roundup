@@ -39,7 +39,7 @@ impl Daemon {
                         event = events.next_published() => event,
                     };
                     let Some(event) = event else { return };
-                    if moves_rows(&event.event().data) {
+                    if event.event().is_ok_and(|event| moves_rows(&event.data)) {
                         break;
                     }
                 }

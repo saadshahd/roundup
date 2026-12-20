@@ -134,7 +134,9 @@ impl Daemon {
                     event = events.next_published() => event,
                 };
                 let Some(event) = event else { return };
-                if sees.as_ref().is_some_and(|sees| !sees(event.event())) {
+                if let Some(sees) = &sees
+                    && !event.event().is_ok_and(|event| sees(&event))
+                {
                     continue;
                 }
                 if frames

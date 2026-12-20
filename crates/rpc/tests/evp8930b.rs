@@ -23,7 +23,7 @@ impl EventLog for Stalled {
         Ok(event.seq.unwrap_or(1))
     }
 
-    fn read(&self, _after: u64, _limit: usize) -> Result<Vec<Event>, RpcError> {
+    fn read(&self, _after: u64, _limit: usize) -> Result<Vec<(u64, bytes::Bytes)>, RpcError> {
         Ok(Vec::new())
     }
 
