@@ -1,6 +1,6 @@
 # Perf: keystroke run setup fails fast
 
-Module: `crates/perf` (`app.rs`, `keystroke.rs`) and `apps/desktop/src/perf/run.ts`. Source: #10770 (refs #10185), a Mac `perf-keystroke` run that listed `terminals: []` for 240 s. Ids: R10770a–R10770b, R10921a–R10921c.
+Module: `crates/perf` (`app.rs`, `keystroke.rs`) and `apps/desktop/src/perf/run.ts`. Source: #10770 (refs #10185), a Mac `perf-keystroke` run that listed `terminals: []` for 240 s. Ids: R10770a–R10770b, R10921a–R10921c, R11318a–R11318b.
 
 ## Checks on main
 
@@ -36,3 +36,11 @@ Source: #10921 (refs #10185), a Mac `perf-keystroke` run on a commit with #10801
 | socket existed then vanished | something removed it while the App ran |
 | `roundup-<other pid>.sock` present | the observer holds a pid other than the App's |
 | socket reachable, `probe_started` false | the perf build's webview never ran the probe |
+
+## The display frames do not finish (#11318)
+
+Source: #11318 (refs #10921), three Atlas helper runs on `main` 7b50bec9b that each ended `the display frames did not finish within 10000 ms` with `daemon_alive`, `socket_existed_at_cleanup` and `probe_started` all true; `ea5dbf92c` drew frames (`frame_ms` 8.2–8.6) in the same login. Ids: R11318a–R11318b. The cause is open; these scenarios make the next run name it. No bound is lengthened and no frame is synthesized (R10770 policy).
+
+**R11318a a frame timeout names the frames seen and the visibility.** Given `frameMs` has seen fewer than `FRAMES` `requestAnimationFrame` ticks when `SETUP_BOUND_MS` expires, when the run writes its `{"error": …}`, then the message names the step, the count of ticks seen and `document.visibilityState`, so a hidden webview, a throttled one and a webview that drew none read differently. Planned `r11318a_a_frame_timeout_names_the_ticks_seen_and_the_visibility` uses fake time and a `requestAnimationFrame` stub that fires 3 ticks with `visibilityState` `hidden`, and asserts the rejection contains `3 of` the `FRAMES` count and `hidden`, and that a stub firing none reports `0`. The count and state are read at the bound, and `frameMs` still resolves only on `FRAMES` real ticks.
+
+**R11318b the helper run reports.** Observer: policy, the Atlas helper login (R12 holds). Given the error of R11318a from a helper run, when its cause is named in a comment on #10921 and repaired in the module it names, then `ROUNDUP_ALLOW_WINDOW=1 ./target/release/perf-keystroke` on the repaired commit writes a `PERF` line, and three runs close #10921. A cause outside the repo (the helper's display session or the helper's own Roundup window holding the display) is named in that comment and the run's error, never worked around by a longer bound or synthesized frames.
