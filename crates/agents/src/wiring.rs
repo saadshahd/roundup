@@ -33,8 +33,6 @@ pub trait Wiring: Send + Sync {
     async fn coordinate(&self, from: Actor, id: String, text: String)
     -> Result<Delivery, RpcError>;
 
-    /// HB2: every open Todo owned by Agent `from` becomes owned by Agent `to`, each as a
-    /// `todo.assign` by `by`.
     async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError>;
 }
 
@@ -70,7 +68,6 @@ impl Quiet {
         self
     }
 
-    /// Pass each `(from, to)` hand-over of open Todos to `todos`.
     #[must_use]
     pub fn with_todos(mut self, todos: impl Fn(String, String) + Send + Sync + 'static) -> Self {
         self.todos = Some(Arc::new(todos));

@@ -163,7 +163,6 @@ fn specs(door: bool) -> Vec<Spec> {
                 fields.sort_by_key(|field| !field.positional);
             }
             if offer.method == "todo.assign" {
-                // HB3: `rup todo assign <todo> <agent>` names the owner as `message send <to>` names its Agent.
                 let at = fields.iter().take_while(|field| field.positional).count();
                 fields.insert(
                     at,
