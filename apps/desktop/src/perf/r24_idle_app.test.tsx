@@ -36,3 +36,29 @@ it("r24_the_app_keeps_its_selected_terminal_from_ten_agents_to_one_without_spawn
   expect(app.calls.filter(call => call.method === "agent.spawn" || call.method === "terminal.write")).toEqual([]);
   idle.stop();
 });
+
+it("r11183f_the_app_selects_the_first_agent_terminal_that_appears_after_it_opens", async () => {
+  const app = createFakeApp();
+  const { factory } = fakeEmulators();
+  let nodes: ReturnType<typeof agent>[] = [];
+
+  app.opened.project = { name: "isolated", path: "/r24" };
+  app.handlers["rail.tree"] = () => nodes;
+  app.handlers["terminal.list"] = () => nodes.map(node => info(node.terminal_id!));
+  app.handlers["terminal.resize"] = () => null;
+  app.handlers["terminal.snapshot"] = () => ({ cols: 100, rows: 30, after: 0, data: "" });
+
+  const records: IdleEvidence[] = [];
+  const idle = createIdleRun(async record => { records.push(record); }, () => 0);
+
+  render(() => <App app={app} reducedMotion={() => true} clock={() => 0} createEmulator={factory} prepareIdle={idle.prepare} observeTerminal={idle.selected} />);
+  await waitFor(() => expect(app.calls.some(call => call.method === "rail.tree")).toBe(true));
+
+  nodes = Array.from({ length: 10 }, (_, index) => agent(`idle-${index}`, "idle", "idle"));
+  app.emit(event({ name: "rail.changed" }));
+  await subscribed(app, "t-idle-0");
+
+  await idle.flush();
+  expect(records.at(-1)).toMatchObject({ project: "/r24", terminal: "t-idle-0" });
+  idle.stop();
+});

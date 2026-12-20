@@ -7,6 +7,7 @@ pub struct Adopted {
     pub rows: u16,
     pub program: String,
     pub machine: Option<String>,
+    pub draft: Draft,
 }
 
 impl Terminals {
@@ -88,6 +89,7 @@ impl Terminals {
                 rows: params.rows,
                 program: program_name(params.command.as_deref()),
                 machine: params.machine,
+                draft: Draft::Unknown,
             };
             return self
                 .adopt(conn, host, address, pid, adopted, owner, number)
@@ -114,6 +116,7 @@ impl Terminals {
                 rows: params.rows,
                 program: program_name(params.command.as_deref()),
                 machine: params.machine,
+                draft: Draft::Clear,
             },
             owner,
             number,
@@ -219,6 +222,7 @@ impl Terminals {
                     rows: 24,
                     program: text("program").unwrap_or_else(|| "terminal".to_owned()),
                     machine: None,
+                    draft: Draft::Unknown,
                 },
                 None,
                 number,
@@ -255,6 +259,7 @@ impl Terminals {
                 rows: screen.rows,
                 program: entry.info.program.clone(),
                 machine: handle.machine.clone(),
+                draft: handle.line.draft(),
             },
         )))
     }
@@ -362,6 +367,7 @@ impl Terminals {
             unread: Arc::new(tokio::sync::Semaphore::new(UNREAD_BYTES)),
             ended: program_ended.clone(),
             recorder,
+            line: draft::Line::new(params.draft),
         });
         let (sender, events) = broadcast::channel(EVENT_BACKLOG);
         {
@@ -395,7 +401,6 @@ impl Terminals {
                     handle: Some(Arc::clone(&handle)),
                     read_only: false,
                     screen: Arc::clone(&screen),
-                    last_user_input: None,
                 },
             )
             .with(slots::Slot::RUNNING);

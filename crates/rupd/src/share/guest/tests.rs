@@ -126,13 +126,76 @@ async fn sh19_an_asleep_owner_gives_the_cause_and_nothing_queues() {
     assert!(silent(&mut owner).await);
 }
 
-async fn request(owner: &mut Owner) -> (Value, Value, Value) {
+#[tokio::test(start_paused = true)]
+async fn sh47_a_silent_owner_fails_the_edit_within_the_bound() {
+    let (link, mut owner) = link();
+    let shared = Shared::serve(link, "sam", || 7_000);
+    let started = tokio::time::Instant::now();
+    let (sent, answered) = tokio::join!(
+        request(&mut owner),
+        tokio::time::timeout(
+            ANSWER_WAIT + Duration::from_secs(1),
+            shared.call("todo.create", json!({"title": "t"})),
+        )
+    );
+    let err = answered
+        .expect("the call ends within the bound")
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "sam's Mac is unreachable (asleep or offline)"
+    );
+    assert!(started.elapsed() <= ANSWER_WAIT);
+    assert!(shared.pending.lock().is_empty());
+    let deadline = 7_000 + i64::try_from(RUN_BY.as_millis()).unwrap();
+    assert_eq!(sent.3, json!(deadline));
+}
+
+#[tokio::test(start_paused = true)]
+async fn sh47_a_late_answer_is_dropped_and_nothing_applies_later() {
+    let (link, mut owner) = link();
+    let shared = Shared::serve(link, "sam", || 7_000);
+    let (late, failed) = tokio::join!(
+        request(&mut owner),
+        shared.call("todo.create", json!({"title": "late"}))
+    );
+    assert!(matches!(failed, Err(EditError::Unreachable(_))));
+    let answer = |id: &Value, title: &str| {
+        format!(
+            "{}\n",
+            json!({"jsonrpc": "2.0", "id": id, "result": {"title": title}})
+        )
+    };
+    owner
+        .to_guest
+        .write_all(answer(&late.2, "late").as_bytes())
+        .await
+        .unwrap();
+    let (next, answered) = tokio::join!(
+        async {
+            let next = request(&mut owner).await;
+            owner
+                .to_guest
+                .write_all(answer(&next.2, "next").as_bytes())
+                .await
+                .unwrap();
+            next
+        },
+        shared.call("todo.create", json!({"title": "next"}))
+    );
+    assert_ne!(next.2, late.2);
+    assert_eq!(answered.unwrap()["title"], "next");
+    assert!(shared.pending.lock().is_empty());
+}
+
+async fn request(owner: &mut Owner) -> (Value, Value, Value, Value) {
     let line = owner.from_guest.next_line().await.unwrap().unwrap();
     let frame: Value = serde_json::from_str(&line).unwrap();
     (
         frame["method"].clone(),
         frame["params"].clone(),
         frame["id"].clone(),
+        frame["deadline"].clone(),
     )
 }
 
@@ -222,7 +285,7 @@ async fn sh18_knock_signs_the_challenge_in_the_knock_namespace() {
             })
             .await
     });
-    let (method, params, id) = request(&mut owner).await;
+    let (method, params, id, _) = request(&mut owner).await;
     assert_eq!(method, "share.knock");
     assert_eq!(params, json!({"link": "l", "nodekey": "nk"}));
     owner
@@ -236,7 +299,7 @@ async fn sh18_knock_signs_the_challenge_in_the_knock_namespace() {
         )
         .await
         .unwrap();
-    let (method, params, id) = request(&mut owner).await;
+    let (method, params, id, _) = request(&mut owner).await;
     assert_eq!(method, "share.prove");
     assert_eq!(params["signature"], "SIGNATURE\n");
     assert_eq!(params["login"], "login");

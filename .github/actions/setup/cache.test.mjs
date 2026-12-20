@@ -144,8 +144,9 @@ test('ci4018_other_paths_retain_cache_selection_and_save_rules', async () => {
 test('test_ci7615a_tracer_packages_retry_a_failed_apt_call', async () => {
   const step = parse(readFileSync(new URL('./action.yml', import.meta.url), 'utf8')).runs.steps.find(s => s.name === 'Start tracer packages');
   assert.match(step.run, /Acquire::Retries=3/);
-  assert.match(step.run, /for attempt in 1 2 3 4/);
-  assert.match(step.run, /timeout 180/);
+  const retry = readFileSync(new URL('./apt-retry.sh', import.meta.url), 'utf8');
+  assert.match(retry, /for attempt in 1 2 3 4/);
+  assert.match(retry, /timeout 180/);
   assert.match(step.run, /Dir::Cache::archives=\$1/);
 
   const run = async failures => {
@@ -165,7 +166,7 @@ exit 0
     const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: dir, RUNNER_TEMP: dir };
 
     try {
-      execFileSync('bash', ['-c', step.run], { env });
+      execFileSync('bash', ['-c', step.run.replaceAll('${{ github.action_path }}', import.meta.dirname)], { env });
       const status = join(dir, 'tracer.status');
 
       for (let i = 0; i < 100 && !(existsSync(status) && readFileSync(status, 'utf8').trim()); i++) await new Promise(r => setTimeout(r, 50));
@@ -181,6 +182,35 @@ exit 0
   assert.notEqual(status, '0');
   assert.equal(calls, '4');
   assert.match(log, /503/);
+});
+
+test('test_ci7615c_a_retry_starts_after_the_earlier_attempts_dpkg_is_gone', async () => {
+  const realTimeout = execFileSync('bash', ['-c', 'command -v timeout']).toString().trim();
+  const dir = mkdtempSync(join(tmpdir(), 'ci7615c-'));
+  const bin = join(dir, 'bin');
+  execFileSync('mkdir', [bin]);
+  writeFileSync(join(bin, 'timeout'), `#!/bin/bash\nshift\nexec ${realTimeout} 1 "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'dpkg'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'apt-get'), `#!/bin/bash
+[ "$1" = update ] && exit 0
+if [ -e "$RUNNER_TEMP/lock" ]; then echo "dpkg: error: dpkg database lock was locked by another process" >&2; exit 2; fi
+n=$(cat "$RUNNER_TEMP/calls" 2>/dev/null || echo 0); echo $((n+1)) >"$RUNNER_TEMP/calls"
+if [ "$n" = 0 ]; then
+  ( trap '' TERM; touch "$RUNNER_TEMP/lock"; sleep 2; rm -f "$RUNNER_TEMP/lock" ) &
+  wait
+fi
+exit 0
+`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir };
+
+  try {
+    const script = join(import.meta.dirname, 'apt-retry.sh');
+    execFileSync('bash', [script, 'dpkg --configure -a && apt-get update && apt-get install -y x'], { env, timeout: 30000 });
+    assert.equal(readFileSync(join(dir, 'calls'), 'utf8').trim(), '2');
+    assert.equal(existsSync(join(dir, 'lock')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('test_ci7615b_apt_steps_read_no_microsoft_source', async () => {
@@ -206,7 +236,7 @@ exit 0
     const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: dir, RUNNER_TEMP: dir, APT_ETC: apt };
 
     try {
-      execFileSync('bash', ['-c', steps.find(s => s.name === name).run], { env });
+      execFileSync('bash', ['-c', steps.find(s => s.name === name).run.replaceAll('${{ github.action_path }}', import.meta.dirname)], { env });
       const status = join(dir, name.includes('tracer') ? 'tracer.status' : 'apt.status');
 
       for (let i = 0; i < 100 && !(existsSync(status) && readFileSync(status, 'utf8').trim()); i++) await new Promise(r => setTimeout(r, 50));

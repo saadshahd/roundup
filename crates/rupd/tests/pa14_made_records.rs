@@ -110,7 +110,7 @@ async fn pa14_a_pad_deletion_of_any_cause_removes_its_made_records_in_one_transa
     .await;
     assert!(!live(&db).contains(&"made-daemon".to_owned()));
     w.pads
-        .settle(&ctx(Actor::user()), "ws", w.now.load(Ordering::SeqCst))
+        .settle(&ctx(Actor::user()), "ws", w.now.load(Ordering::SeqCst), &[])
         .unwrap();
     assert!(!live(&db).contains(&"made-settled".to_owned()));
     w.now.fetch_add(14 * DAY, Ordering::SeqCst);

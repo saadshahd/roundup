@@ -43,6 +43,7 @@ os.execlp("cat", "cat")
 "#;
 
 /// Every perf-created Workstream, including the keystroke run's, uses this fake vendor; no model call.
+const DISCLAIMED_LAUNCH: &str = "import ctypes,os,sys\nc=ctypes.CDLL('/usr/lib/libSystem.B.dylib')\na=ctypes.c_void_p()\nfor r in (c.posix_spawnattr_init(ctypes.byref(a)),c.responsibility_spawnattrs_setdisclaim(ctypes.byref(a),1),c.posix_spawnattr_setflags(ctypes.byref(a),ctypes.c_short(0x40))):\n    if r: sys.exit('disclaimed launch: '+os.strerror(r))\nargv=(ctypes.c_char_p*len(sys.argv))(*[x.encode() for x in sys.argv[1:]],None)\nenv=[f'{k}={v}'.encode() for k,v in os.environ.items()]\nenvp=(ctypes.c_char_p*(len(env)+1))(*env,None)\nr=c.posix_spawn(None,argv[0],None,ctypes.byref(a),argv,envp)\nsys.exit('disclaimed launch: '+os.strerror(r))";
 const FAKE_CLAUDE: &[u8] = include_bytes!("../../rup/tests/e2e/fake_claude.py");
 
 fn stage_claude(dir: &Path) -> io::Result<PathBuf> {
@@ -116,15 +117,11 @@ pub async fn run<T>(
     std::fs::create_dir(&xdg)?;
     let daemon = std::path::absolute(app)?.with_file_name("rupd");
     let wrapper = dir.path().join("rupd");
-    let logs = evidence.unwrap_or(dir.path());
+    let logs = std::path::absolute(evidence.unwrap_or(dir.path()))?;
     // The App supplies its own data override; reset it at the executable boundary as well.
     std::fs::write(
         &wrapper,
-        daemon_script(
-            &data,
-            &daemon,
-            &std::path::absolute(logs.join("daemon.stderr.log"))?,
-        )?,
+        daemon_script(&data, &daemon, &logs.join("daemon.stderr.log"))?,
     )?;
     std::fs::set_permissions(
         &wrapper,
@@ -155,7 +152,13 @@ pub async fn run<T>(
         std::fs::copy(&shell, logs.join("shell.sh"))?;
     }
 
-    let mut command = Command::new(app);
+    let mut command = if workload == Workload::Idle && cfg!(target_vendor = "apple") {
+        let mut launcher = Command::new("python3");
+        launcher.args(["-c", DISCLAIMED_LAUNCH]).arg(app);
+        launcher
+    } else {
+        Command::new(app)
+    };
     command.arg(&project);
     if workload != Workload::Idle {
         command.args(["-NSAppSleepDisabled", "YES"]);
@@ -167,7 +170,7 @@ pub async fn run<T>(
                 command.env_remove(key);
             }
         }
-        command.env("ROUNDUP_IDLE_EVIDENCE_DIR", std::path::absolute(logs)?);
+        command.env("ROUNDUP_IDLE_EVIDENCE_DIR", &logs);
         command.env("FAKE_CLAUDE_LAUNCH_LOG", logs.join("fake-launches.jsonl"));
     }
     let session = format!("perf-{}", std::process::id());
@@ -335,6 +338,62 @@ mod tests {
             assert_eq!(saved["socket_existed_at_cleanup"], false);
             drop(dir);
         }
+    }
+
+    #[cfg(target_vendor = "apple")]
+    #[tokio::test]
+    async fn r11183g_the_idle_app_is_responsible_for_itself_under_its_own_pid() {
+        let probe = "import ctypes,os\nprint(os.getpid(), ctypes.CDLL('/usr/lib/libSystem.B.dylib').responsibility_get_pid_responsible_for_pid(os.getpid()))";
+        let child = Command::new("python3")
+            .args(["-c", DISCLAIMED_LAUNCH, "/usr/bin/python3", "-c", probe])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = child.id().unwrap();
+        let out = child.wait_with_output().await.unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap().trim(),
+            format!("{pid} {pid}")
+        );
+    }
+
+    #[tokio::test]
+    async fn r11183e_fake_vendor_finds_its_launch_log_from_any_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("app");
+        let ready = dir.path().join("ready");
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&ready)
+                .status()
+                .unwrap()
+                .success()
+        );
+        std::fs::write(
+            &app,
+            format!(
+                "#!/bin/sh\ncd / && echo launched >> \"$FAKE_CLAUDE_LAUNCH_LOG\"\necho up > {}\nexec sleep 30\n",
+                ready.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&app, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        let logs = tempfile::tempdir_in(".").unwrap();
+        let relative = Path::new(logs.path().file_name().unwrap());
+        run(&app, Workload::Idle, Some(relative), async |_, _, _| {
+            let ready = ready.clone();
+            tokio::task::spawn_blocking(move || std::fs::read(ready).map(drop))
+                .await
+                .map_err(io::Error::other)?
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(logs.path().join("fake-launches.jsonl")).unwrap(),
+            "launched\n"
+        );
     }
 
     #[test]

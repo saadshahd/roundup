@@ -162,6 +162,7 @@ impl Messages {
             kind: MessageKind::Note,
             body,
             reply_to: None,
+            urgent: None,
         };
         match self
             .send_message_with(&ctx, params, false, Payload::Wake { ids }, Some(wake), None)
@@ -185,6 +186,7 @@ impl Messages {
             kind: MessageKind::Note,
             body: crate::pushes::counted(&crate::digest::push_body(entry), stands_for),
             reply_to: None,
+            urgent: None,
         };
         let payload = Payload::Digest {
             entries: vec![entry.clone()],

@@ -558,7 +558,9 @@ fn reconcile_into(
                 for message in store.list_pending_to(agent)? {
                     if store.bound(message.id)? <= through {
                         store.bind(message.id, (at.0, 0))?;
-                        store.clear_flight(message.id)?;
+                        if store.in_flight(message.id)? {
+                            store.resend(message.id)?;
+                        }
                     }
                 }
                 Ok(())

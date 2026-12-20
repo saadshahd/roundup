@@ -249,6 +249,12 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
                 return;
             }
             match event {
+                tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { api, .. }, .. } if label == "main" => {
+                    if starts_finishing(app) {
+                        api.prevent_close();
+                        finish(app);
+                    }
+                }
                 tauri::RunEvent::WindowEvent { label, event, .. } if label == "main" => {
                     let observed = match event {
                         tauri::WindowEvent::Focused(focused) => Some(json!({"focused":focused})),
@@ -264,11 +270,7 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
                     }
                 }
                 tauri::RunEvent::ExitRequested { api, .. } => {
-                    if !app
-                        .state::<Collector>()
-                        .finishing
-                        .swap(true, Ordering::SeqCst)
-                    {
+                    if starts_finishing(app) {
                         api.prevent_exit();
                         finish(app);
                     }
@@ -282,6 +284,12 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
             }
         })
         .build()
+}
+
+fn starts_finishing<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    !app.state::<Collector>()
+        .finishing
+        .swap(true, Ordering::SeqCst)
 }
 
 fn finish<R: Runtime>(app: &tauri::AppHandle<R>) {
@@ -382,6 +390,44 @@ mod tests {
                 .unwrap()
                 .contains("not found")
         );
+    }
+
+    #[test]
+    fn r11183i_closing_the_main_window_keeps_its_webview_until_the_checkpoint() {
+        let app = tauri::test::mock_builder()
+            .plugin(plugin())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app-idle.jsonl");
+        app.manage(Collector {
+            journal: Mutex::new(Journal {
+                output: open(&path).unwrap(),
+                seq: 0,
+                bytes: 0,
+                stopped: false,
+            }),
+            started: Instant::now(),
+            web_seq: Mutex::new(0),
+            finishing: AtomicBool::new(false),
+            finished: AtomicBool::new(false),
+        });
+        tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default())
+            .build()
+            .unwrap();
+        app.run_return(|app, event| match event {
+            tauri::RunEvent::Ready => app.get_webview_window("main").unwrap().close().unwrap(),
+            tauri::RunEvent::WindowEvent {
+                event: tauri::WindowEvent::CloseRequested { .. },
+                ..
+            } => {
+                let window = app.get_webview_window("main").unwrap();
+                assert!(app.state::<Collector>().finishing.load(Ordering::SeqCst));
+                window.destroy().unwrap();
+            }
+            _ => {}
+        });
+        assert!(!std::fs::read_to_string(path).unwrap().contains("error"));
     }
 
     #[test]

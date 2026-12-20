@@ -1,6 +1,6 @@
-# A user finds, adds, keys, updates and removes an Extension without a Terminal step (XM1–XM13)
+# A user finds, adds, keys, updates and removes an Extension without a Terminal step (XM1–XM20)
 
-Module: `crates/rupd` (`src/extensions/`), `crates/rup` (`ext`), `crates/contracts`, `apps/desktop/src/settings/` and `extensions/really`. Ids: XM1–XM13. Principles: P9, P14 (`PRINCIPLES.md`); EP3, EP5, EP10, EP23 (`scenarios/extension-panels.md`); HU9, HU10, HU29, HU85 (`scenarios/hum.md`); ED11–ED20 (`scenarios/extension-really.md`). Work order: [#11043](https://github.com/saadshahd/roundup/issues/11043). Tests ship with the implementing Issues.
+Module: `crates/rupd` (`src/extensions/`), `crates/rup` (`ext`), `crates/contracts`, `apps/desktop/src/settings/` and `extensions/really`. Ids: XM1–XM20. Principles: P9, P14 (`PRINCIPLES.md`); EP3, EP5, EP10, EP23 (`scenarios/extension-panels.md`); HU9, HU10, HU29, HU85 (`scenarios/hum.md`); ED11–ED20 (`scenarios/extension-really.md`). Work order: [#11043](https://github.com/saadshahd/roundup/issues/11043). Tests ship with the implementing Issues.
 
 Source: the owner (#11043). Today a user builds really with pnpm, copies `rup-extension.json` and `dist/` into `~/.roundup/extensions/really/`, exports the key in the environment roundup starts in, approves `decide` and flips toggles; a roundup started from Finder never sees a shell `export`, so every answer is an error (ED12). Aim: from a fresh app to really in shadow takes no Terminal step: turn on the really switch (the approval, HU9), paste the key, Save.
 
@@ -37,5 +37,19 @@ Decisions (owner, #11043): really and hum are bundled and arrive off; other Exte
 **XM12 `ext` is a reserved `rup` name.** Given an Extension named `ext`, when Extensions load, then it is refused with one `extension.problem` naming the reserved name and no other Extension is affected (`xm12_an_extension_named_ext_is_refused_with_one_problem`). `rup ext add|update|remove|list|key` follows `scenarios/cli.md` for the tree, help and exit codes (`xm12_rup_ext_commands_are_in_help_and_exit_codes_hold`).
 
 **XM13 from a fresh app, the switch and a key leave really answering in shadow.** Given a fresh app, when the user turns really on, pastes the key and saves, then really answers in shadow with `stopJudgeShadow` and `permissionAdviceShadow` on and `stopJudge` off, and no step ran a Terminal command (`xm13_switch_and_key_leave_really_answering_in_shadow`). Amends ED16: the shadow switches default on, `stopJudge` stays off, and the manifest gains `version` and `leaves`. Outside check (not a CI test, a Mac observation): a real build of the app with the bundled really answers one stop in shadow, with the key saved from the page.
+
+**XM14 only the user writes a command.** Given a `command` setting (`SettingKind::Command`), when an Agent calls `extension.setSetting`, then it is `FORBIDDEN` behind `Gate::Attested`; when the Extension calls `$.settings.set` on it, then it is refused and the stored command is unchanged (`xm14_only_the_attested_user_writes_a_command_setting`).
+
+**XM15 a command waits for `run`.** Given an Extension not granted `run`, when it reads `$.settings`, then its `command` settings read empty whatever they hold, and the page row says it waits for Allow (`xm15_without_run_the_extension_reads_no_command`, `xm15_a_command_row_says_it_waits_for_allow`). Granted, it reads the command the user wrote.
+
+**XM16 header values live in Keychain.** Given a `headers` setting (`SettingKind::Headers`), when `extension.setSecret` names a header and a value, then the value is kept in the Keychain, the page and `$.settings` show each name as `set`, no file holds the value, and the Extension gets the rows in `ROUNDUP_SECRET_<NAME>` as one JSON object (`xm16_a_header_value_is_in_keychain_and_reads_back_only_as_set`, `xm16_a_header_value_reads_back_only_as_set`). An empty value deletes that header.
+
+**XM17 the token stays in memory.** The SDK's token helper (really 0.3.0) holds the token in the add-on's memory; no setting carries it.
+
+**XM18 a gateway address needs no key.** Given really with a gateway address and no key, then it answers; with neither, XM7 holds (`xm18_with_an_address_and_no_key_really_answers`).
+
+**XM19 the gateway settings reach the SDK.** Given the address, headers, command, token life and token header, then really passes them to the SDK `Endpoint`: the command runs as `$SHELL -lc <command>`, the life in minutes becomes `lifetimeMs`, and `Authorization` gets `Bearer ` while another header gets the raw token (`xm19_the_settings_reach_the_token_helper`). The re-run on 401 is the SDK's own offline test.
+
+**XM20 remove deletes header values.** Given header values kept for an Extension, when the user presses Remove or Reset, then they are deleted from the Keychain as XM10 deletes the key (`xm20_remove_deletes_the_header_values`).
 
 Failure guards: a key in a log or the database is XM6's grep; an update under an old grant is XM8; a fetch from an Agent is XM3 and XM4; a deleted recording is XM10.

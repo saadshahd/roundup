@@ -10,6 +10,12 @@ pub struct SetSecretParams {
     pub dir: String,
     pub name: String,
     pub value: String,
+    #[schemars(
+        description = "XM16: for a `headers` setting, the header the value is for; an empty value deletes it."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub header: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

@@ -15,6 +15,7 @@ pub(crate) const AWAITING_INPUT: &str =
     "held until the user's first input in this Attempt; only the user's input releases it";
 pub(crate) const INBOX_NOT_READY: &str = "held until the receiver's inbox is ready";
 pub(crate) const RECEIVER_BUSY: &str = "the receiver is busy; written when it is idle";
+pub(crate) const DRAFT_OPEN: &str = "waiting on your draft in the receiver's Terminal";
 pub(crate) const NO_CHANNEL: &str = "no Channel";
 pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends";
 pub(crate) const UNCONFIRMED: &str = "typed once, never confirmed";
@@ -66,7 +67,7 @@ pub(crate) fn with_waiting(inner: &Inner, mut message: Message) -> Message {
     message
 }
 
-struct Typed {
+pub(crate) struct Typed {
     at: store::Binding,
     since: i64,
     ids: Vec<u32>,
@@ -74,7 +75,7 @@ struct Typed {
 
 pub(crate) struct Failures {
     cause: HashMap<String, &'static str>,
-    typed: HashMap<String, Typed>,
+    pub(crate) typed: HashMap<String, Typed>,
     since: HashMap<String, i64>,
     seen: HashSet<String>,
     written: HashSet<String>,
@@ -176,6 +177,13 @@ pub(crate) fn awaits_receipt(inner: &Inner, agent: &str, id: u32) -> bool {
         .typed
         .get(agent)
         .is_some_and(|typed| typed.ids.contains(&id) && now - typed.since < RECEIPT_GRACE_MS)
+}
+
+pub(crate) fn has_receipt_record(inner: &Inner, agent: &str, at: store::Binding, id: u32) -> bool {
+    lock(&inner.failures)
+        .typed
+        .get(agent)
+        .is_some_and(|typed| typed.at.0 == at.0 && typed.ids.contains(&id))
 }
 
 pub(crate) fn late_receipt(inner: &Inner, agent: &str, at: store::Binding) -> Vec<u32> {

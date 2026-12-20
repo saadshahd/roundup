@@ -37,7 +37,7 @@ impl Agents {
         only: impl Fn(&str) -> bool,
     ) -> Result<models::Resolved, RpcError> {
         let history = self.shared.rail().route_history(class.name(), self.now())?;
-        let routed = models::route_auto(class, only, &history)?;
+        let routed = models::route_auto(class, only, &history, limits::global())?;
         let mut pair = self.choose(
             Role::Agent,
             Some(routed.engine),
@@ -265,5 +265,34 @@ impl Agents {
         if self.restart_on(ctx, &parked, pair).await.is_ok() {
             ctx.emit(EventData::RailChanged);
         }
+    }
+}
+
+impl Agents {
+    pub fn refresh_limits(&self) {
+        limits::global().refresh_all();
+    }
+
+    pub fn working(&self) -> bool {
+        self.shared
+            .runs()
+            .values()
+            .any(|agent| matches!(&agent.slot, Slot::Running(run) if !run.ended()))
+    }
+
+    pub fn note_spent(&self, id: &str, payload: &serde_json::Value) -> Option<i64> {
+        let node = self.shared.node(id).ok()?;
+        let (engine, model) = (node.engine()?, node.model()?);
+        if engine != opencode::engine().0 {
+            return None;
+        }
+        let spent = opencode::spent(payload, self.now())?;
+        let listed: Vec<String> = opencode::models().into_iter().map(|(id, _)| id).collect();
+        let (until, models) = opencode::marked(&spent, &model, &listed);
+        let mut rail = self.shared.rail();
+        for model in &models {
+            rail.mark_exhausted(&engine, model, until).ok()?;
+        }
+        Some(until)
     }
 }

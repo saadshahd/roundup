@@ -128,7 +128,7 @@ async fn ise8838b_a_session_in_use_is_kept() {
     let terminal = terminal.terminal_id().unwrap().to_owned();
     let (mut watch, earlier) = (IdleWatch::default(), t0 - Duration::from_secs(540));
     pass(&f, &mut watch, &job, earlier).await;
-    f.terminals.note_user_input(&terminal);
+    f.terminals.write_user(&terminal, b"x").await.unwrap();
     let after = earlier + IDLE_END_AFTER + Duration::from_secs(1);
     assert!(pass(&f, &mut watch, &job, after).await.is_empty());
     assert!(alive(&pid), "(c) typed into 9 minutes ago");
@@ -256,7 +256,7 @@ async fn ise8838e_a_terminal_the_user_typed_into_stays() {
     let f = Fixture::running("echo $$ > pid; sleep 300");
     let (job, pid) = idle_job(&f, "job").await;
     let (terminal, owned) = owned_terminal(&f, &job).await;
-    f.terminals.note_user_input(&terminal);
+    f.terminals.write_user(&terminal, b"x").await.unwrap();
     let (mut watch, t0) = (IdleWatch::default(), Instant::now());
     pass(&f, &mut watch, &job, t0).await;
     pass(&f, &mut watch, &job, t0 + IDLE_END_AFTER).await;

@@ -60,6 +60,7 @@ pub use agy::{
 pub use hooks::cut_payload;
 mod id;
 mod launch_files;
+mod limits;
 #[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
 mod model_listing;
 mod models;
@@ -68,9 +69,11 @@ pub mod placement;
 pub mod plugins;
 mod pr_checks;
 pub use pr_checks::split_response;
+mod already_ended;
 mod program_fold;
 mod reach;
 mod screen_ask;
+mod unacked;
 pub use asks::{Asks, ExtensionModes, ExtensionSlot, with_attestation};
 pub use models::mcp_on;
 mod name;
@@ -412,6 +415,15 @@ pub const INTERRUPT_BOUND: Duration = Duration::from_secs(5);
 /// shortens it for a test.
 pub const CHANNEL_DEADLINE: Duration = Duration::from_secs(15);
 
+pub use terminal::Wait;
+
+pub const TYPING_QUIET: Duration = Duration::from_secs(3);
+
+pub fn takes_typing(status: &Status) -> bool {
+    matches!(status.kind, Kind::Idle | Kind::Error | Kind::Done)
+        || stop_asks(status.kind, &status.label)
+}
+
 /// Why a Steer (`Agents::prompt`) did not land (H11).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PromptError {
@@ -426,6 +438,11 @@ pub enum PromptError {
     NotAccepted { id: String, name: String },
     /// No Agent `id` is running.
     NotFound { id: String, name: String },
+    Wait {
+        id: String,
+        name: String,
+        wait: terminal::Wait,
+    },
     /// Resolving a Rail name failed; this is not evidence that the Agent is gone.
     Rail(RpcError),
 }
@@ -436,6 +453,16 @@ impl std::fmt::Display for PromptError {
             Self::Busy { name, kind, .. } => write!(f, "{name} is {kind:?}, not idle"),
             Self::NotAccepted { name, .. } => write!(f, "{name} did not accept the prompt"),
             Self::NotFound { name, .. } => write!(f, "{name} is not running"),
+            Self::Wait {
+                name,
+                wait: terminal::Wait::Draft,
+                ..
+            } => write!(f, "{name}'s input line may hold the user's text"),
+            Self::Wait {
+                name,
+                wait: terminal::Wait::Quiet(_),
+                ..
+            } => write!(f, "the user is typing into {name}"),
             Self::Rail(error) => error.fmt(f),
         }
     }
@@ -447,7 +474,7 @@ impl From<PromptError> for RpcError {
     fn from(error: PromptError) -> Self {
         let message = error.to_string();
         match error {
-            PromptError::Busy { .. } => Self::busy(message),
+            PromptError::Busy { .. } | PromptError::Wait { .. } => Self::busy(message),
             PromptError::NotAccepted { .. } => Self::not_accepted(message),
             PromptError::NotFound { .. } => Self::not_found(message),
             PromptError::Rail(error) => error,
@@ -476,6 +503,7 @@ const REGISTERED: &str = "a watched Agent is registered";
 pub enum Steer<'a> {
     Instruction(&'a str),
     User(&'a str),
+    Message(&'a str),
 }
 impl<'a, T: AsRef<str> + ?Sized> From<&'a T> for Steer<'a> {
     fn from(text: &'a T) -> Self {
@@ -533,7 +561,9 @@ mod extension_state;
 mod feedback_draft;
 mod handoff;
 mod tool_git;
-pub use handoff::{NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, note_ask, note_cut};
+pub use handoff::{
+    NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, missing_note, note_ask, note_cut,
+};
 mod import_work;
 mod jobs;
 pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};

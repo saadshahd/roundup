@@ -158,6 +158,12 @@ fn fit_note(text: &str, room: usize) -> String {
 /// PU2: the most of a pickup note the first prompt carries.
 pub const NOTE_MAX: usize = 32 * 1024;
 
+pub const NO_NOTE: &str = "The earlier Agent left no note";
+
+pub fn missing_note(name: &str) -> String {
+    format!("{NO_NOTE}; its Rail name is `{name}`.")
+}
+
 pub fn note_cut(pad: &str) -> String {
     format!("\n\n(The note is cut here; read Pad `{pad}` with `pad_read` for the rest.)")
 }
@@ -373,8 +379,13 @@ impl Agents {
         } else {
             ""
         };
+        let missing = note.starts_with(NO_NOTE);
         let frame = |text: &str, cut: bool| {
-            let marker = note_cut(pad);
+            let marker = if missing {
+                format!("\n\n(The earlier Agent's Rail name is `{}`.)", node.name)
+            } else {
+                note_cut(pad)
+            };
             let text = if cut && !text.contains(&marker) {
                 let at = [UNREAD_HEADING, QUESTIONS_HEADING]
                     .iter()
