@@ -38,19 +38,20 @@ pub(super) struct Launch<'a> {
     pub size: (u16, u16),
     /// HU8: the branch of the Worktree the Agent starts in.
     pub branch: Option<&'a str>,
+    pub base: Option<&'a str>,
     /// OA2: the opening prompt, for an Adapter whose launch carries it.
     pub prompt: Option<&'a str>,
 }
 
 /// A spawn after parsing: every value the new Agent starts with.
 pub(super) struct SpawnRequest {
-    given: Option<String>,
-    parent: Option<String>,
+    pub(super) given: Option<String>,
+    pub(super) parent: Option<String>,
     visibility: contracts::agent::RailVisibility,
     role: Option<contracts::agent::SpawnRole>,
     order: Option<Order>,
     spawn_prompt: Option<String>,
-    spawner: Option<String>,
+    pub(super) spawner: Option<String>,
     /// U3802: the Engine, Model and Effort the new Agent starts on.
     pair: models::Resolved,
     lean: Option<claude_code::Lean>,
@@ -63,7 +64,8 @@ pub(super) struct SpawnRequest {
     settle_name: bool,
     pub(super) size: (u16, u16),
     cwd: String,
-    branch: Option<String>,
+    pub(super) branch: Option<String>,
+    base: Option<String>,
     machine: Option<String>,
     pub(super) permission: Permission,
     /// H7200a: the caller's row, which the new Agent takes the place of.
@@ -110,6 +112,9 @@ impl Agents {
         if request.role == Some(contracts::agent::SpawnRole::Mode) {
             return self.insert_nested_mode(ctx, &request);
         }
+        if let Some(first) = self.repeated_spawn(&request, takes)? {
+            return Ok(first);
+        }
         let (id, attempt) = self.insert_spawned(&request)?;
         // U6000e: the starting row is published before the worktree, config and launch steps.
         ctx.emit(EventData::RailChanged);
@@ -124,6 +129,7 @@ impl Agents {
                     permission: request.permission,
                     size: request.size,
                     branch: request.branch.as_deref(),
+                    base: request.base.as_deref(),
                     prompt: None,
                 },
                 None,
@@ -259,7 +265,8 @@ impl Agents {
             start_attribution: params.start_attribution,
             size,
             cwd: params.cwd,
-            branch: params.worktree.map(|worktree| worktree.branch),
+            branch: params.worktree.clone().map(|w| w.branch),
+            base: params.worktree.and_then(|w| w.base),
             // MC30: an Agent runs where its Project's folder is, unless the caller says otherwise.
             machine: match params.machine {
                 Some(machine) => Some(machine),
@@ -642,7 +649,7 @@ impl Agents {
         let mut provisioned = None;
         match (retained.is_some(), launch.branch) {
             (false, Some(branch)) => {
-                let (mapped, made) = self.provision_branch(id, cwd, branch).await?;
+                let (mapped, made) = self.provision_branch(id, cwd, branch, launch.base).await?;
                 match made {
                     Some(made) => provisioned = Some((mapped, made)),
                     None => retained = Some(mapped),

@@ -18,7 +18,7 @@ impl Agents {
         if let Some(prepared) = self.prepared_mode()? {
             return self.assign_prepared(id, cwd, prepared).await.map(Some);
         }
-        self.provision_on(id, cwd, None).await.map(Some)
+        self.provision_on(id, cwd, None, None).await.map(Some)
     }
 
     pub(super) async fn provision_on(
@@ -26,6 +26,7 @@ impl Agents {
         id: &str,
         cwd: &Path,
         branch: Option<&str>,
+        base: Option<&str>,
     ) -> Result<(PathBuf, worktree::Worktree), RpcError> {
         let project = self.project_dir().to_owned();
         let (real_project, real_cwd) =
@@ -38,12 +39,13 @@ impl Agents {
         let (git, plan_project, plan_id) = (step.clone(), project.clone(), id.to_owned());
         let unbounded = self.shared.git.clone();
         let branch = branch.map(str::to_owned);
+        let from = base.map(str::to_owned);
         let planning = std::time::Instant::now();
         let mut plan = tokio::task::spawn_blocking(move || match elsewhere {
             Some(machine) => {
                 unbounded.plan_in_clone(&plan_project, machine, &plan_id, branch.as_deref())
             }
-            None => git.plan_on(&plan_project, &plan_id, branch.as_deref()),
+            None => git.plan_from(&plan_project, &plan_id, branch.as_deref(), from.as_deref()),
         })
         .await
         .map_err(RpcError::internal)??;

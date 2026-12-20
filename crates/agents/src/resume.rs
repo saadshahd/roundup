@@ -477,6 +477,7 @@ impl Agents {
             },
             size,
             branch: None,
+            base: None,
             prompt,
         };
         let spawned = self.start(launch).await;
