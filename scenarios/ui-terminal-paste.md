@@ -1,6 +1,6 @@
 # UI: pasting an image into a Terminal (U418)
 
-Module: `apps/desktop` (the webview) and `apps/desktop/src-tauri` (the App's shell). Ids: U418, U3560a to U3560e, U7659a.
+Module: `apps/desktop` (the webview) and `apps/desktop/src-tauri` (the App's shell). Ids: U418, U3560a to U3560e, U7659a, U418b.
 
 **U418 `⌘V` with an image on the clipboard pastes the image's file path, as a File drop does.** Found by #810 and left open by U349 (`ui-daily.md`), whose last clause names this as a separate Issue: today `⌘V` with an image and no text shows `✕ Paste failed: The clipboard contains an image instead of text. Save the image, then drop its file on the pane.` and writes nothing, so a pasted screenshot never reaches an Agent. Design: the webview reads the image's bytes from the clipboard, one new App seam command saves them as a file on the user's Mac, and the pane pastes that file's path exactly as U162 pastes a dropped path, so an Agent such as Claude Code takes the path as it takes a drop (U174, U175). Adds one App seam command, `savePastedImage`, and no Daemon method, nothing under `packages/contracts/` and no Token; it follows the Contract recipe of `.agents/builder.md` (rule 4), its PR needs the review run's approve, and `GLOSSARY.md` gains **Pasted image** in the same PR. Narrows U349's image clause: it stays only for a clipboard image the App cannot save. Given the selected Terminal runs (an Agent's, a shell's or the Door's), the fake App (U11) and a stubbed clipboard, then:
 
@@ -27,7 +27,13 @@ Moves D2, D5.
 
 Moves D2, D5.
 
-## One clipboard path
+## GPUI paste saves only for a Terminal that takes it
+
+**U418b the GPUI pane checks its Terminal before it saves a pasted or dropped file.** Found by the review of PR #11061: in `dispatch_surface_input` (`apps/desktop/src-tauri/src/gpu_terminal/input.rs`) the `PasteImage` arm saves the image and the `PasteFiles` arm copies each image file before `paste()` looks the Terminal up, so `⌘V` of a screenshot in a pane whose Terminal exited writes a file to `roundup-pasted` and pastes nothing. Narrows U418's and U7659a's "Where it stops" clauses to the GPUI path; no seam command, Daemon method, Token or motion changes. Given a GPUI pane, then:
+
+- **Look up first.** `PasteImage` and `PasteFiles` look the Terminal up before `save_in_cache` or the copy runs; when none takes input (an exited Terminal, the state after `daemon-exited` (U25), an id the manager does not hold), nothing is saved or copied and nothing is written. Asserted in `u418b_an_exited_terminal_saves_nothing`, which covers both arms and counts files in the cache folder.
+- **A failed save writes nothing.** A refused save or copy (U418's type and size limits, an unreadable file) writes nothing to the Terminal and leaves no new file in the folder; the other paths of a `PasteFiles` drop still paste (U7659a). Asserted in `u418b_a_failed_save_or_copy_writes_nothing`.
+- **Observer.** Rust tests in `apps/desktop/src-tauri` against a manager with an exited Terminal and a temporary cache directory; no Mac observation is needed.
 
 **U3560a clipboard access has one owner.** Policy: every App-authored clipboard read and write, including Terminal shortcuts and every Copy action, goes through one clipboard module. It owns the choice between a DOM clipboard event and native App access; components never choose their own fallback. Ordinary browser/editor copy and paste may retain their default editing behavior, routed without a second insertion or an asynchronous browser clipboard read. The shipped Mac path never depends on `navigator.clipboard` permission, WebKit's Paste callout, a retry chord or a clipboard permission prompt. No polling or clipboard read occurs merely from focus, selection or navigation. Native access stays behind the App seam; any added seam method changes its adapter, fake and every caller together under the Contract recipe, with its names in `GLOSSARY.md`. No Daemon clipboard RPC or vendor-specific integration is added.
 
