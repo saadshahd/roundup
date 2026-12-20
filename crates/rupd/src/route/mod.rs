@@ -468,7 +468,6 @@ impl Daemon {
             None
         };
         let ctx = self.ctx(conn.actor.clone());
-        // Only these follow-ups read the params again; every other call moves them to its module.
         let reread = match row.after {
             After::MessageSend => note_run.is_some(),
             After::PromptQueue | After::Spawn => true,
@@ -741,7 +740,6 @@ mod tests {
             assert!(input.0.lock().is_empty());
         }
     }
-    /// `cargo test -p rupd --release --lib dod_rail_tree_bench -- --ignored --nocapture`
     #[test]
     #[ignore = "timing loop"]
     fn dod_rail_tree_bench() {
@@ -779,7 +777,6 @@ mod tests {
             allocated.bytes_total / rounds
         );
     }
-    /// `cargo test -p rupd --lib dod_routed_params_bench -- --ignored --nocapture`
     #[test]
     #[ignore = "timing loop"]
     fn dod_routed_params_bench() {
