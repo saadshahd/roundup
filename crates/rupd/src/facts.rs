@@ -202,6 +202,13 @@ impl Facts {
             if self.ended_pending(state, child).is_none() {
                 continue;
             }
+            if reader
+                .agents()
+                .is_some_and(|agents| agents.is_continuing(id))
+            {
+                self.failed.insert(id.to_owned());
+                continue;
+            }
             let unpushed = match reader.agents() {
                 Some(agents) => agents.unpushed_note(id).await,
                 None => None,

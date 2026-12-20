@@ -62,7 +62,6 @@ export const copy = {
   workstreamNameLabel: "Workstream name",
   startChoiceLabel: "When to start",
   startNow: sharedCopy.startNow,
-  startWhenSlotFrees: "Start when free",
   startAfterTodo: "Start after Todo",
   chooseTodo: "Choose a Todo",
   createNeedsName: "Name the Workstream first.",

@@ -14,7 +14,6 @@ pub struct AutoParams {
 #[schemars(description = "A3194: when a new Workstream's Door starts (the Start choice).")]
 pub enum StartChoice {
     Now,
-    Queued,
     AfterTodo { todo: u32 },
 }
 
@@ -48,12 +47,8 @@ pub struct QueueFailure {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(
-    description = "`workstream.queue`: the running count, the Project's cap and the entries in Queue order."
-)]
+#[schemars(description = "`workstream.queue`: the entries in Queue order.")]
 pub struct QueueState {
-    pub running: u32,
-    pub cap: Option<u32>,
     pub entries: Vec<QueueEntry>,
 }
 
@@ -61,22 +56,6 @@ pub struct QueueState {
 #[schemars(description = "`workstream.dequeue` and `workstream.startNow`.")]
 pub struct QueuedWorkstream {
     pub workstream: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(
-    description = "`workstream.queueMove`: place the entry at `index` (from 0), clamped to the Queue's length."
-)]
-pub struct QueueMoveParams {
-    pub workstream: String,
-    pub index: u32,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "`project.setWorkstreamCap`: an integer 1 or more, or `None` for no cap.")]
-pub struct CapParams {
-    #[specta(type = Option<specta_typescript::Number>)]
-    pub cap: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]

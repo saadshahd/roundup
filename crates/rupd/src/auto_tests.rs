@@ -203,7 +203,7 @@ async fn a9430_an_unset_todo_reaches_the_door_as_before() {
     let sent = notices(&daemon, &home).await;
     assert_eq!(sent.len(), 1);
     let body = sent[0]["body"].as_str().unwrap();
-    assert!(body.ends_with("obey the Workstream cap."), "{body}");
+    assert!(body.ends_with("start a Subagent and assign it."), "{body}");
     assert!(!body.contains("Handling"), "{body}");
     assert!(body.contains(&format!("Todo #{}", first["id"])), "{body}");
     daemon.stop_terminals().await.unwrap();
@@ -441,87 +441,6 @@ async fn a3308_the_door_assign_is_recorded_in_history() {
     daemon.stop_terminals().await.unwrap();
 }
 
-#[tokio::test]
-async fn a3308_a_subagent_start_obeys_the_cap() {
-    let dir = tempfile::tempdir().unwrap();
-    let daemon = running_daemon(dir.path());
-    let home = door(&daemon).await;
-    call(&daemon, "project.setWorkstreamCap", json!({"cap":1})).await;
-    call(
-        &daemon,
-        "workstream.setAuto",
-        json!({"id":home,"auto":true}),
-    )
-    .await;
-    let todo = todo(&daemon, &home, "Delegate this", Value::Null).await;
-    let child = as_door(&daemon, &home, "agent.spawn", json!({"cwd":dir.path(),"role":"job","order":{"kind":"work","ask":"Implement the Todo","done":"The Todo is implemented","limits":[]}})).await;
-    as_door(
-        &daemon,
-        &home,
-        "todo.assign",
-        json!({"id":todo["id"],"owner":{"kind":"agent","id":child["id"]}}),
-    )
-    .await;
-    let queue = call(&daemon, "workstream.queue", json!({})).await;
-    assert_eq!(queue["running"], 1);
-    assert_eq!(queue["cap"], 1);
-    assert_eq!(
-        call(&daemon, "todo.get", json!({"id":todo["id"]})).await["owner"]["id"],
-        child["id"]
-    );
-    daemon.stop_terminals().await.unwrap();
-}
-
-#[tokio::test]
-async fn a3308_an_idle_auto_workstream_cannot_start_over_the_cap() {
-    let dir = tempfile::tempdir().unwrap();
-    let daemon = running_daemon(dir.path());
-    let home = door(&daemon).await;
-    call(
-        &daemon,
-        "workstream.setAuto",
-        json!({"id":home,"auto":true}),
-    )
-    .await;
-    let node = call(&daemon, "rail.tree", Value::Null).await[0].clone();
-    call(
-        &daemon,
-        "agent.signal",
-        json!({"id":home,"attempt":node["attempt"],"payload":{"hook_event_name":"Stop"}}),
-    )
-    .await;
-    let other = door(&daemon).await;
-    call(&daemon, "project.setWorkstreamCap", json!({"cap":1})).await;
-    let before = call(&daemon, "rail.tree", Value::Null).await;
-    assert_ne!(home, other);
-    let (events, _) = mpsc::unbounded_channel();
-    let mut conn = Conn {
-        attested: false,
-        settings_granted: false,
-        guest: None,
-        actor: Actor {
-            kind: ActorKind::Agent,
-            id: home.clone(),
-            parent: None,
-        },
-        peer: None,
-        peer_key: None,
-        events,
-        output: None,
-    };
-    let result = daemon.route(&mut conn, "agent.spawn", json!({"cwd":dir.path(),"role":"job","order":{"kind":"work","ask":"Implement the Todo","done":"The Todo is implemented","limits":[]}})).await;
-    assert_eq!(result.unwrap_err().code, code::CONFLICT);
-    assert_eq!(
-        call(&daemon, "rail.tree", Value::Null)
-            .await
-            .as_array()
-            .unwrap()
-            .len(),
-        before.as_array().unwrap().len()
-    );
-    daemon.stop_terminals().await.unwrap();
-}
-
 async fn subagent(daemon: &Daemon, home: &str, cwd: &std::path::Path) -> Value {
     as_door(daemon, home, "agent.spawn", json!({"cwd":cwd,"role":"job","order":{"kind":"work","ask":"Implement the Todo","done":"The Todo is implemented","limits":[]}})).await
 }
@@ -602,7 +521,7 @@ fn auto_fixture(
 }
 fn auto_body(id: u32, seq: u32) -> String {
     format!(
-        "[auto todo:{id} unassigned:{seq}]\nTodo #{id}: Task {id}\nTake this Todo with todo_assign {{\"id\": {id}, \"owner\": \"me\"}}. Delegate using a peer's Rail name as owner, or start a Subagent and assign it. Subagent starts obey the Workstream cap."
+        "[auto todo:{id} unassigned:{seq}]\nTodo #{id}: Task {id}\nTake this Todo with todo_assign {{\"id\": {id}, \"owner\": \"me\"}}. Delegate using a peer's Rail name as owner, or start a Subagent and assign it."
     )
 }
 #[tokio::test]

@@ -406,7 +406,7 @@ it.each(cancelledPickers)("u3487b_naming_after_cancel_never_uses_the_cancelled_r
   fireEvent.click(dialog.getByRole("button", { name: "Create" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(row(3)));
-  expect(callsTo(app, "todo.startWorkstream").map(call => call.params)).toEqual([{ id: 3, name: "Ship it", start: { kind: "queued" } }]);
+  expect(callsTo(app, "todo.startWorkstream").map(call => call.params)).toEqual([{ id: 3, name: "Ship it", start: { kind: "now" } }]);
   expect(callsTo(app, "todo.assign")).toEqual([]);
   expect(callsTo(app, "todo.move")).toEqual([]);
   expect(store.todos).toEqual([todo(0, { owner: by("a") }), todo(1), todo(2), todo(3, { owner: by("w9") }), todo(4)]);

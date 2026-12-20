@@ -294,7 +294,7 @@ export const RailRowView = (props: {
   const queuedBadge = () => {
     const queued = workstream() ? connected.queue.entryOf(props.row.node.id) : null;
 
-    return queued ? queued.entry.start.kind === "afterTodo" ? copy.afterBadge(queued.entry.start.todo) : copy.queuedBadge(queued.place) : null;
+    return queued?.start.kind === "afterTodo" ? copy.afterBadge(queued.start.todo) : null;
   };
 
   const reveal = createRowReveal(() => props.selected);

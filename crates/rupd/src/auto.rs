@@ -2,7 +2,6 @@
 //! and Todo owner history together identify a firing, including after a Daemon restart.
 use super::*;
 use crate::field::Field;
-use crate::rail_index::RailIndex;
 use crate::route::policy::{Serial, policy};
 use contracts::agent::{NodeKind, RailNode};
 use contracts::message::Message;
@@ -70,13 +69,6 @@ impl Daemon {
         } else {
             None
         };
-        let _cap = if row.capped && conn.actor.kind == ActorKind::Agent {
-            let guard = self.queue.pass.lock().await;
-            self.require_auto_slot(&conn.actor).await?;
-            Some(guard)
-        } else {
-            None
-        };
         let result = self.route_inner(conn, method, params).await;
         if row.observes && result.is_ok() {
             // Terminal starts and stops may await an external program. They must leave
@@ -89,27 +81,6 @@ impl Daemon {
             tell(&self.reader(), Some(&self.todos)).await?;
         }
         result
-    }
-
-    async fn require_auto_slot(&self, actor: &Actor) -> Result<(), RpcError> {
-        let nodes = self.rail().await?;
-        let Some(door) = RailIndex::new(&nodes).workstream_of(&actor.id) else {
-            return Ok(());
-        };
-        if door.auto() {
-            let running = queue::running(&nodes, &self.queue.launching.lock());
-            if !running.contains(&door.id)
-                && self
-                    .agents
-                    .workstream_cap()?
-                    .is_some_and(|cap| running.len() >= cap as usize)
-            {
-                return Err(RpcError::conflict(
-                    "Workstream cap reached; wait for a running Workstream to finish",
-                ));
-            }
-        }
-        Ok(())
     }
 }
 
@@ -235,7 +206,7 @@ pub(super) async fn tell(
             continue;
         }
         let body = format!(
-            "{key}\nTodo #{}: {}\nTake this Todo with todo_assign {{\"id\": {}, \"owner\": \"me\"}}. Delegate using a peer's Rail name as owner, or start a Subagent and assign it. Subagent starts obey the Workstream cap.{}",
+            "{key}\nTodo #{}: {}\nTake this Todo with todo_assign {{\"id\": {}, \"owner\": \"me\"}}. Delegate using a peer's Rail name as owner, or start a Subagent and assign it.{}",
             todo.id,
             todo.title,
             todo.id,

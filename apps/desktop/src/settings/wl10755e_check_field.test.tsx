@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const mount = async (check: string | null, refuse = false) => {
   const mounted = await mountRail([]);
-  mounted.app.handlers["project.get"] = () => ({ worktrees: { on: true, check }, mcp: { on: true }, workstreamCap: 2, machine: null, models: { roles: [] } });
+  mounted.app.handlers["project.get"] = () => ({ worktrees: { on: true, check }, mcp: { on: true }, machine: null, models: { roles: [] } });
   mounted.app.handlers["project.setWorktrees"] = () => {
     if (refuse) throw new Error("The check must not be empty shell.");
 
