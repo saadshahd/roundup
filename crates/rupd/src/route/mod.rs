@@ -133,7 +133,7 @@ impl Daemon {
                     Caller::Connection => {}
                 }
                 match row.entry {
-                    Entry::Rail => self.rail_reply(conn).await,
+                    Entry::Rail => self.rail_reply().await,
                     Entry::Ping => {
                         // Every guard in `route_inner` passes a ping.
                         Ok(rpc::Reply::Json(builtin::ping_json(self)))
@@ -214,45 +214,23 @@ impl Daemon {
         Ok(Report::Applied(routed))
     }
 
-    /// `rail.tree`, written without a `Value` tree. No guard in `route_inner`
+    /// `rail.tree`, read as typed nodes and written once as JSON text. No guard in `route_inner`
     /// applies to it (it names no child and no Terminal), so this keeps only its entry steps.
-    async fn rail_reply(&self, conn: &Conn) -> Result<rpc::Reply, RpcError> {
-        let rail = self
-            .modules
-            .get("rail")
-            .ok_or_else(|| RpcError::method_not_found("rail.tree"))?;
-        let reply = rail
-            .call_reply(&self.ctx(conn.actor.clone()), "rail.tree", Value::Null)
-            .await?;
-        self.with_waiting(reply).await
+    async fn rail_reply(&self) -> Result<rpc::Reply, RpcError> {
+        rpc::json(&self.presented_rail().await?)
     }
 
-    /// `rail.tree` as a connection reads it: the Rail with each Workstream's state and waiting count.
-    pub(crate) async fn presented_rail(
-        &self,
-        conn: &Conn,
-    ) -> Result<Vec<contracts::agent::RailNode>, RpcError> {
-        match self.rail_reply(conn).await? {
-            rpc::Reply::Value(value) => serde_json::from_value(value),
-            rpc::Reply::Json(json) => serde_json::from_str(&json),
-        }
-        .map_err(RpcError::internal)
-    }
-
-    /// DCL2, DCL10, DCL10c: each Workstream's state, and each stopped Door's waiting count, read from the stored backlog on every
-    /// reply; a Workstream whose Door has a live program carries none.
-    async fn with_waiting(&self, reply: rpc::Reply) -> Result<rpc::Reply, RpcError> {
+    /// DCL2, DCL10, DCL10c: `rail.tree` as a connection reads it: each Workstream's state, and
+    /// each stopped Door's waiting count, read from the stored backlog on every reply; a
+    /// Workstream whose Door has a live program carries none.
+    pub(crate) async fn presented_rail(&self) -> Result<Vec<contracts::agent::RailNode>, RpcError> {
         let counts = match self.sender.get() {
             Some(messages) => messages.waiting_counts().await?,
             None => Default::default(),
         };
         // DCL5: a stalled Door shows its own stall on its row; it is sent no Message about it.
         let stalled = self.agents.stalled(crate::facts::STALL_MS);
-        let mut nodes: Vec<contracts::agent::RailNode> = match reply {
-            rpc::Reply::Value(value) => serde_json::from_value(value),
-            rpc::Reply::Json(json) => serde_json::from_str(&json),
-        }
-        .map_err(RpcError::internal)?;
+        let mut nodes = self.rail.tree()?;
         let undelivered = self.agents.undelivered_prompts();
         for node in &mut nodes {
             let wait = self.agents.resume_wait(&node.base.id);
@@ -285,8 +263,7 @@ impl Daemon {
                 self.extensions.placed_if_new(&node.id, &dir);
             }
         }
-        let nodes = self.extensions.on_rail(nodes);
-        rpc::json(&nodes)
+        Ok(self.extensions.on_rail(nodes))
     }
 
     async fn queue_refused_prompt(
@@ -377,7 +354,7 @@ impl Daemon {
         }
         require_attested(row.gate, conn)?;
         if row.entry == Entry::Rail {
-            return rpc::reply(&self.presented_rail(conn).await?);
+            return rpc::reply(&self.presented_rail().await?);
         }
         let owner = contracts::methods::owner_namespace(method).unwrap_or(namespace);
         if owner == "daemon" {
