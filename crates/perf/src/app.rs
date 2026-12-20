@@ -116,15 +116,12 @@ pub async fn run<T>(
     std::fs::create_dir(&xdg)?;
     let daemon = std::path::absolute(app)?.with_file_name("rupd");
     let wrapper = dir.path().join("rupd");
-    let logs = evidence.unwrap_or(dir.path());
+    // R11183e: absolute, because the App, Daemon and fake vendor each run in their own directory.
+    let logs = std::path::absolute(evidence.unwrap_or(dir.path()))?;
     // The App supplies its own data override; reset it at the executable boundary as well.
     std::fs::write(
         &wrapper,
-        daemon_script(
-            &data,
-            &daemon,
-            &std::path::absolute(logs.join("daemon.stderr.log"))?,
-        )?,
+        daemon_script(&data, &daemon, &logs.join("daemon.stderr.log"))?,
     )?;
     std::fs::set_permissions(
         &wrapper,
@@ -167,7 +164,7 @@ pub async fn run<T>(
                 command.env_remove(key);
             }
         }
-        command.env("ROUNDUP_IDLE_EVIDENCE_DIR", std::path::absolute(logs)?);
+        command.env("ROUNDUP_IDLE_EVIDENCE_DIR", &logs);
         command.env("FAKE_CLAUDE_LAUNCH_LOG", logs.join("fake-launches.jsonl"));
     }
     let session = format!("perf-{}", std::process::id());
@@ -335,6 +332,41 @@ mod tests {
             assert_eq!(saved["socket_existed_at_cleanup"], false);
             drop(dir);
         }
+    }
+
+    #[tokio::test]
+    async fn r11183e_fake_vendor_finds_its_launch_log_from_any_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("app");
+        let ready = dir.path().join("ready");
+        std::fs::write(
+            &app,
+            format!(
+                "#!/bin/sh\ncd / && echo launched >> \"$FAKE_CLAUDE_LAUNCH_LOG\"\necho up > {}\nexec sleep 30\n",
+                ready.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&app, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        // A relative evidence folder, as `perf-idle`'s default `target/perf-idle.evidence` is.
+        let logs = tempfile::tempdir_in(".").unwrap();
+        let relative = Path::new(logs.path().file_name().unwrap());
+        run(&app, Workload::Idle, Some(relative), async |_, _, _| {
+            for _ in 0..300 {
+                if ready.exists() {
+                    return Ok(());
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            Err(failure("the stub App never started"))
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(logs.path().join("fake-launches.jsonl")).unwrap(),
+            "launched\n"
+        );
     }
 
     #[test]
