@@ -50,7 +50,7 @@ class Parks(unittest.TestCase):
                     patch.object(builder_test.engines, 'app_token', return_value='fresh'), patch.dict(os.environ):
                 self.assertIsNone(builder.fix_task(9, HEAD, 'check'))
                 self.assertEqual([b.split('\n')[0] for b in github.bodies()], ['<!-- fix-parked -->'])
-                self.assertRegex(github.bodies_set()[0], rf'\n\nParked: `main` fails `(rust 2|lint)` too\.\nMain: {MAIN}\n$')
+                self.assertRegex(github.bodies_set()[0], rf'<details><summary>For Agents</summary>\n\nParked: `main` fails `(rust 2|lint)` too\.\nMain: {MAIN}\n\n</details>\n$')
                 self.assertEqual(github.writes[-2:], [('pr', 'ready', '9', '--undo'), ('api', '-X', 'DELETE', '/installation/token')])
         parks = [note(f'<!-- fix-parked -->\nHead: {HEAD}\nMain: {n}', ago=200) for n in 'xyz']
         rules = ran('rules', 'FAILURE', 60, 'loop')
