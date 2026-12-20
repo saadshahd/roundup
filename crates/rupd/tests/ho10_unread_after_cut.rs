@@ -93,3 +93,48 @@ async fn ho10_a_full_note_is_cut_before_the_unread_replies_are_added() {
     assert!(p.find("alpha answer") < p.find("beta answer"), "{p}");
     assert_eq!(p.matches("The note is cut here").count(), 1, "{p}");
 }
+
+#[tokio::test]
+async fn ho10_a_full_note_keeps_every_unread_reply_whole_beside_the_questions() {
+    let mut run = Run::start().await;
+    worker(&mut run).await;
+    let asker = rpc::Client::connect(&run.daemon.socket).await.unwrap();
+    asker
+        .request(
+            "daemon.identify",
+            json!({"actor":{"kind":"agent","id":run.child}}),
+        )
+        .await
+        .unwrap();
+    let question = asker
+        .request(
+            "message.send",
+            json!({"to":"child","kind":"question","body":"which table first"}),
+        )
+        .await
+        .unwrap();
+    let sessions = run.dir.path().join("config/sessions");
+    if let Ok(entries) = std::fs::read_dir(sessions) {
+        entries.for_each(|f| std::fs::remove_file(f.unwrap().path()).unwrap());
+    }
+    run.user
+        .request(
+            "message.send",
+            json!({"to":run.child,"kind":"note","body":"orders table first, last word","replyTo":question["id"]}),
+        )
+        .await
+        .unwrap();
+    let note = format!("Next step: carry on{}", "x".repeat(40 * 1024));
+    end_with_note(&run, &note).await;
+    let b = pick_up(&run).await;
+    let p = prompt_of(&run, &b).await;
+    let reply = p.find("orders table first, last word").expect(&p);
+    let cut = p.find("The note is cut here").expect(&p);
+    assert!(cut < reply, "{p}");
+    let pointer = p.find("older questions are left out").expect(&p);
+    assert!(reply < pointer, "{p}");
+    assert!(
+        p[reply..pointer].starts_with("orders table first, last word"),
+        "{p}"
+    );
+}

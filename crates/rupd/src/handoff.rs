@@ -266,29 +266,23 @@ pub(crate) fn with_unread(
     }
     if !entries.is_empty() {
         entries.insert_str(0, agents::UNREAD_HEADING);
-        if note.len() + entries.len() > agents::NOTE_MAX {
-            let marker = agents::note_cut(&format!("note-{id}"));
-            let mut keep = agents::NOTE_MAX.saturating_sub(entries.len() + marker.len());
-            if keep < note.len() {
-                while !note.is_char_boundary(keep) {
-                    keep -= 1;
-                }
-                note.truncate(keep);
-                note.push_str(&marker);
-            }
-        }
-        note.push_str(&entries);
     }
+    let marker = agents::note_cut(&format!("note-{id}"));
     let history = messages.history().unwrap_or_default();
-    let tail = earlier_questions(&history, id, &unread_ids, note.len());
-    if tail.is_empty() {
-        return (note, carry);
+    let fit = note
+        .len()
+        .min(agents::NOTE_MAX.saturating_sub(entries.len() + marker.len()));
+    let tail = earlier_questions(&history, id, &unread_ids, entries.len() + fit);
+    let budget = agents::NOTE_MAX.saturating_sub(entries.len() + tail.len());
+    if note.len() > budget && (!entries.is_empty() || !tail.is_empty()) {
+        let mut keep = budget.saturating_sub(marker.len());
+        while !note.is_char_boundary(keep) {
+            keep -= 1;
+        }
+        note.truncate(keep);
+        note.push_str(&marker);
     }
-    let mut keep = note.len().min(agents::NOTE_MAX.saturating_sub(tail.len()));
-    while !note.is_char_boundary(keep) {
-        keep -= 1;
-    }
-    note.truncate(keep);
+    note.push_str(&entries);
     note.push_str(&tail);
     (note, carry)
 }
