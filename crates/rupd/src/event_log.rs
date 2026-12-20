@@ -13,12 +13,13 @@ use contracts::Event;
 use rpc::{EVENT_WINDOW, EventLog, RpcError};
 use rusqlite::{Connection, params};
 
-/// Rows the table may hold beyond the window before one `DELETE` trims it, so pruning costs once
+/// Event numbers between two `DELETE`s that trim the table to the window, so pruning costs once
 /// per this many Events, not once per Event.
 const PRUNE_SLACK: u64 = 1_000;
 
 struct Kept {
     ring: VecDeque<(u64, Bytes)>,
+    retired: Vec<u64>,
     unwritten: Vec<(u64, Bytes)>,
     highest: u64,
 }
@@ -38,16 +39,18 @@ impl SqliteLog {
         // A SIGKILL cannot lose a committed row in WAL mode; only a power cut can lose the last few.
         db.pragma_update(None, "synchronous", "NORMAL")?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
+        let mut retired = Vec::new();
         let ring = db
             .prepare(
                 "SELECT id, event FROM (SELECT id, event FROM events ORDER BY id DESC LIMIT ?1)
                  ORDER BY id",
             )?
             .query_map(params![EVENT_WINDOW as i64], |row| {
-                Ok((
-                    row.get::<_, i64>(0)? as u64,
-                    Bytes::from(row.get::<_, String>(1)?),
-                ))
+                let (seq, json) = (row.get::<_, i64>(0)? as u64, row.get::<_, String>(1)?);
+                if json.contains(RETIRED) {
+                    retired.push(seq);
+                }
+                Ok((seq, Bytes::from(json)))
             })?
             .collect::<rusqlite::Result<VecDeque<_>>>()?;
         let given: i64 = db.query_row(
@@ -59,6 +62,7 @@ impl SqliteLog {
         Ok(Self {
             kept: Mutex::new(Kept {
                 ring,
+                retired,
                 unwritten: Vec::new(),
                 highest,
             }),
@@ -88,11 +92,13 @@ impl SqliteLog {
                     ])?;
                 }
             }
-            let newest = batch.last().map_or(0, |(seq, _)| *seq);
-            let oldest: Option<i64> =
-                tx.query_row("SELECT MIN(id) FROM events", [], |row| row.get(0))?;
-            let rows = newest.saturating_sub(oldest.map_or(newest, |id| id as u64));
-            if rows >= EVENT_WINDOW + PRUNE_SLACK {
+            let (first, newest) = (
+                batch.first().map_or(0, |(seq, _)| *seq),
+                batch.last().map_or(0, |(seq, _)| *seq),
+            );
+            if newest / PRUNE_SLACK != first.saturating_sub(1) / PRUNE_SLACK
+                && newest > EVENT_WINDOW
+            {
                 tx.execute(
                     "DELETE FROM events WHERE id <= ?1",
                     params![(newest - EVENT_WINDOW) as i64],
@@ -156,23 +162,26 @@ impl EventLog for SqliteLog {
     }
 
     fn read(&self, after: u64, limit: usize) -> Result<Vec<Event>, RpcError> {
-        let kept = self.kept.lock();
-        let start = kept.ring.partition_point(|(seq, _)| *seq <= after);
-        let mut events = Vec::new();
         // Keep persisted numbers intact while excluding retired notifications from replay.
         // Filter before the limit so a page of retired rows cannot hide later ordinary Events.
-        for (seq, json) in kept.ring.iter().skip(start) {
-            if events.len() == limit {
-                break;
-            }
-            if json.windows(RETIRED.len()).any(|window| window == RETIRED) {
-                continue;
-            }
-            let mut event: Event = serde_json::from_slice(json).map_err(RpcError::internal)?;
-            event.seq = Some(*seq);
-            events.push(event);
-        }
-        Ok(events)
+        let page: Vec<(u64, Bytes)> = {
+            let kept = self.kept.lock();
+            let start = kept.ring.partition_point(|(seq, _)| *seq <= after);
+            kept.ring
+                .iter()
+                .skip(start)
+                .filter(|(seq, _)| kept.retired.binary_search(seq).is_err())
+                .take(limit)
+                .cloned()
+                .collect()
+        };
+        page.iter()
+            .map(|(seq, json)| {
+                let mut event: Event = serde_json::from_slice(json).map_err(RpcError::internal)?;
+                event.seq = Some(*seq);
+                Ok(event)
+            })
+            .collect()
     }
 
     fn bounds(&self) -> Result<(u64, u64), RpcError> {
@@ -185,7 +194,7 @@ impl EventLog for SqliteLog {
     }
 }
 
-const RETIRED: &[u8] = br#""name":"reaction.changed""#;
+const RETIRED: &str = r#""name":"reaction.changed""#;
 
 #[cfg(test)]
 mod tests {
@@ -404,6 +413,33 @@ mod tests {
             tokio::time::timeout(std::time::Duration::from_millis(50), received.recv())
                 .await
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn d10_the_table_keeps_the_window_and_is_trimmed_once_per_slack() {
+        let dir = project();
+        let bus = open(dir.path());
+        let rows = || -> (u64, u64) {
+            let db = Connection::open(dir.path().join("project.db")).unwrap();
+            db.query_row("SELECT COUNT(*), MIN(id) FROM events", [], |row| {
+                Ok((row.get::<_, i64>(0)? as u64, row.get::<_, i64>(1)? as u64))
+            })
+            .unwrap()
+        };
+        for _ in 0..EVENT_WINDOW + PRUNE_SLACK - 1 {
+            bus.emit(Actor::user(), EventData::RailChanged);
+        }
+        assert_eq!(
+            rows(),
+            (EVENT_WINDOW + PRUNE_SLACK - 1, 1),
+            "nothing trimmed yet"
+        );
+        bus.emit(Actor::user(), EventData::RailChanged);
+        assert_eq!(
+            rows(),
+            (EVENT_WINDOW, PRUNE_SLACK + 1),
+            "the slack boundary trims to the window"
         );
     }
 
