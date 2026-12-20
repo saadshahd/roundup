@@ -35,3 +35,17 @@ An OpenCode Agent's Messages go through its plugin, not its Terminal, so they ne
 **OP6 Only a ready OpenCode Agent.** Given an Agent on another Engine, or an OpenCode Agent that is working, blocked, starting, closing or ended, then rupd opens no connection to a plugin. Test: `op6_only_a_ready_opencode_agent_is_handed_a_message`.
 
 Policy: a hand-over runs on a blocking thread off the async runtime, one short connection per Message, and adds nothing to the keystroke path. Not measured: a hand-over while OpenCode shows a permission prompt (OP6 never makes one), and OpenCode 1.x, which ignores the default export and so gets typed delivery.
+
+## agy Stop hand-over (AH1–AH4)
+
+An agy Agent's Messages that wait while it works go to agy at its turn's end through its Stop hook, under the same engine-blind batch, acknowledgement and resend rules as Codex (CH2–CH4, CH6); typing under TG2–TG14 stays the fallback. These clauses add only what agy reads and answers. Vendor facts, agy 1.6.1, measured on 2026-12-20 (`crates/agents/src/agy/recorded/stop*.json`): a Stop hook that prints `{"decision":"continue","reason":R}` continues the turn with R as its input and keeps the user's draft; the Stop that ends that continued turn carries the same `conversationId` with `continuationActive` true; agy sends no turn id.
+
+**AH1 agy's turn and continue flag.** Given an agy Stop payload, then its turn is `conversationId` and it is continued when `continuationActive` is true. Test: `ah1_ah2_agy_reads_its_recorded_stops_and_continues_with_the_reason`.
+
+**AH2 agy's continue answer.** Given a hand-over, then agy's hook prints `{"decision":"continue","reason":R}`. Test: `ah1_ah2_agy_reads_its_recorded_stops_and_continues_with_the_reason`.
+
+**AH3 Malformed or failed Stops.** Given a Stop without `conversationId`, with a `conversationId` that is not a UUID, or without a boolean `continuationActive`, then it is malformed and the Stop hand-over is off for the rest of the Attempt (CH5's per-Attempt breaker). Given a Stop with `terminationReason` `ERROR`, or a payload that is not a Stop, then it hands nothing over and its Messages wait for typing. Test: `ah3_a_stop_without_its_fields_is_malformed_and_others_hand_nothing`.
+
+**AH4 One payload, Signal first.** Given an agy launch, then its Stop hook reads the payload once, sends it to `rup signal` with that output dropped, then to `rup stop-handover`, both with the launch's `ROUNDUP_ATTEMPT`; the hook prints only the hand-over's answer, or `{}` when that answer is empty. Test: `ah4_the_stop_hook_signals_then_answers_with_the_hand_over`.
+
+Not measured: whether a continued agy turn fires `PreInvocation` with the earlier `lastUserInput`, which TG4 could read as the user's submit.

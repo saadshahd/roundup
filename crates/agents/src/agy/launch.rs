@@ -249,6 +249,20 @@ fn write_launch_files(
         .iter()
         .map(|event| ((*event).to_owned(), handler.clone()))
         .collect();
+    // AH4: Stop reports its Signal, then answers with the Stop hand-over (CH1). Both read the one
+    // payload agy writes once to stdin, so the hook keeps it; an empty answer becomes `{}`.
+    hooks.insert(
+        "Stop".to_owned(),
+        json!([{
+            "type": "command",
+            "command": format!(
+                "p=$(cat); printf '%s' \"$p\" | ROUNDUP_ATTEMPT={attempt} {rup} signal {id_arg} >/dev/null 2>&1; \
+                 r=$(printf '%s' \"$p\" | ROUNDUP_ATTEMPT={attempt} {rup} stop-handover {id_arg} 2>/dev/null); \
+                 [ -n \"$r\" ] || r='{{}}'; printf '%s' \"$r\""
+            ),
+            "timeout": 5,
+        }]),
+    );
     let mut pre: Vec<Value> = Vec::new();
     let mut approve = format!("ROUNDUP_AGENT_ID={id_arg} {rup} agy-approve");
     if request.role == Role::Door {
