@@ -131,7 +131,17 @@ fn main() {
                     || arg.starts_with("u3787e_")
             });
         if wanted {
-            let ok = std::panic::catch_unwind(test).is_ok();
+            let ok = std::panic::catch_unwind(|| {
+                if name.starts_with("u3787e_") || name.starts_with("u3787f_panel_") {
+                    assert!(
+                        std::env::var_os("CI").is_some()
+                            || std::env::var("ROUNDUP_ALLOW_WINDOW").as_deref() == Ok("1"),
+                        "{name} opens a window on this desktop: run it in the Atlas helper with ROUNDUP_ALLOW_WINDOW=1"
+                    );
+                }
+                test();
+            })
+            .is_ok();
             println!("test {name} ... {}", if ok { "ok" } else { "FAILED" });
             failed |= !ok;
         }

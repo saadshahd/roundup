@@ -91,7 +91,7 @@ pub(crate) fn report(operation: &str, cause: &str) -> String {
     message
 }
 
-pub(crate) fn message<R: Runtime>(app: &tauri::AppHandle<R>, message: String, code: Option<i32>) {
+pub(crate) fn message(app: &tauri::AppHandle<tauri::Wry>, message: String, code: Option<i32>) {
     use tauri_plugin_dialog::DialogExt;
     let app = app.clone();
     app.clone()

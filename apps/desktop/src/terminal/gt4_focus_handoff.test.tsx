@@ -2,9 +2,12 @@ import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { strayKey } from "../keys/stray";
 import { ConnectedProjectContext } from "../state/connectedProject";
+import { rpcCalls } from "../testing/appFixture";
 import { info, terminal } from "../testing/nodes";
 import { ToastHost } from "../testing/toastHost";
 import { registerBubbleCutoutStack } from "./nativeBubbleCutout";
@@ -71,7 +74,7 @@ const renderGpuPane = async () => {
     removeEventListener() {},
   }));
 
-  const { connected } = await connectFakeProject([terminal("a")], [info("t-a")]);
+  const { app, connected } = await connectFakeProject([terminal("a")], [info("t-a")]);
   const factory = createNativeGpuEmulators();
 
   const rendered = render(() => (
@@ -98,7 +101,7 @@ const renderGpuPane = async () => {
     return found;
   });
 
-  return { container: rendered.container, host, sentinel };
+  return { app, container: rendered.container, host, sentinel };
 };
 
 const disposers: (() => void)[] = [];
@@ -571,5 +574,24 @@ describe("GPUI terminal focus handoff to DOM inputs", () => {
 
     button.remove();
     host.remove();
+  });
+
+  it("u7158b_a_stray_character_reaches_the_gpu_terminal_once", async () => {
+    setupMockIpc();
+    const { app, sentinel } = await renderGpuPane();
+    const button = document.createElement("button");
+    const stray = (event: KeyboardEvent) => strayKey(event, false);
+
+    document.body.append(button);
+    button.focus();
+    // listener-owner: removed again before the assertions.
+    document.addEventListener("keydown", stray, true);
+    await userEvent.keyboard("x");
+    document.removeEventListener("keydown", stray, true);
+
+    expect(document.activeElement).toBe(sentinel);
+    await waitFor(() => expect(rpcCalls(app, "terminal.write")).toEqual([{ id: "t-a", data: btoa("x") }]));
+
+    button.remove();
   });
 });

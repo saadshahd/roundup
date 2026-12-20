@@ -546,6 +546,7 @@ struct AutoFixture {
     sent: parking_lot::Mutex<Vec<Value>>,
     changes: Value,
     fail: Option<&'static str>,
+    calls: parking_lot::Mutex<Vec<String>>,
 }
 #[async_trait::async_trait]
 impl Module for AutoFixture {
@@ -553,6 +554,7 @@ impl Module for AutoFixture {
         &["rail", "todo", "message"]
     }
     async fn call(&self, _: &Ctx, method: &str, params: Value) -> Result<Value, RpcError> {
+        self.calls.lock().push(method.into());
         if self.fail == Some(method) {
             return Err(RpcError::internal("required read failed"));
         }
@@ -583,7 +585,7 @@ fn auto_fixture(
 ) -> (Arc<AutoFixture>, digest::Reader) {
     let fixture = Arc::new(AutoFixture {
         todos: (1..=count).map(|id| json!({"id":id,"title":format!("Task {id}"),"body":"","done":false,"blocked":false,"blockers":[],"created_at":0,"updated_at":0,"creator":Actor::user(),"home":"door","owner":null,"refs":[],"priority":null,"handling":null})).collect(),
-        history: parking_lot::Mutex::new(history), sent: Default::default(), changes: json!({"changes":changes,"unread":null}), fail: None,
+        history: parking_lot::Mutex::new(history), sent: Default::default(), changes: json!({"changes":changes,"unread":null}), fail: None, calls: Default::default(),
     });
     let modules = ["rail", "todo", "message"]
         .into_iter()
@@ -765,4 +767,48 @@ async fn a7718_a_new_workstream_starts_auto_on_and_a_stored_false_stays() {
     };
     assert_eq!(auto(&new["id"]), true);
     assert_eq!(auto(&old["id"]), false);
+}
+
+async fn tell_calls(daemon: &Daemon, told: u32) -> (Vec<String>, usize) {
+    let (fixture, reader) = auto_fixture(told, vec![], vec![]);
+    auto::tell(&reader, Some(&daemon.todos)).await.unwrap();
+    let calls = fixture.calls.lock().clone();
+    (calls, fixture.sent.lock().len())
+}
+
+#[tokio::test]
+async fn rt8881g_tell_makes_no_todo_list_call_when_no_todo_can_be_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = running_daemon(dir.path());
+    let home = door(&daemon).await;
+    call(
+        &daemon,
+        "workstream.setAuto",
+        json!({"id":home,"auto":false}),
+    )
+    .await;
+    assert_eq!(tell_calls(&daemon, 1).await, (vec![], 0));
+    call(&daemon, "todo.create", json!({"title":"Homeless"})).await;
+    assert_eq!(tell_calls(&daemon, 1).await, (vec![], 0));
+    handled(&daemon, &home, "Taste call", json!("user")).await;
+    assert_eq!(tell_calls(&daemon, 1).await, (vec![], 0));
+    daemon.stop_terminals().await.unwrap();
+}
+
+#[tokio::test]
+async fn rt8881g_tell_lists_todos_when_one_can_be_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = running_daemon(dir.path());
+    let home = door(&daemon).await;
+    call(
+        &daemon,
+        "workstream.setAuto",
+        json!({"id":home,"auto":false}),
+    )
+    .await;
+    todo(&daemon, &home, "Ready", Value::Null).await;
+    let (calls, sent) = tell_calls(&daemon, 1).await;
+    assert_eq!(calls.iter().filter(|c| *c == "todo.list").count(), 1);
+    assert_eq!(sent, 1);
+    daemon.stop_terminals().await.unwrap();
 }
