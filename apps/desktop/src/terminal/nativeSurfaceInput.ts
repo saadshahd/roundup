@@ -32,6 +32,8 @@ const SENTINEL_KEYS = new Map(Object.entries({
   PageDown: "\x1b[6~",
 }));
 
+const SHIFT_TAB = "\x1b[Z";
+
 const SENTINEL_ALT_KEYS = new Map(Object.entries({
   Backspace: "\x1b\x7f",
   Enter: "\x1b\r",
@@ -54,7 +56,7 @@ const sentinelKeyBytes = (event: KeyboardEvent): string | null => {
 
   if (event.altKey) return SENTINEL_ALT_KEYS.get(event.key) ?? null;
 
-  if (event.key === "Tab" && event.shiftKey) return "\x1b[Z";
+  if (event.key === "Tab" && event.shiftKey) return SHIFT_TAB;
 
   return SENTINEL_KEYS.get(event.key) ?? null;
 };
