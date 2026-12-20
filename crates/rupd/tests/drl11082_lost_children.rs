@@ -85,6 +85,7 @@ async fn children(run: &Run) -> Made {
     }
     for child in &made {
         wait_launched(&child.folder).await;
+        wait_conversation(&run.user, &child.id).await;
         std::fs::write(child.folder.join("seed.txt"), "edited\n").unwrap();
         std::fs::write(child.folder.join("fresh.txt"), format!("new {}", child.id)).unwrap();
     }
@@ -127,6 +128,20 @@ async fn wait_launched(folder: &Path) {
     })
     .await
     .expect("the child launched");
+}
+
+async fn wait_conversation(user: &Client, id: &str) {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while !tree(user)
+            .await
+            .iter()
+            .any(|n| n["id"] == id && n["has_conversation"] == true)
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the child's conversation was recorded");
 }
 
 async fn tree(user: &Client) -> Vec<Value> {
