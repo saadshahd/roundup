@@ -54,7 +54,16 @@ pub async fn serve(
     watchers: Watchers,
 ) -> io::Result<()> {
     let mut running = watchers.spawn(&daemon);
-    tokio::spawn(crate::hot::watch(daemon.data_dir.clone()));
+    let reading_dir = listener
+        .local_addr()
+        .ok()
+        .and_then(|addr| {
+            addr.as_pathname()?
+                .parent()
+                .map(std::path::Path::to_path_buf)
+        })
+        .unwrap_or_else(|| daemon.data_dir.clone());
+    tokio::spawn(crate::hot::watch(daemon.data_dir.clone(), reading_dir));
     daemon.extensions.start(&daemon);
     daemon.config.start(&daemon);
     if let Ok(addr) = listener.local_addr()

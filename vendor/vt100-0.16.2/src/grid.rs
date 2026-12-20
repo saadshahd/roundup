@@ -622,19 +622,32 @@ impl Grid {
 
     pub fn scroll_up(&mut self, count: u16) {
         for _ in 0..(count.min(self.size.rows - self.scroll_top)) {
-            self.rows
-                .insert(usize::from(self.scroll_bottom) + 1, self.new_row());
             let removed = self.rows.remove(usize::from(self.scroll_top));
-            if self.scrollback_len > 0 && !self.scroll_region_active() {
+            let keeps = self.scrollback_len > 0 && !self.scroll_region_active();
+            // The row that leaves the screen (or the oldest history row it
+            // displaces) becomes the blank row, so a full scroll allocates nothing.
+            let mut blank = if keeps && self.scrollback.len() >= self.scrollback_len {
+                let oldest = self.scrollback.pop_front();
                 self.scrollback.push_back(removed);
-                while self.scrollback.len() > self.scrollback_len {
-                    self.scrollback.pop_front();
-                }
-                if self.scrollback_offset > 0 {
-                    self.scrollback_offset =
-                        self.scrollback.len().min(self.scrollback_offset + 1);
-                }
+                oldest.unwrap_or_else(|| self.new_row())
+            } else if keeps {
+                self.scrollback.push_back(removed);
+                self.new_row()
+            } else {
+                removed
+            };
+            while self.scrollback.len() > self.scrollback_len {
+                self.scrollback.pop_front();
             }
+            if keeps && self.scrollback_offset > 0 {
+                self.scrollback_offset = self.scrollback.len().min(self.scrollback_offset + 1);
+            }
+            if blank.cols() == self.size.cols {
+                blank.clear(crate::attrs::Attrs::default());
+            } else {
+                blank = self.new_row();
+            }
+            self.rows.insert(usize::from(self.scroll_bottom), blank);
         }
     }
 

@@ -130,3 +130,14 @@ ring allocation than the reported 2 MiB baseline, at identical bytes and offsets
 It does not measure whole-process RSS or establish the 150 MB budget for ten
 Agents. The shell-only `rss_extra_mb` workload does not fill the rings and cannot
 prove this saving. Keep existing performance budgets and regressions unchanged.
+
+**X5639d output leaves the ring by slice, and replay scrolls without allocating.**
+Given a full ring whose `as_slices` has two nonempty halves, when a chunk, the
+whole log or a read window is copied out, then each copy is a slice copy of the
+two halves (one allocation per copy, two for a copy that crosses the wrap), never
+a byte-by-byte iteration. Given the same ring pushing a chunk of lines that
+evicts old bytes, then advancing the checkpoint allocates nothing: a scrolled-off
+row is recycled as the next blank row. Bytes, offsets and replay stay those of
+X5639a/b. Tests: `x5639d_copies_out_of_the_ring_by_slice` and
+`x5639d_absorbing_evicted_output_allocates_nothing` in the unit tests of
+`crates/terminal/src/output.rs`.

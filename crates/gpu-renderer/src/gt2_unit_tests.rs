@@ -265,7 +265,7 @@ fn gt2_shaper_and_atlas_shape_ligatures_bidi_cjk_emoji_and_box_drawing()
     let row = RenderRow {
         row_id: [1, 0],
         dirty: true,
-        cells,
+        cells: cells.into(),
     };
     let mut cached = CachedRow::default();
     shaper.shape_row(
@@ -301,7 +301,7 @@ fn gt2_shaper_finishes_rows_of_every_box_drawing_char() {
             let row = RenderRow {
                 row_id: [1, 0],
                 dirty: true,
-                cells,
+                cells: cells.into(),
             };
             let mut cached = CachedRow::default();
             shaper
@@ -398,7 +398,7 @@ fn make_text_row(id: u64, text: &str, cols: usize, theme: &ThemePalette, dirty: 
     RenderRow {
         row_id: [0, id],
         dirty,
-        cells,
+        cells: cells.into(),
     }
 }
 
@@ -500,7 +500,7 @@ fn gt2_a_cell_the_engine_calls_narrow_stays_in_its_neighbours_run() -> Result<()
         let row = RenderRow {
             row_id: [2, 0],
             dirty: true,
-            cells,
+            cells: cells.into(),
         };
         shaper.shape_row(
             0,
