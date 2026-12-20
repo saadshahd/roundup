@@ -43,7 +43,7 @@ alert_tokens = {
         "u9681b_leaving_busy_shows_the_held_ones_one_at_a_time_and_none_is_lost",
     },
     "crates/messages/src/failure.rs": {"held"},
-    "crates/messages/src/tests/dcl_tests.rs": {"u6260a_held_prompt_is_reported_to_its_sender"},
+    "crates/messages/src/tests/dcl_tests.rs": {"u6260a_held_prompt_is_reported_to_its_sender", "srr4_a_door_message_to_its_resumed_job_is_not_held_for_user_input"},
     "apps/desktop/src/ui/u6239_browser.test.ts": {
         "held", "u6239a_the_held_tab_is_under_the_pointer",
         "u6554a_held_tab_is_opaque_and_on_top", "u6554b_every_held_row_is_opaque_and_on_top_",

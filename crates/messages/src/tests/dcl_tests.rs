@@ -331,6 +331,6 @@ fn srr4_a_door_message_to_its_resumed_job_is_not_held_for_user_input() {
         failure::waiting_reason(true, contracts::agent::Inbox::Ok),
         None
     );
-    let held = failure::waiting_reason(false, contracts::agent::Inbox::Ok).unwrap();
-    assert!(held.contains("user's first input"), "{held}");
+    let reason = failure::waiting_reason(false, contracts::agent::Inbox::Ok).unwrap();
+    assert!(reason.contains("user's first input"), "{reason}");
 }
