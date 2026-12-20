@@ -9,10 +9,7 @@ impl Todos {
     pub(super) async fn get(&self, ctx: &Ctx, p: TodoId) -> Result<Todo, Error> {
         let store = self.store()?;
         let todo = store.get(p.id)?;
-        let through = store
-            .history(p.id)?
-            .last()
-            .map_or(0, |(change, _)| change.seq);
+        let through = store.last_seq(p.id)?;
         ctx.touches
             .record_todo_read(&ctx.actor, &item(p.id), through)?;
         Ok(todo)
