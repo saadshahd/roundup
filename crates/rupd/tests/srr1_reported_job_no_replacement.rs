@@ -131,7 +131,7 @@ async fn srr1_a_reported_job_ended_by_the_quota_guard_starts_no_replacement() {
     run.exhaust(&silent, &silent_attempt).await;
     tokio::time::timeout(std::time::Duration::from_secs(20), async {
         while run.agents().await.iter().any(|n| n["id"] == silent) {
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
