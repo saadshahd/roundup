@@ -474,3 +474,30 @@ fn r11183a_round_error_names_cause_on_unreached_phases() {
         assert_ne!(p.errors[0], perf::idle::NOT_COLLECTED);
     }
 }
+
+#[test]
+fn r11183d_host_facts_come_from_commands_and_battery_is_refused() {
+    use perf::idle::{power_source, release_profile};
+    assert_eq!(
+        power_source("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged; present: true\n").unwrap(),
+        "AC Power"
+    );
+    let battery = power_source(
+        "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t39%; discharging\n",
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        battery.contains("Battery Power") && battery.contains("connect AC power"),
+        "{battery}"
+    );
+    assert!(power_source("").is_err());
+    let manifest = "[workspace]\nmembers = []\n\n[profile.release]\nlto = \"fat\"\nopt-level = \"z\"\n\n[profile.dev]\ndebug = 0\n";
+    let table = release_profile(manifest).unwrap();
+    assert!(
+        table.contains("lto = \"fat\"") && table.contains("opt-level = \"z\""),
+        "{table}"
+    );
+    assert!(!table.contains("debug = 0"), "{table}");
+    assert_eq!(release_profile("[workspace]\nmembers = []\n"), None);
+}

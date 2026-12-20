@@ -19,6 +19,40 @@ pub fn guard(allow: Option<&str>, host: &str) -> Result<(), Error> {
     Ok(())
 }
 
+/// R11183d: the power source `pmset -g batt` names; battery samples are not a result.
+pub fn power_source(batt: &str) -> Result<&str, Error> {
+    let source = batt
+        .lines()
+        .next()
+        .and_then(|line| line.trim().strip_prefix("Now drawing from '"))
+        .and_then(|rest| rest.strip_suffix('\''));
+    match source {
+        Some("AC Power") => Ok("AC Power"),
+        Some(other) => Err(Error::IdleGuard(format!(
+            "power source {other}: connect AC power before an idle round"
+        ))),
+        None => Err(Error::IdleGuard(
+            "unknown pmset -g batt format: no power source line".into(),
+        )),
+    }
+}
+
+/// The `[profile.release]` table of a Cargo manifest as written, without its header.
+pub fn release_profile(manifest: &str) -> Option<String> {
+    let mut lines = manifest
+        .lines()
+        .skip_while(|l| l.trim() != "[profile.release]");
+    lines.next()?;
+    Some(
+        lines
+            .take_while(|l| !l.trim_start().starts_with('['))
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect::<Vec<_>>()
+            .join("; "),
+    )
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum State {

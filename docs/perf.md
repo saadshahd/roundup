@@ -258,20 +258,14 @@ recipe and direct executable refuse missing authorization before building,
 launching or changing focus, and refuse a non-macOS host even with opt-in.
 Linux/CI agents never set it.
 
-Before the round, create `target/perf-idle-host.json` with this schema, replacing
-all descriptions with actual host facts (this example is **not evidence**):
+Plug in AC power first. The observer takes no host input file (R11183d): it reads
+the power source and Low Power Mode from `pmset`, the release settings from
+`Cargo.toml`'s `[profile.release]` table and `rustc -V`, and parses one `top -c d`
+sample and one `footprint -f bytes` ledger of its own PID, keeping every command's
+output in the evidence folder. On battery power it ends before launch with
+`power source Battery Power: connect AC power before an idle round`.
 
-```json
-{
-  "display_power": "display model, resolution, scale and Hz; AC/battery; Low Power Mode; keep fixed for all six phases",
-  "release": "source profile settings, toolchain and build configuration after #3807; same binaries for both counts",
-  "accounting_verified": "macOS version; verify local top -c d IDLEW interval counts and one-core %CPU; verify footprint -f bytes auxiliary phys_footprint ledger; retain commands/output and tool versions",
-  "cursor_enabled": true
-}
-```
-
-Verify the host's local `man top` and `man footprint` against those commands and
-retain that verification beside the report. The observer refuses unknown formats,
+The observer refuses unknown formats,
 missing metrics and denied commands; never interpret them as zero. Platform
 `top` uses `-c d` for interval event counts and one-core CPU; the initial block
 has invalid since-launch accounting and is discarded. `-F -R` avoids framework
@@ -292,9 +286,9 @@ TAURI_CONFIG="$(jq -nc --arg dist "$PWD/target/perf-idle-dist" '{build: {fronten
   cargo build --release -p rupd -p rup -p desktop \
     --features desktop/custom-protocol,desktop/idle-perf --target-dir target/perf-idle-app
 cargo build --release -p perf --bin perf-idle
-ROUNDUP_ALLOW_WINDOW=1 just perf-idle --host target/perf-idle-host.json
+ROUNDUP_ALLOW_WINDOW=1 just perf-idle
 # Or reuse that exact build without rebuilding:
-ROUNDUP_ALLOW_WINDOW=1 target/release/perf-idle --host target/perf-idle-host.json
+ROUNDUP_ALLOW_WINDOW=1 target/release/perf-idle
 ```
 
 The commands above are a **needs-mac handoff**, never instructions for a Linux
