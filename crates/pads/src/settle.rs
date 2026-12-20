@@ -38,7 +38,13 @@ impl Pads {
         })
     }
 
-    pub fn settle(&self, ctx: &Ctx, workstream: &str, at: i64) -> Result<Settled, Error> {
+    pub fn settle(
+        &self,
+        ctx: &Ctx,
+        workstream: &str,
+        at: i64,
+        orders: &[String],
+    ) -> Result<Settled, Error> {
         let store = self.store()?;
         let mut files = RemovalFiles::default();
         let settled = store.atomically(|tx| {
@@ -57,13 +63,19 @@ impl Pads {
             if home.iter().any(|pad| pad.need.is_some()) {
                 return Ok(none);
             }
+            let held = |pad: &Pad| {
+                pad.kept
+                    || orders
+                        .iter()
+                        .any(|order| order.contains(&pad.name) || order.contains(&pad.incarnation))
+            };
             let kept =
-                u32::try_from(home.iter().filter(|pad| pad.kept).count()).unwrap_or(u32::MAX);
+                u32::try_from(home.iter().filter(|pad| held(pad)).count()).unwrap_or(u32::MAX);
             let record = self.clear_each(
                 tx,
                 &store,
                 &mut files,
-                home.iter().filter(|pad| !pad.kept),
+                home.iter().filter(|pad| !held(pad)),
                 PadDeletion::Settled,
                 &format!("settled-{workstream}-{at}"),
             )?;

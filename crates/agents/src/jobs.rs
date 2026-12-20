@@ -74,6 +74,13 @@ impl Agents {
             .is_ok_and(|node| node.kind() == contracts::agent::NodeKind::Workstream)
     }
 
+    pub fn order_text(&self, id: &str) -> Option<String> {
+        let node = crate::rail::agent_id(id)
+            .ok()
+            .and_then(|id| self.shared.rail().node(id).ok())?;
+        node.work().map(|order| crate::order::steer(&order, None))
+    }
+
     /// DCR3: whether `job` is in the Reach of `door` (M7).
     pub fn in_reach(&self, door: &str, job: &str) -> bool {
         self.shared

@@ -79,18 +79,22 @@ impl Reader {
         self.pads.as_ref()?.last_settle(door, since).ok()
     }
 
-    pub(crate) fn settle_pads(&self, door: &str, at: i64) -> Option<pads::Settled> {
+    pub(crate) fn settle_pads(
+        &self,
+        door: &str,
+        at: i64,
+        orders: &[String],
+    ) -> Option<pads::Settled> {
         let ctx = Ctx {
             actor: Actor::user(),
             bus: self.bus.clone(),
             touches: Arc::clone(&self.touches),
         };
-        match self.pads.as_ref()?.settle(&ctx, door, at) {
-            Ok(settled) => Some(settled),
-            Err(err) => {
-                log::warn!("Pads of {door} not cleared: {err}");
-                None
-            }
+        let settled = self.pads.as_ref()?.settle(&ctx, door, at, orders);
+        settled
+            .inspect_err(|err| log::warn!("Pads of {door} not cleared: {err}"))
+            .ok()
+    }
         }
     }
 
