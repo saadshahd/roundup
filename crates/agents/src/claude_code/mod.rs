@@ -193,6 +193,7 @@ pub struct ClaudeCode {
     /// `idle` is no finish.
     awaiting_prompt: bool,
     pre_question: bool,
+    lapsed_start: bool,
     source: waiting::Source,
 }
 
@@ -230,6 +231,7 @@ impl ClaudeCode {
             waiting: None,
             awaiting_prompt: false,
             pre_question: false,
+            lapsed_start: false,
             source: waiting::Source::default(),
         }
     }
@@ -807,6 +809,7 @@ impl ClaudeCode {
             }
             Observation::Signal(payload) => {
                 let answered = self.end_pre_question();
+                self.lapsed_start = false;
                 self.active_at = (self.clock)();
                 let ended = self.clear_stall();
                 self.signal(&payload, &mut completion_changed)
@@ -828,6 +831,7 @@ impl ClaudeCode {
                     }) =>
             {
                 self.awaiting_prompt = false;
+                self.lapsed_start = self.status.as_ref().is_some_and(|s| s.label == "starting");
                 self.settle(Kind::Idle, "idle".into())
             }
             Observation::Silent => None,

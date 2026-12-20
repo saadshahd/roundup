@@ -429,6 +429,47 @@ pub(crate) async fn take_waiting(inner: &Arc<Inner>, door: &str, name: &str) -> 
     taken
 }
 
+fn about(entry: &DigestEntry, child: &str) -> bool {
+    entry.kind == contracts::Kind::Blocked
+        && entry
+            .link
+            .as_deref()
+            .and_then(|link| link.split('?').next())
+            .is_some_and(|path| path.rsplit('/').next() == Some(child))
+}
+
+pub(crate) fn drop_blocked(inner: &Inner, door: &str, child: &str) -> Vec<Message> {
+    if let Ok(mut ledger) = inner.pushes.try_lock()
+        && let Some(slot) = ledger.metas.get_mut(door)
+    {
+        let before = slot.waiting.len();
+        slot.waiting
+            .retain(|(id, entry, _)| !(id == child && entry.kind == contracts::Kind::Blocked));
+        if slot.waiting.len() != before {
+            ledger.persist(&inner.store, Some((door, child)));
+        }
+    }
+    let store = lock(&inner.store);
+    let Ok(open) = store.open_digests(door) else {
+        return Vec::new();
+    };
+    open.into_iter()
+        .filter(|(_, payload)| {
+            let entries = payload.entries();
+            !entries.is_empty() && entries.iter().all(|entry| about(entry, child))
+        })
+        .filter_map(|(message, _)| {
+            let dropped = matches!(
+                store.drop_pending(message.id, contracts::message::Reason::Removed),
+                Ok(true)
+            );
+            dropped
+                .then(|| store.get(message.id).ok().flatten())
+                .flatten()
+        })
+        .collect()
+}
+
 pub(crate) fn release_quiet<'a>(
     inner: &'a Arc<Inner>,
     door: &'a str,
