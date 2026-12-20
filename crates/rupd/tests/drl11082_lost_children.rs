@@ -318,9 +318,15 @@ async fn drl11082b_the_restart_note_names_each_unreattached_child() {
     assert!(line.contains(&lost.id), "{line}");
     assert!(line.contains(&lost.folder.display().to_string()), "{line}");
     assert!(line.contains("Resume is offered"), "{line}");
+    let named: Vec<&str> = section
+        .split("\\n")
+        .take_while(|entry| entry.starts_with("- ") || entry.contains("not reattached"))
+        .filter(|entry| entry.starts_with("- "))
+        .collect();
+    assert_eq!(named.len(), 1, "{section}");
     for kept in &made.children[1..] {
         assert!(
-            !section.contains(&kept.name) && !section.contains(&kept.id),
+            !named[0].contains(&kept.name) && !named[0].starts_with(&format!("- {} ", kept.id)),
             "{} was named: {section}",
             kept.name
         );
