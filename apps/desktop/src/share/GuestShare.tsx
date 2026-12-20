@@ -8,13 +8,15 @@ import { useConnectedProject } from "../state/connectedProject";
 import { useDisplayNow } from "../state/clock";
 import { copy } from "./copy";
 import { KnockWait } from "./KnockWait";
-import { SharedRows } from "./SharedRows";
+import { followCopy } from "./copyFollow";
+import { SharedEmpty, SharedRows } from "./SharedRows";
 
 export type Guest = { link: string; login: string; owner: string; workstream: string };
 
 export const GuestShare = (props: { app: Pick<ProjectCalls, "rpc">; guest: Guest; onFailure: (message: string) => void }): JSX.Element => {
   const [knock, setKnock] = createSignal<OpenKnock | null>(null);
   const [shared, setShared] = createSignal<ShareCopy | null>(null);
+  const [cause, setCause] = createSignal<string | null>(null);
   const { rail } = useConnectedProject();
   const now = useDisplayNow(() => shared() !== null);
 
@@ -33,13 +35,12 @@ export const GuestShare = (props: { app: Pick<ProjectCalls, "rpc">; guest: Guest
   });
 
   createEffect(() => knock()?.state === "accepted" ? props.guest.link : null, link => {
-    if (link === null) {
-      setShared(null);
+    setShared(null);
+    setCause(null);
 
-      return;
-    }
+    if (link === null) return;
 
-    void call(props.app.rpc("share.copy", { link })).then(copied => { if (copied) setShared(copied); });
+    return followCopy(props.app, link, { copy: copied => { setCause(null); setShared(copied); }, cause: setCause });
   });
 
   const cancel = async () => {
@@ -59,6 +60,7 @@ export const GuestShare = (props: { app: Pick<ProjectCalls, "rpc">; guest: Guest
     <Show when={knock()}>{open => <Show when={open().state !== "accepted"}>
       <KnockWait knock={open()} workstream={props.guest.workstream} onCancel={cancel} />
     </Show>}</Show>
+    <Show when={!shared() && cause()}>{why => <SharedEmpty workstream={props.guest.workstream} cause={why()} />}</Show>
     <Show when={shared()}>{copied => <SharedRows shared={copied()} login={props.guest.login} now={now()} onOpen={open} />}</Show>
   </>;
 };

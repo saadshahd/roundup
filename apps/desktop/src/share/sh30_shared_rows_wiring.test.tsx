@@ -15,3 +15,37 @@ it("sh30_no_accepted_knock_shows_no_shared_rows", async () => {
   expect(screen.queryByRole("region", { name: shareCopy.snapshot.name })).toBeNull();
   expect(calls("share.copy")).toBe(0);
 });
+
+const refusal = new Error("not found: the owner has not pushed yet");
+
+const unpushed = () => {
+  throw refusal;
+};
+
+it("sh44_an_empty_copy_shows_its_cause", async () => {
+  await mountGuest({ "share.open": () => knockOf({ state: "accepted" }), "share.copy": unpushed });
+  const region = within(await screen.findByRole("region", { name: "Audit" }));
+
+  expect(region.getByRole("paragraph").textContent).toBe(refusal.message);
+  expect(region.queryAllByRole("listitem")).toHaveLength(0);
+});
+
+it("sh44_a_later_copy_replaces_the_cause_with_rows", async () => {
+  let pushed = false;
+
+  await mountGuest({
+    "share.open": () => knockOf({ state: "accepted" }),
+    "share.copy": () => {
+      if (pushed) return shareCopy;
+
+      pushed = true;
+
+      return unpushed();
+    },
+  });
+  await screen.findByText(refusal.message);
+  const button = await screen.findByRole("button", { name: copy.openTerminal("alpha") }, { timeout: 4000 });
+
+  expect(button).toBeTruthy();
+  expect(screen.queryByText(refusal.message)).toBeNull();
+});

@@ -641,21 +641,19 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 native::gpu_surface::copy_to_clipboard(&selection);
             }
         }
-        SurfaceInputEvent::Paste { text } => {
-            let Some(handle) = manager.get(terminal_id) else {
+        SurfaceInputEvent::Paste { text } => paste(window, manager, terminal_id, &text),
+        SurfaceInputEvent::PasteImage { png } => {
+            if manager.get(terminal_id).is_none() {
                 return;
-            };
-            let result = {
-                let mut session = handle.session();
-                session
-                    .paste(&text)
-                    .map(|events| (events, capture_snapshot(&session)))
-            };
-            match result {
-                Ok((events, snapshot)) => {
-                    emit_engine_events(window, terminal_id, events, &snapshot)
+            }
+            match crate::paste::save_in_cache("image/png", &png) {
+                Ok(path) => paste(window, manager, terminal_id, &pasted_path(&path)),
+                Err(error) => {
+                    let _ = crate::diagnostics::report(
+                        "save gpu-terminal pasted image",
+                        &error.message,
+                    );
                 }
-                Err(error) => engine_failure("paste into gpu-terminal", &error),
             }
         }
         SurfaceInputEvent::AppChord(key_ev) => {
@@ -672,8 +670,57 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             handle.session().set_preedit(&preedit.text);
             super::render::schedule_render(window, manager, renders, terminal_id);
         }
+        SurfaceInputEvent::PasteFiles { paths } => {
+            if manager.get(terminal_id).is_none() {
+                return;
+            }
+            let pasted: String = paths
+                .iter()
+                .filter_map(|path| pasted_file(std::path::Path::new(path)))
+                .map(|path| pasted_path(&path))
+                .collect();
+            if !pasted.is_empty() {
+                paste(window, manager, terminal_id, &pasted);
+            }
+        }
         SurfaceInputEvent::ModifiersChanged(_) | SurfaceInputEvent::Pinch(_) => {}
     }
+}
+
+fn paste<R: Runtime>(
+    window: &WebviewWindow<R>,
+    manager: &Arc<GpuTerminalManager>,
+    terminal_id: &str,
+    text: &str,
+) {
+    let Some(handle) = manager.get(terminal_id) else {
+        return;
+    };
+    let result = {
+        let mut session = handle.session();
+        session
+            .paste(text)
+            .map(|events| (events, capture_snapshot(&session)))
+    };
+    match result {
+        Ok((events, snapshot)) => emit_engine_events(window, terminal_id, events, &snapshot),
+        Err(error) => engine_failure("paste into gpu-terminal", &error),
+    }
+}
+
+fn pasted_file(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    if !crate::paste::is_image(path) {
+        return Some(path.to_path_buf());
+    }
+    crate::paste::save_dropped_in_cache(path)
+        .inspect_err(|error| {
+            let _ = crate::diagnostics::report("copy gpu-terminal pasted file", &error.message);
+        })
+        .ok()
+}
+
+fn pasted_path(path: &std::path::Path) -> String {
+    format!("'{}' ", path.display().to_string().replace('\'', "'\\''"))
 }
 
 fn app_chord_payload(terminal_id: &str, ev: &NativeKeyEvent) -> Option<AppChordEventPayload> {

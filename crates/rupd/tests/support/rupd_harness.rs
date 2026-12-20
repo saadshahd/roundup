@@ -202,6 +202,8 @@ impl Rupd {
     }
 
     fn end_core(&self) {
-        isolate::end_cores(&self.core_home, &self.path);
+        if let Some(core) = rupd::test_support::test_core() {
+            isolate::end_cores(&self.core_home, &core, &self.path);
+        }
     }
 }

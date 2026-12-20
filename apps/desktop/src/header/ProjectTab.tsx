@@ -97,7 +97,7 @@ const RenameField = (props: { name: string; current: string; conflicted: () => b
   });
 
   return <>
-    <input spellcheck="false" autocorrect="off" autocapitalize="off" class="tab-rename field-inline rename-field" aria-label={copy.projectName} placeholder={props.current} value={props.name} ref={field}
+    <input spellcheck="false" autocorrect="off" autocapitalize="off" class="tab-rename field-inline rename-field" aria-label={copy.projectName} placeholder={props.current} value={typed() ?? props.name} ref={field}
     onInput={event => { changed = true; setTyped(event.currentTarget.value); props.onEdit(event.currentTarget); }}
     onSelect={event => { if (!finished && document.activeElement === event.currentTarget) props.onEdit(event.currentTarget); }}
     onBlur={event => {
