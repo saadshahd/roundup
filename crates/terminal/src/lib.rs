@@ -65,7 +65,7 @@ const SNAPSHOT_MAX_HISTORY_CELLS: usize = 262_144;
 const TITLE_ROWS: u16 = 24;
 const TITLE_COLS: u16 = 80;
 const READ_CHUNK: usize = 8192;
-const WRITE_BACKLOG: usize = 16;
+const UNREAD_BYTES: usize = 262_144;
 const OWNED_CAP: usize = 8;
 
 pub struct Spawned {
@@ -151,6 +151,7 @@ struct Handle {
     core_id: String,
     machine: Option<String>,
     input: InputSender<Input>,
+    unread: Arc<tokio::sync::Semaphore>,
     ended: watch::Receiver<bool>,
     recorder: Arc<OnceLock<Mutex<recorder::Recording>>>,
 }
@@ -160,7 +161,22 @@ impl Handle {
         Ok(Arc::clone(&self.link.locked("terminal link")?.conn))
     }
 
-    fn enqueue(&self, id: &str, input: Input) -> Result<(), Error> {
+    fn enqueue(&self, id: &str, mut input: Input) -> Result<(), Error> {
+        if let Input::Bytes(bytes, _, permit) = &mut input {
+            let cost = bytes.len().min(UNREAD_BYTES) as u32;
+            match Arc::clone(&self.unread).try_acquire_many_owned(cost) {
+                Ok(acquired) => *permit = Some(acquired),
+                Err(_) => {
+                    return Err(Error::conflict(format!(
+                        "terminal {id} is not reading its input"
+                    )));
+                }
+            }
+        } else if self.unread.available_permits() == 0 {
+            return Err(Error::conflict(format!(
+                "terminal {id} is not reading its input"
+            )));
+        }
         match self.input.try_send(input) {
             Ok(()) => Ok(()),
             Err(TrySendError::Full(_)) => Err(Error::conflict(format!(
@@ -182,7 +198,11 @@ type ExitHold = dyn Fn() + Send + Sync;
 type Effect = Box<dyn FnOnce(&mut dyn Write) -> Result<(), Error> + Send>;
 
 enum Input {
-    Bytes(Keys, Vec<recorder::Sample>),
+    Bytes(
+        Keys,
+        Vec<recorder::Sample>,
+        Option<tokio::sync::OwnedSemaphorePermit>,
+    ),
     Effect(Effect, tokio::sync::oneshot::Sender<Result<(), Error>>),
 }
 
