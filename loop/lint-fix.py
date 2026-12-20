@@ -67,8 +67,10 @@ def main(branch, sha):
                    f"/actions/runs/{os.environ['GITHUB_RUN_ID']}")
             print(builder.call('pr', 'create', '--base', 'main', '--head', target, '--title',
                                f'L82: the safe lint fixes main lacked at {sha[:7]}', '--body',
-                               f'Refs #6011\nScenarios: L82\n\n`pre` failed on `main` at {sha}; the fix run {run} '
-                               'committed what `just fix` changed, with no model run.'), end='')
+                               orders.for_agents('Before: main failed lint. Now: this PR holds the safe fixes the '
+                                                 'fixer made, with no model run, and merges once checks pass.',
+                                                  f'Refs #6011\nScenarios: L82\n\n`pre` failed on `main` at {sha}; '
+                                                  f'the fix run {run} committed what `just fix` changed.')), end='')
             builder.call('pr', 'merge', target, '--auto', '--merge')
     finally:
         builder.call('api', '-X', 'DELETE', '/installation/token')

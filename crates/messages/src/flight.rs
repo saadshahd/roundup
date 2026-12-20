@@ -12,6 +12,16 @@ pub(crate) fn confirm_ids(inner: &Inner, agent: &str, ids: &[u32]) -> bool {
     match confirmed {
         Ok((mut messages, repeated)) => {
             messages.sort_by_key(|m| m.id);
+            for message in &messages {
+                if message.reply_to.is_some() {
+                    for dropped in crate::pushes::drop_blocked(inner, &message.from.id, agent) {
+                        lock(&inner.inbox_written).remove(&dropped.id);
+                        inner
+                            .bus
+                            .emit(Actor::daemon(), EventData::MessageDropped(dropped.into()));
+                    }
+                }
+            }
             for message in messages {
                 lock(&inner.inbox_written).remove(&message.id);
                 inner

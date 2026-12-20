@@ -1,7 +1,9 @@
 import { CHORDS, pressOf } from "../keys/chords";
 import { PATIENCE_MS } from "./keystrokes";
 
-type Watch = { kind: "open" | "switch"; at: number; done: () => boolean; timer: number };
+type Watch = { kind: "open" | "switch"; at: number; done: () => boolean; timer: number; entry: SwitchEntry | null };
+
+type SwitchEntry = { value: string; outcome: "pending" | "sample" | "dropped" };
 
 /** Names the string `scenarios/perf.md` K1/SP1 look for in a normal bundle. */
 export const SWITCH_PROBE = "roundup-switch-probe";
@@ -26,6 +28,7 @@ export const createSwitchProbe = (
 ) => {
   const opens: number[] = [];
   const switches: number[] = [];
+  const log: SwitchEntry[] = [];
   let dropped = { open: 0, switch: 0 };
   let watch: Watch | null = null;
   let armed = false;
@@ -34,25 +37,37 @@ export const createSwitchProbe = (
     if (!watch) return;
 
     cancel(watch.timer);
+
+    if (watch.entry) watch.entry.outcome = "sample";
+
     (watch.kind === "open" ? opens : switches).push(now() - watch.at);
     watch = null;
   };
 
-  const begin = (kind: Watch["kind"], done: () => boolean): void => {
+  const begin = (kind: Watch["kind"], done: () => boolean, value = ""): void => {
     if (watch) {
       cancel(watch.timer);
       dropped[watch.kind] += 1;
+
+      if (watch.entry) watch.entry.outcome = "dropped";
     }
+
+    const entry: SwitchEntry | null = kind === "switch" ? { value, outcome: "pending" } : null;
+
+    if (entry) log.push(entry);
 
     const at = now();
 
     const timer = after(PATIENCE_MS, () => {
       if (watch?.at !== at) return;
       dropped[kind] += 1;
+
+      if (entry) entry.outcome = "dropped";
+
       watch = null;
     });
 
-    watch = { kind, at, done, timer };
+    watch = { kind, at, done, timer, entry };
   };
 
   const field = (): HTMLInputElement | null => root.querySelector(".switcher input");
@@ -98,7 +113,7 @@ export const createSwitchProbe = (
     const before = root.querySelector(".pane-screen [data-terminal]");
     const terminal = value.startsWith("terminal:");
 
-    begin("switch", () => shown(value) && (terminal || root.querySelector(".pane-screen [data-terminal]") !== before));
+    begin("switch", () => shown(value) && (terminal || root.querySelector(".pane-screen [data-terminal]") !== before), value);
   };
 
   const check = (): void => { if (watch?.done()) finish(); };
@@ -124,5 +139,7 @@ export const createSwitchProbe = (
     samples: () => ({ open: [...opens], switch: [...switches] }),
     /** Samples that never reached the DOM within the patience, or were replaced. */
     dropped: () => ({ ...dropped }),
+    shown,
+    log: () => log.map((entry) => ({ ...entry })),
   };
 };
