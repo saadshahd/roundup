@@ -99,7 +99,6 @@ async fn a5556c_start_paths_require_explicit_input() {
             .unwrap();
         assert!(run.input_started());
     }
-    // Resume uses its actual promotion seam: a retained order is not fresh input.
     let (_dir, _bus, shared) = tests::shared_over_temp_dir(Arc::new(|| 0));
     let mut rail = shared.rail();
     let node = rail
