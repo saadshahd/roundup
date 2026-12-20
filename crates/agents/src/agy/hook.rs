@@ -9,7 +9,7 @@ use std::path::Path;
 use crate::hooks::{Shell, Writes};
 use crate::id::is_uuid;
 use crate::program_fold::{ProgramAction, blocked_label};
-use crate::{Seen, Source};
+use crate::{Seen, Source, StopRead, StopTurn};
 
 /// A launch's own acknowledgement of a resume: agy fires no `SessionStart` for `-r`, so the
 /// Daemon makes one to stand for it.
@@ -52,6 +52,34 @@ pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
         }),
         transcript: None,
     })
+}
+
+/// AH1, AH3: a Stop payload's `conversationId` and `continuationActive`, which agy 1.6.1 sends on
+/// every Stop (measured 2026-12-20, `recorded/stop*.json`); either missing is `Malformed`. A Stop
+/// that ended on an error hands nothing over: its Messages wait for the typed path.
+pub(crate) fn read_stop(payload: &Value) -> StopRead {
+    if text(payload, "hookEventName") != Some("Stop")
+        || text(payload, "terminationReason") == Some("ERROR")
+    {
+        return StopRead::Off;
+    }
+    let continued = payload.get("continuationActive").and_then(Value::as_bool);
+    match (text(payload, "conversationId"), continued) {
+        (Some(conversation), Some(continued)) if is_uuid(conversation) => {
+            StopRead::Turn(StopTurn {
+                turn: conversation.to_owned(),
+                continued,
+                block: continue_with,
+            })
+        }
+        _ => StopRead::Malformed,
+    }
+}
+
+/// AH2: agy 1.6.1 continues the turn with `reason` as its input and keeps the user's draft
+/// (measured 2026-12-20).
+fn continue_with(reason: &str) -> Value {
+    json!({ "decision": "continue", "reason": reason })
 }
 
 /// The Signal that stands for a resumed launch's `SessionStart`.
