@@ -64,6 +64,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rupd/src/extensions/tests/xm.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "crates/rupd/src/facts.rs": {
     "cleanup": "No process or Daemon is launched; the file only names rupd in a log line.",
     "data": "Unit observers use in-memory facts; no data directory is opened.",
@@ -140,31 +145,6 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/rupd/tests/srr1_reported_job_no_replacement.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rupd/tests/srr4_job_resume_inbox.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rupd/tests/srr_replacement.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rupd/tests/pq11081_prompt_under_load.rs": {
-    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
-    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
-    "kind": "reference"
-  },
-  "crates/rupd/tests/sw10496a_rolled_back_spawn_digest.rs": {
-    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
-    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
-    "kind": "reference"
-  },
   "crates/rupd/tests/a10171c_note_wakes_idle_owner.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
@@ -231,6 +211,11 @@
     "kind": "reference"
   },
   "crates/rupd/tests/amg3_memory_guard_note.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/ax11230b_continuation_todos.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
@@ -365,6 +350,11 @@
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
   },
+  "crates/rupd/tests/h11153_handoff.rs": {
+    "cleanup": "Shared Rupd handle kills and waits on Drop before caller-owned TempDirs drop.",
+    "data": "Delegates launches to support/rupd_harness.rs with an explicit absolute caller-owned TempDir.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/h7200_handoff.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
@@ -375,15 +365,15 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/rupd/tests/ho1_reported_scope_pickup.rs": {
-    "cleanup": "The test's TempDir owns the Daemon's data and socket and drops with the test.",
-    "data": "Opens the Daemon in-process on a fresh owned TempDir; no built-Daemon launch.",
-    "kind": "in-process"
-  },
   "crates/rupd/tests/ho10_unread_after_cut.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir; Run drops the Daemon before its tempdir.",
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
+  },
+  "crates/rupd/tests/ho1_reported_scope_pickup.rs": {
+    "cleanup": "The test's TempDir owns the Daemon's data and socket and drops with the test.",
+    "data": "Opens the Daemon in-process on a fresh owned TempDir; no built-Daemon launch.",
+    "kind": "in-process"
   },
   "crates/rupd/tests/ho2_successor_handoff.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir; Run drops the Daemon before its tempdir.",
@@ -500,6 +490,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rupd/tests/pq11081_prompt_under_load.rs": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/ps8_terminal_list.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
@@ -605,6 +600,21 @@
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
   },
+  "crates/rupd/tests/srr1_reported_job_no_replacement.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/srr4_job_resume_inbox.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/srr_replacement.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/st_start_settings.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir; Run drops the Daemon before its tempdir.",
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
@@ -655,6 +665,11 @@
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
     "kind": "reference"
   },
+  "crates/rupd/tests/swb11068b_retried_spawn.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/sweep_rupd_harness.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
@@ -668,6 +683,11 @@
   "crates/rupd/tests/tf8931e_binary_output.rs": {
     "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
     "data": "In-memory transports only; no Daemon process, PTY or claude.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/tp11049a.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon and core; the test asserts no process is left.",
+    "data": "Calls the audited support/rupd_harness.rs with a scratch data folder; no fallback data resolver.",
     "kind": "reference"
   },
   "crates/rupd/tests/tr8929d_running_count.rs": {
@@ -690,11 +710,6 @@
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
   },
-  "crates/rupd/tests/rn10730_report_delivery.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
   "crates/rupd/tests/ts21_prompt_after_resume_saw_turn_start.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
@@ -710,22 +725,6 @@
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
   },
-  "crates/rupd/tests/tp11049a.rs": {
-    "cleanup": "The shared rupd_harness kills and reaps its Daemon and core; the test asserts no process is left.",
-    "data": "Calls the audited support/rupd_harness.rs with a scratch data folder; no fallback data resolver.",
-    "kind": "reference"
-  },
-  "crates/rupd/src/extensions/tests/xm.rs": {
-    "cleanup": "No separate built-Daemon launch site.",
-    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
-    "kind": "reference"
-  },
-  "crates/rupd/tests/swb11068b_retried_spawn.rs": {
-    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
-    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
-
-    "kind": "reference"
-  },
   "crates/rupd/tests/u7951a_restart_bounds_first_prompt.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
@@ -734,11 +733,6 @@
   "crates/rupd/tests/workstream_measurement.rs": {
     "cleanup": "Shared Rupd handle kills and waits on Drop before caller-owned TempDirs drop; reopen explicitly kills and waits before relaunch.",
     "data": "Delegates launches to support/rupd_harness.rs with an explicit absolute caller-owned TempDir, retained across reopen.",
-    "kind": "reference"
-  },
-  "crates/rupd/tests/h11153_handoff.rs": {
-    "cleanup": "Shared Rupd handle kills and waits on Drop before caller-owned TempDirs drop.",
-    "data": "Delegates launches to support/rupd_harness.rs with an explicit absolute caller-owned TempDir.",
     "kind": "reference"
   }
 }

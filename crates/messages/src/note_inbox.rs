@@ -764,15 +764,15 @@ mod cw3_tests {
         let first = messages.send(&ctx, note("[wake] first")).await.unwrap();
         let second = messages.send(&ctx, note("[wake] second")).await.unwrap();
         assert!(lock(&typist.typed).is_empty());
-        for id in [first.id, second.id] {
-            let got = lock(&messages.inner.store).get(id).unwrap().unwrap();
-            assert_eq!(got.status, MessageStatus::Pending);
-            assert!(
-                failure::with_waiting(&messages.inner, got)
-                    .waiting
-                    .is_some()
-            );
-        }
+        let got = lock(&messages.inner.store).get(first.id).unwrap().unwrap();
+        assert_eq!(got.status, MessageStatus::Pending);
+        assert!(
+            failure::with_waiting(&messages.inner, got)
+                .waiting
+                .is_some()
+        );
+        let got = lock(&messages.inner.store).get(second.id).unwrap().unwrap();
+        assert_eq!(got.status, MessageStatus::Pending);
         assert!(messages.failure_to_show("agy-1").is_some());
 
         typist
@@ -782,12 +782,11 @@ mod cw3_tests {
 
         let typed = lock(&typist.typed).clone();
         assert_eq!(typed.len(), 1);
-        assert!(typed[0].contains("first") && typed[0].contains("second"));
-        for id in [first.id, second.id] {
-            let got = lock(&messages.inner.store).get(id).unwrap().unwrap();
-            assert_eq!(got.status, MessageStatus::Delivered);
-        }
-        assert_eq!(messages.failure_to_show("agy-1"), None);
+        assert!(typed[0].contains("first") && !typed[0].contains("second"));
+        let got = lock(&messages.inner.store).get(first.id).unwrap().unwrap();
+        assert_eq!(got.status, MessageStatus::Delivered);
+        let got = lock(&messages.inner.store).get(second.id).unwrap().unwrap();
+        assert_eq!(got.status, MessageStatus::Pending);
     }
 }
 

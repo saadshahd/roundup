@@ -33,6 +33,8 @@ pub(crate) fn starting_prompted(
 #[cfg(test)]
 mod approval_tests;
 #[cfg(test)]
+mod ax11230e_tests;
+#[cfg(test)]
 mod blocked_tests;
 #[cfg(test)]
 mod channel_tests;
