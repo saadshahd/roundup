@@ -643,6 +643,9 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
         }
         SurfaceInputEvent::Paste { text } => paste(window, manager, terminal_id, &text),
         SurfaceInputEvent::PasteImage { png } => {
+            if manager.get(terminal_id).is_none() {
+                return;
+            }
             match crate::paste::save_in_cache("image/png", &png) {
                 Ok(path) => paste(window, manager, terminal_id, &pasted_path(&path)),
                 Err(error) => {
@@ -668,6 +671,9 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             super::render::schedule_render(window, manager, renders, terminal_id);
         }
         SurfaceInputEvent::PasteFiles { paths } => {
+            if manager.get(terminal_id).is_none() {
+                return;
+            }
             let pasted: String = paths
                 .iter()
                 .filter_map(|path| pasted_file(std::path::Path::new(path)))
