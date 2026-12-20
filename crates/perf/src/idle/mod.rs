@@ -166,6 +166,8 @@ pub struct Report {
     pub findings: Vec<Finding>,
 }
 
+pub const NOT_COLLECTED: &str = "phase not collected";
+
 pub fn conclude(
     phases: Vec<Phase>,
     provenance: BTreeMap<String, String>,
@@ -187,8 +189,18 @@ pub fn conclude(
         pairs: vec![],
         findings: vec![],
     };
+    let cause = errors.join("; ");
     for error in errors {
         report.find(2, "round", error);
+    }
+    if !cause.is_empty() {
+        for phase in &mut report.phases {
+            for error in &mut phase.errors {
+                if error == NOT_COLLECTED {
+                    *error = cause.clone();
+                }
+            }
+        }
     }
     for key in [
         "commit",

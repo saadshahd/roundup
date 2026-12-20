@@ -715,4 +715,5 @@ fn sh20_a_failed_random_source_fails_share_knock() {
 }
 
 mod sh43;
+mod sh46;
 mod sh5_owner;

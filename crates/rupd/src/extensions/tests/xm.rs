@@ -415,7 +415,7 @@ async fn xm2_the_available_list_reads_the_bundled_index_offline() {
     let bundled = tempfile::tempdir().unwrap();
     std::fs::write(
         bundled.path().join("index.json"),
-        json!([{"name": "hum", "source": "bundled", "version": "1.0.0"},
+        json!([{"name": "hum", "source": "npm:hum-extension", "version": "1.0.0"},
                {"name": "really", "source": "npm:@saadshahd/really-roundup", "version": "0.1.0"}])
         .to_string(),
     )
@@ -431,6 +431,30 @@ async fn xm2_the_available_list_reads_the_bundled_index_offline() {
     assert_eq!(listed[1].version.as_deref(), Some("0.1.0"));
     let none = tempfile::tempdir().unwrap();
     assert!(host_with_bundle(&fx, none.path()).available().is_empty());
+}
+
+#[tokio::test]
+async fn xm2_the_available_list_leaves_out_what_the_app_bundles() {
+    let fx = with(|_| {}).await;
+    let bundled = tempfile::tempdir().unwrap();
+    keyed(bundled.path(), "really", "really", &[]);
+    let root = bundled.path().join("extensions");
+    std::fs::write(
+        root.join("index.json"),
+        json!([{"name": "really", "source": "bundled", "version": "0.1.0"},
+               {"name": "other", "source": "npm:other-extension"}])
+        .to_string(),
+    )
+    .unwrap();
+    let listed = host_with_bundle(&fx, &root).available();
+    assert_eq!(
+        listed
+            .iter()
+            .map(|row| row.name.as_str())
+            .collect::<Vec<_>>(),
+        ["other"],
+        "a bundled Extension is a Bundled row, and Add must never receive the source \"bundled\""
+    );
 }
 
 #[tokio::test]

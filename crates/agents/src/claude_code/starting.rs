@@ -13,10 +13,34 @@ fn is_question(text: &str) -> bool {
             .all(|word| lower.contains(word))
 }
 
+fn trust_question(lines: &[String]) -> Option<String> {
+    let cells: Vec<&str> = lines
+        .iter()
+        .map(|line| line.trim_matches(['│', ' ']))
+        .collect();
+    cells
+        .iter()
+        .any(|text| text.contains("directory you created or one you trust"))
+        .then_some(())?;
+    let mut after = cells
+        .iter()
+        .skip_while(|text| !text.starts_with("Adding a new directory"));
+    let first = after.next()?;
+    let named = first.split_once(':').map_or("", |(_, rest)| rest.trim());
+    let dir = if named.is_empty() {
+        after.find(|text| !text.is_empty())?
+    } else {
+        named
+    };
+    Some(format!("waiting on a trust prompt for {dir}"))
+}
+
 pub(crate) fn pre_session_question(lines: &[String]) -> Option<String> {
-    lines.iter().find_map(|line| {
-        let text = line.trim_matches(['│', ' ']);
-        is_question(text).then(|| text.to_owned())
+    trust_question(lines).or_else(|| {
+        lines.iter().find_map(|line| {
+            let text = line.trim_matches(['│', ' ']);
+            is_question(text).then(|| text.to_owned())
+        })
     })
 }
 

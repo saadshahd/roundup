@@ -622,7 +622,7 @@ async fn ec5637d_auto_many_candidates_index_history_once() {
     for row in fixture.history.lock().iter_mut().take(64) {
         row["body"] = json!("[auto todo:999 unassigned:0]\nold");
     }
-    let counts = auto::counts::measure(|| async { auto::tell(&reader).await.unwrap() }).await;
+    let counts = auto::counts::measure(|| async { auto::tell(&reader, None).await.unwrap() }).await;
     assert_eq!(counts, (128, 512, 1));
     eprintln!("EC5637d [identity formations, eligible first lines, sorted indexes]: {counts:?}");
     let expected: Vec<_> = (1..=64)
@@ -642,7 +642,8 @@ async fn ec5637d_auto_zero_and_one_candidate_avoid_sorting() {
             vec![auto_message(Actor::daemon(), body)],
             vec![],
         );
-        let counts = auto::counts::measure(|| async { auto::tell(&reader).await.unwrap() }).await;
+        let counts =
+            auto::counts::measure(|| async { auto::tell(&reader, None).await.unwrap() }).await;
         assert_eq!(counts, (usize::try_from(candidates).unwrap(), extracted, 0));
         let expected = if sent {
             vec![json!({"to":"door","kind":"note","body":auto_body(1,0)})]
@@ -696,7 +697,7 @@ async fn ec5637d_auto_identity_preserves_actor_and_history_predicates() {
                 vec![auto_message(actor.clone(), &text)],
                 changes.clone(),
             );
-            auto::tell(&reader).await.unwrap();
+            auto::tell(&reader, None).await.unwrap();
             let mut expected = if suppress {
                 vec![]
             } else {
@@ -706,7 +707,7 @@ async fn ec5637d_auto_identity_preserves_actor_and_history_predicates() {
                 expected.push(json!({"to":"door","kind":"note","body":auto_body(2,7)}));
             }
             assert_eq!(*fixture.sent.lock(), expected, "{text}");
-            auto::tell(&reader).await.unwrap();
+            auto::tell(&reader, None).await.unwrap();
             assert_eq!(*fixture.sent.lock(), expected, "repeat {text}");
         }
     }
@@ -734,7 +735,7 @@ async fn ec5637d_auto_required_reads_propagate() {
             None,
             String::new(),
         );
-        assert!(auto::tell(&reader).await.is_err(), "{method}");
+        assert!(auto::tell(&reader, None).await.is_err(), "{method}");
         assert!(fixture.sent.lock().is_empty(), "{method}");
     }
 }
