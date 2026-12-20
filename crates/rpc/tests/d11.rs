@@ -25,13 +25,16 @@ impl EventLog for Memory {
         Ok(seq)
     }
 
-    fn read(&self, after: u64, limit: usize) -> Result<Vec<Event>, RpcError> {
+    fn read(&self, after: u64, limit: usize) -> Result<Vec<(u64, bytes::Bytes)>, RpcError> {
         let saved = self.0.lock().unwrap();
         Ok(saved
             .iter()
             .skip(after as usize)
             .take(limit)
-            .cloned()
+            .map(|event| {
+                let json = serde_json::to_vec(event).unwrap();
+                (event.seq.unwrap(), json.into())
+            })
             .collect())
     }
 

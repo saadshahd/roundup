@@ -18,7 +18,7 @@ impl EventLog for Refusing {
         Err(RpcError::new(code::INTERNAL, "disk full"))
     }
 
-    fn read(&self, _after: u64, _limit: usize) -> Result<Vec<Event>, RpcError> {
+    fn read(&self, _after: u64, _limit: usize) -> Result<Vec<(u64, bytes::Bytes)>, RpcError> {
         Ok(Vec::new())
     }
 

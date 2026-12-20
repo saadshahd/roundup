@@ -13,6 +13,7 @@ mod kept_back;
 mod note_inbox;
 mod plan;
 mod pushes;
+mod rail;
 mod receiver_view;
 mod removal;
 pub mod restart;
@@ -43,13 +44,14 @@ use contracts::{Actor, ActorKind, EventData, Kind, Verb};
 use delivery::on_status;
 use delivery::{
     Ending, Pick, accept_receiver, accept_reservation, binding, deliver_pending as nudge,
-    load_rail_nodes, observe_rail_nodes, reconcile, start_listener,
+    reconcile, start_listener,
 };
 pub use delivery::{closes, ended};
 use dispatch::{is_receiver, item};
 pub use error::Error;
 use flight::confirm_ids;
 pub use note_inbox::NoteInbox;
+use rail::{load_rail_nodes, observe_rail_nodes};
 use receiver_view::{gone_drops, idle_batch};
 use rpc::{Bus, Ctx, Module, OpenError, RpcError, code};
 use runtime::{Inner, guarded, lock, log_failure, trip};

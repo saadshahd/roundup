@@ -196,6 +196,15 @@ impl Store {
         list_in(&self.db)
     }
 
+    pub(crate) fn any_unassigned_homed(&self) -> Result<bool, Error> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM todos WHERE done = 0 AND owner IS NULL AND home IS NOT NULL
+             AND (handling IS NULL OR handling <> '\"user\"'))",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn update(
         &self,
@@ -529,19 +538,22 @@ impl Store {
 
     /// Called inside the mutation transaction, before any write or History Change.
     pub(crate) fn require_change(&self, id: u32, expected: Option<u32>) -> Result<(), Error> {
-        if let Some(expected) = expected {
-            let current: u32 = self.db.query_row(
-                "SELECT COALESCE(MAX(seq), 0) FROM changes WHERE todo = ?1",
-                [id],
-                |row| row.get(0),
-            )?;
-            if current != expected {
-                return Err(Error::Conflict(format!(
-                    "todo {id} changed since the captured base"
-                )));
-            }
+        if let Some(expected) = expected
+            && self.last_seq(id)? != expected
+        {
+            return Err(Error::Conflict(format!(
+                "todo {id} changed since the captured base"
+            )));
         }
         Ok(())
+    }
+
+    pub(crate) fn last_seq(&self, id: u32) -> Result<u32, Error> {
+        Ok(self.db.query_row(
+            "SELECT COALESCE(MAX(seq), 0) FROM changes WHERE todo = ?1",
+            [id],
+            |row| row.get(0),
+        )?)
     }
 
     /// SH2: a stale `expected` Revision is CONFLICT naming the current one.

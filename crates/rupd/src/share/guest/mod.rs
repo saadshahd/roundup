@@ -135,7 +135,9 @@ impl Shared {
                     if let Ok(push) = serde_json::from_value::<Push>(
                         frame.get("params").cloned().unwrap_or_default(),
                     ) {
-                        task_owner.lock().clone_from(&push.snapshot.owner);
+                        if !push.snapshot.owner.is_empty() {
+                            task_owner.lock().clone_from(&push.snapshot.owner);
+                        }
                         *task_copy.lock() = Some(Copy { push, at: clock() });
                     }
                 } else if let Some(id) = frame.get("id").and_then(Value::as_u64) {

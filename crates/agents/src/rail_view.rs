@@ -680,6 +680,10 @@ impl Agents {
         Ok(self.shared.rail().name_or_gone(wire)?)
     }
 
+    pub fn former_holder(&self, name: &str) -> Option<RailNode> {
+        self.shared.rail().former_holder(name)
+    }
+
     /// Preserve canonical Rail identities after their nodes leave the live tree.
     pub fn rail_last_id(&self) -> Result<i64, RpcError> {
         Ok(self.shared.rail().last_id()?)

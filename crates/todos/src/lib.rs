@@ -70,6 +70,10 @@ impl Todos {
         Ok(self.store()?.list()?)
     }
 
+    pub fn any_unassigned_homed(&self) -> Result<bool, RpcError> {
+        Ok(self.store()?.any_unassigned_homed()?)
+    }
+
     /// [`Todos::list_all`] through `db`, a connection of the caller's own, so the Todos' own
     /// connection is not waited on.
     pub fn list_through(db: &rusqlite::Connection) -> Result<Vec<contracts::todo::Todo>, RpcError> {

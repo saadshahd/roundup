@@ -27,6 +27,7 @@ impl Agents {
         ctx: &Ctx,
         order: Order,
         pad: &str,
+        settled: &[String],
     ) -> Result<RailNode, RpcError> {
         let caller = self.shared.node(&ctx.actor.id)?;
         let mode = caller
@@ -37,13 +38,33 @@ impl Agents {
             before: (!mode).then(|| caller.id.clone()),
             fresh: None,
         };
+        let base = format!(
+            "Read Pad `{pad}` with `pad_read` first: it holds the detail this order leaves out."
+        );
+        let pin_len = self
+            .shared
+            .rail()
+            .pin(crate::rail::agent_id(&caller.id)?)?
+            .as_ref()
+            .and_then(crate::order::pin_line)
+            .map_or(0, |line| "\n\n".len() + line.len());
+        let size = |details: &str| pin_len + crate::order::steer(&order, Some(details)).len();
+        let limit = context_fit::MAX_BODY_BYTES;
+        if size(&base) > limit {
+            return Err(RpcError::new(
+                rpc::code::INVALID_PARAMS,
+                format!(
+                    "the first prompt of this order is {} bytes and the limit is {limit}: put the detail in the Pad `{pad}`, keep the order short",
+                    size(&base)
+                ),
+            ));
+        }
+        let prompt = with_settled(&base, pad, settled, |details| size(details) <= limit);
         let params = serde_json::from_value(serde_json::json!({
             "cwd": self.project_dir(),
             "role": "job",
             "order": order,
-            "prompt": format!(
-                "Read Pad `{pad}` with `pad_read` first: it holds the detail this order leaves out."
-            ),
+            "prompt": prompt,
         }))
         .map_err(RpcError::internal)?;
         self.spawn_in(ctx, params, Some(&takes)).await
@@ -54,6 +75,30 @@ impl Agents {
     pub async fn end_caller(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
         self.shared.retire(actor, id).await
     }
+}
+
+const SETTLED_HEADING: &str = "\n\nThe Door's settled answers (decided; do not ask them again):";
+
+fn with_settled(base: &str, pad: &str, entries: &[String], fits: impl Fn(&str) -> bool) -> String {
+    if entries.is_empty() {
+        return base.to_owned();
+    }
+    let omitted = format!("\n- (older answers are left out; Pad `{pad}` holds the detail)");
+    let build = |kept: usize| {
+        let mut text = format!("{base}{SETTLED_HEADING}");
+        if kept < entries.len() {
+            text.push_str(&omitted);
+        }
+        for entry in entries.iter().skip(entries.len() - kept) {
+            text.push_str(entry);
+        }
+        text
+    };
+    (0..=entries.len())
+        .rev()
+        .map(build)
+        .find(|text| fits(text))
+        .unwrap_or_else(|| base.to_owned())
 }
 
 fn continues(name: &str) -> String {
@@ -110,6 +155,10 @@ fn fit_note(text: &str, room: usize) -> String {
 
 /// PU2: the most of a pickup note the first prompt carries.
 pub const NOTE_MAX: usize = 32 * 1024;
+
+pub fn note_cut(pad: &str) -> String {
+    format!("\n\n(The note is cut here; read Pad `{pad}` with `pad_read` for the rest.)")
+}
 
 /// PU1, PU5: the one message that asks Agent `id` for its pickup note.
 pub fn note_ask(id: &str) -> String {
@@ -323,19 +372,23 @@ impl Agents {
             ""
         };
         let frame = |text: &str, cut: bool| {
-            let rest = if cut {
-                format!(
-                    "\n\n(The note is cut here; read Pad `{pad}` with `pad_read` for the rest.)"
-                )
+            let marker = note_cut(pad);
+            let text = if cut && !text.contains(&marker) {
+                let at = [UNREAD_HEADING, QUESTIONS_HEADING]
+                    .iter()
+                    .filter_map(|heading| text.find(heading))
+                    .min()
+                    .unwrap_or(text.len());
+                format!("{}{marker}{}", &text[..at], &text[at..])
             } else {
-                String::new()
+                text.to_owned()
             };
             format!(
                 "You pick up work an earlier Agent stopped. Its note is Pad `{pad}`; keep it \
                  current by rewriting that Pad, and begin with the note's Next step.\n\n\
                  Each decision in the note is marked `settled` or `working`. In your first reply, \
                  confirm every `working` decision, and every one with no mark, with the owner. \
-                 Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}{rest}"
+                 Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}"
             )
         };
         let pin_len = self

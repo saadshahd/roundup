@@ -18,7 +18,9 @@ roundup.app/Contents/
 │   ├── rup
 │   ├── terminal-owner
 │   ├── extensions/
-│   │   └── hum/            (rup-extension.json, package.json, dist/, defaults/)
+│   │   ├── index.json      (Extensions to Add, XM2; empty)
+│   │   ├── hum/            (rup-extension.json, package.json, dist/, defaults/)
+│   │   └── really/         (rup-extension.json, package.json, dist/)
 │   └── sidecar/
 │       ├── node
 │       ├── list.mjs
@@ -45,8 +47,7 @@ universal binaries and platform appearance variants are outside this command.
 rupd loads `extensions/` beside it as the built-in Extension folder (HU29) and runs each
 Extension with the `sidecar/node` beside it, so the App needs no Node on the user's `PATH`;
 `ROUNDUP_BUNDLED_EXTENSIONS` names another folder. A build run from a checkout loads none unless `ROUNDUP_BUNDLED_EXTENSIONS` names a folder; it then uses the Node on `PATH`. hum's `dist/index.js` is built by esbuild with its
-dependencies inlined, so the folder holds no `node_modules`. hum is off in every Project until
-the owner turns it on (HU9).
+dependencies inlined, so the folder holds no `node_modules`; really's is built the same way. `just app-bundle` writes `extensions/index.json` from the shipped manifests, an empty list today, because it holds only Extensions to Add and hum and really show as Bundled rows; `extension.available` drops any bundled name and reads it with no network (XM2). hum and really are off in every Project until the owner turns them on (HU9, XM13).
 
 ## Observe the extracted bundle
 
@@ -56,7 +57,7 @@ just app-bundle-check target/<rust-host>/release/bundle/macos/roundup.app
 
 The observer requires `cargo-nextest` and copies the actual bundle to a fresh temporary directory. It requires
 all four executables, the runtime and notices, refuses external sidecar symlinks,
-imports the SDK using that extracted Node, and requires `extensions/hum/` and loads its module with that Node. It runs the U4547e recovery and D5 attached-shutdown tests (`reopen`) against the
+imports the SDK using that extracted Node, and requires `extensions/hum/` and `extensions/really/`, loads each module with that Node, and checks that `index.json` lists neither. It runs the U4547e recovery and D5 attached-shutdown tests (`reopen`) against the
 extracted helpers. The Daemon fixture removes CLI and sidecar lookup overrides in this
 mode; only its fake local vendor program, isolated Project/data and socket are configured.
 The App ships no herdr-core (ADR 0012), so the observer builds the test-support core and

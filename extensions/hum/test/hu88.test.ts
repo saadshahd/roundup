@@ -98,7 +98,7 @@ describe("HU88", () => {
 		expect(rowsOf(panels.at(-1)).map((row) => row.title.slice(0, 2))).toEqual(["#2", "#3", "#4", "#5", "#1"]);
 	});
 
-	it("hu88_the_panel_shows_no_time_token_or_text_field", async () => {
+	it("hu88_the_panel_shows_no_time_token_and_one_add_field", async () => {
 		const { panels, runs } = setup();
 
 		await runs.owned(1);
