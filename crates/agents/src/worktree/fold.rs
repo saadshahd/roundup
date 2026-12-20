@@ -45,6 +45,16 @@ pub(crate) struct Changes {
     pub(crate) rescan: bool,
 }
 
+impl Changes {
+    /// Notes a changed path. Past [`PATHS`] the fold reads the whole status and ignores the list, so
+    /// the first path over the limit is kept and the rest are dropped.
+    pub(crate) fn note_path(&mut self, path: &Path) {
+        if self.paths.len() <= PATHS {
+            self.paths.insert(path.to_owned());
+        }
+    }
+}
+
 /// What a fold has read since it opened, for the tests that count it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Reads {
