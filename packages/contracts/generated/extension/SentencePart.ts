@@ -5,4 +5,5 @@ export type SentencePart = {
 	text: string,
 	tone?: extension$Shade.Shade | null,
 	link?: string | null,
+	mono?: boolean | null,
 };
