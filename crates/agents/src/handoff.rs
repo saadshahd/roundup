@@ -41,7 +41,14 @@ impl Agents {
         let base = format!(
             "Read Pad `{pad}` with `pad_read` first: it holds the detail this order leaves out."
         );
-        let size = |details: &str| crate::order::steer(&order, Some(details)).len();
+        let pin_len = self
+            .shared
+            .rail()
+            .pin(crate::rail::agent_id(&caller.id)?)?
+            .as_ref()
+            .and_then(crate::order::pin_line)
+            .map_or(0, |line| "\n\n".len() + line.len());
+        let size = |details: &str| pin_len + crate::order::steer(&order, Some(details)).len();
         let limit = context_fit::MAX_BODY_BYTES;
         if size(&base) > limit {
             return Err(RpcError::new(
