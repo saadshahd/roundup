@@ -157,7 +157,6 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
     push({ key: item, item, kind: "error", name: event.data.file, line: event.data.cause, selected: false, open: () => null });
   });
 
-  /** U492c: a card for an Agent leaves with the state that raised it. */
   const withdrawUnlessRaised = (id: string, kind: string) => {
     if (kind !== "needs-you" && kind !== "error") withdraw(owned(agentItem(id)));
   };
