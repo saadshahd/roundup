@@ -82,7 +82,7 @@ Evidence for `PRINCIPLES.md` P17.4. Source: the rupd data-oriented audit, 2026-1
 
 Dropped for no gain or no hot path: shaper row lists to inline capacity (capacity already reused, no steady-state allocation); glyph atlas map to a flat array (needs glyph-id interning, too large for ~2.4 µs per row); `Vec<bool>`, array of structs and hash tables in `gpu-terminal-host` (once per user action); Terminal slot hash map (slots already index a table with generation and flag bits); `HashMap<String, u64>` read cursors (a few entries, once per RPC).
 
-**A cache stays only while it beats every redesign tried against it.** The audit measured these and kept them; `PRINCIPLES.md` P17.2 still decides whether each is a cache of roundup's own data.
+**A cache is never the first fix; an existing one stays only while its measured with and without pair beats every redesign tried against it** (`PRINCIPLES.md` P17.2). The audit measured these six and kept them:
 
 | Cache | With → without | Redesign tried |
 |---|---|---|
@@ -93,7 +93,7 @@ Dropped for no gain or no hot path: shaper row lists to inline capacity (capacit
 | Event log ring of the last 10k rows | 5.1 MB per Daemon | removal needs a second read connection and saves 2–4 MB |
 | Worktree `PatchIds` `LruCache` | no redesign measured | none |
 
-A PR that adds a cache, or a rewrite that removes one, carries the same before and after table (R25–R27).
+A PR that removes a cache, or keeps one the audit did not measure, carries the same before and after table (R25–R27).
 
 ## Off the hot path
 

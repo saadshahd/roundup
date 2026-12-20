@@ -117,9 +117,9 @@ Slowness comes from cost that grows with history, Agent count or time, and from 
 1. **Cost follows change.** CPU, allocations, wakeups and bytes held grow with what changed or what the user asked to see, never with history, store size, Agent count or time passing. Search and export span the store by nature; they meet their response budget at 100×.
    - Gate P17.G1: does a changed path do work that grows with rows, Agents, worktrees or elapsed time when the change is the same size, or start a timer or child process that fires while nothing changes?
    - Observer P17.O1: a fixture at 1× and 100× (rows, Agents, worktrees) with the same change does work within 10%; with nothing changing for 60 s, no roundup timer fires and no child process starts.
-2. **No cache of roundup's own data.** A cache is a stored value derived from data roundup owns that some write leaves unchanged until a reader, a timer or a miss refreshes it. A compiled constant and a value its writer updates in the same step (an index, a count, a reactive memo) are not caches.
-   - Gate P17.G2: does any write to the source finish without updating this value in the same step? Yes → delete it and make the read fast.
-   - Observer P17.O2: write to the source, then read the value with no timer, miss or second read between them; it equals a fresh read of the source.
+2. **A cache is never the first fix.** A cache is a stored value derived from data roundup owns that some write leaves unchanged until a reader, a timer or a miss refreshes it. A compiled constant and a value its writer updates in the same step (an index, a count, a reactive memo) are not caches. A slow read is redesigned first (P17.4). An existing cache stays only while its measured with and without pair beats every redesign tried against it (`docs/perf.md`, "Layout rewrites: audit cases").
+   - Gate P17.G2: does any write to the source finish without updating this value in the same step, with no with and without table in `docs/perf.md` or the PR that beats every redesign tried? Yes → delete it and make the read fast.
+   - Observer P17.O2: write to the source, then read the value with no timer, miss or second read between them; it equals a fresh read of the source. A cache that fails this keeps its place only through its with and without table.
 3. **Outside state folds on its change.** A copy of state roundup does not own (git, GitHub, Claude Code transcripts) updates only on that source's change signal; where none exists, only while something is pending (a running check, armed auto-merge) or right after roundup's own act (a push, an Agent's `gh` command). It shows its age.
    - Gate P17.G3: is a copy of outside state refreshed by a timer or by a read, or does it show no age?
    - Observer P17.O3: with nothing pending and no act of roundup's own, a copy's source is read zero times in 60 s; a change signal or an act refreshes it once.
@@ -134,7 +134,7 @@ Slowness comes from cost that grows with history, Agent count or time, and from 
    | inline capacity (`smallvec` or `arrayvec`) | a heap `Vec` | the path allocates the list on every operation and it usually holds under the capacity |
    | a bitset | `Vec<bool>` | the flags are read or counted as a set |
 
-   A cache is never the fix: a slow design is redesigned (P17.2). A rewrite lands only with its measured pair; one that measures no faster than the shape it replaces is dropped (`docs/perf.md`, "Layout rewrites: audit cases").
+   A cache is never the first fix: redesign first (P17.2). A rewrite lands only with its measured pair; one that measures no faster than the shape it replaces is dropped (`docs/perf.md`, "Layout rewrites: audit cases").
    - Gate P17.G4: does a PR that adds or changes a hot-path structure carry no before and after table of allocations and time per operation, or does the table show no gain, or does a hot path still hold a shape from the Instead-of column that the table does not justify keeping?
    - Observer P17.O4: the PR's before and after table of allocations and time per operation, from one observer command on one host (`docs/perf.md`, R25–R27).
 5. **The user waits on nothing roundup holds.** Typing echo p95 is at most 2 ms above a plain terminal on the same Mac, ten Agents working. A local action (select a Rail row, switch Terminal, open a Pad, Todo or Changes) paints its final layout in the next frame (16 ms p95) with no Loading frame; model, git and GitHub content arrives in place at final size.
@@ -154,4 +154,4 @@ A performance PR carries a Gate answer for the rules its type names; the Reviewe
 | App list | 1, 4, 5 |
 | App start | 5, 6 |
 
-Copies of outside state stay, refreshed only on a change signal; every cache of roundup's own data goes (the user's pick, 2026-12-07).
+Copies of outside state stay, refreshed only on a change signal; a cache of roundup's own data goes unless its measured with and without pair beats every redesign tried (the user's picks, 2026-12-07 and 2026-12-20).
