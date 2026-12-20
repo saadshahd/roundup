@@ -231,7 +231,7 @@ impl Daemon {
             project: p.project.clone(),
             id: p.id.clone(),
         };
-        if self.project.to_string_lossy() != p.project {
+        if !self.names_project(&p.project) {
             return Err(RpcError::forbidden("work belongs to another Project"));
         }
         if !self.rail().await?.iter().any(|n| n.id == p.id) {
