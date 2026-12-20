@@ -24,6 +24,6 @@ export const fakeDollar = (over: Partial<Dollar> = {}): Dollar => ({
 });
 
 /** hum's `Host` over a `$` whose `daemon.ping` names `project`, as `register` builds it. */
-export const hostIn = (project: string) =>
+export const hostIn = (project: string, over: Dollar = fakeDollar({ daemon: { ping: async () => ({ project }) } })) =>
 	// SAFETY: hostOf reads only `show` from `on`, which these tests never call.
-	hostOf(Object.assign(() => ({}), { show: async () => undefined }) as never, fakeDollar({ daemon: { ping: async () => ({ project }) } }));
+	hostOf(Object.assign(() => ({}), { show: async () => undefined }) as never, over);
