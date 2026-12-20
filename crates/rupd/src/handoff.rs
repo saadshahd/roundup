@@ -255,27 +255,34 @@ pub(crate) fn with_unread(
     };
     let unread = messages.unread_by(id).unwrap_or_default();
     let unread_ids: std::collections::HashSet<u32> = unread.iter().map(|m| m.id).collect();
-    if !unread.is_empty() {
-        note.push_str(agents::UNREAD_HEADING);
-        for message in unread {
-            let entry = format!(
-                "\n- {:?} {} ({:?}): {}",
-                message.from.kind, message.from.id, message.kind, message.body
-            );
-            note.push_str(&entry);
-            carry.entries.push((message.id, entry));
-        }
+    let mut entries = String::new();
+    for message in unread {
+        let entry = format!(
+            "\n- {:?} {} ({:?}): {}",
+            message.from.kind, message.from.id, message.kind, message.body
+        );
+        entries.push_str(&entry);
+        carry.entries.push((message.id, entry));
     }
+    if !entries.is_empty() {
+        entries.insert_str(0, agents::UNREAD_HEADING);
+    }
+    let marker = agents::note_cut(&format!("note-{id}"));
     let history = messages.history().unwrap_or_default();
-    let tail = earlier_questions(&history, id, &unread_ids, note.len());
-    if tail.is_empty() {
-        return (note, carry);
+    let fit = note
+        .len()
+        .min(agents::NOTE_MAX.saturating_sub(entries.len() + marker.len()));
+    let tail = earlier_questions(&history, id, &unread_ids, entries.len() + fit);
+    let budget = agents::NOTE_MAX.saturating_sub(entries.len() + tail.len());
+    if note.len() > budget && (!entries.is_empty() || !tail.is_empty()) {
+        let mut keep = budget.saturating_sub(marker.len());
+        while !note.is_char_boundary(keep) {
+            keep -= 1;
+        }
+        note.truncate(keep);
+        note.push_str(&marker);
     }
-    let mut keep = note.len().min(agents::NOTE_MAX.saturating_sub(tail.len()));
-    while !note.is_char_boundary(keep) {
-        keep -= 1;
-    }
-    note.truncate(keep);
+    note.push_str(&entries);
     note.push_str(&tail);
     (note, carry)
 }
