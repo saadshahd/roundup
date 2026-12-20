@@ -75,11 +75,7 @@ impl Case {
         )
         .unwrap();
         std::fs::set_permissions(shim.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
-        let path = format!(
-            "{}:{}",
-            shim.display(),
-            std::env::var("PATH").unwrap_or_default()
-        );
+        let path = format!("{}:/usr/local/bin:/usr/bin:/bin", shim.display());
         let rup = Path::new(env!("CARGO_BIN_EXE_rupd")).with_file_name("rup");
         assert!(rup.is_file(), "cargo build -p rup first");
         let daemon = rupd_harness::start(
