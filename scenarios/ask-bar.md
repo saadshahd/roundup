@@ -306,7 +306,7 @@ Checks on main:
 
 No implementation is delivered by this specification.
 
-Policy amendment — owner decision of 2026-11-27 (#8072, frame D-ask, "Yes, build this"): "`@hum` in the Ask bar files a new hum item, and Write a note / Request changes in hum's panel open the same Ask bar aimed at the open item. The panel keeps no text field of its own." Write a note and Request changes open the Ask bar on `@<mode> #<item> ` with the caret after it; the bar stays one line with one border (U8046a). Builds after #8061 (EP19, EP20, EP21 in `scenarios/extension-panels.md`), #8046 and #8070 (U8070, `scenarios/ui-extension-panel.md`).
+Policy amendment — owner decision of 2026-11-27 (#8072, frame D-ask, "Yes, build this"): "`@hum` in the Ask bar files a new hum item, and Write a note / Request changes in hum's panel open the same Ask bar aimed at the open item. The panel keeps no text field of its own." (Superseded 2026-12-19 for hum's panel by HU126 in `scenarios/hum.md`: the panel has one add field.) Write a note and Request changes open the Ask bar on `@<mode> #<item> ` with the caret after it; the bar stays one line with one border (U8046a). Builds after #8061 (EP19, EP20, EP21 in `scenarios/extension-panels.md`), #8046 and #8070 (U8070, `scenarios/ui-extension-panel.md`).
 
 **Precedence.** A design check that reads a decision here as a defect changes how it is drawn, never the decision. When two cannot both hold, `ask` (`flag:needs-user`). Every word shown is read from `copy.ts`. No new RPC method, type or contract: the Daemon side is EP19 to EP21.
 
