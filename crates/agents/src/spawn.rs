@@ -675,6 +675,7 @@ impl Agents {
                 return Err(err);
             }
         };
+        let had_prompt = prompt.is_some();
         let prompts = self.shared.finish_starting(id, attempt, |named| {
             Run::starting(
                 adapter,
@@ -697,6 +698,9 @@ impl Agents {
                 return Err(err);
             }
         };
+        if had_prompt && let Err(err) = self.shared.save_input_started(id, attempt) {
+            log::warn!("agents: could not persist the first input of {id}: {err}");
+        }
         self.shared
             .bound_first_prompt(id, attempt, (self.shared.clock)());
         for prompt in prompts {
