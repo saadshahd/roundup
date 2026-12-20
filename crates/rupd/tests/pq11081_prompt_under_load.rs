@@ -117,3 +117,40 @@ async fn pq11081b_a_repeated_prompt_while_pending_returns_the_first_message() {
     assert_eq!(messages(&run).await.len(), 1);
     run.finish().await;
 }
+
+#[tokio::test]
+async fn pq11130a_a_hot_daemon_refuses_a_prompt_to_an_ended_agent_without_a_message() {
+    let run = child_run::Run::start_with(|project| {
+        std::fs::write(project.join("hot-cpu"), "650").unwrap();
+    })
+    .await;
+    idle(&run).await;
+    rupd_harness::agent_spool_drained(run.dir.path(), &run.child).await;
+    run.user
+        .request("agent.stop", json!({"id":run.child}))
+        .await
+        .unwrap();
+    let refused = run
+        .user
+        .request("agent.prompt", json!({"id":run.child,"text":"the answer"}))
+        .await
+        .expect_err("an ended Agent refuses the prompt");
+    let text = format!("{refused:?}");
+    assert!(
+        text.contains("is not running; leave it a Message with message_send"),
+        "{text}"
+    );
+    assert!(!text.contains("waiting"), "{text}");
+    assert!(messages(&run).await.is_empty());
+}
+
+#[tokio::test]
+async fn pq11130b_a_restarted_daemon_clears_the_hot_reading_at_start() {
+    let run = child_run::Run::start_with(|project| {
+        std::fs::write(project.join("hot-cpu"), "650").unwrap();
+    })
+    .await;
+    let reading = run.daemon.socket.with_file_name("hot-cpu");
+    assert!(!reading.exists(), "the stale reading survived start");
+    run.finish().await;
+}

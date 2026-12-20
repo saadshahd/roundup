@@ -63,6 +63,7 @@ pub async fn serve(
                 .map(std::path::Path::to_path_buf)
         })
         .unwrap_or_else(|| daemon.data_dir.clone());
+    crate::hot::publish(&reading_dir, 0.0);
     tokio::spawn(crate::hot::watch(daemon.data_dir.clone(), reading_dir));
     daemon.extensions.start(&daemon);
     daemon.config.start(&daemon);
