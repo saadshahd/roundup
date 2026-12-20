@@ -126,13 +126,39 @@ async fn sh19_an_asleep_owner_gives_the_cause_and_nothing_queues() {
     assert!(silent(&mut owner).await);
 }
 
-async fn request(owner: &mut Owner) -> (Value, Value, Value) {
+#[tokio::test(start_paused = true)]
+async fn sh19_a_frozen_owner_fails_the_edit_within_the_bound() {
+    let (link, mut owner) = link();
+    let shared = Shared::serve(link, "sam", || 7_000);
+    let started = tokio::time::Instant::now();
+    let (sent, answered) = tokio::join!(
+        request(&mut owner),
+        tokio::time::timeout(
+            ANSWER_WAIT + Duration::from_secs(1),
+            shared.call("todo.create", json!({"title": "t"})),
+        )
+    );
+    let err = answered
+        .expect("the call ends within the bound")
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "sam's Mac is unreachable (asleep or offline)"
+    );
+    assert!(started.elapsed() <= ANSWER_WAIT);
+    assert!(shared.pending.lock().is_empty());
+    let deadline = 7_000 + i64::try_from(RUN_BY.as_millis()).unwrap();
+    assert_eq!(sent.3, json!(deadline));
+}
+
+async fn request(owner: &mut Owner) -> (Value, Value, Value, Value) {
     let line = owner.from_guest.next_line().await.unwrap().unwrap();
     let frame: Value = serde_json::from_str(&line).unwrap();
     (
         frame["method"].clone(),
         frame["params"].clone(),
         frame["id"].clone(),
+        frame["deadline"].clone(),
     )
 }
 
@@ -222,7 +248,7 @@ async fn sh18_knock_signs_the_challenge_in_the_knock_namespace() {
             })
             .await
     });
-    let (method, params, id) = request(&mut owner).await;
+    let (method, params, id, _) = request(&mut owner).await;
     assert_eq!(method, "share.knock");
     assert_eq!(params, json!({"link": "l", "nodekey": "nk"}));
     owner
@@ -236,7 +262,7 @@ async fn sh18_knock_signs_the_challenge_in_the_knock_namespace() {
         )
         .await
         .unwrap();
-    let (method, params, id) = request(&mut owner).await;
+    let (method, params, id, _) = request(&mut owner).await;
     assert_eq!(method, "share.prove");
     assert_eq!(params["signature"], "SIGNATURE\n");
     assert_eq!(params["login"], "login");

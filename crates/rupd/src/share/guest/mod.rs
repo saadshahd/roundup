@@ -1,6 +1,6 @@
 //! SH18, SH19: the Guest's side of a shared Workstream. One Link to the owner's Mac carries the
-//! Guest's calls and the owner's pushes; the copy is whatever the last push said. A Link that ended
-//! fails each edit with its cause: nothing queues, nothing polls and a read refreshes nothing.
+//! Guest's calls and the owner's pushes; the copy is whatever the last push said. An ended Link or
+//! an unanswered call fails the edit with its cause: nothing queues, polls or refreshes on a read.
 
 use std::collections::HashMap;
 use std::io;
@@ -85,7 +85,12 @@ pub enum EditError {
     Refused(String),
 }
 
+pub const ANSWER_WAIT: Duration = Duration::from_secs(20);
+
+pub const RUN_BY: Duration = Duration::from_secs(10);
+
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
+type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 /// One Guest's Link to the owner's Mac for one shared Workstream.
 pub struct Shared {
@@ -95,6 +100,7 @@ pub struct Shared {
     pending: Pending,
     up: Arc<AtomicBool>,
     next: AtomicU64,
+    clock: Clock,
     _hold: Arc<Mutex<Option<Box<dyn Send>>>>,
 }
 
@@ -102,6 +108,8 @@ impl Shared {
     /// Serves `link` until it ends. `clock` reads this Mac's time for the copy's age.
     pub fn serve(link: Link, owner: &str, clock: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
         let Link { read, write, hold } = link;
+        let clock: Clock = Arc::new(clock);
+        let task_clock = Arc::clone(&clock);
         let copy = Arc::new(Mutex::new(None));
         let pending = Pending::default();
         let up = Arc::new(AtomicBool::new(true));
@@ -138,7 +146,10 @@ impl Shared {
                         if !push.snapshot.owner.is_empty() {
                             task_owner.lock().clone_from(&push.snapshot.owner);
                         }
-                        *task_copy.lock() = Some(Copy { push, at: clock() });
+                        *task_copy.lock() = Some(Copy {
+                            push,
+                            at: task_clock(),
+                        });
                     }
                 } else if let Some(id) = frame.get("id").and_then(Value::as_u64) {
                     let answer = match frame.get("error") {
@@ -165,6 +176,7 @@ impl Shared {
             pending,
             up,
             next: AtomicU64::new(1),
+            clock,
             _hold: child,
         }
     }
@@ -179,7 +191,7 @@ impl Shared {
         self.copy.lock().clone()
     }
 
-    /// One call on the owner's Daemon; the Guest's edit is this call, never a queued write.
+    /// One call on the owner's Daemon, run by its `deadline` or never; the edit never queues.
     pub async fn call(&self, method: &str, params: Value) -> Result<Value, EditError> {
         let unreachable = || EditError::Unreachable(self.owner.lock().clone());
         if !self.up.load(Ordering::SeqCst) {
@@ -192,15 +204,27 @@ impl Shared {
             self.pending.lock().remove(&id);
             return Err(unreachable());
         }
-        let request = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        let deadline =
+            (self.clock)().saturating_add(i64::try_from(RUN_BY.as_millis()).unwrap_or(i64::MAX));
+        let request = json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": params,
+            "deadline": deadline,
+        });
         if self.out.send(format!("{request}\n")).is_err() {
             self.pending.lock().remove(&id);
             return Err(unreachable());
         }
-        match answer.await {
-            Ok(Ok(value)) => Ok(value),
-            Ok(Err(message)) => Err(EditError::Refused(message)),
-            Err(_) => Err(unreachable()),
+        match tokio::time::timeout(ANSWER_WAIT, answer).await {
+            Ok(Ok(Ok(value))) => Ok(value),
+            Ok(Ok(Err(message))) => Err(EditError::Refused(message)),
+            Ok(Err(_)) => Err(unreachable()),
+            Err(_) => {
+                self.pending.lock().remove(&id);
+                Err(unreachable())
+            }
         }
     }
 

@@ -506,3 +506,48 @@ async fn sh45_a_joined_guest_edits_over_the_same_connection() {
     drop(lines);
     handler.await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn sh19_a_call_past_its_deadline_is_never_run() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::UnixStream;
+    let room = room().await;
+    let (client, server) = UnixStream::pair().unwrap();
+    let handler = tokio::spawn(crate::connection::handle(server, Arc::new(room.daemon)));
+    let (read, mut write) = client.into_split();
+    let mut lines = BufReader::new(read).lines();
+    let now = provenance::now_ms();
+    let calls = [
+        json!({"peer": NODE}),
+        json!({"id":1,"method":"share.join","params":{"workstream":room.shared,"login":"alex"}}),
+        json!({"id":2,"method":"todo.create","params":{"title":"late"},"deadline":now - 1}),
+        json!({"id":3,"method":"todo.create","params":{"title":"on time"},"deadline":now + 60_000}),
+        json!({"id":4,"method":"todo.list","params":{}}),
+    ];
+    let wire: String = calls.iter().map(|call| format!("{call}\n")).collect();
+    write.write_all(wire.as_bytes()).await.unwrap();
+    let mut replies = std::collections::HashMap::new();
+    while replies.len() < 4 {
+        let frame: Value =
+            serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        if let Some(id) = frame["id"].as_u64() {
+            replies.insert(id, frame);
+        }
+    }
+    assert!(
+        replies[&2]["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("deadline")
+    );
+    let titles: Vec<&str> = replies[&4]["result"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|todo| todo["title"].as_str())
+        .collect();
+    assert_eq!(titles, ["on time"]);
+    drop(write);
+    drop(lines);
+    handler.await.unwrap().unwrap();
+}
