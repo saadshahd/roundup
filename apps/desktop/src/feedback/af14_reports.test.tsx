@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import type { Filed } from "@contracts/feedback/Filed";
 import type { Draft } from "@contracts/feedback/Draft";
+import type { DraftId } from "@contracts/feedback/DraftId";
+import type { DraftMerge } from "@contracts/feedback/DraftMerge";
 import { afterEach, expect, it, vi } from "vitest";
 import { RpcError } from "../app/seam";
 import { DrawerHost } from "../drawer/DrawerHost";
@@ -48,13 +50,28 @@ const mount = async (drafts: Draft[] = seeded()) => {
   app.handlers["machine.list"] = () => ({ machines: [], version: "0.1.21" });
   app.handlers["feedback.check"] = () => ({ gh: "ready", diagnostics: "" });
   app.handlers["feedback.drafts"] = () => visible();
-  app.handlers["feedback.draftGet"] = (params) => live.get((params as { draft: string }).draft) ?? null;
-  app.handlers["feedback.draftDrop"] = (params) => { dropped.add((params as { draft: string }).draft); return null; };
-  app.handlers["feedback.draftRestore"] = (params) => { dropped.delete((params as { draft: string }).draft); return null; };
-  app.handlers["feedback.draftDiscard"] = (params) => { discarded.push(params); return null; };
-  app.handlers["feedback.draftMerge"] = (params) => {
-    const ids = (params as { drafts: string[] }).drafts;
-    const parts = ids.map(id => live.get(id)!);
+  app.handlers["feedback.draftGet"] = (params: DraftId) => live.get(params.draft) ?? null;
+  app.handlers["feedback.draftDrop"] = (params: DraftId) => {
+    dropped.add(params.draft);
+
+    return null;
+  };
+
+  app.handlers["feedback.draftRestore"] = (params: DraftId) => {
+    dropped.delete(params.draft);
+
+    return null;
+  };
+
+  app.handlers["feedback.draftDiscard"] = (params: DraftId) => {
+    discarded.push(params);
+
+    return null;
+  };
+
+  app.handlers["feedback.draftMerge"] = (params: DraftMerge) => {
+    const ids = params.drafts;
+    const parts = ids.flatMap(id => live.get(id) ?? []);
     const merged = base("m1", parts.map(part => part.text).join("\n"), parts.flatMap(part => part.calls), parts.flatMap(part => part.notes));
 
     for (const id of ids) live.delete(id);
@@ -62,7 +79,13 @@ const mount = async (drafts: Draft[] = seeded()) => {
 
     return merged;
   };
-  app.handlers["feedback.send"] = (params) => { sends.push(params); return filed(); };
+
+  app.handlers["feedback.send"] = (params) => {
+    sends.push(params);
+
+    return filed();
+  };
+
   app.feedbackFacts = async () => ({ version: "1.2.3", commit: "abc", macos: "15.1" });
   app.claudeBinary = async () => null;
   app.opencodeBinary = async () => null;
@@ -91,10 +114,32 @@ const openPane = async () => {
   });
 };
 
+const says = (scope: Element | null | undefined, text: string) => (scope?.textContent ?? "").includes(text);
+
+const buttonOf = (scope: HTMLElement, name: string) => within(scope).queryByRole("button", { name });
+
+const sendOf = () => {
+  const form = document.querySelector<HTMLElement>(".feedback-form");
+
+  if (!form) throw new Error("no dialog");
+
+  return within(form).getByRole("button", { name: "Send" });
+};
+
 const rowsOf = (pane: HTMLElement) => [...pane.querySelectorAll<HTMLElement>(".reports-row")];
 
+const textareaOf = (pane: HTMLElement) => {
+  const field = pane.querySelector("textarea");
+
+  if (!field) throw new Error("no textarea");
+
+  return field;
+};
+
 const openDraft = async (pane: HTMLElement, text: string) => {
-  const row = rowsOf(pane).find(each => each.textContent?.includes(text))!;
+  const row = rowsOf(pane).find(each => says(each, text));
+
+  if (!row) throw new Error(`no row ${text}`);
 
   fireEvent.click(within(row).getByRole("button", { name: "Open" }));
   await waitFor(() => expect(pane.querySelector("textarea")).not.toBeNull());
@@ -106,14 +151,14 @@ it("af14_selecting_the_mark_lists_the_drafts_and_one_opens_with_calls_and_notes"
   const pane = await openPane();
 
   expect(rowsOf(pane).map(row => row.querySelector(".reports-first")?.textContent)).toEqual(["newer report", "third report", "older report"]);
-  expect(rowsOf(pane)[0]?.textContent).toContain("2 calls");
-  expect(rowsOf(pane)[0]?.textContent).toContain("1 note");
+  expect(says(rowsOf(pane)[0], "2 calls")).toBe(true);
+  expect(says(rowsOf(pane)[0], "1 note")).toBe(true);
   await openDraft(pane, "newer report");
   expect(pane.querySelector("textarea")?.value).toBe("newer report");
   expect(pane.querySelectorAll(".reports-call").length).toBe(2);
-  expect(pane.textContent).toContain("bang");
-  expect(pane.textContent).toContain('{"q":"crash"}');
-  expect(pane.textContent).toContain("seen twice");
+  expect(says(pane, "bang")).toBe(true);
+  expect(says(pane, '{"q":"crash"}')).toBe(true);
+  expect(says(pane, "seen twice")).toBe(true);
 });
 
 it("af14_send_opens_the_dialog_with_the_draft_and_a_failed_send_keeps_it", async () => {
@@ -121,7 +166,7 @@ it("af14_send_opens_the_dialog_with_the_draft_and_a_failed_send_keeps_it", async
   const pane = await openPane();
 
   await openDraft(pane, "newer report");
-  fireEvent.input(pane.querySelector("textarea")!, { target: { value: "newer report, edited" } });
+  fireEvent.input(textareaOf(pane), { target: { value: "newer report, edited" } });
   fireEvent.click(within(pane).getByRole("button", { name: "Send" }));
 
   const field = await waitFor(() => {
@@ -133,16 +178,15 @@ it("af14_send_opens_the_dialog_with_the_draft_and_a_failed_send_keeps_it", async
   });
 
   expect(field.value).toBe("newer report, edited");
-  expect(document.querySelector(".feedback-form")?.textContent).toContain("roundup 1.2.3");
+  expect(says(document.querySelector(".feedback-form"), "roundup 1.2.3")).toBe(true);
   answer(async () => { throw new RpcError(-32002, "gh: HTTP 401: Bad credentials"); });
-  fireEvent.click(within(document.querySelector<HTMLElement>(".feedback-form")!).getByRole("button", { name: "Send" }));
+  fireEvent.click(sendOf());
   await waitFor(() => expect(sends).toHaveLength(1));
-  const submit = () => within(document.querySelector<HTMLElement>(".feedback-form")!).getByRole("button", { name: "Send" });
 
-  await waitFor(() => expect(submit().getAttribute("aria-disabled")).not.toBe("true"));
+  await waitFor(() => expect(sendOf().getAttribute("aria-disabled")).not.toBe("true"));
   expect(discarded).toEqual([]);
   answer(async () => ({ number: 7300, url: ISSUE }));
-  fireEvent.click(submit());
+  fireEvent.click(sendOf());
   await waitFor(() => expect(discarded).toEqual([{ draft: "d2" }]));
 });
 
@@ -152,13 +196,13 @@ it("af14_drop_removes_and_undo_restores_with_calls_and_notes", async () => {
 
   await openDraft(pane, "newer report");
   fireEvent.click(within(pane).getByRole("button", { name: "Drop" }));
-  await waitFor(() => expect(rowsOf(pane).map(row => row.textContent).join()).not.toContain("newer report"));
+  await waitFor(() => expect(rowsOf(pane).some(row => says(row, "newer report"))).toBe(false));
   expect(app.calls.filter(each => each.method === "feedback.draftDrop").map(each => each.params)).toEqual([{ draft: "d2" }]);
   fireEvent.click(await within(pane).findByRole("button", { name: "Undo" }));
   await waitFor(() => expect(rowsOf(pane)).toHaveLength(3));
   expect(app.calls.filter(each => each.method === "feedback.draftRestore").map(each => each.params)).toEqual([{ draft: "d2" }]);
-  expect(rowsOf(pane)[0]?.textContent).toContain("2 calls");
-  expect(rowsOf(pane)[0]?.textContent).toContain("1 note");
+  expect(says(rowsOf(pane)[0], "2 calls")).toBe(true);
+  expect(says(rowsOf(pane)[0], "1 note")).toBe(true);
 });
 
 it("af14_a_drop_is_final_after_the_undo_window", async () => {
@@ -171,9 +215,9 @@ it("af14_a_drop_is_final_after_the_undo_window", async () => {
   fireEvent.click(within(pane).getByRole("button", { name: "Drop" }));
   await within(pane).findByRole("button", { name: "Undo" });
   vi.advanceTimersByTime(7900);
-  expect(within(pane).queryByRole("button", { name: "Undo" })).not.toBeNull();
+  expect(buttonOf(pane, "Undo")).not.toBeNull();
   vi.advanceTimersByTime(200);
-  await waitFor(() => expect(within(pane).queryByRole("button", { name: "Undo" })).toBeNull());
+  await waitFor(() => expect(buttonOf(pane, "Undo")).toBeNull());
   expect(rowsOf(pane)).toHaveLength(2);
 });
 
@@ -181,15 +225,15 @@ it("af14_merge_keeps_every_call_and_note_once", async () => {
   const { app } = await mount();
   const pane = await openPane();
 
-  expect(within(pane).queryByRole("button", { name: "Merge" })).toBeNull();
-  fireEvent.click(within(rowsOf(pane)[0]!).getByRole("checkbox"));
-  expect(within(pane).queryByRole("button", { name: "Merge" })).toBeNull();
-  fireEvent.click(within(rowsOf(pane)[2]!).getByRole("checkbox"));
+  expect(buttonOf(pane, "Merge")).toBeNull();
+  fireEvent.click(within(rowsOf(pane)[0] ?? pane).getByRole("checkbox"));
+  expect(buttonOf(pane, "Merge")).toBeNull();
+  fireEvent.click(within(rowsOf(pane)[2] ?? pane).getByRole("checkbox"));
   fireEvent.click(within(pane).getByRole("button", { name: "Merge" }));
   await waitFor(() => expect(pane.querySelectorAll(".reports-call").length).toBe(3));
   expect(app.calls.filter(each => each.method === "feedback.draftMerge").map(each => each.params)).toEqual([{ drafts: ["d2", "d1"] }]);
   expect(pane.querySelectorAll(".reports-note").length).toBe(1);
-  expect(pane.textContent).toContain("boom");
-  expect(pane.textContent).toContain("bang");
-  expect(pane.textContent).toContain("crash");
+  expect(says(pane, "boom")).toBe(true);
+  expect(says(pane, "bang")).toBe(true);
+  expect(says(pane, "crash")).toBe(true);
 });

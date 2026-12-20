@@ -134,8 +134,8 @@ export const ReportsPane = (props: { agent: string }) => {
       </div>
     </>}</Show>
     <FloatingLine message={failure()} dismiss={() => setFailure(null)} />
-    <Show when={failure() === null && dropped() !== null}>
-      <FloatingLine status={copy.dropped} action={<BusyButton kind="quiet" busy={busy() === "undo"} busyLabel={copy.undoing} onClick={() => void undo(dropped()!)}>{copy.undo}</BusyButton>} />
+    <Show when={failure() === null ? dropped() : null}>{id =>
+      <FloatingLine status={copy.dropped} action={<BusyButton kind="quiet" busy={busy() === "undo"} busyLabel={copy.undoing} onClick={() => void undo(id())}>{copy.undo}</BusyButton>} />}
     </Show>
   </section>;
 };

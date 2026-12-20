@@ -70,6 +70,11 @@
     "kind": "reference",
     "sha256": "727d771c227290c7ce1c57af10229bf7cfb185a6aace115c63afbf34a158f6dd"
   },
+  "crates/rupd/src/feedback_tests.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "crates/rupd/src/github_send.rs": {
     "cleanup": "Launches no executable; it is library code of the rupd crate.",
     "data": "Runs a fake or user gh through the rupd library; no Daemon launch and no fallback data resolver.",

@@ -7,7 +7,6 @@ use serde_json::{Value, json};
 const VERSIONS: &str = "roundup 1.0 (abc123) · herdr-core 0.1.20 · macOS 26.1";
 const DIAGNOSTICS: &str = "- Agents running: 0\n\nRecent rupd log:\n```text\n(no lines)\n```\n";
 
-/// The body `feedback.send` files for `text`, with this module's versions and diagnostics.
 fn filed_body(text: &str) -> String {
     format!(
         "## What happened\n{text}\n\n## Done when\nThe behaviour above no longer happens; a scenario and a test name it.\n\n## Diagnostics\n- {VERSIONS}\n{DIAGNOSTICS}",
@@ -21,7 +20,6 @@ struct Setup {
     _project: tempfile::TempDir,
 }
 
-/// A signed-in `gh` of `version` that files Issue 7300 and keeps the file `--attach` names.
 fn gh_of(version: &str) -> String {
     format!(
         r#"case "$1" in
@@ -32,8 +30,6 @@ esac"#
     )
 }
 
-/// A Daemon whose `gh` is a fake running `body` and whose herdr-core is missing; the fake's
-/// argv and stdin are read from `bin`.
 fn setup(body: &str) -> Setup {
     let bin = tempfile::tempdir().unwrap();
     let project = tempfile::tempdir().unwrap();
@@ -743,7 +739,6 @@ async fn af14_an_agent_is_forbidden_drop_and_merge() {
     assert_eq!(drafts(&s).await.len(), 1);
 }
 
-/// A signed-in `gh` whose `issue view` says the Issue is `state`.
 fn gh_viewing(state: &str) -> String {
     format!(
         r#"case "$1 $2" in
