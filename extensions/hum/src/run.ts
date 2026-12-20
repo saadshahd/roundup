@@ -4,7 +4,7 @@ import type { CiStart, Host, ReadyChange, StepSpawn, TodoText } from "./host.ts"
 import shipped from "../defaults/hum.json" with { type: "json" };
 import { type CheckRan, tailOf } from "./checks.ts";
 import { enter } from "./chart.ts";
-import { alwaysStep, declaredKind, eventsOf, interactionOf, KIND_LINE, nextStep, takenKind } from "./machine.ts";
+import { alwaysStep, declaredKind, eventsOf, interactionOf, isClear, KIND_LINE, nextStep, takenKind, talksAt } from "./machine.ts";
 import { type CapEntry, runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
 import { partsOf } from "./split.ts";
 import { panelOf, type Wait } from "./panel.ts";
@@ -38,6 +38,8 @@ export type Library = {
 
 /** What an Agent's `step-ended` report is answered with: the cause when hum refuses it. */
 export type Report = { readonly deny: string } | { readonly done: true };
+
+const COMMIT_TRIES = 3;
 
 const branchOf = (todo: number): string => `hum/${todo}`;
 
@@ -136,7 +138,7 @@ export const createRuns = (host: Host, library: Library) => {
 		return state;
 	};
 
-	const reads = (run: Run) => ({ touched: () => [], talks: run.talks, review: run.review });
+	const reads = (run: Run) => ({ touched: () => [], talks: run.talks, clear: run.clear, review: run.review });
 	const config = library.config ?? Config.parse(shipped);
 
 	/** HU67: the model of the most specific `tiers` row for the step's purpose and the change's level; a row naming the role or the level beats one that omits it, and a step before the change has a level takes a row with none. */
@@ -362,6 +364,11 @@ export const createRuns = (host: Host, library: Library) => {
 		if (model !== undefined) params.model = model;
 
 		const earlier = run.last;
+
+		await host.worktree?.(params.worktree.branch);
+
+		if (earlier !== undefined) await host.stop?.(earlier);
+
 		const agent = await host.spawn(params);
 
 		Object.assign(run, { agent: agent.id, last: agent.id, agents: { ...run.agents, [run.state]: agent.id } });
@@ -453,6 +460,8 @@ export const createRuns = (host: Host, library: Library) => {
 			}
 
 			const run: Run = { kind, state: kind.machine.initial, talks: true, log: [], fixRuns: [] };
+
+			if (isClear(todo.body)) Object.assign(run, { clear: true, skipped: Object.keys(kind.machine.states).filter((state) => talksAt(kind, state)) });
 
 			if ((await host.settings()).runsOn === "GitHub CI" && host.startCi !== undefined) {
 				const started = { todo: id, step: run.state, branch: branchOf(id) };
@@ -686,20 +695,27 @@ export const createRuns = (host: Host, library: Library) => {
 		return park(id, run, "stuck", `The Agent of ${run.state} ended (${cause}) before the step finished. Restart, or stop?`, ["Restart", "Stop"], undefined, `the Agent ended: ${cause}`);
 	};
 
-	/** HU115: a build step's change is committed on its branch before the check starts. A failed commit holds the Todo at its step with a question; false then. */
-	const commitBuild = async (id: number, run: Run, anyStep = false): Promise<boolean> => {
-		if (!anyStep && !["build", "fix"].includes(run.kind.machine.states[run.state]?.invoke?.src ?? run.state)) return true;
+	/** HU115, HU122: hum commits what each step left in its Worktree before the next step starts, retrying a failed commit itself. A commit that still fails leaves the Todo stuck with the cause and asks nothing; false then. */
+	const commitStep = async (id: number, run: Run): Promise<boolean> => {
+		let said = "";
 
-		try {
-			await host.commit?.(run.branch ?? branchOf(id), `#${id} ${(await host.todo(id)).title}`);
+		for (let tries = 0; tries < COMMIT_TRIES; tries += 1) {
+			try {
+				await host.commit?.(run.branch ?? branchOf(id), `#${id} ${(await host.todo(id)).title}`);
 
-			return true;
-		} catch (error) {
-			run.agent = undefined;
-			const said = error instanceof Error ? error.message : String(error);
-
-			return park(id, run, "stuck", `hum could not commit the change the step left, so the check has not run: ${said} Restart, or stop?`, ["Restart", "Stop"], undefined, `commit failed: ${brief(said)}`).then(() => false);
+				return true;
+			} catch (error) {
+				said = error instanceof Error ? error.message : String(error);
+			}
 		}
+
+		run.agent = undefined;
+		run.held = "stuck";
+		run.why = `commit failed: ${brief(said)}`;
+		parked.set(id, run);
+		await finish(id);
+
+		return false;
 	};
 
 	/** A step's Agent ended with `result` (HU115: a build step's change is committed first): hum gives it to the kind's machine and starts the next step. */
@@ -712,7 +728,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 		const [id, run] = found;
 
-		if (!committed && !(await commitBuild(id, run))) return;
+		if (!committed && !(await commitStep(id, run))) return;
 
 		const next = nextStep(run.kind, run.state, result, reads(run));
 		const waiting = run.agent;
@@ -808,7 +824,11 @@ export const createRuns = (host: Host, library: Library) => {
 
 			const found = [...runs].find(([, run]) => run.agent === agent);
 
-			if (found === undefined || !(await commitBuild(found[0], found[1], true))) return;
+			if (found === undefined) return;
+
+			if (talksAt(found[1].kind, found[1].state)) return redraw();
+
+			if (!(await commitStep(found[0], found[1]))) return;
 
 			return ended(agent, "done", true);
 		},
@@ -824,7 +844,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 			if (!takes.includes(event)) return { deny: `the step ${run.state} takes ${takes.length === 0 ? "no events" : `only ${takes.join(", ")}`}, not ${event}` };
 
-			if (!(await commitBuild(id, run))) return { done: true };
+			if (!(await commitStep(id, run))) return { done: true };
 
 			if (check !== undefined) run.check = check;
 

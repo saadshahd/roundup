@@ -44,7 +44,7 @@ fn pad(name: &str, home: &str, at: i64) -> PadRow {
     }
 }
 
-fn sent(id: u32, from: &str, to: &str, body: &str) -> Message {
+pub(super) fn sent(id: u32, from: &str, to: &str, body: &str) -> Message {
     Message {
         id,
         from: Actor {

@@ -125,6 +125,7 @@ pub(super) fn example(spec: &Spec) -> String {
             (Kind::Array(_), "ids") => "3 4 --any".to_owned(),
             (Kind::Int | Kind::Number, _) => "1".to_owned(),
             (_, "id") => "3".to_owned(),
+            (_, "agent") => "me".to_owned(),
             (_, "name") => "notes".to_owned(),
             (Kind::Text(choices), _) if let Some(first) = choices.first() => first.clone(),
             _ => "\"...\"".to_owned(),
@@ -193,6 +194,10 @@ const OTHER: &[(&str, &str)] = &[
         "Hook: hand the Daemon a Signal from stdin",
     ),
     ("rup context <agent-id>", "Hook: print the Agent's Context"),
+    (
+        "rup urgent <agent-id>",
+        "Hook: print the Agent's urgent Messages",
+    ),
 ];
 
 /// I2: what roundup and `rup` are, examples, the commands by noun, the exit codes.

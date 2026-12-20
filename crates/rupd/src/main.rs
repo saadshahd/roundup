@@ -170,6 +170,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
     };
     let daemon = Arc::new(daemon);
     daemon.start_idle_end();
+    daemon.start_limits();
     daemon.start_pad_expiry();
     daemon.start_pad_answer_clear();
     daemon.start_resource_pushes();
@@ -189,6 +190,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
         rupd::drain::serve_old_path(&daemon, &root, old).await;
     }
     daemon.keep_spares();
+    daemon.save_drafts();
     daemon.delete_leftover_worktrees();
     // A8473b: hooks only write the Spool; this applies it, in order, once.
     tokio::spawn(rupd::drain::run(root, path.clone()));

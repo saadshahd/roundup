@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pollUntil, reportTerminal } from "./run";
+import { frameMs, pollUntil, reportTerminal } from "./run";
 import { createKeystrokeProbe, typeKeys } from "./keystrokes";
 
 afterEach(() => document.body.replaceChildren());
@@ -209,5 +209,33 @@ describe("r10770b a refused setup stops polling and reports", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(calls).toBe(after);
     vi.useRealTimers();
+  });
+});
+
+describe("r11318a a frame timeout names the ticks seen and the visibility", () => {
+  const timeout = async (ticks: number, state: DocumentVisibilityState) => {
+    vi.useFakeTimers();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+    let left = ticks;
+    vi.stubGlobal("requestAnimationFrame", (tick: (at: number) => void) => {
+      if (left > 0) { left -= 1; setTimeout(() => tick(performance.now()), 16); }
+
+      return 0;
+    });
+    const settled = frameMs("the display frames").catch((error: Error) => error.message);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const message = await settled;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+
+    return message;
+  };
+
+  it("r11318a_a_frame_timeout_names_the_ticks_seen_and_the_visibility", async () => {
+    const some = await timeout(3, "hidden");
+    expect(some).toContain("3 of 60");
+    expect(some).toContain("hidden");
+    expect(await timeout(0, "visible")).toContain("0 of 60");
   });
 });

@@ -215,7 +215,6 @@
  "src/rail/u357_fold_line.test.ts": 1,
  "src/rail/u358_cmd_backspace_removes.test.tsx": 1,
  "src/rail/u3744_queue_badge.test.tsx": 1,
- "src/rail/u3745_workstream_cap.test.tsx": 1,
  "src/rail/u3764_project_settings_view.test.tsx": 1,
  "src/rail/u377_no_models.test.tsx": 1,
  "src/rail/u378_rendered.test.ts": 13,

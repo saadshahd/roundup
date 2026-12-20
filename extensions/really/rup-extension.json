@@ -4,7 +4,8 @@
   "module": "dist/index.js",
   "permissions": [],
   "uses": [
-    "decide"
+    "decide",
+    "run"
   ],
   "settings": [
     {
@@ -44,6 +45,36 @@
       "default": "TYPESAFE_API_KEY"
     },
     {
+      "name": "gatewayAddress",
+      "label": "Gateway address",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "name": "headers",
+      "label": "Gateway headers",
+      "type": "headers",
+      "default": {}
+    },
+    {
+      "name": "tokenCommand",
+      "label": "Command that prints a token",
+      "type": "command",
+      "default": ""
+    },
+    {
+      "name": "tokenLifetime",
+      "label": "Token life in minutes",
+      "type": "count",
+      "default": 5
+    },
+    {
+      "name": "tokenHeader",
+      "label": "Header for the token",
+      "type": "text",
+      "default": "Authorization"
+    },
+    {
       "name": "recordings",
       "label": "Folder for really's recordings",
       "type": "text",
@@ -51,7 +82,7 @@
     }
   ],
   "value": "The lab's numbers, not this Mac's: 97.5% held-out coverage at 0.8/0.2 with none wrong, Brier 0.003 against 0.188, 159 ms median a call",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "leaves": [
     "~/.really/roundup"
   ]

@@ -44,7 +44,7 @@ Each executable edge below reaches CI or the human instructions below; none depe
 | `proofs` | `justfile`, `proof-lines` | `just proofs` |
 | `proofs-test` | `justfile`, `proof-lines` | `just proofs-test` |
 | `capture` | `.agents/builder.md`, Code | `just capture <ids>` |
-| `perf-idle` | `docs/perf.md`, R24 idle App observer | `ROUNDUP_ALLOW_WINDOW=1 just perf-idle --host target/perf-idle-host.json` |
+| `perf-idle` | `docs/perf.md`, R24 idle App observer | `ROUNDUP_ALLOW_WINDOW=1 just perf-idle` |
 | `migrations` | `justfile`, `ready` | `just migrations origin/main` |
 
 ## Retained root package scripts

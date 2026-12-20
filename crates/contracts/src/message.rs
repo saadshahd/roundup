@@ -78,6 +78,20 @@ pub struct SendParams {
     pub body: String,
     #[serde(rename = "replyTo", default)]
     pub reply_to: Option<u32>,
+    #[schemars(
+        description = "AX11208a: true delivers the Message in the receiver's next tool result or hook, even mid-turn. A receiver whose vendor has no such hook gets it when idle, as without `urgent`."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub urgent: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "AX11208a: the text `rup urgent` adds to the Agent's context; empty when no urgent Message waits."
+)]
+pub struct Urgent {
+    pub text: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]

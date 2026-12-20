@@ -19,9 +19,9 @@ Read `.agents/data/work.md` (Issue format) and `.agents/data/pr.md` (PR format).
 
 1. Branch from `origin/main` (unless continuing PR `#N` from `<!-- fix-exhausted` or `<!-- strike -->` comments: `git fetch origin pull/<N>/head && git switch -c <branch> FETCH_HEAD && git merge origin/main`). Commit spec/red tests first, push, open draft PR per `.agents/data/pr.md`.
 2. Answer all `<!-- fix-exhausted` / `<!-- strike -->` / `"The screen sent it back to the loop"` notes without re-asking; a missing prerequisite becomes a scoped blocking `loop:work` Issue (`gh api -X POST repos/{owner}/{repo}/issues/<this>/dependencies/blocked_by -F issue_id=$(gh api repos/{owner}/{repo}/issues/<prereq> --jq .id)`; never block on a not-planned closed Issue). Widen Issue Scope yourself if needed; never edit scenarios unless the Issue orders it.
-3. A run has 25 min (`deadline.py`); commit as slices pass (`keep` saves drafts for fix runs). Finish with the final-edit checks above, `gh pr ready`, and `gh pr merge --auto --merge`. Fix runs answer findings on the PR branch (a body-only edit keeps the PR ready and triggers `after` to re-run review; no `just check`).
+3. A run has 25 min (`deadline.py`); commit as slices pass (`keep` saves drafts for fix runs). Finish with the final-edit checks above, `gh pr ready`, and `gh pr merge --auto --merge`. Fix runs answer findings on the PR branch and, on every push, rewrite the body's owner's part to match the head (`.agents/data/pr.md`), never append to it (a body-only edit keeps the PR ready and triggers `after` to re-run review; no `just check`).
 
-Stop only on an unresolved product decision no scenario, Item or `GLOSSARY.md` entry settles: leave a draft with `Stopped: <question>`, consequence, and one recommendation (or `ask` if no PR exists).
+Stop only on an unresolved product decision no scenario, Item or `GLOSSARY.md` entry settles: leave a draft whose body opens with `Stopped: <question>`, consequence, and one recommendation (or `ask` if no PR exists).
 
 ## Review run
 

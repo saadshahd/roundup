@@ -29,7 +29,12 @@ async fn fixture() -> (Watched, Asks, Ctx, mpsc::UnboundedReceiver<Vec<u8>>) {
     let terminals = Terminals::open(w._dir.path(), w.shared.bus.clone())
         .unwrap()
         .with_test_input(Input(tx));
-    Arc::get_mut(&mut w.shared).unwrap().terminals = Arc::new(terminals);
+    let mut shared = Arc::into_inner(w.shared).unwrap();
+    shared.terminals = Arc::new(terminals);
+    w.shared = Arc::new_cyclic(|me| {
+        shared.me = me.clone();
+        shared
+    });
     rusqlite::Connection::open(w._dir.path().join("agents.db"))
         .unwrap()
         .execute(
@@ -126,7 +131,7 @@ async fn a4899a_readiness_at_the_wait_boundary_is_not_lost() {
         }
         let refused = w
             .shared
-            .prompt("7013", "stale input", Some("earlier"), true, None)
+            .prompt("7013", "stale input", Some("earlier"), true, false, None)
             .await;
         assert!(matches!(
             refused,
@@ -210,5 +215,50 @@ async fn a4899a_an_unacknowledged_steer_releases_input_without_replay() {
     })
     .await
     .expect("clearing the old Steer must wake queued input");
+    assert!(input.try_recv().is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn tg5_blocked_never_typed() {
+    let (w, asks, _ctx, mut input) = fixture().await;
+    let (hold, release) = std::sync::mpsc::channel::<()>();
+    let (entered, in_queue) = oneshot::channel();
+    let terminals = w.shared.terminals.clone();
+    let ahead = tokio::spawn(async move {
+        terminals
+            .write_with("1", move |_| {
+                entered.send(()).unwrap();
+                release.recv().unwrap();
+                Ok(())
+            })
+            .await
+    });
+    in_queue.await.unwrap();
+    let agents = asks.shared.agents.clone();
+    let message = tokio::spawn(async move { agents.prompt("7013", Steer::Message("hi")).await });
+    std::thread::sleep(Duration::from_millis(200));
+    w.shared
+        .observe(
+            Actor::daemon(),
+            "7013",
+            "1",
+            Observation::Signal(serde_json::json!({
+                "hook_event_name":"PermissionRequest",
+                "tool_name":"Bash",
+                "tool_input":{"command":"rm x"}
+            })),
+        )
+        .unwrap();
+    hold.send(()).unwrap();
+    ahead.await.unwrap().unwrap();
+    let refused = message.await.unwrap();
+    let kind = w.shared.runs().slot("7013").and_then(|slot| match slot {
+        Slot::Running(run) => run.view().status.as_ref().map(|s| s.kind),
+        _ => None,
+    });
+    assert!(
+        matches!(refused, Err(PromptError::Busy { kind, .. }) if kind != Kind::Idle),
+        "{refused:?} at {kind:?}"
+    );
     assert!(input.try_recv().is_err());
 }

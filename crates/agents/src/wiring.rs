@@ -32,6 +32,8 @@ pub trait Wiring: Send + Sync {
     /// A4452a, A4452d: send `text` as a Message from `from` to the Agent `id`'s Claude inbox.
     async fn coordinate(&self, from: Actor, id: String, text: String)
     -> Result<Delivery, RpcError>;
+
+    async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError>;
 }
 
 /// The test double: renaming on, no guide, no Context, no inbox. Each part a
@@ -42,6 +44,7 @@ pub struct Quiet {
     renaming: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     context: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     inbox: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
+    todos: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -62,6 +65,12 @@ impl Quiet {
     #[must_use]
     pub fn with_inbox(mut self, inbox: impl Fn(String, String) + Send + Sync + 'static) -> Self {
         self.inbox = Some(Arc::new(inbox));
+        self
+    }
+
+    #[must_use]
+    pub fn with_todos(mut self, todos: impl Fn(String, String) + Send + Sync + 'static) -> Self {
+        self.todos = Some(Arc::new(todos));
         self
     }
 
@@ -93,5 +102,12 @@ impl Wiring for Quiet {
             }
             None => Delivery::Refused,
         })
+    }
+
+    async fn hand_over_todos(&self, _: Actor, from: String, to: String) -> Result<(), RpcError> {
+        if let Some(todos) = &self.todos {
+            todos(from, to);
+        }
+        Ok(())
     }
 }

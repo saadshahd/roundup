@@ -53,6 +53,12 @@ pub(super) fn parse(output: &str) -> Option<Vec<(String, String)>> {
     (!models.is_empty()).then_some(models)
 }
 
+pub(crate) fn is_free(model: &str) -> bool {
+    model.ends_with("-free")
+}
+
+pub(crate) const GO_PREFIX: &str = "opencode-go/";
+
 pub(crate) fn quota_headroom() -> crate::auto_route::Reading {
     crate::auto_route::Reading::unknown(1.0)
 }

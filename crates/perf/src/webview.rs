@@ -232,6 +232,23 @@ pub fn checked_switch(report: &Value) -> io::Result<()> {
     Ok(())
 }
 
+pub fn dropped_steps(report: &Value) -> Vec<String> {
+    report["switch_steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|step| step["outcome"] != "sample")
+        .map(|step| {
+            format!(
+                "switch step {} onto {} was {}",
+                step["step"],
+                step["value"].as_str().unwrap_or("?"),
+                step["outcome"].as_str().unwrap_or("?")
+            )
+        })
+        .collect()
+}
+
 /// SP6: each metric is the median over the runs of the run's p95, judged against its limit and its baseline for `baseline_key`.
 /// Exit 2 for an invalid run or a budgeted metric the runs did not measure, exit 1 naming the metric, its value and its limit or baseline.
 pub fn judge_switch(

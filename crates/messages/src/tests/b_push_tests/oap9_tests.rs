@@ -1,7 +1,7 @@
 use super::*;
 
 impl Pushes {
-    async fn ask(&self, from: &str, kind: &str) -> Message {
+    pub(super) async fn ask(&self, from: &str, kind: &str) -> Message {
         let sent = self
             .call_as(
                 agent(from),

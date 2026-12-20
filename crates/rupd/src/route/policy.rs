@@ -109,8 +109,6 @@ pub(crate) struct Policy {
     /// Auto tells its notices after the call.
     pub(crate) observes: bool,
     pub(crate) serial: Serial,
-    /// An Agent's call takes the Workstream cap.
-    pub(crate) capped: bool,
     /// The wire reader dispatches it before it reads the next request.
     pub(crate) settles: bool,
 }
@@ -124,7 +122,6 @@ const PLAIN: Policy = Policy {
     observed: false,
     observes: false,
     serial: Serial::No,
-    capped: false,
     settles: false,
 };
 
@@ -200,7 +197,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("agent.setVisibility", Policy { actor: Actor::Caller, gate: Gate::SetVisibility, inputs: Inputs::Id, ..PLAIN }),
     ("agent.signal", Policy { after: After::AgentSignal, inputs: Inputs::Id, ..PLAIN }),
     ("agent.skills", Policy { inputs: Inputs::Id, ..PLAIN }),
-    ("agent.spawn", Policy { actor: Actor::Caller, gate: Gate::Spawn, after: After::Spawn, observes: true, capped: true, inputs: Inputs::Spawn, ..PLAIN }),
+    ("agent.spawn", Policy { actor: Actor::Caller, gate: Gate::Spawn, after: After::Spawn, observes: true, inputs: Inputs::Spawn, ..PLAIN }),
     ("agent.spawnPrompt", Policy { inputs: Inputs::Id, ..PLAIN }),
     ("agent.spots", Policy { inputs: Inputs::Id, ..PLAIN }),
     ("agent.stop", Policy { actor: Actor::Caller, observed: true, inputs: Inputs::Id, ..PLAIN }),
@@ -284,6 +281,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("message.resumeWork", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
     ("message.retryDelivery", PLAIN),
     ("message.send", Policy { after: After::MessageSend, inputs: Inputs::To, ..PLAIN }),
+    ("message.takeUrgent", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.verifyResult", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
     ("models.list", PLAIN),
     ("pad.append", Policy { serial: Serial::Yes, ..PLAIN }),
@@ -329,7 +327,6 @@ static TABLE: &[(&str, Policy)] = &[
     ("project.setMcp", PLAIN),
     ("project.setModels", PLAIN),
     ("project.setPrepared", PLAIN),
-    ("project.setWorkstreamCap", PLAIN),
     ("project.setWorktrees", PLAIN),
     ("project.start", Policy { actor: Actor::Caller, ..PLAIN }),
     ("project.todoAssign", Policy { actor: Actor::Caller, ..PLAIN }),
@@ -422,7 +419,6 @@ static TABLE: &[(&str, Policy)] = &[
     ("workstream.clear_finished", Policy { observes: true, inputs: Inputs::Clear, ..PLAIN }),
     ("workstream.dequeue", Policy { observes: true, ..PLAIN }),
     ("workstream.queue", Policy { observes: true, ..PLAIN }),
-    ("workstream.queueMove", Policy { observes: true, ..PLAIN }),
     ("workstream.rewind", Policy { observes: true, inputs: Inputs::Rewind, ..PLAIN }),
     ("workstream.setAuto", Policy { actor: Actor::Caller, observes: true, serial: Serial::Yes, ..PLAIN }),
     ("workstream.startNow", Policy { observes: true, ..PLAIN }),

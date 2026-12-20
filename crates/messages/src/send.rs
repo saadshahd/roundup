@@ -284,6 +284,9 @@ impl Messages {
                 delivery.0 = None;
             }
         }
+        if p.urgent == Some(true) && message.status == MessageStatus::Pending {
+            lock(&self.inner.urgent).insert(message.id);
+        }
         let message = if !uses_inbox && message.status == MessageStatus::Pending {
             self.store()?.get(message.id)?.unwrap_or(message)
         } else {

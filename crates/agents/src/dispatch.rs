@@ -149,18 +149,26 @@ impl Agents {
         }
     }
 
-    async fn agent_stop(&self, ctx: &Ctx, p: contracts::agent::NodeId) -> Result<(), RpcError> {
+    async fn agent_stop(
+        &self,
+        ctx: &Ctx,
+        p: contracts::agent::NodeId,
+    ) -> Result<contracts::agent::StopReply, RpcError> {
         let shared = &self.shared;
         {
             let NodeId { id } = p;
+            if let Some(ended) = shared.already_ended(&ctx.actor, &id)? {
+                return Ok(ended);
+            }
             let ci = shared.rail().ci_link(crate::rail::agent_id(&id)?)?;
             if let Some(link) = ci {
-                return self.stop_ci(ctx, &id, &link).await;
+                self.stop_ci(ctx, &id, &link).await?;
+                return Ok(contracts::agent::StopReply::default());
             }
             shared.guard_reach(&ctx.actor, &id, false)?;
             shared.stop(ctx.actor.clone(), &id).await?;
             Self::touch_rail(ctx, &id)?;
-            Ok(())
+            Ok(contracts::agent::StopReply::default())
         }
     }
 
@@ -856,13 +864,11 @@ impl Agents {
             let models = self.project_models()?;
             let mcp = shared.rail().get_mcp()?;
             let machine = shared.rail().get_machine()?;
-            let workstream_cap = shared.rail().get_workstream_cap()?;
             Ok(ProjectSettings {
                 machine,
                 worktrees,
                 models,
                 mcp,
-                workstream_cap,
             })
         }
     }

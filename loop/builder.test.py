@@ -555,15 +555,15 @@ diff --git a/loop/x.py b/loop/x.py
 
 class Body(unittest.TestCase):
     PATCH = ('api', '-X', 'PATCH', 'repos/{owner}/{repo}/pulls/9', '-f')
+    folded = staticmethod(lambda agents, owner='', rest='': builder.orders.for_agents(builder.orders.for_agents(owner, rest) if rest else owner, agents))
 
     def test_l82_the_loop_writes_the_closes_or_refs_and_scenarios_lines(self):
         # (body the run left, body the loop leaves for a PR that does not deliver the Issue's work, for one that does):
         # None where the body already holds both lines.
-        cases = (('', 'Refs #1\nScenarios: U1\n', 'Closes #1\nScenarios: U1\n'),
-                 ('Scenarios: U9\nprose', 'Refs #1\nScenarios: U1\nprose', 'Closes #1\nScenarios: U1\nprose'),
-                 ('Refs #7\nScenarios: U1\nprose', 'Refs #1\nScenarios: U1\nprose', 'Closes #1\nScenarios: U1\nprose'),
-                 ('Refs #1\nScenarios: U1\nprose', None, 'Closes #1\nScenarios: U1\nprose'),
-                 ('Closes #1\nScenarios: U1\nprose', None, None))
+        refs, closes = (lambda *rest: Body.folded('Refs #1\nScenarios: U1', *rest)), (lambda *rest: Body.folded('Closes #1\nScenarios: U1', *rest))
+        cases = (('', refs(), closes()), ('Scenarios: U9\nprose', refs('prose'), closes('prose')), ('Refs #7\nScenarios: U1\n\nprose', refs('prose'), closes('prose')),
+                 (Body.folded('Refs #7\nScenarios: U1', 'prose', 'Reuse: x'), refs('prose', 'Reuse: x'), closes('prose', 'Reuse: x')),
+                 (refs('prose'), None, closes('prose')), (closes('prose'), None, None))
         for body, refs, closes in cases:
             for how, delivers, written in (('built', False, refs), ('fixed', False, refs), ('built', True, closes), ('fixed', True, closes)):
                 with self.subTest(body=body, how=how, delivers=delivers), patch.object(builder.orders, 'delivers', return_value=delivers), \
@@ -578,13 +578,13 @@ class Body(unittest.TestCase):
         # A Mac observation still due in `Done when` holds the Issue under `flag:needs-mac`; its PR only refs it.
         with patch.object(builder.orders, 'delivers', return_value=True), GitHub(prs=[pr(body='')], view=pr(body=''), order='Done when: a Mac observation (`flag:needs-mac`).\n') as github:
             builder.built(1, 'U1', True, '', 'https://run/1')
-        self.assertEqual(github.bodies_set(), ['Refs #1\n'])
+        self.assertEqual(github.bodies_set(), [Body.folded('Refs #1')])
         self.assertIn(('api', 'repos/{owner}/{repo}/issues/1/labels', '-f', 'labels[]=flag:needs-mac'), github.writes)
 
     def test_l82_scenarios_come_from_the_diff_when_the_issue_names_none(self):
         with GitHub(prs=[pr(body='Refs #1\n')], order='no scenarios line', diff=SCENARIO_DIFF, file=SCENARIO_FILE) as github:
             builder.built(1, 'U1', True, '', 'https://run/1')
-        self.assertEqual(github.bodies_set(), ['Refs #1\nScenarios: U1, U4\n'])
+        self.assertEqual(github.bodies_set(), [Body.folded('Refs #1\nScenarios: U1, U4')])
 
 
 def branch(path, commits, pushed):
@@ -654,8 +654,8 @@ class Attach(unittest.TestCase):
 
 class Keep(unittest.TestCase):
     def test_l23_a_run_that_outlived_its_token_keeps_its_commits_and_a_draft_names_its_issue(self):
-        body = ('Refs #1\nScenarios: U1\n\nThe run https://run/1 ended with these commits and no open PR, so `keep` '
-                'pushed them with a fresh App token and opened this draft (L23); a fix run finishes it.')
+        body = Body.folded('Refs #1\nScenarios: U1', 'Before: a build run ended with commits and no PR. Now: the loop pushed them to this '
+                      'draft, which a fix run finishes.', 'The run https://run/1 left the commits; `keep` pushed them with a fresh App token (L23).')
         draft = ('pr', 'create', '--draft', '--base', 'main', '--head', 'build/U1', '--title', 'U1: Hide archived Agents',
                  '--body', body)
         revoke = ('api', '-X', 'DELETE', '/installation/token')
@@ -781,7 +781,7 @@ class Fix(unittest.TestCase):
                 self.assertIn(f'Main: {MAIN}', github.bodies()[0])
                 self.assertEqual(github.writes[-2:], [('pr', 'ready', '9', '--undo'), ('api', '-X', 'DELETE', '/installation/token')])
                 self.assertNotIn(('pr', 'close', '9', '--delete-branch'), github.writes)
-                self.assertRegex(github.bodies_set()[0], rf'\n\nParked: .*\nMain: {MAIN}\n$')
+                self.assertRegex(github.bodies_set()[0], rf'<details><summary>For Agents</summary>\n\nParked: .*\nMain: {MAIN}\n\n</details>\n$')
         parks = [note(f'<!-- fix-parked -->\nHead: {HEAD}\nMain: {n}', ago=200) for n in 'xyz']
         with GitHub(view=view, notes=[earlier] + attempts + parks + [review]) as github:
             self.assertIsNone(builder.fix_task(9, HEAD, 'check'))

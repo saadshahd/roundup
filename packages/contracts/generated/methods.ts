@@ -68,6 +68,7 @@ import type { SpawnPrompt as agent_SpawnPrompt } from "./agent/SpawnPrompt";
 import type { Spots as agent_Spots } from "./agent/Spots";
 import type { SpotsParams as agent_SpotsParams } from "./agent/SpotsParams";
 import type { StartDoorParams as agent_StartDoorParams } from "./agent/StartDoorParams";
+import type { StopReply as agent_StopReply } from "./agent/StopReply";
 import type { WakeParams as agent_WakeParams } from "./agent/WakeParams";
 import type { Woken as agent_Woken } from "./agent/Woken";
 import type { WorktreeState as agent_WorktreeState } from "./agent/WorktreeState";
@@ -172,6 +173,7 @@ import type { ResumeWorkParams as message_ResumeWorkParams } from "./message/Res
 import type { Route as message_Route } from "./message/Route";
 import type { SendParams as message_SendParams } from "./message/SendParams";
 import type { SetRouteParams as message_SetRouteParams } from "./message/SetRouteParams";
+import type { Urgent as message_Urgent } from "./message/Urgent";
 import type { AppendParams as pad_AppendParams } from "./pad/AppendParams";
 import type { AppendSectionParams as pad_AppendSectionParams } from "./pad/AppendSectionParams";
 import type { CreateParams as pad_CreateParams } from "./pad/CreateParams";
@@ -291,10 +293,8 @@ import type { TodoRow as todo_TodoRow } from "./todo/TodoRow";
 import type { UnreadComment as todo_UnreadComment } from "./todo/UnreadComment";
 import type { UpdateParams as todo_UpdateParams } from "./todo/UpdateParams";
 import type { AutoParams as workstream_AutoParams } from "./workstream/AutoParams";
-import type { CapParams as workstream_CapParams } from "./workstream/CapParams";
 import type { ClearFinished as workstream_ClearFinished } from "./workstream/ClearFinished";
 import type { ClearFinishedParams as workstream_ClearFinishedParams } from "./workstream/ClearFinishedParams";
-import type { QueueMoveParams as workstream_QueueMoveParams } from "./workstream/QueueMoveParams";
 import type { QueueState as workstream_QueueState } from "./workstream/QueueState";
 import type { QueuedWorkstream as workstream_QueuedWorkstream } from "./workstream/QueuedWorkstream";
 import type { Rewind as workstream_Rewind } from "./workstream/Rewind";
@@ -308,7 +308,7 @@ export type RpcMethods = {
   "agent.setModePrompt": { params: agent_ModePromptParams; result: null };
   "agent.extras": { params: null; result: agent_Extras };
   "agent.extras_add": { params: agent_ExtrasAddParams; result: agent_RailNode };
-  "agent.stop": { params: agent_NodeId; result: null };
+  "agent.stop": { params: agent_NodeId; result: agent_StopReply };
   "agent.prompt": { params: agent_PromptParams; result: agent_PromptReply };
   "agent.interrupt": { params: agent_NodeId; result: null };
   "agent.worktreeState": { params: agent_WorktreeStateParams; result: agent_WorktreeState };
@@ -425,6 +425,7 @@ export type RpcMethods = {
   "message.send": { params: message_SendParams; result: message_Message };
   "message.get": { params: message_MessageId; result: message_Message };
   "message.list": { params: message_ListParams; result: message_Message[] };
+  "message.takeUrgent": { params: agent_NodeId; result: message_Urgent };
   "message.drop": { params: message_MessageId; result: message_Message };
   "message.dropUnsent": { params: agent_NodeId; result: message_Message[] };
   "route.set": { params: message_SetRouteParams; result: message_Route };
@@ -576,9 +577,7 @@ export type RpcMethods = {
   "todo.startWorkstream": { params: workstream_StartWorkstreamParams; result: agent_RailNode };
   "workstream.queue": { params: null; result: workstream_QueueState };
   "workstream.dequeue": { params: workstream_QueuedWorkstream; result: null };
-  "workstream.queueMove": { params: workstream_QueueMoveParams; result: null };
   "workstream.startNow": { params: workstream_QueuedWorkstream; result: agent_RailNode };
-  "project.setWorkstreamCap": { params: workstream_CapParams; result: null };
 };
 
 export type RpcMethodName = keyof RpcMethods;

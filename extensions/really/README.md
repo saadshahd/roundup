@@ -18,6 +18,11 @@ Each answer gives up after 5 s. The stop judge sends the model only the question
 | Permission advice in shadow | off | Each child permission prompt gets a verdict in `decide.log` beside the user's answer; it never answers a prompt |
 | Decision model | `typesafe/jev-latest` | A `typesafe/`, `openrouter/` or `openai/` model |
 | Variable with the model's key | `TYPESAFE_API_KEY` | The environment variable roundup starts in that holds the key |
+| Gateway address | empty | An OpenAI-compatible gateway's URL; set, it needs no key |
+| Gateway headers | none | Header names and values sent on every call; each value stays in the Keychain |
+| Command that prints a token | empty | Runs in your login shell once you press Allow for "Run a command you set"; its output is the token |
+| Token life in minutes | 5 | The command runs again after this, and once when the gateway answers 401 |
+| Header for the token | `Authorization` | Sends `Bearer <token>`; any other header gets the raw token |
 | Folder for really's recordings | empty | Off until set. A folder, such as `~/.really/roundup`, keeps each answer with its input, latency and cost, and replays a repeat for free |
 
 Each toggle on costs one model call per question it asks; a repeat of a recorded input costs none.

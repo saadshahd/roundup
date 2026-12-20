@@ -70,6 +70,14 @@ impl Daemon {
             .map(Value::take)
             .unwrap_or(Value::Null);
         let method = request.field("method").as_str().unwrap_or_default();
+        let deadline = request.get("deadline").and_then(Value::as_i64);
+        if deadline.is_some_and(|by| provenance::now_ms() > by) {
+            let late = RpcError::new(
+                code::CONFLICT,
+                format!("{method} arrived after its deadline and was not run"),
+            );
+            return Some(Self::envelope(id?, Err(late)));
+        }
         if conn.guest.is_some() {
             let outcome = self.guest_answer(conn, method, params).await;
             return Some(Self::envelope(id?, outcome));
@@ -289,6 +297,9 @@ impl Daemon {
         rpc::reply(&contracts::agent::PromptReply {
             waiting: Some(true),
             message: Some(message),
+            text: Some(format!(
+                "Agent is working and the text is queued as Message {message}; it is written when the Agent is idle."
+            )),
         })
     }
 
@@ -480,11 +491,11 @@ impl Daemon {
         };
         let ctx = self.ctx(conn.actor.clone());
         if row.after == After::PromptQueue
-            && crate::hot::above(self.observers.hot_cpu).is_some()
-            && params
-                .get("id")
-                .and_then(Value::as_str)
-                .is_some_and(|id| self.agents.live_agents().contains(id))
+            && params.get("id").and_then(Value::as_str).is_some_and(|id| {
+                self.agents.is_working(id)
+                    || (crate::hot::above(self.observers.hot_cpu).is_some()
+                        && self.agents.live_agents().contains(id))
+            })
         {
             return self.queue_prompt(conn, &params).await;
         }

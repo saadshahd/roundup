@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::common::{Fixture, GATED, PATIENCE, star, status_of, until_file};
 
-const RECORD: &str = GATED;
+pub(crate) const RECORD: &str = GATED;
 pub(crate) const BOUND: Duration = Duration::from_millis(400);
 
 pub(crate) fn paste(text: &str) -> String {
@@ -70,7 +70,11 @@ async fn start(f: &Fixture, id: &str) {
 }
 
 pub(crate) async fn idle(bound: Duration) -> (Arc<Fixture>, String) {
-    let f = Arc::new(frozen(Fixture::running(RECORD), bound));
+    idle_over(RECORD, bound).await
+}
+
+pub(crate) async fn idle_over(script: &str, bound: Duration) -> (Arc<Fixture>, String) {
+    let f = Arc::new(frozen(Fixture::running(script), bound));
     let node = f.spawn(None, None).await.unwrap();
     until_file(&f.dir.path().join("ready")).await;
     star(f.dir.path());
@@ -564,8 +568,8 @@ async fn h16_no_signal_text_reaches_the_terminal_and_only_one_function_writes_to
         [
             "agents/src/ending.rs: 1",
             "agents/src/printed_run.rs: 1",
-            "agents/src/reach.rs: 1",
-            "agents/src/steer.rs: 3",
+            "agents/src/reach.rs: 2",
+            "agents/src/steer.rs: 4",
             "src/phone/wire.rs: 1"
         ]
     );
@@ -582,13 +586,23 @@ fn collect(dir: &Path, found: &mut Vec<String>) {
             }
             continue;
         }
+        if path.to_string_lossy().ends_with("_tests.rs") {
+            continue;
+        }
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };
         let code = text.split("#[cfg(test)]").next().unwrap_or_default();
         let squeezed: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-        let count =
-            squeezed.matches("terminals.write(").count() + squeezed.matches(".write_with(").count();
+        let count = [
+            "terminals.write(",
+            ".write_with(",
+            ".write_user(",
+            ".write_when_clear(",
+        ]
+        .iter()
+        .map(|call| squeezed.matches(call).count())
+        .sum::<usize>();
         if count > 0 {
             let name = path.strip_prefix(dir.parent().unwrap().parent().unwrap());
             found.push(format!("{}: {count}", name.unwrap().display()));

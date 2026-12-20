@@ -90,7 +90,6 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Start choice | same | — |
 | Start settings (`SpawnParams.settings`, `start_settings`, `LaunchFacts.start_settings`, `Launcher::save_start_settings`, `Launcher::load_start_settings`: the Claude Code settings a starter sends with `agent.spawn`, kept with the Agent) | none | — |
 | Queue | same | — |
-| Running | same | — |
 | Home | same | — |
 | Contract methods (`daemon.methods`) | same | — |
 | Method description (`api.list`, `api.describe`) | same | — |
@@ -302,6 +301,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Offshoot (`agent.offshoot`, `Agents::offshoot`, `Origin::Offshoot`, `Rail::place_after`, `Launcher::forking`: a new Agent that continues a stopped Agent's saved conversation under a new session id, placed right after it) | Fork | — |
 | Mode first prompt (`ModePromptParams`, `RailNode.mode_prompt`, `agent.setModePrompt`) | First prompt | — |
 | Claude inbox (`CoordinationSink`, `with_coordination`, `coordinate`) | same | — |
+| Hand-over (`Handover`, `Agents::hand_over`, `NoteInbox::hand_over`: one Message handed to an Agent's Engine plugin, delivered only on its acknowledgement; `Typed` when no plugin takes it) | none | — |
 | Mcp | same | — |
 | Tool call | same | — |
 | Stray | same | — |
@@ -320,6 +320,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 |---|---|---|
 | Thread | same | chat, main agent |
 | Message | same | — |
+| Urgent Message (`urgent`) | same | — |
 | In-flight record (`message_flight`) | same | — |
 | Restart reservation | same | — |
 | Retirement reservation | same | — |
@@ -327,6 +328,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Browser data location (`webview_data_path`) | same | — |
 | Saved work (`storedValue`, `storageSchema`, `initializeStorage`, `storageProblems`, `useBrowserStorage`, `storageCopy`) | same | — |
 | Draft (`draftStorage`) | Unfinished work | — |
+| Typed draft (`terminal::Draft`, `Wait`: whether a Terminal's input line holds the user's unsent text, `scenarios/typed-delivery-guard.md` TG2) | Your draft | — |
 | Module (`changes/modules.ts`: a changed file's directory without trailing source and test segments, read from its path) | Modules | — |
 | Lens (`changes/lens.ts`, `Lens`: what the Changes list shows: the flows, every module, the modules' logic only or their tests only) | Flows, Modules, Logic, Tests | — |
 | Changes overview (`changes/Overview.tsx`, `OVERVIEW`: the first row and pane of every lens, the lens's modules with their counts; not the Rail's `ConversationOverview`) | Overview | — |

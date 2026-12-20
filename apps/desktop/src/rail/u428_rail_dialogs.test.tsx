@@ -10,7 +10,7 @@ afterEach(cleanup);
 
 it("u428_stop_asks_first_for_working_needs_you_and_blocked_agents", async () => {
   const { app } = await mountRail([agent("w", "working", "busy"), agent("n", "needs-you", "busy"), agent("b", "blocked", "busy")]);
-  app.handlers["agent.stop"] = () => null;
+  app.handlers["agent.stop"] = () => ({});
   const stopped: { id: string }[] = [];
 
   for (const id of ["w", "n", "b"]) {

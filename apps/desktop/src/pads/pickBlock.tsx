@@ -94,7 +94,7 @@ const tableOf = (body: string) => {
 };
 
 /** PK1 to PK3, PK10: the options of a `pick` block in one row, one selected at a time; pressing the selected one again, or Enter on it, picks it. `kinds` draws each option's content as the Pad draws it alone. */
-export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: BlockSend): VisualMount => (host, { text }) => {
+export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: BlockSend): VisualMount => (host, { text, place }) => {
   const parsed = readPick(text);
 
   host.classList.add("visual-pick");
@@ -132,7 +132,10 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
 
     if (letter === null && was !== null) {
       setPicked(was);
-      send(parsed.agent, copy.pickFill(was), show);
+      const option = parsed.options.find((candidate) => candidate.letter === was);
+      const where = place?.() ?? { n: 1, heading: null };
+
+      send(parsed.agent, copy.pickFill(was, option?.caption ?? "", where), show, "of");
 
       return;
     }

@@ -3,6 +3,18 @@ use crate::*;
 use serde_json::Value;
 
 impl Daemon {
+    pub fn start_limits(self: &Arc<Self>) {
+        let daemon = Arc::downgrade(self);
+        tokio::spawn(read_limits_every(
+            std::time::Duration::from_secs(600),
+            move || {
+                let daemon = daemon.upgrade()?;
+                Some((daemon.agents.working(), daemon))
+            },
+            |daemon| daemon.agents.refresh_limits(),
+        ));
+    }
+
     pub(crate) fn watch_quota(&self, params: &Value) {
         let (Some(id), Some(payload)) = (
             params.get("id").and_then(Value::as_str),
@@ -10,9 +22,12 @@ impl Daemon {
         ) else {
             return;
         };
-        let Some(until) = agents::claude_code::quota_exhausted(payload, self.agents.now()) else {
+        let Some(until) = agents::claude_code::quota_exhausted(payload, self.agents.now())
+            .or_else(|| self.agents.note_spent(id, payload))
+        else {
             return;
         };
+        self.agents.refresh_limits();
         if !self.context.try_hand(id) {
             return;
         }
@@ -30,6 +45,26 @@ impl Daemon {
     }
 }
 
+async fn read_limits_every<D>(
+    period: std::time::Duration,
+    state: impl Fn() -> Option<(bool, D)>,
+    read: impl Fn(&D),
+) {
+    let mut every = tokio::time::interval(period);
+    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut first = true;
+    loop {
+        every.tick().await;
+        let Some((working, daemon)) = state() else {
+            break;
+        };
+        if first || working {
+            read(&daemon);
+        }
+        first = false;
+    }
+}
+
 impl Day {
     async fn reroute(&self, id: &str, until: i64) -> Result<(), RpcError> {
         let attempt = self.reports.attempt(id);
@@ -39,6 +74,7 @@ impl Day {
         let Some((engine, model)) = self.agents.note_quota_exhausted(id, until)? else {
             return Ok(());
         };
+        let _continuing = self.agents.continuing(id);
         let pad = format!("note-{id}");
         let read = self
             .reader
@@ -76,5 +112,40 @@ impl Day {
             .start_reroute(&ctx, id, &pad, &text, Some(&moved))
             .await
             .map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    #[tokio::test(start_paused = true)]
+    async fn ar8_readings_refresh_on_start_every_ten_minutes_while_working_and_after_a_limit_error()
+    {
+        let reads = Arc::new(AtomicUsize::new(0));
+        let working = Arc::new(AtomicBool::new(false));
+        let period = std::time::Duration::from_secs(600);
+        let task = tokio::spawn(read_limits_every(
+            period,
+            {
+                let working = Arc::clone(&working);
+                move || Some((working.load(Ordering::SeqCst), ()))
+            },
+            {
+                let reads = Arc::clone(&reads);
+                move |()| {
+                    reads.fetch_add(1, Ordering::SeqCst);
+                }
+            },
+        ));
+        tokio::task::yield_now().await;
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        tokio::time::sleep(period * 3).await;
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        working.store(true, Ordering::SeqCst);
+        tokio::time::sleep(period).await;
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
+        task.abort();
     }
 }

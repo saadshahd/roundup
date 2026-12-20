@@ -242,10 +242,8 @@ type After = {
   "todo/UpdateParams": import("./generated/todo/UpdateParams").UpdateParams;
   "todo/Values": import("./generated/todo/Values").Values;
   "workstream/AutoParams": import("./generated/workstream/AutoParams").AutoParams;
-  "workstream/CapParams": import("./generated/workstream/CapParams").CapParams;
   "workstream/QueueEntry": import("./generated/workstream/QueueEntry").QueueEntry;
   "workstream/QueueFailure": import("./generated/workstream/QueueFailure").QueueFailure;
-  "workstream/QueueMoveParams": import("./generated/workstream/QueueMoveParams").QueueMoveParams;
   "workstream/QueueState": import("./generated/workstream/QueueState").QueueState;
   "workstream/QueuedWorkstream": import("./generated/workstream/QueuedWorkstream").QueuedWorkstream;
   "workstream/StartChoice": import("./generated/workstream/StartChoice").StartChoice;
@@ -322,6 +320,9 @@ type BeforeMethodSelectors = { [K in keyof BeforeRpcMethods]: K extends Selector
   : K extends "todo.list" ? { params: BeforeRpcMethods[K]["params"]; result: import("./generated/todo/TodoRow").TodoRow[] }
   : K extends "pad.list" ? { params: BeforeRpcMethods[K]["params"]; result: import("./generated/pad/PadRow").PadRow[] }
   : K extends "pad.create" ? { params: BeforeRpcMethods[K]["params"] & { visibility?: import("./generated/agent/RailVisibility").RailVisibility }; result: BeforeRpcMethods[K]["result"] }
+  : K extends "message.send" ? { params: BeforeRpcMethods[K]["params"] & { urgent?: boolean | null }; result: BeforeRpcMethods[K]["result"] }
+  : K extends "agent.prompt" ? { params: BeforeRpcMethods[K]["params"]; result: BeforeRpcMethods[K]["result"] & { text?: string | null } }
+  : K extends "agent.stop" ? { params: BeforeRpcMethods[K]["params"]; result: import("./generated/agent/StopReply").StopReply }
   : K extends "project.get" ? { params: BeforeRpcMethods[K]["params"]; result: BeforeRpcMethods[K]["result"] & { machine: string | null } }
   : K extends "project.open" ? { params: BeforeRpcMethods[K]["params"] & { machine?: string | null }; result: { path: string } }
   : BeforeRpcMethods[K] };

@@ -299,6 +299,11 @@ impl Daemon {
         tokio::spawn(async move { agents.keep_spares().await });
     }
 
+    pub fn save_drafts(&self) {
+        let agents = Arc::clone(&self.agents);
+        tokio::spawn(async move { agents.save_drafts().await });
+    }
+
     /// RM9142d: delete the folders a removal set aside and the last Daemon did not finish.
     pub fn delete_leftover_worktrees(&self) {
         self.agents.delete_leftover_worktrees();
@@ -439,6 +444,10 @@ impl Watchers {
 fn open_digests(dir: &Path, observers: &Observers) -> rusqlite::Result<messages::digest::Seen> {
     let seen = messages::digest::Seen::open(dir)?;
     seen.hold_working_digests(observers.hold_working_digests);
+    seen.set_clock(std::sync::Arc::new(|| {
+        i64::try_from(time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000)
+            .unwrap_or(i64::MAX)
+    }));
     if seen.holds_working_digests() {
         log::info!("farewell digests of working children wait for the next turn");
     }
@@ -513,6 +522,31 @@ impl agents::Wiring for DaemonWiring {
             )
             .await
             .map(|_| agents::Delivery::Sent)
+    }
+
+    async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError> {
+        let ctx = Ctx {
+            actor: by,
+            bus: self.bus.clone(),
+            touches: Arc::clone(&self.touches),
+        };
+        let owner = Actor {
+            kind: ActorKind::Agent,
+            id: to,
+            parent: None,
+        };
+        for todo in self.todos.list_all()? {
+            let owned = todo
+                .owner
+                .as_ref()
+                .is_some_and(|o| o.kind == ActorKind::Agent && o.id == from);
+            if owned && !todo.done {
+                self.todos
+                    .set_owner(&ctx, todo.id, Some(owner.clone()))
+                    .await?;
+            }
+        }
+        Ok(())
     }
 }
 

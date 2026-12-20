@@ -6,8 +6,8 @@ import { isProvisional, type RailState } from "./rail";
 
 /** U3744: the Workstreams waiting to start, in the Daemon's order. */
 export type QueueView = {
-  /** The entry of a Workstream with its place from 1 and the Queue's length, or `null` once its Door started or it left the Queue. */
-  entryOf(workstream: string): { entry: QueueEntry; place: number; of: number } | null;
+  /** The entry of a Workstream, or `null` once its Door started or it left the Queue. */
+  entryOf(workstream: string): QueueEntry | null;
   refresh(): Promise<void>;
 };
 
@@ -31,11 +31,7 @@ export const createQueue = (app: AppSeam, events: Events, rail: RailState): Queu
   createEffect(waiting, ids => { if (ids !== "") void refresh(); else setEntries([]); });
 
   return {
-    entryOf: workstream => {
-      const place = entries().findIndex(entry => entry.workstream === workstream);
-
-      return place < 0 ? null : { entry: entries()[place]!, place: place + 1, of: entries().length };
-    },
+    entryOf: workstream => entries().find(entry => entry.workstream === workstream) ?? null,
     refresh,
   };
 };

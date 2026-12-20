@@ -612,7 +612,7 @@ async fn m9570_a_tool_description_names_its_arguments() {
         send.description
             .as_deref()
             .unwrap()
-            .ends_with("Arguments: to, kind, body, replyTo?")
+            .ends_with("Arguments: to, kind, body, replyTo?, urgent?")
     );
     for tool in &tools {
         let has_properties = tool

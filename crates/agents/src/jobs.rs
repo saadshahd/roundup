@@ -57,6 +57,19 @@ pub(crate) fn prompt_row_empty(lines: &[String]) -> bool {
         && !prompt_holds_text(lines)
 }
 
+impl Shared {
+    pub(crate) fn on_a_new_line_after_typing(&self, terminal: &str, mut bytes: Vec<u8>) -> Vec<u8> {
+        if self
+            .terminals
+            .read_screen(terminal, None)
+            .is_ok_and(|screen| prompt_holds_text(&screen.lines))
+        {
+            bytes.insert(0, b'\n');
+        }
+        bytes
+    }
+}
+
 impl Agents {
     /// ISE8838b(d): the Daemon reads the Terminal's prompt row; a screen it cannot read counts as
     /// unsent input, since ending the session would lose it.
@@ -72,6 +85,13 @@ impl Agents {
         crate::rail::agent_id(id)
             .and_then(|id| self.shared.rail().node(id))
             .is_ok_and(|node| node.kind() == contracts::agent::NodeKind::Workstream)
+    }
+
+    pub fn order_text(&self, id: &str) -> Option<String> {
+        let node = crate::rail::agent_id(id)
+            .ok()
+            .and_then(|id| self.shared.rail().node(id).ok())?;
+        node.work().map(|order| crate::order::steer(&order, None))
     }
 
     /// DCR3: whether `job` is in the Reach of `door` (M7).

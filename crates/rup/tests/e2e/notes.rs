@@ -263,7 +263,7 @@ async fn b47_a_replay_of_status_flips_starts_no_door_turn() {
         .request("agent.digest", json!({"id": door}))
         .await
         .unwrap();
-    assert_eq!(digest["children"][0]["last"], "found it");
+    assert_eq!(digest["children"][0]["last"], "found it (just now)");
     let revision = super::daemon::rail_tree(&user)
         .await
         .into_iter()
@@ -464,10 +464,11 @@ async fn b48_the_message_list_and_the_digest_return_equal_state_after_the_same_e
         .iter()
         .find(|c| c["name"] == name.as_str())
         .unwrap();
-    for field in ["kind", "last", "todos", "pads"] {
+    for field in ["kind", "todos", "pads"] {
         assert_eq!(read[field], pushed[field], "{field}");
     }
-    assert_eq!(read["last"], "found it");
+    assert_eq!(pushed["last"], "found it");
+    assert_eq!(read["last"], "found it (just now)");
 }
 
 async fn end_note(

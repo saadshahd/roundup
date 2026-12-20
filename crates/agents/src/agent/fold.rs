@@ -13,6 +13,7 @@ pub(crate) struct Facts {
     pub(crate) signal: bool,
     pub(crate) program: bool,
     pub(crate) prompt: bool,
+    pub(crate) user_submit: bool,
     pub(crate) session_start: bool,
     pub(crate) star: bool,
     pub(crate) exited: bool,
@@ -24,17 +25,23 @@ pub(crate) struct Facts {
 
 impl Facts {
     pub(crate) fn of(observation: &Observation) -> Self {
-        let (prompt, session_start) = match observation {
+        let (prompt, user_submit, session_start) = match observation {
             Observation::Signal(payload) => {
                 let seen = crate::hooks::see(payload);
-                (seen.prompt.is_some() || seen.turn_start, seen.session_start)
+                (
+                    seen.prompt.is_some() || seen.turn_start,
+                    seen.prompt
+                        .is_some_and(|prompt| !prompt.starts_with(claude_code::LEAD_IN)),
+                    seen.session_start,
+                )
             }
-            _ => (false, false),
+            _ => (false, false, false),
         };
         Self {
             signal: matches!(observation, Observation::Signal(_)),
             program: matches!(observation, Observation::Program { .. }),
             prompt,
+            user_submit,
             session_start,
             // A4452a: coordination waits for SessionStart; no star gates it.
             star: matches!(observation, Observation::Title(title) if title.starts_with('✳')),
@@ -56,6 +63,7 @@ pub(crate) enum Effect {
     SubmitSteer,
     /// AY8: the vendor's first receipt Signal marks a launch-carried opening prompt submitted.
     AckLaunchPrompt,
+    UserSubmitted,
     /// Show the Agent on the Rail; announce when that changed it.
     ShowOnRail,
     /// Announce that the Rail changed.
@@ -92,6 +100,9 @@ pub(crate) fn decide(
 ) -> Vec<Effect> {
     let mut effects = Vec::new();
     // H11, AY9: the Steer's wait ends with the Signal that names it, or with the Agent.
+    if facts.user_submit {
+        effects.push(Effect::UserSubmitted);
+    }
     if facts.prompt {
         effects.push(Effect::SubmitSteer);
     } else if facts.over {

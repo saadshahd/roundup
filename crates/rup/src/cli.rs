@@ -162,6 +162,22 @@ fn specs(door: bool) -> Vec<Spec> {
                 }
                 fields.sort_by_key(|field| !field.positional);
             }
+            if offer.method == "todo.assign" {
+                let at = fields.iter().take_while(|field| field.positional).count();
+                fields.insert(
+                    at,
+                    Field {
+                        name: "agent".into(),
+                        kind: Kind::Text(Vec::new()),
+                        required: false,
+                        positional: true,
+                        doc: "The Agent to own the Todo, by id or name; the same as `--owner <agent>`."
+                            .into(),
+                        sample: None,
+                        object: false,
+                    },
+                );
+            }
             // T28: `rup todo ref add|remove <id> <url>`, the one command with a group between noun and verb.
             let verb = match offer.method {
                 "todo.addRef" => "ref add".to_owned(),
@@ -262,7 +278,14 @@ fn verb_command(spec: &Spec) -> Command {
         .long_about(description)
         .after_help(format!("Example:\n  {}", example(spec)));
     for field in &spec.fields {
-        command = command.arg(arg_for(field));
+        let arg = arg_for(field);
+        command = command.arg(
+            if spec.offered.method == "terminal.read" && field.name == "after" {
+                arg.visible_alias("from")
+            } else {
+                arg
+            },
+        );
     }
     command
 }
@@ -283,6 +306,8 @@ commands, and whether a shell outside every Agent (the User) may run each:
   signal      an Agent's hook (rup signal <agent-id>)
               User: no
   context     an Agent's hook (rup context <agent-id>)
+              User: no
+  urgent      an Agent's hook (rup urgent <agent-id>)
               User: no
   agy-approve an agy Agent's PreToolUse hook (rup agy-approve [--door])
               User: no
@@ -579,6 +604,15 @@ fn arguments(spec: &Spec, leaf: &ArgMatches) -> Result<JsonObject, Usage> {
             continue;
         }
         if spec.offered.method == "api.list" && field.name == "quiet" {
+            continue;
+        }
+        if spec.offered.method == "todo.assign" && field.name == "agent" {
+            if let Some(agent) = leaf.get_one::<String>("agent") {
+                if leaf.get_one::<String>("owner").is_some() {
+                    return Err(Usage("pass the Agent or --owner, not both".into()));
+                }
+                out.insert("owner".into(), Value::String(agent.clone()));
+            }
             continue;
         }
         if let Some(value) = value_of(&field.kind, &field.name, leaf, &mut input)? {
