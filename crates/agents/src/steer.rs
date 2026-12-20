@@ -626,7 +626,7 @@ impl Shared {
         let bytes = if verbatim {
             claude_code::verbatim_bytes(text)
         } else {
-            claude_code::steer_bytes(text)
+            self.on_a_new_line_after_typing(&terminal_id, claude_code::steer_bytes(text))
         };
         let retry_enter = record.as_ref().is_some_and(|r| r.retry_enter);
         let before = self.steer.before_steer.clone();

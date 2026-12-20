@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from "vitest";
+import { createSwitchProbe } from "./switch";
 import { openInit, runSwitchWorkload, summarize } from "./switch_run";
 
 it("sp4_summary_discards_the_warm_up_and_ranks_by_nearest_rank", () => {
@@ -9,9 +10,13 @@ it("sp4_summary_discards_the_warm_up_and_ranks_by_nearest_rank", () => {
 
 const listeners: ((event: KeyboardEvent) => void)[] = [];
 
+const stops: (() => void)[] = [];
+
 afterEach(() => {
   listeners.splice(0).forEach((handler) => document.removeEventListener("keydown", handler));
+  stops.splice(0).forEach((stop) => stop());
   document.querySelector(".switcher")?.remove();
+  document.querySelector(".app-fake")?.remove();
 });
 
 const fakeSwitcher = (values: string[]) => {
@@ -50,7 +55,7 @@ const counting = () => {
   let opens = 0;
   let switches = 0;
 
-  return { samples: () => ({ open: Array.from({ length: opens }, () => 1), switch: Array.from({ length: switches }, () => 1) }), dropped: () => ({ open: 0, switch: 0 }), bump: (kind: "open" | "switch") => (kind === "open" ? (opens += 1) : (switches += 1)) };
+  return { samples: () => ({ open: Array.from({ length: opens }, () => 1), switch: Array.from({ length: switches }, () => 1) }), dropped: () => ({ open: 0, switch: 0 }), shown: () => false, log: () => Array.from({ length: switches }, () => ({ value: "", outcome: "sample" as const })), bump: (kind: "open" | "switch") => (kind === "open" ? (opens += 1) : (switches += 1)) };
 };
 
 it("sp4_the_loops_press_the_chord_then_escape_and_enter_onto_alternating_kinds", async () => {
@@ -91,4 +96,97 @@ it("sp4_the_open_press_is_the_one_the_registry_binds_to_the_switcher", async () 
 
   // SAFETY: pressOf reads only the modifier flags and code that openInit sets.
   expect(pressOf(openInit() as KeyboardEvent)).toBe(CHORDS["switcher.open"].presses[0]);
+});
+
+const isTerminal = (value: string) => value.startsWith("terminal:");
+
+const appSwitcher = (rows: string[], unshown: string[] = []) => {
+  const picked: string[] = [];
+  let order = [...rows];
+  const items = () => [...document.querySelectorAll(".switcher .app-combobox-item")];
+  const bubble = (value: string) => `<section class="bubble" data-bubble="${value.slice(9)}" hidden><div data-terminal="${value.slice(9)}"></div></section>`;
+
+  document.body.insertAdjacentHTML("beforeend", `<div class="app-fake"><div class="pane-screen"></div>${rows.map((value) => (isTerminal(value) ? bubble(value) : `<div role="treeitem" data-id="${value}" aria-selected="false"></div>`)).join("")}</div>`);
+
+  const show = (value: string) => {
+    const own = !unshown.includes(value);
+
+    if (isTerminal(value)) {
+      document.querySelectorAll(".bubble").forEach((section) => section.toggleAttribute("hidden", !own || section.getAttribute("data-bubble") !== value.slice(9)));
+
+      return;
+    }
+
+    document.querySelectorAll("[role=treeitem]").forEach((item) => item.setAttribute("aria-selected", String(item.getAttribute("data-id") === value)));
+    const terminal = document.createElement("div");
+
+    terminal.setAttribute("data-terminal", `pane-${value}`);
+    document.querySelector(".pane-screen")?.replaceChildren(...(own ? [terminal] : []));
+  };
+
+  const handler = (event: KeyboardEvent) => {
+    if (event.code === "KeyP" && event.metaKey && event.shiftKey) {
+      document.body.insertAdjacentHTML("beforeend", `<div class="switcher"><input />${order.map((value) => `<div class="app-combobox-item" data-value="${value}"></div>`).join("")}</div>`);
+      document.querySelector<HTMLInputElement>(".switcher input")?.focus();
+      (items().find((item) => item.getAttribute("data-value") === picked.at(-1)) ?? items()[0])?.setAttribute("data-highlighted", "");
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const now = items().findIndex((item) => item.hasAttribute("data-highlighted"));
+      const next = Math.min(items().length - 1, Math.max(0, now + (event.key === "ArrowDown" ? 1 : -1)));
+
+      queueMicrotask(() => {
+        items()[now]?.removeAttribute("data-highlighted");
+        items()[next]?.setAttribute("data-highlighted", "");
+      });
+    } else if (event.key === "Enter") {
+      const value = document.querySelector(".app-combobox-item[data-highlighted]")?.getAttribute("data-value") ?? "";
+      const terminals = order.filter(isTerminal).reverse();
+
+      picked.push(value);
+      document.querySelector(".switcher")?.remove();
+      show(value);
+      order = order.map((row) => (isTerminal(row) ? (terminals.shift() ?? row) : row));
+    } else if (event.key === "Escape") document.querySelector(".switcher")?.remove();
+  };
+
+  document.addEventListener("keydown", handler);
+  listeners.push(handler);
+
+  return { picked };
+};
+
+const until = (find: () => boolean, ms: number) => new Promise<void>((resolve) => {
+  const end = Date.now() + ms;
+  const tick = () => (find() || Date.now() > end ? resolve() : setTimeout(tick, 0));
+
+  tick();
+});
+
+const realProbe = (started = true) => {
+  const probe = createSwitchProbe(() => performance.now(), document, (ms, run) => window.setTimeout(run, Math.min(ms, 50)), (timer) => window.clearTimeout(timer));
+
+  if (started) stops.push(probe.start());
+
+  return { probe, sleep: async () => {}, random: () => 0, until };
+};
+
+it("sp11_every_step_is_marked", async () => {
+  const fake = appSwitcher(["a1", "a2", "terminal:t1", "terminal:t2", "ws1", "ws2"], ["ws1", "ws2"]);
+  const report = await runSwitchWorkload(realProbe());
+
+  expect(report.switch_steps).toHaveLength(110);
+  expect(fake.picked).toEqual(report.switch_steps.map((entry) => entry.value));
+  expect(report.switch_steps.every((entry) => entry.outcome === "sample")).toBe(true);
+  expect(report.switch).toMatchObject({ n: 100, dropped: 0 });
+
+  await expect(runSwitchWorkload(realProbe(false))).rejects.toThrow(/step 1 onto a\d was never marked/);
+});
+
+it("sp11_dropped_step_is_named", async () => {
+  appSwitcher(["a1", "a2", "terminal:t1", "terminal:t2"], ["terminal:t1"]);
+
+  const report = await runSwitchWorkload(realProbe());
+
+  expect(report.switch_steps.some((entry) => entry.value === "terminal:t1")).toBe(true);
+  expect(report.switch_steps.every((entry) => entry.outcome === (entry.value === "terminal:t1" ? "dropped" : "sample"))).toBe(true);
+  expect(report.switch.dropped).toBe(report.switch_steps.slice(10).filter((entry) => entry.outcome === "dropped").length);
 });

@@ -154,16 +154,21 @@ export const saveAppSettings = (patch: Partial<Preferences>, capture?: CapturePo
   });
 };
 
+let rootOwned = false;
+
+const paintRoot = ({ mode, interfaceScale, focusMarkers }: Preferences) => {
+  document.documentElement.dataset.interfaceScale = interfaceScale;
+  document.documentElement.dataset.focusMarkers = String(focusMarkers);
+  document.documentElement.dataset.mode = mode;
+
+  if (mode === "system") document.documentElement.style.removeProperty("color-scheme");
+  else document.documentElement.style.colorScheme = mode;
+};
+
 /** Own the root's explicit scheme for this App lifetime. System continues using the native media query. */
 export const applyAppAppearance = () => {
-  createEffect(appSettings, ({ mode, interfaceScale, focusMarkers }) => {
-    document.documentElement.dataset.interfaceScale = interfaceScale;
-    document.documentElement.dataset.focusMarkers = String(focusMarkers);
-    document.documentElement.dataset.mode = mode;
-
-    if (mode === "system") document.documentElement.style.removeProperty("color-scheme");
-    else document.documentElement.style.colorScheme = mode;
-  });
+  rootOwned = true;
+  createEffect(appSettings, paintRoot);
 
   // MC40: the Tokens `look.json` colours; one dropped from the file returns to its stylesheet value.
   let coloured: string[] = [];
@@ -178,6 +183,7 @@ export const applyAppAppearance = () => {
   });
 
   onCleanup(() => {
+    rootOwned = false;
     delete document.documentElement.dataset.mode;
     delete document.documentElement.dataset.interfaceScale;
     delete document.documentElement.dataset.focusMarkers;
@@ -253,7 +259,10 @@ export const followAppAppearance = (changed: () => void): (() => void) => {
     // A memo: another setting changing must not repaint the theme.
     const mode = createMemo(() => appSettings().mode);
 
-    createEffect(mode, () => { untrack(changed); }, { defer: true });
+    createEffect(mode, () => {
+      if (rootOwned) paintRoot(untrack(appSettings));
+      untrack(changed);
+    }, { defer: true });
 
     return dispose;
   });
