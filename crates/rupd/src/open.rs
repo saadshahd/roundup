@@ -262,6 +262,7 @@ impl Daemon {
         )
         .with_agents(Arc::clone(&self.agents))
         .with_pads(Arc::clone(&self.pads))
+        .with_rail(Arc::clone(&self.rail))
     }
 
     pub(crate) fn register(&mut self, module: Arc<dyn Module>) {
