@@ -3,6 +3,7 @@ use super::*;
 impl Run {
     pub(super) async fn restart(&mut self) {
         let socket = self.daemon.socket.clone();
+        self.daemon.leave_survivors();
         let _ = self.daemon.child.kill();
         let _ = self.daemon.child.wait();
         let _ = std::fs::remove_file(&socket);
