@@ -398,6 +398,13 @@ pub(crate) struct Run {
     /// A21: the effective working directory this launch runs in, after Worktree mapping; saved
     /// to `agents.db` alongside the conversation id the first Signal to name one carries.
     cwd: String,
+    side_channel: SideChannel,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SideChannel {
+    Open,
+    Tripped,
 }
 
 impl Run {
@@ -436,6 +443,7 @@ impl Run {
             relaunching: false,
             end: None,
             cwd,
+            side_channel: SideChannel::Open,
         }
     }
 
@@ -575,6 +583,14 @@ impl Run {
 
     pub(crate) fn cwd(&self) -> &str {
         &self.cwd
+    }
+
+    pub(crate) fn side_channel_open(&self) -> bool {
+        self.side_channel == SideChannel::Open
+    }
+
+    pub(crate) fn trip_side_channel(&mut self) {
+        self.side_channel = SideChannel::Tripped;
     }
 
     pub(crate) fn yolo(&self) -> bool {
