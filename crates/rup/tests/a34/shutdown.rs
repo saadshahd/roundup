@@ -19,11 +19,14 @@ async fn d9_workstream_removal_keeps_finite_shutdown_waits_within_the_app_bound(
     std::fs::write(
         &program,
         r#"#!/usr/bin/env python3
-import os, signal, socket, sys
+import json, os, signal, socket, sys
 # Model the capability probe, as e2e/fake_claude.py does, before
 # creating descendants that deliberately hold the Agent's PTY open.
 if sys.argv[1:3] == ["plugin", "test"]:
     print("Q11 runtime hook closure: 1 pass")
+    sys.exit(0)
+if sys.argv[1:3] == ["-p", "/usage"]:
+    print(json.dumps({"type": "result", "is_error": False, "result": "Current week (all models): 10% used \u00b7 resets Dec 23 at 4pm (Europe/London)"}))
     sys.exit(0)
 # Ignore the exit keys too (^C is SIGINT on this PTY), so only the kill ends the Agent.
 signal.signal(signal.SIGINT, signal.SIG_IGN)

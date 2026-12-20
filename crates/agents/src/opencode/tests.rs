@@ -225,9 +225,11 @@ impl Fixture {
 
     fn var(&self) -> impl Fn(&str) -> Option<OsString> + use<> {
         let bin = self.bin.clone();
+        let temp = self.data.parent().unwrap().to_owned();
         move |name| match name {
             "ROUNDUP_OPENCODE_BIN" => Some(bin.clone().into()),
             "PATH" => Some("/usr/bin".into()),
+            "TMPDIR" => Some(temp.clone().into()),
             _ => None,
         }
     }
@@ -957,3 +959,6 @@ fn oa2_the_model_is_pinned_at_each_prompt_admission() {
     let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
     assert!(source.contains("const pin = null;"));
 }
+
+#[path = "inbox_tests.rs"]
+mod inbox_tests;
