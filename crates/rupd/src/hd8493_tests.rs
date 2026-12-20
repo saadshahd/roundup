@@ -252,3 +252,14 @@ fn pq11081b_the_hot_reading_lands_beside_the_socket_the_shim_reads() {
     crate::hot::publish(dir.path(), 3.0);
     assert!(!dir.path().join(crate::hot::HOT_READING).exists());
 }
+
+#[test]
+fn pq11081b_the_daemon_publishes_its_cpu_where_the_shim_reads_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("rupd.sock");
+    let reading = socket.with_file_name(crate::hot::HOT_READING);
+    crate::hot::publish(socket.parent().unwrap(), 650.4);
+    assert_eq!(std::fs::read_to_string(&reading).unwrap(), "650");
+    crate::hot::publish(socket.parent().unwrap(), 5.0);
+    assert!(!reading.exists(), "a calm Daemon withdraws the reading");
+}
