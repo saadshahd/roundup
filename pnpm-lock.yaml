@@ -134,6 +134,9 @@ importers:
       '@excalidraw/mermaid-to-excalidraw':
         specifier: 2.2.2
         version: 2.2.2
+      '@floating-ui/dom':
+        specifier: 1.8.0
+        version: 1.8.0
       '@json-render/core':
         specifier: 0.23.1
         version: 0.23.1(zod@4.6.7)
