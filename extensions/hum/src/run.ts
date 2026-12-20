@@ -6,9 +6,9 @@ import { type CheckRan, tailOf } from "./checks.ts";
 import { enter } from "./chart.ts";
 import { alwaysStep, declaredKind, eventsOf, interactionOf, isClear, KIND_LINE, nextStep, takenKind, talksAt } from "./machine.ts";
 import { type CapEntry, runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
+import { fixesSinceAnswer, modelOf, movesKind, PROOF_MARK, promptOf, reads, settled } from "./steps.ts";
 import { partsOf } from "./split.ts";
 import { panelOf, type Wait } from "./panel.ts";
-import { EVENT_MEANINGS } from "./events.ts";
 import { brief, rowOf, UNPUSHED } from "./rows.ts";
 import { type Change, type Moment, placeChange } from "./decide/risk.ts";
 import { HumConfig as Config, type Kind, type Level } from "./schema.ts";
@@ -16,8 +16,6 @@ import type { Proof, ReproFiles, Run, Saved } from "./saved.ts";
 import picomatch from "picomatch";
 
 export type { CiStart, Host, ReadyChange, StepSpawn, TodoText } from "./host.ts";
-
-const PROOF_MARK = "hum-proof: ";
 
 const ProofJson = z.object({ check: z.string(), commit: z.string(), files: z.record(z.string(), z.string()) });
 
@@ -55,6 +53,8 @@ export const createRuns = (host: Host, library: Library) => {
 	const kindAsked = new Set<number>();
 	const inferring = new Map<string, number>();
 	const waiting = new Set<number>();
+	const fronted = new Set<number>();
+	const answered = new Map<number, { run: Run; go: () => Promise<void> }>();
 	const chosen = new Map<number, Kind>();
 	const onCi = new Map<number, { step: string; branch: string }>();
 	const landed = new Set<number>(), through = new Map<number, Run>(), unmoved = new Map<number, Run>();
@@ -63,8 +63,8 @@ export const createRuns = (host: Host, library: Library) => {
 	const redraw = async (): Promise<void> => {
 		if (host.show === undefined) return;
 
-		const ids = new Set([...landed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...waiting, ...queue]);
-		const rows = await Promise.all([...ids].map((id) => rowOf(id, { landed, runs, parked, unmoved, ended: through, waiting, onCi }, host.todo, nameOf)));
+		const ids = new Set([...landed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...queue]);
+		const rows = await Promise.all([...ids].map((id) => rowOf(id, { landed, runs, parked, unmoved, ended: through, waiting, onCi, queue }, host.todo, nameOf)));
 		await host.show(panelOf([...open.values()], rows));
 	};
 
@@ -105,66 +105,7 @@ export const createRuns = (host: Host, library: Library) => {
 		if (open.delete(id)) await redraw();
 	};
 
-	const promptOf = async (todo: TodoText, role: string, events: readonly string[], onEvents: boolean): Promise<string> => {
-		const pads = await Promise.all(todo.refs.map(async (ref) => `## ${ref}\n${await host.pad(ref)}`));
-		const thread = (await host.comments(todo.id)).filter((comment) => !comment.body.startsWith(PROOF_MARK));
-		const skills = library.skills?.[role] ?? [];
-		const reports = events.map((event) => `- \`rup hum step-ended --event ${event} --agent "$ROUNDUP_AGENT_ID"\`: ${EVENT_MEANINGS.get(event) ?? event}`);
-
-		return [
-			library.roles[role] ?? `Step: ${role}`,
-			...(skills.length === 0 ? [] : [`## Skills\nReach for ${skills.map((skill) => `\`${skill}\``).join(", ")}.`]),
-			...(onEvents ? [`## Report how the step went\nWhen the step ends, run exactly one of these. Add \`--check "<command>"\` to name the command that checks the change.\n${reports.join("\n")}`] : []),
-			`# ${todo.title}\n${todo.body}`,
-			...pads,
-			...(thread.length === 0 ? [] : [`## Comments\n${thread.map((comment) => `- ${comment.author}: ${comment.body}`).join("\n")}`]),
-		].join("\n\n");
-	};
-
-	/** Follows the `always` transitions of states that run no role and ask nothing, to the first state that does. */
-	const settled = (run: Run, from: string, via: string[] = []): string | undefined => {
-		let state: string | undefined = from;
-
-		for (let hops = 0; state !== undefined && hops <= Object.keys(run.kind.machine.states).length; hops += 1) {
-			const node = run.kind.machine.states[state];
-
-			if (node?.invoke !== undefined || node?.always === undefined || interactionOf(run.kind, state) !== undefined) return state;
-
-			state = alwaysStep(run.kind, state, reads(run));
-
-			if (state !== undefined) via.push(state);
-		}
-
-		return state;
-	};
-
-	const reads = (run: Run) => ({ touched: () => [], talks: run.talks, clear: run.clear, review: run.review });
 	const config = library.config ?? Config.parse(shipped);
-
-	/** HU67: the model of the most specific `tiers` row for the step's purpose and the change's level; a row naming the role or the level beats one that omits it, and a step before the change has a level takes a row with none. */
-	const modelOf = (run: Run, role: string): string | undefined => {
-		const purpose = config.roles[role]?.purpose;
-		const rows = run.kind.tiers.filter((row) => row.purpose === purpose && row.size === undefined && (row.role === undefined || row.role === role) && (row.level === undefined || row.level === run.level?.name));
-		const weight = (row: Kind["tiers"][number]) => (row.role === undefined ? 0 : 2) + (row.level === undefined ? 0 : 1);
-		const best = rows.reduce<Kind["tiers"][number] | undefined>((top, row) => (top === undefined || weight(row) > weight(top) ? row : top), undefined);
-
-		return best === undefined ? undefined : config.models[best.tier];
-	};
-
-	/** HU67: a docs Todo whose change touches a path outside `docsOnly.paths` takes the fallback kind, on the same branch. */
-	const movesKind = (run: Run, change: Change): Kind | undefined => {
-		const { kind, paths } = config.docsOnly;
-
-		if (nameOf(run.kind) !== kind || change.paths.every((path) => paths.some((glob) => picomatch(glob, { dot: true })(path)))) return undefined;
-
-		return library.kinds[config.fallbackKind];
-	};
-
-	const fixesSinceAnswer = (run: Run): number => {
-		const since = run.log.lastIndexOf("answered") + 1;
-
-		return run.fixRuns.filter((at) => at >= since).length;
-	};
 
 	/** HU64: a state that invokes `checks` runs the Project's check, never an Agent; a pass is `done`, a failure `error`. */
 	const runChecks = async (id: number, run: Run): Promise<void> => {
@@ -182,7 +123,7 @@ export const createRuns = (host: Host, library: Library) => {
 			const change = await host.changes?.(branch);
 
 			if (change !== undefined) {
-				const moved = movesKind(run, change);
+				const moved = movesKind(config, library, nameOf, run, change);
 
 				if (moved !== undefined) {
 					run.kind = moved;
@@ -356,9 +297,9 @@ export const createRuns = (host: Host, library: Library) => {
 		const todo = await host.todo(id);
 		const role = node?.invoke?.src ?? run.state;
 		const events = role === "repro" ? ["done"] : node?.invoke !== undefined && node.invoke.onDone === undefined ? eventsOf(run.kind, run.state) : [];
-		const prompt = await promptOf(todo, role, events, events.length > 0);
+		const prompt = await promptOf(host, library, todo, role, events, events.length > 0);
 		const failure = role === "fix" && run.failure !== undefined ? `\n\n## The failing check's output\n${run.failure}` : "";
-		const model = modelOf(run, role);
+		const model = modelOf(config, run, role);
 		const params: StepSpawn = { prompt: `${prompt}${failure}${answer === undefined ? "" : `\n\n## The user's answer\n${answer}`}`, name: stepName(todo), todo: id, worktree: { branch: run.branch ?? branchOf(id) } };
 
 		if (model !== undefined) params.model = model;
@@ -413,15 +354,51 @@ export const createRuns = (host: Host, library: Library) => {
 		return true;
 	};
 
+	const front = (id: number): void => {
+		const at = queue.indexOf(id);
+
+		if (at >= 0) queue.splice(at, 1);
+
+		queue.unshift(id);
+		fronted.add(id);
+	};
+
+	const inListOrder = async (): Promise<void> => {
+		const order = (await host.order?.()) ?? [];
+		const rank = (id: number): number => (fronted.has(id) ? -1 : order.includes(id) ? order.indexOf(id) : order.length);
+
+		queue.sort((a, b) => rank(a) - rank(b));
+	};
+
 	const settle = async (): Promise<void> => {
 		const { todosAtOnce } = await host.settings();
 
 		while (queue.length > 0 && runs.size + starting < todosAtOnce) {
+			await inListOrder();
+
 			const id = queue[0];
 
 			if (id === undefined) break;
 
 			queue.shift();
+			fronted.delete(id);
+
+			const resume = answered.get(id);
+
+			if (resume !== undefined) {
+				answered.delete(id);
+				parked.delete(id);
+				runs.set(id, resume.run);
+				starting += 1;
+
+				try {
+					await resume.go();
+				} finally {
+					starting -= 1;
+				}
+
+				continue;
+			}
 
 			const continued = continuing.get(id);
 
@@ -586,9 +563,10 @@ export const createRuns = (host: Host, library: Library) => {
 		if (interaction !== undefined) {
 			run.state = next;
 			run.waiting = agent;
+			parked.set(id, run);
 			await ask(id, run, interaction.label, interaction.choices?.map((c) => c.label) ?? []);
 
-			return;
+			return finish(id);
 		}
 
 		if (run.kind.machine.states[next]?.invoke === undefined) {
@@ -864,10 +842,10 @@ export const createRuns = (host: Host, library: Library) => {
 		},
 
 		/** The check command the latest report of the Todo's run gave (HU65). */
-		check: (id: number): string | undefined => runs.get(id)?.check,
+		check: (id: number): string | undefined => (runs.get(id) ?? parked.get(id))?.check,
 
 		/** What the Todo's repro step reported: its check, commit and files (HU65). */
-		proof: (id: number): Proof | undefined => runs.get(id)?.proof,
+		proof: (id: number): Proof | undefined => (runs.get(id) ?? parked.get(id))?.proof,
 
 		/** The user answered the question hum asked on the Todo (HU5): a still living waiting Agent gets it as a Message, a new step gets it in its prompt where roundup ended the Agent, and the machine takes its answer event. */
 		answered: async (id: number, answer: Answer): Promise<void> => {
@@ -882,6 +860,13 @@ export const createRuns = (host: Host, library: Library) => {
 
 			const run = runs.get(id) ?? parked.get(id);
 			const interaction = run && interactionOf(run.kind, run.state);
+
+			if (answer.choice === "Start next" && queue.includes(id)) {
+				front(id);
+				await settle();
+
+				return redraw();
+			}
 
 			await close(id);
 
@@ -919,14 +904,14 @@ export const createRuns = (host: Host, library: Library) => {
 
 				if (restart) {
 					continuing.set(id, run);
-					queue.unshift(id);
+					front(id);
 
 					return settle();
 				}
 
 				if (held === "stuck") {
 					chosen.set(id, run.kind);
-					queue.unshift(id);
+					front(id);
 
 					return settle();
 				}
@@ -935,7 +920,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 				if (runs.size + starting >= (await host.settings()).todosAtOnce) {
 					continuing.set(id, run);
-					queue.unshift(id);
+					front(id);
 
 					return;
 				}
@@ -974,7 +959,20 @@ export const createRuns = (host: Host, library: Library) => {
 			run.waiting = undefined;
 			run.log.push("answered");
 
-			return advance(id, run, next, undefined, living ? undefined : said);
+			const go = () => advance(id, run, next, undefined, living ? undefined : said);
+
+			if (runs.size + starting >= (await host.settings()).todosAtOnce) {
+				answered.set(id, { run, go });
+				queue.push(id);
+				await redraw();
+
+				return;
+			}
+
+			parked.delete(id);
+			runs.set(id, run);
+
+			return go();
 		},
 
 		/** The user or an Agent took the Todo back, or its lease lapsed (HU4): roundup stopped the Agents, and hum drops the Todo's run and starts nothing more for it. */
@@ -983,6 +981,8 @@ export const createRuns = (host: Host, library: Library) => {
 
 			if (at >= 0) queue.splice(at, 1);
 
+			answered.delete(id);
+			fronted.delete(id);
 			onCi.delete(id);
 			waiting.delete(id);
 			kindAsked.delete(id);
