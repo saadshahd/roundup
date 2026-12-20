@@ -9,7 +9,6 @@ use std::time::Duration;
 use contracts::agent::{NodeKind, RailNode, WorkstreamState};
 use contracts::{Actor, EventData, Kind};
 
-use crate::rail_index::RailIndex;
 use tokio::sync::broadcast::error::RecvError;
 
 /// What one node's Status adds. A done node adds no active urgency, and `settled` is DCL6's.
@@ -26,33 +25,35 @@ fn contribution(kind: Kind) -> Option<WorkstreamState> {
 
 /// Set `workstream_state` on each Workstream of `nodes`.
 pub(crate) fn derive(nodes: &mut [RailNode], stalled: &HashSet<String>) {
-    let index = RailIndex::new(nodes);
-    let mut states: HashMap<String, WorkstreamState> = HashMap::new();
-    for node in nodes.iter() {
-        let Some(mut add) = node.status().and_then(|s| contribution(s.kind)) else {
+    let at: HashMap<&str, usize> = nodes
+        .iter()
+        .enumerate()
+        .map(|(i, node)| (node.id.as_str(), i))
+        .collect();
+    let parents: Vec<Option<usize>> = nodes
+        .iter()
+        .map(|node| node.parent.as_deref().and_then(|id| at.get(id).copied()))
+        .collect();
+    let mut states: Vec<Option<WorkstreamState>> = nodes
+        .iter()
+        .map(|node| {
+            let add = node.status().and_then(|s| contribution(s.kind))?;
+            // DCL5: a working Agent with no activity is stalled, which outranks working.
+            let stall = add == WorkstreamState::Working && stalled.contains(&node.id);
+            Some(if stall { WorkstreamState::Stalled } else { add })
+        })
+        .collect();
+    for (i, parent) in parents.iter().enumerate().rev() {
+        let Some(state) = states.get(i).copied().flatten() else {
             continue;
         };
-        // DCL5: a working Agent with no activity is stalled, which outranks working.
-        if add == WorkstreamState::Working && stalled.contains(&node.id) {
-            add = WorkstreamState::Stalled;
-        }
-        let doors = std::iter::once(node)
-            .chain(index.ancestors(node))
-            .filter(|n| n.kind() == NodeKind::Workstream);
-        for door in doors {
-            states
-                .entry(door.id.clone())
-                .and_modify(|s| *s = (*s).min(add))
-                .or_insert(add);
+        if let Some(above) = parent.filter(|p| *p < i).and_then(|p| states.get_mut(p)) {
+            *above = Some(above.map_or(state, |above| above.min(state)));
         }
     }
-    for node in nodes.iter_mut() {
-        let state = states
-            .get(&node.base.id)
-            .copied()
-            .unwrap_or(WorkstreamState::Idle);
+    for (node, state) in nodes.iter_mut().zip(states) {
         if let Some(workstream) = node.workstream_mut() {
-            workstream.workstream_state = Some(state);
+            workstream.workstream_state = Some(state.unwrap_or(WorkstreamState::Idle));
         }
     }
 }
@@ -322,5 +323,46 @@ mod tests {
             nodes[0].workstream().unwrap().workstream_state,
             Some(WorkstreamState::Error)
         );
+    }
+
+    #[test]
+    fn dcl2_every_workstream_takes_the_least_calm_state_of_all_below_it() {
+        let kinds = ["idle", "working", "blocked", "error", "needs-you", "done"];
+        let mut nodes: Vec<RailNode> = (0..300)
+            .map(|i: usize| {
+                let kind = if i.is_multiple_of(5) {
+                    "workstream"
+                } else {
+                    "agent"
+                };
+                let parent = (i > 0).then(|| ((i - 1) / 3).to_string());
+                node(&i.to_string(), kind, parent.as_deref(), kinds[i * 7 % 6])
+            })
+            .collect();
+        let stalled: HashSet<String> = (0..300).step_by(11).map(|i| i.to_string()).collect();
+        let expected: Vec<Option<WorkstreamState>> = nodes
+            .iter()
+            .map(|door| {
+                let below = nodes.iter().filter(|n| {
+                    n.id == door.id
+                        || n.ancestors_by(|id| nodes.iter().find(|m| m.id == id))
+                            .any(|a| a.id == door.id)
+                });
+                below
+                    .filter_map(|n| {
+                        let add = n.status().and_then(|s| contribution(s.kind))?;
+                        let stall = add == WorkstreamState::Working && stalled.contains(&n.id);
+                        Some(if stall { WorkstreamState::Stalled } else { add })
+                    })
+                    .min()
+                    .or(Some(WorkstreamState::Idle))
+            })
+            .collect();
+        derive(&mut nodes, &stalled);
+        for (node, expected) in nodes.iter().zip(expected) {
+            if let Some(workstream) = node.workstream() {
+                assert_eq!(workstream.workstream_state, expected, "{}", node.id);
+            }
+        }
     }
 }
