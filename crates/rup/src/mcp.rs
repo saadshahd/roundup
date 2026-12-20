@@ -28,8 +28,8 @@ pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 mod agent_tools;
 use agent_tools::{
     agent_check_report, agent_context, agent_digest, agent_extras, agent_extras_add,
-    agent_set_order, agent_set_visibility, agent_spawn, agent_wake, workstream_clear_finished,
-    workstream_rewind,
+    agent_set_order, agent_set_visibility, agent_spawn, agent_wake, message_report,
+    workstream_clear_finished, workstream_rewind,
 };
 
 const TOOLS_TTL_MS: u64 = 3_600_000;

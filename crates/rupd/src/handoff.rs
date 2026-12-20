@@ -325,7 +325,8 @@ pub(crate) fn with_unread(
         .min(agents::NOTE_MAX.saturating_sub(entries.len() + marker.len()));
     let tail = earlier_questions(&history, id, &unread_ids, entries.len() + fit);
     let budget = agents::NOTE_MAX.saturating_sub(entries.len() + tail.len());
-    if note.len() > budget && (!entries.is_empty() || !tail.is_empty()) {
+    let missing = note.starts_with(agents::NO_NOTE);
+    if !missing && note.len() > budget && (!entries.is_empty() || !tail.is_empty()) {
         let mut keep = budget.saturating_sub(marker.len());
         while !note.is_char_boundary(keep) {
             keep -= 1;
