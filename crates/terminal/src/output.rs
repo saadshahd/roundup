@@ -64,7 +64,24 @@ impl Log {
     pub(crate) fn slice(&self, from: u64, to: u64) -> Arc<[u8]> {
         let skip = from.saturating_sub(self.start()) as usize;
         let take = to.saturating_sub(from) as usize;
-        self.bytes.iter().skip(skip).take(take).copied().collect()
+        match self.parts(skip, take) {
+            [only, []] | [[], only] => Arc::from(only),
+            parts => Arc::from(parts.concat()),
+        }
+    }
+
+    fn parts(&self, skip: usize, take: usize) -> [&[u8]; 2] {
+        let (head, tail) = self.bytes.as_slices();
+        let first = crate::within(head, skip..skip.saturating_add(take).min(head.len()));
+        let second_skip = skip.saturating_sub(head.len());
+        let left = take - first.len().min(take);
+        [
+            first,
+            crate::within(
+                tail,
+                second_skip..second_skip.saturating_add(left).min(tail.len()),
+            ),
+        ]
     }
 
     pub(crate) fn raw(&self, after: u64) -> Result<Vec<u8>, Error> {
@@ -77,11 +94,8 @@ impl Log {
             return Ok(Vec::new());
         }
         Ok(self
-            .bytes
-            .iter()
-            .skip(after.saturating_sub(self.start()) as usize)
-            .copied()
-            .collect())
+            .parts(after.saturating_sub(self.start()) as usize, usize::MAX)
+            .concat())
     }
 
     pub(crate) fn from(&self, after: u64) -> Result<Window, Error> {
@@ -97,7 +111,7 @@ impl Log {
             start: self.start(),
             end: self.end,
             bytes: if from < self.end {
-                self.bytes.iter().copied().collect()
+                self.parts(0, usize::MAX).concat()
             } else {
                 Vec::new()
             },
@@ -737,5 +751,71 @@ mod tests {
             let found = search(&log.from(0).unwrap(), "^z$", REPLY_BYTES).unwrap();
             assert_eq!(found.matches[0].offset, evicted + 20 - cut as u64, "{cut}");
         }
+    }
+
+    fn full_wrapped_log() -> (Log, Vec<u8>) {
+        let mut input = Vec::new();
+        let mut log = Log::default();
+        for n in 0..300u32 {
+            let chunk: Vec<u8> = (0..4093)
+                .map(|i| (n as usize * 7 + i) as u8 | 0x40)
+                .collect();
+            let mut chunk = chunk;
+            chunk[100] = b'\n';
+            input.extend(&chunk);
+            log.push(&chunk);
+        }
+        let (head, tail) = log.bytes.as_slices();
+        assert!(!head.is_empty() && !tail.is_empty());
+        (log, input)
+    }
+
+    #[test]
+    fn x5639d_copies_out_of_the_ring_by_slice() {
+        use crate::input::tests::ALLOCATOR;
+        use stats_alloc::Region;
+        let (log, input) = full_wrapped_log();
+        let (start, end) = (log.start(), log.end());
+        let across = log.bytes.as_slices().0.len() as u64 + start;
+        let region = Region::new(ALLOCATOR);
+        let sliced = log.slice(across - 5, across + 5);
+        let raw = log.raw(start).unwrap();
+        let from = log.from(start).unwrap();
+        let used = region.change().allocations;
+        assert_eq!(
+            &*sliced,
+            &input[(across - 5) as usize..(across + 5) as usize]
+        );
+        assert_eq!(raw, input[start as usize..end as usize]);
+        assert_eq!(from.bytes, raw);
+        assert_eq!(&*log.slice(end - 3, end + 9), &input[(end - 3) as usize..]);
+        assert!(log.raw(end).unwrap().is_empty());
+        assert!(
+            used <= 2 + 1 + 1 + checkpoint_allocations(&log),
+            "copies took {used} allocations"
+        );
+    }
+
+    fn checkpoint_allocations(log: &Log) -> usize {
+        use crate::input::tests::ALLOCATOR;
+        use stats_alloc::Region;
+        let region = Region::new(ALLOCATOR);
+        drop(log.checkpoint.clone());
+        region.change().allocations
+    }
+
+    #[test]
+    fn x5639d_absorbing_evicted_output_allocates_nothing() {
+        use crate::input::tests::ALLOCATOR;
+        use stats_alloc::Region;
+        let line = b"\x1b[32mline\x1b[0m some output text here with words\r\n";
+        let chunk: Vec<u8> = line.iter().copied().cycle().take(8192).collect();
+        let mut log = Log::default();
+        for _ in 0..140 {
+            log.push(&chunk);
+        }
+        let region = Region::new(ALLOCATOR);
+        log.push(&chunk);
+        assert_eq!(region.change().allocations, 0);
     }
 }

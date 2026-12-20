@@ -7,7 +7,7 @@ use std::process::Command;
 
 use git2::{IndexAddOption, Repository, RepositoryInitOptions, Signature};
 
-use super::{Changes, Entry, Fold, Reads};
+use super::{Changes, Entry, Fold, Reads, UPSTREAM};
 use crate::worktree::{Git, Worktree};
 
 fn spawn_calls() -> u64 {
@@ -204,5 +204,76 @@ fn wf8928c_git2_status_equals_porcelain_z_on_rename_untracked_submodule_conflict
         fold.entries,
         porcelain(&project),
         "changed paths read alone"
+    );
+}
+
+#[test]
+fn fe8927_a_burst_of_paths_keeps_one_past_the_limit() {
+    let mut changes = Changes::default();
+    for i in 0..super::PATHS * 4 {
+        changes.note_path(Path::new(&format!("f{i}")));
+    }
+    assert_eq!(changes.paths.len(), super::PATHS + 1);
+}
+
+fn commit_file(
+    repo: &Repository,
+    parent: git2::Oid,
+    name: &str,
+    text: &str,
+    message: &str,
+) -> git2::Oid {
+    let parent = repo.find_commit(parent).unwrap();
+    let blob = repo.blob(text.as_bytes()).unwrap();
+    let mut tree = repo.treebuilder(Some(&parent.tree().unwrap())).unwrap();
+    tree.insert(name, blob, 0o100_644).unwrap();
+    let tree = repo.find_tree(tree.write().unwrap()).unwrap();
+    let who = Signature::now("t", "t@t").unwrap();
+    repo.commit(None, &who, &who, message, &tree, &[&parent])
+        .unwrap()
+}
+
+#[test]
+fn lr8672i_a_count_reads_the_oldest_upstream_commits_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repository(dir.path());
+    let init = repo.head().unwrap().target().unwrap();
+    let ours = commit_file(&repo, init, "b.txt", "b\n", "b");
+    let ours = commit_file(&repo, ours, "c.txt", "c\n", "c");
+    let mut theirs = commit_file(&repo, init, "b.txt", "b\n", "b, landed");
+    let who = Signature::now("t", "t@t").unwrap();
+    for _ in 0..UPSTREAM {
+        let parent = repo.find_commit(theirs).unwrap();
+        theirs = repo
+            .commit(None, &who, &who, "u", &parent.tree().unwrap(), &[&parent])
+            .unwrap();
+    }
+    theirs = commit_file(&repo, theirs, "c.txt", "c\n", "c, landed");
+    repo.reference("refs/heads/agent", ours, true, "").unwrap();
+    repo.reference("refs/remotes/origin/main", theirs, true, "")
+        .unwrap();
+    repo.remote("origin", "https://example.invalid/one.git")
+        .unwrap();
+    let mut config = repo.config().unwrap();
+    config.set_str("branch.main.remote", "origin").unwrap();
+    config
+        .set_str("branch.main.merge", "refs/heads/main")
+        .unwrap();
+    repo.set_head("refs/heads/agent").unwrap();
+
+    let fold = Git::from_env()
+        .fold(&worktree(dir.path(), "agent"))
+        .unwrap();
+
+    assert_eq!(
+        fold.state().ahead,
+        1,
+        "b landed oldest; c landed past the read"
+    );
+    let read = fold.reads().shapes;
+    assert_eq!(
+        read,
+        UPSTREAM + 2,
+        "the oldest upstream commits and the branch's two"
     );
 }

@@ -266,18 +266,16 @@ impl Terminals {
         owner: Option<String>,
     ) -> Result<Spawned, Error> {
         window(adopted.cols, adopted.rows)?;
-        let (conn, host) = match &adopted.machine {
-            Some(machine) => {
-                remote::check_machine(machine)?;
-                let (conn, host) = self.remote_with_host(machine).await?;
-                (conn, Some(host))
+        let machine = adopted.machine.as_deref();
+        let (conn, host, got) = match self.look_up_core_terminal(core_id, machine).await? {
+            (_, _, Err(err)) if machine.is_none() && is_core_loss(&Error::core(&err)) => {
+                self.core.lock().await.take();
+                self.look_up_core_terminal(core_id, machine).await?
             }
-            None => (self.core().await?, None),
+            looked_up => looked_up,
         };
-        let got = conn
-            .call("terminal.get", serde_json::json!({"terminal": core_id}))
-            .await
-            .map_err(|err| Error::not_found(format!("terminal {core_id} ({})", err.code())))?;
+        let got =
+            got.map_err(|err| Error::not_found(format!("terminal {core_id} ({})", err.code())))?;
         if got.get("state").and_then(Value::as_str) != Some("live") {
             return Err(Error::not_found(format!("terminal {core_id} is not live")));
         }
@@ -288,6 +286,32 @@ impl Terminals {
         let number = self.next.fetch_add(1, Ordering::Relaxed);
         self.adopt(conn, host, core_id.to_owned(), pid, adopted, owner, number)
             .await
+    }
+
+    async fn look_up_core_terminal(
+        &self,
+        core_id: &str,
+        machine: Option<&str>,
+    ) -> Result<
+        (
+            Arc<herdr::Conn>,
+            Option<String>,
+            Result<Value, herdr::Error>,
+        ),
+        Error,
+    > {
+        let (conn, host) = match machine {
+            Some(machine) => {
+                remote::check_machine(machine)?;
+                let (conn, host) = self.remote_with_host(machine).await?;
+                (conn, Some(host))
+            }
+            None => (self.core().await?, None),
+        };
+        let got = conn
+            .call("terminal.get", serde_json::json!({"terminal": core_id}))
+            .await;
+        Ok((conn, host, got))
     }
 
     #[allow(clippy::too_many_arguments)]

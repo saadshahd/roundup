@@ -304,6 +304,42 @@ impl Daemon {
         if refused.code != code::BUSY {
             return Err(refused.clone());
         }
+        self.queue_prompt(conn, params).await
+    }
+
+    fn waiting(message: u32) -> Result<Value, RpcError> {
+        rpc::reply(&contracts::agent::PromptReply {
+            waiting: Some(true),
+            message: Some(message),
+        })
+    }
+
+    async fn pending_prompt(&self, conn: &Conn, params: &Value) -> Result<Option<u32>, RpcError> {
+        let pending = self
+            .reader()
+            .call::<Vec<contracts::message::Message>>(
+                "message",
+                "message.list",
+                serde_json::json!({"to": params.get("id"), "status": "pending"}),
+                conn.actor.clone(),
+            )
+            .await?;
+        let text = params.get("text").and_then(Value::as_str);
+        let to = params.get("id").and_then(Value::as_str);
+        Ok(pending
+            .iter()
+            .find(|m| {
+                m.from.id == conn.actor.id
+                    && Some(m.to.as_str()) == to
+                    && Some(m.body.as_str()) == text
+            })
+            .map(|m| m.id))
+    }
+
+    async fn queue_prompt(&self, conn: &Conn, params: &Value) -> Result<Value, RpcError> {
+        if let Some(first) = self.pending_prompt(conn, params).await? {
+            return Self::waiting(first);
+        }
         let queued = self
             .reader()
             .call::<contracts::message::Message>(
@@ -317,10 +353,7 @@ impl Daemon {
                 conn.actor.clone(),
             )
             .await?;
-        rpc::reply(&contracts::agent::PromptReply {
-            waiting: Some(true),
-            message: Some(queued.id),
-        })
+        Self::waiting(queued.id)
     }
 
     pub(crate) async fn route_inner(
@@ -468,6 +501,9 @@ impl Daemon {
             None
         };
         let ctx = self.ctx(conn.actor.clone());
+        if row.after == After::PromptQueue && crate::hot::above(self.observers.hot_cpu).is_some() {
+            return self.queue_prompt(conn, &params).await;
+        }
         let reread = match row.after {
             After::MessageSend => note_run.is_some(),
             After::PromptQueue | After::Spawn => true,
@@ -549,25 +585,12 @@ mod tests {
             Ok(())
         }
     }
-    struct Listed;
-    #[async_trait::async_trait]
-    impl Module for Listed {
-        fn namespaces(&self) -> &'static [&'static str] {
-            &["terminal"]
-        }
-        async fn call(&self, _: &Ctx, method: &str, _: Value) -> Result<Value, RpcError> {
-            assert_eq!(method, "terminal.list");
-            Ok(
-                json!([{"id":"1", "incarnation":"fixture", "cwd":"/", "program":"", "running":true, "owner":"1"}]),
-            )
-        }
-    }
     fn fixture() -> (tempfile::TempDir, Daemon, Conn, Input) {
         let dir = tempfile::tempdir().unwrap();
         let input = Input::default();
         input.0.lock().reserve(4);
         let recorded = input.clone();
-        let mut daemon = test_daemon_with_agents(dir.path(), |_: agents::Agents| {
+        let daemon = test_daemon_with_agents(dir.path(), |_: agents::Agents| {
             let bus = Bus::new();
             let terminals = Arc::new(
                 terminal::Terminals::open(dir.path(), bus.clone())
@@ -587,7 +610,7 @@ mod tests {
         rusqlite::Connection::open(dir.path().join("project.db")).unwrap().execute_batch(
             "INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Writer',0),(2,'agent','Other',1);"
         ).unwrap();
-        daemon.register(Arc::new(Listed));
+        assert_eq!(daemon.terminals.open_read_only("1", 80, 24).unwrap(), "1");
         let (events, _) = mpsc::unbounded_channel();
         let conn = Conn {
             attested: false,

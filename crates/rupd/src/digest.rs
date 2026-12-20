@@ -17,12 +17,15 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 
+mod rail;
+
 /// The modules a digest reads from as the Daemon or the user, so reading changes nothing and logs
 /// no Touch. Holds no snapshot and no cache (RC8901h).
 #[derive(Clone)]
 pub struct Reader {
     agents: Option<Arc<agents::Agents>>,
     pads: Option<Arc<pads::Pads>>,
+    rail: Option<Arc<dyn agents::RailRead>>,
     modules: HashMap<&'static str, Arc<dyn Module>>,
     bus: Bus,
     touches: Arc<provenance::Touches>,
@@ -45,6 +48,7 @@ impl Reader {
         Self {
             agents: None,
             pads: None,
+            rail: None,
             modules,
             bus,
             touches,
@@ -140,12 +144,6 @@ impl Reader {
         };
         let value = module.call(&ctx, method, params).await?;
         serde_json::from_value(value).map_err(RpcError::internal)
-    }
-
-    /// Read the Rail fresh, with no cache.
-    pub(crate) async fn rail(&self) -> Result<Vec<contracts::agent::RailNode>, RpcError> {
-        self.call("rail", "rail.tree", Value::Null, Actor::daemon())
-            .await
     }
 
     /// Read one Pad row by name without logging a Touch (RC8901h).
