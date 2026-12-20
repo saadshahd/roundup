@@ -221,33 +221,6 @@ async fn try_resync(inner: &Arc<Inner>) -> Result<bool, Error> {
     Ok(true)
 }
 
-pub(super) async fn load_rail_nodes(inner: &Inner) -> Result<Vec<RailNode>, Error> {
-    let ctx = Ctx {
-        actor: Actor::daemon(),
-        bus: inner.bus.clone(),
-        touches: Arc::clone(&inner.touches),
-    };
-    let tree = inner.agents.call(&ctx, "rail.tree", Value::Null).await?;
-
-    serde_json::from_value(tree).map_err(Error::internal)
-}
-
-pub(super) async fn observe_rail_nodes(inner: &Inner) -> Result<Vec<RailNode>, Error> {
-    let nodes = load_rail_nodes(inner).await?;
-    record_sender_names(inner, &nodes)?;
-    Ok(nodes)
-}
-
-fn record_sender_names(inner: &Inner, nodes: &[RailNode]) -> Result<(), Error> {
-    let mut store = lock(&inner.store);
-    store.atomically(|store| {
-        for node in nodes {
-            store.record_sender_name(&node.id, &node.name)?;
-        }
-        Ok(())
-    })
-}
-
 async fn on_idle(
     inner: &Arc<Inner>,
     agent: &str,
