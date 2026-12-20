@@ -258,6 +258,21 @@ impl Daemon {
                         Some(text) if method.starts_with("message.") && field == "id" => {
                             self.agent_not_message(&text, error).await
                         }
+                        Some(text)
+                            if inputs == Inputs::To
+                                && field == "to"
+                                && error.code == code::NOT_FOUND =>
+                        {
+                            match self.agents.former_holder(&text) {
+                                Some(node) => RpcError::not_found(format!(
+                                    "{}; the Agent formerly named {text} is now {} ({})",
+                                    error.message.trim_start_matches("not found: "),
+                                    node.name,
+                                    node.id
+                                )),
+                                None => error,
+                            }
+                        }
                         _ => error,
                     });
                 }
