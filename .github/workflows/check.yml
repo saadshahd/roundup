@@ -363,10 +363,10 @@ jobs:
       - run: cargo build --locked --release -p rupd
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'cache' } }
 
-  # L89: clippy on macOS, whose `target_os = "macos"` code Linux never compiles, and a fresh desktop build, on each `main` push. A PR runs clippy in `mac` (CI9193a), one macOS runner for both.
+  # L89: clippy on macOS, whose `target_os = "macos"` code Linux never compiles, and a fresh desktop build, on each `main` push and the nightly. A PR runs clippy in `mac` (CI9193a), one macOS runner for both.
   mac-clippy:
     needs: plan
-    if: ${{ github.event_name == 'push' && needs.plan.outputs.rust == 'true' }}
+    if: ${{ github.event_name != 'pull_request' && needs.plan.outputs.rust == 'true' }}
     # CI7297d: the lane ends within 300 s; CI7295b reads this run's step times.
     permissions: { contents: read, actions: read, checks: write, issues: read }
     runs-on: macos-latest
