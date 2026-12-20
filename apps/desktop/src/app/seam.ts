@@ -42,7 +42,7 @@ export type UpdateFacts = v.InferOutput<typeof updateFactsSchema>;
 
 export const earlierVersionSchema = v.object({ version: v.string(), date: v.string(), dataNewer: v.boolean() });
 
-export const earlierVersionsSchema = v.object({ channel: v.picklist(["Stable", "Dev", "Source"]), versions: v.array(earlierVersionSchema) });
+export const earlierVersionsSchema = v.object({ channel: v.string(), versions: v.array(earlierVersionSchema) });
 
 export type EarlierVersion = v.InferOutput<typeof earlierVersionSchema>;
 
