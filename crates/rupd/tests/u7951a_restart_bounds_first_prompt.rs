@@ -439,7 +439,48 @@ async fn u9571f_a_question_drawn_after_the_bound_is_not_typed_into() {
     let clock = Arc::new(AtomicI64::new(1_000));
     let run = start(project, &clock).await;
     let fake = project.join("fake-claude");
-    std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile [ ! -f ask ]; do sleep 0.05; done\nprintf 'Adding a new directory:\\n /tmp/extra\\n\\nIs this a directory you created or one you trust?\\n'\n(while [ ! -f clear ]; do sleep 0.05; done; printf '\\033[2J\\033[H> ready\\n') &\nwhile read line; do printf '%s\\n' \"$line\" >> typed.log; done\n").unwrap();
+    std::fs::write(&fake, r####"#!/usr/bin/env python3
+import json, os, socket, sys, threading, time
+if sys.argv[1:3] == ['plugin', 'test']:
+    print('Q11 runtime hook closure: 1 pass'); sys.exit(0)
+settings = json.load(open(sys.argv[sys.argv.index('--settings') + 1]))
+agent = settings['hooks']['Stop'][0]['hooks'][0]['command'].split()[-1].strip("'")
+def flag(name): return sys.argv[sys.argv.index(name) + 1]
+sessions = os.path.join(os.getcwd(), 'sessions')
+transcript = os.path.join(os.getcwd(), 'transcript-' + agent + '.jsonl')
+token = 'peer-token-' + str(os.getpid())
+os.makedirs(sessions, exist_ok=True)
+server = socket.socket(socket.AF_UNIX)
+server.bind(flag('--messaging-socket-path'))
+server.listen()
+json.dump({'sessionId': '00000000-0000-4000-8000-000000000006', 'pid': os.getpid(), 'messagingSocketPath': flag('--messaging-socket-path'), 'peerProtocol': 1}, open(sessions + '/%d.json' % os.getpid(), 'w'))
+json.dump({'peerToken': token}, open(sessions + '/%d.abc.key' % os.getpid(), 'w'))
+seen = set()
+def take(conn):
+    try:
+        lines = conn.makefile()
+        if json.loads(lines.readline()).get('token') != token: return
+        for line in lines:
+            msg = json.loads(line)
+            if msg['msg_id'] in seen: continue
+            seen.add(msg['msg_id'])
+            with open('received.jsonl', 'a') as out: out.write(line)
+            with open(transcript, 'a') as out: out.write(json.dumps({'type': 'user', 'origin': {'kind': 'peer', 'from': msg['from'], 'msg_id': msg['msg_id']}}) + '\n')
+    except BaseException: pass
+def watch():
+    while True:
+        conn, _ = server.accept()
+        threading.Thread(target=take, args=(conn,), daemon=True).start()
+threading.Thread(target=watch, daemon=True).start()
+while not os.path.isfile('ask'): time.sleep(0.05)
+print('Adding a new directory:\n /tmp/extra\n\nIs this a directory you created or one you trust?', flush=True)
+while not os.path.isfile('clear'): time.sleep(0.05)
+print('\033[2J\033[H> ready', flush=True)
+while True:
+    data = sys.stdin.readline()
+    if not data: break
+    open('typed.log', 'a').write(data)
+"####).unwrap();
     let silent = spawn(&run.client, project, "silent", "Do the thing").await;
     until_silent_idle(&run, &clock, &silent).await;
     assert_eq!(
@@ -461,25 +502,44 @@ async fn u9571f_a_question_drawn_after_the_bound_is_not_typed_into() {
     });
     tokio::time::sleep(Duration::from_millis(700)).await;
     let typed = project.join("typed.log");
-    assert!(
-        std::fs::read_to_string(&typed)
-            .unwrap_or_default()
-            .is_empty()
-    );
+    let received = project.join("received.jsonl");
+    assert!(!typed.exists());
+    assert!(!received.exists());
     assert_eq!(
         first_delivery(&run, silent["id"].as_str().unwrap()).await["state"],
         "uncertain"
     );
 
     std::fs::write(project.join("clear"), "").unwrap();
-    until("the cleared question idle", || async {
-        (status(&run.client, &silent).await["kind"] == "idle").then_some(())
+    signal(
+        &run.client,
+        &silent,
+        json!({"hook_event_name":"SessionStart","source":"startup"}),
+    )
+    .await;
+    until("the prompt delivered once", || async {
+        std::fs::read_to_string(&received)
+            .unwrap_or_default()
+            .contains("again please")
+            .then_some(())
     })
     .await;
+    let transcript = project.join("transcript-1.jsonl");
+    for event in ["PostToolUse", "Stop"] {
+        signal(
+            &run.client,
+            &silent,
+            json!({"hook_event_name":event,"transcript_path":transcript}),
+        )
+        .await;
+    }
     assert_eq!(prompted.await.unwrap().unwrap()["waiting"], true);
-    assert!(
-        std::fs::read_to_string(&typed)
-            .unwrap_or_default()
-            .is_empty()
-    );
+    until("the Message delivered", || async {
+        let messages = run.client.request("message.list", json!({})).await.unwrap();
+        (messages[0]["status"] == "delivered").then_some(())
+    })
+    .await;
+    let log = std::fs::read_to_string(&received).unwrap();
+    assert_eq!(log.matches("again please").count(), 1, "{log:?}");
+    assert!(!typed.exists());
 }
