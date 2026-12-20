@@ -76,7 +76,7 @@ export const open = (
 
   if (vendorKey === undefined)
     throw new Error(
-      `model ${id}: use a typesafe/, openrouter/ or openai/ model`,
+      `model ${id}: use a ${[...vendorKeys.keys()].join("/, ")}/ model`,
     );
 
   const key = env.ROUNDUP_SECRET_APIKEY || env[keyVariable];

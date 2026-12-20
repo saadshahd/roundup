@@ -61,7 +61,9 @@ impl Host {
         let account = secrets::account(&name, &p.name);
         let kept = match (kind, p.header.as_deref()) {
             (Some(SettingKind::Secret), None) => p.value.clone(),
-            (Some(SettingKind::Headers), Some(header)) if is_header_name(header) => {
+            (Some(SettingKind::Headers), Some(header))
+                if hyper::header::HeaderName::from_bytes(header.as_bytes()).is_ok() =>
+            {
                 let mut rows = secrets::headers(self.secrets.as_ref(), &account);
                 if p.value.is_empty() {
                     rows.remove(header);
@@ -77,10 +79,7 @@ impl Host {
             (Some(SettingKind::Headers), _) => {
                 return Err(RpcError::new(
                     code::INVALID_PARAMS,
-                    format!(
-                        "setting \"{}\" needs a header name of letters, digits and - _ .",
-                        p.name
-                    ),
+                    format!("setting \"{}\" needs a valid HTTP header name", p.name),
                 ));
             }
             _ => {
@@ -214,11 +213,4 @@ impl Host {
             loaded.description.clone_from(&manifest.description);
         }
     }
-}
-
-fn is_header_name(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }

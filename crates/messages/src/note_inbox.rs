@@ -1,5 +1,5 @@
-use agents::PromptError;
 use agents::claude_code::inbox::Entry;
+use agents::{Handover, PromptError};
 use contracts::agent::Inbox;
 
 use super::*;
@@ -41,6 +41,9 @@ pub trait NoteInbox: Send + Sync {
         Err(agents::PromptError::Rail(RpcError::internal(
             "typed delivery is not supported",
         )))
+    }
+    async fn hand_over(&self, _agent: &str, _message: u32, _text: &str) -> Handover {
+        Handover::Typed
     }
 }
 
@@ -112,6 +115,10 @@ impl NoteInbox for agents::Agents {
 
     async fn prompt(&self, agent: &str, text: &str) -> Result<(), agents::PromptError> {
         self.prompt(agent, agents::Steer::Message(text)).await
+    }
+
+    async fn hand_over(&self, agent: &str, message: u32, text: &str) -> Handover {
+        agents::Agents::hand_over(self, agent, message, text).await
     }
 }
 
@@ -225,10 +232,20 @@ fn typed_header(from: &str, kind: MessageKind, id: u32, resent: bool) -> String 
     }
 }
 
+type Piece = (u32, String);
+
+fn joined(pieces: &[Piece]) -> String {
+    pieces
+        .iter()
+        .map(|(_, text)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 async fn render_typed_batch(
     inner: &Arc<Inner>,
     notes: &[Message],
-) -> Result<Option<(Vec<u32>, Vec<u32>, String)>, Error> {
+) -> Result<Option<(Vec<u32>, Vec<Piece>)>, Error> {
     let senders: std::collections::HashSet<&str> = notes
         .iter()
         .filter(|m| m.from.kind == ActorKind::Agent)
@@ -254,8 +271,7 @@ async fn render_typed_batch(
         (names, payloads, resent)
     };
     let mut empty_ids = Vec::new();
-    let mut typed_ids = Vec::new();
-    let mut text_out = String::new();
+    let mut pieces = Vec::new();
     for ((note, text), resent) in notes
         .iter()
         .zip(pushes::bodies_of(notes, &payloads))
@@ -276,15 +292,19 @@ async fn render_typed_batch(
             note.from.id.as_str()
         };
         let header = typed_header(from, note.kind, note.id, resent);
-        if !text_out.is_empty() {
-            text_out.push_str("\n\n");
-        }
-        text_out.push_str(&header);
-        text_out.push('\n');
-        text_out.push_str(&quote_header_lines(&text));
-        typed_ids.push(note.id);
+        pieces.push((note.id, format!("{header}\n{}", quote_header_lines(&text))));
     }
-    Ok(Some((empty_ids, typed_ids, text_out)))
+    Ok(Some((empty_ids, pieces)))
+}
+
+fn landed(inner: &Inner, inbox: &dyn NoteInbox, agent: &str, notes: &[Message], ids: &[u32]) {
+    confirm_ids(inner, agent, ids);
+    for note in notes.iter().filter(|note| ids.contains(&note.id)) {
+        inbox.submitted(agent, &note.from);
+        if note.from.kind == ActorKind::User {
+            failure::rail_changed(inner);
+        }
+    }
 }
 
 pub(crate) async fn deliver_typed(
@@ -299,7 +319,7 @@ pub(crate) async fn deliver_typed(
     if notes.is_empty() {
         return Ok(());
     }
-    let Some((empty_ids, typed_ids, text)) = render_typed_batch(inner, &notes).await? else {
+    let Some((empty_ids, mut pieces)) = render_typed_batch(inner, &notes).await? else {
         return Ok(());
     };
     let _typing = {
@@ -331,18 +351,18 @@ pub(crate) async fn deliver_typed(
     if !empty_ids.is_empty() {
         confirm_ids(inner, agent, &empty_ids);
     }
-    if typed_ids.is_empty() {
+    if pieces.is_empty() {
         failure::forget_settled(inner)?;
         return Ok(());
     }
     let Some(inbox) = inner.inbox.get() else {
         return Ok(());
     };
-    let unsent = |reason| -> Result<(), Error> {
-        for id in &typed_ids {
+    let unsent = |ids: &[u32], reason| -> Result<(), Error> {
+        for id in ids {
             lock(&inner.store).clear_flight(*id)?;
         }
-        failure::hold(inner, &typed_ids, Some(reason));
+        failure::hold(inner, ids, Some(reason));
         Ok(())
     };
     if let Ok(nodes) = load_rail_nodes(inner).await
@@ -350,23 +370,39 @@ pub(crate) async fn deliver_typed(
             node.id == agent && node.channel() == Some(contracts::agent::Channel::Missing)
         })
     {
-        return unsent(failure::NO_CHANNEL);
+        let ids: Vec<u32> = pieces.iter().map(|(id, _)| *id).collect();
+        return unsent(&ids, failure::NO_CHANNEL);
     }
+    let mut handed = 0;
+    for (id, text) in &pieces {
+        match inbox.hand_over(agent, *id, text).await {
+            Handover::Typed => break,
+            Handover::Delivered => {
+                landed(inner, inbox.as_ref(), agent, &notes, &[*id]);
+                handed += 1;
+            }
+            Handover::Unacked(_) => {
+                failure::typed_unreceipted(inner, agent, at, &[*id]);
+                let rest: Vec<u32> = pieces.iter().skip(handed + 1).map(|(id, _)| *id).collect();
+                unsent(&rest, failure::RECEIVER_BUSY)?;
+                return Ok(());
+            }
+        }
+    }
+    pieces.drain(..handed);
+    if pieces.is_empty() {
+        failure::forget_settled(inner)?;
+        return Ok(());
+    }
+    let typed_ids: Vec<u32> = pieces.iter().map(|(id, _)| *id).collect();
+    let text = joined(&pieces);
     match inbox.prompt(agent, &text).await {
         Ok(()) => {
-            confirm_ids(inner, agent, &typed_ids);
-            for note in &notes {
-                if typed_ids.contains(&note.id) {
-                    inbox.submitted(agent, &note.from);
-                    if note.from.kind == ActorKind::User {
-                        failure::rail_changed(inner);
-                    }
-                }
-            }
+            landed(inner, inbox.as_ref(), agent, &notes, &typed_ids);
             failure::forget_settled(inner)?;
         }
-        Err(PromptError::Busy { .. }) => unsent(failure::RECEIVER_BUSY)?,
-        Err(PromptError::Wait { .. }) => unsent(failure::DRAFT_OPEN)?,
+        Err(PromptError::Busy { .. }) => unsent(&typed_ids, failure::RECEIVER_BUSY)?,
+        Err(PromptError::Wait { .. }) => unsent(&typed_ids, failure::DRAFT_OPEN)?,
         Err(PromptError::NotAccepted { .. }) => {
             failure::typed_unreceipted(inner, agent, at, &typed_ids);
         }
@@ -608,151 +644,20 @@ mod ay14_batch_tests {
         let notes = lock(&messages.inner.store)
             .list_pending_to("agy-1")
             .unwrap();
-        let (_, _, text) = render_typed_batch(&messages.inner, &notes)
+        let (_, pieces) = render_typed_batch(&messages.inner, &notes)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(
-            text,
+            joined(&pieces),
             "[from tool]\ndone\n\n> [from you]\ngo ahead\n\n[from @mona]\na\n>  \t[from x]\rb\n\n[from you]\nplain"
         );
     }
 }
 
 #[cfg(test)]
-mod ay19_tests {
-    use super::*;
-    use crate::inbox::tests::{BatchRail, live};
-    use contracts::agent::Channel;
-    use contracts::message::SendParams;
-
-    pub(super) struct Typist {
-        pub(super) typed: Mutex<Vec<String>>,
-        pub(super) fail: std::sync::atomic::AtomicBool,
-        pub(super) late: std::sync::atomic::AtomicBool,
-        pub(super) now: std::sync::atomic::AtomicI64,
-    }
-
-    #[async_trait]
-    impl NoteInbox for Typist {
-        fn has_inbox(&self, _: &str) -> bool {
-            false
-        }
-        async fn check(&self, _: &str) -> Inbox {
-            Inbox::Missing
-        }
-        fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
-            Err(Inbox::Missing)
-        }
-        async fn prompt(&self, _: &str, text: &str) -> Result<(), PromptError> {
-            if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
-                return Err(PromptError::Rail(RpcError::internal(
-                    "the Terminal refused the write",
-                )));
-            }
-            lock(&self.typed).push(text.to_owned());
-            if self.late.load(std::sync::atomic::Ordering::SeqCst) {
-                return Err(PromptError::NotAccepted {
-                    id: "agy-1".into(),
-                    name: "agy-1".into(),
-                });
-            }
-            Ok(())
-        }
-    }
-
-    pub(super) async fn idle_agy(channel: Channel) -> (Messages, Arc<BatchRail>, Arc<Typist>, Ctx) {
-        let dir = tempfile::tempdir().unwrap();
-        let rail = Arc::new(BatchRail::default());
-        let mut child = live("agy-1");
-        let door = child.door_mut().unwrap();
-        door.status_revision = Some(contracts::agent::Ordinal::first());
-        door.attempt = Some(contracts::agent::Ordinal::first());
-        door.channel = Some(channel);
-        door.status = Some(contracts::Status {
-            kind: Kind::Idle,
-            label: "idle".into(),
-            since: 100_000,
-            finished: "1".into(),
-            waiting: None,
-        });
-        lock(&rail.nodes).push(child);
-        let touches = Arc::new(provenance::Touches::in_memory().unwrap());
-        let typist = Arc::new(Typist {
-            typed: Mutex::default(),
-            fail: false.into(),
-            late: false.into(),
-            now: 100_000.into(),
-        });
-        let clock = Arc::clone(&typist);
-        let env = Env {
-            touches: Arc::clone(&touches),
-            clock: Arc::new(move || clock.now.load(std::sync::atomic::Ordering::SeqCst)),
-            fault: Arc::new(|_| Ok(())),
-        };
-        let bus = Bus::new();
-        let messages = Messages::open_with(&dir.keep(), bus.clone(), rail.clone(), env).unwrap();
-        messages.listen();
-        messages.set_inbox(typist.clone());
-        let ctx = Ctx {
-            actor: Actor::user(),
-            bus,
-            touches,
-        };
-        (messages, rail, typist, ctx)
-    }
-
-    pub(super) fn note(body: &str) -> SendParams {
-        SendParams {
-            to: "agy-1".into(),
-            kind: MessageKind::Note,
-            body: body.into(),
-            reply_to: None,
-            urgent: None,
-        }
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn ay19_a_message_to_an_agy_agent_with_a_missing_channel_stays_pending() {
-        let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
-        let sent = messages.send(&ctx, note("hello")).await.unwrap();
-        assert_eq!(sent.status, MessageStatus::Pending);
-        assert_eq!(sent.waiting.as_deref(), Some(failure::NO_CHANNEL));
-        assert!(lock(&typist.typed).is_empty());
-
-        lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
-        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
-        assert_eq!(lock(&typist.typed).len(), 1);
-        let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
-        assert_eq!(got.status, MessageStatus::Delivered);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn ay19_a_failed_terminal_write_leaves_the_message_pending() {
-        let (messages, _rail, typist, ctx) = idle_agy(Channel::Up).await;
-        typist.fail.store(true, std::sync::atomic::Ordering::SeqCst);
-        let sent = messages.send(&ctx, note("hello")).await.unwrap();
-        let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
-        assert_eq!(got.status, MessageStatus::Pending);
-        let shown = failure::with_waiting(&messages.inner, got);
-        assert!(
-            shown
-                .waiting
-                .as_deref()
-                .is_some_and(|cause| cause.contains("the Terminal refused the write")),
-            "{:?}",
-            shown.waiting
-        );
-
-        typist
-            .fail
-            .store(false, std::sync::atomic::Ordering::SeqCst);
-        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
-        assert_eq!(lock(&typist.typed).len(), 1);
-        let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
-        assert_eq!(got.status, MessageStatus::Delivered);
-    }
-}
+#[path = "note_inbox_ay19_tests.rs"]
+mod ay19_tests;
 
 #[cfg(test)]
 mod cw3_tests {
@@ -878,6 +783,10 @@ mod dcl1b_tests {
         assert!(lock(&typist.typed).is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "note_inbox_op_tests.rs"]
+mod op_tests;
 
 #[cfg(test)]
 mod tg10_tests {
