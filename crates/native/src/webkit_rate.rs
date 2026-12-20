@@ -232,6 +232,14 @@ pub(crate) mod tests {
                 .any(|arg| tests.iter().any(|(name, _)| arg == name))
                 || args.iter().any(|arg| arg == name)
             {
+                // u3787b orders a real window to the front of whoever's desktop runs it.
+                if name.starts_with("u3787b_") {
+                    assert!(
+                        std::env::var_os("CI").is_some()
+                            || std::env::var("ROUNDUP_ALLOW_WINDOW").as_deref() == Ok("1"),
+                        "{name} opens a window on this desktop: run it in the Atlas helper with ROUNDUP_ALLOW_WINDOW=1"
+                    );
+                }
                 test();
                 println!("test {name} ... ok");
             }
