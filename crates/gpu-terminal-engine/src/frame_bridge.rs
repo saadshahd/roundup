@@ -79,7 +79,7 @@ fn text_row(text: &str, cols: usize, fg: Rgba, bg: Rgba) -> RenderRow {
     RenderRow {
         row_id: [0, 0],
         dirty: true,
-        cells,
+        cells: cells.into(),
     }
 }
 
@@ -104,13 +104,13 @@ fn overlay_preedit(
         if width == 2 {
             cell.flags.insert(CellFlags::WIDE);
         }
-        if let Some(slot) = line.cells.get_mut(col) {
+        if let Some(slot) = std::sync::Arc::make_mut(&mut line.cells).get_mut(col) {
             *slot = cell;
         }
         if width == 2 {
             let mut spacer = RenderCell::blank(theme.fg, theme.bg);
             spacer.flags.insert(CellFlags::WIDE_SPACER);
-            if let Some(slot) = line.cells.get_mut(col + 1) {
+            if let Some(slot) = std::sync::Arc::make_mut(&mut line.cells).get_mut(col + 1) {
                 *slot = spacer;
             }
         }
@@ -377,7 +377,7 @@ impl FrameBridge {
                 fresh.push(RenderRow {
                     row_id: id,
                     dirty: true,
-                    cells: row_cells,
+                    cells: row_cells.into(),
                 });
             })?;
         }

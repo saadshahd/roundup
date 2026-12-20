@@ -230,6 +230,24 @@ fn lr8672h_an_upstream_commit_of_other_files_computes_no_patch_id() {
 }
 
 #[test]
+fn lr8672j_a_second_worktree_fold_reads_no_commit_again() {
+    let f = fixture();
+    write(&f.worktree.path, "b.txt", "b\n");
+    git(&f.worktree.path, &["add", "."]);
+    git(&f.worktree.path, &["commit", "-qm", "b"]);
+    write(&f.other, "b.txt", "not b\n");
+    git(&f.other, &["add", "."]);
+    git(&f.other, &["commit", "-qm", "c"]);
+    git(&f.other, &["push", "-q"]);
+    git(&f.project, &["fetch", "-q"]);
+    let git = Git::from_env();
+    let opened = git.fold(&f.worktree).unwrap().reads();
+    assert!(opened.shapes >= 2 && opened.patches >= 2, "{opened:?}");
+    let again = git.fold(&f.worktree).unwrap().reads();
+    assert_eq!((again.shapes, again.patches), (0, 0), "{again:?}");
+}
+
+#[test]
 fn lr8672b_dirty_file_reverse_applying_on_upstream_is_landed() {
     let f = fixture();
     let edited = "1\n2\n3\n4\n5\n6\n7\nEIGHT\n";

@@ -199,7 +199,7 @@ impl Drop for Client {
 fn reserve(state: &State, id: u64, tx: Waiter) -> Result<(), RpcError> {
     let mut state = state.lock().map_err(RpcError::internal)?;
     if state.closed {
-        return Err(RpcError::internal(
+        return Err(RpcError::not_sent(
             "the connection is already closed; the request was not sent",
         ));
     }
@@ -356,7 +356,7 @@ mod tests {
         let (tx, _rx) = oneshot::channel();
         let err = reserve(&state, 1, tx).unwrap_err();
 
-        assert_eq!(err.code, code::INTERNAL);
+        assert_eq!(err.code, code::NOT_SENT);
         assert!(state.lock().unwrap().pending.is_empty());
     }
 

@@ -746,7 +746,7 @@ pub mod test_support {
     }
 
     use super::*;
-
+    pub use terminal::test_core;
     /// TF8931e: serve in-memory Terminal output on `socket` as binary frames; see `output::serve_memory`.
     pub async fn serve_memory_output(
         socket: tokio::net::UnixStream,
@@ -755,7 +755,7 @@ pub mod test_support {
         output::serve_memory(socket, outputs).await
     }
 
-    /// MC59b, MC59c: a `herdr-core` command isolated to `home` and `session` (`env_clear()`,
+    /// MC59b, MC59c: the test-support core's command isolated to `home` and `session` (`env_clear()`,
     /// `HOME`, `HC_SESSION`, and `PATH` only), so test harnesses can end their scratch core
     /// without reaching the user's live core (MC57).
     pub fn core_command(
@@ -768,7 +768,7 @@ pub mod test_support {
             !session.is_empty() && session != "roundup",
             "test core session must be isolated, got {session:?}"
         );
-        let mut command = rpc::busy::command("herdr-core");
+        let mut command = rpc::busy::command(terminal::test_core().expect("no test core"));
         command
             .env_clear()
             .env("HOME", home)

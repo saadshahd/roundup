@@ -199,30 +199,13 @@ fn mc59b_the_harness_core_state_is_under_a_scratch_home() {
 
 #[test]
 fn mc59b_a_dropped_harness_rupd_leaves_no_core() {
-    use std::os::unix::fs::PermissionsExt;
-    let bin = tempfile::tempdir().unwrap();
-    let fake = bin.path().join("herdr-core");
-    std::fs::write(
-        &fake,
-        "#!/bin/sh\n[ \"$1 $2\" = \"server stop\" ] && kill \"$(cat \"$HOME/$HC_SESSION.pid\")\"\nexit 0\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let path = format!(
-        "{}:{}",
-        bin.path().display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
-
     let run = |unwind: bool| {
         let project = tempfile::tempdir().unwrap();
         let daemon = rupd_harness::start(
             Path::new(env!("CARGO_BIN_EXE_rupd")),
             project.path(),
             true,
-            |command| {
-                command.env("PATH", &path);
-            },
+            |_| {},
         );
         let own = daemon
             .core_command(&[])
@@ -235,15 +218,13 @@ fn mc59b_a_dropped_harness_rupd_leaves_no_core() {
         let mut cores: Vec<_> = [own.as_os_str(), std::ffi::OsStr::new("default")]
             .into_iter()
             .map(|session| {
-                std::fs::create_dir_all(scratch.join(".local/state/herdr-core").join(session))
-                    .unwrap();
+                let state = scratch.join(".local/state/herdr-core").join(session);
+                std::fs::create_dir_all(&state).unwrap();
                 let core = std::process::Command::new("sleep")
                     .arg("5")
                     .spawn()
                     .unwrap();
-                let mut pid_file = session.to_owned();
-                pid_file.push(".pid");
-                std::fs::write(scratch.join(pid_file), core.id().to_string()).unwrap();
+                std::fs::write(state.join("herdr-core.pid"), core.id().to_string()).unwrap();
                 core
             })
             .collect();

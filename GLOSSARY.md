@@ -497,6 +497,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Action run (`action.run`, `rup do`) | do | — |
 | Action answerer (`action.serve`) | none | — |
 | App closed (`APP_CLOSED`) | none | — |
+| Not sent (`NOT_SENT`) | none | — |
 
 ### Ask placement
 

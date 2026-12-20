@@ -286,6 +286,7 @@ export const copy = {
   [-32007, "The Agent is not running. Try again to check."], [-32008, "The interruption is unconfirmed. Check the Agent before trying again."],
   [-32009, "Earlier changes are unavailable. Reopen to check current work."], [-32010, "The inbox is unavailable. Check the Agent before trying again."],
   [-32011, "The roundup App is not open. Open it and try again."],
+  [-32012, "The connection to roundup was lost. Reconnecting; try again in a moment."],
   ]).get(code) ?? "Completion is unconfirmed. Keep your work and check before trying again.",
 } as const;
 

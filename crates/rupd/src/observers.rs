@@ -25,6 +25,7 @@ pub struct Observers {
     pub(crate) terminal_exit_gate: Option<PathBuf>,
     pub(crate) terminal_input_gate: Option<PathBuf>,
     pub(crate) prompt_effect_gate: Option<PathBuf>,
+    pub(crate) hot_cpu: Option<f64>,
     pub(crate) digest_observer: Option<PathBuf>,
     /// AMG2: bytes Agents may hold, from `RUPD_MEMORY_BUDGET`; half the machine's RAM when unset.
     pub(crate) memory_budget: Option<u64>,
@@ -81,6 +82,9 @@ impl Observers {
             terminal_exit_gate: path("RUPD_TERMINAL_EXIT_GATE"),
             terminal_input_gate: path("RUPD_TERMINAL_INPUT_GATE"),
             prompt_effect_gate: path("RUPD_PROMPT_EFFECT_GATE"),
+            hot_cpu: std::env::var("RUPD_HOT_CPU")
+                .ok()
+                .and_then(|percent| percent.parse().ok()),
             digest_observer: path("RUPD_DIGEST_OBSERVER"),
             memory_budget: std::env::var("RUPD_MEMORY_BUDGET")
                 .ok()

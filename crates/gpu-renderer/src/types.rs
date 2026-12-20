@@ -256,7 +256,7 @@ impl RenderCell {
 pub struct RenderRow {
     pub row_id: [u64; 2],
     pub dirty: bool,
-    pub cells: Vec<RenderCell>,
+    pub cells: std::sync::Arc<[RenderCell]>,
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
