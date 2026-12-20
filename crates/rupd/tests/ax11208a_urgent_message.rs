@@ -100,7 +100,7 @@ async fn received(run: &child_run::Run) -> String {
             {
                 return text;
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
@@ -157,14 +157,17 @@ async fn ax11208a_urgent_to_an_agent_without_context_hooks_is_queued_and_says_wa
     assert!(sent["waiting"].as_str().unwrap().contains("busy"), "{sent}");
     stop(&run).await;
     assert!(received(&run).await.contains("urgent but hookless"));
-    let mut status = status_of(&run, &sent["id"]).await;
-    for _ in 0..50 {
-        if status == "delivered" {
-            break;
+    let status = tokio::time::timeout(child_run::BOUND, async {
+        loop {
+            let status = status_of(&run, &sent["id"]).await;
+            if status == "delivered" {
+                return status;
+            }
+            tokio::task::yield_now().await;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        status = status_of(&run, &sent["id"]).await;
-    }
+    })
+    .await
+    .unwrap_or_default();
     assert_eq!(status, "delivered");
     run.finish().await;
 }

@@ -25,7 +25,7 @@ it("u426_an_icon_runs_without_selecting_its_row", async () => {
 
 it.each(["idle", "working", "needs-you", "blocked"] as const)("u426_stop_preserves_selection_for_%s", async kind => {
   const mounted = await mountRail([workstream("g"), agent("a", kind, "i", { parent: "g" })]);
-  mounted.app.handlers["agent.stop"] = () => null;
+  mounted.app.handlers["agent.stop"] = () => ({});
   mounted.rail.select("g");
   await chooseAction(mounted.app, "a", "Stop");
   expect(mounted.rail.selected()).toBe("g");

@@ -14,7 +14,7 @@ const worktree = { path: "/p/.wt/a", branch: "a", base: "main", adopted: false }
 describe("u428 an Agent row's icons", () => {
   it("u428_stop_confirms_a_working_agent_as_the_menu_does", async () => {
     const { app } = await mountRail([agent("a", "working", "busy")]);
-    app.handlers["agent.stop"] = () => null;
+    app.handlers["agent.stop"] = () => ({});
 
     fireEvent.click(within(rowOf("a")).getByRole("button", { name: "Stop" }));
 
@@ -27,7 +27,7 @@ describe("u428 an Agent row's icons", () => {
 
   it("u428_stop_stops_an_idle_agent_at_once", async () => {
     const { app } = await mountRail([agent("a", "idle", "idle")]);
-    app.handlers["agent.stop"] = () => null;
+    app.handlers["agent.stop"] = () => ({});
 
     fireEvent.click(within(rowOf("a")).getByRole("button", { name: "Stop" }));
 
@@ -37,7 +37,7 @@ describe("u428 an Agent row's icons", () => {
 
   it("u428_the_icon_and_the_menu_share_one_stop_path", async () => {
     const { app } = await mountRail([agent("a", "idle", "idle"), agent("b", "idle", "idle")]);
-    app.handlers["agent.stop"] = () => null;
+    app.handlers["agent.stop"] = () => ({});
 
     // U5991a: a stopped row is drawn stopped at once, so the menu path takes the other row.
     fireEvent.click(within(rowOf("a")).getByRole("button", { name: "Stop" }));

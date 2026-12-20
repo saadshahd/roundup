@@ -498,12 +498,12 @@ const installDaemon = (app: FakeApp, tree: RailNode[], now: number, withShelf: b
   app.handlers["agent.stop"] = ({ id }) => {
     const node = findDoor(id);
 
-    if (node.terminal_id === null) return null;
+    if (node.terminal_id === null) return {};
 
     exit(node.terminal_id);
     Object.assign(node, { terminal_id: null, status: statusAt(Date.now(), "done", "stopped", 0), status_revision: String(BigInt(node.status_revision ?? "0") + 1n) });
 
-    return changed(null);
+    return changed({});
   };
 
   const write = (terminalId: string, text: string) => {
