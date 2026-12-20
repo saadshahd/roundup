@@ -180,6 +180,7 @@ impl Daemon {
         )?);
         // B50: every Message to an Agent is written to the Agent's Claude inbox; its transcript confirms it.
         opened.set_inbox(agents.clone());
+        opened.set_rail(agents.clone());
         let recording = Arc::downgrade(&opened);
         agents.observe_inbox(Arc::new(move |id, ids| {
             if let Some(messages) = recording.upgrade() {
