@@ -86,7 +86,6 @@ describe("GT3 return from background skips GPU backlog replay", () => {
         if (pauseNextWrite && bytes.length > 0) {
           pauseNextWrite = false;
           finishPausedWrite = () => {
-            // Simulate a parse that exhausted FRAME_PARSE_MS so drain yields to requestAnimationFrame.
             now += 10;
             parsed?.();
           };
@@ -169,7 +168,6 @@ describe("GT3 return from background skips GPU backlog replay", () => {
     await vi.waitFor(() => expect(decoded(fake.written)).toContain("INIT"));
     fake.written.length = 0;
 
-    // Hide the app so requestAnimationFrame stops firing while output keeps arriving.
     setVisibility("hidden");
     fake.pauseNextWrite();
     app.emitOutput("t-a", "CHUNK-0-".padEnd(8192, "a"));
@@ -180,7 +178,6 @@ describe("GT3 return from background skips GPU backlog replay", () => {
 
     expect(pendingFrames.length).toBeGreaterThan(0);
 
-    // Return to the app: the paused rAF resumes.
     setVisibility("visible");
     flushFrames();
 
@@ -191,7 +188,6 @@ describe("GT3 return from background skips GPU backlog replay", () => {
     expect(decoded(fake.written).filter((chunk) => chunk.startsWith("CHUNK-3-"))).toEqual([]);
     expect(decoded(fake.written)).toContain("FINAL+SCROLLBACK");
 
-    // Live output arriving after the snapshot still flows normally.
     app.emitOutput("t-a", "LIVE-TAIL");
     await vi.waitFor(() => expect(decoded(fake.written)).toContain("LIVE-TAIL"));
     screens.dispose();
