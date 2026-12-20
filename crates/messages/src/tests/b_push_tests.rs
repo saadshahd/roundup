@@ -102,8 +102,7 @@ impl Pushes {
     }
 
     async fn push(&self, entry: &DigestEntry) {
-        self.push_digest("top", &entry.name, entry, true)
-            .await;
+        self.push_digest("top", &entry.name, entry, true).await;
     }
 
     async fn at(&self, ms: i64) {
@@ -493,8 +492,7 @@ async fn b34_two_pushes_of_one_child_are_one_entry_with_the_newest() {
 async fn b34_an_attention_note_takes_the_older_waiting_entry_of_its_child() {
     let dir = tempfile::tempdir().unwrap();
     let h = Pushes::new(dir.path());
-    h.push_digest("top", "c", &entry("c", 1), false)
-        .await;
+    h.push_digest("top", "c", &entry("c", 1), false).await;
     h.messages
         .note_attention("top", &entry("c", 2))
         .await
@@ -575,12 +573,12 @@ async fn b21_stopped_changes_compact_by_subagent_and_keep_weight_after_failed_st
     door_terminal(&h, None);
     for n in 1..=100 {
         h.push_digest(
-                "top",
-                "stable-child",
-                &entry(&format!("renamed-{n}"), n),
-                true,
-            )
-            .await;
+            "top",
+            "stable-child",
+            &entry(&format!("renamed-{n}"), n),
+            true,
+        )
+        .await;
         h.at(i64::from(n) * 60_000).await;
     }
     assert!(h.all().await.is_empty());
@@ -649,12 +647,12 @@ async fn b21_two_stopped_changes_release_one_newest_entry_of_weight_two() {
         assert_eq!(changes.len(), 1);
         assert_eq!(changes[0].entry.todos, id);
         h.push_digest(
-                &changes[0].meta,
-                changes[0].subagent(),
-                &changes[0].entry,
-                true,
-            )
-            .await;
+            &changes[0].meta,
+            changes[0].subagent(),
+            &changes[0].entry,
+            true,
+        )
+        .await;
     }
     h.at(60_000).await;
     assert!(h.all().await.is_empty());
@@ -941,81 +939,4 @@ mod oap9_tests;
 
 mod oap11_tests;
 
-async fn fill_window(h: &Pushes) {
-    for n in 0..8 {
-        h.push(&entry("early", n)).await;
-    }
-}
-
-#[tokio::test]
-async fn ga11166b_a_released_update_for_a_removed_child_is_dropped() {
-    let dir = tempfile::tempdir().unwrap();
-    let h = Pushes::new(dir.path());
-    fill_window(&h).await;
-    h.push(&entry("gone-a", 1)).await;
-    h.push(&entry("kept", 2)).await;
-    h.push(&entry("gone-b", 3)).await;
-    h.rail
-        .0
-        .lock()
-        .unwrap()
-        .retain(|node| !node.id.starts_with("gone"));
-
-    h.at(60_000).await;
-    let sent = h.standing().await.pop().unwrap();
-    assert!(
-        sent.body.starts_with("[digest] [1 updates kept back]\n"),
-        "{}",
-        sent.body
-    );
-    assert_eq!(
-        h.pl(&sent)
-            .entries()
-            .iter()
-            .map(|e| e.name.as_str())
-            .collect::<Vec<_>>(),
-        ["kept"]
-    );
-    assert!(!sent.body.contains("gone"));
-
-    let before = h.standing().await.len();
-    h.push(&entry("gone-c", 4)).await;
-    h.push(&entry("gone-d", 5)).await;
-    h.rail
-        .0
-        .lock()
-        .unwrap()
-        .retain(|node| !node.id.starts_with("gone"));
-    h.at(120_000).await;
-    h.at(180_000).await;
-    assert_eq!(
-        h.standing().await.len(),
-        before,
-        "a rollup of only removed children sends no note"
-    );
-}
-
-#[tokio::test]
-async fn ga11166b_a_released_update_for_a_live_child_is_still_sent() {
-    let dir = tempfile::tempdir().unwrap();
-    let h = Pushes::new(dir.path());
-    fill_window(&h).await;
-    h.push(&entry("live", 1)).await;
-    h.push(&end_entry("ended")).await;
-
-    h.at(60_000).await;
-    let sent = h.standing().await.pop().unwrap();
-    assert!(
-        sent.body.starts_with("[digest] [2 updates kept back]\n"),
-        "{}",
-        sent.body
-    );
-    let mut names: Vec<_> = h
-        .pl(&sent)
-        .entries()
-        .iter()
-        .map(|e| e.name.clone())
-        .collect();
-    names.sort();
-    assert_eq!(names, ["ended", "live"]);
-}
+mod ga11166_tests;
