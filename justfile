@@ -433,30 +433,21 @@ app-bundle-check bundle:
                         "if(typeof listSessions !== 'function') process.exit(1)"],
                        cwd=sidecar, check=True)
         print(json.dumps({"executables": str(binaries), "sidecar": "SDK import passed"}), flush=True)
-        # HU29: hum comes in the bundle and loads with the bundled node, from its own folder.
-        hum = binaries / "extensions/hum"
-        for name in ["rup-extension.json", "package.json", "dist/index.js", "defaults/hum.json"]:
-            if not (hum / name).is_file():
-                raise SystemExit(f"missing hum file: {hum / name}")
-        for path in hum.rglob("*"):
-            if path.is_symlink() and not path.resolve().is_relative_to(extracted):
-                raise SystemExit(f"hum depends on an external file: {path}")
-        subprocess.run([sidecar / "node", "--input-type=module", "-e",
-                        "const m = await import(process.argv[1]);"
-                        "if (typeof m.register !== 'function') process.exit(1)",
-                        str(hum / "dist/index.js")], check=True)
-        print(json.dumps({"hum": "loads with the bundled node"}), flush=True)
-        really = binaries / "extensions/really"
-        for name in ["rup-extension.json", "package.json", "dist/index.js"]:
-            if not (really / name).is_file():
-                raise SystemExit(f"missing really file: {really / name}")
-        for path in really.rglob("*"):
-            if path.is_symlink() and not path.resolve().is_relative_to(extracted):
-                raise SystemExit(f"really depends on an external file: {path}")
-        subprocess.run([sidecar / "node", "--input-type=module", "-e",
-                        "const m = await import(process.argv[1]);"
-                        "if (typeof m.register !== 'function') process.exit(1)",
-                        str(really / "dist/index.js")], check=True)
+        # HU29, XM2, XM13: each Extension comes built in its own folder and loads with the bundled node.
+        shipped = {"hum": ["defaults/hum.json"], "really": []}
+        for ext, extra in shipped.items():
+            folder = binaries / "extensions" / ext
+            for name in ["rup-extension.json", "package.json", "dist/index.js", *extra]:
+                if not (folder / name).is_file():
+                    raise SystemExit(f"missing {ext} file: {folder / name}")
+            for path in folder.rglob("*"):
+                if path.is_symlink() and not path.resolve().is_relative_to(extracted):
+                    raise SystemExit(f"{ext} depends on an external file: {path}")
+            subprocess.run([sidecar / "node", "--input-type=module", "-e",
+                            "const m = await import(process.argv[1]);"
+                            "if (typeof m.register !== 'function') process.exit(1)",
+                            str(folder / "dist/index.js")], check=True)
+            print(json.dumps({ext: "loads with the bundled node"}), flush=True)
         listed = json.loads((binaries / "extensions/index.json").read_text())
         if not isinstance(listed, list) or any(row["name"] in ("hum", "really") or row["source"] == "bundled" for row in listed):
             raise SystemExit(f"index.json lists a bundled Extension: {listed}")
