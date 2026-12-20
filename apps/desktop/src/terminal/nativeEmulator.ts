@@ -132,7 +132,7 @@ const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string)
     fitTimer: null,
     restoreTimer: null,
     stopObservers: null,
-    surfaceInput: { cancelMove: () => {}, cancelScroll: () => {}, clearWebviewBlur: () => {}, setHover: () => {}, deliverLink: (printed, emit) => emit(printed), clearInteractive: () => {} },
+    surfaceInput: { cancelMove: () => {}, cancelScroll: () => {}, clearWebviewBlur: () => {}, holdForDeadKey: () => false, setHover: () => {}, deliverLink: (printed, emit) => emit(printed), clearInteractive: () => {} },
     focusQueue: createNativeFocusQueue((terminalId, focused) => callNativeNow("gpu_terminal_focus", { terminalId, focused })),
     element,
     surface,
@@ -903,7 +903,7 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scop
 
     rawSentinelFocus(options);
 
-    if (!state.disposed && !state.parked && !state.syncingFocusFromNative && !state.nativeFocused && !state.wantFocusOnVisible) {
+    if (!state.disposed && !state.parked && !state.syncingFocusFromNative && !state.nativeFocused && !state.wantFocusOnVisible && !state.surfaceInput.holdForDeadKey()) {
       setNativeFocus(state, true, true);
     }
   };
