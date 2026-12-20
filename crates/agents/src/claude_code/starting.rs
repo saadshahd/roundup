@@ -22,14 +22,13 @@ fn trust_question(lines: &[String]) -> Option<String> {
         .iter()
         .any(|text| text.contains("directory you created or one you trust"))
         .then_some(())?;
-    let at = cells
+    let mut after = cells
         .iter()
-        .position(|text| text.starts_with("Adding a new directory"))?;
-    let named = cells[at]
-        .split_once(':')
-        .map_or("", |(_, rest)| rest.trim());
+        .skip_while(|text| !text.starts_with("Adding a new directory"));
+    let first = after.next()?;
+    let named = first.split_once(':').map_or("", |(_, rest)| rest.trim());
     let dir = if named.is_empty() {
-        cells[at + 1..].iter().find(|text| !text.is_empty())?
+        after.find(|text| !text.is_empty())?
     } else {
         named
     };
