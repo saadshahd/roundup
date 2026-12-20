@@ -43,7 +43,8 @@ async fn run(args: Args) -> std::io::Result<u8> {
     if let Some(parent) = root.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::create_dir(&root)?;
+    std::fs::create_dir(&root)
+        .map_err(|e| std::io::Error::new(e.kind(), format!("evidence {}: {e}", root.display())))?;
     let empty = Settings {
         hashes: BTreeMap::new(),
         release: String::new(),
@@ -78,7 +79,7 @@ async fn run(args: Args) -> std::io::Result<u8> {
     let mut errors = Vec::new();
     let preparation = native.prepare(&args.app, &args.host).await;
     match preparation {
-        Err(e) => errors.push(e.to_string()),
+        Err(e) => errors.push(format!("preparation: {e}")),
         Ok(()) => {
             native.start();
             let collected = app::run(
@@ -91,7 +92,7 @@ async fn run(args: Args) -> std::io::Result<u8> {
             )
             .await;
             if let Err(e) = collected {
-                errors.push(e.to_string());
+                errors.push(format!("collection: {e}"));
             }
         }
     }

@@ -256,17 +256,28 @@ const attachSentinelFocusListeners = (deps: NativeSurfaceInputDeps): (() => void
     sentinelBlurredByWebview = false;
     deps.setNativeFocus(true, true);
   });
+  const printable = (event: KeyboardEvent): boolean => !deps.isDisposed() && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.length === 1;
+
+  const send = (text: string): void => {
+    const bytes = encoder.encode(text);
+
+    for (const listener of deps.inputListeners) listener(bytes, true);
+  };
+
   makeEventListener(deps.sentinel, "keydown", (event: KeyboardEvent) => {
-    if (deps.isDisposed() || event.isTrusted || event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
+    if (event.isTrusted || !printable(event)) return;
 
     event.preventDefault();
     const terminalId = deps.id();
 
     deps.probe?.input(terminalId);
-    const text = deps.probe?.frame?.(event.key, terminalId) ?? event.key;
-    const bytes = encoder.encode(text);
+    send(deps.probe?.frame?.(event.key, terminalId) ?? event.key);
+  });
+  makeEventListener(deps.sentinel, "keypress", (event: KeyboardEvent) => {
+    if (!printable(event)) return;
 
-    for (const listener of deps.inputListeners) listener(bytes, true);
+    event.preventDefault();
+    send(event.key);
   });
   makeEventListener(deps.sentinel, "blur", (event: FocusEvent) => {
     if (deps.isDisposed() || !deps.isAttached() || deps.isSyncingFocusFromNative()) return;
