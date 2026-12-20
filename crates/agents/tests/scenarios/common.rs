@@ -147,6 +147,21 @@ impl Fixture {
         Self::over(dir, Bus::new(), &bin)
     }
 
+    pub fn running_wired(script: &str, wiring: agents::Quiet) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = fake_claude(dir.path(), script);
+        let bus = Bus::new();
+        let events = bus.subscribe();
+        let (agents, terminals) = open_wired(dir.path(), &bus, &bin, Git::from_env(), wiring);
+        Self {
+            dir,
+            bus,
+            events,
+            agents,
+            terminals,
+        }
+    }
+
     pub fn running_switched(
         script: &str,
         renaming: impl Fn() -> bool + Send + Sync + 'static,
