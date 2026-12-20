@@ -1,12 +1,8 @@
 use super::*;
 
-const TARGET: &str = r#"{"id":"<what you changed>","revision":"<its revision>"}"#;
-const STATE: &str = r#""reported""#;
-const CHECK: &str = r#"{"kind":"unsupported","source":"<what you checked>"}"#;
-
 fn hint_text(delivery: &str) -> String {
     format!(
-        "When done, call `message_report` with `key`: \"report-{delivery}\" and `delivery`: \"{delivery}\"; leave `output` out unless you published a Deliverable. Pass `target`: {TARGET}, `state`: {STATE} and `check`: {CHECK}. Then end."
+        r#"When done, call `message_report` with {{"key":"report-{delivery}","delivery":"{delivery}","target":{{"id":"<what you changed>","revision":"<its revision>"}},"result":"<what you did>","next":"<what comes next, or empty>","state":"reported","check":{{"kind":"unsupported","source":"<what you checked>"}}}}; add `output` only when you published a Deliverable. Then end."#
     )
 }
 
@@ -69,18 +65,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn i10569b_the_report_hint_examples_pass_the_schema() {
+    fn pd11239d_the_report_hint_passes_the_schema_as_written() {
         let hint = hint_text("7");
-        for example in [TARGET, STATE, CHECK] {
-            assert!(hint.contains(example), "{hint}");
-        }
-        let params = serde_json::json!({
-            "project": "p", "id": "me", "key": "report-7", "delivery": "7",
-            "result": "r", "next": "n",
-            "target": serde_json::from_str::<serde_json::Value>(TARGET).unwrap(),
-            "state": serde_json::from_str::<serde_json::Value>(STATE).unwrap(),
-            "check": serde_json::from_str::<serde_json::Value>(CHECK).unwrap(),
-        });
-        serde_json::from_value::<contracts::message::ReportParams>(params).unwrap();
+        let start = hint.find('{').unwrap();
+        let end = hint.rfind('}').unwrap();
+        let params: serde_json::Value = serde_json::from_str(&hint[start..=end]).unwrap();
+        let report = serde_json::from_value::<contracts::message::ReportParams>(params).unwrap();
+        assert_eq!(report.delivery, "7");
+        assert!(report.output.is_none());
     }
 }

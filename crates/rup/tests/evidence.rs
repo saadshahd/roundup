@@ -602,7 +602,6 @@ async fn u3078h_exact_external_resolution_survives_reopen() {
                 .args([
                     "message",
                     "resolve-result",
-                    q["project"].as_str().unwrap(),
                     q["id"].as_str().unwrap(),
                     q["report"].as_str().unwrap(),
                     &source.url,
@@ -701,4 +700,141 @@ async fn u3078h_unusable_external_evidence_leaves_the_effect_unknown() {
                 .contains(&observed)
         );
     }
+}
+
+#[tokio::test]
+async fn pd11239a_each_tool_runs_without_project_in_the_callers_project() {
+    let e = Evidence::start().await;
+    let id = e.report["request"]["id"].clone();
+    let report = e.report["report"].clone();
+    let own = e.project.dir.path();
+    let calls = [
+        ("message.progress", json!({"id": id})),
+        ("message.reconcileWork", json!({"id": id})),
+        ("message.verifyResult", json!({"id": id, "report": report})),
+        (
+            "message.resolveResult",
+            json!({"id": id, "report": report, "source": "http://127.0.0.1:1/none"}),
+        ),
+        (
+            "message.resumeWork",
+            json!({"id": id, "request": "pd11239a-resume"}),
+        ),
+        ("deliverable.get", json!({"id": "absent"})),
+        ("deliverable.move", json!({"id": "absent", "home": null})),
+        ("deliverable.remove", json!({"id": "absent"})),
+        ("deliverable.resolve", json!({"id": "absent"})),
+        ("pad.restore", json!({"id": "absent"})),
+        (
+            "pad.redoDelete",
+            json!({"restoredOperation": "a", "operation": "b", "expectedIncarnation": "c", "expectedRevision": 0, "expectedHome": null}),
+        ),
+    ];
+    for (method, params) in calls {
+        let mut with = params.clone();
+        with["project"] = json!(own);
+        let bare = e.client.request(method, params).await;
+        let keyed = e.client.request(method, with).await;
+        let shown = |r: &Result<Value, rpc::RpcError>| match r {
+            Ok(v) => format!("ok {v}"),
+            Err(err) => format!("{} {}", err.code, err.message),
+        };
+        assert_eq!(shown(&bare), shown(&keyed), "{method}");
+        if let Err(err) = &bare {
+            assert!(
+                !err.message.contains("project"),
+                "{method}: {}",
+                err.message
+            );
+        }
+    }
+    let accepted = e
+        .client
+        .request(
+            "message.acceptResult",
+            json!({"id": id, "report": e.report["report"], "evidence": "checked"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        e.progress().await["results"][0]["acceptances"],
+        json!([accepted])
+    );
+}
+
+#[tokio::test]
+async fn pd11239b_a_report_with_only_its_own_fields_is_recorded() {
+    let e = Evidence::start().await;
+    let progress = e.progress().await;
+    let recorded = &progress["results"][0]["report"];
+    assert_eq!(*recorded, e.report);
+    assert_eq!(recorded["author"]["id"], e.report["request"]["id"]);
+}
+
+#[tokio::test]
+async fn pd11239c_a_worktree_folder_names_its_project() {
+    let e = Evidence::start().await;
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.email", "pd@example.com"],
+        &["config", "user.name", "PD"],
+        &["add", "-A"],
+        &["commit", "-qm", "PD11239c"],
+    ] {
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(e.project.dir.path())
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+    e.client
+        .request("project.setWorktrees", json!({"on": true, "check": null}))
+        .await
+        .unwrap();
+    let spawned = e
+        .client
+        .request(
+            "agent.spawn",
+            json!({"cwd": e.project.dir.path(), "parent": e.home, "name": "Folder"}),
+        )
+        .await
+        .unwrap();
+    let tree: Vec<contracts::agent::RailNode> =
+        serde_json::from_value(e.client.request("rail.tree", Value::Null).await.unwrap()).unwrap();
+    let folder = tree
+        .into_iter()
+        .find(|n| n.id == spawned["id"].as_str().unwrap())
+        .unwrap()
+        .worktree()
+        .unwrap()
+        .path;
+    let mut q = e.result_id();
+    q["project"] = json!(folder);
+    q["evidence"] = json!("checked through the Worktree folder");
+    let accepted = e.client.request("message.acceptResult", q).await.unwrap();
+    assert_eq!(
+        e.progress().await["results"][0]["acceptances"],
+        json!([accepted])
+    );
+    let stored = e.progress().await["results"].as_array().unwrap().len();
+    let mut foreign = e.result_id();
+    foreign["project"] = json!("/not/a/worktree/of/this/project");
+    foreign["evidence"] = json!("must not be stored");
+    let refusal = e
+        .client
+        .request("message.acceptResult", foreign)
+        .await
+        .unwrap_err();
+    assert!(
+        refusal.message.contains("belongs to another Project"),
+        "{}",
+        refusal.message
+    );
+    let after = e.progress().await;
+    assert_eq!(after["results"].as_array().unwrap().len(), stored);
+    assert_eq!(
+        after["results"][0]["acceptances"].as_array().unwrap().len(),
+        1
+    );
 }
