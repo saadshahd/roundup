@@ -730,5 +730,10 @@
     "cleanup": "Shared Rupd handle kills and waits on Drop before caller-owned TempDirs drop; reopen explicitly kills and waits before relaunch.",
     "data": "Delegates launches to support/rupd_harness.rs with an explicit absolute caller-owned TempDir, retained across reopen.",
     "kind": "reference"
+  },
+  "crates/rupd/tests/h11153_handoff.rs": {
+    "cleanup": "Shared Rupd handle kills and waits on Drop before caller-owned TempDirs drop.",
+    "data": "Delegates launches to support/rupd_harness.rs with an explicit absolute caller-owned TempDir.",
+    "kind": "reference"
   }
 }
