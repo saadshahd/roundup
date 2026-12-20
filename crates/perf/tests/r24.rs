@@ -486,7 +486,8 @@ fn r11183g_another_users_processes_need_no_start_identity() {
     ];
     inventory[3].started = 0;
     inventory[4].started = 0;
-    inventory[4].parent = Some(99);
+    inventory[4].parent = None;
+    inventory[4].responsible = None;
     assert_eq!(
         membership(&inventory, 1, 2)
             .unwrap()
@@ -495,14 +496,18 @@ fn r11183g_another_users_processes_need_no_start_identity() {
             .collect::<Vec<_>>(),
         [1, 2, 3]
     );
-    for measured_pid in [0, 1, 2] {
+    for (index, error) in [
+        (0, "start identity"),
+        (1, "start identity"),
+        (2, "missing associated WebContent"),
+    ] {
         let mut unknown = inventory.clone();
-        unknown[measured_pid].started = 0;
+        unknown[index].started = 0;
         assert!(
             membership(&unknown, 1, 2)
                 .unwrap_err()
                 .to_string()
-                .contains("start identity")
+                .contains(error)
         );
     }
     inventory.push(measured(7, "claude", None));

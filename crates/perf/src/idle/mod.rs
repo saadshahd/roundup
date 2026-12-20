@@ -70,13 +70,17 @@ fn role(name: &str) -> Option<&'static str> {
 }
 
 /// A complete inventory includes unrelated WebKit helpers with resolved ownership.
-/// R11183g: only measured processes need a start identity; another user's processes have none.
+/// R11183g: a process without a start identity is another user's, so it is never measured;
+/// the App and Daemon must have one.
 pub fn membership(inventory: &[Measured], app: u32, daemon: u32) -> Result<Vec<Measured>, Error> {
     let mut seen = BTreeSet::new();
     let mut included = Vec::new();
     for p in inventory {
         if !seen.insert(p.pid) {
             return Err(Error::Membership(format!("PID {} duplicate", p.pid)));
+        }
+        if p.started == 0 && p.pid != app && p.pid != daemon {
+            continue;
         }
         if p.pid == app || p.pid == daemon {
             let mut measured = p.clone();

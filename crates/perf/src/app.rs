@@ -43,6 +43,10 @@ os.execlp("cat", "cat")
 "#;
 
 /// Every perf-created Workstream, including the keystroke run's, uses this fake vendor; no model call.
+/// R11183g: runs `argv[1:]` in place of this process (same PID), responsible for itself rather
+/// than for the terminal that started the observer, so the App's WebKit helpers name the App.
+/// Platform SPI used by Chromium; a missing symbol fails the launch.
+const DISCLAIMED_LAUNCH: &str = "import ctypes,os,sys\nc=ctypes.CDLL('/usr/lib/libSystem.B.dylib')\na=ctypes.c_void_p()\nfor r in (c.posix_spawnattr_init(ctypes.byref(a)),c.responsibility_spawnattrs_setdisclaim(ctypes.byref(a),1),c.posix_spawnattr_setflags(ctypes.byref(a),ctypes.c_short(0x40))):\n    if r: sys.exit('disclaimed launch: '+os.strerror(r))\nargv=(ctypes.c_char_p*len(sys.argv))(*[x.encode() for x in sys.argv[1:]],None)\nenv=[f'{k}={v}'.encode() for k,v in os.environ.items()]\nenvp=(ctypes.c_char_p*(len(env)+1))(*env,None)\nr=c.posix_spawn(None,argv[0],None,ctypes.byref(a),argv,envp)\nsys.exit('disclaimed launch: '+os.strerror(r))";
 const FAKE_CLAUDE: &[u8] = include_bytes!("../../rup/tests/e2e/fake_claude.py");
 
 fn stage_claude(dir: &Path) -> io::Result<PathBuf> {
@@ -152,7 +156,13 @@ pub async fn run<T>(
         std::fs::copy(&shell, logs.join("shell.sh"))?;
     }
 
-    let mut command = Command::new(app);
+    let mut command = if workload == Workload::Idle && cfg!(target_vendor = "apple") {
+        let mut launcher = Command::new("python3");
+        launcher.args(["-c", DISCLAIMED_LAUNCH]).arg(app);
+        launcher
+    } else {
+        Command::new(app)
+    };
     command.arg(&project);
     if workload != Workload::Idle {
         command.args(["-NSAppSleepDisabled", "YES"]);
@@ -332,6 +342,24 @@ mod tests {
             assert_eq!(saved["socket_existed_at_cleanup"], false);
             drop(dir);
         }
+    }
+
+    #[cfg(target_vendor = "apple")]
+    #[tokio::test]
+    async fn r11183g_the_idle_app_is_responsible_for_itself_under_its_own_pid() {
+        let probe = "import ctypes,os\nprint(os.getpid(), ctypes.CDLL('/usr/lib/libSystem.B.dylib').responsibility_get_pid_responsible_for_pid(os.getpid()))";
+        let child = Command::new("python3")
+            .args(["-c", DISCLAIMED_LAUNCH, "/usr/bin/python3", "-c", probe])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = child.id().unwrap();
+        let out = child.wait_with_output().await.unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap().trim(),
+            format!("{pid} {pid}")
+        );
     }
 
     #[tokio::test]
