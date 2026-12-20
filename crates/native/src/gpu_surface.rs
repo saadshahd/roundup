@@ -377,6 +377,10 @@ pub(crate) mod tests {
                 super::host::tests::gt3_webview_origin_window_resize_and_backing_scale_resync,
             ),
             (
+                "gt3_window_focus_resync_keeps_an_opaque_terminal_layer_opaque",
+                super::host::opacity_tests::gt3_window_focus_resync_keeps_an_opaque_terminal_layer_opaque,
+            ),
+            (
                 "gt3a_window_resync_scopes_to_target_window_and_preserves_hidden_surfaces",
                 super::host::tests::gt3a_window_resync_scopes_to_target_window_and_preserves_hidden_surfaces,
             ),

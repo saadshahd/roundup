@@ -363,11 +363,10 @@ jobs:
       - run: cargo build --locked --release -p rupd
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'cache' } }
 
-  # L89: clippy on macOS, whose `target_os = "macos"` code Linux never compiles, and the daemon smoke test, on the OS the App ships on. A lane of its own, in step with the tests of
-  # `mac`: it and its setup run beside them, not before. `mac` saves the cache, with clippy's checks and the smoke test's binaries.
+  # L89: clippy on macOS, whose `target_os = "macos"` code Linux never compiles, and a fresh desktop build, on each `main` push and the nightly. A PR runs clippy in `mac` (CI9193a), one macOS runner for both.
   mac-clippy:
     needs: plan
-    if: ${{ !github.event.pull_request.draft && (needs.plan.outputs.rust == 'true' || needs.plan.outputs.ping == 'true') }}
+    if: ${{ github.event_name != 'pull_request' && needs.plan.outputs.rust == 'true' }}
     # CI7297d: the lane ends within 300 s; CI7295b reads this run's step times.
     permissions: { contents: read, actions: read, checks: write, issues: read }
     runs-on: macos-latest
@@ -383,35 +382,21 @@ jobs:
           nextest: 'false'
           node: 'false'
           vendored-cache: debug
-      # CI7295h: clippy runs on a PR whose diff reaches Rust; the ping only when the diff reaches what it proves.
-      - if: needs.plan.outputs.rust == 'true'
-        run: just clippy
+      - run: just clippy
       - name: CI7295b lane time budget
-        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/actions/setup/lane-budget.py "mac-clippy" "Run just clippy"
-      - name: hello-world round trip (rup ping through rupd)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.ping == 'true' }}
-        run: |
-          # `--workspace` keeps the feature set `mac` builds for the cache.
-          cargo build --locked --workspace --bin rupd --bin rup
-          python3 loop/app-data.py bash loop/ci-ping.sh
-      - name: N7 N8 real Daemon guard observers
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.ping == 'true' }}
-        run: |
-          python3 loop/app-data.py python3 loop/app-data.test.py
-          python3 loop/app-data.py python3 loop/launch-sites.test.py
       # Z4280a: a cold desktop build takes 330 s on the 3-core runner, so it observes each `main` push; on a PR,
-      # `just clippy` above denies the deprecation warning it looks for.
+      # `just clippy` in `mac` denies the deprecation warning it looks for.
       - name: Z4280a fresh desktop build
-        if: ${{ !cancelled() && github.event_name == 'push' && needs.plan.outputs.rust == 'true' }}
+        if: ${{ !cancelled() }}
         run: |
           fresh_target=$(mktemp -d "$RUNNER_TEMP/z4280a.XXXXXX")
           CARGO_TARGET_DIR="$fresh_target" cargo build --locked -p desktop 2>&1 | tee "$RUNNER_TEMP/z4280a-build.log"
           ! grep -F 'Modifiers::SUPER' "$RUNNER_TEMP/z4280a-build.log"
       - name: Z4280a build diagnostics
-        if: ${{ always() && github.event_name == 'push' && needs.plan.outputs.rust == 'true' }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@v6
         with:
           name: z4280a-macos-build-${{ github.run_attempt }}
@@ -420,10 +405,11 @@ jobs:
           retention-days: 30
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac-clippy' } }
 
-  # L89: the tests that take a macOS path, on the OS the App ships on.
+  # L89: the tests that take a macOS path, on the OS the App ships on, then clippy and, when the diff reaches what it proves, the daemon smoke test and the N7/N8 guard observers (CI7295h):
+  # one macOS runner and one build cache for all of them (CI9193a). A push keeps `mac-clippy` beside it.
   mac:
     needs: plan
-    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.rust == 'true' }}
+    if: ${{ !github.event.pull_request.draft && (needs.plan.outputs.rust == 'true' || needs.plan.outputs.ping == 'true') }}
     # CI7295b reads this run's step times.
     permissions: { contents: read, actions: read, checks: write, issues: read }
     env:
@@ -442,37 +428,47 @@ jobs:
       # CI5458c: run 41349105933 spent 44 s installing Node packages and 50 s saving their cache.
       # S1 packaging installs them in mac-package instead.
       - { id: setup, uses: ./.github/actions/setup, with: { machete: 'false', save-cache: 'true', vendored-cache: debug, save-vendored: 'true', node: 'false' } }
-      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
-      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
+      - { if: "needs.plan.outputs.rust == 'true'", uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
+      - { name: Stage libghostty-vt, if: "needs.plan.outputs.rust == 'true'", run: tools/ghostty-vt/ci-stage.sh }
       # L89: a failed check leaves later steps running, so one run reports every failure.
       # L89: only the test binaries the `mac` profile names that the diff reaches (`just test-rust-lane`).
       - name: test-rust
+        if: needs.plan.outputs.rust == 'true'
         run: python3 loop/app-data.py just test-rust-lane mac "$BASE"
       - { name: TP11049d leftover processes, if: '${{ !cancelled() }}', run: python3 loop/leftovers.py }
       # CI7295b: on `main`, a setup or test step over its time budget warns, naming the lane (`lane-budget.py`).
       - name: CI7295b lane time budget
-        if: github.event_name == 'push' && runner.environment != 'self-hosted'
+        if: github.event_name == 'push' && runner.environment != 'self-hosted' && needs.plan.outputs.rust == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/actions/setup/lane-budget.py "mac" test-rust
       # R24: the opt-in native producer builds here, so the saved cache holds it; a PR's `mac-r24` job is gone, one setup
       # fewer on a wide run (CI7297a).
       - name: R24 measurement feature
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.rust == 'true' }}
         run: python3 loop/app-data.py just test-rust-lane mac "$BASE" --features desktop/idle-perf -E 'test(/^idle::tests::r24_/)'
-      # CI7297e: a PR's `mac` job past 300 s warns, naming the steps that made it long; it fails nothing.
+      # L84: on `main` this step also saves the macOS cache with clippy's checks, so `mac-clippy` builds only the workspace.
+      - name: Run just clippy
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.rust == 'true' }}
+        run: just clippy
+      # CI7295h: the smoke test's binaries build when the ping runs, and on `main` to save them in the cache; `--workspace` keeps the feature set the tests build.
+      - name: Build rupd and rup
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && (needs.plan.outputs.ping == 'true' || (github.event_name == 'push' && needs.plan.outputs.rust == 'true')) }}
+        run: cargo build --locked --workspace --bin rupd --bin rup
+      - name: hello-world round trip (rup ping through rupd)
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.ping == 'true' }}
+        run: python3 loop/app-data.py bash loop/ci-ping.sh
+      - name: N7 N8 real Daemon guard observers
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.ping == 'true' }}
+        run: |
+          python3 loop/app-data.py python3 loop/app-data.test.py
+          python3 loop/app-data.py python3 loop/launch-sites.test.py
+      # CI7297e: a PR's `mac` job past 600 s warns, naming the steps that made it long; it fails nothing.
       - name: CI7297e mac job time
         if: ${{ !cancelled() && github.event_name == 'pull_request' && runner.environment != 'self-hosted' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/actions/setup/lane-budget.py --job mac 300 test-rust "R24 measurement feature"
-      # L84: the macOS cache this job saves on `main` holds clippy's checks and the smoke test's binaries too, so
-      # `mac-clippy` builds only the workspace.
-      - name: Clippy's checks and the smoke test's binaries for the cache
-        if: github.event_name == 'push'
-        run: |
-          cargo clippy --all-targets -- -D warnings
-          cargo build --locked --workspace --bin rupd --bin rup
+        run: python3 .github/actions/setup/lane-budget.py --job mac 600 test-rust "R24 measurement feature" "Run just clippy"
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac' } }
 
   # CI5458d: main-only release builds run beside the full-test lane to keep each macOS job below 25 min.

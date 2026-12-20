@@ -69,4 +69,5 @@ indexing_slicing = "deny"
 print_stderr = "deny"
 
 [target.'cfg(target_vendor = "apple")'.dev-dependencies]
+gpu-renderer = { path = "../gpu-renderer" }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSResponder"] }
