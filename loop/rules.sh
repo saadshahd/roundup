@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Machine checks for AGENTS.md. Usage: loop/rules.sh vocab | tokens | laws | delta <base-dir> <head-dir> | architect-words | merge-loss [main-ref] | scenario-ids | principle-gates
+# Machine checks for AGENTS.md. Usage: loop/rules.sh vocab | tokens | laws | delta <base-dir> <head-dir> | architect-words | merge-loss [main-ref] | scenario-ids | principle-gates | pr-body <body-file>
 # Scans: `vocab` reads public Rust items and fields, TS exports, and non-comment text under packages/contracts/.
 # It does not read imports, enum variants or UI strings.
 set -euo pipefail
@@ -152,6 +152,23 @@ for id_, at in seen.items():
         bad = 1
 sys.exit(bad)
 PY
+}
+
+# L126: a PR body (the file named, else stdin) opens with `Stopped:` or `Before:` and ends with the For Agents fold of `.agents/data/pr.md`; only blank lines, the attribution line and attached captures may follow the fold.
+pr_body() {
+  awk '
+    { sub(/\r$/, "") }
+    !seen && /^[[:space:]]*$/ { next }
+    !seen { seen = 1; if ($0 !~ /^(Stopped|Before):/) { print "pr-body: the first line must start with `Stopped:` or `Before:`"; bad = 1 } }
+    $0 == "<details><summary>For Agents</summary>" { opens++; open = NR; close_at = 0; next }
+    $0 == "</details>" { if (open) close_at = NR; next }
+    close_at && NF && $0 !~ /^🤖 Generated with / && $0 !~ /user-attachments\/assets\// { trailing = 1 }
+    END {
+      if (!seen) { print "pr-body: the body is empty"; bad = 1 }
+      if (opens != 1 || !close_at) { print "pr-body: the body needs one `<details><summary>For Agents</summary>` fold closed by `</details>`"; bad = 1 }
+      else if (trailing) { print "pr-body: only the attribution line and attached captures may follow the For Agents fold"; bad = 1 }
+      exit bad
+    }' "${1:--}"
 }
 
 # PP8: every Gate and Observer id (`P<n>.G<k>`, `P<n>.O<k>`) PRINCIPLES.md names is cited by a scenario, a perf doc or a budget file.
@@ -421,6 +438,7 @@ case "${1:-}" in
     architect_words ;;
   tokens) [ $# -eq 1 ] || { echo "usage: loop/rules.sh tokens" >&2; exit 2; }
     tokens ;;
+  pr-body) pr_body "${2:--}" ;;
   delta) delta "${2:-}" "${3:-}" ;;
   merge-loss) merge_loss "${2:-origin/main}" ;;
   *) sed -n '2p' "$0" >&2; exit 2 ;;

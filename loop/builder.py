@@ -139,7 +139,7 @@ def left_off(issue):
         f"Continue PR #{pr}, do not start over: it used its {ATTEMPTS} fix runs and was closed unmerged ({closed['url']}). "
         f"Instead of starting from `origin/main`, create the branch named above from its head: `git fetch origin "
         f"pull/{pr}/head && git switch -c <that branch> FETCH_HEAD && git merge origin/main`, keeping the behaviour of both "
-        f"sides. Its last verdicts follow; meet each finding, keep the work that stands, and name PR #{pr} in your PR body.",
+        f"sides. Its last verdicts follow; meet each finding, keep the work that stands, and write the PR body per `.agents/data/pr.md`, naming PR #{pr} only in its For Agents section.",
         *findings])
 
 
