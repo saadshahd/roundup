@@ -75,6 +75,20 @@ const SecretRow = (props: { label: string; state: string; save: (value: string) 
   </label>;
 };
 
+const HeadersRow = (props: { label: string; names: string[]; save: (header: string, value: string) => Promise<void> }) => {
+  const [name, setName] = createSignal("");
+  const [typed, setTyped] = createSignal("");
+
+  return <div class="extension-text" role="group" aria-label={props.label}><span>{props.label}</span>
+    <For each={props.names}>{header => <span>{copy.extensionFacts(header, copy.secretSet)}
+      <BusyButton kind="quiet" busyLabel={copy.secretSaving} aria-label={copy.removeNamed(header)} onClick={() => props.save(header, "")}>{copy.removeExtension}</BusyButton>
+    </span>}</For>
+    <input class="field-frame" type="text" autocomplete="off" aria-label={copy.headerName} placeholder={copy.headerName} value={name()} onInput={event => setName(event.currentTarget.value)} />
+    <input class="field-frame" type="password" autocomplete="off" aria-label={copy.headerValue} placeholder={copy.headerValue} value={typed()} onInput={event => setTyped(event.currentTarget.value)} />
+    <BusyButton kind="quiet" busyLabel={copy.secretSaving} onClick={() => props.save(name().trim(), typed()).then(() => { setName(""); setTyped(""); })}>{copy.secretSave}</BusyButton>
+  </div>;
+};
+
 /** HU10: the page of one Extension, drawn from what it declares, for the Project it is about. Each change is one `extension.setSetting`, and a refusal shows on its row with the Daemon's reason. */
 export const ExtensionPage = (props: { connection: ConnectedProject; dir: string; name: string }) => {
   // One page per Extension and Project: the Show and For that mount it key on both.
@@ -124,8 +138,8 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
     await failureOf(read);
   };
 
-  const saveSecret = async (name: string, value: string) => {
-    refuse(name, await failureOf(async () => { await app.rpc("extension.setSecret", { dir, name, value }); }));
+  const saveSecret = async (name: string, value: string, header?: string) => {
+    refuse(name, await failureOf(async () => { await app.rpc("extension.setSecret", header === undefined ? { dir, name, value } : { dir, name, value, header }); }));
     await failureOf(read);
   };
 
@@ -136,9 +150,12 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
 
     if (setting.type === "secret") return <SecretRow label={setting.label} state={setting.value === "set" ? copy.secretSet : copy.secretNotSet} save={value => saveSecret(setting.name, value)} />;
 
-    if (setting.type === "text") return <label class="extension-text"><span>{setting.label}</span>
+    if (setting.type === "headers") return <HeadersRow label={setting.label} names={Object.keys(setting.value ?? {})} save={(header, value) => saveSecret(setting.name, value, header)} />;
+
+    if (setting.type === "text" || setting.type === "command") return <label class="extension-text"><span>{setting.label}</span>
       <input class="field-frame" type="text" aria-label={setting.label} value={String(setting.value)} onBlur={event => { if (event.currentTarget.value.trim() !== setting.value) void write(setting.name, event.currentTarget.value.trim()); }}
         onKeyDown={event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); event.currentTarget.blur(); } }} />
+      <Show when={setting.type === "command" && waiting().includes("run")}><span>{copy.commandWaits}</span></Show>
     </label>;
 
     const commit = (text: string) => {

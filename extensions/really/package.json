@@ -9,7 +9,7 @@
     "value": "node src/report.ts"
   },
   "dependencies": {
-    "@saadshahd/really": "0.1.0",
+    "@saadshahd/really": "0.3.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
