@@ -158,6 +158,7 @@ pub struct SetRouteParams {
     description = "Read the exact instruction and result history of one Agent in its original Project."
 )]
 pub struct ProgressParams {
+    #[serde(default)]
     pub project: String,
     pub id: String,
 }
@@ -223,6 +224,10 @@ pub struct ResultConfidence {
     pub reason: crate::Text<1024>,
 }
 
+fn own_agent() -> String {
+    "me".into()
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(
@@ -230,12 +235,14 @@ pub struct ResultConfidence {
 )]
 pub struct ReportParams {
     #[schemars(
-        description = "The Project key every other tool and link uses; the Project folder path is also accepted."
+        description = "Leave out: the connection names your Project. When given, the Project key or the folder of one of its Worktrees."
     )]
+    #[serde(default)]
     pub project: String,
     #[schemars(
         description = "The Agent whose instruction is reported: an Agent name, id or `me`, never a Message id."
     )]
+    #[serde(default = "own_agent")]
     pub id: String,
     pub key: crate::Text<256>,
     #[schemars(description = "The delivered instruction revision this report answers.")]
@@ -268,6 +275,7 @@ pub struct ReportParams {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ResultId {
+    #[serde(default)]
     pub project: String,
     pub id: String,
     pub report: String,
@@ -276,6 +284,7 @@ pub struct ResultId {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AcceptResultParams {
+    #[serde(default)]
     pub project: String,
     pub id: String,
     pub report: String,
@@ -288,6 +297,7 @@ pub struct AcceptResultParams {
     description = "Authorizes reading this authoritative, read-only receipt endpoint.\nHTTPS is required except for literal loopback HTTP sources; credentials and redirects are refused."
 )]
 pub struct ResolveResultParams {
+    #[serde(default)]
     pub project: String,
     pub id: String,
     pub report: String,
@@ -386,6 +396,7 @@ pub struct Progress {
     description = "U3078d: the user's explicit choice to resume one Agent's unfinished work. `request` is the\nclient's retry key; the same key with other bytes is refused, and a fresh key never accepts an\naction a decision already holds. `action` limits the resume to one reconciled action."
 )]
 pub struct ResumeWorkParams {
+    #[serde(default)]
     pub project: String,
     pub id: String,
     pub request: crate::Text<256>,
@@ -538,7 +549,7 @@ mod tests {
             }
         };
         says("id", &["Agent", "never a Message id"]);
-        says("project", &["Project key", "folder path"]);
+        says("project", &["Project key", "Worktrees"]);
         says("delivery", &["delivered instruction revision"]);
         says("output", &["deliverable_publish", "never a Pad name"]);
     }

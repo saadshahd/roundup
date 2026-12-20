@@ -102,6 +102,6 @@ describe("HU115", () => {
 		await runs.ended("agent-1", "done");
 
 		expect(calls.some((call) => call === "check" || call.startsWith("land") || call.startsWith("complete"))).toBe(false);
-		expect(asked.at(-1)).toContain("index.lock exists.");
+		expect(asked).toEqual([]);
 	});
 });
