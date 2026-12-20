@@ -1,0 +1,1 @@
+export const SB19_BOX = { id: "sb19-box", type: "rectangle", version: 1, versionNonce: 1, x: 100, y: 100, width: 200, height: 120, backgroundColor: "#a5d8ff", fillStyle: "solid", strokeColor: "#1e1e1e" };

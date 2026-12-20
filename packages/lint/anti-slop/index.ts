@@ -4,6 +4,7 @@ import { auditWebAssertionsRule, noNewWebAssertionsRule } from "./web-assertions
 import { boundedTestTimeoutRule } from "./web-timeout/rule.mjs";
 import { noInlineDeleteConfirmationRule } from "./rules/no-inline-delete-confirmation.ts";
 import { noRawAnchorBoxRule } from "./rules/no-raw-anchor-box.ts";
+import { requireCanvasFollowPlaceRule } from "./rules/require-canvas-follow-place.ts";
 import { requireFieldFrameRule } from "./rules/require-field-frame.ts";
 import { noRawListenerRule } from "./rules/no-raw-listener.ts";
 import { noDocumentQueryRule } from "./rules/no-document-query.ts";
@@ -51,6 +52,7 @@ const antiSlopPlugin = eslintCompatPlugin({
         "no-document-query": noDocumentQueryRule,
         "require-field-frame": requireFieldFrameRule,
         "no-raw-anchor-box": noRawAnchorBoxRule,
+        "require-canvas-follow-place": requireCanvasFollowPlaceRule,
         "no-inline-delete-confirmation": noInlineDeleteConfirmationRule,
 		"no-array-filter-map": noArrayFilterMapRule,
 		"no-reduce-accumulator-copy": noReduceAccumulatorCopyRule,
