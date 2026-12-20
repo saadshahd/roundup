@@ -166,6 +166,8 @@ impl Messages {
     }
 
     pub async fn recover(&self) -> Result<(), Error> {
+        let waiting = self.store()?.pending_urgent()?;
+        lock(&self.inner.urgent).extend(waiting);
         if !super::delivery::resync(&self.inner).await {
             return Err(Error::internal(
                 "could not reconcile recovered Message receivers",

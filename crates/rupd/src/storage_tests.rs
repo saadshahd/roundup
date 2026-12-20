@@ -41,6 +41,7 @@ fn standalone_messages(current: &mut Connection, digest: bool) {
             include_str!("../../storage/migrations/project/0052-message-payload.sql"),
             include_str!("../../storage/migrations/project/0104-message-receiver-reads.sql"),
             include_str!("../../storage/migrations/project/0105-message-resent.sql"),
+            include_str!("../../storage/migrations/project/0106-message-urgent.sql"),
         ]
     };
     for step in sql {
