@@ -53,6 +53,7 @@ export type Host = {
 	readonly push?: (branch: string) => Promise<void>;
 	readonly linkPr?: (id: number, number: number) => Promise<void>;
 	readonly patchId?: (branch: string) => Promise<string | undefined>;
+	readonly order?: () => Promise<readonly number[]>;
 	readonly owned?: () => Promise<readonly number[]>;
 	readonly landed?: () => Promise<readonly number[]>;
 	readonly load?: (id: number) => Promise<Saved | undefined>;
