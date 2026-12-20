@@ -21,7 +21,12 @@ type Places = {
 	readonly waiting: ReadonlySet<number>;
 	readonly ended: ReadonlyMap<number, Held>;
 	readonly onCi: ReadonlyMap<number, { readonly step: string }>;
+	readonly queue: readonly number[];
 };
+
+const LINE = ["next", "2nd in line", "3rd in line"];
+
+const lineChip = (at: number): string => LINE[at] ?? `${at + 1}th in line`;
 
 /** HU88: the row of an owned Todo: its state and the word that tells it. */
 export const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ title: string; blockers?: readonly number[] | undefined }>, nameOf: (kind: Kind) => string = () => ""): Promise<Row> => {
@@ -30,10 +35,10 @@ export const rowOf = async (id: number, at: Places, todo: (id: number) => Promis
 	const step = run?.state ?? at.onCi.get(id)?.step ?? "";
 	const { title, blockers = [] } = await todo(id);
 	const stuck = held !== undefined && (at.unmoved.has(id) || held.held === "stuck");
-	const state = at.landed.has(id) ? "landed" : stuck ? "stuck" : at.waiting.has(id) ? "waiting" : run === undefined && !at.onCi.has(id) ? "queued" : "running";
+	const state = at.landed.has(id) ? "landed" : stuck ? "stuck" : at.waiting.has(id) ? "waiting" : at.queue.includes(id) || run === undefined && !at.onCi.has(id) ? "queued" : "running";
 	const by = blockers.find((blocker) => !at.landed.has(blocker)) ?? blockers[0];
 	const unlanded = at.ended.get(id)?.unlanded ?? [];
-	const chip = state === "landed" && unlanded.length > 0 ? `worktree holds unlanded changes: ${unlanded.join(", ")}` : state === "stuck" && held?.why === UNPUSHED ? UNPUSHED : state === "stuck" ? `stuck: ${held?.why ?? `${step} ended, no step started`}` : state === "running" ? step : state === "waiting" ? (by === undefined ? "waits" : `waits on #${by}`) : state;
+	const chip = state === "landed" && unlanded.length > 0 ? `worktree holds unlanded changes: ${unlanded.join(", ")}` : state === "stuck" && held?.why === UNPUSHED ? UNPUSHED : state === "stuck" ? `stuck: ${held?.why ?? `${step} ended, no step started`}` : state === "running" ? step : state === "queued" && at.queue.includes(id) ? lineChip(at.queue.indexOf(id)) : state === "waiting" ? (by === undefined ? "waits" : `waits on #${by}`) : state;
 
 	const steps = run?.kind === undefined ? [] : ["queued", ...Object.keys(run.kind.machine.states)];
 	const now = steps.indexOf(run?.state ?? "");
@@ -42,7 +47,10 @@ export const rowOf = async (id: number, at: Places, todo: (id: number) => Promis
 	const current = here !== undefined && here !== "queued" && run?.kind?.machine.states[here] !== undefined ? here : undefined;
 	const chart = run?.kind === undefined ? undefined : chartOf(run.kind, run, current);
 
+	const holders = [...at.runs.keys()].map((holder) => `#${holder}`);
+	const after = state === "queued" && at.queue.includes(id) && holders.length > 0 ? `Starts after ${holders.join(" or ")}` : undefined;
+
 	const name = run?.kind === undefined ? "" : nameOf(run.kind);
 
-	return { todo: id, title, state, chip, chart, agent: agent === undefined ? undefined : run?.agents?.[agent], kind: name === "" ? undefined : name, unlanded: state === "landed" ? unlanded : undefined };
+	return { todo: id, title, state, chip, after, line: at.queue.includes(id) ? at.queue.indexOf(id) : undefined, chart, agent: agent === undefined ? undefined : run?.agents?.[agent], kind: name === "" ? undefined : name, unlanded: state === "landed" ? unlanded : undefined };
 };
