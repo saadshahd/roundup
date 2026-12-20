@@ -415,7 +415,7 @@ export class RpcError extends Error {
   }
 }
 
-const refusals = new Set([-32700, -32601, -32602, -32001, -32002, -32003, -32005, -32007, -32009, -32010, -32011]);
+const refusals = new Set([-32700, -32601, -32602, -32001, -32002, -32003, -32005, -32007, -32009, -32010, -32011, -32012]);
 
 /** Only a typed refusal proves a remote mutation failed; all other throws preserve uncertainty. */
 // U3791b: this is the foreign-throw ingestion seam; even primitives must retain uncertainty.

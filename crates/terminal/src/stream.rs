@@ -37,23 +37,39 @@ impl Write for EndWatch<'_> {
     }
 }
 
+static INPUT_POOL: std::sync::LazyLock<std::io::Result<tokio::runtime::Runtime>> =
+    std::sync::LazyLock::new(|| {
+        tokio::runtime::Builder::new_current_thread()
+            .thread_name("input-writer")
+            .on_thread_start(crate::prefer_current_thread)
+            .build()
+    });
+
 pub(super) async fn type_queued(
     number: u64,
     mut queued: tokio::sync::mpsc::Receiver<Input>,
     writer: Box<dyn Write + Send>,
     clock: Arc<dyn Fn() -> f64 + Send + Sync>,
 ) {
+    let pool = match INPUT_POOL.as_ref() {
+        Ok(pool) => pool.handle(),
+        Err(err) => {
+            log::warn!("terminal {number}: input stopped: {err}");
+            return;
+        }
+    };
     let mut writer = Some(writer);
     while let Some(input) = queued.recv().await {
         let Some(mut sink) = writer.take() else {
             return;
         };
         let clock = Arc::clone(&clock);
-        let Ok((sink, go_on)) = tokio::task::spawn_blocking(move || {
-            let go_on = type_one(number, input, &mut *sink, &*clock);
-            (sink, go_on)
-        })
-        .await
+        let Ok((sink, go_on)) = pool
+            .spawn_blocking(move || {
+                let go_on = type_one(number, input, &mut *sink, &*clock);
+                (sink, go_on)
+            })
+            .await
         else {
             return;
         };
@@ -221,6 +237,50 @@ mod tests {
     use super::*;
     use crate::input::tests::ALLOCATOR;
     use stats_alloc::Region;
+
+    struct Landing(std::sync::mpsc::Sender<Vec<u8>>);
+
+    impl Write for Landing {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            let _ = self.0.send(bytes.to_vec());
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn tip1_a_full_blocking_pool_leaves_terminal_input_flowing() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .max_blocking_threads(1)
+            .build()
+            .unwrap();
+        let (unblock, blocked) = std::sync::mpsc::channel::<()>();
+        let (busy, started) = std::sync::mpsc::channel();
+        runtime.spawn_blocking(move || {
+            busy.send(()).unwrap();
+            let _ = blocked.recv();
+        });
+        started.recv().unwrap();
+        let (input, queued) = tokio::sync::mpsc::channel(WRITE_BACKLOG);
+        let (landed, arrivals) = std::sync::mpsc::channel();
+        runtime.spawn(type_queued(
+            1,
+            queued,
+            Box::new(Landing(landed)),
+            Arc::new(|| 0.0),
+        ));
+        input
+            .blocking_send(Input::Bytes(Keys::from_slice(b"k"), Vec::new()))
+            .unwrap();
+        let arrived = arrivals.recv_timeout(Duration::from_secs(5));
+        drop(unblock);
+        runtime.shutdown_background();
+        assert_eq!(arrived, Ok(b"k".to_vec()));
+    }
 
     #[test]
     fn tl8932c_publish_releases_the_screen_lock_before_the_log_append() {

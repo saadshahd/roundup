@@ -334,8 +334,13 @@ impl Shared {
         let clock = Arc::clone(&self.clock);
         // U6260b: a resume continues the conversation, so input it already received stays
         // admitted; a retained order alone is not input (A5556a).
-        let continued =
-            old.as_ref().is_some_and(|old| old.input_started()) || self.owner_input_started(id);
+        let ordered_job = crate::rail::agent_id(id).is_ok_and(|agent| {
+            rail.role(agent).ok().flatten() == Some(contracts::agent::SpawnRole::Job)
+                && rail.node(agent).is_ok_and(|node| node.work().is_some())
+        });
+        let continued = ordered_job
+            || old.as_ref().is_some_and(|old| old.input_started())
+            || self.owner_input_started(id);
         // `start` refused an Engine no Adapter offers before this launch was acknowledged.
         let adapter = crate::rail::agent_id(id)
             .and_then(|agent| rail.node(agent))

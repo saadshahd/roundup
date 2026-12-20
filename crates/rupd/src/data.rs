@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
@@ -56,6 +57,34 @@ pub fn project_data(data: &Path, project: &Path) -> io::Result<PathBuf> {
         .file_name()
         .map_or_else(|| "root".into(), |name| name.to_string_lossy());
     Ok(data.join("projects").join(format!("{name}-{hex}")))
+}
+
+pub fn lock_project(data: &Path, project: &Path, wait: Duration) -> io::Result<fs::File> {
+    let dir = project_data(data, project)?;
+    fs::create_dir_all(&dir)?;
+    let path = dir.join("rupd.lock");
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)?;
+    let waiting = file.try_clone()?;
+    let (granted, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let locked = rustix::fs::flock(&waiting, rustix::fs::FlockOperation::LockExclusive);
+        let _ = granted.send(locked.map(|()| waiting));
+    });
+    match answer.recv_timeout(wait) {
+        Ok(locked) => locked.map_err(io::Error::from),
+        Err(_) => Err(io::Error::new(
+            io::ErrorKind::WouldBlock,
+            format!(
+                "another rupd already serves {} (it holds {})",
+                project.display(),
+                path.display()
+            ),
+        )),
+    }
 }
 
 /// N5467b: inspect only obsolete application paths, leaving Worktrees and user files untouched.
