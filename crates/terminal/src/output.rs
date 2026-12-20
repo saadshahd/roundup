@@ -70,7 +70,6 @@ impl Log {
         }
     }
 
-    /// The `take` bytes after `skip` as the ring's two contiguous halves.
     fn parts(&self, skip: usize, take: usize) -> [&[u8]; 2] {
         let (head, tail) = self.bytes.as_slices();
         let first = crate::within(head, skip..skip.saturating_add(take).min(head.len()));
