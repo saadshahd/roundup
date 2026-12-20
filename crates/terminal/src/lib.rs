@@ -284,6 +284,11 @@ fn stopped(number: u64, what: &str, result: Result<(), Error>) {
     }
 }
 
+#[cfg(feature = "test-support")]
+pub fn test_core() -> Option<std::path::PathBuf> {
+    host::default_core()
+}
+
 pub struct Terminals {
     #[cfg(feature = "test-support")]
     test_input: Option<Mutex<Box<dyn Write + Send>>>,
