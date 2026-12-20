@@ -1,5 +1,5 @@
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Arc;
 
 use contracts::extension_install::{
@@ -52,7 +52,7 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 fn run(program: &str, args: &[&str], cwd: &Path, source: &str) -> Result<(), RpcError> {
-    let status = Command::new(program)
+    let status = rpc::busy::command(program)
         .args(args)
         .current_dir(cwd)
         .stdin(Stdio::null())

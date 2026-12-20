@@ -4,7 +4,7 @@ import type { ExtensionRow } from "@contracts/extension_install/ExtensionRow";
 import { ConnectedProjectContext } from "../state/connectedProject";
 import { ToastHost } from "../testing/toastHost";
 import { mountRail, railCallsTo, settled } from "../rail/railFixture";
-import { copy } from "./extensionCopy";
+import { copy } from "./copy";
 import { AllExtensions } from "./AllExtensions";
 
 afterEach(cleanup);

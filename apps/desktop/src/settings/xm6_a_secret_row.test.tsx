@@ -3,7 +3,7 @@ import { afterEach, expect, it } from "vitest";
 import { ConnectedProjectContext } from "../state/connectedProject";
 import { ToastHost } from "../testing/toastHost";
 import { mountRail, railCallsTo } from "../rail/railFixture";
-import { copy } from "./extensionCopy";
+import { copy } from "./copy";
 import { ExtensionPage } from "./ExtensionPage";
 
 afterEach(cleanup);

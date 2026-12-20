@@ -7,7 +7,7 @@ import { BusyButton } from "../ui/BusyButton";
 import { SettingsGroup } from "./SettingsShell";
 import { createMessageToast } from "../ink/messageToast";
 import type { ConnectedProject } from "../state/connectedProject";
-import { copy } from "./extensionCopy";
+import { copy } from "./copy";
 
 export const AllExtensions = (props: { connection: ConnectedProject }) => {
   const { app } = untrack(() => props.connection);
