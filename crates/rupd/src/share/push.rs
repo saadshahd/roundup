@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use contracts::event::EventData;
 use contracts::share::{GuestAgent, ShareSnapshot};
 use serde_json::json;
@@ -81,15 +83,20 @@ impl Daemon {
             .filter(|todo| todo.home.as_deref() == Some(workstream))
             .map(|todo| rpc::reply(&todo))
             .collect::<Result<Vec<_>, _>>()?;
+        let owner = match self.share.get() {
+            Some(share) => {
+                let share = Arc::clone(share);
+                tokio::task::spawn_blocking(move || share.owner_login())
+                    .await
+                    .unwrap_or_default()
+            }
+            None => String::new(),
+        };
         Ok(crate::share::guest::Push {
             snapshot: ShareSnapshot {
                 workstream: workstream.to_owned(),
                 name,
-                owner: self
-                    .share
-                    .get()
-                    .map(|share| share.owner_key().to_owned())
-                    .unwrap_or_default(),
+                owner,
                 agents,
             },
             pads,
