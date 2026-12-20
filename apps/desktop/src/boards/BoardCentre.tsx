@@ -293,7 +293,6 @@ const useTabPresence = (
 };
 
 const BoardTabButton = (props: {
-  open: boolean;
   progress: () => number;
   here: { id: string }[];
   colours: Map<string, string>;
@@ -305,7 +304,6 @@ const BoardTabButton = (props: {
   <IconButton
     class="board-tab"
     aria-label={copy.board}
-    aria-expanded={props.open ? "true" : "false"}
     action="board.pull"
     bare
     onPointerDown={props.onPointerDown}
@@ -322,7 +320,7 @@ const BoardTabButton = (props: {
     >
       <Icon name="down" />
     </span>
-    <For each={props.open ? [] : props.here}>
+    <For each={props.here}>
       {(agent) => (
         <span
           class="board-dot"
@@ -416,6 +414,18 @@ const useTabDrag = (deps: TabDragDeps) => {
     );
   };
 
+  const [tabDragging, setTabDragging] = createSignal(false);
+
+  const onTabPointerDown = (event: PointerEvent) => {
+    setTabDragging(true);
+    onPointerDown(event);
+  };
+
+  const onTabPointerUp = (event: PointerEvent) => {
+    settle(event);
+    setTimeout(() => setTabDragging(false));
+  };
+
   const onTabClick = () => {
     if (moved) {
       moved = false;
@@ -433,6 +443,9 @@ const useTabDrag = (deps: TabDragDeps) => {
     onPointerDown,
     onPointerMove,
     onTabClick,
+    tabDragging,
+    onTabPointerDown,
+    onTabPointerUp,
   };
 };
 
@@ -588,15 +601,14 @@ export const BoardCentre = () => {
           )}
         </Show>
       </section>
-      <Show when={shown() !== null || place().home !== null}>
+      <Show when={(shown() === null || drag.tabDragging()) && place().home !== null}>
         <BoardTabButton
-          open={shown() !== null}
           progress={progress}
           here={tab.here()}
           colours={tab.colours()}
-          onPointerDown={drag.onPointerDown}
+          onPointerDown={drag.onTabPointerDown}
           onPointerMove={drag.onPointerMove}
-          onPointerUp={drag.settle}
+          onPointerUp={drag.onTabPointerUp}
           onClick={drag.onTabClick}
         />
       </Show>

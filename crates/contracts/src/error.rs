@@ -12,10 +12,10 @@ pub enum Error {
     EmptyOrderLimit,
     #[error("order question must not be empty")]
     EmptyOrderQuestion,
-    #[error("order ask is over {ASK_CAP} characters")]
-    OrderAskTooLong,
-    #[error("order title is over {TITLE_CAP} words")]
-    OrderTitleTooLong,
+    #[error("order ask is {0} characters, max {ASK_CAP}")]
+    OrderAskTooLong(usize),
+    #[error("order title is {0} words, max {TITLE_CAP}")]
+    OrderTitleTooLong(usize),
     #[error("an owner selector must be resolved by the Daemon")]
     UnresolvedOwner,
     #[error("must not be empty")]

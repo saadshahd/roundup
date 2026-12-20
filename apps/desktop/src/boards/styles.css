@@ -67,7 +67,6 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  padding-block-start: var(--space-5);
 }
 
 .board-lip[data-button="icon"] {
