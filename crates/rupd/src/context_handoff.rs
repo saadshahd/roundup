@@ -195,7 +195,8 @@ impl Daemon {
 impl Day {
     /// Asks `id` for its note, and once it is written stops `id` and starts its replacement.
     /// `Unchanged` when no note came within `NOTE_WAIT_MS`; `Failed` when no start succeeded within
-    /// `START_WINDOW_MS` of the stop.
+    /// `START_WINDOW_MS` of the stop. A missing note is retried like a failed read (CC6), so a report
+    /// landing meanwhile still stops the start (CC9); the last attempt starts without it (CN1).
     async fn hand_off(mut self, id: &str, reports: &Reports) -> Handed {
         self.ask(id).await;
         let due = self.agents.now() + NOTE_WAIT_MS;
@@ -228,14 +229,15 @@ impl Day {
             if reports.reported(id, attempt.as_deref()) {
                 return Handed::Unchanged;
             }
-            let started = self.start_fresh(id, &pad, reports.sender.get()).await;
+            let retry = self.agents.now() + START_RETRY_MS;
+            let last = retry > end;
+            let started = self.start_fresh(id, &pad, reports.sender.get(), last).await;
             let err = match started {
                 Ok(()) => return Handed::Started,
                 Err(err) => err,
             };
             log::warn!("rupd: hand off of {id}: {}", err.message);
-            let retry = self.agents.now() + START_RETRY_MS;
-            if retry > end {
+            if last {
                 break;
             }
             while self.agents.now() < retry {
@@ -251,6 +253,7 @@ impl Day {
         id: &str,
         pad: &str,
         sender: Option<&Arc<messages::Messages>>,
+        last: bool,
     ) -> Result<(), RpcError> {
         let read: Result<contracts::pad::Pad, RpcError> = self
             .reader
@@ -258,7 +261,7 @@ impl Day {
             .await;
         let note = match read {
             Ok(note) => note.text,
-            Err(err) if err.code == rpc::code::NOT_FOUND => {
+            Err(err) if last && err.code == rpc::code::NOT_FOUND => {
                 agents::missing_note(&self.agents.pickable(id)?.name)
             }
             Err(err) => return Err(err),
