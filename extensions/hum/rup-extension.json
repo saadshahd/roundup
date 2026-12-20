@@ -16,11 +16,11 @@
     },
     { "name": "setup", "summary": "Start the setup Agent for this Project", "args": [] },
     { "name": "runs-on", "summary": "Save where hum runs in this Project", "args": [{ "key": "value", "type": "choice", "required": true, "options": ["This Mac", "GitHub CI"] }] },
-    { "name": "default-kind", "summary": "Save the kind a Todo with no Kind line takes", "args": [{ "key": "value", "type": "choice", "required": true, "options": ["Ask", "check", "docs", "feature", "fix", "hotfix"] }] }
+    { "name": "default-kind", "summary": "Save the kind a Todo with no Kind line takes", "args": [{ "key": "value", "type": "choice", "required": true, "options": ["Infer", "Ask", "check", "docs", "feature", "fix", "hotfix"] }] }
   ],
   "settings": [
     { "name": "runsOn", "label": "Where it runs", "type": "choice", "default": "This Mac", "choices": ["This Mac", "GitHub CI"] },
-    { "name": "defaultKind", "label": "Kind of a Todo with no Kind line", "type": "choice", "default": "Ask", "choices": ["Ask", "check", "docs", "feature", "fix", "hotfix"] },
+    { "name": "defaultKind", "label": "Kind of a Todo with no Kind line", "type": "choice", "default": "Infer", "choices": ["Infer", "Ask", "check", "docs", "feature", "fix", "hotfix"] },
     { "name": "githubIntake", "label": "Take ready GitHub issues as Todos", "type": "bool", "default": false },
     { "name": "todosAtOnce", "label": "Todos at once", "type": "count", "default": 2 },
     { "name": "ciRetryCap", "label": "CI retry cap", "type": "count", "default": 3, "when": { "setting": "runsOn", "equals": "GitHub CI" } },

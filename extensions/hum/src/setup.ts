@@ -10,7 +10,7 @@ export const SETUP_STEPS = `You are hum's setup Agent. Set hum up in this Projec
    - Otherwise run \`rup ci setup\` from the repo's root, commit the workflow it writes on a new branch, and ask the user before you push that branch.
    - Hand the user this line to run themselves, with the repo's own owner and name, and nothing else about the token: \`gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo <owner>/<repo>\`. The token comes from \`claude setup-token\`. Never ask for the token, read it, store it or print it.
 3. Ask the user for the Project's check command, the one that must pass before a change lands. Run \`rup project set-worktrees --check "<command>"\` with no \`--on\`. That sets the check and leaves the Worktrees setting as it was.
-4. Ask the user which kind a Todo with no \`Kind:\` line takes: check, docs, feature, fix, hotfix, or Ask (hum asks on each Todo). Save the answer with \`rup hum default-kind --value <kind>\` (the \`defaultKind\` setting).
+4. Ask the user which kind a Todo with no \`Kind:\` line takes: check, docs, feature, fix, hotfix, Infer (the Agent that takes the Todo picks, and writes a \`Kind:\` line), or Ask (hum asks on each Todo). Save the answer with \`rup hum default-kind --value <kind>\` (the \`defaultKind\` setting).
 5. Tell the user what is set and what is left for them.`;
 
 /** What hum calls to start its setup Agent and keep its record. */
