@@ -632,7 +632,6 @@ impl Terminals {
         table.get(&number).and_then(|entry| entry.pid)
     }
 
-    /// The owner of Terminal `id`: `None` when no such Terminal lives, `Some(None)` for a raw spawn.
     pub fn owner(&self, id: &str) -> Option<Option<String>> {
         let number = parse_terminal_number(id).ok()?;
         let table = self.shared.table().ok()?;

@@ -22,8 +22,6 @@ async fn dod_owner_names_one_terminal_without_listing_all() {
     assert_eq!(terminals.owner("not-a-number"), None);
 }
 
-/// The guard's old path (`terminal.list` as JSON, decoded, searched) against `owner`.
-/// `cargo test -p terminal --release dod_owner_bench -- --ignored --nocapture`
 #[tokio::test]
 #[ignore = "timing loop"]
 async fn dod_owner_bench() {

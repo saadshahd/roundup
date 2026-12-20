@@ -565,7 +565,6 @@ mod tests {
         rusqlite::Connection::open(dir.path().join("project.db")).unwrap().execute_batch(
             "INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Writer',0),(2,'agent','Other',1);"
         ).unwrap();
-        // The guard reads the owner from the Daemon's own Terminal table.
         assert_eq!(daemon.terminals.open_read_only("1", 80, 24).unwrap(), "1");
         let (events, _) = mpsc::unbounded_channel();
         let conn = Conn {
