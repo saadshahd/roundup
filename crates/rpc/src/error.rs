@@ -143,11 +143,11 @@ impl RpcError {
         Self::new(code::INTERNAL, err.to_string())
     }
 
-    /// The connection dropped before the reply: the call may have run.
     pub fn not_sent(message: impl Into<String>) -> Self {
         Self::new(code::NOT_SENT, message)
     }
 
+    /// The connection dropped before the reply: the call may have run.
     pub fn unknown_outcome(message: impl Into<String>) -> Self {
         Self::new(code::UNKNOWN_OUTCOME, message)
     }
