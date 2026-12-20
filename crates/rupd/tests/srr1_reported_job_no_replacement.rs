@@ -118,12 +118,31 @@ impl Run {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn srr1_a_reported_job_ended_by_the_quota_guard_starts_no_replacement() {
-    let run = Run::start().await;
-    for name in ["opencode", "codex", "agy"] {
-        let stub = run.dir.path().join(name);
-        std::fs::write(&stub, "#!/bin/sh\nexec sleep 30\n").unwrap();
-        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    const CHILD: &str = "SRR1_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let stubs = tempfile::tempdir().unwrap();
+        for name in ["opencode", "codex", "agy"] {
+            let stub = stubs.path().join(name);
+            std::fs::write(&stub, "#!/bin/sh\nexec sleep 30\n").unwrap();
+            std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let path = std::env::join_paths(std::iter::once(stubs.path().to_owned()).chain(
+            std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
+        ))
+        .unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "srr1_a_reported_job_ended_by_the_quota_guard_starts_no_replacement",
+            ])
+            .env(CHILD, "1")
+            .env("PATH", path)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
     }
+    let run = Run::start().await;
     let (reported, attempt) = run.job("done").await;
     let (silent, silent_attempt) = run.job("stopped").await;
     rupd::test_support::record_report(&run.daemon, &reported, &attempt);
