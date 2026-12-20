@@ -19,6 +19,7 @@ impl Auto {
         &self,
         mut events: rpc::Live,
         reader: digest::Reader,
+        todos: Arc<todos::Todos>,
     ) -> impl std::future::Future<Output = ()> + use<> {
         let gate = Arc::clone(&self.gate);
         async move {
@@ -38,7 +39,7 @@ impl Auto {
                     Err(RecvError::Closed) => return,
                 }
                 let _guard = gate.lock().await;
-                if let Err(err) = tell(&reader).await {
+                if let Err(err) = tell(&reader, Some(&todos)).await {
                     log::warn!("Auto notices for the Door were not retained: {err}");
                 }
             }
@@ -85,7 +86,7 @@ impl Daemon {
             } else {
                 None
             };
-            tell(&self.reader()).await?;
+            tell(&self.reader(), Some(&self.todos)).await?;
         }
         result
     }
@@ -126,9 +127,19 @@ fn handling_line(handling: Option<Handling>) -> &'static str {
     }
 }
 
-pub(super) async fn tell(reader: &digest::Reader) -> Result<(), RpcError> {
+/// Tell each Auto Door of its unassigned Todos. `todos`, when given, answers first whether any
+/// Todo qualifies, so a pass with none reads no Todo row.
+pub(super) async fn tell(
+    reader: &digest::Reader,
+    todos: Option<&todos::Todos>,
+) -> Result<(), RpcError> {
     // RT8881b: only an open unowned Todo with a Door can be told, so an event that leaves none
-    // must not read the whole Rail.
+    // must not read the whole Rail, nor every Todo when the store answers that alone.
+    if let Some(todos) = todos
+        && !todos.any_unassigned_homed()?
+    {
+        return Ok(());
+    }
     let todos: Result<Vec<TodoRow>, RpcError> = reader
         .call("todo", "todo.list", Value::Null, Actor::daemon())
         .await;

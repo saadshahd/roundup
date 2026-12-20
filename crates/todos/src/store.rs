@@ -196,6 +196,17 @@ impl Store {
         list_in(&self.db)
     }
 
+    /// Whether an open, unowned Todo with a Home exists whose Handling is not `user`. It reads
+    /// no Todo row into memory.
+    pub(crate) fn any_unassigned_homed(&self) -> Result<bool, Error> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM todos WHERE done = 0 AND owner IS NULL AND home IS NOT NULL
+             AND (handling IS NULL OR handling <> '\"user\"'))",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn update(
         &self,

@@ -360,7 +360,11 @@ impl Watchers {
             Arc::clone(&daemon.agents),
             daemon.reader(),
         ));
-        set.spawn(daemon.auto.watch(self.auto, daemon.reader()));
+        set.spawn(
+            daemon
+                .auto
+                .watch(self.auto, daemon.reader(), Arc::clone(&daemon.todos)),
+        );
         set.spawn(daemon.queuer().watch(self.queue));
         set.spawn(resume_turn::resume_turns(
             daemon.reader(),
