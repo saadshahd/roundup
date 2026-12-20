@@ -21,11 +21,11 @@ while True:
 project=ins['project'];delivery=ds[-1]['id'];text=b'login output V1'
 open(os.path.join(project,'output.txt'),'wb').write(text)
 pub=call('deliverable.publish',{'key':'login-v1','title':'Login output','target':{'kind':'file','path':'output.txt'}})
-p={'project':project,'id':id,'key':'login-v1','delivery':delivery,'target':{'id':'login','revision':'v1'},'output':{'project':pub['project'],'id':pub['id']},'result':'Implementation retained; repair pending','next':'Repair login; then run final checks','state':'reported','check':{'kind':'publication','sha256':hashlib.sha256(text).hexdigest()}}
+p={'id':id,'key':'login-v1','delivery':delivery,'target':{'id':'login','revision':'v1'},'output':{'project':pub['project'],'id':pub['id']},'result':'Implementation retained; repair pending','next':'Repair login; then run final checks','state':'reported','check':{'kind':'publication','sha256':hashlib.sha256(text).hexdigest()}}
 if sys.argv[3]=='late-report':call('agent.setOrder',{'id':id,'order':{'kind':'work','ask':'Fix another path','done':'Other path passes','limits':[]}})
 if sys.argv[3]=='wrong-digest':p['check']['sha256']='0'*64
 if sys.argv[3] in ('complete','document'):p['next']=''
-cmd=[sys.argv[1],'message','report',project,id,p['key'],delivery,p['result'],p['next'],'--target',json.dumps(p['target']),'--output',json.dumps(p['output']),'--state',json.dumps(p['state']),'--check',json.dumps(p['check']),'--json']
+cmd=[sys.argv[1],'message','report',p['key'],delivery,p['result'],p['next'],'--target',json.dumps(p['target']),'--output',json.dumps(p['output']),'--state',json.dumps(p['state']),'--check',json.dumps(p['check']),'--json']
 a=subprocess.run(cmd,capture_output=True,text=True);assert a.returncode==0,(cmd,a.stdout,a.stderr)
 report=json.loads(a.stdout);replay=call('message.report',p);assert report==replay
 bad=[]

@@ -395,7 +395,7 @@ async fn scl9919b_a_resumed_order_carries_the_key_and_delivery() {
         again["id"].as_str().unwrap(),
         again["text"].as_str().unwrap(),
     );
-    assert!(text.contains(&format!("`delivery`: \"{id}\"")), "{text}");
+    assert!(text.contains(&format!("\"delivery\":\"{id}\"")), "{text}");
     assert!(text.contains(&format!("\"report-{id}\"")), "{text}");
 }
 
@@ -527,7 +527,7 @@ async fn scl9784a_a_delivered_order_carries_the_key_and_delivery() {
     let delivery = &job["deliveries"][0];
     let id = delivery["id"].as_str().unwrap();
     let text = delivery["text"].as_str().unwrap();
-    assert!(text.contains(&format!("`delivery`: \"{id}\"")), "{text}");
+    assert!(text.contains(&format!("\"delivery\":\"{id}\"")), "{text}");
     assert!(text.contains(&format!("\"report-{id}\"")), "{text}");
     let consult = read(consult).await;
     assert!(
