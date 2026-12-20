@@ -321,6 +321,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 |---|---|---|
 | Thread | same | chat, main agent |
 | Message | same | — |
+| Urgent Message (`urgent`) | same | — |
 | In-flight record (`message_flight`) | same | — |
 | Restart reservation | same | — |
 | Retirement reservation | same | — |

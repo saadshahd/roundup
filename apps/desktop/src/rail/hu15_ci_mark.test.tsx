@@ -17,7 +17,7 @@ it("hu15_a_ci_row_shows_the_github_ci_chip", async () => {
 
 it("hu15_stop_on_a_ci_row_stops_the_agent", async () => {
   const { app } = await mountRail([ci]);
-  app.handlers["agent.stop"] = () => null;
+  app.handlers["agent.stop"] = () => ({});
   fireEvent.click(within(rowOf("c")).getByRole("button", { name: copy.stop }));
   await questionDialog();
   expect(railCallsTo(app, "agent.stop")).toEqual([]);

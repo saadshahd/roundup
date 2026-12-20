@@ -273,7 +273,7 @@ it("u5690a_dismissal_keeps_the_context_target_and_prior_pane", async () => {
 
 it("u2694g_the_chosen_action_uses_the_clicked_row", async () => {
   const { app } = await mountApp("tree-40", true);
-  app.handlers["agent.stop"] = () => null;
+  app.handlers["agent.stop"] = () => ({});
   gesture(row("branch"), true, false);
   await app.pickMenu("Stop");
   expect(app.calls.filter((call) => call.method === "agent.stop")).toEqual([]);

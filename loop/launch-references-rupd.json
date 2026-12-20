@@ -150,6 +150,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rupd/tests/cn1_cn2_continues_start.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/srr_replacement.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
@@ -723,6 +728,21 @@
   "crates/rupd/tests/h11153_handoff.rs": {
     "cleanup": "Shared Rupd handle kills and waits on Drop before caller-owned TempDirs drop.",
     "data": "Delegates launches to support/rupd_harness.rs with an explicit absolute caller-owned TempDir.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/ax11208a_urgent_message.rs": {
+    "cleanup": "Run::finish stops the Daemon before the caller-owned TempDir drops.",
+    "data": "Delegates launches to support/child_run.rs with its caller-owned TempDir.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/ax11208c_stop_an_ended_agent.rs": {
+    "cleanup": "Run::finish stops the Daemon before the caller-owned TempDir drops.",
+    "data": "Delegates launches to support/child_run.rs with its caller-owned TempDir.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/ax11208d_prompt_to_a_long_turn.rs": {
+    "cleanup": "Run::finish stops the Daemon before the caller-owned TempDir drops.",
+    "data": "Delegates launches to support/child_run.rs with its caller-owned TempDir.",
     "kind": "reference"
   }
 }

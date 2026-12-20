@@ -90,6 +90,11 @@ pub enum Capability {
     )]
     #[serde(rename = "decide")]
     Decide,
+    #[schemars(
+        description = "XM15: the Extension runs the `command` setting the user wrote; until granted, `$.settings` hands it no command."
+    )]
+    #[serde(rename = "run")]
+    Run,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -141,6 +146,14 @@ pub enum SettingKind {
         description = "XM6: write-only, kept in the Keychain; the page and `extension.settings` report only `set` or `not set`."
     )]
     Secret,
+    #[schemars(
+        description = "XM16: rows of a header name and value; each value is kept in the Keychain, write-only, and `extension.settings` reports each name as `set`."
+    )]
+    Headers,
+    #[schemars(
+        description = "XM14, XM15: a command line only the user writes; the Extension reads it only while granted `run`."
+    )]
+    Command,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

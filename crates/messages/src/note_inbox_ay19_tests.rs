@@ -98,6 +98,7 @@ pub(super) fn note(body: &str) -> SendParams {
         kind: MessageKind::Note,
         body: body.into(),
         reply_to: None,
+        urgent: None,
     }
 }
 

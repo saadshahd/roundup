@@ -281,6 +281,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("message.resumeWork", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
     ("message.retryDelivery", PLAIN),
     ("message.send", Policy { after: After::MessageSend, inputs: Inputs::To, ..PLAIN }),
+    ("message.takeUrgent", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.verifyResult", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
     ("models.list", PLAIN),
     ("pad.append", Policy { serial: Serial::Yes, ..PLAIN }),

@@ -518,6 +518,24 @@ impl Store {
         })
     }
 
+    pub(crate) fn deliver_urgent(&mut self, id: u32) -> Result<Option<Message>, Error> {
+        self.atomically(|store| {
+            let changed = store
+                .db
+                .execute(
+                    "UPDATE messages SET status='delivered' WHERE id=? AND status='pending'",
+                    params![id],
+                )
+                .map_err(Error::internal)?;
+            store.clear_flight(id)?;
+            if changed == 0 {
+                Ok(None)
+            } else {
+                store.get(id)
+            }
+        })
+    }
+
     pub(crate) fn record_flight(&self, id: u32, prompt: u32) -> Result<Option<Message>, Error> {
         self.db
             .execute(

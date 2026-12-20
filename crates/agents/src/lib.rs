@@ -60,6 +60,7 @@ pub use agy::{
 pub use hooks::cut_payload;
 mod id;
 mod launch_files;
+mod limits;
 #[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
 mod model_listing;
 mod models;
@@ -68,9 +69,11 @@ pub mod placement;
 pub mod plugins;
 mod pr_checks;
 pub use pr_checks::split_response;
+mod already_ended;
 mod program_fold;
 mod reach;
 mod screen_ask;
+mod unacked;
 pub use asks::{Asks, ExtensionModes, ExtensionSlot, with_attestation};
 pub use models::mcp_on;
 mod name;
@@ -565,7 +568,9 @@ mod extension_state;
 mod feedback_draft;
 mod handoff;
 mod tool_git;
-pub use handoff::{NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, note_ask, note_cut};
+pub use handoff::{
+    NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, missing_note, note_ask, note_cut,
+};
 mod import_work;
 mod jobs;
 pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};

@@ -6,4 +6,5 @@ export type SendParams = {
 	kind: message$MessageKind.MessageKind,
 	body: string,
 	replyTo: number | null,
+	urgent?: boolean | null,
 };

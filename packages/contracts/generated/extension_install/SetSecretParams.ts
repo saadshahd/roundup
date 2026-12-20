@@ -3,4 +3,5 @@ export type SetSecretParams = {
 	dir: string,
 	name: string,
 	value: string,
+	header?: string | null,
 };

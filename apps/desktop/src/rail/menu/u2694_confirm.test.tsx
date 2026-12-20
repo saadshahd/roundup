@@ -94,7 +94,7 @@ describe("u2694 the Rail's menu actions", () => {
 
   it.each(["working", "needs-you", "blocked"] as const)("u2694b_stop_confirms_before_stopping_a_%s_agent", async (kind) => {
     const { app } = await mountRail([agent("a", kind, "busy")], [], undefined, () => true);
-    app.handlers["agent.stop"] = () => null;
+    app.handlers["agent.stop"] = () => ({});
 
     open("a");
     await app.pickMenu("Stop");

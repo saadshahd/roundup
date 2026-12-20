@@ -11,7 +11,8 @@ use crate::{Seen, Source};
 const LAUNCH_MARK: &str = "roundupLaunch";
 
 /// OpenCode plugin events this Adapter owns; only `chat.message` carries a user prompt.
-const EVENTS: [&str; 5] = [
+const EVENTS: [&str; 6] = [
+    "session.error",
     "chat.message",
     "session.created",
     "session.updated",
