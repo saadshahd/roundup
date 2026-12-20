@@ -10,7 +10,7 @@ import { press } from "../perf/run";
 
 type RecordedCall = { cmd: string; args: InvokeArgs | undefined };
 
-type MockIpcResponse = void | null | boolean | string | { cols: number; rows: number } | Promise<void>;
+type MockIpcResponse = void | null | boolean | string | { cols: number; rows: number } | Promise<void> | Promise<{ cols: number; rows: number }>;
 
 const setupMockIpc = (override?: (cmd: string, args: InvokeArgs | undefined) => MockIpcResponse | undefined) => {
   const calls: RecordedCall[] = [];
@@ -105,6 +105,58 @@ describe("NativeEmulator bubble cutout, focus handoff, and perf keystroke probe"
     emulator.park?.();
     expect(stack.dataset.gpuBubbleCutout).toBeUndefined();
     expect(stack.style.getPropertyValue("--gpu-bubble-cutout")).toBe("");
+
+    emulator.dispose();
+    bubble.remove();
+    stack.remove();
+  });
+
+  it("gt3_bubble_backed_before_transparent: a GPU Bubble stays opaque and cuts no centre hole until its own surface has shown", async () => {
+    const shown = Promise.withResolvers<{ cols: number; rows: number }>();
+
+    // SAFETY: the emulator always invokes set_rect with a `visible` argument; the mock holds only the visible call.
+    setupMockIpc((cmd, args) => cmd === "plugin:gpu-terminal|gpu_terminal_set_rect" && (args as { visible: boolean }).visible ? shown.promise : undefined);
+
+    const stack = document.createElement("div");
+
+    stack.className = "centre-stack";
+    const area = document.createElement("div");
+
+    area.className = "project-center-area";
+    area.getBoundingClientRect = () => new DOMRect(300, 32, 1000, 800);
+    stack.append(area);
+    document.body.append(stack);
+    registerBubbleCutoutStack(stack, area);
+
+    const bubble = document.createElement("div");
+
+    bubble.className = "bubble";
+    const body = document.createElement("div");
+
+    body.className = "bubble-body";
+    body.getBoundingClientRect = () => new DOMRect(400, 132, 600, 500);
+    bubble.append(body);
+    document.body.append(bubble);
+
+    const emulator = createNativeGpuEmulators()("t-bubble-backed");
+
+    await emulator.ready;
+    emulator.show(body, false);
+    await settle();
+
+    expect(body.dataset.gpuTerminal).toBeUndefined();
+    expect(stack.dataset.gpuBubbleCutout).toBeUndefined();
+
+    shown.resolve({ cols: 60, rows: 25 });
+    await settle();
+
+    expect(body.dataset.gpuTerminal).toBe("true");
+    expect(stack.dataset.gpuBubbleCutout).toBe("true");
+    expect(stack.style.getPropertyValue("--gpu-bubble-cutout")).toContain("100px 100px, 700px 100px, 700px 600px, 100px 600px");
+
+    emulator.park?.();
+    expect(body.dataset.gpuTerminal).toBeUndefined();
+    expect(stack.dataset.gpuBubbleCutout).toBeUndefined();
 
     emulator.dispose();
     bubble.remove();

@@ -9,7 +9,8 @@ import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import { copy } from "./copy";
 import { KnockWait } from "./KnockWait";
-import { SharedRows } from "./SharedRows";
+import { followCopy } from "./copyFollow";
+import { SharedEmpty, SharedRows } from "./SharedRows";
 
 const POLL_MS = 2000;
 
@@ -26,10 +27,12 @@ export const OpenShareLink = (props: { onClose: () => void; finalFocus: () => HT
   const [failure, setFailure] = createSignal<string | null>(null);
   const [knock, setKnock] = createSignal<OpenKnock | null>(null);
   const [shared, setShared] = createSignal<ShareCopy | null>(null);
+  const [cause, setCause] = createSignal<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
+  let stopCopy = () => {};
 
-  onCleanup(() => { closed = true; clearTimeout(timer); });
+  onCleanup(() => { closed = true; clearTimeout(timer); stopCopy(); });
 
   const close = () => {
     setOpen(false);
@@ -41,7 +44,8 @@ export const OpenShareLink = (props: { onClose: () => void; finalFocus: () => HT
     clearTimeout(timer);
 
     if (next.state === "accepted") {
-      void app.rpc("share.copy", { link: next.link }).then(setShared, error => { if (!(error instanceof Error)) throw error; });
+      stopCopy();
+      stopCopy = followCopy(app, next.link, { copy: copied => { setCause(null); setShared(copied); }, cause: setCause });
 
       return;
     }
@@ -93,7 +97,7 @@ export const OpenShareLink = (props: { onClose: () => void; finalFocus: () => HT
       </>}>
         {current => <>
           <Dialog.Title>{copy.openLinkMenu}</Dialog.Title>
-          <Show when={shared()} fallback={<KnockWait knock={current} workstream={copy.aSharedWorkstream} onCancel={() => withdraw(current.link)} />}>
+          <Show when={shared()} fallback={<Show when={current.state === "accepted" && cause()} fallback={<KnockWait knock={current} workstream={copy.aSharedWorkstream} onCancel={() => withdraw(current.link)} />}>{why => <SharedEmpty workstream={copy.aSharedWorkstream} cause={why()} />}</Show>}>
             {rows => <SharedRows shared={rows()} login="" now={Date.now()} onOpen={() => {}} />}
           </Show>
           <div class="app-dialog-actions"><Dialog.CloseTrigger type="button" data-button="quiet">{copy.closeDialog}</Dialog.CloseTrigger></div>

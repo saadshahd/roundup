@@ -14,7 +14,7 @@ import { terminalThemeFor } from "./theme";
 import type { TurnRows } from "./turns";
 import { allocateSurfaceId, callNativeNow, createNativeCaller, releaseSurfaceId, sameFontConfig, themeToPalette, ZERO_RECT, type FontConfig, type NativeCaller, type RectState, type SerializedScreen } from "./nativeProtocol";
 import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutFocused, setBubbleCutoutRect } from "./nativeBubbleCutout";
-import { claimCenterSlot, completeCenterReveal, deferCenterPark, hasLiveCenterBacking, releaseCenterSurface } from "./nativeCenterHandoff";
+import { centerRevealSettled, claimCenterSlot, completeCenterReveal, deferCenterPark, hasLiveCenterBacking, releaseCenterSurface } from "./nativeCenterHandoff";
 import { subscribeNativeSurfaceEvents } from "./nativeSurfaceEvents";
 import { afterHoleCloses, createNativeDom, currentDpr, DEFAULT_SIZE, FIT_SETTLE_MS, hasMeasuredRect, isBubbleHost, isElementHidden, isSurfaceHostVisible, measureSurfaceRect, observeSurfaceLayout, prepareNativeHost, sameRectState } from "./nativeSurfaceGeometry";
 import { attachNativeSurfaceInput, createNativeFocusQueue, isExternalDomFocus, isExternalEditableFocus, type NativeFocusQueue, type NativeSurfaceInput } from "./nativeSurfaceInput";
@@ -242,11 +242,18 @@ const sendNativeFocusCommand = (state: NativeState, focused: boolean): void => {
   );
 };
 
+const syncBubbleCutout = (state: NativeState, rect: RectState["rect"], wantVisible: boolean): void => {
+  if (wantVisible && state.nativeVisible && isBubbleHost(state.host)) {
+    setBubbleCutoutRect(state.surfaceId, rect);
+    setBubbleCutoutFocused(state.surfaceId, state.nativeFocused);
+  } else clearBubbleCutout(state.surfaceId);
+};
+
 const syncHostFlag = (state: NativeState, visible: boolean): void => {
   if (!state.host || !state.host.contains(state.element)) return;
 
   if (isBubbleHost(state.host)) {
-    if (!state.parked && !state.disposed) state.host.dataset.gpuTerminal = "true";
+    if (!state.parked && !state.disposed && !state.restoring && state.nativeVisible) state.host.dataset.gpuTerminal = "true";
     else delete state.host.dataset.gpuTerminal;
 
     return;
@@ -279,6 +286,7 @@ const applySetRectResult = (state: NativeState, next: RectState, fitted: Size, b
   if (next.visible && active) {
     state.nativeVisible = true;
     syncHostFlag(state, true);
+    syncBubbleCutout(state, next.rect, true);
 
     if (!isBubbleHost(state.host)) completeCenterReveal(state);
   } else if (!next.visible) {
@@ -297,7 +305,7 @@ const sendSetRect = (state: NativeState, next: RectState): void => {
 
   if (!next.visible) state.nativeVisible = false;
 
-  void afterHoleCloses(hidingShown).then(() => state.caller.call("gpu_terminal_set_rect", {
+  void afterHoleCloses(hidingShown).then(() => hidingShown && state.host && !isBubbleHost(state.host) ? centerRevealSettled(state) : undefined).then(() => state.caller.call("gpu_terminal_set_rect", {
     terminalId: state.surfaceId,
     rect: next.rect,
     dpr: next.dpr,
@@ -352,13 +360,6 @@ const hideSurfaceNow = (state: NativeState): void => {
   sendSetRect(state, { rect: ZERO_RECT, dpr: currentDpr(), visible: false, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight });
 };
 
-const syncBubbleCutout = (state: NativeState, rect: RectState["rect"], wantVisible: boolean): void => {
-  if (wantVisible && isBubbleHost(state.host)) {
-    setBubbleCutoutRect(state.surfaceId, rect);
-    setBubbleCutoutFocused(state.surfaceId, state.nativeFocused);
-  } else clearBubbleCutout(state.surfaceId);
-};
-
 const claimVisibleHost = (state: NativeState, wantVisible: boolean): void => {
   if (!wantVisible) return;
 
@@ -381,7 +382,7 @@ const syncRectNow = (state: NativeState, force = false): void => {
     viewportHeight: window.innerHeight,
   };
 
-  syncBubbleCutout(state, rect, wantVisible);
+  syncBubbleCutout(state, rect, next.visible);
 
   if (!wantVisible) {
     state.nativeVisible = false;
@@ -786,7 +787,7 @@ const parkNative = (state: NativeState): void => {
     return;
   }
 
-  if (!hasLiveCenterBacking(state)) clearHostFlag(state);
+  if (bubble || !hasLiveCenterBacking(state)) clearHostFlag(state);
 
   state.host = null;
   state.nativeVisible = false;

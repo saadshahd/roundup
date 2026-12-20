@@ -26,3 +26,12 @@ export const SharedRows = (props: { shared: ShareCopy; login: string; now: numbe
     </ul>
   </section>
 );
+
+export const SharedEmpty = (props: { workstream: string; cause: string }): JSX.Element => (
+  <section class="share-rows" aria-label={props.workstream}>
+    <header class="share-rows-head">
+      <h2>{props.workstream}</h2>
+      <p class="share-rows-meta">{props.cause}</p>
+    </header>
+  </section>
+);

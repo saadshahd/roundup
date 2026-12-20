@@ -80,6 +80,12 @@ def gh(*args):
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
 
 
+def delete(cache_id):
+    done = subprocess.run(["gh", "cache", "delete", str(cache_id)], capture_output=True, text=True)
+    if done.returncode and "Could not find a cache" not in done.stderr:
+        raise subprocess.CalledProcessError(done.returncode, done.args, done.stdout, done.stderr)
+
+
 def listing():
     return json.loads(gh("cache", "list", "--limit", "1000", "--json", "id,key,ref,sizeInBytes,createdAt,lastAccessedAt"))
 
@@ -90,7 +96,7 @@ def main():
     before = listing()
     doomed = plan(before, open_prs)
     for entry in doomed:
-        gh("cache", "delete", str(entry["id"]))
+        delete(entry["id"])
     after = listing()
     total = sum(entry["sizeInBytes"] for entry in after)
     summary = (f"### Cache sweep\n\nDeleted {len(doomed)} entries, {sum(e['sizeInBytes'] for e in doomed) / 1e6:,.0f} MB.\n\n"
