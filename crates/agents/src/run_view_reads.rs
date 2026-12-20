@@ -66,6 +66,19 @@ impl Agents {
         ))
     }
 
+    /// AX11208d: whether Agent `id` has a live turn open, so a prompt to it can only wait.
+    pub fn is_working(&self, id: &str) -> bool {
+        matches!(
+            self.shared.runs().slot(id),
+            Some(Slot::Running(run))
+                if !run.closing()
+                    && !run.ended()
+                    && run.view().status.as_ref().is_none_or(|status| {
+                        status.kind == Kind::Working && !crate::stop_asks(status.kind, &status.label)
+                    })
+        )
+    }
+
     pub fn stalled(&self, limit_ms: i64) -> std::collections::HashSet<String> {
         self.shared
             .runs()

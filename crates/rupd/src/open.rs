@@ -439,6 +439,13 @@ impl Watchers {
 fn open_digests(dir: &Path, observers: &Observers) -> rusqlite::Result<messages::digest::Seen> {
     let seen = messages::digest::Seen::open(dir)?;
     seen.hold_working_digests(observers.hold_working_digests);
+    seen.set_clock(std::sync::Arc::new(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| {
+                i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+            })
+    }));
     if seen.holds_working_digests() {
         log::info!("farewell digests of working children wait for the next turn");
     }
