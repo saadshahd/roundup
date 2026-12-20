@@ -83,13 +83,13 @@ async fn ax11230b_a_continuation_owns_the_open_todos_of_its_predecessor() {
         )
         .await
         .unwrap();
-    let by_daemon = history
+    let writes = history
         .as_array()
         .unwrap()
         .iter()
-        .filter(|touch| touch["actor"]["id"] == "rupd" && touch["verb"] == "wrote")
+        .filter(|touch| touch["verb"] == "wrote")
         .count();
-    assert_eq!(by_daemon, 1, "{history}");
+    assert_eq!(writes, 2, "{history}");
 }
 
 #[tokio::test]

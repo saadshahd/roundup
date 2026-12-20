@@ -118,6 +118,15 @@ impl Agents {
             return Ok(first);
         }
         let (id, attempt) = self.insert_spawned(&request)?;
+        if let Some(from) = takes.and_then(|takes| takes.inherits.as_deref())
+            && let Err(err) = self
+                .shared
+                .wiring
+                .hand_over_todos(ctx.actor.clone(), from.to_owned(), id.clone())
+                .await
+        {
+            log::warn!("agents: Todos of {from} not handed to {id}: {}", err.message);
+        }
         // U6000e: the starting row is published before the worktree, config and launch steps.
         ctx.emit(EventData::RailChanged);
         match self
