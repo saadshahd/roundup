@@ -80,7 +80,7 @@ it("sb15_the_board_covers_the_bottom_bar_to_the_window_edge", () => {
   expect(frame).not.toContain("--rail-actions-height");
 });
 
-it("sb15_the_bottom_handle_and_the_top_tab_are_the_ways_to_close_the_board", async () => {
+it("sb15_the_bottom_handle_is_the_one_way_to_close_the_board", async () => {
   const fixture = await openWith([item("a", 0)]);
 
   fireEvent.keyDown(need(document.querySelector(".board-inner")), { key: "Escape", bubbles: true });
@@ -94,8 +94,7 @@ it("sb15_the_bottom_handle_and_the_top_tab_are_the_ways_to_close_the_board", asy
   await waitForOpen();
   expect(fixture.excalidraw.elements()).toHaveLength(1);
 
-  fireEvent.click(need(document.querySelector(".board-tab")));
-  await waitFor(() => expect(centre()).toBeNull());
+  expect(document.querySelector(".board-tab")).toBeNull();
 });
 
 it("sb16_n_writes_a_note_and_a_numbered_pin_follows_the_shape", async () => {
