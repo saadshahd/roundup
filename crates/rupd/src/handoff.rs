@@ -38,12 +38,47 @@ impl Daemon {
             .agents
             .start_handoff(&ctx, p.order, &p.pad, &settled)
             .await?;
+        self.inherit_todos(&actor.id, &builder.id).await;
         self.handoffs.lock().push(Pending {
             caller: actor.id.clone(),
             builder: builder.id.clone(),
             mode,
         });
         Ok(builder)
+    }
+
+    async fn inherit_todos(&self, from: &str, to: &str) {
+        let reader = self.reader();
+        let todos: Vec<contracts::todo::TodoRow> = match reader
+            .call("todo", "todo.list", Value::Null, Actor::daemon())
+            .await
+        {
+            Ok(todos) => todos,
+            Err(err) => {
+                log::warn!("rupd: Todos of {from} for {to}: {}", err.message);
+                return;
+            }
+        };
+        let owner = json!({"kind": "agent", "id": to, "parent": null});
+        for todo in todos.iter().filter(|todo| {
+            !todo.done
+                && todo
+                    .owner
+                    .as_ref()
+                    .is_some_and(|o| o.kind == ActorKind::Agent && o.id == from)
+        }) {
+            let assigned: Result<contracts::todo::Todo, RpcError> = reader
+                .call(
+                    "todo",
+                    "todo.assign",
+                    json!({"id": todo.id, "owner": owner}),
+                    Actor::daemon(),
+                )
+                .await;
+            if let Err(err) = assigned {
+                log::warn!("rupd: Todo {} for {to}: {}", todo.id, err.message);
+            }
+        }
     }
 
     async fn settled_answers(&self, id: &str) -> Vec<String> {
@@ -161,7 +196,8 @@ impl Daemon {
         };
         let (text, carry) = with_unread(self.sender.get(), id, note.text);
         let moved = |node: &RailNode, details: &str| carry.moved(node, details);
-        self.agents
+        let node = self
+            .agents
             .start_pickup(
                 &self.ctx(actor.clone()),
                 id,
@@ -170,7 +206,9 @@ impl Daemon {
                 briefing,
                 Some(&moved),
             )
-            .await
+            .await?;
+        self.inherit_todos(id, &node.id).await;
+        Ok(node)
     }
 
     /// PU6: an Agent stopped before notes existed has none; Haiku writes it from the saved
