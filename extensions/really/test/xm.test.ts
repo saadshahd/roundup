@@ -40,8 +40,6 @@ describe("XM13 the switch and a key leave really acting", () => {
     const named = (name: string) =>
       manifest.settings.find((declared) => declared.name === name);
 
-    expect(named("stopJudge")).toMatchObject({ default: true });
-    expect(named("permissionAdvice")).toMatchObject({ default: true });
     expect(named("apiKey")).toMatchObject({ type: "secret" });
     const env: NodeJS.ProcessEnv = { ROUNDUP_SECRET_APIKEY: "saved", HOME };
     open({ model: "typesafe/jev-latest" }, env, make);

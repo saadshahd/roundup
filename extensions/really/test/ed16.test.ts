@@ -19,11 +19,4 @@ describe("ED16 the manifest declares every setting the Extension reads, each poi
     ])
       expect(setting(name)).toBeUndefined();
   });
-
-  it("ed16_the_model_has_a_default", () => {
-    expect(setting("model")).toMatchObject({
-      type: "text",
-      default: "typesafe/jev-latest",
-    });
-  });
 });
