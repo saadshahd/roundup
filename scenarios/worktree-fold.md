@@ -1,6 +1,6 @@
 # Worktree and GitHub state fold
 
-Module: `crates/agents` and `crates/rupd`, the Worktree state readers (`crates/agents/src/worktrunk.rs`, `crates/agents/src/worktree/reads.rs`, `crates/agents/src/worktree_hold.rs`) and the stream owner registration of `crates/agents/src/file_stream.rs`. Ids: WF8928a–WF8928h, WF8928j, WF8928k. Work order: [#8928](https://github.com/saadshahd/roundup/issues/8928). Terms: Daemon, Agent, Project, Worktree, Adopted Worktree (`GLOSSARY.md`). Principles: P17 (G1, G3).
+Module: `crates/agents` and `crates/rupd`, the Worktree state readers (`crates/agents/src/worktrunk.rs`, `crates/agents/src/worktree/reads.rs`, `crates/agents/src/worktree_hold.rs`) and the stream owner registration of `crates/agents/src/file_stream.rs`. Ids: WF8928a–WF8928h, WF8928j, WF8928k, WF8928m. Work order: [#8928](https://github.com/saadshahd/roundup/issues/8928). Terms: Daemon, Agent, Project, Worktree, Adopted Worktree (`GLOSSARY.md`). Principles: P17 (G1, G3).
 
 These clauses move Worktree and GitHub state from readers that start `wt` and `git` children on a timer or a call to a fold written by the change stream (FE8927b, `scenarios/file-event-stream.md`). A read returns the folded state and starts no child. No public RPC or contract field changes except the fold's age (WF8928g). The test names below are implementation acceptance, not claims that tests exist.
 
@@ -29,6 +29,8 @@ These clauses move Worktree and GitHub state from readers that start `wt` and `g
 **WF8928j Folds run three at a time.** Given three folds running, whatever the number of Worktrees, when a fourth Worktree's first read arrives, then its fold opens only once one of the three ends; a fold whose caller stops waiting keeps its place until it ends, so no more than three fold threads ever run. Test: `wf8928j_a_fourth_fold_waits_while_three_run`.
 
 **WF8928k Reads during a first read wait for it.** Given a Worktree the Daemon has not read yet, when four `agent.worktreeState` reads of it arrive together, then one fold opens, the other three wait for it and answer the state it kept. Live case, 2026-12-19: 51 Agent Worktrees, each first read starting its own full fold, filled tokio's 512 blocking threads, held `rupd` at 500–1000% CPU and starved Terminal input. Test: `wf8928k_reads_during_a_first_read_open_no_second_fold` (`crates/agents/src/worktree_hold_tests.rs`, counting fold opens).
+
+**WF8928m A failed first read is shared by the reads that waited.** Given a Worktree the Daemon has not read yet and `git2` cannot read, when four `agent.worktreeState` reads of it arrive together and the first fold ends in an error, then one fold opens, the other three wait for it and answer that same error, and none opens a fold of its own; a read that arrives after the failure has ended opens a new fold (the failure is not kept). WF8928j and WF8928k hold unchanged. Test: `wf8928m_a_failed_first_read_opens_no_second_fold_for_the_waiters` (`crates/agents/src/worktree_hold_tests.rs`, counting fold opens).
 
 ## Not
 

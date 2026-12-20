@@ -490,10 +490,8 @@ impl Agents {
         if request.by_user_named {
             rail.set_user_named(crate::rail::agent_id(&node.id)?)?;
         }
-        if request.settle_name
-            && let Some(slot) = self.shared.runs().slot_mut(&node.id)
-        {
-            slot.settle_name();
+        if let Some(slot) = self.shared.runs().slot_mut(&node.id) {
+            slot.request_start(request.settle_name, request.branch.as_deref());
         }
         Ok((node.base.id, attempt))
     }
@@ -593,7 +591,6 @@ impl Agents {
         let node = self.shared.rail().node(crate::rail::agent_id(id)?)?;
         models::adapter(node.engine().as_deref())
     }
-
     fn first_prompt(
         &self,
         id: &str,
@@ -635,7 +632,6 @@ impl Agents {
         let (id, attempt, cwd) = (launch.id, launch.attempt, launch.cwd);
         let adapter = self.adapter_of(id)?;
         let (_, prompt) = self.first_prompt(id, attempt, first)?;
-
         let record = self.shared.worktree_of(id)?;
         if let Some(record) = &record
             && !self

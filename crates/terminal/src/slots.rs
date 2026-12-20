@@ -195,7 +195,7 @@ pub(crate) mod tests {
             crate::host::tests::fake_core(Vec::new(), serde_json::json!({"exit_code": 0})).await,
         );
         let stream = conn.attach("t", 80, 24, 0).await.unwrap();
-        let (input, queued) = tokio::sync::mpsc::channel(crate::WRITE_BACKLOG);
+        let (input, queued) = tokio::sync::mpsc::channel(crate::UNREAD_BYTES);
         let (_ended, program_ended) = tokio::sync::watch::channel(false);
         let number: u64 = id.parse().unwrap();
         let mut table = terminals.shared.table().unwrap();
@@ -209,6 +209,7 @@ pub(crate) mod tests {
             core_id: "t".to_owned(),
             machine: None,
             input,
+            unread: Arc::new(tokio::sync::Semaphore::new(crate::UNREAD_BYTES)),
             ended: program_ended,
             recorder: Arc::new(OnceLock::new()),
         }));
@@ -217,7 +218,7 @@ pub(crate) mod tests {
 
     fn typed(queue: &mut Queue) -> Vec<u8> {
         let mut bytes = Vec::new();
-        while let Ok(Input::Bytes(keys, _)) = queue.try_recv() {
+        while let Ok(Input::Bytes(keys, _, _)) = queue.try_recv() {
             bytes.extend_from_slice(&keys);
         }
         bytes
