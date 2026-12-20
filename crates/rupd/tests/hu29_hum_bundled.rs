@@ -326,6 +326,15 @@ async fn hu95_a_real_daemon_draws_the_panel_and_one_answer_starts_the_kind() {
             .env("ROUNDUP_RUP_BIN", &rup);
     });
     project.settings("hum").await;
+    project
+        .attested()
+        .await
+        .request(
+            "extension.setSetting",
+            json!({ "dir": "hum", "name": "defaultKind", "value": "Ask" }),
+        )
+        .await
+        .unwrap();
     project.set_on("hum", true).await;
     let user = project.user().await;
     let app = project.attested().await;
