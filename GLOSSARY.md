@@ -90,7 +90,6 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Start choice | same | — |
 | Start settings (`SpawnParams.settings`, `start_settings`, `LaunchFacts.start_settings`, `Launcher::save_start_settings`, `Launcher::load_start_settings`: the Claude Code settings a starter sends with `agent.spawn`, kept with the Agent) | none | — |
 | Queue | same | — |
-| Running | same | — |
 | Home | same | — |
 | Contract methods (`daemon.methods`) | same | — |
 | Method description (`api.list`, `api.describe`) | same | — |
