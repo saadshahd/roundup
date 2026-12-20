@@ -33,13 +33,59 @@ impl Daemon {
             .find(|n| n.id == actor.id)
             .ok_or_else(|| RpcError::not_found(&actor.id))?;
         let mode = caller.mode_prompt().is_some();
-        let builder = self.agents.start_handoff(&ctx, p.order, &p.pad).await?;
+        let settled = self.settled_answers(&actor.id).await;
+        let builder = self
+            .agents
+            .start_handoff(&ctx, p.order, &p.pad, &settled)
+            .await?;
         self.handoffs.lock().push(Pending {
             caller: actor.id.clone(),
             builder: builder.id.clone(),
             mode,
         });
         Ok(builder)
+    }
+
+    async fn settled_answers(&self, id: &str) -> Vec<String> {
+        use contracts::message::MessageKind;
+        let Some(messages) = self.sender.get() else {
+            return Vec::new();
+        };
+        let doors: Vec<String> = match self.rail().await {
+            Ok(rail) => rail
+                .iter()
+                .filter(|node| node.kind() == NodeKind::Workstream)
+                .map(|node| node.id.clone())
+                .collect(),
+            Err(_) => Vec::new(),
+        };
+        let history = messages.history().unwrap_or_default();
+        history
+            .iter()
+            .filter(|q| {
+                q.from.id == id
+                    && q.kind == MessageKind::Question
+                    && q.reply_to.is_none()
+                    && (q.to == Actor::user().id || doors.contains(&q.to))
+            })
+            .map(|q| {
+                let mut entry = format!("\n- asked {}: {}", q.to, q.body);
+                let replies: Vec<_> = history
+                    .iter()
+                    .filter(|r| {
+                        r.reply_to == Some(q.id)
+                            && (r.from.kind == ActorKind::User || r.from.id == q.to)
+                    })
+                    .collect();
+                if replies.is_empty() {
+                    entry.push_str("\n  - still open: no reply from the Door yet");
+                }
+                for reply in replies {
+                    entry.push_str(&format!("\n  - the Door replied: {}", reply.body));
+                }
+                entry
+            })
+            .collect()
     }
 
     /// H7200b, H7200e: once the caller's reply is sent, end it, or restart it when it is a Mode.

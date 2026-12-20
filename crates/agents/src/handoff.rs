@@ -27,6 +27,7 @@ impl Agents {
         ctx: &Ctx,
         order: Order,
         pad: &str,
+        settled: &[String],
     ) -> Result<RailNode, RpcError> {
         let caller = self.shared.node(&ctx.actor.id)?;
         let mode = caller
@@ -37,13 +38,26 @@ impl Agents {
             before: (!mode).then(|| caller.id.clone()),
             fresh: None,
         };
+        let base = format!(
+            "Read Pad `{pad}` with `pad_read` first: it holds the detail this order leaves out."
+        );
+        let size = |details: &str| crate::order::steer(&order, Some(details)).len();
+        let limit = context_fit::MAX_BODY_BYTES;
+        if size(&base) > limit {
+            return Err(RpcError::new(
+                rpc::code::INVALID_PARAMS,
+                format!(
+                    "the first prompt of this order is {} bytes and the limit is {limit}: put the detail in the Pad `{pad}`, keep the order short",
+                    size(&base)
+                ),
+            ));
+        }
+        let prompt = with_settled(&base, pad, settled, |details| size(details) <= limit);
         let params = serde_json::from_value(serde_json::json!({
             "cwd": self.project_dir(),
             "role": "job",
             "order": order,
-            "prompt": format!(
-                "Read Pad `{pad}` with `pad_read` first: it holds the detail this order leaves out."
-            ),
+            "prompt": prompt,
         }))
         .map_err(RpcError::internal)?;
         self.spawn_in(ctx, params, Some(&takes)).await
@@ -54,6 +68,30 @@ impl Agents {
     pub async fn end_caller(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
         self.shared.retire(actor, id).await
     }
+}
+
+const SETTLED_HEADING: &str = "\n\nThe Door's settled answers (decided; do not ask them again):";
+
+fn with_settled(base: &str, pad: &str, entries: &[String], fits: impl Fn(&str) -> bool) -> String {
+    if entries.is_empty() {
+        return base.to_owned();
+    }
+    let omitted = format!("\n- (older answers are left out; Pad `{pad}` holds the detail)");
+    let build = |kept: usize| {
+        let mut text = format!("{base}{SETTLED_HEADING}");
+        if kept < entries.len() {
+            text.push_str(&omitted);
+        }
+        for entry in entries.iter().skip(entries.len() - kept) {
+            text.push_str(entry);
+        }
+        text
+    };
+    (0..=entries.len())
+        .rev()
+        .map(build)
+        .find(|text| fits(text))
+        .unwrap_or_else(|| base.to_owned())
 }
 
 fn continues(name: &str) -> String {

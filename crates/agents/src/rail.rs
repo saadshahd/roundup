@@ -53,6 +53,7 @@ pub struct Rail {
     /// A8666b: woken when a row's Card ask list changes, for the Daemon's one timer to read at once.
     card_changed: std::sync::Arc<tokio::sync::Notify>,
     pr_needs: std::collections::BTreeMap<String, (contracts::agent::PrNeed, u32)>,
+    former_names: std::collections::BTreeMap<String, String>,
 }
 
 pub(super) struct ClosedPreparation {
@@ -87,6 +88,7 @@ impl Rail {
             reads: Default::default(),
             card_changed: Default::default(),
             pr_needs: Default::default(),
+            former_names: Default::default(),
         })
     }
 
@@ -578,7 +580,16 @@ impl Rail {
             "UPDATE nodes SET name = ? WHERE id = ?",
             params![name, node.id],
         )?;
+        if node.name != name {
+            self.former_names.insert(node.name.clone(), node.id.clone());
+        }
         self.node(id)
+    }
+
+    pub fn former_holder(&self, name: &str) -> Option<RailNode> {
+        let id = self.former_names.get(name)?;
+        let node = self.node(crate::rail::agent_id(id).ok()?).ok()?;
+        (node.name != name).then_some(node)
     }
 
     /// U6380c: mark node `id` as named by the user, so no automatic rename takes its name.
