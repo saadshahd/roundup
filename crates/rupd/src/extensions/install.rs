@@ -312,8 +312,11 @@ impl Host {
         self.bundled
             .as_ref()
             .and_then(|root| std::fs::read(root.join(INDEX)).ok())
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .and_then(|bytes| serde_json::from_slice::<Vec<AvailableExtension>>(&bytes).ok())
             .unwrap_or_default()
+            .into_iter()
+            .filter(|row| !self.bundled_has(&row.name))
+            .collect()
     }
 
     fn bundled_has(&self, name: &str) -> bool {

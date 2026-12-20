@@ -8,7 +8,7 @@ Policy (owner, #7158): one rule owns stray keys, `keys/stray.ts`, called by the 
 - Test: `u7158a_every_navigation_action_puts_the_keyboard_in_the_centre`, table-driven over these ways, in `apps/desktop/src/keys/`.
 
 **U7158b A stray character goes to the centre.** Given a live centre Terminal and focus on a Rail row, a Project tab, a button or the page body, a character with no ⌘, Ctrl or Option moves focus to the Terminal during `keydown` and is typed there once.
-- Test: `u7158b_a_character_pressed_on_something_that_takes_no_text_goes_to_the_centre`.
+- Tests: `u7158b_a_character_pressed_on_something_that_takes_no_text_goes_to_the_centre`; on the GPU Terminal, `u7158b_a_stray_character_reaches_the_gpu_terminal_once` in `apps/desktop/src/terminal/`.
 
 **U7158c Keys that mean something keep their meaning.** ↑, ↓, Tab, Enter, Escape, Space on a button, ⌘K and every key with ⌘, Ctrl or Option act as before and leave focus where it was.
 - Tests: `u7158c_keys_that_mean_something_keep_their_meaning`, `u7158c_keys_pressed_with_a_command_modifier_stay_where_they_are`.

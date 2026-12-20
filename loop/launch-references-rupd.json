@@ -385,6 +385,11 @@
     "data": "Opens the Daemon in-process on a fresh owned TempDir; no built-Daemon launch.",
     "kind": "in-process"
   },
+  "crates/rupd/tests/ho10_unread_after_cut.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir; Run drops the Daemon before its tempdir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/ho2_successor_handoff.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir; Run drops the Daemon before its tempdir.",
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
@@ -734,6 +739,11 @@
   "crates/rupd/tests/workstream_measurement.rs": {
     "cleanup": "Shared Rupd handle kills and waits on Drop before caller-owned TempDirs drop; reopen explicitly kills and waits before relaunch.",
     "data": "Delegates launches to support/rupd_harness.rs with an explicit absolute caller-owned TempDir, retained across reopen.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/h11153_handoff.rs": {
+    "cleanup": "Shared Rupd handle kills and waits on Drop before caller-owned TempDirs drop.",
+    "data": "Delegates launches to support/rupd_harness.rs with an explicit absolute caller-owned TempDir.",
     "kind": "reference"
   }
 }

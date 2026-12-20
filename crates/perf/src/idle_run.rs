@@ -43,7 +43,8 @@ async fn run(args: Args) -> std::io::Result<u8> {
     if let Some(parent) = root.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::create_dir(&root)?;
+    std::fs::create_dir(&root)
+        .map_err(|e| std::io::Error::new(e.kind(), format!("evidence {}: {e}", root.display())))?;
     let empty = Settings {
         hashes: BTreeMap::new(),
         release: String::new(),
@@ -69,7 +70,7 @@ async fn run(args: Args) -> std::io::Result<u8> {
                 settle_s: 0.0,
                 intervals: vec![],
                 footprint_bytes: BTreeMap::new(),
-                errors: vec!["phase not collected".into()],
+                errors: vec![idle::NOT_COLLECTED.into()],
                 raw: root.display().to_string(),
             })
         })
@@ -78,7 +79,7 @@ async fn run(args: Args) -> std::io::Result<u8> {
     let mut errors = Vec::new();
     let preparation = native.prepare(&args.app, &args.host).await;
     match preparation {
-        Err(e) => errors.push(e.to_string()),
+        Err(e) => errors.push(format!("preparation: {e}")),
         Ok(()) => {
             native.start();
             let collected = app::run(
@@ -91,13 +92,16 @@ async fn run(args: Args) -> std::io::Result<u8> {
             )
             .await;
             if let Err(e) = collected {
-                errors.push(e.to_string());
+                errors.push(format!("collection: {e}"));
             }
         }
     }
     let report = idle::conclude(phases, native.provenance, errors);
     let raw = serde_json::to_vec_pretty(&report)?;
     std::fs::write(&args.out, &raw)?;
+    if let Some(first) = report.findings.first().filter(|f| f.phase == "round") {
+        println!("perf-idle: {}", first.result);
+    }
     println!("{}", String::from_utf8_lossy(&raw));
     Ok(report.exit)
 }

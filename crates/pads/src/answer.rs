@@ -7,7 +7,7 @@ impl Pads {
     pub fn clear_answered(&self, ctx: &Ctx, reply: &Message) -> Result<Vec<String>, Error> {
         let store = self.store()?;
         let mut cleared = Vec::new();
-        for pad in store.list().map_err(Error::internal)? {
+        for pad in store.needing().map_err(Error::internal)? {
             let Some(need) = &pad.need else { continue };
             if need.by.kind == ActorKind::Agent && need.by.id == reply.to && need.at <= reply.at {
                 found(store.set_need(&pad.name, None), &pad.name)?;

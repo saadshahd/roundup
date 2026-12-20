@@ -21,18 +21,30 @@ impl Shared {
         };
         let (id, attempt) = (id.to_owned(), attempt.to_owned());
         tokio::spawn(async move {
-            let left = || {
-                let spent =
-                    Duration::from_millis((shared.clock)().saturating_sub(started).max(0) as u64);
-                shared.first_prompt_bound.saturating_sub(spent)
-            };
-            let mut read = tokio::time::interval(BOUND_READ);
-            let clock_passed = async {
-                while !left().is_zero() {
-                    read.tick().await;
+            let mut started = started;
+            loop {
+                let left = || {
+                    let spent = Duration::from_millis(
+                        (shared.clock)().saturating_sub(started).max(0) as u64,
+                    );
+                    shared.first_prompt_bound.saturating_sub(spent)
+                };
+                let mut read = tokio::time::interval(BOUND_READ);
+                let clock_passed = async {
+                    while !left().is_zero() {
+                        read.tick().await;
+                    }
+                };
+                let _ = tokio::time::timeout_at(Instant::now() + left(), clock_passed).await;
+                if !shared.asking_before_start(&id, &attempt) {
+                    break;
                 }
-            };
-            let _ = tokio::time::timeout_at(Instant::now() + left(), clock_passed).await;
+                while shared.asking_before_start(&id, &attempt) {
+                    let _ =
+                        tokio::time::timeout(BOUND_READ, shared.events.observed.notified()).await;
+                }
+                started = (shared.clock)();
+            }
             let cause = format!(
                 "no receipt within {} s of the spawn",
                 shared.first_prompt_bound.as_secs_f64()
@@ -50,6 +62,22 @@ impl Shared {
                 Err(err) => log::warn!("agents: delivery bound of {id}: {err}"),
             }
         });
+    }
+
+    fn asking_before_start(&self, id: &str, attempt: &str) -> bool {
+        match self.runs().slot(id) {
+            Some(Slot::Running(run)) => {
+                run.attempt() == attempt
+                    && !run.ended()
+                    && run.signals() == 0
+                    && run
+                        .view()
+                        .status
+                        .as_ref()
+                        .is_some_and(|s| s.kind == Kind::NeedsYou)
+            }
+            _ => false,
+        }
     }
 
     /// U9571b: the bound passed; a child that sent no Signal gives up its `starting` Status.
