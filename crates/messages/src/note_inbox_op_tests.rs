@@ -1,0 +1,86 @@
+use super::ay19_tests::{Typist, idle_agy, note};
+use super::*;
+use contracts::agent::Channel;
+
+async fn three_held(script: Vec<Handover>) -> (Messages, Arc<Typist>, Vec<u32>) {
+    let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
+    let mut ids = Vec::new();
+    for body in ["one", "two", "three"] {
+        ids.push(messages.send(&ctx, note(body)).await.unwrap().id);
+    }
+    *lock(&typist.plugin) = script.into();
+    lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
+    crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+    (messages, typist, ids)
+}
+
+fn status(messages: &Messages, id: u32) -> (MessageStatus, Option<String>) {
+    let got = lock(&messages.inner.store).get(id).unwrap().unwrap();
+    let shown = failure::with_waiting(&messages.inner, got);
+    (shown.status, shown.waiting)
+}
+
+#[tokio::test(start_paused = true)]
+async fn op2_each_message_goes_to_the_plugin_alone_in_queue_order() {
+    let (messages, typist, ids) = three_held(vec![Handover::Delivered; 3]).await;
+    let handed = lock(&typist.handed).clone();
+    assert_eq!(
+        handed,
+        [
+            (ids[0], "[from you]\none".to_owned()),
+            (ids[1], "[from you]\ntwo".to_owned()),
+            (ids[2], "[from you]\nthree".to_owned()),
+        ]
+    );
+    assert!(lock(&typist.typed).is_empty());
+    for id in ids {
+        assert_eq!(status(&messages, id), (MessageStatus::Delivered, None));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn op3_what_the_plugin_does_not_take_is_typed_in_one_write() {
+    let (messages, typist, ids) = three_held(vec![Handover::Delivered, Handover::Typed]).await;
+    assert_eq!(lock(&typist.handed).len(), 1);
+    assert_eq!(
+        *lock(&typist.typed),
+        ["[from you]\ntwo\n\n[from you]\nthree"]
+    );
+    for id in ids {
+        assert_eq!(status(&messages, id).0, MessageStatus::Delivered);
+    }
+
+    let (messages, typist, ids) = three_held(Vec::new()).await;
+    assert!(lock(&typist.handed).is_empty());
+    assert_eq!(
+        *lock(&typist.typed),
+        ["[from you]\none\n\n[from you]\ntwo\n\n[from you]\nthree"]
+    );
+    assert_eq!(status(&messages, ids[0]).0, MessageStatus::Delivered);
+}
+
+#[tokio::test(start_paused = true)]
+async fn op5_an_unacked_handover_awaits_its_receipt_and_types_nothing() {
+    let (messages, typist, ids) =
+        three_held(vec![Handover::Unacked("no reply in time".into())]).await;
+    assert_eq!(lock(&typist.handed).len(), 1);
+    assert!(lock(&typist.typed).is_empty());
+    assert_eq!(
+        status(&messages, ids[0]),
+        (
+            MessageStatus::Pending,
+            Some(failure::AWAITING_RECEIPT.to_owned())
+        )
+    );
+    for id in &ids[1..] {
+        assert_eq!(
+            status(&messages, *id),
+            (
+                MessageStatus::Pending,
+                Some(failure::RECEIVER_BUSY.to_owned())
+            )
+        );
+        assert!(!lock(&messages.inner.store).in_flight(*id).unwrap());
+    }
+    assert!(lock(&messages.inner.store).in_flight(ids[0]).unwrap());
+}
