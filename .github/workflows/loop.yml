@@ -24,6 +24,10 @@ jobs:
           filter: blob:none
       - run: loop/rules.sh merge-loss
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+      - run: printf '%s\n' "$PR_BODY" | loop/rules.sh pr-body
+        if: ${{ !cancelled() }}
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
       - run: loop/rules.sh vocab
         if: ${{ !cancelled() }}
       - run: loop/rules.sh architect-words
