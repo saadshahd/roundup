@@ -353,11 +353,9 @@ impl<R: Runtime> Supervisor<R> {
                 return ControlFlow::Break(());
             }
             Command::Exited { run, code } => self.fail_run(run, code, None),
-            Command::Closed { run } => self.fail_run(
-                run,
-                None,
-                Some("the Daemon connection closed".to_owned()),
-            ),
+            Command::Closed { run } => {
+                self.fail_run(run, None, Some("the Daemon connection closed".to_owned()))
+            }
             Command::Close { done } => {
                 self.phase = Phase::Exited;
                 self.starting = None;

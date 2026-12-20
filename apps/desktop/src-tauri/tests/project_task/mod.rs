@@ -179,7 +179,10 @@ fn c11074b_a_closed_connection_starts_the_reopen() {
             kept.lock().unwrap().push(stream.try_clone().unwrap());
             std::thread::spawn(move || {
                 let mut writer = stream.try_clone().unwrap();
-                for line in std::io::BufReader::new(stream).lines().map_while(Result::ok) {
+                for line in std::io::BufReader::new(stream)
+                    .lines()
+                    .map_while(Result::ok)
+                {
                     let request: Value = serde_json::from_str(&line).unwrap();
                     let reply = json!({ "jsonrpc": "2.0", "id": request["id"], "result": null });
                     if writeln!(writer, "{reply}").is_err() {
@@ -203,5 +206,7 @@ fn c11074b_a_closed_connection_starts_the_reopen() {
     });
 
     assert_eq!(exited.recv_timeout(WAIT).unwrap()["recovery"], "waiting");
-    eventually("the Project reopens", || fx.file("starts").lines().count() == 2);
+    eventually("the Project reopens", || {
+        fx.file("starts").lines().count() == 2
+    });
 }
