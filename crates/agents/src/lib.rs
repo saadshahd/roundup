@@ -569,7 +569,7 @@ mod feedback_draft;
 mod handoff;
 mod tool_git;
 pub use handoff::{
-    NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, missing_note, note_ask, note_cut,
+    NO_NOTE, NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, missing_note, note_ask, note_cut,
 };
 mod import_work;
 mod jobs;
@@ -602,6 +602,8 @@ mod spare;
 mod spawn;
 mod spots;
 mod steer;
+mod stop_handover;
+pub use stop_handover::{StopRead, StopTurn, stop_fields};
 mod store;
 mod wiring;
 mod worktree_hold;

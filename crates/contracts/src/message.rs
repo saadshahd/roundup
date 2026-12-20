@@ -95,6 +95,27 @@ pub struct Urgent {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "CH2: an Engine's Stop hook payload, which `rup stop-handover` passes on for Agent `id`'s Attempt `attempt`."
+)]
+pub struct StopHandoverParams {
+    pub id: String,
+    #[specta(type = String)]
+    pub attempt: crate::agent::Ordinal,
+    #[specta(type = std::collections::BTreeMap<String, specta_typescript::Unknown>)]
+    pub payload: serde_json::Value,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "CH2: what the Stop hook prints: the Engine's own answer that continues the turn with the handed Messages, or `{}` to let it stop."
+)]
+pub struct StopHandover {
+    #[specta(type = std::collections::BTreeMap<String, specta_typescript::Unknown>)]
+    pub answer: serde_json::Value,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 pub struct MessageId {
     pub id: u32,
 }

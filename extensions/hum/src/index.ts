@@ -204,6 +204,7 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 
 	return {
 	todo: (id) => $.todos.get({ id }),
+	order: async () => (await $.todos.list()).map((todo) => todo.id),
 	owned: async () => (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && !todo.done).map((todo) => todo.id),
 	load,
 	landed: async () => {

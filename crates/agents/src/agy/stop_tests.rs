@@ -32,19 +32,25 @@ fn ah3_a_stop_without_its_fields_is_malformed_and_others_hand_nothing() {
     for field in ["continuationActive", "conversationId"] {
         let mut payload = recorded("Stop");
         payload.as_object_mut().unwrap().remove(field);
-        assert_eq!(super::read_stop(&payload), StopRead::Malformed, "{field}");
+        assert!(
+            matches!(super::read_stop(&payload), StopRead::Malformed),
+            "{field}"
+        );
     }
     let mut payload = recorded("Stop");
     payload["continuationActive"] = json!("yes");
-    assert_eq!(super::read_stop(&payload), StopRead::Malformed);
+    assert!(matches!(super::read_stop(&payload), StopRead::Malformed));
     payload = recorded("Stop");
     payload["conversationId"] = json!("not-a-uuid");
-    assert_eq!(super::read_stop(&payload), StopRead::Malformed);
+    assert!(matches!(super::read_stop(&payload), StopRead::Malformed));
 
     payload = recorded("Stop");
     payload["terminationReason"] = json!("ERROR");
-    assert_eq!(super::read_stop(&payload), StopRead::Off);
-    assert_eq!(super::read_stop(&recorded("PreInvocation")), StopRead::Off);
+    assert!(matches!(super::read_stop(&payload), StopRead::Off));
+    assert!(matches!(
+        super::read_stop(&recorded("PreInvocation")),
+        StopRead::Off
+    ));
 }
 
 /// Runs the launched Stop hook in `sh` against a `rup` that logs each call and answers `reply`.
