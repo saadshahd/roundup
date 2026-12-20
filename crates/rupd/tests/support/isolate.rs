@@ -30,12 +30,18 @@ pub fn end_cores(home: &Path, path: &std::ffi::OsStr) {
     let Ok(sessions) = std::fs::read_dir(home.join(".local/state/herdr-core")) else {
         return;
     };
+    let Some(core) = std::env::split_paths(path)
+        .map(|dir| dir.join("herdr-core"))
+        .find(|candidate| candidate.is_file())
+    else {
+        return;
+    };
     let scratch = |name: &std::ffi::OsStr| !name.to_string_lossy().starts_with("roundup");
     for session in sessions
         .flatten()
         .filter(|entry| entry.path().is_dir() && scratch(&entry.file_name()))
     {
-        let _ = Command::new("herdr-core")
+        let _ = Command::new(&core)
             .env_clear()
             .env("HOME", home)
             .env("HC_SESSION", session.file_name())
