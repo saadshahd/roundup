@@ -232,7 +232,6 @@ pub(crate) mod tests {
                 .any(|arg| tests.iter().any(|(name, _)| arg == name))
                 || args.iter().any(|arg| arg == name)
             {
-                // u3787b orders a real window to the front of whoever's desktop runs it.
                 if name.starts_with("u3787b_") {
                     assert!(
                         std::env::var_os("CI").is_some()

@@ -31,7 +31,7 @@ pub struct Project {
     pub path: String,
 }
 
-/// One entry of `projects` (S8): `running` is false once that Project's Daemon exited.
+/// One entry of `projects` (S8): `running` is false once its Daemon exited or gave up starting.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Listed {
     pub name: String,
@@ -105,7 +105,7 @@ impl Projects {
         }
         slots.shift_remove(path);
         let (commands, receiver) = mpsc::unbounded_channel();
-        let (running_tx, running) = watch::channel(false);
+        let (running_tx, running) = watch::channel(true);
         commands.send(open).map_err(|_| not_open(path))?;
         spawn(receiver, running_tx, commands.downgrade());
         slots.insert(path.to_owned(), Slot { commands, running });
@@ -201,8 +201,7 @@ impl AppState {
     }
 
     /// The launch's reopening of the stored list (S10): a Daemon that fails to start leaves its
-    /// Project listed as not running instead of dropping it. Each refusal goes to `feedback`; the
-    /// caller owns how the user sees it, so no test of this path can open a native dialog.
+    /// Project listed as not running instead of dropping it.
     pub async fn restore<R: Runtime>(
         &self,
         app: &AppHandle<R>,
