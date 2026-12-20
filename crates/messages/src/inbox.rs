@@ -50,14 +50,26 @@ fn open_job_snapshot(inner: &Arc<Inner>, agent: &str, at: store::Binding) -> Opt
         .into_iter()
         .filter(|(id, ..)| inbox.in_reach(agent, id))
         .collect();
-    if jobs.is_empty() {
-        return None;
+    let lost = inbox.lost_children(agent);
+    let mut sections = Vec::new();
+    if !jobs.is_empty() {
+        let lines: Vec<String> = jobs
+            .into_iter()
+            .map(|(id, name, attempt)| format!("- {id} {name} (attempt {attempt})"))
+            .collect();
+        sections.push(format!("[open jobs]\n{}", lines.join("\n")));
     }
-    let lines: Vec<String> = jobs
-        .into_iter()
-        .map(|(id, name, attempt)| format!("- {id} {name} (attempt {attempt})"))
-        .collect();
-    Some(format!("[open jobs]\n{}", lines.join("\n")))
+    if !lost.is_empty() {
+        let lines: Vec<String> = lost
+            .into_iter()
+            .map(|(id, name, path)| format!("- {id} {name}: Worktree {path}; Resume is offered"))
+            .collect();
+        sections.push(format!(
+            "[restart: programs not reattached]\n{}",
+            lines.join("\n")
+        ));
+    }
+    (!sections.is_empty()).then(|| sections.join("\n\n"))
 }
 
 enum Committed {

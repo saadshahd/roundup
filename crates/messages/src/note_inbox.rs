@@ -32,6 +32,9 @@ pub trait NoteInbox: Send + Sync {
     fn in_reach(&self, _door: &str, _job: &str) -> bool {
         true
     }
+    fn lost_children(&self, _agent: &str) -> Vec<(String, String, String)> {
+        Vec::new()
+    }
     fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox>;
     async fn prompt(&self, _agent: &str, _text: &str) -> Result<(), RpcError> {
         Err(RpcError::internal("typed delivery is not supported"))
@@ -87,6 +90,17 @@ impl NoteInbox for agents::Agents {
 
     fn in_reach(&self, door: &str, job: &str) -> bool {
         agents::Agents::in_reach(self, door, job)
+    }
+
+    fn lost_children(&self, agent: &str) -> Vec<(String, String, String)> {
+        if !self.is_door(agent) {
+            return Vec::new();
+        }
+        agents::Agents::lost_children(self)
+            .into_iter()
+            .filter(|child| agents::Agents::in_reach(self, agent, &child.id))
+            .map(|child| (child.id, child.name, child.path.display().to_string()))
+            .collect()
     }
 
     fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox> {

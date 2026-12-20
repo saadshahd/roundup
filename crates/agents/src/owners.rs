@@ -2,6 +2,12 @@
 //! it again instead of reporting the Agent `done`. Attaching launches nothing and sends no input.
 use super::*;
 
+pub struct LostChild {
+    pub id: String,
+    pub name: String,
+    pub path: PathBuf,
+}
+
 /// One Agent's record: the Attempt it belongs to, and the owner verified at attachment.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Stored {
@@ -138,11 +144,33 @@ impl Agents {
         for (id, path) in &records {
             if !kept.contains(id) {
                 let _ = std::fs::remove_file(path);
+                self.shared.keep_lost(id);
             }
         }
         self.shared.rearm_first_prompt_bounds();
         self.shared.resume_order_retries();
         kept
+    }
+
+    pub fn lost_children(&self) -> Vec<LostChild> {
+        let ids = self
+            .shared
+            .ending
+            .lost
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        ids.into_iter()
+            .filter_map(|id| {
+                let node = self.shared.node(&id).ok()?;
+                let folder = self.shared.worktree_of(&id).ok()??;
+                Some(LostChild {
+                    id,
+                    name: node.base.name,
+                    path: folder.path,
+                })
+            })
+            .collect()
     }
 
     /// MC52 at the Daemon's open: the core's live list for this Project is made to match its

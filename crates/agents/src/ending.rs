@@ -5,6 +5,7 @@ pub(super) struct State {
     /// a fake in the one test that proves a failed kill deletes nothing (A16), since `Terminals`
     /// is a concrete type a test cannot otherwise make fail on demand.
     pub(super) kill: Arc<dyn KillsTerminals>,
+    pub(super) lost: std::sync::Mutex<Vec<String>>,
 }
 
 /// AF8717e, AF8717f: one release or sweep of ended folders at a time, so two never take the same one.
@@ -124,6 +125,34 @@ impl Shared {
         });
     }
 
+    pub(super) fn keep_lost(&self, id: &str) {
+        let Ok(Some(worktree)) = self.worktree_of(id) else {
+            return;
+        };
+        if worktree.adopted {
+            return;
+        }
+        self.ending
+            .lost
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(id.to_owned());
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let (git, project) = self
+            .git
+            .unwatched()
+            .at(worktree.location.as_ref(), &self.project_dir);
+        let id = id.to_owned();
+        runtime.spawn_blocking(move || {
+            let _turn = FOLDER_TURN.lock().unwrap_or_else(|e| e.into_inner());
+            if let Err(err) = git.save_work(&project, &worktree) {
+                log::warn!("agents: could not save {id}'s work at the restart: {err}");
+            }
+        });
+    }
+
     /// AF8717f: the Agents the low-disk sweep may take a folder from: those whose status is
     /// `done` and whose run is not live. A running Agent is listed, as not ended.
     fn sweep_entries(&self) -> Vec<worktree::Entry> {
@@ -132,6 +161,7 @@ impl Shared {
             return Vec::new();
         };
         let runs = self.runs();
+        let lost = self.ending.lost.lock().unwrap_or_else(|e| e.into_inner());
         nodes
             .into_iter()
             .filter_map(|node| {
@@ -144,8 +174,9 @@ impl Shared {
                     runs.slot(&node.id),
                     Some(Slot::Running(run)) if !run.ended()
                 );
+                let kept = lost.iter().any(|id| *id == node.id);
                 Some(worktree::Entry {
-                    ended: status.kind == contracts::Kind::Done && !live,
+                    ended: status.kind == contracts::Kind::Done && !live && !kept,
                     last_active: status.since,
                     worktree: folder,
                     id: node.id.clone(),
