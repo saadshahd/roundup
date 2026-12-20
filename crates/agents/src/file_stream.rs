@@ -383,7 +383,7 @@ impl Inner {
         if let Some(id) = raw.id {
             self.last.fetch_max(id, Ordering::Relaxed);
         }
-        let (target, rescans) = {
+        let (target, rescans, planned) = {
             let mut table = self.table.lock().unwrap_or_else(|e| e.into_inner());
             let made = self.retry_waiting(&mut table, |root, parent| {
                 root.starts_with(&raw.path) && raw.path.starts_with(parent) && raw.path != parent
@@ -396,9 +396,13 @@ impl Inner {
                         .map(move |deliver| (deliver, root.clone()))
                 })
                 .collect();
-            (owner_of(&table, &raw.path), rescans)
+            let planned =
+                !rescans.is_empty() || !table.pending.is_empty() || !table.waiting.is_empty();
+            (owner_of(&table, &raw.path), rescans, planned)
         };
-        let _ = self.arming.send(Job::Apply(rescans));
+        if planned {
+            let _ = self.arming.send(Job::Apply(rescans));
+        }
         if target.is_empty() {
             return;
         }
