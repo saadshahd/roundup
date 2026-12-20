@@ -176,7 +176,8 @@ export const copy = {
   roundup: sharedCopy.roundup,
   herdrCore: sharedCopy.herdrCore,
   permissionHint: "Choose permissions for new Agents.",
-  engineHint: "Claude Code by default.",
+  /** @prose */
+  engineHint: "Claude Code is the default.",
   /** @prose */
   modelHint: "The engine's own default.",
   fontFamilyHint: "Choose Default to use the bundled font.",
@@ -291,7 +292,7 @@ export const copy = {
   /** @prose */
   worktreesSwitch: "Give each Agent its own Worktree",
   /** @prose */
-  worktreesSwitchHint: "Each on its own copy.",
+  worktreesSwitchHint: "Each Agent gets a copy.",
   /** @prose */
   pickEngineFirst: "Pick an engine first",
   aboveTerminal: "Above each Terminal",
