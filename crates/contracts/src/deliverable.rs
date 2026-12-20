@@ -79,6 +79,7 @@ pub struct Deliverable {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeliverableId {
+    #[serde(default)]
     pub project: String,
     pub id: String,
 }
@@ -93,6 +94,7 @@ pub struct ListParams {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MoveParams {
+    #[serde(default)]
     pub project: String,
     pub id: String,
     pub home: Option<String>,
