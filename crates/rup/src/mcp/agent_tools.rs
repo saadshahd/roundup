@@ -80,6 +80,14 @@ pub(super) fn workstream_clear_finished() -> Offered {
     )
 }
 
+pub(super) fn message_report() -> Offered {
+    with_own_id::<contracts::message::ReportParams>(
+        "message.report",
+        "message_report",
+        "Report your own Attempt's result for an exact delivered instruction and published output. This is a claim, not acceptance or verification. Use the same key for retries.",
+    )
+}
+
 /// F3, A26: the tool every Agent is offered; its child sits under it.
 pub(super) fn agent_spawn() -> Offered {
     offered::<agent::SpawnParams>(

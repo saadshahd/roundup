@@ -66,8 +66,6 @@ async fn i10569b_a_bare_string_target_names_the_object_shape() {
         .rup(&[
             "message",
             "report",
-            "p",
-            "me",
             "k",
             "d",
             "r",

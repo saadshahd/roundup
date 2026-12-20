@@ -931,3 +931,23 @@ async fn rd10550b_the_check_report_help_shows_the_verdict_object() {
         "{description}"
     );
 }
+
+const CROSS_PROJECT_TOOLS: [&str; 0] = [];
+
+#[test]
+fn pd11239d_no_agent_tool_requires_project_unless_allowed() {
+    let requiring: Vec<String> = tools(false)
+        .into_iter()
+        .filter(|offer| {
+            offer
+                .tool
+                .input_schema
+                .get("required")
+                .and_then(Value::as_array)
+                .is_some_and(|required| required.iter().any(|name| name == "project"))
+        })
+        .map(|offer| offer.tool.name.to_string())
+        .filter(|name| !CROSS_PROJECT_TOOLS.contains(&name.as_str()))
+        .collect();
+    assert!(requiring.is_empty(), "{requiring:?}");
+}
