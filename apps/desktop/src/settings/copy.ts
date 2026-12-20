@@ -296,6 +296,7 @@ export const copy = {
   extensionOn: "On",
   extensionOff: "Turned off",
   extensionShadowed: "Not used",
+  extensionFacts: (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · "),
   addTitle: (name: string) => `Add ${name}?`,
   addMessage: (source: string, version: string | null | undefined, asks: string) => `It comes from ${source}${version ? `, version ${version}` : ""}.\n${asks ? `It asks to: ${asks}.` : "It asks for no capability."}`,
   updateTitle: (name: string) => `Update ${name}?`,

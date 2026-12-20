@@ -68,7 +68,7 @@ export const AllExtensions = (props: { connection: ConnectedProject }) => {
             <BusyButton kind="quiet" busyLabel={copy.removing} onClick={() => clear(row())}>{row().source === "bundled" ? copy.resetExtension : copy.removeExtension}</BusyButton>
           </span>
         </div>
-        <p class="extension-description">{[copy.extensionSource[row().source], row().version, row().on ? copy.extensionOn : copy.extensionOff, row().chosen ? null : copy.extensionShadowed].filter(Boolean).join(" · ")}</p>
+        <p class="extension-description">{copy.extensionFacts(copy.extensionSource[row().source], row().version, row().on ? copy.extensionOn : copy.extensionOff, row().chosen ? null : copy.extensionShadowed)}</p>
         <Show when={row().value}>{line => <p class="extension-description">{line()}</p>}</Show>
       </div>}</For>
       <div class="extension-row">
@@ -85,7 +85,7 @@ export const AllExtensions = (props: { connection: ConnectedProject }) => {
             <span>{each().name}</span>
             <BusyButton kind="quiet" busyLabel={copy.addingExtension} onClick={() => add(each().source)}>{copy.addExtension}</BusyButton>
           </div>
-          <p class="extension-description">{[each().source, each().version].filter(Boolean).join(" · ")}</p>
+          <p class="extension-description">{copy.extensionFacts(each().source, each().version)}</p>
         </div>}</For>
       </SettingsGroup>
     </Show>
