@@ -9,6 +9,8 @@ pub use host::record_core;
 mod input;
 mod integration;
 mod output;
+#[cfg(test)]
+mod owner_tests;
 mod pictures;
 mod program;
 mod read_only;
@@ -628,6 +630,13 @@ impl Terminals {
         let number = parse_terminal_number(id).ok()?;
         let table = self.shared.table().ok()?;
         table.get(&number).and_then(|entry| entry.pid)
+    }
+
+    /// The owner of Terminal `id`: `None` when no such Terminal lives, `Some(None)` for a raw spawn.
+    pub fn owner(&self, id: &str) -> Option<Option<String>> {
+        let number = parse_terminal_number(id).ok()?;
+        let table = self.shared.table().ok()?;
+        table.get(&number).map(|entry| entry.info.owner.clone())
     }
 
     pub fn note_user_input(&self, id: &str) {

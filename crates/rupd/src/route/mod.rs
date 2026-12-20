@@ -540,25 +540,12 @@ mod tests {
             Ok(())
         }
     }
-    struct Listed;
-    #[async_trait::async_trait]
-    impl Module for Listed {
-        fn namespaces(&self) -> &'static [&'static str] {
-            &["terminal"]
-        }
-        async fn call(&self, _: &Ctx, method: &str, _: Value) -> Result<Value, RpcError> {
-            assert_eq!(method, "terminal.list");
-            Ok(
-                json!([{"id":"1", "incarnation":"fixture", "cwd":"/", "program":"", "running":true, "owner":"1"}]),
-            )
-        }
-    }
     fn fixture() -> (tempfile::TempDir, Daemon, Conn, Input) {
         let dir = tempfile::tempdir().unwrap();
         let input = Input::default();
         input.0.lock().reserve(4);
         let recorded = input.clone();
-        let mut daemon = test_daemon_with_agents(dir.path(), |_: agents::Agents| {
+        let daemon = test_daemon_with_agents(dir.path(), |_: agents::Agents| {
             let bus = Bus::new();
             let terminals = Arc::new(
                 terminal::Terminals::open(dir.path(), bus.clone())
@@ -578,7 +565,8 @@ mod tests {
         rusqlite::Connection::open(dir.path().join("project.db")).unwrap().execute_batch(
             "INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Writer',0),(2,'agent','Other',1);"
         ).unwrap();
-        daemon.register(Arc::new(Listed));
+        // The guard reads the owner from the Daemon's own Terminal table.
+        assert_eq!(daemon.terminals.open_read_only("1", 80, 24).unwrap(), "1");
         let (events, _) = mpsc::unbounded_channel();
         let conn = Conn {
             attested: false,
