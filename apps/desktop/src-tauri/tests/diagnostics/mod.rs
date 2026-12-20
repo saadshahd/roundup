@@ -260,7 +260,9 @@ fn s5810b_restore_reports_each_refusal_without_losing_projects() {
     for all in [false, true] {
         let root = dir.path().join(if all { "all" } else { "mixed" });
         std::fs::create_dir_all(&root).unwrap();
-        let config = crate::config::tests::startup_config(&root, false);
+        let mut config = crate::config::tests::startup_config(&root, false);
+        // A refused restore retries before it is listed as not running (S6505b); keep that short.
+        config.reopen_waits = [std::time::Duration::from_millis(50); 3];
         let paths: Vec<_> = ["first", "middle", "last"]
             .map(|name| root.join(name))
             .into();
