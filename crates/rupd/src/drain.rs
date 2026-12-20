@@ -128,15 +128,15 @@ async fn over(error: &rpc::RpcError, agent: &str, socket: &Path) -> bool {
     error.code == rpc::code::NOT_FOUND && crate::bridge::agent_over(agent, socket).await
 }
 
-/// This Daemon's owed items, by Agent: one read of its own queue, names only.
-fn owed(queue: &Path) -> BTreeMap<String, Vec<rpc::spool::Entry>> {
+/// This Daemon's owed items, by Agent: one read of its own queue, names only; `skip` refuses Agents.
+fn owed(queue: &Path, skip: impl Fn(&str) -> bool) -> Vec<(String, Vec<rpc::spool::Entry>)> {
     *SCANS.lock().entry(queue.to_owned()).or_default() += 1;
-    let mut by_agent: BTreeMap<String, Vec<rpc::spool::Entry>> = BTreeMap::new();
-    for entry in rpc::spool::pending(queue).unwrap_or_default() {
-        by_agent
-            .entry(entry.agent().to_owned())
-            .or_default()
-            .push(entry);
+    let mut by_agent: Vec<(String, Vec<rpc::spool::Entry>)> = Vec::new();
+    for entry in rpc::spool::pending_of(queue, |agent| !skip(agent)).unwrap_or_default() {
+        match by_agent.last_mut() {
+            Some((agent, items)) if agent == entry.agent() => items.push(entry),
+            _ => by_agent.push((entry.agent().to_owned(), vec![entry])),
+        }
     }
     by_agent
 }
@@ -145,7 +145,7 @@ fn owed(queue: &Path) -> BTreeMap<String, Vec<rpc::spool::Entry>> {
 pub async fn drain_once(root: &Path, socket: &Path) -> usize {
     let queue = rpc::spool::queue(root, socket);
     let mut workers = tokio::task::JoinSet::new();
-    for (agent, items) in owed(&queue) {
+    for (agent, items) in owed(&queue, |_| false) {
         let (queue, socket) = (queue.clone(), socket.to_owned());
         workers.spawn(async move { drain_agent(&queue, &socket, &agent, items).await.0 });
     }
@@ -247,10 +247,10 @@ pub async fn tick(
             Err(_) => backoff.failed(agent, false, Instant::now()),
         }
     }
-    for (agent, items) in owed(queue) {
-        if workers.contains_key(&agent) || backoff.waiting(&agent, Instant::now()) {
-            continue;
-        }
+    let now = Instant::now();
+    for (agent, items) in owed(queue, |agent| {
+        workers.contains_key(agent) || backoff.waiting(agent, now)
+    }) {
         let (queue, socket, name) = (queue.to_owned(), socket.to_owned(), agent.clone());
         workers.insert(
             agent,
