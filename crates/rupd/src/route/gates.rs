@@ -105,24 +105,15 @@ impl Daemon {
         let Some(id) = params["id"].as_str() else {
             return Ok(None);
         };
-        let terminals = self
-            .modules
-            .get("terminal")
-            .ok_or_else(|| RpcError::internal("terminal module is not registered"))?;
-        let listed = terminals
-            .call(&self.ctx(Actor::daemon()), "terminal.list", Value::Null)
-            .await?;
-        let infos: Vec<TerminalInfo> =
-            serde_json::from_value(listed).map_err(RpcError::internal)?;
-        match infos.iter().find(|info| info.id == id) {
-            Some(info) if show => self
+        match self.terminals.owner(id) {
+            Some(owner) if show => self
                 .agents
-                .guard_terminal_show(actor, id, info.owner.as_deref())
-                .map(|()| info.owner.clone()),
-            Some(info) => self
+                .guard_terminal_show(actor, id, owner.as_deref())
+                .map(|()| owner),
+            Some(owner) => self
                 .agents
-                .guard_terminal_read(actor, id, info.owner.as_deref(), child_read)
-                .map(|()| info.owner.clone()),
+                .guard_terminal_read(actor, id, owner.as_deref(), child_read)
+                .map(|()| owner),
             None if id.parse::<u64>().is_ok_and(|n| n.to_string() == id) => {
                 Err(RpcError::not_found(format!("terminal {id}")))
             }

@@ -11,7 +11,8 @@ const READ_RETRY_MS: i64 = 5_000;
 pub(crate) const UNREADABLE: &str = "transcript unreadable";
 pub(crate) const WRITE_FAILED: &str = "inbox write failed";
 pub(crate) const NO_RECEIPT: &str = "no receipt after four writes";
-pub(crate) const AWAITING_INPUT: &str = "held until the user's first input in this Attempt";
+pub(crate) const AWAITING_INPUT: &str =
+    "held until the user's first input in this Attempt; only the user's input releases it";
 pub(crate) const INBOX_NOT_READY: &str = "held until the receiver's inbox is ready";
 pub(crate) const RECEIVER_BUSY: &str = "the receiver is busy; written when it is idle";
 pub(crate) const NO_CHANNEL: &str = "no Channel";

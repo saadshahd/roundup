@@ -286,7 +286,7 @@ impl Daemon {
             }
         }
         let nodes = self.extensions.on_rail(nodes);
-        Ok(rpc::Reply::Value(rpc::reply(&nodes)?))
+        rpc::json(&nodes)
     }
 
     async fn queue_refused_prompt(
@@ -504,9 +504,18 @@ impl Daemon {
         if row.after == After::PromptQueue && crate::hot::above(self.observers.hot_cpu).is_some() {
             return self.queue_prompt(conn, &params).await;
         }
+        let reread = match row.after {
+            After::MessageSend => note_run.is_some(),
+            After::PromptQueue | After::Spawn => true,
+            _ => false,
+        };
+        let (sent, params) = if reread {
+            (params.clone(), params)
+        } else {
+            (params, Value::Null)
+        };
         let outcome =
-            agents::with_attestation(conn.attested, module.call(&ctx, method, params.clone()))
-                .await;
+            agents::with_attestation(conn.attested, module.call(&ctx, method, sent)).await;
         if let (Some(run_key), Ok(_)) = (&note_run, &outcome) {
             let body = params
                 .get("body")
@@ -576,25 +585,12 @@ mod tests {
             Ok(())
         }
     }
-    struct Listed;
-    #[async_trait::async_trait]
-    impl Module for Listed {
-        fn namespaces(&self) -> &'static [&'static str] {
-            &["terminal"]
-        }
-        async fn call(&self, _: &Ctx, method: &str, _: Value) -> Result<Value, RpcError> {
-            assert_eq!(method, "terminal.list");
-            Ok(
-                json!([{"id":"1", "incarnation":"fixture", "cwd":"/", "program":"", "running":true, "owner":"1"}]),
-            )
-        }
-    }
     fn fixture() -> (tempfile::TempDir, Daemon, Conn, Input) {
         let dir = tempfile::tempdir().unwrap();
         let input = Input::default();
         input.0.lock().reserve(4);
         let recorded = input.clone();
-        let mut daemon = test_daemon_with_agents(dir.path(), |_: agents::Agents| {
+        let daemon = test_daemon_with_agents(dir.path(), |_: agents::Agents| {
             let bus = Bus::new();
             let terminals = Arc::new(
                 terminal::Terminals::open(dir.path(), bus.clone())
@@ -614,7 +610,7 @@ mod tests {
         rusqlite::Connection::open(dir.path().join("project.db")).unwrap().execute_batch(
             "INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Writer',0),(2,'agent','Other',1);"
         ).unwrap();
-        daemon.register(Arc::new(Listed));
+        assert_eq!(daemon.terminals.open_read_only("1", 80, 24).unwrap(), "1");
         let (events, _) = mpsc::unbounded_channel();
         let conn = Conn {
             attested: false,
