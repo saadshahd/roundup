@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { appSettings } from "./preferences";
+import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { AppSettings } from "./AppSettings";
 import { createFakeApp } from "../testing/fakeApp";
@@ -33,4 +34,21 @@ it("a7505c_settings_shows_no_error_without_a_project", async () => {
   // The live-region announcer is always mounted and empty; an error is an alert with text.
   expect(screen.queryAllByRole("alert").filter(alert => alert.textContent?.trim())).toEqual([]);
   expect(app.calls.map(call => call.method)).not.toContain("shortcuts.export");
+});
+
+it("u11215d_engine_and_model_show_with_no_project", async () => {
+  await open(null);
+
+  expect(await screen.findByRole("button", { name: /^Engine/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^Model/ })).toBeTruthy();
+});
+
+it("u11215d_the_permission_choice_reads_ask_for_each_tool_and_sends_the_same_mode", async () => {
+  await open(null);
+  fireEvent.click(await screen.findByRole("combobox", { name: "Permission mode" }));
+  const options = await screen.findAllByRole("option");
+
+  expect(options.map(option => option.textContent)).toEqual(["Claude Code default", "Ask for each tool", "Accept edits", "Plan", "Auto"]);
+  fireEvent.click(options.find(option => option.textContent === "Ask for each tool") ?? options[0] as HTMLElement);
+  await waitFor(() => expect(appSettings().permissionMode).toBe("default"));
 });

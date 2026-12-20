@@ -14,8 +14,8 @@ it("u6372f_links_header_defaults_on_and_the_choice_rides_every_open_tab", async 
 
   render(() => <ToastHost><AppSettings app={app} project={() => "/p"} /></ToastHost>);
   window.dispatchEvent(new Event("open-app-settings"));
-  fireEvent.click(await screen.findByRole("tab", { name: "Editor" }));
-  const panel = within(await screen.findByLabelText("Editor", { selector: '[role="tabpanel"]' }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Terminal" }));
+  const panel = within(await screen.findByLabelText("Terminal", { selector: '[role="tabpanel"]' }));
   const row = await waitFor(() => panel.getByRole("switch", { name: "Links header" }));
 
   expect(appSettings().linksHeader).toBe(true);
@@ -26,4 +26,17 @@ it("u6372f_links_header_defaults_on_and_the_choice_rides_every_open_tab", async 
   expect(JSON.parse(localStorage.getItem("roundup:app-settings") ?? "null")).toEqual({ linksHeader: false });
   await waitFor(() => expect(app.calls.filter(call => call.method === "agent.linksHeader").map(call => call.params)).toEqual([{ on: true }, { on: false }]));
   connected.stopTerminalScheme();
+});
+
+it("u11215e_links_header_is_on_the_terminal_page_and_not_the_editor_page", async () => {
+  render(() => <ToastHost><AppSettings app={createFakeApp()} project={() => "/p"} /></ToastHost>);
+  window.dispatchEvent(new Event("open-app-settings"));
+  fireEvent.click(await screen.findByRole("tab", { name: "Terminal" }));
+  const terminal = within(await screen.findByLabelText("Terminal", { selector: '[role="tabpanel"]' }));
+
+  expect(within(terminal.getByRole("group", { name: "Above each Terminal" })).getByRole("switch", { name: "Links header" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: "Editor" }));
+  const editor = within(await screen.findByLabelText("Editor", { selector: '[role="tabpanel"]' }));
+
+  expect(editor.queryByRole("switch", { name: "Links header" })).toBeNull();
 });

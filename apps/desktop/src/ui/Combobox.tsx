@@ -179,7 +179,7 @@ const Root = (props: {
   </Command>;
 };
 
-const Picker = (props: { quiet?: boolean; label: string; value: string; savedLabel?: string; items: readonly ComboboxItem[]; onSelect: (value: string) => void }) => {
+const Picker = (props: { quiet?: boolean; disabled?: boolean; label: string; value: string; savedLabel?: string; items: readonly ComboboxItem[]; onSelect: (value: string) => void }) => {
   const field = useFieldControl();
   const control = field?.props({});
   const caption = createUniqueId();
@@ -193,7 +193,7 @@ const Picker = (props: { quiet?: boolean; label: string; value: string; savedLab
   const items = () => props.items.filter(item => item.label.toLocaleLowerCase().includes(query().toLocaleLowerCase()));
 
   return <div class="app-select"><span id={caption} class="app-combobox-label">{props.label}</span><Popover.Root open={open()} onOpenChange={({ open }) => { setOpen(open); setQuery(""); setHighlight(null); }} initialFocusEl={() => input}>
-    <Popover.Trigger {...control} disabled={field?.disabled() ?? false} class={props.quiet ? undefined : "app-select-trigger"} data-button={props.quiet ? "quiet" : undefined} aria-labelledby={props.quiet ? undefined : `${caption} ${valueId}`} aria-label={props.quiet ? props.label : undefined}>
+    <Popover.Trigger {...control} disabled={props.disabled || (field?.disabled() ?? false)} class={props.quiet ? undefined : "app-select-trigger"} data-button={props.quiet ? "quiet" : undefined} aria-labelledby={props.quiet ? undefined : `${caption} ${valueId}`} aria-label={props.quiet ? props.label : undefined}>
       <span id={valueId} class={chosen() ? "app-picker-value" : undefined}>{chosen()?.label ?? props.savedLabel ?? props.label}</span>
       {!props.quiet && <ChevronDown aria-hidden="true" class="app-select-mark" size={16} />}
     </Popover.Trigger>

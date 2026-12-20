@@ -86,3 +86,11 @@ it("hu10_an_added_capability_is_named_on_the_switch_row_and_approved_there", asy
 
   await waitFor(() => expect(railCallsTo(app, "extension.approve")).toEqual([{ dir: "hum", name: "hum", uses: ["ci"] }]));
 });
+
+it("u11215g_extension_text_and_number_settings_show_their_hint", async () => {
+  await mount();
+
+  const field = screen.getByRole("textbox", { name: "Todos at once" });
+
+  expect(field.parentElement?.querySelector(".settings-hint")?.textContent).toBe(copy.numberHint);
+});
