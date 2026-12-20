@@ -32,6 +32,7 @@ async fn a41_a_blocked_door_still_takes_the_part_at_idle_inside_the_bound() {
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(240)).await;
     assert_eq!(f.h.list().await[0]["parts"][0]["state"], "queued");
+    tokio::time::resume();
     f.signal(&id, "Stop").await;
     assert_eq!(f.read().await, paste("later"));
     f.signal(&id, "UserPromptSubmit").await;
@@ -72,6 +73,7 @@ async fn a42_a_failed_queued_part_can_be_retried() {
     tokio::time::advance(Duration::from_secs(301)).await;
     f.changed(&mut events, &ask["id"], "failed").await;
     assert!(f.bytes.try_recv().is_err());
+    tokio::time::resume();
     f.h.asks
         .call(
             &f.h.ctx,
