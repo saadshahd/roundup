@@ -114,6 +114,63 @@ async fn received(folder: &Path) -> String {
     .expect("the Door was told of the restart")
 }
 
+async fn note_received(folder: &Path) -> String {
+    tokio::time::timeout(Duration::from_secs(40), async {
+        loop {
+            let text: String = std::fs::read_dir(folder)
+                .unwrap()
+                .flatten()
+                .filter(|entry| entry.file_name().to_string_lossy().starts_with("received-"))
+                .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
+                .collect();
+            if text.contains("continue") {
+                return text;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the Door took up the note")
+}
+
+fn persistent(dir: &Path) {
+    std::fs::create_dir_all(dir.join("core-tmp")).unwrap();
+    std::fs::write(dir.join("core-tmp/herdr-core-persist"), "").unwrap();
+    repository(dir);
+}
+
+fn program_of(folder: &Path) -> u32 {
+    std::fs::read_dir(folder)
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("launches-"))
+        .find_map(|entry| {
+            let text = std::fs::read_to_string(entry.path()).ok()?;
+            let line = text.lines().last()?;
+            serde_json::from_str::<Value>(line).ok()?["pid"]
+                .as_u64()
+                .map(|pid| pid as u32)
+        })
+        .expect("the child's program is recorded")
+}
+
+async fn tell_door(run: &Run, door: &str) -> PathBuf {
+    let started = run
+        .user
+        .request("rail.startDoor", json!({"id": door}))
+        .await
+        .unwrap();
+    let folder = PathBuf::from(started["worktree"]["path"].as_str().unwrap());
+    run.user
+        .request(
+            "message.send",
+            json!({"to": door, "kind": "note", "body": "continue"}),
+        )
+        .await
+        .unwrap();
+    folder
+}
+
 async fn wait_launched(folder: &Path) {
     tokio::time::timeout(Duration::from_secs(10), async {
         while !std::fs::read_dir(folder).unwrap().any(|entry| {
@@ -238,38 +295,48 @@ async fn drl11082a_a_restart_keeps_an_unreattachable_child_row_worktree_and_resu
 
 #[tokio::test]
 async fn drl11082b_the_restart_note_names_each_unreattached_child() {
-    let run = Run::start_with(repository).await;
+    let run = Run::start_with(persistent).await;
+    let made = children(&run).await;
+    let lost = &made.children[0];
+    let status = std::process::Command::new("kill")
+        .args(["-9", &program_of(&lost.folder).to_string()])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    let run = restarted(run).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let folder = tell_door(&run, &made.door).await;
+
+    let note = received(&folder).await;
+    let section = &note[note.find("restart: programs not reattached").unwrap()..];
+    let line = section
+        .lines()
+        .find(|line| line.contains(&lost.name))
+        .unwrap_or_else(|| panic!("{} is not named: {section}", lost.name));
+    assert!(line.contains(&lost.id), "{line}");
+    assert!(line.contains(&lost.folder.display().to_string()), "{line}");
+    assert!(line.contains("Resume is offered"), "{line}");
+    for kept in &made.children[1..] {
+        assert!(
+            !section.contains(&kept.name) && !section.contains(&kept.id),
+            "{} was named: {section}",
+            kept.name
+        );
+    }
+    assert!(!section.contains("seed.txt"), "{section}");
+}
+
+#[tokio::test]
+async fn drl11082b_a_restart_that_loses_no_child_writes_no_such_line() {
+    let run = Run::start_with(persistent).await;
     let made = children(&run).await;
 
     let run = restarted(run).await;
     tokio::time::sleep(Duration::from_secs(3)).await;
-    let started = run
-        .user
-        .request("rail.startDoor", json!({"id": made.door}))
-        .await
-        .unwrap();
-    let folder = PathBuf::from(started["worktree"]["path"].as_str().unwrap());
-    run.user
-        .request(
-            "message.send",
-            json!({"to": made.door, "kind": "note", "body": "continue"}),
-        )
-        .await
-        .unwrap();
+    let folder = tell_door(&run, &made.door).await;
 
-    let note = received(&folder).await;
-    let section = &note[note.find("restart: programs not reattached").unwrap()..];
-    for child in &made.children {
-        let line = section
-            .lines()
-            .find(|line| line.contains(&child.name))
-            .unwrap_or_else(|| panic!("{} is not named: {section}", child.name));
-        assert!(line.contains(&child.id), "{line}");
-        assert!(line.contains(&child.folder.display().to_string()), "{line}");
-        assert!(line.contains("Resume is offered"), "{line}");
-    }
-    assert!(
-        !section.contains("seed.txt") && !section.contains("child "),
-        "{section}"
-    );
+    let note = note_received(&folder).await;
+    assert!(!note.contains("programs not reattached"), "{note}");
 }
