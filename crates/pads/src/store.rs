@@ -208,6 +208,15 @@ impl Store {
         Ok(rows.into_iter().map(|(pad, _)| pad).collect())
     }
 
+    /// Every Pad with a need, in no set order.
+    pub fn needing(&self) -> rusqlite::Result<Vec<Pad>> {
+        let mut stmt = self.db.prepare(
+            "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.position, p.need, p.kept
+             FROM pads p JOIN pad_sources s ON s.pad_key = p.key WHERE p.need IS NOT NULL",
+        )?;
+        stmt.query_map([], row_to_pad)?.collect()
+    }
+
     /// Caller holds the immediate transaction, so a refetch sees the whole accepted order.
     pub fn set_order(&self, order: &[Pad]) -> rusqlite::Result<()> {
         let mut statement = self
