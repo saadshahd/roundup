@@ -195,8 +195,7 @@ impl Daemon {
 impl Day {
     /// Asks `id` for its note, and once it is written stops `id` and starts its replacement.
     /// `Unchanged` when no note came within `NOTE_WAIT_MS`; `Failed` when no start succeeded within
-    /// `START_WINDOW_MS` of the stop. A missing note is retried like a failed read (CC6), so a report
-    /// landing meanwhile still stops the start (CC9); the last attempt starts without it (CN1).
+    /// `START_WINDOW_MS` of the stop. A missing note is retried; only the last attempt starts without it.
     async fn hand_off(mut self, id: &str, reports: &Reports) -> Handed {
         self.ask(id).await;
         let due = self.agents.now() + NOTE_WAIT_MS;
