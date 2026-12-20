@@ -70,15 +70,13 @@ fn role(name: &str) -> Option<&'static str> {
 }
 
 /// A complete inventory includes unrelated WebKit helpers with resolved ownership.
+/// R11183g: only measured processes need a start identity; another user's processes have none.
 pub fn membership(inventory: &[Measured], app: u32, daemon: u32) -> Result<Vec<Measured>, Error> {
     let mut seen = BTreeSet::new();
     let mut included = Vec::new();
     for p in inventory {
-        if !seen.insert(p.pid) || p.started == 0 {
-            return Err(Error::Membership(format!(
-                "PID {} duplicate or missing start identity",
-                p.pid
-            )));
+        if !seen.insert(p.pid) {
+            return Err(Error::Membership(format!("PID {} duplicate", p.pid)));
         }
         if p.pid == app || p.pid == daemon {
             let mut measured = p.clone();
@@ -103,6 +101,12 @@ pub fn membership(inventory: &[Measured], app: u32, daemon: u32) -> Result<Vec<M
                 p.pid, p.name
             )));
         }
+    }
+    if let Some(p) = included.iter().find(|p| p.started == 0) {
+        return Err(Error::Membership(format!(
+            "PID {} missing start identity",
+            p.pid
+        )));
     }
     if !included.iter().any(|p| p.pid == app) || !included.iter().any(|p| p.pid == daemon) {
         return Err(Error::Membership("missing App or Daemon PID".into()));

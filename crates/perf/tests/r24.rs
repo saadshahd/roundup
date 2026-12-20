@@ -476,6 +476,44 @@ fn r11183a_round_error_names_cause_on_unreached_phases() {
 }
 
 #[test]
+fn r11183g_another_users_processes_need_no_start_identity() {
+    let mut inventory = vec![
+        measured(1, "roundup", Some(1)),
+        measured(2, "rupd", Some(1)),
+        measured(3, "com.apple.WebKit.WebContent", Some(1)),
+        measured(7, "claude", None),
+        measured(8, "com.apple.WebKit.WebContent", Some(99)),
+    ];
+    inventory[3].started = 0;
+    inventory[4].started = 0;
+    inventory[4].parent = Some(99);
+    assert_eq!(
+        membership(&inventory, 1, 2)
+            .unwrap()
+            .iter()
+            .map(|p| p.pid)
+            .collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    for measured_pid in [0, 1, 2] {
+        let mut unknown = inventory.clone();
+        unknown[measured_pid].started = 0;
+        assert!(
+            membership(&unknown, 1, 2)
+                .unwrap_err()
+                .to_string()
+                .contains("start identity")
+        );
+    }
+    inventory.push(measured(7, "claude", None));
+    assert!(
+        membership(&inventory, 1, 2)
+            .unwrap_err()
+            .to_string()
+            .contains("duplicate")
+    );
+}
+#[test]
 fn r11183d_host_facts_come_from_commands_and_battery_is_refused() {
     use perf::idle::{power_source, release_profile};
     assert_eq!(
