@@ -56,6 +56,13 @@ impl Agents {
     }
 }
 
+fn continues(name: &str) -> String {
+    format!("Continues {name}")
+        .chars()
+        .take(crate::name::MAX_CHARS)
+        .collect()
+}
+
 pub const UNREAD_HEADING: &str = "\n\nReplies the earlier Agent never read:";
 
 pub const QUESTIONS_HEADING: &str =
@@ -379,6 +386,7 @@ impl Agents {
         let params = serde_json::from_value(serde_json::json!({
             "cwd": self.project_dir(),
             "parent": node.parent,
+            "name": Some(continues(&node.name)),
             "order": order,
             "prompt": order.is_none().then_some(&details),
             "engine": reroute.then_some(models::AUTO),

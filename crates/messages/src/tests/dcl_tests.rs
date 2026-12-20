@@ -324,3 +324,13 @@ fn written_by(inbox: &Gated) -> Vec<Vec<u32>> {
         .map(|batch| batch.iter().map(|w| w.0).collect())
         .collect()
 }
+
+#[test]
+fn srr4_a_door_message_to_its_resumed_job_is_not_held_for_user_input() {
+    assert_eq!(
+        failure::waiting_reason(true, contracts::agent::Inbox::Ok),
+        None
+    );
+    let held = failure::waiting_reason(false, contracts::agent::Inbox::Ok).unwrap();
+    assert!(held.contains("user's first input"), "{held}");
+}

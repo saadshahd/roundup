@@ -32,6 +32,10 @@ impl Daemon {
 
 impl Day {
     async fn reroute(&self, id: &str, until: i64) -> Result<(), RpcError> {
+        let attempt = self.reports.attempt(id);
+        if self.reports.reported(id, attempt.as_deref()) {
+            return Ok(());
+        }
         let Some((engine, model)) = self.agents.note_quota_exhausted(id, until)? else {
             return Ok(());
         };
