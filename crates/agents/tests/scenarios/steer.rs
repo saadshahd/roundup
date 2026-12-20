@@ -59,7 +59,7 @@ pub(crate) async fn until_typed(f: &Fixture, len: usize) -> String {
     panic!("{len} bytes were never typed: {:?}", read(&typed(f)));
 }
 
-async fn start(f: &Fixture, id: &str) {
+pub(crate) async fn start(f: &Fixture, id: &str) {
     signal(f, id, "SessionStart").await;
     let mut tick = tokio::time::interval(Duration::from_millis(20));
     while !typed(f).exists() {

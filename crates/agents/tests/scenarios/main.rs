@@ -5,6 +5,7 @@
     clippy::indexing_slicing
 )]
 mod a24;
+mod ax11230d;
 mod a26;
 mod a33;
 mod a34;

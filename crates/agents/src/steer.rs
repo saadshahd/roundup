@@ -1,4 +1,5 @@
 use super::*;
+use crate::steer_error::SteerError;
 
 impl Shared {
     /// A4452a: send the coordination text of `id`'s `attempt` to its Claude inbox on a task of its
@@ -508,6 +509,21 @@ impl Shared {
                             kind,
                         }));
                     }
+                }
+                if !verbatim
+                    && first.is_none()
+                    && record.is_none()
+                    && matches!(kind, Kind::Idle)
+                    && self
+                        .terminals
+                        .read_screen(run.terminal_id(), None)
+                        .is_ok_and(|screen| crate::jobs::prompt_holds_text(&screen.lines))
+                {
+                    return Err(SteerError::Refused(PromptError::Busy {
+                        id: id.to_owned(),
+                        name: name.clone(),
+                        kind,
+                    }));
                 }
                 let ahead = run.first().pending() && first.is_none();
                 // An idle Signal can precede the first Steer's task resuming from its ack.

@@ -280,7 +280,8 @@ pub(crate) async fn deliver_typed(
     pick: Pick,
 ) -> Result<(), Error> {
     failure::forget_settled(inner)?;
-    let notes = load_typed_queue(inner, agent, at, pick)?;
+    let mut notes = load_typed_queue(inner, agent, at, pick)?;
+    notes.truncate(1);
     if notes.is_empty() {
         return Ok(());
     }
