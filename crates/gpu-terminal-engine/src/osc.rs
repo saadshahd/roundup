@@ -18,6 +18,18 @@ pub fn reply_query(reply: &[u8]) -> Option<TerminalQuery> {
         });
     }
     let body = reply.strip_prefix(b"\x1b[")?;
+    if let Some(report) = body
+        .strip_prefix(b"?")
+        .and_then(|rest| rest.strip_suffix(b"$y"))
+    {
+        let mode = std::str::from_utf8(report)
+            .ok()?
+            .split(';')
+            .next()?
+            .parse()
+            .ok()?;
+        return Some(TerminalQuery::Mode { mode });
+    }
     let (&last, params) = body.split_last()?;
     if last != b'c' {
         return None;
@@ -39,5 +51,16 @@ pub fn forwards_reply(reply: &[u8]) -> bool {
     match reply_query(reply) {
         Some(query) => decide(&query) == Reply::Forward,
         None => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::forwards_reply;
+
+    #[test]
+    fn x21_the_engine_leaves_only_the_mode_2031_report_to_the_daemon() {
+        assert!(!forwards_reply(b"\x1b[?2031;2$y"));
+        assert!(forwards_reply(b"\x1b[?2026;2$y"));
     }
 }

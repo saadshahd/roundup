@@ -214,7 +214,6 @@ impl Shared {
         }
     }
 
-    /// Answers `requests` in order; `notices` is whether mode 2031 was on before the first.
     pub(super) fn answer(
         &self,
         slot: slots::Slot,

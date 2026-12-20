@@ -11,6 +11,9 @@ pub enum TerminalQuery {
         params: String,
         final_byte: char,
     },
+    Mode {
+        mode: u16,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +39,8 @@ pub fn decide(query: &TerminalQuery) -> Reply {
             (Some('>'), 'q') => Reply::Suppress,
             _ => Reply::Forward,
         },
+        TerminalQuery::Mode { mode: 2031 } => Reply::Suppress,
+        TerminalQuery::Mode { .. } => Reply::Forward,
     }
 }
 
