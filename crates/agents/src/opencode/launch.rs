@@ -65,6 +65,33 @@ fn plugin_dir(data: &Path, id: AgentId) -> PathBuf {
     agents_dir(data).join(format!("{id}.opencode"))
 }
 
+pub(crate) fn inbox_socket(
+    var: impl Fn(&str) -> Option<OsString>,
+    data: &Path,
+    id: AgentId,
+) -> Option<PathBuf> {
+    let temp = var("TMPDIR")
+        .filter(|dir| !dir.is_empty())
+        .map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
+    super::inbox::socket_path(&temp, &plugin_dir(data, id))
+}
+
+fn socket_folder(socket: &Path) -> Result<(), RpcError> {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(folder) = socket.parent() else {
+        return Ok(());
+    };
+    if is_symlink(folder) {
+        return Err(RpcError::new(
+            code::INVALID_PARAMS,
+            format!("{} is a symlink", folder.display()),
+        ));
+    }
+    std::fs::create_dir_all(folder).map_err(RpcError::internal)?;
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
+        .map_err(RpcError::internal)
+}
+
 /// Where the pinned moo.md plugin unpacks, inside the naming plugin's folder so `discard` removes both.
 fn moo_dir(plugin_dir: &Path) -> PathBuf {
     plugin_dir.join("moo")
@@ -128,11 +155,16 @@ pub(super) fn launch_with(
         .rup
         .to_str()
         .ok_or_else(|| RpcError::internal("rup path is not UTF-8"))?;
+    let socket = inbox_socket(&var, request.data, id);
+    if let Some(socket) = &socket {
+        socket_folder(socket)?;
+    }
     let plugin = plugin_script(
         rup,
         id,
         request.attempt,
         request.model.filter(|_| request.resume.is_none()),
+        socket.as_deref(),
     )?;
     let dir_path = dir
         .to_str()
@@ -290,7 +322,16 @@ fn plugin_script(
     id: AgentId,
     attempt: &str,
     model: Option<&str>,
+    socket: Option<&Path>,
 ) -> Result<String, RpcError> {
+    let socket = match socket {
+        Some(path) => serde_json::to_string(
+            path.to_str()
+                .ok_or_else(|| RpcError::internal("plugin socket path is not UTF-8"))?,
+        )
+        .map_err(RpcError::internal)?,
+        None => "null".to_owned(),
+    };
     let rup = serde_json::to_string(rup).map_err(RpcError::internal)?;
     let id = serde_json::to_string(&id.to_string()).map_err(RpcError::internal)?;
     let attempt = serde_json::to_string(attempt).map_err(RpcError::internal)?;
@@ -315,8 +356,14 @@ fn plugin_script(
     };
     Ok(format!(
         "import {{ spawnSync }} from \"node:child_process\";\n\
+         import {{ chmodSync, rmSync }} from \"node:fs\";\n\
+         import {{ createServer }} from \"node:net\";\n\
          \n\
+         const SOCKET = {socket};\n\
+         const OWN = \"{own}\";\n\
+         const LINE_MAX = 1048576;\n\
          let last;\n\
+         let session;\n\
          const signal = (payload) => {{\n\
          \x20 try {{\n\
          \x20   spawnSync({rup}, [\"signal\", {id}], {{\n\
@@ -342,6 +389,44 @@ fn plugin_script(
          \x20 }});\n\
          }};\n\
          \n\
+         const deliver = async (ctx, line) => {{\n\
+         \x20 try {{\n\
+         \x20   const request = JSON.parse(line);\n\
+         \x20   const sessionID = session ?? request.session;\n\
+         \x20   if (typeof sessionID !== \"string\" || !sessionID.startsWith(\"ses_\")) return {{ ok: false, error: \"no session\" }};\n\
+         \x20   if (!Number.isInteger(request.id) || typeof request.text !== \"string\") return {{ ok: false, error: \"bad request\" }};\n\
+         \x20   const id = `${{OWN}}${{sessionID.slice(4)}}_${{request.id}}`;\n\
+         \x20   const message = await ctx.session.prompt({{ sessionID, id, text: request.text, delivery: \"queue\" }});\n\
+         \x20   return message?.id === id ? {{ ok: true, id }} : {{ ok: false, error: \"not acknowledged\" }};\n\
+         \x20 }} catch (error) {{\n\
+         \x20   return {{ ok: false, error: String(error?.message ?? error).slice(0, 200) }};\n\
+         \x20 }}\n\
+         }};\n\
+         const listen = (ctx) => {{\n\
+         \x20 if (!SOCKET) return;\n\
+         \x20 try {{ rmSync(SOCKET, {{ force: true }}); }} catch {{}}\n\
+         \x20 const server = createServer((socket) => {{\n\
+         \x20   let line = \"\";\n\
+         \x20   socket.setEncoding(\"utf8\");\n\
+         \x20   socket.on(\"error\", () => {{}});\n\
+         \x20   socket.on(\"data\", (chunk) => {{\n\
+         \x20     line += chunk;\n\
+         \x20     const end = line.indexOf(\"\\n\");\n\
+         \x20     if (end < 0) {{\n\
+         \x20       if (line.length > LINE_MAX) socket.destroy();\n\
+         \x20       return;\n\
+         \x20     }}\n\
+         \x20     socket.removeAllListeners(\"data\");\n\
+         \x20     deliver(ctx, line.slice(0, end)).then((reply) => socket.end(JSON.stringify(reply) + \"\\n\"));\n\
+         \x20   }});\n\
+         \x20 }});\n\
+         \x20 server.on(\"error\", () => {{}});\n\
+         \x20 server.listen(SOCKET, () => {{\n\
+         \x20   try {{ chmodSync(SOCKET, 0o600); }} catch {{}}\n\
+         \x20 }});\n\
+         \x20 server.unref?.();\n\
+         }};\n\
+         \n\
          export const RoundupSignal = async () => ({{\n\
          \x20 \"chat.message\": async (input, output) => send(input, output),\n\
          }});\n\
@@ -352,6 +437,8 @@ fn plugin_script(
          \x20   const pin = {pin};\n\
          {resolve}\
          \x20   ctx.session.hook(\"prompt\", async (event) => {{\n\
+         \x20     if (typeof event?.sessionID === \"string\" && event.sessionID.startsWith(\"ses_\")) session = event.sessionID;\n\
+         \x20     if (typeof event?.messageID === \"string\" && event.messageID.startsWith(OWN)) return;\n\
          \x20     if (pin && event?.sessionID) {{\n\
          \x20       try {{ await ctx.session.switchModel({{ sessionID: event.sessionID, model: pin }}); }} catch {{}}\n\
          \x20     }}\n\
@@ -363,8 +450,10 @@ fn plugin_script(
          \x20   const directory = ctx.location?.directory;\n\
          \x20   ctx.tool?.hook(\"execute.before\", (event) => tool(\"tool.execute.before\", directory, event));\n\
          \x20   ctx.tool?.hook(\"execute.after\", (event) => tool(\"tool.execute.after\", directory, event));\n\
+         \x20   listen(ctx);\n\
          \x20 }},\n\
-         }};\n"
+         }};\n",
+        own = super::inbox::ID_PREFIX,
     ))
 }
 

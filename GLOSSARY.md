@@ -302,6 +302,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Offshoot (`agent.offshoot`, `Agents::offshoot`, `Origin::Offshoot`, `Rail::place_after`, `Launcher::forking`: a new Agent that continues a stopped Agent's saved conversation under a new session id, placed right after it) | Fork | — |
 | Mode first prompt (`ModePromptParams`, `RailNode.mode_prompt`, `agent.setModePrompt`) | First prompt | — |
 | Claude inbox (`CoordinationSink`, `with_coordination`, `coordinate`) | same | — |
+| Hand-over (`Handover`, `Agents::hand_over`, `NoteInbox::hand_over`: one Message handed to an Agent's Engine plugin, delivered only on its acknowledgement; `Typed` when no plugin takes it) | none | — |
 | Mcp | same | — |
 | Tool call | same | — |
 | Stray | same | — |

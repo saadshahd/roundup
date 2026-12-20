@@ -421,6 +421,13 @@ pub fn takes_typing(status: &Status) -> bool {
         || stop_asks(status.kind, &status.label)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Handover {
+    Typed,
+    Delivered,
+    Unacked(String),
+}
+
 /// Why a Steer (`Agents::prompt`) did not land (H11).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PromptError {
