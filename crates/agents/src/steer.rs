@@ -482,7 +482,10 @@ impl Shared {
                         _ => not_found(&name),
                     }));
                 };
-                if run.relaunching() && first.is_none() && record.is_none() {
+                if (run.relaunching() || run.resumed_cold() && !verbatim)
+                    && first.is_none()
+                    && record.is_none()
+                {
                     return Err(SteerError::Refused(PromptError::Busy {
                         id: id.to_owned(),
                         name: name.clone(),
