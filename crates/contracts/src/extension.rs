@@ -137,6 +137,10 @@ pub enum SettingKind {
     Count,
     Choice,
     Text,
+    #[schemars(
+        description = "XM6: write-only, kept in the Keychain; the page and `extension.settings` report only `set` or `not set`."
+    )]
+    Secret,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

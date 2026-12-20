@@ -11,6 +11,8 @@ const PERMISSIONS: [&str; 9] = [
     "agents", "todos", "pads", "project", "models", "bus", "ui", "store", "clock",
 ];
 
+const RESERVED: &str = "ext";
+
 /// MC42: what a single-file action may use, with no manifest to ask for more.
 const NARROW: [&str; 3] = ["todos", "pads", "store"];
 
@@ -21,6 +23,7 @@ fn is_single_file(path: &Path) -> bool {
             .is_some_and(|ext| ext == "js" || ext == "mjs")
 }
 
+#[derive(Default)]
 pub(super) struct Manifest {
     pub name: String,
     pub module: String,
@@ -38,6 +41,30 @@ pub(super) struct Manifest {
     pub description: Option<String>,
     /// HU61: the `rup <name> <command>` subcommands the manifest declares.
     pub commands: Vec<CommandDecl>,
+    pub version: Option<String>,
+    pub value: Option<String>,
+}
+
+fn rates_only(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let counted = words.windows(2).any(|pair| match pair {
+        [number, unit] => {
+            number.chars().all(|c| c.is_ascii_digit()) && matches!(*unit, "call" | "calls")
+        }
+        _ => false,
+    });
+    !lower.contains('$')
+        && !counted
+        && !words.iter().any(|word| {
+            matches!(
+                *word,
+                "cost" | "costs" | "price" | "prices" | "token" | "tokens"
+            )
+        })
 }
 
 /// HU61: the words `rup` takes first, which no Extension that declares commands may be named: each
@@ -92,6 +119,8 @@ pub(super) fn read(path: &Path) -> Result<(std::path::PathBuf, Manifest), String
             settings: Vec::new(),
             description: None,
             commands: Vec::new(),
+            version: None,
+            value: None,
         };
         return Ok((path.parent().unwrap_or(path).to_path_buf(), manifest));
     }
@@ -111,6 +140,10 @@ fn read_folder(folder: &Path) -> Result<Manifest, String> {
         _ => Err(format!("{at}: \"{key}\" is missing or not a string")),
     };
     let name = string("name")?;
+    let mut parts = Path::new(&name).components();
+    if !(matches!(parts.next(), Some(std::path::Component::Normal(_))) && parts.next().is_none()) {
+        return Err(format!("{at}: \"name\" must be a single folder name"));
+    }
     let module = string("module")?;
     let permissions = value
         .field("permissions")
@@ -146,8 +179,25 @@ fn read_folder(folder: &Path) -> Result<Manifest, String> {
             "{at}: \"module\" \"{module}\" is outside the Extension's own folder"
         ));
     }
+    if name == RESERVED {
+        return Err(format!(
+            "{at}: \"{RESERVED}\" is a reserved rup name, so no Extension is named it"
+        ));
+    }
     let commands = commands(&value, &at, &name)?;
+    if let Some(listed) = value.get("leaves").filter(|listed| !listed.is_null()) {
+        serde_json::from_value::<Vec<String>>(listed.clone())
+            .map_err(|_| format!("{at}: \"leaves\" is not a list of text"))?;
+    }
+    let line = value.field("value").as_str().map(str::to_owned);
+    if let Some(line) = line.as_deref().filter(|line| !rates_only(line)) {
+        return Err(format!(
+            "{at}: \"value\" \"{line}\" holds more than rates and per-call times"
+        ));
+    }
     Ok(Manifest {
+        value: line,
+        version: value.field("version").as_str().map(str::to_owned),
         name,
         module,
         permissions,
@@ -247,8 +297,8 @@ pub(super) fn check_value(decl: &SettingDecl, value: &Value) -> Result<(), Strin
         SettingKind::Bool => Err("must be true or false".into()),
         SettingKind::Count if value.as_u64().is_some_and(|n| u32::try_from(n).is_ok()) => Ok(()),
         SettingKind::Count => Err("must be a whole number of 0 or more".into()),
-        SettingKind::Text if value.is_string() => Ok(()),
-        SettingKind::Text => Err("must be text".into()),
+        SettingKind::Text | SettingKind::Secret if value.is_string() => Ok(()),
+        SettingKind::Text | SettingKind::Secret => Err("must be text".into()),
         SettingKind::Choice => {
             let choices = decl.choices.as_deref().unwrap_or_default();
             match value.as_str() {

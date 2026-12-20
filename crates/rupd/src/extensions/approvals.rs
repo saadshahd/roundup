@@ -45,6 +45,17 @@ impl Approvals {
         }
     }
 
+    pub(super) fn forget(&self, folder: &str) -> std::io::Result<()> {
+        let drop = |approved: &mut BTreeMap<String, Approved>| approved.remove(folder).is_some();
+        match &self.path {
+            Some(path) => record::update(path, drop),
+            None => {
+                drop(&mut self.kept.lock());
+                Ok(())
+            }
+        }
+    }
+
     /// `uses` is sorted and without repeats, as the manifest reader gives it. A failed write
     /// grants nothing, here or in another Daemon.
     pub(super) fn record(
