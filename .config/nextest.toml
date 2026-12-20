@@ -600,9 +600,10 @@ max-threads = 4
 filter = 'package(rup) & (binary(/^(e12_model_boundary|e6_shim|d2_agent_status|door_actions|q11_plugins|x17_scheme|yolo_modes|u2694c_linked_content)$/) | binary(o12) | (binary(e2e) & test(/^(?:\w+::)?(e11_a_tool_result_matches_the_next_turn|b24_a_door_reads_its_brief_then_creates_and_updates_a_todo_over_mcp|a33_an_idle_agent_with_a_blocked_todo_reads_blocked|a33_completing_the_blocker_reads_idle|a33_deleting_the_todo_reads_idle|d3_provenance_names_the_agent_that_created_the_todo|a16_removing_an_agent_leaves_its_pads_and_todos_untouched|t8_creator_survives_removing_the_agent_that_made_the_todo)$/)))'
 test-group = 'real-claude'
 
-# E10 E11: reserve the shared pool for B21 so its 8 s acknowledgement stays clear of other real Claudes.
+# E10 E11: reserve the shared pool for B21 so its 8 s acknowledgement stays clear of other real Claudes; a Daemon call never answered ends its test at 3 min.
 
 [[profile.default.overrides]]
 filter = 'package(rupd) & binary(b21_stopped_door) & not test(n7_launch_sites_clean_on_success_and_failure)'
 test-group = 'real-claude'
 threads-required = 4
+slow-timeout = { period = "60s", terminate-after = 3 }

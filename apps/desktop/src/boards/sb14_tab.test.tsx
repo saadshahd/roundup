@@ -35,7 +35,7 @@ const lip = () => {
   return found;
 };
 
-const pointer = (type: "pointerdown" | "pointermove" | "pointerup", y: number, t: number, target = lip()) => {
+const pointer = (type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel", y: number, t: number, target = lip()) => {
   const event = new MouseEvent(type, { clientY: y, button: 0, bubbles: true });
 
   Object.defineProperty(event, "timeStamp", { value: t });
@@ -227,3 +227,16 @@ it("sb14_the_tab_shows_only_where_the_selected_rail_item_has_a_board", async () 
   fixture.connected.rail.select(HOME);
   await waitFor(() => expect(document.querySelector(".board-tab")).not.toBeNull());
 });
+
+for (const end of ["pointerup", "pointercancel"] as const) {
+  it(`sb18_a_${end === "pointerup" ? "released" : "cancelled"}_tab_drag_removes_the_tab_from_an_open_board`, async () => {
+    await shutFixture();
+
+    pointer("pointerdown", 0, 0, tab());
+    pointer("pointermove", 300, 100, tab());
+    await waitFor(() => expect(centre()).not.toBeNull());
+    pointer(end, 300, 200, tab());
+    await waitFor(() => expect(progress()).toBe(1));
+    await waitFor(() => expect(document.querySelector(".board-tab")).toBeNull());
+  });
+}
