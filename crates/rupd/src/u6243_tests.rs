@@ -235,11 +235,12 @@ async fn walk(steps: Vec<Step>) -> Told {
                     .await;
             }
             Step::Enqueue => {
+                let first = call(&run.daemon, "todo.create", json!({"title":"first"})).await;
                 let todo = call(&run.daemon, "todo.create", json!({"title":"queued"})).await;
                 call(
                     &run.daemon,
                     "todo.startWorkstream",
-                    json!({"id":todo["id"],"name":"Later","start":{"kind":"queued"}}),
+                    json!({"id":todo["id"],"name":"Later","start":{"kind":"afterTodo","todo":first["id"]}}),
                 )
                 .await;
                 queue_drained(&run).await;

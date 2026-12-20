@@ -43,9 +43,8 @@ it("u3743_create_calls_start_workstream_once_with_the_chosen_start", async () =>
   const dialog = within(await openDialog());
 
   expect(dialog.getByLabelText<HTMLTextAreaElement>("Workstream name").value).toBe("Ship the login fix");
-  expect(dialog.getAllByRole("radio").map(radio => radio.closest("label")?.textContent)).toEqual(["Start now", "Start when free", "Start after Todo"]);
-  expect(dialog.getByRole("radio", { name: "Start when free" }).getAttribute("aria-checked")).toBe("true");
-  await pick(dialog.getByRole("radio", { name: "Start now" }));
+  expect(dialog.getAllByRole("radio").map(radio => radio.closest("label")?.textContent)).toEqual(["Start now", "Start after Todo"]);
+  expect(dialog.getByRole("radio", { name: "Start now" }).getAttribute("aria-checked")).toBe("true");
   fireEvent.input(dialog.getByLabelText("Workstream name"), { target: { value: "Login" } });
   fireEvent.click(dialog.getByRole("button", { name: "Create" }));
 

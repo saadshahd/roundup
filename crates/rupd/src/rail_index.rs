@@ -18,10 +18,6 @@ impl<'a> RailIndex<'a> {
         self.by_id.get(id).copied()
     }
 
-    pub(crate) fn contains(&self, id: &str) -> bool {
-        self.by_id.contains_key(id)
-    }
-
     /// The nearest Workstream at or above `id`. A Group on the way is climbed past, as is any
     /// other node that is not a Workstream.
     pub(crate) fn workstream_of(&self, id: &str) -> Option<&'a RailNode> {

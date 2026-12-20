@@ -324,8 +324,6 @@ pub fn types() -> specta::Types {
         .register::<crate::workstream::QueueFailure>()
         .register::<crate::workstream::QueueState>()
         .register::<crate::workstream::QueuedWorkstream>()
-        .register::<crate::workstream::QueueMoveParams>()
-        .register::<crate::workstream::CapParams>()
         .register::<crate::workstream::RewindTurn>()
         .register::<crate::workstream::RewindParams>()
         .register::<crate::workstream::RewindState>()

@@ -21,7 +21,7 @@ const roles = (door: { engine: string | null; model: string | null; effort: stri
 
 const mount = async (served = roles({ engine: null, model: null, effort: null }), offered = engines) => {
   const mounted = await mountRail([]);
-  mounted.app.handlers["project.get"] = () => ({ worktrees: { on: false, check: null }, mcp: { on: true }, workstreamCap: null, machine: null, models: { roles: served } });
+  mounted.app.handlers["project.get"] = () => ({ worktrees: { on: false, check: null }, mcp: { on: true }, machine: null, models: { roles: served } });
   mounted.app.handlers["models.list"] = () => ({ engines: offered });
   mounted.app.handlers["project.setModels"] = () => null;
   render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}><ProjectPage /></ConnectedProjectContext></ToastHost>);
@@ -45,7 +45,7 @@ it("u8336_a_models_group_holds_a_row_per_role_with_use_the_default_first", async
 
 it("u8336_no_roles_shows_no_group", async () => {
   await mount([]);
-  await screen.findByLabelText("Workstreams at once");
+  await screen.findByLabelText("Check");
   expect(screen.queryAllByRole("combobox")).toHaveLength(0);
   expect(screen.queryAllByRole("button", { name: /Engine/ })).toHaveLength(0);
 });

@@ -7,6 +7,5 @@ export type ProjectSettings = {
 	worktrees: project$Worktrees.Worktrees,
 	models: project$ProjectModels.ProjectModels,
 	mcp: project$Mcp.Mcp,
-	workstreamCap: number | null,
 	machine: string | null,
 };

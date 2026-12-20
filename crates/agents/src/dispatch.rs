@@ -856,13 +856,11 @@ impl Agents {
             let models = self.project_models()?;
             let mcp = shared.rail().get_mcp()?;
             let machine = shared.rail().get_machine()?;
-            let workstream_cap = shared.rail().get_workstream_cap()?;
             Ok(ProjectSettings {
                 machine,
                 worktrees,
                 models,
                 mcp,
-                workstream_cap,
             })
         }
     }

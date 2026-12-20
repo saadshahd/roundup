@@ -274,7 +274,5 @@
     Method { name: "todo.startWorkstream", params: "workstream_StartWorkstreamParams", result: "agent_RailNode" },
     Method { name: "workstream.queue", params: "null", result: "workstream_QueueState" },
     Method { name: "workstream.dequeue", params: "workstream_QueuedWorkstream", result: "null" },
-    Method { name: "workstream.queueMove", params: "workstream_QueueMoveParams", result: "null" },
     Method { name: "workstream.startNow", params: "workstream_QueuedWorkstream", result: "agent_RailNode" },
-    Method { name: "project.setWorkstreamCap", params: "workstream_CapParams", result: "null" },
 ]
