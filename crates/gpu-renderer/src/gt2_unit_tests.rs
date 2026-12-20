@@ -517,7 +517,6 @@ fn gt2_a_cell_the_engine_calls_narrow_stays_in_its_neighbours_run() -> Result<()
     Ok(())
 }
 
-/// DOD bench: `cargo test -p gpu-renderer --release dod_bench_ -- --ignored --nocapture`.
 #[test]
 #[ignore = "timing bench, run by hand"]
 fn dod_bench_shape_row_non_ascii_runs() -> Result<(), Box<dyn Error>> {

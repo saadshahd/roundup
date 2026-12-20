@@ -1,4 +1,3 @@
-//! DOD bench: `cargo test -p gpu-terminal-engine --release --test dod_bench_link_hover -- --ignored --nocapture`.
 use gpu_terminal_engine::{
     EngineError, FontConfig, GpuTerminal, MouseAction, Size, SurfaceRect, default_theme_palette,
 };

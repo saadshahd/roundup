@@ -1,4 +1,3 @@
-//! DOD bench: `cargo test -p gpu-terminal-engine --release --test dod_bench_frame_bridge -- --ignored --nocapture`.
 use ghostty_vt::Terminal;
 use gpu_terminal_engine::turns_ux::SemanticTurnTracker;
 use gpu_terminal_engine::{EngineError, FrameBridge};
