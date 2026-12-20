@@ -1,4 +1,4 @@
-/* PK1, PK2: small multiples. The row's height is its cells'; a selected cell grows by transform, which moves nothing else. */
+/* PK1, PK12: small multiples. The row's height is its cells'; no option state changes a box. */
 .visual-pick .pick-row {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
@@ -21,8 +21,7 @@
   overflow: hidden;
   background: var(--ground);
   cursor: pointer;
-  transform-origin: 50% 0;
-  transition: transform var(--duration-reduced) var(--easing-out), scale var(--duration-press) var(--easing-out);
+  transition: opacity var(--duration-reduced) var(--easing-out), border-color var(--duration-reduced) var(--easing-out);
 }
 
 .pick-caption {
@@ -33,22 +32,20 @@
   color: var(--text);
 }
 
-.pick-option:first-child {
-  transform-origin: 0 0;
+.pick-option[aria-checked="true"] {
+  border-color: var(--accent);
 }
 
-.pick-option:last-child {
-  transform-origin: 100% 0;
-}
-
-.pick-option[aria-pressed="true"] {
-  z-index: 1;
-  background: var(--ground);
-  transform: scale(1.25);
-}
-
-.pick-option[aria-pressed="true"] :is(.pick-letter, .pick-caption) {
+.pick-option[aria-checked="true"] :is(.pick-letter, .pick-caption) {
   color: var(--accent);
+}
+
+.pick-option[aria-checked="true"] .pick-letter::after {
+  content: " ✓";
+}
+
+.pick-row:has([aria-checked="true"]) .pick-option:not([aria-checked="true"], :hover, :focus-visible) {
+  opacity: 0.55;
 }
 
 .pick-letter {
@@ -57,7 +54,7 @@
   font-weight: 600;
 }
 
-/* The caption and the content wrap, so a cell shows all of its option at rest and grown. */
+/* The caption and the content wrap, so a cell shows all of its option. */
 .pick-caption {
   overflow-wrap: anywhere;
   font-size: var(--text-small);
@@ -105,15 +102,5 @@
 @media (prefers-reduced-motion: reduce) {
   .pick-option {
     transition: none;
-  }
-
-  .pick-option[aria-pressed="true"] {
-    animation: pick-fade var(--duration-reduced) var(--easing-out);
-  }
-}
-
-@keyframes pick-fade {
-  from {
-    opacity: 0;
   }
 }

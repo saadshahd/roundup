@@ -120,7 +120,6 @@ it("pk1_selecting_writes_nothing_and_the_source_stays_byte_exact", async () => {
   const before = editor.getText();
 
   fireEvent.click(at(1));
-  fireEvent.click(at(1));
   fireEvent.keyDown(at(1), { key: "Escape" });
 
   expect(writes).toEqual({ change: 0, text: 0 });
@@ -128,69 +127,11 @@ it("pk1_selecting_writes_nothing_and_the_source_stays_byte_exact", async () => {
   expect(before).toBe(source);
 });
 
-it("pk2_a_click_selects_one_option_and_a_second_click_picks_it", async () => {
-  await mountPad(three());
-  fireEvent.click(at(2));
-
-  expect(options().map((each) => each.getAttribute("aria-pressed"))).toEqual(["false", "false", "true"]);
-  fireEvent.click(at(0));
-  expect(options().map((each) => each.getAttribute("aria-pressed"))).toEqual(["true", "false", "false"]);
-  expect(document.querySelector(".is-picked")).toBeNull();
-  fireEvent.click(at(0));
-  expect(options()[0]?.classList.contains("is-picked")).toBe(true);
-});
-
-it("pk2_enter_on_the_selected_option_picks_it", async () => {
-  const user = userEvent.setup();
-
-  await mountPad(three());
-  at(1).focus();
-  await user.keyboard("{Enter}");
-  expect(options()[1]?.getAttribute("aria-pressed")).toBe("true");
-  expect(document.querySelector(".is-picked")).toBeNull();
-  await user.keyboard("{Enter}");
-  expect(options()[1]?.classList.contains("is-picked")).toBe(true);
-});
-
-it("pk2_selecting_leaves_every_other_element_where_it_was", async () => {
-  await mountPad(three());
-  const row = at(0).parentElement ?? document.body;
-  const before = [...row.children];
-  const around = [...(row.closest(".visual-block")?.parentElement?.children ?? [])];
-
-  fireEvent.click(at(2));
-
-  expect([...row.children]).toEqual(before);
-  expect([...(row.closest(".visual-block")?.parentElement?.children ?? [])]).toEqual(around);
-});
-
-it("pk2_esc_clears_the_selection", async () => {
-  await mountPad(three());
-  fireEvent.click(at(1));
-  fireEvent.keyDown(at(1), { key: "Escape" });
-  expect(options().every((each) => each.getAttribute("aria-pressed") === "false")).toBe(true);
-
-  fireEvent.click(at(1));
-  fireEvent.pointerDown(document.body);
-  expect(options().every((each) => each.getAttribute("aria-pressed") === "false")).toBe(true);
-});
-
-it("pk2_the_options_are_buttons_with_a_pressed_state", async () => {
-  await mountPad(three());
-  const buttons = options();
-
-  expect(buttons.every((each) => each.tagName === "BUTTON" && each.hasAttribute("aria-pressed"))).toBe(true);
-  at(0).focus();
-  fireEvent.keyDown(at(0), { key: "ArrowRight" });
-  expect(document.activeElement).toBe(buttons[1]);
-});
-
 const sends = (app: { calls: { method: string; params: unknown }[] }) => app.calls.filter((call) => call.method === "message.send").map((call) => call.params);
 
 const line = () => document.querySelector(".block-delivery")?.textContent ?? "";
 
 const pickOption = (index: number) => {
-  fireEvent.click(at(index));
   fireEvent.click(at(index));
 };
 
@@ -231,7 +172,7 @@ it("pa4_a_failed_clear_retries_only_the_clear", async () => {
 
   pickOption(2);
   await waitFor(() => expect(document.querySelector(".block-delivery button")).not.toBeNull());
-  expect(line()).toContain(copy.sentTo("docs"));
+  expect(line()).toContain(copy.pickSent(copy.pickLead("C", false), "docs"));
   fireEvent.click(document.querySelector<HTMLButtonElement>(".block-delivery button") ?? document.body);
   await waitFor(() => expect(needs).toHaveLength(2));
   failing = false;
@@ -320,15 +261,14 @@ it("pk10_picking_again_sends_one_more_message", async () => {
 it("pk5_a_changed_block_shows_the_new_options_with_no_selection", async () => {
   const mounted = await mountPad(three());
 
-  fireEvent.click(at(1));
+  await waitFor(() => expect(sends(mounted.app)).toEqual([]));
   mounted.editor.setText(`before\n\n${block("docs", option("New A", code), option("New B", code))}\nafter\n`);
   await waitFor(() => expect(options().map((each) => each.querySelector(".pick-caption")?.textContent)).toEqual(["New A", "New B"]));
-  expect(options().every((each) => each.getAttribute("aria-pressed") === "false")).toBe(true);
+  expect(options().every((each) => each.getAttribute("aria-checked") === "false")).toBe(true);
 });
 
 it("pk6_a_pick_block_raises_no_toast_alert_or_badge", async () => {
   await mountPad(three());
-  fireEvent.click(at(1));
   fireEvent.click(at(1));
   await waitFor(() => expect(line()).not.toBe(""));
 
@@ -344,7 +284,7 @@ it("pk6_a_resting_pick_block_starts_no_timer", async () => {
 
     vi.advanceTimersByTime(60_000);
     expect(vi.getTimerCount()).toBeLessThanOrEqual(before);
-    expect(options().every((each) => each.getAttribute("aria-pressed") === "false")).toBe(true);
+    expect(options().every((each) => each.getAttribute("aria-checked") === "false")).toBe(true);
   } finally {
     vi.useRealTimers();
   }
@@ -426,9 +366,6 @@ it("pk11_two_blocks_offering_the_same_letter_send_bodies_that_name_each_block", 
     expect.objectContaining({ body: "picked A “Short” in pick 1 of “Plan”" }),
     expect.objectContaining({ body: "picked A “Tight” in pick 2 of “Plan”" }),
   ]);
-  fireEvent.click(at(2));
-  await waitFor(() => expect(sends(app)).toHaveLength(3));
-  expect(sends(app)[2]).toEqual(sends(app)[1]);
 });
 
 it("pk11_the_body_carries_the_caption_and_the_nearest_heading", async () => {
@@ -456,4 +393,120 @@ it("pk11_a_todo_pick_names_its_block_in_the_todos_body", async () => {
   pickOption(0);
   await waitFor(() => expect(sends(app)).toHaveLength(1));
   expect(sends(app)[0]).toEqual(expect.objectContaining({ body: "picked A “Flow” in pick 1 under “Options” of “Fix the save toast”" }));
+});
+
+const checked = () => options().map((each) => each.getAttribute("aria-checked"));
+
+it("pk12_one_click_sends_one_note_and_marks_the_option", async () => {
+  const { app } = await mountPad(three());
+
+  pickOption(2);
+  await waitFor(() => expect(checked()).toEqual(["false", "false", "true"]));
+  expect(sends(app)).toHaveLength(1);
+  expect(options()[2]?.classList.contains("is-picked")).toBe(true);
+});
+
+it("pk12_enter_and_space_on_a_focused_option_pick_it", async () => {
+  const user = userEvent.setup();
+  const { app } = await mountPad(three());
+
+  at(0).focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(checked()[0]).toBe("true"));
+  at(1).focus();
+  await user.keyboard(" ");
+  await waitFor(() => expect(checked()).toEqual(["false", "true", "false"]));
+  expect(sends(app)).toEqual([expect.objectContaining({ body: "picked A “Flow” in pick 1 of “Plan”" }), expect.objectContaining({ body: "changed pick to B “Grid” in pick 1 of “Plan”" })]);
+});
+
+it("pk12_a_second_click_on_the_picked_option_sends_nothing", async () => {
+  const { app } = await mountPad(three());
+
+  pickOption(1);
+  pickOption(1);
+  await waitFor(() => expect(checked()[1]).toBe("true"));
+  pickOption(1);
+  expect(sends(app)).toHaveLength(1);
+});
+
+it("pk12_the_options_are_a_radio_group_with_one_checked", async () => {
+  await mountPad(three());
+
+  expect(options().every((each) => each.getAttribute("role") === "radio" && !each.hasAttribute("aria-pressed"))).toBe(true);
+  at(0).focus();
+  fireEvent.keyDown(at(0), { key: "ArrowRight" });
+  expect(document.activeElement).toBe(options()[1]);
+  expect(checked()).toEqual(["false", "false", "false"]);
+  pickOption(1);
+  await waitFor(() => expect(checked()).toEqual(["false", "true", "false"]));
+});
+
+it("pk12_a_pick_leaves_the_line_and_the_options_where_they_were", async () => {
+  await mountPad(three());
+  const row = at(0).parentElement ?? document.body;
+  const children = [...row.children];
+  const delivery = document.querySelector(".block-delivery");
+
+  pickOption(2);
+  await waitFor(() => expect(line()).not.toBe(""));
+
+  expect([...row.children]).toEqual(children);
+  expect(document.querySelector(".block-delivery")).toBe(delivery);
+  expect(options()).toHaveLength(3);
+});
+
+it("pk12_a_failed_send_marks_no_option_and_retry_sends_once", async () => {
+  const { app } = await mountPad(three());
+  let failing = true;
+
+  app.handlers["message.send"] = (params) => {
+    if (failing) throw new Error("daemon is down");
+
+    return message(1, { to: params.to, body: params.body });
+  };
+
+  pickOption(0);
+  await waitFor(() => expect(document.querySelector(".block-delivery button")).not.toBeNull());
+  expect(checked()).toEqual(["false", "false", "false"]);
+  expect(line()).toContain(copy.notSent("daemon is down"));
+  failing = false;
+  fireEvent.click(document.querySelector<HTMLButtonElement>(".block-delivery button") ?? document.body);
+  await waitFor(() => expect(checked()[0]).toBe("true"));
+  expect(sends(app)).toHaveLength(2);
+});
+
+it("pk12_a_todo_pick_and_a_walk_step_pick_send_on_one_click", async () => {
+  const { app } = await mountPad(three(), undefined, "Fix the save toast");
+
+  pickOption(1);
+  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ body: "picked B “Grid” in pick 1 of “Fix the save toast”" })]));
+});
+
+it("pk13_the_line_stays_after_the_send_and_names_the_pick_and_the_door", async () => {
+  await mountPad(three());
+
+  pickOption(2);
+  await waitFor(() => expect(line()).toBe(copy.pickSent(copy.pickLead("C", false), "docs")));
+});
+
+it("pk13_changing_the_pick_sends_changed_pick_to_and_updates_the_line", async () => {
+  const { app } = await mountPad(three());
+
+  pickOption(2);
+  await waitFor(() => expect(checked()[2]).toBe("true"));
+  pickOption(0);
+  await waitFor(() => expect(line()).toBe(copy.pickSent(copy.pickLead("A", true), "docs")));
+  expect(sends(app)[1]).toEqual(expect.objectContaining({ body: "changed pick to A “Flow” in pick 1 of “Plan”" }));
+});
+
+it("pk13_a_failed_change_keeps_the_earlier_pick_marked", async () => {
+  const { app } = await mountPad(three());
+
+  pickOption(2);
+  await waitFor(() => expect(checked()[2]).toBe("true"));
+  app.handlers["message.send"] = () => { throw new Error("daemon is down"); };
+
+  pickOption(0);
+  await waitFor(() => expect(line()).toContain(copy.notSent("daemon is down")));
+  expect(checked()).toEqual(["false", "false", "true"]);
 });
