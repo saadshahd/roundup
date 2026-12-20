@@ -218,6 +218,7 @@ pub(crate) async fn watch(dir: PathBuf, reading_dir: PathBuf) {
     let mut heat = Heat::default();
     let mut timer = tokio::time::interval(READ_EVERY);
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    timer.tick().await;
     let (mut at, mut used) = (Instant::now(), cpu_seconds());
     loop {
         timer.tick().await;
