@@ -302,8 +302,8 @@ After ten Agents it removes nine, retaining the same selected Agent/Terminal.
 Renderer, CSS/physical dimensions, scale, executable hashes and declared
 configuration must agree. Hidden `document.visibilityState` is recorded as
 observed: an AppKit hide receipt does not imply a hidden webview document.
-After the final sample, unhide, wait five seconds and quit only this run's App
-normally within the prompted deadline; the final renderer checkpoint must drain
+After the final sample, unhide, wait five seconds and close only this run's App
+window (Command-W) within the prompted deadline; Command-Q skips the checkpoint; the final renderer checkpoint must drain
 before exit. A kill, timeout, partial journal or missing checkpoint is exit 2.
 
 Process discovery uses installed sysinfo inventories/start identities and a

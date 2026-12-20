@@ -481,7 +481,7 @@ impl Native {
             )?;
         }
         log::info!(
-            "All samples retained. Unhide roundup, wait five seconds, then quit this run's App normally. This drains renderer delivery and writes checkpoint/end (60 s deadline)."
+            "All samples retained. Unhide roundup, wait five seconds, then close this run's App window (Command-W); Command-Q skips the checkpoint. This drains renderer delivery and writes checkpoint/end (60 s deadline)."
         );
         let final_journal = tokio::time::timeout(Duration::from_secs(60), async {
             let mut readiness = tokio::time::interval(Duration::from_millis(100));
