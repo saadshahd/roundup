@@ -80,6 +80,7 @@ impl ClaudeCode {
         self.hooked
             && self.ending == Ending::Running
             && (self.pre_question
+                || self.lapsed_start
                 || self
                     .status
                     .as_ref()
@@ -104,6 +105,9 @@ impl ClaudeCode {
     pub(super) fn end_pre_question(&mut self) -> Option<Status> {
         if !std::mem::take(&mut self.pre_question) {
             return None;
+        }
+        if self.lapsed_start {
+            return self.settle(Kind::Idle, "idle".into());
         }
         self.settle(Kind::Working, "starting".into())
     }
