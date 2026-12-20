@@ -41,8 +41,7 @@ pub fn queue(root: &Path, socket: &Path) -> PathBuf {
     root.join("queue").join(format!("{hash:016x}"))
 }
 
-/// One queued item: `<agent>:<seq>` is its file name, and nothing reads its line until `line`. One
-/// allocation per item: the queue folder is shared, and `seq` is read from the name once.
+/// One queued item: `<agent>:<seq>` is its file name, and nothing reads its line until `line`.
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub id: String,
@@ -122,7 +121,6 @@ pub fn pending(queue: &Path) -> io::Result<Vec<Entry>> {
     pending_of(queue, |_| true)
 }
 
-/// `pending`, keeping only the items of Agents `wanted` accepts; a refused item costs no allocation.
 pub fn pending_of(queue: &Path, mut wanted: impl FnMut(&str) -> bool) -> io::Result<Vec<Entry>> {
     let folder: Arc<Path> = Arc::from(queue);
     let names = match fs::read_dir(queue) {

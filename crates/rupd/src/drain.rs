@@ -128,8 +128,7 @@ async fn over(error: &rpc::RpcError, agent: &str, socket: &Path) -> bool {
     error.code == rpc::code::NOT_FOUND && crate::bridge::agent_over(agent, socket).await
 }
 
-/// This Daemon's owed items, by Agent: one read of its own queue, names only. The names come sorted
-/// by Agent, so each Agent's items sit side by side; an Agent `skip` refuses is never allocated.
+/// This Daemon's owed items, by Agent: one read of its own queue, names only; `skip` refuses Agents.
 fn owed(queue: &Path, skip: impl Fn(&str) -> bool) -> Vec<(String, Vec<rpc::spool::Entry>)> {
     *SCANS.lock().entry(queue.to_owned()).or_default() += 1;
     let mut by_agent: Vec<(String, Vec<rpc::spool::Entry>)> = Vec::new();
