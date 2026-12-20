@@ -28,8 +28,8 @@ pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 mod agent_tools;
 use agent_tools::{
     agent_check_report, agent_context, agent_digest, agent_extras, agent_extras_add,
-    agent_set_order, agent_set_visibility, agent_spawn, agent_wake, workstream_clear_finished,
-    workstream_rewind,
+    agent_set_order, agent_set_visibility, agent_spawn, agent_wake, todo_list,
+    workstream_clear_finished, workstream_rewind,
 };
 
 const TOOLS_TTL_MS: u64 = 3_600_000;
@@ -92,6 +92,15 @@ impl Offered {
                 if matches!(self.method, "pad.delete" | "todo.delete") {
                     with_key(&mut arguments);
                 }
+                if self.method == "todo.list" {
+                    for (key, default) in
+                        [("done", Value::Bool(false)), ("limit", LIST_LIMIT.into())]
+                    {
+                        if arguments.get(key).is_none_or(Value::is_null) {
+                            arguments.insert(key.into(), default);
+                        }
+                    }
+                }
                 Value::Object(arguments)
             }
             Input::ArgumentsWithOwnId => own("id", arguments.unwrap_or_default()),
@@ -101,6 +110,51 @@ impl Offered {
             },
         }
     }
+}
+
+const LIST_LIMIT: u32 = 50;
+
+pub(crate) fn request_params(method: &str, params: &Value) -> Result<Value, RpcError> {
+    if method != "todo.list" {
+        return Ok(params.clone());
+    }
+    let mut sent = params.clone();
+    if let Some(object) = sent.as_object_mut()
+        && let Some(limit) = object.remove("limit")
+        && !limit
+            .as_u64()
+            .is_some_and(|limit| (1..=500).contains(&limit))
+    {
+        return Err(RpcError::new(
+            rpc::code::INVALID_PARAMS,
+            "limit is 1 to 500",
+        ));
+    }
+    Ok(sent)
+}
+
+fn todo_page(params: &Value, rows: Value) -> Value {
+    let rows = match rows {
+        Value::Array(rows) => rows,
+        other => return other,
+    };
+    let limit = params["limit"]
+        .as_u64()
+        .map_or(LIST_LIMIT as usize, |l| l as usize);
+    let total = rows.len();
+    let truncated = total > limit;
+    let mut page = serde_json::json!({
+        "todos": rows.into_iter().take(limit).collect::<Vec<_>>(),
+        "total": total,
+        "truncated": truncated,
+    });
+    if truncated {
+        page["note"] = format!(
+            "{total} Todos match and {limit} are shown; narrow with `owner`, `done` or `limit` (up to 500) instead of calling again"
+        )
+        .into();
+    }
+    page
 }
 
 /// The Daemon cannot be spoken to; the call fails with a tool error and the next call connects afresh (M5179).
@@ -571,6 +625,9 @@ pub(crate) fn success_text(method: &str, params: &Value, result: Value) -> Strin
     let unit = contracts::methods::METHODS
         .iter()
         .any(|m| m.name == method && m.result == "null");
+    if method == "todo.list" {
+        return todo_page(params, result).to_string();
+    }
     if method == "project.open" {
         return format!(
             "opened Project {}",
@@ -759,8 +816,12 @@ impl Shim {
             Err(error) => return Ok(Err(error)),
         };
         // M5159a: a silent Daemon fails this call alone; the shim stays up for the next one.
+        let sent = match request_params(offer.method, &params) {
+            Ok(sent) => sent,
+            Err(error) => return Ok(Err(error)),
+        };
         let Ok(result) =
-            tokio::time::timeout(CALL_TIMEOUT, client.request(offer.method, &params)).await
+            tokio::time::timeout(CALL_TIMEOUT, client.request(offer.method, &sent)).await
         else {
             let busy = std::fs::read_to_string(self.socket.with_file_name("hot-cpu"))
                 .ok()

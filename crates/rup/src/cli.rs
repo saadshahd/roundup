@@ -750,7 +750,8 @@ async fn invoke(
             .await
             .map_err(Failure::Rpc)?
     };
-    let call = client.request(spec.offered.method, &params);
+    let sent = mcp::request_params(spec.offered.method, &params).map_err(Failure::Rpc)?;
+    let call = client.request(spec.offered.method, &sent);
     let result = if spec.waits_for_user() {
         call.await
     } else {

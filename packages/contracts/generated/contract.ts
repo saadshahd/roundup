@@ -256,7 +256,7 @@ export const CONTRACT = {
     "todo.get": "efafb5f8dcb163ea",
     "todo.getHistory": "e0116b9c69507908",
     "todo.hand": "ba495830d41cd014",
-    "todo.list": "289c458cb904f52b",
+    "todo.list": "09ca0164fc04365e",
     "todo.listHanded": "f24cddf576971209",
     "todo.markCommentsRead": "35bafabaf21370cd",
     "todo.move": "bf4d113add2591c9",

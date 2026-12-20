@@ -279,6 +279,7 @@ import type { DoneParams as todo_DoneParams } from "./todo/DoneParams";
 import type { HandParams as todo_HandParams } from "./todo/HandParams";
 import type { Handed as todo_Handed } from "./todo/Handed";
 import type { History as todo_History } from "./todo/History";
+import type { ListParams as todo_ListParams } from "./todo/ListParams";
 import type { MoveParams as todo_MoveParams } from "./todo/MoveParams";
 import type { PrCheck as todo_PrCheck } from "./todo/PrCheck";
 import type { ReadHistoryParams as todo_ReadHistoryParams } from "./todo/ReadHistoryParams";
@@ -374,7 +375,7 @@ export type RpcMethods = {
   "todo.listHanded": { params: null; result: todo_Handed[] };
   "todo.getHistory": { params: todo_TodoId; result: todo_History };
   "todo.readHistory": { params: todo_ReadHistoryParams; result: null };
-  "todo.list": { params: null; result: todo_TodoRow[] };
+  "todo.list": { params: todo_ListParams | null; result: todo_TodoRow[] };
   "todo.update": { params: todo_UpdateParams; result: todo_Todo };
   "todo.complete": { params: todo_DoneParams; result: todo_Todo };
   "todo.reopen": { params: todo_DoneParams; result: todo_Todo };

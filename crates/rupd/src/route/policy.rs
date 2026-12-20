@@ -401,7 +401,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("todo.get", Policy { observes: true, serial: Serial::Yes, ..PLAIN }),
     ("todo.getHistory", Policy { observes: true, serial: Serial::Yes, ..PLAIN }),
     ("todo.hand", Policy { observes: true, serial: Serial::Yes, inputs: Inputs::Hand, ..PLAIN }),
-    ("todo.list", Policy { observes: true, serial: Serial::Yes, ..PLAIN }),
+    ("todo.list", Policy { observes: true, serial: Serial::Yes, inputs: Inputs::Owner, ..PLAIN }),
     ("todo.listHanded", Policy { observes: true, serial: Serial::Yes, ..PLAIN }),
     ("todo.markCommentsRead", Policy { observes: true, serial: Serial::Yes, ..PLAIN }),
     ("todo.move", Policy { gate: Gate::Workstream, observes: true, serial: Serial::Yes, ..PLAIN }),

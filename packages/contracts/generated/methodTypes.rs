@@ -72,7 +72,7 @@
     Method { name: "todo.listHanded", params: "null", result: "todo_Handed[]" },
     Method { name: "todo.getHistory", params: "todo_TodoId", result: "todo_History" },
     Method { name: "todo.readHistory", params: "todo_ReadHistoryParams", result: "null" },
-    Method { name: "todo.list", params: "null", result: "todo_TodoRow[]" },
+    Method { name: "todo.list", params: "todo_ListParams | null", result: "todo_TodoRow[]" },
     Method { name: "todo.update", params: "todo_UpdateParams", result: "todo_Todo" },
     Method { name: "todo.complete", params: "todo_DoneParams", result: "todo_Todo" },
     Method { name: "todo.reopen", params: "todo_DoneParams", result: "todo_Todo" },
