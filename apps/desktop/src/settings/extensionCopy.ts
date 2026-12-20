@@ -1,0 +1,31 @@
+import { copy as sharedCopy } from "../sharedCopy";
+import { copy as settingsCopy } from "./copy";
+
+export const copy = {
+  ...settingsCopy,
+  availableExtensions: "Available",
+  addSource: "Extension source",
+  addExtension: "Add extension",
+  addingExtension: "Adding extension…",
+  cancelAdd: sharedCopy.cancel,
+  updateExtension: "Update extension",
+  updatingExtension: "Updating extension…",
+  removeExtension: sharedCopy.remove,
+  resetExtension: "Reset extension",
+  extensionSource: { bundled: "Bundled", installed: "Installed" },
+  extensionOn: "On",
+  extensionOff: "Turned off",
+  extensionShadowed: "Not used",
+  addTitle: (name: string) => `Add ${name}?`,
+  addMessage: (source: string, version: string | null | undefined, asks: string) => `It comes from ${source}${version ? `, version ${version}` : ""}.\n${asks ? `It asks to: ${asks}.` : "It asks for no capability."}`,
+  updateTitle: (name: string) => `Update ${name}?`,
+  updateMessage: (version: string | null | undefined, added: string) => `${version ? `It is version ${version}. ` : ""}${added ? `It now also asks to: ${added}.` : "It adds no capability."}`,
+  removeTitle: sharedCopy.removeQuestion,
+  removeMessage: "Its settings, approval and key are deleted. Files outside roundup stay.",
+  resetTitle: (name: string) => `Reset ${name}?`,
+  resetMessage: "Its settings, approval and key are deleted. It stays listed, off.",
+  secretSave: sharedCopy.save,
+  secretSaving: sharedCopy.saving,
+  secretSet: "Set",
+  secretNotSet: "Not set",
+};

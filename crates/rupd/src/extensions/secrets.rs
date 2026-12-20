@@ -1,6 +1,8 @@
+#[cfg(any(test, not(target_os = "macos")))]
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+#[cfg(any(test, not(target_os = "macos")))]
 use parking_lot::Mutex;
 
 #[cfg(target_os = "macos")]
@@ -28,9 +30,11 @@ pub(crate) fn system() -> Arc<dyn SecretStore> {
     }
 }
 
+#[cfg(any(test, not(target_os = "macos")))]
 #[derive(Default)]
 pub(crate) struct Memory(Mutex<BTreeMap<String, String>>);
 
+#[cfg(any(test, not(target_os = "macos")))]
 impl SecretStore for Memory {
     fn set(&self, account: &str, value: &str) -> Result<(), String> {
         self.0.lock().insert(account.into(), value.into());
