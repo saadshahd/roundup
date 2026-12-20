@@ -1,10 +1,12 @@
 import type { BoardItem } from "@contracts/board/BoardItem";
 import type { LibraryItems } from "@contracts/board/LibraryItems";
 import { appDark, followAppAppearance } from "../settings/preferences";
+import { followPlace } from "../ui/followPlace";
 import { actorColours, itemToElement, versionOf } from "./excalidraw";
 import type { BoardElement, ShownElement } from "./excalidraw";
 
 type ExcalidrawHandle = {
+  refresh(): void;
   updateScene(scene: { elements?: readonly BoardElement[]; collaborators?: Map<string, Highlight> }): void;
 };
 
@@ -163,6 +165,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
   let disposed = false;
   let root: MountedRoot | undefined;
   let stopAppearance: (() => void) | undefined;
+  let stopPlace: (() => void) | undefined;
   let apiHandle: ExcalidrawHandle | undefined;
   let canvasApi: BoardCanvasApi | undefined;
   let pointerDown = false;
@@ -272,6 +275,9 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
       library: options.library,
       excalidrawAPI: handle => {
         apiHandle = handle;
+
+        if (!disposed) stopPlace ??= followPlace(options.host, () => apiHandle?.refresh());
+
         pushScene();
       },
       onPointerUpdate: payload => {
@@ -341,6 +347,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
     dispose: () => {
       disposed = true;
       stopAppearance?.();
+      stopPlace?.();
       root?.unmount();
     },
   };
