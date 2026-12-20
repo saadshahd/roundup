@@ -66,6 +66,35 @@ Each report path must exist in the tested Git head and repeat its observation's 
 
 `any` means the result does not require a particular host; it never substitutes for unavailable hardware. Same-class and same-Mac requirements remain. Before code work whose acceptance needs an unavailable host, its Builder creates or reuses a scoped measurement Issue naming host, exact commands, reference commits and retained evidence, then a code Issue natively blocked by it. The measurement Issue owns observations; the code Issue consumes them. Reuse existing measurement prerequisites. Host qualification alone completes no observation, and a probe requiring a qualified host lifetime runs within it. The seven Issues above and their acceptance are unchanged here; their Builders own those splits, preserving dependencies and ownership. Unavailable hardware is an execution prerequisite. Only an observation the user's Mac alone can produce uses the Mac-request rule.
 
+## Layout rewrites: audit cases
+
+Evidence for `PRINCIPLES.md` P17.4. Source: the rupd data-oriented audit, 2026-12 (17 PRs merged, among them #11090, #11094, #11102, #11103, #11109, #11110, #11117, #11120, #11121, #11122, #11181, #11184, #11192, #11193, #11194). Times are micro-benches on one Mac under load, so allocation counts are the firm figure.
+
+**A rewrite is kept when its measured pair shows a gain; it is dropped when it measures no faster.** Kept examples:
+
+| Shape change | Before → after | PR |
+|---|---|---|
+| `terminal.list` clone, sort and JSON to find one owner → direct lookup | 63.7 µs → 71 ns | #11121 |
+| byte-at-a-time ring copy → slice copy | 23.5 → 0.20 µs per 8 KB | #11090 |
+| per-node `HashSet` → flat arrays by position | 439 → 121 µs at 1000 nodes | #11120 |
+| JSON round trip of the Rail → typed read | 10.6 → 0.26 ms at 1000 nodes | #11117 |
+| list every row to learn none qualifies → gate before the list | 29,623 → 0 allocations at 800 Todos | #11181 |
+
+Dropped for no gain or no hot path: shaper row lists to inline capacity (capacity already reused, no steady-state allocation); glyph atlas map to a flat array (needs glyph-id interning, too large for ~2.4 µs per row); `Vec<bool>`, array of structs and hash tables in `gpu-terminal-host` (once per user action); Terminal slot hash map (slots already index a table with generation and flag bits); `HashMap<String, u64>` read cursors (a few entries, once per RPC).
+
+**A cache is never the first fix; an existing one stays only while its measured with and without pair beats every redesign tried against it** (`PRINCIPLES.md` P17.2). The audit measured these six and kept them:
+
+| Cache | With → without | Redesign tried |
+|---|---|---|
+| GPUI frame bridge row cache | 67.0 → 307.1 µs per frame | #11094 cut its cost; no layout beat it |
+| Shaper run cache | 2.4 → 10.0 µs per row | redesign measured 2.4–2.5 µs, no gain |
+| Link hit row cache | 14.2 → 32–40 µs per mouse move | none measured faster |
+| Renderer row cache | reuse saves ~60% of frame time | none measured faster |
+| Event log ring of the last 10k rows | 5.1 MB per Daemon | removal needs a second read connection and saves 2–4 MB |
+| Worktree `PatchIds` `LruCache` | no redesign measured | none |
+
+A PR that removes a cache, or keeps one the audit did not measure, carries the same before and after table (R25–R27).
+
 ## Off the hot path
 
 Each declaration names its measured metrics or its exact off-path reason.
