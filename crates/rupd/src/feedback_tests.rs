@@ -850,3 +850,36 @@ async fn af4_send_without_an_issue_runs_one_issue_create() {
     assert!(comments(&s).is_empty());
     assert_eq!(argv(&s).len(), 1, "no Issue is read without a number");
 }
+
+async fn signal_as(s: &Setup, id: &str, tool: &str) -> Value {
+    fail(
+        s,
+        agent_actor(id),
+        tool,
+        json!({"id": id, "attempt": "1", "payload": {"hook_event_name": "SessionEnd"}}),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn af18_a_signal_for_an_ended_run_records_no_call() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let reply = signal_as(&s, &id, "agent.signal").await;
+    assert_eq!(reply["error"]["code"], -32001, "{reply}");
+    assert!(drafts(&s).await.is_empty());
+    assert_eq!(count(&s, &id).await, 0);
+}
+
+#[tokio::test]
+async fn af18_other_signal_failures_and_other_tools_still_record() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let blank = fail(&s, agent_actor(&id), "agent.signal", json!({"id": id})).await;
+    assert_eq!(blank["error"]["code"], -32602, "{blank}");
+    let other = missing_agent(&s, &id, "zz").await;
+    assert_eq!(other["error"]["code"], -32001, "{other}");
+    let tools: Vec<_> = drafts(&s).await.iter().map(|d| d["tool"].clone()).collect();
+    assert_eq!(tools.len(), 2, "{tools:?}");
+    assert!(tools.contains(&json!("agent.signal")) && tools.contains(&json!("agent.dir")));
+}

@@ -121,6 +121,15 @@ impl Agents {
         (key, call, text)
     }
 
+    fn late_signal_of_ended_run(&self, agent: &str, tool: &str, failure: &RpcError) -> bool {
+        tool == "agent.signal"
+            && failure.code == code::NOT_FOUND
+            && self.shared.node(agent).is_ok_and(|node| {
+                node.status()
+                    .is_some_and(|s| s.kind == contracts::common::Kind::Done)
+            })
+    }
+
     pub fn record_failed_call(
         &self,
         agent: &str,
@@ -128,6 +137,9 @@ impl Agents {
         failure: &RpcError,
         input: &str,
     ) -> Result<bool, RpcError> {
+        if self.late_signal_of_ended_run(agent, tool, failure) {
+            return Ok(true);
+        }
         let (key, call, text) = self.failed_call(agent, tool, failure, input);
         let recorded = self
             .shared
