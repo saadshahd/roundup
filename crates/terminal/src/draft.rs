@@ -55,6 +55,10 @@ impl Line {
             .is_ok()
     }
 
+    pub(crate) fn clear(&self) -> bool {
+        self.state.fetch_and(!KIND, Ordering::AcqRel) & KIND != CLEAR
+    }
+
     pub(crate) fn draft(&self) -> Draft {
         match self.state.load(Ordering::Acquire) & KIND {
             CLEAR => Draft::Clear,
@@ -193,6 +197,23 @@ mod tests {
         let restarted = Line::new(Draft::Unknown);
         assert!(!restarted.submitted());
         assert_eq!(restarted.draft(), Draft::Unknown);
+    }
+
+    #[test]
+    fn tg15_send_now_clears_the_draft_and_keeps_the_quiet_gate() {
+        let quiet = Duration::from_secs(3);
+        let line = Line::new(Draft::Clear);
+        line.key(false);
+        let key = line.last_key().unwrap();
+        assert!(line.clear());
+        assert_eq!(line.draft(), Draft::Clear);
+        assert_eq!(line.last_key(), Some(key));
+        assert_eq!(line.wait(key, quiet), Some(Wait::Quiet(quiet)));
+        assert_eq!(line.wait(key + quiet, quiet), None);
+        assert!(!line.clear());
+        let restarted = Line::new(Draft::Unknown);
+        assert!(restarted.clear());
+        assert_eq!(restarted.wait(Instant::now(), quiet), None);
     }
 
     #[test]
