@@ -8,6 +8,8 @@
 mod dropped;
 #[path = "asks/guess.rs"]
 mod guess;
+#[path = "asks/pick_title.rs"]
+mod pick_title;
 #[path = "asks/placement.rs"]
 mod placement;
 #[path = "asks/queued.rs"]
