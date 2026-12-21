@@ -371,6 +371,9 @@ fn unauthorized(path: &str) -> Response<Body> {
 
 /// The Phone page's own files, served to a signed-in phone.
 fn asset(path: &str) -> Option<Response<Body>> {
+    if path == "/vendor/xterm.mjs" {
+        return Some(xterm());
+    }
     let (kind, body) = match path {
         "/" => ("text/html", include_str!("../../page/index.html")),
         "/page.css" => ("text/css", include_str!("../../page/page.css")),
@@ -380,10 +383,6 @@ fn asset(path: &str) -> Option<Response<Body>> {
         "/input.js" => ("text/javascript", include_str!("../../page/input.js")),
         "/draft.js" => ("text/javascript", include_str!("../../page/draft.js")),
         "/vendor/xterm.css" => ("text/css", include_str!("../../page/vendor/xterm.css")),
-        "/vendor/xterm.mjs" => (
-            "text/javascript",
-            include_str!("../../page/vendor/xterm.mjs"),
-        ),
         "/vendor/addon-fit.mjs" => (
             "text/javascript",
             include_str!("../../page/vendor/addon-fit.mjs"),
@@ -395,6 +394,19 @@ fn asset(path: &str) -> Option<Response<Body>> {
         .headers_mut()
         .insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
     Some(response)
+}
+
+/// The page's Terminal, gzipped whatever the request accepts: every browser that runs modules reads gzip.
+fn xterm() -> Response<Body> {
+    let gz: &'static [u8] = include_bytes!(concat!(env!("OUT_DIR"), "/xterm.mjs.gz"));
+    let mut response = reply(StatusCode::OK, gz);
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/javascript"),
+    );
+    headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    response
 }
 
 /// A write's JSON body, at most 64 KiB.
