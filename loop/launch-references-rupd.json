@@ -744,5 +744,10 @@
     "cleanup": "Run::finish stops the Daemon before the caller-owned TempDir drops.",
     "data": "Delegates launches to support/child_run.rs with its caller-owned TempDir.",
     "kind": "reference"
+  },
+  "crates/rupd/tests/ax11270a_urgent_restart.rs": {
+    "cleanup": "Run::finish stops the Daemon before the caller-owned TempDir drops.",
+    "data": "Delegates launches to support/child_run.rs with its caller-owned TempDir.",
+    "kind": "reference"
   }
 }
