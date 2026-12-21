@@ -135,7 +135,6 @@ impl Daemon {
             let record = tokio::task::spawn_blocking(move || {
                 agents.record_failed_call(&agent, &tool, &failure, &input)
             });
-            // AF9, HM8660b: a record behind a held write finishes after the answer.
             let _ = tokio::time::timeout(std::time::Duration::from_millis(20), record).await;
         }
         Some(Self::envelope(id?, outcome))
