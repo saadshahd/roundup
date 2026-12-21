@@ -330,7 +330,7 @@ export const copy = {
   secretSet: "Set",
   secretNotSet: "Not set",
   secretAdd: "Add key",
-  secretKept: (name: string) => `Kept in the Keychain and read only when ${name} needs it.`,
+  secretHint: (name: string) => `roundup keeps it in the Keychain. It reads it only when ${name} runs.`,
   headerName: "Header name",
   headerValue: "Header value",
   commandWaits: "Waits for Allow",

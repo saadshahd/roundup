@@ -76,12 +76,14 @@ const SecretRow = (props: { label: string; name: string; kept: boolean; save: (v
     setTyped("");
   };
 
-  return <label class="extension-text"><span>{props.label}</span>
-    <input ref={field} class="field-frame" type="password" autocomplete="off" aria-label={props.label} value={typed()} onInput={event => setTyped(event.currentTarget.value)} />
-    <span>{props.kept ? copy.secretSet : copy.secretNotSet}</span>
-    <Show when={!props.kept}><span class="settings-hint">{copy.secretKept(props.name)}</span></Show>
-    <BusyButton kind="quiet" busyLabel={copy.secretSaving} onClick={press}>{props.kept ? copy.secretSave : copy.secretAdd}</BusyButton>
-  </label>;
+  return <div class="extension-text">
+    <div class="extension-head"><span>{props.label}</span><span>{props.kept ? copy.secretSet : copy.secretNotSet}</span></div>
+    <div class="extension-head">
+      <input ref={field} class="field-frame" type="password" autocomplete="off" aria-label={props.label} value={typed()} onInput={event => setTyped(event.currentTarget.value)} />
+      <BusyButton kind="quiet" busyLabel={copy.secretSaving} onClick={press}>{props.kept ? copy.secretSave : copy.secretAdd}</BusyButton>
+    </div>
+    <span class="settings-hint">{copy.secretHint(props.name)}</span>
+  </div>;
 };
 
 const HeadersRow = (props: { label: string; names: string[]; save: (header: string, value: string) => Promise<void> }) => {
