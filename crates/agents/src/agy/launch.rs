@@ -249,8 +249,6 @@ fn write_launch_files(
         .iter()
         .map(|event| ((*event).to_owned(), handler.clone()))
         .collect();
-    // AH4: Stop reports its Signal, then answers with the Stop hand-over (CH1). Both read the one
-    // payload agy writes once to stdin, so the hook keeps it; an empty answer becomes `{}`.
     hooks.insert(
         "Stop".to_owned(),
         json!([{

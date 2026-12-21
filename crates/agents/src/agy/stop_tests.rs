@@ -53,7 +53,6 @@ fn ah3_a_stop_without_its_fields_is_malformed_and_others_hand_nothing() {
     ));
 }
 
-/// Runs the launched Stop hook in `sh` against a `rup` that logs each call and answers `reply`.
 fn run_stop_hook(reply: &str) -> (String, String) {
     use super::launch::launch_with;
     use super::tests::{Setup, read};

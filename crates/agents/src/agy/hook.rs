@@ -54,9 +54,6 @@ pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
     })
 }
 
-/// AH1, AH3: a Stop payload's `conversationId` and `continuationActive`, which agy 1.6.1 sends on
-/// every Stop (measured 2026-12-20, `recorded/stop*.json`); either missing is `Malformed`. A Stop
-/// that ended on an error hands nothing over: its Messages wait for the typed path.
 pub(crate) fn read_stop(payload: &Value) -> StopRead {
     if text(payload, "hookEventName") != Some("Stop")
         || text(payload, "terminationReason") == Some("ERROR")
@@ -76,8 +73,6 @@ pub(crate) fn read_stop(payload: &Value) -> StopRead {
     }
 }
 
-/// AH2: agy 1.6.1 continues the turn with `reason` as its input and keeps the user's draft
-/// (measured 2026-12-20).
 fn continue_with(reason: &str) -> Value {
     json!({ "decision": "continue", "reason": reason })
 }
