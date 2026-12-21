@@ -113,6 +113,12 @@ impl Daemon {
             return Some(Self::envelope(id?, outcome));
         }
         let row = policy(method);
+        let input = (!method.starts_with("feedback.")
+            && (conn.actor.kind == ActorKind::Agent
+                || actor
+                    .as_ref()
+                    .is_some_and(|who| who.kind == ActorKind::Agent)))
+        .then(|| params.to_string());
         // Only a method the table knows is counted, so a stream of made-up names grows nothing.
         let counted = row.is_some();
         let work = Box::pin(self.answer(conn, row, actor, method, params));
@@ -121,6 +127,13 @@ impl Daemon {
         } else {
             work.await
         };
+        if let (Err(err), Some(input)) = (&outcome, input)
+            && conn.actor.kind == ActorKind::Agent
+        {
+            let _ = self
+                .agents
+                .record_failed_call(&conn.actor.id, method, err, &input);
+        }
         Some(Self::envelope(id?, outcome))
     }
 

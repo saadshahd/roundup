@@ -433,7 +433,10 @@ fn m11_permission_for_roundup_tools_is_still_allowed() {
 fn m11_the_brief_names_how_to_load_and_the_first_turn_tools() {
     let s = setup();
     for (role, first) in [
-        (Role::Agent, "Call `agent_context` and `todo_list` together"),
+        (
+            Role::Agent,
+            "Call `agent_context` and `todo_list {owner: \"me\"}` together",
+        ),
         (
             Role::Door,
             "Call `agent_context`, `message_list` and `agent_digest` together",

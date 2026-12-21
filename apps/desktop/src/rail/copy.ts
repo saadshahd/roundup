@@ -218,8 +218,8 @@ export const copy = {
   thisMac: sharedCopy.thisMac,
   machineOffline: "offline",
   machineAway: "away",
-  /** AF2: the mark of an Agent's drafted report; the user's label for a Feedback draft is Report. */
-  reportDrafted: "Report drafted",
+  reportMark: "🐞",
+  reportsDrafted: (count: number) => `${count} ${count === 1 ? "report" : "reports"} drafted`,
   openOnPhone: (phone: string) => `Open on ${phone}`,
   disconnectPhone: "Disconnect phone",
   noPhoneAccess: "No phone access",

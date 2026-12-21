@@ -102,6 +102,32 @@ pub struct Todo {
     pub handling: Option<Handling>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "M11326a: which Todos `todo.list` keeps. Every field is optional; `rup` and the `todo_list` tool answer open Todos only, 50 at most, when `done` and `limit` are omitted."
+)]
+pub struct ListParams {
+    #[schemars(
+        description = "Keeps only Todos this owner holds: `me`, a Rail name, `name:<Rail name>`, a canonical Agent id or an explicit Actor."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = Owner)]
+    pub owner: Option<Owner>,
+    #[schemars(
+        description = "Keeps only Todos with this `done`; the `todo_list` tool and `rup` treat omitted as false."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = bool)]
+    pub done: Option<bool>,
+    #[schemars(
+        range(min = 1, max = 500),
+        description = "Keeps the first this many, 1 to 500."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = specta_typescript::Number)]
+    pub limit: Option<u32>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
     description = "A Todo as `todo.list` replies: every field of [`Todo`] but `body`, so a list's size does not grow with the text (RE8934b). Read the body with `todo.get`."

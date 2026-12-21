@@ -207,7 +207,7 @@ async fn raw_tools_list(socket: &Path, cursor: Option<&str>) -> Value {
 
 #[tokio::test]
 async fn m1_list_tools_send_null_params_to_the_daemon() {
-    for (tool, method) in [("todo_list", "todo.list"), ("pad_list", "pad.list")] {
+    for (tool, method) in [("pad_list", "pad.list")] {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("fake.sock");
         let mut requests = fake_daemon(&socket, &["daemon.identify", "todo.list", "pad.list"]);
@@ -787,7 +787,7 @@ async fn t7708a_mcp_and_rup_carry_the_link() {
         3
     );
     let listed = shim.value("todo_list", json!({})).await;
-    assert_eq!(listed.as_array().unwrap().last().unwrap()["pr"], 3);
+    assert_eq!(listed["todos"].as_array().unwrap().last().unwrap()["pr"], 3);
 }
 
 #[tokio::test]
@@ -867,8 +867,7 @@ async fn u4698c_mcp_sets_priority_as_the_authenticated_actor() {
                 priority
             );
             assert_eq!(
-                shim.value("todo_list", json!({}))
-                    .await
+                shim.value("todo_list", json!({})).await["todos"]
                     .as_array()
                     .unwrap()
                     .last()

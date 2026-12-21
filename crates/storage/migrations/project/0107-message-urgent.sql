@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS message_urgent (message_id INTEGER PRIMARY KEY);
