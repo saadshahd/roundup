@@ -129,6 +129,7 @@ impl Daemon {
         };
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
+            && !policy::refused_while_stopping(method, err)
         {
             let recorded = self
                 .agents
