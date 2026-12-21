@@ -16,7 +16,11 @@ Terms: a Terminal's **typed draft** (`terminal::Draft`) is `clear`, `open` (the 
 
 **TG10 A lost typing is retried once, marked.** Given a typed Message still in flight with no receipt record, as after a rupd restart or a new Attempt, then it is typed once more with `, resent` in its header; lost again, it waits `typed once, never confirmed` and is never typed a third time. Amends DCL1b (c), whose note now means a note already typed twice. Test: `tg10_unacked_requeued_once` (`crates/messages/src/note_inbox.rs`).
 
-**TG14 Every waiting Message says why.** A typed Message waits under one of: `typed; waiting for the receiver to start its turn` (Sending), `the receiver is busy` (Waiting for turn end), `waiting on your draft` (Waiting on your draft), or `typed once, never confirmed`. Policy: the App's `Resent` label and its `Send now — I cleared it` action come in the next PR.
+**TG14 Every waiting Message says why.** A typed Message waits under one of: `typed; waiting for the receiver to start its turn` (Sending), `the receiver is busy` (Waiting for turn end), `waiting on your draft` (Waiting on your draft), or `typed once, never confirmed`.
+
+**TG15 Send now releases a Message held on the user's draft.** Given a Message waiting `waiting on your draft`, the Rail's unsent popover shows it with a `Send now — I cleared it` button; only the user may press it (`message.sendNow`). Pressing it marks that Agent's typed draft `clear` and runs delivery once; the 3 s quiet gate of TG2 still holds, so keys typed in the last 3 s hold the Message again. Any other Message is refused and nothing is cleared. The row stays in the popover, grey and `delivered`, until the popover closes. Amends TG4: Send now is the one other way the draft clears. Tests: `tg15_send_now_clears_the_draft_and_keeps_the_quiet_gate` (`crates/terminal/src/draft.rs`), `tg15_send_now_clears_the_draft_and_types_only_a_message_on_the_draft` (`crates/messages/src/note_inbox_tg15_tests.rs`), `tg15_send_now_types_only_the_message_on_the_draft_and_keeps_its_row_delivered` (`apps/desktop/src/rail/tg15_send_now.test.tsx`).
+
+**TG16 A retyped Message reads Resent.** Given a pending Message typed a second time under TG10, then it carries `resent`, and its row in the unsent popover shows a `Resent` chip next to the sender's name; a Message typed once shows none. Tests: `tg16_a_retyped_message_reads_resent` (`crates/messages/src/note_inbox_tg15_tests.rs`), `tg16_only_a_retyped_message_carries_the_resent_chip_in_its_head`.
 
 ## OpenCode plugin delivery (OP1–OP6)
 

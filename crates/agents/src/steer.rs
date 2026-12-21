@@ -788,33 +788,6 @@ impl Shared {
     /// when `id` has a turn to end; this returns when the Agent's title shows it is no longer
     /// working (`Kind::Idle`) or a question's Kind leaves `needs-you` (H4702a). Physical completion precedes the title timeout; `NOT_ACKED`
     /// means the Escape was written but its outcome is uncertain. Nothing is retried.
-    fn quiet_prompt_ends_turn(&self, id: &str, terminal_id: &str) -> bool {
-        let attempt = match self.runs().slot(id) {
-            Some(Slot::Running(run)) => run.attempt().to_owned(),
-            _ => return false,
-        };
-        let quiet = self
-            .terminals
-            .read_screen(terminal_id, None)
-            .is_ok_and(|screen| claude_code::starting::quiet_prompt(&screen.lines));
-        if !quiet
-            || self
-                .observe(Actor::daemon(), id, &attempt, Observation::QuietPrompt)
-                .is_err()
-        {
-            return false;
-        }
-        let idle = matches!(
-            self.runs().slot(id),
-            Some(Slot::Running(run))
-                if run.view().status.as_ref().is_some_and(|status| status.kind == Kind::Idle)
-        );
-        if idle && let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
-            run.take_interrupt();
-        }
-        idle
-    }
-
     pub(super) async fn interrupt(&self, id: &str) -> Result<(), RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let not_found = || RpcError::not_found(format!("{name} is not running"));
@@ -888,15 +861,14 @@ impl Shared {
                     )
                 }
             }
-            Ok(()) => match tokio::time::timeout(self.steer.interrupt_bound, acked).await {
-                Ok(Ok(())) => return Ok(()),
-                _ if self.quiet_prompt_ends_turn(id, &terminal_id) => return Ok(()),
-                _ => {
-                    let name = self.rail().name_or_gone(id)?;
-                    log::warn!("agents: {id}: the title did not change after the interrupt");
-                    RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name))
+            Ok(()) => {
+                if self.await_interrupt(id, &terminal_id, acked).await {
+                    return Ok(());
                 }
-            },
+                let name = self.rail().name_or_gone(id)?;
+                log::warn!("agents: {id}: the title did not change after the interrupt");
+                RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name))
+            }
         };
         if let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
             run.take_interrupt();

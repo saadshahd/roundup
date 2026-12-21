@@ -14,6 +14,7 @@ pub trait NoteInbox: Send + Sync {
         true
     }
     fn submitted(&self, _agent: &str, _from: &Actor) {}
+    fn clear_draft(&self, _agent: &str) {}
     fn session(&self, _agent: &str) -> Option<String> {
         None
     }
@@ -68,6 +69,10 @@ impl NoteInbox for agents::Agents {
         if from.kind == contracts::ActorKind::User {
             self.admit_input(agent);
         }
+    }
+
+    fn clear_draft(&self, agent: &str) {
+        agents::Agents::clear_draft(self, agent);
     }
 
     fn session(&self, agent: &str) -> Option<String> {
@@ -418,10 +423,16 @@ pub(crate) async fn deliver_typed(
     match inbox.prompt(agent, &text).await {
         Ok(()) => {
             landed(inner, inbox.as_ref(), agent, &notes, &typed_ids);
+            failure::clear(inner, agent, failure::DRAFT_OPEN);
             failure::forget_settled(inner)?;
         }
         Err(PromptError::Busy { .. }) => unsent(&typed_ids, failure::RECEIVER_BUSY)?,
-        Err(PromptError::Wait { .. }) => unsent(&typed_ids, failure::DRAFT_OPEN)?,
+        Err(PromptError::Wait { wait, .. }) => {
+            unsent(&typed_ids, failure::DRAFT_OPEN)?;
+            if wait == agents::Wait::Draft {
+                failure::record(inner, agent, failure::DRAFT_OPEN);
+            }
+        }
         Err(PromptError::NotAccepted { .. }) => {
             failure::typed_unreceipted(inner, agent, at, &typed_ids);
         }
@@ -534,7 +545,10 @@ mod ay9_tests {
         assert!(typed[0].1.contains("check when idle"), "{typed:?}");
         let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
         assert_eq!(got.status, MessageStatus::Delivered);
-        assert_eq!(failure::with_waiting(&messages.inner, got).waiting, None);
+        assert_eq!(
+            failure::with_waiting(&messages.inner, got).unwrap().waiting,
+            None
+        );
 
         lock(&rail.nodes)[0].door_mut().unwrap().terminal_id = None;
         lock(&rail.nodes)[0].door_mut().unwrap().status = Some(contracts::Status {
@@ -717,6 +731,7 @@ mod cw3_tests {
         assert_eq!(got.status, MessageStatus::Pending);
         assert!(
             failure::with_waiting(&messages.inner, got)
+                .unwrap()
                 .waiting
                 .is_some()
         );
@@ -770,7 +785,7 @@ mod dcl1b_tests {
             Some(failure::UNCONFIRMED)
         );
         let got = lock(&messages.inner.store).get(id).unwrap().unwrap();
-        let shown = failure::with_waiting(&messages.inner, got);
+        let shown = failure::with_waiting(&messages.inner, got).unwrap();
         assert_eq!(shown.status, MessageStatus::Pending);
         assert_eq!(shown.waiting.as_deref(), Some(failure::UNCONFIRMED));
 
@@ -810,6 +825,10 @@ mod op_tests;
 #[cfg(test)]
 #[path = "handover_tests.rs"]
 mod handover_tests;
+
+#[cfg(test)]
+#[path = "note_inbox_tg15_tests.rs"]
+mod tg15_tests;
 
 #[cfg(test)]
 mod tg10_tests {

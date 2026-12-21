@@ -10,6 +10,8 @@ pub(super) struct Typist {
     pub(super) now: std::sync::atomic::AtomicI64,
     pub(super) plugin: Mutex<std::collections::VecDeque<Handover>>,
     pub(super) handed: Mutex<Vec<(u32, String)>>,
+    pub(super) wait: Mutex<Option<agents::Wait>>,
+    pub(super) clears: std::sync::atomic::AtomicUsize,
 }
 
 #[async_trait]
@@ -23,7 +25,19 @@ impl NoteInbox for Typist {
     fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
         Err(Inbox::Missing)
     }
+    fn clear_draft(&self, _: &str) {
+        self.clears
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        lock(&self.wait).take_if(|wait| *wait == agents::Wait::Draft);
+    }
     async fn prompt(&self, _: &str, text: &str) -> Result<(), PromptError> {
+        if let Some(wait) = *lock(&self.wait) {
+            return Err(PromptError::Wait {
+                id: "agy-1".into(),
+                name: "agy-1".into(),
+                wait,
+            });
+        }
         if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(PromptError::Rail(RpcError::internal(
                 "the Terminal refused the write",
@@ -85,6 +99,8 @@ pub(super) async fn idle_agy(channel: Channel) -> (Messages, Arc<BatchRail>, Arc
         now: 100_000.into(),
         plugin: Mutex::default(),
         handed: Mutex::default(),
+        wait: Mutex::default(),
+        clears: 0.into(),
     });
     let clock = Arc::clone(&typist);
     let env = Env {
@@ -136,7 +152,7 @@ async fn ay19_a_failed_terminal_write_leaves_the_message_pending() {
     let sent = messages.send(&ctx, note("hello")).await.unwrap();
     let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
     assert_eq!(got.status, MessageStatus::Pending);
-    let shown = failure::with_waiting(&messages.inner, got);
+    let shown = failure::with_waiting(&messages.inner, got).unwrap();
     assert!(
         shown
             .waiting
