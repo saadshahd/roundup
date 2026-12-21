@@ -6,6 +6,7 @@ import { RpcError, type App } from "../app/seam";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createMessageToast } from "../ink/messageToast";
 import { BusyButton } from "../ui/BusyButton";
+import { Icon } from "../ink/Icon";
 import { Switch } from "../ui/Switch";
 import { copy } from "./copy";
 
@@ -148,7 +149,7 @@ export const PhoneSettings = (props: { app: App; project: () => string | null; c
       <Switch checked={value().on} disabled={changing()} description={copy.phoneSwitchHint} onCheckedChange={on => void toggle(on)}>{copy.phoneSwitch}</Switch>
       <Show when={value().on}>
         <Show when={adding()} fallback={<div class="settings-phone-add">
-          <BusyButton kind="add" data-phone-focus="add" busy={making()} busyLabel={copy.adding} onClick={() => begin()}>{copy.phoneAdd}</BusyButton>
+          <BusyButton kind="icon" class="word" data-phone-focus="add" aria-label={copy.phoneAdd} busy={making()} busyLabel={copy.adding} onClick={() => begin()}><Icon name="plus" /></BusyButton>
         </div>}>{current => <section class="settings-phone-add" aria-label={copy.phoneAdd}>
           <Show when={current().step !== "expired"} fallback={<>
             <p class="settings-hint">{copy.phoneExpired}</p>
@@ -165,9 +166,9 @@ export const PhoneSettings = (props: { app: App; project: () => string | null; c
           <For each={phones()}>{(phone, index) => <li class="settings-phone">
             <span class="settings-phone-name">{phone.name}</span>
             <span class="settings-phone-facts">{copy.phoneFacts(phone.open ? copy.phoneOpen(phone.open.name) : copy.phoneNothingOpen, copy.phoneSeen(phone.last_seen_secs))}</span>
-            <BusyButton kind="quiet" class="settings-phone-out" data-phone-focus={`out-${index()}`} busy={signingOut() === phone.id} busyLabel={copy.phoneSigningOut} aria-label={copy.phoneSignOutLabel(phone.name)} onClick={() => { afterSignOut = index();
+            <BusyButton kind="icon" class="word settings-phone-out" data-phone-focus={`out-${index()}`} busy={signingOut() === phone.id} busyLabel={copy.phoneSigningOut} aria-label={copy.phoneSignOutLabel(phone.name)} onClick={() => { afterSignOut = index();
 
- return signOut(phone); }}>{copy.phoneSignOut}</BusyButton>
+ return signOut(phone); }}><Icon name="log-out" /></BusyButton>
           </li>}</For>
         </ul>
         <Show when={listed() && phones().length === 0}><p class="settings-hint settings-phone-note">{copy.noPhones}</p></Show>

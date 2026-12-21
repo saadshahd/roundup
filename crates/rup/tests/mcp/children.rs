@@ -475,12 +475,16 @@ async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
 async fn u5531a_spawn_visibility_is_atomic_and_defaults_shown() {
     let fx = b53_fixture().await;
     let door = client_as(&fx.served.socket(), agent(&fx.door)).await;
-    for (input, expected) in [
+    for (index, (input, expected)) in [
         (Value::Null, "shown"),
         (json!("shown"), "shown"),
         (json!("internal"), "internal"),
-    ] {
-        let mut args = json!({"cwd":fx.served.dir.path(),"name":"helper","role":"job"});
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let name = format!("helper-{index}");
+        let mut args = json!({"cwd":fx.served.dir.path(),"name":name,"role":"job"});
         if !input.is_null() {
             args["visibility"] = input;
         }

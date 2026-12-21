@@ -3,6 +3,8 @@ import type { App, CapturePort } from "../app/seam";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { copy } from "./copy";
 import { BusyButton } from "../ui/BusyButton";
+import { IconButton } from "../ui/IconButton";
+import { Icon } from "../ink/Icon";
 import { KeyChip } from "../keys/KeyChip";
 import { StatusNote } from "../ink/MountedLine";
 import { createMessageToast } from "../ink/messageToast";
@@ -136,7 +138,7 @@ const ActionShortcut = (props: { label: string; keys: KeyText; recording: boolea
           <span id={value}><Show when={props.recording} fallback={<KeyChip keys={props.keys} />}><span class="settings-recording-mark" aria-hidden="true">{copy.recordingMark}</span> {copy.recordShortcut}</Show></span>
         </button>
       </Show>
-      <Show when={props.overridden}><button data-button="quiet" type="button" onClick={props.onReset}>{copy.reset}</button></Show>
+      <Show when={props.overridden}><IconButton aria-label={copy.reset} onClick={props.onReset}><Icon name="rotate-ccw" /></IconButton></Show>
     </div>
   </div>;
 };
@@ -188,7 +190,7 @@ export const ShortcutSetting = (props: { field: keyof typeof ROWS; capture?: Cap
       <button ref={button} aria-describedby={hint} aria-pressed={recording() ? "true" : "false"} aria-invalid={failure() ? "true" : "false"} data-button="quiet" type="button" aria-labelledby={`${caption} ${value}`} onClick={() => { setRecording(true); setFailure(null); }}>
         <span id={value}><Show when={recording()} fallback={press() ? <KeyChip keys={shortcutLabel(press(), appSettings()[key()])} /> : <span>{copy.none}</span>}><span class="settings-recording-mark" aria-hidden="true">{copy.recordingMark}</span> {copy.recordShortcut}</Show></span>
       </button>
-      <Show when={press() !== fallbackOf(props.field)}><button data-button="quiet" type="button" onClick={() => save(fallbackOf(props.field))}>{copy.reset}</button></Show>
+      <Show when={press() !== fallbackOf(props.field)}><IconButton aria-label={copy.reset} onClick={() => save(fallbackOf(props.field))}><Icon name="rotate-ccw" /></IconButton></Show>
       </div>
       <span id={hint} class="settings-hint">{row.hint}</span>
     </div>
