@@ -35,15 +35,12 @@ pub trait Wiring: Send + Sync {
 
     async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError>;
 
-    /// U11246e: the Engines the user turned off for this Mac.
     fn engines_off(&self) -> Result<Vec<String>, RpcError>;
 
     fn set_engine_off(&self, engine: &str, off: bool) -> Result<(), RpcError>;
 
-    /// U11246f: record a fresh start on `engine` at `at`, for every Project of this Mac.
     fn note_start(&self, engine: &str, at: i64) -> Result<(), RpcError>;
 
-    /// U11246f: the starts per Engine since `since`.
     fn starts_since(&self, since: i64) -> Result<Vec<(String, u32)>, RpcError>;
 }
 

@@ -202,6 +202,8 @@ export const copy = {
   startNow: "Start now",
   workstreams: "Workstreams",
   worktrees: "Worktrees",
+  reading: "Reading…",
+  automatic: "Automatic",
   assign: word.assign,
   assignTodo: word.assign,
   overview: "Overview",

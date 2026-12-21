@@ -87,13 +87,14 @@ impl Run {
     }
 
     async fn node(&self, id: &Value) -> Value {
+        let mut ticks = tokio::time::interval(Duration::from_millis(10));
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
+                ticks.tick().await;
                 let tree = self.user.request("rail.tree", json!({})).await.unwrap();
                 if let Some(node) = tree.as_array().unwrap().iter().find(|n| n["id"] == *id) {
                     return node.clone();
                 }
-                tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
         .await

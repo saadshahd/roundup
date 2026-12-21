@@ -1,4 +1,4 @@
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createSignal, untrack, For, onSettled, Show } from "solid-js";
 import type { EnginesStatus } from "@contracts/engines/EnginesStatus";
 import type { EngineRow } from "@contracts/engines/EngineRow";
 import type { App } from "../app/seam";
@@ -28,14 +28,13 @@ const Body = (props: { row: EngineRow }) => (
   <Show when={props.row.installed} fallback={<p class="settings-engine-note">{copy.enginesNotInstalled}</p>}>
     <Show when={props.row.failed}><p class="settings-engine-note">{failedLine(props.row)}</p></Show>
     <Show when={props.row.free} fallback={<Show when={props.row.limits.length > 0 || props.row.failed} fallback={<p class="settings-engine-note">{copy.enginesReading}</p>}><Show when={!props.row.failed}><Limits row={props.row} /></Show></Show>}>
-      <p class="settings-engine-note">{copy.enginesFree}</p>
+      <p class="settings-engine-note">{copy.enginesFree} · {copy.enginesNoLimit}</p>
     </Show>
   </Show>
 );
 
-/** U11246a-U11246f: which engine new Agents start on, each engine's limits and switch, and the two folded explanations. */
 export const EnginesSettings = (props: { app: App }) => {
-  const calls = props.app.forProject("");
+  const calls = () => untrack(() => props.app.forProject(""));
   const [status, setStatus] = createSignal<EnginesStatus | null>(null);
   const [failure, setFailure] = createSignal<string | null>(null);
   const [reading, setReading] = createSignal(false);
@@ -46,19 +45,19 @@ export const EnginesSettings = (props: { app: App }) => {
     setFailure(message);
   };
 
-  onSettled(() => void take(() => calls.rpc("engines.status", null)));
+  onSettled(() => void take(() => calls().rpc("engines.status", null)));
 
   const turn = async (engine: string, on: boolean) => {
-    const message = await failureOf(() => calls.rpc("engines.setOn", { engine, on }));
+    const message = await failureOf(() => calls().rpc("engines.setOn", { engine, on }));
 
     if (message !== null) return setFailure(message);
 
-    await take(() => calls.rpc("engines.status", null));
+    await take(() => calls().rpc("engines.status", null));
   };
 
   const readAgain = async () => {
     setReading(true);
-    await take(() => calls.rpc("engines.read", null));
+    await take(() => calls().rpc("engines.read", null));
     setReading(false);
   };
 
@@ -67,7 +66,7 @@ export const EnginesSettings = (props: { app: App }) => {
   const labelOf = (engine: string) => status()?.engines.find(row => row.engine === engine)?.label ?? engine;
 
   return <Show when={status()}>{current => <>
-    <SettingsGroup name={copy.groupEngines} hideHeading>
+    <SettingsGroup name={copy.settingsEngines} hideHeading>
       <div class="settings-engines-top">
         <Show when={current().pick} fallback={<>
           <p class="settings-engines-pick">{copy.enginesNone}</p>
@@ -91,7 +90,7 @@ export const EnginesSettings = (props: { app: App }) => {
       </div>
     </SettingsGroup>
     <Disclosure class="settings-engines-fold" label={copy.enginesPicks}>
-      <dl class="settings-engines-rules"><For each={copy.enginesRules}>{([name, line]) => <div><dt>{name}</dt><dd>{line}</dd></div>}</For></dl>
+      <dl class="settings-engines-rules"><div><dt>{copy.enginesRuleMost}</dt><dd>{copy.enginesRuleMostLine}</dd></div><div><dt>{copy.enginesRuleOut}</dt><dd>{copy.enginesRuleOutLine}</dd></div><div><dt>{copy.enginesRuleFree}</dt><dd>{copy.enginesRuleFreeLine}</dd></div><div><dt>{copy.enginesRuleOff}</dt><dd>{copy.enginesRuleOffLine}</dd></div></dl>
     </Disclosure>
     <Disclosure class="settings-engines-fold" label={copy.enginesLastWeek}>
       <ul class="settings-engines-sessions" aria-label={copy.enginesLastWeek}><For each={current().sessions}>{item => <li><span>{labelOf(item.engine)}</span><span>{copy.enginesAgents(item.count)}</span></li>}</For></ul>

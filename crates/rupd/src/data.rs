@@ -214,7 +214,6 @@ pub(crate) fn write_relay(db: &rusqlite::Connection, relay: &str) -> rusqlite::R
     Ok(())
 }
 
-/// U11246e: the Engines turned off for this Mac; an Engine never listed is on.
 pub(crate) fn read_engines_off(db: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
     db.prepare("SELECT engine FROM engines_off ORDER BY engine")?
         .query_map([], |row| row.get(0))?

@@ -13,6 +13,7 @@ import { ToastHost } from "../testing/toastHost";
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 const HOUR = 3600;
+
 const now = () => Math.floor(Date.now() / 1000);
 
 const row = (engine: string, label: string, patch: Partial<EngineRow> = {}): EngineRow => ({ engine, label, plan: "Max", installed: true, on: true, free: false, limits: [{ label: "This week", remaining_pct: 91, resets_at: now() + 40 * HOUR, out: false }], read_at: now() - 60, failed: false, ...patch });
@@ -138,7 +139,11 @@ it("u11246d_read_again_calls_engines_read_once_and_is_disabled_while_it_runs", a
   });
 
   expect(await page.findByText(/^Read \d\d:\d\d from each engine$/)).toBeTruthy();
-  const busy = () => { const button = screen.queryByLabelText("Read again"); return button?.hasAttribute("disabled") === true || button?.getAttribute("aria-disabled") === "true"; };
+
+  const busy = () => { const button = screen.queryByLabelText("Read again");
+
+ return button?.hasAttribute("disabled") === true || button?.getAttribute("aria-disabled") === "true"; };
+
   fireEvent.click(page.getByRole("button", { name: "Read again" }));
   await waitFor(() => expect(busy()).toBe(true));
   fireEvent.click(screen.getByLabelText("Read again"));
@@ -151,7 +156,9 @@ it("u11246e_the_switch_calls_engines_set_on_and_the_row_follows", async () => {
   let on = true;
 
   const { app, page } = await mount(() => status({ engines: [row("claude-code", "Claude Code", { on })] }), fake => {
-    fake.handlers["engines.setOn"] = params => { on = params.on; return null; };
+    fake.handlers["engines.setOn"] = params => { on = params.on;
+
+ return null; };
   });
 
   const toggle = await page.findByRole("switch");
@@ -185,7 +192,7 @@ it("u11246f_last_7_days_lists_sessions_per_engine", async () => {
   const { page } = await mount(() => status({ sessions: [{ engine: "claude-code", count: 12 }, { engine: "opencode", count: 1 }] }));
   fireEvent.click(await page.findByRole("button", { name: "Last 7 days" }));
   const list = await page.findByRole("list", { name: "Last 7 days" });
-  expect(within(list).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Claude Code12 Agents", "opencode1 Agent"]);
+  expect(within(list).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Claude Code12 agents", "opencode1 agent"]);
 });
 
 it("u11246g_the_project_page_has_no_models_group_and_reads_worktrees", async () => {

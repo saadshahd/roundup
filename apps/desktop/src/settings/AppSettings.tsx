@@ -230,18 +230,14 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
 
   const chooseEngine = (engine: string) => {
     const list = offered()?.list;
-    const same = appSettings().engine === engine;
-
     const patch: Parameters<typeof saveAppSettings>[0] = { engine, engineLabel: list?.engines.find(item => item.id === engine)?.label ?? "" };
 
-    if (!same) { patch.model = ""; patch.modelLabel = ""; }
+    if (appSettings().engine !== engine) { patch.model = ""; patch.modelLabel = ""; }
 
     save(patch);
   };
 
-
   const defaults = [{ value: "", label: copy.modelDefault }];
-  const automatic = [{ value: "", label: copy.engineAutomatic }];
 
   // U5242d: the draft value is the one clicked until its save settles; the real App changes only when it commits.
   const [pendingAppearance, setPendingAppearance] = createSignal<{ mode?: ReturnType<typeof appSettings>["mode"]; interfaceScale?: ReturnType<typeof appSettings>["interfaceScale"] }>({});
@@ -291,8 +287,8 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         ]} onValueChange={permissionMode => { if (permissionMode === "" || permissionMode === "default" || permissionMode === "acceptEdits" || permissionMode === "plan" || permissionMode === "auto") save({ permissionMode }); }} />
     ),
     engine: () => (
-          <Field.Root class="settings-field"><Field.Label>{copy.engine}</Field.Label><Combobox.Picker label={copy.engine} value={appSettings().engine} savedLabel={appSettings().engineLabel || copy.engineAutomatic}
-            items={[...automatic, ...(offered()?.list?.engines ?? []).filter(item => item.id !== "auto").map(item => ({ value: item.id, label: item.label }))]}
+          <Field.Root class="settings-field"><Field.Label>{copy.engine}</Field.Label><Combobox.Picker label={copy.engine} value={appSettings().engine} savedLabel={appSettings().engineLabel || copy.editorAutomatic}
+            items={[{ value: "", label: copy.editorAutomatic }, ...(offered()?.list?.engines ?? []).filter(item => item.id !== "auto").map(item => ({ value: item.id, label: item.label }))]}
             onSelect={chooseEngine} /><Field.HelperText>{copy.engineHint}</Field.HelperText></Field.Root>
     ),
     model: () => (

@@ -92,7 +92,7 @@ export const settingsEntries = ({
     {
       id: "engines",
       page: copy.settingsEngines,
-      group: copy.groupEngines,
+      group: copy.settingsEngines,
       label: copy.settingsEngines,
       description: copy.enginesDescription,
     },
