@@ -337,13 +337,14 @@
 .settings-rows :is(.app-select, .settings-field, .app-segments, .app-switch, .settings-appearance-preview, .settings-preview):not(:first-child) {
   border-top: var(--hairline-width) solid var(--hairline);
 }
-/* MC70: a Machine row is its name, its state beside it and Remove at the trailing edge; a long name ends in an ellipsis before the state. */
+/* MC70: a Machine row is its name, its state beside it and Remove at the trailing edge; a long name ends in an ellipsis before the state. Every row is one icon button tall, so This computer (no Remove) matches the rest. */
 .settings-machines { list-style: none; margin: 0; padding: 0; }
 .settings-machine {
   display: grid;
   grid-template-columns: minmax(0, auto) auto minmax(var(--space-3), 1fr) auto;
+  grid-auto-rows: minmax(var(--space-5), auto);
   column-gap: var(--space-2);
-  align-items: baseline;
+  align-items: center;
   padding: var(--space-3) var(--space-4);
 }
 .settings-machine:not(:first-child) { border-top: var(--hairline-width) solid var(--hairline); }
@@ -352,7 +353,8 @@
 .settings-machine-update { grid-column: 3; justify-self: end; margin-inline-end: var(--space-3); }
 .settings-machine-remove { grid-column: 4; }
 .settings-machine .mounted-line { grid-column: 1 / -1; }
-.settings-machines-note { padding: var(--space-3) var(--space-4); }
+.settings-machines-body { display: flex; flex-direction: column; gap: var(--space-2); }
+.settings-machines-note { margin: 0; padding-inline: var(--space-4); }
 /* A long value (a URL) takes the row's full width, its label above. */
 .settings-content .settings-field.settings-field-stacked { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-1); }
 /* A picker inside a field is part of that row, not a row of its own. */
@@ -396,14 +398,18 @@
 .settings-search input::placeholder { color: var(--grey); }
 .settings-no-results { color: var(--grey); line-height: var(--line); }
 
-/* One row per state: three inline switches in aligned columns. */
+/* One row per state: three inline switches in aligned columns. The row, not each Switch, holds the inset and the hairline, so the state name is inset and each divider spans the whole row. */
 .settings-content .settings-alert-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 1fr));
   column-gap: var(--space-4);
   align-items: center;
+  box-sizing: border-box;
   width: 100%;
+  padding: var(--space-3) var(--space-4);
 }
+.settings-content .settings-alert-row:not(:first-child) { border-top: var(--hairline-width) solid var(--hairline); }
+.settings-alert-row .app-switch:not(:first-child) { padding: 0; border-top: 0; }
 
 .settings-alert-row label {
   display: flex;

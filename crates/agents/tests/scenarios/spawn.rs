@@ -523,6 +523,29 @@ mod pin {
     }
 
     #[tokio::test]
+    async fn fpc4_a_refused_spawn_names_the_size_of_the_order_text() {
+        let f = recording();
+        let parent = f.workstream("team", None).await;
+        let params = order_detailed("p".repeat(8100));
+        let before = f.tree().await.len();
+        let err = spawn_by(&f, &parent, params).await.unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS);
+        let rest = err
+            .message
+            .strip_prefix("body must be 1 to 8192 bytes; the order text is ")
+            .unwrap();
+        let (size, rest) = rest.split_once(" bytes, ").unwrap();
+        let size: usize = size.parse().unwrap();
+        let lines = "port the parser".len()
+            + "\n\nDone when: the parser tests pass".len()
+            + "\n\nLimits:\n- touch no CI file\n- do not push".len()
+            + "\n\nDetails:\n".len();
+        assert!(size >= 8100 + lines, "{size}");
+        assert_eq!(rest, format!("{} over", size - 8192));
+        assert_eq!(f.tree().await.len(), before);
+    }
+
+    #[tokio::test]
     async fn a8645f_a_child_without_a_pin_gets_o9s_steer() {
         let f = recording();
         let child = child_with(&f, None).await;

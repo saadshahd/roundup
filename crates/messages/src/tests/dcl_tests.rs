@@ -184,7 +184,10 @@ async fn u6260a_held_prompt_is_reported_to_its_sender() {
     )
     .await
     .unwrap();
-    let seen = failure::with_waiting(inner, lock(&inner.store).get(note.id).unwrap().unwrap());
+    let seen = {
+        let got = lock(&inner.store).get(note.id).unwrap().unwrap();
+        failure::with_waiting(inner, got).unwrap()
+    };
     assert_eq!(seen.status, MessageStatus::Pending);
     assert_eq!(seen.waiting.as_deref(), Some(failure::AWAITING_INPUT));
     assert_eq!(messages2.delivery_failure("m"), None);
@@ -202,7 +205,10 @@ async fn u6260a_held_prompt_is_reported_to_its_sender() {
     .await
     .unwrap();
     assert_eq!(written_by(&gated), vec![vec![note.id]]);
-    let seen = failure::with_waiting(inner, lock(&inner.store).get(note.id).unwrap().unwrap());
+    let seen = {
+        let got = lock(&inner.store).get(note.id).unwrap().unwrap();
+        failure::with_waiting(inner, got).unwrap()
+    };
     assert_eq!(seen.waiting, None);
 }
 
@@ -216,7 +222,10 @@ async fn u6260a_a_reserved_restart_is_reported_and_a_settled_message_forgets_its
         .reserve_restart("m", "restart", 1, None)
         .unwrap();
     crate::nudge(inner, "m").await;
-    let seen = failure::with_waiting(inner, lock(&inner.store).get(note.id).unwrap().unwrap());
+    let seen = {
+        let got = lock(&inner.store).get(note.id).unwrap().unwrap();
+        failure::with_waiting(inner, got).unwrap()
+    };
     assert_eq!(seen.waiting.as_deref(), Some(failure::RESTART_RESERVED));
 
     assert!(lock(&inner.store).drop_merged(note.id).unwrap());
@@ -235,7 +244,10 @@ async fn u6296a_a_message_to_a_busy_receiver_shows_its_reason() {
     lock(&rail.nodes)[0] = busy;
     let note = pending(&messages, &Actor::daemon(), "when you can");
     crate::nudge(inner, "m").await;
-    let seen = failure::with_waiting(inner, lock(&inner.store).get(note.id).unwrap().unwrap());
+    let seen = {
+        let got = lock(&inner.store).get(note.id).unwrap().unwrap();
+        failure::with_waiting(inner, got).unwrap()
+    };
     assert_eq!(seen.waiting.as_deref(), Some(failure::RECEIVER_BUSY));
     assert_eq!(messages.delivery_failure("m"), None);
     assert!(written(&inbox).is_empty());
@@ -243,7 +255,10 @@ async fn u6296a_a_message_to_a_busy_receiver_shows_its_reason() {
     lock(&rail.nodes)[0] = idle;
     crate::nudge(inner, "m").await;
     assert_eq!(written(&inbox), vec![vec![note.id]]);
-    let seen = failure::with_waiting(inner, lock(&inner.store).get(note.id).unwrap().unwrap());
+    let seen = {
+        let got = lock(&inner.store).get(note.id).unwrap().unwrap();
+        failure::with_waiting(inner, got).unwrap()
+    };
     assert_eq!(seen.waiting, None);
     assert_eq!(messages.delivery_failure("m"), None);
 }
@@ -260,7 +275,10 @@ async fn u6404a_a_stopped_receiver_gets_its_message_under_a_hold_and_a_running_o
     lock(&rail.nodes)[0] = running.clone();
     let note = pending(&messages, &Actor::daemon(), "child is done");
     crate::nudge(inner, "m").await;
-    let seen = failure::with_waiting(inner, lock(&inner.store).get(note.id).unwrap().unwrap());
+    let seen = {
+        let got = lock(&inner.store).get(note.id).unwrap().unwrap();
+        failure::with_waiting(inner, got).unwrap()
+    };
     assert_eq!(seen.waiting.as_deref(), Some(failure::RECEIVER_BUSY));
     assert!(written(&inbox).is_empty());
 
@@ -284,7 +302,10 @@ async fn ts10_a_stalled_receiver_gets_its_message() {
     lock(&rail.nodes)[0] = working.clone();
     let note = pending(&messages, &Actor::daemon(), "are you there");
     crate::nudge(inner, "m").await;
-    let seen = failure::with_waiting(inner, lock(&inner.store).get(note.id).unwrap().unwrap());
+    let seen = {
+        let got = lock(&inner.store).get(note.id).unwrap().unwrap();
+        failure::with_waiting(inner, got).unwrap()
+    };
     assert_eq!(seen.waiting.as_deref(), Some(failure::RECEIVER_BUSY));
     assert!(written(&inbox).is_empty());
 
@@ -310,7 +331,8 @@ async fn u6307a_a_busy_receiver_keeps_the_messages_own_reason() {
     failure::hold(inner, &[unread.id], Some(failure::UNREADABLE));
     crate::nudge(inner, "m").await;
     let reason = |id: u32| {
-        failure::with_waiting(inner, lock(&inner.store).get(id).unwrap().unwrap()).waiting
+        let got = lock(&inner.store).get(id).unwrap().unwrap();
+        failure::with_waiting(inner, got).unwrap().waiting
     };
     assert_eq!(reason(first.id).as_deref(), Some(failure::AWAITING_INPUT));
     assert_eq!(reason(unread.id).as_deref(), Some(failure::UNREADABLE));

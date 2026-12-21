@@ -413,6 +413,8 @@ pub const MODE_READY_BOUND: Duration = Duration::from_secs(15);
 /// `ROUNDUP_INTERRUPT_BOUND_MS` lengthens it for a test on a loaded machine.
 pub const INTERRUPT_BOUND: Duration = Duration::from_secs(5);
 
+pub const INTERRUPT_POLL: Duration = Duration::from_millis(250);
+
 /// E6: how long after a start the Channel may stay `pending`. `ROUNDUP_CHANNEL_DEADLINE_MS`
 /// shortens it for a test.
 pub const CHANNEL_DEADLINE: Duration = Duration::from_secs(15);
@@ -433,6 +435,8 @@ pub enum Handover {
     Unacked(String),
 }
 
+pub const TYPED_NOTE: &str = "the text was typed";
+
 /// Why a Steer (`Agents::prompt`) did not land (H11).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PromptError {
@@ -444,7 +448,11 @@ pub enum PromptError {
     },
     /// The text was written (or could not be) and no `UserPromptSubmit` Signal followed; the
     /// Terminal's input line keeps it and nothing is sent again.
-    NotAccepted { id: String, name: String },
+    NotAccepted {
+        id: String,
+        name: String,
+        typed: bool,
+    },
     /// No Agent `id` is running.
     NotFound { id: String, name: String },
     Wait {
@@ -460,7 +468,16 @@ impl std::fmt::Display for PromptError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Busy { name, kind, .. } => write!(f, "{name} is {kind:?}, not idle"),
-            Self::NotAccepted { name, .. } => write!(f, "{name} did not accept the prompt"),
+            Self::NotAccepted {
+                name, typed: true, ..
+            } => write!(
+                f,
+                "{name} did not accept the prompt; {TYPED_NOTE} and may still be submitted, so read {name}'s Terminal before resending"
+            ),
+            Self::NotAccepted { name, .. } => write!(
+                f,
+                "{name} did not accept the prompt; nothing was typed, so a resend is safe"
+            ),
             Self::NotFound { name, .. } => write!(f, "{name} is not running"),
             Self::Wait {
                 name,
@@ -606,7 +623,9 @@ mod spawn;
 mod spots;
 mod steer;
 mod steer_error;
+mod steer_wait;
 mod stop_handover;
+mod terminal_guards;
 pub use stop_handover::{StopRead, StopTurn, stop_fields};
 mod store;
 mod wiring;

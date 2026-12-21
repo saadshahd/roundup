@@ -400,6 +400,11 @@
     "data": "Delegates launches to support/child_run.rs with its caller-owned TempDir.",
     "kind": "reference"
   },
+  "crates/rupd/tests/ga11485a_ended_run_signal.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/h11153_handoff.rs": {
     "cleanup": "Shared Rupd handle kills and waits on Drop before caller-owned TempDirs drop.",
     "data": "Delegates launches to support/rupd_harness.rs with an explicit absolute caller-owned TempDir.",
@@ -808,6 +813,16 @@
   "crates/rupd/tests/af17_stopping_signal.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
+  "crates/rupd/src/route/prompt_queue.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/na11545b_unreceipted_resend.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   }
 }

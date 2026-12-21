@@ -104,6 +104,17 @@ impl World {
             .to_owned()
     }
 
+    async fn name_of(&self, id: &str) -> String {
+        let tree = self.user.request("rail.tree", Value::Null).await.unwrap();
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id)
+            .and_then(|n| n["name"].as_str())
+            .unwrap()
+            .to_owned()
+    }
+
     async fn pane(&self, agent: &str) -> String {
         let id = self.terminal_of(agent).await;
         let mut ticks = tokio::time::interval(Duration::from_millis(20));
@@ -195,13 +206,25 @@ async fn ta11456a_an_agent_id_names_that_agents_terminal() {
     let m = w.workstream("w1").await;
     let agent = w.agent_clear_of_terminals(&w.user, &m).await;
     let terminal = w.terminal_of(&agent).await;
+    let name = w.name_of(&agent).await;
+    let terminals = w.terminal_ids().await;
     for method in TOOLS {
         let message = failure(&w.user, method, &agent).await;
         assert!(message.contains("rail.tree"), "{method}: {message}");
+        assert!(message.contains("-32001"), "{method}: {message}");
+        assert!(
+            message.contains(&format!("terminal {agent};")),
+            "{method}: {message}"
+        );
+        assert!(
+            message.contains(&format!("Agent {agent} is {name}")),
+            "{method}: {message}"
+        );
         assert!(
             message.contains(&format!("terminal_id is {terminal}")),
             "{method}: {message}"
         );
+        assert_eq!(w.terminal_ids().await, terminals, "{method}");
     }
 }
 

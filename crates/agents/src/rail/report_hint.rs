@@ -6,6 +6,10 @@ fn hint_text(delivery: &str) -> String {
     )
 }
 
+pub(crate) fn hint_reserve() -> usize {
+    hint_text(&"9".repeat(20)).len() + "\n\n".len()
+}
+
 impl Rail {
     pub(crate) fn carry_instructions(
         &mut self,
