@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 use std::time::Duration;
 
+use rupd::test_support::recv;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc;
@@ -191,7 +192,7 @@ async fn na12_do_sends_name_and_pairs_and_prints_the_result() {
         .await;
     assert_eq!((code(&output), out(&output)), (0, "done\n".to_owned()));
     assert_eq!(
-        runs.recv().await.unwrap(),
+        recv("the App to run an action", &mut runs).await,
         json!({"name":"agent.new-with-prompt","args":[{"key":"prompt","value":"a=b c"}]})
     );
     let piped = run
@@ -199,7 +200,10 @@ async fn na12_do_sends_name_and_pairs_and_prints_the_result() {
         .rup(&["do", "agent.new-with-prompt", "prompt=-"])
         .await;
     assert_eq!(code(&piped), 0, "{}", err(&piped));
-    assert_eq!(runs.recv().await.unwrap()["args"][0]["value"], "from stdin");
+    assert_eq!(
+        recv("the App to run an action", &mut runs).await["args"][0]["value"],
+        "from stdin"
+    );
 }
 
 #[tokio::test]
@@ -335,7 +339,7 @@ async fn hu61_an_extension_command_runs_its_action_as_the_caller() {
         err(&output)
     );
     assert_eq!(
-        runs.recv().await.unwrap(),
+        recv("the App to run an action", &mut runs).await,
         json!({"name":"hum.report","args":[{"key":"step","value":"build a thing"},{"key":"outcome","value":"done"}]})
     );
 }

@@ -300,6 +300,7 @@ impl Setup {
             chosen: true,
             effort: None,
             mcp: true,
+            reports: true,
             rup: &self.rup,
             resume: None,
             machine: None,
@@ -425,6 +426,7 @@ fn ay2_mcp_on_adds_the_roundup_server_and_off_adds_none() {
         setup.var(),
         &Request {
             mcp: false,
+            reports: true,
             ..setup.request()
         },
     )
@@ -897,6 +899,7 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
         &var_with_home,
         &Request {
             mcp: false,
+            reports: true,
             ..setup.request()
         },
     )
@@ -974,6 +977,7 @@ fn ay2_the_launch_folder_holds_the_brief_as_an_always_on_rule() {
             &Request {
                 role,
                 mcp,
+                reports: true,
                 ..setup.request()
             },
         )
@@ -982,7 +986,7 @@ fn ay2_the_launch_folder_holds_the_brief_as_an_always_on_rule() {
             std::fs::read_to_string(setup.dir().join(".agents/rules/roundup.md")).unwrap(),
             format!(
                 "---\ntrigger: always_on\n---\n{}{}",
-                crate::brief::text(role, mcp),
+                crate::brief::text(role, mcp, true),
                 if mcp { super::launch::CLI_FALLBACK } else { "" }
             ),
             "{role:?}"
