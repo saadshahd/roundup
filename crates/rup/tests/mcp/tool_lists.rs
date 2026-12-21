@@ -483,6 +483,47 @@ fn pa9_the_mcp_tool_and_the_rup_command_reach_pad_keep() {
 }
 
 #[tokio::test]
+async fn pa25_the_mcp_tool_pad_keep_accepts_a_name_alone() {
+    let project = super::start_daemon();
+    let owner = super::client_as(&project.socket, super::agent("maker")).await;
+    owner
+        .request(
+            "pad.create",
+            serde_json::json!({"name":"Notes","text":"original"}),
+        )
+        .await
+        .unwrap();
+    let shim = super::spawn_shim(&project.socket, "maker").await;
+    let kept = shim
+        .call("pad_keep", serde_json::json!({"name":"Notes"}))
+        .await;
+    assert_eq!(kept.is_error, Some(false));
+    assert_eq!(super::text(&kept)["kept"], true);
+    let _ = shim.client.cancel().await;
+}
+
+#[tokio::test]
+async fn pa26_the_mcp_tool_pad_read_error_names_the_nearest_pad() {
+    let project = super::start_daemon();
+    let owner = super::client_as(&project.socket, super::agent("maker")).await;
+    owner
+        .request(
+            "pad.create",
+            serde_json::json!({"name":"EDP-923 handoff","text":"x"}),
+        )
+        .await
+        .unwrap();
+    let shim = super::spawn_shim(&project.socket, "maker").await;
+    let read = shim
+        .call("pad_read", serde_json::json!({"name":"EDP-932 handoff"}))
+        .await;
+    assert_eq!(read.is_error, Some(true));
+    let raw = read.content[0].as_text().unwrap().text.as_str();
+    assert!(raw.contains("nearest is EDP-923 handoff"), "{raw}");
+    let _ = shim.client.cancel().await;
+}
+
+#[tokio::test]
 async fn af1_the_tool_is_listed_for_every_engine() {
     let project = super::start_daemon();
     for engine in ["claude", "codex", "pi"] {

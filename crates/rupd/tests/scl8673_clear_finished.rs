@@ -251,12 +251,15 @@ impl Run {
     async fn settled_notes(&self) -> usize {
         let mut seen = self.notes("[settled]").await;
         let mut quiet = 0;
-        while quiet < 200 {
-            tokio::task::yield_now().await;
-            let now = self.notes("[settled]").await;
-            quiet = if now == seen { quiet + 1 } else { 0 };
-            seen = now;
-        }
+        rupd::test_support::within("[settled] notes to stop arriving", BOUND, async {
+            while quiet < 200 {
+                tokio::task::yield_now().await;
+                let now = self.notes("[settled]").await;
+                quiet = if now == seen { quiet + 1 } else { 0 };
+                seen = now;
+            }
+        })
+        .await;
         seen
     }
 

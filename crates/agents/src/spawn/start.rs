@@ -48,6 +48,7 @@ impl Agents {
         };
         let pair = LaunchFacts {
             naming_guide: self.shared.wiring.naming()?.guide,
+            automatic_reports: self.shared.wiring.automatic_reports()?,
             permission,
             model: node.model(),
             effort: node.effort(),
@@ -106,6 +107,14 @@ impl Agents {
         Ok(spawned)
     }
 
+    fn brief_flags(&self) -> Result<(bool, bool), RpcError> {
+        let mcp = models::mcp_on(
+            self.shared.mcp_env.as_deref(),
+            self.shared.rail().get_mcp()?.on,
+        );
+        Ok((mcp, self.shared.wiring.automatic_reports()?))
+    }
+
     /// OA2, OA10, OA11, CA2, AY2: start a TUI Adapter's program as `launch` says. Its launch
     /// carries the opening prompt, and the vendor offers no Machine seam to pass on; agy and
     /// opencode take a saved conversation to resume and a permission mode.
@@ -126,10 +135,7 @@ impl Agents {
             permission,
             ..
         } = launch;
-        let mcp = models::mcp_on(
-            self.shared.mcp_env.as_deref(),
-            self.shared.rail().get_mcp()?.on,
-        );
+        let (mcp, automatic_reports) = self.brief_flags()?;
         let (data, id_text, cwd_path) = (self.dir.clone(), id.to_owned(), cwd.to_owned());
         let (attempt_text, resume_id) = (attempt.to_string(), resume.map(str::to_owned));
         let (prompt, machine) = (prompt.map(str::to_owned), node.machine());
@@ -151,6 +157,7 @@ impl Agents {
                     chosen: model.as_deref().is_some_and(|model| !agy::is_tier(model)),
                     effort: effort.as_deref(),
                     mcp,
+                    reports: automatic_reports,
                     rup: &rup,
                     resume: resume_id.as_deref(),
                     machine: machine.as_deref(),
@@ -169,6 +176,7 @@ impl Agents {
                     model: model.as_deref(),
                     effort: effort.as_deref(),
                     mcp,
+                    reports: automatic_reports,
                     role,
                     rup: &rup,
                     resume: resume_id.as_deref(),
@@ -183,6 +191,7 @@ impl Agents {
                 prompt: prompt.as_deref(),
                 model: model.as_deref(),
                 mcp,
+                reports: automatic_reports,
                 role,
                 rup: &rup,
                 resume: resume_id.as_deref(),

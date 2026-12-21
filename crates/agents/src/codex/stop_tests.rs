@@ -46,6 +46,7 @@ fn ch1_the_launch_wires_the_stop_hook_with_its_trust() {
         model: None,
         effort: None,
         mcp: false,
+        reports: true,
         role: Role::Agent,
         rup: &rup,
         resume: None,

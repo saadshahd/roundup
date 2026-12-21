@@ -1,3 +1,4 @@
+import { copy as reportsCopy } from "../reports/copy";
 import type { Kind } from "@contracts/Kind";
 import { copy as sharedCopy, wordsOf } from "../sharedCopy";
 import type { Capability } from "@contracts/extension/Capability";
@@ -41,7 +42,7 @@ export const copy = {
   phoneAway: "roundup's background service isn't running. Restart roundup.",
   thisComputer: "This computer",
   machinesIntro: "Reach your other computers over ssh. Their terminals keep running.",
-  machineConnected: (version: string) => `Connected · hc ${version}`,
+  machineConnected: (version: string) => `Connected · herdr ${version}`,
   machineNotConnected: "Not connected",
   noOtherMachines: "You have no other machines yet.",
   addMachine: "Add a machine",
@@ -101,6 +102,8 @@ export const copy = {
   padWidths: sharedCopy.padWidths,
   automaticRenaming: "Automatic renaming",
   automaticRenamingHint: "Allow Agents to name themselves from their work.",
+  automaticReports: "Automatic reports",
+  automaticReportsHint: "Let Agents report roundup problems on their own. You send each report.",
   upToDate: "Up to date",
   saving: sharedCopy.saving,
   namingGuide: "Naming guide",
@@ -118,6 +121,7 @@ export const copy = {
   groupPermissions: "Permissions",
   groupEngine: "Engine and model",
   groupNaming: "Naming",
+  groupReports: reportsCopy.reports,
   groupFont: "Font",
   groupExperimental: "Experimental",
   groupQuickAdd: "Quick add",
@@ -197,6 +201,8 @@ export const copy = {
   iconNamesAlways: "Always show",
   iconNamesLabel: "Icon names",
   resetWarningsLabel: "Skipped questions",
+  skippedCount: (count: number) => count === 0 ? "No questions skipped" : count === 1 ? "1 question skipped" : `${count} questions skipped`,
+  skippedHint: (count: number) => count === 0 ? "A question you tell not to ask again shows here." : "Reset to ask again.",
   /** @prose */
   noSettingsPage: (page: string) => `There is no Settings page "${page}".`,
   /** @prose */

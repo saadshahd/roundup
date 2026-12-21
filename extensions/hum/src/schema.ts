@@ -1,5 +1,5 @@
 import isGitRefNameValid from "is-git-ref-name-valid";
-import { z } from "zod";
+import * as z from "zod";
 import shippedConfig from "../defaults/hum.json" with { type: "json" };
 
 const SCHEMA_VERSION = 3;

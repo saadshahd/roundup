@@ -7,6 +7,7 @@ pub(crate) mod guest;
 mod guest_tests;
 pub(crate) mod marks;
 pub(crate) mod policy;
+mod prompt_queue;
 
 use policy::{Actor as Caller, After, Entry, Gate, Policy, policy, refused_while_stopping};
 
@@ -119,6 +120,7 @@ impl Daemon {
                     .as_ref()
                     .is_some_and(|who| who.kind == ActorKind::Agent)))
         .then(|| agents::call_input(&params));
+        let pad_read = policy::read_pad_name(method, &params);
         // Only a method the table knows is counted, so a stream of made-up names grows nothing.
         let counted = row.is_some();
         let work = Box::pin(self.answer(conn, row, actor, method, params));
@@ -129,7 +131,12 @@ impl Daemon {
         };
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
+            && self.automatic_reports()
             && !refused_while_stopping(method, err)
+            && !(err.code == code::NOT_FOUND
+                && pad_read
+                    .as_deref()
+                    .is_some_and(|name| self.pads.was_deleted(name).unwrap_or(false)))
         {
             let recorded = self
                 .agents
@@ -322,76 +329,6 @@ impl Daemon {
         Ok(self.extensions.on_rail(nodes))
     }
 
-    async fn queue_refused_prompt(
-        &self,
-        conn: &Conn,
-        params: &Value,
-        refused: &RpcError,
-    ) -> Result<Value, RpcError> {
-        if refused.code == code::NOT_FOUND && refused.message.ends_with("is not running") {
-            return Err(RpcError::new(
-                refused.code,
-                format!("{}; leave it a Message with message_send", refused.message),
-            ));
-        }
-        if refused.code != code::BUSY {
-            return Err(refused.clone());
-        }
-        self.queue_prompt(conn, params).await
-    }
-
-    fn waiting(message: u32) -> Result<Value, RpcError> {
-        rpc::reply(&contracts::agent::PromptReply {
-            waiting: Some(true),
-            message: Some(message),
-            text: Some(format!(
-                "Agent is working and the text is queued as Message {message}; it is written when the Agent is idle."
-            )),
-        })
-    }
-
-    async fn pending_prompt(&self, conn: &Conn, params: &Value) -> Result<Option<u32>, RpcError> {
-        let pending = self
-            .reader()
-            .call::<Vec<contracts::message::Message>>(
-                "message",
-                "message.list",
-                serde_json::json!({"to": params.get("id"), "status": "pending"}),
-                conn.actor.clone(),
-            )
-            .await?;
-        let text = params.get("text").and_then(Value::as_str);
-        let to = params.get("id").and_then(Value::as_str);
-        Ok(pending
-            .iter()
-            .find(|m| {
-                m.from.id == conn.actor.id
-                    && Some(m.to.as_str()) == to
-                    && Some(m.body.as_str()) == text
-            })
-            .map(|m| m.id))
-    }
-
-    async fn queue_prompt(&self, conn: &Conn, params: &Value) -> Result<Value, RpcError> {
-        if let Some(first) = self.pending_prompt(conn, params).await? {
-            return Self::waiting(first);
-        }
-        let queued = self
-            .reader()
-            .call::<contracts::message::Message>(
-                "message",
-                "message.send",
-                serde_json::json!({
-                    "to": params.get("id"),
-                    "kind": "note",
-                    "body": params.get("text"),
-                }),
-                conn.actor.clone(),
-            )
-            .await?;
-        Self::waiting(queued.id)
-    }
-
     pub(crate) async fn route_inner(
         &self,
         conn: &mut Conn,
@@ -552,6 +489,11 @@ impl Daemon {
         {
             return self.queue_prompt(conn, &params).await;
         }
+        if row.after == After::PromptQueue
+            && let Some(first) = self.unreceipted_prompt(conn, &params).await?
+        {
+            return Self::typed_waiting(first);
+        }
         let reread = match row.after {
             After::MessageSend => note_run.is_some(),
             After::PromptQueue | After::Spawn | After::PadPick => true,
@@ -572,6 +514,13 @@ impl Daemon {
             crate::ci_notes::push(&self.project, run_key, body).await?;
         }
         match row.after {
+            After::PromptQueue
+                if let Err(refused) = &outcome
+                    && refused.code == code::NOT_ACCEPTED
+                    && refused.message.contains(agents::TYPED_NOTE) =>
+            {
+                return self.hold_typed_prompt(conn, &params, refused).await;
+            }
             After::PromptQueue if let Err(refused) = &outcome => {
                 return self.queue_refused_prompt(conn, &params, refused).await;
             }
