@@ -16,8 +16,14 @@ afterAll(async () => {
   await server?.close();
 });
 
-/** What the field draws of its own: every edge's border width, its fill and its outline. */
-const box = (element: Element) => {
+const putFieldSheetLast = () => {
+  for (const sheet of document.querySelectorAll(
+    "style[data-vite-dev-id$='/ui/Field.css']",
+  ))
+    document.head.append(sheet);
+};
+
+const ownBox = (element: Element) => {
   const style = getComputedStyle(element);
 
   return {
@@ -77,13 +83,7 @@ it("hu132_the_add_field_draws_no_box_inside_its_composer", async () => {
 
   const field = page.getByLabel("Give hum a Todo");
 
-  // The bundle may order the field's own sheet after the composer's: put it last, so only specificity decides.
-  await page.evaluate(() => {
-    for (const sheet of document.querySelectorAll(
-      "style[data-vite-dev-id$='/ui/Field.css']",
-    ))
-      document.head.append(sheet);
-  });
+  await page.evaluate(putFieldSheetLast);
   await field.focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
@@ -92,7 +92,7 @@ it("hu132_the_add_field_draws_no_box_inside_its_composer", async () => {
     await field.evaluate((element) => element.matches(":focus-visible")),
   ).toBe(true);
   // oxlint-disable-next-line anti-slop/no-new-web-assertions -- HU132 names the field's own border, fill and outline as its guard
-  expect(await field.evaluate(box)).toEqual({
+  expect(await field.evaluate(ownBox)).toEqual({
     border: "0px 0px 0px 0px",
     fill: "rgba(0, 0, 0, 0)",
     outline: "none",
