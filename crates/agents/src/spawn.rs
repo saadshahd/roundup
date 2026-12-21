@@ -78,6 +78,41 @@ pub(super) struct SpawnRequest {
     pin: Option<contracts::agent::Pin>,
 }
 
+fn check_pin(pin: Option<&contracts::agent::Pin>) -> Result<(), RpcError> {
+    match pin {
+        Some(pin) if pin.chars() > contracts::agent::Pin::MAX_CHARS => Err(RpcError::new(
+            code::INVALID_PARAMS,
+            format!(
+                "the pin holds {} characters; at most {} fit",
+                pin.chars(),
+                contracts::agent::Pin::MAX_CHARS
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
+fn check_first_prompt(
+    order: &contracts::agent::Order,
+    prompt: Option<&str>,
+    pin: Option<&contracts::agent::Pin>,
+) -> Result<(), RpcError> {
+    let first = order::steer(order, prompt);
+    let pin_len = pin
+        .and_then(order::pin_line)
+        .map_or(0, |line| "\n\n".len() + line.len());
+    if first.len() + pin_len > crate::context_fit::MAX_BODY_BYTES {
+        return Err(RpcError::new(
+            code::INVALID_PARAMS,
+            format!(
+                "body must be 1 to {} bytes",
+                crate::context_fit::MAX_BODY_BYTES
+            ),
+        ));
+    }
+    Ok(())
+}
+
 impl Agents {
     /// The Project folder: `.roundup/`'s parent, where its git repository (if any) lives.
     pub fn project_dir(&self) -> &Path {
@@ -209,18 +244,7 @@ impl Agents {
         mut params: SpawnParams,
     ) -> Result<SpawnRequest, RpcError> {
         let size = self.check_spawner(ctx, &mut params)?;
-        if let Some(pin) = &params.pin
-            && pin.chars() > contracts::agent::Pin::MAX_CHARS
-        {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                format!(
-                    "the pin holds {} characters; at most {} fit",
-                    pin.chars(),
-                    contracts::agent::Pin::MAX_CHARS
-                ),
-            ));
-        }
+        check_pin(params.pin.as_ref())?;
         let by_agent = ctx.actor.kind == ActorKind::Agent;
         let mode = params.role == Some(contracts::agent::SpawnRole::Mode);
         let lean = if mode {
@@ -253,21 +277,7 @@ impl Agents {
             )
         };
         if let Some(order) = &order {
-            let first = order::steer(order, spawn_prompt.as_deref());
-            let pin_len = params
-                .pin
-                .as_ref()
-                .and_then(order::pin_line)
-                .map_or(0, |line| "\n\n".len() + line.len());
-            if first.len() + pin_len > crate::context_fit::MAX_BODY_BYTES {
-                return Err(RpcError::new(
-                    code::INVALID_PARAMS,
-                    format!(
-                        "body must be 1 to {} bytes",
-                        crate::context_fit::MAX_BODY_BYTES
-                    ),
-                ));
-            }
+            check_first_prompt(order, spawn_prompt.as_deref(), params.pin.as_ref())?;
         }
         let given = params
             .name
