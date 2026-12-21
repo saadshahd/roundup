@@ -937,7 +937,7 @@ async fn al7_pad_and_todo_replies_carry_their_link() {
     );
     let listed = agent.call("todo_list", json!({})).await;
     assert!(
-        listed
+        listed["todos"]
             .as_array()
             .unwrap()
             .iter()
