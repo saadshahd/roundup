@@ -32,7 +32,7 @@ pub(super) fn placed_parts(
                     done: None,
                     limits: vec![],
                 }
-                .validate_explicit()
+                .validate()
                 .map_err(|err| invalid(&err.to_string()))?;
             }
             let state = if matches!(part.placement, Place::Unclear { .. }) {
