@@ -10,7 +10,6 @@ import { captureActions } from "../keys/registry";
 import { ProjectSettingsView } from "../rail/ProjectSettings";
 import { ResourceStrip } from "../resources/ResourceStrip";
 import type { ConnectedProject } from "../state/connectedProject";
-// The panel loads later; its look ships with the first load.
 import "../extensions/styles.css";
 import { registerBubbleCutoutStack } from "../terminal/nativeBubbleCutout";
 import type { createProjectPanes } from "../terminal/ProjectPanes";

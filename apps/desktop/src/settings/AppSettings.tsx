@@ -38,7 +38,6 @@ import { createSettingsSearch } from "./search";
 import { createViewedProject } from "./viewedProject";
 import { createExtensionEntries, ExtensionContents, ExtensionTabs } from "./ExtensionPage";
 
-// Pages few openings visit load after the first paint, not with the App.
 const MachinesSettings = lazyOnIdle("settings.machines", () => import("./MachinesSettings").then(module => module.MachinesSettings));
 
 const PhoneSettings = lazyOnIdle("settings.phone", () => import("./PhoneSettings").then(module => module.PhoneSettings));
