@@ -1,4 +1,5 @@
 use super::*;
+use rupd::test_support::recv;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -157,7 +158,7 @@ impl World {
     }
     async fn next(&mut self) -> Value {
         loop {
-            let request = self.asked.recv().await.unwrap();
+            let request = recv("an App request", &mut self.asked).await;
             if request["method"] == "action.list" {
                 self.app
                     .reply(&json!({"jsonrpc":"2.0","id":request["id"],"result":[]}))
@@ -329,14 +330,14 @@ async fn a5765f_closed_app_and_old_registration_cannot_complete_a_new_open() {
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8_lossy(&output.stderr).contains("connection was lost"));
     loop {
-        let invalidation = world.asked.recv().await.unwrap();
+        let invalidation = recv("an App request", &mut world.asked).await;
         if invalidation["method"] == "action.closed" {
             break;
         }
     }
     let mut second = world.cli(target.path(), true);
     let current = loop {
-        let request = requests.recv().await.unwrap();
+        let request = recv("a project.open request", &mut requests).await;
         if request["method"] == "project.open" {
             break request;
         }
