@@ -284,6 +284,8 @@ impl Facts {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use contracts::agent::RailNode;
     use messages::digest::InitialInputs;
 
@@ -377,25 +379,73 @@ mod tests {
         );
     }
 
-    #[test]
-    fn b11558_a_fact_for_an_agent_without_a_terminal_is_not_resent() {
+    struct RailOf(Vec<RailNode>);
+
+    #[async_trait::async_trait]
+    impl rpc::Module for RailOf {
+        fn namespaces(&self) -> &'static [&'static str] {
+            &["agent", "rail"]
+        }
+
+        async fn call(
+            &self,
+            _: &rpc::Ctx,
+            method: &str,
+            _: serde_json::Value,
+        ) -> Result<serde_json::Value, rpc::RpcError> {
+            match method {
+                "rail.tree" => Ok(serde_json::to_value(&self.0).unwrap()),
+                _ => Err(rpc::RpcError::method_not_found(method)),
+            }
+        }
+    }
+
+    struct TypedOnly;
+
+    #[async_trait::async_trait]
+    impl messages::NoteInbox for TypedOnly {
+        fn has_inbox(&self, _: &str) -> bool {
+            false
+        }
+
+        async fn check(&self, _: &str) -> contracts::agent::Inbox {
+            contracts::agent::Inbox::Ok
+        }
+
+        fn write(
+            &self,
+            _: &str,
+            _: &[agents::claude_code::inbox::Entry],
+        ) -> Result<(), contracts::agent::Inbox> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn b11558_a_fact_for_an_agent_without_a_terminal_is_not_resent() {
         let nodes = [
             node("door", "workstream", None, "working"),
             node("sub", "agent", Some("door"), "working"),
         ];
+        let dir = tempfile::tempdir().unwrap();
+        let bus = rpc::Bus::new();
+        let touches = Arc::new(provenance::Touches::in_memory().unwrap());
+        let rail = Arc::new(RailOf(nodes.to_vec()));
+        let messages = Arc::new(messages::Messages::open(dir.path(), bus.clone(), rail).unwrap());
+        messages.set_inbox(Arc::new(TypedOnly));
+        let modules: HashMap<&'static str, Arc<dyn rpc::Module>> =
+            [("message", messages.clone() as Arc<dyn rpc::Module>)].into();
+        let reader = Reader::new(&modules, bus, touches, None, String::new());
+        let state = state_with(&nodes, ["sub".to_owned()].into(), HashMap::new());
         let mut facts = Facts::default();
-        let stalled: HashSet<String> = ["sub".to_owned()].into();
-        let state = state_with(&nodes, stalled, HashMap::new());
-        let child = state.node("sub").unwrap();
-        for pass in 0..10 {
-            match facts.stall_one(&state, child) {
-                Some(fact) => {
-                    assert_eq!(pass, 0);
-                    facts.stalled.insert(fact.child);
-                }
-                None => assert!(pass > 0),
-            }
+
+        for _ in 0..10 {
+            facts.publish_for(&reader, &state, &["sub"]).await;
+            assert!(facts.failed().is_empty());
         }
-        assert!(facts.failed().is_empty());
+
+        let thread = messages.thread("door").unwrap();
+        assert_eq!(thread.len(), 1);
+        assert_eq!(thread[0].status, contracts::message::MessageStatus::Pending);
     }
 }
