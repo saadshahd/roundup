@@ -938,3 +938,52 @@ async fn ww3_a_set_order_title_reaches_the_waiting_record_of_a_running_agent() {
         Some("Fix the rail")
     );
 }
+
+#[tokio::test]
+async fn o21_a_handoff_title_is_cut_to_six_words() {
+    let f = Fixture::new();
+    let id = spawn(&f, json!({})).await.unwrap().base.id;
+    let ctx = from(
+        ActorKind::Agent,
+        &id,
+        &f,
+        &Arc::new(Touches::in_memory().unwrap()),
+    );
+    let order: Order = serde_json::from_value(json!({
+        "kind": "work", "title": "one two three four five six seven", "ask": "a", "limits": []
+    }))
+    .unwrap();
+    let builder = f
+        .agents
+        .start_handoff(&ctx, order, "plan", &[])
+        .await
+        .unwrap();
+    let title = order_of(&f.tree().await, &builder.id).and_then(|order| match order {
+        Order::Work { title, .. } => title,
+        _ => None,
+    });
+    assert_eq!(title.as_deref(), Some("one two three four five six"));
+}
+
+#[tokio::test]
+async fn o21_a_long_ask_is_still_refused_in_every_caller() {
+    let f = Fixture::new();
+    let id = spawn(&f, json!({})).await.unwrap().base.id;
+    let ctx = from(
+        ActorKind::Agent,
+        &id,
+        &f,
+        &Arc::new(Touches::in_memory().unwrap()),
+    );
+    let order: Order = serde_json::from_value(json!({
+        "kind": "work", "title": "one two three four five six seven", "ask": "x".repeat(212), "limits": []
+    }))
+    .unwrap();
+    let err = f
+        .agents
+        .start_handoff(&ctx, order, "plan", &[])
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    assert!(err.message.contains("order ask is 212 characters, max 200"));
+}
