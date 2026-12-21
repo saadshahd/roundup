@@ -120,7 +120,6 @@ export const useBlockSend = (source: () => BlockSource | undefined): BlockSend =
   };
 };
 
-/** PK14, PK15: a Pad block's pick goes through `pad.pick`, which records it and tells each Door; `only` retries just the Doors that failed. */
 export type BlockPick = {
   recorded: (block: string) => string | null;
   pick: (block: string, letter: string, text: string, show: ShowDelivery, recorded: () => void, only?: string[]) => void;

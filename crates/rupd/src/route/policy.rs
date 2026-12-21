@@ -60,7 +60,6 @@ pub(crate) enum After {
     PadCreate,
     RailRemove,
     PadDelete,
-    /// PK15: the picked Pad's Doors hear the pick.
     PadPick,
     /// A7494a: a `mode` spawn starts the Mode it saved.
     Spawn,

@@ -211,7 +211,6 @@ impl Daemon {
         rpc::reply(&self.todos.set_home(&ctx, id, home).await?)
     }
 
-    /// PK15: one note of a recorded pick to the block's `agent:` Door and to the Pad's Home Door, once each.
     pub(crate) async fn deliver_pick(
         &self,
         conn: &Conn,

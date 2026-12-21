@@ -144,67 +144,64 @@ it("pk10_a_pick_sends_one_note_to_the_named_door_with_the_exact_body_and_leaves_
   expect(input()).toBeNull();
 });
 
-it("pa2_a_pick_send_then_the_users_null_need_clears_a_pick_need", async () => {
+const picks = (app: { calls: { method: string; params: unknown }[] }) => app.calls.filter((call) => call.method === "pad.pick").map((call) => call.params);
+
+const picked = (name: string, ...doors: { id: string; name: string; error?: string }[]) => ({ pad: padRow(name, { picks: [] }), doors });
+
+it("pk14_a_pick_calls_pad_pick_once_and_sends_no_message_itself", async () => {
   const { app } = await mountPad(three(), undefined, "Plan", null, true);
-  const needs: unknown[] = [];
 
-  app.handlers["pad.need"] = (params) => { needs.push(params);
-
- return padRow(params.name); };
-
+  app.handlers["pad.pick"] = () => picked("Plan", { id: "docs", name: "docs" });
   pickOption(2);
-  await waitFor(() => expect(needs).toEqual([{ name: "Plan", kind: null }]));
-  expect(sends(app)).toHaveLength(1);
+  await waitFor(() => expect(line()).toBe(copy.pickSent(copy.pickLead("C", false), "docs")));
+  expect(picks(app)).toEqual([{ name: "Plan", block: "pick 1", letter: "C", body: "picked C “Plain” in pick 1 of “Plan”" }]);
+  expect(sends(app)).toEqual([]);
 });
 
-it("pa4_a_failed_clear_retries_only_the_clear", async () => {
+it("pk14_a_failed_pad_pick_shows_the_error_and_retry_calls_it_again", async () => {
   const { app } = await mountPad(three(), undefined, "Plan", null, true);
   let failing = true;
-  const needs: unknown[] = [];
 
-  app.handlers["pad.need"] = (params) => {
-    needs.push(params);
-
+  app.handlers["pad.pick"] = () => {
     if (failing) throw new Error("daemon is down");
 
-    return padRow(params.name);
+    return picked("Plan", { id: "docs", name: "docs" });
   };
 
   pickOption(2);
   await waitFor(() => expect(document.querySelector(".block-delivery button")).not.toBeNull());
-  expect(line()).toContain(copy.pickSent(copy.pickLead("C", false), "docs"));
-  fireEvent.click(document.querySelector<HTMLButtonElement>(".block-delivery button") ?? document.body);
-  await waitFor(() => expect(needs).toHaveLength(2));
   failing = false;
-  await waitFor(() => expect(document.querySelector(".block-delivery button")).not.toBeNull());
   fireEvent.click(document.querySelector<HTMLButtonElement>(".block-delivery button") ?? document.body);
-  await waitFor(() => expect(needs).toHaveLength(3));
+  await waitFor(() => expect(picks(app)).toHaveLength(2));
   await waitFor(() => expect(document.querySelector(".block-delivery button")).toBeNull());
-  expect(sends(app)).toHaveLength(1);
 });
 
-it("pa4_a_failed_send_retries_the_send_and_does_not_clear", async () => {
-  const { app } = await mountPad(three(), undefined, "Plan", null, true);
+it("pk15_the_line_names_each_door_and_a_retry_calls_only_the_door_that_failed", async () => {
+  const { app } = await mountPad(three(), undefined, "Plan", "ops", true);
   let failing = true;
-  const needs: unknown[] = [];
 
-  app.handlers["message.send"] = (params) => {
-    if (failing) throw new Error("daemon is down");
+  app.handlers["pad.pick"] = () => picked("Plan", { id: "docs", name: "docs" }, failing ? { id: "ops", name: "ops", error: "offline" } : { id: "ops", name: "ops" });
 
-    return message(1, { to: params.to, body: params.body });
-  };
-
-  app.handlers["pad.need"] = (params) => { needs.push(params);
-
- return padRow(params.name); };
-
-  pickOption(2);
-  await waitFor(() => expect(document.querySelector(".block-delivery button")).not.toBeNull());
-  expect(needs).toEqual([]);
+  pickOption(1);
+  await waitFor(() => expect(line()).toBe(copy.notSent("ops: offline")));
   failing = false;
   fireEvent.click(document.querySelector<HTMLButtonElement>(".block-delivery button") ?? document.body);
-  await waitFor(() => expect(sends(app)).toHaveLength(2));
-  await waitFor(() => expect(needs).toHaveLength(1));
+  await waitFor(() => expect(picks(app)).toHaveLength(2));
+  expect(picks(app)[1]).toEqual(expect.objectContaining({ only: ["ops"] }));
+  await waitFor(() => expect(line()).toBe(copy.pickSent(copy.pickLead("B", false), "docs and ops")));
+});
+
+it("pk14_a_recorded_pick_draws_picked_after_the_pad_reopens", async () => {
+  const mounted = await mountAskBar([], null, undefined);
+  let editor: PadEditorHandle | undefined;
+
+  render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}>
+    <PadRichEditor item="pad" label="Body" source={{ name: "Plan", home: null, pad: true, picks: [{ block: "pick 1", letter: "B" }] }} text={`before\n\n${three()}\nafter\n`} readonly={false} autofocus={false} onChange={() => {}} onText={() => {}} onBlur={() => {}} onReady={(ready) => { editor = ready; }} />
+  </ConnectedProjectContext></ToastHost>);
+  await waitFor(() => expect(editor).toBeDefined());
+  await waitFor(() => expect(document.querySelector(".visual-pick")).not.toBeNull());
+  expect(at(1).getAttribute("aria-pressed") ?? at(1).getAttribute("aria-checked")).toBe("true");
+  expect(line()).toBe(copy.pickEarlier(copy.pickLead("B", false)));
 });
 
 it("pk10_a_todo_pick_names_the_todo", async () => {

@@ -125,10 +125,8 @@ export const copy = {
   /** @prose */
   pickSent: (lead: string, name: string) => `✓ ${lead} · sent to ${name} · click another option to change`,
   /** @prose */
-  pickEarlier: (lead: string) => `✓ ${lead} · earlier · click another option to change`,
-  pickBlockName: (place: { n: number; heading: string | null }) => `pick ${place.n}${place.heading === null ? "" : ` under “${place.heading}”`}`,
+  pickEarlier: (lead: string) => `✓ ${lead} · recorded earlier · click another option to change`,
   pickLead: (letter: string, changed: boolean) => (changed ? `Changed to ${letter}` : `Picked ${letter}`),
-  picksWait: (open: number) => (open === 1 ? "1 pick waits" : `${open} picks wait`),
   notSent: (why: string) => `Not sent: ${why}`,
   notCleared: (why: string) => `Not cleared: ${why}`,
   sentBody: (text: string, source: string, joint = "in") => `${text} ${joint} “${source}”`,
