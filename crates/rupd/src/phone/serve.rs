@@ -396,7 +396,6 @@ fn asset(path: &str) -> Option<Response<Body>> {
     Some(response)
 }
 
-/// The page's Terminal, gzipped whatever the request accepts: every browser that runs modules reads gzip.
 fn xterm() -> Response<Body> {
     let gz: &'static [u8] = include_bytes!(concat!(env!("OUT_DIR"), "/xterm.mjs.gz"));
     let mut response = reply(StatusCode::OK, gz);
