@@ -288,11 +288,11 @@ export const copy = {
   checkField: "Check before landing",
   checkPlaceholder: "just check",
   /** @prose */
-  checkHint: "Empty refuses Landing.",
+  checkHint: "Runs in the Worktree before Landing; empty refuses Landing.",
   /** @prose */
   worktreesSwitch: "Give each Agent its own Worktree",
   /** @prose */
-  worktreesSwitchHint: "Each Agent gets a copy.",
+  worktreesSwitchHint: "Each Agent gets its own copy.",
   /** @prose */
   pickEngineFirst: "Pick an engine first",
   aboveTerminal: "Above each Terminal",
