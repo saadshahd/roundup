@@ -950,9 +950,8 @@ async fn hm7589a_spawn_without_herdr_core_names_it() {
 async fn u11619a_resume_of_a_removed_agent_changes_nothing() {
     let f = Fixture::running("sleep 30");
     let node = f.spawn(None, None).await.unwrap();
-    f.call("agent.discard", json!({"id": node.id}))
-        .await
-        .unwrap();
+    f.call("agent.stop", json!({"id": node.id})).await.unwrap();
+    f.call("rail.remove", json!({"id": node.id})).await.unwrap();
     let before = f.tree().await;
 
     let err = f.resume(&node.id).await.unwrap_err();
