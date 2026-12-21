@@ -1,0 +1,9 @@
+# A refused `agent.prompt` says whether its text is in the Terminal (NA11545a–NA11545b)
+
+Module: `crates/agents` (`steer.rs`), `crates/rup` (the `agent_prompt` MCP tool). Terms: Door, Steer, Message, Delivery (`GLOSSARY.md`). Principles served: P5, P11 (`PRINCIPLES.md`). No contract change: the code stays `-32006`. Extends U9571b and U7951b (`scenarios/spawn-first-prompt-delivery.md`, `scenarios/agent-lifecycle.md`).
+
+Acceptance for [#11545](https://github.com/saadshahd/roundup/issues/11545). On 2026-12-21 a Door's `agent.prompt` to a freshly spawned Agent failed with `-32006` "did not accept the prompt" while the Daemon logged "prompt not delivered: no receipt within 60 s of the spawn". The Door could not tell whether the text sat in the Terminal, so it could neither wait nor resend safely.
+
+**NA11545a a refused prompt names whether its text was written.** Given a Steer whose Terminal write succeeded but whose receipt did not arrive inside `steer_bound`, when `agent.prompt` replies `-32006`, then its text says the text was typed and may still be submitted, and to read the Agent's Terminal before resending; given a Steer refused before any write, the text says nothing was typed and a resend is safe. Tests: `na11545a_a_prompt_without_receipt_says_the_text_was_typed` and `na11545a_a_prompt_refused_before_the_write_says_nothing_was_typed` in `crates/agents/tests/`, fake Terminal, injected clock.
+
+**NA11545b a resend after an unreceipted prompt is not a second copy.** Given NA11545a's typed-but-unreceipted prompt, when the Door sends the same text to the same Agent again, then the Daemon answers with the first Message's id and writes nothing again (PQ11081b, U3078); a different text is a new Steer. Test: `na11545b_a_resend_after_no_receipt_writes_the_text_once` in `crates/rupd/tests/`, production path, fake `claude`.
