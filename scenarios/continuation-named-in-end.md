@@ -1,0 +1,13 @@
+# The note that reports a child's end names the continuation the Daemon started (CNE1–CNE2)
+
+Module: `crates/messages` (`digest.rs`), `crates/rupd` (`facts.rs`, `handoff.rs`). Ids: CNE1–CNE2. Work order: [#11372](https://github.com/saadshahd/roundup/issues/11372) (Agent 764 `Pick Up GPUI Ghost Work` ended with no finding; the Daemon started 766 `Continues Pick Up GPUI Ghost Work`; the digest and the `[ended]` note named no successor, so the Door spawned 767, a duplicate, and stopped it). Narrows B49 (`scenarios/messages.md`) and HB2 (`scenarios/handoff-blocked-notes.md`). Its first ask, the caps of an order, is O18's (`scenarios/orders.md`) and holds on main.
+
+**CNE1 the end note names the continuation started for the ended child.** Given a child `a` of a Door that ends and the Daemon starts its continuation `b` (`Continues <a's name>`, CN1) before or when the end note is built, when the Door's `[digest]` and `[ended]` notes about `a` are built, then each carries `continued by <b's name> (<b's id>)` on the line that reports `a`'s end, inside B49's 600-byte `last` and 1024-byte entry bounds (the name is cut first, never the summary line's `ended with no finding`), so the Door neither spawns a second successor nor reassigns Todos by hand. A continuation that starts after the note was sent is named in the next note about `b`, which opens `continues <a's name>`; a sent note is not rewritten. Where no continuation starts, the notes are unchanged. Policy: no RPC, Message kind or contract change. Tests: `cne1_the_digest_line_for_an_ended_child_names_its_continuation` (`crates/messages/src/digest/tests.rs`), `cne1_the_ended_note_names_the_continuation`, `cne1_without_a_continuation_the_end_notes_are_unchanged` (`crates/rupd/tests`, real Daemon, fake `claude`, reading the Door's Messages through public RPC).
+
+**CNE2 a continuation named in the end note already owns the ended child's open Todos.** Narrows HB2 and CN2. Given CNE1's `a` with open Todos it owned, when the end note naming `b` is built, then those Todos are already owned by `b` (CN2) and the note says no open Todos remain with `a`; the Door has nothing to reconcile for them. Test: `cne2_the_end_note_naming_a_continuation_leaves_no_open_todo_with_the_ended_child` (`crates/rupd/tests`, real Daemon, fake `claude`); CN2's and HB2's tests hold.
+
+## Checks on origin/main
+
+1. `crates/messages/src/digest.rs`, `NO_FINDING` and `END_LAST_BYTES`, build the end note's `last` line B49 bounds.
+2. `crates/rupd/src/facts.rs` holds the `[ended]` text; `crates/agents/src/handoff.rs`, `continues`, names the continuation.
+3. `scenarios/continues-start.md`, **CN2**, holds the Todo takeover; `scenarios/orders.md`, **O18**, holds the schema caps.

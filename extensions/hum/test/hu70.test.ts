@@ -33,7 +33,7 @@ const world = (owner: number[] = []) => {
 			asks.push(params);
 		},
 		send: async (agent, body) => void sent.push({ agent, body }),
-		show: async (panel) => void shown.push(JSON.stringify(panel).match(/Object to the repro/) ? ["objecting"] : []),
+		show: async (panel) => void shown.push(JSON.stringify(panel).match(/Go on/) ? ["objecting"] : []),
 		has: async () => true,
 		complete: async () => undefined,
 		handToUser: async () => undefined,
