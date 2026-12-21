@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import type { EnginesStatus } from "@contracts/engines/EnginesStatus";
 import type { EngineRow } from "@contracts/engines/EngineRow";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { AppSettings } from "./AppSettings";
 import { appSettings } from "./preferences";
@@ -46,7 +46,7 @@ it("u11246a_engines_is_found_by_search_and_by_its_link", async () => {
   window.dispatchEvent(new Event("open-app-settings"));
   const view = await screen.findByLabelText("Settings", { selector: "section" });
   fireEvent.input(within(view).getByRole("searchbox"), { target: { value: "Engines" } });
-  expect(await within(view).findByText("New Agents start on Claude Code.")).toBeTruthy();
+  await within(view).findByText("New Agents start on Claude Code.");
   fireEvent.input(within(view).getByRole("searchbox"), { target: { value: "" } });
   fireEvent.click(within(view).getByRole("tab", { name: "Agents" }));
   expect(goToSetting("engines", null)).toBeNull();
@@ -54,26 +54,27 @@ it("u11246a_engines_is_found_by_search_and_by_its_link", async () => {
 });
 
 it("u11246a_the_page_reads_engines_status_when_it_opens", async () => {
-  const { app, page } = await mount(() => status());
+  const read = vi.fn(status);
+  const { page } = await mount(read);
   await page.findByText("New Agents start on Claude Code.");
-  expect(callsTo(app, "engines.status")).toHaveLength(1);
+  expect(read).toHaveBeenCalledTimes(1);
 });
 
 it("u11246b_the_top_line_names_the_pick_and_its_why", async () => {
   const { page } = await mount(() => status());
-  expect(await page.findByText("New Agents start on Claude Code.")).toBeTruthy();
-  expect(page.getByText("91% of its month left, used slower than the month passes.")).toBeTruthy();
+  await page.findByText("New Agents start on Claude Code.");
+  page.getByText("91% of its month left, used slower than the month passes.");
 });
 
 it("u11246b_every_plan_out_names_the_free_models", async () => {
   const { page } = await mount(() => status({ pick: { engine: "opencode", label: "OpenCode free models", why: "Every plan engine is out." } }));
-  expect(await page.findByText("New Agents start on OpenCode free models.")).toBeTruthy();
+  await page.findByText("New Agents start on OpenCode free models.");
 });
 
 it("u11246b_nothing_startable_says_when_the_first_engine_returns", async () => {
   const { page } = await mount(() => status({ pick: null, wait: { engine: "claude-code", label: "Claude Code", back: now() + 5 * HOUR - 30 } }));
-  expect(await page.findByText("No engine can take new work.")).toBeTruthy();
-  expect(page.getByText(/^New Agents wait\. Claude Code comes back in 5 hours \(.+\)\.$/)).toBeTruthy();
+  await page.findByText("No engine can take new work.");
+  page.getByText(/^New Agents wait\. Claude Code comes back in 5 hours \(.+\)\.$/);
 });
 
 it("u11246c_a_row_shows_a_bar_per_limit_with_left_and_reset", async () => {
@@ -81,8 +82,8 @@ it("u11246c_a_row_shows_a_bar_per_limit_with_left_and_reset", async () => {
   const { page } = await mount(() => status({ engines: [row("claude-code", "Claude Code", { limits })] }));
   const claude = within(await page.findByRole("group", { name: "Claude Code" }));
   expect(claude.getAllByRole("progressbar").map(bar => bar.getAttribute("aria-label"))).toEqual(["This week", "This month"]);
-  expect(claude.getByText("91% left")).toBeTruthy();
-  expect(claude.getByText("40% left")).toBeTruthy();
+  claude.getByText("91% left");
+  claude.getByText("40% left");
   expect(claude.getAllByText(/^resets /)).toHaveLength(2);
 });
 
@@ -90,8 +91,8 @@ it("u11246c_an_out_limit_shows_the_tag_and_its_return", async () => {
   const limits = [{ label: "This week", remaining_pct: 0, resets_at: now() + HOUR, out: true }];
   const { page } = await mount(() => status({ engines: [row("claude-code", "Claude Code", { limits })] }));
   const claude = within(await page.findByRole("group", { name: "Claude Code" }));
-  expect(claude.getByText("out")).toBeTruthy();
-  expect(claude.getByText(/^back /)).toBeTruthy();
+  claude.getByText("out");
+  claude.getByText(/^back /);
   expect(claude.queryByRole("progressbar")).toBeNull();
 });
 
@@ -105,14 +106,14 @@ it("u11246c_antigravity_shows_one_bar_per_group", async () => {
 it("u11246c_opencode_reads_free_models_no_limit", async () => {
   const { page } = await mount(() => status({ engines: [row("opencode", "OpenCode", { free: true, limits: [] })] }));
   const group = within(await page.findByRole("group", { name: "OpenCode" }));
-  expect(group.getByText("Free models · no limit")).toBeTruthy();
+  group.getByText("Free models · no limit");
   expect(group.queryByRole("progressbar")).toBeNull();
 });
 
 it("u11246d_a_reading_row_shows_reading_in_place_of_bars", async () => {
   const { page } = await mount(() => status({ engines: [row("claude-code", "Claude Code", { limits: [], read_at: null }), row("codex", "Codex")] }));
   const reading = within(await page.findByRole("group", { name: "Claude Code" }));
-  expect(reading.getByText("Reading…")).toBeTruthy();
+  reading.getByText("Reading…");
   expect(reading.queryByRole("progressbar")).toBeNull();
   expect(within(page.getByRole("group", { name: "Codex" })).getAllByRole("progressbar")).toHaveLength(1);
 });
@@ -120,25 +121,24 @@ it("u11246d_a_reading_row_shows_reading_in_place_of_bars", async () => {
 it("u11246d_a_failed_read_keeps_the_last_percent_and_time", async () => {
   const { page } = await mount(() => status({ engines: [row("claude-code", "Claude Code", { failed: true, read_at: now() - 600 }), row("codex", "Codex")] }));
   const failed = within(await page.findByRole("group", { name: "Claude Code" }));
-  expect(failed.getByText(/^Couldn't read just now\. At \d\d:\d\d, 91% was left\.$/)).toBeTruthy();
-  expect(within(page.getByRole("group", { name: "Codex" })).getByText("91% left")).toBeTruthy();
+  failed.getByText(/^Couldn't read just now\. At \d\d:\d\d, 91% was left\.$/);
+  within(page.getByRole("group", { name: "Codex" })).getByText("91% left");
 });
 
 it("u11246d_a_missing_engine_is_not_installed_with_a_disabled_switch", async () => {
   const { page } = await mount(() => status({ engines: [row("codex", "Codex", { installed: false, on: false, limits: [], read_at: null })] }));
   const missing = within(await page.findByRole("group", { name: "Codex" }));
-  expect(missing.getByText("Not installed")).toBeTruthy();
+  missing.getByText("Not installed");
   expect(missing.getByRole("switch").hasAttribute("disabled") || missing.getByRole("switch").getAttribute("aria-disabled") === "true").toBe(true);
 });
 
 it("u11246d_read_again_calls_engines_read_once_and_is_disabled_while_it_runs", async () => {
   let release: (() => void) | undefined;
 
-  const { app, page } = await mount(() => status(), fake => {
-    fake.handlers["engines.read"] = () => new Promise<EnginesStatus>(resolve => { release = () => resolve(status()); });
-  });
+  const reread = vi.fn(() => new Promise<EnginesStatus>(resolve => { release = () => resolve(status()); }));
+  const { page } = await mount(() => status(), fake => { fake.handlers["engines.read"] = reread; });
 
-  expect(await page.findByText(/^Read \d\d:\d\d from each engine$/)).toBeTruthy();
+  await page.findByText(/^Read \d\d:\d\d from each engine$/);
 
   const busy = () => { const button = screen.queryByLabelText("Read again");
 
@@ -147,7 +147,7 @@ it("u11246d_read_again_calls_engines_read_once_and_is_disabled_while_it_runs", a
   fireEvent.click(page.getByRole("button", { name: "Read again" }));
   await waitFor(() => expect(busy()).toBe(true));
   fireEvent.click(screen.getByLabelText("Read again"));
-  expect(callsTo(app, "engines.read")).toHaveLength(1);
+  expect(reread).toHaveBeenCalledTimes(1);
   release?.();
   await waitFor(() => expect(busy()).toBe(false));
 });
@@ -204,17 +204,18 @@ it("u11246g_the_project_page_has_no_models_group_and_reads_worktrees", async () 
   const tab = within(view).getByRole("tab", { name: "Worktrees" });
   fireEvent.click(tab);
   await within(view).findByRole("group", { name: "Worktrees" });
-  expect(within(view).queryByRole("group", { name: "Models" })).toBeNull();
+  expect(within(view).queryAllByRole("group").every(group => group.getAttribute("aria-label") !== "Models")).toBe(true);
   expect(within(view).queryByRole("button", { name: /Engine|Effort/ })).toBeNull();
 });
 
 it("u11246g_the_agents_engine_defaults_to_automatic", async () => {
-  const { app } = await mount(() => status());
+  const spawn = vi.fn();
+  await mount(() => status(), fake => { fake.handlers["agent.spawn"] = spawn; });
   fireEvent.click(screen.getByRole("tab", { name: "Agents" }));
   const panel = within(await screen.findByRole("tabpanel", { name: "Agents" }));
-  expect(await panel.findByRole("button", { name: "Engine Automatic" })).toBeTruthy();
-  expect(panel.getByText(copy.engineHint)).toBeTruthy();
+  await panel.findByRole("button", { name: "Engine Automatic" });
+  panel.getByText(copy.engineHint);
   expect(panel.queryByRole("button", { name: /^Model / })).toBeNull();
   expect(appSettings().engine).toBe("");
-  expect(callsTo(app, "agent.spawn")).toHaveLength(0);
+  expect(spawn).not.toHaveBeenCalled();
 });

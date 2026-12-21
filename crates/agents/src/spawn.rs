@@ -249,21 +249,7 @@ impl Agents {
             )
         };
         if let Some(order) = &order {
-            let first = order::steer(order, spawn_prompt.as_deref());
-            let pin_len = params
-                .pin
-                .as_ref()
-                .and_then(order::pin_line)
-                .map_or(0, |line| "\n\n".len() + line.len());
-            if first.len() + pin_len > crate::context_fit::MAX_BODY_BYTES {
-                return Err(RpcError::new(
-                    code::INVALID_PARAMS,
-                    format!(
-                        "body must be 1 to {} bytes",
-                        crate::context_fit::MAX_BODY_BYTES
-                    ),
-                ));
-            }
+            Self::check_first_fit(order, spawn_prompt.as_deref(), params.pin.as_ref())?;
         }
         let given = params
             .name
@@ -303,6 +289,27 @@ impl Agents {
             mode_prompt,
             pin: params.pin,
         })
+    }
+
+    fn check_first_fit(
+        order: &Order,
+        spawn_prompt: Option<&str>,
+        pin: Option<&contracts::agent::Pin>,
+    ) -> Result<(), RpcError> {
+        let first = order::steer(order, spawn_prompt);
+        let pin_len = pin
+            .and_then(order::pin_line)
+            .map_or(0, |line| "\n\n".len() + line.len());
+        if first.len() + pin_len > crate::context_fit::MAX_BODY_BYTES {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                format!(
+                    "body must be 1 to {} bytes",
+                    crate::context_fit::MAX_BODY_BYTES
+                ),
+            ));
+        }
+        Ok(())
     }
 
     /// A7494a: a `mode` spawn is the root Agent's own, outside any Workstream, and gives a name and
