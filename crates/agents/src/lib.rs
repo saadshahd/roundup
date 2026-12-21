@@ -607,6 +607,7 @@ mod spots;
 mod steer;
 mod steer_error;
 mod stop_handover;
+mod terminal_guards;
 pub use stop_handover::{StopRead, StopTurn, stop_fields};
 mod store;
 mod wiring;
