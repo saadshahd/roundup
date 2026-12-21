@@ -129,6 +129,7 @@ impl Daemon {
         };
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
+            && !refused_while_stopping(method, err)
         {
             let recorded = self
                 .agents
@@ -941,4 +942,8 @@ mod tests {
         );
         daemon.terminals.kill(&spawned.id).await.unwrap();
     }
+}
+
+pub(crate) fn refused_while_stopping(method: &str, err: &RpcError) -> bool {
+    method == "agent.signal" && err.code == code::CONFLICT && err.message.ends_with(" is stopping")
 }
