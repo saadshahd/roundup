@@ -38,7 +38,7 @@ const Fixture = () => {
         <Switch checked disabled={disabled} invalid={invalid} onCheckedChange={setChecked}>Updates enabled</Switch>
         <Switch checked={checked()} disabled={disabled} invalid={invalid} onCheckedChange={setChecked}>Automatic updates</Switch>
         <RadioGroup label="Mode" choices={choices} value={value()} disabled={disabled} invalid={invalid} onValueChange={setValue} />
-        <Field.Root disabled={disabled} invalid={invalid}><Field.Label>Font size</Field.Label><Field.Input type="number" min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} step={1} value="12" /></Field.Root>
+        <Field.Root disabled={disabled} invalid={invalid}><Field.Label>Font size</Field.Label><Field.Input type="number" min={MIN_FONT_SIZE} max={MAX_FONT_SIZE} step={1} defaultValue="12" /></Field.Root>
         <Field.Root disabled={disabled} invalid={invalid}><Field.Label>Model</Field.Label><Combobox.Picker label="Model" items={choices} value={value()} onSelect={setValue} /><Field.ErrorText>Choose an available model.</Field.ErrorText></Field.Root>
         <StatusNote text={invalid && "Correct the marked choices."} />
       </section>;
