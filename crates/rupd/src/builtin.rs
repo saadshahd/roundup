@@ -41,6 +41,16 @@ impl Daemon {
         _conn: &mut Conn,
         p: DescribeParams,
     ) -> Result<describe::MethodDescription, RpcError> {
+        let is_method = describe::describe(&p.method).is_ok();
+        if !is_method && describe::event_names().contains(&p.method) {
+            return Err(RpcError::new(
+                rpc::code::METHOD_NOT_FOUND,
+                format!(
+                    "method not found: {} is an Event, not a method; receive Events with events.subscribe",
+                    p.method
+                ),
+            ));
+        }
         describe::describe(&p.method).map_err(|closest| {
             let hint = closest.map_or_else(String::new, |name| format!("; closest: {name}"));
             RpcError::new(

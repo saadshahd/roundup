@@ -78,6 +78,22 @@ pub fn list() -> MethodList {
     MethodList { methods }
 }
 
+pub fn event_names() -> Vec<String> {
+    let schema = schema_of::<crate::event::EventData>();
+    schema
+        .get("oneOf")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|variant| {
+            variant
+                .pointer("/properties/name/const")
+                .and_then(Value::as_str)
+        })
+        .map(str::to_string)
+        .collect()
+}
+
 pub fn describe(method: &str) -> Result<MethodDescription, Option<String>> {
     let all = declared_methods();
     let Some(d) = all.iter().find(|d| d.name == method) else {

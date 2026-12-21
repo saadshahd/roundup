@@ -95,6 +95,40 @@ async fn i10_an_unknown_method_is_method_not_found_naming_it() {
 }
 
 #[tokio::test]
+async fn i11546_an_event_name_is_said_to_be_an_event_not_a_method() {
+    let (_dir, daemon) = daemon();
+    let reply = call(
+        &daemon,
+        "api.describe",
+        json!({"method": "agent.resourcesChanged"}),
+    )
+    .await;
+    assert_eq!(reply["error"]["code"], rpc::code::METHOD_NOT_FOUND);
+    let message = reply["error"]["message"].as_str().unwrap();
+    assert!(message.contains("agent.resourcesChanged"), "{message}");
+    assert!(message.contains("is an Event, not a method"), "{message}");
+    assert!(message.contains("events.subscribe"), "{message}");
+    assert!(!message.contains("closest:"), "{message}");
+}
+
+#[tokio::test]
+async fn i11546_no_event_name_is_also_a_method() {
+    let (_dir, daemon) = daemon();
+    let events = contracts::describe::event_names();
+    assert!(events.iter().any(|n| n == "agent.resourcesChanged"));
+    for name in &events {
+        let reply = call(&daemon, "api.describe", json!({"method": name})).await;
+        match reply["error"]["message"].as_str() {
+            Some(message) => {
+                assert!(message.contains("is an Event, not a method"), "{message}");
+                assert!(!message.contains("closest:"), "{message}");
+            }
+            None => assert_eq!(reply["result"]["name"], name.as_str(), "{reply}"),
+        }
+    }
+}
+
+#[tokio::test]
 async fn i10_a_missing_method_is_invalid_params() {
     let (_dir, daemon) = daemon();
     for params in [Value::Null, json!({}), json!({"method": 3})] {
