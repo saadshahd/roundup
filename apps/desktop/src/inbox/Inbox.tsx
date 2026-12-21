@@ -15,8 +15,7 @@ import { activationSource, registerKeys } from "../keys/registry";
 import { useConnectedProject } from "../state/connectedProject";
 import { createReply } from "../state/read";
 import { createItemFailures } from "../ink/itemFailures";
-import { failureOf } from "../app/failureOf";
-import { isNotFound } from "../rail/railCommands";
+import { resumeOutcome } from "./resumeOutcome";
 import { createRowCollection, rowKey } from "../ui/RowCollection";
 import { CopyButton } from "../ui/CopyButton";
 import { InboxRow } from "./InboxRow";
@@ -169,39 +168,24 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     retry: (row) => void (async () => {
       const { node } = row;
 
-      if (!node) return;
-
-      if (busy().has(row.key)) return;
+      if (!node || busy().has(row.key)) return;
 
       flag(row.key, true);
 
-      let gone = false;
-
-      const message = await failureOf(async () => {
-        try {
-          await app.rpc("agent.resume", { id: node.id });
-        } catch (thrown) {
-          if (!(thrown instanceof Error) || !isNotFound(thrown)) throw thrown;
-
-          gone = true;
-        }
-      });
+      const { message, gone } = await resumeOutcome(app, node.id);
 
       if (!alive) return;
 
       flag(row.key, false);
 
-      if (gone) {
-        fail(row.key, null);
-        setOpenKey(current => current === row.key ? null : current);
-        await rail.refresh();
-
-        return;
-      }
-
       fail(row.key, message);
 
       if (message !== null) setOpenKey(row.key);
+
+      if (gone) {
+        setOpenKey(current => current === row.key ? null : current);
+        await rail.refresh();
+      }
     })(),
     open: (row) => {
       drawer.close();
