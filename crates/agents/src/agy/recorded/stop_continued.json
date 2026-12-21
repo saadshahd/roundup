@@ -1,0 +1,18 @@
+{
+  "artifactDirectoryPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+  "continuationActive": true,
+  "conversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+  "cwd": "/work/agent",
+  "error": "",
+  "executionNum": 1,
+  "fullyIdle": true,
+  "hookEventName": "Stop",
+  "lastUserInput": "Reply with the single word ok. Use no tools.",
+  "modelName": "gemini-helium-medium",
+  "rootConversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+  "terminationReason": "NO_TOOL_CALL",
+  "transcriptPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/work/agent"
+  ]
+}

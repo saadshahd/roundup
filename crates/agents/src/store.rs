@@ -149,6 +149,7 @@ impl Agents {
                 ci_stops: Default::default(),
                 decide: launcher.decide_slot(),
                 ci_commands: Default::default(),
+                advice: Default::default(),
                 ending: ending::State {
                     kill: Arc::clone(&terminals) as Arc<dyn KillsTerminals>,
                     lost: Default::default(),
@@ -704,6 +705,7 @@ pub(super) mod tests {
             ci_stops: Default::default(),
             decide: Default::default(),
             ci_commands: Default::default(),
+            advice: Default::default(),
             ending: ending::State {
                 kill: Arc::clone(&terminals) as Arc<dyn crate::KillsTerminals>,
                 lost: Default::default(),
@@ -825,6 +827,7 @@ pub(super) mod tests {
             ci_stops: Default::default(),
             decide: Default::default(),
             ci_commands: Default::default(),
+            advice: Default::default(),
             ending: ending::State {
                 kill: Arc::new(FailingKill),
                 lost: Default::default(),
@@ -937,6 +940,7 @@ pub(super) mod tests {
             ci_stops: Default::default(),
             decide: Default::default(),
             ci_commands: Default::default(),
+            advice: Default::default(),
             ending: ending::State {
                 kill: Arc::new(FlakyKill(std::sync::atomic::AtomicBool::new(false))),
                 lost: Default::default(),

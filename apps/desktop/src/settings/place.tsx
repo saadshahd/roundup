@@ -15,7 +15,7 @@ export const SETTINGS_PAGES = {
   machines: copy.settingsMachines,
   phone: copy.settingsPhone,
   updates: copy.settingsUpdates,
-  project: copy.settingsProject,
+  project: copy.settingsProjectPage,
 } as const;
 
 /** What App Settings hands over so a link can move it. */

@@ -26,7 +26,7 @@ An OpenCode Agent's Messages go through its plugin, not its Terminal, so they ne
 
 **OP2 Each Message alone, delivered only on OpenCode's word.** Given Messages a typed delivery would take now (TG5's readiness), then rupd hands each to the plugin alone, in queue order, as its own header and body; it is delivered only when the plugin answers `{"ok":true,"id":"msg_rup_<session>_<Message id>"}`, the id OpenCode returned for it. Tests: `op2_only_an_ok_with_the_messages_own_id_acknowledges_it`, `op2_each_message_goes_to_the_plugin_alone_in_queue_order`.
 
-**OP3 Fail open to typing.** Given no plugin listening (OpenCode 1.x, not yet started, exited, or no socket under OP1), then the Messages it has not taken go the typed way in one write, under TG2–TG6. A socket folder rupd cannot make private never fails the launch: the plugin starts without a socket. Tests: `op3_what_the_plugin_does_not_take_is_typed_in_one_write`, `op5_no_listener_is_absent_and_a_silent_plugin_is_unacked_in_time`, `op3_a_symlinked_socket_folder_still_launches_with_typing_only`.
+**OP3 Fail open to typing.** Given no plugin listening (OpenCode 1.x, not yet started, exited, or no socket under OP1), then the Messages it has not taken go the typed way one per idle (AX11230d), under TG2–TG6; the rest wait `the receiver is busy`. A socket folder rupd cannot make private never fails the launch: the plugin starts without a socket. Tests: `op3_what_the_plugin_does_not_take_is_typed_one_per_idle`, `op5_no_listener_is_absent_and_a_silent_plugin_is_unacked_in_time`, `op3_a_symlinked_socket_folder_still_launches_with_typing_only`.
 
 **OP4 One id per Message, and no echo.** Given a hand-over, then the plugin sends it under `msg_rup_<its session without ses_>_<Message id>`, its own last-seen session first, else the session rupd saved; a second hand-over of the same Message in that session sends the same id, so OpenCode keeps one message. The plugin's `prompt` hook never signals a message whose id starts `msg_rup_`, so rupd never reads its own Message as the user's prompt (TG4). Test: `op4_the_plugin_sends_each_message_under_one_id_and_never_echoes_it` (`node` on the written plugin with a stand-in `ctx`).
 
@@ -53,3 +53,16 @@ A Codex Agent's Messages that wait while it works go to Codex at its turn's end 
 **CH6 Fail open in 2 s.** Given no rupd, a refused call or no answer within 2 s, then `rup stop-handover` prints `{}` and exits 0, so Codex stops as it would without roundup and the Messages stay queued. Test: `ch6_no_daemon_or_a_silent_one_prints_empty_in_time`.
 
 Policy: the hook sends rupd only the payload's top-level booleans, numbers and strings of 64 bytes or fewer; nothing runs on the keystroke path. Not measured: whether Codex fires Stop after the user interrupts a continued turn (CH3 and CH4 cover both answers), and how Codex merges a block reason with another Stop hook's.
+## agy Stop hand-over (AH1–AH4)
+
+An agy Agent's Messages that wait while it works go to agy at its turn's end through its Stop hook, under the same engine-blind batch, acknowledgement and resend rules as Codex (CH2–CH4, CH6); typing under TG2–TG14 stays the fallback. These clauses add only what agy reads and answers. Vendor facts, agy 1.6.1, measured on 2026-12-20 (`crates/agents/src/agy/recorded/stop*.json`): a Stop hook that prints `{"decision":"continue","reason":R}` continues the turn with R as its input and keeps the user's draft; the Stop that ends that continued turn carries the same `conversationId` with `continuationActive` true; agy sends no turn id.
+
+**AH1 agy's turn and continue flag.** Given an agy Stop payload, then its turn is `conversationId` and it is continued when `continuationActive` is true. Tests: `ah1_ah2_agy_reads_its_recorded_stops_and_continues_with_the_reason`, `ah1_a_running_agy_attempt_reads_its_stop_through_agys_adapter`.
+
+**AH2 agy's continue answer.** Given a hand-over, then agy's hook prints `{"decision":"continue","reason":R}`. Test: `ah1_ah2_agy_reads_its_recorded_stops_and_continues_with_the_reason`.
+
+**AH3 Malformed or failed Stops.** Given a Stop without `conversationId`, with a `conversationId` that is not a UUID, or without a boolean `continuationActive`, then it is malformed and the Stop hand-over is off for the rest of the Attempt (CH5's per-Attempt breaker). Given a Stop with `terminationReason` `ERROR`, or a payload that is not a Stop, then it hands nothing over and its Messages wait for typing. Test: `ah3_a_stop_without_its_fields_is_malformed_and_others_hand_nothing`.
+
+**AH4 One payload, Signal first.** Given an agy launch, then its Stop hook reads the payload once, sends it to `rup signal` with that output dropped, then to `rup stop-handover`, both with the launch's `ROUNDUP_ATTEMPT`; the hook prints only the hand-over's answer, or `{}` when that answer is empty. Test: `ah4_the_stop_hook_signals_then_answers_with_the_hand_over`.
+
+Not measured: whether a continued agy turn fires `PreInvocation` with the earlier `lastUserInput`, which TG4 could read as the user's submit.

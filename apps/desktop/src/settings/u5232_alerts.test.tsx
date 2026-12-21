@@ -38,11 +38,23 @@ it("u5232b_the_group_lists_five_states_with_three_switches", async () => {
   await open();
 
   const groups = await screen.findAllByRole("group");
-  const states = groups.map(group => group.getAttribute("aria-label")).filter(label => label !== null && label !== "Agents" && label !== "Alerts");
+  const states = groups.map(group => group.getAttribute("aria-label")).filter(label => label !== null && label !== "Agents" && label !== "Alerts" && label !== "Skipped questions");
+  const header = document.querySelector(".settings-alert-head");
 
   expect(states).toEqual(["Working", "Blocked", "Needs you", "Error", "Done"]);
+  expect([...header!.children].map(cell => cell.textContent)).toEqual(["Alert", "Sound", "Dock badge"]);
+  expect(screen.getAllByRole("switch").map(each => each.getAttribute("aria-labelledby") && document.getElementById(each.getAttribute("aria-labelledby")!)?.textContent)).toEqual(
+    ["Working", "Blocked", "Needs you", "Error", "Done"].flatMap(state => ["Alert", "Sound", "Dock badge"].map(choice => `${state} ${choice}`)));
   expect(within(screen.getByRole("group", { name: "Needs you" })).getAllByRole("switch").map(each => each.getAttribute("aria-checked"))).toEqual(["true", "true", "true"]);
   expect(within(screen.getByRole("group", { name: "Done" })).getAllByRole("switch")).toHaveLength(3);
+});
+
+it("u11215f_reset_warnings_sits_on_alerts_under_skipped_questions", async () => {
+  await open();
+
+  const group = await screen.findByRole("group", { name: "Skipped questions" });
+
+  expect(within(group).getAllByRole("button")).toHaveLength(1);
 });
 
 it("u5232b_a_switch_works_by_keyboard", async () => {

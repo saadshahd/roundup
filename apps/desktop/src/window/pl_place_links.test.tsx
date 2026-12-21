@@ -112,21 +112,21 @@ it("pl2_an_unknown_page_or_control_fails_visibly", async () => {
   }
 });
 
-const projectGet = (check: string) => () => ({ worktrees: { on: false, check }, mcp: { on: true }, machine: null, models: { roles: [] } });
+const projectGet = (check: string) => () => ({ worktrees: { on: true, check }, mcp: { on: true }, machine: null, models: { roles: [] } });
 
 it("u7887c_a_project_settings_link_focuses_its_control", async () => {
   const m = await mount();
   m.app.handlers["project.get"] = projectGet("two");
 
   m.receive({ kind: "link", url: `roundup://settings/project?project=${KEY}#check` });
-  await screen.findByRole("tab", { name: "Project", selected: true });
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Check")));
-  expect(screen.getByLabelText<HTMLTextAreaElement>("Check").value).toBe("two");
+  await screen.findByRole("tab", { name: "Worktrees and models", selected: true });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Check before landing")));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Check before landing").value).toBe("two");
   expect(m.app.calls.map(call => call.method).filter(method => /set|clear/i.test(method))).toEqual([]);
 
   // A link naming no Project names the selected one.
   m.receive({ kind: "link", url: "roundup://settings/project#check" });
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Check")));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Check before landing")));
 });
 
 it("u7887c_a_link_names_a_project_that_is_open_but_not_selected", async () => {
@@ -136,8 +136,8 @@ it("u7887c_a_link_names_a_project_that_is_open_but_not_selected", async () => {
   const selected = selectedTabs();
 
   m.receive({ kind: "link", url: "roundup://settings/project?project=second-0000000000000000#check" });
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Check")));
-  expect(screen.getByLabelText<HTMLTextAreaElement>("Check").value).toBe("three");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Check before landing")));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Check before landing").value).toBe("three");
   expect(screen.getAllByRole("tab", { selected: true }).map(tab => tab.getAttribute("data-value")).filter(value => value !== "Project")).toEqual(selected.filter(value => value !== "Project"));
 });
 
@@ -165,11 +165,11 @@ it("u7887a_settings_lists_a_project_page_for_the_selected_project", async () => 
   m.app.of("/second").handlers["project.get"] = projectGet("three");
 
   window.dispatchEvent(new Event("open-app-settings"));
-  fireEvent.click(await screen.findByRole("tab", { name: "Project" }));
-  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Check").value).toBe("three"));
+  fireEvent.click(await screen.findByRole("tab", { name: "Worktrees and models" }));
+  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Check before landing").value).toBe("three"));
 
   fireEvent.click(projectTab("project"));
-  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Check").value).toBe("two"));
+  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Check before landing").value).toBe("two"));
 });
 
 it("u7887a_with_no_project_settings_lists_no_project_page", async () => {

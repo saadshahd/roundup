@@ -453,6 +453,7 @@ impl Agents {
             node,
             &self.shared.runs(),
             &rail,
+            &rail.feedback_counts()?,
             crate::rail_view::finished_of(&rail, &p.id)?,
         )?;
         if p.visibility == contracts::agent::RailVisibility::Internal
@@ -480,6 +481,21 @@ impl Agents {
             shared.channel_up(&ctx.actor, &id)?;
             Ok(())
         }
+    }
+
+    async fn agent_permission_advice(
+        &self,
+        ctx: &Ctx,
+        p: contracts::agent::PermissionParams,
+    ) -> Result<contracts::agent::PermissionVerdict, RpcError> {
+        if ctx.actor.kind != contracts::ActorKind::Agent || ctx.actor.id != p.id {
+            return Err(RpcError::forbidden(format!(
+                "{} may not answer the permission prompts of {}",
+                ctx.actor.id, p.id
+            )));
+        }
+        let allow = self.shared.permission_allowed(&p.id, &p.payload).await;
+        Ok(contracts::agent::PermissionVerdict { allow })
     }
 
     async fn agent_signal(

@@ -213,6 +213,9 @@ async fn d9_connection_state_changes_precede_later_requests() {
     let mut second_event = false;
     while !second_reply || !second_event {
         let value = reply(&mut read).await;
+        if value["method"] == "event" && value["params"]["actor"] == json!(Actor::daemon()) {
+            continue;
+        }
         if value["method"] == "event" {
             assert_eq!(value["params"]["actor"]["id"], "second");
             second_event = true;

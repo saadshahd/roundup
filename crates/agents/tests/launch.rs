@@ -331,6 +331,11 @@ fn a4_the_settings_hold_one_command_per_state_event_and_two_at_start() {
     for (event, hook) in &expected {
         assert_eq!(&settings["hooks"][event], hook, "{event}");
     }
+    let permission = json!([{"hooks": [
+        signal,
+        {"type": "command", "command": [s.rup.to_str().unwrap(), "permission", "7"], "timeout": 5}
+    ]}]);
+    assert_eq!(settings["hooks"]["PermissionRequest"], permission);
 }
 
 fn brief(s: &Setup, id: &str, role: Role) -> String {

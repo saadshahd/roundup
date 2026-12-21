@@ -420,6 +420,34 @@ async fn af9_a_failed_call_adds_a_call_to_a_draft_with_no_agent_action() {
     assert_eq!(count(&s, &id).await, 1);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn af9_a_call_failing_under_a_locked_database_answers_at_once_and_records_after() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let mut events = s.daemon.bus.subscribe();
+    let writer = rusqlite::Connection::open(s.daemon.data_dir.join("project.db")).unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let reply = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        missing_agent(&s, &id, "zz"),
+    )
+    .await
+    .expect("the failed call's answer waited on the other write");
+    assert!(reply.get("error").is_some(), "{reply}");
+    writer.execute_batch("COMMIT").unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !matches!(
+            events.recv().await.unwrap().data,
+            contracts::EventData::FeedbackDrafted { .. }
+        ) {}
+    })
+    .await
+    .expect("the failed call was never recorded");
+    let all = drafts(&s).await;
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0]["calls"][0]["agent"], id);
+}
+
 #[tokio::test]
 async fn af9_the_same_shape_shares_one_key_and_another_code_does_not() {
     let s = setup(&gh_of("2.103.3"));
@@ -484,6 +512,21 @@ async fn af9_a_call_holds_no_output_log_or_path() {
     let call = &all[0]["calls"][0];
     assert_eq!(call["input"], json!(sent.to_string()));
     assert_eq!(call["agent"], id);
+}
+
+#[tokio::test]
+async fn af9_an_input_over_16_kib_keeps_its_first_16_kib_and_counts_the_rest() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let sent = json!({"id": "zz", "extra": "x".repeat(20_000)});
+    fail(&s, agent_actor(&id), "agent.dir", sent.clone()).await;
+    let input = drafts(&s).await[0]["calls"][0]["input"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let whole = sent.to_string();
+    let more = whole.len() - 16 * 1024;
+    assert_eq!(input, format!("{}… {more} more bytes", &whole[..16 * 1024]));
 }
 
 #[tokio::test]
