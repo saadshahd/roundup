@@ -41,15 +41,30 @@ const SENTINEL_ALT_KEYS = new Map(Object.entries({
   ArrowRight: "\x1bf",
 }));
 
+const CTRL_EXTRA_KEYS = new Map(Object.entries({
+  " ": "\x00",
+  "2": "\x00",
+  "3": "\x1b",
+  "4": "\x1c",
+  "5": "\x1d",
+  "6": "\x1e",
+  "7": "\x1f",
+  "8": "\x7f",
+  "/": "\x1f",
+  "?": "\x7f",
+}));
+
 const ctrlKeyByte = (key: string): string | null => {
   if (key.length !== 1) return null;
 
   const code = key.toUpperCase().charCodeAt(0);
 
-  return code >= 0x40 && code <= 0x5f ? String.fromCharCode(code - 0x40) : null;
+  if (code >= 0x40 && code <= 0x5f) return String.fromCharCode(code - 0x40);
+
+  return CTRL_EXTRA_KEYS.get(key) ?? null;
 };
 
-const sentinelKeyBytes = (event: KeyboardEvent): string | null => {
+export const sentinelKeyBytes = (event: KeyboardEvent): string | null => {
   if (event.isComposing || event.metaKey || event.key === "Dead") return null;
 
   if (event.ctrlKey) return event.altKey ? null : ctrlKeyByte(event.key);

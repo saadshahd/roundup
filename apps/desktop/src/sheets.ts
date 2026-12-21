@@ -10,6 +10,7 @@ import "./pads/editor.css";
 import "./pads/styles.css";
 import "./pads/walkArrow.css";
 import "./plain/styles.css";
+import "./reports/reports.css";
 import "./todos/blockerMenu.styles.css";
 import "./todos/drawer.styles.css";
 import "./todos/rowButton.styles.css";

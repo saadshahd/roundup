@@ -180,12 +180,12 @@ impl Shared {
                         for item in &removal.removed {
                             if item.kind == RemovalKind::Agent {
                                 shared.events.inbox.forget(&item.id);
-                                shared.drafts.forget(&item.id);
+                                rail.feedback_forget_agent(&item.id)?;
                                 runs.forget(&item.id);
                             }
                         }
                         shared.events.inbox.forget(&id_owned);
-                        shared.drafts.forget(&id_owned);
+                        rail.feedback_forget_agent(&id_owned)?;
                         runs.forget(&id_owned);
                         Ok((removal, out))
                     }
