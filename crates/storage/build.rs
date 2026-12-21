@@ -61,8 +61,11 @@ const HEAD: [&str; 10] = [
     "../messages/migrations/003/up.sql",
 ];
 
-/// The ids the image holds in place of a Project's own, one per table; `storage.rs` has the same ids.
-const IDENTITIES: [&str; 1] = ["00000000000000000000000000000001"];
+/// The id the image holds in place of a Project's own.
+const IDENTITY: &str = "00000000000000000000000000000001";
+
+/// The fewest zeros worth a break between two kept parts: a part's place costs 16 bytes.
+const ZERO_RUN: usize = 32;
 
 /// R3696c: a fresh `project.db` is copied from this migrated image, not replayed through every migration.
 fn fresh_image(root: &Path, dir: &Path, added: &[String]) -> Result<(), Box<dyn Error>> {
@@ -85,9 +88,8 @@ fn fresh_image(root: &Path, dir: &Path, added: &[String]) -> Result<(), Box<dyn 
     db.pragma_update(None, "page_size", 8192)?;
     let migrations: Vec<M> = sources.iter().map(|s| M::up(s)).collect();
     Migrations::new(migrations).to_latest(&mut db)?;
-    // Placeholders `storage.rs` replaces with each Project's own ids, in the bytes of the copy.
-    let [identity] = IDENTITIES;
-    db.execute("UPDATE deliverable_project SET id=?1", [identity])?;
+    // A placeholder `image.rs` replaces with each Project's own id, in the bytes of the copy.
+    db.execute("UPDATE deliverable_project SET id=?1", [IDENTITY])?;
     let image_path = image
         .to_str()
         .ok_or_else(|| format!("{}: the image path is not UTF-8", image.display()))?;
@@ -96,23 +98,39 @@ fn fresh_image(root: &Path, dir: &Path, added: &[String]) -> Result<(), Box<dyn 
     let image_db = Connection::open(&image)?;
     image_db.pragma_update(None, "journal_mode", "WAL")?;
     drop(image_db);
-    // R3696c: scanning the larger image on every fresh open costs more than its SQLite open.
-    // These byte regions bound the existing literal search, without interpreting SQLite's format.
+    // Nearly all of the image is the zero fill of its pages, so only the bytes between long zero
+    // runs are kept, each with its place.
     let bytes = fs::read(&image)?;
-    let mut regions = Vec::new();
-    for id in IDENTITIES {
-        for (at, window) in bytes.windows(id.len()).enumerate() {
-            if window == id.as_bytes() {
-                let start = at / 4096 * 4096;
-                regions.push((start, (start + 4096 + id.len() - 1).min(bytes.len())));
-            }
+    let mut kept: Vec<(usize, usize)> = Vec::new();
+    for (at, _) in bytes.iter().enumerate().filter(|(_, b)| **b != 0) {
+        match kept.last_mut() {
+            Some((_, end)) if at - *end < ZERO_RUN => *end = at + 1,
+            _ => kept.push((at, at + 1)),
         }
     }
-    regions.sort_unstable();
-    regions.dedup();
+    let packed: Vec<u8> = kept
+        .iter()
+        .filter_map(|&(from, to)| bytes.get(from..to))
+        .flatten()
+        .copied()
+        .collect();
+    fs::write(out.join("fresh.packed"), packed)?;
+    let ids: Vec<usize> = bytes
+        .windows(IDENTITY.len())
+        .enumerate()
+        .filter_map(|(at, window)| (window == IDENTITY.as_bytes()).then_some(at))
+        .collect();
+    if ids.is_empty() {
+        return Err("the image holds no placeholder id".into());
+    }
     fs::write(
-        out.join("fresh_regions.rs"),
-        format!("pub(crate) const ID_REGIONS: &[(usize, usize)] = &{regions:?};\n"),
+        out.join("fresh_layout.rs"),
+        format!(
+            "pub(crate) const LEN: usize = {};\n\
+             pub(crate) const KEPT: &[(usize, usize)] = &{kept:?};\n\
+             pub(crate) const IDS: &[usize] = &{ids:?};\n",
+            bytes.len()
+        ),
     )?;
     Ok(())
 }
