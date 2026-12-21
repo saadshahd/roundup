@@ -15,7 +15,7 @@ import { afterPaint } from "./nativeSurfaceGeometry";
 import { parseRgba, themeToPalette, type GpuMousePayload } from "./nativeProtocol";
 import { Pane } from "./Pane";
 import { connectFakeProject } from "./paneHarness";
-import { mockRect, nextFrame, setupMockIpc, settle } from "./nativeEmulatorHarness.test";
+import { mockRect, nextFrame, setupMockIpc, settle } from "../testing/nativeEmulatorHarness";
 import type { Screens } from "./screens";
 import type { TerminalTheme } from "./theme";
 

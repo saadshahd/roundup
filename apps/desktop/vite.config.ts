@@ -276,7 +276,7 @@ export default defineConfig({
         test: {
           name: "app",
           include: ["src/**/*.test.{ts,tsx}"],
-          exclude: [...configDefaults.exclude, "src/terminal/nativeEmulatorHarness.test.ts", ...webkitGuards, ...heavy, ...browser, ...captureExcludes],
+          exclude: [...configDefaults.exclude, ...webkitGuards, ...heavy, ...browser, ...captureExcludes],
         },
       },
       {
