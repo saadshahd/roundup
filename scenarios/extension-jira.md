@@ -1,6 +1,6 @@
-# The Jira Extension shows the sprint as a board and the backlog as a list, and hands a ticket to an Agent by right-click (JR1–JR21)
+# The Jira Extension shows the sprint as a board and the backlog as a list, and hands a ticket to an Agent by right-click (JR1–JR22)
 
-Module: `extensions/jira` (new), with `docs/extension-interface.md` and `GLOSSARY.md`. Ids: JR1–JR21. Principles: P3, P14, P16 (`PRINCIPLES.md`); EP9, EP10, EP13, EP30–EP32 (`scenarios/extension-panels.md`). Work order: [#11384](https://github.com/saadshahd/roundup/issues/11384) (JR1–JR9); JR10–JR15 and JR16–JR21 follow in child Issues, each blocked by the one before and naming its ids. Tests ship with the implementing Issue.
+Module: `extensions/jira` (new), with `docs/extension-interface.md` and `GLOSSARY.md`. Ids: JR1–JR22. Principles: P3, P14, P16 (`PRINCIPLES.md`); EP9, EP10, EP13, EP30–EP32 (`scenarios/extension-panels.md`). Work order: [#11384](https://github.com/saadshahd/roundup/issues/11384) (JR1–JR9); JR10–JR15 and JR16–JR21 follow in child Issues, each blocked by the one before and naming its ids. Tests ship with the implementing Issue.
 
 Decided by the owner (2026-12-20), verbatim: "we need a board that it's backend is jira - and that is not related to dos - all what I need is to be able to right click ticket and send it to an agent or start an agent to deliver the ticket"; confirm first: "Show first"; "srpint tickets, and backlog list to be able to add to sprint or ask agents to pull from it into sprint, and filter mode to show all what is assigned to me + unassigned todos, that default - with an all mode thhat shows all the spint tickets" ("unassigned todos" read as unassigned Jira tickets).
 
@@ -75,6 +75,10 @@ New terms (Ticket, Sprint, Backlog, Filter) enter `GLOSSARY.md` in the implement
 **JR20 the Jira panel sits only in its Mode and the Todos list is unchanged.** Given the panel, a read and any action, then no alert, Toast, badge, count, Inbox row or selection move happens outside the Mode (`jr20_nothing_is_raised_outside_the_mode`); and no read creates a Todo, so the Todos list is the same before and after (`jr20_no_ticket_becomes_a_todo`).
 
 **JR21 menu, sheet and peek are overlays.** Given a card, when its menu, sheet or Space peek opens or closes, then no other element of the panel changes in its Panel data, and the App draws them over the board (EP30–EP32; `jr21_overlays_change_no_panel_element`). Their pixel behavior is the design critic's (policy).
+
+## In the App
+
+**JR22 the App ships Jira, off until turned on.** Given the App's bundle, when a Project that never turned `jira` on loads it, then `extension.list` shows it `bundled` and off, it has no Mode, and `extension.capabilities` gives it a switch, so no alert asks. When the switch is turned on, that Project has the Mode and nothing waits for approval; other Projects stay off. This holds for every Extension that ships with roundup, whether or not it declares settings (amends HU9, HU10). Test: `jr22_bundled_jira_is_off_until_turned_on` in `crates/rupd/tests`; `just app-bundle-check` proves the bundle holds it.
 
 ## Regression
 
