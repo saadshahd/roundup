@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 
-/** What opens Send feedback with text already in it: an Agent's draft (AF2) or an error line the user reports (AF5). */
-export type Seed = { kind: "draft"; agent: string } | { kind: "error"; text: string };
+/** What opens Send feedback with text already in it: a Feedback draft's text as the pane holds it (AF14) or an error line the user reports (AF5). */
+export type Seed = { kind: "draft"; draft: string; text: string } | { kind: "error"; text: string };
 
 const [requested, setRequested] = createSignal<{ seed: Seed } | null>(null);
 

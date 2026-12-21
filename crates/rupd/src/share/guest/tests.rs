@@ -188,6 +188,68 @@ async fn sh47_a_late_answer_is_dropped_and_nothing_applies_later() {
     assert!(shared.pending.lock().is_empty());
 }
 
+async fn second_call_deadline(skew: i64) -> (Value, Value) {
+    let (link, mut owner) = link();
+    let now = Arc::new(AtomicI64::new(100_000));
+    let clock = Arc::clone(&now);
+    let shared = Shared::serve(link, "sam", move || clock.load(Ordering::SeqCst));
+    let answering = async {
+        let first = request(&mut owner).await;
+        let at = 100_000 + skew;
+        let line = json!({"jsonrpc": "2.0", "id": first.2, "result": {}, "at": at});
+        owner
+            .to_guest
+            .write_all(format!("{line}\n").as_bytes())
+            .await
+            .unwrap();
+        let first_deadline = first.3;
+        let second = request(&mut owner).await;
+        (first_deadline, second.3)
+    };
+    let calls = async {
+        shared.call("todo.create", json!({})).await.unwrap();
+        let _ = tokio::time::timeout(
+            Duration::from_millis(200),
+            shared.call("todo.create", json!({})),
+        )
+        .await;
+    };
+    let (deadlines, ()) = tokio::join!(answering, calls);
+    deadlines
+}
+
+#[tokio::test]
+async fn sh48_a_guest_clock_a_minute_behind_still_runs_the_edit() {
+    let run_by = i64::try_from(RUN_BY.as_millis()).unwrap();
+    let (first, second) = second_call_deadline(60_000).await;
+    assert_eq!(first, json!(100_000 + run_by));
+    assert_eq!(second, json!(160_000 + run_by));
+}
+
+#[tokio::test]
+async fn sh48_a_guest_clock_a_minute_ahead_still_refuses_a_late_call() {
+    let run_by = i64::try_from(RUN_BY.as_millis()).unwrap();
+    let (_, second) = second_call_deadline(-60_000).await;
+    assert_eq!(second, json!(40_000 + run_by));
+}
+
+#[tokio::test]
+async fn sh48_a_new_link_starts_at_offset_zero() {
+    let run_by = i64::try_from(RUN_BY.as_millis()).unwrap();
+    let (first, _) = second_call_deadline(60_000).await;
+    assert_eq!(first, json!(100_000 + run_by));
+    let (link, mut owner) = link();
+    let shared = Shared::serve(link, "sam", || 100_000);
+    let (sent, _) = tokio::join!(
+        request(&mut owner),
+        tokio::time::timeout(
+            Duration::from_millis(100),
+            shared.call("todo.create", json!({}))
+        )
+    );
+    assert_eq!(sent.3, json!(100_000 + run_by));
+}
+
 async fn request(owner: &mut Owner) -> (Value, Value, Value, Value) {
     let line = owner.from_guest.next_line().await.unwrap().unwrap();
     let frame: Value = serde_json::from_str(&line).unwrap();

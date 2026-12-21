@@ -1,0 +1,239 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import type { Filed } from "@contracts/feedback/Filed";
+import type { Draft } from "@contracts/feedback/Draft";
+import type { DraftId } from "@contracts/feedback/DraftId";
+import type { DraftMerge } from "@contracts/feedback/DraftMerge";
+import { afterEach, expect, it, vi } from "vitest";
+import { RpcError } from "../app/seam";
+import { DrawerHost } from "../drawer/DrawerHost";
+import { takeRequest } from "../feedbackRequest";
+import { Rail } from "../rail/Rail";
+import { ConnectedProjectContext, connectProject } from "../state/connectedProject";
+import { createFakeApp } from "../testing/fakeApp";
+import { agent } from "../testing/nodes";
+import { ToastHost } from "../testing/toastHost";
+import { Feedback } from "../feedback/Feedback";
+
+const ISSUE = "https://github.com/saadshahd/roundup/issues/7300";
+
+const call = (time: number, error: string) => ({ time, agent: "alpha", error, input: `{"q":"${error}"}` });
+
+const note = (time: number, text: string) => ({ time, agent: "alpha", text });
+
+const base = (id: string, text: string, calls: Draft["calls"], notes: Draft["notes"] = []): Draft => ({ id, text, tool: "rup", calls, notes });
+
+const seeded = (): Draft[] => [
+  base("d1", "older report", [call(1000, "boom")]),
+  base("d2", "newer report", [call(5000, "bang"), call(6000, "crash")], [note(5500, "seen twice")]),
+  base("d3", "third report", [call(3000, "thud")]),
+];
+
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+  takeRequest();
+});
+
+const mount = async (drafts: Draft[] = seeded()) => {
+  const app = createFakeApp();
+  const live = new Map(drafts.map(draft => [draft.id, draft]));
+  const dropped = new Set<string>();
+  const sends: unknown[] = [];
+  const discarded: unknown[] = [];
+  let filed: () => Promise<Filed> = async () => ({ number: 7300, url: ISSUE });
+
+  const visible = () => [...live.values()].filter(draft => !dropped.has(draft.id));
+
+  app.handlers["rail.tree"] = () => [{ ...agent("a", "working", "go", { name: "alpha" }), feedback_drafts: visible().length }];
+  app.handlers["terminal.list"] = () => [];
+  app.handlers["pad.list"] = () => [];
+  app.handlers["machine.list"] = () => ({ machines: [], version: "0.1.21" });
+  app.handlers["feedback.check"] = () => ({ gh: "ready", diagnostics: "" });
+  app.handlers["feedback.drafts"] = () => visible();
+  app.handlers["feedback.draftGet"] = (params: DraftId) => live.get(params.draft) ?? null;
+  app.handlers["feedback.draftDrop"] = (params: DraftId) => {
+    dropped.add(params.draft);
+
+    return null;
+  };
+
+  app.handlers["feedback.draftRestore"] = (params: DraftId) => {
+    dropped.delete(params.draft);
+
+    return null;
+  };
+
+  app.handlers["feedback.draftDiscard"] = (params: DraftId) => {
+    discarded.push(params);
+
+    return null;
+  };
+
+  app.handlers["feedback.draftMerge"] = (params: DraftMerge) => {
+    const ids = params.drafts;
+    const parts = ids.flatMap(id => live.get(id) ?? []);
+    const merged = base("m1", parts.map(part => part.text).join("\n"), parts.flatMap(part => part.calls), parts.flatMap(part => part.notes));
+
+    for (const id of ids) live.delete(id);
+    live.set(merged.id, merged);
+
+    return merged;
+  };
+
+  app.handlers["feedback.send"] = (params) => {
+    sends.push(params);
+
+    return filed();
+  };
+
+  app.feedbackFacts = async () => ({ version: "1.2.3", commit: "abc", macos: "15.1" });
+  app.claudeBinary = async () => null;
+  app.opencodeBinary = async () => null;
+
+  const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
+
+  render(() => <ToastHost><ConnectedProjectContext value={connected}>
+    <Rail />
+    <DrawerHost drawer={connected.drawer} reducedMotion={() => false} />
+    <Feedback notify={() => {}} />
+  </ConnectedProjectContext></ToastHost>);
+  await connected.rail.settled();
+
+  return { app, sends, discarded, answer: (next: () => Promise<Filed>) => { filed = next; } };
+};
+
+const openPane = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "3 reports drafted" }));
+
+  return await waitFor(() => {
+    const pane = document.querySelector<HTMLElement>(".reports-pane");
+
+    if (!pane || pane.querySelectorAll(".reports-row").length === 0) throw new Error("pane not listed");
+
+    return pane;
+  });
+};
+
+const says = (scope: Element | null | undefined, text: string) => (scope?.textContent ?? "").includes(text);
+
+const buttonOf = (scope: HTMLElement, name: string) => within(scope).queryByRole("button", { name });
+
+const sendOf = () => {
+  const form = document.querySelector<HTMLElement>(".feedback-form");
+
+  if (!form) throw new Error("no dialog");
+
+  return within(form).getByRole("button", { name: "Send" });
+};
+
+const rowsOf = (pane: HTMLElement) => [...pane.querySelectorAll<HTMLElement>(".reports-row")];
+
+const textareaOf = (pane: HTMLElement) => {
+  const field = pane.querySelector("textarea");
+
+  if (!field) throw new Error("no textarea");
+
+  return field;
+};
+
+const openDraft = async (pane: HTMLElement, text: string) => {
+  const row = rowsOf(pane).find(each => says(each, text));
+
+  if (!row) throw new Error(`no row ${text}`);
+
+  fireEvent.click(within(row).getByRole("button", { name: "Open" }));
+  await waitFor(() => expect(pane.querySelector("textarea")).not.toBeNull());
+};
+
+it("af14_selecting_the_mark_lists_the_drafts_and_one_opens_with_calls_and_notes", async () => {
+  await mount();
+
+  const pane = await openPane();
+
+  expect(rowsOf(pane).map(row => row.querySelector(".reports-first")?.textContent)).toEqual(["newer report", "third report", "older report"]);
+  expect(says(rowsOf(pane)[0], "2 calls")).toBe(true);
+  expect(says(rowsOf(pane)[0], "1 note")).toBe(true);
+  await openDraft(pane, "newer report");
+  expect(pane.querySelector("textarea")?.value).toBe("newer report");
+  expect(pane.querySelectorAll(".reports-call").length).toBe(2);
+  expect(says(pane, "bang")).toBe(true);
+  expect(says(pane, '{"q":"crash"}')).toBe(true);
+  expect(says(pane, "seen twice")).toBe(true);
+});
+
+it("af14_send_opens_the_dialog_with_the_draft_and_a_failed_send_keeps_it", async () => {
+  const { sends, discarded, answer } = await mount();
+  const pane = await openPane();
+
+  await openDraft(pane, "newer report");
+  fireEvent.input(textareaOf(pane), { target: { value: "newer report, edited" } });
+  fireEvent.click(within(pane).getByRole("button", { name: "Send" }));
+
+  const field = await waitFor(() => {
+    const found = document.querySelector<HTMLTextAreaElement>(".feedback-form textarea");
+
+    if (!found || found.value === "") throw new Error("dialog not filled");
+
+    return found;
+  });
+
+  expect(field.value).toBe("newer report, edited");
+  expect(says(document.querySelector(".feedback-form"), "roundup 1.2.3")).toBe(true);
+  answer(async () => { throw new RpcError(-32002, "gh: HTTP 401: Bad credentials"); });
+  fireEvent.click(sendOf());
+  await waitFor(() => expect(sends).toHaveLength(1));
+
+  await waitFor(() => expect(sendOf().getAttribute("aria-disabled")).not.toBe("true"));
+  expect(discarded).toEqual([]);
+  answer(async () => ({ number: 7300, url: ISSUE }));
+  fireEvent.click(sendOf());
+  await waitFor(() => expect(discarded).toEqual([{ draft: "d2" }]));
+});
+
+it("af14_drop_removes_and_undo_restores_with_calls_and_notes", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  await openDraft(pane, "newer report");
+  fireEvent.click(within(pane).getByRole("button", { name: "Drop" }));
+  await waitFor(() => expect(rowsOf(pane).some(row => says(row, "newer report"))).toBe(false));
+  expect(app.calls.filter(each => each.method === "feedback.draftDrop").map(each => each.params)).toEqual([{ draft: "d2" }]);
+  fireEvent.click(await within(pane).findByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(rowsOf(pane)).toHaveLength(3));
+  expect(app.calls.filter(each => each.method === "feedback.draftRestore").map(each => each.params)).toEqual([{ draft: "d2" }]);
+  expect(says(rowsOf(pane)[0], "2 calls")).toBe(true);
+  expect(says(rowsOf(pane)[0], "1 note")).toBe(true);
+});
+
+it("af14_a_drop_is_final_after_the_undo_window", async () => {
+  await mount();
+
+  const pane = await openPane();
+
+  await openDraft(pane, "older report");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  fireEvent.click(within(pane).getByRole("button", { name: "Drop" }));
+  await within(pane).findByRole("button", { name: "Undo" });
+  vi.advanceTimersByTime(7900);
+  expect(buttonOf(pane, "Undo")).not.toBeNull();
+  vi.advanceTimersByTime(200);
+  await waitFor(() => expect(buttonOf(pane, "Undo")).toBeNull());
+  expect(rowsOf(pane)).toHaveLength(2);
+});
+
+it("af14_merge_keeps_every_call_and_note_once", async () => {
+  const { app } = await mount();
+  const pane = await openPane();
+
+  expect(buttonOf(pane, "Merge")).toBeNull();
+  fireEvent.click(within(rowsOf(pane)[0] ?? pane).getByRole("checkbox"));
+  expect(buttonOf(pane, "Merge")).toBeNull();
+  fireEvent.click(within(rowsOf(pane)[2] ?? pane).getByRole("checkbox"));
+  fireEvent.click(within(pane).getByRole("button", { name: "Merge" }));
+  await waitFor(() => expect(pane.querySelectorAll(".reports-call").length).toBe(3));
+  expect(app.calls.filter(each => each.method === "feedback.draftMerge").map(each => each.params)).toEqual([{ drafts: ["d2", "d1"] }]);
+  expect(pane.querySelectorAll(".reports-note").length).toBe(1);
+  expect(says(pane, "boom")).toBe(true);
+  expect(says(pane, "bang")).toBe(true);
+  expect(says(pane, "crash")).toBe(true);
+});

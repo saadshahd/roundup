@@ -1,69 +1,212 @@
-//! AF1, AF2: the draft report each Agent saved, at most one, kept in memory: it waits for the
-//! user's Send, and a restart or the Agent's removal drops it.
-
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 
 use super::*;
+use crate::rail::Kept;
 use contracts::event::EventData;
-use contracts::feedback::Draft;
+use contracts::feedback::{Call, Draft, DraftParams, Drafted, Note, PendingCall};
+
+const NO_DAEMON: &str = "no Daemon";
 
 #[derive(Default)]
-pub(crate) struct Drafts(Mutex<HashMap<String, Draft>>);
+pub(crate) struct Drafts(Mutex<HashMap<String, Kept>>);
 
 impl Drafts {
-    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<String, Draft>> {
+    fn map(&self) -> std::sync::MutexGuard<'_, HashMap<String, Kept>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    pub(crate) fn has(&self, id: &str) -> bool {
-        self.map().contains_key(id)
-    }
-
-    pub(crate) fn forget(&self, id: &str) {
-        self.map().remove(id);
     }
 }
 
+pub fn error_shape(message: &str) -> String {
+    let mut out = String::new();
+    let mut previous = ' ';
+    let mut chars = message.chars();
+    while let Some(c) = chars.next() {
+        let closing = match c {
+            '"' | '`' => Some(c),
+            '\'' if !previous.is_alphanumeric() => Some(c),
+            '\u{2018}' => Some('\u{2019}'),
+            '\u{201c}' => Some('\u{201d}'),
+            _ => None,
+        };
+        if let Some(closing) = closing {
+            let rest = chars.as_str();
+            if let Some(at) = rest.find(closing) {
+                chars = rest
+                    .get(at + closing.len_utf8()..)
+                    .unwrap_or_default()
+                    .chars();
+                previous = ' ';
+                continue;
+            }
+        }
+        if !c.is_ascii_digit() {
+            out.push(c);
+            previous = c;
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn key_of(tool: &str, code: &str, message: &str) -> String {
+    format!("{tool}\u{1f}{code}\u{1f}{}", error_shape(message))
+}
+
+fn composed(tool: &str, call: &Call) -> String {
+    format!(
+        "{tool} failed: {}\n\nFirst call input: {}",
+        call.error, call.input
+    )
+}
+
 impl Agents {
-    /// AF1: `agent`'s draft becomes `draft`, replacing any earlier one. A blank text is refused.
-    pub fn save_feedback_draft(&self, agent: &str, draft: Draft) -> Result<(), RpcError> {
-        if draft.text.trim().is_empty() {
+    fn stamp(&self) -> u64 {
+        u64::try_from(self.now()).unwrap_or_default()
+    }
+
+    pub fn record_failed_call(
+        &self,
+        agent: &str,
+        tool: &str,
+        failure: &RpcError,
+        input: &str,
+    ) -> Result<(), RpcError> {
+        let call = Call {
+            time: self.stamp(),
+            agent: agent.to_owned(),
+            error: failure.to_string(),
+            input: input.to_owned(),
+        };
+        let key = key_of(tool, &failure.code.to_string(), &failure.message);
+        let text = composed(tool, &call);
+        self.shared
+            .rail()
+            .feedback_record(&key, tool, &call, &text)?;
+        self.announce([agent.to_owned()].into());
+        Ok(())
+    }
+
+    pub fn record_pending_calls(&self, pending: &[PendingCall]) -> Result<(), RpcError> {
+        let mut agents = BTreeSet::new();
+        {
+            let mut rail = self.shared.rail();
+            for pending in pending {
+                let call = Call {
+                    time: pending.time,
+                    agent: pending.agent.clone(),
+                    error: pending.error.clone(),
+                    input: pending.input.clone(),
+                };
+                let key = key_of(NO_DAEMON, "", &pending.error);
+                let text = composed(NO_DAEMON, &call);
+                rail.feedback_record(&key, NO_DAEMON, &call, &text)?;
+                agents.insert(pending.agent.clone());
+            }
+        }
+        self.announce(agents);
+        Ok(())
+    }
+
+    pub fn save_feedback_draft(
+        &self,
+        agent: &str,
+        params: DraftParams,
+    ) -> Result<Drafted, RpcError> {
+        if params.text.trim().is_empty() {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
                 "text must not be blank",
             ));
         }
         self.shared.node(agent)?;
-        self.shared
-            .drafts
-            .map()
-            .insert(agent.to_owned(), draft.clone());
-        self.announce_draft(agent, Some(draft));
+        let note = Note {
+            time: self.stamp(),
+            agent: agent.to_owned(),
+            text: params.text,
+        };
+        let draft =
+            self.shared
+                .rail()
+                .feedback_note(params.tool.as_deref(), params.issue, &note)?;
+        self.announce([agent.to_owned()].into());
+        Ok(Drafted { draft })
+    }
+
+    pub fn feedback_draft(&self, id: &str) -> Result<Option<Draft>, RpcError> {
+        Ok(self.shared.rail().feedback_draft(id)?)
+    }
+
+    pub fn feedback_drafts(&self, agent: Option<&str>) -> Result<Vec<Draft>, RpcError> {
+        Ok(self.shared.rail().feedback_drafts(agent)?)
+    }
+
+    pub fn discard_feedback_draft(&self, id: &str) -> Result<(), RpcError> {
+        let kept = self.shared.rail().feedback_remove(id)?;
+        if let Some(kept) = kept {
+            self.announce(Self::included(&kept.draft));
+        }
         Ok(())
     }
 
-    pub fn feedback_draft(&self, agent: &str) -> Option<Draft> {
-        self.shared.drafts.map().get(agent).cloned()
+    pub fn drop_feedback_draft(&self, id: &str) -> Result<(), RpcError> {
+        let kept = self
+            .shared
+            .rail()
+            .feedback_remove(id)?
+            .ok_or_else(|| RpcError::not_found(format!("feedback draft {id}")))?;
+        let agents = Self::included(&kept.draft);
+        self.shared.drafts.map().insert(id.to_owned(), kept);
+        self.announce(agents);
+        Ok(())
     }
 
-    /// AF2: the draft is gone, by Close, Escape or a Send.
-    pub fn discard_feedback_draft(&self, agent: &str) {
-        if self.shared.drafts.map().remove(agent).is_some() {
-            self.announce_draft(agent, None);
+    pub fn restore_feedback_draft(&self, id: &str) -> Result<(), RpcError> {
+        let kept = self
+            .shared
+            .drafts
+            .map()
+            .remove(id)
+            .ok_or_else(|| RpcError::not_found(format!("dropped feedback draft {id}")))?;
+        if let Err(err) = self.shared.rail().feedback_restore(&kept) {
+            self.shared.drafts.map().insert(id.to_owned(), kept);
+            return Err(err.into());
         }
+        self.announce(Self::included(&kept.draft));
+        Ok(())
     }
 
-    fn announce_draft(&self, agent: &str, draft: Option<Draft>) {
-        self.shared.bus.emit(
-            Actor::daemon(),
-            EventData::FeedbackDrafted {
-                agent: agent.to_owned(),
-                draft,
-            },
-        );
-        self.shared
-            .bus
-            .emit(Actor::daemon(), EventData::RailChanged);
+    pub fn merge_feedback_drafts(&self, ids: &[String]) -> Result<Draft, RpcError> {
+        let merged = self.shared.rail().feedback_merge(ids)?;
+        self.announce(Self::included(&merged));
+        Ok(merged)
+    }
+
+    fn included(draft: &Draft) -> BTreeSet<String> {
+        draft
+            .calls
+            .iter()
+            .map(|call| call.agent.clone())
+            .chain(draft.notes.iter().map(|note| note.agent.clone()))
+            .collect()
+    }
+
+    fn announce(&self, agents: BTreeSet<String>) {
+        self.shared.announce_drafts(agents);
+    }
+}
+
+impl Shared {
+    pub(crate) fn announce_drafts(&self, agents: BTreeSet<String>) {
+        for agent in agents {
+            if crate::rail::agent_id(&agent).is_err() {
+                continue;
+            }
+            let drafts = self.rail().feedback_ids_of(&agent).unwrap_or_default();
+            self.bus.emit(
+                Actor::daemon(),
+                EventData::FeedbackDrafted { agent, drafts },
+            );
+        }
+        self.bus.emit(Actor::daemon(), EventData::RailChanged);
     }
 }

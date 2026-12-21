@@ -2,4 +2,5 @@
 export type DraftParams = {
 	text: string,
 	issue?: number | null,
+	tool?: string,
 };
