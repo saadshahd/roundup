@@ -10,7 +10,6 @@ async fn tree_without_drafts(user: &rpc::Client) -> Value {
 
 const DRAFT_EVENTS: u64 = 2;
 
-// AF21: drafts of failed calls are made only while the user has reports on.
 async fn reports_on(user: &rpc::Client) {
     user.request("daemon.setReporting", json!({"automaticReports": true}))
         .await
