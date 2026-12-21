@@ -458,8 +458,8 @@ pub(super) fn set_aside(path: &Path) -> Result<Option<PathBuf>, RpcError> {
 /// A set-aside directory to delete, and who waits for the outcome.
 type Delete = (PathBuf, Option<Sender<std::io::Result<()>>>);
 
-/// RM9142e: the one thread that deletes set-aside directories, one at a time. Several deletes at
-/// once spend most of their CPU waiting for each other in the file system.
+/// RM9142e: the one thread that deletes set-aside directories, one at a time. Four at once took
+/// 1.3 to 2 times the CPU of the same four in turn.
 static DELETES: LazyLock<Sender<Delete>> = LazyLock::new(|| {
     let (queue, deletes) = channel::<Delete>();
     let spawned = std::thread::Builder::new()
