@@ -271,7 +271,7 @@ impl Daemon {
             evidence: serde_json::to_string(&reconciliation).map_err(RpcError::internal)?,
         };
         match messages.continue_work(request).await {
-            Ok((decision, _)) => Ok(decided(decision, reconciliation)),
+            Ok((decision, _)) => Ok(decided(decision, self.reconcile(conn, &progress).await?)),
             Err(error) => {
                 let error = RpcError::from(error);
                 Err(RpcError::new(

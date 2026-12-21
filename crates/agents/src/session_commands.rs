@@ -28,7 +28,7 @@ impl crate::Shared {
         &self,
         id: &str,
         text: &str,
-    ) -> Result<(), crate::steer::SteerError> {
+    ) -> Result<(), crate::steer_error::SteerError> {
         self.coordinate(contracts::Actor::daemon(), id, None, text.to_owned())
             .await
     }

@@ -154,6 +154,21 @@ fn specs(door: bool) -> Vec<Spec> {
                 }
                 fields.sort_by_key(|field| !field.positional);
             }
+            if offer.method == "todo.assign" {
+                let at = fields.iter().take_while(|field| field.positional).count();
+                fields.insert(
+                    at,
+                    Field {
+                        name: "owner-ref".into(),
+                        kind: Kind::Text(Vec::new()),
+                        required: false,
+                        positional: true,
+                        doc: "The Agent that owns it: `me`, a Rail name, `name:<Rail name>` or an Agent id. Leave it out and `--owner` out to unassign.".into(),
+                        sample: None,
+                        object: false,
+                    },
+                );
+            }
             if offer.method == "terminal.read" {
                 // `rup terminal read 3 --after 120`: a read without it returns what is new since your last read (X16).
                 for field in fields.iter_mut().filter(|field| field.name == "after") {
@@ -603,6 +618,15 @@ fn arguments(spec: &Spec, leaf: &ArgMatches) -> Result<JsonObject, Usage> {
         {
             continue;
         }
+        if spec.offered.method == "todo.assign" && field.name == "owner-ref" {
+            if let Some(agent) = leaf.get_one::<String>("owner-ref") {
+                if leaf.get_one::<String>("owner").is_some() {
+                    return Err(Usage("pass the owner once: positional or --owner".into()));
+                }
+                out.insert("owner".into(), Value::String(agent.clone()));
+            }
+            continue;
+        }
         if spec.offered.method == "api.list" && field.name == "quiet" {
             continue;
         }
@@ -816,6 +840,7 @@ async fn call(spec: &Spec, leaf: &ArgMatches, matches: &ArgMatches) -> ExitCode 
         }
     };
     let json = leaf.get_flag("json");
+    let owner_ref = arguments.get("owner").is_some_and(Value::is_string);
     match invoke(spec, &actor, arguments, json).await {
         Ok((params, result)) => {
             // I11: `-q` shapes the printing, so it is not a param.
@@ -826,6 +851,12 @@ async fn call(spec: &Spec, leaf: &ArgMatches, matches: &ArgMatches) -> ExitCode 
             };
             print_result(spec.offered.method, &params, &result, json);
             ExitCode::from(DONE)
+        }
+        Err(Failure::Rpc(err)) if owner_ref && err.code == rpc::code::NOT_FOUND => {
+            bad_usage(&format!(
+                "{}; an owner is `me`, a Rail name, `name:<Rail name>`, an Agent id or an Actor as JSON",
+                err.message
+            ))
         }
         Err(failure) => fail(spec, &failure),
     }
