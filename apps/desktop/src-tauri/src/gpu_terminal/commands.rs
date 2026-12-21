@@ -98,10 +98,14 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
     rect: NativeRect,
     dpr: f64,
     visible: bool,
+    crop: Option<Size>,
 ) -> Result<Size, RpcError> {
     let safe_dpr = sanitize_dpr(dpr);
     let effective_visible = visible && has_non_empty_rect(rect);
     let handle = state.require_session(&terminal_id)?;
+    handle
+        .drawing()
+        .set_crop(crop.unwrap_or(Size { cols: 0, rows: 0 }));
     state.renders().set_visible(&terminal_id, effective_visible);
     #[cfg(target_os = "macos")]
     let layer_synced = is_wry_runtime::<R>() && effective_visible;

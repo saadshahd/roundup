@@ -66,7 +66,7 @@ export type GpuMousePayload = {
 
 export type NativeCommandMap = {
   gpu_terminal_attach: { args: { terminalId: string; rect: SurfaceRect; dpr: number }; result: void };
-  gpu_terminal_set_rect: { args: { terminalId: string; rect: SurfaceRect; dpr: number; visible: boolean }; result: Size };
+  gpu_terminal_set_rect: { args: { terminalId: string; rect: SurfaceRect; dpr: number; visible: boolean; crop?: Size }; result: Size };
   gpu_terminal_detach: { args: { terminalId: string }; result: void };
   gpu_terminal_write: { args: { terminalId: string; bytes: number[] }; result: void };
   gpu_terminal_resize: { args: { terminalId: string; cols: number; rows: number }; result: void };

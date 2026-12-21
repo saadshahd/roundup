@@ -44,6 +44,7 @@ type NativeState = {
   rectDirtyForce: boolean;
   host: HTMLElement | null;
   currentSize: Size;
+  crop: Size;
   engineSize: Size | null;
   fontSize: number;
   cellHeight: number;
@@ -110,6 +111,7 @@ const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string)
     rectDirtyForce: false,
     host: null,
     currentSize: { ...DEFAULT_SIZE },
+    crop: { cols: 0, rows: 0 },
     engineSize: null,
     fontSize,
     cellHeight: Math.max(1, fontSize * terminalTokens.lineHeight),
@@ -310,6 +312,7 @@ const sendSetRect = (state: NativeState, next: RectState): void => {
     rect: next.rect,
     dpr: next.dpr,
     visible: next.visible,
+    crop: state.crop.cols > 0 || state.crop.rows > 0 ? state.crop : undefined,
   }))
     .then(fitted => applySetRectResult(state, next, fitted, becameVisible))
     .catch((error) => {
@@ -340,10 +343,7 @@ const hideSurfaceNow = (state: NativeState): void => {
   state.nativeVisible = false;
   releaseCenterSurface(state);
 
-  if (state.rectFrame !== null) {
-    cancelAnimationFrame(state.rectFrame);
-    state.rectFrame = null;
-  }
+  cancelRectFrame(state);
 
   syncHostFlag(state, false);
   clearBubbleCutout(state.surfaceId);
@@ -405,10 +405,7 @@ const syncRectNow = (state: NativeState, force = false): void => {
 
   claimVisibleHost(state, wantVisible);
 
-  if (state.rectFrame !== null) {
-    cancelAnimationFrame(state.rectFrame);
-    state.rectFrame = null;
-  }
+  cancelRectFrame(state);
 
   sendSetRect(state, next);
 };
@@ -465,6 +462,10 @@ const focusTerminal = (state: NativeState): void => {
   }
 
   setNativeFocus(state, true, true);
+};
+
+const cancelRectFrame = (state: NativeState): void => {
+  if (state.rectFrame !== null) { cancelAnimationFrame(state.rectFrame); state.rectFrame = null; }
 };
 
 const scheduleRectSync = (state: NativeState): void => {
@@ -699,8 +700,10 @@ const setRestoringNative = (state: NativeState, restoring: boolean): void => {
   if (state.attached && !state.parked) syncRectNow(state, true);
 };
 
-const showNative = (state: NativeState, nextHost: HTMLElement, focus = true): Size => {
+const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, crop: Size = { cols: 0, rows: 0 }): Size => {
   if (state.disposed) return { ...state.currentSize };
+
+  state.crop = crop;
 
   if (state.host && state.host !== nextHost) clearHostFlag(state);
 
@@ -766,10 +769,7 @@ const parkNative = (state: NativeState): void => {
   stopMovingLoop(state);
   clearFitTimer(state);
 
-  if (state.rectFrame !== null) {
-    cancelAnimationFrame(state.rectFrame);
-    state.rectFrame = null;
-  }
+  cancelRectFrame(state);
 
   state.focusQueue.cancel();
   state.desiredNativeFocus = false;
@@ -859,10 +859,7 @@ const disposeNative = (state: NativeState, stopListeners: () => void): void => {
   state.surfaceInput.clearInteractive();
   state.surfaceInput.cancelMove();
 
-  if (state.rectFrame !== null) {
-    cancelAnimationFrame(state.rectFrame);
-    state.rectFrame = null;
-  }
+  cancelRectFrame(state);
 
   clearHostFlag(state);
   detachObservers(state);
@@ -968,7 +965,7 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scop
     onLink: (listener) => { state.linkListeners.push(listener); },
     onFrame: (listener) => { state.frameListeners.push(listener); },
     ...buildNativeQueryMethods(state),
-    show: (nextHost, focus) => showNative(state, nextHost, focus),
+    show: (nextHost, focus, crop) => showNative(state, nextHost, focus, crop),
     park: () => parkNative(state),
     focus: () => focusTerminal(state),
     blur: () => {
