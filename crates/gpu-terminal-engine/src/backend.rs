@@ -354,19 +354,7 @@ impl GhosttyBackend {
     ) -> Result<Vec<TerminalEngineEvent>, EngineError> {
         self.encoder.set_from_terminal(self.view.terminal())?;
         self.encoder.macos_option_as_alt(OptionAsAlt::True)?;
-        let mut event = KeyEvent::new()?;
-        event.action(action).key(key).mods(mods);
-        if let Some(cp) = unshifted_codepoint {
-            if shift::consumes_shift(mods, text) {
-                event.unshifted_codepoint(shift::unshift(cp));
-                event.consumed_mods(ghostty_vt::GHOSTTY_MODS_SHIFT);
-            } else {
-                event.unshifted_codepoint(cp);
-            }
-        }
-        if let Some(text) = text {
-            event.text(text);
-        }
+        let event = shift::key_event(action, key, mods, text, unshifted_codepoint)?;
         let bytes = self.encoder.encode(&event)?;
         self.emit_input(bytes, true);
         Ok(self.drain_events())
