@@ -4,6 +4,12 @@ use serde_json::Value;
 pub(crate) const LIST_LIMIT: u32 = 50;
 
 pub(crate) fn request_params(method: &str, params: &Value) -> Result<Value, RpcError> {
+    if method == "agent.wake" && !params["ids"].is_array() {
+        return Err(RpcError::new(
+            rpc::code::INVALID_PARAMS,
+            "agent_wake needs `ids`, a list of Agent ids, for example {\"ids\":[\"388\"]}; `to` is not an argument",
+        ));
+    }
     if method != "todo.list" {
         return Ok(params.clone());
     }

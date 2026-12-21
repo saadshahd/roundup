@@ -63,6 +63,8 @@ export const Layout = (props: {
   /** U389, U390: the Rail's and Shelf's widths; without them the Tokens' defaults apply and no Resize edge shows. */
   widths?: Widths;
   overlay: JSX.Element;
+  cover?: JSX.Element;
+  covered?: boolean;
   /** Publishes whether the Shelf floats over the centre. */
   onOverlaid?: (overlaid: boolean) => void;
 }) => {
@@ -143,12 +145,16 @@ export const Layout = (props: {
 
   const centreShift = createCentreRide(() => props.widths, () => props.railSlide, centreElement);
 
-  bindSurface({ id: "centre", hosts: ["settings"], element: centreElement });
+  const coveredInert = () => props.covered || undefined;
+
+  const shelfInert = () => !placement().open && !placement().peeking || props.covered;
+
+  bindSurface({ id: "centre", element: centreElement });
 
   return (
   <div class="window" data-rail={props.railOpen === false ? "closed" : "open"} data-shelf-maximised={String(mode() === "reserved" && placement().maximised === true)} data-layout-root="" ref={(element) => { windowElement = element; props.widths?.attach(element); }} style={props.widths?.style()} data-shelf={shelfStateOf(placement())} data-shelf-peek={String(placement().covering === true)} data-shelf-mode={mode()} data-shelf-shown={String(placement().shown)} data-shelf-reserved={String(reserved())} data-shelf-key={String(placement().keyed === true)} data-shelf-fold={String(placement().folding === true)} data-shelf-animated={String(placement().animated)}>
     <header class="header">{props.header}</header>
-    <div {...props.tabs} style={{ display: "grid", "grid-area": "2 / 1", "min-height": "0", "min-width": "0" }}>
+    <div {...props.tabs} inert={coveredInert()} style={{ display: "grid", "grid-area": "2 / 1", "min-height": "0", "min-width": "0" }}>
     <div class="columns" style={{ "grid-area": "1 / 1" }}>
       <section class="rail" aria-busy={props.busy ? "true" : undefined} data-collapsed={railMode().strip ? "true" : undefined} data-peek={railMode().peek ? "true" : undefined} data-slide={props.railSlide} data-layout-panel="rail" aria-label={copy.rail}>
         <Show when={railMode().strip}>
@@ -175,7 +181,7 @@ export const Layout = (props: {
       data-open={String(placement().shown)}
       data-animated={String(placement().animated)}
       hidden={!placement().rendered}
-      inert={!placement().open && !placement().peeking}
+      inert={shelfInert()}
       ref={element => untrack(placement).attach?.(element)}
     >
       {props.shelfTabs}
@@ -205,6 +211,7 @@ export const Layout = (props: {
       )}
     </Show>
     </div>
+    <div class="cover">{props.cover}</div>
   </div>
   );
 };
