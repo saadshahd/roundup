@@ -97,7 +97,7 @@ export const TodoPr = (props: { id: number; pr: number | null; done: boolean; on
       <form class="todo-pr-form" onSubmit={submit}>
         <Field.Root invalid={bad()}>
           <Field.Label>{copy.prField}</Field.Label>
-          <Field.Input type="text" inputmode="numeric" value={typed()} onInput={event => { setTyped(event.currentTarget.value); setBad(false); }} />
+          <Field.Input type="text" inputmode="numeric" value={typed()} onValueChange={value => { setTyped(value); setBad(false); }} />
           <Show when={bad()}><Field.ErrorText>{copy.prBad}</Field.ErrorText></Show>
         </Field.Root>
         <BusyButton kind="quiet" class="word" type="submit" busyLabel={copy.prLinking}>{copy.prLink}</BusyButton>

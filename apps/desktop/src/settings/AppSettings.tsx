@@ -375,7 +375,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         <Field.Root class="settings-search">
           <Field.Label class="settings-search-label">{copy.settingsSearch}</Field.Label>
           <Field.Input type="search" placeholder={copy.settingsSearch} value={query()} spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"
-            onInput={event => setQuery(event.currentTarget.value)}
+            onValueChange={setQuery}
             onKeyDown={event => {
               if (event.isComposing) return;
 
