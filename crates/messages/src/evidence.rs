@@ -42,10 +42,23 @@ impl Messages {
                     || previous.author != report.author
                     || previous.attempt != report.attempt
                 {
+                    let key = report.request.key.as_str();
+                    let mut n = 2;
+                    while store
+                        .db
+                        .query_row(
+                            "SELECT 1 FROM message_results WHERE agent=? AND request_key=?",
+                            params![report.request.id, format!("{key}-{n}")],
+                            |_| Ok(()),
+                        )
+                        .optional()
+                        .map_err(Error::internal)?
+                        .is_some()
+                    {
+                        n += 1;
+                    }
                     return Err(Error::conflict(format!(
-                        "report key already names another result: key {} holds report {}; send the report again under a new key",
-                        report.request.key.as_str(),
-                        previous.report
+                        "report key {key} already holds another result; send the changed report under a new key, such as {key}-{n}"
                     )));
                 }
                 return Ok(previous);

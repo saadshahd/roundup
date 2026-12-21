@@ -17,27 +17,36 @@ fn daemon(dir: &std::path::Path) -> rupd::Daemon {
 }
 
 #[test]
-fn rk11532a_a_refused_key_names_its_report_and_a_new_key() {
+fn rkr1_a_refused_key_names_the_next_free_key() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = daemon(dir.path());
     let report = rupd::test_support::record_keyed_report;
     report(&daemon, "a", "1", "report-7", "done").unwrap();
+    report(&daemon, "a", "1", "report-7-2", "again").unwrap();
+    report(&daemon, "b", "1", "report-7-3", "other agent").unwrap();
     let refused = report(&daemon, "a", "1", "report-7", "corrected").unwrap_err();
-    assert!(refused.contains("report key already names another result"));
-    assert!(refused.contains("report-7"));
-    assert!(refused.contains("holds report 1"));
-    assert!(refused.contains("new key"));
-    assert_eq!(rupd::test_support::reports_of(&daemon, "a"), 1);
-    report(&daemon, "a", "1", "report-7", "done").unwrap();
-    assert_eq!(rupd::test_support::reports_of(&daemon, "a"), 1);
+    assert!(refused.contains(
+        "report key report-7 already holds another result; send the changed report under a new key, such as report-7-3"
+    ));
+    assert_eq!(rupd::test_support::reports_of(&daemon, "a"), 2);
 }
 
 #[test]
-fn rk11532b_a_later_report_under_a_new_key_is_recorded() {
+fn rkr1_the_changed_report_under_the_named_key_is_accepted() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = daemon(dir.path());
     let report = rupd::test_support::record_keyed_report;
     report(&daemon, "a", "1", "report-7", "done").unwrap();
     report(&daemon, "a", "1", "report-7-2", "corrected").unwrap();
     assert_eq!(rupd::test_support::reports_of(&daemon, "a"), 2);
+}
+
+#[test]
+fn rkr1_an_equal_retry_still_replays_the_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = daemon(dir.path());
+    let report = rupd::test_support::record_keyed_report;
+    report(&daemon, "a", "1", "report-7", "done").unwrap();
+    report(&daemon, "a", "1", "report-7", "done").unwrap();
+    assert_eq!(rupd::test_support::reports_of(&daemon, "a"), 1);
 }
