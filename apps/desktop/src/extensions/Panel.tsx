@@ -21,7 +21,7 @@ import { copy } from "./copy";
 import { drawStatechart } from "./Statechart";
 import { PanelMenu, panelMenu } from "./PanelMenu";
 import { PanelSheet, type Entry, type Sheet } from "./PanelSheet";
-import type { MenuItem } from "@contracts/extension/MenuItem";
+import type { MenuItem } from "@contracts/extension_board/MenuItem";
 import type { PanelAction } from "@contracts/extension/PanelAction";
 
 type Context = { panel: Panel; render: string; dir: string; down: boolean; focused: boolean; spent: boolean; chosen: string | undefined; choose: (id: string) => void; click: (element: string, inputs?: Record<string, string>) => Promise<void>; sheet: (id: string) => void; ask: (item: string) => void; answer: (todo: number, choice: string) => void; open: (agent: string) => void };

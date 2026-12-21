@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import type { MenuItem } from "@contracts/extension/MenuItem";
+import type { MenuItem } from "@contracts/extension_board/MenuItem";
 import { Menu, createContextMenu } from "../ui/Menu";
 
 export const panelMenu = () => createContextMenu<string>();
