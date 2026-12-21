@@ -42,7 +42,7 @@ impl Daemon {
         p: DescribeParams,
     ) -> Result<describe::MethodDescription, RpcError> {
         let is_method = describe::describe(&p.method).is_ok();
-        if !is_method && describe::event_names().contains(&p.method) {
+        if !is_method && describe::EVENT_NAMES.contains(&p.method.as_str()) {
             return Err(RpcError::new(
                 rpc::code::METHOD_NOT_FOUND,
                 format!(

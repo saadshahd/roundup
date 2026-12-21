@@ -65,7 +65,7 @@ async fn i10_every_listed_method_describes_itself_with_a_valid_example() {
     let mut bad: Vec<String> = Vec::new();
     for entry in list["result"]["methods"].as_array().unwrap() {
         let name = entry["name"].as_str().unwrap();
-        let reply = call(&daemon, "api.describe", json!({"method": name})).await;
+        let reply = call(&daemon, "api.describe", json!({"method": *name})).await;
         let described = &reply["result"];
         assert_eq!(described["name"], name, "{reply}");
         for part in ["params", "result"] {
@@ -114,16 +114,16 @@ async fn i11546_an_event_name_is_said_to_be_an_event_not_a_method() {
 #[tokio::test]
 async fn i11546_no_event_name_is_also_a_method() {
     let (_dir, daemon) = daemon();
-    let events = contracts::describe::event_names();
-    assert!(events.iter().any(|n| n == "agent.resourcesChanged"));
-    for name in &events {
-        let reply = call(&daemon, "api.describe", json!({"method": name})).await;
+    let events = contracts::describe::EVENT_NAMES;
+    assert!(events.iter().any(|n| *n == "agent.resourcesChanged"));
+    for name in events {
+        let reply = call(&daemon, "api.describe", json!({"method": *name})).await;
         match reply["error"]["message"].as_str() {
             Some(message) => {
                 assert!(message.contains("is an Event, not a method"), "{message}");
                 assert!(!message.contains("closest:"), "{message}");
             }
-            None => assert_eq!(reply["result"]["name"], name.as_str(), "{reply}"),
+            None => assert_eq!(reply["result"]["name"], *name, "{reply}"),
         }
     }
 }
