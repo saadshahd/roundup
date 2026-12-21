@@ -4,7 +4,7 @@ import { createSignal, untrack } from "solid-js";
 import { ToggleChoices } from "../ui/ToggleChoices";
 import type { ToggleChoice } from "../ui/ToggleChoices";
 import { DeliveryLine } from "./blockSend";
-import type { BlockSend, Delivery } from "./blockSend";
+import type { BlockPick, BlockSend, Delivery } from "./blockSend";
 import { copy } from "./copy";
 import { showUnreadable } from "./visualBlocks";
 import type { VisualKind, VisualMount } from "./visualBlocks";
@@ -94,7 +94,7 @@ const tableOf = (body: string) => {
 };
 
 /** PK1 to PK3, PK10: the options of a `pick` block in one row, one click picks and sends, a click on another changes the pick. `kinds` draws each option's content as the Pad draws it alone. */
-export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: BlockSend): VisualMount => (host, { text, place }) => {
+export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: BlockSend, record?: BlockPick): VisualMount => (host, { text, place }) => {
   const parsed = readPick(text);
 
   host.classList.add("visual-pick");
@@ -102,8 +102,9 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
   if ("error" in parsed) return showUnreadable(host, text, parsed.error);
 
   const releases: (() => void)[] = [];
-  const [picked, setPicked] = createSignal<string | null>(null);
-  const [delivery, show] = createSignal<Delivery>({ kind: "idle" });
+  const earlier = record?.recorded(copy.pickBlockName(place?.() ?? { n: 1, heading: null })) ?? null;
+  const [picked, setPicked] = createSignal<string | null>(earlier);
+  const [delivery, show] = createSignal<Delivery>(earlier === null ? { kind: "idle" } : { kind: "earlier", lead: copy.pickLead(earlier, false) });
   let pending: string | null = null;
 
   const mountContent = (option: PickOption) => (body: HTMLElement) => {
@@ -137,6 +138,18 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
     const lead = copy.pickLead(letter, changed);
 
     pending = letter;
+    const cb = (next: Delivery) => {
+      if (next.kind !== "sending") pending = null;
+
+      if (next.kind === "sent") show({ ...next, lead });
+      else show(next);
+    };
+
+    if (record) {
+      record.pick(copy.pickBlockName(where), letter, copy.pickFill(letter, option?.caption ?? "", where, changed), cb, () => { setPicked(letter); });
+
+      return;
+    }
 
     send(parsed.agent, copy.pickFill(letter, option?.caption ?? "", where, changed), (next) => {
       if (next.kind !== "sending") pending = null;

@@ -40,7 +40,7 @@ import { agentDetailsRemark, agentDetailsNode, agentDetailsView } from "./agentD
 import { headingFolds } from "./headingFolds";
 import { indentOnlyInCode } from "./indentOnlyInCode";
 import { tableWidths } from "./tableWidths";
-import { useBlockSend, type BlockSource } from "./blockSend";
+import { useBlockPick, useBlockSend, type BlockSource } from "./blockSend";
 import { emptyDrawing, visualKinds } from "./visualKinds";
 import "./editor.css";
 import "../ui/reading.styles.css";
@@ -245,6 +245,7 @@ const focusAtEnd = (crepe: CrepeBuilder | undefined, event: MouseEvent) => crepe
 
 function MountedEditor(props: EditorProps & { remount: (() => void) | undefined }) {
   const [mountExpand, send] = [useContext(DrawerExpandContext), useBlockSend(() => props.source)];
+  const record = useBlockPick(() => props.source);
   const [toolbarHost, setToolbarHost] = createSignal<HTMLElement>();
   const menuId = createUniqueId();
   const [paletteMotion, setPaletteMotion] = createSignal(false);
@@ -484,7 +485,7 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
     crepe.editor.use(agentDetailsRemark).use(agentDetailsNode).use(agentDetailsView);
     crepe.editor.use($prose(headingFolds));
 
-    crepe.editor.use($prose(() => visualBlocks(visualKinds(send), () => props.readonly)));
+    crepe.editor.use($prose(() => visualBlocks(visualKinds(send, record), () => props.readonly)));
 
     crepe.on((listener) => {
       listener.markdownUpdated((_ctx, markdown) => {

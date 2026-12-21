@@ -17,5 +17,5 @@ export type Pad = {
 	current?: boolean,
 	need?: pad$PadNeed.PadNeed,
 	kept?: boolean,
-	picks: pad$PadPick.PadPick[],
+	picks?: pad$PadPick.PadPick[],
 };

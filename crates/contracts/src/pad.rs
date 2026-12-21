@@ -57,6 +57,7 @@ pub struct Pad {
         description = "PK14, PK16: the picks the user made in the Pad's `pick` blocks, one per block whose text still matches. `pad.read` of the live Revision only; empty otherwise."
     )]
     #[serde(default)]
+    #[specta(optional, type = Vec<PadPick>)]
     pub picks: Vec<PadPick>,
 }
 
