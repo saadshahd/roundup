@@ -1,11 +1,14 @@
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
-import type { Filter } from "./model.ts";
-import { type Linked, panelOf } from "./panel.ts";
-import { type Exec, type Read, readJira } from "./twg.ts";
+import { type Filter, laneOf } from "./model.ts";
+import { branchOf, nameOf, sendMessage, startPrompt } from "./menu.ts";
+import { type Linked, lineOf, panelOf, type View } from "./panel.ts";
+import { addToSprint, type Exec, moveTicket, type Read, readJira, type Reply, type Ticket } from "./twg.ts";
 
 const EVERY_MS = 60_000;
 
-export type Agent = { readonly id: string; readonly name: string; readonly state: string };
+export type Agent = { readonly id: string; readonly name: string; readonly state: string; readonly branch?: string };
+
+export type Edited = Readonly<Record<string, string>>;
 
 export type Host = {
 	readonly exec: Exec;
@@ -15,6 +18,13 @@ export type Host = {
 	readonly setFilter: (filter: Filter) => Promise<void>;
 	readonly links: () => Promise<Readonly<Record<string, string>>>;
 	readonly setLinks: (links: Readonly<Record<string, string>>) => Promise<void>;
+	readonly spawn: (params: { readonly name: string; readonly branch: string; readonly prompt: string }) => Promise<{ readonly id: string }>;
+	readonly send: (agent: string, body: string) => Promise<void>;
+	readonly open: (url: string) => Promise<void>;
+};
+
+const text = (inputs: Edited, name: string, fallback: string): string => {
+	return inputs[name] ?? fallback;
 };
 
 export const createBoard = (host: Host) => {
@@ -24,6 +34,7 @@ export const createBoard = (host: Host) => {
 	let filter: Filter | undefined;
 	let reading = false;
 	const ticked = new Set<string>();
+	let notice: string | undefined;
 
 	const filterOf = async (): Promise<Filter> => (filter ??= (await host.filter()) ?? "mine");
 
@@ -40,7 +51,35 @@ export const createBoard = (host: Host) => {
 	const draw = async (): Promise<void> => {
 		if (!selected || last === undefined) return;
 
-		await host.show(panelOf({ read: last, filter: await filterOf(), linked: await linked(), ticked }));
+		const agents = (await host.agents()).map((agent) => ({ ...agent, branch: agent.branch ?? "" }));
+
+		const view: View = { read: last, filter: await filterOf(), linked: await linked(), ticked, agents };
+
+		if (notice !== undefined) view.notice = notice;
+
+		await host.show(panelOf(view));
+	};
+
+	const ticketOf = (key: string): Ticket | undefined => [...(last?.sprint.tickets ?? []), ...(last?.backlog ?? [])].find((ticket) => ticket.key === key);
+
+	const inProgress = (): string => last?.sprint.tickets.find((ticket) => ticket.category === "indeterminate" && laneOf(ticket) === "progress")?.status ?? "In Progress";
+
+	const link = async (key: string, agent: string): Promise<void> => host.setLinks({ ...(await host.links()), [key]: agent });
+
+	const changed = async (done: Promise<Reply<null>>): Promise<void> => {
+		const reply = await done;
+
+		notice = reply.ok ? undefined : lineOf(reply.failure);
+
+		if (reply.ok) await refresh();
+		else await draw();
+	};
+
+	const handed = async (ticket: Ticket, agent: string): Promise<void> => {
+		await link(ticket.key, agent);
+
+		if (ticket.category === "new") await changed(moveTicket(host.exec, ticket.key, inProgress()));
+		else await draw();
 	};
 
 	const refresh = async (): Promise<void> => {
@@ -87,6 +126,46 @@ export const createBoard = (host: Host) => {
 			if (!ticked.delete(key)) ticked.add(key);
 
 			await draw();
+		},
+		move: async (key: string, status: string): Promise<void> => changed(moveTicket(host.exec, key, status)),
+		add: async (keys: readonly string[]): Promise<void> => {
+			for (const key of keys) {
+				const reply = await addToSprint(host.exec, key);
+
+				if (!reply.ok) {
+					notice = lineOf(reply.failure);
+					await draw();
+
+					return;
+				}
+
+				ticked.delete(key);
+			}
+
+			notice = undefined;
+			await refresh();
+		},
+		start: async (key: string, inputs: Edited): Promise<void> => {
+			const ticket = ticketOf(key);
+
+			if (ticket === undefined) return;
+
+			const agent = await host.spawn({ name: text(inputs, "name", nameOf(ticket)), branch: text(inputs, "branch", branchOf(ticket)), prompt: text(inputs, "prompt", startPrompt(ticket)) });
+
+			await handed(ticket, agent.id);
+		},
+		send: async (key: string, agent: string, inputs: Edited): Promise<void> => {
+			const ticket = ticketOf(key);
+
+			if (ticket === undefined) return;
+
+			await host.send(agent, text(inputs, "message", sendMessage(ticket)));
+			await handed(ticket, agent);
+		},
+		open: async (key: string): Promise<void> => {
+			const ticket = ticketOf(key);
+
+			if (ticket !== undefined) await host.open(ticket.url);
 		},
 	};
 };

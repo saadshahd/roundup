@@ -87,3 +87,17 @@ export const readJira = async (exec: Exec): Promise<Reply<Read>> => {
 
 	return { ok: true, value: { sprint: sprint.value, backlog: backlog.value.tickets, owner: who.value.id } };
 };
+
+const writeTwg = async (exec: Exec, args: readonly string[]): Promise<Reply<null>> => {
+	const ran = await exec(args);
+
+	if (ran === "missing") return { ok: false, failure: { kind: "missing" } };
+
+	if (ran.code !== 0) return { ok: false, failure: SIGNED_OUT.test(ran.stderr) ? { kind: "signed-out" } : { kind: "failed", line: firstLine(ran.stderr) } };
+
+	return { ok: true, value: null };
+};
+
+export const moveTicket = (exec: Exec, key: string, status: string): Promise<Reply<null>> => writeTwg(exec, ["jira", "move", key, status, "--json"]);
+
+export const addToSprint = (exec: Exec, key: string): Promise<Reply<null>> => writeTwg(exec, ["jira", "sprint", "add", key, "--json"]);
