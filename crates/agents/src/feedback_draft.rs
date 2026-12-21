@@ -64,13 +64,13 @@ impl Agents {
         u64::try_from(self.now()).unwrap_or_default()
     }
 
-    pub fn record_failed_call(
+    fn failed_call(
         &self,
         agent: &str,
         tool: &str,
         failure: &RpcError,
         input: &str,
-    ) -> Result<(), RpcError> {
+    ) -> (String, Call, String) {
         let call = Call {
             time: self.stamp(),
             agent: agent.to_owned(),
@@ -79,6 +79,35 @@ impl Agents {
         };
         let key = key_of(tool, &failure.code.to_string(), &failure.message);
         let text = composed(tool, &call);
+        (key, call, text)
+    }
+
+    pub fn record_failed_call(
+        &self,
+        agent: &str,
+        tool: &str,
+        failure: &RpcError,
+        input: &str,
+    ) -> Result<bool, RpcError> {
+        let (key, call, text) = self.failed_call(agent, tool, failure, input);
+        let recorded = self
+            .shared
+            .rail()
+            .feedback_record_now(&key, tool, &call, &text)?;
+        if recorded {
+            self.announce([agent.to_owned()].into());
+        }
+        Ok(recorded)
+    }
+
+    pub fn record_failed_call_when_free(
+        &self,
+        agent: &str,
+        tool: &str,
+        failure: &RpcError,
+        input: &str,
+    ) -> Result<(), RpcError> {
+        let (key, call, text) = self.failed_call(agent, tool, failure, input);
         self.shared
             .rail()
             .feedback_record(&key, tool, &call, &text)?;

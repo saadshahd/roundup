@@ -130,12 +130,17 @@ impl Daemon {
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
         {
-            let agents = Arc::clone(&self.agents);
-            let (agent, tool, failure) = (conn.actor.id.clone(), method.to_owned(), err.clone());
-            let record = tokio::task::spawn_blocking(move || {
-                agents.record_failed_call(&agent, &tool, &failure, &input)
-            });
-            let _ = tokio::time::timeout(std::time::Duration::from_millis(20), record).await;
+            let recorded = self
+                .agents
+                .record_failed_call(&conn.actor.id, method, err, &input);
+            if matches!(recorded, Ok(false)) {
+                let agents = Arc::clone(&self.agents);
+                let (agent, tool, failure) =
+                    (conn.actor.id.clone(), method.to_owned(), err.clone());
+                tokio::task::spawn_blocking(move || {
+                    agents.record_failed_call_when_free(&agent, &tool, &failure, &input)
+                });
+            }
         }
         Some(Self::envelope(id?, outcome))
     }
