@@ -34,7 +34,7 @@ fn door(id: &str, parent: Option<&str>) -> RailNode {
     workstream
 }
 
-fn child(id: &str, parent: &str) -> RailNode {
+pub(super) fn child(id: &str, parent: &str) -> RailNode {
     let mut agent = agent_node(id, Kind::Working);
     agent.parent = Some(parent.to_owned());
     agent
