@@ -209,6 +209,49 @@ async fn u11246e_a_spawn_naming_an_engine_that_is_off_is_refused_with_the_line()
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn u11246e_a_start_through_rup_naming_an_engine_that_is_off_is_refused() {
+    let run = Run::start().await;
+    let door = run
+        .user
+        .request("rail.createWorkstream", json!({"name":"work"}))
+        .await
+        .unwrap();
+    run.user
+        .request(
+            "rail.startDoor",
+            json!({"id":door["id"], "engine":"claude-code"}),
+        )
+        .await
+        .unwrap();
+    run.set_on("claude-code", false).await;
+    let rup = PathBuf::from(env!("CARGO_BIN_EXE_rupd")).with_file_name("rup");
+    let order = r#"{"kind":"work","title":"Read repository","ask":"Read repository","done":"Report findings","limits":["Read only"]}"#;
+    let out = tokio::process::Command::new(rup)
+        .args(["agent", "spawn"])
+        .arg(run.dir.path())
+        .args(["--agent", &door["id"].to_string()])
+        .args(["--role", "job", "--engine", "claude-code", "--order", order])
+        .env("RUPD_SOCKET", &run.daemon.socket)
+        .output()
+        .await
+        .unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("Claude Code is turned off in Settings › Engines."),
+        "{stderr}"
+    );
+    let tree = run.user.request("rail.tree", json!({})).await.unwrap();
+    assert!(
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .all(|node| node["kind"] != "agent"),
+        "{tree}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn u11246b_engines_status_pick_equals_the_automatic_launch_choice() {
     let run = Run::start().await;
     stub_opencode(&run);
