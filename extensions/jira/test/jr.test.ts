@@ -350,4 +350,36 @@ describe("JR9", () => {
 		expect(noise.flatMap((spy) => spy.mock.calls)).toEqual([]);
 		expect(shown.every((panel) => Object.values(panel.elements).every((element) => element.kind !== "chip" || element.tone !== "fault"))).toBe(true);
 	});
+
+	it("jr9_reselecting_during_a_read_reads_again", async () => {
+		const sprints = [SPRINT, { ...SPRINT, name: "Sprint 8" }];
+		const release: (() => void)[] = [];
+		let held = true;
+		let reads = 0;
+		const shown: Panel[] = [];
+		const answers: Answers = replies();
+
+		const exec: Exec = async (args) => {
+			const command = args.join(" ");
+			const sprint = command === "jira sprint active --json" ? sprints[reads++] : undefined;
+
+			if (held) await new Promise<void>((resolve) => release.push(resolve));
+
+			return { code: 0, stdout: JSON.stringify(sprint ?? answers[command]), stderr: "" };
+		};
+
+		const board = createBoard({ exec, show: async (panel) => void shown.push(panel), agents: async () => [], ...memory() });
+		const first = board.select(true);
+
+		await board.select(false);
+		await board.select(true);
+
+		held = false;
+		release.forEach((resolve) => resolve());
+		await first;
+		await board.select(false);
+
+		expect(reads).toBe(2);
+		expect(textOf(last(shown)).join()).toContain("Sprint 8");
+	});
 });
