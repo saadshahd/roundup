@@ -882,3 +882,23 @@ async fn af4_send_without_an_issue_runs_one_issue_create() {
     assert!(comments(&s).is_empty());
     assert_eq!(argv(&s).len(), 1, "no Issue is read without a number");
 }
+
+#[test]
+fn af17_a_signal_refused_while_the_run_stops_records_no_call() {
+    use crate::route::policy::refused_while_stopping as skipped;
+    let stopping = RpcError::conflict("really-probe is stopping");
+    assert!(skipped("agent.signal", &stopping));
+}
+
+#[test]
+fn af17_other_signal_refusals_and_other_methods_still_record() {
+    use crate::route::policy::refused_while_stopping as skipped;
+    let stopping = RpcError::conflict("really-probe is stopping");
+    assert!(!skipped("agent.dir", &stopping));
+    assert!(!skipped("agent.signal", &RpcError::conflict("busy")));
+    assert!(!skipped("agent.signal", &RpcError::not_found("x")));
+    assert!(!skipped(
+        "agent.signal",
+        &RpcError::new(rpc::code::INVALID_PARAMS, "x")
+    ));
+}
