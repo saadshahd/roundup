@@ -203,6 +203,7 @@ impl Host {
             settings: Vec::new(),
             description: None,
             off: false,
+            toggles: agents::claude_code::Toggles::default(),
         });
         loaded.fingerprint = print;
         if let Some(manifest) = manifest {

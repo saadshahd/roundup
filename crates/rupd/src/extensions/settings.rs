@@ -221,7 +221,9 @@ impl Host {
         })?;
         daemon
             .agents
-            .set_extension_setting(&p.dir, &p.name, &p.value)
+            .set_extension_setting(&p.dir, &p.name, &p.value)?;
+        self.publish(daemon);
+        Ok(())
     }
 
     /// Turns the Extension on or off here and starts loading it again; the task ends when it has.

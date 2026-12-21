@@ -29,7 +29,7 @@ fn dec(root: &Path) {
         |name: &str| json!({"name": name, "label": name, "type": "bool", "default": false});
     let manifest = json!({
         "name": "dec", "module": "index.mjs", "permissions": [], "uses": ["decide"],
-        "settings": [setting("stopJudge"), setting("placement"), setting("startScreen")],
+        "settings": [setting("stopJudge"), setting("placement"), setting("startScreen"), setting("permissionAdvice")],
     });
     std::fs::write(dir.join("rup-extension.json"), manifest.to_string()).unwrap();
     std::fs::write(dir.join("index.mjs"), DEC).unwrap();
@@ -109,6 +109,20 @@ async fn live(fx: &Fx) {
         tick.tick().await;
     }
     panic!("dec never ran");
+}
+
+fn switch(fx: &Fx, name: &str, on: bool) {
+    fx.daemon
+        .extensions
+        .set_setting(
+            &fx.daemon,
+            SetSettingParams {
+                dir: "dec".into(),
+                name: name.into(),
+                value: json!(on),
+            },
+        )
+        .unwrap();
 }
 
 async fn ask(fx: &Fx, point: Point, state: &str) -> Result<Value, String> {
@@ -207,4 +221,54 @@ async fn ed8_the_mc45_and_mc46_refusals_hold_for_a_decide_extension() {
     let refused =
         std::fs::read_to_string(extensions(fx.root.path()).join("dec/refused.log")).unwrap();
     assert_eq!(refused.matches("not customisable").count(), 3, "{refused}");
+}
+
+#[tokio::test]
+async fn ed3_a_switch_flip_takes_effect_without_a_restart() {
+    let fx = with(dec).await;
+    running(&fx).await;
+    live(&fx).await;
+    switch(&fx, "stopJudge", false);
+    assert!(ask(&fx, Point::StopJudge, "asks?").await.is_err());
+    switch(&fx, "stopJudge", true);
+    assert!(ask(&fx, Point::StopJudge, "asks?").await.is_ok());
+}
+
+#[test]
+fn pva1_a_permission_prompt_answers_while_an_extension_decides() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let answered = runtime.block_on(async {
+        let fx = with(|root| {
+            dec(root);
+            std::fs::create_dir_all(root.join("data")).unwrap();
+            storage::connect(&root.join("data"))
+                .unwrap()
+                .execute(
+                    "INSERT INTO nodes(id,kind,name,parent,ord) VALUES(1,'agent','Child',NULL,0)",
+                    [],
+                )
+                .unwrap();
+        })
+        .await;
+        fx.daemon.agents.start_for_test("1", None).unwrap();
+        running(&fx).await;
+        live(&fx).await;
+        switch(&fx, "permissionAdvice", true);
+        let daemon = std::sync::Arc::clone(&fx.daemon);
+        let signal = json!({"jsonrpc": "2.0", "id": 1, "method": "agent.signal", "params": {
+            "id": "1", "attempt": "1", "payload": {
+                "hook_event_name": "PermissionRequest", "tool_name": "Bash",
+                "tool_input": {"command": "ls"}}}});
+        let reply =
+            tokio::spawn(async move { crate::tests::ask(&daemon, &signal.to_string()).await });
+        let reply = tokio::time::timeout(Duration::from_secs(5), reply).await;
+        std::mem::forget(fx);
+        reply
+    });
+    runtime.shutdown_background();
+    let reply = answered.expect("agent.signal answers within 5 s").unwrap();
+    assert!(reply.get("error").is_none(), "{reply}");
 }

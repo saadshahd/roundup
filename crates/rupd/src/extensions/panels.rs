@@ -181,6 +181,7 @@ impl Host {
                 settings: Vec::new(),
                 description: None,
                 off: false,
+                toggles: agents::claude_code::Toggles::default(),
             },
         );
     }

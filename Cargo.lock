@@ -28,6 +28,7 @@ name = "agents"
 version = "0.0.0"
 dependencies = [
  "agents",
+ "arc-swap",
  "async-trait",
  "backon",
  "base64 0.23.1",
@@ -249,6 +250,15 @@ dependencies = [
  "windows-sys 0.61.2",
  "wl-clipboard-rs",
  "x11rb",
+]
+
+[[package]]
+name = "arc-swap"
+version = "1.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5"
+dependencies = [
+ "rustversion",
 ]
 
 [[package]]
