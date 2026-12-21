@@ -11,7 +11,6 @@ import { createMessageToast } from "../ink/messageToast";
 import type { ConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
 
-/** XM1: the one read of the Extension folders, which the All extensions tab and the Settings list both draw, so they list the same ones whether or not each has loaded. */
 export const createExtensionRows = (connection: () => ConnectedProject | undefined) => {
   const [rows, setRows] = createSignal<ExtensionRow[]>([]);
 
@@ -30,7 +29,6 @@ export const createExtensionRows = (connection: () => ConnectedProject | undefin
     void read().catch((error: Error) => logFailure("extension.list", error));
   });
 
-  // A folder that both the bundle and the user hold is one Extension: the row roundup uses.
   return { rows, entries: () => rows().filter(row => row.chosen), read };
 };
 
