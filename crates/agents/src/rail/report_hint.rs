@@ -2,7 +2,7 @@ use super::*;
 
 fn hint_text(delivery: &str) -> String {
     format!(
-        r#"When done, call `message_report` with {{"key":"report-{delivery}","delivery":"{delivery}","target":{{"id":"<what you changed>","revision":"<its revision>"}},"result":"<what you did>","next":"<what comes next, or empty>","state":"reported","check":{{"kind":"unsupported","source":"<what you checked>"}}}}; add `output` only when you published a Deliverable. Then end."#
+        r#"When done, call `message_report` with {{"key":"report-{delivery}","delivery":"{delivery}","target":{{"id":"<what you changed>","revision":"<its revision>"}},"result":"<what you did>","next":"<what comes next, or empty>","state":"reported","check":{{"kind":"unsupported","source":"<what you checked>"}}}}; add `output` only when you published a Deliverable. A later report on the same delivery takes another key, such as `report-{delivery}-2`. Then end."#
     )
 }
 
@@ -73,5 +73,12 @@ mod tests {
         let report = serde_json::from_value::<contracts::message::ReportParams>(params).unwrap();
         assert_eq!(report.delivery, "7");
         assert!(report.output.is_none());
+    }
+
+    #[test]
+    fn rk11532b_the_hint_offers_a_fresh_key_for_a_later_report() {
+        let hint = hint_text("7");
+        assert!(hint.contains(r#""key":"report-7""#));
+        assert!(hint.contains("`report-7-2`"));
     }
 }

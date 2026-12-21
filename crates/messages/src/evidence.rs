@@ -42,7 +42,11 @@ impl Messages {
                     || previous.author != report.author
                     || previous.attempt != report.attempt
                 {
-                    return Err(Error::conflict("report key already names another result"));
+                    return Err(Error::conflict(format!(
+                        "report key already names another result: key {} holds report {}; send the report again under a new key",
+                        report.request.key.as_str(),
+                        previous.report
+                    )));
                 }
                 return Ok(previous);
             }
