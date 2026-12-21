@@ -48,7 +48,7 @@ pub use worktree::{AdoptParams, Adoptable, Worktree};
 mod launch;
 pub use launch::{
     CallItADayParams, CalledItADay, CheckReportParams, CreateModeParams, CreateWorkstreamParams,
-    DayEnded, Extras, ExtrasAddParams, HandoffParams, LaunchParams, ModeRestartParams,
+    DayEnded, DayKept, Extras, ExtrasAddParams, HandoffParams, LaunchParams, ModeRestartParams,
     PermissionMode, PickUpFailure, PickUpParams, PickUpResult, PickedUp, Pin, PinCheck,
     PinCheckKind, SpawnParams, SpawnRole, StartAttribution, StartDoorParams,
 };

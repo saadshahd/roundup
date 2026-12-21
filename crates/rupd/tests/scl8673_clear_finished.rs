@@ -433,7 +433,7 @@ async fn scl8673a_each_refusal_names_its_reason() {
         reasons(&result),
         [
             ("prompt".to_owned(), "asking".to_owned()),
-            ("job".to_owned(), "not_finished".to_owned()),
+            ("job".to_owned(), "unreported".to_owned()),
             ("stranger".to_owned(), "not_in_workstream".to_owned()),
             ("blocker".to_owned(), "blocker_of_open_todo".to_owned()),
         ]

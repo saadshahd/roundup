@@ -113,11 +113,9 @@ impl Daemon {
                 refused.push(named(Some(ClearRefusal::NotInWorkstream)));
                 continue;
             }
-            let stopped = node.door().and_then(|door| door.ended_by)
-                == Some(contracts::agent::EndedBy::UserStop);
             let adopted = adopted_by_another(&nodes, node);
-            let reason = if open_jobs.contains(&node.id) && !stopped {
-                Some(ClearRefusal::NotFinished)
+            let reason = if open_jobs.contains(&node.id) {
+                Some(ClearRefusal::Unreported)
             } else {
                 self.agents.clear_refusal(node, adopted).await?
             };

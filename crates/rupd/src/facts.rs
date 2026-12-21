@@ -103,6 +103,8 @@ impl Facts {
             body.push_str(&format!(
                 " {unpushed} Resume it with `agent_resume` before its Worktree is removed."
             ));
+        } else {
+            body.push_str(" It is resumable: `agent_resume` continues its conversation.");
         }
         let key = Self::ended_key(door, child);
         if state.has_daemon_fact_note(door, &body) {
