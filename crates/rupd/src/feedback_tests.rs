@@ -862,7 +862,7 @@ async fn signal_as(s: &Setup, id: &str, tool: &str) -> Value {
 }
 
 #[tokio::test]
-async fn af18_a_signal_for_an_ended_run_records_no_call() {
+async fn af19_a_signal_for_an_ended_run_records_no_call() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     let reply = signal_as(&s, &id, "agent.signal").await;
@@ -872,7 +872,7 @@ async fn af18_a_signal_for_an_ended_run_records_no_call() {
 }
 
 #[tokio::test]
-async fn af18_other_signal_failures_and_other_tools_still_record() {
+async fn af19_other_signal_failures_and_other_tools_still_record() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     let blank = fail(&s, agent_actor(&id), "agent.signal", json!({"id": id})).await;
