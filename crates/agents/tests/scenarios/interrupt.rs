@@ -256,6 +256,13 @@ async fn h11458_an_interrupt_during_an_open_tool_call_ends_the_turn_and_acknowle
         status.finished.parse::<u64>().unwrap(),
         before.parse::<u64>().unwrap() + 1
     );
+    let call = tree
+        .iter()
+        .find(|n| n.id == id)
+        .unwrap()
+        .tool_call()
+        .cloned();
+    assert_eq!(call.unwrap().state, contracts::agent::ToolCallState::Failed);
     assert_eq!(read(&typed(&f)), b"\x1b");
 }
 

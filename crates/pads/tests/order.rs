@@ -56,6 +56,7 @@ async fn u3800a_reorder_survives_refetch_and_restart_without_editing_content() {
         json!([&originals[1], &originals[0], &originals[2]].map(|full| {
             let mut row = full.clone();
             row.as_object_mut().unwrap().remove("text");
+            row.as_object_mut().unwrap().remove("picks");
             row
         }))
     );

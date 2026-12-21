@@ -15,6 +15,7 @@ export const WindowBar = (props: {
   shelf?: JSX.Element;
   next?: JSX.Element;
   notice?: JSX.Element;
+  covered?: boolean;
   onFailure: (message: string | null) => void;
 }) => {
   const title = createMemo(() => {
@@ -77,10 +78,12 @@ export const WindowBar = (props: {
       if (event.button === 0 && empty(event.target)) void action(event.detail === 2 ? "zoom" : "drag");
     }}>
       <div class="traffic-lights" aria-hidden="true" />
-      {props.children}
-      {props.shelf}
+      <div style={{ display: "contents" }} inert={props.covered || undefined}>
+        {props.children}
+        {props.shelf}
+      </div>
       <div class="notice-slot">{props.notice}</div>
-      <div class="next-slot">{props.next}</div>
+      <div class="next-slot" inert={props.covered || undefined}>{props.next}</div>
     </div>
   );
 };
