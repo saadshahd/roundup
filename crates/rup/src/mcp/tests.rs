@@ -791,7 +791,7 @@ async fn t7708a_mcp_and_rup_carry_the_link() {
 }
 
 #[tokio::test]
-async fn sa11346b_mcp_and_rup_carry_pr_closes() {
+async fn sa11346b_mcp_carries_pr_closes() {
     let (_dir, shim, _user, _state) = reply_fixture(false).await;
     let offered = shim.client.list_all_tools().await.unwrap();
     for name in ["todo_create", "todo_update"] {
