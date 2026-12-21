@@ -26,9 +26,10 @@ pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 /// the life of this process, so the reply is `public` and fresh for an hour.
 #[macro_use]
 mod agent_tools;
+pub(crate) mod todo_page;
 use agent_tools::{
     agent_check_report, agent_context, agent_digest, agent_extras, agent_extras_add,
-    agent_set_order, agent_set_visibility, agent_spawn, agent_wake, message_report,
+    agent_set_order, agent_set_visibility, agent_spawn, agent_wake, message_report, todo_list,
     workstream_clear_finished, workstream_rewind,
 };
 
@@ -91,6 +92,16 @@ impl Offered {
                 let mut arguments = arguments.unwrap_or_default();
                 if matches!(self.method, "pad.delete" | "todo.delete") {
                     with_key(&mut arguments);
+                }
+                if self.method == "todo.list" {
+                    for (key, default) in [
+                        ("done", Value::Bool(false)),
+                        ("limit", todo_page::LIST_LIMIT.into()),
+                    ] {
+                        if arguments.get(key).is_none_or(Value::is_null) {
+                            arguments.insert(key.into(), default);
+                        }
+                    }
                 }
                 Value::Object(arguments)
             }
@@ -571,6 +582,9 @@ pub(crate) fn success_text(method: &str, params: &Value, result: Value) -> Strin
     let unit = contracts::methods::METHODS
         .iter()
         .any(|m| m.name == method && m.result == "null");
+    if method == "todo.list" {
+        return todo_page::page(params, result).to_string();
+    }
     if method == "project.open" {
         return format!(
             "opened Project {}",
@@ -747,7 +761,21 @@ impl Shim {
                 },
             );
         }
-        let client = self.connect().await?;
+        let client = match self.connect().await {
+            Ok(client) => client,
+            Err(gone) => {
+                if matches!(gone, Gone::Unreachable(_, Some(_))) {
+                    crate::pending::hold(
+                        &self.socket,
+                        &self.actor,
+                        &offer.tool.name,
+                        &serde_json::to_string(&params).unwrap_or_default(),
+                    );
+                }
+                return Err(gone);
+            }
+        };
+        crate::pending::hand_over(&client, &self.socket).await;
         if offer.delivery == Delivery::WaitsForUser {
             return Ok(client
                 .request(offer.method, &params)
@@ -759,8 +787,12 @@ impl Shim {
             Err(error) => return Ok(Err(error)),
         };
         // M5159a: a silent Daemon fails this call alone; the shim stays up for the next one.
+        let sent = match todo_page::request_params(offer.method, &params) {
+            Ok(sent) => sent,
+            Err(error) => return Ok(Err(error)),
+        };
         let Ok(result) =
-            tokio::time::timeout(CALL_TIMEOUT, client.request(offer.method, &params)).await
+            tokio::time::timeout(CALL_TIMEOUT, client.request(offer.method, &sent)).await
         else {
             let busy = std::fs::read_to_string(self.socket.with_file_name("hot-cpu"))
                 .ok()
