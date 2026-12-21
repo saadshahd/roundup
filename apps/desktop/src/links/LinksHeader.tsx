@@ -102,7 +102,7 @@ export const LinksHeader = (props: { active: () => boolean }) => {
   return (
     <Show when={appSettings().linksHeader && props.active() && door()}>
       {node => (
-        <Loading><div ref={setHeader} class="links-header" role="group" aria-label={copy.region} data-open={open() ? "" : undefined} data-agent={node().id}>
+        <Loading on={open()}><div ref={setHeader} class="links-header" role="group" aria-label={copy.region} data-open={open() ? "" : undefined} data-agent={node().id}>
           <Show when={open()}><Links set={links.read(node().id)} made={shown(node().id)} width={width()} env={env} /></Show>
           <IconButton class="links-handle" aria-label={open() ? copy.collapse : copy.expand} aria-expanded={open() ? "true" : "false"} onClick={() => setToggled({ revision: revision(), open: !open() })}>
             <Show when={open()} fallback={<ChevronDown size={14} aria-hidden="true" />}><ChevronUp size={14} aria-hidden="true" /></Show>
