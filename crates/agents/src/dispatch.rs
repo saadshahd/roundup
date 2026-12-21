@@ -483,6 +483,21 @@ impl Agents {
         }
     }
 
+    async fn agent_permission_advice(
+        &self,
+        ctx: &Ctx,
+        p: contracts::agent::PermissionParams,
+    ) -> Result<contracts::agent::PermissionVerdict, RpcError> {
+        if ctx.actor.kind != contracts::ActorKind::Agent || ctx.actor.id != p.id {
+            return Err(RpcError::forbidden(format!(
+                "{} may not answer the permission prompts of {}",
+                ctx.actor.id, p.id
+            )));
+        }
+        let allow = self.shared.permission_allowed(&p.id, &p.payload).await;
+        Ok(contracts::agent::PermissionVerdict { allow })
+    }
+
     async fn agent_signal(
         &self,
         ctx: &Ctx,

@@ -14,7 +14,7 @@ Each answer gives up after 5 s. The stop judge sends the model only the question
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Stop judge | on | The provider's answer decides an unclear stop |
-| Permission advice | on | Each child permission prompt gets a verdict in `decide.log` beside the user's answer; it never answers a prompt |
+| Permission advice | off | Each child permission prompt gets a verdict in `decide.log`; a risk at or under 0.2 allows the prompt within 3 s, and every other prompt waits for the user |
 | Decision model | `typesafe/jev-latest` | A `typesafe/`, `openrouter/` or `openai/` model |
 | Decision-model key | empty | Saved in the Keychain; empty, really reads `TYPESAFE_API_KEY`, `OPENROUTER_API_KEY` or `OPENAI_API_KEY` by the model's vendor |
 | Gateway address | empty | An OpenAI-compatible gateway's URL; set, it needs no key |
