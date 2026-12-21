@@ -298,6 +298,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     ),
     engines: () => <EnginesSettings app={props.app} />,
     naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
+    reports: () => <Deferred load={() => import("./ReportingSettings")} label={copy.automaticReports}>{module => <module.ReportingSettings app={props.app} />}</Deferred>,
     codeEditor: () => {
       const saved = appSettings().codeEditor, installed = editors() ?? [];
 
@@ -410,7 +411,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
       <Tabs.Content value="Agents"><SettingsGroup name={copy.settingsAgents}>
         {controls.permission()}
         {controls.engine()}{controls.model()}
-        {controls.naming()}
+        {controls.naming()}{controls.reports()}
       </SettingsGroup></Tabs.Content>
       <Tabs.Content value="Engines"><SettingsGroup hideHeading name={copy.settingsEngines}>{controls.engines()}</SettingsGroup></Tabs.Content>
       <Tabs.Content value={copy.settingsProjectPage}><ProjectContent connection={viewedConnection()} /></Tabs.Content>

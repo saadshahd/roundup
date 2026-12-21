@@ -8,9 +8,6 @@ use serde_json::Value;
 #[cfg(any(test, not(target_os = "macos")))]
 use parking_lot::Mutex;
 
-#[cfg(target_os = "macos")]
-const SERVICE: &str = "roundup.extension";
-
 pub(crate) trait SecretStore: Send + Sync {
     fn set(&self, account: &str, value: &str) -> Result<(), String>;
     fn has(&self, account: &str) -> bool;
@@ -36,7 +33,7 @@ pub(crate) fn headers(store: &dyn SecretStore, account: &str) -> serde_json::Map
 pub(crate) fn system() -> Arc<dyn SecretStore> {
     #[cfg(target_os = "macos")]
     {
-        Arc::new(Keychain)
+        Arc::new(super::keychain::Keychain::default())
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -63,29 +60,5 @@ impl SecretStore for Memory {
     }
     fn get(&self, account: &str) -> Option<String> {
         self.0.lock().get(account).cloned()
-    }
-}
-
-#[cfg(target_os = "macos")]
-struct Keychain;
-
-#[cfg(target_os = "macos")]
-impl SecretStore for Keychain {
-    fn set(&self, account: &str, value: &str) -> Result<(), String> {
-        security_framework::passwords::set_generic_password(SERVICE, account, value.as_bytes())
-            .map_err(|err| format!("the Keychain refused the secret: {err}"))
-    }
-    fn has(&self, account: &str) -> bool {
-        self.get(account).is_some()
-    }
-    fn delete(&self, account: &str) -> Result<(), String> {
-        match security_framework::passwords::delete_generic_password(SERVICE, account) {
-            Err(err) if err.code() != -25300 => Err(format!("the Keychain kept the secret: {err}")),
-            _ => Ok(()),
-        }
-    }
-    fn get(&self, account: &str) -> Option<String> {
-        let bytes = security_framework::passwords::get_generic_password(SERVICE, account).ok()?;
-        String::from_utf8(bytes).ok()
     }
 }

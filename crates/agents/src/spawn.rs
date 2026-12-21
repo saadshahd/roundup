@@ -250,7 +250,11 @@ impl Agents {
             )
         };
         if let Some(order) = &order {
+<<<<<<< ours
             Self::check_first_fit(order, spawn_prompt.as_deref(), params.pin.as_ref(), role)?;
+=======
+            order::check_fits(order, spawn_prompt.as_deref(), params.pin.as_ref(), role)?;
+>>>>>>> theirs
         }
         let given = params
             .name
@@ -290,35 +294,6 @@ impl Agents {
             mode_prompt,
             pin: params.pin,
         })
-    }
-
-    fn check_first_fit(
-        order: &Order,
-        spawn_prompt: Option<&str>,
-        pin: Option<&contracts::agent::Pin>,
-        role: Option<contracts::agent::SpawnRole>,
-    ) -> Result<(), RpcError> {
-        let first = order::steer(order, spawn_prompt);
-        let pin_len = pin
-            .and_then(order::pin_line)
-            .map_or(0, |line| "\n\n".len() + line.len());
-        let hint_len = if role == Some(contracts::agent::SpawnRole::Job) {
-            crate::rail::hint_reserve()
-        } else {
-            0
-        };
-        let size = first.len() + pin_len + hint_len;
-        let limit = crate::context_fit::MAX_BODY_BYTES;
-        if size > limit {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                format!(
-                    "body must be 1 to {limit} bytes; the order text is {size} bytes, {} over",
-                    size - limit
-                ),
-            ));
-        }
-        Ok(())
     }
 
     /// A7494a: a `mode` spawn is the root Agent's own, outside any Workstream, and gives a name and

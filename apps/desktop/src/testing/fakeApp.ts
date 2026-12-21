@@ -232,6 +232,7 @@ export const createFakeApp = (): FakeApp => {
   const nameAt = (path: string): string => open.find((project) => project.path === path)?.name ?? folderOf(path);
 
   let naming = { automaticRenaming: true, namingGuide: "Use distinguishable meaningful name in title-case; at most 42 characters." };
+  let reporting = { automaticReports: false };
 
   const app: FakeApp = {
     serveActions: async (answer, invalidated) => { invalidateActions?.(); answerAction = answer; invalidateActions = invalidated; },
@@ -266,6 +267,12 @@ export const createFakeApp = (): FakeApp => {
       "daemon.setNaming": params => {
         if (!params.namingGuide.trim()) throw new RpcError(-32602, "Enter a naming guide before saving.");
         naming = { ...params };
+
+        return null;
+      },
+      "daemon.getReporting": () => ({ ...reporting }),
+      "daemon.setReporting": params => {
+        reporting = { ...params };
 
         return null;
       },
@@ -430,6 +437,8 @@ export const createFakeApp = (): FakeApp => {
       const other = createFakeApp();
       other.handlers["daemon.getNaming"] = () => app.rpc("daemon.getNaming", null);
       other.handlers["daemon.setNaming"] = params => app.rpc("daemon.setNaming", params);
+      other.handlers["daemon.getReporting"] = () => app.rpc("daemon.getReporting", null);
+      other.handlers["daemon.setReporting"] = params => app.rpc("daemon.setReporting", params);
 
       // The Project-wide calls are the one App's; only the Daemon's own calls, events are this Project's.
       Object.assign(other, {
