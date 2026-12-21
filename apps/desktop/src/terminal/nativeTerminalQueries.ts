@@ -173,6 +173,7 @@ export const buildNativeQueryMethods = (state: NativeQueryHost) => ({
 
 export const buildNativeScrollMethods = (state: NativeQueryHost) => ({
   jumpOnReturn: true,
+  parsesOffThread: true,
   isAtBottom: () => state.atBottom,
   scrollPlace: (): ScrollPlace | null => {
     if (!state.disposed && state.attached && !state.atBottom && state.lastScrollPlace === null) {
