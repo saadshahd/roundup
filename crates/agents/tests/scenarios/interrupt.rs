@@ -340,3 +340,35 @@ async fn h11484_the_screen_read_leaves_a_question_open() {
     assert_eq!(err.code, code::NOT_ACKED);
     assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
 }
+
+#[tokio::test]
+async fn h11501_a_quiet_prompt_resolves_the_interrupt_before_the_bound_ends() {
+    let bound = Duration::from_secs(30);
+    let (f, id) = working(QUIET, bound).await;
+    let before = status_of(&f.tree().await, &id).finished.clone();
+    let start = std::time::Instant::now();
+    let reply = interrupt(&f, &id).await.unwrap().unwrap();
+    assert!(start.elapsed() < bound / 10, "{:?}", start.elapsed());
+    assert_eq!(reply, Value::Null);
+    let tree = f.tree().await;
+    let status = status_of(&tree, &id);
+    assert_eq!(status.kind, Kind::Idle);
+    assert_eq!(
+        status.finished.parse::<u64>().unwrap(),
+        before.parse::<u64>().unwrap() + 1
+    );
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}
+
+#[tokio::test]
+async fn h11501_a_running_screen_fails_not_acked_only_at_the_bound() {
+    let (f, id) = working(BUSY, Duration::from_secs(2)).await;
+    let call = interrupt(&f, &id);
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    assert!(!call.is_finished());
+    let err = call.await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    tokio::time::sleep(BOUND).await;
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}

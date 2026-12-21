@@ -8,9 +8,7 @@ mod guest_tests;
 pub(crate) mod marks;
 pub(crate) mod policy;
 
-use policy::{
-    Actor as Caller, After, Entry, Gate, Policy, pad_read_miss, policy, refused_while_stopping,
-};
+use policy::{Actor as Caller, After, Entry, Gate, Policy, policy, refused_while_stopping};
 
 /// EP1: a method behind `Gate::Attested` runs only on a connection that sent the start's secret.
 pub(crate) fn require_attested(gate: Gate, conn: &Conn) -> Result<(), RpcError> {
@@ -121,7 +119,7 @@ impl Daemon {
                     .as_ref()
                     .is_some_and(|who| who.kind == ActorKind::Agent)))
         .then(|| agents::call_input(&params));
-        let read_pad = policy::pad_read_name(method, &params);
+        let pad_read = policy::read_pad_name(method, &params);
         // Only a method the table knows is counted, so a stream of made-up names grows nothing.
         let counted = row.is_some();
         let work = Box::pin(self.answer(conn, row, actor, method, params));
@@ -133,8 +131,10 @@ impl Daemon {
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
             && !refused_while_stopping(method, err)
-            && !(pad_read_miss(method, err)
-                && read_pad.is_some_and(|name| self.pads.was_deleted(&name).unwrap_or(false)))
+            && !(err.code == code::NOT_FOUND
+                && pad_read
+                    .as_deref()
+                    .is_some_and(|name| self.pads.was_deleted(name).unwrap_or(false)))
         {
             let recorded = self
                 .agents

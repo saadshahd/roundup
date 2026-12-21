@@ -46,7 +46,16 @@ impl Pads {
     }
 
     pub fn was_deleted(&self, name: &str) -> Result<bool, RpcError> {
-        Ok(self.store()?.was_deleted(name).map_err(Error::internal)?)
+        let found = self
+            .store()?
+            .db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pad_deletions WHERE json_extract(record,'$.pad.name')=?1)",
+                [name],
+                |r| r.get(0),
+            )
+            .map_err(Error::internal)?;
+        Ok(found)
     }
 
     /// Every Pad, as `pad.list` replies. It logs no Touch.

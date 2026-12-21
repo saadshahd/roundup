@@ -143,17 +143,11 @@ pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool 
                 && err.message.ends_with(" has ended"))
 }
 
-pub(crate) fn pad_read_name(method: &str, params: &serde_json::Value) -> Option<String> {
-    if method != "pad.read" {
-        return None;
-    }
-    params.get("name")?.as_str().map(str::to_owned)
-}
-
-pub(crate) fn pad_read_miss(method: &str, err: &rpc::RpcError) -> bool {
-    method == "pad.read"
-        && err.code == rpc::code::NOT_FOUND
-        && err.message.starts_with("not found: pad ")
+pub(crate) fn read_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
+    (method == "pad.read")
+        .then(|| params.get("name").and_then(serde_json::Value::as_str))
+        .flatten()
+        .map(str::to_owned)
 }
 
 /// The row of `method`, or `None` for a name the Daemon does not serve.
