@@ -148,7 +148,7 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
       else show(next);
     };
 
-    if (record) {
+    if (record?.active()) {
       record.pick(pickBlockName(where), letter, copy.pickFill(letter, option?.caption ?? "", where, changed), cb, () => { setPicked(letter); });
 
       return;

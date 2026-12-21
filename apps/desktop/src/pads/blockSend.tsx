@@ -32,7 +32,7 @@ export const DeliveryLine = (props: { delivery: Delivery }) => {
     const delivery = props.delivery;
 
     switch (delivery.kind) {
-      case "sending": return { text: copy.sentTo(delivery.to) };
+      case "sending": return { text: delivery.to === "" ? copy.sendingPick : copy.sentTo(delivery.to) };
       case "sent": {
         const sent = delivery.lead === undefined ? copy.sentTo(delivery.to) : copy.pickSent(delivery.lead, delivery.to);
 
@@ -122,6 +122,7 @@ export const useBlockSend = (source: () => BlockSource | undefined): BlockSend =
 };
 
 export type BlockPick = {
+  active: () => boolean;
   recorded: (block: string) => string | null;
   pick: (block: string, letter: string, text: string, show: ShowDelivery, recorded: () => void, only?: string[]) => void;
 };
@@ -167,6 +168,7 @@ export const useBlockPick = (source: () => BlockSource | undefined): BlockPick |
   };
 
   return {
+    active: () => source()?.pad === true,
     recorded: (block) => source()?.picks?.find((record) => record.block === block)?.letter ?? null,
     pick,
   };

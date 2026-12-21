@@ -27,13 +27,27 @@ async fn door(run: &Run, name: &str) -> String {
 }
 
 async fn pad(run: &Run, agent: &str, home: &str) {
-    let text = format!("## Colors\n\n````pick\nagent: {agent}\n--- Red\n--- Blue\n````\n");
-    run.user
-        .request("pad.create", json!({"name": "notes", "text": text}))
-        .await
-        .unwrap();
+    write(run, agent).await;
     run.user
         .request("pad.move", json!({"name": "notes", "home": home}))
+        .await
+        .unwrap();
+}
+
+async fn write(run: &Run, agent: &str) {
+    let text = format!("## Colors\n\n````pick\nagent: {agent}\n--- Red\n--- Blue\n````\n");
+    let method = if run
+        .user
+        .request("pad.read", json!({"name": "notes"}))
+        .await
+        .is_ok()
+    {
+        "pad.write"
+    } else {
+        "pad.create"
+    };
+    run.user
+        .request(method, json!({"name": "notes", "text": text}))
         .await
         .unwrap();
 }
@@ -81,7 +95,7 @@ async fn pk15_the_same_door_gets_one_note() {
 }
 
 #[tokio::test]
-async fn pk15_a_retry_sends_only_to_the_named_door() {
+async fn pk15_a_failed_copy_retries_only_the_failed_door() {
     let run = Run::start().await;
     let named = door(&run, "Alpha").await;
     let home = door(&run, "Beta").await;
@@ -90,4 +104,33 @@ async fn pk15_a_retry_sends_only_to_the_named_door() {
     assert_eq!(retried["doors"].as_array().unwrap().len(), 1);
     assert_eq!(notes(&run, &home).await, 1);
     assert_eq!(notes(&run, &named).await, 0);
+}
+
+#[tokio::test]
+async fn pk15_a_missing_door_leaves_the_other_and_a_pick_with_neither_is_recorded_and_sends_nothing()
+ {
+    let run = Run::start().await;
+    let named = door(&run, "Alpha").await;
+    let home = door(&run, "Beta").await;
+
+    write(&run, "alpha").await;
+    let agent_only = pick(&run, None).await;
+    assert_eq!(agent_only["doors"].as_array().unwrap().len(), 1);
+    assert_eq!(notes(&run, &named).await, 1);
+
+    pad(&run, "nobody", &home).await;
+    let home_only = pick(&run, None).await;
+    assert_eq!(home_only["doors"].as_array().unwrap().len(), 1);
+    assert_eq!(notes(&run, &home).await, 1);
+
+    write(&run, "nobody").await;
+    run.user
+        .request("pad.move", json!({"name": "notes", "home": null}))
+        .await
+        .unwrap();
+    let neither = pick(&run, None).await;
+    assert!(neither["doors"].as_array().unwrap().is_empty());
+    assert_eq!(neither["pad"]["picks"].as_array().unwrap().len(), 1);
+    assert_eq!(notes(&run, &named).await, 1);
+    assert_eq!(notes(&run, &home).await, 1);
 }
