@@ -113,7 +113,6 @@ export type Emulator = {
   /** U9272a–c: restores a previously captured scroll place after a snapshot rebuild. */
   restoreScroll?(place: ScrollPlace): void;
   readonly jumpOnReturn?: boolean | undefined;
-  /** GT26: parses off the web view's thread, so a write's time is a fixed round trip, not a parse a typed echo waits behind; output reaches it in the largest chunks. */
   readonly parsesOffThread?: boolean | undefined;
   /** Fires whenever the view's scroll position changes. */
   onScroll(listener: () => void): void;

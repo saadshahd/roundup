@@ -224,7 +224,6 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
       try {
         holder.emulator.write(bytes, () => {
-          // GT26: a write parsed off this thread costs it no parse time, only a fixed round trip.
           const took = holder.emulator.parsesOffThread === true ? 0 : performance.now() - started;
 
           if (took > 0) stream.chunk = Math.round(Math.min(MAX_CHUNK_BYTES, Math.max(MIN_CHUNK_BYTES, bytes.length * TARGET_PARSE_MS / took)));
