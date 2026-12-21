@@ -190,6 +190,16 @@ Observer (policy): the tests above in `cargo nextest run -p rup -p agents`; exit
 
 Observer (policy): `cargo nextest run -p rup` with a fake Daemon on a temp socket and no real App; exit 0 means every then-clause holds, exit 1 names the failing test.
 
+**M11683 a call made while the Daemon restarts waits for it, and only a Daemon still gone is a failure.** Found by an Agent's report (#11683): `todo_get` failed with "no Daemon" and was handed to Feedback as a pending call, though the App's Daemon was running seconds later. Narrows M5179's "fails at once" to a short wait and amends AF13's pending-call record: a call that reached a Daemon within the wait is neither failed nor held. Ownership: `crates/rup/src/mcp.rs` (`Shim::connect`, `Shim::call`), test in `crates/rup/tests/mcp/reconnect.rs`. No RPC method, contract or Message change.
+
+Given `rup mcp` on stdio that has completed its start handshake, when a tool call finds the socket absent or refusing (the Daemon is between two sockets or two processes), then the shim retries the connect and identify for up to `RECONNECT_WAIT` (3 s, in steps no longer than 250 ms) inside the same call, and:
+
+- **A Daemon that comes back within the wait answers the call.** A fake Daemon that listens 1 s after the call starts makes that call succeed, once, with no `isError`, no `pending-calls.json` entry and no Feedback draft (`m11683_a_daemon_back_within_the_wait_answers_the_call`).
+- **A Daemon still gone fails the call as M5179 says, and is held once.** With no listener for the whole wait, the call returns the M5179 error within `RECONNECT_WAIT` plus `CALL_TIMEOUT`, the shim stays up, and one pending call is recorded for it, not one per retry (`m11683_a_daemon_still_gone_after_the_wait_fails_and_holds_one_call`).
+- **A request already sent is never resent.** The wait covers only the connect and identify before the request; a connection that closes after the request went out keeps M5179's `may have been applied` and is not retried (`m11683_a_request_lost_after_sending_is_not_resent`).
+
+Observer (policy): `cargo nextest run -p rup`; exit 0 means every then-clause holds, exit 1 names the failing test. The expected baseline is that the first test fails, since a call that finds no socket fails and is held at once.
+
 **M9570 a tool's description names its arguments.** Found by an Agent's report (#9570): a client that lists tools without their schemas showed `message_send` with no `body`, and the Agent called it with `text`. Ownership: `crates/rup/src/mcp.rs`, test in `crates/rup/tests/mcp.rs`. No argument is renamed and `text` is not an alias; the Daemon's contracts do not change.
 
 Given the built `rup mcp <agent-id>` on stdio, when a client lists its tools, then each tool whose input schema has properties has a description that ends with `Arguments: ` and those property names in schema order, a trailing `?` on each optional one, so `message_send` reads `Arguments: to, kind, body, replyTo?`; the tool's input schema is byte-equal to before; a tool with no properties gains no such line (`m9570_a_tool_description_names_its_arguments` in `crates/rup/tests/mcp.rs`).
