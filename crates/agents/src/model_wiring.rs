@@ -32,8 +32,7 @@ impl Agents {
                 Role::Agent => auto_route::WorkClass::Fix,
                 Role::Scout => auto_route::WorkClass::Scout,
             };
-            let off = self.engines_off()?;
-            return self.choose_auto(class, model, effort, |id| !off.iter().any(|own| own == id));
+            return self.choose_auto(class, model, effort, |id| startable(id));
         }
         models::check_listed(engine.as_deref(), model.as_deref(), effort.as_deref())?;
         Ok(models::resolve(

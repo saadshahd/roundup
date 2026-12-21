@@ -53,7 +53,6 @@ export const copy = {
   agents: `${word.agent}s`,
   defaultChoice: "Default",
   engine: "Engine",
-  useDefault: "Use the default",
   padWidths: [{ value: "narrow", label: "Narrow" }, { value: "wide", label: "Wide" }, { value: "full", label: "Full" }] as const,
   alerts: "Alerts",
   allAlerts: "All",

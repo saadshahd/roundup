@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 struct Run {
-    daemon: rupd_harness::Rupd,
+    daemon: Option<rupd_harness::Rupd>,
     dir: tempfile::TempDir,
     data: tempfile::TempDir,
     user: Client,
@@ -58,7 +58,7 @@ impl Run {
         let path = data.path().canonicalize().unwrap();
         let (daemon, user) = boot(dir.path(), &path);
         Self {
-            daemon,
+            daemon: Some(daemon),
             dir,
             data,
             user,
@@ -67,8 +67,9 @@ impl Run {
 
     async fn restart(&mut self) {
         let path = self.data.path().canonicalize().unwrap();
+        self.daemon = None;
         let (daemon, user) = boot(self.dir.path(), &path);
-        self.daemon = daemon;
+        self.daemon = Some(daemon);
         self.user = user;
     }
 
@@ -231,7 +232,7 @@ async fn u11246e_a_start_through_rup_naming_an_engine_that_is_off_is_refused() {
         .arg(run.dir.path())
         .args(["--agent", &door["id"].to_string()])
         .args(["--role", "job", "--engine", "claude-code", "--order", order])
-        .env("RUPD_SOCKET", &run.daemon.socket)
+        .env("RUPD_SOCKET", run.dir.path().join("rupd.sock"))
         .output()
         .await
         .unwrap();
