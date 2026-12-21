@@ -244,6 +244,7 @@ async fn walk(steps: Vec<Step>) -> Told {
                 )
                 .await;
                 queue_holds_an_entry(&run).await;
+                settle().await;
             }
             Step::Dequeue => {
                 let queue = call(&run.daemon, "workstream.queue", Value::Null).await;
