@@ -455,11 +455,9 @@ pub(super) fn set_aside(path: &Path) -> Result<Option<PathBuf>, RpcError> {
     }
 }
 
-/// A set-aside directory to delete, and who waits for the outcome.
 type Delete = (PathBuf, Option<Sender<std::io::Result<()>>>);
 
-/// RM9142e: the one thread that deletes set-aside directories, one at a time. Four at once took
-/// 1.3 to 2 times the CPU of the same four in turn.
+/// RM9142e: one delete at a time. Four at once took 1.3 to 2 times the CPU of four in turn.
 static DELETES: LazyLock<Sender<Delete>> = LazyLock::new(|| {
     let (queue, deletes) = channel::<Delete>();
     let spawned = std::thread::Builder::new()
@@ -472,7 +470,6 @@ static DELETES: LazyLock<Sender<Delete>> = LazyLock::new(|| {
             for (aside, waiting) in deletes {
                 let deleted = std::fs::remove_dir_all(&aside);
                 match (waiting, deleted) {
-                    // A caller that stopped waiting has nowhere to put the outcome.
                     (Some(caller), deleted) => drop(caller.send(deleted)),
                     (None, Err(err)) => {
                         log::warn!("agents: could not delete {}: {err}", aside.display());
@@ -487,8 +484,7 @@ static DELETES: LazyLock<Sender<Delete>> = LazyLock::new(|| {
     queue
 });
 
-/// Delete a directory `remove_aside` set aside, after those queued before it, and wait for it; a
-/// failure leaves a hidden sibling, never a Worktree.
+/// Delete a set-aside directory and wait; a failure leaves a hidden sibling, never a Worktree.
 pub fn delete_aside(aside: &Path) -> std::io::Result<()> {
     let (caller, outcome) = channel();
     DELETES
@@ -497,8 +493,7 @@ pub fn delete_aside(aside: &Path) -> std::io::Result<()> {
     outcome.recv().map_err(std::io::Error::other)?
 }
 
-/// RM9142d: `delete_aside` with nobody waiting. A directory that cannot be deleted stays a hidden
-/// sibling for `delete_leftovers` at the next Daemon start.
+/// RM9142d: a directory that cannot be deleted waits for `delete_leftovers` at the next start.
 pub fn delete_aside_later(aside: PathBuf) {
     if let Err(err) = DELETES.send((aside, None)) {
         log::warn!("agents: could not queue a folder delete: {err}");
