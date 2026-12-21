@@ -191,7 +191,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Priority (`Priority`, `priority`) | Priority | — |
 | Handling (`Handling`, `handling`: `unattended`, `prototype`, `sandbox`, `user`) | none | — |
 | Updated at (`updated_at`) | a Todo's last-change time | — |
-| PR link (`Todo.pr`) | Pull request | — |
+| PR link (`Todo.pr`, `Todo.pr_closes`: `false` leaves the Todo open when the PR merges) | Pull request | — |
 | PR check (`PrCheck`, `todo.checkPr`, `todo.checkPrs`, `todo.prChecked`) | same | — |
 | Metric (`Todo.metric`) | Metric | — |
 | Kill date (`Todo.kill_on`, `Kill`) | Kill date | — |

@@ -10,6 +10,7 @@ export type CreateParams = {
 	owner?: Owner.Owner,
 	priority?: todo$Priority.Priority | null,
 	pr?: number | null,
+	pr_closes?: boolean,
 	metric?: string | null,
 	kill_on?: string | null,
 	handling?: todo$Handling.Handling | null,
