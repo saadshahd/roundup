@@ -517,8 +517,7 @@ async fn oap3_the_forwarded_answer_clears_the_door_and_starts_the_child() {
     team.shows(&child, "blocked", Some("waits on door")).await;
     team.turn(&child, ASKS).await;
     team.told(&team.door, &[&child]).await;
-    team.turn(&team.door, ASKS).await;
-    team.shows(&team.door, "needs-you", None).await;
+    team.door_asks(ASKS).await;
     let mut events = subscribe(&team).await;
     team.signal(
         &team.door,
