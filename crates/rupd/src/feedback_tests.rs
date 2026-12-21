@@ -902,3 +902,26 @@ fn af17_other_signal_refusals_and_other_methods_still_record() {
         &RpcError::new(rpc::code::INVALID_PARAMS, "x")
     ));
 }
+
+#[test]
+fn af19_a_signal_for_an_ended_run_records_no_call() {
+    use crate::route::policy::refused_while_stopping as skipped;
+    let ended = RpcError::not_found("Audit Pad Statuses has ended");
+    assert!(skipped("agent.signal", &ended));
+}
+
+#[test]
+fn af19_other_signal_refusals_and_other_methods_still_record() {
+    use crate::route::policy::refused_while_stopping as skipped;
+    let ended = RpcError::not_found("Audit Pad Statuses has ended");
+    assert!(!skipped("agent.dir", &ended));
+    assert!(!skipped("agent.signal", &RpcError::not_found("Audit Pad")));
+    assert!(!skipped(
+        "agent.signal",
+        &RpcError::new(rpc::code::CONFLICT, "not found: x has ended")
+    ));
+    assert!(!skipped(
+        "agent.signal",
+        &RpcError::new(rpc::code::INVALID_PARAMS, "not found: x has ended")
+    ));
+}

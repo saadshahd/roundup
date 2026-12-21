@@ -192,6 +192,7 @@ fn message(id: u32, body: &str) -> contracts::message::Message {
         status: contracts::message::MessageStatus::Pending,
         reason: None,
         waiting: None,
+        resent: false,
         at: 0,
     }
 }

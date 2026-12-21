@@ -413,6 +413,8 @@ pub const MODE_READY_BOUND: Duration = Duration::from_secs(15);
 /// `ROUNDUP_INTERRUPT_BOUND_MS` lengthens it for a test on a loaded machine.
 pub const INTERRUPT_BOUND: Duration = Duration::from_secs(5);
 
+pub const INTERRUPT_POLL: Duration = Duration::from_millis(250);
+
 /// E6: how long after a start the Channel may stay `pending`. `ROUNDUP_CHANNEL_DEADLINE_MS`
 /// shortens it for a test.
 pub const CHANNEL_DEADLINE: Duration = Duration::from_secs(15);
@@ -606,6 +608,7 @@ mod spawn;
 mod spots;
 mod steer;
 mod steer_error;
+mod steer_wait;
 mod stop_handover;
 pub use stop_handover::{StopRead, StopTurn, stop_fields};
 mod store;
