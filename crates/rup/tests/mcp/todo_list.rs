@@ -152,3 +152,30 @@ async fn ta11488_a_search_naming_an_agent_says_to_pass_the_terminal_id() {
         );
     }
 }
+
+#[tokio::test]
+async fn m11487_a_wake_without_ids_fails_naming_ids_as_a_list_with_an_example() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let mut requests = fake_daemon(
+        &socket,
+        &["daemon.identify", "agent.channelUp", "rail.tree"],
+    );
+    let shim = spawn_shim(&socket, "a1").await;
+
+    for arguments in [json!({ "to": "388" }), json!({ "ids": "388" })] {
+        let refused = shim.call("agent_wake", arguments.clone()).await;
+        let message = error_text(&refused);
+        assert!(
+            ["ids", "list", "{\\\"ids\\\":[\\\"388\\\"]}"]
+                .iter()
+                .all(|word| message.contains(word)),
+            "{arguments}: {message}"
+        );
+    }
+
+    drop(shim);
+    while let Ok(request) = requests.try_recv() {
+        assert_ne!(request["method"], "agent.wake");
+    }
+}
