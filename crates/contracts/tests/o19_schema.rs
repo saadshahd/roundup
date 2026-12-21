@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
 use contracts::agent::CreateWorkstreamParams;
 use contracts::agent::{ASK_CAP, HandoffParams, LaunchParams, SetOrderParams, TITLE_CAP};
 
