@@ -4,6 +4,7 @@ import { useConnectedProject } from "../state/connectedProject";
 import type { RailMenuModel } from "./menu/model";
 import { ModePrompt } from "./OpeningPrompt";
 import { SaveAsMode } from "./SaveAsMode";
+import "../share/KnockSheet.css";
 import { armStartEngine } from "../settings/startEngine";
 
 const AdoptWorktree = lazy(() => import("./AdoptWorktree").then(module => ({ default: module.AdoptWorktree })));
