@@ -5,12 +5,14 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::SystemTime;
 
 use contracts::agent::WorktreeState;
 use rpc::RpcError;
 
+use super::shell_calls::Listing;
 use super::{Git, Worktree};
 
 type Mark = Option<(SystemTime, u64)>;
@@ -23,15 +25,24 @@ struct Stamp {
     files: Vec<Mark>,
 }
 
-type KeptListing = (Vec<Mark>, String, super::shell_calls::Listing);
-
 /// What each checkout's last read answered, and when it was taken.
 #[derive(Default)]
 pub(super) struct Reads {
     states: Mutex<HashMap<PathBuf, (Stamp, WorktreeState)>>,
     calls: Mutex<HashMap<String, u64>>,
-    tops: Mutex<HashMap<PathBuf, PathBuf>>,
-    pub(super) listings: Mutex<HashMap<PathBuf, KeptListing>>,
+    listings: Mutex<HashMap<PathBuf, Watched>>,
+}
+
+struct Watched {
+    moves: Weak<AtomicU64>,
+    kept: Option<(ListingStamp, Listing)>,
+}
+
+#[derive(Clone, PartialEq)]
+pub(super) struct ListingStamp {
+    moves: u64,
+    base: String,
+    index: Mark,
 }
 
 fn mark(path: &Path) -> Mark {
@@ -80,45 +91,7 @@ fn upstream_ref(config: &str, base: &str) -> Option<String> {
     })
 }
 
-pub(super) fn listing_stamp(
-    top: &Path,
-    listing: &super::shell_calls::Listing,
-) -> Option<Vec<Mark>> {
-    let git_dir = git_dir(top)?;
-    let common = common_dir(&git_dir);
-    let head = std::fs::read_to_string(git_dir.join("HEAD")).unwrap_or_default();
-    let mut marks = vec![
-        mark(&git_dir.join("HEAD")),
-        mark(&git_dir.join("index")),
-        mark(&git_dir.join("logs/HEAD")),
-        mark(&common.join("config")),
-        mark(&common.join("packed-refs")),
-        mark(&common.join("refs/heads")),
-        mark(&common.join("refs/remotes/origin")),
-        mark(&common.join("refs/remotes/origin/HEAD")),
-    ];
-    if let Some(target) = head.trim().strip_prefix("ref:") {
-        marks.push(mark(&common.join(target.trim())));
-    }
-    marks.extend(listing.keys().map(|path| mark(path)));
-    Some(marks)
-}
-
 impl Reads {
-    pub(super) fn top_of(&self, start: &Path) -> Option<PathBuf> {
-        let tops = self.tops.lock().unwrap_or_else(|e| e.into_inner());
-        tops.get(start)
-            .filter(|top| top.join(".git").exists())
-            .cloned()
-    }
-
-    pub(super) fn keep_top(&self, start: &Path, top: &Path) {
-        self.tops
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(start.to_owned(), top.to_owned());
-    }
-
     pub(super) fn note_call(&self, agent: &str) {
         *self
             .calls
@@ -165,6 +138,63 @@ impl Reads {
 }
 
 impl Git {
+    pub(crate) fn count_moves(&self, top: &Path) -> Arc<AtomicU64> {
+        let moves = Arc::new(AtomicU64::new(0));
+        let mut listings = self
+            .reads
+            .listings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        listings.retain(|_, watched| watched.moves.strong_count() > 0);
+        listings.insert(
+            top.to_owned(),
+            Watched {
+                moves: Arc::downgrade(&moves),
+                kept: None,
+            },
+        );
+        moves
+    }
+
+    pub(super) fn listing_stamp(&self, top: &Path, base: &str) -> Option<ListingStamp> {
+        let moves = self
+            .reads
+            .listings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(top)?
+            .moves
+            .upgrade()?
+            .load(Ordering::SeqCst);
+        (moves > 0).then_some(ListingStamp {
+            moves,
+            base: base.to_owned(),
+            index: mark(&git_dir(top)?.join("index")),
+        })
+    }
+
+    pub(super) fn kept_listing(&self, top: &Path, stamp: &ListingStamp) -> Option<Listing> {
+        let listings = self
+            .reads
+            .listings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let (was, listing) = listings.get(top)?.kept.as_ref()?;
+        (was == stamp).then(|| listing.clone())
+    }
+
+    pub(super) fn keep_listing(&self, top: &Path, stamp: ListingStamp, listing: &Listing) {
+        if let Some(watched) = self
+            .reads
+            .listings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_mut(top)
+        {
+            watched.kept = Some((stamp, listing.clone()));
+        }
+    }
+
     /// An Agent's write or Bash tool call finished: its checkout may have changed.
     pub fn note_tool_call(&self, agent: &str) {
         self.reads.note_call(agent);
@@ -388,5 +418,84 @@ mod tests {
         let (ran, state) = f.read(true);
         assert!(ran > 0);
         assert!(state.dirty);
+    }
+
+    fn kinds(f: &Fixture, from: usize) -> std::collections::BTreeMap<String, usize> {
+        let mut kinds = std::collections::BTreeMap::new();
+        for line in std::fs::read_to_string(&f.log).unwrap().lines().skip(from) {
+            let kind = line.split(' ').find(|word| !word.starts_with('-')).unwrap();
+            *kinds.entry(kind.to_owned()).or_default() += 1;
+        }
+        kinds
+    }
+
+    #[test]
+    fn dl11566c_a_hundred_calls_in_a_still_watched_worktree_list_it_once() {
+        let f = Fixture::new();
+        let top = f.worktree.path.clone();
+        std::fs::write(top.join("b"), "b").unwrap();
+        let moves = f.git.count_moves(&top);
+        moves.fetch_add(1, Ordering::SeqCst);
+
+        let first = f.git.list_before(&top, &[]);
+        let ran = kinds(&f, 0);
+        assert_eq!((ran["merge-base"], ran["diff"], ran["ls-files"]), (1, 1, 1));
+        let after = f.commands();
+        for _ in 0..99 {
+            let again = f.git.list_before(&top, &[]);
+            assert_eq!(again.starts, first.starts);
+        }
+        assert_eq!(f.commands(), after, "nothing moved");
+
+        std::fs::write(top.join("c"), "c").unwrap();
+        moves.fetch_add(1, Ordering::SeqCst);
+        let before = f.git.list_before(&top, &[]);
+        let ran = kinds(&f, after);
+        assert_eq!((ran["diff"], ran["ls-files"]), (1, 1));
+        assert!(!ran.contains_key("rev-parse") && !ran.contains_key("merge-base"));
+
+        std::fs::write(top.join("d"), "d").unwrap();
+        let changed = f.git.changed_since(&before);
+        assert_eq!(changed, [top.join("d").display().to_string()]);
+    }
+
+    #[test]
+    fn dl11566c_a_head_move_reads_the_base_again_once() {
+        let f = Fixture::new();
+        let top = f.worktree.path.clone();
+        let moves = f.git.count_moves(&top);
+        moves.fetch_add(1, Ordering::SeqCst);
+        let old = f.git.list_before(&top, &[]).starts[0].1.clone();
+
+        tick();
+        std::fs::write(top.join("b"), "b").unwrap();
+        f.in_work(&["add", "b"]);
+        f.in_work(&["commit", "-q", "-m", "second"]);
+        moves.fetch_add(1, Ordering::SeqCst);
+        let from = f.commands();
+        let head = f.git.list_before(&top, &[]).starts[0].1.clone();
+        assert_ne!(head, old);
+        assert_eq!(kinds(&f, from)["merge-base"], 1);
+        let after = f.commands();
+        f.git.list_before(&top, &[]);
+        assert_eq!(f.commands(), after);
+    }
+
+    #[test]
+    fn dl11566c_a_checkout_nobody_watches_is_listed_at_each_call() {
+        let f = Fixture::new();
+        let top = f.worktree.path.clone();
+        let lists = || {
+            let from = f.commands();
+            f.git.list_before(&top, &[]);
+            kinds(&f, from).contains_key("diff")
+        };
+        assert!(lists() && lists(), "no watch");
+        let moves = f.git.count_moves(&top);
+        assert!(lists() && lists(), "a watch that is not armed");
+        moves.fetch_add(1, Ordering::SeqCst);
+        assert!(lists() && !lists());
+        drop(moves);
+        assert!(lists() && lists(), "the watch ended");
     }
 }

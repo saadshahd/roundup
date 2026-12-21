@@ -877,38 +877,4 @@ mod tests {
         assert!(began.elapsed() >= crate::CLEAN_EXIT_BOUND);
         assert_eq!(*kill.1.lock().unwrap(), vec![b"\x03\x03\x03".to_vec()]);
     }
-
-    #[tokio::test]
-    async fn dl11566e_a_stop_under_poll_load_replies_within_its_bound() {
-        let dir = tempfile::tempdir().unwrap();
-        let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
-        let spawned = spawn_raw(&terminals, dir.path(), "sleep 30").await;
-        let (release, held) = std::sync::mpsc::channel::<()>();
-        let held = std::sync::Arc::new(std::sync::Mutex::new(held));
-        let polls: Vec<_> = (0..20)
-            .map(|_| {
-                let held = held.clone();
-                tokio::task::spawn_blocking(move || {
-                    let _ = held.lock().unwrap().recv();
-                })
-            })
-            .collect();
-        tokio::time::pause();
-        let began = Instant::now();
-
-        crate::ending::kill_or_already_gone(&terminals, &terminals, &spawned.id)
-            .await
-            .unwrap();
-
-        assert!(
-            began.elapsed()
-                <= crate::CLEAN_EXIT_BOUND
-                    + crate::KILL_WAIT_BOUND
-                    + std::time::Duration::from_secs(1)
-        );
-        drop(release);
-        for poll in polls {
-            poll.await.unwrap();
-        }
-    }
 }

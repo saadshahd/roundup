@@ -5163,7 +5163,6 @@ dependencies = [
  "hyper-util",
  "jiff 1.1.0",
  "jsonschema",
- "libc",
  "libproc",
  "log",
  "memchr",

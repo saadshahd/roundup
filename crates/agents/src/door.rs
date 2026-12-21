@@ -14,6 +14,7 @@ impl Shared {
         let (me, interval) = (self.me.clone(), self.scan.interval);
         let observed = Arc::clone(&self.events.observed);
         tokio::spawn(async move {
+            let mut settling = false;
             loop {
                 let woken = observed.notified();
                 tokio::pin!(woken);
@@ -21,10 +22,11 @@ impl Shared {
                 let Some(shared) = me.upgrade() else { break };
                 let wanted = shared.scan_wanted();
                 drop(shared);
-                if !wanted {
+                if !wanted && !settling {
                     woken.await;
                     continue;
                 }
+                settling = wanted;
                 tokio::time::sleep(interval).await;
                 let Some(shared) = me.upgrade() else { break };
                 shared.scan_once().await;
@@ -36,22 +38,17 @@ impl Shared {
     fn scan_wanted(&self) -> bool {
         let runs = self.runs();
         let Ok(doors) = self.scan.doors.lock() else {
-            return true;
+            return false;
         };
-        doors.keys().any(|id| match runs.slot(id) {
+        let may_start = |id: &String| match runs.slot(id) {
             Some(Slot::Running(run)) if !run.ended() && !run.closing() => {
-                let view = run.view();
-                view.needs_snapshot
-                    || view
-                        .status
-                        .as_ref()
-                        .is_none_or(|status| status.kind != contracts::Kind::Idle)
-                    || runs.iter().any(|(node, agent)| {
-                        node.to_string() == *id && !agent.facts.strays.is_empty()
-                    })
+                !run.view().status.as_ref().is_some_and(|status| {
+                    matches!(status.kind, Kind::Idle | Kind::NeedsYou | Kind::Done)
+                })
             }
             _ => false,
-        })
+        };
+        doors.keys().any(may_start) || runs.iter().any(|(_, agent)| !agent.facts.strays.is_empty())
     }
 
     /// F5: read the process table once if a Door runs, and announce each Door whose strays changed.
@@ -549,5 +546,52 @@ pub(super) fn scan_interval_from_env() -> Duration {
             }
         },
         Err(_) => SCAN_INTERVAL,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use crate::store::tests::Watched;
+
+    fn ps_calls() -> u64 {
+        rpc::busy::snapshot()
+            .into_iter()
+            .filter(|row| row.kind == contracts::BusyKind::Spawn && row.name == "ps")
+            .map(|row| row.calls)
+            .sum()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dl11566d_idle_agents_start_no_ps_in_60_s() {
+        let watched = Watched::named();
+        let _ = watched.watcher.await;
+        let mut shared = Arc::into_inner(watched.shared).unwrap();
+        let shared = Arc::new_cyclic(|me| {
+            shared.me = me.clone();
+            shared
+        });
+        let signal = |event: &str| {
+            let payload = serde_json::json!({ "hook_event_name": event });
+            shared
+                .observe(Actor::daemon(), "7013", "1", Observation::Signal(payload))
+                .unwrap();
+        };
+        signal("Stop");
+        shared.scan_door("7013", "marker".into()).unwrap();
+        let minute = Duration::from_secs(60);
+        tokio::time::sleep(minute).await;
+        assert_eq!(ps_calls(), 0, "the Door waits for its next prompt");
+
+        signal("UserPromptSubmit");
+        tokio::time::sleep(5 * crate::SCAN_INTERVAL).await;
+        assert!(ps_calls() >= 2, "a turn may start a program");
+
+        signal("Stop");
+        tokio::time::sleep(3 * crate::SCAN_INTERVAL).await;
+        let settled = ps_calls();
+        tokio::time::sleep(minute).await;
+        assert_eq!(ps_calls(), settled, "the scan ends after the turn");
     }
 }
