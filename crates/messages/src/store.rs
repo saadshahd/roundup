@@ -850,6 +850,17 @@ impl Store {
             .collect()
     }
 
+    pub(crate) fn drop_answered(&self, id: u32) -> Result<bool, Error> {
+        let changed = self
+            .db
+            .execute(
+                "UPDATE messages SET status = 'dropped', reason = ?2 WHERE id = ?1 AND status = 'pending'",
+                params![id, text_of(Reason::Replaced)],
+            )
+            .map_err(Error::internal)?;
+        Ok(changed == 1)
+    }
+
     pub(crate) fn drop_merged(&self, id: u32) -> Result<bool, Error> {
         let changed = self
             .db
