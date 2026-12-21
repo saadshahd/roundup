@@ -113,6 +113,10 @@ impl Daemon {
             return Some(Self::envelope(id?, outcome));
         }
         let row = policy(method);
+        let params_name = params
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         let input = (!method.starts_with("feedback.")
             && (conn.actor.kind == ActorKind::Agent
                 || actor
@@ -129,6 +133,7 @@ impl Daemon {
         };
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
+            && !self.reads_a_deleted_pad(method, err, &params_name)
         {
             let recorded = self
                 .agents
@@ -143,6 +148,14 @@ impl Daemon {
             }
         }
         Some(Self::envelope(id?, outcome))
+    }
+
+    fn reads_a_deleted_pad(&self, method: &str, err: &RpcError, name: &Option<String>) -> bool {
+        method == "pad.read"
+            && err.code == code::NOT_FOUND
+            && name
+                .as_deref()
+                .is_some_and(|name| self.pads.is_deleted_name(name).unwrap_or(false))
     }
 
     fn envelope(id: Value, outcome: Result<rpc::Reply, RpcError>) -> Frame {

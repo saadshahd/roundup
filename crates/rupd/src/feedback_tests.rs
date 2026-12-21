@@ -850,3 +850,43 @@ async fn af4_send_without_an_issue_runs_one_issue_create() {
     assert!(comments(&s).is_empty());
     assert_eq!(argv(&s).len(), 1, "no Issue is read without a number");
 }
+
+async fn deleted_pad(s: &Setup, name: &str) {
+    call(&s.daemon, "pad.create", json!({"name": name, "text": "t"})).await;
+    call(
+        &s.daemon,
+        "pad.delete",
+        json!({"name": name, "operation": format!("af16-{name}")}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn af16_a_read_of_a_deleted_pad_records_no_call() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    deleted_pad(&s, "pr-1883-inspect").await;
+    let reply = fail(
+        &s,
+        agent_actor(&id),
+        "pad.read",
+        json!({"name": "pr-1883-inspect"}),
+    )
+    .await;
+    assert_eq!(reply["error"]["code"], -32001, "{reply}");
+    assert!(drafts(&s).await.is_empty());
+    assert_eq!(count(&s, &id).await, 0);
+}
+
+#[tokio::test]
+async fn af16_a_read_of_a_pad_never_held_and_other_failures_still_record() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    deleted_pad(&s, "gone").await;
+    let never = fail(&s, agent_actor(&id), "pad.read", json!({"name": "typo"})).await;
+    assert_eq!(never["error"]["code"], -32001, "{never}");
+    assert_eq!(drafts(&s).await.len(), 1);
+    let missing = missing_agent(&s, &id, "zz").await;
+    assert!(missing.get("error").is_some());
+    assert_eq!(drafts(&s).await.len(), 2);
+}

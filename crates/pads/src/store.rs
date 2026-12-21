@@ -178,6 +178,14 @@ impl Store {
         Ok(changed == 1)
     }
 
+    pub fn was_deleted(&self, name: &str) -> rusqlite::Result<bool> {
+        self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pad_deletions WHERE json_extract(record,'$.pad.name')=?1)",
+            [name],
+            |r| r.get(0),
+        )
+    }
+
     pub fn get(&self, name: &str) -> rusqlite::Result<Option<Pad>> {
         self.db
             .query_row(

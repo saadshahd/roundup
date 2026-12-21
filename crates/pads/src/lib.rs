@@ -44,6 +44,14 @@ impl Pads {
         Ok(self.store()?.get(name).map_err(Error::internal)?)
     }
 
+    pub fn is_deleted_name(&self, name: &str) -> Result<bool, RpcError> {
+        let store = self.store()?;
+        if store.get(name).map_err(Error::internal)?.is_some() {
+            return Ok(false);
+        }
+        Ok(store.was_deleted(name).map_err(Error::internal)?)
+    }
+
     /// Every Pad, as `pad.list` replies. It logs no Touch.
     pub fn list_all(&self) -> Result<Vec<contracts::pad::Pad>, RpcError> {
         Ok(self.store()?.list().map_err(Error::internal)?)
