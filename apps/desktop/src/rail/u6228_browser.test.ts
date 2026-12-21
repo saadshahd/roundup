@@ -136,6 +136,29 @@ run("u6228 the Rail collapses to a strip", () => {
     expect(running).toBeLessThanOrEqual(1);
   });
 
+  it("u6228g_the_centre_rides_the_rails_edge_in_the_bodys_motion", async () => {
+    await load();
+    await quiet();
+
+    const press = (selector: string) => page.call<{ body: string[]; centre: string[] }>(`() => new Promise(resolve => {
+      const moving = element => element.getAnimations().filter(motion => motion.transitionProperty === 'transform' && motion.playState === 'running').map(motion => motion.effect.getTiming().duration + ' ' + motion.effect.getTiming().easing);
+
+      document.querySelector('${selector}').click();
+      requestAnimationFrame(() => resolve({ body: moving(document.querySelector('.rail-body')), centre: moving(document.querySelector('.centre')) }));
+    })`);
+
+    const settled = () => page.call<number>(`() => document.querySelector('.centre').getAnimations().length`);
+
+    for (const selector of [".rail-body .rail-toggle", ".rail-strip-head .rail-toggle"]) {
+      const { body, centre } = await press(selector);
+
+      expect(body).toHaveLength(1);
+      expect(centre).toEqual(body);
+      await quiet();
+      expect(await settled()).toBe(0);
+    }
+  });
+
   it("u6228g_reduced_motion_fades_and_sends_one_terminal_resize", async () => {
     await page.scheme("dark", undefined, "motion");
     await load();
@@ -154,7 +177,6 @@ run("u6228 the Rail collapses to a strip", () => {
     expect(await quiet()).toBe(before + 1);
 
     before = await quiet();
-    await page.call(`() => document.activeElement?.blur()`);
     await leader("KeyR", "r");
     expect(await page.call(fade)).toEqual({ slide: "fade", transform: false });
     expect(await quiet()).toBe(before + 1);
