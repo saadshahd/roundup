@@ -468,7 +468,7 @@ pub async fn run(args: Vec<String>) -> ExitCode {
         .iter()
         .find(|spec| spec.is_stream() && spec.noun == noun)
     {
-        return events::events(spec, group).await;
+        return events::run(spec, group).await;
     }
     let Some((verb, leaf)) = group.subcommand() else {
         return bad_usage("no command");

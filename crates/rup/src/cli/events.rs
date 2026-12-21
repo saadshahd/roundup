@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::{CALL_TIMEOUT, DONE, FAILED, Failure, Spec, bad_usage, bool_flag, fail, gone};
 
-pub(super) async fn events(spec: &Spec, leaf: &ArgMatches) -> ExitCode {
+pub(super) async fn run(spec: &Spec, leaf: &ArgMatches) -> ExitCode {
     use std::io::Write;
 
     let after = match leaf
