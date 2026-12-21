@@ -343,13 +343,12 @@ app-bundle channel="source" n="":
     strip -x target/app-bundle-inputs/libghostty-vt.1.dylib
     codesign --force --sign - target/app-bundle-inputs/libghostty-vt.1.dylib
     # SH12: Tailscale publishes no macOS binary, so the pinned tag is built here. The macOS
-    # runner image puts no Go on PATH: CI takes Homebrew's.
+    # runner image puts no Go on PATH: CI takes Homebrew's. The tag list is the one Tailcat's own releases use.
     if [ -z "${APP_BUNDLE_BUILT:-}" ] || [ ! -x "target/app-bundle-inputs/tailcat-$triple" ]; then
         if ! command -v go >/dev/null; then
             [ -n "${CI:-}" ] || { echo "app-bundle builds Tailcat with Go: brew install go" >&2; exit 2; }
             brew install --quiet go
         fi
-        # Tailcat's own release flags: its tag list leaves out the Tailscale features it never calls (31.7 MB to 17.9 MB).
         tailcat=github.com/tailscale/tailcat
         tags=$(cat "$(go mod download -json "$tailcat@v0.8.0" | jq -r .Dir)/build-tags.txt")
         GOBIN="$PWD/target/tailcat-build" go install -trimpath -tags "$tags" -ldflags "-s -w" "$tailcat/cmd/tailcat@v0.8.0"
@@ -420,7 +419,6 @@ app-bundle-check bundle:
             if "libghostty-vt" in rupd_deps:
                 raise SystemExit("rupd unexpectedly links libghostty-vt (GT9)")
             print(json.dumps({"ghostty_vt_dylib": str(dylib), "rpath": "@executable_path/../Frameworks", "rupd_unlinked": True}), flush=True)
-        # SH12: the trimmed Tailcat still runs, at the version rupd accepts.
         tailcat = subprocess.check_output([binaries / "tailcat", "version"], text=True).strip()
         if tailcat != "v0.8.0":
             raise SystemExit(f"unexpected Tailcat: {tailcat}")
