@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # U3523f: assembles the listing sidecar folder the Daemon finds beside its executable:
-# the pinned Node binary without its local symbols (native addons need the exported ones), list.mjs,
-# the one SDK file it imports, and NOTICES.md.
+# the pinned Node binary (stripped, exported symbols kept for native addons), list.mjs, the SDK file it imports, and NOTICES.md.
 # Usage: bundle.sh <dest-dir> [--local-node]   (run after `pnpm install`)
 set -euo pipefail
 
