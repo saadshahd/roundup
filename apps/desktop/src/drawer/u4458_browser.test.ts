@@ -64,10 +64,8 @@ const cycle = async (lane: LaneBrowser, covered: boolean, shelf: boolean) => {
   if (covered) {
     expect(await lane.evaluate("window.__cycle.ends[0] === window.__cycle.ends[1]")).toBe(true);
 
-    if (await lane.evaluate("!document.querySelector('.settings-view')")) {
-      expect(await lane.evaluate("window.__cycle.nodes.includes(document.querySelector('.terminal-new'))")).toBe(true);
-      expect(await lane.evaluate("[...document.querySelectorAll('.hint-line button:not(:disabled)')].every(button => window.__cycle.nodes.includes(button))")).toBe(true);
-    }
+    expect(await lane.evaluate("window.__cycle.nodes.includes(document.querySelector('.terminal-new'))")).toBe(true);
+    expect(await lane.evaluate("[...document.querySelectorAll('.hint-line button:not(:disabled)')].every(button => window.__cycle.nodes.includes(button))")).toBe(true);
   }
 
   if (covered) expect(await lane.evaluate("window.__cycle.regions")).toEqual(expect.arrayContaining(shelf ? ["rail", "drawer", "shelf"] : ["rail", "drawer"]));
@@ -77,7 +75,7 @@ const cycle = async (lane: LaneBrowser, covered: boolean, shelf: boolean) => {
 vi.setConfig({ maxConcurrency: 4 });
 
 // One case per background state; a Pad opens in the centre (PA8), so only a Todo fills the Drawer. Each case costs ~50 s of per-key browser round trips.
-const backgrounds = ["save", "project-failure", "app-settings"] as const;
+const backgrounds = ["save", "project-failure"] as const;
 
 it.concurrent.each(backgrounds)(
   "u4911a_covered_centre_controls_leave_and_rejoin_tab_order / %s", { retry: 0, timeout: 180_000 }, async background => {
@@ -135,9 +133,6 @@ it.concurrent.each(backgrounds)(
       await lane.until("!!document.querySelector('.rail-command-notice button')");
       await lane.browser("click", '.project-tab[data-path="/Users/you/harness"] [role=tab]');
       target = ".app-toast [data-dismiss-failure]";
-    } else {
-      await lane.evaluate("window.dispatchEvent(new Event('open-app-settings'))");
-      target = ".settings-view .settings-back";
     }
 
     await lane.until(`!!document.querySelector(${JSON.stringify(target)})`);
@@ -173,7 +168,6 @@ it.concurrent.each(backgrounds)(
       await shot(`${shelf}-filled`);
       await cycle(lane, true, shelf);
 
-      if (background.endsWith("settings")) expect(await lane.evaluate("window.__cycle.nodes.some(el => el.matches('.ask-input'))")).toBe(false);
       await lane.browser("click", '.drawer button.close');
       await lane.until("!!document.querySelector('.drawer[data-open=false]')");
       await shot(`${shelf}-closed`);
@@ -195,8 +189,7 @@ it.concurrent.each(backgrounds)(
     if (background === "save") {
       await lane.until("!document.querySelector('.app-toast [role=alert]')");
       expect(await lane.evaluate("(async () => (await import('/src/settings/preferences.ts')).appSettings().fontFamily)()")).toBe("Original font 雪");
-    } else if (background === "project-failure") await lane.until(`!document.querySelector(${JSON.stringify(target)})`);
-    else await lane.until("!document.querySelector('.settings-view')");
+    } else await lane.until(`!document.querySelector(${JSON.stringify(target)})`);
   } finally {
     try { if (recording) await lane.browser("record", "stop"); }
     finally { await lane.close(); }

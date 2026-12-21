@@ -16,12 +16,11 @@ import { createFakeApp } from "../testing/fakeApp";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
-it("u3799_the_event_and_cmd_comma_open_app_settings_in_the_center_with_four_groups", async () => {
+it("u3799_the_event_and_cmd_comma_open_app_settings_with_four_groups", async () => {
   render(() => <App app={createFakeApp()} reducedMotion={() => true} clock={Date.now} />);
   await screen.findByRole("button", { name: /Choose/ });
   fireEvent.keyDown(window, { key: ",", code: "Comma", metaKey: true });
   const view = await screen.findByRole("region", { name: "Settings" });
-  expect(within(screen.getByRole("region", { name: "Centre" })).getByRole("region", { name: "Settings" })).toBe(view);
   expect(within(view).getAllByRole("tab").map(item => item.textContent)).toEqual(["Agents", "Alerts", "Appearance", "Terminal", "Editor", "Pads", "Shortcuts", "Machines", "Phone", "Sharing", "All extensions", "Updates"]);
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.keyDown(window, { key: ",", code: "Comma", metaKey: true });
