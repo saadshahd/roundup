@@ -1,3 +1,4 @@
+import { copy as reportsCopy } from "../reports/copy";
 import type { Kind } from "@contracts/Kind";
 import { copy as sharedCopy, wordsOf } from "../sharedCopy";
 import type { Capability } from "@contracts/extension/Capability";
@@ -101,6 +102,8 @@ export const copy = {
   padWidths: sharedCopy.padWidths,
   automaticRenaming: "Automatic renaming",
   automaticRenamingHint: "Allow Agents to name themselves from their work.",
+  automaticReports: "Automatic reports",
+  automaticReportsHint: "Let Agents report roundup problems on their own. You send each report.",
   upToDate: "Up to date",
   saving: sharedCopy.saving,
   namingGuide: "Naming guide",
@@ -118,6 +121,7 @@ export const copy = {
   groupPermissions: "Permissions",
   groupEngine: "Engine and model",
   groupNaming: "Naming",
+  groupReports: reportsCopy.reports,
   groupFont: "Font",
   groupExperimental: "Experimental",
   groupQuickAdd: "Quick add",

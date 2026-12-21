@@ -69,3 +69,25 @@ fn af8_the_brief_asks_for_chances_met_in_this_session() {
         assert!(text.contains("one item per paragraph"), "{role:?}");
     }
 }
+
+#[test]
+fn af21_a_launch_with_no_choice_made_has_no_reporting_clause() {
+    let s = setup();
+    for role in [Role::Agent, Role::Door, Role::Scout] {
+        s.launcher()
+            .prepare(folders(&s.dir), "7", "1", &s.cwd, None, role)
+            .unwrap();
+        let text = std::fs::read_to_string(s.dir.join("agents/7.brief.md")).unwrap();
+        assert!(!text.contains("feedback_draft"), "{role:?}");
+        assert!(!text.contains("## Reporting to roundup"), "{role:?}");
+    }
+}
+
+#[test]
+fn af21_a_launch_with_reports_on_keeps_the_reporting_clause() {
+    for role in [Role::Agent, Role::Door, Role::Scout] {
+        let text = brief(&setup(), "7", role);
+        assert!(text.contains("## Reporting to roundup"), "{role:?}");
+        assert!(text.contains("call `feedback_draft`"), "{role:?}");
+    }
+}

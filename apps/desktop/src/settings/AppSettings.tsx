@@ -300,7 +300,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
             items={[...defaults, ...((offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models ?? []).map(item => ({ value: item.id, label: item.label }))]}
             onSelect={model => save({ model, modelLabel: (offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models.find(item => item.id === model)?.label ?? "" })} /><Field.HelperText>{copy.modelHint}</Field.HelperText></Field.Root>
     ),
-    naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
+    naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>, reports: () => <Deferred load={() => import("./ReportingSettings")} label={copy.automaticReports}>{module => <module.ReportingSettings app={props.app} />}</Deferred>,
     codeEditor: () => {
       const saved = appSettings().codeEditor, installed = editors() ?? [];
 
@@ -412,7 +412,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
       <Tabs.Content value="Agents"><SettingsGroup name={copy.settingsAgents}>
         {controls.permission()}
         {controls.engine()}{controls.model()}
-        {controls.naming()}
+        {controls.naming()}{controls.reports()}
       </SettingsGroup></Tabs.Content>
       <Tabs.Content value={copy.settingsProjectPage}><ProjectContent connection={viewedConnection()} /></Tabs.Content>
       <Tabs.Content value="Terminal"><SettingsGroup hideHeading name={copy.settingsTerminal}>

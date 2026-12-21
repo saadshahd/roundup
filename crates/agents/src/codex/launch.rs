@@ -56,6 +56,7 @@ pub(crate) struct Request<'a> {
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
     pub mcp: bool,
+    pub reports: bool,
     pub role: Role,
     pub rup: &'a Path,
     /// The saved session this launch would continue.
@@ -164,7 +165,7 @@ pub(super) fn launch_with(
     // would replace them. The Brief is the same text every Engine gets (E9).
     set(format!(
         "developer_instructions={}",
-        text(&brief::text(request.role, request.mcp))
+        text(&brief::text(request.role, request.mcp, request.reports))
     ));
     let hook_command = format!("{rup_quoted} signal \"$ROUNDUP_AGENT_ID\"; echo '{{}}'");
     let (mut hooks, moo_env) = moo_hooks(&var, request, id)?;

@@ -526,6 +526,17 @@ impl Default for NamingSettings {
     }
 }
 
+#[derive(
+    Debug, Clone, Default, serde::Serialize, serde::Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schemars(
+    description = "AF21: whether Agents report on their own, shared by every Project Daemon. Off unless the user turns it on."
+)]
+pub struct ReportingSettings {
+    pub automatic_reports: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "PM1a: one tracked file of the Project folder that exists on disk.")]
 pub struct MapFile {
