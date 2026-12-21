@@ -407,7 +407,7 @@ fn with_tools(role: Role, mcp: bool) -> String {
         (true, Role::Door) => {
             "Call `agent_context`, `message_list` and `agent_digest` together first."
         }
-        (true, _) => "Call `agent_context` and `todo_list` together first.",
+        (true, _) => "Call `agent_context` and `todo_list {owner: \"me\"}` together first.",
         (false, Role::Door) => "Run `agent_context`, `message_list` and `agent_digest` first.",
         (false, _) => "Run `agent_context` and `todo_list` first.",
     };
@@ -439,7 +439,7 @@ fn with_tools(role: Role, mcp: bool) -> String {
             String::new()
         },
     );
-    text.push_str("Wait for Agents with `agent_wake`, then end your turn instead of polling `terminal_read` or `rail_tree`; a child in `error` or `needs-you` tells you without asking; a wake is due in 60 minutes unless `--within <minutes>` (`within`) is sized to the work.\n");
+    text.push_str("Wait for Agents with `agent_wake` (`ids` is required beside `within`), then end your turn instead of polling `terminal_read` or `rail_tree`; a child in `error` or `needs-you` tells you without asking; a wake is due in 60 minutes unless `--within <minutes>` (`within`) is sized to the work.\n");
     text.push_str("`message_report` reports your own result: leave out `confidence` and `caveats` unless the result rests on something you could not check (`confidence` `medium` or `low`, with its reason) or a limit changes what your coordinator or the user does next (one caveat per limit); no other Message carries either.\n\n");
     text.push_str(TERMINAL_HABIT);
     text.push_str(COMMAND_RULE);
@@ -475,6 +475,24 @@ mod tests {
         assert!(brief.contains("Wait for the user's first input"));
         assert!(brief.contains(DOOR_START), "{brief}");
         assert!(!brief.contains("elicit what is missing"), "{brief}");
+    }
+
+    #[test]
+    fn m11326a_the_brief_names_the_owner_filter() {
+        let brief = text(Role::Agent, true);
+        assert!(
+            brief.contains("`todo_list {owner: \"me\"}` together first"),
+            "{brief}"
+        );
+    }
+
+    #[test]
+    fn m11326b_the_wake_text_names_ids_as_required() {
+        let brief = text(Role::Agent, true);
+        assert!(
+            brief.contains("`agent_wake` (`ids` is required beside `within`)"),
+            "{brief}"
+        );
     }
 
     #[test]

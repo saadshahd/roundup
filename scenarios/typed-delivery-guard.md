@@ -35,3 +35,21 @@ An OpenCode Agent's Messages go through its plugin, not its Terminal, so they ne
 **OP6 Only a ready OpenCode Agent.** Given an Agent on another Engine, or an OpenCode Agent that is working, blocked, starting, closing or ended, then rupd opens no connection to a plugin. Test: `op6_only_a_ready_opencode_agent_is_handed_a_message`.
 
 Policy: a hand-over runs on a blocking thread off the async runtime, one short connection per Message, and adds nothing to the keystroke path. Not measured: a hand-over while OpenCode shows a permission prompt (OP6 never makes one), and OpenCode 1.x, which ignores the default export and so gets typed delivery.
+
+## Codex Stop hand-over (CH1–CH6)
+
+A Codex Agent's Messages that wait while it works go to Codex at its turn's end through its Stop hook, so they never touch the user's draft; typing under TG2–TG14 stays the fallback when Codex is idle or the channel is off. These clauses are rules D1, D7–D10 and D13 of the same Pad, for Codex; the batch, acknowledgement and resend code is engine-blind, so agy's route adds only its own payload reading. Vendor facts, Codex 0.177.4, measured on 2026-12-20: a Stop hook that prints `{"decision":"block","reason":R}` continues the same turn with R as its input and leaves the user's draft in the box; the Stop that ends that continued turn carries the same `turn_id` with `stop_hook_active` true; a failing Stop hook does not block the stop.
+
+**CH1 The Stop hook.** Given a Codex launch, then Codex runs `rup stop-handover <agent>` as its first Stop hook, trusted like its other hooks; rupd reads a Stop only from that Agent's running Attempt. Tests: `ch1_the_launch_wires_the_stop_hook_with_its_trust`, `ch1_ch5_codex_reads_its_recorded_stop_payloads`, `ch1_only_a_running_codex_attempt_reads_its_stop`.
+
+**CH2 One hand-over per Stop.** Given a Stop, then every Message typed delivery would take now (TG5's readiness and admission), in queue order, goes in one reason under the typed headers, and waits `handed at the turn's end; waiting for the receiver to take it`; with none, the hook prints `{}` and Codex stops. Test: `ch2_a_stop_hands_every_queued_message_in_one_reason_or_lets_it_stop`.
+
+**CH3 Delivered only on Codex's word.** Given a hand-over, then its Messages are delivered when the next Stop carries the same turn with `stop_hook_active` true, even if a typing past CH4's grace cleared their flight; any other next Stop leaves them unacknowledged, and that Stop's hand-over resends each once with `, resent`, then holds it `typed once, never confirmed` (TG10). Tests: `ch3_only_the_same_turn_continued_acknowledges_a_handover`, `ch3_the_engines_word_delivers_even_after_a_failed_retyping`.
+
+**CH4 Typing waits for the acknowledgement.** Given a handed Message, then typed delivery skips it for two minutes in that Attempt; after that, or in a new Attempt or after a rupd restart, typing resends it once under TG10. Test: `ch4_typing_skips_a_handed_message_until_the_grace_ends`.
+
+**CH5 A changed payload turns the channel off.** Given a Stop payload without `turn_id` or a boolean `stop_hook_active`, then the hook prints `{}` and the Stop hand-over is off for the rest of that Attempt, so Messages go the typed way. Tests: `ch1_ch5_codex_reads_its_recorded_stop_payloads`, `ch5_a_malformed_stop_turns_the_channel_off_for_the_attempt`.
+
+**CH6 Fail open in 2 s.** Given no rupd, a refused call or no answer within 2 s, then `rup stop-handover` prints `{}` and exits 0, so Codex stops as it would without roundup and the Messages stay queued. Test: `ch6_no_daemon_or_a_silent_one_prints_empty_in_time`.
+
+Policy: the hook sends rupd only the payload's top-level booleans, numbers and strings of 64 bytes or fewer; nothing runs on the keystroke path. Not measured: whether Codex fires Stop after the user interrupts a continued turn (CH3 and CH4 cover both answers), and how Codex merges a block reason with another Stop hook's.

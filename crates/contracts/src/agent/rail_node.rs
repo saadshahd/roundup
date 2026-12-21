@@ -319,10 +319,10 @@ pub struct DoorFacts {
     #[serde(default)]
     pub has_conversation: bool,
     #[schemars(
-        description = "AF1: the Agent holds a draft report the user may send; the Rail row shows its mark."
+        description = "AF14: how many Feedback drafts include a call or note of this Agent; the Rail row shows it with the mark."
     )]
     #[serde(default)]
-    pub feedback_draft: bool,
+    pub feedback_drafts: u32,
     #[schemars(
         description = "Permission prompts are off for the last acknowledged Attempt; cleared on reopen."
     )]

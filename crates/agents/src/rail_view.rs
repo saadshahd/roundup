@@ -565,7 +565,7 @@ impl Shared {
             _ => None,
         };
         door.has_conversation = door.can_resume;
-        door.feedback_draft = self.drafts.has(id);
+        door.feedback_drafts = rail.feedback_count(id)?;
         door.can_resume &= exited;
         door.yolo = match slot {
             Some(Slot::Running(run)) => run.yolo(),
