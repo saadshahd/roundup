@@ -9,7 +9,7 @@ use tokio::net::unix::pipe::Sender;
 use tokio::net::{UnixListener, UnixStream};
 
 const SHUTDOWN_BOUND: Duration = Duration::from_secs(6);
-const LOCK_WAIT: Duration = Duration::from_secs(3);
+const LOCK_WAIT: Duration = Duration::from_secs(9);
 
 fn main() -> io::Result<()> {
     let begun = std::time::Instant::now();
