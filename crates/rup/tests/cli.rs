@@ -537,7 +537,7 @@ async fn i6_a_dash_reads_the_text_from_stdin() {
         (&["pad", "write", "notes", "-"][..], "pad.write", "text"),
         (&["pad", "append", "notes", "-"], "pad.append", "text"),
         (
-            &["message", "send", "child", "note", "-"],
+            &["message", "send", "child", "-"],
             "message.send",
             "body",
         ),
