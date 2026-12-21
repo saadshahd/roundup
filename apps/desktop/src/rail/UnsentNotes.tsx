@@ -6,14 +6,14 @@ import { BusyButton } from "../ui/BusyButton";
 import { Popover } from "../ui/Popover";
 import { Icon } from "../ink/Icon";
 import { copy } from "./copy";
-import { ON_YOUR_DRAFT, UnsentMessage } from "./UnsentMessage";
+import { UnsentMessage } from "./UnsentMessage";
 
 type Action = "retry" | "open" | "send" | "none";
 
 const actionFor = (cause: string, retriedTwice: boolean): Action =>
   cause === "transcript unreadable"
     ? "open"
-    : cause === ON_YOUR_DRAFT
+    : cause === "waiting on your draft in the receiver's Terminal"
       ? "send"
       : cause === "typed once, never confirmed" || retriedTwice
         ? "none"

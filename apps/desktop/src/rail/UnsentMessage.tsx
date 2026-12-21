@@ -7,20 +7,14 @@ import { useDisplayNow } from "../state/clock";
 import { BusyButton } from "../ui/BusyButton";
 import { copy } from "./copy";
 
-export const ON_YOUR_DRAFT = "waiting on your draft in the receiver's Terminal";
-
-const TYPED = "typed; waiting for the receiver to start its turn";
-
-const UNCONFIRMED = "typed once, never confirmed";
-
 const kindOf = (message: Message): Kind =>
   message.status === "delivered"
     ? "done"
-    : message.waiting === TYPED
+    : message.waiting === "typed; waiting for the receiver to start its turn"
       ? "working"
-      : message.waiting === ON_YOUR_DRAFT
+      : message.waiting === "waiting on your draft in the receiver's Terminal"
         ? "needs-you"
-        : message.waiting === UNCONFIRMED
+        : message.waiting === "typed once, never confirmed"
           ? "error"
           : "blocked";
 
@@ -34,7 +28,8 @@ export const UnsentMessage = (props: {
 
   const onDraft = () =>
     props.message.status === "pending" &&
-    props.message.waiting === ON_YOUR_DRAFT;
+    props.message.waiting ===
+      "waiting on your draft in the receiver's Terminal";
 
   return (
     <li

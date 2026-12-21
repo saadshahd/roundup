@@ -10,7 +10,6 @@ import type { Message } from "@contracts/message/Message";
 import { agent, door } from "../testing/nodes";
 import { copy } from "./copy";
 import { mountRail, railCallsTo, rowOf } from "./railFixture";
-import { ON_YOUR_DRAFT } from "./UnsentMessage";
 
 afterEach(cleanup);
 
@@ -42,6 +41,8 @@ const at = <T,>(items: readonly T[], index: number) => {
 
   return item;
 };
+
+const ON_YOUR_DRAFT = "waiting on your draft in the receiver's Terminal";
 
 const busy = "the receiver is busy; written when it is idle";
 
