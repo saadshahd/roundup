@@ -96,17 +96,25 @@ fn check_first_prompt(
     order: &contracts::agent::Order,
     prompt: Option<&str>,
     pin: Option<&contracts::agent::Pin>,
+    role: Option<contracts::agent::SpawnRole>,
 ) -> Result<(), RpcError> {
     let first = order::steer(order, prompt);
     let pin_len = pin
         .and_then(order::pin_line)
         .map_or(0, |line| "\n\n".len() + line.len());
-    if first.len() + pin_len > crate::context_fit::MAX_BODY_BYTES {
+    let hint_len = if role == Some(contracts::agent::SpawnRole::Job) {
+        crate::rail::hint_reserve()
+    } else {
+        0
+    };
+    let size = first.len() + pin_len + hint_len;
+    let limit = crate::context_fit::MAX_BODY_BYTES;
+    if size > limit {
         return Err(RpcError::new(
             code::INVALID_PARAMS,
             format!(
-                "body must be 1 to {} bytes",
-                crate::context_fit::MAX_BODY_BYTES
+                "body must be 1 to {limit} bytes; the order text is {size} bytes, {} over",
+                size - limit
             ),
         ));
     }
@@ -277,7 +285,12 @@ impl Agents {
             )
         };
         if let Some(order) = &order {
-            check_first_prompt(order, spawn_prompt.as_deref(), params.pin.as_ref())?;
+            check_first_prompt(
+                order,
+                spawn_prompt.as_deref(),
+                params.pin.as_ref(),
+                role,
+            )?;
         }
         let given = params
             .name

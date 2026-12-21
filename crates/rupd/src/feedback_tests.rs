@@ -883,6 +883,41 @@ async fn af4_send_without_an_issue_runs_one_issue_create() {
     assert_eq!(argv(&s).len(), 1, "no Issue is read without a number");
 }
 
+async fn send_note(s: &Setup, from: &str, to: &str) -> Value {
+    fail(
+        s,
+        agent_actor(from),
+        "message.send",
+        json!({"to": to, "kind": "note", "body": "hello"}),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn af18_a_message_to_a_removed_agent_records_no_call() {
+    let s = setup(&gh_of("2.103.3"));
+    let sender = mode(&s).await;
+    let gone = mode(&s).await;
+    call(&s.daemon, "rail.remove", json!({"id": gone})).await;
+    let reply = send_note(&s, &sender, &gone).await;
+    assert_eq!(reply["error"]["code"], json!(-32001), "{reply}");
+    assert!(drafts(&s).await.is_empty());
+    assert_eq!(count(&s, &sender).await, 0);
+}
+
+#[tokio::test]
+async fn af18_a_message_to_an_agent_never_held_and_other_failures_still_record() {
+    let s = setup(&gh_of("2.103.3"));
+    let sender = mode(&s).await;
+    let reply = send_note(&s, &sender, "9999").await;
+    assert_eq!(reply["error"]["code"], json!(-32001), "{reply}");
+    assert_eq!(drafts(&s).await.len(), 1);
+    let other = missing_agent(&s, &sender, "zz").await;
+    assert!(other.get("error").is_some());
+    assert_eq!(drafts(&s).await.len(), 2);
+    assert_eq!(count(&s, &sender).await, 2);
+}
+
 #[test]
 fn af17_a_signal_refused_while_the_run_stops_records_no_call() {
     use crate::route::policy::refused_while_stopping as skipped;
@@ -901,6 +936,38 @@ fn af17_other_signal_refusals_and_other_methods_still_record() {
         "agent.signal",
         &RpcError::new(rpc::code::INVALID_PARAMS, "x")
     ));
+}
+
+async fn pad_read(s: &Setup, agent: &str, name: &str) -> Value {
+    fail(s, agent_actor(agent), "pad.read", json!({"name": name})).await
+}
+
+#[tokio::test]
+async fn af20_a_read_of_a_pad_removed_with_its_workstream_records_no_call() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let ws = call(&s.daemon, "rail.createWorkstream", json!({"name": "w"})).await["id"].clone();
+    call(&s.daemon, "pad.create", json!({"name": "notes"})).await;
+    call(&s.daemon, "pad.move", json!({"name": "notes", "home": ws})).await;
+    call(
+        &s.daemon,
+        "rail.removeSelection",
+        json!({"ids": [ws], "operation": "af19-key"}),
+    )
+    .await;
+    let reply = pad_read(&s, &id, "notes").await;
+    assert_eq!(reply["error"]["code"], rpc::code::NOT_FOUND);
+    assert!(drafts(&s).await.is_empty());
+    assert_eq!(count(&s, &id).await, 0);
+}
+
+#[tokio::test]
+async fn af20_a_read_of_a_pad_never_kept_still_records() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let reply = pad_read(&s, &id, "never").await;
+    assert_eq!(reply["error"]["code"], rpc::code::NOT_FOUND);
+    assert_eq!(drafts(&s).await.len(), 1);
 }
 
 #[test]

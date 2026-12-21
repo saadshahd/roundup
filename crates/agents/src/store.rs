@@ -175,7 +175,7 @@ impl Agents {
                 resume_effect: None,
                 spares: Default::default(),
                 worktree_holds: Default::default(),
-                steer_bound: STEER_BOUND,
+                steer_bound: events::bound_from_env("ROUNDUP_STEER_BOUND_MS", STEER_BOUND),
                 receipt_bound: crate::RECEIPT_BOUND,
                 first_prompt_bound: events::bound_from_env(
                     "ROUNDUP_FIRST_PROMPT_BOUND_MS",

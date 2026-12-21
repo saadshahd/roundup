@@ -441,6 +441,7 @@ export type RpcMethods = {
   "message.takeUrgent": { params: agent_NodeId; result: message_Urgent };
   "message.stopHandover": { params: message_StopHandoverParams; result: message_StopHandover };
   "message.drop": { params: message_MessageId; result: message_Message };
+  "message.sendNow": { params: message_MessageId; result: message_Message };
   "message.dropUnsent": { params: agent_NodeId; result: message_Message[] };
   "route.set": { params: message_SetRouteParams; result: message_Route };
   "route.list": { params: null; result: message_Route[] };

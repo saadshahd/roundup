@@ -209,6 +209,7 @@ fn reply(to: &str, reply_to: Option<u32>, at: i64) -> EventData {
         status: contracts::message::MessageStatus::Pending,
         reason: None,
         waiting: None,
+        resent: false,
         at,
     }))
 }
