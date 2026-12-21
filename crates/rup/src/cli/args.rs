@@ -9,7 +9,6 @@ use serde_json::{Map, Value};
 use super::Spec;
 use super::schema::{Kind, bool_flag};
 
-/// A usage failure while turning the parsed command into a call.
 pub(super) struct Usage(pub(super) String);
 
 pub(super) struct Input {
@@ -17,7 +16,6 @@ pub(super) struct Input {
 }
 
 impl Input {
-    /// I6: `-` is the whole of stdin, as UTF-8.
     fn stdin(&mut self) -> Result<String, Usage> {
         if std::mem::replace(&mut self.read, true) {
             return Err(Usage(
@@ -63,7 +61,6 @@ fn value_of(
         Kind::Number => matches.get_one::<f64>(name).map(|n| Value::from(*n)),
         Kind::Bool => matches.get_one::<bool>(name).map(|on| Value::Bool(*on)),
         Kind::Json => match matches.get_one::<String>(name) {
-            // ST1: `@file` names a file that holds the JSON.
             Some(raw) => match raw.strip_prefix('@') {
                 Some(file) => {
                     Some(json(&std::fs::read_to_string(file).map_err(|err| {
