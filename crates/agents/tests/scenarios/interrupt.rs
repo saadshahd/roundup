@@ -259,3 +259,21 @@ async fn ax11208b_an_unconfirmed_interrupt_with_no_known_tool_call_says_so() {
         err.message
     );
 }
+
+#[tokio::test]
+async fn h11458_an_interrupt_during_an_open_tool_call_ends_the_turn_and_acknowledges() {
+    let (f, id) = working(SPINS, Duration::from_secs(30)).await;
+    signal(&f, &id, "PreToolUse").await;
+    let reply = interrupt(&f, &id).await.unwrap().unwrap();
+    assert_eq!(reply, Value::Null);
+    let tree = f.tree().await;
+    assert_eq!(status_of(&tree, &id).kind, Kind::Idle);
+    let call = tree
+        .iter()
+        .find(|n| n.id == id)
+        .unwrap()
+        .tool_call()
+        .cloned();
+    assert_eq!(call.unwrap().state, contracts::agent::ToolCallState::Failed);
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}

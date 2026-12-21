@@ -110,6 +110,17 @@ pub fn fold(current: &mut Option<Tracked>, payload: &Value, root: &str, now: i64
     }
 }
 
+/// H11458: an acknowledged Interrupt ends the call it stopped, at `now` (milliseconds).
+pub fn interrupt(current: &mut Option<Tracked>, now: i64) {
+    if let Some(tracked) = current
+        .as_mut()
+        .filter(|t| t.call.state == ToolCallState::Running)
+    {
+        tracked.call.state = ToolCallState::Failed;
+        tracked.call.duration_ms = u64::try_from((now - tracked.call.started).max(0)).ok();
+    }
+}
+
 /// U7186a: the absolute path a finished file-writing call (`PostToolUse` of Write, Edit,
 /// MultiEdit or NotebookEdit) wrote; `None` for any other payload or a failed call.
 pub fn written_path(payload: &Value) -> Option<String> {
