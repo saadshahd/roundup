@@ -11,7 +11,7 @@ const agents = { 1: "agent-1", 2: "agent-2", 3: "agent-3" };
 const drawn = () => [
 	panelOf([]),
 	panelOf([
-		fixture(1, { turn: "stuck", rung: 3, cause: "Conflict with main in `a.md`", wait: waitFixture(1, { choices: ["Rebuild", "Stop"] }), agents }),
+		fixture(1, { turn: "stuck", rung: 3, cause: "Conflict with main in `a.md`", wait: waitFixture(1, { choices: ["Run again", "Stop"] }), agents }),
 		fixture(2, { turn: "you", rung: 0, agents: { 0: "agent-1" }, step: "Talk" }),
 		fixture(3, { turn: "you", rung: 4, review: true, wait: waitFixture(3, { choices: ["Approve", "Stop"] }), agents, files: ["a.md", "b.md"] }),
 		fixture(4, { turn: "agent", rung: 1, agents: { 1: "agent-1" }, step: "Plan" }),

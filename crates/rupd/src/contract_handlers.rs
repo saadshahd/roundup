@@ -31,6 +31,23 @@ impl Daemon {
         crate::data::write_naming(&db, &settings).map_err(RpcError::internal)
     }
 
+    pub(super) async fn daemon_get_reporting(
+        &self,
+        conn: &mut Conn,
+    ) -> Result<contracts::project::ReportingSettings, RpcError> {
+        user_reporting(conn)?;
+        crate::data::read_reporting(&self.naming.lock()).map_err(RpcError::internal)
+    }
+
+    pub(super) async fn daemon_set_reporting(
+        &self,
+        conn: &mut Conn,
+        settings: contracts::project::ReportingSettings,
+    ) -> Result<(), RpcError> {
+        user_reporting(conn)?;
+        crate::data::write_reporting(&self.naming.lock(), &settings).map_err(RpcError::internal)
+    }
+
     pub(super) async fn share_open(
         &self,
         _conn: &mut Conn,
@@ -556,6 +573,15 @@ fn user_naming(conn: &Conn) -> Result<(), RpcError> {
     if conn.actor.kind == ActorKind::Ext {
         return Err(RpcError::forbidden(
             "an Extension may not control global naming preferences",
+        ));
+    }
+    Ok(())
+}
+
+fn user_reporting(conn: &Conn) -> Result<(), RpcError> {
+    if conn.actor.kind != ActorKind::User {
+        return Err(RpcError::forbidden(
+            "only the user may switch automatic reports",
         ));
     }
     Ok(())
