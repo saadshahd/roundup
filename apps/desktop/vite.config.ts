@@ -158,12 +158,13 @@ export default defineConfig({
           },
         },
         {
-          // The `?inline` copies of tokens.css only read terminal numbers and fonts, so they carry no Fork colour sets (R3800).
-          postcssPlugin: "roundup-inline-tokens-without-fork-colours",
+          // Script reads the `?inline` copy of tokens.css only for terminal type, so the copy carries only the type Tokens (R3800).
+          postcssPlugin: "roundup-inline-type-tokens",
           Once(root, { result }) {
             if (!result.opts.from?.endsWith("/tokens.css?inline")) return;
 
-            root.walkRules(rule => { if (rule.selector.includes("data-fork-colour")) rule.remove(); });
+            root.walkDecls(declaration => { if (!/^--(?:font|weight|line|letter|terminal)-/.test(declaration.prop)) declaration.remove(); });
+            root.walkRules(rule => { if (!rule.nodes.length) rule.remove(); });
             root.walkAtRules("media", media => { if (!media.nodes?.length) media.remove(); });
           },
         },
