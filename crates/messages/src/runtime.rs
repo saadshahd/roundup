@@ -98,6 +98,7 @@ pub(super) struct Inner {
     pub(super) work: Arc<tokio::sync::Notify>,
     pub(super) delivery: tokio::sync::RwLock<()>,
     pub(super) typing: Mutex<IdSet>,
+    pub(super) handed: Mutex<Vec<crate::handover::Handed>>,
     pub(super) inbox_written: Mutex<IdSet>,
     pub(super) rewrite: Mutex<IdSet>,
     pub(super) snapshotted: Mutex<std::collections::HashSet<(String, i64)>>,
@@ -151,6 +152,7 @@ impl Messages {
             work,
             delivery: tokio::sync::RwLock::default(),
             typing: Mutex::default(),
+            handed: Mutex::default(),
             inbox_written: Mutex::default(),
             snapshotted: Mutex::default(),
             rewrite: Mutex::default(),
@@ -166,6 +168,8 @@ impl Messages {
     }
 
     pub async fn recover(&self) -> Result<(), Error> {
+        let waiting = self.store()?.pending_urgent()?;
+        lock(&self.inner.urgent).extend(waiting);
         if !super::delivery::resync(&self.inner).await {
             return Err(Error::internal(
                 "could not reconcile recovered Message receivers",

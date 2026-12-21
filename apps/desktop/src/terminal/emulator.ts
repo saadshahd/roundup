@@ -112,6 +112,8 @@ export type Emulator = {
   scrollRange?(): ScrollRange;
   /** U9272a–c: restores a previously captured scroll place after a snapshot rebuild. */
   restoreScroll?(place: ScrollPlace): void;
+  readonly jumpOnReturn?: boolean | undefined;
+  readonly parsesOffThread?: boolean | undefined;
   /** Fires whenever the view's scroll position changes. */
   onScroll(listener: () => void): void;
   /** U7211a: fires after a drawn frame that changed the view's row grid. */

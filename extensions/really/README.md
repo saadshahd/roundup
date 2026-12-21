@@ -13,27 +13,25 @@ Each answer gives up after 5 s. The stop judge sends the model only the question
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Stop judge | off | The provider's answer decides an unclear stop |
-| Stop judge in shadow | off | The built-in judge decides; `decide.log` gets both verdicts |
-| Permission advice in shadow | off | Each child permission prompt gets a verdict in `decide.log` beside the user's answer; it never answers a prompt |
+| Stop judge | on | The provider's answer decides an unclear stop |
+| Permission advice | off | Each child permission prompt gets a verdict in `decide.log`; a risk at or under 0.2 allows the prompt within 3 s, and every other prompt waits for the user |
 | Decision model | `typesafe/jev-latest` | A `typesafe/`, `openrouter/` or `openai/` model |
-| Variable with the model's key | `TYPESAFE_API_KEY` | The environment variable roundup starts in that holds the key |
+| Decision-model key | empty | Saved in the Keychain; empty, really reads `TYPESAFE_API_KEY`, `OPENROUTER_API_KEY` or `OPENAI_API_KEY` by the model's vendor |
 | Gateway address | empty | An OpenAI-compatible gateway's URL; set, it needs no key |
 | Gateway headers | none | Header names and values sent on every call; each value stays in the Keychain |
 | Command that prints a token | empty | Runs in your login shell once you press Allow for "Run a command you set"; its output is the token |
 | Token life in minutes | 5 | The command runs again after this, and once when the gateway answers 401 |
 | Header for the token | `Authorization` | Sends `Bearer <token>`; any other header gets the raw token |
-| Folder for really's recordings | empty | Off until set. A folder, such as `~/.really/roundup`, keeps each answer with its input, latency and cost, and replays a repeat for free |
 
-Each toggle on costs one model call per question it asks; a repeat of a recorded input costs none.
+Each toggle on costs one model call per question it asks. really keeps each answer, with its input, latency and cost, in `~/.really/roundup/recordings`, and answers a repeat from there for free.
 
 ## Value
 
-`pnpm --filter really value <absolute path to decide.log>...` prints, per point, how often the provider agrees with what happened beside the base rate, how often it left the question unread, and for permission advice its wrong approvals and Brier score beside the base rate's. On macOS each Project's `decide.log` sits in `~/Library/Application Support/dev.roundup.app/projects/<project>/`. Each live call also adds one row to `~/.really/roundup/calls.jsonl`, with its point, decision, model, latency, cost and, for permission advice, the input hash on its `decide.log` line; no input text. `really value` reads that file beside `decide.log` for cost and latency per call.
+`pnpm --filter really value <absolute path to decide.log>...` prints, per point, how often the provider agrees with what happened beside the base rate, how often it left the question unread, and for permission advice its wrong approvals and Brier score beside the base rate's. On macOS each Project's `decide.log` sits in `~/Library/Application Support/dev.roundup.app/projects/<project>/`. Each live call also adds one row to `~/.really/roundup/calls.jsonl`, with its point, decision, model, latency, cost and, for permission advice, the input hash on its `decide.log` line; no input text. `really value` reads that file beside `decide.log` for cost and latency per call. With the stop judge on, the built-in judge no longer runs beside it, so the stop judge's row stays empty.
 
-## Try it in shadow
+## Try it
 
 1. Build it: `pnpm --filter really build`.
 2. Copy `rup-extension.json` and `dist/` to `~/.roundup/extensions/really/`.
-3. Export the model's key in the environment roundup starts in, under the name the `keyVariable` setting holds.
-4. Approve its `decide` use, then turn on **Stop judge in shadow**, **Permission advice in shadow** or both.
+3. Save the model's key in Settings. roundup opened from Finder takes only `PATH` from your login shell, so a key you export there does not reach it.
+4. Approve its `decide` use and turn it on.

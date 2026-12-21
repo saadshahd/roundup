@@ -9,7 +9,7 @@ use std::path::Path;
 use crate::hooks::{Shell, Writes};
 use crate::id::is_uuid;
 use crate::program_fold::{ProgramAction, blocked_label};
-use crate::{Seen, Source};
+use crate::{Seen, Source, StopRead, StopTurn};
 
 /// A launch's own acknowledgement of a resume: agy fires no `SessionStart` for `-r`, so the
 /// Daemon makes one to stand for it.
@@ -40,7 +40,7 @@ pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
     Some(Seen {
         name,
         prompt: text(payload, "lastUserInput")
-            .filter(|_| name == "PreInvocation")
+            .filter(|_| name == "PreInvocation" && !later_model_call(payload))
             .filter(|input| !input.is_empty()),
         turn_start: name == "PreInvocation",
         session_start: name == "SessionStart",
@@ -52,6 +52,36 @@ pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
         }),
         transcript: None,
     })
+}
+
+fn later_model_call(payload: &Value) -> bool {
+    payload
+        .get("invocationNum")
+        .and_then(Value::as_u64)
+        .is_some_and(|call| call > 0)
+}
+
+pub(crate) fn read_stop(payload: &Value) -> StopRead {
+    if text(payload, "hookEventName") != Some("Stop")
+        || text(payload, "terminationReason") == Some("ERROR")
+    {
+        return StopRead::Off;
+    }
+    let continued = payload.get("continuationActive").and_then(Value::as_bool);
+    match (text(payload, "conversationId"), continued) {
+        (Some(conversation), Some(continued)) if is_uuid(conversation) => {
+            StopRead::Turn(StopTurn {
+                turn: conversation.to_owned(),
+                continued,
+                block: continue_with,
+            })
+        }
+        _ => StopRead::Malformed,
+    }
+}
+
+fn continue_with(reason: &str) -> Value {
+    json!({ "decision": "continue", "reason": reason })
 }
 
 /// The Signal that stands for a resumed launch's `SessionStart`.
@@ -147,6 +177,9 @@ pub(crate) fn cut(payload: &Value) -> Value {
     if let Some(idle) = payload.get("fullyIdle").filter(|idle| idle.is_boolean()) {
         kept.insert("fullyIdle".to_owned(), idle.clone());
     }
+    if let Some(call) = payload.get("invocationNum").filter(|call| call.is_u64()) {
+        kept.insert("invocationNum".to_owned(), call.clone());
+    }
     Value::Object(kept)
 }
 
@@ -164,6 +197,22 @@ pub(crate) fn moved(current: Option<Kind>, payload: &Value) -> Option<(Kind, Str
             Some((Kind::Error, why.unwrap_or("error").to_owned()))
         }
         "Stop" => Some((Kind::Idle, "idle".to_owned())),
+        _ => None,
+    }
+}
+
+pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
+    let text = lines
+        .iter()
+        .map(|line| line.trim_end())
+        .filter(|line| {
+            let line = line.trim_start();
+            !line.is_empty() && !line.starts_with(['│', '╭', '╰', '─', '>', '❯'])
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    match crate::stop_judge::rules(&text) {
+        crate::stop_judge::Verdict::Asks(question) => Some(crate::stop_judge::label(&question)),
         _ => None,
     }
 }

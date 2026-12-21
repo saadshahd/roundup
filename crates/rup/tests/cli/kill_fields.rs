@@ -89,3 +89,28 @@ async fn t9432c_empty_fields_render_nothing_on_every_surface() {
     let rows = json_of(&run, &["todo", "list", "--json"]).await;
     assert!(rows[0].get("metric").is_none() && rows[0].get("kill_on").is_none());
 }
+
+#[tokio::test]
+async fn sa11346b_mcp_and_rup_carry_pr_closes() {
+    let project = start_daemon().await;
+    let run = on(&project.socket);
+    let made = json_of(
+        &run,
+        &[
+            "todo",
+            "create",
+            "step",
+            "--pr",
+            "12",
+            "--pr-closes=false",
+            "--json",
+        ],
+    )
+    .await;
+    assert_eq!(made["pr_closes"], false);
+    let id = made["id"].to_string();
+    let got = json_of(&run, &["todo", "get", &id, "--json"]).await;
+    assert_eq!(got["pr_closes"], false);
+    let flipped = json_of(&run, &["todo", "update", &id, "--pr-closes=true", "--json"]).await;
+    assert_eq!(flipped["pr_closes"], Value::Null);
+}

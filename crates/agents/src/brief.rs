@@ -296,7 +296,7 @@ Put details needed only by Agents (paths, commands, ids, logs and raw evidence) 
 use `<details><summary>For Agents</summary>`, blank lines around its Markdown content and closing `</details>`, without `open`; later edits keep Agent-only details inside the same trailing section. \
 A comment is the verdict in its one line, where the user answers or acts, the message holding the same question; its Agent-only details go after it in the same closing `For Agents` section. \
 Facts the user needs to decide or act stay in the body, including a path or command needed for that action, and in the message that points to the Pad: a Pad never carries one alone. \
-Your Pads start `internal`: pass `visibility: \"shown\"` to `pad_create`, or call `pad_setVisibility`, when the user should read one. Name a Pad in words for what the reader learns, with any Issue or PR number after the words, for a reader who opened it from a link.
+Your Pads start `internal`: pass `visibility: \"shown\"` to `pad_create`, or call `pad_setVisibility`, when the user should read one. Name a Pad in words for what the reader learns, with any Issue or PR number after the words, for a reader who opened it from a link. A Todo's PR link completes it when the PR merges; when that PR is one step of several, set `pr_closes: false` with `todo_create` or `todo_update` so the merge is recorded and the Todo stays open.
 
 Links: when you point the user to a Pad, a Pad section, a Todo or any other object, give its clickable link in the same reply, copied from the reply's `link` and never made up, as a Markdown link whose text names the object in words, its name as the reply gives it, like `[Fix Site Build](roundup://agent/470?project=…)`; never wrap it in `https://` and never print it bare. \
 Name each file or picture by its absolute path, never by a bare file name or a path relative to the Worktree, and write each space in it as `\\ ` (a backslash and a space). \
@@ -407,7 +407,7 @@ fn with_tools(role: Role, mcp: bool) -> String {
         (true, Role::Door) => {
             "Call `agent_context`, `message_list` and `agent_digest` together first."
         }
-        (true, _) => "Call `agent_context` and `todo_list` together first.",
+        (true, _) => "Call `agent_context` and `todo_list {owner: \"me\"}` together first.",
         (false, Role::Door) => "Run `agent_context`, `message_list` and `agent_digest` first.",
         (false, _) => "Run `agent_context` and `todo_list` first.",
     };
@@ -439,7 +439,7 @@ fn with_tools(role: Role, mcp: bool) -> String {
             String::new()
         },
     );
-    text.push_str("Wait for Agents with `agent_wake`, then end your turn instead of polling `terminal_read` or `rail_tree`; a child in `error` or `needs-you` tells you without asking; a wake is due in 60 minutes unless `--within <minutes>` (`within`) is sized to the work.\n");
+    text.push_str("Wait for Agents with `agent_wake` (`ids` is required beside `within`), then end your turn instead of polling `terminal_read` or `rail_tree`; a child in `error` or `needs-you` tells you without asking; a wake is due in 60 minutes unless `--within <minutes>` (`within`) is sized to the work.\n");
     text.push_str("`message_report` reports your own result: leave out `confidence` and `caveats` unless the result rests on something you could not check (`confidence` `medium` or `low`, with its reason) or a limit changes what your coordinator or the user does next (one caveat per limit); no other Message carries either.\n\n");
     text.push_str(TERMINAL_HABIT);
     text.push_str(COMMAND_RULE);
@@ -475,6 +475,24 @@ mod tests {
         assert!(brief.contains("Wait for the user's first input"));
         assert!(brief.contains(DOOR_START), "{brief}");
         assert!(!brief.contains("elicit what is missing"), "{brief}");
+    }
+
+    #[test]
+    fn m11326a_the_brief_names_the_owner_filter() {
+        let brief = text(Role::Agent, true);
+        assert!(
+            brief.contains("`todo_list {owner: \"me\"}` together first"),
+            "{brief}"
+        );
+    }
+
+    #[test]
+    fn m11326b_the_wake_text_names_ids_as_required() {
+        let brief = text(Role::Agent, true);
+        assert!(
+            brief.contains("`agent_wake` (`ids` is required beside `within`)"),
+            "{brief}"
+        );
     }
 
     #[test]

@@ -6,6 +6,7 @@ mod alert;
 mod card_asks;
 mod closed;
 pub(crate) mod error;
+mod feedback;
 mod later;
 mod lookup;
 mod placement;
@@ -19,6 +20,7 @@ mod view;
 mod worktree_record;
 use crate::id::AgentId;
 use error::StoreError;
+pub(crate) use feedback::Kept;
 pub use lookup::{home_in, is_home_in, maker_in, registered_in};
 pub use row::CiLink;
 pub(crate) use row::NewAgent;
@@ -506,7 +508,9 @@ impl Rail {
         use contracts::agent::{
             Instruction, InstructionDelivery, InstructionRevision, Instructions,
         };
-        let tx = self.db.transaction()?;
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Deferred)?;
         let home = tx
             .query_row(
                 "SELECT home FROM instruction_homes WHERE agent=?",

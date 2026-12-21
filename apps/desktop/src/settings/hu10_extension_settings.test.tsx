@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
-import type { SettingValue } from "@contracts/extension/SettingValue";
+import type { SettingValue } from "@contracts/extension_settings/SettingValue";
 import type { Capability } from "@contracts/extension/Capability";
 import { RpcError } from "../app/seam";
 import { ConnectedProjectContext } from "../state/connectedProject";
@@ -18,6 +18,7 @@ const SETTINGS = [
   declared("runsOn", "Runs on", "choice", "This Mac", ["This Mac", "GitHub CI"]),
   declared("atOnce", "Todos at once", "count", 2),
   declared("notes", "Notes to CI Agents", "bool", false),
+  declared("branch", "Base branch", "text", "main"),
   { ...declared("continueHere", "Continue on this Mac", "bool", false), when: { setting: "runsOn", equals: "GitHub CI" } },
 ];
 
@@ -85,4 +86,13 @@ it("hu10_an_added_capability_is_named_on_the_switch_row_and_approved_there", asy
   fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
 
   await waitFor(() => expect(railCallsTo(app, "extension.approve")).toEqual([{ dir: "hum", name: "hum", uses: ["ci"] }]));
+});
+
+it("u11215g_extension_text_and_number_settings_show_their_hint", async () => {
+  await mount();
+
+  const field = screen.getByRole("textbox", { name: "Todos at once" });
+
+  expect(field.parentElement?.querySelector(".settings-hint")?.textContent).toBe(copy.numberHint);
+  expect(screen.getByRole("textbox", { name: "Base branch" }).parentElement?.querySelector(".settings-hint")?.textContent).toBe(copy.textHint);
 });

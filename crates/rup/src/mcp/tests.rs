@@ -207,7 +207,7 @@ async fn raw_tools_list(socket: &Path, cursor: Option<&str>) -> Value {
 
 #[tokio::test]
 async fn m1_list_tools_send_null_params_to_the_daemon() {
-    for (tool, method) in [("todo_list", "todo.list"), ("pad_list", "pad.list")] {
+    for (tool, method) in [("pad_list", "pad.list")] {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("fake.sock");
         let mut requests = fake_daemon(&socket, &["daemon.identify", "todo.list", "pad.list"]);
@@ -787,7 +787,38 @@ async fn t7708a_mcp_and_rup_carry_the_link() {
         3
     );
     let listed = shim.value("todo_list", json!({})).await;
-    assert_eq!(listed.as_array().unwrap().last().unwrap()["pr"], 3);
+    assert_eq!(listed["todos"].as_array().unwrap().last().unwrap()["pr"], 3);
+}
+
+#[tokio::test]
+async fn sa11346b_mcp_carries_pr_closes() {
+    let (_dir, shim, _user, _state) = reply_fixture(false).await;
+    let offered = shim.client.list_all_tools().await.unwrap();
+    for name in ["todo_create", "todo_update"] {
+        let schema = &offered
+            .iter()
+            .find(|t| t.name == name)
+            .unwrap()
+            .input_schema;
+        assert!(
+            schema["properties"]["pr_closes"]
+                .to_string()
+                .contains("boolean")
+        );
+    }
+    let made = shim
+        .value(
+            "todo_create",
+            json!({"title":"step","pr":12,"pr_closes":false}),
+        )
+        .await;
+    assert_eq!(made["pr_closes"], false);
+    let id = made["id"].clone();
+    assert_eq!(
+        shim.value("todo_update", json!({"id":id,"pr_closes":true}))
+            .await["pr_closes"],
+        Value::Null
+    );
 }
 
 #[tokio::test]
@@ -836,8 +867,7 @@ async fn u4698c_mcp_sets_priority_as_the_authenticated_actor() {
                 priority
             );
             assert_eq!(
-                shim.value("todo_list", json!({}))
-                    .await
+                shim.value("todo_list", json!({})).await["todos"]
                     .as_array()
                     .unwrap()
                     .last()

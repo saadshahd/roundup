@@ -12,6 +12,8 @@ mod gn1_native_event_tests;
 #[cfg(test)]
 mod gt19_scroll_tests;
 #[cfg(test)]
+mod gt24_reset_tests;
+#[cfg(test)]
 mod gt3_visibility_tests;
 #[cfg(test)]
 mod gt7_link_tests;
@@ -21,6 +23,8 @@ mod gtc1_command_list_tests;
 mod tests;
 #[cfg(test)]
 mod u418_paste_image_tests;
+#[cfg(test)]
+mod u8892k_detach_tests;
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::plugin::TauriPlugin;

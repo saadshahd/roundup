@@ -257,6 +257,7 @@ mod tests {
             priority: None,
             handling: None,
             pr: None,
+            pr_closes: true,
             metric: None,
             kill_on: None,
         }

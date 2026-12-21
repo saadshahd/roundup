@@ -76,6 +76,12 @@ impl Delivery {
             "attempt":"1","status_revision":"1","terminal_id":"test-terminal",
             "worktree":null,"can_resume":false,"channel":null,"work":null,
             "stray":[],"model":null,"effort":null
+        }, {
+            "id":"child", "kind":"agent", "name":"child", "parent":"receiver",
+            "order":1,"status":{"kind":"idle","label":"","since":0,"finished":"0"},
+            "attempt":"1","status_revision":"1","terminal_id":"child-terminal",
+            "worktree":null,"can_resume":false,"channel":null,"work":null,
+            "stray":[],"model":null,"effort":null
         }]))));
         let peer = Arc::new(Peer {
             writes: Mutex::default(),

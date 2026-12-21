@@ -5,6 +5,8 @@ use specta::Type;
 
 use crate::{Error, common::Status};
 
+mod order_schema;
+pub use order_schema::*;
 mod call_paths;
 pub use call_paths::*;
 mod owned;
@@ -38,6 +40,8 @@ pub use rail_node::{
 };
 mod worktree_facts;
 pub use worktree_facts::*;
+mod permission;
+pub use permission::{PermissionParams, PermissionVerdict};
 mod worktree;
 pub use worktree::{AdoptParams, Adoptable, Worktree};
 mod launch;
@@ -305,14 +309,14 @@ impl Order {
         self.validate()?;
         if let Self::Work { title, ask, .. } = self {
             let chars = ask.trim().chars().count();
-            if chars > ASK_CAP {
-                return Err(Error::OrderAskTooLong(chars));
-            }
             let words = title
                 .as_deref()
                 .map_or(0, |title| title.split_whitespace().count());
-            if words > TITLE_CAP {
-                return Err(Error::OrderTitleTooLong(words));
+            match (chars > ASK_CAP, words > TITLE_CAP) {
+                (true, true) => return Err(Error::OrderTooLong { chars, words }),
+                (true, false) => return Err(Error::OrderAskTooLong(chars)),
+                (false, true) => return Err(Error::OrderTitleTooLong(words)),
+                (false, false) => {}
             }
         }
         Ok(())
@@ -794,6 +798,7 @@ pub struct CapturedOrder {
 )]
 pub struct SetOrderParams {
     pub id: String,
+    #[schemars(schema_with = "set_order_schema")]
     pub order: Order,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = CapturedOrder)]

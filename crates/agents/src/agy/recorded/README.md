@@ -15,3 +15,11 @@ Payloads, plugin observations and OSC 7501 sequences of agy hooks and PTY output
   `file_create_permission.json` covers outside-workspace file creation `Allow creation of this
   file?`). Each file lists the exact OSC 7501 bodies (BEL-terminated on the wire) and hook
   payloads in arrival order, with only local paths and the conversation id replaced.
+- `later_calls.json`: recorded 2026-12-21 from real `agy` 1.6.1 interactive PTY runs with a
+  logging `hooks.json`, the `PreInvocation` and `Stop` payloads in arrival order. `permission`:
+  the user typed `abc`, then pressed Enter on a `Run this command?` prompt; the next model call
+  repeats the first `lastUserInput` with `invocationNum` 1 while `abc` stays in the box.
+  `continued`: a Stop hook answered `{"decision":"continue",…}`; the continued model call has
+  `invocationNum` 1 and the same `lastUserInput` (that run's Stops ended in `ERROR` as the
+  account ran out of credits; an earlier clean run gave the same fields). Only local paths and
+  the conversation id are replaced.

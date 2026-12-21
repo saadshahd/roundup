@@ -162,7 +162,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | App Settings | same | — |
 | File drop | same | — |
 | Feedback report (`feedback.send`, `feedback.check`) | Send feedback… | — |
-| Feedback draft (`feedback::draft`, `feedback.draft`, `feedback.draftGet`, `feedback.draftDiscard`, `feedback.drafted`, `DoorFacts.feedback_draft`: the one report an Agent saved about a roundup failure, kept until the user sends or discards it) | Report | — |
+| Feedback draft (`feedback::draft`, `feedback.draft`, `feedback.drafts`, `feedback.draftGet`, `feedback.draftDiscard`, `feedback.draftDrop`, `feedback.draftRestore`, `feedback.draftMerge`, `feedback.failed`, `feedback.drafted`, `RailNode.feedback_drafts`: a report about a roundup failure, one per kind of failure in a Project, kept until the user sends or drops it) | Report | — |
 | Window bar | same | — |
 | Project tab | same | — |
 | Tab mark | same | — |
@@ -191,7 +191,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Priority (`Priority`, `priority`) | Priority | — |
 | Handling (`Handling`, `handling`: `unattended`, `prototype`, `sandbox`, `user`) | none | — |
 | Updated at (`updated_at`) | a Todo's last-change time | — |
-| PR link (`Todo.pr`) | Pull request | — |
+| PR link (`Todo.pr`, `Todo.pr_closes`: `false` leaves the Todo open when the PR merges) | Pull request | — |
 | PR check (`PrCheck`, `todo.checkPr`, `todo.checkPrs`, `todo.prChecked`) | same | — |
 | Metric (`Todo.metric`) | Metric | — |
 | Kill date (`Todo.kill_on`, `Kill`) | Kill date | — |
@@ -302,6 +302,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Mode first prompt (`ModePromptParams`, `RailNode.mode_prompt`, `agent.setModePrompt`) | First prompt | — |
 | Claude inbox (`CoordinationSink`, `with_coordination`, `coordinate`) | same | — |
 | Hand-over (`Handover`, `Agents::hand_over`, `NoteInbox::hand_over`: one Message handed to an Agent's Engine plugin, delivered only on its acknowledgement; `Typed` when no plugin takes it) | none | — |
+| Stop hand-over (`StopRead`, `StopTurn`, `Agents::read_stop`, `message.stopHandover`, `rup stop-handover`: at an Engine's Stop hook, the Messages typed delivery would take go to the Engine in one reason that continues its turn, delivered only when the next Stop of that turn says so) | none | — |
 | Mcp | same | — |
 | Tool call | same | — |
 | Stray | same | — |
@@ -366,6 +367,10 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Code term | User label | Avoid |
 |---|---|---|
 | CI Agent (`CiPayload`, `rupd --ci`) | CI Agent | — |
+| Ticket (`extensions/jira` `Ticket`: one Jira issue the Jira Extension reads through `twg`; never a Todo) | Ticket | — |
+| Sprint (`extensions/jira` `Sprint`: the active Jira sprint, drawn as a board) | Sprint | — |
+| Backlog (`extensions/jira` `Read.backlog`: Tickets in no Sprint, drawn as a list) | Backlog | — |
+| Filter (`extensions/jira` `Filter`: `mine` for Tickets assigned to the owner plus unassigned ones, or `all`; kept in `$.store` per Project) | Filter | — |
 | Store revision (`storage::revision`, `rpc::Module::revision`, `provenance::Touches::revision`, `Rail::revision`, `herdr::Conn::machines_revision`, `machine_list_since`: a counter that moves on every write to a store and on no read; a pass that holds it reads the store again only when it differs) | none | — |
 | Machine (`Machine`, `machine.list`, `machine.add`, `machine.remove`, `machine.update`, `machine.install`, `Installed`, `machine.sshHosts`, `MachineList`, a Machine's `outdated`, `project.setMachine`, a Project's, Agent's or Terminal's `machine`, a Machine's `reachable`) | same | — |
 | Place (`Place`, an Agent's `place`: `github-ci {repo, run, branch}` for a CI Agent, absent for this Mac or a Machine; `agents::CiAgent`, `Agents::ci_agent`, `Agents::ci_status`: the Rail node a CI report makes and the Status Kind it sets) | none | — |
@@ -407,7 +412,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Hook | same | — |
 | Panel (`contracts::extension::Panel`, `Element`: an Extension's data, a root and elements by id, drawn by roundup's own components) | panel | — |
 | Extension capability (`Capability`: `panel`, `service`, `agents.place`, `agents.settings`, `asks`, `todos.own`; an Extension's `uses`, roundup's `hello.offers`) | none | — |
-| Panel catalogue (`contracts::extension::COMPONENTS`, `Element`: the eighteen kinds a panel names, the first seven and `wait-row`, `step-track`, `decision-head`, `fact-row`, `value-chip`, `choice-row`, `error-excerpt`, `action-bar`, `history-fold`, `sentence`, `statechart`; EP25's `states`, `arrows`, `visits`, `taken`, `current`, `ChartState`, `ChartArrow`, `ChartTone` and the caps `MAX_CHART_STATES`, `MAX_CHART_ARROWS`; EP26–EP29's `skipped`, a `wait-row`'s `track` and `Shade` `accent` and `green`; EP24's `parts`, `SentencePart`, `link` and a `wait-row`'s `chip` and `tone`; their fields `icon`, `selected`, `steps`, `at`, `passed`, `question`, `reason`, `glyph`, `mono`, `note`, `tone`, `pick`, `run`, `beat`, `first`, `hidden`, `full`, `default`, `outcomes`, `recent`, `earlier`; the closed enums `Icon`, `Glyph`, `Shade`, `Settling`; the caps `MAX_EXCERPT`, `MAX_STEPS`, `MAX_OUTCOMES`, `MAX_RECENT`) | none | — |
+| Panel catalogue (`contracts::extension::COMPONENTS`, `Element`: the twenty-one kinds a panel names, the first seven and `wait-row`, `step-track`, `decision-head`, `fact-row`, `value-chip`, `choice-row`, `error-excerpt`, `action-bar`, `history-fold`, `sentence`, `statechart`, `columns`, `card`, `sheet`; EP30–EP32's `Column`, `Slot`, `MenuItem`, `SheetSend`, a `menu`, a `sheet`, `slots`, `cards`, `fields`, `send`, an `input`'s `value` and the caps `MAX_COLUMNS`, `MAX_COLUMN_CARDS`, `MAX_SLOTS`, `MAX_MENU_ITEMS`, `MAX_MENU_DEPTH`, `MAX_SHEET_FIELDS`; EP25's `states`, `arrows`, `visits`, `taken`, `current`, `ChartState`, `ChartArrow`, `ChartTone` and the caps `MAX_CHART_STATES`, `MAX_CHART_ARROWS`; EP26–EP29's `skipped`, a `wait-row`'s `track` and `Shade` `accent` and `green`; EP24's `parts`, `SentencePart`, `link` and a `wait-row`'s `chip` and `tone`; their fields `icon`, `selected`, `steps`, `at`, `passed`, `question`, `reason`, `glyph`, `mono`, `note`, `tone`, `pick`, `run`, `beat`, `first`, `hidden`, `full`, `default`, `outcomes`, `recent`, `earlier`; the closed enums `Icon`, `Glyph`, `Shade`, `Settling`; the caps `MAX_EXCERPT`, `MAX_STEPS`, `MAX_OUTCOMES`, `MAX_RECENT`) | none | — |
 | Render (`panel.click`, `panel.read`, `panel.changed`, `PanelClick`, `CurrentPanel`, `panel_render`: one drawing of an Extension's panel, numbered from a counter in `project.db` that never repeats; a click names the render it pressed) | none | — |
 | Ask frame (`ToExtension::Ask`, `Placement::Extension`, `asks`, `AskAction`: the `ask` frame rupd writes to an Extension for an Ask the attested App sent to its Mode; the capability `asks`; an `ask` field of a button's action that opens the Ask bar on an item) | none | — |
 | Answer action (`AnswerAction`, `{answer: {todo, choice}}`: an `answer` field of a button's action; the App's press answers the Todo's open question through `todo.answer` and sends no `click` frame; `Modes::answer_open`: an Ask naming a Todo with the Extension's question open answers it) | none | — |

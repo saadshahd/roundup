@@ -35,7 +35,7 @@ const USER_MANIFESTS: [&str; 5] = [
     "gemini-extension.json",
 ];
 
-pub(super) const CLI_FALLBACK: &str = "\n\nIf no `roundup` tools are listed, run each as a command in your shell: `agent_context` is `rup agent context`, `message_list` is `rup message list`, `agent_digest` is `rup agent digest`, `agent_spawn` is `rup agent spawn`, `todo_create` is `rup todo create`, `pad_create` is `rup pad create`, and so on for every tool; `rup help` lists them. If `rup` reports that the sandbox denied the socket, run it outside the sandbox.\n";
+pub(super) const CLI_FALLBACK: &str = "\n\nIf no `roundup` tools are listed, run each as a command in your shell: `agent_context` is `rup agent context`, `message_list` is `rup message list`, `agent_digest` is `rup agent digest`, `agent_spawn` is `rup agent spawn`, `todo_create` is `rup todo create`, `pad_create` is `rup pad create`, and so on for every tool; `rup help` lists them. If `rup` reports that the sandbox denied the socket, run it outside the sandbox. When you await the user's pick among options, call `ask_question`; a plain-text question is read only by the screen.\n";
 
 /// The events whose hooks move an Agent's Kind (AY3).
 const EVENTS: [&str; 3] = ["SessionStart", "PreInvocation", "Stop"];
@@ -249,6 +249,18 @@ fn write_launch_files(
         .iter()
         .map(|event| ((*event).to_owned(), handler.clone()))
         .collect();
+    hooks.insert(
+        "Stop".to_owned(),
+        json!([{
+            "type": "command",
+            "command": format!(
+                "p=$(cat); printf '%s' \"$p\" | ROUNDUP_ATTEMPT={attempt} {rup} signal {id_arg} >/dev/null 2>&1; \
+                 r=$(printf '%s' \"$p\" | ROUNDUP_ATTEMPT={attempt} {rup} stop-handover {id_arg} 2>/dev/null); \
+                 [ -n \"$r\" ] || r='{{}}'; printf '%s' \"$r\""
+            ),
+            "timeout": 5,
+        }]),
+    );
     let mut pre: Vec<Value> = Vec::new();
     let mut approve = format!("ROUNDUP_AGENT_ID={id_arg} {rup} agy-approve");
     if request.role == Role::Door {

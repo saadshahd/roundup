@@ -66,7 +66,7 @@ export const copy = {
   expiredCount: (count: number) => `${count} old ${count === 1 ? sharedCopy.pad : sharedCopy.pads}`,
   notRestored: (count: number) => `Could not restore ${count}.`,
   undo: sharedCopy.todoUndo,
-  undoing: "Undoing…",
+  undoing: sharedCopy.undoing,
   padDeleted: (name: string) => `Pad ${name} was deleted`,
   padSourceMappingFailed: "Pad not saved: edited blocks did not match the source.",
   padRenameVersionMissing: "Pad not renamed: its version was not read.",
@@ -119,9 +119,12 @@ export const copy = {
   pickBlock: "Options",
   notDrawn: (cause: string) => `Not drawn: ${cause}`,
   /** @prose */
-  pickFill: (letter: string, caption: string, place: { n: number; heading: string | null }) =>
-    `picked ${letter} “${caption}” in pick ${place.n}${place.heading === null ? "" : ` under “${place.heading}”`}`,
+  pickFill: (letter: string, caption: string, place: { n: number; heading: string | null }, changed = false) =>
+    `${changed ? "changed pick to" : "picked"} ${letter} “${caption}” in pick ${place.n}${place.heading === null ? "" : ` under “${place.heading}”`}`,
   sentTo: (name: string) => `Sent to ${name}`,
+  /** @prose */
+  pickSent: (lead: string, name: string) => `✓ ${lead} · sent to ${name} · click another option to change`,
+  pickLead: (letter: string, changed: boolean) => (changed ? `Changed to ${letter}` : `Picked ${letter}`),
   notSent: (why: string) => `Not sent: ${why}`,
   notCleared: (why: string) => `Not cleared: ${why}`,
   sentBody: (text: string, source: string, joint = "in") => `${text} ${joint} “${source}”`,

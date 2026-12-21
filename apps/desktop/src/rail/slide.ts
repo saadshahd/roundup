@@ -1,4 +1,4 @@
-import { createEffect, createSignal, type Accessor } from "solid-js";
+import { createEffect, createSignal, untrack, type Accessor } from "solid-js";
 import { createSlideLifetime } from "../ui/slideLifetime";
 import type { Widths } from "../resize/widths";
 import type { ActivationSource } from "../keys/registry";
@@ -17,7 +17,7 @@ export const railView = (widths: Widths | undefined, peeking: boolean | undefine
 const slideOf = (animated: boolean, keyFold: boolean, reduced: boolean, atStart: boolean, source: "click" | "key") =>
   keyFold ? "none" as const : !animated ? undefined : reduced ? "fade" as const : atStart && source === "click" ? "fold" as const : source;
 
-/** U6228g: folds and opens the Rail by sliding it over the centre, which keeps its width until the slide ends (a Changes fold takes it at the click); a key slides in the key duration, and reduced motion fades. */
+/** U6228g: folds and opens the Rail by sliding it; the centre keeps the wider of its two widths through the slide, so a fold widens it at the click and an open narrows it at the end, and it rides the Rail's edge meanwhile by `transform` (createCentreRide: `data-rail-shift` holds an open's centre at the old edge, and a fold lifts it back there for one style pass to follow the Rail in). A fade keeps the column, and the Terminal fits once, at the end. A key slides in the key duration, and reduced motion fades. */
 export const createRailSlide = (widths: Widths, reducedMotion: Accessor<boolean>) => {
   const lifetime = createSlideLifetime(() => [document.querySelector<HTMLElement>(".rail-body") ?? undefined]);
   const [motion, setMotion] = createSignal<"click" | "key" | "fold" | "fade" | "none">();
@@ -38,10 +38,11 @@ export const createRailSlide = (widths: Widths, reducedMotion: Accessor<boolean>
       // Without animations (a test DOM) the change is instant and settles at once; a key fold (CF1c) slides nothing.
       const keyFold = atStart && source === "key";
       const animated = lifetime.animatable() && !keyFold;
+      const widensNow = atStart || collapsed && !reducedMotion();
 
       setMotion(slideOf(animated, keyFold, reducedMotion(), atStart, source));
       setRailAtStart(animated && atStart);
-      widths.setCollapsed(collapsed, animated && !atStart, remember);
+      widths.setCollapsed(collapsed, animated && !widensNow, remember);
 
       if (animated) queueMicrotask(() => lifetime.retarget(!collapsed, true));
       else lifetime.settle();
@@ -53,6 +54,25 @@ export const createRailSlide = (widths: Widths, reducedMotion: Accessor<boolean>
       lifetime.settle();
     },
   };
+};
+
+export const createCentreRide = (widths: Accessor<Widths | undefined>, slide: Accessor<string | undefined>, centre: Accessor<HTMLElement | undefined>) => {
+  const sliding = () => slide() === "click" || slide() === "key";
+  let strip = untrack(() => widths()?.laidOut() === true);
+
+  createEffect(() => widths()?.laidOut() === true, now => {
+    const element = centre();
+    const lift = now && !strip && element !== undefined && untrack(sliding);
+
+    strip = now;
+
+    if (!lift) return;
+    element.dataset.railLift = "";
+    void getComputedStyle(element).transform;
+    delete element.dataset.railLift;
+  });
+
+  return () => sliding() && widths()?.collapsed() === false && widths()?.laidOut() === true ? "" : undefined;
 };
 
 const motionOf = (source: ActivationSource) => source === "key" ? "key" : "click";

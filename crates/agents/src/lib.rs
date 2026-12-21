@@ -294,6 +294,7 @@ struct Shared {
     decide: claude_code::DecideSlot,
     /// HU35: the `/` list each CI Agent's runner reported, by node id.
     ci_commands: Mutex<HashMap<String, Vec<contracts::agent::SessionCommand>>>,
+    advice: Mutex<HashMap<permission_advice::Key, permission_advice::Verdict>>,
     /// A node is marked `Starting`, and unmarked on failure, in the same Rail critical section
     /// that creates or reserves it, so `agent.stop` never finds a starting node unmarked.
     runs: Mutex<HashMap<AgentId, Agent>>,
@@ -566,6 +567,7 @@ mod ending;
 mod events;
 mod extension_state;
 mod feedback_draft;
+pub use feedback_draft::call_input;
 mod handoff;
 mod tool_git;
 pub use handoff::{
@@ -602,6 +604,9 @@ mod spare;
 mod spawn;
 mod spots;
 mod steer;
+mod steer_error;
+mod stop_handover;
+pub use stop_handover::{StopRead, StopTurn, stop_fields};
 mod store;
 mod wiring;
 mod worktree_hold;

@@ -9,4 +9,5 @@ export type PanelAction = {
 	ask?: extension$AskAction.AskAction | null,
 	answer?: extension$AnswerAction.AnswerAction | null,
 	open?: extension$OpenAction.OpenAction | null,
+	sheet?: string | null,
 };

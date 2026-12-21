@@ -10,7 +10,7 @@ mod limit;
 mod models;
 
 pub use approval::{Authority, Rules, Settlement, decision, deny};
-pub(crate) use hook::{cut, launch_ack, owns, see, writes};
+pub(crate) use hook::{cut, launch_ack, owns, read_stop, see, writes};
 pub(crate) use launch::{Request, discard, launch};
 pub(crate) use limit::{group_of, read_limits};
 pub(crate) use models::{engine, is_family_level, is_tier, models, quota_headroom};
@@ -35,6 +35,8 @@ pub(crate) fn starting_prompted(
 #[cfg(test)]
 mod approval_tests;
 #[cfg(test)]
+mod ax11230e_tests;
+#[cfg(test)]
 mod blocked_tests;
 #[cfg(test)]
 mod channel_tests;
@@ -46,6 +48,8 @@ mod model_ids_tests;
 mod receipt_tests;
 #[cfg(test)]
 mod sandbox_tests;
+#[cfg(test)]
+mod stop_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

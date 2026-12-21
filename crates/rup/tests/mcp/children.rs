@@ -1,5 +1,39 @@
 use super::*;
 
+async fn tree_without_drafts(user: &rpc::Client) -> Value {
+    let mut tree = user.request("rail.tree", Value::Null).await.unwrap();
+    for node in tree.as_array_mut().unwrap() {
+        node.as_object_mut().unwrap().remove("feedback_drafts");
+    }
+    tree
+}
+
+const DRAFT_EVENTS: u64 = 2;
+
+async fn launched(path: &std::path::Path, count: usize) -> Vec<u8> {
+    let lines = |bytes: &[u8]| {
+        bytes
+            .split(|byte| *byte == b'\n')
+            .filter(|line| !line.is_empty())
+            .count()
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let launches = std::fs::read(path).unwrap_or_default();
+            if lines(&launches) >= count {
+                return launches;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("every spawn launched")
+}
+
+fn head_of(events: &Value) -> u64 {
+    events["head"].as_u64().unwrap()
+}
+
 struct B53 {
     served: Served,
     user: rpc::Client,
@@ -334,8 +368,8 @@ async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
             .unwrap();
         touches.push((item, history));
     }
-    let before = fx.user.request("rail.tree", Value::Null).await.unwrap();
-    let launches = std::fs::read(fx.served.dir.path().join("launches")).unwrap();
+    let before = tree_without_drafts(&fx.user).await;
+    let launches = launched(&fx.served.dir.path().join("launches"), 3).await;
     let events = fx
         .user
         .request("events.subscribe", Value::Null)
@@ -366,10 +400,7 @@ async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
             .unwrap_err();
         assert_eq!(error.code, rpc::code::NOT_FOUND);
     }
-    assert_eq!(
-        before,
-        fx.user.request("rail.tree", Value::Null).await.unwrap()
-    );
+    assert_eq!(before, tree_without_drafts(&fx.user).await);
 
     let error = fx
         .user
@@ -391,12 +422,14 @@ async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
         );
     }
     assert_eq!(
-        events,
-        fx.user
-            .request("events.subscribe", Value::Null)
-            .await
-            .unwrap(),
-        "refused calls emit no mutation events"
+        head_of(&events) + DRAFT_EVENTS * 10,
+        head_of(
+            &fx.user
+                .request("events.subscribe", Value::Null)
+                .await
+                .unwrap()
+        ),
+        "refused calls emit no mutation events but AF9's"
     );
     assert_eq!(
         launches,
@@ -442,12 +475,16 @@ async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
 async fn u5531a_spawn_visibility_is_atomic_and_defaults_shown() {
     let fx = b53_fixture().await;
     let door = client_as(&fx.served.socket(), agent(&fx.door)).await;
-    for (input, expected) in [
+    for (index, (input, expected)) in [
         (Value::Null, "shown"),
         (json!("shown"), "shown"),
         (json!("internal"), "internal"),
-    ] {
-        let mut args = json!({"cwd":fx.served.dir.path(),"name":"helper","role":"job"});
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let name = format!("helper-{index}");
+        let mut args = json!({"cwd":fx.served.dir.path(),"name":name,"role":"job"});
         if !input.is_null() {
             args["visibility"] = input;
         }
@@ -465,7 +502,7 @@ async fn u5531a_spawn_visibility_is_atomic_and_defaults_shown() {
         );
     }
     let child = client_as(&fx.served.socket(), agent(&fx.child)).await;
-    let before = fx.user.request("rail.tree", Value::Null).await.unwrap();
+    let before = tree_without_drafts(&fx.user).await;
     let launches = std::fs::read(fx.served.dir.path().join("launches")).unwrap();
     let events = fx
         .user
@@ -483,16 +520,15 @@ async fn u5531a_spawn_visibility_is_atomic_and_defaults_shown() {
             .code,
         rpc::code::FORBIDDEN
     );
+    assert_eq!(before, tree_without_drafts(&fx.user).await);
     assert_eq!(
-        before,
-        fx.user.request("rail.tree", Value::Null).await.unwrap()
-    );
-    assert_eq!(
-        events,
-        fx.user
-            .request("events.subscribe", Value::Null)
-            .await
-            .unwrap()
+        head_of(&events) + DRAFT_EVENTS,
+        head_of(
+            &fx.user
+                .request("events.subscribe", Value::Null)
+                .await
+                .unwrap()
+        )
     );
     assert_eq!(
         launches,

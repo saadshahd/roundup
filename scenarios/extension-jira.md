@@ -1,0 +1,87 @@
+# The Jira Extension shows the sprint as a board and the backlog as a list, and hands a ticket to an Agent by right-click (JR1–JR21)
+
+Module: `extensions/jira` (new), with `docs/extension-interface.md` and `GLOSSARY.md`. Ids: JR1–JR21. Principles: P3, P14, P16 (`PRINCIPLES.md`); EP9, EP10, EP13, EP30–EP32 (`scenarios/extension-panels.md`). Work order: [#11384](https://github.com/saadshahd/roundup/issues/11384) (JR1–JR9); JR10–JR15 and JR16–JR21 follow in child Issues, each blocked by the one before and naming its ids. Tests ship with the implementing Issue.
+
+Decided by the owner (2026-12-20), verbatim: "we need a board that it's backend is jira - and that is not related to dos - all what I need is to be able to right click ticket and send it to an agent or start an agent to deliver the ticket"; confirm first: "Show first"; "srpint tickets, and backlog list to be able to add to sprint or ask agents to pull from it into sprint, and filter mode to show all what is assigned to me + unassigned todos, that default - with an all mode thhat shows all the spint tickets" ("unassigned todos" read as unassigned Jira tickets).
+
+- The Extension is `extensions/jira`, `uses: panel, service, agents.place`, on its own Mode. It reads and writes Jira only by running the user's Teamwork Graph CLI (`twg`, Atlassian's CLI; sign-in is OAuth 2.1 in the browser, output is JSON). roundup holds no token, OAuth app or secret, so a company behind Okta needs no admin approval.
+- No Jira ticket becomes a Todo, and the Todos list never changes.
+- Precedence: when a design check reads one of these as a defect, change how it is drawn, never the decision.
+
+New terms (Ticket, Sprint, Backlog, Filter) enter `GLOSSARY.md` in the implementing PRs.
+
+## Checks on main
+
+1. `scenarios/extension-panels.md`, headings `EP30`, `EP31` and `EP32`: the columns, the menu and the confirm sheet the panel is drawn with.
+2. `scenarios/extension-panels.md`, headings `EP9`, `EP10` and `EP13`: one click per render, no alert outside the Mode, and Agents placed under the Extension's Mode.
+3. `extensions/hum/rup-extension.json`: the manifest shape (`uses`, `commands`) the Jira manifest follows.
+4. `extensions/hum/src/panel.ts`, function `panelOf`: how an Extension builds a `Panel` the test reads.
+
+## Reading Jira through `twg`
+
+**JR1 every call to Jira is one `twg` run.** Given `extensions/jira/src/twg.ts`, when the Extension reads or writes Jira, then it runs `twg` as a child process with JSON output and no other network call, and holds, stores and logs no token, client id or secret (`jr1_every_jira_call_is_one_twg_run`, `jr1_no_token_is_stored_or_logged`). Tests run a fixture `twg` script on `PATH`, never the real CLI. Failures, one exit-coded row each:
+
+| `twg` result | The module returns |
+|---|---|
+| not on `PATH` (spawn `ENOENT`) | `missing` |
+| exit non-zero with the CLI's signed-out message | `signed-out` |
+| exit non-zero otherwise | `failed` with the CLI's first stderr line |
+| exit 0 and output that is not the JSON the module reads | `failed` naming the verb |
+
+(`jr1_each_failure_is_named`).
+
+**JR2 without `twg` or a sign-in the panel is one row naming the command.** Given `missing` or `signed-out` (JR1), when the panel shows, then it holds one `text` row naming the command to run (`twg` install for `missing`, `twg login` for `signed-out`), no board, no list and no button that calls Jira, and raises nothing outside its Mode (EP10; `jr2_a_missing_or_signed_out_twg_shows_one_row`). Given `failed`, the row says what failed in one line (`jr2_a_failed_call_shows_its_line`). The row's words are the user's observation (policy).
+
+**JR3 the sprint's tickets sit in three columns by status category.** Given the active sprint's tickets, when the panel shows, then a `columns` element (EP30) holds `To do`, `In progress` and `In review`, each ticket in the column of its Jira status category (`new` in To do, `indeterminate` in In progress, whatever its team calls the state), except that an `indeterminate` ticket whose status name contains `review` or `verify` in any case sits in In review; `done` tickets are drawn as one count and no card (`jr3_tickets_sit_in_columns_by_status_category`, `jr3_a_review_named_status_sits_in_review`, `jr3_done_is_a_count_not_cards`).
+
+**JR4 the header names the sprint, its end and its points.** Given the active sprint, when the panel shows, then its heading holds the sprint name, its end date and points used of capacity, computed from the tickets' points and the sprint's capacity, and a sprint with no capacity shows points used alone (`jr4_the_header_shows_name_end_and_points`, `jr4_no_capacity_shows_used_alone`). No cost, price or token number is shown (P14, EP10; policy).
+
+**JR5 a card holds a title and fixed slots.** Given a ticket, when its card is drawn, then the title is the ticket's summary and the slots, in order, are the status button, the key, the linked Agent's name (empty when none), the points, the assignee and the Agent's state dot (a `chip`, EP30), at most six, and an empty value keeps its slot (`jr5_a_card_has_title_then_six_slots_in_order`). A ticket whose state changes repaints its slot in place: the element ids of the other cards and slots are unchanged between two renders (`jr5_a_change_repaints_one_slot`). Title length and the two-line cut are the App's drawing (EP30).
+
+**JR6 the Filter decides which tickets show.** Given the default Filter, when the board draws, then it shows tickets assigned to the owner (the `twg` account) and unassigned ones, and one count `N hidden` for the rest; given `All`, then every sprint ticket shows and no count (`jr6_the_default_shows_mine_and_unassigned`, `jr6_all_shows_every_sprint_ticket`). The Filter is two buttons in the heading, kept in `$.store` per Project, and the default is the first one (`jr6_the_filter_survives_a_restart`).
+
+**JR7 the backlog is a list of tickets in no sprint.** Given tickets in no sprint, when the panel shows, then a list holds one `wait-row` each, with the key, title, linked Agent, points, assignee and state dot, and a tick box (`jr7_the_backlog_is_one_row_per_ticket`). A ticket in a sprint is never in it (`jr7_a_sprinted_ticket_is_not_backlog`).
+
+**JR8 an Agent is linked to a ticket by its key.** Given an Agent started or sent a ticket by this Extension, when the panel shows, then the card and the row name that Agent and show its state dot; the link is kept in `$.store` by ticket key and dropped when the Agent is gone (`jr8_a_linked_agent_shows_on_its_ticket`, `jr8_a_gone_agent_drops_its_link`).
+
+**JR9 the panel refreshes when its Mode is selected and on a timer while selected.** Given the Mode is selected, when it becomes selected, then the Extension reads Jira once and shows; while it stays selected it reads again every 60 s; when it is not selected it reads nothing (`jr9_selecting_the_mode_reads_once`, `jr9_a_timer_reads_while_selected`, `jr9_nothing_is_read_while_unselected`). A re-read changes only the cards whose ticket changed (JR5). A refresh raises no alert, Toast, badge or count (P16, EP10; `jr9_a_refresh_raises_nothing`).
+
+## Moving a ticket and the sprint
+
+**JR10 the status button lists the statuses and moves the ticket.** Given a card, when its status button is clicked, or `S` is pressed on the selected card, then a menu (EP31) lists the ticket's allowed statuses, and choosing one runs `twg` to move the ticket and shows the card in its new column on the next read (`jr10_the_status_button_lists_the_allowed_statuses`, `jr10_choosing_a_status_moves_the_ticket`). A failed move leaves the card where it was and shows `failed` (JR1) in the panel's one line (`jr10_a_failed_move_leaves_the_card`).
+
+**JR11 Move to is the same list in the right-click menu.** Given the menu of a card or backlog row, when `Move to ▸` opens, then it holds the statuses of JR10, and a click moves the ticket (`jr11_move_to_moves_the_ticket`).
+
+**JR12 ticked backlog rows are added to the active sprint.** Given ticked rows, when `Add to sprint` is pressed, or chosen on one row's menu, then `twg` adds each key to the active sprint and the rows move to the board on the next read (`jr12_ticked_rows_join_the_sprint`, `jr12_the_menu_adds_one_row`). `Add to sprint` is absent from a board card's menu (`jr12_a_board_card_has_no_add_to_sprint`).
+
+**JR13 a ticket's right-click menu holds five entries.** Given a card or backlog row, when it is right-clicked or `M` is pressed, then the menu (EP31) holds, in order: `Start an Agent to deliver`, `Send to an Agent ▸` (this Project's live Agents, each with its state), `Move to ▸` (JR11), `Add to sprint` (backlog rows only) and `Open in Jira`; Enter on the selected item starts an Agent (`jr13_the_menu_holds_the_five_entries_in_order`, `jr13_send_to_lists_this_projects_live_agents_with_state`, `jr13_enter_starts_an_agent`). `Open in Jira` opens the ticket's URL and sends no `twg` write (`jr13_open_in_jira_writes_nothing`).
+
+## Handing a ticket to an Agent
+
+**JR14 Start opens an editable sheet first.** Given `Start an Agent to deliver`, when chosen, then a confirm sheet (EP32) opens filled with the name `<KEY> <first words>`, the branch `<key>-<slug>` and a first prompt that names the ticket and `twg`, and nothing starts until ⌘↵ sends; Esc cancels and starts nothing (`jr14_the_start_sheet_is_filled`, `jr14_nothing_starts_until_send`). On send, the Agent starts with the edited name, branch and prompt, placed under the Mode (EP13), linked to the ticket (JR8; `jr14_send_starts_the_agent_with_the_edited_values`).
+
+**JR15 Send opens an editable sheet first.** Given `Send to an Agent ▸` on a live Agent, when chosen, then a confirm sheet opens filled with the Agent, its branch and the message about the ticket, and nothing is sent until ⌘↵; Esc cancels (`jr15_the_send_sheet_is_filled`, `jr15_nothing_is_sent_until_send`). On send, the message reaches that Agent, which is linked to the ticket (`jr15_send_delivers_the_edited_message`). Sending (JR14 or JR15) moves a ticket in To do to In progress through `twg`, and leaves any other status as it is (`jr15_sending_moves_todo_to_in_progress`, `jr15_sending_leaves_other_statuses`).
+
+## Asking Agents to pull, and the Agent's own commands
+
+**JR16 the backlog opens a sheet that starts an Agent to pick tickets.** Given the backlog, when `Ask an Agent to pull` is pressed, then a confirm sheet opens filled with a first prompt naming the free points (capacity less used) and the backlog's keys, and nothing starts until ⌘↵ (`jr16_the_pull_sheet_names_the_free_points`, `jr16_nothing_starts_until_send`). The Agent that starts has the sheet's edited prompt and is placed under the Mode (EP13).
+
+**JR17 the pulling Agent asks the owner once before it adds any.** Given a pulling Agent, when it has chosen tickets, then it raises one Todo question naming them and their points, and adds none to the sprint until the owner answers yes (`jr17_the_agent_asks_one_todo_question_before_adding`, `jr17_no_ticket_joins_the_sprint_before_the_answer`). This Todo is the Agent's, never a Jira ticket as a Todo (see Regression).
+
+**JR18 `rup jira view|move|comment` read and move the Agent's ticket.** Given the manifest `commands` `view`, `move` and `comment`, when an Agent runs `rup jira view <key>`, then it prints the ticket's key, status, summary and description from `twg`; `rup jira move <key> <status>` moves it; `rup jira comment <key> <text>` adds the comment (`jr18_view_prints_the_ticket`, `jr18_move_moves_the_ticket`, `jr18_comment_adds_the_comment`). Each fails with exit 1 and one stderr line for `missing`, `signed-out` and `failed` (JR1; `jr18_each_command_names_a_twg_failure`).
+
+**JR19 a ticket moves to In review when its Agent's PR checks pass.** Given a ticket linked to an Agent (JR8) whose Pull Request's checks pass, when the Extension sees it, then it moves the ticket to the In review status once, and a ticket not in To do or In progress is left (`jr19_passing_checks_move_the_ticket_to_review`, `jr19_it_moves_once`, `jr19_a_done_ticket_is_left`).
+
+**JR20 the Jira panel sits only in its Mode and the Todos list is unchanged.** Given the panel, a read and any action, then no alert, Toast, badge, count, Inbox row or selection move happens outside the Mode (`jr20_nothing_is_raised_outside_the_mode`); and no read creates a Todo, so the Todos list is the same before and after (`jr20_no_ticket_becomes_a_todo`).
+
+**JR21 menu, sheet and peek are overlays.** Given a card, when its menu, sheet or Space peek opens or closes, then no other element of the panel changes in its Panel data, and the App draws them over the board (EP30–EP32; `jr21_overlays_change_no_panel_element`). Their pixel behavior is the design critic's (policy).
+
+## Regression
+
+- The Todos list does not change: no Jira ticket becomes a Todo (JR20).
+- The panel raises no alert, Toast, badge or count outside its Mode (P16, EP10).
+- The existing Extensions and the components of EP30–EP32 are unchanged.
+
+## Open
+
+The exact `twg` verbs for moving a ticket between sprints and setting a status are checked on a signed-in Mac before JR10 and JR12 build; the answer goes on the work order, and the fixture `twg` of JR1 pins them.

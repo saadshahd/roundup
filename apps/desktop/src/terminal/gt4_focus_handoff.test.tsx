@@ -594,4 +594,55 @@ describe("GPUI terminal focus handoff to DOM inputs", () => {
 
     button.remove();
   });
+
+  it("u7158b_after_stray_printable_key_non_printable_keys_reach_the_gpu_terminal", async () => {
+    setupMockIpc();
+    const { app, sentinel } = await renderGpuPane();
+    const button = document.createElement("button");
+    const stray = (event: KeyboardEvent) => strayKey(event, false);
+
+    document.body.append(button);
+    button.focus();
+    // listener-owner: removed again before the assertions.
+    document.addEventListener("keydown", stray, true);
+    await userEvent.keyboard("x{Backspace}{ArrowLeft}{ArrowRight}{ArrowUp}{ArrowDown}{Enter}{Tab}{Escape}{Delete}{Control>}c{/Control}");
+    document.removeEventListener("keydown", stray, true);
+
+    expect(document.activeElement).toBe(sentinel);
+    await waitFor(() => expect(rpcCalls(app, "terminal.write")).toEqual([
+      "x",
+      "\x7f",
+      "\x1b[D",
+      "\x1b[C",
+      "\x1b[A",
+      "\x1b[B",
+      "\r",
+      "\t",
+      "\x1b",
+      "\x1b[3~",
+      "\x03",
+    ].map(text => ({ id: "t-a", data: btoa(text) }))));
+
+    button.remove();
+  });
+
+  it("u7158c_non_printable_first_key_keeps_focus_outside_gpu_terminal", async () => {
+    setupMockIpc();
+    const { app } = await renderGpuPane();
+    const button = document.createElement("button");
+    const stray = (event: KeyboardEvent) => strayKey(event, false);
+
+    document.body.append(button);
+    button.focus();
+    // listener-owner: removed again before the assertions.
+    document.addEventListener("keydown", stray, true);
+    await userEvent.keyboard("{Backspace}{ArrowLeft}");
+    document.removeEventListener("keydown", stray, true);
+    await settle();
+
+    expect(document.activeElement).toBe(button);
+    expect(rpcCalls(app, "terminal.write")).toEqual([]);
+
+    button.remove();
+  });
 });

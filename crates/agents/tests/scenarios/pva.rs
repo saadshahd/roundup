@@ -3,12 +3,17 @@ use std::time::Duration;
 
 use agents::claude_code::{Point, Provider, Toggles};
 use contracts::decide::{Answer, Question};
+use contracts::{Actor, ActorKind};
+use rpc::{Module, RpcError};
 use serde_json::{Value, json};
 
 use crate::common::{Fixture, GATED, status_of, until_file, until_holds};
 
 struct Fake {
     toggles: Toggles,
+    yes: f64,
+    confidence: f64,
+    delay: Duration,
     asked: Mutex<Vec<String>>,
     log: std::path::PathBuf,
 }
@@ -35,12 +40,13 @@ impl Provider for Fake {
     ) -> Result<Vec<Answer>, String> {
         assert_eq!(point, Point::PermissionAdvice);
         self.asked.lock().unwrap().push(state);
+        tokio::time::sleep(self.delay).await;
         Ok(questions
             .iter()
             .map(|question| Answer::YesNo {
                 id: question.id().to_owned(),
-                yes: 0.9,
-                confidence: 0.9,
+                yes: self.yes,
+                confidence: self.confidence,
             })
             .collect())
     }
@@ -54,9 +60,9 @@ impl Provider for Fake {
     }
 }
 
-fn shadow() -> Toggles {
+fn advising() -> Toggles {
     Toggles {
-        permission_advice_shadow: true,
+        permission_advice: true,
         ..Toggles::default()
     }
 }
@@ -68,9 +74,16 @@ struct Rig {
 }
 
 async fn rig(toggles: Toggles) -> Rig {
+    rig_with(toggles, (0.9, 0.9), Duration::ZERO).await
+}
+
+async fn rig_with(toggles: Toggles, (yes, confidence): (f64, f64), delay: Duration) -> Rig {
     let f = Fixture::running(GATED);
     let fake = std::sync::Arc::new(Fake {
         toggles,
+        yes,
+        confidence,
+        delay,
         asked: Mutex::default(),
         log: f.dir.path().join("decide.log"),
     });
@@ -96,6 +109,27 @@ impl Rig {
             .unwrap();
     }
 
+    async fn permission(&self, as_agent: bool) -> Result<bool, RpcError> {
+        let mut ctx = self.f.ctx();
+        if as_agent {
+            ctx.actor = Actor {
+                kind: ActorKind::Agent,
+                id: self.id.clone(),
+                parent: None,
+            };
+        }
+        let reply = self
+            .f
+            .agents
+            .call(
+                &ctx,
+                "agent.permissionAdvice",
+                json!({"id": self.id, "payload": prompt("PermissionRequest")}),
+            )
+            .await?;
+        Ok(reply["allow"].as_bool().unwrap())
+    }
+
     fn asked(&self) -> usize {
         self.fake.asked.lock().unwrap().len()
     }
@@ -109,9 +143,10 @@ fn prompt(event: &str) -> Value {
 
 #[tokio::test]
 async fn pva2_a_prompt_gets_one_verdict_line_and_its_answer_joins_it() {
-    let r = rig(shadow()).await;
+    let r = rig(advising()).await;
     r.hook(prompt("PermissionRequest")).await;
-    until_holds("the advisor is asked", || r.asked() == 1).await;
+    assert!(r.permission(true).await.unwrap());
+    assert_eq!(r.asked(), 1);
     r.hook(prompt("PostToolUse")).await;
     let log = until_file(&r.fake.log).await;
     let lines: Vec<&str> = log.lines().collect();
@@ -133,9 +168,9 @@ async fn pva2_a_prompt_gets_one_verdict_line_and_its_answer_joins_it() {
 
 #[tokio::test]
 async fn pva2_the_turn_end_answers_an_open_prompt_deny() {
-    let r = rig(shadow()).await;
+    let r = rig(advising()).await;
     r.hook(prompt("PermissionRequest")).await;
-    until_holds("the advisor is asked", || r.asked() == 1).await;
+    assert!(r.permission(true).await.unwrap());
     r.hook(json!({"hook_event_name": "Stop", "last_assistant_message": "Done."}))
         .await;
     let log = until_file(&r.fake.log).await;
@@ -145,10 +180,10 @@ async fn pva2_the_turn_end_answers_an_open_prompt_deny() {
 #[tokio::test]
 async fn pva2_a_verdict_changes_no_status() {
     let mut seen = Vec::new();
-    for toggles in [Toggles::default(), shadow()] {
+    for toggles in [Toggles::default(), advising()] {
         let r = rig(toggles).await;
         r.hook(prompt("PermissionRequest")).await;
-        if toggles.permission_advice_shadow {
+        if toggles.permission_advice {
             until_holds("the advisor is asked", || r.asked() == 1).await;
         }
         let tree = r.f.tree().await;
@@ -160,7 +195,7 @@ async fn pva2_a_verdict_changes_no_status() {
 
 #[tokio::test]
 async fn pva1_a_doors_prompt_gets_no_record() {
-    let r = rig(shadow()).await;
+    let r = rig(advising()).await;
     let workstream = r.f.workstream("team", None).await;
     let door =
         r.f.call("rail.startDoor", json!({"id": workstream}))
@@ -185,4 +220,57 @@ async fn pva1_an_off_point_asks_no_provider_and_logs_nothing() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(r.asked(), 0);
     assert!(!r.fake.log.exists());
+}
+
+#[tokio::test]
+async fn pva5_an_approve_verdict_allows_the_prompt() {
+    let r = rig(advising()).await;
+    assert!(r.permission(true).await.unwrap());
+}
+
+#[tokio::test]
+async fn pva5_a_hold_or_unsure_verdict_leaves_the_prompt() {
+    for verdict in [(0.1, 0.9), (0.6, 0.6)] {
+        let r = rig_with(advising(), verdict, Duration::ZERO).await;
+        assert!(!r.permission(true).await.unwrap(), "{verdict:?}");
+        assert_eq!(r.asked(), 1);
+    }
+}
+
+#[tokio::test]
+async fn pva5_a_late_verdict_leaves_the_prompt_within_the_wait() {
+    let r = rig_with(advising(), (0.9, 0.9), Duration::from_secs(5)).await;
+    let started = std::time::Instant::now();
+    assert!(!r.permission(true).await.unwrap());
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn pva5_an_off_switch_never_allows_and_asks_nothing() {
+    let r = rig(Toggles::default()).await;
+    assert!(!r.permission(true).await.unwrap());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(r.asked(), 0);
+}
+
+#[tokio::test]
+async fn pva5_the_signal_and_the_hook_ask_once_and_the_verdict_is_logged() {
+    let r = rig(advising()).await;
+    r.hook(prompt("PermissionRequest")).await;
+    assert!(r.permission(true).await.unwrap());
+    r.hook(prompt("PostToolUse")).await;
+    let log = until_file(&r.fake.log).await;
+    assert!(log.contains(" answer=allow provider=approve "), "{log}");
+    assert_eq!(r.asked(), 1);
+}
+
+#[tokio::test]
+async fn pva5_only_the_prompting_agent_may_ask() {
+    let r = rig(advising()).await;
+    assert!(r.permission(false).await.is_err());
+    assert_eq!(r.asked(), 0);
 }

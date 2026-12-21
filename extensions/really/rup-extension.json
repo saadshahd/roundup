@@ -12,19 +12,13 @@
       "name": "stopJudge",
       "label": "Stop judge",
       "type": "bool",
+      "default": true
+    },
+    {
+      "name": "permissionAdvice",
+      "label": "Permission advice",
+      "type": "bool",
       "default": false
-    },
-    {
-      "name": "stopJudgeShadow",
-      "label": "Stop judge in shadow",
-      "type": "bool",
-      "default": true
-    },
-    {
-      "name": "permissionAdviceShadow",
-      "label": "Permission advice in shadow",
-      "type": "bool",
-      "default": true
     },
     {
       "name": "model",
@@ -37,12 +31,6 @@
       "label": "Decision-model key",
       "type": "secret",
       "default": ""
-    },
-    {
-      "name": "keyVariable",
-      "label": "Variable with the model's key",
-      "type": "text",
-      "default": "TYPESAFE_API_KEY"
     },
     {
       "name": "gatewayAddress",
@@ -73,16 +61,10 @@
       "label": "Header for the token",
       "type": "text",
       "default": "Authorization"
-    },
-    {
-      "name": "recordings",
-      "label": "Folder for really's recordings",
-      "type": "text",
-      "default": ""
     }
   ],
   "value": "The lab's numbers, not this Mac's: 97.5% held-out coverage at 0.8/0.2 with none wrong, Brier 0.003 against 0.188, 159 ms median a call",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "leaves": [
     "~/.really/roundup"
   ]

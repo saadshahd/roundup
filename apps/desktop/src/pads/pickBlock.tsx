@@ -93,7 +93,7 @@ const tableOf = (body: string) => {
   return table;
 };
 
-/** PK1 to PK3, PK10: the options of a `pick` block in one row, one selected at a time; pressing the selected one again, or Enter on it, picks it. `kinds` draws each option's content as the Pad draws it alone. */
+/** PK1 to PK3, PK10: the options of a `pick` block in one row, one click picks and sends, a click on another changes the pick. `kinds` draws each option's content as the Pad draws it alone. */
 export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: BlockSend): VisualMount => (host, { text, place }) => {
   const parsed = readPick(text);
 
@@ -102,9 +102,9 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
   if ("error" in parsed) return showUnreadable(host, text, parsed.error);
 
   const releases: (() => void)[] = [];
-  const [selected, setSelected] = createSignal<string | null>(null);
   const [picked, setPicked] = createSignal<string | null>(null);
   const [delivery, show] = createSignal<Delivery>({ kind: "idle" });
+  let pending: string | null = null;
 
   const mountContent = (option: PickOption) => (body: HTMLElement) => {
     const kind = kinds().get(option.kind);
@@ -118,7 +118,7 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
     value: option.letter,
     label: copy.pickOption(option.letter, option.caption),
     get class() {
-      return ["pick-option", picked() === option.letter ? "is-picked" : ""].join(" ").trim();
+      return ["pick-option", picked() === null ? "" : picked() === option.letter ? "is-picked" : "is-unpicked"].join(" ").trim();
     },
     content: <>
       <span class="pick-letter">{option.letter}</span>
@@ -128,29 +128,25 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
   }));
 
   const choose = (letter: string | null) => {
-    const was = untrack(selected);
+    const was = untrack(picked);
 
-    if (letter === null && was !== null) {
-      setPicked(was);
-      const option = parsed.options.find((candidate) => candidate.letter === was);
-      const where = place?.() ?? { n: 1, heading: null };
+    if (letter === null || letter === was || letter === pending) return;
+    const option = parsed.options.find((candidate) => candidate.letter === letter);
+    const where = place?.() ?? { n: 1, heading: null };
+    const changed = was !== null;
+    const lead = copy.pickLead(letter, changed);
 
-      send(parsed.agent, copy.pickFill(was, option?.caption ?? "", where), show, "of");
+    pending = letter;
 
-      return;
-    }
+    send(parsed.agent, copy.pickFill(letter, option?.caption ?? "", where, changed), (next) => {
+      if (next.kind !== "sending") pending = null;
 
-    setPicked(null);
-    setSelected(letter);
+      if (next.kind === "sent") {
+        setPicked(letter);
+        show({ ...next, lead });
+      } else show(next);
+    }, "of");
   };
-
-  const outside = (event: Event) => {
-    // SAFETY: a pointerdown's target is a Node or null.
-    if (!host.contains(event.target as Node | null)) setSelected(null);
-  };
-
-  // listener-owner: removed by the release below.
-  document.addEventListener("pointerdown", outside);
 
   const dispose = render(() => (
     <>
@@ -158,21 +154,14 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
       class="pick-row"
       label={copy.pickBlock}
       choices={choices}
-      value={selected()}
+      value={picked()}
       onValueChange={choose}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && untrack(selected) !== null) {
-          event.stopPropagation();
-          setSelected(null);
-        }
-      }}
     />
     <DeliveryLine delivery={delivery()} />
     </>
   ), host);
 
   return () => {
-    document.removeEventListener("pointerdown", outside);
     dispose();
     releases.forEach((release) => release());
   };

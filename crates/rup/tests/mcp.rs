@@ -33,6 +33,10 @@ mod reconnect;
 mod removed_questions;
 #[path = "mcp/rewind.rs"]
 mod rewind;
+#[path = "mcp/spawn_timeout.rs"]
+mod spawn_timeout;
+#[path = "mcp/todo_list.rs"]
+mod todo_list;
 #[path = "mcp/tool_lists.rs"]
 mod tool_lists;
 use tool_lists::expected_tools;

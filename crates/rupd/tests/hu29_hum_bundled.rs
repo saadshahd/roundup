@@ -392,14 +392,18 @@ async fn hu95_a_real_daemon_draws_the_panel_and_one_answer_starts_the_kind() {
             .request("panel.read", json!({"dir": "hum"}))
             .await
             .ok()?;
-        read["panel"]["elements"][format!("wait-{id}")]
+        let elements = &read["panel"]["elements"];
+        elements[format!("wait-{id}-track")]
             .is_object()
             .then_some(read)
     })
     .await;
+    let elements = &panel["panel"]["elements"];
+    assert_eq!(elements[format!("wait-{id}")]["kind"], "wait-row");
     assert_eq!(
-        panel["panel"]["elements"][format!("wait-{id}-chip")]["kind"],
-        "chip"
+        elements[format!("wait-{id}-track")]["kind"],
+        "step-track",
+        "{elements}"
     );
     assert!(
         !log(&home).contains("could not draw"),

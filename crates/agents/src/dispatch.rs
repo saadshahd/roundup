@@ -453,6 +453,7 @@ impl Agents {
             node,
             &self.shared.runs(),
             &rail,
+            &rail.feedback_counts()?,
             crate::rail_view::finished_of(&rail, &p.id)?,
         )?;
         if p.visibility == contracts::agent::RailVisibility::Internal
@@ -482,6 +483,21 @@ impl Agents {
         }
     }
 
+    async fn agent_permission_advice(
+        &self,
+        ctx: &Ctx,
+        p: contracts::agent::PermissionParams,
+    ) -> Result<contracts::agent::PermissionVerdict, RpcError> {
+        if ctx.actor.kind != contracts::ActorKind::Agent || ctx.actor.id != p.id {
+            return Err(RpcError::forbidden(format!(
+                "{} may not answer the permission prompts of {}",
+                ctx.actor.id, p.id
+            )));
+        }
+        let allow = self.shared.permission_allowed(&p.id, &p.payload).await;
+        Ok(contracts::agent::PermissionVerdict { allow })
+    }
+
     async fn agent_signal(
         &self,
         ctx: &Ctx,
@@ -497,6 +513,8 @@ impl Agents {
             } = p;
             shared.follow_transcript(&id, &payload);
             let stop = payload.get("hook_event_name").and_then(|e| e.as_str()) == Some("Stop");
+            let agy_stop = crate::agy::owns(&payload)
+                && payload.get("hookEventName").and_then(|e| e.as_str()) == Some("Stop");
             shared.observe(
                 ctx.actor.clone(),
                 &id,
@@ -505,6 +523,9 @@ impl Agents {
             )?;
             if stop {
                 shared.wake_table_read(&id);
+            }
+            if agy_stop {
+                shared.ask_agy_stop(&id, &attempt);
             }
             Ok(None::<SignalOutcome>)
         }

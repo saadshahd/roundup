@@ -331,6 +331,11 @@ fn a4_the_settings_hold_one_command_per_state_event_and_two_at_start() {
     for (event, hook) in &expected {
         assert_eq!(&settings["hooks"][event], hook, "{event}");
     }
+    let permission = json!([{"hooks": [
+        signal,
+        {"type": "command", "command": [s.rup.to_str().unwrap(), "permission", "7"], "timeout": 5}
+    ]}]);
+    assert_eq!(settings["hooks"]["PermissionRequest"], permission);
 }
 
 fn brief(s: &Setup, id: &str, role: Role) -> String {
@@ -433,7 +438,10 @@ fn m11_permission_for_roundup_tools_is_still_allowed() {
 fn m11_the_brief_names_how_to_load_and_the_first_turn_tools() {
     let s = setup();
     for (role, first) in [
-        (Role::Agent, "Call `agent_context` and `todo_list` together"),
+        (
+            Role::Agent,
+            "Call `agent_context` and `todo_list {owner: \"me\"}` together",
+        ),
         (
             Role::Door,
             "Call `agent_context`, `message_list` and `agent_digest` together",

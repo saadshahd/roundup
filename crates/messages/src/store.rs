@@ -617,6 +617,31 @@ impl Store {
         Ok(first)
     }
 
+    pub(crate) fn mark_urgent(&self, id: u32) -> Result<(), Error> {
+        self.db
+            .execute(
+                "INSERT OR IGNORE INTO message_urgent (message_id) VALUES (?1)",
+                params![id],
+            )
+            .map(drop)
+            .map_err(Error::internal)
+    }
+
+    pub(crate) fn pending_urgent(&self) -> Result<Vec<u32>, Error> {
+        let mut statement = self
+            .db
+            .prepare(
+                "SELECT u.message_id FROM message_urgent u JOIN messages m ON m.id = u.message_id
+                 WHERE m.status = 'pending' ORDER BY u.message_id",
+            )
+            .map_err(Error::internal)?;
+        statement
+            .query_map([], |row| row.get(0))
+            .map_err(Error::internal)?
+            .collect::<Result<_, _>>()
+            .map_err(Error::internal)
+    }
+
     pub(crate) fn resent(&self, id: u32) -> Result<bool, Error> {
         self.db
             .query_row(
@@ -823,6 +848,17 @@ impl Store {
         open.into_iter()
             .map(|m| self.payload(m.id).map(|payload| (m, payload)))
             .collect()
+    }
+
+    pub(crate) fn drop_answered(&self, id: u32) -> Result<bool, Error> {
+        let changed = self
+            .db
+            .execute(
+                "UPDATE messages SET status = 'dropped', reason = ?2 WHERE id = ?1 AND status = 'pending'",
+                params![id, text_of(Reason::Replaced)],
+            )
+            .map_err(Error::internal)?;
+        Ok(changed == 1)
     }
 
     pub(crate) fn drop_merged(&self, id: u32) -> Result<bool, Error> {

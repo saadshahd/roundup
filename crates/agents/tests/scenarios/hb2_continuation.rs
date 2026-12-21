@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use crate::common::{Fixture, status_of};
 use contracts::Kind;
@@ -33,4 +33,29 @@ async fn hb2_without_a_continuation_the_ended_message_is_unchanged() {
         .await
         .unwrap();
     assert!(handed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn ax11230b_the_todos_move_before_the_continuation_has_a_terminal() {
+    let seen: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let cell: Arc<OnceLock<Weak<Fixture>>> = Arc::default();
+    let wiring = {
+        let (seen, cell) = (Arc::clone(&seen), Arc::clone(&cell));
+        agents::Quiet::default().with_todos(move |_, to| {
+            let f = cell.get().and_then(Weak::upgrade).unwrap();
+            let node = f.agents.tree().unwrap().into_iter().find(|n| n.id == to);
+            seen.lock()
+                .unwrap()
+                .push(node.is_some_and(|n| n.terminal_id().is_none()));
+        })
+    };
+    let f = Arc::new(Fixture::running_wired(":", wiring));
+    cell.set(Arc::downgrade(&f)).unwrap();
+    let a = f.spawn(None, None).await.unwrap().base.id;
+    f.until(|tree| status_of(tree, &a).kind == Kind::Done).await;
+    f.agents
+        .start_pickup(&f.ctx(), &a, "note-a", "Next step: x", false, None)
+        .await
+        .unwrap();
+    assert_eq!(*seen.lock().unwrap(), [true]);
 }

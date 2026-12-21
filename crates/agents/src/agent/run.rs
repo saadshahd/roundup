@@ -93,6 +93,14 @@ impl Slot {
         }
     }
 
+    pub(crate) fn is_starting(&self) -> bool {
+        match self {
+            Self::Starting { .. } => true,
+            Self::Running(run) => run.session_started().is_none(),
+            _ => false,
+        }
+    }
+
     pub(crate) fn request_start(&mut self, settle: bool, requested: Option<&str>) {
         if settle {
             self.settle_name();

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
-import type { SettingValue } from "@contracts/extension/SettingValue";
+import type { SettingValue } from "@contracts/extension_settings/SettingValue";
 import type { Capability } from "@contracts/extension/Capability";
 import { RpcError } from "../app/seam";
 import { ConnectedProjectContext } from "../state/connectedProject";

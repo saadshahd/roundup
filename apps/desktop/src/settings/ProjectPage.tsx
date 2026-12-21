@@ -11,12 +11,14 @@ import { markControl } from "./place";
 import { Tabs } from "../ui/Tabs";
 import { Combobox } from "../ui/Combobox";
 import { Field } from "../ui/Field";
+import { Switch } from "../ui/Switch";
 
 /** U7887a: the Project page of Settings, for the connection it sits in: Worktrees and Models. */
 export const ProjectPage = () => {
   const { app } = useConnectedProject();
   const [failure, setFailure] = createSignal<string | null>(null);
 
+  const [worktreesOn, setWorktreesOn] = createSignal<boolean | undefined>(undefined);
   const [savedCheck, setSavedCheck] = createSignal<string | null | undefined>(undefined);
   const [checkText, setCheckText] = createSignal("");
 
@@ -33,6 +35,7 @@ export const ProjectPage = () => {
     const message = await failureOf(async () => {
       const project = await app.rpc("project.get", null);
       setModels(project.models.roles);
+      setWorktreesOn(project.worktrees.on);
       setSavedCheck(project.worktrees.check);
       setCheckText(project.worktrees.check ?? "");
     });
@@ -55,6 +58,19 @@ export const ProjectPage = () => {
       setFailure(message);
       await failureOf(async () => { setModels((await app.rpc("project.get", null)).models.roles); });
     });
+  };
+
+  const switchWorktrees = async (on: boolean) => {
+    const previous = worktreesOn();
+
+    setWorktreesOn(on);
+    setFailure(null);
+    const message = await failureOf(() => app.rpc("project.setWorktrees", { on, check: null, project: null }));
+
+    if (message === null) return;
+
+    setFailure(message);
+    setWorktreesOn(previous);
   };
 
   let savingCheck = false;
@@ -90,32 +106,37 @@ export const ProjectPage = () => {
 
   const offerOf = (role: string) => engines().find(item => item.id === chosen(role)?.engine);
 
+  const picker = (role: string, label: string, options: readonly { id: string; label: string }[], value: string | null | undefined, onSelect: (value: string) => void) => (
+    <Show when={options.length || !chosen(role)?.engine} fallback={<span />}>
+      <Combobox.Picker label={`${roleLabel(role)} ${label}`} value={value ?? ""} disabled={options.length === 0} savedLabel={copy.pickEngineFirst}
+        items={options.length ? [...defaults, ...options.map(item => ({ value: item.id, label: item.label }))] : []} onSelect={onSelect} />
+    </Show>
+  );
+
   const modelRow = (role: string) => (
     <div class="settings-models-row" role="group" aria-label={roleLabel(role)}>
       <span class="settings-models-role">{roleLabel(role)}</span>
       <Combobox.Picker label={`${roleLabel(role)} ${copy.engine}`} value={chosen(role)?.engine ?? ""}
         items={[...defaults, ...engines().map(item => ({ value: item.id, label: item.label }))]}
         onSelect={engine => chooseModels(role, { engine: engine || null, model: null, effort: null })} />
-      <Show when={offerOf(role)?.models.length} fallback={<span />}><Combobox.Picker label={`${roleLabel(role)} ${copy.model}`} value={chosen(role)?.model ?? ""}
-        items={[...defaults, ...(offerOf(role)?.models ?? []).map(item => ({ value: item.id, label: item.label }))]}
-        onSelect={model => chooseModels(role, { model: model || null })} /></Show>
-      <Show when={offerOf(role)?.efforts.length} fallback={<span />}><Combobox.Picker label={`${roleLabel(role)} ${copy.effort}`} value={chosen(role)?.effort ?? ""}
-        items={[...defaults, ...(offerOf(role)?.efforts ?? []).map(item => ({ value: item.id, label: item.label }))]}
-        onSelect={effort => chooseModels(role, { effort: effort || null })} /></Show>
+      {picker(role, copy.model, offerOf(role)?.models ?? [], chosen(role)?.model, model => chooseModels(role, { model: model || null }))}
+      {picker(role, copy.effort, offerOf(role)?.efforts ?? [], chosen(role)?.effort, effort => chooseModels(role, { effort: effort || null }))}
     </div>
   );
 
-  const checkField = () => markControl("check", () => <label class="app-dialog-field settings-check-field">
-          <span>{copy.checkField}</span>
-          <textarea class="field-frame" rows={1} aria-label={copy.checkField} value={checkText()} disabled={savedCheck() === undefined}
-            onInput={event => setCheckText(event.currentTarget.value)} onBlur={() => void commitCheck()}
+  const checkField = () => markControl("check", () => <Field.Root class="settings-field settings-check-field" disabled={worktreesOn() !== true || savedCheck() === undefined}>
+          <Field.Label>{copy.checkField}</Field.Label>
+          <Field.Textarea class="field-frame settings-check-input" rows={1} aria-label={copy.checkField} placeholder={copy.checkPlaceholder} value={checkText()}
+            onValueChange={setCheckText} onBlur={() => void commitCheck()}
             onKeyDown={event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); void commitCheck(); } }} />
-        </label>);
+          <Field.HelperText>{copy.checkHint}</Field.HelperText>
+        </Field.Root>);
 
   return <>
-    <SettingsGroup name={copy.worktreesGroup}><div class="app-dialog-form settings-project-form">
+    <SettingsGroup name={copy.worktreesGroup}>
+      <Switch description={copy.worktreesSwitchHint} showDescription checked={worktreesOn() === true} disabled={worktreesOn() === undefined} onCheckedChange={on => void switchWorktrees(on)}>{copy.worktreesSwitch}</Switch>
       {checkField()}
-    </div></SettingsGroup>
+    </SettingsGroup>
     <Show when={roles().length}><SettingsGroup name={copy.modelsGroup}><div class="settings-models-row settings-models-head" aria-hidden="true"><span /><span>{copy.engine}</span><span>{copy.model}</span><span>{copy.effort}</span></div><For each={roles()}>{modelRow}</For></SettingsGroup></Show>
   </>;
 };
@@ -126,9 +147,9 @@ export const ProjectContent = (props: { connection: ConnectedProject | undefined
 );
 
 /** U7887c: the Project page's tab and its content, offered while a Project is viewed. */
-export const ProjectTab = (props: { viewed: string | null }) => (
+export const ProjectTab = (props: { viewed: string | null; name: string }) => (
   <Show when={props.viewed}>
-    <div class="settings-category" aria-hidden="true">{copy.settingsProject}</div>
-    <Tabs.Trigger value={copy.settingsProject}>{copy.settingsProject}</Tabs.Trigger>
+    <div class="settings-category" aria-hidden="true">{copy.categoryProject(props.name)}</div>
+    <Tabs.Trigger value={copy.settingsProjectPage}>{copy.settingsProject}</Tabs.Trigger>
   </Show>
 );

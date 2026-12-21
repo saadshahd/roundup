@@ -49,7 +49,7 @@ pub struct Toggles {
     pub start_screen_shadow: bool,
     pub screen_ask: bool,
     pub screen_ask_shadow: bool,
-    pub permission_advice_shadow: bool,
+    pub permission_advice: bool,
 }
 
 impl Toggles {
@@ -63,7 +63,7 @@ impl Toggles {
             Point::Placement => self.placement,
             Point::StartScreen => self.start_screen,
             Point::ScreenAsk => self.screen_ask,
-            Point::PermissionAdvice => false,
+            Point::PermissionAdvice => self.permission_advice,
         }
     }
 
@@ -73,7 +73,7 @@ impl Toggles {
             Point::Placement => self.placement_shadow,
             Point::StartScreen => self.start_screen_shadow,
             Point::ScreenAsk => self.screen_ask_shadow,
-            Point::PermissionAdvice => self.permission_advice_shadow,
+            Point::PermissionAdvice => false,
         }
     }
 }

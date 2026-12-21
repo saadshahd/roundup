@@ -15,81 +15,10 @@ import { afterPaint } from "./nativeSurfaceGeometry";
 import { parseRgba, themeToPalette, type GpuMousePayload } from "./nativeProtocol";
 import { Pane } from "./Pane";
 import { connectFakeProject } from "./paneHarness";
+import { mockRect, nextFrame, setupMockIpc, settle } from "../testing/nativeEmulatorHarness";
 import { createScreens, MAX_LIVE_EMULATORS, type Screens } from "./screens";
 import type { TerminalTheme } from "./theme";
 
-type RecordedCall = { cmd: string; args: InvokeArgs | undefined };
-
-type MockIpcResponse = void | null | boolean | string | { cols: number; rows: number } | Promise<void>;
-
-const setupMockIpc = (override?: (cmd: string, args: InvokeArgs | undefined) => MockIpcResponse | undefined) => {
-  const calls: RecordedCall[] = [];
-  let currentSelection = "selected text";
-
-  mockWindows("main");
-  mockIPC((cmd, args) => {
-    calls.push({ cmd, args });
-
-    if (override) {
-      const overridden = override(cmd, args);
-
-      if (overridden !== undefined) return overridden;
-    }
-
-    if (cmd === "plugin:gpu-terminal|gpu_terminal_find") return true;
-
-    if (cmd === "plugin:gpu-terminal|gpu_terminal_set_rect") {
-      // SAFETY: the emulator always invokes set_rect with a rect argument; the mock reads its size.
-      const rect = (args as { rect: { width: number; height: number } }).rect;
-
-      return { cols: Math.max(2, Math.floor(rect.width / 10)), rows: Math.max(1, Math.floor(rect.height / 20)) };
-    }
-
-    if (cmd === "plugin:gpu-terminal|gpu_terminal_selection") return currentSelection;
-
-    if (cmd === "plugin:gpu-terminal|gpu_terminal_serialize") return { cols: 80, rows: 24, data: "hello\r\n" };
-
-    if (cmd === "plugin:gpu-terminal|gpu_terminal_turns") {
-      return [{ first: 0, last: 2, exit: 0, cwd: "/tmp", command: "ls" }];
-    }
-
-    if (cmd === "plugin:gpu-terminal|gpu_terminal_select_turn") {
-      currentSelection = "$ ls\nout";
-
-      return currentSelection;
-    }
-
-    if (cmd === "plugin:gpu-terminal|gpu_terminal_play_lines") {
-      return [{ row: 1, span: 1, command: "just check" }];
-    }
-
-    if (cmd === "plugin:gpu-terminal|gpu_terminal_scroll_place") {
-      return { line: 12, anchor: "cmd" };
-    }
-
-    return null;
-  }, { shouldMockEvents: true });
-
-  return {
-    calls,
-    forCmd: (name: string) => calls.filter(call => call.cmd === `plugin:gpu-terminal|${name}`),
-  };
-};
-
-const mockRect = (element: HTMLElement, rect: { x: number; y: number; width: number; height: number }) => {
-  vi.spyOn(element, "getBoundingClientRect").mockReturnValue({
-    ...rect,
-    top: rect.y,
-    left: rect.x,
-    right: rect.x + rect.width,
-    bottom: rect.y + rect.height,
-    toJSON: () => rect,
-  });
-};
-
-const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-
-const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
 afterEach(async () => {
   setResizeDragging(false);
@@ -336,6 +265,50 @@ describe("NativeEmulator release while the window draws no frames", () => {
 });
 
 describe("NativeEmulator geometry sync and Pane integration", () => {
+  it("gt23_moving_loop_stops_when_layout_settles", async () => {
+    const ipc = setupMockIpc();
+    const host = document.createElement("div");
+
+    document.body.append(host);
+
+    let currentRect = { x: 40, y: 60, width: 800, height: 400 };
+
+    mockRect(host, currentRect);
+
+    const emulator = createNativeGpuEmulators()("t-23");
+
+    await emulator.ready;
+    emulator.show(host, true);
+    await settle();
+    await nextFrame();
+    await nextFrame();
+
+    const raf = vi.spyOn(window, "requestAnimationFrame");
+
+    setResizeDragging(true);
+    flush();
+    currentRect = { x: 80, y: 60, width: 760, height: 400 };
+    mockRect(host, currentRect);
+    await nextFrame();
+    await nextFrame();
+    expect(ipc.forCmd("gpu_terminal_set_rect").at(-1)?.args).toMatchObject({ rect: currentRect });
+
+    setResizeDragging(false);
+    flush();
+    await nextFrame();
+    await nextFrame();
+    await nextFrame();
+
+    const settled = raf.mock.calls.length;
+
+    await nextFrame();
+    await nextFrame();
+    await nextFrame();
+    expect(raf.mock.calls.length - 3).toBe(settled);
+    expect(ipc.forCmd("gpu_terminal_set_rect").at(-1)?.args).toMatchObject({ rect: currentRect });
+    emulator.dispose();
+  });
+
   it("gt3_geometry: coalesces resize bursts, tracks DPR and layoutMoving, and hides behind overlays", async () => {
     const ipc = setupMockIpc();
 
@@ -721,6 +694,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     emulator.onResize?.(size => resizes.push(size));
     emulator.show(host, false);
     await waitFor(() => expect(resizes).toEqual([{ cols: 80, rows: 30 }]));
+    await waitFor(() => expect(ipc.forCmd("gpu_terminal_resize")).toHaveLength(1));
 
     const afterInitial = ipc.forCmd("gpu_terminal_resize").length;
 

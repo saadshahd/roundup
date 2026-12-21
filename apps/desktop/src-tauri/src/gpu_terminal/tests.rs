@@ -304,6 +304,14 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
     assert_eq!(
         invoke(
             &window,
+            "gpu_terminal_set_reserved_chords",
+            json!({ "terminalId": "t1", "chords": [{ "key": "1", "shift": false, "control": false, "option": true, "command": false }] })
+        ),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        invoke(
+            &window,
             "gpu_terminal_scroll_place",
             json!({ "terminalId": "t1" })
         ),
@@ -965,34 +973,4 @@ fn gt4_gt6_gpu_terminal_mouse_acl_drag_hover_wheel_and_option_keys() {
         ),
         Ok(Value::Null)
     );
-}
-
-#[test]
-fn u8892k_a_detached_terminal_holds_no_drawable_or_surface() {
-    let (_app, window) = test_window();
-    let rect = json!({ "x": 120.0, "y": 40.0, "width": 900.0, "height": 600.0 });
-    let state = window.state::<state::GpuTerminalState>();
-    let mut kept = Vec::new();
-    for at in 0..4 {
-        let id = format!("u8892k{at}");
-        let args = json!({ "terminalId": id, "rect": rect, "dpr": 2.0 });
-        assert_eq!(
-            invoke(&window, "gpu_terminal_attach", args),
-            Ok(Value::Null)
-        );
-        kept.push((
-            id.clone(),
-            state.manager().get(&id).map(|h| Arc::downgrade(&h)),
-        ));
-    }
-    for (id, weak) in &kept {
-        let detach = invoke(&window, "gpu_terminal_detach", json!({ "terminalId": id }));
-        assert_eq!(detach, Ok(Value::Null));
-        assert!(state.manager().get(id).is_none());
-        assert!(
-            weak.as_ref().is_some_and(|w| w.upgrade().is_none()),
-            "{id} session and its textures outlive detach"
-        );
-    }
-    assert_eq!(state.manager().ids(), Vec::<String>::new());
 }

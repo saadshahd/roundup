@@ -223,8 +223,12 @@ fn service(process: &Process) -> bool {
     let name = |arg: &str| arg.rsplit('/').next().unwrap_or(arg).to_owned();
     let program = process.command.first().map(|p| name(p)).unwrap_or_default();
     let rup_args = |args: &[String]| {
-        args.get(1)
-            .is_some_and(|arg| matches!(arg.as_str(), "mcp" | "signal" | "context" | "urgent"))
+        args.get(1).is_some_and(|arg| {
+            matches!(
+                arg.as_str(),
+                "mcp" | "signal" | "context" | "urgent" | "permission"
+            )
+        })
     };
     let rup = program == "rup" && rup_args(&process.command);
     // A hook runs through a shell: `sh -c "rup signal 7"` is the hook, not work.

@@ -1,31 +1,34 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::PoisonError;
 use std::time::Duration;
 
 use contracts::decide::{Answer, Question};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use tokio::sync::watch;
 
 use crate::Shared;
 use crate::claude_code::decide::{Decider, Mode, Point, log_shadow};
 
 const BOUND: Duration = Duration::from_secs(20);
 
+const WAIT: Duration = Duration::from_millis(2500);
+
 const SURE: f64 = 0.8;
 
 const NOT_PERMISSIONS: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
 
+const TURN_ENDS: [&str; 4] = ["UserPromptSubmit", "Stop", "StopFailure", "SessionEnd"];
+
 const ASK: &str = "Would the user allow this tool call if asked?";
+
+pub(crate) type Key = (String, String, String);
+
+pub(crate) type Verdict = watch::Receiver<Option<String>>;
 
 pub(crate) struct Prompt {
     tool: String,
     input: String,
-    verdict: Arc<OnceLock<String>>,
-}
-
-#[derive(Default)]
-struct Step {
-    advise: Option<(Arc<OnceLock<String>>, String)>,
-    answered: Vec<(Prompt, &'static str)>,
+    verdict: Verdict,
 }
 
 fn hash(input: &Value) -> String {
@@ -37,29 +40,41 @@ fn hash(input: &Value) -> String {
         .collect()
 }
 
-fn step(open: &mut Vec<Prompt>, payload: &Value, advised: impl FnOnce() -> bool) -> Step {
+fn state(tool: &str, payload: &Value) -> String {
+    json!({
+        "tool": tool,
+        "input": payload["tool_input"],
+        "cwd": payload["cwd"],
+    })
+    .to_string()
+}
+
+fn prompted(payload: &Value) -> Option<&str> {
     let tool = payload["tool_name"].as_str().unwrap_or_default();
-    match payload["hook_event_name"].as_str() {
-        Some("PermissionRequest") if !tool.is_empty() && !NOT_PERMISSIONS.contains(&tool) => {
-            if !advised() {
-                return Step::default();
-            }
-            let verdict = Arc::new(OnceLock::new());
+    (payload["hook_event_name"].as_str() == Some("PermissionRequest")
+        && !tool.is_empty()
+        && !NOT_PERMISSIONS.contains(&tool))
+    .then_some(tool)
+}
+
+fn step(
+    open: &mut Vec<Prompt>,
+    payload: &Value,
+    advise: impl FnOnce(&str, &str) -> Option<Verdict>,
+) -> Vec<(Prompt, &'static str)> {
+    if let Some(tool) = prompted(payload) {
+        let input = hash(&payload["tool_input"]);
+        if let Some(verdict) = advise(tool, &input) {
             open.push(Prompt {
                 tool: tool.to_owned(),
-                input: hash(&payload["tool_input"]),
-                verdict: Arc::clone(&verdict),
+                input,
+                verdict,
             });
-            let state = json!({
-                "tool": tool,
-                "input": payload["tool_input"],
-                "cwd": payload["cwd"],
-            });
-            Step {
-                advise: Some((verdict, state.to_string())),
-                answered: Vec::new(),
-            }
         }
+        return Vec::new();
+    }
+    let tool = payload["tool_name"].as_str().unwrap_or_default();
+    match payload["hook_event_name"].as_str() {
         Some("PostToolUse" | "PostToolUseFailure") => {
             let input = hash(&payload["tool_input"]);
             let (same, rest): (Vec<_>, Vec<_>) = open
@@ -67,20 +82,15 @@ fn step(open: &mut Vec<Prompt>, payload: &Value, advised: impl FnOnce() -> bool)
                 .partition(|prompt| prompt.tool == tool && prompt.input == input);
             *open = rest;
             let newest = same.len().saturating_sub(1);
-            Step {
-                advise: None,
-                answered: same
-                    .into_iter()
-                    .enumerate()
-                    .map(|(at, prompt)| (prompt, if at == newest { "allow" } else { "deny" }))
-                    .collect(),
-            }
+            same.into_iter()
+                .enumerate()
+                .map(|(at, prompt)| (prompt, if at == newest { "allow" } else { "deny" }))
+                .collect()
         }
-        Some("UserPromptSubmit" | "Stop" | "StopFailure" | "SessionEnd") => Step {
-            advise: None,
-            answered: open.drain(..).map(|prompt| (prompt, "deny")).collect(),
-        },
-        _ => Step::default(),
+        Some(event) if TURN_ENDS.contains(&event) => {
+            open.drain(..).map(|prompt| (prompt, "deny")).collect()
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -101,16 +111,30 @@ fn verdict(answers: &[Answer]) -> String {
     format!("{word} yes={yes} confidence={confidence}")
 }
 
+fn approves(said: Option<&str>) -> bool {
+    said.is_some_and(|said| said.starts_with("approve "))
+}
+
 impl Shared {
     pub(super) fn advise_permission(&self, open: &mut Vec<Prompt>, id: &str, payload: &Value) {
         let decider = Decider::slotted(self.decide.clone());
-        let step = step(open, payload, || {
-            decider.mode(Point::PermissionAdvice) == Some(Mode::Shadow)
+        let answered = step(open, payload, |tool, input| {
+            (decider.mode(Point::PermissionAdvice) == Some(Mode::On))
+                .then(|| self.verdict(id, tool, input, state(tool, payload)))
         });
-        if let Some((slot, state)) = step.advise {
-            self.ask_advisor(id, slot, state);
+        {
+            let mut advice = self.advice.lock().unwrap_or_else(PoisonError::into_inner);
+            for (prompt, _) in &answered {
+                advice.remove(&(id.to_owned(), prompt.tool.clone(), prompt.input.clone()));
+            }
+            if payload["hook_event_name"]
+                .as_str()
+                .is_some_and(|event| TURN_ENDS.contains(&event))
+            {
+                advice.retain(|(agent, _, _), _| agent != id);
+            }
         }
-        if step.answered.is_empty() {
+        if answered.is_empty() {
             return;
         }
         let Some(shared) = self.me.upgrade() else {
@@ -124,15 +148,48 @@ impl Shared {
             if shared.is_door(&id) {
                 return;
             }
-            for (prompt, answer) in step.answered {
-                let said = prompt.verdict.get().map_or("late", String::as_str);
+            for (prompt, answer) in answered {
+                let said = prompt.verdict.borrow().clone();
                 let record = format!(
                     "agent={id} tool={} input={} answer={answer}",
                     prompt.tool, prompt.input
                 );
-                log_shadow(&log, Point::PermissionAdvice, &record, said);
+                log_shadow(
+                    &log,
+                    Point::PermissionAdvice,
+                    &record,
+                    said.as_deref().unwrap_or("late"),
+                );
             }
         });
+    }
+
+    pub(crate) async fn permission_allowed(&self, id: &str, payload: &Value) -> bool {
+        let Some(tool) = prompted(payload) else {
+            return false;
+        };
+        let on =
+            Decider::slotted(self.decide.clone()).mode(Point::PermissionAdvice) == Some(Mode::On);
+        if !on || self.is_door(id) {
+            return false;
+        }
+        let input = hash(&payload["tool_input"]);
+        let mut verdict = self.verdict(id, tool, &input, state(tool, payload));
+        let said = tokio::time::timeout(WAIT, verdict.wait_for(Option::is_some)).await;
+        matches!(said, Ok(Ok(said)) if approves(said.as_deref()))
+    }
+
+    fn verdict(&self, id: &str, tool: &str, input: &str, state: String) -> Verdict {
+        let key = (id.to_owned(), tool.to_owned(), input.to_owned());
+        let mut advice = self.advice.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(verdict) = advice.get(&key) {
+            return verdict.clone();
+        }
+        let (said, verdict) = watch::channel(None);
+        advice.insert(key, verdict.clone());
+        drop(advice);
+        self.ask_advisor(id, said, state);
+        verdict
     }
 
     fn is_door(&self, id: &str) -> bool {
@@ -141,7 +198,7 @@ impl Shared {
             .is_ok_and(|node| node.kind() == contracts::agent::NodeKind::Workstream)
     }
 
-    fn ask_advisor(&self, id: &str, slot: Arc<OnceLock<String>>, state: String) {
+    fn ask_advisor(&self, id: &str, said: watch::Sender<Option<String>>, state: String) {
         let Some(shared) = self.me.upgrade() else {
             return;
         };
@@ -157,9 +214,9 @@ impl Shared {
             let reply = Decider::slotted(shared.decide.clone())
                 .decide_typed(Point::PermissionAdvice, state, vec![question], BOUND)
                 .await;
-            let said =
+            let verdict =
                 reply.map_or_else(|err| format!("error: {err}"), |answers| verdict(&answers));
-            let _ = slot.set(said);
+            said.send_replace(Some(verdict));
         });
     }
 }
@@ -173,42 +230,32 @@ mod tests {
         json!({"hook_event_name": event, "tool_name": tool, "tool_input": {"command": command}})
     }
 
-    fn answered(step: &Step) -> Vec<(&str, &str)> {
-        step.answered
+    fn advised(_: &str, _: &str) -> Option<Verdict> {
+        Some(watch::channel(None).1)
+    }
+
+    fn answered(answers: &[(Prompt, &'static str)]) -> Vec<(String, &'static str)> {
+        answers
             .iter()
-            .map(|(prompt, answer)| (prompt.tool.as_str(), *answer))
+            .map(|(prompt, answer)| (prompt.tool.clone(), *answer))
             .collect()
     }
 
     #[test]
     fn pva2_a_run_answers_only_its_own_prompt_and_the_turn_end_the_rest() {
         let mut open = Vec::new();
-        assert!(
-            step(&mut open, &hook("PermissionRequest", "Bash", "ls"), || true)
-                .advise
-                .is_some()
+        step(&mut open, &hook("PermissionRequest", "Bash", "ls"), advised);
+        step(
+            &mut open,
+            &hook("PermissionRequest", "Bash", "rm x"),
+            advised,
         );
-        assert!(
-            step(
-                &mut open,
-                &hook("PermissionRequest", "Bash", "rm x"),
-                || true
-            )
-            .advise
-            .is_some()
-        );
-        let ran = step(&mut open, &hook("PostToolUse", "Bash", "ls"), || true);
-        assert_eq!(answered(&ran), [("Bash", "allow")]);
-        assert!(
-            answered(&step(
-                &mut open,
-                &hook("PostToolUse", "Bash", "pwd"),
-                || true
-            ))
-            .is_empty()
-        );
-        let end = step(&mut open, &hook("Stop", "", ""), || true);
-        assert_eq!(answered(&end), [("Bash", "deny")]);
+        assert_eq!(open.len(), 2);
+        let ran = step(&mut open, &hook("PostToolUse", "Bash", "ls"), advised);
+        assert_eq!(answered(&ran), [("Bash".to_owned(), "allow")]);
+        assert!(step(&mut open, &hook("PostToolUse", "Bash", "pwd"), advised).is_empty());
+        let end = step(&mut open, &hook("Stop", "", ""), advised);
+        assert_eq!(answered(&end), [("Bash".to_owned(), "deny")]);
         assert!(open.is_empty());
     }
 
@@ -216,28 +263,31 @@ mod tests {
     fn pva4_a_run_answers_the_newest_identical_prompt_and_the_older_ones_deny() {
         let mut open = Vec::new();
         for _ in 0..2 {
-            step(&mut open, &hook("PermissionRequest", "Bash", "ls"), || true);
+            step(&mut open, &hook("PermissionRequest", "Bash", "ls"), advised);
         }
-        step(&mut open, &hook("PermissionRequest", "Bash", "pwd"), || {
-            true
-        });
+        step(
+            &mut open,
+            &hook("PermissionRequest", "Bash", "pwd"),
+            advised,
+        );
         let newest = open[1].verdict.clone();
-        let ran = step(&mut open, &hook("PostToolUse", "Bash", "ls"), || true);
-        assert_eq!(answered(&ran), [("Bash", "deny"), ("Bash", "allow")]);
-        assert!(Arc::ptr_eq(&ran.answered[1].0.verdict, &newest));
+        let ran = step(&mut open, &hook("PostToolUse", "Bash", "ls"), advised);
+        assert_eq!(
+            answered(&ran),
+            [("Bash".to_owned(), "deny"), ("Bash".to_owned(), "allow")]
+        );
+        assert!(ran[1].0.verdict.same_channel(&newest));
         assert_eq!(open.len(), 1);
     }
 
     #[test]
     fn pva4_a_run_with_no_open_prompt_records_nothing() {
         let mut open = Vec::new();
-        step(&mut open, &hook("PermissionRequest", "Bash", "ls"), || true);
+        step(&mut open, &hook("PermissionRequest", "Bash", "ls"), advised);
         for event in ["PostToolUse", "PostToolUseFailure"] {
-            let ran = step(&mut open, &hook(event, "Bash", "pwd"), || true);
-            assert!(ran.answered.is_empty());
+            assert!(step(&mut open, &hook(event, "Bash", "pwd"), advised).is_empty());
         }
-        let other = step(&mut open, &hook("PostToolUse", "Edit", "ls"), || true);
-        assert!(other.answered.is_empty());
+        assert!(step(&mut open, &hook("PostToolUse", "Edit", "ls"), advised).is_empty());
         assert_eq!(open.len(), 1);
     }
 
@@ -251,10 +301,9 @@ mod tests {
     fn pva1_a_question_or_a_plan_opens_no_prompt() {
         let mut open = Vec::new();
         for tool in NOT_PERMISSIONS {
-            let step = step(&mut open, &hook("PermissionRequest", tool, ""), || {
+            step(&mut open, &hook("PermissionRequest", tool, ""), |_, _| {
                 panic!("{tool} asks no decider")
             });
-            assert!(step.advise.is_none());
         }
         assert!(open.is_empty());
     }
@@ -272,5 +321,18 @@ mod tests {
         assert!(said(0.1, 0.9).starts_with("hold "));
         assert!(said(0.9, 0.5).starts_with("unsure "));
         assert!(verdict(&[]).starts_with("error: "));
+    }
+
+    #[test]
+    fn pva5_only_an_approve_verdict_allows() {
+        assert!(approves(Some("approve yes=0.9 confidence=0.9")));
+        for said in [
+            None,
+            Some("hold yes=0.1 confidence=0.9"),
+            Some("unsure yes=0.6 confidence=0.6"),
+            Some("error: no answer in 20 seconds"),
+        ] {
+            assert!(!approves(said));
+        }
     }
 }

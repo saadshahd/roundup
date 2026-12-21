@@ -79,6 +79,12 @@ pub struct Todo {
     #[serde(default)]
     pub pr: Option<u32>,
     #[schemars(
+        description = "SA11346b: whether the merge of `pr` completes this Todo; `false` records the merge and leaves the Todo open, for a Todo the PR is one step of. A Todo from before this field reads `true`."
+    )]
+    #[serde(default = "closes", skip_serializing_if = "is_closing")]
+    #[specta(optional, type = bool)]
+    pub pr_closes: bool,
+    #[schemars(
         description = "T9432a: one line of at most 200 characters saying how the bet is measured; unset shows nothing."
     )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -94,6 +100,32 @@ pub struct Todo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Option<Handling>)]
     pub handling: Option<Handling>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "M11326a: which Todos `todo.list` keeps. Every field is optional; `rup` and the `todo_list` tool answer open Todos only, 50 at most, when `done` and `limit` are omitted."
+)]
+pub struct ListParams {
+    #[schemars(
+        description = "Keeps only Todos this owner holds: `me`, a Rail name, `name:<Rail name>`, a canonical Agent id or an explicit Actor."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = Owner)]
+    pub owner: Option<Owner>,
+    #[schemars(
+        description = "Keeps only Todos with this `done`; the `todo_list` tool and `rup` treat omitted as false."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = bool)]
+    pub done: Option<bool>,
+    #[schemars(
+        range(min = 1, max = 500),
+        description = "Keeps the first this many, 1 to 500."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = specta_typescript::Number)]
+    pub limit: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -147,6 +179,12 @@ pub struct TodoRow {
     #[serde(default)]
     pub pr: Option<u32>,
     #[schemars(
+        description = "SA11346b: whether the merge of `pr` completes this Todo; `false` records the merge and leaves the Todo open, for a Todo the PR is one step of. A Todo from before this field reads `true`."
+    )]
+    #[serde(default = "closes", skip_serializing_if = "is_closing")]
+    #[specta(optional, type = bool)]
+    pub pr_closes: bool,
+    #[schemars(
         description = "T9432a: one line of at most 200 characters saying how the bet is measured; unset shows nothing."
     )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -182,6 +220,7 @@ impl From<Todo> for TodoRow {
             refs,
             priority,
             pr,
+            pr_closes,
             metric,
             kill_on,
             handling,
@@ -201,6 +240,7 @@ impl From<Todo> for TodoRow {
             refs,
             priority,
             pr,
+            pr_closes,
             metric,
             kill_on,
             handling,
@@ -236,6 +276,12 @@ pub struct CreateParams {
     #[serde(default)]
     #[specta(optional, type = Option<u32>)]
     pub pr: Option<u32>,
+    #[schemars(
+        description = "SA11346b: `false` makes the PR's merge leave the Todo open; omitted is `true`."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = bool)]
+    pub pr_closes: Option<bool>,
     #[schemars(
         description = "T9432a: one line of at most 200 characters; omitted or `null` is unset."
     )]
@@ -307,6 +353,12 @@ pub struct UpdateParams {
     #[specta(optional, type = Option<u32>)]
     pub pr: Option<Option<u32>>,
     #[schemars(
+        description = "SA11346b: omitted leaves it; `false` makes the PR's merge leave the Todo open, `true` completes it."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = bool)]
+    pub pr_closes: Option<bool>,
+    #[schemars(
         description = "T9432a: omitted preserves the metric; null clears it; a line of at most 200 characters sets it."
     )]
     #[serde(
@@ -355,6 +407,14 @@ pub struct DoneParams {
     #[serde(default, rename = "expectedRevision")]
     #[specta(optional, type = Option<specta_typescript::Number>)]
     pub expected_revision: Option<u64>,
+}
+
+fn closes() -> bool {
+    true
+}
+
+fn is_closing(value: &bool) -> bool {
+    *value
 }
 
 fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
