@@ -37,6 +37,7 @@ pub(crate) struct Request<'a> {
     pub model: Option<&'a str>,
     /// M2219: whether the `roundup` MCP server is configured.
     pub mcp: bool,
+    pub reports: bool,
     pub role: Role,
     pub rup: &'a Path,
     pub resume: Option<&'a str>,
@@ -211,8 +212,11 @@ pub(super) fn launch_with(
     } else {
         discard_dir(&moo).map_err(RpcError::internal)?;
     }
-    replace_text(&brief_path, &brief::text(request.role, request.mcp))
-        .map_err(RpcError::internal)?;
+    replace_text(
+        &brief_path,
+        &brief::text(request.role, request.mcp, request.reports),
+    )
+    .map_err(RpcError::internal)?;
     let mut argv = vec![
         program.to_string_lossy().into_owned(),
         cwd.to_string_lossy().into_owned(),

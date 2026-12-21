@@ -150,6 +150,11 @@ impl Daemon {
         Ok(Some(Filed { number, url }))
     }
 
+    pub(crate) fn automatic_reports(&self) -> bool {
+        crate::data::read_reporting(&self.naming.lock())
+            .is_ok_and(|settings| settings.automatic_reports)
+    }
+
     fn agent_only(conn: &Conn, method: &str) -> Result<(), RpcError> {
         if conn.actor.kind != ActorKind::Agent {
             return Err(RpcError::new(
@@ -166,6 +171,12 @@ impl Daemon {
         p: DraftParams,
     ) -> Result<Drafted, RpcError> {
         Self::agent_only(conn, "feedback.draft")?;
+        if !self.automatic_reports() {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                "Automatic reports are off in Settings; draft nothing",
+            ));
+        }
         self.agents.save_feedback_draft(&conn.actor.id, p)
     }
 
@@ -175,6 +186,9 @@ impl Daemon {
         p: Failed,
     ) -> Result<(), RpcError> {
         Self::agent_only(conn, "feedback.failed")?;
+        if !self.automatic_reports() {
+            return Ok(());
+        }
         self.agents.record_pending_calls(&p.calls)
     }
 
@@ -283,3 +297,7 @@ impl Daemon {
 #[cfg(test)]
 #[path = "feedback_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "feedback_reports_tests.rs"]
+mod reports_tests;
