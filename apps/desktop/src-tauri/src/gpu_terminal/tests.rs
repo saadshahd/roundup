@@ -304,6 +304,14 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
     assert_eq!(
         invoke(
             &window,
+            "gpu_terminal_set_reserved_chords",
+            json!({ "terminalId": "t1", "chords": [{ "key": "1", "shift": false, "control": false, "option": true, "command": false }] })
+        ),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        invoke(
+            &window,
             "gpu_terminal_scroll_place",
             json!({ "terminalId": "t1" })
         ),
