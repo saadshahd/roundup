@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { createRuns, type Host, type StepSpawn } from "../src/run.ts";
-import { rowsOf } from "./panel.ts";
 import { Kind } from "../src/schema.ts";
 
 const docs = JSON.parse(readFileSync(new URL("../defaults/kinds/docs.json", import.meta.url), "utf8"));
@@ -37,7 +36,7 @@ const setup = () => {
 	return { spawns, hidden, panels, runs: createRuns(host, { kinds: { docs: Kind.parse(docs) }, roles: {} }) };
 };
 
-const charts = (panel: Panel | undefined) => Object.values(panel?.elements ?? {}).flatMap((element) => (element.kind === "statechart" ? [element] : []));
+const tracks = (panel: Panel | undefined) => Object.values(panel?.elements ?? {}).flatMap((element) => (element.kind === "step-track" ? [element] : []));
 
 describe("HU104", () => {
 	it("hu104_a_state_change_adds_no_rail_row", async () => {
@@ -92,7 +91,9 @@ describe("HU104 unlanded changes", () => {
 		await runs.owned(106);
 		await runs.ended("agent-1", "done");
 
-		expect(rowsOf(panels.at(-1)).map((row) => row.chip)).toEqual(["worktree holds unlanded changes: docs/a.md, docs/b.md"]);
+		const note = panels.at(-1)?.elements["wait-106-unlanded"];
+
+		expect(note?.kind === "sentence" ? note.parts.map((part) => part.text).join("") : undefined).toBe("The worktree holds unlanded changes: docs/a.md docs/b.md");
 	});
 });
 
@@ -103,9 +104,9 @@ describe("HU105", () => {
 		await runs.owned(106);
 		await runs.ended("agent-1", "done");
 
-		const [chart] = charts(panels.at(-1));
+		const [track] = tracks(panels.at(-1));
 
-		expect(chart?.states.find((state) => state.id === "building")?.open?.agent).toBe("agent-1");
-		expect(chart?.states.find((state) => state.id === "fixing")?.open?.agent).toBe("agent-2");
+		expect(track?.actions?.[2]?.open?.agent).toBe("agent-1");
+		expect(track?.actions?.[3]?.open?.agent).toBe("agent-2");
 	});
 });

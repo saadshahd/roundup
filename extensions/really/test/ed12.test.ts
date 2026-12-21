@@ -1,5 +1,8 @@
 import { fake, type Model } from "@saadshahd/really";
-import { describe, expect, it } from "vitest";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import manifest from "../rup-extension.json" with { type: "json" };
 import { type Dollar, type Hook, open, register } from "../src/index.ts";
 import type { Frame } from "../src/frame.ts";
@@ -7,6 +10,8 @@ import type { Frame } from "../src/frame.ts";
 const KEY = "key-value-never-shown";
 
 const made: string[] = [];
+
+const home = (): string => mkdtempSync(join(tmpdir(), "ed12-"));
 
 const make = (id: string): Model => {
   made.push(id);
@@ -27,21 +32,23 @@ const frame: Frame = {
   ],
 };
 
-describe("ED12 the key comes from the named variable and its absence is an error", () => {
-  it("ed12_the_key_is_read_from_the_named_variable_only", () => {
-    const env: NodeJS.ProcessEnv = { MY_KEY: KEY };
-    open({ model: "typesafe/jev-latest", keyVariable: "MY_KEY" }, env, make);
-    expect(env.TYPESAFE_API_KEY).toBe(KEY);
+describe("ED12 the key comes from the model's own variable and its absence is an error", () => {
+  it("ed12_the_key_is_read_from_the_models_own_variable", () => {
+    const env: NodeJS.ProcessEnv = { OPENROUTER_API_KEY: KEY, HOME: home() };
+    open({ model: "openrouter/some-model" }, env, make);
+    expect(env.OPENROUTER_API_KEY).toBe(KEY);
     expect(() =>
       open(
-        { model: "typesafe/jev-latest", keyVariable: "OTHER_KEY" },
-        { TYPESAFE_API_KEY: KEY },
+        { model: "typesafe/jev-latest" },
+        { OPENROUTER_API_KEY: KEY, HOME: home() },
         make,
       ),
-    ).toThrow("set OTHER_KEY");
+    ).toThrow("set TYPESAFE_API_KEY");
   });
 
   it("ed12_no_key_answers_an_error", async () => {
+    vi.stubEnv("TYPESAFE_API_KEY", undefined);
+    vi.stubEnv("ROUNDUP_SECRET_APIKEY", undefined);
     let hook: Hook | undefined;
 
     register((_event, registered) => {
@@ -50,24 +57,20 @@ describe("ED12 the key comes from the named variable and its absence is an error
 
     const dollar: Dollar = {
       settings: {
-        get: async () => ({
-          model: "typesafe/jev-latest",
-          keyVariable: "ROUNDUP_ED12_UNSET",
-        }),
+        get: async () => ({ model: "typesafe/jev-latest" }),
       },
     };
 
-    await expect(hook?.(dollar, frame)).rejects.toThrow(
-      "set ROUNDUP_ED12_UNSET",
-    );
+    await expect(hook?.(dollar, frame)).rejects.toThrow("set TYPESAFE_API_KEY");
+    vi.unstubAllEnvs();
   });
 
   it("ed12_no_setting_or_log_line_holds_the_key", async () => {
-    const env: NodeJS.ProcessEnv = { MY_KEY: KEY };
+    const env: NodeJS.ProcessEnv = { TYPESAFE_API_KEY: KEY };
 
     const failure = (() => {
       try {
-        open({ model: "cloudflare/clef", keyVariable: "MY_KEY" }, env, make);
+        open({ model: "cloudflare/clef" }, env, make);
 
         return "";
       } catch (error) {

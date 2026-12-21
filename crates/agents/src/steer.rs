@@ -1,4 +1,5 @@
 use super::*;
+use crate::steer_error::SteerError;
 
 impl Shared {
     /// A4452a: send the coordination text of `id`'s `attempt` to its Claude inbox on a task of its
@@ -485,28 +486,6 @@ impl Agents {
     }
 }
 
-#[derive(Debug)]
-pub(super) enum SteerError {
-    Refused(PromptError),
-    Uncertain(PromptError),
-}
-
-impl std::fmt::Display for SteerError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Refused(err) | Self::Uncertain(err) => err.fmt(f),
-        }
-    }
-}
-
-impl From<SteerError> for PromptError {
-    fn from(error: SteerError) -> Self {
-        match error {
-            SteerError::Refused(err) | SteerError::Uncertain(err) => err,
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 enum Refusal {
     Busy(Kind),
@@ -617,6 +596,21 @@ impl Shared {
                             kind,
                         }));
                     }
+                }
+                if !verbatim
+                    && first.is_none()
+                    && record.is_none()
+                    && matches!(kind, Kind::Idle)
+                    && self
+                        .terminals
+                        .read_screen(run.terminal_id(), None)
+                        .is_ok_and(|screen| crate::jobs::prompt_holds_text(&screen.lines))
+                {
+                    return Err(SteerError::Refused(PromptError::Busy {
+                        id: id.to_owned(),
+                        name: name.clone(),
+                        kind,
+                    }));
                 }
                 let ahead = run.first().pending() && first.is_none();
                 // An idle Signal can precede the first Steer's task resuming from its ack.

@@ -1,5 +1,6 @@
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
+import { sentinelKeyBytes } from "./nativeSurfaceInput";
 import { createNativeCaller, type GpuMousePayload } from "./nativeProtocol";
 
 const scrollPayload = (deltaY: number): GpuMousePayload => ({
@@ -53,5 +54,29 @@ describe("GT19a", () => {
     await Promise.all([stale, fresh]);
 
     expect(ran).toEqual(["gpu_terminal_set_rect", "gpu_terminal_scroll_to_bottom", "gpu_terminal_mouse"]);
+  });
+});
+
+describe("GT21", () => {
+  const press = (key: string, init: KeyboardEventInit = {}) =>
+    sentinelKeyBytes(new KeyboardEvent("keydown", { key, ctrlKey: true, ...init }));
+
+  it("gt21_ctrl_chords_send_the_xterm_control_byte", () => {
+    expect(press("a")).toBe("\x01");
+    expect(press("[")).toBe("\x1b");
+    expect(press("_")).toBe("\x1f");
+    expect(press(" ")).toBe("\x00");
+    expect(press("2")).toBe("\x00");
+    expect(press("3")).toBe("\x1b");
+    expect(press("4")).toBe("\x1c");
+    expect(press("5")).toBe("\x1d");
+    expect(press("6")).toBe("\x1e");
+    expect(press("7")).toBe("\x1f");
+    expect(press("8")).toBe("\x7f");
+    expect(press("/")).toBe("\x1f");
+    expect(press("?")).toBe("\x7f");
+    expect(press("1")).toBeNull();
+    expect(press("a", { altKey: true })).toBeNull();
+    expect(press(" ", { metaKey: true })).toBeNull();
   });
 });
