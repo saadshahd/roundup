@@ -453,5 +453,6 @@
   position: absolute;
   inset: 0;
   outline: none;
+  caret-color: var(--transparent);
   background: var(--transparent);
 }
