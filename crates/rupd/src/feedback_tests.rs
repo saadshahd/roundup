@@ -724,7 +724,11 @@ async fn af13_held_calls_show_as_a_draft_after_rupd_starts() {
     reopened(&mut s);
     let all = drafts(&s).await;
     assert_eq!(all.len(), 1);
-    assert_eq!(all[0]["tool"], "no Daemon");
+    assert_eq!(all[0]["tool"], "agent_get");
+    assert_eq!(
+        all[0]["text"],
+        "agent_get failed: no Daemon\n\nFirst call input: {}"
+    );
     let times: Vec<_> = all[0]["calls"]
         .as_array()
         .unwrap()
@@ -738,6 +742,34 @@ async fn af13_held_calls_show_as_a_draft_after_rupd_starts() {
         .collect();
     assert_eq!(times, [(500, "ghost".to_owned()), (1000, id.clone())]);
     assert_eq!(count(&s, &id).await, 1);
+}
+
+#[tokio::test]
+async fn af16_pending_calls_make_one_draft_per_tool_named_for_the_tool() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let pending = |tool: &str, time: u64, input: &str| json!({"time": time, "agent": id, "tool": tool, "error": "no Daemon", "input": input});
+    let handed = json!({"calls": [
+        pending("agent_get", 1, "{}"),
+        pending("terminal_screen", 2, "{\"id\":1}"),
+        pending("agent_get", 3, "{\"x\":2}"),
+    ]});
+    call_as(&s.daemon, agent_actor(&id), "feedback.failed", handed)
+        .await
+        .unwrap();
+    let all = drafts(&s).await;
+    assert_eq!(all.len(), 2);
+    let of = |tool: &str| all.iter().find(|d| d["tool"] == tool).unwrap();
+    assert_eq!(of("agent_get")["calls"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        of("agent_get")["text"],
+        "agent_get failed: no Daemon\n\nFirst call input: {}"
+    );
+    assert_eq!(of("terminal_screen")["calls"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        of("terminal_screen")["text"],
+        "terminal_screen failed: no Daemon\n\nFirst call input: {\"id\":1}"
+    );
 }
 
 #[tokio::test]
