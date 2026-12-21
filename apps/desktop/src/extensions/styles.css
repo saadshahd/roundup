@@ -282,7 +282,7 @@
 
 .panel-column-count { color: var(--grey); font-size: var(--text-caption); }
 
-.panel-column-glyph { flex: none; width: var(--space-2); height: var(--space-2); border-radius: 50%; background: var(--text); }
+.panel-column-glyph { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-round); background: var(--text); }
 
 .panel-column-glyph[data-shade="amber"] { background: var(--amber); }
 
