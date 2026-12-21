@@ -17,6 +17,40 @@ impl Drafts {
     }
 }
 
+const INPUT_CAP: usize = 16 * 1024;
+
+struct Capped {
+    kept: Vec<u8>,
+    more: usize,
+}
+
+impl std::io::Write for Capped {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let room = INPUT_CAP.saturating_sub(self.kept.len()).min(bytes.len());
+        self.kept
+            .extend_from_slice(bytes.get(..room).unwrap_or_default());
+        self.more += bytes.len() - room;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+pub fn call_input(params: &serde_json::Value) -> String {
+    let mut capped = Capped {
+        kept: Vec::new(),
+        more: 0,
+    };
+    let _ = serde_json::to_writer(&mut capped, params);
+    let kept = String::from_utf8_lossy(&capped.kept).into_owned();
+    match capped.more {
+        0 => kept,
+        more => format!("{kept}… {more} more bytes"),
+    }
+}
+
 pub fn error_shape(message: &str) -> String {
     let mut out = String::new();
     let mut previous = ' ';
@@ -64,13 +98,13 @@ impl Agents {
         u64::try_from(self.now()).unwrap_or_default()
     }
 
-    pub fn record_failed_call(
+    fn failed_call(
         &self,
         agent: &str,
         tool: &str,
         failure: &RpcError,
         input: &str,
-    ) -> Result<(), RpcError> {
+    ) -> (String, Call, String) {
         let call = Call {
             time: self.stamp(),
             agent: agent.to_owned(),
@@ -79,6 +113,35 @@ impl Agents {
         };
         let key = key_of(tool, &failure.code.to_string(), &failure.message);
         let text = composed(tool, &call);
+        (key, call, text)
+    }
+
+    pub fn record_failed_call(
+        &self,
+        agent: &str,
+        tool: &str,
+        failure: &RpcError,
+        input: &str,
+    ) -> Result<bool, RpcError> {
+        let (key, call, text) = self.failed_call(agent, tool, failure, input);
+        let recorded = self
+            .shared
+            .rail()
+            .feedback_record_now(&key, tool, &call, &text)?;
+        if recorded {
+            self.announce([agent.to_owned()].into());
+        }
+        Ok(recorded)
+    }
+
+    pub fn record_failed_call_when_free(
+        &self,
+        agent: &str,
+        tool: &str,
+        failure: &RpcError,
+        input: &str,
+    ) -> Result<(), RpcError> {
+        let (key, call, text) = self.failed_call(agent, tool, failure, input);
         self.shared
             .rail()
             .feedback_record(&key, tool, &call, &text)?;
