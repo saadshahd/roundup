@@ -90,6 +90,13 @@ export const settingsEntries = ({
       description: copy.modelHint,
     },
     {
+      id: "engines",
+      page: copy.settingsEngines,
+      group: copy.groupEngines,
+      label: copy.settingsEngines,
+      description: copy.enginesDescription,
+    },
+    {
       id: "naming",
       page: copy.settingsAgents,
       group: copy.groupNaming,

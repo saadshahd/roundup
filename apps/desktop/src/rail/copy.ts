@@ -95,7 +95,7 @@ export const copy = {
   markingDone: "Marking done…",
   create: sharedCopy.create,
   engine: sharedCopy.engine,
-  engineDefault: sharedCopy.useDefault,
+  engineDefault: "Automatic",
   engineUnavailable: "Unavailable",
   alerts: sharedCopy.alerts,
   alertLevels: { all: sharedCopy.allAlerts, default: sharedCopy.defaultChoice, quiet: "Quiet" },

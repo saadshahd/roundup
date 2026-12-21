@@ -532,42 +532,90 @@
 .settings-phone-out { grid-column: 2; grid-row: 1; align-self: baseline; }
 .settings-phone-page [data-button] { font-family: var(--font-ui); }
 
-.settings-models-row {
+.settings-engines-top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 2fr));
-  align-items: center;
-  column-gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
 }
 
-.settings-models-row .app-select:not(:first-child) {
-  padding: 0;
-  border-top: 0;
+.settings-engines-pick {
+  margin: 0;
+  color: var(--text);
 }
 
-.settings-models-row .app-select {
-  padding: 0;
+.settings-engine-row {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
 }
 
-.settings-models-row:not(.settings-models-head) + .settings-models-row {
+.settings-engine-row + .settings-engine-row {
   border-top: var(--hairline-width) solid var(--hairline);
 }
 
-.settings-models-head {
-  font-size: var(--text-caption);
-  color: var(--grey);
+.settings-engine-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
 }
 
-.settings-models-row .app-select-trigger {
+.settings-engine-plan,
+.settings-engine-note,
+.settings-engine-when,
+.settings-engine-limit-name,
+.settings-engine-left,
+.settings-engines-read {
+  color: var(--grey);
+  font-size: var(--text-caption);
+  margin: 0;
+}
+
+.settings-engine-limit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
+.settings-engine-out {
+  color: var(--red);
+  font-size: var(--text-caption);
+}
+
+.settings-engines-read {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  white-space: nowrap;
+  padding: var(--space-2) var(--space-4);
 }
 
-.settings-models-role {
+.settings-engines-fold {
+  padding: var(--space-2) var(--space-4);
+}
+
+.settings-engines-rules,
+.settings-engines-sessions {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  list-style: none;
+}
+
+.settings-engines-rules dt {
   color: var(--text);
+}
+
+.settings-engines-rules dd {
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-caption);
+}
+
+.settings-engines-sessions li {
+  display: flex;
+  justify-content: space-between;
 }
 
 .settings-alert-head {

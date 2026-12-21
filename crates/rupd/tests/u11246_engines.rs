@@ -1,0 +1,259 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+#[path = "support/rupd_harness.rs"]
+mod rupd_harness;
+
+use rpc::Client;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+use std::time::Duration;
+
+struct Run {
+    daemon: rupd_harness::Rupd,
+    dir: tempfile::TempDir,
+    data: tempfile::TempDir,
+    user: Client,
+}
+
+fn boot(dir: &std::path::Path, data: &std::path::Path) -> (rupd_harness::Rupd, Client) {
+    let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
+    let daemon = rupd_harness::start(&bin, dir, true, |cmd| {
+        cmd.env("ROUNDUP_DATA_DIR", data)
+            .env("ROUNDUP_RUP_BIN", bin.with_file_name("rup"))
+            .env(
+                "ROUNDUP_CLAUDE_BIN",
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../rup/tests/e2e/fake_claude.py"),
+            )
+            .env("ROUNDUP_OPENCODE_BIN", dir.join("opencode"))
+            .env("ROUNDUP_CODEX_BIN", dir.join("codex"))
+            .env("ROUNDUP_AGY_BIN", dir.join("agy"))
+            .env("ROUNDUP_SIDECAR_DIR", dir.join("unused-sidecar"))
+            .env("CLAUDE_CONFIG_DIR", dir.join("config"))
+            .env("FAKE_CLAUDE_LAUNCH_LOG", dir.join("launches"))
+            .env("FAKE_CLAUDE_USAGE_LOG", dir.join("usage-reads"));
+    });
+    let socket = daemon.socket.clone();
+    let user = tokio::runtime::Handle::current().block_on_connect(&socket);
+    (daemon, user)
+}
+
+trait Connect {
+    fn block_on_connect(&self, socket: &std::path::Path) -> Client;
+}
+
+impl Connect for tokio::runtime::Handle {
+    fn block_on_connect(&self, socket: &std::path::Path) -> Client {
+        tokio::task::block_in_place(|| self.block_on(Client::connect(socket))).unwrap()
+    }
+}
+
+impl Run {
+    async fn start() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let path = data.path().canonicalize().unwrap();
+        let (daemon, user) = boot(dir.path(), &path);
+        Self {
+            daemon,
+            dir,
+            data,
+            user,
+        }
+    }
+
+    async fn restart(&mut self) {
+        let path = self.data.path().canonicalize().unwrap();
+        let (daemon, user) = boot(self.dir.path(), &path);
+        self.daemon = daemon;
+        self.user = user;
+    }
+
+    async fn status(&self) -> Value {
+        self.user
+            .request("engines.status", Value::Null)
+            .await
+            .unwrap()
+    }
+
+    async fn set_on(&self, engine: &str, on: bool) {
+        self.user
+            .request("engines.setOn", json!({"engine": engine, "on": on}))
+            .await
+            .unwrap();
+    }
+
+    async fn node(&self, id: &Value) -> Value {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let tree = self.user.request("rail.tree", json!({})).await.unwrap();
+                if let Some(node) = tree.as_array().unwrap().iter().find(|n| n["id"] == *id) {
+                    return node.clone();
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap()
+    }
+
+    async fn start_door(&self, params: Value) -> Result<Value, rpc::RpcError> {
+        let door = self
+            .user
+            .request("rail.createWorkstream", json!({"name":"work"}))
+            .await
+            .unwrap();
+        let mut params = params;
+        params["id"] = door["id"].clone();
+        self.user.request("rail.startDoor", params).await?;
+        Ok(self.node(&door["id"]).await)
+    }
+}
+
+fn stub_opencode(run: &Run) {
+    let stub = run.dir.path().join("opencode");
+    std::fs::write(&stub, "#!/bin/sh\nexec sleep 30\n").unwrap();
+    std::fs::set_permissions(&stub, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+}
+
+fn row<'a>(status: &'a Value, engine: &str) -> &'a Value {
+    status["engines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["engine"] == engine)
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246e_every_installed_engine_starts_on() {
+    let run = Run::start().await;
+    stub_opencode(&run);
+    let status = run.status().await;
+    for engine in ["claude-code", "opencode"] {
+        let own = row(&status, engine);
+        assert_eq!(own["installed"], true, "{own}");
+        assert_eq!(own["on"], true, "{own}");
+    }
+    assert_eq!(row(&status, "codex")["installed"], false);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246e_the_set_survives_a_restart() {
+    let mut run = Run::start().await;
+    run.set_on("claude-code", false).await;
+    assert_eq!(row(&run.status().await, "claude-code")["on"], false);
+    run.restart().await;
+    let status = run.status().await;
+    assert_eq!(row(&status, "claude-code")["on"], false);
+    assert_eq!(row(&status, "opencode")["on"], true);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246e_automatic_never_picks_an_engine_that_is_off() {
+    let run = Run::start().await;
+    stub_opencode(&run);
+    run.set_on("claude-code", false).await;
+    let status = run.status().await;
+    assert_eq!(status["pick"]["engine"], "opencode", "{status}");
+    let door = run.start_door(json!({})).await.unwrap();
+    assert_eq!(door["engine"], "opencode", "{door}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246e_a_spawn_naming_an_engine_that_is_off_is_refused_with_the_line() {
+    let run = Run::start().await;
+    run.set_on("claude-code", false).await;
+    let error = run
+        .start_door(json!({"engine":"claude-code"}))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.message,
+        "Claude Code is turned off in Settings › Engines."
+    );
+    let door = run
+        .user
+        .request("rail.createWorkstream", json!({"name":"other"}))
+        .await
+        .unwrap();
+    run.user
+        .request("rail.startDoor", json!({"id":door["id"], "engine":"auto"}))
+        .await
+        .ok();
+    let order = json!({"kind":"work","title":"Read repository","ask":"Read repository","done":"Report findings","limits":["Read only"]});
+    let spawn = run
+        .user
+        .request(
+            "agent.spawn",
+            json!({"cwd":run.dir.path(), "engine":"claude-code", "role":"job", "order":order}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        spawn.message,
+        "Claude Code is turned off in Settings › Engines."
+    );
+    let tree = run.user.request("rail.tree", json!({})).await.unwrap();
+    assert!(
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .all(|node| node["kind"] != "agent"),
+        "{tree}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246b_engines_status_pick_equals_the_automatic_launch_choice() {
+    let run = Run::start().await;
+    stub_opencode(&run);
+    let status = run.status().await;
+    let pick = status["pick"]["engine"].as_str().unwrap().to_owned();
+    assert!(!status["pick"]["why"].as_str().unwrap().is_empty());
+    let door = run.start_door(json!({})).await.unwrap();
+    assert_eq!(door["engine"], pick.as_str(), "{door}");
+    run.set_on(&pick, false).await;
+    let other = run.status().await;
+    assert_ne!(other["pick"]["engine"], pick.as_str(), "{other}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246f_sessions_count_the_last_seven_days_per_engine() {
+    let run = Run::start().await;
+    let before = run.status().await;
+    let count = |status: &Value| {
+        status["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|own| own["engine"] == "claude-code")
+            .unwrap()["count"]
+            .as_u64()
+            .unwrap()
+    };
+    assert_eq!(count(&before), 0);
+    run.start_door(json!({})).await.unwrap();
+    assert_eq!(count(&run.status().await), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246g_a_start_naming_no_engine_routes_automatic_and_ignores_a_saved_role() {
+    let run = Run::start().await;
+    run.user
+        .request(
+            "project.setModels",
+            json!({"roles":[{"role":"door","engine":"claude-code","model":"haiku","effort":null}]}),
+        )
+        .await
+        .unwrap();
+    let door = run.start_door(json!({})).await.unwrap();
+    assert!(
+        !door["route_reason"].as_str().unwrap_or_default().is_empty(),
+        "{door}"
+    );
+    assert_ne!(door["model"], "haiku", "{door}");
+}
