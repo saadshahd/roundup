@@ -853,14 +853,14 @@ async fn af4_send_without_an_issue_runs_one_issue_create() {
 
 #[test]
 fn af17_a_signal_refused_while_the_run_stops_records_no_call() {
-    use crate::route::refused_while_stopping as skipped;
+    use crate::route::policy::refused_while_stopping as skipped;
     let stopping = RpcError::conflict("really-probe is stopping");
     assert!(skipped("agent.signal", &stopping));
 }
 
 #[test]
 fn af17_other_signal_refusals_and_other_methods_still_record() {
-    use crate::route::refused_while_stopping as skipped;
+    use crate::route::policy::refused_while_stopping as skipped;
     let stopping = RpcError::conflict("really-probe is stopping");
     assert!(!skipped("agent.dir", &stopping));
     assert!(!skipped("agent.signal", &RpcError::conflict("busy")));

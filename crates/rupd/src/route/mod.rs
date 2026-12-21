@@ -8,7 +8,7 @@ mod guest_tests;
 pub(crate) mod marks;
 pub(crate) mod policy;
 
-use policy::{Actor as Caller, After, Entry, Gate, Policy, policy};
+use policy::{Actor as Caller, After, Entry, Gate, Policy, policy, refused_while_stopping};
 
 /// EP1: a method behind `Gate::Attested` runs only on a connection that sent the start's secret.
 pub(crate) fn require_attested(gate: Gate, conn: &Conn) -> Result<(), RpcError> {
@@ -599,10 +599,6 @@ impl Daemon {
         }
         outcome
     }
-}
-
-pub(crate) fn refused_while_stopping(method: &str, err: &RpcError) -> bool {
-    method == "agent.signal" && err.code == code::CONFLICT && err.message.ends_with(" is stopping")
 }
 
 #[cfg(test)]
