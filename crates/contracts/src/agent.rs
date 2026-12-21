@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use specta::Type;
 
-use crate::{Error, common::Status};
+use crate::common::Status;
 
 mod order;
 mod order_schema;
