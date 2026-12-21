@@ -30,6 +30,7 @@ const HOOK_TIMEOUT: u32 = 5;
 /// Where Codex keeps the trust of the one hook a `-c` override defines (its `session_flags` layer,
 /// event `user_prompt_submit`, group 0, handler 0).
 const HOOK_KEY: &str = "/<session-flags>/config.toml:user_prompt_submit:0:0";
+const STOP_KEY: &str = "/<session-flags>/config.toml:stop:0:0";
 const TOOL_HOOKS: [(&str, &str, &str); 2] = [
     (
         "PreToolUse",
@@ -180,20 +181,30 @@ pub(super) fn launch_with(
             serde_json::json!({"hooks": [{"type": "command", "command": hook_command, "timeout": HOOK_TIMEOUT}]}),
         );
     }
+    let stop_command = format!("{rup_quoted} stop-handover \"$ROUNDUP_AGENT_ID\"");
+    hooks.entry("Stop".to_owned()).or_default().insert(
+        0,
+        serde_json::json!({"hooks": [{"type": "command", "command": stop_command, "timeout": HOOK_TIMEOUT}]}),
+    );
     for (event, groups) in hooks {
         set(format!(
             "hooks.{event}={}",
             toml_value(&Value::Array(groups))
         ));
     }
-    let command_json = text(&hook_command);
-    let trusted: Vec<String> = std::iter::once(("user_prompt_submit", HOOK_KEY))
-        .chain(TOOL_HOOKS.iter().map(|(_, event, key)| (*event, *key)))
-        .map(|(event, key)| {
+    let (command_json, stop_json) = (text(&hook_command), text(&stop_command));
+    let trusted: Vec<String> = std::iter::once(("user_prompt_submit", HOOK_KEY, &command_json))
+        .chain(
+            TOOL_HOOKS
+                .iter()
+                .map(|(_, event, key)| (*event, *key, &command_json)),
+        )
+        .chain(std::iter::once(("stop", STOP_KEY, &stop_json)))
+        .map(|(event, key, command)| {
             format!(
                 "{}={{trusted_hash={}}}",
                 text(key),
-                text(&hook_hash(event, &command_json))
+                text(&hook_hash(event, command))
             )
         })
         .collect();

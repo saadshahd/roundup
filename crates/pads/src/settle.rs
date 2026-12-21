@@ -9,6 +9,14 @@ use storage::ledger::{self, Ledger, Retained};
 
 const EXPIRES_AFTER: i64 = 14 * 86_400_000;
 
+fn names_pad(order: &str, name: &str) -> bool {
+    let joins = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    order.match_indices(name).any(|(at, hit)| {
+        !order[..at].chars().next_back().is_some_and(joins)
+            && !order[at + hit.len()..].chars().next().is_some_and(joins)
+    })
+}
+
 pub struct Settled {
     pub project: String,
     pub cleared: Vec<ClearedPad>,
@@ -64,7 +72,7 @@ impl Pads {
                 return Ok(none);
             }
             let spared =
-                |pad: &Pad| pad.kept || orders.iter().any(|order| order.contains(&pad.name));
+                |pad: &Pad| pad.kept || orders.iter().any(|order| names_pad(order, &pad.name));
             let kept =
                 u32::try_from(home.iter().filter(|pad| spared(pad)).count()).unwrap_or(u32::MAX);
             let record = self.clear_each(

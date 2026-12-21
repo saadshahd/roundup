@@ -390,6 +390,69 @@ async fn g2b_a_checkout_cut_short_with_a_file_not_from_the_commit_is_kept() {
     );
 }
 
+fn half_made_git(dir: &Path, damage: &str) -> Git {
+    wrapped_git(
+        dir,
+        &format!(
+            "if [ \"$1\" = worktree ] && [ \"$2\" = add ]; then\n\"$REAL\" \"$@\" || exit $?\ngitdir=$(\"$REAL\" -C \"$3\" rev-parse --absolute-git-dir)\n{damage}\nexit 0\nfi\nexec \"$REAL\" \"$@\""
+        ),
+    )
+}
+
+async fn assert_spawn_rolled_back(f: &Fixture, before: (String, String)) {
+    let err = f.spawn(None, None).await.unwrap_err();
+    assert!(
+        err.message.starts_with("worktree_failed"),
+        "{}",
+        err.message
+    );
+    let t = f.tree().await;
+    assert!(t.is_empty(), "{t:?} {}", err.message);
+    assert_eq!(git_state(f.dir.path()), before);
+    assert!(!f.dir.path().join(".roundup/worktrees/agent-1").exists());
+    assert_eq!(
+        git_output(f.dir.path(), &["for-each-ref", "refs/roundup/provisioning"]),
+        ""
+    );
+}
+
+#[tokio::test]
+async fn hw11347_a_worktree_with_no_index_after_add_fails_the_spawn() {
+    let wrapper = tempfile::tempdir().unwrap();
+    let git = half_made_git(
+        wrapper.path(),
+        "rm \"$gitdir/index\"\n: > \"$gitdir/index.lock\"\necho initializing > \"$gitdir/locked\"",
+    );
+    let f = Fixture::in_git_project("sleep 30", git);
+    set_worktrees(&f, true, None).await;
+    let before = git_state(f.dir.path());
+
+    assert_spawn_rolled_back(&f, before).await;
+}
+
+#[tokio::test]
+async fn hw11347_a_worktree_missing_tracked_files_after_add_fails_the_spawn() {
+    let wrapper = tempfile::tempdir().unwrap();
+    let git = half_made_git(wrapper.path(), "rm \"$3/README.md\"");
+    let f = Fixture::in_git_project("sleep 30", git);
+    set_worktrees(&f, true, None).await;
+    let before = git_state(f.dir.path());
+
+    assert_spawn_rolled_back(&f, before).await;
+}
+
+#[tokio::test]
+async fn hw11347_a_whole_worktree_still_starts_the_agent() {
+    let wrapper = tempfile::tempdir().unwrap();
+    let f = Fixture::in_git_project("sleep 30", half_made_git(wrapper.path(), "true"));
+    set_worktrees(&f, true, None).await;
+
+    let node = f.spawn(None, None).await.unwrap();
+
+    let path = node.worktree().unwrap().path;
+    assert!(Path::new(&path).join("README.md").is_file(), "{path}");
+}
+
 #[tokio::test]
 async fn g2_failed_call_emits_no_event() {
     let wrapper = tempfile::tempdir().unwrap();

@@ -283,7 +283,7 @@ type AutomaticChanges = { name: "deliverable.changed" }
   // RT8881b adds the rows-moved event.
   | { name: "rail.nodesChanged"; data: import("./generated/agent/RailNode").RailNode[] }
   // AF1 adds the draft-saved-or-gone event.
-  | { name: "feedback.drafted"; data: { agent: string; draft?: import("./generated/feedback/Draft").Draft | null } }
+  | { name: "feedback.drafted"; data: { agent: string; drafts: string[] } }
   | { name: "board.changed"; data: { home: string } };
 
 // A5765b removes only open Events and replaces open's null result with completion.
@@ -317,7 +317,7 @@ type BeforeMethodSelectors = { [K in keyof BeforeRpcMethods]: K extends Selector
   : K extends "rail.startDoor" ? { params: BeforeRpcMethods[K]["params"] & { prompt?: string }; result: BeforeRpcMethods[K]["result"] }
   : K extends "terminal.spawn" ? { params: BeforeRpcMethods[K]["params"] & { unset: string[] }; result: BeforeRpcMethods[K]["result"] }
   : K extends "project.setWorktrees" ? { params: Omit<BeforeRpcMethods[K]["params"], "on"> & { on: boolean | null; project: string | null }; result: BeforeRpcMethods[K]["result"] }
-  : K extends "todo.list" ? { params: BeforeRpcMethods[K]["params"]; result: import("./generated/todo/TodoRow").TodoRow[] }
+  : K extends "todo.list" ? { params: import("./generated/todo/ListParams").ListParams | null; result: import("./generated/todo/TodoRow").TodoRow[] }
   : K extends "pad.list" ? { params: BeforeRpcMethods[K]["params"]; result: import("./generated/pad/PadRow").PadRow[] }
   : K extends "pad.create" ? { params: BeforeRpcMethods[K]["params"] & { visibility?: import("./generated/agent/RailVisibility").RailVisibility }; result: BeforeRpcMethods[K]["result"] }
   : K extends "message.send" ? { params: BeforeRpcMethods[K]["params"] & { urgent?: boolean | null }; result: BeforeRpcMethods[K]["result"] }
