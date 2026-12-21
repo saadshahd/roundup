@@ -17,8 +17,10 @@ mod ci_setup;
 mod cli;
 mod machine;
 mod mcp;
+mod pending;
 mod seq;
 mod share_pipe;
+mod stop_handover;
 
 /// What comes before the command.
 #[derive(Default)]
@@ -44,7 +46,14 @@ async fn main() -> ExitCode {
     if let [first, .., "--json"] = command[..]
         && matches!(
             first,
-            "ping" | "busy" | "mcp" | "signal" | "context" | "urgent" | "agy-approve"
+            "ping"
+                | "busy"
+                | "mcp"
+                | "signal"
+                | "context"
+                | "urgent"
+                | "agy-approve"
+                | "stop-handover"
         )
     {
         options.json = true;
@@ -53,7 +62,7 @@ async fn main() -> ExitCode {
     if options.json
         && matches!(
             command.first(),
-            Some(&("mcp" | "signal" | "context" | "urgent" | "agy-approve"))
+            Some(&("mcp" | "signal" | "context" | "urgent" | "agy-approve" | "stop-handover"))
         )
     {
         eprintln!(
@@ -76,6 +85,11 @@ async fn main() -> ExitCode {
         // Exit 2 would tell Claude Code to block its tool call or prompt; `signal` fails only with 1.
         ["signal", ..] => Err("usage: rup signal <agent-id>".into()),
         ["agy-approve", ref flags @ ..] => agy_approve::run(flags).await,
+        ["stop-handover", agent_id] if !agent_id.starts_with('-') => {
+            stop_handover::run(agent_id).await;
+            return ExitCode::SUCCESS;
+        }
+        ["stop-handover", ..] => Err("usage: rup stop-handover <agent-id>".into()),
         ["context", agent_id] if !agent_id.starts_with('-') => return context(agent_id).await,
         // As for `signal`: only exit 1, never 2.
         ["context", ..] => Err("usage: rup context <agent-id>".into()),
@@ -104,13 +118,6 @@ async fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-async fn connect() -> Result<rpc::Client, String> {
-    let socket = rpc::socket_path().map_err(|err| err.to_string())?;
-    rpc::Client::connect(&socket)
-        .await
-        .map_err(|err| err.to_string())
 }
 
 /// CL1: one line naming the Daemon that answered, or with `--json` `{actor, socket, result}`.
@@ -278,7 +285,14 @@ fn hung_up(err: rpc::RpcError) -> String {
 
 /// Connect and identify as Agent `agent_id`.
 async fn identified(agent_id: &str) -> Result<rpc::Client, String> {
-    let client = connect().await?;
+    let socket = rpc::socket_path().map_err(|err| err.to_string())?;
+    identified_at(&socket, agent_id).await
+}
+
+async fn identified_at(socket: &std::path::Path, agent_id: &str) -> Result<rpc::Client, String> {
+    let client = rpc::Client::connect(socket)
+        .await
+        .map_err(|err| err.to_string())?;
     let actor = Actor {
         kind: ActorKind::Agent,
         id: agent_id.to_owned(),

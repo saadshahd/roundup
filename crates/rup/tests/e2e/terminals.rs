@@ -340,7 +340,8 @@ pub(super) async fn t10_the_mcp_server_and_the_context_read_the_reordered_list()
         .await
         .unwrap();
     let ids = |list: Value| -> Vec<u64> {
-        list.as_array()
+        list["todos"]
+            .as_array()
             .unwrap()
             .iter()
             .map(|todo| todo["id"].as_u64().unwrap())

@@ -27,7 +27,14 @@ pub(super) fn agent_digest() -> Offered {
 pub(super) fn agent_wake() -> Offered {
     offered::<agent::WakeParams>(
         "agent.wake",
-        "Ask to be woken when all, or with `any` the first, of the named Agents finish (idle, done, error or needs-you). Due in 60 minutes unless `within` (1 to 1440 minutes) is set. Returns at once with `{id, fired}`, and `why` when it did not fire; then end your turn instead of polling. You get one note with each Agent's Kind and last words, and the request is gone.",
+        "Ask to be woken when all, or with `any` the first, of the named Agents (`ids`, required) finish (idle, done, error or needs-you). Due in 60 minutes unless `within` (1 to 1440 minutes) is set. Returns at once with `{id, fired}`, and `why` when it did not fire; then end your turn instead of polling. You get one note with each Agent's Kind and last words, and the request is gone.",
+    )
+}
+
+pub(super) fn todo_list() -> Offered {
+    offered::<contracts::todo::ListParams>(
+        "todo.list",
+        "List Todos: open ones only, 50 at most, unless `done` or `limit` (1 to 500) says otherwise. The reply is `{todos, total, truncated}`, `total` counting every match. Pass `owner` (`me` for your own Todos) to narrow.",
     )
 }
 

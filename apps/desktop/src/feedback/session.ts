@@ -65,13 +65,13 @@ const openUrl = async (app: Pick<App, "openTarget">, url: string): Promise<strin
 
 /** The text a seed opens the dialog with, or null when there is nothing to open. */
 const seeded = async (app: Pick<AppSeam, "rpc">, seed: Seed | undefined) => {
-  if (seed?.kind === "error") return { text: seed.text, agent: null, issue: undefined };
+  if (seed?.kind === "error") return { text: seed.text, draft: null, issue: undefined };
 
-  if (seed?.kind !== "draft") return { text: "", agent: null, issue: undefined };
+  if (seed?.kind !== "draft") return { text: "", draft: null, issue: undefined };
 
-  const draft = await app.rpc("feedback.draftGet", { agent: seed.agent });
+  const draft = await app.rpc("feedback.draftGet", { draft: seed.draft });
 
-  return draft && { text: draft.text, agent: seed.agent, issue: draft.issue };
+  return draft && { text: seed.text, draft: seed.draft, issue: draft.issue };
 };
 
 /** U7210a to U7210e: a request reads the facts, then opens the dialog; Send files one Issue and closes it, a failure keeps it open with the text. */
@@ -87,8 +87,8 @@ export const createFeedbackSession = (props: {
   const [sending, setSending] = createSignal(false);
   const [failure, setFailure] = createSignal<string | null>(null);
   const [unconfirmed, setUnconfirmed] = createSignal<string | null>(null);
-  /** AF2: the Agent whose draft the dialog holds, and the Issue it names. */
-  const [agent, setAgent] = createSignal<string | null>(null);
+  /** AF14: the Feedback draft the dialog holds, and the Issue it names. */
+  const [draft, setDraft] = createSignal<string | null>(null);
   const [issue, setIssue] = createSignal<number | undefined>(undefined);
 
   const versions = () =>
@@ -117,13 +117,13 @@ export const createFeedbackSession = (props: {
   const filed = (issue: Filed) =>
     notify({ kind: "done", name: copy.filed(issue.number), line: copy.openIssue, open: () => openUrl(app, issue.url) });
 
-  /** AF2: the draft is gone once the dialog closes or its Send went through; a failed Send keeps it. */
+  /** AF14: the draft is gone once its Send went through; a closed dialog or a failed Send keeps it. */
   const discard = () => {
-    const id = agent();
+    const id = draft();
 
-    setAgent(null);
+    setDraft(null);
 
-    if (id !== null) void app.rpc("feedback.draftDiscard", { agent: id }).catch((error: Error) => setFailure(plainFailure(error)));
+    if (id !== null) void app.rpc("feedback.draftDiscard", { draft: id }).catch((error: Error) => setFailure(plainFailure(error)));
   };
 
   const begin = async (seed?: Seed) => {
@@ -141,7 +141,7 @@ export const createFeedbackSession = (props: {
     if (!start) return;
 
     setText(start.text);
-    setAgent(start.agent);
+    setDraft(start.draft);
     setIssue(start.issue ?? undefined);
     setSending(false);
     setFailure(null);
@@ -159,7 +159,7 @@ export const createFeedbackSession = (props: {
     },
   ]);
   onCleanup(untrack(() => app.onFeedback(begin)));
-  // AF2, AF5: a Rail mark or a Report… asks for the dialog with text in it.
+  // AF14, AF5: a draft's Send or a Report… asks for the dialog with text in it.
   createEffect(requested, request => {
     if (request) void begin(takeRequest() ?? undefined);
   });
@@ -232,7 +232,7 @@ export const createFeedbackSession = (props: {
     isOpen: () => opened() !== null,
     close: () => {
       setOpened(null);
-      discard();
+      setDraft(null);
     },
     text,
     setText,
