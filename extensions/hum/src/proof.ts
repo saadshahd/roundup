@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import type { Host } from "./host.ts";
 import type { Proof } from "./saved.ts";
 import { PROOF_MARK } from "./steps.ts";
