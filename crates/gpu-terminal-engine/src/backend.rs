@@ -939,7 +939,7 @@ mod tests {
     }
 
     #[test]
-    fn gt21_first_focus_gain_sends_focus_in() {
+    fn gt25_first_focus_gain_sends_focus_in() {
         let mut backend = backend();
         backend.write(b"\x1b[?1004h");
         backend.drain_events();
@@ -955,7 +955,7 @@ mod tests {
     }
 
     #[test]
-    fn gt21_unfocused_cursor_is_hollow() {
+    fn gt25_unfocused_cursor_is_hollow() {
         let mut backend = backend();
         backend.write(b"hi");
 
