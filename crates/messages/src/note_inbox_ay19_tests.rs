@@ -48,6 +48,7 @@ impl NoteInbox for Typist {
             return Err(PromptError::NotAccepted {
                 id: "agy-1".into(),
                 name: "agy-1".into(),
+                typed: true,
             });
         }
         Ok(())
