@@ -250,28 +250,7 @@ impl Agents {
             )
         };
         if let Some(order) = &order {
-            let first = order::steer(order, spawn_prompt.as_deref());
-            let pin_len = params
-                .pin
-                .as_ref()
-                .and_then(order::pin_line)
-                .map_or(0, |line| "\n\n".len() + line.len());
-            let hint_len = if role == Some(contracts::agent::SpawnRole::Job) {
-                crate::rail::hint_reserve()
-            } else {
-                0
-            };
-            let size = first.len() + pin_len + hint_len;
-            let limit = crate::context_fit::MAX_BODY_BYTES;
-            if size > limit {
-                return Err(RpcError::new(
-                    code::INVALID_PARAMS,
-                    format!(
-                        "body must be 1 to {limit} bytes; the order text is {size} bytes, {} over",
-                        size - limit
-                    ),
-                ));
-            }
+            order::check_fits(order, spawn_prompt.as_deref(), params.pin.as_ref(), role)?;
         }
         let given = params
             .name
