@@ -8,7 +8,7 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::hooks::{Shell, Writes};
-use crate::{Seen, Source};
+use crate::{Seen, Source, StopRead, StopTurn};
 
 /// An event word or turn id.
 const SHORT: usize = 64;
@@ -90,6 +90,27 @@ pub(crate) fn cut(payload: &Value) -> Value {
         kept.insert("tool_input".to_owned(), json!({ "command": heads }));
     }
     Value::Object(kept)
+}
+
+pub(crate) fn read_stop(payload: &Value) -> StopRead {
+    if text(payload, "hook_event_name") != Some("Stop") {
+        return StopRead::Off;
+    }
+    let continued = payload.get("stop_hook_active").and_then(Value::as_bool);
+    match (text(payload, "turn_id"), continued) {
+        (Some(turn), Some(continued)) if !turn.is_empty() && turn.len() <= SHORT => {
+            StopRead::Turn(StopTurn {
+                turn: turn.to_owned(),
+                continued,
+                block,
+            })
+        }
+        _ => StopRead::Malformed,
+    }
+}
+
+fn block(reason: &str) -> Value {
+    json!({ "decision": "block", "reason": reason })
 }
 
 pub(crate) fn launch_ack(conversation: &str) -> Value {
