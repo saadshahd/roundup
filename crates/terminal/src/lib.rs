@@ -684,6 +684,12 @@ impl Terminals {
         }
     }
 
+    pub fn clear_draft(&self, id: &str) {
+        if self.handle(id).is_some_and(|handle| handle.line.clear()) {
+            self.shared.drafts.notify_one();
+        }
+    }
+
     pub async fn draft_moved(&self) {
         self.shared.drafts.notified().await;
     }

@@ -6,8 +6,8 @@ Work order: [#11215](https://github.com/saadshahd/roundup/issues/11215). Module:
 
 | Category | Pages |
 |---|---|
-| `Agents` | `Agents`, `Alerts` |
-| `Project · <Project name>` | `Worktrees and models` |
+| `Agents` | `Agents`, `Engines` (U11246a), `Alerts` |
+| `Project · <Project name>` | `Worktrees` (U11246g) |
 | `Look and type` | `Appearance`, `Terminal`, `Editor`, `Pads`, `Shortcuts` |
 | `Other devices` | `Machines`, `Phone`, `Sharing` |
 | `Extensions` with its count | `All extensions`, then one tab per Extension |

@@ -246,6 +246,7 @@ mod tests {
             status: MessageStatus::Delivered,
             reason: None,
             waiting: None,
+            resent: false,
             at: 0,
         }
     }
