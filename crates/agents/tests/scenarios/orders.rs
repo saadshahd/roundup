@@ -585,6 +585,44 @@ async fn o18_a_refusal_names_the_length_and_the_cap() {
 }
 
 #[tokio::test]
+async fn o19_one_refusal_names_every_cap_broken() {
+    let f = Fixture::new();
+    let id = spawn(&f, json!({})).await.unwrap().base.id;
+    let before = f.tree().await.len();
+    let kept = order_of(&f.tree().await, &id);
+    let order = json!({
+        "kind": "work",
+        "title": "one two three four five six seven",
+        "ask": "x".repeat(212),
+        "limits": []
+    });
+    let results = [
+        spawn(&f, json!({"order": order})).await.map(drop),
+        f.call(
+            "rail.createWorkstream",
+            json!({"name": "w", "parent": null, "order": order}),
+        )
+        .await
+        .map(drop),
+        f.call("agent.setOrder", json!({"id": id, "order": order}))
+            .await
+            .map(drop),
+    ];
+    for result in results {
+        let err = result.unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS);
+        assert!(
+            err.message
+                .contains("order ask is 212 characters, max 200; order title is 7 words, max 6"),
+            "{}",
+            err.message
+        );
+    }
+    assert_eq!(f.tree().await.len(), before);
+    assert_eq!(order_of(&f.tree().await, &id), kept);
+}
+
+#[tokio::test]
 async fn o14_title_is_optional_and_stored() {
     let f = Fixture::new();
     let with = spawn(&f, json!({"order": full_order()})).await.unwrap();
