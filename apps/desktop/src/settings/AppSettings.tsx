@@ -1,5 +1,5 @@
 import { plainFailure } from "../app/refusalCopy";
-import { createEffect, createSignal, createMemo, For, onCleanup, refresh, Show, untrack } from "solid-js";
+import { createEffect, createSignal, createMemo, For, Loading, onCleanup, refresh, Show, untrack } from "solid-js";
 import { logFailureAs } from "../app/log";
 import type { JSX } from "@solidjs/web";
 import type { App, AppSettingsPage } from "../app/seam";
@@ -26,9 +26,7 @@ import { clearLegacyGpuTerminalFlag } from "../terminal/lazyEmulator";
 import { AlertSettings } from "./AlertSettings";
 import { chooseIconNames } from "../ui/Tip";
 import { ResetWarnings } from "./ResetWarnings";
-import { MachinesSettings } from "./MachinesSettings";
-import { PhoneSettings } from "./PhoneSettings";
-import { SharingSettings } from "./SharingSettings";
+import { lazyOnIdle } from "../app/idleChunks";
 import { settingsEntries } from "./entries";
 import { markControls } from "./place";
 import { EarlierVersions } from "./EarlierVersions";
@@ -39,6 +37,13 @@ import { ProjectContent, ProjectTab } from "./ProjectPage";
 import { createSettingsSearch } from "./search";
 import { createViewedProject } from "./viewedProject";
 import { createExtensionEntries, ExtensionContents, ExtensionTabs } from "./ExtensionPage";
+
+// Pages few openings visit load after the first paint, not with the App.
+const MachinesSettings = lazyOnIdle("settings.machines", () => import("./MachinesSettings").then(module => module.MachinesSettings));
+
+const PhoneSettings = lazyOnIdle("settings.phone", () => import("./PhoneSettings").then(module => module.PhoneSettings));
+
+const SharingSettings = lazyOnIdle("settings.sharing", () => import("./SharingSettings").then(module => module.SharingSettings));
 
 /** The segment control loads with the first page that shows one, not with the App. */
 const SegmentGroup = <V extends string>(props: Parameters<typeof import("../ui/SegmentGroup").SegmentGroup<V>>[0]) =>
@@ -432,7 +437,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         </section>
         {controls.focusMarkers()}<IconNames onFailure={setFailure} />
       </SettingsGroup></Tabs.Content>
-      <Tabs.Content value="Machines"><MachinesSettings app={props.app} project={props.project} /></Tabs.Content><Tabs.Content value="Phone"><SettingsGroup hideHeading name={copy.settingsPhone}><PhoneSettings app={props.app} project={props.project} connectionOf={props.connectionOf} /></SettingsGroup></Tabs.Content><Tabs.Content value="Sharing"><SettingsGroup hideHeading name={copy.settingsSharing}><SharingSettings app={props.app} project={props.project} /></SettingsGroup></Tabs.Content>
+      <Tabs.Content value="Machines"><Loading><MachinesSettings app={props.app} project={props.project} /></Loading></Tabs.Content><Tabs.Content value="Phone"><SettingsGroup hideHeading name={copy.settingsPhone}><Loading><PhoneSettings app={props.app} project={props.project} connectionOf={props.connectionOf} /></Loading></SettingsGroup></Tabs.Content><Tabs.Content value="Sharing"><SettingsGroup hideHeading name={copy.settingsSharing}><Loading><SharingSettings app={props.app} project={props.project} /></Loading></SettingsGroup></Tabs.Content>
       <Tabs.Content value="Pads"><SettingsGroup name={copy.settingsPads}>{controls.padWidth()}</SettingsGroup></Tabs.Content><ExtensionContents entries={extensions()} connection={viewedConnection()} />
       <Tabs.Content value="Updates"><SettingsGroup name={copy.settingsUpdates} action={<BusyButton kind="icon" aria-label={copy.checkForUpdates} busyLabel={copy.checkingForUpdates} busy={updates.checking()} onClick={() => updates.check()}><Icon name="rotate-cw" /></BusyButton>}>
         <Show when={updates.facts()}>{controls.lookForUpdates()}</Show>
