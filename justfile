@@ -340,6 +340,8 @@ app-bundle channel="source" n="":
         cp "target/$triple/release/$bin" "target/app-bundle-inputs/$bin-$triple"
     done
     cp -L "$GHOSTTY_VT_LIB_DIR/libghostty-vt.1.dylib" "target/app-bundle-inputs/libghostty-vt.1.dylib"
+    strip -x target/app-bundle-inputs/libghostty-vt.1.dylib
+    codesign --force --sign - target/app-bundle-inputs/libghostty-vt.1.dylib
     # SH12: Tailscale publishes no macOS binary, so the pinned tag is built here. The macOS
     # runner image puts no Go on PATH: CI takes Homebrew's.
     if [ -z "${APP_BUNDLE_BUILT:-}" ] || [ ! -x "target/app-bundle-inputs/tailcat-$triple" ]; then
@@ -347,7 +349,10 @@ app-bundle channel="source" n="":
             [ -n "${CI:-}" ] || { echo "app-bundle builds Tailcat with Go: brew install go" >&2; exit 2; }
             brew install --quiet go
         fi
-        GOBIN="$PWD/target/tailcat-build" go install github.com/tailscale/tailcat/cmd/tailcat@v0.8.0
+        # Tailcat's own release flags: its tag list leaves out the Tailscale features it never calls (31.7 MB to 17.9 MB).
+        tailcat=github.com/tailscale/tailcat
+        tags=$(cat "$(go mod download -json "$tailcat@v0.8.0" | jq -r .Dir)/build-tags.txt")
+        GOBIN="$PWD/target/tailcat-build" go install -trimpath -tags "$tags" -ldflags "-s -w" "$tailcat/cmd/tailcat@v0.8.0"
         cp target/tailcat-build/tailcat "target/app-bundle-inputs/tailcat-$triple"
     fi
     if [ -z "${APP_BUNDLE_BUILT:-}" ] || [ ! -x target/app-bundle-inputs/sidecar/node ]; then
@@ -396,7 +401,7 @@ app-bundle-check bundle:
         extracted = Path(folder).resolve() / source.name
         shutil.copytree(source, extracted, symlinks=True)
         binaries = extracted / "Contents/MacOS"
-        for name in ["roundup", "rupd", "rup", "sidecar/node"]:
+        for name in ["roundup", "rupd", "rup", "tailcat", "sidecar/node"]:
             binary = binaries / name
             if (not binary.is_file() or not os.access(binary, os.X_OK)
                     or not binary.resolve().is_relative_to(extracted)):
@@ -415,6 +420,10 @@ app-bundle-check bundle:
             if "libghostty-vt" in rupd_deps:
                 raise SystemExit("rupd unexpectedly links libghostty-vt (GT9)")
             print(json.dumps({"ghostty_vt_dylib": str(dylib), "rpath": "@executable_path/../Frameworks", "rupd_unlinked": True}), flush=True)
+        # SH12: the trimmed Tailcat still runs, at the version rupd accepts.
+        tailcat = subprocess.check_output([binaries / "tailcat", "version"], text=True).strip()
+        if tailcat != "v0.8.0":
+            raise SystemExit(f"unexpected Tailcat: {tailcat}")
         sidecar = binaries / "sidecar"
         for path in sidecar.rglob("*"):
             if path.is_symlink() and not path.resolve().is_relative_to(extracted):
