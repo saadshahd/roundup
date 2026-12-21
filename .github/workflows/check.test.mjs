@@ -414,7 +414,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
   const blocked = new Set([
     'plan', 'first', 'bundle', 'bundle-build', 'rust', 'web', 'daemon', 'chromium', 'contracts', 'observers',
     'mac', 'mac-clippy', 'mac-package', 'nightly-red', 'triage-run', 'build', 'fix-run', 'review-run',
-    'critic-run', 'lint', 'lint-web', 'lint-fix', 'lint-push', 'sweep',
+    'critic-run', 'lint', 'lint-web', 'lint-fix', 'lint-push', 'rules', 'sweep',
   ]);
 
   let routedCount = 0;
@@ -475,7 +475,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
     }
   }
 
-  assert.equal(routedCount, 22);
+  assert.equal(routedCount, 21);
 });
 
 test('test_l34_l82_triage_and_fix_triggers_cut_churn', () => {
