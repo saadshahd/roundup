@@ -899,7 +899,7 @@ impl Agents {
             order,
             captured,
         } = params;
-        valid_explicit_order(&order)?;
+        let order = valid_explicit_order(order)?;
         self.shared.rail().node(crate::rail::agent_id(&id)?)?;
         let allowed = match ctx.actor.kind {
             ActorKind::User => true,

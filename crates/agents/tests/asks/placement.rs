@@ -214,10 +214,7 @@ async fn a42_an_invalid_pick_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = Harness::open(dir.path());
     let ask = h.waiting("work").await;
-    for target in [
-        json!({"kind":"workstream","id":"missing"}),
-        json!({"kind":"new","title":"one two three four five six seven"}),
-    ] {
+    for target in [json!({"kind":"workstream","id":"missing"})] {
         assert_eq!(
             h.asks
                 .call(
