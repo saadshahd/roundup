@@ -149,13 +149,24 @@ fn gate_dir(gate: &std::path::Path) -> &std::path::Path {
         .unwrap_or(std::path::Path::new("."))
 }
 
-/// A clock read from a file of milliseconds, falling back to the system's while it is unreadable.
+/// A clock read from a file of milliseconds; an unreadable file keeps the last reading, else the system's.
 pub(crate) fn file_clock(path: PathBuf) -> messages::Clock {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    let last = AtomicI64::new(i64::MIN);
     Arc::new(move || {
-        std::fs::read_to_string(&path)
+        match std::fs::read_to_string(&path)
             .ok()
             .and_then(|text| text.trim().parse().ok())
-            .unwrap_or_else(|| provenance::now_ms().max(0))
+        {
+            Some(ms) => {
+                last.store(ms, Ordering::Relaxed);
+                ms
+            }
+            None => match last.load(Ordering::Relaxed) {
+                i64::MIN => provenance::now_ms().max(0),
+                ms => ms,
+            },
+        }
     })
 }
 
@@ -354,6 +365,17 @@ pub(crate) fn hold_working_digests(raw: Option<&str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn b56b_a_clock_file_read_mid_write_keeps_its_last_reading() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("clock");
+        let clock = file_clock(path.clone());
+        std::fs::write(&path, "421000").unwrap();
+        assert_eq!(clock(), 421_000);
+        std::fs::write(&path, "").unwrap();
+        assert_eq!(clock(), 421_000);
+    }
 
     #[test]
     fn z3799b_an_already_released_gate_does_not_block() {
