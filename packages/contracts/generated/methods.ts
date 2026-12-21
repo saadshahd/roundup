@@ -34,6 +34,8 @@ import type { MoveToMachineParams as agent_MoveToMachineParams } from "./agent/M
 import type { MoveToProjectParams as agent_MoveToProjectParams } from "./agent/MoveToProjectParams";
 import type { NodeId as agent_NodeId } from "./agent/NodeId";
 import type { OwnedChanges as agent_OwnedChanges } from "./agent/OwnedChanges";
+import type { PermissionParams as agent_PermissionParams } from "./agent/PermissionParams";
+import type { PermissionVerdict as agent_PermissionVerdict } from "./agent/PermissionVerdict";
 import type { PickUpParams as agent_PickUpParams } from "./agent/PickUpParams";
 import type { PickUpResult as agent_PickUpResult } from "./agent/PickUpResult";
 import type { PostSpotsParams as agent_PostSpotsParams } from "./agent/PostSpotsParams";
@@ -344,6 +346,7 @@ export type RpcMethods = {
   "agent.setVisibility": { params: agent_SetVisibilityParams; result: agent_RailNode };
   "agent.instructions": { params: agent_NodeId; result: agent_Instructions };
   "agent.channelUp": { params: agent_NodeId; result: null };
+  "agent.permissionAdvice": { params: agent_PermissionParams; result: agent_PermissionVerdict };
   "agent.signal": { params: agent_SignalParams; result: agent_SignalOutcome | null };
   "rail.tree": { params: null; result: agent_RailNode[] };
   "workstream.setAuto": { params: workstream_AutoParams; result: null };

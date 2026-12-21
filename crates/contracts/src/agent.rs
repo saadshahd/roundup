@@ -40,6 +40,8 @@ pub use rail_node::{
 };
 mod worktree_facts;
 pub use worktree_facts::*;
+mod permission;
+pub use permission::{PermissionParams, PermissionVerdict};
 mod worktree;
 pub use worktree::{AdoptParams, Adoptable, Worktree};
 mod launch;

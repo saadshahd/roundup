@@ -1,4 +1,4 @@
-import { Toggle, ToggleGroup } from "@ui-sdk/solid/toggle";
+import { Radio, RadioGroup } from "@ui-sdk/solid/radio";
 import { For } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
@@ -10,11 +10,10 @@ export const ToggleChoices = (props: {
   choices: readonly ToggleChoice[];
   value: string | null;
   onValueChange: (value: string | null) => void;
-  onKeyDown?: (event: KeyboardEvent) => void;
 }): JSX.Element => (
-  <ToggleGroup class={props.class} aria-label={props.label} value={props.value === null ? [] : [props.value]} onValueChange={(value) => props.onValueChange(value[0] ?? null)} onKeyDown={props.onKeyDown}>
+  <RadioGroup class={props.class} aria-label={props.label} value={props.value} onValueChange={(value) => props.onValueChange(value)}>
     <For each={props.choices}>{(choice) => (
-      <Toggle value={choice.value} aria-label={choice.label} class={choice.class}>{choice.content}</Toggle>
+      <Radio value={choice.value} aria-label={choice.label} class={choice.class} onKeyDown={(event: KeyboardEvent) => { if (event.key === "Enter") { event.preventDefault(); props.onValueChange(choice.value); } }}>{choice.content}</Radio>
     )}</For>
-  </ToggleGroup>
+  </RadioGroup>
 );

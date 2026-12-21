@@ -636,6 +636,7 @@ async fn b21_two_stopped_changes_release_one_newest_entry_of_weight_two() {
             priority: None,
             handling: None,
             pr: None,
+            pr_closes: true,
             metric: None,
             kill_on: None,
         });

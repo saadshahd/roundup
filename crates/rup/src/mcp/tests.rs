@@ -791,6 +791,37 @@ async fn t7708a_mcp_and_rup_carry_the_link() {
 }
 
 #[tokio::test]
+async fn sa11346b_mcp_carries_pr_closes() {
+    let (_dir, shim, _user, _state) = reply_fixture(false).await;
+    let offered = shim.client.list_all_tools().await.unwrap();
+    for name in ["todo_create", "todo_update"] {
+        let schema = &offered
+            .iter()
+            .find(|t| t.name == name)
+            .unwrap()
+            .input_schema;
+        assert!(
+            schema["properties"]["pr_closes"]
+                .to_string()
+                .contains("boolean")
+        );
+    }
+    let made = shim
+        .value(
+            "todo_create",
+            json!({"title":"step","pr":12,"pr_closes":false}),
+        )
+        .await;
+    assert_eq!(made["pr_closes"], false);
+    let id = made["id"].clone();
+    assert_eq!(
+        shim.value("todo_update", json!({"id":id,"pr_closes":true}))
+            .await["pr_closes"],
+        Value::Null
+    );
+}
+
+#[tokio::test]
 async fn u4698c_mcp_sets_priority_as_the_authenticated_actor() {
     for door in [false, true] {
         let (_dir, shim, user, state) = reply_fixture(door).await;
