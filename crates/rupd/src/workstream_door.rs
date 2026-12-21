@@ -533,7 +533,7 @@ async fn a5556b_automatic_delivery_waits_for_first_user_input() {
         messages
             .push_digest(
                 &id,
-                "peer",
+                &source,
                 &contracts::agent::DigestEntry {
                     name: "Peer".into(),
                     kind: Kind::Error,

@@ -40,7 +40,7 @@ pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
     Some(Seen {
         name,
         prompt: text(payload, "lastUserInput")
-            .filter(|_| name == "PreInvocation")
+            .filter(|_| name == "PreInvocation" && !later_model_call(payload))
             .filter(|input| !input.is_empty()),
         turn_start: name == "PreInvocation",
         session_start: name == "SessionStart",
@@ -52,6 +52,13 @@ pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
         }),
         transcript: None,
     })
+}
+
+fn later_model_call(payload: &Value) -> bool {
+    payload
+        .get("invocationNum")
+        .and_then(Value::as_u64)
+        .is_some_and(|call| call > 0)
 }
 
 pub(crate) fn read_stop(payload: &Value) -> StopRead {
@@ -169,6 +176,9 @@ pub(crate) fn cut(payload: &Value) -> Value {
     }
     if let Some(idle) = payload.get("fullyIdle").filter(|idle| idle.is_boolean()) {
         kept.insert("fullyIdle".to_owned(), idle.clone());
+    }
+    if let Some(call) = payload.get("invocationNum").filter(|call| call.is_u64()) {
+        kept.insert("invocationNum".to_owned(), call.clone());
     }
     Value::Object(kept)
 }

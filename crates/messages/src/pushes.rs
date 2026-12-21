@@ -706,6 +706,8 @@ fn plan(
         slot.waiting.clear();
         return None;
     };
+    slot.waiting
+        .retain(|(child, _, _)| nodes.iter().any(|node| node.id == *child));
     if door.terminal_id().is_none()
         || crate::ended(door)
         || slot.waiting.is_empty()
