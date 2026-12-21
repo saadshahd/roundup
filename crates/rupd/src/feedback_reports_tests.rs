@@ -21,7 +21,7 @@ fn fresh_daemon_with_default_reports() -> Setup {
 }
 
 #[tokio::test]
-async fn af21_a_new_user_has_automatic_reports_off() {
+async fn af22_a_new_user_has_automatic_reports_off() {
     let project = tempfile::tempdir().unwrap();
     let data = tempfile::tempdir().unwrap();
     let daemon = Daemon::open_project(project.path(), data.path()).unwrap().0;
@@ -30,7 +30,7 @@ async fn af21_a_new_user_has_automatic_reports_off() {
 }
 
 #[tokio::test]
-async fn af21_with_reports_off_no_call_makes_a_draft_or_a_count() {
+async fn af22_with_reports_off_no_call_makes_a_draft_or_a_count() {
     let s = fresh_daemon_with_default_reports();
     let id = mode(&s).await;
     let failed = missing_agent(&s, &id, "zz").await;
@@ -58,7 +58,7 @@ async fn af21_with_reports_off_no_call_makes_a_draft_or_a_count() {
 }
 
 #[tokio::test]
-async fn af21_turning_reports_on_restores_the_drafts_of_failed_calls() {
+async fn af22_turning_reports_on_restores_the_drafts_of_failed_calls() {
     let s = fresh_daemon_with_default_reports();
     let id = mode(&s).await;
     let saved = call(
@@ -78,7 +78,7 @@ async fn af21_turning_reports_on_restores_the_drafts_of_failed_calls() {
 }
 
 #[tokio::test]
-async fn af21_only_the_user_switches_reports() {
+async fn af22_only_the_user_switches_reports() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     for method in ["daemon.getReporting", "daemon.setReporting"] {

@@ -21,7 +21,7 @@ const mount = async (saved: { automaticReports: boolean }) => {
   return app;
 };
 
-it("af21_the_reports_switch_shows_the_daemons_off_default_and_saves_a_turn_on", async () => {
+it("af22_the_reports_switch_shows_the_daemons_off_default_and_saves_a_turn_on", async () => {
   const saved = { automaticReports: false };
   const app = await mount(saved);
   const toggle = await screen.findByRole("switch", { name: "Automatic reports", description: /.+/ });

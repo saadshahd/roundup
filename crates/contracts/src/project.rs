@@ -531,7 +531,7 @@ impl Default for NamingSettings {
 )]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schemars(
-    description = "AF21: whether Agents report on their own, shared by every Project Daemon. Off unless the user turns it on."
+    description = "AF22: whether Agents report on their own, shared by every Project Daemon. Off unless the user turns it on."
 )]
 pub struct ReportingSettings {
     pub automatic_reports: bool,

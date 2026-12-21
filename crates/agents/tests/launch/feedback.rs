@@ -71,7 +71,7 @@ fn af8_the_brief_asks_for_chances_met_in_this_session() {
 }
 
 #[test]
-fn af21_a_launch_with_no_choice_made_has_no_reporting_clause() {
+fn af22_a_launch_with_no_choice_made_has_no_reporting_clause() {
     let s = setup();
     for role in [Role::Agent, Role::Door, Role::Scout] {
         s.launcher()
@@ -84,7 +84,7 @@ fn af21_a_launch_with_no_choice_made_has_no_reporting_clause() {
 }
 
 #[test]
-fn af21_a_launch_with_reports_on_keeps_the_reporting_clause() {
+fn af22_a_launch_with_reports_on_keeps_the_reporting_clause() {
     for role in [Role::Agent, Role::Door, Role::Scout] {
         let text = brief(&setup(), "7", role);
         assert!(text.contains("## Reporting to roundup"), "{role:?}");
