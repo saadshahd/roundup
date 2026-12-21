@@ -945,3 +945,19 @@ async fn hm7589a_spawn_without_herdr_core_names_it() {
         );
     }
 }
+
+#[tokio::test]
+async fn u11619a_resume_of_a_removed_agent_changes_nothing() {
+    let f = Fixture::running("sleep 30");
+    let node = f.spawn(None, None).await.unwrap();
+    f.call("agent.discard", json!({"id": node.id}))
+        .await
+        .unwrap();
+    let before = f.tree().await;
+
+    let err = f.resume(&node.id).await.unwrap_err();
+
+    assert_eq!(err.code, code::NOT_FOUND);
+    assert_eq!(f.tree().await, before);
+    assert!(f.tree().await.is_empty());
+}
