@@ -431,7 +431,8 @@
 .settings-machines-page [data-button], .add-machine [data-button] { font-family: var(--font-ui); }
 .settings-machine-state { display: inline-flex; align-items: center; gap: var(--space-1); }
 .settings-machine-dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-round); background: var(--grey); }
-.settings-machine-state[data-state="online"] .settings-machine-dot { background: var(--accent); }
+.settings-machine-state[data-state="online"] .settings-machine-dot { background: var(--green); }
+.settings-machine-state[data-state="offline"] .settings-machine-dot { background: var(--amber); }
 .add-machine { width: min(28rem, 100vw - var(--space-6)); }
 .add-machine p.ink[role="alert"] { white-space: normal; overflow: visible; text-overflow: clip; }
 .add-machine .mounted-line { align-items: flex-start; white-space: normal; }
