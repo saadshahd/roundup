@@ -342,7 +342,6 @@ impl GpuSurfaceHost {
         *slot = cursor;
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn set_reserved_chords(&self, chords: Vec<ReservedChord>) {
         *self.view.ivars().reserved_chords.borrow_mut() = chords;
     }
@@ -642,6 +641,23 @@ pub fn set_webview_surface_focus<R: tauri::Runtime>(
                 .get(&terminal_id)
                 .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
             host.set_focused(focused)
+        })
+    })
+}
+
+pub fn set_webview_surface_reserved_chords<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+    terminal_id: String,
+    chords: Vec<ReservedChord>,
+) -> Result<(), SurfaceError> {
+    run_on_main_sync(webview, move |_mtm| {
+        SURFACES.with(|surfaces| {
+            let map = surfaces.borrow();
+            let host = map
+                .get(&terminal_id)
+                .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
+            host.set_reserved_chords(chords);
+            Ok(())
         })
     })
 }

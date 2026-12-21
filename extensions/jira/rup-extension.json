@@ -1,0 +1,9 @@
+{
+  "name": "jira",
+  "description": "Shows the sprint as a board and the backlog as a list, read through your own twg sign-in.",
+  "module": "dist/index.js",
+  "permissions": ["agents", "store"],
+  "uses": ["panel", "service", "agents.place"],
+  "commands": [],
+  "settings": []
+}

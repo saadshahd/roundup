@@ -6,10 +6,10 @@ use gpu_terminal_engine::{
 #[cfg(target_os = "macos")]
 use native::gpu_surface::{GpuSurfaceHost, set_webview_surface_cursor};
 use native::gpu_surface::{
-    KeyModifiers, PointerButton, PointerEvent as NativePointerEvent, PointerKind,
+    KeyModifiers, PointerButton, PointerEvent as NativePointerEvent, PointerKind, ReservedChord,
     SurfaceInputEvent, SurfaceRect as NativeRect, ThemePalette as NativeTheme,
     attach_webview_surface_with_wgpu, detach_webview_surface, set_webview_surface_background,
-    set_webview_surface_focus, set_webview_surface_rect,
+    set_webview_surface_focus, set_webview_surface_rect, set_webview_surface_reserved_chords,
 };
 use rpc::{RpcError, code};
 use serde::Deserialize;
@@ -98,10 +98,14 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
     rect: NativeRect,
     dpr: f64,
     visible: bool,
+    crop: Option<Size>,
 ) -> Result<Size, RpcError> {
     let safe_dpr = sanitize_dpr(dpr);
     let effective_visible = visible && has_non_empty_rect(rect);
     let handle = state.require_session(&terminal_id)?;
+    handle
+        .drawing()
+        .set_crop(crop.unwrap_or(Size { cols: 0, rows: 0 }));
     state.renders().set_visible(&terminal_id, effective_visible);
     #[cfg(target_os = "macos")]
     let layer_synced = is_wry_runtime::<R>() && effective_visible;
@@ -316,6 +320,21 @@ pub(crate) fn gpu_terminal_set_font<R: Runtime>(
         &snapshot,
     );
     schedule_render(&window, state.manager(), state.renders(), &terminal_id);
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub(crate) fn gpu_terminal_set_reserved_chords<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, GpuTerminalState>,
+    terminal_id: String,
+    chords: Vec<ReservedChord>,
+) -> Result<(), RpcError> {
+    state.require_session(&terminal_id)?;
+    if is_wry_runtime::<R>() {
+        set_webview_surface_reserved_chords(&window, terminal_id, chords)
+            .map_err(map_surface_error)?;
+    }
     Ok(())
 }
 

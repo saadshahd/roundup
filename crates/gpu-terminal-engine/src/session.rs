@@ -32,6 +32,7 @@ pub struct GpuTerminalSession {
     has_surface: bool,
     padding_left_css: f32,
     padding_top_css: f32,
+    crop: Size,
     last_view_rows: Option<ViewRows>,
     printed: Vec<String>,
 }
@@ -115,6 +116,7 @@ impl GpuTerminalSession {
             has_surface: false,
             padding_left_css: DEFAULT_PADDING_LEFT_CSS,
             padding_top_css: DEFAULT_PADDING_TOP_CSS,
+            crop: Size { cols: 0, rows: 0 },
             last_view_rows: None,
             printed: Vec::new(),
         };
@@ -185,6 +187,10 @@ impl GpuTerminalSession {
         self.adopt_geometry(renderer);
     }
 
+    pub fn set_crop(&mut self, crop: Size) {
+        self.crop = crop;
+    }
+
     fn propose_for_rect(
         &self,
         width_px: u32,
@@ -199,13 +205,14 @@ impl GpuTerminalSession {
             bottom: f64::from(pad_top_px),
             left: f64::from(pad_left_px),
         };
-        crop_fit::propose(
+        crop_fit::fit(
             f64::from(width_px),
             f64::from(height_px),
             f64::from(metrics.cell_width_px),
             f64::from(metrics.cell_height_px),
             0.0,
             padding,
+            self.crop,
         )
     }
 
@@ -736,6 +743,36 @@ mod tests {
 
         let visible_fitted = guard(&session).set_rect(&mut renderer, live, 2.0, true)?;
         assert_eq!(hidden_fitted, visible_fitted);
+        Ok(())
+    }
+
+    #[test]
+    fn gt22_session_proposes_the_grid_with_the_crop_margin()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (mut session, _renderer) = match GpuTerminalSession::new_headless(
+            Size { cols: 80, rows: 24 },
+            FontConfig::default(),
+            test_theme(),
+        ) {
+            Ok(parts) => parts,
+            Err(EngineError::Render(RenderError::AdapterUnavailable(_))) => return Ok(()),
+            Err(error) => return Err(Box::new(error)),
+        };
+
+        let uncropped = session
+            .propose_for_rect(1800, 1200, 12.0, 6.0)
+            .ok_or("no proposal")?;
+        session.set_crop(Size { cols: 2, rows: 1 });
+        let cropped = session
+            .propose_for_rect(1800, 1200, 12.0, 6.0)
+            .ok_or("no proposal")?;
+        assert_eq!(cropped.cols, uncropped.cols + 2);
+        assert_eq!(cropped.rows, uncropped.rows + 1);
+        session.set_crop(Size { cols: 0, rows: 0 });
+        assert_eq!(
+            session.propose_for_rect(1800, 1200, 12.0, 6.0),
+            Some(uncropped)
+        );
         Ok(())
     }
 }
