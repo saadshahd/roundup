@@ -140,3 +140,39 @@ fn tr8929h_a_rescan_after_a_write_reads_only_what_the_transcript_gained() {
         (receipt(7).len() + receipt(8).len()) as u64
     );
 }
+#[tokio::test]
+async fn ga11485a_a_session_end_signal_for_an_ended_run_answers_null_and_changes_nothing() {
+    let watched = Watched::named();
+    {
+        let mut runs = watched.shared.runs();
+        let Some(Slot::Running(run)) = runs.slot_mut("7013") else {
+            panic!("Running")
+        };
+        run.exit();
+    }
+    let view = |watched: &Watched| {
+        let runs = watched.shared.runs();
+        let Some(Slot::Running(run)) = runs.slot("7013") else {
+            panic!("Running")
+        };
+        assert!(run.ended());
+        format!("{:?}", run.view().status)
+    };
+    let before = view(&watched);
+    let reply = watched
+        .shared
+        .observe(
+            Actor::daemon(),
+            "7013",
+            "1",
+            Observation::Signal(json!({"hook_event_name":"SessionEnd","reason":"other"})),
+        )
+        .unwrap();
+    assert_eq!(reply, None);
+    assert_eq!(view(&watched), before);
+    let err = watched
+        .shared
+        .observe(Actor::daemon(), "7013", "1", Observation::Tick)
+        .unwrap_err();
+    assert!(format!("{err:?}").contains("has ended"), "{err:?}");
+}
