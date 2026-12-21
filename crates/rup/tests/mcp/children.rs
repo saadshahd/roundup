@@ -8,6 +8,15 @@ async fn tree_without_drafts(user: &rpc::Client) -> Value {
     tree
 }
 
+const DRAFT_EVENTS: u64 = 2;
+
+// AF21: drafts of failed calls are made only while the user has reports on.
+async fn reports_on(user: &rpc::Client) {
+    user.request("daemon.setReporting", json!({"automaticReports": true}))
+        .await
+        .unwrap();
+}
+
 async fn launched(path: &std::path::Path, count: usize) -> Vec<u8> {
     let lines = |bytes: &[u8]| {
         bytes
@@ -329,6 +338,7 @@ async fn u5531a_door_tool_round_trip_and_reopen() {
 #[tokio::test(flavor = "multi_thread")]
 async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
     let fx = b53_fixture().await;
+    reports_on(&fx.user).await;
     let other = fx
         .user
         .request("rail.createWorkstream", json!({"name":"other"}))
@@ -412,14 +422,14 @@ async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
         );
     }
     assert_eq!(
-        head_of(&events),
+        head_of(&events) + DRAFT_EVENTS * 10,
         head_of(
             &fx.user
                 .request("events.subscribe", Value::Null)
                 .await
                 .unwrap()
         ),
-        "refused calls emit no mutation events, and AF21 keeps the default off so no draft is made"
+        "refused calls emit no mutation events but AF9's"
     );
     assert_eq!(
         launches,
@@ -464,6 +474,7 @@ async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
 #[tokio::test(flavor = "multi_thread")]
 async fn u5531a_spawn_visibility_is_atomic_and_defaults_shown() {
     let fx = b53_fixture().await;
+    reports_on(&fx.user).await;
     let door = client_as(&fx.served.socket(), agent(&fx.door)).await;
     for (index, (input, expected)) in [
         (Value::Null, "shown"),
@@ -512,7 +523,7 @@ async fn u5531a_spawn_visibility_is_atomic_and_defaults_shown() {
     );
     assert_eq!(before, tree_without_drafts(&fx.user).await);
     assert_eq!(
-        head_of(&events),
+        head_of(&events) + DRAFT_EVENTS,
         head_of(
             &fx.user
                 .request("events.subscribe", Value::Null)
