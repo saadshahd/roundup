@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # U3523f: assembles the listing sidecar folder the Daemon finds beside its executable:
-# the pinned Node binary, list.mjs, the pinned SDK in node_modules, and NOTICES.md.
+# the pinned Node binary without its local symbols (native addons need the exported ones), list.mjs,
+# the one SDK file it imports, and NOTICES.md.
 # Usage: bundle.sh <dest-dir> [--local-node]   (run after `pnpm install`)
 set -euo pipefail
 
@@ -48,14 +49,12 @@ mkdir -p "$dest"
 cp "$work/x/$name/bin/node" "$dest/node"
 cp "$work/x/$name/LICENSE" "$dest/NODE-LICENSE"
 cp "$src/list.mjs" "$src/package.json" "$src/NOTICES.md" "$dest/"
-# list.mjs imports the SDK's main entry, one self-contained file; its other entries and type declarations stay out.
 sdk=node_modules/@anthropic-ai/claude-agent-sdk
 mkdir -p "$dest/$sdk"
 for file in package.json sdk.mjs LICENSE.md README.md; do
     cp "$src/$sdk/$file" "$dest/$sdk/"
 done
 if [ "$(uname -s)" = Darwin ]; then
-    # -x drops only local symbols (22 MB): native addons still find every exported one. Stripping voids the signature.
     strip -x "$dest/node"
     codesign --force --sign - "$dest/node"
 fi
