@@ -17,6 +17,40 @@ impl Drafts {
     }
 }
 
+const INPUT_CAP: usize = 16 * 1024;
+
+struct Capped {
+    kept: Vec<u8>,
+    more: usize,
+}
+
+impl std::io::Write for Capped {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let room = INPUT_CAP.saturating_sub(self.kept.len()).min(bytes.len());
+        self.kept
+            .extend_from_slice(bytes.get(..room).unwrap_or_default());
+        self.more += bytes.len() - room;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+pub fn call_input(params: &serde_json::Value) -> String {
+    let mut capped = Capped {
+        kept: Vec::new(),
+        more: 0,
+    };
+    let _ = serde_json::to_writer(&mut capped, params);
+    let kept = String::from_utf8_lossy(&capped.kept).into_owned();
+    match capped.more {
+        0 => kept,
+        more => format!("{kept}… {more} more bytes"),
+    }
+}
+
 pub fn error_shape(message: &str) -> String {
     let mut out = String::new();
     let mut previous = ' ';

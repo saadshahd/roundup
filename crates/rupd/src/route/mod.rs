@@ -118,7 +118,7 @@ impl Daemon {
                 || actor
                     .as_ref()
                     .is_some_and(|who| who.kind == ActorKind::Agent)))
-        .then(|| params.to_string());
+        .then(|| agents::call_input(&params));
         // Only a method the table knows is counted, so a stream of made-up names grows nothing.
         let counted = row.is_some();
         let work = Box::pin(self.answer(conn, row, actor, method, params));
