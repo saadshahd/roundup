@@ -25,9 +25,17 @@ export const handleEvent = (handlers: EventHandlers, event: DaemonEvent): void =
 export const connectEvents = async (app: AppSeam): Promise<Events> => {
   const listeners = new Map<(event: DaemonEvent) => void, boolean>();
   let head: number | null = null;
-  // Every saved Event, kept so each `replay` listener hears all of them, whenever it subscribes (U504).
-  const kept: DaemonEvent[] = [];
+  // Every saved Event but a superseded `agent.resourcesChanged`, kept so each `replay` listener hears them, whenever it subscribes (U504); a later one of an Agent replaces its earlier one (FP11555a).
+  const kept = new Map<string, DaemonEvent>();
+  let sequence = 0;
   let pending = true;
+
+  const keep = (event: DaemonEvent) => {
+    const key = event.name === "agent.resourcesChanged" ? `resources:${event.data.id}` : `event:${sequence++}`;
+
+    kept.delete(key);
+    kept.set(key, event);
+  };
 
   const isReplay = (event: DaemonEvent) => head !== null && event.seq !== undefined && event.seq <= head;
 
@@ -39,12 +47,12 @@ export const connectEvents = async (app: AppSeam): Promise<Events> => {
 
   const onEvent = (event: DaemonEvent) => {
     if (head === null) {
-      kept.push(event);
+      keep(event);
 
       return;
     }
 
-    if (isReplay(event)) kept.push(event);
+    if (isReplay(event)) keep(event);
 
     if (pending && isReplay(event)) return;
 
@@ -60,7 +68,7 @@ export const connectEvents = async (app: AppSeam): Promise<Events> => {
       if (options?.replay === true) {
         pending = false;
 
-        for (const event of kept) listener(event);
+        for (const event of kept.values()) listener(event);
       }
 
       return () => listeners.delete(listener);

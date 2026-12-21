@@ -76,7 +76,7 @@ export type ChromePage = {
 /** Startup awaits the page acknowledgement and attachment within startupMs (defaults to the measured 60000 ms stall bound; tools/chromium-faults/issue-1977.md). Post-startup replies retain replyMs; observe reports completed stages in elapsed milliseconds. */
 export const openPage = async (
   found: string,
-  { root = process.cwd(), clock, replyMs = 20_000, startupMs = 60_000, observe }: { root?: string; clock?: number; replyMs?: number; startupMs?: number; observe?: (stage: string, elapsedMs: number) => void } = {},
+  { root = process.cwd(), clock, beforeLoad, replyMs = 20_000, startupMs = 60_000, observe }: { root?: string; clock?: number; beforeLoad?: string; replyMs?: number; startupMs?: number; observe?: (stage: string, elapsedMs: number) => void } = {},
 ): Promise<ChromePage> => {
   const startup = performance.now();
   let stage = "executable-reading";
@@ -443,6 +443,8 @@ export const openPage = async (
       await send("Target.closeTarget", { targetId });
       targetId = (await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" })).targetId;
       await attach();
+
+      if (beforeLoad !== undefined) await send("Page.addScriptToEvaluateOnNewDocument", { source: beforeLoad }, session);
 
       if (clock !== undefined) await send("Page.addScriptToEvaluateOnNewDocument", { source: `Date.now = () => ${clock};` }, session);
       await send("Emulation.setEmulatedMedia", { features: media }, session);
