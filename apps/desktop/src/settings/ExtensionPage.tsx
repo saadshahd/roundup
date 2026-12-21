@@ -2,7 +2,7 @@ import { createEffect, createSignal, For, Show, onSettled, untrack } from "solid
 import { logFailure } from "../app/log";
 import { Tabs } from "../ui/Tabs";
 import type { JSX } from "@solidjs/web";
-import type { SettingValue } from "@contracts/extension/SettingValue";
+import type { SettingValue } from "@contracts/extension_settings/SettingValue";
 import type { Capability } from "@contracts/extension/Capability";
 import { copy } from "./copy";
 import { BusyButton } from "../ui/BusyButton";

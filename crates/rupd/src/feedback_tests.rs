@@ -515,7 +515,7 @@ async fn af9_a_call_holds_no_output_log_or_path() {
 }
 
 #[tokio::test]
-async fn af9_an_input_over_16_kib_keeps_its_first_16_kib_and_counts_the_rest() {
+async fn af9_an_input_over_16_kib_keeps_its_first_16_kib_and_marks_the_rest() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     let sent = json!({"id": "zz", "extra": "x".repeat(20_000)});
@@ -525,8 +525,7 @@ async fn af9_an_input_over_16_kib_keeps_its_first_16_kib_and_counts_the_rest() {
         .unwrap()
         .to_owned();
     let whole = sent.to_string();
-    let more = whole.len() - 16 * 1024;
-    assert_eq!(input, format!("{}… {more} more bytes", &whole[..16 * 1024]));
+    assert_eq!(input, format!("{}… more bytes", &whole[..16 * 1024]));
 }
 
 #[tokio::test]

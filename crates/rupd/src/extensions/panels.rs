@@ -1,15 +1,16 @@
 //! EP8, EP9: the panel an Extension shows. The render counter lives in `project.db`, so a render
 //! id is never minted twice; the checks of a panel and of a click are here.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use contracts::extension::{
     By, Capability, ChartArrow, ChartState, CurrentPanel, Element, MAX_CHART_ARROWS,
-    MAX_CHART_STATES, MAX_EXCERPT, MAX_LABEL, MAX_OUTCOMES, MAX_RECENT, MAX_STEPS, Panel,
-    PanelClick, Refused, ToExtension, Via,
+    MAX_CHART_STATES, MAX_COLUMN_CARDS, MAX_COLUMNS, MAX_EXCERPT, MAX_LABEL, MAX_MENU_DEPTH,
+    MAX_MENU_ITEMS, MAX_OUTCOMES, MAX_RECENT, MAX_SHEET_FIELDS, MAX_SLOTS, MAX_STEPS, MenuItem,
+    Panel, PanelAction, PanelClick, Refused, ToExtension, Via,
 };
 use contracts::{Actor, EventData};
 use parking_lot::Mutex;
@@ -227,9 +228,15 @@ impl Host {
                         .map(|shown| (live, shown))
                 })
                 .ok_or_else(stale)?;
-            let Some(Element::Button { action, .. }) = shown.panel.elements.get(&p.element) else {
+            let Some(action) = pressed(&shown.panel, &p.element) else {
                 return Err(invalid(format!("element `{}` is no button", p.element)));
             };
+            if action.sheet.is_some() {
+                return Err(invalid(format!(
+                    "element `{}` opens a sheet and is never pressed",
+                    p.element
+                )));
+            }
             if action.ask.is_some() {
                 return Err(invalid(format!(
                     "element `{}` opens the Ask bar and is never pressed",
@@ -279,6 +286,30 @@ impl Host {
             })
             .await
             .map_err(|_| RpcError::conflict("stale: the Extension's process ended"))
+    }
+}
+
+fn pressed<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
+    fn find<'a>(items: &'a [MenuItem], element: &str) -> Option<&'a PanelAction> {
+        items.iter().find_map(|item| match item {
+            MenuItem::Action { id, action, .. } if id == element => Some(action),
+            MenuItem::Submenu { items, .. } => find(items, element),
+            _ => None,
+        })
+    }
+    match panel.elements.get(element) {
+        Some(Element::Button { action, .. }) => Some(action),
+        Some(Element::Sheet { send, .. }) => Some(&send.action),
+        Some(_) => None,
+        None => panel.elements.values().find_map(|each| match each {
+            Element::WaitRow {
+                menu: Some(items), ..
+            }
+            | Element::Card {
+                menu: Some(items), ..
+            } => find(items, element),
+            _ => None,
+        }),
     }
 }
 
@@ -335,7 +366,12 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
             {
                 Some("text")
             }
-            Element::Input { label, name } if long(label) || long(name) || name.is_empty() => {
+            Element::Input { label, name, value }
+                if long(label)
+                    || long(name)
+                    || name.is_empty()
+                    || value.as_deref().is_some_and(long) =>
+            {
                 Some("input")
             }
             Element::WaitRow { title, .. } if long(title) => Some("title"),
@@ -448,6 +484,9 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
         {
             return Some(format!("element `{id}`: {cause}"));
         }
+        if let Some(cause) = columns_cause(panel, element) {
+            return Some(format!("element `{id}`: {cause}"));
+        }
         if let Element::WaitRow {
             chip: Some(chip), ..
         } = element
@@ -471,6 +510,156 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
         }
     }
     cycle(panel)
+}
+
+fn plain(action: &PanelAction) -> bool {
+    action.name.chars().count() <= MAX_LABEL as usize
+        && !action.name.is_empty()
+        && (action.args.is_null() || action.args.is_object())
+        && action.ask.is_none()
+        && action.answer.is_none()
+        && action.open.is_none()
+}
+
+fn menu_cause(
+    panel: &Panel,
+    items: &[MenuItem],
+    depth: u32,
+    seen: &mut BTreeSet<String>,
+) -> Option<String> {
+    let long = |text: &str| text.chars().count() > MAX_LABEL as usize;
+    if depth > MAX_MENU_DEPTH {
+        return Some(format!("a submenu is nested deeper than {MAX_MENU_DEPTH}"));
+    }
+    if items.len() > MAX_MENU_ITEMS as usize {
+        return Some(format!("a menu holds more than {MAX_MENU_ITEMS} items"));
+    }
+    for item in items {
+        match item {
+            MenuItem::Action { id, label, action } => {
+                if label.is_empty() || long(label) || id.is_empty() || long(id) {
+                    return Some(
+                        "a menu item has an empty label or id, or one too long".to_owned(),
+                    );
+                }
+                if panel.elements.contains_key(id) || !seen.insert(id.clone()) {
+                    return Some(format!("the menu item id `{id}` is not unique"));
+                }
+                if !plain(action) {
+                    return Some(format!("the menu item `{id}` has no plain action"));
+                }
+                if let Some(sheet) = &action.sheet
+                    && !matches!(panel.elements.get(sheet), Some(Element::Sheet { .. }))
+                {
+                    return Some(format!(
+                        "the menu item `{id}` names `{sheet}`, which is no sheet"
+                    ));
+                }
+            }
+            MenuItem::Separator => {}
+            MenuItem::Submenu { label, items } => {
+                if label.is_empty() || long(label) {
+                    return Some("a submenu has an empty label, or one too long".to_owned());
+                }
+                if let Some(cause) = menu_cause(panel, items, depth + 1, seen) {
+                    return Some(cause);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn columns_cause(panel: &Panel, element: &Element) -> Option<String> {
+    let long = |text: &str| text.chars().count() > MAX_LABEL as usize;
+    match element {
+        Element::Columns { columns } => {
+            if columns.len() > MAX_COLUMNS as usize {
+                return Some(format!("it holds more than {MAX_COLUMNS} columns"));
+            }
+            let mut ids = BTreeSet::new();
+            let mut placed = BTreeSet::new();
+            for column in columns {
+                if column.id.is_empty()
+                    || column.title.is_empty()
+                    || long(&column.id)
+                    || long(&column.title)
+                {
+                    return Some("a column has no id or title, or one too long".to_owned());
+                }
+                if !ids.insert(column.id.as_str()) {
+                    return Some(format!("the column `{}` is listed twice", column.id));
+                }
+                if column.cards.len() > MAX_COLUMN_CARDS as usize {
+                    return Some(format!(
+                        "the column `{}` holds more than {MAX_COLUMN_CARDS} cards",
+                        column.id
+                    ));
+                }
+                for card in &column.cards {
+                    if !matches!(panel.elements.get(card), Some(Element::Card { .. })) {
+                        return Some(format!("`{card}` is no card"));
+                    }
+                    if !placed.insert(card.as_str()) {
+                        return Some(format!("the card `{card}` is in two columns"));
+                    }
+                }
+            }
+            None
+        }
+        Element::Card { title, slots, menu } => {
+            if title.is_empty() || long(title) {
+                return Some("its title is empty or too long".to_owned());
+            }
+            if slots.len() > MAX_SLOTS as usize {
+                return Some(format!("it holds more than {MAX_SLOTS} slots"));
+            }
+            for slot in slots {
+                match (&slot.text, &slot.chip) {
+                    (Some(text), None) if !long(text) => {}
+                    (None, Some(chip))
+                        if matches!(panel.elements.get(chip), Some(Element::Chip { .. })) => {}
+                    (None, Some(chip)) => return Some(format!("`{chip}` is no chip")),
+                    _ => return Some("a slot holds one text or one chip id".to_owned()),
+                }
+            }
+            menu.as_deref()
+                .and_then(|items| menu_cause(panel, items, 1, &mut BTreeSet::new()))
+        }
+        Element::WaitRow {
+            menu: Some(items), ..
+        } => menu_cause(panel, items, 1, &mut BTreeSet::new()),
+        Element::Button { action, .. } => action.sheet.as_ref().and_then(|sheet| {
+            (!matches!(panel.elements.get(sheet), Some(Element::Sheet { .. })))
+                .then(|| format!("`{sheet}` is no sheet"))
+        }),
+        Element::Sheet {
+            title,
+            fields,
+            send,
+        } => {
+            if title.is_empty() || long(title) || send.label.is_empty() || long(&send.label) {
+                return Some("its title or send label is empty or too long".to_owned());
+            }
+            if fields.len() > MAX_SHEET_FIELDS as usize {
+                return Some(format!("it holds more than {MAX_SHEET_FIELDS} fields"));
+            }
+            if !plain(&send.action) || send.action.sheet.is_some() {
+                return Some("its send has no plain action".to_owned());
+            }
+            let mut names = BTreeSet::new();
+            for field in fields {
+                let Some(Element::Input { name, .. }) = panel.elements.get(field) else {
+                    return Some(format!("`{field}` is no input"));
+                };
+                if !names.insert(name.as_str()) {
+                    return Some(format!("the field name `{name}` is listed twice"));
+                }
+            }
+            None
+        }
+        _ => None,
+    }
 }
 
 /// EP25: why a `statechart` is refused: a state or arrow past the caps, a duplicate or empty state id, an empty `open`, or a reference to no state.
