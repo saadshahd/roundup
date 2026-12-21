@@ -1,6 +1,5 @@
 import { For } from "solid-js";
 import type { Element } from "@contracts/extension/Element";
-import { copy as sharedCopy } from "../sharedCopy";
 import { BusyButton } from "../ui/BusyButton";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
@@ -17,7 +16,7 @@ export const PanelSheet = (props: { sheet: Sheet; entries: readonly Entry[]; edi
       <form onSubmit={event => { event.preventDefault(); props.send(); }}>
         <For each={props.entries}>{entry =>
           <Field.Root><Field.Label>{entry.label}</Field.Label><Field.Input type="text" value={props.edits[entry.name] ?? ""} onValueChange={value => props.edit(entry.name, value)} /></Field.Root>}</For>
-        <div class="app-dialog-actions"><Dialog.CloseTrigger type="button" data-button="quiet">{sharedCopy.cancel}</Dialog.CloseTrigger><BusyButton kind="primary" type="submit" busy={props.busy} busyLabel={copy.sending}>{props.sheet.send.label}</BusyButton></div>
+        <div class="app-dialog-actions"><Dialog.CloseTrigger type="button" data-button="quiet">{copy.dismiss}</Dialog.CloseTrigger><BusyButton kind="primary" type="submit" busy={props.busy} busyLabel={copy.sending}>{props.sheet.send.label}</BusyButton></div>
       </form>
     </Dialog.Content>
   </Dialog.Root>;
