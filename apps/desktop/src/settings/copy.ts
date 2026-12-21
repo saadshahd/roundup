@@ -42,7 +42,7 @@ export const copy = {
   phoneAway: "roundup's background service isn't running. Restart roundup.",
   thisComputer: "This computer",
   machinesIntro: "Reach your other computers over ssh. Their terminals keep running.",
-  machineConnected: (version: string) => `Connected · hc ${version}`,
+  machineConnected: (version: string) => `Connected · herdr ${version}`,
   machineNotConnected: "Not connected",
   noOtherMachines: "You have no other machines yet.",
   addMachine: "Add a machine",
@@ -201,6 +201,8 @@ export const copy = {
   iconNamesAlways: "Always show",
   iconNamesLabel: "Icon names",
   resetWarningsLabel: "Skipped questions",
+  skippedCount: (count: number) => count === 0 ? "No questions skipped" : count === 1 ? "1 question skipped" : `${count} questions skipped`,
+  skippedHint: (count: number) => count === 0 ? "A question you tell not to ask again shows here." : "Reset to ask again.",
   /** @prose */
   noSettingsPage: (page: string) => `There is no Settings page "${page}".`,
   /** @prose */
