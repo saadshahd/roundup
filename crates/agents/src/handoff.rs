@@ -30,6 +30,7 @@ impl Agents {
         pad: &str,
         settled: &[String],
     ) -> Result<RailNode, RpcError> {
+        let order = crate::valid_explicit_order(order)?;
         let caller = self.shared.node(&ctx.actor.id)?;
         let mode = caller
             .mode_prompt()

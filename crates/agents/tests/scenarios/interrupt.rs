@@ -22,6 +22,13 @@ const IGNORES: &str = "stty raw -echo; echo 1 > \"$(dirname \"$0\")/ready\"; \
 const LATE: &str = "stty raw -echo; echo 1 > \"$(dirname \"$0\")/ready\"; \
     while [ ! -f \"$(dirname \"$0\")/go\" ]; do sleep 0.05; done; \
     printf '\\033]0;\\342\\234\\263 Claude Code\\007'; exec sleep 30";
+const QUIET: &str = "stty raw -echo; printf '\\342\\235\\257 '; echo 1 > \"$(dirname \"$0\")/ready\"; \
+    dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
+    exec cat >> \"$(dirname \"$0\")/typed\"";
+const BUSY: &str = "stty raw -echo; printf '* Working (esc to interrupt)\\r\\n\\342\\235\\257 '; \
+    echo 1 > \"$(dirname \"$0\")/ready\"; \
+    dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
+    exec cat >> \"$(dirname \"$0\")/typed\"";
 const BOUND: Duration = Duration::from_millis(400);
 
 fn typed(f: &Fixture) -> PathBuf {
@@ -144,7 +151,11 @@ async fn h17_a_later_star_is_still_folded_as_a2_says() {
 }
 
 async fn asking(bound: Duration) -> (Arc<Fixture>, String) {
-    let (f, id) = working(IGNORES, bound).await;
+    asking_on(IGNORES, bound).await
+}
+
+async fn asking_on(script: &str, bound: Duration) -> (Arc<Fixture>, String) {
+    let (f, id) = working(script, bound).await;
     let attempt = f.attempt(&id).await;
     let payload = json!({
         "hook_event_name": "PermissionRequest",
@@ -292,4 +303,40 @@ async fn ax11208b_an_unconfirmed_interrupt_with_no_known_tool_call_says_so() {
         "{}",
         err.message
     );
+}
+
+#[tokio::test]
+async fn h11484_a_quiet_prompt_after_an_unacknowledged_interrupt_ends_the_turn() {
+    let (f, id) = working(QUIET, BOUND).await;
+    let before = status_of(&f.tree().await, &id).finished.clone();
+    let reply = interrupt(&f, &id).await.unwrap().unwrap();
+    assert_eq!(reply, Value::Null);
+    let tree = f.tree().await;
+    let status = status_of(&tree, &id);
+    assert_eq!(status.kind, Kind::Idle);
+    assert_eq!(
+        status.finished.parse::<u64>().unwrap(),
+        before.parse::<u64>().unwrap() + 1
+    );
+    f.agents.deliver_for_test(&id).unwrap();
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}
+
+#[tokio::test]
+async fn h11484_a_screen_still_running_keeps_the_interrupt_uncertain() {
+    let (f, id) = working(BUSY, BOUND).await;
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    tokio::time::sleep(BOUND).await;
+    assert_eq!(read(&typed(&f)), b"\x1b", "a second byte was written");
+}
+
+#[tokio::test]
+async fn h11484_the_screen_read_leaves_a_question_open() {
+    let (f, id) = asking_on(QUIET, BOUND).await;
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
 }

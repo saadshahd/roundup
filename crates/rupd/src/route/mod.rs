@@ -8,7 +8,9 @@ mod guest_tests;
 pub(crate) mod marks;
 pub(crate) mod policy;
 
-use policy::{Actor as Caller, After, Entry, Gate, Policy, policy, reads_a_pad};
+use policy::{
+    Actor as Caller, After, Entry, Gate, Policy, policy, reads_a_pad, refused_while_stopping,
+};
 
 /// EP1: a method behind `Gate::Attested` runs only on a connection that sent the start's secret.
 pub(crate) fn require_attested(gate: Gate, conn: &Conn) -> Result<(), RpcError> {
@@ -134,6 +136,7 @@ impl Daemon {
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
             && !self.reads_a_deleted_pad(method, err, &params_name)
+            && !refused_while_stopping(method, err)
         {
             let recorded = self
                 .agents

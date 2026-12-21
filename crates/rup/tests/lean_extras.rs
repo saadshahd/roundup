@@ -308,6 +308,43 @@ async fn lc7_an_unknown_extra_fails_the_start_and_is_named() {
 }
 
 #[tokio::test]
+async fn lc31_extras_for_a_user_started_agent_succeed_without_a_relaunch() {
+    let run = run();
+    run.known_extras();
+    let user = run.project.client().await;
+    let node = run.spawn(&user, json!({})).await.unwrap();
+    run.idle(&user, &node.id).await;
+    let added = user
+        .request(
+            "agent.extras_add",
+            json!({ "id": node.id, "extras": { "plugins": ["zzplug"] } }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(added["id"], node.id.as_str(), "{added}");
+    assert_eq!(run.launches().len(), 1, "no relaunch");
+}
+
+#[tokio::test]
+async fn lc31_an_unknown_extra_for_a_user_started_agent_is_invalid_params() {
+    let run = run();
+    run.known_extras();
+    let user = run.project.client().await;
+    let node = run.spawn(&user, json!({})).await.unwrap();
+    run.idle(&user, &node.id).await;
+    let err = user
+        .request(
+            "agent.extras_add",
+            json!({ "id": node.id, "extras": { "plugins": ["ghost"] } }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    assert!(err.message.contains("plugin ghost"), "{}", err.message);
+    assert_eq!(run.launches().len(), 1);
+}
+
+#[tokio::test]
 async fn lc8_a_missing_extra_relaunches_with_resume_and_snapshot_off() {
     let run = run();
     run.known_extras();
