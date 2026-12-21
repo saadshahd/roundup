@@ -108,13 +108,21 @@ fn add_note(db: &Connection, draft: i64, note: &Note) -> Result<(), StoreError> 
 }
 
 impl Rail {
-    pub(crate) fn feedback_count(&self, agent: &str) -> Result<u32, StoreError> {
-        let count: i64 = self.db.query_row(
-            "SELECT COUNT(*) FROM (SELECT draft FROM feedback_calls WHERE agent = ?1 UNION SELECT draft FROM feedback_notes WHERE agent = ?1)",
-            params![agent],
-            |row| row.get(0),
+    pub(crate) fn feedback_counts(
+        &self,
+    ) -> Result<std::collections::HashMap<String, u32>, StoreError> {
+        let mut statement = self.db.prepare(
+            "SELECT agent, COUNT(*) FROM (SELECT agent, draft FROM feedback_calls UNION SELECT agent, draft FROM feedback_notes) GROUP BY agent",
         )?;
-        Ok(u32::try_from(count)?)
+        let rows = statement.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })?;
+        let mut counts = std::collections::HashMap::new();
+        for row in rows {
+            let (agent, count) = row?;
+            counts.insert(agent, u32::try_from(count)?);
+        }
+        Ok(counts)
     }
 
     pub(crate) fn feedback_ids_of(&self, agent: &str) -> Result<Vec<String>, StoreError> {
