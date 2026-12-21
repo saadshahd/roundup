@@ -76,7 +76,7 @@ export const AllExtensions = (props: { connection: ConnectedProject }) => {
           <span>{row().name}</span>
           <span>
             <Show when={row().source === "installed" && row().chosen}><BusyButton kind="icon" class="word" aria-label={copy.updateExtension} busyLabel={copy.updatingExtension} onClick={() => update(row())}><Icon name="download" /></BusyButton></Show>
-            <BusyButton kind="icon" icon={row().source === "bundled" ? undefined : "delete"} class="word" aria-label={row().source === "bundled" ? copy.resetExtension : copy.removeExtension} busyLabel={copy.removing} onClick={() => clear(row())}><Icon name={row().source === "bundled" ? "rotate-ccw" : "trash"} /></BusyButton>
+            <BusyButton kind="icon" class="word" aria-label={row().source === "bundled" ? copy.resetExtension : copy.removeExtension} busyLabel={copy.removing} onClick={() => clear(row())}><Icon name={row().source === "bundled" ? "rotate-ccw" : "trash"} /></BusyButton>
           </span>
         </div>
         <p class="extension-description">{copy.extensionFacts(copy.extensionSource[row().source], row().version, row().on ? copy.extensionOn : copy.extensionOff, row().chosen ? null : copy.extensionShadowed)}</p>
