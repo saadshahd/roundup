@@ -268,7 +268,7 @@ it("mc75_update_runs_once_and_clears_on_success", async () => {
   const button = await within(list).findByRole("button", { name: "Update old" });
   fireEvent.click(button);
   fireEvent.click(button);
-  await within(list).findByText("Updating…");
+  await waitFor(() => expect(button.getAttribute("aria-busy")).toBe("true"));
   expect(button.getAttribute("aria-disabled")).toBe("true");
   resolve([{ ...old, outdated: false }]);
   await waitFor(() => expect(within(list).queryByRole("button", { name: /^Update / })).toBeNull());
