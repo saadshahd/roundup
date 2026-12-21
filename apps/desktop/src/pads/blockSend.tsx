@@ -1,3 +1,4 @@
+import type { PadPickParams } from "@contracts/pad/PadPickParams";
 import { render } from "@solidjs/web";
 import { createSignal, Show, useContext } from "solid-js";
 import { reply } from "../changes/notes";
@@ -138,7 +139,9 @@ export const useBlockPick = (source: () => BlockSource | undefined): BlockPick |
     const current = ++turn;
 
     show({ kind: "sending", to: "" });
-    const params = { name: owner.name, block, letter, body: copy.sentBody(text, owner.name, "of"), only };
+    const params: PadPickParams = { name: owner.name, block, letter, body: copy.sentBody(text, owner.name, "of") };
+
+    if (only) Object.assign(params, { only });
 
     void reply(() => connected.app.rpc("pad.pick", params)).then((result) => {
       if (current !== turn) return;
