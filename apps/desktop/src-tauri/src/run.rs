@@ -6,7 +6,6 @@ use tauri::{AppHandle, Manager, RunEvent, Runtime};
 use crate::idle;
 use crate::{AppState, Channel, Config, build_with_feedback, diagnostics};
 
-/// CH7077d: what an installed build takes from the login shell when opened from Finder.
 const LOGIN_SHELL_VARS: [&str; 4] = [
     "PATH",
     "TYPESAFE_API_KEY",
@@ -70,9 +69,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     let context = crate::context();
     let channel = Channel::of(&context.config().identifier);
-    // CH7077d: opened from Finder, an installed build has launchd's environment; it takes the
-    // login shell's PATH, so `claude` and `herdr-core` resolve, and its model keys, so the really
-    // Extension finds them (ED12). Before any thread starts, as it sets the environment.
+    // CH7077d: from Finder, take the login shell's PATH (`claude`, `herdr-core`) and model keys
+    // (ED12) before any thread starts, as it sets the environment.
     if channel.installed()
         && let Err(error) = fix_path_env::fix_vars(&LOGIN_SHELL_VARS)
     {
