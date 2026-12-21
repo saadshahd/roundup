@@ -62,6 +62,7 @@ fn ay16_the_pre_tool_use_hook_registers_on_every_tool_with_mcp_off() {
         let request = Request {
             role,
             mcp,
+            reports: true,
             ..setup.request()
         };
         launch_with(setup.var(), &request).unwrap();

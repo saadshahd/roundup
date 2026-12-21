@@ -149,19 +149,22 @@ impl World {
     async fn settled_typed(&self) -> String {
         let mut last = self.typed();
         let mut quiet = 0;
-        loop {
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            let now = self.typed();
-            if now == last {
-                quiet += 1;
-                if quiet == 4 {
-                    return now;
+        rupd::test_support::within("typed input to settle", BOUND, async {
+            loop {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                let now = self.typed();
+                if now == last {
+                    quiet += 1;
+                    if quiet == 4 {
+                        return now;
+                    }
+                } else {
+                    quiet = 0;
+                    last = now;
                 }
-            } else {
-                quiet = 0;
-                last = now;
             }
-        }
+        })
+        .await
     }
 }
 

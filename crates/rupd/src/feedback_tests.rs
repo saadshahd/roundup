@@ -1,3 +1,4 @@
+use super::reports_tests::turn_reports;
 use super::*;
 use crate::github::tests::{FAKE, fake_gh};
 use crate::machines::Core;
@@ -13,14 +14,14 @@ fn filed_body(text: &str) -> String {
     )
 }
 
-struct Setup {
+pub(crate) struct Setup {
     bin: tempfile::TempDir,
     _data: tempfile::TempDir,
-    daemon: Daemon,
+    pub(crate) daemon: Daemon,
     _project: tempfile::TempDir,
 }
 
-fn gh_of(version: &str) -> String {
+pub(crate) fn gh_of(version: &str) -> String {
     format!(
         r#"case "$1" in
 --version) echo "gh version {version} (2026-11-05)";;
@@ -30,12 +31,13 @@ esac"#
     )
 }
 
-fn setup(body: &str) -> Setup {
+pub(crate) fn setup(body: &str) -> Setup {
     let bin = tempfile::tempdir().unwrap();
     let project = tempfile::tempdir().unwrap();
     let data = tempfile::tempdir().unwrap();
     FAKE.with(|f| *f.borrow_mut() = Some(fake_gh(bin.path(), body)));
     let mut daemon = Daemon::open_project(project.path(), data.path()).unwrap().0;
+    turn_reports(&daemon, true);
     daemon.machine_core = Core::new(|| Box::pin(async { Err(herdr::Error::Missing) }));
     Setup {
         bin,
@@ -45,7 +47,7 @@ fn setup(body: &str) -> Setup {
     }
 }
 
-async fn call_as(
+pub(crate) async fn call_as(
     daemon: &Daemon,
     actor: Actor,
     method: &str,
@@ -65,7 +67,7 @@ async fn call_as(
     daemon.route(&mut conn, method, params).await
 }
 
-async fn call(daemon: &Daemon, method: &str, params: Value) -> Value {
+pub(crate) async fn call(daemon: &Daemon, method: &str, params: Value) -> Value {
     call_as(daemon, Actor::user(), method, params)
         .await
         .unwrap()
@@ -217,7 +219,7 @@ async fn u7210e_check_names_a_missing_gh_a_signed_out_gh_and_a_ready_one() {
     assert_eq!(missing["gh"], json!("missing"));
 }
 
-fn agent_actor(id: &str) -> Actor {
+pub(crate) fn agent_actor(id: &str) -> Actor {
     Actor {
         kind: ActorKind::Agent,
         id: id.into(),
@@ -225,7 +227,7 @@ fn agent_actor(id: &str) -> Actor {
     }
 }
 
-async fn mode(s: &Setup) -> String {
+pub(crate) async fn mode(s: &Setup) -> String {
     let node = call(
         &s.daemon,
         "agent.createMode",
@@ -235,7 +237,7 @@ async fn mode(s: &Setup) -> String {
     node["id"].as_str().unwrap().to_owned()
 }
 
-async fn count(s: &Setup, id: &str) -> u64 {
+pub(crate) async fn count(s: &Setup, id: &str) -> u64 {
     let tree = call(&s.daemon, "rail.tree", json!(null)).await;
     tree.as_array()
         .unwrap()
@@ -271,7 +273,7 @@ async fn fail(s: &Setup, agent: Actor, method: &str, params: Value) -> Value {
     }
 }
 
-async fn drafts(s: &Setup) -> Vec<Value> {
+pub(crate) async fn drafts(s: &Setup) -> Vec<Value> {
     call(&s.daemon, "feedback.drafts", json!({}))
         .await
         .as_array()
@@ -301,7 +303,7 @@ async fn save(s: &Setup, agent: &str, params: Value) -> Value {
         .unwrap()
 }
 
-async fn missing_agent(s: &Setup, agent: &str, id: &str) -> Value {
+pub(crate) async fn missing_agent(s: &Setup, agent: &str, id: &str) -> Value {
     fail(s, agent_actor(agent), "agent.dir", json!({"id": id})).await
 }
 
@@ -992,3 +994,6 @@ fn af19_other_signal_refusals_and_other_methods_still_record() {
         &RpcError::new(rpc::code::INVALID_PARAMS, "not found: x has ended")
     ));
 }
+
+#[path = "feedback_live_signal_tests.rs"]
+mod live_signal;
