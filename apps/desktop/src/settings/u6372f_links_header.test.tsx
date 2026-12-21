@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { AppSettings } from "./AppSettings";
+import { copy } from "./copy";
 import { appSettings } from "./preferences";
 import { connectProject } from "../state/connectedProject";
 import { createFakeApp } from "../testing/fakeApp";
@@ -42,4 +43,14 @@ it("u11215e_links_header_is_on_the_terminal_page_and_not_the_editor_page", async
 
   editor.queryAllByRole("switch").forEach(each => fireEvent.click(each));
   await waitFor(() => expect(appSettings().linksHeader).toBe(false));
+});
+
+it("u11215g_the_font_family_default_names_fira_code", async () => {
+  render(() => <ToastHost><AppSettings app={createFakeApp()} project={() => "/p"} /></ToastHost>);
+  window.dispatchEvent(new Event("open-app-settings"));
+  fireEvent.click(await screen.findByRole("tab", { name: "Terminal" }));
+  const terminal = within(await screen.findByLabelText("Terminal", { selector: '[role="tabpanel"]' }));
+
+  expect(appSettings().fontFamily).toBe("");
+  expect(terminal.getByRole("combobox", { name: "Font family" }).textContent).toContain(copy.fontDefault);
 });

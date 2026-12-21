@@ -18,6 +18,7 @@ const SETTINGS = [
   declared("runsOn", "Runs on", "choice", "This Mac", ["This Mac", "GitHub CI"]),
   declared("atOnce", "Todos at once", "count", 2),
   declared("notes", "Notes to CI Agents", "bool", false),
+  declared("branch", "Base branch", "text", "main"),
   { ...declared("continueHere", "Continue on this Mac", "bool", false), when: { setting: "runsOn", equals: "GitHub CI" } },
 ];
 
@@ -93,4 +94,5 @@ it("u11215g_extension_text_and_number_settings_show_their_hint", async () => {
   const field = screen.getByRole("textbox", { name: "Todos at once" });
 
   expect(field.parentElement?.querySelector(".settings-hint")?.textContent).toBe(copy.numberHint);
+  expect(screen.getByRole("textbox", { name: "Base branch" }).parentElement?.querySelector(".settings-hint")?.textContent).toBe(copy.textHint);
 });

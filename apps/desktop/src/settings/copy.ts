@@ -178,7 +178,7 @@ export const copy = {
   herdrCore: sharedCopy.herdrCore,
   permissionHint: "Choose permissions for new Agents.",
   /** @prose */
-  engineHint: "Claude Code is the default.",
+  engineHint: "Claude Code, unless a Project picks another.",
   /** @prose */
   modelHint: "The engine's own default.",
   fontFamilyHint: "Choose Default to use the bundled font.",
@@ -289,15 +289,16 @@ export const copy = {
   checkField: "Check before landing",
   checkPlaceholder: "just check",
   /** @prose */
-  checkHint: "Runs in the Worktree before Landing; empty refuses Landing.",
+  checkHint: "The command roundup runs in a Worktree before it lands the changes on the base branch. Landing waits until it passes; empty means Landing is refused.",
   /** @prose */
   worktreesSwitch: "Give each Agent its own Worktree",
   /** @prose */
-  worktreesSwitchHint: "Each Agent gets its own copy.",
+  worktreesSwitchHint: "Agents work on a copy of the repo and land their changes when done.",
   /** @prose */
   pickEngineFirst: "Pick an engine first",
   aboveTerminal: "Above each Terminal",
   fontDefault: "Default (Fira Code)",
+  textHint: "Enter to save",
   /** @prose */
   numberHint: "A whole number, 1 or more.",
   capRefusal: "Enter a whole number, 1 or more.",

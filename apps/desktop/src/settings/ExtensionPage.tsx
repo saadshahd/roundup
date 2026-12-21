@@ -155,6 +155,7 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
     if (setting.type === "text" || setting.type === "command") return <label class="extension-text"><span>{setting.label}</span>
       <input class="field-frame" type="text" aria-label={setting.label} value={String(setting.value)} onBlur={event => { if (event.currentTarget.value.trim() !== setting.value) void write(setting.name, event.currentTarget.value.trim()); }}
         onKeyDown={event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); event.currentTarget.blur(); } }} />
+      <span class="settings-hint">{copy.textHint}</span>
       <Show when={setting.type === "command" && waiting().includes("run")}><span class="settings-hint">{copy.commandWaits}</span></Show>
     </label>;
 

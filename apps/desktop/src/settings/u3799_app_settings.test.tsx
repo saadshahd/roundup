@@ -246,7 +246,8 @@ it.each([false, true])("u4277a_sections_work_by_pointer_and_keyboard_project_%s"
 
   const categories = [...view.querySelectorAll(".settings-category")].map(heading => heading.textContent ?? "");
 
-  expect(categories.map(heading => heading.replace(/^Project · .+/, "Project"))).toEqual(project ? ["Agents", "Project", "Look and type", "Other devices", "Extensions (0)", "roundup"] : ["Agents", "Look and type", "Other devices", "Extensions (0)", "roundup"]);
+  if (project) expect(categories[1]).toMatch(/^Project · \S/);
+  expect(categories.map(heading => heading.replace(/^Project · \S.*/, "Project"))).toEqual(project ? ["Agents", "Project", "Look and type", "Other devices", "Extensions (0)", "roundup"] : ["Agents", "Look and type", "Other devices", "Extensions (0)", "roundup"]);
 
   for (const name of pages) {
     fireEvent.click(tabs.get(name)!);
