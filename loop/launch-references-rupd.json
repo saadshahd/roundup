@@ -769,5 +769,10 @@
     "cleanup": "Shared Rupd handle kills and waits on Drop before caller-owned TempDirs drop; reopen explicitly kills and waits before relaunch.",
     "data": "Delegates launches to support/rupd_harness.rs with an explicit absolute caller-owned TempDir, retained across reopen.",
     "kind": "reference"
+  },
+  "crates/rupd/tests/sa11346a_repeated_name.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
   }
 }

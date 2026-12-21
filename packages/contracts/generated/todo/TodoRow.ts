@@ -18,6 +18,7 @@ export type TodoRow = {
 	refs: string[],
 	priority: todo$Priority.Priority | null,
 	pr: number | null,
+	pr_closes?: boolean,
 	metric?: string,
 	kill_on?: string,
 	handling?: todo$Handling.Handling | null,
