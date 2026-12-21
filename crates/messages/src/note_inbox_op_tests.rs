@@ -39,24 +39,25 @@ async fn op2_each_message_goes_to_the_plugin_alone_in_queue_order() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn op3_what_the_plugin_does_not_take_is_typed_in_one_write() {
+async fn op3_what_the_plugin_does_not_take_is_typed_one_per_idle() {
     let (messages, typist, ids) = three_queued(vec![Handover::Delivered, Handover::Typed]).await;
     assert_eq!(lock(&typist.handed).len(), 1);
+    assert_eq!(*lock(&typist.typed), ["[from you]\ntwo"]);
+    assert_eq!(status(&messages, ids[0]).0, MessageStatus::Delivered);
+    assert_eq!(status(&messages, ids[1]).0, MessageStatus::Delivered);
     assert_eq!(
-        *lock(&typist.typed),
-        ["[from you]\ntwo\n\n[from you]\nthree"]
+        status(&messages, ids[2]),
+        (
+            MessageStatus::Pending,
+            Some(failure::RECEIVER_BUSY.to_owned())
+        )
     );
-    for id in ids {
-        assert_eq!(status(&messages, id).0, MessageStatus::Delivered);
-    }
 
     let (messages, typist, ids) = three_queued(Vec::new()).await;
     assert!(lock(&typist.handed).is_empty());
-    assert_eq!(
-        *lock(&typist.typed),
-        ["[from you]\none\n\n[from you]\ntwo\n\n[from you]\nthree"]
-    );
+    assert_eq!(*lock(&typist.typed), ["[from you]\none"]);
     assert_eq!(status(&messages, ids[0]).0, MessageStatus::Delivered);
+    assert_eq!(status(&messages, ids[1]).0, MessageStatus::Pending);
 }
 
 #[tokio::test(start_paused = true)]
