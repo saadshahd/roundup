@@ -5,7 +5,7 @@ const calls = (count: number) => `${count} ${count === 1 ? "call" : "calls"}`;
 const clockTime = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 export const copy = {
-  reports: "Reports",
+  reports: sharedCopy.reports,
   send: sharedCopy.send,
   sending: sharedCopy.sending,
   back: "All reports",

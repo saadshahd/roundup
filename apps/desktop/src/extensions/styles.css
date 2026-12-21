@@ -248,8 +248,9 @@
 @keyframes panel-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: no-preference) { .panel-mini[data-turn="accent"] .panel-mini-tick[data-state="now"] { animation: panel-pulse var(--duration-pulse) linear infinite; } }
 
-.panel-steps .panel-step-list { flex-wrap: nowrap; gap: var(--space-1); margin-bottom: var(--space-2); }
-.panel-steps .panel-step { position: relative; flex: 1; min-width: 0; padding-top: var(--space-3); color: var(--meta); font-size: var(--text-caption); white-space: nowrap; }
+.panel-steps .panel-step-list { gap: var(--space-2) var(--space-1); margin-bottom: var(--space-2); }
+.panel-steps .panel-step { position: relative; flex: 1; min-width: min-content; padding-top: var(--space-3); color: var(--meta); font-size: var(--text-caption); }
+.panel-steps .panel-step-words { display: block; max-width: 16ch; padding-inline-end: var(--space-1); overflow-wrap: break-word; word-break: keep-all; text-align: start; white-space: normal; }
 .panel-steps .panel-step::before { box-sizing: border-box; content: ""; position: absolute; top: 0; left: 0; right: 0; height: calc(var(--space-1) * 0.75); border-radius: var(--radius-tick); background: var(--hairline); }
 .panel-steps .panel-step[data-state="past"]::before { background: var(--meta); }
 .panel-steps .panel-step[data-state="skipped"]::before { background: none; border: var(--hairline-width) solid var(--hairline); }
