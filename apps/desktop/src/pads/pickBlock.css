@@ -6,7 +6,7 @@
   gap: var(--space-3);
 }
 
-/* ui-sdk's sheet gives every `[data-slot="toggle"]` one control's height, centred content and no wrapping, which clips a cell to its letter; a cell is as tall as its content and its text wraps. */
+/* ui-sdk's sheet gives every `[data-slot="radio"]` one control's height, centred content and no wrapping, which clips a cell to its letter; a cell is as tall as its content and its text wraps. */
 .pick-option {
   position: relative;
   display: flex;

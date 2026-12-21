@@ -117,10 +117,6 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
   const choices = parsed.options.map((option): ToggleChoice => ({
     value: option.letter,
     label: copy.pickOption(option.letter, option.caption),
-    radio: true,
-    get checked() {
-      return picked() === option.letter;
-    },
     get class() {
       return ["pick-option", picked() === null ? "" : picked() === option.letter ? "is-picked" : "is-unpicked"].join(" ").trim();
     },
@@ -158,7 +154,7 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
       class="pick-row"
       label={copy.pickBlock}
       choices={choices}
-      value={null}
+      value={picked()}
       onValueChange={choose}
     />
     <DeliveryLine delivery={delivery()} />
