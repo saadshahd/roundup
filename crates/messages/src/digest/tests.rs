@@ -59,6 +59,7 @@ pub(super) fn sent(id: u32, from: &str, to: &str, body: &str) -> Message {
         status: MessageStatus::Delivered,
         reason: None,
         waiting: None,
+        resent: false,
         at: id.into(),
     }
 }

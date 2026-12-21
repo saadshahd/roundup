@@ -18,6 +18,8 @@ those seams rather than adding a queue or another Adapter seam.
 | `delivered` | receipt acknowledged by the Agent, explicitly suppressed as an inbox repeat (B5763), or stored for the user (B10) | final |
 | `dropped` | ended without delivery, with a reason | final |
 
+TG15: `message.sendNow {id}` is the user's word that their draft is clear. It applies only to a `pending` Message waiting `waiting on your draft`, marks that Agent's typed draft `clear`, and runs the same in-order delivery, so the Message stays `pending` until acknowledged and M1 and M4 hold unchanged. TG16: a `pending` Message typed a second time under TG10 reads `resent: true`. Neither adds a status, a transition or a law.
+
 Default Route is `auto`. Pending Messages are delivered in B7 order. Delivery acknowledgement follows the selected transport (B39/B40, B50–B52): user prompts use `UserPromptSubmit`; non-user inbox Messages use the transcript receipt for `msg_id`. Successful writing alone is not delivery. B5763 explicitly closes an equal consecutive inbox entry as delivered with reason `repeat of last inbox entry`, without inventing a receipt. A prompt id line cannot acknowledge an inbox Message or block a prompt that names one. An unacknowledged id may be retried after restart, without another delivered transition. `blocked` is unchanged: this series gives Routes no say in Kind (`GLOSSARY.md`, "Who decides Kind").
 
 ## Restart before Status (B5551a)
