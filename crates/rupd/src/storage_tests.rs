@@ -316,6 +316,7 @@ async fn n16_all_stores_share_one_project_database() {
         include_str!("../../storage/migrations/project/0028-deliverable-files.sql"),
         include_str!("../../storage/migrations/project/0040-current-publications.sql"),
         include_str!("../../storage/migrations/project/0095-pad-expiry.sql"),
+        include_str!("../../storage/migrations/project/0109-pad-picks.sql"),
     ] {
         pad_expiry.execute_batch(sql).unwrap();
     }

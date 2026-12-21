@@ -14,6 +14,8 @@ import { AGENT, findPadRow, openPad, openShelf, padOf } from "./padsFixture";
 
 afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.restoreAllMocks(); });
 
+import { padRow } from "../testing/rowPatchRig";
+
 const KEY = "project-0000000000000000";
 
 const TEXT = (n: number) => Array.from({ length: n }, (_, i) => `# Part ${i + 1}\nBody ${i + 1}`).join("\n\n");
@@ -42,6 +44,8 @@ const mount = async ({ pads: texts = {}, nodes = [agent("chosen", "idle", "ready
   };
 
   app.handlers["pad.list"] = () => [];
+  // SAFETY: the pick result carries the Pad row and the Doors it reached.
+  app.handlers["pad.pick"] = params => ({ pad: padRow((params as { name: string }).name, { picks: [] }), doors: [{ id: "chosen", name: "chosen" }] }) as never;
   app.handlers["pad.read"] = params => {
     // SAFETY: pad.read params always carry the name.
     const name = (params as { name: string }).name;
@@ -84,7 +88,7 @@ const mount = async ({ pads: texts = {}, nodes = [agent("chosen", "idle", "ready
   };
 
   // SAFETY: message.send params always carry `to` and `body`.
-  return { app, connected: project, click, open, messages: () => app.calls.filter(call => call.method === "message.send").map(call => call.params as { to: string; body: string }) };
+  return { app, connected: project, click, open, picks: () => app.calls.filter(call => call.method === "pad.pick").map(call => call.params as { name: string; body: string }), messages: () => app.calls.filter(call => call.method === "message.send").map(call => call.params as { to: string; body: string }) };
 };
 
 const walkEl = () => document.querySelector<HTMLElement>("[data-walk]");
@@ -593,8 +597,9 @@ it("pk3_a_pick_in_a_walk_step_keeps_the_walk_open_and_sends_no_finish", async ()
   fireEvent.click(second);
   fireEvent.click(second);
 
-  await waitFor(() => expect(m.messages()).toHaveLength(1));
-  expect(m.messages()[0]).toMatchObject({ body: "picked B “Two” in pick 1 of “choice”" });
+  await waitFor(() => expect(m.picks()).toHaveLength(1));
+  expect(m.picks()[0]).toMatchObject({ body: "picked B “Two” in pick 1 of “choice”" });
+  expect(m.messages()).toEqual([]);
   expect(document.querySelector(".ask-input")).toBeNull();
   expect(walkEl()).not.toBeNull();
   expect(await step()).toEqual([1, 2]);
