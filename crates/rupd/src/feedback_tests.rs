@@ -745,14 +745,14 @@ async fn af13_held_calls_show_as_a_draft_after_rupd_starts() {
 }
 
 #[tokio::test]
-async fn af16_held_calls_make_one_draft_per_tool_named_for_the_tool() {
+async fn af16_pending_calls_make_one_draft_per_tool_named_for_the_tool() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
-    let held = |tool: &str, time: u64, input: &str| json!({"time": time, "agent": id, "tool": tool, "error": "no Daemon", "input": input});
+    let pending = |tool: &str, time: u64, input: &str| json!({"time": time, "agent": id, "tool": tool, "error": "no Daemon", "input": input});
     let handed = json!({"calls": [
-        held("agent_get", 1, "{}"),
-        held("terminal_screen", 2, "{\"id\":1}"),
-        held("agent_get", 3, "{\"x\":2}"),
+        pending("agent_get", 1, "{}"),
+        pending("terminal_screen", 2, "{\"id\":1}"),
+        pending("agent_get", 3, "{\"x\":2}"),
     ]});
     call_as(&s.daemon, agent_actor(&id), "feedback.failed", handed)
         .await
