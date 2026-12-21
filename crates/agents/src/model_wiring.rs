@@ -10,23 +10,39 @@ impl Agents {
         model: Option<String>,
         effort: Option<String>,
     ) -> Result<models::Resolved, RpcError> {
+        let startable = self.startable()?;
         let engine = match engine {
-            None => {
-                models::role_is_auto(&self.project_models()?, role).then(|| models::AUTO.to_owned())
-            }
+            None => Some(
+                if models::list()
+                    .engines
+                    .iter()
+                    .any(|offer| offer.id != models::AUTO && startable(&offer.id))
+                {
+                    models::AUTO.to_owned()
+                } else {
+                    models::current()
+                },
+            ),
             named => named,
         };
+        self.check_on(engine.as_deref())?;
         if engine.as_deref() == Some(models::AUTO) {
             let class = match role {
                 Role::Door => auto_route::WorkClass::Door,
                 Role::Agent => auto_route::WorkClass::Fix,
                 Role::Scout => auto_route::WorkClass::Scout,
             };
-            return self.choose_auto(class, model, effort, |_| true);
+            let off = self.engines_off()?;
+            return self.choose_auto(class, model, effort, |id| !off.iter().any(|own| own == id));
         }
         models::check_listed(engine.as_deref(), model.as_deref(), effort.as_deref())?;
-        let project = self.project_models()?;
-        Ok(models::resolve(&project, role, engine, model, effort))
+        Ok(models::resolve(
+            &ProjectModels { roles: Vec::new() },
+            role,
+            engine,
+            model,
+            effort,
+        ))
     }
 
     fn choose_auto(
@@ -59,20 +75,17 @@ impl Agents {
         let scout = lean.is_some_and(|lean| lean.scout);
         let engine = match engine {
             Some(engine) => Some(engine),
-            None => {
-                let role_engine = self
-                    .project_models()?
-                    .roles
-                    .into_iter()
-                    .find(|entry| entry.role == Role::Agent.id())
-                    .and_then(|entry| entry.engine);
-                if scout {
-                    role_engine.or_else(|| Some(models::current()))
-                } else {
-                    role_engine.or(parent)
-                }
-            }
+            None if scout => None,
+            None => parent.filter(|parent| self.check_on(Some(parent)).is_ok()),
         };
+        let startable = self.startable()?;
+        let engine = engine.or_else(|| {
+            (!models::list()
+                .engines
+                .iter()
+                .any(|offer| offer.id != models::AUTO && startable(&offer.id)))
+            .then(models::current)
+        });
         if scout
             && let Some(engine) = engine.as_deref()
             && engine != models::AUTO
@@ -90,14 +103,20 @@ impl Agents {
                 ),
             ));
         }
-        if engine.as_deref() == Some(models::AUTO) {
+        if engine.is_none() || engine.as_deref() == Some(models::AUTO) {
             let class = match (scout, lean.is_some()) {
                 (true, _) => auto_route::WorkClass::Scout,
                 (false, true) => auto_route::WorkClass::JobBuild,
                 (false, false) => auto_route::WorkClass::Fix,
             };
+            self.check_on(engine.as_deref())?;
+            let startable = self.startable()?;
+            let off = self.engines_off()?;
+            let named = engine.is_some();
             return self.choose_auto(class, launch.model.take(), launch.effort.take(), |id| {
-                !scout || claude_code::engines().iter().any(|(own, _)| *own == id)
+                (!scout || claude_code::engines().iter().any(|(own, _)| *own == id))
+                    && !off.iter().any(|own| own == id)
+                    && (named || startable(id))
             });
         }
         let pair = self.choose(
@@ -158,7 +177,7 @@ impl Agents {
             effort.as_deref(),
         )?;
         let pair = models::resolve(
-            &self.project_models()?,
+            &ProjectModels { roles: Vec::new() },
             role,
             parked.engine(),
             model,

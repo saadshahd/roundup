@@ -608,6 +608,7 @@ mod steer;
 mod steer_error;
 mod stop_handover;
 pub use stop_handover::{StopRead, StopTurn, stop_fields};
+mod engines;
 mod store;
 mod wiring;
 mod worktree_hold;
