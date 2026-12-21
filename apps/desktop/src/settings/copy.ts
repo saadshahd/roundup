@@ -5,7 +5,7 @@ import type { Capability } from "@contracts/extension/Capability";
 import type { DecideVerdict } from "@contracts/extension_settings/DecideVerdict";
 import type { LastAnswer } from "@contracts/extension_settings/LastAnswer";
 
-const VERDICTS: Record<DecideVerdict, string> = { asks: "it asks you something", reports: "it asks nothing", approve: "allow", hold: "left for you", unsure: "not sure" };
+const VERDICTS: Record<DecideVerdict, string> = { asks: "the Agent asks you something", reports: "the Agent asks nothing", approve: "allow", hold: "left for you", unsure: "not sure" };
 
 export const copy = {
   adding: "Adding…",
