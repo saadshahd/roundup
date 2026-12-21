@@ -27,6 +27,8 @@ mod old_socket;
 mod project_open;
 #[path = "mcp/prompt_timeout.rs"]
 mod prompt_timeout;
+#[path = "mcp/spawn_timeout.rs"]
+mod spawn_timeout;
 #[path = "mcp/reconnect.rs"]
 mod reconnect;
 #[path = "mcp/removed_questions.rs"]

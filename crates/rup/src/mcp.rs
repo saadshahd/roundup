@@ -730,6 +730,29 @@ impl Shim {
         }
     }
 
+    /// SA11346a: the ids of this caller's children that bear the name an `agent.spawn` names; `None` for any other call or an unread Rail.
+    async fn children_named(
+        &self,
+        client: &rpc::Client,
+        method: &str,
+        params: &Value,
+    ) -> Option<Vec<String>> {
+        if method != "agent.spawn" {
+            return None;
+        }
+        let name = field(params, "name").as_str()?;
+        let nodes = rail_nodes(client).await.ok()?;
+        Some(
+            nodes
+                .into_iter()
+                .filter(|node| {
+                    node.base.name == name && node.base.parent.as_deref() == Some(&self.actor.id)
+                })
+                .map(|node| node.base.id)
+                .collect(),
+        )
+    }
+
     async fn call(
         &self,
         offer: &Offered,
@@ -758,6 +781,7 @@ impl Shim {
             Ok(display) => display,
             Err(error) => return Ok(Err(error)),
         };
+        let known = self.children_named(&client, offer.method, &params).await;
         // M5159a: a silent Daemon fails this call alone; the shim stays up for the next one.
         let Ok(result) =
             tokio::time::timeout(CALL_TIMEOUT, client.request(offer.method, &params)).await
@@ -771,8 +795,17 @@ impl Shim {
             } else {
                 ""
             };
+            let started = match &known {
+                Some(known) => self
+                    .children_named(&client, offer.method, &params)
+                    .await
+                    .and_then(|now| now.into_iter().find(|id| !known.contains(id)))
+                    .map(|id| format!("; started: {id}; a retry is not needed"))
+                    .unwrap_or_default(),
+                None => String::new(),
+            };
             return Ok(Err(RpcError::unknown_outcome(format!(
-                "{} got no answer from the Daemon within {} s; the Daemon is busy and was not heard from{busy}{advice}; the work may still finish",
+                "{} got no answer from the Daemon within {} s; the Daemon is busy and was not heard from{busy}{advice}; the work may still finish{started}",
                 offer.tool.name,
                 CALL_TIMEOUT.as_secs()
             ))));
@@ -864,7 +897,7 @@ impl ServerHandler for Shim {
                 let mut body = serde_json::to_string(&err)
                     .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
                 // M5179: the request went out and no answer came.
-                if err.code == rpc::code::UNKNOWN_OUTCOME {
+                if err.code == rpc::code::UNKNOWN_OUTCOME && !err.message.contains("; started: ") {
                     body = format!("{}: {body}; the call may have been applied", request.name);
                 }
                 Ok(CallToolResult::error(vec![ContentBlock::text(body)]).into())
