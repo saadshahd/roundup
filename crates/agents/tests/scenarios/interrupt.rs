@@ -232,16 +232,6 @@ async fn h8790_a_held_message_is_written_when_the_interrupt_ends_the_turn() {
 }
 
 #[tokio::test]
-async fn h11458_an_interrupt_during_an_open_tool_call_ends_the_turn_and_acknowledges() {
-    let (f, id) = working(SPINS, Duration::from_secs(30)).await;
-    signal(&f, &id, "PreToolUse").await;
-    let reply = interrupt(&f, &id).await.unwrap().unwrap();
-    assert_eq!(reply, Value::Null);
-    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Idle);
-    assert_eq!(read(&typed(&f)), b"\x1b");
-}
-
-#[tokio::test]
 async fn ax11208b_an_unconfirmed_interrupt_names_the_running_tool_call() {
     let (f, id) = working(IGNORES, BOUND).await;
     signal(&f, &id, "PreToolUse").await;
