@@ -1,5 +1,5 @@
 use super::*;
-use crate::steer::SteerError;
+use crate::steer_error::SteerError;
 
 impl Shared {
     pub(super) async fn pause_between_tries(&self) {
