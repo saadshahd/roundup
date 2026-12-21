@@ -7,6 +7,7 @@ import { useUpdates } from "../state/updates";
 import { copy } from "./copy";
 import { BusyButton } from "../ui/BusyButton";
 import { Icon } from "../ink/Icon";
+import { IconButton } from "../ui/IconButton";
 import { dismissable } from "../ink/recovery";
 import { createMessageToast } from "../ink/messageToast";
 import { registerKeys } from "../keys/registry";
@@ -367,8 +368,8 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
       <Tabs.Root lazyMount value={section()} onValueChange={({ value }) => setSection(value)} activationMode="automatic" orientation="vertical" class="settings-sections">
         <aside class="settings-navigation">
         <div class="settings-history">
-          <button data-button="quiet" class="settings-back word" type="button" onClick={back}>{copy.settingsBack}</button>
-          <button data-button="quiet" class="settings-forward-disabled word" type="button" disabled>{copy.settingsForward}</button>
+          <IconButton class="settings-back" aria-label={copy.settingsBack} onClick={back}><Icon name="arrow-left" /></IconButton>
+          <IconButton class="settings-forward-disabled" aria-label={copy.settingsForward} disabled><Icon name="arrow-right" /></IconButton>
         </div>
         <h2 class="settings-title">{copy.settings}</h2>
         <Field.Root class="settings-search">

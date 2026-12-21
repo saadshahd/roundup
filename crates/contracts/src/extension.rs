@@ -5,12 +5,14 @@ use specta::Type;
 use std::collections::BTreeMap;
 
 use crate::decide::Question;
+pub use crate::extension_board::*;
+pub use crate::extension_settings::*;
 
 pub const MAX_NOTE: u32 = 80;
 
 pub const MAX_LABEL: u32 = 200;
 
-pub const COMPONENTS: [&str; 18] = [
+pub const COMPONENTS: [&str; 21] = [
     "stack",
     "heading",
     "text",
@@ -29,6 +31,9 @@ pub const COMPONENTS: [&str; 18] = [
     "history-fold",
     "sentence",
     "statechart",
+    "columns",
+    "card",
+    "sheet",
 ];
 
 pub const MAX_EXCERPT: u32 = 4000;
@@ -132,115 +137,6 @@ pub struct CommandDecl {
     pub summary: String,
     #[serde(default)]
     pub args: Vec<crate::action::ActionArg>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[schemars(description = "HU9: the type of a setting an Extension's manifest declares.")]
-pub enum SettingKind {
-    Bool,
-    Count,
-    Choice,
-    Text,
-    #[schemars(
-        description = "XM6: write-only, kept in the Keychain; the page and `extension.settings` report only `set` or `not set`."
-    )]
-    Secret,
-    #[schemars(
-        description = "XM16: rows of a header name and value; each value is kept in the Keychain, write-only, and `extension.settings` reports each name as `set`."
-    )]
-    Headers,
-    #[schemars(
-        description = "XM14, XM15: a command line only the user writes; the Extension reads it only while granted `run`."
-    )]
-    Command,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(
-    description = "HU9: one entry of a manifest's `settings`: its default is of its `type`, and a `choice` lists\nthe values it takes."
-)]
-pub struct SettingDecl {
-    pub name: String,
-    pub label: String,
-    #[serde(rename = "type")]
-    pub kind: SettingKind,
-    #[specta(type = specta_typescript::Unknown)]
-    pub default: Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[specta(optional)]
-    pub choices: Option<Vec<String>>,
-    #[schemars(
-        description = "The row applies only while another setting has this value; its stored value is kept\nwhile it does not."
-    )]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[specta(optional)]
-    pub when: Option<SettingWhen>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "HU9: the value of another setting that a setting's row waits for.")]
-pub struct SettingWhen {
-    pub setting: String,
-    #[specta(type = specta_typescript::Unknown)]
-    pub equals: Value,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(
-    description = "HU9: a declared setting with the value this Project holds for it (the default until set)."
-)]
-pub struct SettingValue {
-    #[serde(flatten)]
-    pub decl: SettingDecl,
-    #[specta(type = specta_typescript::Unknown)]
-    pub value: Value,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "HU9: `extension.settings`' params.")]
-pub struct SettingsRead {
-    pub dir: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "HU9: an Extension's on or off in this Project, and its settings there.")]
-pub struct ExtensionSettings {
-    pub dir: String,
-    pub on: bool,
-    #[schemars(description = "The one line its manifest gives for what it does.")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[specta(optional)]
-    pub description: Option<String>,
-    #[schemars(
-        description = "EP5: what its manifest asks that the Mac's record does not yet grant."
-    )]
-    pub waiting: Vec<Capability>,
-    pub settings: Vec<SettingValue>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "HU9: `extension.setSetting`'s params.")]
-pub struct SetSettingParams {
-    pub dir: String,
-    pub name: String,
-    #[specta(type = specta_typescript::Unknown)]
-    pub value: Value,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "HU9: `extension.setOn`'s params.")]
-pub struct SetOnParams {
-    pub dir: String,
-    pub on: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(
-    description = "HU9: what `extension.setOn` leaves for the owner: the capabilities still waiting for the\napproval (EP5), which the App asks about once; empty when the approval holds."
-)]
-pub struct SetOnResult {
-    pub waiting: Vec<Capability>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
@@ -393,6 +289,12 @@ pub struct PanelAction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub open: Option<OpenAction>,
+    #[schemars(
+        description = "EP32: the id of a `sheet` element the press opens; nothing is sent until the sheet's send."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub sheet: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -525,6 +427,41 @@ pub enum Element {
         label: String,
         #[schemars(length(max = 200))]
         name: String,
+        #[schemars(description = "EP32: what the Extension fills the field with.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        #[schemars(length(max = 200))]
+        value: Option<String>,
+    },
+    #[schemars(
+        description = "EP30: titled columns side by side, each a stack of cards; the App counts the cards."
+    )]
+    Columns {
+        #[schemars(length(max = 12))]
+        columns: Vec<Column>,
+    },
+    #[schemars(
+        description = "EP30: a card of a column: a title of at most two lines and a fixed row of slots."
+    )]
+    Card {
+        #[schemars(length(max = 200))]
+        title: String,
+        #[schemars(length(max = 6))]
+        slots: Vec<Slot>,
+        #[schemars(description = "EP31: the context menu of the card.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        menu: Option<Vec<MenuItem>>,
+    },
+    #[schemars(
+        description = "EP32: a confirm sheet: a title, the `input` elements it edits and the send action."
+    )]
+    Sheet {
+        #[schemars(length(max = 200))]
+        title: String,
+        #[schemars(length(max = 12))]
+        fields: Vec<String>,
+        send: SheetSend,
     },
     #[schemars(
         description = "EPC8068a: one wait of the list; its children are the open wait's detail."
@@ -552,6 +489,10 @@ pub enum Element {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         track: Option<String>,
+        #[schemars(description = "EP31: the context menu of the row.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        menu: Option<Vec<MenuItem>>,
     },
     #[schemars(
         description = "EP24: a line of parts, each plain text or a link that chooses a `wait-row`."
