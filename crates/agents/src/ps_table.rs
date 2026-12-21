@@ -129,6 +129,7 @@ fn ps() -> io::Result<String> {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+    use std::sync::Arc;
 
     fn ps_calls() -> u64 {
         rpc::busy::snapshot()
@@ -169,5 +170,21 @@ mod tests {
         tokio::time::advance(MAX_AGE + Duration::from_millis(1)).await;
         table.read(&clock, MAX_AGE).unwrap();
         assert_eq!(ps_calls(), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dl11566d_idle_agents_start_no_ps_in_60_s() {
+        let (_dir, _bus, shared) = crate::store::tests::shared_over_temp_dir(Arc::new(|| 0));
+        for door in 0..22 {
+            let id = crate::store::tests::running_agent(&shared, None);
+            shared
+                .scan_door(&id, format!("/p/{door}.settings.json"))
+                .unwrap();
+        }
+        for _ in 0..30 {
+            tokio::time::advance(Duration::from_secs(2)).await;
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(ps_calls(), 0);
     }
 }

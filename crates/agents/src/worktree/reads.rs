@@ -28,6 +28,8 @@ struct Stamp {
 pub(super) struct Reads {
     states: Mutex<HashMap<PathBuf, (Stamp, WorktreeState)>>,
     calls: Mutex<HashMap<String, u64>>,
+    tops: Mutex<HashMap<PathBuf, PathBuf>>,
+    pub(super) listings: Mutex<HashMap<PathBuf, (Vec<Mark>, String, super::shell_calls::Listing)>>,
 }
 
 fn mark(path: &Path) -> Mark {
@@ -76,7 +78,45 @@ fn upstream_ref(config: &str, base: &str) -> Option<String> {
     })
 }
 
+pub(super) fn listing_stamp(
+    top: &Path,
+    listing: &super::shell_calls::Listing,
+) -> Option<Vec<Mark>> {
+    let git_dir = git_dir(top)?;
+    let common = common_dir(&git_dir);
+    let head = std::fs::read_to_string(git_dir.join("HEAD")).unwrap_or_default();
+    let mut marks = vec![
+        mark(&git_dir.join("HEAD")),
+        mark(&git_dir.join("index")),
+        mark(&git_dir.join("logs/HEAD")),
+        mark(&common.join("config")),
+        mark(&common.join("packed-refs")),
+        mark(&common.join("refs/heads")),
+        mark(&common.join("refs/remotes/origin")),
+        mark(&common.join("refs/remotes/origin/HEAD")),
+    ];
+    if let Some(target) = head.trim().strip_prefix("ref:") {
+        marks.push(mark(&common.join(target.trim())));
+    }
+    marks.extend(listing.keys().map(|path| mark(path)));
+    Some(marks)
+}
+
 impl Reads {
+    pub(super) fn top_of(&self, start: &Path) -> Option<PathBuf> {
+        let tops = self.tops.lock().unwrap_or_else(|e| e.into_inner());
+        tops.get(start)
+            .filter(|top| top.join(".git").exists())
+            .cloned()
+    }
+
+    pub(super) fn keep_top(&self, start: &Path, top: &Path) {
+        self.tops
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(start.to_owned(), top.to_owned());
+    }
+
     pub(super) fn note_call(&self, agent: &str) {
         *self
             .calls

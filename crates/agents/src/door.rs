@@ -12,14 +12,46 @@ impl Shared {
             return Ok(());
         }
         let (me, interval) = (self.me.clone(), self.scan.interval);
+        let observed = Arc::clone(&self.events.observed);
         tokio::spawn(async move {
             loop {
+                let woken = observed.notified();
+                tokio::pin!(woken);
+                woken.as_mut().enable();
+                let Some(shared) = me.upgrade() else { break };
+                let wanted = shared.scan_wanted();
+                drop(shared);
+                if !wanted {
+                    woken.await;
+                    continue;
+                }
                 tokio::time::sleep(interval).await;
                 let Some(shared) = me.upgrade() else { break };
                 shared.scan_once().await;
             }
         });
         Ok(())
+    }
+
+    fn scan_wanted(&self) -> bool {
+        let runs = self.runs();
+        let Ok(doors) = self.scan.doors.lock() else {
+            return true;
+        };
+        doors.keys().any(|id| match runs.slot(id) {
+            Some(Slot::Running(run)) if !run.ended() && !run.closing() => {
+                let view = run.view();
+                view.needs_snapshot
+                    || view
+                        .status
+                        .as_ref()
+                        .is_none_or(|status| status.kind != contracts::Kind::Idle)
+                    || runs.iter().any(|(node, agent)| {
+                        node.to_string() == *id && !agent.facts.strays.is_empty()
+                    })
+            }
+            _ => false,
+        })
     }
 
     /// F5: read the process table once if a Door runs, and announce each Door whose strays changed.

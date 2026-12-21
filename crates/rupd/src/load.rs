@@ -218,19 +218,45 @@ fn load_of(procs: &[&Scanned]) -> AgentLoad {
     }
 }
 
-fn top_memory(output: &str) -> Option<u64> {
-    let word = output.lines().rev().find(|l| !l.trim().is_empty())?.trim();
-    let word = word.trim_end_matches(['+', '-']);
-    let (digits, unit) = word.split_at(word.len().checked_sub(1)?);
-    let scale = match unit {
-        "B" => 1.0,
-        "K" => 1024.0,
-        "M" => 1024.0 * 1024.0,
-        "G" => 1024.0 * 1024.0 * 1024.0,
-        "T" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
-        _ => return None,
+#[cfg(target_os = "macos")]
+fn process_footprint(pid: u32) -> Option<u64> {
+    let mut usage = std::mem::MaybeUninit::<libc::rusage_info_v2>::uninit();
+    let status = unsafe {
+        libc::proc_pid_rusage(
+            i32::try_from(pid).ok()?,
+            libc::RUSAGE_INFO_V2,
+            usage.as_mut_ptr().cast(),
+        )
     };
-    Some((digits.parse::<f64>().ok()? * scale) as u64)
+    (status == 0).then(|| unsafe { usage.assume_init() }.ri_phys_footprint)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn process_footprint(_pid: u32) -> Option<u64> {
+    None
+}
+
+#[derive(Default)]
+struct Footprints {
+    last: Option<(Instant, u64)>,
+}
+
+impl Footprints {
+    fn read(
+        &mut self,
+        now: Instant,
+        pid: u32,
+        reader: impl FnOnce(u32) -> Option<u64>,
+    ) -> Option<u64> {
+        if let Some((at, bytes)) = self.last
+            && now - at < FOOTPRINT_EVERY
+        {
+            return Some(bytes);
+        }
+        let bytes = reader(pid)?;
+        self.last = Some((now, bytes));
+        Some(bytes)
+    }
 }
 
 struct LiveMachine {
@@ -239,7 +265,7 @@ struct LiveMachine {
     project: OsString,
     marks: Marks,
     scanned: Option<Instant>,
-    footprint: Option<(Instant, u64)>,
+    footprints: Footprints,
     changed: HashMap<PathBuf, std::time::SystemTime>,
 }
 
@@ -253,7 +279,7 @@ impl LiveMachine {
             project,
             sockets,
             scanned: None,
-            footprint: None,
+            footprints: Footprints::default(),
             changed: HashMap::new(),
         }
     }
@@ -333,24 +359,7 @@ impl Machine for LiveMachine {
     }
 
     fn footprint(&mut self, pid: u32) -> Option<u64> {
-        let now = Instant::now();
-        if let Some((at, bytes)) = self.footprint
-            && now - at < FOOTPRINT_EVERY
-        {
-            return Some(bytes);
-        }
-        let out = rpc::busy::output(rpc::busy::command("/usr/bin/top").args([
-            "-l",
-            "1",
-            "-stats",
-            "mem",
-            "-pid",
-            &pid.to_string(),
-        ]))
-        .ok()?;
-        let bytes = top_memory(&String::from_utf8_lossy(&out.stdout))?;
-        self.footprint = Some((now, bytes));
-        Some(bytes)
+        self.footprints.read(Instant::now(), pid, process_footprint)
     }
 
     fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, DirCounts> {
@@ -684,9 +693,28 @@ mod tests {
     }
 
     #[test]
-    fn re10701_top_reads_memory_with_its_unit() {
-        assert_eq!(top_memory("MEM\n83G\n"), Some(83 << 30));
-        assert_eq!(top_memory("MEM\n512M+\n"), Some(512 << 20));
-        assert_eq!(top_memory("MEM\n"), None);
+    fn dl11566b_footprint_starts_no_top_child() {
+        let top_calls = || {
+            rpc::busy::snapshot()
+                .iter()
+                .filter(|row| row.name == "top mem")
+                .map(|row| row.calls)
+                .sum::<u64>()
+        };
+        let before = top_calls();
+        let mut footprints = Footprints::default();
+        let mut reads = 0;
+        let start = Instant::now();
+        for tick in 0..10 {
+            let found = footprints.read(start + FOOTPRINT_EVERY * tick, 7, |pid| {
+                reads += 1;
+                Some(u64::from(pid) << 20)
+            });
+            assert_eq!(found, Some(7 << 20));
+        }
+        assert_eq!(reads, 10);
+        let found = footprints.read(start + FOOTPRINT_EVERY * 9, 7, |_| panic!("cached"));
+        assert_eq!(found, Some(7 << 20));
+        assert_eq!(top_calls(), before);
     }
 }
