@@ -23,6 +23,7 @@ export const createBoard = (host: Host) => {
 	let last: Read | undefined;
 	let filter: Filter | undefined;
 	let reading = false;
+	let again = false;
 	const ticked = new Set<string>();
 
 	const filterOf = async (): Promise<Filter> => (filter ??= (await host.filter()) ?? "mine");
@@ -44,19 +45,29 @@ export const createBoard = (host: Host) => {
 	};
 
 	const refresh = async (): Promise<void> => {
-		if (!selected || reading) return;
+		if (!selected) return;
+
+		if (reading) {
+			again = true;
+
+			return;
+		}
 
 		reading = true;
 
 		try {
-			const read = await readJira(host.exec);
+			do {
+				again = false;
 
-			if (!selected) return;
+				const read = await readJira(host.exec);
 
-			if (read.ok) {
-				last = read.value;
-				await draw();
-			} else await host.show(panelOf({ failure: read.failure }));
+				if (!selected) return;
+
+				if (read.ok) {
+					last = read.value;
+					await draw();
+				} else await host.show(panelOf({ failure: read.failure }));
+			} while (again);
 		} finally {
 			reading = false;
 		}

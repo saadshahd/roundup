@@ -44,7 +44,7 @@ New terms (Ticket, Sprint, Backlog, Filter) enter `GLOSSARY.md` in the implement
 
 **JR8 an Agent is linked to a ticket by its key.** Given an Agent started or sent a ticket by this Extension, when the panel shows, then the card and the row name that Agent and show its state dot; the link is kept in `$.store` by ticket key and dropped when the Agent is gone (`jr8_a_linked_agent_shows_on_its_ticket`, `jr8_a_gone_agent_drops_its_link`).
 
-**JR9 the panel refreshes when its Mode is selected and on a timer while selected.** Given the Mode is selected, when it becomes selected, then the Extension reads Jira once and shows; while it stays selected it reads again every 60 s; when it is not selected it reads nothing (`jr9_selecting_the_mode_reads_once`, `jr9_a_timer_reads_while_selected`, `jr9_nothing_is_read_while_unselected`). A re-read changes only the cards whose ticket changed (JR5). A refresh raises no alert, Toast, badge or count (P16, EP10; `jr9_a_refresh_raises_nothing`).
+**JR9 the panel refreshes when its Mode is selected and on a timer while selected.** Given the Mode is selected, when it becomes selected, then the Extension reads Jira once and shows; while it stays selected it reads again every 60 s; when it is not selected it reads nothing (`jr9_selecting_the_mode_reads_once`, `jr9_a_timer_reads_while_selected`, `jr9_nothing_is_read_while_unselected`). When the Mode is deselected and selected again while a read is in flight, then one more read runs after it ends and shows (`jr9_reselecting_during_a_read_reads_again`). A re-read changes only the cards whose ticket changed (JR5). A refresh raises no alert, Toast, badge or count (P16, EP10; `jr9_a_refresh_raises_nothing`).
 
 ## Moving a ticket and the sprint
 
