@@ -91,7 +91,7 @@ async fn i20_every_listed_top_level_command_is_known() {
 #[tokio::test]
 async fn i20_json_after_a_hook_command_is_still_bad_usage() {
     let project = start_daemon();
-    for name in ["mcp", "signal", "context", "agy-approve"] {
+    for name in ["mcp", "signal", "context", "permission", "agy-approve"] {
         let out = rup(&project, &[name, "--json"]).await;
         assert_eq!(out.status.code(), Some(2), "{name}: {}", stderr(&out));
     }
