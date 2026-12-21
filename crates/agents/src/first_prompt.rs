@@ -2,7 +2,7 @@
 //! when its inbox note started no turn.
 
 use super::*;
-use crate::steer::SteerError;
+use crate::steer_error::SteerError;
 
 /// U9571b: how often a running bound reads the Daemon's clock, so a clock that jumps ahead (a
 /// sleeping Mac, an injected test clock) ends the bound without waiting out the timer.
