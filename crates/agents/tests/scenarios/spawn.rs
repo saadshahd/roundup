@@ -408,7 +408,7 @@ mod pin {
     use crate::orders::{full_order, recording, signal, spawn_by};
 
     const ORDER: &str = "port the parser\n\nDone when: the parser tests pass\n\nLimits:\n- touch no CI file\n- do not push";
-    const HINT: &str = r#"When done, call `message_report` with {"key":"report-1","delivery":"1","target":{"id":"<what you changed>","revision":"<its revision>"},"result":"<what you did>","next":"<what comes next, or empty>","state":"reported","check":{"kind":"unsupported","source":"<what you checked>"}}; add `output` only when you published a Deliverable. Then end."#;
+    const HINT: &str = r#"When done, call `message_report` with {"key":"report-1","delivery":"1","target":{"id":"<what you changed>","revision":"<its revision>"},"result":"<what you did>","next":"<what comes next, or empty>","state":"reported","check":{"kind":"unsupported","source":"<what you checked>"}}; add `output` only when you published a Deliverable. A key is spent once used: a changed report for the same delivery takes `report-1-2`, `-3` and so on. Then end."#;
 
     fn pin(facts: &[&str], draft: Option<&str>) -> Pin {
         Pin {
