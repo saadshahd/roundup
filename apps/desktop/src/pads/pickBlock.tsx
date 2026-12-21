@@ -122,7 +122,7 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
       return picked() === option.letter;
     },
     get class() {
-      return ["pick-option", picked() === option.letter ? "is-picked" : ""].join(" ").trim();
+      return ["pick-option", picked() === null ? "" : picked() === option.letter ? "is-picked" : "is-unpicked"].join(" ").trim();
     },
     content: <>
       <span class="pick-letter">{option.letter}</span>

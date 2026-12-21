@@ -44,7 +44,7 @@
   content: " ✓";
 }
 
-.pick-row:has([aria-checked="true"]) .pick-option:not([aria-checked="true"], :hover, :focus-visible) {
+.pick-option.is-unpicked:not(:hover, :focus-visible) .pick-content {
   opacity: 0.55;
 }
 

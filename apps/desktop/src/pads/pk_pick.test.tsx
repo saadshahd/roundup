@@ -432,6 +432,7 @@ it("pk12_a_second_click_on_the_picked_option_sends_nothing", async () => {
 it("pk12_the_options_are_a_radio_group_with_one_checked", async () => {
   await mountPad(three());
 
+  expect(at(0).parentElement?.getAttribute("role")).toBe("radiogroup");
   expect(options().every((each) => each.getAttribute("role") === "radio" && !each.hasAttribute("aria-pressed"))).toBe(true);
   at(0).focus();
   fireEvent.keyDown(at(0), { key: "ArrowRight" });
