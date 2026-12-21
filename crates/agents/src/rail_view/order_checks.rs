@@ -1,9 +1,10 @@
 use super::*;
 
-pub(crate) fn valid_explicit_order(order: &Order) -> Result<(), RpcError> {
+pub(crate) fn valid_explicit_order(order: Order) -> Result<Order, RpcError> {
     order
         .validate_explicit()
-        .map_err(|message| RpcError::new(code::INVALID_PARAMS, message))
+        .map_err(|message| RpcError::new(code::INVALID_PARAMS, message))?;
+    Ok(order.cut_title())
 }
 
 pub(crate) fn valid_order(order: &Order) -> Result<(), RpcError> {

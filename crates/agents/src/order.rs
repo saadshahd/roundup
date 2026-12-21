@@ -137,13 +137,14 @@ pub(crate) fn order_of(
         (Some(prompt), None) => (Some(Order::work(&prompt)), None),
         (None, order) => (order, None),
     };
-    if let Some(order) = &order {
-        if explicit {
-            valid_explicit_order(order)?;
-        } else {
-            valid_order(order)?;
+    let order = match order {
+        Some(order) if explicit => Some(valid_explicit_order(order)?),
+        Some(order) => {
+            valid_order(&order)?;
+            Some(order)
         }
-    }
+        None => None,
+    };
     Ok((order, spawn_prompt))
 }
 

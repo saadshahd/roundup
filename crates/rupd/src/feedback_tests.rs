@@ -856,13 +856,13 @@ async fn deleted_pad(s: &Setup, name: &str) {
     call(
         &s.daemon,
         "pad.delete",
-        json!({"name": name, "operation": format!("af18-{name}")}),
+        json!({"name": name, "operation": format!("af19-{name}")}),
     )
     .await;
 }
 
 #[tokio::test]
-async fn af18_a_read_of_a_deleted_pad_records_no_call() {
+async fn af19_a_read_of_a_deleted_pad_records_no_call() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     deleted_pad(&s, "pr-1883-inspect").await;
@@ -879,7 +879,7 @@ async fn af18_a_read_of_a_deleted_pad_records_no_call() {
 }
 
 #[tokio::test]
-async fn af18_a_read_of_a_pad_never_created_and_other_failures_still_record() {
+async fn af19_a_read_of_a_pad_never_created_and_other_failures_still_record() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     deleted_pad(&s, "gone").await;
