@@ -74,4 +74,47 @@ impl Daemon {
             .await?;
         Self::waiting(queued.id)
     }
+
+    pub(super) fn typed_waiting(message: u32) -> Result<Value, RpcError> {
+        rpc::reply(&contracts::agent::PromptReply {
+            waiting: Some(true),
+            message: Some(message),
+            text: Some(format!(
+                "The same text was typed and no receipt arrived; Message {message} holds it and nothing was written again. Read the Agent's Terminal before sending anything else."
+            )),
+        })
+    }
+
+    pub(super) async fn unreceipted_prompt(
+        &self,
+        conn: &Conn,
+        params: &Value,
+    ) -> Result<Option<u32>, RpcError> {
+        let (Some(messages), Some(agent)) =
+            (self.sender.get(), params.get("id").and_then(Value::as_str))
+        else {
+            return Ok(None);
+        };
+        Ok(self
+            .pending_prompt(conn, params)
+            .await?
+            .filter(|first| messages.awaits_typed_receipt(agent, *first)))
+    }
+
+    pub(super) async fn hold_typed_prompt(
+        &self,
+        conn: &Conn,
+        params: &Value,
+        refused: &RpcError,
+    ) -> Result<Value, RpcError> {
+        if let (Some(messages), Some(agent), Some(text)) = (
+            self.sender.get(),
+            params.get("id").and_then(Value::as_str),
+            params.get("text").and_then(Value::as_str),
+        ) && let Err(err) = messages.hold_typed_prompt(&conn.actor, agent, text).await
+        {
+            log::warn!("rupd: could not hold the typed prompt for {agent}: {err}");
+        }
+        Err(refused.clone())
+    }
 }

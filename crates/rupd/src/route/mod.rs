@@ -483,6 +483,11 @@ impl Daemon {
         {
             return self.queue_prompt(conn, &params).await;
         }
+        if row.after == After::PromptQueue
+            && let Some(first) = self.unreceipted_prompt(conn, &params).await?
+        {
+            return Self::typed_waiting(first);
+        }
         let reread = match row.after {
             After::MessageSend => note_run.is_some(),
             After::PromptQueue | After::Spawn | After::PadPick => true,
@@ -503,6 +508,13 @@ impl Daemon {
             crate::ci_notes::push(&self.project, run_key, body).await?;
         }
         match row.after {
+            After::PromptQueue
+                if let Err(refused) = &outcome
+                    && refused.code == code::NOT_ACCEPTED
+                    && refused.message.contains(agents::TYPED_NOTE) =>
+            {
+                return self.hold_typed_prompt(conn, &params, refused).await;
+            }
             After::PromptQueue if let Err(refused) = &outcome => {
                 return self.queue_refused_prompt(conn, &params, refused).await;
             }

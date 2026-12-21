@@ -145,6 +145,7 @@ impl Shared {
             Ok(Delivery::Refused) => Err(SteerError::Refused(PromptError::NotAccepted {
                 id: id.to_owned(),
                 name,
+                typed: false,
             })),
             Err(error) => Err(SteerError::Refused(PromptError::Rail(error))),
         }
@@ -524,6 +525,7 @@ impl Shared {
                         return Err(SteerError::Refused(PromptError::NotAccepted {
                             id: id.to_owned(),
                             name: name.clone(),
+                            typed: false,
                         }));
                     }
                     if started.is_none() || !run.starred() || kind != Kind::Idle {
@@ -709,6 +711,7 @@ impl Shared {
             (Err(err), _) => {
                 log::warn!("agents: could not write the prompt to terminal {terminal_id}: {err}");
                 let reason = PromptError::NotAccepted {
+                    typed: err.code == code::UNKNOWN_OUTCOME,
                     id: id.to_owned(),
                     name: self
                         .rail()
@@ -749,6 +752,7 @@ impl Shared {
                         return Ok(());
                     }
                     _ => SteerError::Uncertain(PromptError::NotAccepted {
+                        typed: true,
                         id: id.to_owned(),
                         name: self.rail().name_or_gone(id).map_err(|error| {
                             SteerError::Uncertain(PromptError::Rail(error.into()))

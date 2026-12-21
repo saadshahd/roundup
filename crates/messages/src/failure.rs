@@ -348,6 +348,39 @@ fn rearm_written(inner: &Inner, agent: &str) -> Result<(), Error> {
 }
 
 impl Messages {
+    pub async fn hold_typed_prompt(
+        &self,
+        from: &Actor,
+        agent: &str,
+        text: &str,
+    ) -> Result<u32, Error> {
+        let node = self
+            .resolve_receiver(agent)
+            .await?
+            .ok_or_else(|| Error::not_found(format!("actor {agent}")))?;
+        let at = crate::delivery::binding(&node);
+        let store = self.store()?;
+        let message = store.insert(
+            from,
+            agent,
+            MessageKind::Note,
+            text,
+            None,
+            MessageStatus::Pending,
+            None,
+            (self.inner.clock)(),
+            at,
+            &crate::pushes::Payload::Note,
+        )?;
+        store.record_flight(message.id, message.id)?;
+        typed_unreceipted(&self.inner, agent, at, &[message.id]);
+        Ok(message.id)
+    }
+
+    pub fn awaits_typed_receipt(&self, agent: &str, id: u32) -> bool {
+        awaits_receipt(&self.inner, agent, id)
+    }
+
     pub async fn retry_delivery(&self, agent: &str) {
         delivery::deliver_pending(&self.inner, agent).await;
     }

@@ -154,6 +154,46 @@ async fn h11_a_lost_submit_is_not_accepted_and_nothing_is_sent_again() {
 }
 
 #[tokio::test]
+async fn na11545a_a_prompt_without_receipt_says_the_text_was_typed() {
+    let (f, id) = idle(BOUND).await;
+    let call = steer(&f, &id, "hello");
+    until_typed(&f, paste("hello").len()).await;
+    let err = call.await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACCEPTED);
+    assert!(
+        err.message
+            .contains("the text was typed and may still be submitted")
+            && err.message.contains("read")
+            && err.message.contains("Terminal before resending"),
+        "{}",
+        err.message
+    );
+    assert_eq!(read(&typed(&f)), paste("hello"));
+}
+
+#[tokio::test]
+async fn na11545a_a_prompt_refused_before_the_write_says_nothing_was_typed() {
+    let mut f = frozen(Fixture::running(RECORD), BOUND);
+    f.agents = f
+        .agents
+        .with_steer_effect(|_| Err(RpcError::internal("the Terminal refused the write")));
+    let f = Arc::new(f);
+    let node = f.spawn(None, None).await.unwrap();
+    until_file(&f.dir.path().join("ready")).await;
+    star(f.dir.path());
+    start(&f, &node.id).await;
+    let before = read(&typed(&f));
+    let err = steer(&f, &node.id, "hello").await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACCEPTED);
+    assert!(
+        err.message.contains("nothing was typed") && err.message.contains("a resend is safe"),
+        "{}",
+        err.message
+    );
+    assert_eq!(read(&typed(&f)), before);
+}
+
+#[tokio::test]
 async fn h11_an_agent_that_is_not_idle_is_busy_and_nothing_is_written() {
     let f = Arc::new(frozen(Fixture::running(RECORD), BOUND));
     let node = f.spawn(None, None).await.unwrap();
@@ -670,7 +710,11 @@ async fn a2703a_prompt_failure_uses_renamed_rail_name() {
             .await
             .unwrap();
         let error = f.agents.prompt(&id, "hello").await.unwrap_err().to_string();
-        assert_eq!(error, format!("{name} did not accept the prompt"));
+        assert!(
+            error.starts_with(&format!("{name} did not accept the prompt"))
+                && !error.contains("7013"),
+            "{error}"
+        );
     }
 }
 
