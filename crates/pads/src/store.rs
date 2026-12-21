@@ -267,6 +267,14 @@ impl Store {
         .transpose()
     }
 
+    pub fn was_deleted(&self, name: &str) -> rusqlite::Result<bool> {
+        self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pad_deletions WHERE pad_key = ?1)",
+            [key(name)],
+            |row| row.get(0),
+        )
+    }
+
     pub fn picks(&self, name: &str) -> rusqlite::Result<Vec<pick::Stored>> {
         let text: Option<String> = self
             .db

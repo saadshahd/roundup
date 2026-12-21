@@ -141,6 +141,12 @@ pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool 
         && err.message.ends_with(" is stopping")
 }
 
+pub(crate) fn pad_read_miss(method: &str, err: &rpc::RpcError) -> bool {
+    method == "pad.read"
+        && err.code == rpc::code::NOT_FOUND
+        && err.message.starts_with("not found: pad ")
+}
+
 /// The row of `method`, or `None` for a name the Daemon does not serve.
 pub(crate) fn policy(method: &str) -> Option<&'static Policy> {
     TABLE

@@ -902,3 +902,40 @@ fn af17_other_signal_refusals_and_other_methods_still_record() {
         &RpcError::new(rpc::code::INVALID_PARAMS, "x")
     ));
 }
+
+#[tokio::test]
+async fn af20_a_read_of_a_deleted_pad_records_no_call() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    call(
+        &s.daemon,
+        "pad.create",
+        json!({"name": "gone", "text": "x"}),
+    )
+    .await;
+    call(
+        &s.daemon,
+        "pad.delete",
+        json!({"name": "gone", "operation": "af20a"}),
+    )
+    .await;
+    let answer = fail(&s, agent_actor(&id), "pad.read", json!({"name": "gone"})).await;
+    assert_eq!(answer["error"]["code"], rpc::code::NOT_FOUND);
+    assert!(drafts(&s).await.is_empty());
+}
+
+#[tokio::test]
+async fn af20_a_read_of_a_pad_never_held_and_other_failures_still_record() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let answer = fail(&s, agent_actor(&id), "pad.read", json!({"name": "never"})).await;
+    assert_eq!(answer["error"]["code"], rpc::code::NOT_FOUND);
+    assert_eq!(drafts(&s).await.len(), 1);
+    use crate::route::policy::pad_read_miss as skipped;
+    assert!(!skipped("pad.write", &RpcError::not_found("pad x")));
+    assert!(!skipped("pad.read", &RpcError::not_found("terminal 1")));
+    assert!(!skipped(
+        "pad.read",
+        &RpcError::new(rpc::code::INVALID_PARAMS, "not found: pad x")
+    ));
+}
