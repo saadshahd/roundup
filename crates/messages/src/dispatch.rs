@@ -58,12 +58,19 @@ pub(super) fn item(id: u32) -> String {
 }
 
 fn require_kind(value: &Value) -> Result<(), RpcError> {
-    if value.get("kind").is_none() {
-        return Err(RpcError::from(Error::invalid_params(
-            "kind is required and must be `note` or `question`",
-        )));
+    let refusal = |why: &str| {
+        RpcError::from(Error::invalid_params(format!(
+            "kind {why} `note` or `question`"
+        )))
+    };
+    match value.get("kind") {
+        Some(Value::String(kind)) if kind == "note" || kind == "question" => Ok(()),
+        Some(_) => Err(refusal("must be")),
+        None if value.get("replyTo").is_some_and(|reply| !reply.is_null()) => {
+            Err(refusal("is required with replyTo and must be"))
+        }
+        None => Ok(()),
     }
-    Ok(())
 }
 
 #[async_trait]
