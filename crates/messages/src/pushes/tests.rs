@@ -93,6 +93,7 @@ async fn hm8660a_rail_tree_answers_while_a_flush_sends() {
     let dir = tempfile::tempdir().unwrap();
     let rail = Arc::new(crate::inbox::tests::BatchRail::default());
     lock(&rail.nodes).push(live("m"));
+    lock(&rail.nodes).push(live("child-id"));
     let env = crate::Env {
         touches: Arc::new(provenance::Touches::in_memory().unwrap()),
         clock: Arc::new(|| 100_000),
