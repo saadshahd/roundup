@@ -4,7 +4,6 @@ use tauri::Manager;
 use super::state::GpuTerminalState;
 use super::tests::{invoke, test_window};
 
-/// GT24 (`scenarios/gpu-terminal.md`): a reset keeps the last frame until the snapshot write lands.
 #[test]
 fn gt24_a_reset_draws_no_blank_frame_before_the_snapshot_lands() {
     let (_app, window) = test_window();
