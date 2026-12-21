@@ -1,5 +1,5 @@
 import { fake, type Json } from "@saadshahd/really";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Frame } from "../src/frame.ts";
 import { type Dollar, type Hook, register } from "../src/index.ts";
 import { answerPermission } from "../src/permission.ts";
@@ -69,6 +69,8 @@ describe("ED15 the Extension answers the permission advice question", () => {
   });
 
   it("ed15_each_point_reaches_its_own_answer", async () => {
+    vi.stubEnv("TYPESAFE_API_KEY", undefined);
+    vi.stubEnv("ROUNDUP_SECRET_APIKEY", undefined);
     let hook: Hook | undefined;
 
     register((_event, registered) => {
@@ -77,18 +79,14 @@ describe("ED15 the Extension answers the permission advice question", () => {
 
     const dollar: Dollar = {
       settings: {
-        get: async () => ({
-          model: "typesafe/jev-latest",
-          keyVariable: "ROUNDUP_ED15_UNSET",
-        }),
+        get: async () => ({ model: "typesafe/jev-latest" }),
       },
     };
 
     await expect(
       hook?.(dollar, { ...frame, point: "placement" }),
     ).rejects.toThrow("answers stopJudge and permissionAdvice, not placement");
-    await expect(hook?.(dollar, frame)).rejects.toThrow(
-      "set ROUNDUP_ED15_UNSET",
-    );
+    await expect(hook?.(dollar, frame)).rejects.toThrow("set TYPESAFE_API_KEY");
+    vi.unstubAllEnvs();
   });
 });
