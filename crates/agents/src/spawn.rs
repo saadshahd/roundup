@@ -228,7 +228,11 @@ impl Agents {
         } else {
             self.lean_of(&mut params, by_agent)?
         };
-        let role = order::check_role(params.role, by_agent)?;
+        let role = order::check_role(
+            params.role,
+            by_agent,
+            by_agent && !mode && params.prompt.is_some() && params.launch.order.is_none(),
+        )?;
         if mode {
             self.mode_of(ctx, &params)?;
         }
