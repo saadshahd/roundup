@@ -23,6 +23,7 @@ use crate::link_hit::RowCache;
 use crate::screen_view::ScreenView;
 use crate::turns_ux::SemanticTurnTracker;
 use crate::{EngineError, FrameSnapshot, osc, theme};
+use gpu_renderer::CursorStyle;
 
 const UNKNOWN_MAX_BYTES: usize = 4096;
 const CELL_WIDTH_PX: u32 = 8;
@@ -92,7 +93,7 @@ impl GhosttyBackend {
             encoder: KeyEncoder::new()?,
             mouse: MouseEncoder::new()?,
             theme,
-            focused: true,
+            focused: false,
             geometry: MouseGeometry {
                 screen_width: u32::from(size.cols.max(1)) * CELL_WIDTH_PX,
                 screen_height: u32::from(size.rows.max(1)) * CELL_HEIGHT_PX,
@@ -705,8 +706,17 @@ impl GhosttyBackend {
 
     pub fn frame(&mut self) -> Result<FrameSnapshot, EngineError> {
         let theme = theme::renderer_theme(&self.theme);
-        self.bridge
-            .snapshot(self.view.terminal_mut(), &theme, &self.tracker)
+        let snapshot = self
+            .bridge
+            .snapshot(self.view.terminal_mut(), &theme, &self.tracker)?;
+        Ok(self.unfocused_cursor_hollow(snapshot))
+    }
+
+    fn unfocused_cursor_hollow(&self, mut snapshot: FrameSnapshot) -> FrameSnapshot {
+        if !self.focused {
+            snapshot.cursor.style = CursorStyle::Hollow;
+        }
+        snapshot
     }
 
     pub(crate) fn frame_with(
@@ -714,7 +724,8 @@ impl GhosttyBackend {
         bridge: &mut FrameBridge,
     ) -> Result<FrameSnapshot, EngineError> {
         let theme = theme::renderer_theme(&self.theme);
-        bridge.snapshot(self.view.terminal_mut(), &theme, &self.tracker)
+        let snapshot = bridge.snapshot(self.view.terminal_mut(), &theme, &self.tracker)?;
+        Ok(self.unfocused_cursor_hollow(snapshot))
     }
 
     pub(crate) fn frame_with_gutter(
@@ -722,7 +733,9 @@ impl GhosttyBackend {
         bridge: &mut FrameBridge,
     ) -> Result<FrameSnapshot, EngineError> {
         let theme = theme::renderer_theme(&self.theme);
-        bridge.snapshot_with_gutter(self.view.terminal_mut(), &theme, &self.tracker)
+        let snapshot =
+            bridge.snapshot_with_gutter(self.view.terminal_mut(), &theme, &self.tracker)?;
+        Ok(self.unfocused_cursor_hollow(snapshot))
     }
 
     pub fn drain_events(&mut self) -> Vec<TerminalEngineEvent> {
@@ -888,5 +901,77 @@ impl TerminalBackend for GhosttyBackend {
 
     fn set_event_sink(&mut self, sink: Box<dyn FnMut(TerminalEvent) + Send>) {
         self.sink = Some(sink);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Rgba, Size, ThemePalette};
+
+    fn backend() -> GhosttyBackend {
+        let color = |v: u8| Rgba {
+            r: v,
+            g: v,
+            b: v,
+            a: 255,
+        };
+        let theme = ThemePalette {
+            fg: color(220),
+            bg: color(20),
+            cursor: color(200),
+            selection_bg: color(80),
+            selection_fg: None,
+            ansi: [color(100); 16],
+        };
+        GhosttyBackend::new(Size { cols: 20, rows: 4 }, theme).expect("backend")
+    }
+
+    fn inputs(backend: &mut GhosttyBackend) -> Vec<Vec<u8>> {
+        backend
+            .drain_events()
+            .into_iter()
+            .filter_map(|event| match event {
+                TerminalEngineEvent::Input { bytes, .. } => Some(bytes),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn gt25_first_focus_gain_sends_focus_in() {
+        let mut backend = backend();
+        backend.write(b"\x1b[?1004h");
+        backend.drain_events();
+
+        backend.set_focus(true);
+        assert_eq!(inputs(&mut backend), vec![b"\x1b[I".to_vec()]);
+        backend.set_focus(true);
+        assert!(inputs(&mut backend).is_empty());
+        backend.set_focus(false);
+        assert_eq!(inputs(&mut backend), vec![b"\x1b[O".to_vec()]);
+        backend.set_focus(true);
+        assert_eq!(inputs(&mut backend), vec![b"\x1b[I".to_vec()]);
+    }
+
+    #[test]
+    fn gt25_unfocused_cursor_is_hollow() {
+        let mut backend = backend();
+        backend.write(b"hi");
+
+        assert_eq!(
+            backend.frame().expect("frame").cursor.style,
+            CursorStyle::Hollow
+        );
+        backend.set_focus(true);
+        assert_eq!(
+            backend.frame().expect("frame").cursor.style,
+            CursorStyle::Block
+        );
+        backend.set_focus(false);
+        assert_eq!(
+            backend.frame().expect("frame").cursor.style,
+            CursorStyle::Hollow
+        );
     }
 }

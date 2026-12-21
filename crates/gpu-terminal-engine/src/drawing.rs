@@ -79,6 +79,10 @@ impl GpuTerminal {
 }
 
 impl Drawing<'_> {
+    pub fn set_crop(&mut self, crop: Size) {
+        lock(self.session).set_crop(crop);
+    }
+
     pub fn set_rect(
         &mut self,
         rect: SurfaceRect,
