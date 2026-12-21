@@ -98,6 +98,13 @@ export const settingsEntries = ({
       hiddenHint: true,
     },
     {
+      id: "reports",
+      page: copy.settingsAgents,
+      group: copy.groupReports,
+      label: copy.automaticReports,
+      description: copy.automaticReportsHint,
+    },
+    {
       id: "fontFamily",
       page: copy.settingsTerminal,
       group: copy.groupFont,

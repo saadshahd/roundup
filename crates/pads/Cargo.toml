@@ -12,6 +12,7 @@ contracts = { path = "../contracts" }
 libc = "0.2"
 rpc = { path = "../rpc" }
 serde.workspace = true
+strsim.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

@@ -61,6 +61,7 @@ impl From<Option<contracts::agent::PermissionMode>> for Permission {
 pub struct LaunchFacts {
     /// P9: fixed when this vendor session launches, never reread by its MCP server.
     pub naming_guide: Option<String>,
+    pub automatic_reports: bool,
     pub permission: Permission,
     pub model: Option<String>,
     pub effort: Option<String>,
