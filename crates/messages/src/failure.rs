@@ -21,7 +21,7 @@ pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends"
 pub(crate) const UNCONFIRMED: &str = "typed once, never confirmed";
 pub(crate) const AWAITING_RECEIPT: &str = "typed; waiting for the receiver to start its turn";
 
-const RECEIPT_GRACE_MS: i64 = 2 * 60_000;
+pub(crate) const RECEIPT_GRACE_MS: i64 = 2 * 60_000;
 
 pub(crate) fn waiting_reason(
     admitted: bool,

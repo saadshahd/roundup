@@ -70,6 +70,13 @@ impl Adapter {
         self != Self::ClaudeCode
     }
 
+    pub(crate) fn read_stop(self, payload: &serde_json::Value) -> crate::StopRead {
+        match self {
+            Self::Codex => codex::read_stop(payload),
+            Self::ClaudeCode | Self::OpenCode | Self::Agy => crate::StopRead::Off,
+        }
+    }
+
     /// B51, B3563c, AY9: whether this Engine has a Claude-style inbox socket.
     pub(crate) fn has_inbox(self) -> bool {
         self == Self::ClaudeCode
