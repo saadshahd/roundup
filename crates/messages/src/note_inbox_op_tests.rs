@@ -2,7 +2,7 @@ use super::ay19_tests::{Typist, idle_agy, note};
 use super::*;
 use contracts::agent::Channel;
 
-async fn three_waiting(script: Vec<Handover>) -> (Messages, Arc<Typist>, Vec<u32>) {
+async fn three_queued(script: Vec<Handover>) -> (Messages, Arc<Typist>, Vec<u32>) {
     let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
     let mut ids = Vec::new();
     for body in ["one", "two", "three"] {
@@ -22,7 +22,7 @@ fn status(messages: &Messages, id: u32) -> (MessageStatus, Option<String>) {
 
 #[tokio::test(start_paused = true)]
 async fn op2_each_message_goes_to_the_plugin_alone_in_queue_order() {
-    let (messages, typist, ids) = three_waiting(vec![Handover::Delivered; 3]).await;
+    let (messages, typist, ids) = three_queued(vec![Handover::Delivered; 3]).await;
     let handed = lock(&typist.handed).clone();
     assert_eq!(
         handed,
@@ -40,7 +40,7 @@ async fn op2_each_message_goes_to_the_plugin_alone_in_queue_order() {
 
 #[tokio::test(start_paused = true)]
 async fn op3_what_the_plugin_does_not_take_is_typed_in_one_write() {
-    let (messages, typist, ids) = three_waiting(vec![Handover::Delivered, Handover::Typed]).await;
+    let (messages, typist, ids) = three_queued(vec![Handover::Delivered, Handover::Typed]).await;
     assert_eq!(lock(&typist.handed).len(), 1);
     assert_eq!(
         *lock(&typist.typed),
@@ -50,7 +50,7 @@ async fn op3_what_the_plugin_does_not_take_is_typed_in_one_write() {
         assert_eq!(status(&messages, id).0, MessageStatus::Delivered);
     }
 
-    let (messages, typist, ids) = three_waiting(Vec::new()).await;
+    let (messages, typist, ids) = three_queued(Vec::new()).await;
     assert!(lock(&typist.handed).is_empty());
     assert_eq!(
         *lock(&typist.typed),
@@ -62,7 +62,7 @@ async fn op3_what_the_plugin_does_not_take_is_typed_in_one_write() {
 #[tokio::test(start_paused = true)]
 async fn op5_an_unacked_handover_awaits_its_receipt_and_types_nothing() {
     let (messages, typist, ids) =
-        three_waiting(vec![Handover::Unacked("no reply in time".into())]).await;
+        three_queued(vec![Handover::Unacked("no reply in time".into())]).await;
     assert_eq!(lock(&typist.handed).len(), 1);
     assert!(lock(&typist.typed).is_empty());
     assert_eq!(
