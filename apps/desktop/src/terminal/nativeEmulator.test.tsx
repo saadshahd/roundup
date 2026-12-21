@@ -694,6 +694,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     emulator.onResize?.(size => resizes.push(size));
     emulator.show(host, false);
     await waitFor(() => expect(resizes).toEqual([{ cols: 80, rows: 30 }]));
+    await waitFor(() => expect(ipc.forCmd("gpu_terminal_resize")).toHaveLength(1));
 
     const afterInitial = ipc.forCmd("gpu_terminal_resize").length;
 

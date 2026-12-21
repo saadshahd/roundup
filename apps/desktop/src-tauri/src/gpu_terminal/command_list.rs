@@ -23,6 +23,7 @@ macro_rules! gpu_terminal_commands {
             gpu_terminal_paste,
             gpu_terminal_scroll_place,
             gpu_terminal_restore_scroll,
+            gpu_terminal_set_reserved_chords,
         }
     };
 }

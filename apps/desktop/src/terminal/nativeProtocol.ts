@@ -2,6 +2,7 @@
 import PQueue from "p-queue";
 import { invokeTauri as invoke } from "../app/tauri";
 import { logFailureAs } from "../app/log";
+import type { ReservedChord } from "../keys/registry";
 import type { ScrollPlace, Size } from "./emulator";
 import type { Printed } from "./links";
 import type { PlayLine } from "./playLines";
@@ -87,6 +88,7 @@ export type NativeCommandMap = {
   gpu_terminal_paste: { args: { terminalId: string; text: string }; result: void };
   gpu_terminal_scroll_place: { args: { terminalId: string }; result: ScrollPlace | null };
   gpu_terminal_restore_scroll: { args: { terminalId: string; place: ScrollPlace }; result: void };
+  gpu_terminal_set_reserved_chords: { args: { terminalId: string; chords: ReservedChord[] }; result: void };
 };
 
 export type NativeCommand = keyof NativeCommandMap;
@@ -117,7 +119,7 @@ const nativeCommandPriority = <K extends NativeCommand>(
     || command === "gpu_terminal_set_rect"
   ) return 2;
 
-  if (command === "gpu_terminal_play_lines" || (command === "gpu_terminal_mouse" && isScrollMouseArgs(args))) return 0;
+  if (command === "gpu_terminal_play_lines" || command === "gpu_terminal_set_reserved_chords" || (command === "gpu_terminal_mouse" && isScrollMouseArgs(args))) return 0;
 
   return 1;
 };

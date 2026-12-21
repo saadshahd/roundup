@@ -1,6 +1,7 @@
 import type { UnlistenFn } from "../app/tauri";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createEffect, createRoot, getOwner, onCleanup, runWithOwner, untrack, type Owner } from "solid-js";
+import { appChordsWithoutCommand, type ReservedChord } from "../keys/registry";
 import { logFailureAs } from "../app/log";
 import { copy as appCopy } from "./copy";
 import { layoutMoving } from "../resize/motion";
@@ -497,9 +498,9 @@ const startMovingLoop = (state: NativeState): void => {
   state.movingFrame = requestAnimationFrame(tick);
 };
 
-const sendTheme = (state: NativeState): void => {
-  if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_theme", { terminalId: state.surfaceId, theme: themeToPalette(terminalThemeFor()) });
-};
+const sendTheme = (state: NativeState): void => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_theme", { terminalId: state.surfaceId, theme: themeToPalette(terminalThemeFor()) }); };
+
+const sendReservedChords = (state: NativeState, chords: ReservedChord[]): void => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_reserved_chords", { terminalId: state.surfaceId, chords }); };
 
 const sendFont = (state: NativeState, force = false): void => {
   if (state.disposed || !state.attached) return;
@@ -639,6 +640,8 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
 
     onCleanup(followAppAppearance(() => sendTheme(state)));
 
+    createEffect(appChordsWithoutCommand, (chords) => sendReservedChords(state, chords));
+
     createEffect(() => {
       const type = terminalType();
 
@@ -702,7 +705,6 @@ const setRestoringNative = (state: NativeState, restoring: boolean): void => {
 
 const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, crop: Size = { cols: 0, rows: 0 }): Size => {
   if (state.disposed) return { ...state.currentSize };
-
   state.crop = crop;
 
   if (state.host && state.host !== nextHost) clearHostFlag(state);
@@ -742,6 +744,7 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, cro
     state.probe?.renderer(true, state.id);
     sendTheme(state);
     sendFont(state, true);
+    sendReservedChords(state, untrack(appChordsWithoutCommand));
   }
 
   syncRectNow(state, true);

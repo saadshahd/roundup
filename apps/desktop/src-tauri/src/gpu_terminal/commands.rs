@@ -6,10 +6,10 @@ use gpu_terminal_engine::{
 #[cfg(target_os = "macos")]
 use native::gpu_surface::{GpuSurfaceHost, set_webview_surface_cursor};
 use native::gpu_surface::{
-    KeyModifiers, PointerButton, PointerEvent as NativePointerEvent, PointerKind,
+    KeyModifiers, PointerButton, PointerEvent as NativePointerEvent, PointerKind, ReservedChord,
     SurfaceInputEvent, SurfaceRect as NativeRect, ThemePalette as NativeTheme,
     attach_webview_surface_with_wgpu, detach_webview_surface, set_webview_surface_background,
-    set_webview_surface_focus, set_webview_surface_rect,
+    set_webview_surface_focus, set_webview_surface_rect, set_webview_surface_reserved_chords,
 };
 use rpc::{RpcError, code};
 use serde::Deserialize;
@@ -320,6 +320,21 @@ pub(crate) fn gpu_terminal_set_font<R: Runtime>(
         &snapshot,
     );
     schedule_render(&window, state.manager(), state.renders(), &terminal_id);
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub(crate) fn gpu_terminal_set_reserved_chords<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, GpuTerminalState>,
+    terminal_id: String,
+    chords: Vec<ReservedChord>,
+) -> Result<(), RpcError> {
+    state.require_session(&terminal_id)?;
+    if is_wry_runtime::<R>() {
+        set_webview_surface_reserved_chords(&window, terminal_id, chords)
+            .map_err(map_surface_error)?;
+    }
     Ok(())
 }
 
