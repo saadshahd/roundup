@@ -67,7 +67,9 @@ fn xm21_a_rebuilt_daemon_reads_the_secret_without_a_prompt() {
         return;
     }
     let kept = Throwaway::new("xm21-rebuilt");
-    Keychain::at(kept.0.clone()).set(ACCOUNT, VALUE).unwrap();
+    Keychain::at(kept.0.clone())
+        .set(ACCOUNT, VALUE, "")
+        .unwrap();
     kept.keep_old();
     assert!(kept.holds_old());
 
@@ -98,12 +100,12 @@ fn xm21_an_old_secret_moves_on_first_read() {
     let kept = Throwaway::new("xm21-moves");
     kept.keep_old();
     let store = Keychain::at(kept.0.clone());
-    assert!(store.has(ACCOUNT));
+    assert!(store.note(ACCOUNT).is_some());
     assert_eq!(store.get(ACCOUNT).as_deref(), Some(VALUE));
     assert!(!kept.holds_old());
     assert_eq!(store.get(ACCOUNT).as_deref(), Some(VALUE));
     store.delete(ACCOUNT).unwrap();
-    assert!(!store.has(ACCOUNT));
+    assert!(store.note(ACCOUNT).is_none());
 }
 
 #[test]
@@ -111,8 +113,21 @@ fn xm21_a_value_too_long_is_refused_and_the_kept_one_stays() {
     let _quiet = SecKeychain::disable_user_interaction().unwrap();
     let kept = Throwaway::new("xm21-long");
     let store = Keychain::at(kept.0.clone());
-    store.set(ACCOUNT, &"k".repeat(2800)).unwrap();
-    let refused = store.set(ACCOUNT, &"z".repeat(3000)).unwrap_err();
+    store.set(ACCOUNT, &"k".repeat(2800), "").unwrap();
+    let refused = store.set(ACCOUNT, &"z".repeat(3000), "").unwrap_err();
     assert!(!refused.contains("zzz"), "{refused}");
     assert_eq!(store.get(ACCOUNT), Some("k".repeat(2800)));
+}
+
+#[test]
+fn xm22_the_note_is_read_apart_from_the_value_and_replaced_with_it() {
+    let _quiet = SecKeychain::disable_user_interaction().unwrap();
+    let kept = Throwaway::new("xm22-note");
+    let store = Keychain::at(kept.0.clone());
+    assert_eq!(store.note(ACCOUNT), None);
+    store.set(ACCOUNT, VALUE, "X-Org,X-Team").unwrap();
+    assert_eq!(store.note(ACCOUNT).as_deref(), Some("X-Org,X-Team"));
+    store.set(ACCOUNT, VALUE, "X-Team").unwrap();
+    assert_eq!(store.note(ACCOUNT).as_deref(), Some("X-Team"));
+    assert_eq!(store.get(ACCOUNT).as_deref(), Some(VALUE));
 }

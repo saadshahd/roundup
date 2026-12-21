@@ -65,13 +65,22 @@ const Row = (props: { refused?: string | null | undefined; children: JSX.Element
   return <div class="extension-row" data-invalid={props.refused ? "" : undefined}>{props.children}</div>;
 };
 
-const SecretRow = (props: { label: string; state: string; save: (value: string) => Promise<void> }) => {
+const SecretRow = (props: { label: string; name: string; kept: boolean; save: (value: string) => Promise<void> }) => {
   const [typed, setTyped] = createSignal("");
+  let field: HTMLInputElement | undefined;
+
+  const press = async () => {
+    if (!props.kept && typed() === "") return field?.focus();
+
+    await props.save(typed());
+    setTyped("");
+  };
 
   return <label class="extension-text"><span>{props.label}</span>
-    <input class="field-frame" type="password" autocomplete="off" aria-label={props.label} value={typed()} onInput={event => setTyped(event.currentTarget.value)} />
-    <span>{props.state}</span>
-    <BusyButton kind="quiet" busyLabel={copy.secretSaving} onClick={() => props.save(typed()).then(() => setTyped(""))}>{copy.secretSave}</BusyButton>
+    <input ref={field} class="field-frame" type="password" autocomplete="off" aria-label={props.label} value={typed()} onInput={event => setTyped(event.currentTarget.value)} />
+    <span>{props.kept ? copy.secretSet : copy.secretNotSet}</span>
+    <Show when={!props.kept}><span class="settings-hint">{copy.secretKept(props.name)}</span></Show>
+    <BusyButton kind="quiet" busyLabel={copy.secretSaving} onClick={press}>{props.kept ? copy.secretSave : copy.secretAdd}</BusyButton>
   </label>;
 };
 
@@ -148,7 +157,7 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
 
     if (setting.type === "choice") return <Select label={setting.label} choices={(setting.choices ?? []).map(value => ({ value, label: value }))} value={String(setting.value)} onValueChange={value => void write(setting.name, value)} />;
 
-    if (setting.type === "secret") return <SecretRow label={setting.label} state={setting.value === "set" ? copy.secretSet : copy.secretNotSet} save={value => saveSecret(setting.name, value)} />;
+    if (setting.type === "secret") return <SecretRow label={setting.label} name={props.name} kept={setting.value === "set"} save={value => saveSecret(setting.name, value)} />;
 
     if (setting.type === "headers") return <HeadersRow label={setting.label} names={Object.keys(setting.value ?? {})} save={(header, value) => saveSecret(setting.name, value, header)} />;
 
