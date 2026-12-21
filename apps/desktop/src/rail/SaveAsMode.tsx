@@ -65,7 +65,7 @@ export const SaveAsMode = (props: { id: string; onClose: () => void; finalFocus:
     <Dialog.Content class="app-dialog-form">
       <Dialog.Title>{copy.saveAsModeTitle}</Dialog.Title>
       <form onSubmit={event => { event.preventDefault(); void submit(); }}>
-        <Field.Root disabled={busy()}><Field.Label>{copy.name}</Field.Label><Field.Input type="text" value={name()} onInput={event => setName(event.currentTarget.value)} /></Field.Root>
+        <Field.Root disabled={busy()}><Field.Label>{copy.name}</Field.Label><Field.Input type="text" value={name()} onValueChange={setName} /></Field.Root>
         <DialogFailure message={failure() ?? unconfirmed()} notice={failure() === null && unconfirmed() !== null} dismiss={() => { setFailure(null); setUnconfirmed(null); }} />
         <div class="app-dialog-actions"><Dialog.CloseTrigger type="button" data-button="quiet">{copy.close}</Dialog.CloseTrigger><BusyButton kind="primary" type="submit" busy={busy()} disabled={!name().trim() || unconfirmed() !== null} busyLabel={copy.saving}>{copy.saveMode}</BusyButton></div>
       </form>

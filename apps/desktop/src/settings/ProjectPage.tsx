@@ -127,7 +127,7 @@ export const ProjectPage = () => {
   const checkField = () => markControl("check", () => <Field.Root class="settings-field settings-check-field" disabled={worktreesOn() !== true || savedCheck() === undefined}>
           <Field.Label>{copy.checkField}</Field.Label>
           <Field.Textarea class="field-frame settings-check-input" rows={1} aria-label={copy.checkField} placeholder={copy.checkPlaceholder} value={checkText()}
-            onInput={event => setCheckText(event.currentTarget.value)} onBlur={() => void commitCheck()}
+            onValueChange={setCheckText} onBlur={() => void commitCheck()}
             onKeyDown={event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); void commitCheck(); } }} />
           <Field.HelperText>{copy.checkHint}</Field.HelperText>
         </Field.Root>);

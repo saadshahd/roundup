@@ -44,7 +44,7 @@ export const Feedback = (props: { notify: ToastQueue["notify"] }) => {
               <Field.Textarea
                 rows={4}
                 value={session.text()}
-                onInput={(event) => session.setText(event.currentTarget.value)}
+                onValueChange={session.setText}
               />
             </Field.Root>
             <p class="feedback-versions">{session.versions()}</p>
