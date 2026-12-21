@@ -1,3 +1,4 @@
+import type { PadPickParams } from "@contracts/pad/PadPickParams";
 import { render } from "@solidjs/web";
 import { createSignal, Show, useContext } from "solid-js";
 import { reply } from "../changes/notes";
@@ -9,7 +10,7 @@ import { copy } from "./copy";
 import "./blockSend.css";
 
 /** PK10: what the Pad or Todo holding a block is, to word the Message and to find its Home. */
-export type BlockSource = { name: string; home: string | null; pad?: true };
+export type BlockSource = { name: string; home: string | null; pad?: true; picks?: readonly { block: string; letter: string }[] | undefined };
 
 /** PK10: the line under a block's controls. */
 export type Delivery =
@@ -17,6 +18,7 @@ export type Delivery =
   | { kind: "sending"; to: string }
   | { kind: "sent"; to: string; lead?: string; clear?: { text: string; retry: () => void } }
   | { kind: "failed"; text: string; retry: () => void }
+  | { kind: "earlier"; lead: string }
   | { kind: "nobody" };
 
 export type ShowDelivery = (delivery: Delivery) => void;
@@ -30,7 +32,7 @@ export const DeliveryLine = (props: { delivery: Delivery }) => {
     const delivery = props.delivery;
 
     switch (delivery.kind) {
-      case "sending": return { text: copy.sentTo(delivery.to) };
+      case "sending": return { text: delivery.to === "" ? copy.sendingPick : copy.sentTo(delivery.to) };
       case "sent": {
         const sent = delivery.lead === undefined ? copy.sentTo(delivery.to) : copy.pickSent(delivery.lead, delivery.to);
 
@@ -41,6 +43,7 @@ export const DeliveryLine = (props: { delivery: Delivery }) => {
 
       case "failed": return { text: copy.notSent(delivery.text), retry: delivery.retry };
       case "nobody": return { text: copy.notSent(copy.noAgentToSendTo) };
+      case "earlier": return { text: copy.pickEarlier(delivery.lead) };
       case "idle": return null;
     }
   };
@@ -115,5 +118,58 @@ export const useBlockSend = (source: () => BlockSource | undefined): BlockSend =
     };
 
     void send();
+  };
+};
+
+export type BlockPick = {
+  active: () => boolean;
+  recorded: (block: string) => string | null;
+  pick: (block: string, letter: string, text: string, show: ShowDelivery, recorded: () => void, only?: string[]) => void;
+};
+
+export const useBlockPick = (source: () => BlockSource | undefined): BlockPick | undefined => {
+  const connected = useContext(ConnectedProjectContext);
+  let turn = 0;
+
+  if (!connected) return undefined;
+
+  const pick = (block: string, letter: string, text: string, show: ShowDelivery, recorded: () => void, only?: string[]) => {
+    const owner = source();
+
+    if (!owner?.pad) return;
+    const current = ++turn;
+
+    show({ kind: "sending", to: "" });
+    const params: PadPickParams = { name: owner.name, block, letter, body: copy.sentBody(text, owner.name, "of") };
+
+    if (only) Object.assign(params, { only });
+
+    void reply(() => connected.app.rpc("pad.pick", params)).then((result) => {
+      if (current !== turn) return;
+
+      if (result.kind !== "ok") {
+        show({ kind: "failed", text: result.text, retry: () => { pick(block, letter, text, show, recorded, only); } });
+
+        return;
+      }
+
+      recorded();
+      const failed = result.value.doors.filter((door) => door.error !== undefined);
+
+      if (result.value.doors.length === 0) show({ kind: "nobody" });
+      else if (failed.length > 0) {
+        show({
+          kind: "failed",
+          text: failed.map((door) => `${door.name}: ${door.error}`).join("; "),
+          retry: () => { pick(block, letter, text, show, recorded, failed.map((door) => door.id)); },
+        });
+      } else show({ kind: "sent", to: copy.doorNames(result.value.doors.map((door) => door.name)) });
+    });
+  };
+
+  return {
+    active: () => source()?.pad === true,
+    recorded: (block) => source()?.picks?.find((record) => record.block === block)?.letter ?? null,
+    pick,
   };
 };

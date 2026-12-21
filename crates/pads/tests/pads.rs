@@ -16,6 +16,8 @@ mod keep;
 mod list_rows;
 #[path = "pads/need.rs"]
 mod need;
+#[path = "pads/pick.rs"]
+mod pick;
 #[path = "pads/round_trip.rs"]
 mod round_trip;
 #[path = "pads/sections.rs"]

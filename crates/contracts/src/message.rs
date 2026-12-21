@@ -4,6 +4,10 @@ use specta::Type;
 
 use crate::common::Actor;
 
+fn note_kind() -> MessageKind {
+    MessageKind::Note
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum MessageKind {
@@ -80,6 +84,10 @@ pub struct Message {
 #[schemars(description = "`from` is never a parameter: it is always the calling Actor.")]
 pub struct SendParams {
     pub to: String,
+    #[schemars(
+        description = "B11446: `note` or `question`; without one the send is a `note`. A `replyTo` needs a `kind`."
+    )]
+    #[serde(default = "note_kind")]
     pub kind: MessageKind,
     pub body: String,
     #[serde(rename = "replyTo", default)]

@@ -96,25 +96,17 @@ async fn b53_fixture_with(extra_env: &[(&str, &str)]) -> B53 {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn b53_a_send_without_a_kind_names_the_field_and_its_values() {
+async fn b11446_the_send_schema_makes_kind_optional() {
     let fx = b53_fixture().await;
     let shim = spawn_shim(&fx.served.socket(), &fx.door).await;
-    let before = fx.user.request("message.list", json!({})).await.unwrap();
 
     let sent = shim
         .call("message_send", json!({"to": fx.child, "body": "hello"}))
         .await;
 
-    let text = error_text(&sent);
-    assert!(
-        text.contains(&format!("{}", rpc::code::INVALID_PARAMS)),
-        "{text}"
-    );
-    for word in ["kind", "note", "question"] {
-        assert!(text.contains(word), "{text}");
-    }
-    let after = fx.user.request("message.list", json!({})).await.unwrap();
-    assert_eq!(before, after);
+    assert_eq!(sent.is_error, Some(false), "{sent:?}");
+    let listed = fx.user.request("message.list", json!({})).await.unwrap();
+    assert_eq!(listed.as_array().unwrap().last().unwrap()["kind"], "note");
 }
 
 #[tokio::test(flavor = "multi_thread")]

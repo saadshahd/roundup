@@ -376,6 +376,7 @@ async fn p16_shared_pad_access_over_public_seams() {
     let listed = reopened.request("pad.list", Value::Null).await.unwrap();
     for mut pad in retained {
         pad.as_object_mut().unwrap().remove("text");
+        pad.as_object_mut().unwrap().remove("picks");
         assert!(listed.as_array().unwrap().contains(&pad));
     }
     let before = reopened.request("pad.list", Value::Null).await.unwrap();
@@ -627,7 +628,7 @@ async fn m9570_a_tool_description_names_its_arguments() {
         send.description
             .as_deref()
             .unwrap()
-            .ends_with("Arguments: to, kind, body, replyTo?, urgent?")
+            .ends_with("Arguments: to, kind?, body, replyTo?, urgent?")
     );
     for tool in &tools {
         let has_properties = tool

@@ -205,6 +205,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Toy block (the fenced `toy` block of a Pad or Todo body: one setting drawn as controls with a live consequence, TY1) | toy | — |
 | Pad visibility (`Pad.visibility`, `pad.setVisibility`, `pad_setVisibility`, `SetVisibilityParams` in `contracts::pad`; the value is a `RailVisibility`) | shown, internal | — |
 | Pad need (`PadNeed`, `PadNeedKind`, `Pad.need`, `PadRow.need`, `pad.need`, `pad_need`, `NeedParams`; what an Agent wants of the user on a Pad: `pick` or `read`, with a `why`) | none ("Ask" is the Ask bar's) | `For you` is its user label |
+| Pad pick (`PadPick`, `Pad.picks`, `pad.pick`, `PadPickParams`, `PadPicked`, `PadPickDelivery`; the user's recorded choice of one option of a pick block, kept per Pad and block, PK14) | picked | — |
 | Pad kept (`Pad.kept`, `PadRow.kept`, `pad.keep`, `pad_keep`, `KeepParams`; a Pad no automatic clear removes) | none | `Keep` / `Kept` |
 | Pad spine (`pad-spine`, `padCentre.shut`, `shutDown`, `createPull` in `ui/pull.ts`; the narrow named edge of the Pad that shuts, opens and drags it, PA8b) | handle, grip | — |
 | Pad source (`PadSource`, `source`) | same | — |

@@ -437,6 +437,12 @@ impl Daemon {
             Gate::Owner => self.require_owner(&params).await?,
             Gate::UserOrAsker => self.require_user_or_asker(&conn.actor, &params)?,
             Gate::Terminal | Gate::ChildRead => {
+                if row.gate == Gate::ChildRead
+                    && let Some(id) = params.get("id").and_then(|v| v.as_str())
+                    && self.terminals.owner(id).is_none()
+                {
+                    return Err(self.agents.not_a_terminal(&conn.actor, id));
+                }
                 if policy::closes_terminal(method)
                     && let Some(id) = params.get("id").and_then(|v| v.as_str())
                 {
@@ -547,7 +553,7 @@ impl Daemon {
         }
         let reread = match row.after {
             After::MessageSend => note_run.is_some(),
-            After::PromptQueue | After::Spawn => true,
+            After::PromptQueue | After::Spawn | After::PadPick => true,
             _ => false,
         };
         let (sent, params) = if reread {
@@ -584,6 +590,9 @@ impl Daemon {
                 self.publications.invalidate_revoked()?;
                 self.bus
                     .emit(conn.actor.clone(), contracts::EventData::DeliverableChanged);
+            }
+            After::PadPick if outcome.is_ok() => {
+                return self.deliver_pick(conn, &params, outcome?).await;
             }
             After::TodoNotice if outcome.is_ok() => {
                 self.extensions.tell_notices(self).await;

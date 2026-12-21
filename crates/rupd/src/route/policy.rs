@@ -60,6 +60,7 @@ pub(crate) enum After {
     PadCreate,
     RailRemove,
     PadDelete,
+    PadPick,
     /// A7494a: a `mode` spawn starts the Mode it saved.
     Spawn,
     /// HU5: an Extension hears the `taken` or `answered` the call caused.
@@ -304,6 +305,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("pad.list", PLAIN),
     ("pad.move", Policy { gate: Gate::Workstream, serial: Serial::Yes, ..PLAIN }),
     ("pad.need", Policy { serial: Serial::Yes, ..PLAIN }),
+    ("pad.pick", Policy { after: After::PadPick, serial: Serial::Yes, ..PLAIN }),
     ("pad.read", Policy { serial: Serial::Yes, ..PLAIN }),
     ("pad.redoDelete", Policy { after: After::PadDelete, serial: Serial::Yes, ..PLAIN }),
     ("pad.rename", Policy { serial: Serial::Yes, ..PLAIN }),

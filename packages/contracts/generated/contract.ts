@@ -159,6 +159,7 @@ export const CONTRACT = {
     "pad.list": "fd3c43a30827ef36",
     "pad.move": "3267de2480a7fba3",
     "pad.need": "a52247f2375c6e91",
+    "pad.pick": "962378b62306e23a",
     "pad.read": "8b7bba52eea56e1a",
     "pad.redoDelete": "5e0f9589dbdbc45a",
     "pad.rename": "c0659e846afb4351",
