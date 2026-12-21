@@ -908,7 +908,7 @@ async fn pad_read(s: &Setup, agent: &str, name: &str) -> Value {
 }
 
 #[tokio::test]
-async fn af19_a_read_of_a_pad_removed_with_its_workstream_records_no_call() {
+async fn af20_a_read_of_a_pad_removed_with_its_workstream_records_no_call() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     let ws = call(&s.daemon, "rail.createWorkstream", json!({"name": "w"})).await["id"].clone();
@@ -927,7 +927,7 @@ async fn af19_a_read_of_a_pad_removed_with_its_workstream_records_no_call() {
 }
 
 #[tokio::test]
-async fn af19_a_read_of_a_pad_never_held_still_records() {
+async fn af20_a_read_of_a_pad_never_held_still_records() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     let reply = pad_read(&s, &id, "never").await;
