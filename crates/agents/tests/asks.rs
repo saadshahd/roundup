@@ -882,6 +882,7 @@ async fn a41_a_real_non_acceptance_still_fails() {
         failed["parts"][0]["reason"],
         "Work did not accept the prompt".to_owned()
     );
+    assert_eq!(f.read_write().await, b"\r");
     assert!(f.bytes.try_recv().is_err());
     f.stop().await;
 }
