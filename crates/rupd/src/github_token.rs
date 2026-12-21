@@ -71,7 +71,7 @@ impl Daemon {
         let Some(dir) = conn.actor.id.strip_prefix("ext:") else {
             return Ok(None);
         };
-        let (_, set) = self.agents.extension_state(dir)?;
+        let (_, set) = self.extensions.state_of(self, dir)?;
         let named = |setting: &str| {
             set.get(setting)
                 .and_then(|value| value.as_str())

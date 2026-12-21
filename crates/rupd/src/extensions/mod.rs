@@ -21,6 +21,7 @@ mod manifest;
 mod node;
 mod panels;
 mod record;
+mod scope;
 mod secrets;
 mod settings;
 mod skills;
@@ -72,6 +73,7 @@ pub(crate) struct Host {
     approvals: Approvals,
     /// EP15: the folders the owner stopped.
     holds: Holds,
+    app: scope::AppWide,
     /// HU29: the folder of the Extensions that come with roundup, loaded beside the owner's own.
     bundled: Option<PathBuf>,
     /// `$.store`: per Extension folder (EP6); the Project database keeps it across a restart (EP23).
@@ -139,6 +141,7 @@ impl Host {
         Self {
             approvals: Approvals::load(beside("extension-approvals.json")),
             holds: Holds::load(beside("extension-stopped.json")),
+            app: scope::AppWide::load(beside("extension-app-settings.json")),
             dir,
             bundled: None,
             secrets: secrets::system(),
@@ -206,7 +209,8 @@ impl Host {
             let host = &daemon.extensions;
             let (changes, mut changed) = mpsc::unbounded_channel();
             // Kept alive for as long as this task runs.
-            let _watcher = host.watch(changes);
+            let _watcher = host.watch(changes.clone());
+            let _app_watcher = host.watch_app_wide(&daemon, changes);
             host.scan(&daemon).await;
             while let Some(mut touched) = changed.recv().await {
                 // Debounce: scan once the folder has been quiet for SETTLE.

@@ -360,6 +360,8 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
 
   for (const program of ["roundup", "core", "check", "earlier"] as const) createMessageToast({ started: true, get message() { return program === "check" ? (updates.checkFailed() ? copy.updateCheckFailed : null) : program === "earlier" ? (updates.earlierFailed() ? copy.earlierFailed : null) : updateFailure(updates, program); }, dismiss: () => program === "check" ? updates.dismissCheck() : program === "earlier" ? updates.dismissEarlier() : updates.dismiss(program) });
 
+  const projectName = () => viewedConnection()?.project?.name ?? viewed()?.split("/").findLast(Boolean) ?? "";
+
   const entries = (path: string | null = viewed()) => settingsEntries({ viewed: () => path, updates, numericFields });
   const { query, setQuery, searching, results } = createSettingsSearch(entries, { setProject: setNamed, setSection, show: () => show() });
 
@@ -393,7 +395,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
           <div class="settings-category" aria-hidden="true">{copy.categoryAgents}</div>
           <Tabs.Trigger value="Agents">{copy.settingsAgents}</Tabs.Trigger>
           <Tabs.Trigger value="Alerts">{copy.settingsAlerts}</Tabs.Trigger>
-          <ProjectTab viewed={viewed()} name={viewedConnection()?.project?.name ?? viewed()?.split("/").findLast(Boolean) ?? ""} />
+          <ProjectTab viewed={viewed()} name={projectName()} />
           <div class="settings-category" aria-hidden="true">{copy.categoryLook}</div>
           <Tabs.Trigger value="Appearance">{copy.settingsAppearance}</Tabs.Trigger>
           <Tabs.Trigger value="Terminal">{copy.settingsTerminal}</Tabs.Trigger>
@@ -402,7 +404,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
           <Tabs.Trigger value="Shortcuts">{copy.settingsShortcuts}</Tabs.Trigger>
           <div class="settings-category" aria-hidden="true">{copy.categoryDevices}</div>
           <Tabs.Trigger value="Machines">{copy.settingsMachines}</Tabs.Trigger><Tabs.Trigger value="Phone">{copy.settingsPhone}</Tabs.Trigger><Tabs.Trigger value="Sharing">{copy.settingsSharing}</Tabs.Trigger>
-          <ExtensionTabs entries={extensions.entries()} />
+          <ExtensionTabs entries={extensions.entries()} project={projectName()} />
           <div class="settings-category" aria-hidden="true">{copy.categoryRoundup}</div>
           <Tabs.Trigger value="Updates">{copy.settingsUpdates}</Tabs.Trigger>
         </Tabs.List>

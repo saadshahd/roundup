@@ -1,6 +1,3 @@
-//! HU9: an Extension's settings are the Project's: whether it is on here and the values of what
-//! its manifest declares, kept in the Rail by folder (EP6).
-
 use std::sync::Arc;
 
 use contracts::extension::{
@@ -20,7 +17,10 @@ const NOTE_SWITCH: &str = "noteToCiAgent";
 impl Host {
     /// Whether this Project turned on the Extension in `dir`; off until it does.
     pub(super) fn is_on(daemon: &Daemon, dir: &str) -> bool {
-        daemon.agents.extension_state(dir).is_ok_and(|(on, _)| on)
+        daemon
+            .extensions
+            .state_of(daemon, dir)
+            .is_ok_and(|(on, _)| on)
     }
 
     /// An Extension with settings runs only in a Project that turned it on: when this one has
@@ -54,7 +54,7 @@ impl Host {
         daemon: &Daemon,
         manifest: &manifest::Manifest,
     ) -> Result<Value, RpcError> {
-        let (_, set) = daemon.agents.extension_state(&manifest.dir)?;
+        let (_, set) = self.state_of(daemon, &manifest.dir)?;
         let values: Map<String, Value> = manifest
             .settings
             .iter()
@@ -110,9 +110,7 @@ impl Host {
     pub(crate) fn takes_notes(&self, daemon: &Daemon) -> bool {
         let dirs: Vec<String> = self.state.lock().loaded.keys().cloned().collect();
         dirs.iter().any(|dir| {
-            daemon
-                .agents
-                .extension_state(dir)
+            self.state_of(daemon, dir)
                 .is_ok_and(|(_, set)| set.get(NOTE_SWITCH) == Some(&Value::Bool(true)))
         })
     }
@@ -124,7 +122,7 @@ impl Host {
         dir: &str,
     ) -> Result<ExtensionSettings, RpcError> {
         let declared = self.declared_settings(dir)?;
-        let (on, set) = daemon.agents.extension_state(dir)?;
+        let (on, set) = self.state_of(daemon, dir)?;
         let name = self
             .state
             .lock()
@@ -219,9 +217,7 @@ impl Host {
                 format!("setting \"{}\" {cause}", p.name),
             )
         })?;
-        daemon
-            .agents
-            .set_extension_setting(&p.dir, &p.name, &p.value)
+        self.keep_setting(daemon, &p.dir, &p.name, &p.value)
     }
 
     /// Turns the Extension on or off here and starts loading it again; the task ends when it has.
@@ -231,7 +227,7 @@ impl Host {
         if p.on {
             self.approve_asked(&p.dir)?;
         }
-        daemon.agents.set_extension_on(&p.dir, p.on)?;
+        self.keep_on(&daemon, &p.dir, p.on)?;
         if let Some(loaded) = self.state.lock().loaded.get_mut(&p.dir) {
             loaded.fingerprint.clear();
         }

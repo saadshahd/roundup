@@ -35,7 +35,7 @@ impl Host {
             .filter(|(_, loaded)| loaded.granted.contains(&Capability::Decide) && !loaded.off)
             .filter_map(|(dir, loaded)| {
                 let child = loaded.live.clone()?;
-                let (_, set) = daemon.agents.extension_state(dir).ok()?;
+                let (_, set) = self.state_of(daemon, dir).ok()?;
                 let toggles = Toggles {
                     stop_judge: flag(&set, "stopJudge"),
                     placement: flag(&set, "placement"),
