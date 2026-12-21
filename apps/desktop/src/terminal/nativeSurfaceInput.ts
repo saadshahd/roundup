@@ -170,6 +170,7 @@ export type NativeSurfaceInputDeps = {
   resyncOnWindowWake: () => void;
   focusTerminal: () => void;
   setNativeFocus: (focused: boolean, notifyNative: boolean) => void;
+  returnFocusToSurface: () => void;
   sendNativeMouse: (mouse: GpuMousePayload) => Promise<void> | void;
 };
 
@@ -352,7 +353,11 @@ const attachSentinelFocusListeners = (deps: NativeSurfaceInputDeps) => {
         return;
       }
 
-      if (deps.shouldReleaseNativeFocus()) return;
+      if (deps.shouldReleaseNativeFocus()) {
+        if (!holdForDeadKey()) deps.returnFocusToSurface();
+
+        return;
+      }
     }
 
     sentinelBlurredByWebview = false;
