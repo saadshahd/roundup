@@ -15,6 +15,10 @@ mod rupd_harness;
 use child_run::{BOUND, Run};
 use serde_json::{Value, json};
 
+async fn start() -> Run {
+    Run::start_with(|dir| std::fs::write(dir.join("channel-deadline-ms"), "5000").unwrap()).await
+}
+
 async fn ended(run: &Run, ask: &str, done: String, note: Option<&str>) -> String {
     let id = run
         .user
@@ -106,7 +110,7 @@ async fn pick_up(run: &Run, id: &str) -> String {
 
 #[tokio::test]
 async fn cn1_an_oversize_continues_prompt_with_a_note_pad_names_the_pad() {
-    let run = Run::start().await;
+    let run = start().await;
     let a = ended(
         &run,
         &"w".repeat(200),
@@ -126,7 +130,7 @@ async fn cn1_an_oversize_continues_prompt_with_a_note_pad_names_the_pad() {
 
 #[tokio::test]
 async fn cn1_a_continues_prompt_within_the_limit_is_written_unchanged() {
-    let run = Run::start().await;
+    let run = start().await;
     let a = ended(&run, "do it", "done".into(), Some("Next step: finish")).await;
     let b = pick_up(&run, &a).await;
     let body = first_body(&run, &b).await;
@@ -166,7 +170,7 @@ async fn owner_of(run: &Run, id: u64) -> Value {
 
 #[tokio::test]
 async fn cn2_a_continues_agent_takes_over_the_stopped_predecessors_open_todos() {
-    let run = Run::start().await;
+    let run = start().await;
     let a = ended(&run, "do it", "done".into(), Some("Next step: finish")).await;
     let other = ended(&run, "other", "done".into(), None).await;
     let open = todo(&run, "open", &a).await;
@@ -184,7 +188,7 @@ async fn cn2_a_continues_agent_takes_over_the_stopped_predecessors_open_todos() 
 
 #[tokio::test]
 async fn cn2_a_predecessor_that_is_not_found_leaves_no_open_todo_owned() {
-    let run = Run::start().await;
+    let run = start().await;
     let a = ended(&run, "do it", "done".into(), Some("Next step: finish")).await;
     let first = todo(&run, "first", &a).await;
     let second = todo(&run, "second", &a).await;
@@ -210,7 +214,7 @@ async fn cn2_a_predecessor_that_is_not_found_leaves_no_open_todo_owned() {
 
 #[tokio::test]
 async fn cn1_an_oversize_continues_prompt_without_a_note_pad_is_cut_and_names_the_predecessor() {
-    let run = Run::start().await;
+    let run = start().await;
     let a = ended(&run, &"w".repeat(200), "d".repeat(3000), None).await;
     unread(&run, &a, 4).await;
     open_jobs(&run, 60).await;
@@ -227,7 +231,7 @@ async fn cn1_an_oversize_continues_prompt_without_a_note_pad_is_cut_and_names_th
 
 #[tokio::test]
 async fn cn3_an_oversize_unread_carry_without_a_note_pad_names_the_rail_name_not_a_pad() {
-    let run = Run::start().await;
+    let run = start().await;
     let a = ended(&run, "migrate", "d".repeat(100), None).await;
     unread(&run, &a, 14).await;
     let b = pick_up(&run, &a).await;

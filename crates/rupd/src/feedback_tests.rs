@@ -487,6 +487,21 @@ async fn af9_a_call_holds_no_output_log_or_path() {
 }
 
 #[tokio::test]
+async fn af9_an_input_over_16_kib_keeps_its_first_16_kib_and_counts_the_rest() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let sent = json!({"id": "zz", "extra": "x".repeat(20_000)});
+    fail(&s, agent_actor(&id), "agent.dir", sent.clone()).await;
+    let input = drafts(&s).await[0]["calls"][0]["input"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let whole = sent.to_string();
+    let more = whole.len() - 16 * 1024;
+    assert_eq!(input, format!("{}… {more} more bytes", &whole[..16 * 1024]));
+}
+
+#[tokio::test]
 async fn af10_a_call_with_a_matching_tool_adds_a_note() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
@@ -647,6 +662,18 @@ async fn af12_a_sent_draft_is_gone_after_restart() {
     .await
     .unwrap_err();
     assert_eq!(err.code, code::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn af12_a_dropped_draft_is_gone_after_restart_even_inside_the_undo_window() {
+    let mut s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    missing_agent(&s, &id, "zz").await;
+    let draft = drafts(&s).await[0]["id"].clone();
+    call(&s.daemon, "feedback.draftDrop", json!({"draft": draft})).await;
+    reopened(&mut s);
+    assert!(drafts(&s).await.is_empty());
+    assert_eq!(count(&s, &id).await, 0);
 }
 
 #[tokio::test]

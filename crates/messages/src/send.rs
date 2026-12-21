@@ -285,6 +285,7 @@ impl Messages {
             }
         }
         if p.urgent == Some(true) && message.status == MessageStatus::Pending {
+            self.store()?.mark_urgent(message.id)?;
             lock(&self.inner.urgent).insert(message.id);
         }
         let message = if !uses_inbox && message.status == MessageStatus::Pending {

@@ -448,6 +448,7 @@ impl Shared {
         mut node: RailNode,
         runs: &HashMap<AgentId, Agent>,
         rail: &rail::Rail,
+        drafts: &HashMap<String, u32>,
         finished: u64,
     ) -> Result<RailNode, RpcError> {
         // A5287: the guards of `agent.makeWorkstream` and `agent.saveAsMode`.
@@ -565,7 +566,7 @@ impl Shared {
             _ => None,
         };
         door.has_conversation = door.can_resume;
-        door.feedback_drafts = rail.feedback_count(id)?;
+        door.feedback_drafts = drafts.get(id).copied().unwrap_or(0);
         door.can_resume &= exited;
         door.yolo = match slot {
             Some(Slot::Running(run)) => run.yolo(),
@@ -611,6 +612,7 @@ impl Shared {
             rail.node(crate::rail::agent_id(wire)?)?,
             &runs,
             &rail,
+            &rail.feedback_counts()?,
             finished,
         )
     }
@@ -622,7 +624,8 @@ impl Shared {
     /// Every node of `rail` as `tree` presents it, its finish count read with the node.
     pub(super) fn presented_tree(&self, rail: &rail::Rail) -> Result<Vec<RailNode>, RpcError> {
         let runs = self.runs();
-        Ok(rail.tree_with(|node, finished| self.present(node, &runs, rail, finished))?)
+        let drafts = rail.feedback_counts()?;
+        Ok(rail.tree_with(|node, finished| self.present(node, &runs, rail, &drafts, finished))?)
     }
 }
 

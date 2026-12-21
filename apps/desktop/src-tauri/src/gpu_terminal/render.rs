@@ -21,6 +21,7 @@ struct RenderSlot {
 pub(super) struct RenderCoalescer {
     slots: Mutex<HashMap<String, RenderSlot>>,
     hidden: Mutex<HashSet<String>>,
+    resetting: Mutex<HashSet<String>>,
     cursors: Mutex<HashMap<String, CursorRect>>,
 }
 
@@ -38,6 +39,21 @@ impl RenderCoalescer {
         self.hidden.lock().unpoisoned().contains(terminal_id)
     }
 
+    pub(super) fn await_snapshot(&self, terminal_id: &str) {
+        self.resetting
+            .lock()
+            .unpoisoned()
+            .insert(terminal_id.to_owned());
+    }
+
+    pub(super) fn snapshot_written(&self, terminal_id: &str) {
+        self.resetting.lock().unpoisoned().remove(terminal_id);
+    }
+
+    fn draws(&self, terminal_id: &str) -> bool {
+        !self.is_hidden(terminal_id) && !self.resetting.lock().unpoisoned().contains(terminal_id)
+    }
+
     pub(super) fn cursor_changed(&self, terminal_id: &str, next: CursorRect) -> bool {
         let mut cursors = self.cursors.lock().unpoisoned();
         if cursors.get(terminal_id) == Some(&next) {
@@ -50,6 +66,7 @@ impl RenderCoalescer {
     pub(super) fn drop_slot(&self, terminal_id: &str) {
         self.slots.lock().unpoisoned().remove(terminal_id);
         self.hidden.lock().unpoisoned().remove(terminal_id);
+        self.resetting.lock().unpoisoned().remove(terminal_id);
         self.cursors.lock().unpoisoned().remove(terminal_id);
     }
 }
@@ -63,7 +80,7 @@ fn render_one_frame<R: Runtime>(
     let Some(handle) = manager.get(terminal_id) else {
         return;
     };
-    if renders.is_hidden(terminal_id) {
+    if !renders.draws(terminal_id) {
         let (events, snapshot) = {
             let mut session = handle.session();
             let events = session.drain_events();
