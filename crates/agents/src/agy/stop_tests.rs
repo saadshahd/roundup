@@ -104,3 +104,21 @@ fn ah4_the_stop_hook_signals_then_answers_with_the_hand_over() {
     );
     assert_eq!(run_stop_hook("").0, "{}");
 }
+
+#[test]
+fn ah5_only_a_turns_first_model_call_is_the_users_submit() {
+    use crate::Observation;
+    use crate::agent::fold::Facts;
+    let recorded: Value = serde_json::from_str(include_str!("recorded/later_calls.json")).unwrap();
+    for (run, calls) in recorded.as_object().unwrap() {
+        for payload in calls.as_array().unwrap() {
+            if payload["hookEventName"] != "PreInvocation" {
+                continue;
+            }
+            let facts = Facts::of(&Observation::Signal(super::cut(payload)));
+            let first = payload["invocationNum"] == 0;
+            assert_eq!(facts.user_submit, first, "{run}: {payload}");
+            assert!(facts.prompt, "{run}: every model call still starts work");
+        }
+    }
+}

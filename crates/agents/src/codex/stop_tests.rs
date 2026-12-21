@@ -105,3 +105,25 @@ fn ch1_ch5_codex_reads_its_recorded_stop_payloads() {
     payload["hook_event_name"] = json!("UserPromptSubmit");
     assert!(matches!(super::read_stop(&payload), StopRead::Off));
 }
+
+#[test]
+fn ch7_an_interrupted_continued_turn_sends_no_stop_and_the_next_stop_is_a_new_turn() {
+    let recorded: Vec<Value> =
+        serde_json::from_str(include_str!("recorded/interrupted.json")).unwrap();
+    let events: Vec<&str> = recorded
+        .iter()
+        .map(|payload| payload["hook_event_name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        events,
+        ["UserPromptSubmit", "Stop", "UserPromptSubmit", "Stop"]
+    );
+    let handed = turn(super::read_stop(&recorded[1]));
+    let next = turn(super::read_stop(&recorded[3]));
+    assert!(!handed.continued && !next.continued);
+    assert_ne!(next.turn, handed.turn);
+    assert_eq!(
+        crate::hooks::see(&recorded[2]).prompt,
+        Some("Reply with the single word mine.")
+    );
+}

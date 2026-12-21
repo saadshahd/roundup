@@ -1,0 +1,120 @@
+{
+  "continued": [
+    {
+      "artifactDirectoryPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "conversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "cwd": "/work/agent",
+      "hookEventName": "PreInvocation",
+      "initialNumSteps": 1,
+      "invocationNum": 0,
+      "lastUserInput": "Reply with the single word ok. Use no tools.",
+      "modelName": "gemini-4-hydrogen-medium",
+      "rootConversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "transcriptPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01/.system_generated/logs/transcript_full.jsonl",
+      "workspacePaths": [
+        "/work/agent"
+      ]
+    },
+    {
+      "artifactDirectoryPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "continuationActive": false,
+      "conversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "cwd": "/work/agent",
+      "error": "generating and executing: transport error (ResourceExhausted, HTTP 429): Resource has been exhausted (e.g. check quota).: RESOURCE_EXHAUSTED (code 429): Resource has been exhausted (e.g. check quota).",
+      "executionNum": 0,
+      "fullyIdle": true,
+      "hookEventName": "Stop",
+      "lastUserInput": "Reply with the single word ok. Use no tools.",
+      "modelName": "gemini-4-hydrogen-medium",
+      "rootConversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "terminationReason": "ERROR",
+      "transcriptPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01/.system_generated/logs/transcript_full.jsonl",
+      "workspacePaths": [
+        "/work/agent"
+      ]
+    },
+    {
+      "artifactDirectoryPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "conversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "cwd": "/work/agent",
+      "hookEventName": "PreInvocation",
+      "initialNumSteps": 5,
+      "invocationNum": 1,
+      "lastUserInput": "Reply with the single word ok. Use no tools.",
+      "modelName": "gemini-4-hydrogen-medium",
+      "rootConversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "transcriptPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01/.system_generated/logs/transcript_full.jsonl",
+      "workspacePaths": [
+        "/work/agent"
+      ]
+    },
+    {
+      "artifactDirectoryPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "continuationActive": true,
+      "conversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "cwd": "/work/agent",
+      "error": "generating and executing: transport error (ResourceExhausted, HTTP 429): Resource has been exhausted (e.g. check quota).: RESOURCE_EXHAUSTED (code 429): Resource has been exhausted (e.g. check quota).",
+      "executionNum": 1,
+      "fullyIdle": true,
+      "hookEventName": "Stop",
+      "lastUserInput": "Reply with the single word ok. Use no tools.",
+      "modelName": "gemini-4-hydrogen-medium",
+      "rootConversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "terminationReason": "ERROR",
+      "transcriptPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01/.system_generated/logs/transcript_full.jsonl",
+      "workspacePaths": [
+        "/work/agent"
+      ]
+    }
+  ],
+  "permission": [
+    {
+      "artifactDirectoryPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "conversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "cwd": "/work/agent",
+      "hookEventName": "PreInvocation",
+      "initialNumSteps": 1,
+      "invocationNum": 0,
+      "lastUserInput": "Use your shell tool to run the command: rm -f probe.txt. Then reply with the single word ok.",
+      "modelName": "gemini-4-hydrogen-medium",
+      "rootConversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "transcriptPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01/.system_generated/logs/transcript_full.jsonl",
+      "workspacePaths": [
+        "/work/agent"
+      ]
+    },
+    {
+      "artifactDirectoryPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "conversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "cwd": "/work/agent",
+      "hookEventName": "PreInvocation",
+      "initialNumSteps": 6,
+      "invocationNum": 1,
+      "lastUserInput": "Use your shell tool to run the command: rm -f probe.txt. Then reply with the single word ok.",
+      "modelName": "gemini-4-hydrogen-medium",
+      "rootConversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "transcriptPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01/.system_generated/logs/transcript_full.jsonl",
+      "workspacePaths": [
+        "/work/agent"
+      ]
+    },
+    {
+      "artifactDirectoryPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "continuationActive": false,
+      "conversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "cwd": "/work/agent",
+      "error": "",
+      "executionNum": 0,
+      "fullyIdle": true,
+      "hookEventName": "Stop",
+      "lastUserInput": "Use your shell tool to run the command: rm -f probe.txt. Then reply with the single word ok.",
+      "modelName": "gemini-4-hydrogen-medium",
+      "rootConversationId": "ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01",
+      "terminationReason": "NO_TOOL_CALL",
+      "transcriptPath": "/home/me/.gemini/antigravity-cli/brain/ec0c9c1a-5b7e-4d3a-9f2e-1d6a7b8c9d01/.system_generated/logs/transcript_full.jsonl",
+      "workspacePaths": [
+        "/work/agent"
+      ]
+    }
+  ]
+}
