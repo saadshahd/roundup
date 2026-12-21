@@ -15,11 +15,7 @@ impl Git {
         if self.exists(&git_dir.join("locked")) {
             return Err("the new Worktree is still locked".into());
         }
-        let status = self.run_raw(folder, &["status", "--porcelain", "--untracked-files=no"])?;
-        if status
-            .lines()
-            .any(|line| line.get(..2).is_some_and(|code| code.contains('D')))
-        {
+        if !self.run(folder, &["ls-files", "--deleted"])?.is_empty() {
             return Err("the new Worktree lacks files of its commit".into());
         }
         Ok(())
