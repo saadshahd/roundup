@@ -647,3 +647,44 @@ async fn hu7_an_unattested_ask_answers_nothing() {
     assert!(host.answered.lock().unwrap().is_empty());
     assert!(host.delivered.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn o21_a_place_new_title_is_cut_to_six_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Harness::open(dir.path());
+    let ask = h
+        .asks
+        .call(
+            &h.ctx,
+            "ask.send",
+            json!({"text":"ship it","parts":[
+                {"text":"ship it","placement":{"kind":"new","title":"one two three four five six seven"}}
+            ]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        ask["parts"][0]["placement"]["title"],
+        "one two three four five six"
+    );
+}
+
+#[tokio::test]
+async fn o21_a_long_ask_is_still_refused_in_every_caller_placed() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Harness::open(dir.path());
+    let text = "x".repeat(212);
+    let err = h
+        .asks
+        .call(
+            &h.ctx,
+            "ask.send",
+            json!({"text":text,"parts":[
+                {"text":text,"placement":{"kind":"new","title":"one two three four five six seven"}}
+            ]}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, rpc::code::INVALID_PARAMS);
+    assert!(!err.message.contains("title"), "{}", err.message);
+}

@@ -991,5 +991,5 @@ mod tests;
 
 mod order_checks;
 pub(crate) use order_checks::{
-    valid_explicit_order, valid_order, visibility_protection, visibility_reason,
+    cut_title, valid_explicit_order, valid_order, visibility_protection, visibility_reason,
 };
