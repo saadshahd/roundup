@@ -63,8 +63,6 @@ async fn ended(run: &Run, continued: bool) -> (String, Option<String>, Value) {
     (a, b, open)
 }
 
-/// The daemon publishes an end note once the stopped Agent stops continuing, a retry after the
-/// stop call returns, so wait for the first note instead of reading once.
 async fn notes(run: &Run, prefix: &str) -> Vec<String> {
     tokio::time::timeout(std::time::Duration::from_secs(20), async {
         loop {
@@ -72,7 +70,7 @@ async fn notes(run: &Run, prefix: &str) -> Vec<String> {
             if !found.is_empty() {
                 return found;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
