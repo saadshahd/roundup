@@ -296,8 +296,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
             items={[...defaults, ...((offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models ?? []).map(item => ({ value: item.id, label: item.label }))]}
             onSelect={model => save({ model, modelLabel: (offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models.find(item => item.id === model)?.label ?? "" })} /><Field.HelperText>{copy.modelHint}</Field.HelperText></Field.Root></Show>
     ),
-    engines: () => <EnginesSettings app={props.app} />,
-    naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
+    engines: () => <EnginesSettings app={props.app} />, naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
     reports: () => <Deferred load={() => import("./ReportingSettings")} label={copy.automaticReports}>{module => <module.ReportingSettings app={props.app} />}</Deferred>,
     codeEditor: () => {
       const saved = appSettings().codeEditor, installed = editors() ?? [];

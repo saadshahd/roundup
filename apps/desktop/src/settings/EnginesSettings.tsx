@@ -28,7 +28,7 @@ const Body = (props: { row: EngineRow }) => (
   <Show when={props.row.installed} fallback={<p class="settings-engine-note">{copy.enginesNotInstalled}</p>}>
     <Show when={props.row.failed}><p class="settings-engine-note">{failedLine(props.row)}</p></Show>
     <Show when={props.row.free} fallback={<Show when={props.row.limits.length > 0 || props.row.failed} fallback={<p class="settings-engine-note">{copy.enginesReading}</p>}><Show when={!props.row.failed}><Limits row={props.row} /></Show></Show>}>
-      <p class="settings-engine-note">{copy.enginesFreeNote}</p>
+      <p class="settings-engine-note">{copy.enginesFree} · {copy.enginesNoLimit}</p>
     </Show>
   </Show>
 );
