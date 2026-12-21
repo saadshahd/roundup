@@ -925,7 +925,7 @@ async fn af20_a_read_of_a_deleted_pad_records_no_call() {
 }
 
 #[tokio::test]
-async fn af20_a_read_of_a_pad_never_held_and_other_failures_still_record() {
+async fn af20_a_read_of_a_pad_never_made_and_other_failures_still_record() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     let answer = fail(&s, agent_actor(&id), "pad.read", json!({"name": "never"})).await;

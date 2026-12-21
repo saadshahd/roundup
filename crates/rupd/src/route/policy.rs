@@ -141,6 +141,13 @@ pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool 
         && err.message.ends_with(" is stopping")
 }
 
+pub(crate) fn pad_read_name(method: &str, params: &serde_json::Value) -> Option<String> {
+    if method != "pad.read" {
+        return None;
+    }
+    params.get("name")?.as_str().map(str::to_owned)
+}
+
 pub(crate) fn pad_read_miss(method: &str, err: &rpc::RpcError) -> bool {
     method == "pad.read"
         && err.code == rpc::code::NOT_FOUND
