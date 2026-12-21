@@ -194,6 +194,45 @@ async fn na11545a_a_prompt_refused_before_the_write_says_nothing_was_typed() {
 }
 
 #[tokio::test]
+async fn na11639b_every_not_accepted_reply_names_whether_it_was_typed() {
+    let f = Arc::new(frozen(Fixture::running_without_inbox(RECORD), BOUND));
+    let node = f.spawn(None, None).await.unwrap();
+    until_file(&f.dir.path().join("ready")).await;
+    star(f.dir.path());
+    start(&f, &node.id).await;
+    let refused = f
+        .agents
+        .coordinate(&node.id, "hello".to_owned())
+        .await
+        .unwrap_err();
+    assert!(
+        refused.to_string().contains("nothing was typed"),
+        "{refused}"
+    );
+    assert_eq!(read(&typed(&f)), "");
+
+    let mut f = frozen(Fixture::running(RECORD), BOUND);
+    f.agents = f.agents.with_steer_effect(|_| {
+        Err(RpcError::unknown_outcome(
+            "Steer bytes may have been written",
+        ))
+    });
+    let f = Arc::new(f);
+    let node = f.spawn(None, None).await.unwrap();
+    until_file(&f.dir.path().join("ready")).await;
+    star(f.dir.path());
+    start(&f, &node.id).await;
+    let err = steer(&f, &node.id, "hello").await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACCEPTED);
+    assert!(
+        err.message
+            .contains("the text was typed and may still be submitted"),
+        "{}",
+        err.message
+    );
+}
+
+#[tokio::test]
 async fn h11_an_agent_that_is_not_idle_is_busy_and_nothing_is_written() {
     let f = Arc::new(frozen(Fixture::running(RECORD), BOUND));
     let node = f.spawn(None, None).await.unwrap();
