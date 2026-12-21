@@ -293,6 +293,6 @@ impl Messages {
         } else {
             message
         };
-        Ok(failure::with_waiting(&self.inner, message))
+        failure::with_waiting(&self.inner, message)
     }
 }

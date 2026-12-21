@@ -159,6 +159,7 @@ fn message_value(id: u32, from: &str, to: &str) -> Value {
         reason: None,
         at: i64::from(id),
         waiting: None,
+        resent: false,
     })
     .unwrap()
 }

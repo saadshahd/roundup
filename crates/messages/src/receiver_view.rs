@@ -138,6 +138,7 @@ mod tests {
             status,
             reason: None,
             waiting: None,
+            resent: false,
             at: 0,
         }
     }

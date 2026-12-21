@@ -43,7 +43,7 @@ async fn stop(messages: &Messages, turn: &str, continued: bool) -> Value {
 
 fn status(messages: &Messages, id: u32) -> (MessageStatus, Option<String>) {
     let got = lock(&messages.inner.store).get(id).unwrap().unwrap();
-    let shown = failure::with_waiting(&messages.inner, got);
+    let shown = failure::with_waiting(&messages.inner, got).unwrap();
     (shown.status, shown.waiting)
 }
 
