@@ -110,7 +110,6 @@ pub fn fold(current: &mut Option<Tracked>, payload: &Value, root: &str, now: i64
     }
 }
 
-/// H11458: an acknowledged Interrupt ends the call it stopped, at `now` (milliseconds).
 pub fn interrupt(current: &mut Option<Tracked>, now: i64) {
     if let Some(tracked) = current
         .as_mut()
