@@ -879,7 +879,7 @@ async fn af17_a_read_of_a_deleted_pad_records_no_call() {
 }
 
 #[tokio::test]
-async fn af17_a_read_of_a_pad_never_held_and_other_failures_still_record() {
+async fn af17_a_read_of_a_pad_never_created_and_other_failures_still_record() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     deleted_pad(&s, "gone").await;

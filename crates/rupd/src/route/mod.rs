@@ -8,7 +8,7 @@ mod guest_tests;
 pub(crate) mod marks;
 pub(crate) mod policy;
 
-use policy::{Actor as Caller, After, Entry, Gate, Policy, policy};
+use policy::{Actor as Caller, After, Entry, Gate, Policy, policy, reads_a_pad};
 
 /// EP1: a method behind `Gate::Attested` runs only on a connection that sent the start's secret.
 pub(crate) fn require_attested(gate: Gate, conn: &Conn) -> Result<(), RpcError> {
@@ -151,7 +151,7 @@ impl Daemon {
     }
 
     fn reads_a_deleted_pad(&self, method: &str, err: &RpcError, name: &Option<String>) -> bool {
-        method == "pad.read"
+        reads_a_pad(method)
             && err.code == code::NOT_FOUND
             && name
                 .as_deref()

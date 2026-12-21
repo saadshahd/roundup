@@ -134,6 +134,10 @@ pub(crate) fn closes_terminal(method: &str) -> bool {
     method == "terminal.close"
 }
 
+pub(crate) fn reads_a_pad(method: &str) -> bool {
+    method == "pad.read"
+}
+
 /// The row of `method`, or `None` for a name the Daemon does not serve.
 pub(crate) fn policy(method: &str) -> Option<&'static Policy> {
     TABLE
