@@ -18,7 +18,7 @@ const ON: Toggles = Toggles {
     start_screen_shadow: false,
     screen_ask: true,
     screen_ask_shadow: false,
-    permission_advice_shadow: false,
+    permission_advice: false,
 };
 
 struct Fake {
