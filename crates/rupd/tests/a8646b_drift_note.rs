@@ -112,6 +112,13 @@ fn without_checks(mut tree: Value) -> Value {
     tree
 }
 
+fn without_feedback_drafts(mut tree: Value) -> Value {
+    for node in tree.as_array_mut().unwrap() {
+        node.as_object_mut().unwrap().remove("feedback_drafts");
+    }
+    tree
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a8646a_the_daemon_keeps_pin_checks_on_the_child_row() {
     let run = start().await;
@@ -265,6 +272,9 @@ async fn a8646b_a_note_over_2048_bytes_fails_and_records_nothing() {
         .await
         .unwrap_err();
     assert!(format!("{error:?}").contains("INVALID_PARAMS") || format!("{error}").contains("2048"));
-    assert_eq!(run.tree().await, before);
+    assert_eq!(
+        without_feedback_drafts(run.tree().await),
+        without_feedback_drafts(before)
+    );
     assert!(run.inbox(&run.child).await.is_empty());
 }

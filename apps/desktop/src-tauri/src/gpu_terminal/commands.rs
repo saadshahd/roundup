@@ -222,6 +222,7 @@ pub(crate) fn gpu_terminal_write<R: Runtime>(
         (events, snapshot)
     };
     emit_engine_events(&window, &terminal_id, events, &snapshot);
+    state.renders().snapshot_written(&terminal_id);
     schedule_render(&window, state.manager(), state.renders(), &terminal_id);
     Ok(())
 }
@@ -598,6 +599,7 @@ pub(crate) fn gpu_terminal_reset<R: Runtime>(
 ) -> Result<(), RpcError> {
     let handle = state.ensure_session(&terminal_id, 1.0)?;
     state.scrolls().clear(&terminal_id);
+    state.renders().await_snapshot(&terminal_id);
     let (events, snapshot) = {
         let mut session = handle.session();
         let events = session.reset();

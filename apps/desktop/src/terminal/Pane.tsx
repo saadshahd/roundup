@@ -1,7 +1,6 @@
 import type { RailNode } from "@contracts/agent/RailNode";
 import { viewOpening } from "../state/viewHold";
 import { provideFocusTarget } from "../keys/focus";
-import { ChangesView } from "../changes/ChangesView";
 import { MapView } from "../map/MapView";
 import { siblingsOf } from "../state/railTopology";
 import { isProvisional } from "../state/rail";
@@ -13,7 +12,8 @@ import { copy } from "./copy";
 import { BusyButton } from "../ui/BusyButton";
 import { layoutMoving } from "../resize/motion";
 import { createRestartable } from "../ink/restartable";
-import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show, For, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show, For, Loading, untrack } from "solid-js";
+import { lazyOnIdle } from "../app/idleChunks";
 import type { JSX } from "@solidjs/web";
 import { dismissable } from "../ink/recovery";
 import { createMessageToast } from "../ink/messageToast";
@@ -39,6 +39,8 @@ import { doorTerminalId } from "../state/doorNode";
 import { centreState } from "./centreState";
 import { StoppedBar } from "./StoppedBar";
 import { WaitingCard } from "./WaitingCard";
+
+const ChangesView = lazyOnIdle("changes.view", () => import("../changes/ChangesView").then(module => module.ChangesView));
 
 type PaneNotice = { kind: "notice" | "command" | "terminal"; message: string; notice?: boolean; recovery: Recovery };
 
@@ -348,7 +350,7 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
   });
 
   return (
-    <div class="pane"><Show when={active()}><ChangesView /></Show>
+    <div class="pane"><Show when={active()}><Loading><ChangesView /></Loading></Show>
       <div class="pane-origin">
 
       <div

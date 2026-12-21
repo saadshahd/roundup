@@ -12,9 +12,7 @@ pub struct LaunchParams {
     #[specta(optional, type = super::RailVisibility)]
     pub visibility: Option<super::RailVisibility>,
     pub parent: Option<String>,
-    #[schemars(
-        description = "O2: replaces `prompt` for a user's spawn; an Agent's spawn gives both, and `prompt` alone is\n`INVALID_PARAMS` (O8)."
-    )]
+    #[schemars(schema_with = "super::spawn_order_schema")]
     #[serde(default)]
     #[specta(optional, type = Order)]
     pub order: Option<Order>,
@@ -249,7 +247,7 @@ pub struct CreateWorkstreamParams {
     pub start_attribution: Option<StartAttribution>,
     pub name: String,
     pub parent: Option<String>,
-    #[schemars(description = "O3: the Door's order.")]
+    #[schemars(schema_with = "super::workstream_order_schema")]
     #[serde(default)]
     #[specta(optional, type = Order)]
     pub order: Option<Order>,
@@ -384,7 +382,7 @@ impl StartAttribution {
     description = "H7200a: a settled Work order and the Pad holding the builder's detail; the Agent that sends it\nis the one handed off."
 )]
 pub struct HandoffParams {
-    #[schemars(description = "The settled Work order: title, ask, done, limits.")]
+    #[schemars(schema_with = "super::handoff_order_schema")]
     pub order: Order,
     #[schemars(
         description = "The name of the Pad the builder reads for the detail the order leaves out."

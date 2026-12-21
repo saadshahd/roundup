@@ -330,8 +330,7 @@ pub(crate) async fn deliver_typed(
     pick: Pick,
 ) -> Result<(), Error> {
     failure::forget_settled(inner)?;
-    let mut notes = load_typed_queue(inner, agent, at, pick)?;
-    notes.truncate(1);
+    let notes = load_typed_queue(inner, agent, at, pick)?;
     if notes.is_empty() {
         return Ok(());
     }
@@ -409,6 +408,10 @@ pub(crate) async fn deliver_typed(
     if pieces.is_empty() {
         failure::forget_settled(inner)?;
         return Ok(());
+    }
+    let next_idle: Vec<u32> = pieces.split_off(1).iter().map(|(id, _)| *id).collect();
+    if !next_idle.is_empty() {
+        unsent(&next_idle, failure::RECEIVER_BUSY)?;
     }
     let typed_ids: Vec<u32> = pieces.iter().map(|(id, _)| *id).collect();
     let text = joined(&pieces);
