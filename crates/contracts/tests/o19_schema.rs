@@ -1,0 +1,26 @@
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
+use contracts::agent::CreateWorkstreamParams;
+use contracts::agent::{ASK_CAP, HandoffParams, LaunchParams, SetOrderParams, TITLE_CAP};
+
+fn description<T: schemars::JsonSchema>() -> String {
+    let schema = serde_json::to_value(schemars::schema_for!(T)).unwrap();
+    schema["properties"]["order"]["description"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn o19_the_order_property_names_both_caps() {
+    let descriptions = [
+        description::<LaunchParams>(),
+        description::<CreateWorkstreamParams>(),
+        description::<SetOrderParams>(),
+        description::<HandoffParams>(),
+    ];
+    for text in descriptions {
+        assert!(text.contains(&format!("{ASK_CAP} characters")), "{text}");
+        assert!(text.contains(&format!("{TITLE_CAP} words")), "{text}");
+    }
+}
