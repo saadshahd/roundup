@@ -143,6 +143,13 @@ pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool 
                 && err.message.ends_with(" has ended"))
 }
 
+pub(crate) fn read_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
+    (method == "pad.read")
+        .then(|| params.get("name").and_then(serde_json::Value::as_str))
+        .flatten()
+        .map(str::to_owned)
+}
+
 /// The row of `method`, or `None` for a name the Daemon does not serve.
 pub(crate) fn policy(method: &str) -> Option<&'static Policy> {
     TABLE
@@ -231,10 +238,12 @@ static TABLE: &[(&str, Policy)] = &[
     ("config.read", Policy { actor: Actor::Caller, ..PLAIN }),
     ("daemon.busy", PLAIN),
     ("daemon.getNaming", Policy { actor: Actor::Caller, ..PLAIN }),
+    ("daemon.getReporting", Policy { actor: Actor::Caller, ..PLAIN }),
     ("daemon.identify", Policy { settles: true, ..PLAIN }),
     ("daemon.methods", PLAIN),
     ("daemon.ping", Policy { entry: Entry::Ping, ..PLAIN }),
     ("daemon.setNaming", Policy { actor: Actor::Caller, ..PLAIN }),
+    ("daemon.setReporting", Policy { actor: Actor::Caller, ..PLAIN }),
     ("data.fork", PLAIN),
     ("deliverable.get", Policy { actor: Actor::Caller, ..PLAIN }),
     ("deliverable.list", Policy { actor: Actor::Caller, inputs: Inputs::Maker, ..PLAIN }),
@@ -296,6 +305,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("message.resumeWork", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
     ("message.retryDelivery", PLAIN),
     ("message.send", Policy { after: After::MessageSend, inputs: Inputs::To, ..PLAIN }),
+    ("message.sendNow", PLAIN),
     ("message.stopHandover", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.takeUrgent", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.verifyResult", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),

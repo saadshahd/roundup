@@ -163,6 +163,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | File drop | same | — |
 | Feedback report (`feedback.send`, `feedback.check`) | Send feedback… | — |
 | Feedback draft (`feedback::draft`, `feedback.draft`, `feedback.drafts`, `feedback.draftGet`, `feedback.draftDiscard`, `feedback.draftDrop`, `feedback.draftRestore`, `feedback.draftMerge`, `feedback.failed`, `feedback.drafted`, `RailNode.feedback_drafts`: a report about a roundup failure, one per kind of failure in a Project, kept until the user sends or drops it) | Report | — |
+| Automatic reports (`ReportingSettings`, `daemon.getReporting`, `daemon.setReporting`: whether Agents draft Feedback drafts on their own; off until the user turns it on) | Automatic reports | — |
 | Window bar | same | — |
 | Project tab | same | — |
 | Tab mark | same | — |
@@ -541,6 +542,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Session command (`SessionCommand`, `SessionCommands`, `agent.commands`, `Observation::Commands`) | same | — |
 | Delivery retry (`message.retryDelivery`) | Retry | — |
 | Unsent Messages (`message.dropUnsent`, `UnsentNotes`) | unsent, Mark done | — |
+| Send now (`message.sendNow`, `UnsentMessage`) | Send now — I cleared it | — |
+| Resent (`Message.resent`) | Resent | — |
 | Result resolution (`ResultResolution`, `ResultOutcome`, `ResolveResultParams`, `message.resolveResult`) | same | — |
 | Progress (`Progress`, `ProgressParams`, `ResultProgress`, `message.progress`) | same | — |
 | Collapsible | same | — |

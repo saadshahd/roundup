@@ -379,8 +379,8 @@ fn command(name: &str) -> String {
 /// E9: the Brief text for `role`, the same bytes for every Agent of it, so sessions share one
 /// prompt cache. The Agent's id reaches it in its Context at start (E3). `mcp` is whether the
 /// roundup MCP server is launched (M2219); with it off the Brief names `rup` commands instead.
-pub fn text(role: Role, mcp: bool) -> String {
-    let brief = with_tools(role, mcp);
+pub fn text(role: Role, mcp: bool, reports: bool) -> String {
+    let brief = with_tools(role, mcp, reports);
     if mcp {
         return brief;
     }
@@ -402,7 +402,7 @@ pub(crate) fn door_tools() -> impl Iterator<Item = &'static str> {
         .filter(|name| !matches!(*name, "agent_run" | "terminal_spawn" | "terminal_open"))
 }
 
-fn with_tools(role: Role, mcp: bool) -> String {
+fn with_tools(role: Role, mcp: bool, reports: bool) -> String {
     // M11: the tools to load together on the first turn.
     let first_turn = match (mcp, role) {
         (true, Role::Door) => {
@@ -446,7 +446,9 @@ fn with_tools(role: Role, mcp: bool) -> String {
     text.push_str(COMMAND_RULE);
     text.push_str(ASK_RULE);
     text.push_str(CHECK_RULE);
-    text.push_str(FEEDBACK_RULE);
+    if reports {
+        text.push_str(FEEDBACK_RULE);
+    }
     text.push_str(REDUCE_RULE);
     text.push_str(REDUCE);
     text.push('\n');
@@ -471,7 +473,7 @@ mod tests {
 
     #[test]
     fn o3_the_door_waits_for_the_user_then_hands_the_ask_to_a_child() {
-        let brief = text(Role::Door, true);
+        let brief = text(Role::Door, true, true);
         assert!(WORKSTREAM_GUIDANCE.contains(MEMBER_START));
         assert!(brief.contains("Wait for the user's first input"));
         assert!(brief.contains(DOOR_START), "{brief}");
@@ -480,7 +482,7 @@ mod tests {
 
     #[test]
     fn m11326a_the_brief_names_the_owner_filter() {
-        let brief = text(Role::Agent, true);
+        let brief = text(Role::Agent, true, true);
         assert!(
             brief.contains("`todo_list {owner: \"me\"}` together first"),
             "{brief}"
@@ -489,7 +491,7 @@ mod tests {
 
     #[test]
     fn m11326b_the_wake_text_names_ids_as_required() {
-        let brief = text(Role::Agent, true);
+        let brief = text(Role::Agent, true, true);
         assert!(
             brief.contains("`agent_wake` (`ids` is required beside `within`)"),
             "{brief}"
@@ -498,7 +500,7 @@ mod tests {
 
     #[test]
     fn al2_the_door_brief_asks_for_the_agent_link() {
-        let brief = text(Role::Door, true);
+        let brief = text(Role::Door, true, true);
         assert!(
             brief.contains("name that Agent with its link"),
             "missing instruction to name the Agent with its link"
@@ -507,7 +509,7 @@ mod tests {
 
     #[test]
     fn o12_the_brief_names_the_typed_prompt_flow() {
-        let brief = text(Role::Door, true);
+        let brief = text(Role::Door, true, true);
         assert!(
             brief.contains("`prompt`")
                 && brief.contains("`order`")
@@ -518,7 +520,7 @@ mod tests {
 
     #[test]
     fn p7499a_the_brief_names_the_default_and_how_to_show_a_pad() {
-        let brief = text(Role::Door, true);
+        let brief = text(Role::Door, true, true);
         for phrase in [
             "Your Pads start `internal`",
             "pad_setVisibility",
