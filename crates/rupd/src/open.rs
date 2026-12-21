@@ -490,6 +490,12 @@ impl agents::Wiring for DaemonWiring {
         })
     }
 
+    fn automatic_reports(&self) -> Result<bool, RpcError> {
+        data::read_reporting(&self.naming.lock())
+            .map(|settings| settings.automatic_reports)
+            .map_err(RpcError::internal)
+    }
+
     async fn context(
         &self,
         nodes: Vec<contracts::agent::RailNode>,
