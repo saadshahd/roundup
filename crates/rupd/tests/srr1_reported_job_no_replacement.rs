@@ -154,6 +154,5 @@ async fn srr1_a_reported_job_ended_by_the_quota_guard_starts_no_replacement() {
     let agents = run.agents().await;
     assert!(agents.iter().any(|n| n["id"] == reported), "{agents:?}");
     assert_eq!(agents.len(), 2, "{agents:?}");
-    // The replacement runs an engine stub; ending it here leaves no process for the run to find.
     run.daemon.stop_terminals().await.unwrap();
 }
