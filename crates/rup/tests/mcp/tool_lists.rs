@@ -645,3 +645,27 @@ async fn m9570_a_tool_description_names_its_arguments() {
         );
     }
 }
+
+#[tokio::test]
+async fn pa25_the_mcp_tool_pad_keep_accepts_a_name_alone() {
+    let project = super::start_daemon();
+    let owner = super::client_as(&project.socket, super::agent("maker")).await;
+    owner
+        .request(
+            "pad.create",
+            serde_json::json!({"name":"Notes","text":"original"}),
+        )
+        .await
+        .unwrap();
+    let shim = super::spawn_shim(&project.socket, "maker").await;
+    let tools = shim.client.list_all_tools().await.unwrap();
+    let tool = tools.iter().find(|tool| tool.name == "pad_keep").unwrap();
+    let schema = serde_json::Value::Object((*tool.input_schema).clone());
+    assert_eq!(schema["required"], serde_json::json!(["name"]));
+    let reply = shim
+        .call("pad_keep", serde_json::json!({"name":"Notes"}))
+        .await;
+    assert_eq!(reply.is_error, Some(false));
+    assert_eq!(super::text(&reply)["kept"], true);
+    let _ = shim.client.cancel().await;
+}
