@@ -57,7 +57,7 @@ const turnOf = (kind: Kind, state: string, idle: boolean): Turn => {
 	return src === "checks" || src === "bug-gone" || node?.on?.merged !== undefined ? "hum" : "agent";
 };
 
-export const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ title: string; blockers?: readonly number[] | undefined }>): Promise<Row> => {
+const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ title: string; blockers?: readonly number[] | undefined }>): Promise<Row> => {
 	const held = at.parked.get(id) ?? at.unmoved.get(id);
 	const run = at.runs.get(id) ?? held ?? at.ended.get(id);
 	const { title, blockers = [] } = await todo(id);
