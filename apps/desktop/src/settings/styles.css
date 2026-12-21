@@ -1,13 +1,12 @@
 /* U11217a: the settings view covers the whole window, on Tokens. */
 .cover {
   position: absolute;
-  inset: 0;
+  inset: var(--header-height) 0 0;
   pointer-events: none;
 }
 
 .cover .settings-view {
   position: absolute;
-  padding-block-start: calc(var(--header-height) + var(--space-4));
   pointer-events: auto;
 }
 

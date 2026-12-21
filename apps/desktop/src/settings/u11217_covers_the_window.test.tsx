@@ -28,7 +28,7 @@ const mount = async () => {
 
 const comma = () => fireEvent.keyDown(window, { key: ",", code: "Comma", metaKey: true });
 
-const beneath = () => ["header", "[data-layout-panel=rail]", ".settings-center-content"].map(selector => document.querySelector<HTMLElement>(selector)?.closest<HTMLElement>("[inert]") ?? null);
+const beneath = () => [".window-bar .next-slot", "[data-layout-panel=rail]", ".settings-center-content"].map(selector => document.querySelector<HTMLElement>(selector)?.closest<HTMLElement>("[inert]") ?? null);
 
 it("u11217a_settings_covers_the_whole_window_and_leaves_what_lies_beneath_unchanged", async () => {
   const { app, connected } = await mount();
@@ -51,6 +51,21 @@ it("u11217a_settings_covers_the_whole_window_and_leaves_what_lies_beneath_unchan
   expect(beneath().every(node => node === null)).toBe(true);
   expect(connected().rail.selected()).toBe(selected);
   expect(app.calls.slice(before).map(call => call.method)).not.toContain("terminal.resize");
+});
+
+it("u11217a_the_title_bar_still_drags_and_zooms_while_settings_is_open", async () => {
+  const { app } = await mount();
+
+  comma();
+  await screen.findByRole("region", { name: "Settings" });
+  const bar = document.querySelector<HTMLElement>(".window-bar") ?? document.body;
+  const kinds = () => app.windowOperations.map(operation => operation.kind).filter(kind => kind === "drag" || kind === "zoom");
+
+  expect(bar.closest("[inert]")).toBeNull();
+  fireEvent.mouseDown(bar, { button: 0, detail: 1 });
+  await waitFor(() => expect(kinds()).toEqual(["drag"]));
+  fireEvent.mouseDown(bar, { button: 0, detail: 2 });
+  await waitFor(() => expect(kinds()).toEqual(["drag", "zoom"]));
 });
 
 it("u11217a_every_entry_opens_the_covering_view", async () => {

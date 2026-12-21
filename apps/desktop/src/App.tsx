@@ -488,6 +488,7 @@ export const App = (props: {
           <WindowBar
             app={props.app}
             onFailure={setWindowFailure}
+            covered={settingsOpen()}
             project={renamingProjects().get(projects.active() ?? "")?.name ?? activeTab()?.project.name}
             rail={railOf(projects.active() ?? "")}
             notice={<Toasts queue={toasts} />}
