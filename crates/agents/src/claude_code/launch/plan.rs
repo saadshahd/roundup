@@ -336,7 +336,7 @@ fn mcp_config(spec: &Spec<'_>, facts: &Facts) -> Option<Value> {
 }
 
 fn brief(spec: &Spec<'_>, facts: &Facts) -> String {
-    let mut brief = brief::text(spec.role, spec.mcp());
+    let mut brief = brief::text(spec.role, spec.mcp(), spec.facts.automatic_reports);
     if facts.missing_intent {
         brief = brief::without_intent(&brief);
     }

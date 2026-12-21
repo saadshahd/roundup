@@ -131,16 +131,19 @@ impl Fx {
         };
         let app = fx.app().await;
         let mut tick = tokio::time::interval(Duration::from_millis(50));
-        loop {
-            tick.tick().await;
-            if app
-                .request("extension.setOn", json!({"dir": "hum", "on": true}))
-                .await
-                .is_ok()
-            {
-                break;
+        rupd::test_support::within("hum extension to turn on", Duration::from_secs(30), async {
+            loop {
+                tick.tick().await;
+                if app
+                    .request("extension.setOn", json!({"dir": "hum", "on": true}))
+                    .await
+                    .is_ok()
+                {
+                    break;
+                }
             }
-        }
+        })
+        .await;
         fx
     }
 
