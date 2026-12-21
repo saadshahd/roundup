@@ -487,6 +487,21 @@ async fn af9_a_call_holds_no_output_log_or_path() {
 }
 
 #[tokio::test]
+async fn af9_an_input_over_16_kib_keeps_its_first_16_kib_and_counts_the_rest() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let sent = json!({"id": "zz", "extra": "x".repeat(20_000)});
+    fail(&s, agent_actor(&id), "agent.dir", sent.clone()).await;
+    let input = drafts(&s).await[0]["calls"][0]["input"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let whole = sent.to_string();
+    let more = whole.len() - 16 * 1024;
+    assert_eq!(input, format!("{}… {more} more bytes", &whole[..16 * 1024]));
+}
+
+#[tokio::test]
 async fn af10_a_call_with_a_matching_tool_adds_a_note() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;

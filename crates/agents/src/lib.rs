@@ -567,6 +567,7 @@ mod ending;
 mod events;
 mod extension_state;
 mod feedback_draft;
+pub use feedback_draft::call_input;
 mod handoff;
 mod tool_git;
 pub use handoff::{
