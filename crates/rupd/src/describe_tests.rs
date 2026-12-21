@@ -115,7 +115,7 @@ async fn i11546_an_event_name_is_said_to_be_an_event_not_a_method() {
 async fn i11546_no_event_name_is_also_a_method() {
     let (_dir, daemon) = daemon();
     let events = contracts::describe::EVENT_NAMES;
-    assert!(events.iter().any(|n| *n == "agent.resourcesChanged"));
+    assert!(events.contains(&"agent.resourcesChanged"));
     for name in events {
         let reply = call(&daemon, "api.describe", json!({"method": *name})).await;
         match reply["error"]["message"].as_str() {
