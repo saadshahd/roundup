@@ -306,6 +306,28 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
   });
 };
 
+export type ReservedChord = { key: string; shift: boolean; control: boolean; option: boolean; command: boolean };
+
+const PRINTED_KEY = /^(?:Key([A-Z])|Digit([0-9]))$/;
+
+const reservedChordOf = ([required, , code]: Registration["bindings"][number]["matches"][number]): ReservedChord | undefined => {
+  const down = new Set(required.map((name) => name.toLowerCase()));
+  const printed = PRINTED_KEY.exec(`${code}`);
+  const key = printed?.[1]?.toLowerCase() ?? printed?.[2];
+  const control = down.has("control") || down.has("ctrl");
+  const option = down.has("alt");
+
+  return key === undefined || down.has("meta") || down.has("$mod") || !(control || option) ? undefined : { key, shift: down.has("shift"), control, option, command: false };
+};
+
+export const appChordsWithoutCommand = (): ReservedChord[] => {
+  layers();
+
+  const chords = registrations.filter(({ scope }) => scope.kind === "app").flatMap(({ bindings }) => bindings.flatMap(({ matches }) => matches.map(reservedChordOf)));
+
+  return [...new Map(chords.flatMap((chord) => chord ? [[JSON.stringify(chord), chord] as const] : [])).values()];
+};
+
 /** U2572: capture the registered owners before a modal moves focus. Each invocation rechecks that same owner and target; no DOM key event is manufactured or dispatched. `all` also keeps the rows not available now (NA4). */
 const captureAll = (focus: Element | null) => {
   const rows = [...CHORD_ROWS, ...LEADER_ROWS];

@@ -1,0 +1,47 @@
+import { z } from "zod";
+import { type Agent, createBoard } from "./board.ts";
+import type { Filter } from "./model.ts";
+import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
+import { spawnTwg } from "./twg.ts";
+
+type Kept = Readonly<Record<string, string>> | Filter | null;
+
+type Dollar = {
+	readonly store: { get(p: { key: string }): Promise<Kept>; set(p: { key: string; value: Kept }): Promise<object> };
+	readonly rail: { tree(): Promise<readonly { id: string; kind: string; name: string; status?: { kind: string } | null }[]> };
+};
+
+type Hello = { readonly granted: readonly string[] };
+
+type Click = { readonly action: string; readonly args: { readonly key?: string; readonly filter?: Filter } };
+
+type On = {
+	show(panel: Panel): Promise<void>;
+	(event: "action", spec: { name: string; label: string }, hook: (dollar: Dollar, request: { args: { readonly selected: boolean } }) => Promise<void>): object;
+	(event: "click", hook: (dollar: Dollar, frame: Click) => Promise<void>): object;
+};
+
+const Links = z.record(z.string(), z.string());
+
+const Chosen = z.enum(["mine", "all"]);
+
+export function register(on: On, _hello: Hello | null, $: Dollar): void {
+	const board = createBoard({
+		exec: spawnTwg,
+		show: (panel) => on.show(panel),
+		agents: async (): Promise<readonly Agent[]> => (await $.rail.tree()).filter((node) => node.kind === "agent").map((node) => ({ id: node.id, name: node.name, state: node.status?.kind ?? "" })),
+		filter: async () => Chosen.nullable().catch(null).parse(await $.store.get({ key: "filter" })),
+		setFilter: async (filter) => void (await $.store.set({ key: "filter", value: filter })),
+		links: async () => Links.catch({}).parse(await $.store.get({ key: "links" })),
+		setLinks: async (links) => void (await $.store.set({ key: "links", value: links })),
+	});
+
+	on("action", { name: "jira.selected", label: "Tell Jira whether its Mode is selected" }, async (_dollar, { args }) => {
+		await board.select(args.selected);
+	});
+
+	on("click", async (_dollar, frame) => {
+		if (frame.action === "jira.filter" && frame.args.filter !== undefined) await board.filter(frame.args.filter);
+		else if (frame.action === "jira.tick" && frame.args.key !== undefined) await board.tick(frame.args.key);
+	});
+}
