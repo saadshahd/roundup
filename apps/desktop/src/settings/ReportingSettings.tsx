@@ -5,7 +5,6 @@ import type { App } from "../app/seam";
 import { Switch } from "../ui/Switch";
 import { copy } from "./copy";
 
-/** AF21: whether Agents report on their own; the Daemon holds it for every Project, off until the user turns it on. */
 export const ReportingSettings = (props: { app: App }) => {
   const calls = () => props.app.forProject("");
   const [failure, setFailure] = createSignal<string | null>(null);

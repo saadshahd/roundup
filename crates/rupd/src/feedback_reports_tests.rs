@@ -1,9 +1,18 @@
 use super::tests::{
     Setup, agent_actor, call, call_as, count, drafts, gh_of, missing_agent, mode, setup,
-    turn_reports,
 };
 use super::*;
 use serde_json::{Value, json};
+
+pub(crate) fn turn_reports(daemon: &Daemon, on: bool) {
+    crate::data::write_reporting(
+        &daemon.naming.lock(),
+        &contracts::project::ReportingSettings {
+            automatic_reports: on,
+        },
+    )
+    .unwrap();
+}
 
 fn fresh_daemon_with_default_reports() -> Setup {
     let s = setup(&gh_of("2.103.3"));
