@@ -30,8 +30,8 @@ run("af2_the_mark_slot_is_the_same_on_every_row", async () => {
     const tree = app.handlers['rail.tree'];
     const rows = [...document.querySelectorAll('.rail-tree .rail-row')].map(r => r.getAttribute('data-id'));
     const drafted = new Set(rows.filter((_, i) => i % 2 === 1));
-    app.handlers['rail.tree'] = params => tree(params).map(node => drafted.has(node.id) ? { ...node, feedback_draft: true } : node);
-    app.emit({ actor: { kind: 'user', id: 'you', parent: null }, name: 'feedback.drafted', data: { agent: [...drafted][0], draft: { text: 'boom' } } });
+    app.handlers['rail.tree'] = params => tree(params).map(node => drafted.has(node.id) ? { ...node, feedback_drafts: [...drafted].indexOf(node.id) % 2 === 0 ? 9 : 10 } : node);
+    app.emit({ actor: { kind: 'user', id: 'you', parent: null }, name: 'feedback.drafted', data: { agent: [...drafted][0], drafts: ['d1'] } });
     return true;
   }`);
   await page.until(`() => document.querySelectorAll('.rail-row [data-slot="report"] button').length > 0`);
