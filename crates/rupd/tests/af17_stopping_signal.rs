@@ -59,7 +59,7 @@ async fn stopping(run: &child_run::Run) -> tokio::task::JoinHandle<()> {
             if refused.is_some_and(|e| e.message.ends_with(" is stopping")) {
                 return;
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
