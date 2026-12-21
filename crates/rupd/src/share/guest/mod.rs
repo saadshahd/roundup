@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::time::Duration;
 
 use contracts::share::{KnockChallenge, ShareSnapshot};
@@ -101,6 +101,7 @@ pub struct Shared {
     up: Arc<AtomicBool>,
     next: AtomicU64,
     clock: Clock,
+    offset: Arc<AtomicI64>,
     _hold: Arc<Mutex<Option<Box<dyn Send>>>>,
 }
 
@@ -110,6 +111,8 @@ impl Shared {
         let Link { read, write, hold } = link;
         let clock: Clock = Arc::new(clock);
         let task_clock = Arc::clone(&clock);
+        let offset = Arc::new(AtomicI64::new(0));
+        let task_offset = Arc::clone(&offset);
         let copy = Arc::new(Mutex::new(None));
         let pending = Pending::default();
         let up = Arc::new(AtomicBool::new(true));
@@ -152,6 +155,9 @@ impl Shared {
                         });
                     }
                 } else if let Some(id) = frame.get("id").and_then(Value::as_u64) {
+                    if let Some(at) = frame.get("at").and_then(Value::as_i64) {
+                        task_offset.store(at.saturating_sub(task_clock()), Ordering::SeqCst);
+                    }
                     let answer = match frame.get("error") {
                         Some(error) => Err(error
                             .get("message")
@@ -177,6 +183,7 @@ impl Shared {
             up,
             next: AtomicU64::new(1),
             clock,
+            offset,
             _hold: child,
         }
     }
@@ -204,8 +211,9 @@ impl Shared {
             self.pending.lock().remove(&id);
             return Err(unreachable());
         }
-        let deadline =
-            (self.clock)().saturating_add(i64::try_from(RUN_BY.as_millis()).unwrap_or(i64::MAX));
+        let deadline = (self.clock)()
+            .saturating_add(self.offset.load(Ordering::SeqCst))
+            .saturating_add(i64::try_from(RUN_BY.as_millis()).unwrap_or(i64::MAX));
         let request = json!({
             "jsonrpc": "2.0",
             "id": id,

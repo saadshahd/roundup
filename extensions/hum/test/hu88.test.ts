@@ -65,13 +65,13 @@ describe("HU88", () => {
 		await runs.owned(3);
 
 		expect(rowsOf(panels.at(-1))).toEqual([
-			{ title: "#1 Todo 1", chip: "building" },
+			{ title: "#1 Todo 1", chip: "Agent" },
 			{ title: "#2 Todo 2", chip: "next" },
 		]);
 
 		await runs.ended("agent-1", "done");
 
-		expect(rowsOf(panels.at(-1)).find((row) => row.title === "#1 Todo 1")?.chip).toBe("landed");
+		expect(rowsOf(panels.at(-1)).find((row) => row.title === "#1 Todo 1")?.chip).toBe("");
 	});
 
 	it("hu88_the_row_chip_names_the_state_in_a_word", async () => {
@@ -79,8 +79,7 @@ describe("HU88", () => {
 
 		await runs.owned(1);
 
-		expect(panels.at(-1)?.elements["wait-1-chip"]).toMatchObject({ kind: "chip", text: "building" });
-		expect(rowsOf(panels.at(-1))[0]?.chip).toBe("building");
+		expect(rowsOf(panels.at(-1))[0]?.chip).toBe("Agent");
 	});
 
 	it("hu88_rows_run_stuck_running_queued_waiting_landed", async () => {
@@ -102,7 +101,10 @@ describe("HU88", () => {
 
 		await runs.owned(1);
 
-		expect(Object.values(panels.at(-1)?.elements ?? {}).some((element) => element.kind === "input")).toBe(false);
+		const elements = Object.values(panels.at(-1)?.elements ?? {});
+
+		expect(elements.filter((element) => element.kind === "input")).toHaveLength(1);
+		expect(elements.some((element) => element.kind === "chip" && /\d+\s?(s|m|h)\b/.test(element.text))).toBe(false);
 	});
 });
 
@@ -113,7 +115,7 @@ describe("HU89", () => {
 		await runs.owned(1);
 		await runs.ended("agent-1", "done");
 
-		expect(rowsOf(panels.at(-1))).toEqual([{ title: "#1 Todo 1", chip: "stuck: building ended, no step started" }]);
+		expect(rowsOf(panels.at(-1))).toEqual([{ title: "#1 Todo 1", chip: "building ended, no step started" }]);
 	});
 
 	it("hu89_a_check_failed_past_the_cap_is_stuck", async () => {
@@ -124,7 +126,7 @@ describe("HU89", () => {
 
 		for (let at = 2; at <= 4; at += 1) await runs.ended(`agent-${at}`, "done");
 
-		expect(rowsOf(panels.at(-1))[0]?.chip).toBe("stuck: check failed after 3 tries");
+		expect(rowsOf(panels.at(-1))[0]?.chip).toBe("check failed after 3 tries");
 	});
 
 	it("hu89_a_refused_landing_is_stuck", async () => {
@@ -133,7 +135,7 @@ describe("HU89", () => {
 		await runs.owned(1);
 		await runs.ended("agent-1", "done");
 
-		expect(rowsOf(panels.at(-1))[0]?.chip).toBe("stuck: landing refused: The base moved");
+		expect(rowsOf(panels.at(-1))[0]?.chip).toBe("landing refused: The base moved");
 	});
 
 	it("hu89_no_stuck_reason_is_silent_or_long", async () => {
@@ -142,7 +144,7 @@ describe("HU89", () => {
 		await runs.owned(1);
 		await runs.ended("agent-1", "done");
 
-		const reason = (rowsOf(panels.at(-1))[0]?.chip ?? "").replace("stuck: ", "");
+		const reason = (rowsOf(panels.at(-1))[0]?.chip ?? "");
 
 		expect(reason.split(/\s+/).length).toBeLessThanOrEqual(15);
 		expect(reason.length).toBeGreaterThan(0);
@@ -157,7 +159,7 @@ describe("HU89", () => {
 		await runs.dropped(1);
 		await runs.owned(1);
 
-		expect(rowsOf(panels.at(-1))[0]?.chip).toBe("building");
+		expect(rowsOf(panels.at(-1))[0]?.chip).toBe("Agent");
 	});
 });
 
@@ -167,7 +169,7 @@ describe("HU90", () => {
 
 		await runs.restore();
 
-		expect(textsOf(panels.at(-1))).toEqual(["hum builds the Todos you give it, one step at a time."]);
+		expect(textsOf(panels.at(-1))).toEqual(["No Todos for hum yet", "hum builds what you give it."]);
 	});
 
 	it("hu90_prose_is_short_and_nothing_leaves_the_panel", async () => {
