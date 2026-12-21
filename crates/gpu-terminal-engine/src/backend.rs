@@ -21,6 +21,7 @@ use crate::frame_bridge::FrameBridge;
 use crate::link_hit::LinkHit;
 use crate::link_hit::RowCache;
 use crate::screen_view::ScreenView;
+use crate::shift;
 use crate::turns_ux::SemanticTurnTracker;
 use crate::{EngineError, FrameSnapshot, osc, theme};
 use gpu_renderer::CursorStyle;
@@ -64,6 +65,7 @@ pub struct GhosttyBackend {
     dpr: f32,
     padding_px: [u32; 4],
     select_anchor: Option<PointCoord>,
+    select_origin: Option<PointCoord>,
     select_dragged: bool,
     pressed_link: Option<PressedLink>,
     hover_px: Option<(f32, f32)>,
@@ -103,6 +105,7 @@ impl GhosttyBackend {
             dpr: 1.0,
             padding_px: [0; 4],
             select_anchor: None,
+            select_origin: None,
             select_dragged: false,
             pressed_link: None,
             hover_px: None,
@@ -293,6 +296,7 @@ impl GhosttyBackend {
         self.tracker = SemanticTurnTracker::new();
         self.pictures = Pictures::new();
         self.select_anchor = None;
+        self.select_origin = None;
         self.select_dragged = false;
         self.pressed_link = None;
         self.settle();
@@ -353,7 +357,12 @@ impl GhosttyBackend {
         let mut event = KeyEvent::new()?;
         event.action(action).key(key).mods(mods);
         if let Some(cp) = unshifted_codepoint {
-            event.unshifted_codepoint(cp);
+            if shift::consumes_shift(mods, text) {
+                event.unshifted_codepoint(shift::unshift(cp));
+                event.consumed_mods(ghostty_vt::GHOSTTY_MODS_SHIFT);
+            } else {
+                event.unshifted_codepoint(cp);
+            }
         }
         if let Some(text) = text {
             event.text(text);
@@ -564,13 +573,23 @@ impl GhosttyBackend {
         Ok(self.drain_events())
     }
 
-    pub(crate) fn begin_selection(&mut self, x_px: f32, y_px: f32, click_count: isize) {
+    pub(crate) fn begin_selection(&mut self, x_px: f32, y_px: f32, click_count: isize, mods: Mods) {
         if self.is_mouse_tracking() {
             return;
         }
         let Some(coord) = self.viewport_coord(x_px, y_px) else {
             return;
         };
+        if click_count == 1
+            && mods & ghostty_vt::GHOSTTY_MODS_SHIFT != 0
+            && let Some(origin) = self.select_origin
+            && matches!(self.view.terminal().selection(), Ok(Some(_)))
+        {
+            self.select_anchor = Some(origin);
+            self.select_dragged = true;
+            self.extend_selection(x_px, y_px);
+            return;
+        }
         self.select_dragged = false;
         let selection = match click_count {
             2 => self
@@ -587,6 +606,7 @@ impl GhosttyBackend {
                 .flatten(),
             _ => {
                 self.select_anchor = Some(coord);
+                self.select_origin = Some(coord);
                 let _ = self.mutate_terminal().set_selection(None);
                 None
             }
@@ -974,4 +994,6 @@ mod tests {
             CursorStyle::Hollow
         );
     }
+
+    mod shift_tests;
 }

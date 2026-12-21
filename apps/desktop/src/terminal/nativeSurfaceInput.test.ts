@@ -80,3 +80,19 @@ describe("GT21", () => {
     expect(press(" ", { metaKey: true })).toBeNull();
   });
 });
+
+describe("GN3", () => {
+  it("gn3_sentinel_shift_enter_and_arrows_keep_shift", () => {
+    const press = (key: string, init: KeyboardEventInit = {}) =>
+      sentinelKeyBytes(new KeyboardEvent("keydown", { key, shiftKey: true, ...init }));
+
+    expect(press("Enter")).toBe("\x1b\r");
+    expect(press("ArrowUp")).toBe("\x1b[1;2A");
+    expect(press("ArrowDown")).toBe("\x1b[1;2B");
+    expect(press("ArrowRight")).toBe("\x1b[1;2C");
+    expect(press("ArrowLeft")).toBe("\x1b[1;2D");
+    expect(press("Tab")).toBe("\x1b[Z");
+    expect(press("Enter", { shiftKey: false })).toBe("\r");
+    expect(press("ArrowUp", { shiftKey: false })).toBe("\x1b[A");
+  });
+});
