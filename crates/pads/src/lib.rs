@@ -46,7 +46,7 @@ impl Pads {
     }
 
     pub fn was_deleted(&self, name: &str) -> Result<bool, RpcError> {
-        let held = self
+        let found = self
             .store()?
             .db
             .query_row(
@@ -55,7 +55,7 @@ impl Pads {
                 |r| r.get(0),
             )
             .map_err(Error::internal)?;
-        Ok(held)
+        Ok(found)
     }
 
     /// Every Pad, as `pad.list` replies. It logs no Touch.

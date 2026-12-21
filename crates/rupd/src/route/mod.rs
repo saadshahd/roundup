@@ -119,14 +119,7 @@ impl Daemon {
                     .as_ref()
                     .is_some_and(|who| who.kind == ActorKind::Agent)))
         .then(|| agents::call_input(&params));
-        let pad_read = (method == "pad.read")
-            .then(|| {
-                params
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            })
-            .flatten();
+        let pad_read = policy::read_pad_name(method, &params);
         // Only a method the table knows is counted, so a stream of made-up names grows nothing.
         let counted = row.is_some();
         let work = Box::pin(self.answer(conn, row, actor, method, params));

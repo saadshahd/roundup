@@ -927,7 +927,7 @@ async fn af20_a_read_of_a_pad_removed_with_its_workstream_records_no_call() {
 }
 
 #[tokio::test]
-async fn af20_a_read_of_a_pad_never_held_still_records() {
+async fn af20_a_read_of_a_pad_never_kept_still_records() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     let reply = pad_read(&s, &id, "never").await;
