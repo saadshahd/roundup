@@ -309,6 +309,7 @@ pub struct DeleteParams {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "Originating Project and deletion operation; neither grants authority.")]
 pub struct DeletionId {
+    #[serde(default)]
     pub project: String,
     pub operation: String,
 }
@@ -319,6 +320,7 @@ pub struct DeletionId {
     description = "Redo a restored deletion in its original Project. The fresh operation key is\nreconciled with pad.getDeletion and equal replay never repeats effects.\nGuards come from an acknowledged Pad read in that Project, not a client snapshot.\nA changed creation, name, Revision or Home is CONFLICT; current deletion authority\nis checked again. Refusal retains both operations and permits retry after repair\nor a fresh acknowledged read. Success retains current authoritative content and\nplacement for pad.restore using the returned operation, including later cycles."
 )]
 pub struct RedoDeleteParams {
+    #[serde(default)]
     pub project: String,
     pub restored_operation: String,
     pub operation: String,

@@ -248,3 +248,127 @@ async fn hb2_a_pickup_moves_the_open_todos_of_the_ended_agent_to_the_new_one() {
     assert_eq!(owner(&ids[0]), b);
     assert_ne!(owner(&ids[1]), b);
 }
+
+struct Handed {
+    run: Run,
+    door: String,
+    a: String,
+    todo: Value,
+}
+
+async fn ended_with_open_todo() -> Handed {
+    let run = Run::start().await;
+    let call = |method: &'static str, params: Value| {
+        let user = run.user.clone();
+        async move { user.request(method, params).await.unwrap() }
+    };
+    let door = call("rail.createWorkstream", json!({"name": "Ship"})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    call("rail.startDoor", json!({"id": door})).await;
+    let attempt = tree(&run).await.iter().find(|n| n["id"] == door).unwrap()["attempt"].clone();
+    call(
+        "agent.signal",
+        json!({"id": door, "attempt": attempt, "payload": {"hook_event_name": "UserPromptSubmit"}}),
+    )
+    .await;
+    let a = call(
+        "agent.spawn",
+        json!({"name": "worker", "cwd": run.dir.path(), "parent": door,
+            "order":{"kind":"work","title":"Migrate","ask":"migrate the data","done":"it is migrated","limits":["no deploy"]}}),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let todo = call("todo.create", json!({"title": "t"})).await["id"].clone();
+    call(
+        "todo.assign",
+        json!({"id": todo, "owner": {"kind": "agent", "id": a, "parent": door}}),
+    )
+    .await;
+    call("agent.stop", json!({"id": a})).await;
+    call(
+        "pad.create",
+        json!({"name": format!("note-{a}"), "text": "Next step: finish"}),
+    )
+    .await;
+    Handed { run, door, a, todo }
+}
+
+impl Handed {
+    async fn tick(&self) {
+        for _ in 0..3 {
+            self.run
+                .user
+                .request("todo.create", json!({"title": "pass"}))
+                .await
+                .unwrap();
+        }
+    }
+
+    async fn owner(&self) -> Value {
+        let todos = self
+            .run
+            .user
+            .request("todo.list", Value::Null)
+            .await
+            .unwrap();
+        todos
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == self.todo)
+            .unwrap()["owner"]["id"]
+            .clone()
+    }
+
+    async fn owning_notes(&self) -> Vec<String> {
+        self.run
+            .user
+            .request("message.list", json!({}))
+            .await
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["to"] == self.door.as_str())
+            .filter_map(|m| m["body"].as_str())
+            .filter(|b| b.starts_with("[ended]") && b.contains("open Todos it owns"))
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn hb5_a_pickup_after_the_ended_note_was_sent_leaves_it_as_sent() {
+    let h = ended_with_open_todo().await;
+    h.tick().await;
+    let sent = h.owning_notes().await;
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    let b = h
+        .run
+        .user
+        .request("agent.pickUp", json!({"id": h.a}))
+        .await
+        .unwrap()["id"]
+        .clone();
+    assert_eq!(h.owner().await, b);
+    h.tick().await;
+    assert_eq!(h.owning_notes().await, sent);
+}
+
+#[tokio::test]
+async fn hb5_a_failed_pickup_keeps_the_todo_and_the_pending_ended_note() {
+    let h = ended_with_open_todo().await;
+    std::fs::remove_file(h.run.dir.path().join("claude")).unwrap();
+    h.run
+        .user
+        .request("agent.pickUp", json!({"id": h.a}))
+        .await
+        .unwrap_err();
+    assert_eq!(h.owner().await, json!(h.a));
+    h.tick().await;
+    assert_eq!(h.owning_notes().await.len(), 1);
+}

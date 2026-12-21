@@ -231,7 +231,7 @@ impl Daemon {
             project: p.project.clone(),
             id: p.id.clone(),
         };
-        if self.project.to_string_lossy() != p.project {
+        if !self.names_project(&p.project) {
             return Err(RpcError::forbidden("work belongs to another Project"));
         }
         if !self.rail().await?.iter().any(|n| n.id == p.id) {
@@ -271,7 +271,7 @@ impl Daemon {
             evidence: serde_json::to_string(&reconciliation).map_err(RpcError::internal)?,
         };
         match messages.continue_work(request).await {
-            Ok((decision, _)) => Ok(decided(decision, reconciliation)),
+            Ok((decision, _)) => Ok(decided(decision, self.reconcile(conn, &progress).await?)),
             Err(error) => {
                 let error = RpcError::from(error);
                 Err(RpcError::new(
