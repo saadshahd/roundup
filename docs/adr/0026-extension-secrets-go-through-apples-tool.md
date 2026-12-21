@@ -4,7 +4,7 @@ Status: Accepted
 
 ## Decision
 
-On macOS `crates/rupd/src/extensions/keychain.rs` keeps, reads and deletes each Extension secret by running `/usr/bin/security`, never in-process. The value goes in on the tool's standard input, so no process list shows it, as base64, so the tool prints every value back unchanged. The tool's input line holds 4,095 bytes, so a longer value is refused. An item kept in-process by an earlier build is read once in-process, moved and deleted.
+On macOS `crates/rupd/src/extensions/keychain.rs` keeps, reads and deletes each Extension secret by running `/usr/bin/security`, never in-process. The value goes in on the tool's standard input, so no process list shows it, as base64, so the tool prints every value back unchanged. The tool's input line holds 4,095 bytes, so a longer value is refused. An item an earlier build kept in-process is never read, because that read would ask: the secret shows as not set until the user saves it again. The names of kept headers sit in the item's comment, so listing them reads no value (XM22).
 
 ## Why
 

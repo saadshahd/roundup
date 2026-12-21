@@ -1,7 +1,9 @@
 use super::*;
 
-fn github_manifest(granted: Vec<contracts::extension::Capability>) -> super::manifest::Manifest {
-    super::manifest::Manifest {
+pub(super) fn github_manifest(
+    granted: Vec<contracts::extension::Capability>,
+) -> crate::extensions::manifest::Manifest {
+    crate::extensions::manifest::Manifest {
         name: "hum".into(),
         module: "index.mjs".into(),
         permissions: Vec::new(),
@@ -35,7 +37,7 @@ async fn hu26_github_calls_run_through_the_users_gh() {
     );
     crate::github::tests::FAKE.with(|f| *f.borrow_mut() = Some(fake));
     let daemon = Arc::new(crate::tests::daemon_in(project.path()));
-    let host = super::Host::new(bin.path().join("ext"));
+    let host = crate::extensions::Host::new(bin.path().join("ext"));
     let manifest = github_manifest(vec![contracts::extension::Capability::Github]);
     let argv = || std::fs::read_to_string(bin.path().join("gh.argv")).unwrap_or_default();
 
@@ -100,7 +102,7 @@ async fn hu26_an_extension_without_the_capability_is_refused() {
     let fake = crate::github::tests::fake_gh(bin.path(), "exit 0");
     crate::github::tests::FAKE.with(|f| *f.borrow_mut() = Some(fake));
     let daemon = Arc::new(crate::tests::daemon_in(project.path()));
-    let host = super::Host::new(bin.path().join("ext"));
+    let host = crate::extensions::Host::new(bin.path().join("ext"));
     let mut manifest = github_manifest(Vec::new());
     manifest.permissions = vec!["github".into()];
     for (function, params) in GITHUB_CALLS {

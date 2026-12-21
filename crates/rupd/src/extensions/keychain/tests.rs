@@ -4,11 +4,12 @@ use std::process::Command;
 use security_framework::os::macos::keychain::{CreateOptions, SecKeychain};
 use security_framework::os::macos::passwords::find_generic_password;
 
-use super::{Keychain, OLD_SERVICE};
+use super::Keychain;
 use crate::extensions::secrets::SecretStore;
 
 const ACCOUNT: &str = "really/apiKey";
 const VALUE: &str = "test-value \"é\"\nsecond line";
+const IN_PROCESS: &str = "roundup.xm21.in-process";
 const REBUILT: &str = "XM21_REBUILT_READS";
 
 struct Throwaway(PathBuf);
@@ -26,17 +27,17 @@ impl Throwaway {
         Self(file)
     }
 
-    fn keep_old(&self) {
+    fn keep_in_process(&self) {
         SecKeychain::open(&self.0)
             .unwrap()
-            .add_generic_password(OLD_SERVICE, ACCOUNT, VALUE.as_bytes())
+            .add_generic_password(IN_PROCESS, ACCOUNT, VALUE.as_bytes())
             .unwrap();
     }
 
-    fn holds_old(&self) -> bool {
+    fn reads_in_process(&self) -> bool {
         find_generic_password(
             Some(&[SecKeychain::open(&self.0).unwrap()]),
-            OLD_SERVICE,
+            IN_PROCESS,
             ACCOUNT,
         )
         .is_ok()
@@ -57,21 +58,23 @@ fn xm21_a_rebuilt_daemon_reads_the_secret_without_a_prompt() {
     let _quiet = SecKeychain::disable_user_interaction().unwrap();
     if let Some(file) = std::env::var_os(REBUILT) {
         let kept = Throwaway(file.into());
-        let (old, new) = (kept.holds_old(), Keychain::at(kept.0.clone()).get(ACCOUNT));
+        let (in_process, through_tool) = (
+            kept.reads_in_process(),
+            Keychain::at(kept.0.clone()).get(ACCOUNT),
+        );
         std::mem::forget(kept);
         assert!(
-            !old,
+            !in_process,
             "a rebuilt binary reads an item kept in-process, so this test proves nothing"
         );
-        assert_eq!(new.as_deref(), Some(VALUE));
+        assert_eq!(through_tool.as_deref(), Some(VALUE));
         return;
     }
     let kept = Throwaway::new("xm21-rebuilt");
-    Keychain::at(kept.0.clone())
-        .set(ACCOUNT, VALUE, "")
-        .unwrap();
-    kept.keep_old();
-    assert!(kept.holds_old());
+    let store = Keychain::at(kept.0.clone());
+    store.set(ACCOUNT, VALUE, "").unwrap();
+    kept.keep_in_process();
+    assert!(kept.reads_in_process());
 
     let folder = tempfile::tempdir().unwrap();
     let rebuilt = folder.path().join("rebuilt");
@@ -92,20 +95,8 @@ fn xm21_a_rebuilt_daemon_reads_the_secret_without_a_prompt() {
         .unwrap();
     let said = String::from_utf8_lossy(&read.stdout);
     assert!(read.status.success() && said.contains("1 passed"), "{said}");
-}
-
-#[test]
-fn xm21_an_old_secret_moves_on_first_read() {
-    let _quiet = SecKeychain::disable_user_interaction().unwrap();
-    let kept = Throwaway::new("xm21-moves");
-    kept.keep_old();
-    let store = Keychain::at(kept.0.clone());
-    assert!(store.note(ACCOUNT).is_some());
-    assert_eq!(store.get(ACCOUNT).as_deref(), Some(VALUE));
-    assert!(!kept.holds_old());
-    assert_eq!(store.get(ACCOUNT).as_deref(), Some(VALUE));
     store.delete(ACCOUNT).unwrap();
-    assert!(store.note(ACCOUNT).is_none());
+    assert_eq!(store.note(ACCOUNT), None);
 }
 
 #[test]

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use super::github_manifest;
+use super::hu26::github_manifest;
 use crate::github::tests::{FAKE, fake_gh};
 use crate::github_token::tests::SECRETS;
 
