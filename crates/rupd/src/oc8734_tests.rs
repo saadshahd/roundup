@@ -130,6 +130,7 @@ fn todo_struct(id: u32, creator: &str, done: bool, blockers: Vec<u32>) -> Todo {
         priority: None,
         handling: None,
         pr: None,
+        pr_closes: true,
         metric: None,
         kill_on: None,
     }

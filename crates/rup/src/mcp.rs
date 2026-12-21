@@ -730,7 +730,6 @@ impl Shim {
         }
     }
 
-    /// SA11346a: the ids of this caller's children that bear the name an `agent.spawn` names; `None` for any other call or an unread Rail.
     async fn children_named(
         &self,
         client: &rpc::Client,

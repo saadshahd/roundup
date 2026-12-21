@@ -266,7 +266,6 @@ impl Store {
         Ok(record.0.zip(record.1))
     }
 
-    /// SA11346b: records a merge that leaves the Todo open; no Change, no Touch.
     pub(crate) fn record_merge(&self, id: u32, pr: u32, merged_at: &str) -> Result<(), Error> {
         self.db.execute(
             "UPDATE todos SET merge_pr = ?2, merged_at = ?3 WHERE id = ?1",
