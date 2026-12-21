@@ -433,7 +433,8 @@ impl Agents {
         let mut message = format!(
             "not found: terminal {id}; a Terminal id is the terminal_id of rail.tree, not an Agent id"
         );
-        let named = self.shared.rail().tree().ok().and_then(|nodes| {
+        let nodes = self.shared.rail().tree().ok();
+        let named = nodes.and_then(|nodes| {
             let node = nodes
                 .into_iter()
                 .find(|node| node.id == id && node.kind() == NodeKind::Agent)?;

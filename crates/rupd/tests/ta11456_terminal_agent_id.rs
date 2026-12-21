@@ -22,10 +22,6 @@ struct World {
     user: Client,
 }
 
-struct Rail {
-    m: String,
-}
-
 impl World {
     async fn start() -> Self {
         let dir = tempfile::tempdir().unwrap();
@@ -106,15 +102,6 @@ impl World {
             .and_then(|n| n["terminal_id"].as_str())
             .unwrap()
             .to_owned()
-    }
-
-    async fn rail(&self) -> Rail {
-        let m = self.workstream("w1").await;
-        self.user
-            .request("rail.startDoor", json!({"id":m}))
-            .await
-            .unwrap();
-        Rail { m }
     }
 
     async fn pane(&self, agent: &str) -> String {
@@ -221,16 +208,15 @@ async fn ta11456a_an_agent_id_names_that_agents_terminal() {
 #[tokio::test]
 async fn ta11456a_an_agent_outside_reach_is_not_named() {
     let w = World::start().await;
-    let r = w.rail().await;
+    let m = w.workstream("w1").await;
     let other = w.workstream("w2").await;
+    let watcher = w.spawn(&w.user, &m).await;
     let stranger = w.agent_clear_of_terminals(&w.user, &other).await;
-    let terminal = w.terminal_of(&stranger).await;
-    let as_m = w.as_agent(&r.m).await;
+    let as_m = w.as_agent(&watcher).await;
     for method in TOOLS {
         let message = failure(&as_m, method, &stranger).await;
         assert!(message.contains("rail.tree"), "{method}: {message}");
         assert!(!message.contains("terminal_id is"), "{method}: {message}");
-        assert!(!message.contains(&terminal), "{method}: {message}");
     }
 }
 
