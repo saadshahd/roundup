@@ -4,28 +4,19 @@ import manifest from "../rup-extension.json" with { type: "json" };
 const setting = (name: string) =>
   manifest.settings.find((declared) => declared.name === name);
 
-describe("ED16 the manifest declares every setting the Extension reads, each point off", () => {
-  it("ed16_each_point_the_extension_answers_has_a_shadow_toggle_on_by_default", () => {
-    for (const name of ["stopJudgeShadow", "permissionAdviceShadow"])
+describe("ED16 the manifest declares every setting the Extension reads, each point on", () => {
+  it("ed16_each_point_the_extension_answers_has_one_toggle_on_by_default", () => {
+    for (const name of ["stopJudge", "permissionAdvice"])
       expect(setting(name)).toMatchObject({ type: "bool", default: true });
-    expect(setting("stopJudge")).toMatchObject({
-      type: "bool",
-      default: false,
-    });
   });
 
-  it("ed16_permission_advice_has_no_on_toggle", () => {
-    expect(setting("permissionAdvice")).toBeUndefined();
-  });
-
-  it("ed16_the_model_and_key_variable_have_defaults", () => {
-    expect(setting("model")).toMatchObject({
-      type: "text",
-      default: "typesafe/jev-latest",
-    });
-    expect(setting("keyVariable")).toMatchObject({
-      type: "text",
-      default: "TYPESAFE_API_KEY",
-    });
+  it("ed16_no_shadow_key_variable_or_folder_setting", () => {
+    for (const name of [
+      "stopJudgeShadow",
+      "permissionAdviceShadow",
+      "keyVariable",
+      "recordings",
+    ])
+      expect(setting(name)).toBeUndefined();
   });
 });

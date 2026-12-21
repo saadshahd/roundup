@@ -96,8 +96,8 @@ describe("HU125", () => {
 
 		const rows = rowsOf(last(panels));
 
-		expect(rows.map((row) => row.chip)).toEqual(["building", "next", "2nd in line"]);
-		expect(last(panels)?.elements["wait-2-after"]).toMatchObject({ value: "Starts after #1" });
+		expect(rows.map((row) => row.chip)).toEqual(["Agent", "next", "2nd in line"]);
+		expect(last(panels)?.elements["wait-2-after"]).toMatchObject({ text: "Starts after #1" });
 	});
 
 	it("hu125_start_next_moves_it_to_the_front", async () => {
@@ -108,6 +108,6 @@ describe("HU125", () => {
 		await runs.answered(3, { choice: "Start next" });
 
 		expect(rowsOf(last(panels)).map((row) => row.title.slice(0, 2))).toEqual(["#1", "#3", "#2"]);
-		expect(rowsOf(last(panels)).map((row) => row.chip)).toEqual(["building", "next", "2nd in line"]);
+		expect(rowsOf(last(panels)).map((row) => row.chip)).toEqual(["Agent", "next", "2nd in line"]);
 	});
 });
