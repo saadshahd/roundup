@@ -21,7 +21,7 @@ export const Find = (props: { query: string; setQuery: (query: string) => void; 
         aria-label={copy.findLabel}
         value={props.query}
         // `props.query` still holds the old text until the write lands, so the new text steps directly.
-        onInput={(event) => { props.setQuery(event.currentTarget.value); step(event.currentTarget.value, false); }}
+        onValueChange={(value) => { props.setQuery(value); step(value, false); }}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.preventDefault();
