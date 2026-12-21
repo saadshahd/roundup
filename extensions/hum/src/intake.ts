@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 /** One `gh` call in the Project folder; its stdout. A test stands in a double that records the calls. */
 export type Gh = (args: readonly string[]) => Promise<string>;
