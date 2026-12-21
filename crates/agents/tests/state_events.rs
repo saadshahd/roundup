@@ -161,6 +161,7 @@ fn clone_observation(observation: &Observation) -> Observation {
         | Observation::Delivered
         | Observation::Silent
         | Observation::Interrupted
+        | Observation::QuietPrompt
         | Observation::Commands(_)
         | Observation::Order(_)
         | Observation::Declared(_)

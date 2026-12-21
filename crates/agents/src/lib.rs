@@ -175,6 +175,7 @@ pub enum Observation {
     Screen(Vec<String>),
     /// TS1: roundup wrote an Interrupt, so the next idle title ends the turn that has no Stop.
     Interrupted,
+    QuietPrompt,
     Order(Option<String>),
     Declared(contracts::Weight),
     /// A7180b: the model read the Stop of `turn` that began at `started` and found it asks
