@@ -185,7 +185,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Switcher | same | — |
 | Search (`search.find`, `FindParams`, `Found`, `SearchHit`, `SearchKind`, `opens`) | Text matches | — |
 | Help | same | — |
-| Todo | same | task |
+| Todo | same | task, ticket |
 | Reopen (`todo.reopen`, `todo_reopen`) | same | — |
 | Owner (`owner`, Todos only; Pads use Home) | same | assignee |
 | Priority (`Priority`, `priority`) | Priority | — |
