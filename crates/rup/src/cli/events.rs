@@ -5,8 +5,6 @@ use serde_json::Value;
 
 use super::{CALL_TIMEOUT, DONE, FAILED, Failure, Spec, bad_usage, bool_flag, fail, gone};
 
-/// I9: print the saved Events past `--after` one JSON object per line, and with `--follow` the live ones after them.
-/// It adds no timer, poll or retry: a lost connection is exit 1 and the caller decides to reconnect.
 pub(super) async fn events(spec: &Spec, leaf: &ArgMatches) -> ExitCode {
     use std::io::Write;
 

@@ -3,8 +3,6 @@ use contracts::agent;
 use rpc::RpcError;
 use serde_json::Value;
 
-// Resolve before actions: discard removes the node, so a lookup after success loses its name.
-// These parameters are for rendering; the request keeps the original machine ids.
 pub(crate) async fn display_params(
     client: &rpc::Client,
     method: &str,
@@ -65,7 +63,6 @@ pub(crate) async fn display_data(
                 }
             }
         }
-        // A Door asks the user; only an Agent destination needs a Rail name.
         "agent.context"
             if field(field(&result, "ask"), "to")
                 .as_str()
@@ -84,7 +81,6 @@ pub(crate) async fn display_data(
     Ok(result)
 }
 
-/// AL1: whether `value` holds an object that names something by `id` and `name`.
 fn names_something(value: &Value) -> bool {
     match value {
         Value::Object(map) => {
@@ -97,7 +93,6 @@ fn names_something(value: &Value) -> bool {
     }
 }
 
-/// AL1: gives each object of `value` that names a Rail node by `id` and `name` the node's LK1 `link`.
 fn add_links(value: &mut Value, key: &str, nodes: &[agent::RailNode]) {
     match value {
         Value::Object(map) => {
@@ -121,7 +116,6 @@ fn add_links(value: &mut Value, key: &str, nodes: &[agent::RailNode]) {
     }
 }
 
-/// AL7: the kind and id of a Pad (`incarnation` and `name`) or a Todo (numeric `id` and `title`).
 fn pad_or_todo(map: &serde_json::Map<String, Value>) -> Option<(&'static str, String)> {
     if map.get("incarnation").is_some_and(Value::is_string)
         && let Some(name) = map.get("name").and_then(Value::as_str)
@@ -136,7 +130,6 @@ fn pad_or_todo(map: &serde_json::Map<String, Value>) -> Option<(&'static str, St
     None
 }
 
-/// AL7: whether `value` holds a Pad or a Todo object.
 fn holds_pad_or_todo(value: &Value) -> bool {
     match value {
         Value::Object(map) => pad_or_todo(map).is_some() || map.values().any(holds_pad_or_todo),
@@ -145,7 +138,6 @@ fn holds_pad_or_todo(value: &Value) -> bool {
     }
 }
 
-/// AL7: gives each Pad and Todo object of `value` its LK1 `link`.
 fn add_object_links(value: &mut Value, key: &str) {
     match value {
         Value::Object(map) => {
@@ -165,8 +157,6 @@ fn add_object_links(value: &mut Value, key: &str) {
     }
 }
 
-/// AL1: a Door's tool reply names an Agent with its link, so the Door can give the user a link to act in it.
-/// AL6: the reply already succeeded, so a failed read of the Rail or the Project key leaves it without links.
 async fn link_nodes(client: &rpc::Client, result: &mut Value) {
     if !names_something(result) {
         return;
@@ -179,7 +169,6 @@ async fn link_nodes(client: &rpc::Client, result: &mut Value) {
     }
 }
 
-/// AL7: a Pad or Todo in a reply carries its link; AL6 holds for a failed read of the Project key.
 pub(crate) async fn link_pads_and_todos(client: &rpc::Client, result: &mut Value) {
     if !holds_pad_or_todo(result) {
         return;
