@@ -23,5 +23,6 @@ export const copy = {
   notesHead: "Notes from Agents",
   noDrafts: "No reports drafted.",
   calls,
+  dotted: sharedCopy.dotted,
   stamp: (at: number, agent: string) => sharedCopy.dotted(clockTime(at), agent),
 } as const;
