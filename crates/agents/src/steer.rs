@@ -145,6 +145,7 @@ impl Shared {
             Ok(Delivery::Refused) => Err(SteerError::Refused(PromptError::NotAccepted {
                 id: id.to_owned(),
                 name,
+                typed: false,
             })),
             Err(error) => Err(SteerError::Refused(PromptError::Rail(error))),
         }
@@ -397,100 +398,6 @@ impl Agents {
         }
     }
 
-    /// H11, H13, M7: the user, or an Agent for any other node (AP4), may Steer or Interrupt; an
-    /// Extension may not.
-    pub(super) fn may_steer(&self, actor: &Actor, id: &str, verb: &str) -> Result<(), RpcError> {
-        if actor.kind == ActorKind::Ext {
-            return Err(RpcError::forbidden(format!(
-                "{} may not {verb} {}",
-                actor.id,
-                self.rail_name(id)?
-            )));
-        }
-        self.shared.guard_reach(actor, id, false)
-    }
-
-    /// M7: a missing node is NOT_FOUND; otherwise an Agent needs Reach, or its own id
-    /// when `itself` permits it. This is the same check the Agent's command dispatch uses.
-    pub fn guard_reach(&self, actor: &Actor, id: &str, itself: bool) -> Result<(), RpcError> {
-        self.shared.guard_reach(actor, id, itself)
-    }
-
-    /// M13, B54: whether `actor` may use Terminal `terminal`, whose `owner` is as `terminal.list` says;
-    /// `pane_readable` lets an ownerless pane of an Agent in its Reach through, as a read does.
-    pub fn guard_terminal_read(
-        &self,
-        actor: &Actor,
-        terminal: &str,
-        owner: Option<&str>,
-        pane_readable: bool,
-    ) -> Result<(), RpcError> {
-        self.shared
-            .guard_terminal_read(actor, terminal, owner, pane_readable)
-    }
-
-    pub fn not_a_terminal(&self, actor: &Actor, id: &str) -> RpcError {
-        let mut message = format!(
-            "not found: terminal {id}; a Terminal id is the terminal_id of rail.tree, not an Agent id"
-        );
-        let nodes = self.shared.rail().tree().ok();
-        let named = nodes.and_then(|nodes| {
-            let node = nodes
-                .into_iter()
-                .find(|node| node.id == id && node.kind() == NodeKind::Agent)?;
-            let in_reach = actor.kind != contracts::ActorKind::Agent
-                || self
-                    .shared
-                    .reach(&actor.id)
-                    .is_ok_and(|reach| reach.contains(id));
-            in_reach.then_some(node)
-        });
-        if let Some(node) = named {
-            match node.terminal_id() {
-                Some(terminal) => message.push_str(&format!(
-                    "; Agent {id} is {name} and its terminal_id is {terminal}",
-                    name = node.name
-                )),
-                None => message.push_str(&format!(
-                    "; Agent {id} is {name} and has no running Terminal",
-                    name = node.name
-                )),
-            }
-        }
-        RpcError::new(code::NOT_FOUND, message)
-    }
-
-    pub fn guard_terminal_close(&self, terminal: &str) -> Result<(), RpcError> {
-        let owner = self.shared.rail().tree()?.into_iter().find(|node| {
-            node.kind() == NodeKind::Agent && node.terminal_id().as_deref() == Some(terminal)
-        });
-        match owner {
-            Some(node) => Err(RpcError::new(
-                code::INVALID_PARAMS,
-                format!(
-                    "terminal {terminal} belongs to Agent {id}; stop it with `rup agent stop {id}`",
-                    id = node.id
-                ),
-            )),
-            None => Ok(()),
-        }
-    }
-
-    /// B53: whether `actor` may ask the App to show Terminal `terminal`.
-    pub fn guard_terminal_show(
-        &self,
-        actor: &Actor,
-        terminal: &str,
-        owner: Option<&str>,
-    ) -> Result<(), RpcError> {
-        self.shared.guard_terminal_show(actor, terminal, owner)
-    }
-
-    /// M14: whether `actor` may set the Route in `params`.
-    pub fn guard_route(&self, actor: &Actor, params: &Value) -> Result<(), RpcError> {
-        self.shared.guard_route(actor, params)
-    }
-
     /// M7: log the `wrote` Touch on `rail:<id>` for a call that succeeded.
     /// A5765e: qualify a remote maker for the log without giving it target-local authority.
     pub(super) fn touch_creation(
@@ -618,6 +525,7 @@ impl Shared {
                         return Err(SteerError::Refused(PromptError::NotAccepted {
                             id: id.to_owned(),
                             name: name.clone(),
+                            typed: false,
                         }));
                     }
                     if started.is_none() || !run.starred() || kind != Kind::Idle {
@@ -803,6 +711,7 @@ impl Shared {
             (Err(err), _) => {
                 log::warn!("agents: could not write the prompt to terminal {terminal_id}: {err}");
                 let reason = PromptError::NotAccepted {
+                    typed: err.code == code::UNKNOWN_OUTCOME,
                     id: id.to_owned(),
                     name: self
                         .rail()
@@ -843,6 +752,7 @@ impl Shared {
                         return Ok(());
                     }
                     _ => SteerError::Uncertain(PromptError::NotAccepted {
+                        typed: true,
                         id: id.to_owned(),
                         name: self.rail().name_or_gone(id).map_err(|error| {
                             SteerError::Uncertain(PromptError::Rail(error.into()))
@@ -878,33 +788,6 @@ impl Shared {
     /// when `id` has a turn to end; this returns when the Agent's title shows it is no longer
     /// working (`Kind::Idle`) or a question's Kind leaves `needs-you` (H4702a). Physical completion precedes the title timeout; `NOT_ACKED`
     /// means the Escape was written but its outcome is uncertain. Nothing is retried.
-    fn quiet_prompt_ends_turn(&self, id: &str, terminal_id: &str) -> bool {
-        let attempt = match self.runs().slot(id) {
-            Some(Slot::Running(run)) => run.attempt().to_owned(),
-            _ => return false,
-        };
-        let quiet = self
-            .terminals
-            .read_screen(terminal_id, None)
-            .is_ok_and(|screen| claude_code::starting::quiet_prompt(&screen.lines));
-        if !quiet
-            || self
-                .observe(Actor::daemon(), id, &attempt, Observation::QuietPrompt)
-                .is_err()
-        {
-            return false;
-        }
-        let idle = matches!(
-            self.runs().slot(id),
-            Some(Slot::Running(run))
-                if run.view().status.as_ref().is_some_and(|status| status.kind == Kind::Idle)
-        );
-        if idle && let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
-            run.take_interrupt();
-        }
-        idle
-    }
-
     pub(super) async fn interrupt(&self, id: &str) -> Result<(), RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let not_found = || RpcError::not_found(format!("{name} is not running"));
@@ -978,15 +861,14 @@ impl Shared {
                     )
                 }
             }
-            Ok(()) => match tokio::time::timeout(self.steer.interrupt_bound, acked).await {
-                Ok(Ok(())) => return Ok(()),
-                _ if self.quiet_prompt_ends_turn(id, &terminal_id) => return Ok(()),
-                _ => {
-                    let name = self.rail().name_or_gone(id)?;
-                    log::warn!("agents: {id}: the title did not change after the interrupt");
-                    RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name))
+            Ok(()) => {
+                if self.await_interrupt(id, &terminal_id, acked).await {
+                    return Ok(());
                 }
-            },
+                let name = self.rail().name_or_gone(id)?;
+                log::warn!("agents: {id}: the title did not change after the interrupt");
+                RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name))
+            }
         };
         if let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
             run.take_interrupt();

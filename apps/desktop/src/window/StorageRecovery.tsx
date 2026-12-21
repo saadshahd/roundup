@@ -7,7 +7,7 @@ import { BlockedFailure, StatusNote } from "../ink/MountedLine";
 import "../state/storage.css";
 
 const start = () => initializeStorage().then(result => {
-  if (result === null) void removeLeftoverScrollback();
+  void removeLeftoverScrollback();
 
   return result;
 });

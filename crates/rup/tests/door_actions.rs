@@ -519,8 +519,8 @@ async fn a26_a_subagent_started_by_a_subagent_sits_three_deep_under_the_door_thr
     let a: contracts::agent::RailNode =
         serde_json::from_str(first["content"].as_str().unwrap()).unwrap();
     let second = model.tool_result("toolu_a26_grandchild").await;
-    let b: contracts::agent::RailNode =
-        serde_json::from_str(second["content"].as_str().unwrap()).unwrap();
+    let b: contracts::agent::RailNode = serde_json::from_str(second["content"].as_str().unwrap())
+        .unwrap_or_else(|err| panic!("the grandchild spawn answered {second}: {err}"));
     assert_eq!(a.parent.as_deref(), Some(door.as_str()));
     assert!(a.worktree().is_none());
     assert_eq!(b.parent.as_deref(), Some(a.id.as_str()));

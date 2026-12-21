@@ -131,6 +131,7 @@
     Method { name: "message.takeUrgent", params: "agent_NodeId", result: "message_Urgent" },
     Method { name: "message.stopHandover", params: "message_StopHandoverParams", result: "message_StopHandover" },
     Method { name: "message.drop", params: "message_MessageId", result: "message_Message" },
+    Method { name: "message.sendNow", params: "message_MessageId", result: "message_Message" },
     Method { name: "message.dropUnsent", params: "agent_NodeId", result: "message_Message[]" },
     Method { name: "route.set", params: "message_SetRouteParams", result: "message_Route" },
     Method { name: "route.list", params: "null", result: "message_Route[]" },

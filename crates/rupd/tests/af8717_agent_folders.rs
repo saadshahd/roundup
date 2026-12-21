@@ -283,8 +283,8 @@ fn slow_to_stop(dir: &Path, pids: &Path, linger: Option<u32>) {
         None => "None".to_owned(),
     };
     let patched = source.replace(
-        "if data == b'\\x03': os._exit(0)",
-        &format!("if data == b'\\x03': {exit_key}"),
+        "if data == b'\\x03':  # Claude Code's exit key\n        if os.path.isfile('exit-delay'): time.sleep(float(open('exit-delay').read()))\n        os._exit(0)",
+        &format!("if data == b'\\x03':\n        {exit_key}"),
     );
     assert_ne!(patched, source, "the fake's exit key line moved");
     std::fs::write(&fake, patched).unwrap();

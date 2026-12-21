@@ -60,11 +60,12 @@ pub(crate) fn forget_settled(inner: &Inner) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn with_waiting(inner: &Inner, mut message: Message) -> Message {
+pub(crate) fn with_waiting(inner: &Inner, mut message: Message) -> Result<Message, Error> {
     if message.status == MessageStatus::Pending {
         message.waiting = lock(&inner.waiting).get(&message.id).map(str::to_owned);
+        message.resent = lock(&inner.store).resent(message.id)?;
     }
-    message
+    Ok(message)
 }
 
 pub(crate) struct Typed {
@@ -200,6 +201,13 @@ pub(crate) fn late_receipt(inner: &Inner, agent: &str, at: store::Binding) -> Ve
 
 pub(crate) fn record(inner: &Inner, agent: &str, cause: &'static str) {
     lock(&inner.failures).cause.insert(agent.to_owned(), cause);
+}
+
+pub(crate) fn clear(inner: &Inner, agent: &str, cause: &'static str) {
+    let mut failures = lock(&inner.failures);
+    if failures.cause.get(agent) == Some(&cause) {
+        failures.cause.remove(agent);
+    }
 }
 
 pub(crate) fn settle(inner: &Inner, agent: &str) -> Result<(), Error> {
@@ -348,8 +356,66 @@ fn rearm_written(inner: &Inner, agent: &str) -> Result<(), Error> {
 }
 
 impl Messages {
+    pub async fn hold_typed_prompt(
+        &self,
+        from: &Actor,
+        agent: &str,
+        text: &str,
+    ) -> Result<u32, Error> {
+        let node = self
+            .resolve_receiver(agent)
+            .await?
+            .ok_or_else(|| Error::not_found(format!("actor {agent}")))?;
+        let at = crate::delivery::binding(&node);
+        let store = self.store()?;
+        let message = store.insert(
+            from,
+            agent,
+            MessageKind::Note,
+            text,
+            None,
+            MessageStatus::Pending,
+            None,
+            (self.inner.clock)(),
+            at,
+            &crate::pushes::Payload::Note,
+        )?;
+        store.record_flight(message.id, message.id)?;
+        typed_unreceipted(&self.inner, agent, at, &[message.id]);
+        Ok(message.id)
+    }
+
+    pub fn awaits_typed_receipt(&self, agent: &str, id: u32) -> bool {
+        awaits_receipt(&self.inner, agent, id)
+    }
+
     pub async fn retry_delivery(&self, agent: &str) {
         delivery::deliver_pending(&self.inner, agent).await;
+    }
+
+    pub(super) async fn send_now(
+        &self,
+        ctx: &Ctx,
+        p: contracts::message::MessageId,
+    ) -> Result<Message, Error> {
+        if ctx.actor.kind != ActorKind::User {
+            return Err(Error::forbidden(
+                "only the user says their draft is cleared",
+            ));
+        }
+        let message = with_waiting(&self.inner, self.get_or_not_found(p.id)?)?;
+        if message.waiting.as_deref() != Some(DRAFT_OPEN) {
+            return Err(Error::conflict(format!(
+                "message {} is not waiting on your draft",
+                p.id
+            )));
+        }
+        if let Some(inbox) = self.inner.inbox.get() {
+            inbox.clear_draft(&message.to);
+        }
+        delivery::deliver_pending(&self.inner, &message.to).await;
+        ctx.touch(Verb::Wrote, &item(p.id))?;
+        with_waiting(&self.inner, self.get_or_not_found(p.id)?)
     }
 
     pub fn delivery_failures(&self) -> std::collections::HashMap<String, &'static str> {

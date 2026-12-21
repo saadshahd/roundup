@@ -105,7 +105,9 @@ pending = b''
 while True:
     data = os.read(0, 1)
     if not data: break
-    if data == b'\x03': os._exit(0)  # Claude Code's exit key
+    if data == b'\x03':  # Claude Code's exit key
+        if os.path.isfile('exit-delay'): time.sleep(float(open('exit-delay').read()))
+        os._exit(0)
     if data == b'\x01':
         call = json.load(open('door-call.json'))
         conn = socket.socket(socket.AF_UNIX)
@@ -361,6 +363,11 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                     std::fs::read_to_string(project.join("first-prompt-bound-ms"))
                         .ok()
                         .map(|ms| ("ROUNDUP_FIRST_PROMPT_BOUND_MS", ms)),
+                )
+                .envs(
+                    std::fs::read_to_string(project.join("steer-bound-ms"))
+                        .ok()
+                        .map(|ms| ("ROUNDUP_STEER_BOUND_MS", ms)),
                 )
                 .envs(
                     std::fs::read_to_string(project.join("hot-cpu"))

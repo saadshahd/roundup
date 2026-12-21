@@ -293,6 +293,14 @@ impl Agents {
         }
     }
 
+    pub fn clear_draft(&self, id: &str) {
+        let terminal = match self.shared.runs().slot(id) {
+            Some(Slot::Running(run)) => run.terminal_id().to_owned(),
+            _ => return,
+        };
+        self.shared.terminals.clear_draft(&terminal);
+    }
+
     fn drafts(&self) -> Vec<(String, String, terminal::Draft)> {
         let terminals: Vec<(String, String)> = self
             .shared
