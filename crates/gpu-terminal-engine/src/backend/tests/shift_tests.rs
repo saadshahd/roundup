@@ -10,8 +10,14 @@ fn press(
     backend.drain_events();
     backend
         .handle_key_event(KeyAction::Press, key, mods, text, Some(cp))
-        .expect("key");
-    inputs(backend).concat()
+        .expect("key")
+        .into_iter()
+        .filter_map(|event| match event {
+            TerminalEngineEvent::Input { bytes, .. } => Some(bytes),
+            _ => None,
+        })
+        .flatten()
+        .collect()
 }
 
 #[test]
