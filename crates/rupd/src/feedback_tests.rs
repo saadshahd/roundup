@@ -745,7 +745,7 @@ async fn af13_held_calls_show_as_a_draft_after_rupd_starts() {
 }
 
 #[tokio::test]
-async fn af16_pending_calls_make_one_draft_per_tool_named_for_the_tool() {
+async fn af16_held_calls_make_one_draft_per_tool_named_for_the_tool() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     let pending = |tool: &str, time: u64, input: &str| json!({"time": time, "agent": id, "tool": tool, "error": "no Daemon", "input": input});
@@ -933,4 +933,27 @@ async fn af20_a_read_of_a_pad_never_kept_still_records() {
     let reply = pad_read(&s, &id, "never").await;
     assert_eq!(reply["error"]["code"], rpc::code::NOT_FOUND);
     assert_eq!(drafts(&s).await.len(), 1);
+}
+
+#[test]
+fn af19_a_signal_for_an_ended_run_records_no_call() {
+    use crate::route::policy::refused_while_stopping as skipped;
+    let ended = RpcError::not_found("Audit Pad Statuses has ended");
+    assert!(skipped("agent.signal", &ended));
+}
+
+#[test]
+fn af19_other_signal_refusals_and_other_methods_still_record() {
+    use crate::route::policy::refused_while_stopping as skipped;
+    let ended = RpcError::not_found("Audit Pad Statuses has ended");
+    assert!(!skipped("agent.dir", &ended));
+    assert!(!skipped("agent.signal", &RpcError::not_found("Audit Pad")));
+    assert!(!skipped(
+        "agent.signal",
+        &RpcError::new(rpc::code::CONFLICT, "not found: x has ended")
+    ));
+    assert!(!skipped(
+        "agent.signal",
+        &RpcError::new(rpc::code::INVALID_PARAMS, "not found: x has ended")
+    ));
 }

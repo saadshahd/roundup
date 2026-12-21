@@ -5,7 +5,7 @@ impl Messages {
         let message = self.get_or_not_found(p.id)?;
         require_readable(ctx, &message)?;
         ctx.touch(Verb::Read, &item(p.id))?;
-        Ok(failure::with_waiting(&self.inner, message))
+        failure::with_waiting(&self.inner, message)
     }
 
     pub(super) async fn list(&self, ctx: &Ctx, p: ListParams) -> Result<Vec<Message>, Error> {
@@ -24,11 +24,10 @@ impl Messages {
                 is_sender(message, &ctx.actor) || is_receiver(&ctx.actor, &message.to)
             });
         }
-        let messages: Vec<Message> = messages
+        messages
             .into_iter()
             .map(|m| failure::with_waiting(&self.inner, m))
-            .collect();
-        Ok(messages)
+            .collect()
     }
 }
 
