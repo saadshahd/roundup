@@ -35,6 +35,7 @@
     Method { name: "agent.setVisibility", params: "agent_SetVisibilityParams", result: "agent_RailNode" },
     Method { name: "agent.instructions", params: "agent_NodeId", result: "agent_Instructions" },
     Method { name: "agent.channelUp", params: "agent_NodeId", result: "null" },
+    Method { name: "agent.permissionAdvice", params: "agent_PermissionParams", result: "agent_PermissionVerdict" },
     Method { name: "agent.signal", params: "agent_SignalParams", result: "agent_SignalOutcome | null" },
     Method { name: "rail.tree", params: "null", result: "agent_RailNode[]" },
     Method { name: "workstream.setAuto", params: "workstream_AutoParams", result: "null" },

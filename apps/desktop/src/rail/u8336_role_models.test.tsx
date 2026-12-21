@@ -45,7 +45,7 @@ it("u8336_a_models_group_holds_a_row_per_role_with_use_the_default_first", async
 
 it("u8336_no_roles_shows_no_group", async () => {
   await mount([]);
-  await screen.findByLabelText("Check");
+  await screen.findByLabelText("Check before landing");
   expect(screen.queryAllByRole("combobox")).toHaveLength(0);
   expect(screen.queryAllByRole("button", { name: /Engine/ })).toHaveLength(0);
 });
@@ -53,8 +53,6 @@ it("u8336_no_roles_shows_no_group", async () => {
 it("u8336_a_role_with_no_engine_offers_no_model_or_effort_and_the_pickers_cascade", async () => {
   const app = await mount();
   await screen.findByRole("button", { name: /Agent Engine/ });
-  expect(screen.queryByRole("button", { name: /Agent Model/ })).toBeNull();
-  expect(screen.queryByRole("button", { name: /Agent Effort/ })).toBeNull();
   await pick("Agent Engine", "OpenCode");
   await waitFor(() => expect(railCallsTo(app, "project.setModels")).toHaveLength(1));
   fireEvent.click(await screen.findByRole("button", { name: /Agent Model/ }));
@@ -105,5 +103,15 @@ it("ar1_a_role_on_automatic_shows_no_model_or_effort_picker", async () => {
   await mount(roles({ engine: "auto", model: null, effort: null }), [...engines, { id: "auto", label: "Automatic", models: [], efforts: [] }]);
   await screen.findByRole("button", { name: /Agent Engine/ });
   expect(screen.queryByRole("button", { name: /Agent Model/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Agent Effort/ })).toBeNull();
+});
+
+it("u11215c_a_picker_without_options_reads_pick_an_engine_first_and_is_disabled", async () => {
+  await mount();
+
+  for (const picker of ["Agent Model", "Agent Effort"]) expect(within(await screen.findByRole("button", { name: new RegExp(`${picker} Pick an engine first`) })).getByText("Pick an engine first").closest("button")?.hasAttribute("disabled")).toBe(true);
+
+  await pick("Agent Engine", "OpenCode");
+  expect((await screen.findByRole("button", { name: /Agent Model/ })).hasAttribute("disabled")).toBe(false);
   expect(screen.queryByRole("button", { name: /Agent Effort/ })).toBeNull();
 });

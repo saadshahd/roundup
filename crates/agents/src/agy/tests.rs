@@ -396,7 +396,7 @@ fn ay2_the_hooks_run_rup_signal_with_the_attempt_and_answer_json() {
             "PostToolUse"
         ]
     );
-    let command = events["Stop"][0]["command"].as_str().unwrap();
+    let command = events["SessionStart"][0]["command"].as_str().unwrap();
     assert_eq!(
         command,
         format!(
