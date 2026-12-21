@@ -20,12 +20,12 @@ afterEach(async () => {
 });
 
 it("u8892k_thirty_agent_switches_leave_no_surface_id_without_an_emulator", async () => {
-  const held = new Map<string, number>();
+  const attached = new Map<string, number>();
 
   const bump = (args: InvokeArgs | undefined, by: number) => {
     const terminalId = args && "terminalId" in args ? String(args.terminalId) : "";
 
-    held.set(terminalId, (held.get(terminalId) ?? 0) + by);
+    attached.set(terminalId, (attached.get(terminalId) ?? 0) + by);
   };
 
   let attaches = 0;
@@ -62,12 +62,16 @@ it("u8892k_thirty_agent_switches_leave_no_surface_id_without_an_emulator", async
     return { ids, screens, host };
   }));
 
-  const outstanding = () => held.entries().filter(([, count]) => count > 0).map(([id]) => id).toArray();
+  const outstanding = () => [...attached].flatMap(([id, count]) => (count > 0 ? [id] : []));
   let shown: { screens: (typeof projects)[number]["screens"]; id: string } | undefined;
 
   for (let step = 0; step < 30; step += 1) {
-    const { ids, screens, host } = projects[step % 3] ?? projects[0];
-    const id = ids[Math.floor(step / 3) % ids.length] ?? ids[0];
+    const project = projects[step % 3];
+    const id = project?.ids[Math.floor(step / 3) % project.ids.length];
+
+    if (!project || !id) throw new Error("no project");
+
+    const { screens, host } = project;
 
     shown?.screens.hide(shown.id);
     screens.show(id, host);
