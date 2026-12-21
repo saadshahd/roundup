@@ -41,6 +41,7 @@ async fn a11497_a_six_word_pick_title_names_workstream_and_order_alike() {
     let dir = tempfile::tempdir().unwrap();
     let mut f = DoorHarness::open(dir.path());
     let ask = f.h.waiting("fix the bug").await;
+    let mut events = f.h.ctx.bus.subscribe();
     f.h.asks
         .call(
             &f.h.ctx,
@@ -49,18 +50,14 @@ async fn a11497_a_six_word_pick_title_names_workstream_and_order_alike() {
         )
         .await
         .unwrap();
-    for _ in 0..100 {
-        let tree =
-            f.h.agents
-                .call(&f.h.ctx, "rail.tree", Value::Null)
-                .await
-                .unwrap();
-        if tree.as_array().is_some_and(|nodes| !nodes.is_empty()) {
-            assert_eq!(tree[0]["name"], "one two three four five six");
-            assert_eq!(tree[0]["work"]["title"], tree[0]["name"]);
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(5), events.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        if matches!(event.data, contracts::EventData::RailChanged) {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let tree =
         f.h.agents
@@ -68,5 +65,6 @@ async fn a11497_a_six_word_pick_title_names_workstream_and_order_alike() {
             .await
             .unwrap();
     assert_eq!(tree[0]["name"], "one two three four five six");
+    assert_eq!(tree[0]["work"]["title"], tree[0]["name"]);
     f.stop().await;
 }
