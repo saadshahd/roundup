@@ -259,7 +259,10 @@ fn handle_native_pointer(
     }
     let (selection, needs_render) = if ptr.button == PointerButton::Left {
         match ptr.kind {
-            PointerKind::Down => (session.begin_selection(x_px, y_px, ptr.click_count, mods), true),
+            PointerKind::Down => (
+                session.begin_selection(x_px, y_px, ptr.click_count, mods),
+                true,
+            ),
             PointerKind::Dragged => (session.extend_selection(x_px, y_px), true),
             PointerKind::Up => (session.end_selection(), true),
             PointerKind::Moved => (Vec::new(), false),
