@@ -358,7 +358,7 @@ const colourTokens = (page: Page, el: Element): Rgba[] | null => {
 
 const sameColour = (a: Rgba, b: Rgba) => toHex(a) === toHex(b);
 
-// D3: a saturated colour is red, amber or accent; with no error or needs-you row on screen, no red or amber.
+// D3: a saturated colour is red, amber, accent or green; with no error or needs-you row on screen, no red or amber, except a machine health dot.
 const d3 = (page: Page): Measure => {
   const calm = page.elements.every((el) => !/^(error|needs-you)$/i.test(el.getAttribute("aria-label") ?? "") && !/error|needs-you/.test(el.getAttribute("data-kind") ?? ""));
 
@@ -376,7 +376,7 @@ const d3 = (page: Page): Measure => {
 
       if (saturation(colour) > 0.15 && !allowed.some((token) => sameColour(token, colour))) return { [property]: style.getPropertyValue(property) };
 
-      if (calm && !el.closest(".pad-rich-editor .ProseMirror") && (sameColour(red, colour) || sameColour(amber, colour))) return { [property]: style.getPropertyValue(property), calm: true };
+      if (calm && !el.closest(".pad-rich-editor .ProseMirror, .settings-machine-dot") && (sameColour(red, colour) || sameColour(amber, colour))) return { [property]: style.getPropertyValue(property), calm: true };
     }
 
     return null;

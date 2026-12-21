@@ -454,16 +454,23 @@ const focusTerminal = (state: NativeState): void => {
   if (state.disposed) return;
 
   state.surfaceInput.clearWebviewBlur();
-  state.syncingFocusFromNative = true;
-
-  try {
-    if (document.activeElement !== state.sentinel) state.sentinel.focus({ preventScroll: true });
-  } finally {
-    state.syncingFocusFromNative = false;
-  }
+  withSyncingFocus(state, () => { if (document.activeElement !== state.sentinel) state.sentinel.focus({ preventScroll: true }); });
 
   setNativeFocus(state, true, true);
 };
+
+const withSyncingFocus = (state: NativeState, run: () => void): void => {
+  state.syncingFocusFromNative = true;
+
+  try {
+    run();
+  } finally {
+    state.syncingFocusFromNative = false;
+  }
+};
+
+const dropSentinelFocus = (state: NativeState): void =>
+  withSyncingFocus(state, () => { if (document.activeElement === state.sentinel) state.sentinel.blur(); });
 
 const cancelRectFrame = (state: NativeState): void => {
   if (state.rectFrame !== null) { cancelAnimationFrame(state.rectFrame); state.rectFrame = null; }
@@ -593,15 +600,11 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
       }
 
       state.desiredNativeFocus = focused;
-      state.syncingFocusFromNative = true;
-
-      try {
+      withSyncingFocus(state, () => {
         setNativeFocus(state, focused, false);
 
         if (!focused && document.activeElement === state.sentinel) state.sentinel.blur();
-      } finally {
-        state.syncingFocusFromNative = false;
-      }
+      });
     },
   });
 
@@ -630,6 +633,7 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
       },
       focusTerminal: () => focusTerminal(state),
       setNativeFocus: (focused, notify) => setNativeFocus(state, focused, notify),
+      returnFocusToSurface: () => { dropSentinelFocus(state); setNativeFocus(state, true, true); },
       sendNativeMouse: (mouse) => state.caller.call("gpu_terminal_mouse", { mouse }).catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_mouse"), undefined)),
     });
 
@@ -974,14 +978,7 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scop
     blur: () => {
       if (state.disposed) return;
 
-      state.syncingFocusFromNative = true;
-
-      try {
-        if (document.activeElement === state.sentinel) state.sentinel.blur();
-      } finally {
-        state.syncingFocusFromNative = false;
-      }
-
+      dropSentinelFocus(state);
       setNativeFocus(state, false, true);
     },
     isFocused: () => !state.disposed && state.nativeFocused,

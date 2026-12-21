@@ -78,6 +78,61 @@ pub fn list() -> MethodList {
     MethodList { methods }
 }
 
+pub const EVENT_NAMES: &[&str] = &[
+    "workstream.updated",
+    "ask.changed",
+    "terminal.title",
+    "terminal.status",
+    "terminal.exited",
+    "terminal.changed",
+    "phone.changed",
+    "guard.refused",
+    "terminal.shown",
+    "todo.created",
+    "todo.updated",
+    "todo.restored",
+    "todo.unblocked",
+    "todo.deleted",
+    "todo.commented",
+    "todo.commentsRead",
+    "todo.refAdded",
+    "todo.refRemoved",
+    "todo.prChecked",
+    "agent.callItADay",
+    "pad.changed",
+    "board.changed",
+    "pad.renamed",
+    "pad.deleted",
+    "message.sent",
+    "message.delivered",
+    "message.dropped",
+    "route.changed",
+    "agent.status",
+    "agent.channel",
+    "agent.stray",
+    "agent.toolCall",
+    "agent.links",
+    "agent.worktreeState",
+    "agent.printedCommands",
+    "agent.made",
+    "agent.resourcesChanged",
+    "agent.completed",
+    "deliverable.published",
+    "deliverable.changed",
+    "rail.changed",
+    "rail.nodesChanged",
+    "rail.removalFailed",
+    "feedback.drafted",
+    "rail.renamed",
+    "project.requested",
+    "workstream.queueChanged",
+    "action.userChanged",
+    "extension.problem",
+    "panel.changed",
+    "config.changed",
+    "config.problem",
+];
+
 pub fn describe(method: &str) -> Result<MethodDescription, Option<String>> {
     let all = declared_methods();
     let Some(d) = all.iter().find(|d| d.name == method) else {
@@ -195,5 +250,22 @@ fn sample_typed(map: &Map<String, Value>, root: &Value, depth: usize) -> Value {
         "integer" | "number" => map.get("minimum").cloned().unwrap_or(json!(0)),
         "boolean" => json!(false),
         _ => Value::Null,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn i11546_event_names_list_every_event() {
+        let schema = schema_of::<crate::event::EventData>();
+        let from_schema: Vec<&str> = schema["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.pointer("/properties/name/const").and_then(Value::as_str))
+            .collect();
+        assert_eq!(from_schema, EVENT_NAMES);
     }
 }

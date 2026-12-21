@@ -5,6 +5,7 @@ import { AppSettings } from "./AppSettings";
 import { useBrowserStorage } from "../state/storage";
 import { askOnce, isSuppressed } from "./warnings";
 import { ToastHost } from "../testing/toastHost";
+import { copy } from "./copy";
 
 beforeEach(() => { window.localStorage.clear(); useBrowserStorage(window.localStorage); });
 
@@ -30,8 +31,10 @@ it("u7157d_reset_warnings_asks_every_question_again", async () => {
   const button = await screen.findByRole("button", { name: "Reset warnings" });
 
   expect(button.getAttribute("aria-disabled")).not.toBe("true");
+  expect(screen.getByText(copy.skippedCount(1))).toBeTruthy();
   fireEvent.click(button);
   await waitFor(() => expect(isSuppressed("close-terminal")).toBe(false));
+  expect(await screen.findByText(copy.skippedCount(0))).toBeTruthy();
   await askOnce(app, "close-terminal", question);
   expect(ask).toHaveBeenCalledTimes(2);
   expect(button.getAttribute("aria-disabled")).toBe("true");

@@ -69,10 +69,10 @@ async fn settle() {
         .unwrap();
 }
 
-async fn queue_drained(run: &Run) {
+async fn queue_holds_an_entry(run: &Run) {
     for _ in 0..100 {
         let queue = call(&run.daemon, "workstream.queue", Value::Null).await;
-        if queue["entries"].as_array().is_none_or(Vec::is_empty) {
+        if queue["entries"].as_array().is_some_and(|e| !e.is_empty()) {
             return;
         }
         settle().await;
@@ -243,7 +243,8 @@ async fn walk(steps: Vec<Step>) -> Told {
                     json!({"id":todo["id"],"name":"Later","start":{"kind":"afterTodo","todo":first["id"]}}),
                 )
                 .await;
-                queue_drained(&run).await;
+                queue_holds_an_entry(&run).await;
+                settle().await;
             }
             Step::Dequeue => {
                 let queue = call(&run.daemon, "workstream.queue", Value::Null).await;
