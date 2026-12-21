@@ -33,7 +33,7 @@ pub struct JobStop {
 
 /// ISE8838b(d): whether the last prompt row of a Claude Code screen holds text the user has not
 /// sent. A row is the prompt when, past its box border, it opens with `>` or `❯`.
-fn prompt_holds_text(lines: &[String]) -> bool {
+pub(crate) fn prompt_holds_text(lines: &[String]) -> bool {
     lines
         .iter()
         .rev()
