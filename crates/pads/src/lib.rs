@@ -45,6 +45,20 @@ impl Pads {
         Ok(self.store()?.get(name).map_err(Error::internal)?)
     }
 
+    pub fn was_deleted(&self, name: &str) -> Result<bool, RpcError> {
+        let held = self
+            .store()?
+            .db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pad_deletions WHERE json_extract(record,'$.pad.name')=?1)",
+                [name],
+                |r| r.get(0),
+            )
+            .map_err(Error::internal)?;
+        Ok(held)
+    }
+
+    /// A Pad of this name left a deletion receipt, so a `NOT_FOUND` for it is an answer, not a fault.
     /// Every Pad, as `pad.list` replies. It logs no Touch.
     pub fn list_all(&self) -> Result<Vec<contracts::pad::Pad>, RpcError> {
         Ok(self.store()?.list().map_err(Error::internal)?)
