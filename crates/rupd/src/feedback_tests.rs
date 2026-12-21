@@ -992,3 +992,6 @@ fn af19_other_signal_refusals_and_other_methods_still_record() {
         &RpcError::new(rpc::code::INVALID_PARAMS, "not found: x has ended")
     ));
 }
+
+#[path = "feedback_live_signal_tests.rs"]
+mod live_signal;

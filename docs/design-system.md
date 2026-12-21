@@ -57,7 +57,7 @@ Starting values. The thresholds in the checks are fixed; a value that fails a th
 | `--fork-pink` | `#c40069` | `#fc4fac` | the pink swatch of the Fork sheet (FS5979c); the `--accent` of the pink Fork colour |
 | `--amber` | `var(--amber-11)` | `var(--amber-11)` | `needs-you` |
 | `--red` | `var(--red-11)` | `var(--red-11)` | `error` |
-| `--green` | `var(--green-11)` | `var(--green-11)` | an Extension panel's pass glyphs and `+` lines (U8070); nothing else |
+| `--green` | `var(--green-11)` | `var(--green-11)` | an Extension panel's pass glyphs and `+` lines (U8070) and a machine health dot that is reachable; nothing else |
 | `--meta` | `#747474` | `#999999` | the third ink: time, model and notes in an Extension panel (U8070); Light is the lightest grey holding 4.5:1 on `--ground`, Dark holds 6:1 |
 | `--hairline` | `rgba(0,0,0,.10)` | `rgba(255,255,255,.12)` | the one permitted border |
 | `--scrollbar-thumb` | `rgba(0,0,0,.30)` | `rgba(255,255,255,.30)` | the thumb of every scrollbar, shown only while the pointer is over its scrolling element (U3747) |
@@ -129,7 +129,7 @@ Kind has two carriers, a Glyph shape and a tone. The shape is enough on its own:
 | `idle` | `○` (empty ring; U401) | `--grey` | no |
 | `done` | `✓` (check in a disc; U401) | `--grey` | no |
 
-Outside U4464’s fixed primary-fill/key exceptions, three hues exist in the App: `--red`, `--amber`, `--accent`; `--green` joins them only for an Extension panel's pass glyphs and `+` lines (U8070). Surfaces are neutral. A screen with no `error` and no `needs-you` shows no red and no amber.
+Outside U4464’s fixed primary-fill/key exceptions, three hues exist in the App: `--red`, `--amber`, `--accent`; `--green` joins them only for an Extension panel's pass glyphs and `+` lines (U8070) and a reachable machine's health dot; `--amber` also draws an unreachable machine's health dot with no `error` or `needs-you` row on screen. Surfaces are neutral. A screen with no `error` and no `needs-you` shows no red and no amber.
 
 ## Click targets
 
@@ -191,7 +191,7 @@ Except D18 and D19, each check is measured from computed style and the DOM of th
 |---|---|---|
 | D1 | every computed colour, background, border-color, shadow, radius and duration is the value of a Token | U130 |
 | D2 | every static interface font size is a type step; U102 Terminal sizing uses its bounded Token-defined scale; every margin, padding and gap is `0` or a space step, except U2541 `kbd.key-chip`: zero vertical padding and 5 px on each side matching `--key-chip-padding` (D1 still requires Token-only declarations). #5557 adds only an intra-chip gap of `calc(var(--space-1) / 4)` between keys, not letters within key names. This adds no general space step. The change map (`.change-map`, U8012c) takes a gap of `calc(var(--space-1) / 2)` between blocks, and no other element. A call row of a flow's call tree (`.flow-tree-rows .changes-row`, U7683e) carries its depth in `--flow-depth` and takes `calc(var(--space-2) + var(--flow-depth) * var(--space-2))` of leading padding, so each level steps in by one space step. Rail section alignment and grouping also satisfy the U4896 policy below. | U131, U4896 |
-| D3 | every colour whose saturation exceeds 15% is `--red`, `--amber`, `--accent` or `--green` (pass glyphs and `+` lines of an Extension panel only); with no `error` or `needs-you` row on screen, no red or amber is drawn | U132 |
+| D3 | every colour whose saturation exceeds 15% is `--red`, `--amber`, `--accent` or `--green` (pass glyphs and `+` lines of an Extension panel, and machine health dots, only); with no `error` or `needs-you` row on screen, no red or amber is drawn, except an unreachable machine's health dot in `--amber` | U132 |
 | D4 | every Rail, Shelf and Drawer item row (not editor menu categories or commands) shows one of the six Glyphs for its Kind; no Kind is drawn by colour only | U132 |
 | D5 | text has at least 4.5:1 against its own ground, and a Glyph tone 3:1 (`done` is exempt as U4 says), in light and in dark | U4, U135 |
 | D6 | every click target except a `textarea` retains hover feedback, keyboard reachability and a hit area at least 24 px high; control rings only on shared forms (U4382a); Terminal, Rail, Shelf and Drawer show actual region focus without moving content (U4685a/b) | U133, U3528, U4685a, U4685b |

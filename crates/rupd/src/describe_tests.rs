@@ -65,7 +65,7 @@ async fn i10_every_listed_method_describes_itself_with_a_valid_example() {
     let mut bad: Vec<String> = Vec::new();
     for entry in list["result"]["methods"].as_array().unwrap() {
         let name = entry["name"].as_str().unwrap();
-        let reply = call(&daemon, "api.describe", json!({"method": name})).await;
+        let reply = call(&daemon, "api.describe", json!({"method": *name})).await;
         let described = &reply["result"];
         assert_eq!(described["name"], name, "{reply}");
         for part in ["params", "result"] {
@@ -92,6 +92,40 @@ async fn i10_an_unknown_method_is_method_not_found_naming_it() {
         message.contains("todo.creat") && message.contains("todo.create"),
         "{message}"
     );
+}
+
+#[tokio::test]
+async fn i11546_an_event_name_is_said_to_be_an_event_not_a_method() {
+    let (_dir, daemon) = daemon();
+    let reply = call(
+        &daemon,
+        "api.describe",
+        json!({"method": "agent.resourcesChanged"}),
+    )
+    .await;
+    assert_eq!(reply["error"]["code"], rpc::code::METHOD_NOT_FOUND);
+    let message = reply["error"]["message"].as_str().unwrap();
+    assert!(message.contains("agent.resourcesChanged"), "{message}");
+    assert!(message.contains("is an Event, not a method"), "{message}");
+    assert!(message.contains("events.subscribe"), "{message}");
+    assert!(!message.contains("closest:"), "{message}");
+}
+
+#[tokio::test]
+async fn i11546_no_event_name_is_also_a_method() {
+    let (_dir, daemon) = daemon();
+    let events = contracts::describe::EVENT_NAMES;
+    assert!(events.contains(&"agent.resourcesChanged"));
+    for name in events {
+        let reply = call(&daemon, "api.describe", json!({"method": *name})).await;
+        match reply["error"]["message"].as_str() {
+            Some(message) => {
+                assert!(message.contains("is an Event, not a method"), "{message}");
+                assert!(!message.contains("closest:"), "{message}");
+            }
+            None => assert_eq!(reply["result"]["name"], *name, "{reply}"),
+        }
+    }
 }
 
 #[tokio::test]

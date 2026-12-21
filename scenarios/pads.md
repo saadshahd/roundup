@@ -1,6 +1,6 @@
 # Pads
 
-Module: `crates/pads` (P7499a also `crates/rup` and the Brief). Ids: every `P` heading in the file (P9640a to P9640d: `apps/desktop`, `crates/pads`), and U6451a, U6451b, U6451c (`apps/desktop/src-tauri`, `apps/desktop`); PA21 also `apps/desktop/src-tauri`, PA22 the Brief in `crates/agents`.
+Module: `crates/pads` (P7499a also `crates/rup` and the Brief). Ids: every `P` heading in the file (P9640a to P9640d: `apps/desktop`, `crates/pads`), and U6451a, U6451b, U6451c (`apps/desktop/src-tauri`, `apps/desktop`); PA21 also `apps/desktop/src-tauri`, PA22 the Brief in `crates/agents`; PA26 also `crates/rup`.
 
 **P1 create.** Given an empty Project, when an Agent `a` calls `pad.create {name: "notes", text}`, then the Pad contains `text`; creating `notes` again fails with `CONFLICT`, and so does `Notes` (names are unique ignoring case, because the macOS file system is case-insensitive and file-backed Pads would otherwise share one file); `pad.changed {name}` is emitted and a `wrote` Touch on `pad:notes` is logged. Test `p1_create_stores_text_and_logs_a_write` (planned replacement in `crates/pads/tests/pads.rs`, retaining uniqueness/Event/Touch assertions).
 
@@ -409,3 +409,10 @@ Tests in `apps/desktop/src/links/lh_header.test.tsx` over the fake App: `pa15_a_
 - `pad.keep {name, kept: false}` still clears it; an explicit `kept: true` is unchanged.
 - A `kept` that is not a boolean is still rejected as invalid params (`pa25_a_non_boolean_kept_is_invalid_params`).
 Tests `pa25_pad_keep_without_kept_keeps_the_pad` and `pa25_a_non_boolean_kept_is_invalid_params` in `crates/pads/tests/` over the daemon seam, and `pa25_the_mcp_tool_pad_keep_accepts_a_name_alone` where the MCP tests for Pad methods sit; `pa9_the_user_and_an_agent_keep_and_unkeep_and_the_row_shows_it` keeps proving `kept: false`. Observer: `cargo nextest run -p pads` in `just check`.
+
+**PA26 a missing Pad's error names the Pads that exist.** Work order: [#11560](https://github.com/saadshahd/roundup/issues/11560). Source: a bug report from the App: `pad.read` called with `{"name":"EDP-932 handoff"}` failed with `not found: pad EDP-932 handoff (code -32001)`, and the Agent had no way to tell a mistyped name from a Pad that was never made or had left (PA12). Amends P3: an unknown name is still `NOT_FOUND`, and the message now helps the caller recover. Given Pads `EDP-923 handoff`, `notes` and `plan`, then:
+- `pad.read {name: "EDP-932 handoff"}` is `NOT_FOUND` and its message names `EDP-923 handoff` as the nearest Pad, ahead of any other; it reads no Pad and logs no Touch (P10).
+- A name that is near no Pad lists up to five Pad names in `pad.list` order; a Project with no Pads says `no Pads exist`.
+- The same message comes from every Pad method that takes a name and finds none (`pad.write`, `pad.append`, `pad.appendSection`, `pad.move`, `pad.delete`, `pad.keep`), over the daemon seam and through the MCP tool `pad_read`. The error code and the `NOT_FOUND` class do not change, so `pad.read` of a Pad that leaves (P9, `p18_a_removed_pad_takes_its_rounds_and_a_recreated_one_starts_clean`) still fails as before.
+- `PadReadParams` and every contract type are unchanged; `packages/contracts/generated/` does not change.
+Tests `pa26_a_missing_pad_names_the_nearest_existing_one` and `pa26_a_name_near_none_lists_up_to_five_pads` in `crates/pads/tests/` over the daemon seam, and `pa26_the_mcp_tool_pad_read_error_names_the_nearest_pad` where the MCP tests for Pad methods sit. Observer: `cargo nextest run -p pads` in `just check`.
