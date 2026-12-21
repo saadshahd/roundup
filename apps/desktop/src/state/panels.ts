@@ -62,7 +62,7 @@ export const createPanels = (app: Pick<AppSeam, "rpc">, events: Pick<Events, "su
     const waits = waitsOf(panel);
     const own = picked()[dir];
 
-    if (own !== undefined && waits.includes(own)) return own;
+    if (own !== undefined && (waits.includes(own) || panel.elements[own]?.kind === "card")) return own;
 
     const named = waits.find(id => {
       const element = panel.elements[id];

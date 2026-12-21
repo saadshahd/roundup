@@ -6,7 +6,7 @@ import { mountRail, railCallsTo } from "../rail/railFixture";
 import { copy } from "./copy";
 import { ExtensionPage } from "./ExtensionPage";
 import type { Capability } from "@contracts/extension/Capability";
-import type { SettingValue } from "@contracts/extension/SettingValue";
+import type { SettingValue } from "@contracts/extension_settings/SettingValue";
 
 afterEach(cleanup);
 

@@ -33,6 +33,7 @@ fn r16_large_event_payloads_keep_the_exact_wire_envelope() {
         priority: None,
         handling: None,
         pr: None,
+        pr_closes: true,
         metric: None,
         kill_on: None,
     };

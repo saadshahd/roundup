@@ -271,3 +271,57 @@
 .panel-detail-head .panel-actions { flex: none; gap: var(--space-1); }
 .panel-detail-head [data-button="icon"] { min-width: var(--space-5); min-height: var(--space-5); color: var(--grey); }
 .panel-detail-head [data-button="icon"]:hover { color: var(--text); }
+
+.panel-columns { display: flex; gap: var(--space-4); align-items: flex-start; min-height: 0; overflow-x: auto; overscroll-behavior: contain; }
+
+.panel-column { display: flex; flex-direction: column; flex: 1 1 0; min-width: calc(var(--space-6) * 5); gap: var(--space-2); }
+
+.panel-column-head { display: flex; align-items: center; gap: var(--space-2); }
+
+.panel-column-title { margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-row); font-weight: 600; }
+
+.panel-column-count { color: var(--grey); font-size: var(--text-caption); }
+
+.panel-column-glyph { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-round); background: var(--text); }
+
+.panel-column-glyph[data-shade="amber"] { background: var(--amber); }
+
+.panel-column-glyph[data-shade="red"] { background: var(--red); }
+
+.panel-column-glyph[data-shade="green"] { background: var(--green); }
+
+.panel-column-glyph[data-shade="accent"] { background: var(--accent); }
+
+.panel-column-cards { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.panel-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-row);
+  background: var(--hover);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-row);
+  text-align: start;
+  cursor: default;
+}
+
+.panel-card[aria-pressed="true"] { background: var(--selected); }
+
+.panel-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-height: 2lh;
+  line-height: 1.35;
+}
+
+.panel-card-slots { display: flex; align-items: center; gap: var(--space-2); height: var(--space-4); overflow: hidden; white-space: nowrap; color: var(--grey); font-size: var(--text-caption); }
+
+.extension-panel[data-down] :is(.panel-card, .panel-column-title) { color: var(--disabled); }

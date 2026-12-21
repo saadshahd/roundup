@@ -64,12 +64,20 @@ async fn ended(run: &Run, continued: bool) -> (String, Option<String>, Value) {
 }
 
 async fn notes(run: &Run, prefix: &str) -> Vec<String> {
-    for _ in 0..3 {
-        run.user
-            .request("todo.create", json!({"title":"pass"}))
-            .await
-            .unwrap();
-    }
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        loop {
+            let found = listed(run, prefix).await;
+            if !found.is_empty() {
+                return found;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("no {prefix} note"))
+}
+
+async fn listed(run: &Run, prefix: &str) -> Vec<String> {
     run.user
         .request("message.list", json!({}))
         .await
