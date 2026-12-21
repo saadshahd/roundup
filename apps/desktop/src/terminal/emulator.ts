@@ -7,7 +7,7 @@ import { createRoot, createEffect, getOwner, onCleanup, runWithOwner, type Owner
 import { terminalType, followAppAppearance } from "../settings/preferences";
 import { DEFAULT_FONT_SIZE } from "./fontSize";
 import { attachLinkGestures } from "./linkGestures";
-import { terminalTokens, loadDefaultFaces, loadEffectiveFont, remeasure } from "./fonts";
+import { terminalTokens, loadDefaultFaces, loadEffectiveFont, effectiveFontLoaded, remeasure } from "./fonts";
 import { attachNativeMenu } from "./nativeMenu";
 import { paintSelection } from "./selectionPaint";
 import { arabicRuns, atlasTrimmer, leaveWebgl, loadWebgl, releaseWebgl } from "./renderer";
@@ -580,12 +580,12 @@ export const createXtermEmulators = (
       fontsReady = true;
 
       if (element.parentElement && !disposed) {
-        prepareFontChange();
-        remeasure(terminal);
+        remeasureFallback();
         size();
       }
     }) : undefined;
 
+    let openedOnFallback = false;
     let fontChanged = false;
     let fontViewport: IMarker | null = null;
     let fontFrame: number | null = null;
@@ -794,12 +794,22 @@ export const createXtermEmulators = (
       });
     });
 
+    /** Cells measured at open from a face still loading are a fallback's; those from a loaded face stand. */
+    const remeasureFallback = () => {
+      if (!openedOnFallback) return;
+
+      openedOnFallback = false;
+      prepareFontChange();
+      remeasure(terminal);
+    };
+
     const rendererLoader = createWebglLoader(() => {
       if (renderer.kind !== "arabic" && !disposed) ({ renderer, webglDenied } = attachWebgl(terminal, renderer, webglDenied, createWebgl, probe, id));
     }, () => isRapidSwitch(id));
 
     const open = () => {
       if (!opened) {
+        openedOnFallback = !effectiveFontLoaded(terminal);
         terminal.open(element);
         const { element: terminalElement } = terminal;
 
@@ -867,10 +877,7 @@ export const createXtermEmulators = (
       if (document.fonts) {
         await effectiveFont();
 
-        if (!disposed) {
-          prepareFontChange();
-          remeasure(terminal);
-        }
+        if (!disposed) remeasureFallback();
       }
 
       signal?.throwIfAborted();
