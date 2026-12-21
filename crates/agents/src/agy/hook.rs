@@ -9,7 +9,7 @@ use std::path::Path;
 use crate::hooks::{Shell, Writes};
 use crate::id::is_uuid;
 use crate::program_fold::{ProgramAction, blocked_label};
-use crate::{Seen, Source};
+use crate::{Seen, Source, StopRead, StopTurn};
 
 /// A launch's own acknowledgement of a resume: agy fires no `SessionStart` for `-r`, so the
 /// Daemon makes one to stand for it.
@@ -52,6 +52,29 @@ pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
         }),
         transcript: None,
     })
+}
+
+pub(crate) fn read_stop(payload: &Value) -> StopRead {
+    if text(payload, "hookEventName") != Some("Stop")
+        || text(payload, "terminationReason") == Some("ERROR")
+    {
+        return StopRead::Off;
+    }
+    let continued = payload.get("continuationActive").and_then(Value::as_bool);
+    match (text(payload, "conversationId"), continued) {
+        (Some(conversation), Some(continued)) if is_uuid(conversation) => {
+            StopRead::Turn(StopTurn {
+                turn: conversation.to_owned(),
+                continued,
+                block: continue_with,
+            })
+        }
+        _ => StopRead::Malformed,
+    }
+}
+
+fn continue_with(reason: &str) -> Value {
+    json!({ "decision": "continue", "reason": reason })
 }
 
 /// The Signal that stands for a resumed launch's `SessionStart`.
