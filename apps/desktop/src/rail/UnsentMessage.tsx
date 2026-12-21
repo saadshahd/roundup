@@ -7,14 +7,12 @@ import { useDisplayNow } from "../state/clock";
 import { BusyButton } from "../ui/BusyButton";
 import { copy } from "./copy";
 
-/** TG14: the Daemon's words for a typed Message waiting on the user's draft and for one typed and not yet confirmed. */
 export const ON_YOUR_DRAFT = "waiting on your draft in the receiver's Terminal";
 
 const TYPED = "typed; waiting for the receiver to start its turn";
 
 const UNCONFIRMED = "typed once, never confirmed";
 
-/** TG15: a Message's mark, from its status and its waiting cause. */
 const kindOf = (message: Message): Kind =>
   message.status === "delivered"
     ? "done"
@@ -26,7 +24,6 @@ const kindOf = (message: Message): Kind =>
           ? "error"
           : "blocked";
 
-/** TG15, TG16: one Message in the Rail's unsent popover: its sender, a Resent chip once retyped, its age, its text and why it waits. */
 export const UnsentMessage = (props: {
   message: Message;
   from: string;
@@ -62,7 +59,6 @@ export const UnsentMessage = (props: {
               kind="quiet"
               busyLabel={copy.unsentSending}
               onClick={(event: MouseEvent) => {
-                // As on the popover's trigger: the Rail row under it would take the click and focus, closing the popover.
                 event.stopPropagation();
 
                 return props.onSendNow();
