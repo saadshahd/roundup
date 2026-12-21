@@ -5,18 +5,15 @@ import { createRoot } from "solid-js";
 import { render } from "@solidjs/web";
 import { CapturePanel } from "./todos/CapturePanel";
 import { App } from "./App";
-import { loadChunksOnIdle } from "./app/idleChunks";
+import { loadChunksOnIdle, whenIdle } from "./app/idleChunks";
 import { createReducedMotion } from "./app/reducedMotion";
 import { createTauriApp, followMaterial } from "./app/tauri";
-import { trackScrollbars } from "./scrollHover";
 import { routeWebLinks } from "./app/webLinks";
 import { setLinkOpener } from "./pads/boxLines";
 import { boxLinkOpener } from "./terminal/boxLink";
 import { applyForkColour } from "./app/forkColour";
 import { appLog, logFailure } from "./app/log";
 import { copy } from "./app/copy";
-
-trackScrollbars(document);
 
 const root = document.getElementById("root");
 
@@ -91,3 +88,6 @@ if (new URLSearchParams(location.search).has("capture") && tauri.capture) {
 void keystrokes?.start();
 
 loadChunksOnIdle();
+
+// Bars show only while an area scrolls, so their library loads after the first paint.
+whenIdle(() => void import("./scrollHover").then(({ trackScrollbars }) => trackScrollbars(document)).catch(error => logFailure(copy.scrollbarsLoadLog, error)));

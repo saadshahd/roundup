@@ -7,6 +7,11 @@
   z-index: var(--layer-tooltip);
 }
 
+/* Until `trackScrollbars` runs, a classic native bar would take a gutter and give it back when the thumbs arrive. */
+:root:not([data-scrollbars]) * {
+  scrollbar-width: none;
+}
+
 /* U7310a: OverlayScrollbars' own sheet can load after this one and resets every `--os-*` on `.os-scrollbar`; the compound selector outranks it in any order. */
 .os-scrollbar.app-scrollbar {
   --os-size: var(--space-2);

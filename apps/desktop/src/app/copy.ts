@@ -16,6 +16,7 @@ export const copy = {
   movedTwice: (item: string, from: string, to: string) => `${item} shows in both Projects, ${from} and ${to}.`,
   osIntegrationLog: "OS integration failed",
   materialFollowLog: "Material follow failed",
+  scrollbarsLoadLog: "Scrollbars failed to load",
   openLinkLog: "Link open failed",
   retrying: sharedCopy.retrying,
   rpcFailure: sharedCopy.rpcFailure,
