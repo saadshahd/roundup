@@ -12,7 +12,7 @@ mod gn1_native_event_tests;
 #[cfg(test)]
 mod gt19_scroll_tests;
 #[cfg(test)]
-mod gt21_reset_tests;
+mod gt24_reset_tests;
 #[cfg(test)]
 mod gt3_visibility_tests;
 #[cfg(test)]

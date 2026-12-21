@@ -5,7 +5,7 @@ use super::state::GpuTerminalState;
 use super::tests::{invoke, test_window};
 
 #[test]
-fn gt21_a_reset_draws_no_blank_frame_before_the_snapshot_lands() {
+fn gt24_a_reset_draws_no_blank_frame_before_the_snapshot_lands() {
     let (_app, window) = test_window();
     let state = window.state::<GpuTerminalState>();
     let live = json!({ "x": 40.0, "y": 38.0, "width": 800.0, "height": 500.0 });

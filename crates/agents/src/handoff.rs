@@ -10,6 +10,7 @@ pub(super) struct Takes {
     pub before: Option<String>,
     /// PU2: the first prompt's `Details`, and the Role the picked-up Agent keeps.
     pub fresh: Option<Fresh>,
+    pub inherits: Option<String>,
 }
 
 pub(super) struct Fresh {
@@ -37,6 +38,7 @@ impl Agents {
             parent: caller.parent.clone().filter(|_| !mode),
             before: (!mode).then(|| caller.id.clone()),
             fresh: None,
+            inherits: None,
         };
         let base = format!(
             "Read Pad `{pad}` with `pad_read` first: it holds the detail this order leaves out."
@@ -446,6 +448,7 @@ impl Agents {
                 details: details.clone(),
                 role,
             }),
+            inherits: Some(node.id.clone()),
         };
         let params = serde_json::from_value(serde_json::json!({
             "cwd": self.project_dir(),
@@ -461,18 +464,6 @@ impl Agents {
         let fresh = self.spawn_in(ctx, params, Some(&takes)).await?;
         if let Some(started) = started {
             started(&fresh, &details);
-        }
-        if let Err(err) = self
-            .shared
-            .wiring
-            .hand_over_todos(ctx.actor.clone(), id.to_owned(), fresh.id.clone())
-            .await
-        {
-            log::warn!(
-                "agents: Todos of {id} not handed to {}: {}",
-                fresh.id,
-                err.message
-            );
         }
         self.shared.retire(Actor::user(), id).await?;
         Ok(fresh)

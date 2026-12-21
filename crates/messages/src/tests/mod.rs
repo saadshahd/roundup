@@ -9,6 +9,7 @@ use serde_json::json;
 use super::*;
 
 mod a35_tests;
+mod ax11230_tests;
 mod b9999_tests;
 mod b_fault_tests;
 mod b_hop_tests;
