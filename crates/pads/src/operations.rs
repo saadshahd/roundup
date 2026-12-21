@@ -540,7 +540,33 @@ pub(super) fn get(store: &Store, name: &str) -> Result<Pad, Error> {
     store
         .get(name)
         .map_err(Error::internal)?
-        .ok_or_else(|| Error::not_found(format!("pad {name}")))
+        .ok_or_else(|| missing(&store.db, name))
+}
+
+pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
+    let names: Vec<String> = match crate::store::list_in(db) {
+        Ok(pads) => pads.into_iter().map(|pad| pad.name).collect(),
+        Err(e) => return Error::internal(e),
+    };
+    let nearest = names
+        .iter()
+        .map(|n| {
+            (
+                strsim::levenshtein(&n.to_lowercase(), &name.to_lowercase()),
+                n,
+            )
+        })
+        .filter(|(distance, _)| *distance <= 3 && *distance < name.chars().count())
+        .min_by_key(|(distance, _)| *distance);
+    let hint = match (nearest, names.is_empty()) {
+        (Some((_, near)), _) => format!("; nearest is {near}"),
+        (None, true) => "; no Pads exist".to_owned(),
+        (None, false) => format!(
+            "; Pads: {}",
+            names.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
+        ),
+    };
+    Error::not_found(format!("pad {name}{hint}"))
 }
 
 /// An update that touched no row means another Daemon deleted the Pad since we looked.
