@@ -129,6 +129,7 @@ fn ps() -> io::Result<String> {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+    use crate::agent::Runs;
     use std::sync::Arc;
 
     fn ps_calls() -> u64 {
@@ -172,19 +173,101 @@ mod tests {
         assert_eq!(ps_calls(), 2);
     }
 
+    fn make_idle(shared: &crate::Shared, id: &str) {
+        let mut runs = shared.runs();
+        let agent = Runs::agent_mut(&mut *runs, id).unwrap();
+        let crate::Slot::Running(run) = &mut agent.slot else {
+            panic!("not running")
+        };
+        let idle = contracts::Status {
+            kind: contracts::Kind::Idle,
+            label: "idle".into(),
+            since: 0,
+            finished: "0".into(),
+            waiting: None,
+        };
+        run.observe(crate::Observation::Restored(idle));
+    }
+
+    async fn settle_ps(expected: u64) {
+        for _ in 0..200 {
+            if ps_calls() >= expected {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            tokio::task::yield_now().await;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+    }
+
     #[tokio::test(start_paused = true)]
     async fn dl11566d_idle_agents_start_no_ps_in_60_s() {
         let (_dir, _bus, shared) = crate::store::tests::shared_over_temp_dir(Arc::new(|| 0));
-        for door in 0..22 {
-            let id = crate::store::tests::running_agent(&shared, None);
-            shared
-                .scan_door(&id, format!("/p/{door}.settings.json"))
-                .unwrap();
-        }
+        let Ok(mut owned) = Arc::try_unwrap(shared) else {
+            panic!("a second holder of Shared")
+        };
+        let shared = Arc::new_cyclic(|me| {
+            owned.me = me.clone();
+            owned
+        });
+        let ids: Vec<String> = (0..22)
+            .map(|door| {
+                let id = crate::store::tests::running_agent(&shared, None);
+                shared
+                    .scan_door(&id, format!("/p/{door}.settings.json"))
+                    .unwrap();
+                make_idle(&shared, &id);
+                assert_eq!(
+                    shared.runs().slot(&id).and_then(|slot| match slot {
+                        crate::Slot::Running(run) => run.view().status.as_ref().map(|s| s.kind),
+                        _ => None,
+                    }),
+                    Some(contracts::Kind::Idle)
+                );
+                id
+            })
+            .collect();
         for _ in 0..30 {
             tokio::time::advance(Duration::from_secs(2)).await;
             tokio::task::yield_now().await;
         }
         assert_eq!(ps_calls(), 0);
+
+        let stray = contracts::agent::Stray {
+            pid: 1,
+            command: "sleep".into(),
+        };
+        {
+            let mut runs = shared.runs();
+            let agent = Runs::agent_mut(&mut *runs, &ids[0]).unwrap();
+            agent.facts.strays = vec![stray];
+        }
+        shared.events.observed.notify_waiters();
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+        for round in 1..=3 {
+            tokio::time::advance(Duration::from_millis(2001)).await;
+            settle_ps(round).await;
+            assert_eq!(ps_calls(), round);
+        }
+
+        {
+            let mut runs = shared.runs();
+            let agent = Runs::agent_mut(&mut *runs, &ids[0]).unwrap();
+            agent.facts.strays.clear();
+        }
+        tokio::time::advance(Duration::from_millis(2001)).await;
+        settle_ps(4).await;
+        let after_end = ps_calls();
+        assert!(after_end <= 4);
+        for _ in 0..10 {
+            tokio::time::advance(Duration::from_secs(2)).await;
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(ps_calls(), after_end);
     }
 }
