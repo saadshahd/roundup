@@ -8,7 +8,7 @@ const MAX_LIST = 30;
 
 const words = (text: string, count: number): string => text.split(/\s+/).filter((word) => word !== "").slice(0, count).join(" ");
 
-export const slugOf = (text: string): string =>
+const slugOf = (text: string): string =>
 	text
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, "-")
