@@ -8,3 +8,7 @@ Payloads recorded from real `codex` (codex-cli 0.174.0) interactive TUI hook run
   0.177.4 run with a `-c hooks.Stop=...` override whose hook answered
   `{"decision":"block","reason":…}` to the first Stop: the first Stop, then the Stop that ends the
   continued turn (same `turn_id`, `stop_hook_active` true). Only local paths and UUIDs are replaced.
+- `interrupted.json`: recorded 2026-12-21 on macOS from an interactive `codex` 0.177.4 PTY run
+  whose Stop hook blocked the first Stop with `Run the shell command sleep 25…`; the user typed
+  a draft, pressed Esc during the continued turn (no Stop fired, the draft stayed), then Enter.
+  Only local paths and UUIDs are replaced.
