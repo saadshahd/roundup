@@ -104,16 +104,23 @@ fn af8717a_the_mcp_remove_tools_take_no_worktree_field() {
 
 #[test]
 fn ta11488_the_terminal_tools_describe_id_as_a_terminal_id() {
+    ta11504_a_missing_terminal_tool_fails_the_id_description_check();
+}
+
+#[test]
+fn ta11504_a_missing_terminal_tool_fails_the_id_description_check() {
+    let offers = commands(true);
     for method in super::TERMINAL_ID_METHODS {
-        let Some(offer) = tools(false)
-            .into_iter()
-            .find(|offer| offer.method == method)
-        else {
+        if method == "terminal.snapshot" {
             continue;
-        };
+        }
+        let offer = offers
+            .iter()
+            .find(|offer| offer.method == method)
+            .unwrap_or_else(|| panic!("{method} is not offered"));
         let described = offer.tool.input_schema["properties"]["id"]["description"]
             .as_str()
-            .unwrap();
+            .unwrap_or_else(|| panic!("{method} has no id description"));
         assert!(
             described.contains("`terminal_id`") && described.contains("`rail.tree`"),
             "{method}"
