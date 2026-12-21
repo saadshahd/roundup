@@ -46,6 +46,7 @@
 
 .pick-option.is-unpicked:not(:hover, :focus-visible) .pick-content {
   color: var(--grey);
+  opacity: var(--press-opacity);
 }
 
 .pick-letter {
@@ -64,6 +65,7 @@
   min-width: 0;
   overflow: hidden;
   pointer-events: none;
+  transition: opacity var(--duration-reduced) var(--easing-out);
 }
 
 .pick-content .visual-block {
