@@ -128,6 +128,32 @@ async fn m11326b_the_wake_text_names_ids_as_required() {
 }
 
 #[tokio::test]
+async fn ta11488_a_search_naming_an_agent_says_to_pass_the_terminal_id() {
+    let project = start_daemon();
+    let shim = spawn_shim(&project.socket, "a1").await;
+    let arguments = [
+        (
+            "terminal_search",
+            json!({ "agent": "Held Message App PR", "pattern": "1c900f9" }),
+        ),
+        ("terminal_read", json!({ "agent": "Held Message App PR" })),
+        ("terminal_screen", json!({ "agent": "Held Message App PR" })),
+    ];
+    for (tool, arguments) in arguments {
+        let result = shim.call(tool, arguments).await;
+
+        assert_eq!(result.is_error, Some(true), "{tool}");
+        let body = result.content[0].as_text().unwrap().text.clone();
+        assert!(body.contains("missing field `id`"), "{tool}: {body}");
+        assert!(body.contains("-32602"), "{tool}: {body}");
+        assert!(
+            body.contains("`terminal_id`") && body.contains("`rail.tree`"),
+            "{tool}: {body}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn m11487_a_wake_without_ids_fails_naming_ids_as_a_list_with_an_example() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("fake.sock");
