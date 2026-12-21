@@ -10,6 +10,12 @@ async fn tree_without_drafts(user: &rpc::Client) -> Value {
 
 const DRAFT_EVENTS: u64 = 2;
 
+async fn reports_on(user: &rpc::Client) {
+    user.request("daemon.setReporting", json!({"automaticReports": true}))
+        .await
+        .unwrap();
+}
+
 async fn launched(path: &std::path::Path, count: usize) -> Vec<u8> {
     let lines = |bytes: &[u8]| {
         bytes
@@ -331,6 +337,7 @@ async fn u5531a_door_tool_round_trip_and_reopen() {
 #[tokio::test(flavor = "multi_thread")]
 async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
     let fx = b53_fixture().await;
+    reports_on(&fx.user).await;
     let other = fx
         .user
         .request("rail.createWorkstream", json!({"name":"other"}))
@@ -466,6 +473,7 @@ async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
 #[tokio::test(flavor = "multi_thread")]
 async fn u5531a_spawn_visibility_is_atomic_and_defaults_shown() {
     let fx = b53_fixture().await;
+    reports_on(&fx.user).await;
     let door = client_as(&fx.served.socket(), agent(&fx.door)).await;
     for (index, (input, expected)) in [
         (Value::Null, "shown"),

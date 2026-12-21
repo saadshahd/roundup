@@ -606,3 +606,7 @@ filter = 'package(rupd) & binary(b21_stopped_door) & not test(n7_launch_sites_cl
 test-group = 'real-claude'
 threads-required = 4
 slow-timeout = { period = "60s", terminate-after = 3 }
+
+[[profile.default.overrides]]
+filter = 'package(rupd) | package(rup)'
+slow-timeout = { period = "60s", terminate-after = 3 }

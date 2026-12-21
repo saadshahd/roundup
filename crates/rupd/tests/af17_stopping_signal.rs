@@ -40,6 +40,13 @@ async fn drafts(run: &child_run::Run) -> Vec<Value> {
         .clone()
 }
 
+async fn reports_on(run: &child_run::Run) {
+    run.user
+        .request("daemon.setReporting", json!({"automaticReports": true}))
+        .await
+        .unwrap();
+}
+
 async fn stopping(run: &child_run::Run) -> tokio::task::JoinHandle<()> {
     idle(run).await;
     std::fs::write(run.dir.path().join("exit-delay"), "3").unwrap();
@@ -75,6 +82,7 @@ async fn pending(run: &child_run::Run) -> usize {
 #[tokio::test]
 async fn af17_a_signal_refused_while_the_run_stops_records_no_call() {
     let run = child_run::Run::start().await;
+    reports_on(&run).await;
     let stop = stopping(&run).await;
     spool(&run, &format!("{}:900", run.child), session_end(&run));
     assert_eq!(pending(&run).await, 1, "the drain keeps the line");
@@ -86,6 +94,7 @@ async fn af17_a_signal_refused_while_the_run_stops_records_no_call() {
 #[tokio::test]
 async fn af17_other_signal_refusals_and_other_methods_still_record() {
     let run = child_run::Run::start().await;
+    reports_on(&run).await;
     let stop = stopping(&run).await;
     spool(
         &run,

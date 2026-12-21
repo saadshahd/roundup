@@ -8,6 +8,7 @@
 use std::process::Stdio;
 use std::time::Duration;
 
+use rupd::test_support::recv;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
@@ -92,7 +93,7 @@ async fn fk5977d_the_flags_send_the_picks_and_the_result_is_printed() {
     .await;
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert_eq!(
-        log.recv().await.unwrap(),
+        recv("the Daemon to see the call", &mut log).await,
         json!({"name":"Try","colour":"teal","path":"/f","projects":[{"key":"a-1","agents":["3"],"todos":true,"pads":false,"messages":true,"history":true}]})
     );
     let text = String::from_utf8(output.stdout).unwrap();
@@ -106,7 +107,7 @@ async fn fk5977d_the_flags_send_the_picks_and_the_result_is_printed() {
         &["data", "fork", "/g", "--name", "All", "--colour", "red"],
     )
     .await;
-    let params = log.recv().await.unwrap();
+    let params = recv("the Daemon to see the call", &mut log).await;
     assert!(params.get("projects").is_none(), "{params}");
 }
 
@@ -122,7 +123,7 @@ async fn fk5977d_a_refusal_fails_the_command_and_a_bad_colour_is_bad_usage() {
     .await;
     assert_eq!(refused.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&refused.stderr).contains("INVALID_PARAMS"));
-    log.recv().await.unwrap();
+    recv("the Daemon to see the call", &mut log).await;
     let bad = rup(
         &socket,
         &["data", "fork", "/f", "--name", "Try", "--colour", "mauve"],
@@ -152,7 +153,7 @@ async fn ai7152c_the_cli_prints_the_holder_and_exits_failed_with_nothing_written
     );
     assert!(stderr.contains("nothing was written"), "{stderr}");
     assert!(refused.stdout.is_empty());
-    log.recv().await.unwrap();
+    recv("the Daemon to see the call", &mut log).await;
 }
 
 #[tokio::test]
