@@ -582,6 +582,16 @@ fn pk7_the_brief_teaches_the_pick_block_to_each_pad_writer() {
 }
 
 #[test]
+fn pk16_the_brief_tells_agents_to_read_picks_before_asking() {
+    let s = setup();
+    for role in [Role::Agent, Role::Door] {
+        let text = brief(&s, "7", role);
+        let line = text.lines().find(|l| l.starts_with("Picks:")).unwrap();
+        assert!(line.contains("read its `picks` with `pad_read` and never ask a picked block again"));
+    }
+}
+
+#[test]
 fn pk7_the_picks_paragraph_is_absent_from_a_brief_without_pad_tools() {
     let s = setup();
     assert!(!brief(&s, "7", Role::Scout).contains("\nPicks:"));

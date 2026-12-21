@@ -211,6 +211,74 @@ impl Daemon {
         rpc::reply(&self.todos.set_home(&ctx, id, home).await?)
     }
 
+    /// PK15: one note of a recorded pick to the block's `agent:` Door and to the Pad's Home Door, once each.
+    pub(crate) async fn deliver_pick(
+        &self,
+        conn: &Conn,
+        params: &Value,
+        picked: Value,
+    ) -> Result<Value, RpcError> {
+        let mut picked: contracts::pad::PadPicked = rpc::params(picked)?;
+        let sent: contracts::pad::PadPickParams = rpc::params(params.clone())?;
+        let block = pads::pick::blocks(&picked.pad.text)
+            .into_iter()
+            .find(|block| block.name == sent.block);
+        let wanted = block
+            .as_ref()
+            .and_then(|block| {
+                block
+                    .text
+                    .lines()
+                    .find_map(|line| line.trim().strip_prefix("agent:"))
+            })
+            .map(|name| name.trim().to_lowercase());
+        let nodes = self.rail().await?;
+        let doors: Vec<&contracts::agent::RailNode> = nodes
+            .iter()
+            .filter(|node| {
+                matches!(
+                    node.kind(),
+                    contracts::agent::NodeKind::Workstream | contracts::agent::NodeKind::Agent
+                )
+            })
+            .collect();
+        let named: Vec<_> = doors
+            .iter()
+            .filter(|node| wanted.as_deref() == Some(node.name.trim().to_lowercase().as_str()))
+            .collect();
+        let mut targets: Vec<&contracts::agent::RailNode> = Vec::new();
+        if let [only] = named.as_slice() {
+            targets.push(**only);
+        }
+        if let Some(home) = picked.pad.home.as_deref().and_then(|home| doors.iter().find(|node| node.id == home))
+            && !targets.iter().any(|node| node.id == home.id)
+        {
+            targets.push(*home);
+        }
+        for door in targets {
+            if sent.only.as_ref().is_some_and(|only| !only.contains(&door.id)) {
+                continue;
+            }
+            let error = self
+                .reader()
+                .call::<contracts::message::Message>(
+                    "message",
+                    "message.send",
+                    serde_json::json!({"to": door.id, "kind": "note", "body": sent.body}),
+                    conn.actor.clone(),
+                )
+                .await
+                .err()
+                .map(|err| err.message);
+            picked.doors.push(contracts::pad::PadPickDelivery {
+                id: door.id.clone(),
+                name: door.name.clone(),
+                error,
+            });
+        }
+        rpc::reply(&picked)
+    }
+
     /// A5168a: only a Door uses the GitHub tools; a Door is the Agent whose id is a Workstream's.
     pub(crate) async fn require_door(&self, actor: &Actor) -> Result<(), RpcError> {
         let is_door = actor.kind == ActorKind::Agent && self.agents.is_door(&actor.id);

@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use contracts::agent::RailVisibility;
 use contracts::pad::{
     AppendParams, AppendSectionParams, CreateParams, ExportParams, MoveParams, NeedParams, Pad,
-    PadName, PadNeed, PadNeedKind, PadReadParams, ReorderParams, SetStorageParams,
+    PadName, PadNeed, PadNeedKind, PadReadParams, PadPickParams, PadPicked, ReorderParams, SetStorageParams,
     SetVisibilityParams, WriteParams,
 };
 use contracts::{ActorKind, EventData, Verb};
@@ -15,7 +15,7 @@ use rpc::{Bus, Ctx, OpenError};
 use crate::store::Store;
 
 const NEED_WHY_MAX: usize = 80;
-use crate::{Pads, files, name, reference, section};
+use crate::{Pads, files, name, pick, reference, section};
 
 impl Pads {
     /// PU1, PU9: only the Agent whose id follows `note-` rewrites its pickup note (the user may too).
@@ -87,6 +87,7 @@ impl Pads {
             current: None,
             need: None,
             kept: false,
+            picks: Vec::new(),
         };
         let store = self.store()?;
         let pad = store.atomically(|_tx| {
@@ -380,6 +381,55 @@ impl Pads {
             name: pad.name.clone(),
         }));
         Ok(Pad { need, ..pad })
+    }
+
+    pub(super) async fn pick(&self, ctx: &Ctx, p: PadPickParams) -> Result<PadPicked, Error> {
+        self.guard_note(ctx, &p.name)?;
+        let store = self.store()?;
+        let pad = get(&store, &p.name)?;
+        let blocks = pick::blocks(&pad.text);
+        let block = blocks
+            .iter()
+            .find(|block| block.name == p.block)
+            .ok_or_else(|| Error::not_found(format!("{} in pad {}", p.block, pad.name)))?;
+        let index = match p.letter.as_bytes() {
+            [letter @ b'A'..=b'Z'] => usize::from(letter - b'A'),
+            _ => {
+                return Err(Error::new(
+                    rpc::code::INVALID_PARAMS,
+                    format!("letter {} is not one capital letter", p.letter),
+                ));
+            }
+        };
+        let caption = block.captions.get(index).ok_or_else(|| {
+            Error::not_found(format!("option {} of {}", p.letter, block.name))
+        })?;
+        let mut picks = store.picks(&pad.name).map_err(Error::internal)?;
+        picks.retain(|held| held.block != block.name);
+        picks.push(pick::Stored {
+            block: block.name.clone(),
+            hash: pick::hash(&block.text),
+            letter: p.letter,
+            caption: caption.clone(),
+            who: ctx.actor.clone(),
+            at: now_ms().max(0),
+        });
+        let held = store.pick_need(&pad.name).map_err(Error::internal)?;
+        found(
+            store.set_picks(&pad.name, &picks, held.as_ref(), pad.need.as_ref()),
+            &pad.name,
+        )?;
+        found(store.reconcile_picks(&pad.name).map(|()| true), &pad.name)?;
+        store
+            .set_used(&pad.name, self.now())
+            .map_err(Error::internal)?;
+        ctx.emit(EventData::PadChanged(PadName {
+            name: pad.name.clone(),
+        }));
+        Ok(PadPicked {
+            pad: get(&store, &pad.name)?,
+            doors: Vec::new(),
+        })
     }
 
     pub(super) async fn export(&self, ctx: &Ctx, p: ExportParams) -> Result<(), Error> {
