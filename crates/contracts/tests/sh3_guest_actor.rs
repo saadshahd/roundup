@@ -61,6 +61,7 @@ fn sh3_guest_actor_round_trips_in_every_record() {
         status: MessageStatus::Pending,
         reason: None,
         waiting: None,
+        resent: false,
         at: 0,
     });
 }

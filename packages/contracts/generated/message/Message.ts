@@ -14,5 +14,6 @@ export type Message = {
 	status: message$MessageStatus.MessageStatus,
 	reason: message$Reason.Reason | null,
 	waiting?: string | null,
+	resent?: boolean,
 	at: number,
 };

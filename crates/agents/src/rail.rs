@@ -13,6 +13,7 @@ mod placement;
 mod queue;
 mod removal;
 mod report_hint;
+pub(crate) use report_hint::hint_reserve;
 mod route;
 mod row;
 mod settings;
