@@ -159,6 +159,7 @@ mod tests {
             status: MessageStatus::Pending,
             reason: None,
             waiting: None,
+            resent: false,
             at: 0,
         }
     }

@@ -50,7 +50,8 @@ impl Agents {
             .pin(crate::rail::agent_id(&caller.id)?)?
             .as_ref()
             .and_then(crate::order::pin_line)
-            .map_or(0, |line| "\n\n".len() + line.len());
+            .map_or(0, |line| "\n\n".len() + line.len())
+            + crate::rail::hint_reserve();
         let size = |details: &str| pin_len + crate::order::steer(&order, Some(details)).len();
         let limit = context_fit::MAX_BODY_BYTES;
         if size(&base) > limit {

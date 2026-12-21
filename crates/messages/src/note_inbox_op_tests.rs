@@ -16,7 +16,7 @@ async fn three_queued(script: Vec<Handover>) -> (Messages, Arc<Typist>, Vec<u32>
 
 fn status(messages: &Messages, id: u32) -> (MessageStatus, Option<String>) {
     let got = lock(&messages.inner.store).get(id).unwrap().unwrap();
-    let shown = failure::with_waiting(&messages.inner, got);
+    let shown = failure::with_waiting(&messages.inner, got).unwrap();
     (shown.status, shown.waiting)
 }
 
