@@ -3,6 +3,7 @@ use std::path::Path;
 use agents::worktree::Git;
 use contracts::Kind;
 use contracts::agent::NodeKind;
+use rpc::Module;
 use rpc::code;
 use serde_json::{Value, json};
 
@@ -880,4 +881,104 @@ fn tp11049b_a_spawn_test_never_reaches_the_live_session() {
         "{text}{}",
         String::from_utf8_lossy(&out.stderr)
     );
+}
+
+async fn spawn_relative_as(
+    f: &Fixture,
+    caller: &str,
+    cwd: &str,
+) -> Result<contracts::agent::RailNode, rpc::RpcError> {
+    let mut ctx = f.ctx();
+    ctx.actor = contracts::Actor {
+        kind: contracts::ActorKind::Agent,
+        id: caller.to_owned(),
+        parent: None,
+    };
+    let params = json!({"cwd": cwd, "parent": null, "role": "job"});
+    let node = f.agents.call(&ctx, "agent.spawn", params).await?;
+    Ok(serde_json::from_value(node).unwrap())
+}
+
+async fn caller_in(f: &Fixture, folder: &Path) -> String {
+    let params = json!({"cwd": folder.to_string_lossy(), "prompt": null, "parent": null});
+    let node = f.call("agent.spawn", params).await.unwrap();
+    serde_json::from_value::<contracts::agent::RailNode>(node)
+        .unwrap()
+        .base
+        .id
+}
+
+#[tokio::test]
+async fn sr11526a_a_dot_cwd_starts_the_child_in_the_callers_folder() {
+    let f = Fixture::running("pwd > \"$(dirname \"$0\")/where.$$\"; sleep 30");
+    let sub = f.dir.path().join("sub");
+    std::fs::create_dir(&sub).unwrap();
+    let caller = caller_in(&f, &sub).await;
+
+    let child = spawn_relative_as(&f, &caller, ".").await.unwrap();
+
+    assert_eq!(child.parent.as_deref(), Some(caller.as_str()));
+    let want = sub.canonicalize().unwrap();
+    let ran = f.tree().await.len();
+    assert_eq!(ran, 2);
+    until_holds_dir(&f, &want).await;
+}
+
+#[tokio::test]
+async fn sr11526a_a_subfolder_cwd_is_read_from_the_callers_folder() {
+    let f = Fixture::running("pwd > \"$(dirname \"$0\")/where.$$\"; sleep 30");
+    let sub = f.dir.path().join("sub");
+    std::fs::create_dir_all(sub.join("deep")).unwrap();
+    std::fs::create_dir(f.dir.path().join("sibling")).unwrap();
+    let caller = caller_in(&f, &sub).await;
+
+    spawn_relative_as(&f, &caller, "deep").await.unwrap();
+    spawn_relative_as(&f, &caller, "../sibling").await.unwrap();
+
+    until_holds_dir(&f, &sub.join("deep").canonicalize().unwrap()).await;
+    until_holds_dir(&f, &f.dir.path().join("sibling").canonicalize().unwrap()).await;
+}
+
+#[tokio::test]
+async fn sr11526a_a_relative_cwd_that_leaves_the_project_is_refused_and_changes_nothing() {
+    let f = Fixture::running("sleep 30");
+    let caller = caller_in(&f, f.dir.path()).await;
+    let before = f.tree().await.len();
+
+    let err = spawn_relative_as(&f, &caller, "../..").await.unwrap_err();
+
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    assert_eq!(f.tree().await.len(), before);
+}
+
+#[tokio::test]
+async fn sr11526b_a_refused_relative_cwd_names_what_it_was_read_against() {
+    let f = Fixture::running("sleep 30");
+    let caller = caller_in(&f, f.dir.path()).await;
+
+    let err = spawn_relative_as(&f, &caller, "../..").await.unwrap_err();
+
+    let base = f.dir.path().canonicalize().unwrap().display().to_string();
+    let given = err.message.find("../..").unwrap();
+    let read = err.message.find(&base).unwrap();
+    assert!(given < read, "{}", err.message);
+    let project = err.message.find("outside the project folder").unwrap();
+    assert!(read < project, "{}", err.message);
+    assert!(!err.message.contains("cwd / "), "{}", err.message);
+}
+
+async fn until_holds_dir(f: &Fixture, want: &Path) {
+    let dir = f.dir.path().to_owned();
+    let want = want.to_owned();
+    crate::common::until_holds("a child ran in the folder", move || {
+        std::fs::read_dir(&dir).unwrap().flatten().any(|entry| {
+            entry.file_name().to_string_lossy().starts_with("where.")
+                && std::fs::read_to_string(entry.path()).is_ok_and(|text| {
+                    Path::new(text.trim())
+                        .canonicalize()
+                        .is_ok_and(|p| p == want)
+                })
+        })
+    })
+    .await;
 }

@@ -209,6 +209,7 @@ impl Agents {
         mut params: SpawnParams,
     ) -> Result<SpawnRequest, RpcError> {
         let size = self.check_spawner(ctx, &mut params)?;
+        self.read_relative_cwd(ctx, &mut params)?;
         if let Some(pin) = &params.pin
             && pin.chars() > contracts::agent::Pin::MAX_CHARS
         {
@@ -407,6 +408,56 @@ impl Agents {
             )));
         }
         Ok(size)
+    }
+
+    fn read_relative_cwd(&self, ctx: &Ctx, params: &mut SpawnParams) -> Result<(), RpcError> {
+        let given = Path::new(&params.cwd);
+        if given.is_absolute() || ctx.actor.kind != ActorKind::Agent {
+            return Ok(());
+        }
+        let base = {
+            let node = self.shared.node(&ctx.actor.id)?;
+            node.worktree()
+                .map(|worktree| worktree.path)
+                .or_else(|| match self.shared.runs().slot(&ctx.actor.id) {
+                    Some(Slot::Running(run)) => Some(run.cwd().to_owned()),
+                    _ => None,
+                })
+        }
+        .ok_or_else(|| {
+            RpcError::new(
+                code::INVALID_PARAMS,
+                format!(
+                    "cwd {} is relative and {} has no folder to read it against; pass an absolute cwd",
+                    params.cwd, ctx.actor.id
+                ),
+            )
+        })?;
+        let joined = Path::new(&base).join(given);
+        let project = self.project_dir();
+        let real = joined.canonicalize().unwrap_or_else(|_| joined.clone());
+        let real_project = project
+            .canonicalize()
+            .unwrap_or_else(|_| project.to_owned());
+        let inside = real.starts_with(&real_project)
+            || self
+                .worktree_roots()?
+                .iter()
+                .any(|root| root.canonicalize().is_ok_and(|root| real.starts_with(root)));
+        if !inside {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                format!(
+                    "cwd {} read against {} is {}, outside the project folder {}",
+                    params.cwd,
+                    base,
+                    real.display(),
+                    real_project.display()
+                ),
+            ));
+        }
+        params.cwd = real.to_string_lossy().into_owned();
+        Ok(())
     }
 
     /// SD1: the caller's own worktree, else the folder the child starts in.
