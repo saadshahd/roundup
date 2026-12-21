@@ -244,8 +244,7 @@ const focusAtEnd = (crepe: CrepeBuilder | undefined, event: MouseEvent) => crepe
 });
 
 function MountedEditor(props: EditorProps & { remount: (() => void) | undefined }) {
-  const [mountExpand, send] = [useContext(DrawerExpandContext), useBlockSend(() => props.source)];
-  const record = useBlockPick(() => props.source);
+  const [mountExpand, send, record] = [useContext(DrawerExpandContext), useBlockSend(() => props.source), useBlockPick(() => props.source)];
   const [toolbarHost, setToolbarHost] = createSignal<HTMLElement>();
   const menuId = createUniqueId();
   const [paletteMotion, setPaletteMotion] = createSignal(false);
