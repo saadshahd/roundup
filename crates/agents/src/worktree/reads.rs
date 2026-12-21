@@ -23,13 +23,15 @@ struct Stamp {
     files: Vec<Mark>,
 }
 
+type KeptListing = (Vec<Mark>, String, super::shell_calls::Listing);
+
 /// What each checkout's last read answered, and when it was taken.
 #[derive(Default)]
 pub(super) struct Reads {
     states: Mutex<HashMap<PathBuf, (Stamp, WorktreeState)>>,
     calls: Mutex<HashMap<String, u64>>,
     tops: Mutex<HashMap<PathBuf, PathBuf>>,
-    pub(super) listings: Mutex<HashMap<PathBuf, (Vec<Mark>, String, super::shell_calls::Listing)>>,
+    pub(super) listings: Mutex<HashMap<PathBuf, KeptListing>>,
 }
 
 fn mark(path: &Path) -> Mark {
