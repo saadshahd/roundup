@@ -145,7 +145,8 @@ fn prompt(event: &str) -> Value {
 async fn pva2_a_prompt_gets_one_verdict_line_and_its_answer_joins_it() {
     let r = rig(advising()).await;
     r.hook(prompt("PermissionRequest")).await;
-    until_holds("the advisor is asked", || r.asked() == 1).await;
+    assert!(r.permission(true).await.unwrap());
+    assert_eq!(r.asked(), 1);
     r.hook(prompt("PostToolUse")).await;
     let log = until_file(&r.fake.log).await;
     let lines: Vec<&str> = log.lines().collect();
@@ -169,7 +170,7 @@ async fn pva2_a_prompt_gets_one_verdict_line_and_its_answer_joins_it() {
 async fn pva2_the_turn_end_answers_an_open_prompt_deny() {
     let r = rig(advising()).await;
     r.hook(prompt("PermissionRequest")).await;
-    until_holds("the advisor is asked", || r.asked() == 1).await;
+    assert!(r.permission(true).await.unwrap());
     r.hook(json!({"hook_event_name": "Stop", "last_assistant_message": "Done."}))
         .await;
     let log = until_file(&r.fake.log).await;
