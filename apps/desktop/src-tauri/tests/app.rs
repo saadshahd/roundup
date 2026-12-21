@@ -453,12 +453,12 @@ fn worktree_git_fixture(command: &str) -> Fixture {
     let real_git = String::from_utf8(real_git.stdout).unwrap();
     let wrapper = git_bin.join("git");
     std::fs::write(&wrapper, format!(
-        "#!/bin/sh\nif [ -f '{0}/hold' ] && {1}; then echo $$ > '{0}/entered'; exec sleep 60; fi\nexec '{2}' \"$@\"\n",
+        "#!/bin/sh\nif [ -f '{0}/hold' ] && {1}; then echo $$ > '{0}/entered'; while [ -d '{0}' ]; do sleep 0.1; done; exit 1; fi\nexec '{2}' \"$@\"\n",
         fx.dir.path().display(), command, real_git.trim()
     )).unwrap();
     std::fs::set_permissions(wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
     let fake = fx.dir.path().join("fake-claude");
-    std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nexec sleep 60\n").unwrap();
+    std::fs::write(&fake, format!("#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile [ -d '{}' ]; do sleep 0.1; done\n", fx.dir.path().display())).unwrap();
     std::fs::set_permissions(fake, std::fs::Permissions::from_mode(0o755)).unwrap();
     // WF8928: git2 folds a files-backed repository in process with no `git` child; a reftable one,
     // which libgit2 cannot open, still reads through `git`, and that read keeps the App's bound.
