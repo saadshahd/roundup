@@ -27,14 +27,14 @@ mod old_socket;
 mod project_open;
 #[path = "mcp/prompt_timeout.rs"]
 mod prompt_timeout;
-#[path = "mcp/spawn_timeout.rs"]
-mod spawn_timeout;
 #[path = "mcp/reconnect.rs"]
 mod reconnect;
 #[path = "mcp/removed_questions.rs"]
 mod removed_questions;
 #[path = "mcp/rewind.rs"]
 mod rewind;
+#[path = "mcp/spawn_timeout.rs"]
+mod spawn_timeout;
 #[path = "mcp/tool_lists.rs"]
 mod tool_lists;
 use tool_lists::expected_tools;

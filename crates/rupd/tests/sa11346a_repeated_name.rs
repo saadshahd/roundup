@@ -36,7 +36,7 @@ struct Case {
 
 impl Case {
     async fn open() -> Self {
-                let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
         git(dir.path(), &["init", "-q", "-b", "main"]);
         git(
@@ -61,7 +61,7 @@ impl Case {
             true,
             |command| {
                 command
-                                        .env("ROUNDUP_DATA_DIR", data.path())
+                    .env("ROUNDUP_DATA_DIR", data.path())
                     .env("ROUNDUP_CLAUDE_BIN", dir.path().join("claude"))
                     .env("ROUNDUP_RUP_BIN", rup)
                     .env("ROUNDUP_SIDECAR_DIR", dir.path().join("unused-sidecar"))

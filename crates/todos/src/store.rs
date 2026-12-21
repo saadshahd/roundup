@@ -115,6 +115,7 @@ impl Store {
         owner: Option<&Actor>,
         priority: Option<Priority>,
         pr: Option<u32>,
+        pr_closes: bool,
         metric: Option<&str>,
         kill_on: Option<&str>,
         handling: Option<Handling>,
@@ -124,8 +125,8 @@ impl Store {
         let created_at = now_ms().max(0);
         let tx = self.db.unchecked_transaction()?;
         tx.execute(
-            "INSERT INTO todos (title, body, created_at, updated_at, creator, owner, priority, pr, metric, kill_on, handling, pos)
-             VALUES (?1, ?2, ?3, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, (SELECT COALESCE(MAX(pos), 0) + 1 FROM todos))",
+            "INSERT INTO todos (title, body, created_at, updated_at, creator, owner, priority, pr, metric, kill_on, handling, pos, pr_closes)
+             VALUES (?1, ?2, ?3, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, (SELECT COALESCE(MAX(pos), 0) + 1 FROM todos), ?11)",
             params![
                 title,
                 body,
@@ -140,7 +141,8 @@ impl Store {
                 kill_on,
                 handling
                     .map(|value| serde_json::to_string(&value))
-                    .transpose()?
+                    .transpose()?,
+                pr_closes
             ],
         )?;
         let id = u32::try_from(tx.last_insert_rowid()).map_err(Error::internal)?;
@@ -156,7 +158,7 @@ impl Store {
             "SELECT id, title, body, done, created_at, updated_at, creator, home, owner, priority, pr, metric, kill_on, handling,
              EXISTS(SELECT 1 FROM blockers b JOIN todos o ON o.id = b.blocker
                     WHERE b.todo = todos.id AND o.done = 0),
-             revision
+             revision, pr_closes
              FROM todos WHERE id = ?1", [id], |r| Ok(todo_row(r)),
         ).optional()?
             .ok_or_else(|| Error::NotFound(format!("todo {id}")))??;
@@ -213,6 +215,7 @@ impl Store {
         body: Option<&str>,
         priority: Option<Option<Priority>>,
         pr: Option<Option<u32>>,
+        pr_closes: Option<bool>,
         metric: Option<Option<&str>>,
         kill_on: Option<Option<&str>>,
         handling: Option<Option<Handling>>,
@@ -226,8 +229,8 @@ impl Store {
         self.require_change(id, expected_change)?;
         self.db
             .execute(
-                "UPDATE todos SET title = COALESCE(?2, title), body = COALESCE(?3, body), priority = ?4, pr = ?5, metric = ?6, kill_on = ?7, handling = ?8 WHERE id = ?1",
-                params![id, title, body, priority.unwrap_or(current.priority).map(|value| serde_json::to_string(&value)).transpose()?, pr.unwrap_or(current.pr), metric.unwrap_or(current.metric.as_deref()), kill_on.unwrap_or(current.kill_on.as_deref()), handling.unwrap_or(current.handling).map(|value| serde_json::to_string(&value)).transpose()?],
+                "UPDATE todos SET title = COALESCE(?2, title), body = COALESCE(?3, body), priority = ?4, pr = ?5, metric = ?6, kill_on = ?7, handling = ?8, pr_closes = ?9 WHERE id = ?1",
+                params![id, title, body, priority.unwrap_or(current.priority).map(|value| serde_json::to_string(&value)).transpose()?, pr.unwrap_or(current.pr), metric.unwrap_or(current.metric.as_deref()), kill_on.unwrap_or(current.kill_on.as_deref()), handling.unwrap_or(current.handling).map(|value| serde_json::to_string(&value)).transpose()?, pr_closes.unwrap_or(current.pr_closes)],
             )
             ?;
         self.record_change(id, Some(before), after_touch, actor)?;
@@ -261,6 +264,15 @@ impl Store {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         Ok(record.0.zip(record.1))
+    }
+
+    /// SA11346b: records a merge that leaves the Todo open; no Change, no Touch.
+    pub(crate) fn record_merge(&self, id: u32, pr: u32, merged_at: &str) -> Result<(), Error> {
+        self.db.execute(
+            "UPDATE todos SET merge_pr = ?2, merged_at = ?3 WHERE id = ?1",
+            params![id, pr, merged_at],
+        )?;
+        Ok(())
     }
 
     /// T7708c: completes the Todo and records the merge that did it, in one transaction.
@@ -685,7 +697,7 @@ pub(crate) fn list_in(db: &Connection) -> Result<Vec<Todo>, Error> {
         "SELECT id, title, body, done, created_at, updated_at, creator, home, owner, priority, pr, metric, kill_on, handling,
          EXISTS(SELECT 1 FROM blockers b JOIN todos o ON o.id = b.blocker
                 WHERE b.todo = todos.id AND o.done = 0),
-         revision
+         revision, pr_closes
          FROM todos ORDER BY pos, id",
     )?;
     let rows = stmt.query_map([], |r| Ok(todo_row(r)))?;
@@ -734,6 +746,7 @@ fn todo_row(r: &rusqlite::Row<'_>) -> Result<Todo, Error> {
             r.get::<_, Option<String>>(13)?,
             r.get(14)?,
             r.get::<_, u32>(15)?,
+            r.get::<_, bool>(16)?,
         ))
     })()?;
     let (
@@ -753,6 +766,7 @@ fn todo_row(r: &rusqlite::Row<'_>) -> Result<Todo, Error> {
         handling,
         blocked,
         revision,
+        pr_closes,
     ) = row;
     Ok(Todo {
         id,
@@ -772,6 +786,7 @@ fn todo_row(r: &rusqlite::Row<'_>) -> Result<Todo, Error> {
         blockers: Vec::new(),
         refs: Vec::new(),
         pr,
+        pr_closes,
         metric,
         kill_on,
         handling: handling

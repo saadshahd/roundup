@@ -26,6 +26,7 @@ impl Todos {
             owner.as_ref(),
             p.priority,
             p.pr,
+            p.pr_closes.unwrap_or(true),
             p.metric.as_deref(),
             p.kill_on.as_deref(),
             p.handling,
@@ -51,6 +52,7 @@ impl Todos {
             && p.body.is_none()
             && p.priority.is_none()
             && p.pr.is_none()
+            && p.pr_closes.is_none()
             && p.metric.is_none()
             && p.kill_on.is_none()
             && p.handling.is_none()
@@ -69,6 +71,7 @@ impl Todos {
             let todo = store.get(p.id)?;
             if p.priority.is_none_or(|value| value == todo.priority)
                 && p.pr.is_none_or(|value| value == todo.pr)
+                && p.pr_closes.is_none_or(|value| value == todo.pr_closes)
                 && p.metric.as_ref().is_none_or(|value| *value == todo.metric)
                 && p.kill_on
                     .as_ref()
@@ -85,6 +88,7 @@ impl Todos {
             p.body.as_deref(),
             p.priority,
             p.pr,
+            p.pr_closes,
             p.metric.as_ref().map(|value| value.as_deref()),
             p.kill_on.as_ref().map(|value| value.as_deref()),
             p.handling,
@@ -128,6 +132,10 @@ impl Todos {
             || todo.pr != Some(pr)
             || store.merge_record(id)? == Some((pr, merged_at.to_owned()))
         {
+            return Ok(None);
+        }
+        if !todo.pr_closes {
+            store.record_merge(id, pr, merged_at)?;
             return Ok(None);
         }
         let candidates = store.dependents_of(id)?;

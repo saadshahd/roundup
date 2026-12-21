@@ -20,7 +20,9 @@ fn daemon_listing(socket: &Path, reads: Vec<Value>) {
                             seen.store(1, Ordering::SeqCst);
                             continue;
                         }
-                        "rail.tree" => reads[seen.load(Ordering::SeqCst).min(reads.len() - 1)].clone(),
+                        "rail.tree" => {
+                            reads[seen.load(Ordering::SeqCst).min(reads.len() - 1)].clone()
+                        }
                         _ => Value::Null,
                     };
                     write_line(
@@ -51,7 +53,10 @@ async fn sa11346a_a_timed_out_spawn_names_the_child_it_started() {
     let socket = dir.path().join("fake.sock");
     daemon_listing(
         &socket,
-        vec![json!([]), json!([child("757", "audit"), child("700", "other")])],
+        vec![
+            json!([]),
+            json!([child("757", "audit"), child("700", "other")]),
+        ],
     );
     let shim = spawn_shim(&socket, "a1").await;
 
@@ -60,7 +65,10 @@ async fn sa11346a_a_timed_out_spawn_names_the_child_it_started() {
     assert!(message.contains("started: 757"), "{message}");
     assert!(message.contains("a retry is not needed"), "{message}");
     assert!(!message.contains("700"), "{message}");
-    assert!(message.contains("-32004") || message.contains("got no answer"), "{message}");
+    assert!(
+        message.contains("-32004") || message.contains("got no answer"),
+        "{message}"
+    );
 }
 
 #[tokio::test]
@@ -72,6 +80,9 @@ async fn sa11346a_a_timeout_before_the_row_exists_names_no_child() {
 
     let message = spawn_named(&shim, "audit").await;
 
-    assert!(message.contains("the call may have been applied"), "{message}");
+    assert!(
+        message.contains("the call may have been applied"),
+        "{message}"
+    );
     assert!(!message.contains("started:"), "{message}");
 }

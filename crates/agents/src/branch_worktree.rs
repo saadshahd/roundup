@@ -116,19 +116,18 @@ impl Agents {
                 {
                     continue;
                 }
-                let same = match &request.branch {
-                    Some(branch) => match node.worktree() {
-                        Some(worktree) => worktree.branch == *branch,
-                        None => self
-                            .shared
-                            .runs()
-                            .slot(&node.id)
-                            .is_some_and(|slot| slot.requested_branch() == Some(branch.as_str())),
-                    },
-                    None => self.shared.runs().slot(&node.id).is_some_and(|slot| {
-                        slot.is_starting() && slot.requested_branch().is_none()
-                    }),
-                };
+                let same =
+                    match &request.branch {
+                        Some(branch) => match node.worktree() {
+                            Some(worktree) => worktree.branch == *branch,
+                            None => self.shared.runs().slot(&node.id).is_some_and(|slot| {
+                                slot.requested_branch() == Some(branch.as_str())
+                            }),
+                        },
+                        None => self.shared.runs().slot(&node.id).is_some_and(|slot| {
+                            slot.is_starting() && slot.requested_branch().is_none()
+                        }),
+                    };
                 if same {
                     found = Some(node.id.clone());
                     break;
