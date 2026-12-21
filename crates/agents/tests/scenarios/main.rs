@@ -79,6 +79,7 @@ mod ts18;
 mod ts22;
 mod ts8;
 mod turn_status;
+mod typed_writes;
 mod u2539a_changed_files;
 mod u3566;
 mod u3780a_tool_call;
