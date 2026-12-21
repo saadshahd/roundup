@@ -585,7 +585,7 @@ async fn o18_a_refusal_names_the_length_and_the_cap() {
 }
 
 #[tokio::test]
-async fn o19_one_refusal_names_every_cap_broken() {
+async fn o20_a_long_ask_is_still_refused_and_names_only_the_ask() {
     let f = Fixture::new();
     let id = spawn(&f, json!({})).await.unwrap().base.id;
     let before = f.tree().await.len();
@@ -612,11 +612,11 @@ async fn o19_one_refusal_names_every_cap_broken() {
         let err = result.unwrap_err();
         assert_eq!(err.code, code::INVALID_PARAMS);
         assert!(
-            err.message
-                .contains("order ask is 212 characters, max 200; order title is 7 words, max 6"),
+            err.message.contains("order ask is 212 characters, max 200"),
             "{}",
             err.message
         );
+        assert!(!err.message.contains("title"), "{}", err.message);
     }
     assert_eq!(f.tree().await.len(), before);
     assert_eq!(order_of(&f.tree().await, &id), kept);
@@ -648,36 +648,42 @@ async fn o14_an_empty_title_is_invalid_params() {
 }
 
 #[tokio::test]
-async fn o18_a_title_refusal_names_the_length_and_the_cap() {
+async fn o20_a_long_title_is_cut_to_six_words() {
     let f = Fixture::new();
     let id = spawn(&f, json!({})).await.unwrap().base.id;
-    for (title, fits) in [
-        ("one two three four five six", true),
-        ("one two three four five six seven", false),
-    ] {
-        let order = json!({"kind": "work", "title": title, "ask": "a", "limits": []});
-        let results = [
-            spawn(&f, json!({"order": order})).await.map(drop),
-            f.call(
-                "rail.createWorkstream",
-                json!({"name": format!("w{}", title.len()), "parent": null, "order": order}),
-            )
+    for (n, (title, stored)) in [
+        ("one two three four five six", "one two three four five six"),
+        (
+            "one two three four five six seven",
+            "one two three four five six",
+        ),
+        (
+            " one  two\tthree four five six seven eight ",
+            "one two three four five six",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let order =
+            json!({"kind": "work", "title": title, "ask": "a", "done": "d", "limits": ["l"]});
+        let expected: Order = serde_json::from_value(
+            json!({"kind": "work", "title": stored, "ask": "a", "done": "d", "limits": ["l"]}),
+        )
+        .unwrap();
+        let spawned = spawn(&f, json!({"order": order})).await.unwrap();
+        f.call(
+            "rail.createWorkstream",
+            json!({"name": format!("w{n}"), "parent": null, "order": order}),
+        )
+        .await
+        .unwrap();
+        f.call("agent.setOrder", json!({"id": id, "order": order}))
             .await
-            .map(drop),
-            f.call("agent.setOrder", json!({"id": id, "order": order}))
-                .await
-                .map(drop),
-        ];
-        for result in results {
-            match (fits, result) {
-                (true, Ok(())) => {}
-                (false, Err(err)) => {
-                    assert_eq!(err.code, code::INVALID_PARAMS);
-                    assert!(err.message.contains("order title is 7 words, max 6"));
-                }
-                (fits, result) => panic!("{title}: fits {fits}, got {result:?}"),
-            }
-        }
+            .unwrap();
+        let tree = f.tree().await;
+        assert_eq!(order_of(&tree, &spawned.id), Some(expected.clone()));
+        assert_eq!(order_of(&tree, &id), Some(expected));
     }
 }
 

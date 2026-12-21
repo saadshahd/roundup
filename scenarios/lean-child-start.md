@@ -119,3 +119,11 @@ The scout loses the guard too: it has had `Bash` since LC1, so keeping the guard
 4. An unknown name still fails with `INVALID_PARAMS` and changes no Attempt, instruction or fact, as LC8 holds (`lc8_an_unknown_extra_leaves_the_child_running`).
 
 Tests run in `crates/agents` and `crates/rupd` against the fake `claude` (`ROUNDUP_CLAUDE_BIN`) and an in-process Daemon, with no real `claude`. A real-Claude observation is policy: none.
+
+**LC31 extras for an Agent the user started are already its own, so `agent_extras_add` succeeds and changes nothing.** Work order: [#11502](https://github.com/saadshahd/roundup/issues/11502). Module: `crates/agents` (`resume/extras.rs`'s `add_extras`). Found by a Door's report of 2026-12-21: `agent_extras_add` on Agent 637, started by the user, failed with CONFLICT "637 keeps the user's full setup: it was not started by an Agent" (-32003), though the extras it named were all known. A user-started Agent keeps every skill, plugin and MCP server the user's files hold (LC6), so no relaunch can add one (engineering call; the owner can reverse it). Given `agent_extras_add {id, extras}` (LC8) naming an Agent that roundup did not start, then:
+1. Every name is checked as in LC7; each known one is already in the Agent's setup, so the call returns the Agent's `RailNode` and the Agent is not stopped, relaunched or resumed, and its argv, Attempt and Status do not change (`lc31_extras_for_a_user_started_agent_succeed_without_a_relaunch`).
+2. An unknown name fails with `INVALID_PARAMS` naming it and its kind, as LC7 holds, and changes nothing (`lc31_an_unknown_extra_for_a_user_started_agent_is_invalid_params`).
+3. The owner's reach check still comes first: a caller with no reach to the Agent gets the same refusal as for any Agent (policy, `guard_reach`).
+4. An Agent roundup started keeps LC8 and LC30 unchanged; `agent.saveAsMode` still refuses a user-started Agent with `CONFLICT` (A5214b).
+
+Tests run in `crates/agents` against the fake `claude` (`ROUNDUP_CLAUDE_BIN`) and an in-process Daemon, with no real `claude`. A real-Claude observation is policy: none.

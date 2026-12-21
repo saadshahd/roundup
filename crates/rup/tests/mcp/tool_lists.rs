@@ -376,6 +376,7 @@ async fn p16_shared_pad_access_over_public_seams() {
     let listed = reopened.request("pad.list", Value::Null).await.unwrap();
     for mut pad in retained {
         pad.as_object_mut().unwrap().remove("text");
+        pad.as_object_mut().unwrap().remove("picks");
         assert!(listed.as_array().unwrap().contains(&pad));
     }
     let before = reopened.request("pad.list", Value::Null).await.unwrap();
