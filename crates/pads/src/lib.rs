@@ -9,6 +9,7 @@ pub use deletion::{restore, retain};
 mod moving;
 mod name;
 mod operations;
+pub mod pick;
 pub mod reference;
 mod rename;
 mod settle;

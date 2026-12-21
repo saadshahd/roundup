@@ -121,9 +121,15 @@ export const copy = {
   /** @prose */
   pickFill: (letter: string, caption: string, place: { n: number; heading: string | null }, changed = false) =>
     `${changed ? "changed pick to" : "picked"} ${letter} “${caption}” in pick ${place.n}${place.heading === null ? "" : ` under “${place.heading}”`}`,
+  sendingPick: sharedCopy.sending,
   sentTo: (name: string) => `Sent to ${name}`,
+  doorNames: (names: readonly string[]) => names.join(" and "),
+  /** @prose */
+  pickBlockName: (place: { n: number; heading: string | null }) => `pick ${place.n}${place.heading === null ? "" : ` under “${place.heading}”`}`,
   /** @prose */
   pickSent: (lead: string, name: string) => `✓ ${lead} · sent to ${name} · click another option to change`,
+  /** @prose */
+  pickEarlier: (lead: string) => `✓ ${lead} · earlier · click another option to change`,
   pickLead: (letter: string, changed: boolean) => (changed ? `Changed to ${letter}` : `Picked ${letter}`),
   notSent: (why: string) => `Not sent: ${why}`,
   notCleared: (why: string) => `Not cleared: ${why}`,

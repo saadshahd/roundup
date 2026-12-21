@@ -6,7 +6,7 @@ import type { MermaidApi } from "./mermaidBlock";
 import { mountMermaid } from "./mermaidBlock";
 import { mountPick } from "./pickBlock";
 import { mountToy } from "./toyBlock";
-import type { BlockSend } from "./blockSend";
+import type { BlockPick, BlockSend } from "./blockSend";
 import type { Controls, StatechartApi } from "./statechartBlock";
 import { mountStatechart } from "./statechartBlock";
 import { notDrawn, showUnreadable } from "./visualBlocks";
@@ -114,10 +114,10 @@ const drawnKinds = (ask?: BlockSend) =>
   ]);
 
 /** PK1: a `pick` block's options are drawn by the kinds above. PK10: a pick, a `toy` block's (TY1) **Use these** and a statechart's **Ask why** each go through `send`. */
-export const visualKinds = (send: BlockSend = (_agent, _text, show) => { show({ kind: "nobody" }); }) => {
+export const visualKinds = (send: BlockSend = (_agent, _text, show) => { show({ kind: "nobody" }); }, record?: BlockPick) => {
   const kinds = drawnKinds(send);
 
-  kinds.set("pick", { textWhenFocused: false, mount: mountPick(() => drawnKinds(), send) });
+  kinds.set("pick", { textWhenFocused: false, mount: mountPick(() => drawnKinds(), send, record) });
   kinds.set("toy", { textWhenFocused: false, mount: mountToy(send) });
 
   return kinds;
