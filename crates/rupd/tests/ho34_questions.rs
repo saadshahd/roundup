@@ -14,8 +14,13 @@ mod rupd_harness;
 
 use child_run::{BOUND, Run};
 use rpc::Client;
+use rupd::test_support::Call;
 use serde_json::{Value, json};
 use std::time::Duration;
+
+async fn within<T>(what: &str, wait: impl std::future::Future<Output = T>) -> T {
+    rupd::test_support::within(what, BOUND, wait).await
+}
 
 fn typed(screen: &str) -> String {
     let bytes: Vec<u8> = screen
@@ -36,7 +41,7 @@ struct Scene {
 async fn identified(run: &Run, id: &str) -> Client {
     let client = Client::connect(&run.daemon.socket).await.unwrap();
     client
-        .request(
+        .call(
             "daemon.identify",
             json!({"actor":{"kind":"agent","id":id,"parent":null}}),
         )
@@ -53,7 +58,7 @@ async fn scene_with(done: &str, pin: Option<Value>) -> Scene {
     let mut run = Run::start().await;
     let node = run
         .user
-        .request(
+        .call(
             "agent.spawn",
             json!({"name":"worker","cwd":run.dir.path(),"parent":null,"pin":pin,
                 "order":{"kind":"work","title":"Migrate","ask":"migrate the data","done":done,"limits":[]}}),
@@ -65,7 +70,7 @@ async fn scene_with(done: &str, pin: Option<Value>) -> Scene {
     run.attempt = node["attempt"].clone();
     let workstream = run
         .user
-        .request(
+        .call(
             "rail.createWorkstream",
             json!({"name":"door","parent":null,"order":{"kind":"work","ask":"Wait for updates","limits":[]}}),
         )
@@ -73,19 +78,18 @@ async fn scene_with(done: &str, pin: Option<Value>) -> Scene {
         .unwrap();
     let door = run
         .user
-        .request("rail.startDoor", json!({"id":workstream["id"]}))
+        .call("rail.startDoor", json!({"id":workstream["id"]}))
         .await
         .unwrap()["id"]
         .as_str()
         .unwrap()
         .to_owned();
-    tokio::time::timeout(BOUND, async {
+    within("the READY screen", async {
         while !run.screen().await.contains("READY") {
             tokio::task::yield_now().await;
         }
     })
-    .await
-    .unwrap();
+    .await;
     let worker = identified(&run, &run.child).await;
     let door_client = identified(&run, &door).await;
     Scene {
@@ -99,7 +103,7 @@ async fn scene_with(done: &str, pin: Option<Value>) -> Scene {
 impl Scene {
     async fn ask(&self, body: &str) -> u64 {
         self.worker
-            .request(
+            .call(
                 "message.send",
                 json!({"to":self.door,"kind":"question","body":body}),
             )
@@ -118,7 +122,7 @@ impl Scene {
 
     async fn reply(&self, to: u64, body: &str) -> u64 {
         self.door_client
-            .request(
+            .call(
                 "message.send",
                 json!({"to":self.run.child,"kind":"note","body":body,"replyTo":to}),
             )
@@ -132,7 +136,7 @@ impl Scene {
         let id = self
             .run
             .user
-            .request(
+            .call(
                 "message.send",
                 json!({"to":self.run.child,"kind":"note","body":"Blue","replyTo":to}),
             )
@@ -142,19 +146,14 @@ impl Scene {
             .unwrap();
         self.run
             .user
-            .request("message.drop", json!({"id": id}))
+            .call("message.drop", json!({"id": id}))
             .await
             .unwrap();
         id
     }
 
     async fn status(&self, id: u64) -> Value {
-        let listed = self
-            .run
-            .user
-            .request("message.list", json!({}))
-            .await
-            .unwrap();
+        let listed = self.run.user.call("message.list", json!({})).await.unwrap();
         listed
             .as_array()
             .unwrap()
@@ -165,13 +164,12 @@ impl Scene {
     }
 
     async fn delivered(&self, id: u64) {
-        tokio::time::timeout(BOUND, async {
+        within(&format!("Message {id} delivered"), async {
             while self.status(id).await != "delivered" {
                 tokio::task::yield_now().await;
             }
         })
-        .await
-        .unwrap();
+        .await;
     }
 
     async fn end_with_note(&self) {
@@ -181,12 +179,12 @@ impl Scene {
     async fn end_with_note_text(&self, text: &str) {
         self.run
             .user
-            .request("agent.stop", json!({"id": self.run.child}))
+            .call("agent.stop", json!({"id": self.run.child}))
             .await
             .unwrap();
         self.run
             .user
-            .request(
+            .call(
                 "pad.create",
                 json!({"name": format!("note-{}", self.run.child), "text": text}),
             )
@@ -198,12 +196,12 @@ impl Scene {
         let node = self
             .run
             .user
-            .request("agent.pickUp", json!({"id": self.run.child}))
+            .call("agent.pickUp", json!({"id": self.run.child}))
             .await
             .unwrap();
         self.run
             .user
-            .request("agent.spawnPrompt", json!({"id": node["id"]}))
+            .call("agent.spawnPrompt", json!({"id": node["id"]}))
             .await
             .unwrap()["prompt"]
             .as_str()
@@ -214,7 +212,7 @@ impl Scene {
     async fn stop_over_threshold(&self) {
         self.run
             .user
-            .request(
+            .call(
                 "agent.signal",
                 json!({"id":self.run.child,"attempt":self.run.attempt,"payload":{
                     "hook_event_name":"Stop","usage":{"input_tokens":125000}}}),
@@ -226,6 +224,15 @@ impl Scene {
     async fn screen_has_note_ask(&self) -> bool {
         let pad = format!("note-{}", self.run.child);
         typed(&self.run.screen().await).contains(&pad)
+    }
+
+    async fn note_ask_shown(&self) {
+        within("the note ask on the screen", async {
+            while !self.screen_has_note_ask().await {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
     }
 
     async fn finished(&self) -> Value {
@@ -240,7 +247,7 @@ impl Scene {
     async fn rail(&self) -> Vec<Value> {
         self.run
             .user
-            .request("rail.tree", ())
+            .call("rail.tree", ())
             .await
             .unwrap()
             .as_array()
@@ -316,7 +323,7 @@ async fn ho4_call_it_a_day_skips_a_job_waiting_for_a_reply() {
     let day = s
         .run
         .user
-        .request("agent.callItADay", json!({"scope":"project"}))
+        .call("agent.callItADay", json!({"scope":"project"}))
         .await
         .unwrap();
     let asked = day["asked"].as_array().unwrap();
@@ -332,21 +339,14 @@ async fn ho4_a_read_reply_lets_the_hand_off_run() {
     let before = s.finished().await;
     let r = s.reply(q, "Blue").await;
     s.delivered(r).await;
-    tokio::time::timeout(BOUND, async {
+    within("the job's finished time to change", async {
         while matches!(s.finished().await, Value::Null) || s.finished().await == before {
             tokio::task::yield_now().await;
         }
     })
-    .await
-    .unwrap();
+    .await;
     s.stop_over_threshold().await;
-    tokio::time::timeout(BOUND, async {
-        while !s.screen_has_note_ask().await {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
+    s.note_ask_shown().await;
 }
 
 #[tokio::test]
@@ -355,7 +355,7 @@ async fn ho5_a_question_to_a_non_door_peer_does_not_hold_the_job() {
     let peer = s
         .run
         .user
-        .request(
+        .call(
             "agent.spawn",
             json!({"name":"peer","cwd":s.run.dir.path(),"parent":s.door}),
         )
@@ -365,20 +365,14 @@ async fn ho5_a_question_to_a_non_door_peer_does_not_hold_the_job() {
         .unwrap()
         .to_owned();
     s.worker
-        .request(
+        .call(
             "message.send",
             json!({"to":peer,"kind":"question","body":"Which colour?"}),
         )
         .await
         .unwrap();
     s.stop_over_threshold().await;
-    tokio::time::timeout(BOUND, async {
-        while !s.screen_has_note_ask().await {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
+    s.note_ask_shown().await;
 }
 
 #[tokio::test]
@@ -387,12 +381,12 @@ async fn ho6_a_full_note_still_names_the_pad_for_the_questions() {
     s.ask("Which picker colour?").await;
     s.run
         .user
-        .request("agent.stop", json!({"id": s.run.child}))
+        .call("agent.stop", json!({"id": s.run.child}))
         .await
         .unwrap();
     s.run
         .user
-        .request(
+        .call(
             "pad.create",
             json!({"name": format!("note-{}", s.run.child), "text": "n".repeat(32 * 1024)}),
         )
@@ -412,13 +406,7 @@ async fn ho5_a_conflict_failed_reply_lets_the_hand_off_run() {
     let r = s.failed_reply(q).await;
     assert_eq!(s.status(r).await, "dropped");
     s.stop_over_threshold().await;
-    tokio::time::timeout(BOUND, async {
-        while !s.screen_has_note_ask().await {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
+    s.note_ask_shown().await;
 }
 
 #[tokio::test]
@@ -430,7 +418,7 @@ async fn ho5_call_it_a_day_stops_a_job_whose_reply_failed() {
     let day = s
         .run
         .user
-        .request("agent.callItADay", json!({"scope":"project"}))
+        .call("agent.callItADay", json!({"scope":"project"}))
         .await
         .unwrap();
     let asked = day["asked"].as_array().unwrap();
@@ -441,7 +429,7 @@ impl Scene {
     async fn stop(&self) {
         self.run
             .user
-            .request(
+            .call(
                 "agent.signal",
                 json!({"id":self.run.child,"attempt":self.run.attempt,"payload":{"hook_event_name":"Stop"}}),
             )
@@ -456,7 +444,7 @@ impl Scene {
     }
 
     async fn blocked_with_label(&self, wanted: &str) {
-        tokio::time::timeout(BOUND, async {
+        within(&format!("the label {wanted}"), async {
             loop {
                 let rail = self.rail().await;
                 let worker = rail.iter().find(|n| n["id"] == self.run.child).unwrap();
@@ -466,18 +454,16 @@ impl Scene {
                 tokio::task::yield_now().await;
             }
         })
-        .await
-        .unwrap_or_else(|_| panic!("label never became {wanted}"));
+        .await;
     }
 
     async fn kind_becomes(&self, wanted: &str) {
-        tokio::time::timeout(BOUND, async {
+        within(&format!("the kind {wanted}"), async {
             while self.kind().await != wanted {
                 tokio::task::yield_now().await;
             }
         })
-        .await
-        .unwrap_or_else(|_| panic!("kind never became {wanted}"));
+        .await;
     }
 }
 
@@ -523,7 +509,7 @@ async fn ho7_a_question_to_a_non_door_peer_leaves_the_job_done() {
     let peer = s
         .run
         .user
-        .request(
+        .call(
             "agent.spawn",
             json!({"name":"peer","cwd":s.run.dir.path(),"parent":s.door}),
         )
@@ -533,7 +519,7 @@ async fn ho7_a_question_to_a_non_door_peer_leaves_the_job_done() {
         .unwrap()
         .to_owned();
     s.worker
-        .request(
+        .call(
             "message.send",
             json!({"to":peer,"kind":"question","body":"Which colour?"}),
         )
