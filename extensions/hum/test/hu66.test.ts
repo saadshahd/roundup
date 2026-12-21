@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { createRuns, type Host, type Library } from "../src/run.ts";
 import { Kind } from "../src/schema.ts";
-import { linesOf, rowsOf } from "./panel.ts";
+import { landedIn, rowsOf } from "./panel.ts";
 
 const feature = Kind.parse(JSON.parse(readFileSync(new URL("../defaults/kinds/feature.json", import.meta.url), "utf8")));
 
@@ -149,6 +149,6 @@ describe("HU66", () => {
 
 		await approvedReview(t);
 
-		expect(linesOf(t.panels.at(-1)).some((line) => /landed/.test(line))).toBe(false);
+		expect(landedIn(t.panels.at(-1))).toBe(0);
 	});
 });
