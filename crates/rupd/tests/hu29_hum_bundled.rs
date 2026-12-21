@@ -393,17 +393,13 @@ async fn hu95_a_real_daemon_draws_the_panel_and_one_answer_starts_the_kind() {
             .await
             .ok()?;
         let elements = &read["panel"]["elements"];
-        (elements[format!("wait-{id}-chip")].is_object()
-            && elements[format!("wait-{id}-track")].is_object())
-        .then_some(read)
+        elements[format!("wait-{id}-track")]
+            .is_object()
+            .then_some(read)
     })
     .await;
     let elements = &panel["panel"]["elements"];
     assert_eq!(elements[format!("wait-{id}")]["kind"], "wait-row");
-    assert!(
-        elements[format!("wait-{id}-chip")].is_object(),
-        "{elements}"
-    );
     assert_eq!(
         elements[format!("wait-{id}-track")]["kind"],
         "step-track",

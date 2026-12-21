@@ -102,7 +102,7 @@ The statechart `crates/rupd/tests/hum_todo/HumTodo.tla` checked the rules below 
 
 **HU29 hum comes with roundup, and the user turns it on per Project.** Given the App bundle, when rupd starts, then it loads `extensions/hum/` as a built-in Extension folder (`hu29_rupd_loads_the_bundled_hum`). It runs only in Projects where it is on, and the first turn-on asks the approval (HU9; `hu29_hum_runs_only_where_it_is_on`).
 
-**HU29a hum's panel test reads a finished draw.** Given hum waiting on a question, when `hu29_hum_runs_only_where_it_is_on` polls `panel.read`, then the poll returns only a draw holding both `wait-{id}-chip` and `wait-{id}-track`, so a stale draw from the waiting state, with a chip and no track, never fails its `step-track` assertion (`crates/rupd/tests/hu29_hum_bundled.rs`, the "hum's panel" `until`).
+**HU29a hum's panel test reads a finished draw.** Given hum waiting on a question, when `hu29_hum_runs_only_where_it_is_on` polls `panel.read`, then the poll returns only a draw holding `wait-{id}-track` (a row draws a chip or a track, never both), so a stale draw from the waiting state, with a chip and no track, never fails its `step-track` assertion (`crates/rupd/tests/hu29_hum_bundled.rs`, the "hum's panel" `until`).
 
 **HU30 hum's skill is rewritten for roundup.** Policy: the skill tells an Agent to turn hum on, run `rup ci setup` and add the repo secret, and names no path only one Agent program has.
 
