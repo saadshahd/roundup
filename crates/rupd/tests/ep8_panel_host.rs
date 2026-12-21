@@ -2,9 +2,10 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing
+    clippy::indexing_slicing,
+    dead_code,
+    unused_imports
 )]
-#[path = "support/rupd_harness.rs"]
 include!("support/panel_host.rs");
 
 #[tokio::test]

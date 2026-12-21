@@ -1,3 +1,4 @@
+#[path = "rupd_harness.rs"]
 mod rupd_harness;
 
 use rpc::{Client, RpcError};
