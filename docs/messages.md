@@ -71,7 +71,7 @@ A question is one ordinary Message to one receiver. No timer or hop passes it on
 
 ### Model interpretation and observers
 
-The existing `Type(id)` effect denotes the selected delivery transport; for non-user Messages it is an inbox effect, not Terminal typing. Missing/Mismatch leaves the Message pending, outside `step`. The pure model's atomic delivery abstraction does not establish Rust's in-flight, transcript or vendor repeat behavior. The sender/kind routing and receipt observers exercise the Rust path independently of the model. The separate model-correspondence finding remains separate work.
+The existing `Type(id)` effect denotes the selected delivery transport; for non-user Messages it is an inbox effect, not Terminal typing. For a Codex Agent mid-turn the transport is the Stop hand-over (CH1–CH6, `scenarios/typed-delivery-guard.md`), which keeps the same in-flight record, receipt and resend-once rules. Missing/Mismatch leaves the Message pending, outside `step`. The pure model's atomic delivery abstraction does not establish Rust's in-flight, transcript or vendor repeat behavior. The sender/kind routing and receipt observers exercise the Rust path independently of the model. The separate model-correspondence finding remains separate work.
 
 Affected laws: M1 (delivery/receipt and same-id retry), M4 (delivery order), M5 (unique ids and final states), M6 (no silent loss), M7 (receiver ending), M9 (restart replay), M10 (eligible-idle progress). No law may be weakened. The implementing Contract PR updates every changed interface's callers together and keeps the model and this interpretation agreeing. `just proofs` must print `ALL PROOFS CHECK`; it proves models, not Rust wiring.
 

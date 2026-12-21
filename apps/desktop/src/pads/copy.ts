@@ -66,7 +66,7 @@ export const copy = {
   expiredCount: (count: number) => `${count} old ${count === 1 ? sharedCopy.pad : sharedCopy.pads}`,
   notRestored: (count: number) => `Could not restore ${count}.`,
   undo: sharedCopy.todoUndo,
-  undoing: "Undoing…",
+  undoing: sharedCopy.undoing,
   padDeleted: (name: string) => `Pad ${name} was deleted`,
   padSourceMappingFailed: "Pad not saved: edited blocks did not match the source.",
   padRenameVersionMissing: "Pad not renamed: its version was not read.",

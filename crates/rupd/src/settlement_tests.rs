@@ -591,6 +591,18 @@ async fn scl11244a_a_pad_an_open_jobs_order_names_stays_and_an_unnamed_pad_leave
 }
 
 #[tokio::test]
+async fn scl11291a_a_pad_named_inside_a_longer_word_is_not_kept() {
+    let run = Run::start().await;
+    run.pad("key").await;
+    run.pad("audit").await;
+    let job = run
+        .job_ordering("Read audit. Fix the keyboard monkey key-2")
+        .await;
+    run.open_job_settled(&job).await;
+    assert_eq!(run.pad_names().await, ["audit"]);
+}
+
+#[tokio::test]
 async fn scl11244c_once_the_job_has_reported_the_next_settle_clears_its_pad() {
     let run = Run::start().await;
     run.pad("audit").await;
