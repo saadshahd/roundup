@@ -177,7 +177,6 @@ run("u6228 the Rail collapses to a strip", () => {
     expect(await quiet()).toBe(before + 1);
 
     before = await quiet();
-    await page.call(`() => document.activeElement?.blur()`);
     await leader("KeyR", "r");
     expect(await page.call(fade)).toEqual({ slide: "fade", transform: false });
     expect(await quiet()).toBe(before + 1);
