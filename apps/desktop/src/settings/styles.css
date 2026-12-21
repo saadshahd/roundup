@@ -6,11 +6,11 @@
 }
 
 .cover .settings-view {
-  position: absolute;
   pointer-events: auto;
 }
 
 .settings-view {
+  position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
