@@ -15,7 +15,7 @@ export type BlockSource = { name: string; home: string | null; pad?: true };
 export type Delivery =
   | { kind: "idle" }
   | { kind: "sending"; to: string }
-  | { kind: "sent"; to: string; clear?: { text: string; retry: () => void } }
+  | { kind: "sent"; to: string; lead?: string; clear?: { text: string; retry: () => void } }
   | { kind: "failed"; text: string; retry: () => void }
   | { kind: "nobody" };
 
@@ -31,9 +31,14 @@ export const DeliveryLine = (props: { delivery: Delivery }) => {
 
     switch (delivery.kind) {
       case "sending": return { text: copy.sentTo(delivery.to) };
-      case "sent": return delivery.clear
-        ? { text: `${copy.sentTo(delivery.to)}. ${copy.notCleared(delivery.clear.text)}`, retry: delivery.clear.retry }
-        : { text: copy.sentTo(delivery.to) };
+      case "sent": {
+        const sent = delivery.lead === undefined ? copy.sentTo(delivery.to) : copy.pickSent(delivery.lead, delivery.to);
+
+        return delivery.clear
+          ? { text: `${sent}. ${copy.notCleared(delivery.clear.text)}`, retry: delivery.clear.retry }
+          : { text: sent };
+      }
+
       case "failed": return { text: copy.notSent(delivery.text), retry: delivery.retry };
       case "nobody": return { text: copy.notSent(copy.noAgentToSendTo) };
       case "idle": return null;
