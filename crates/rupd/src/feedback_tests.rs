@@ -938,6 +938,38 @@ fn af17_other_signal_refusals_and_other_methods_still_record() {
     ));
 }
 
+async fn pad_read(s: &Setup, agent: &str, name: &str) -> Value {
+    fail(s, agent_actor(agent), "pad.read", json!({"name": name})).await
+}
+
+#[tokio::test]
+async fn af20_a_read_of_a_pad_removed_with_its_workstream_records_no_call() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let ws = call(&s.daemon, "rail.createWorkstream", json!({"name": "w"})).await["id"].clone();
+    call(&s.daemon, "pad.create", json!({"name": "notes"})).await;
+    call(&s.daemon, "pad.move", json!({"name": "notes", "home": ws})).await;
+    call(
+        &s.daemon,
+        "rail.removeSelection",
+        json!({"ids": [ws], "operation": "af19-key"}),
+    )
+    .await;
+    let reply = pad_read(&s, &id, "notes").await;
+    assert_eq!(reply["error"]["code"], rpc::code::NOT_FOUND);
+    assert!(drafts(&s).await.is_empty());
+    assert_eq!(count(&s, &id).await, 0);
+}
+
+#[tokio::test]
+async fn af20_a_read_of_a_pad_never_kept_still_records() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let reply = pad_read(&s, &id, "never").await;
+    assert_eq!(reply["error"]["code"], rpc::code::NOT_FOUND);
+    assert_eq!(drafts(&s).await.len(), 1);
+}
+
 #[test]
 fn af19_a_signal_for_an_ended_run_records_no_call() {
     use crate::route::policy::refused_while_stopping as skipped;
