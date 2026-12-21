@@ -309,25 +309,7 @@ impl Store {
 
     /// Positioned Pads first in position order, then the rest by name as Finder sorts: ignoring case, digit runs by value.
     pub fn list(&self) -> rusqlite::Result<Vec<Pad>> {
-        let mut stmt = self.db.prepare(
-            "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.position, p.need, p.kept, p.key
-             FROM pads p JOIN pad_sources s ON s.pad_key = p.key ORDER BY p.position IS NULL, p.position",
-        )?;
-        let mut rows = stmt
-            .query_map([], |row| {
-                Ok((
-                    row_to_pad(row)?,
-                    row.get::<_, Option<i64>>(8)?,
-                    row.get::<_, String>(11)?,
-                ))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        // The query puts positioned rows first; only the rest has a name order, so a positioned Pad never enters a comparison.
-        let positioned = rows.partition_point(|(_, position, _)| position.is_some());
-        rows.split_at_mut(positioned)
-            .1
-            .sort_by(|(_, _, a), (_, _, b)| alphanumeric_sort::compare_str(a, b));
-        Ok(rows.into_iter().map(|(pad, _, _)| pad).collect())
+        list_in(&self.db)
     }
 
     pub fn needing(&self) -> rusqlite::Result<Vec<Pad>> {
@@ -552,6 +534,28 @@ pub(crate) fn visibility_text(visibility: RailVisibility) -> &'static str {
         RailVisibility::Shown => "shown",
         RailVisibility::Internal => "internal",
     }
+}
+
+pub fn list_in(db: &Connection) -> rusqlite::Result<Vec<Pad>> {
+    let mut stmt = db.prepare(
+        "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.position, p.need, p.kept, p.key
+         FROM pads p JOIN pad_sources s ON s.pad_key = p.key ORDER BY p.position IS NULL, p.position",
+    )?;
+    let mut rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row_to_pad(row)?,
+                row.get::<_, Option<i64>>(8)?,
+                row.get::<_, String>(11)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    // The query puts positioned rows first; only the rest has a name order, so a positioned Pad never enters a comparison.
+    let positioned = rows.partition_point(|(_, position, _)| position.is_some());
+    rows.split_at_mut(positioned)
+        .1
+        .sort_by(|(_, _, a), (_, _, b)| alphanumeric_sort::compare_str(a, b));
+    Ok(rows.into_iter().map(|(pad, _, _)| pad).collect())
 }
 
 #[cfg(test)]

@@ -159,7 +159,7 @@ pub(crate) fn open_naming(path: &Path) -> rusqlite::Result<rusqlite::Connection>
             .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
     }
     let db = rusqlite::Connection::open(path)?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS naming (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_renaming INTEGER NOT NULL, naming_guide TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sharing (id INTEGER PRIMARY KEY CHECK(id = 1), relay TEXT NOT NULL)")?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS naming (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_renaming INTEGER NOT NULL, naming_guide TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sharing (id INTEGER PRIMARY KEY CHECK(id = 1), relay TEXT NOT NULL); CREATE TABLE IF NOT EXISTS reporting (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_reports INTEGER NOT NULL)")?;
     Ok(db)
 }
 
@@ -193,6 +193,34 @@ pub(crate) fn write_naming(
 ) -> rusqlite::Result<()> {
     db.execute("INSERT INTO naming VALUES (1, ?1, ?2) ON CONFLICT(id) DO UPDATE SET automatic_renaming = excluded.automatic_renaming, naming_guide = excluded.naming_guide",
         rusqlite::params![settings.automatic_renaming, settings.naming_guide])?;
+    Ok(())
+}
+
+pub(crate) fn read_reporting(
+    db: &rusqlite::Connection,
+) -> rusqlite::Result<contracts::project::ReportingSettings> {
+    use rusqlite::OptionalExtension;
+    db.query_row(
+        "SELECT automatic_reports FROM reporting WHERE id = 1",
+        [],
+        |row| {
+            Ok(contracts::project::ReportingSettings {
+                automatic_reports: row.get(0)?,
+            })
+        },
+    )
+    .optional()
+    .map(Option::unwrap_or_default)
+}
+
+pub(crate) fn write_reporting(
+    db: &rusqlite::Connection,
+    settings: &contracts::project::ReportingSettings,
+) -> rusqlite::Result<()> {
+    db.execute(
+        "INSERT INTO reporting VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET automatic_reports = excluded.automatic_reports",
+        [settings.automatic_reports],
+    )?;
     Ok(())
 }
 

@@ -154,6 +154,8 @@
     Method { name: "ask.pick", params: "ask_PickParams", result: "ask_Ask" },
     Method { name: "daemon.getNaming", params: "null", result: "project_NamingSettings" },
     Method { name: "daemon.setNaming", params: "project_NamingSettings", result: "null" },
+    Method { name: "daemon.getReporting", params: "null", result: "project_ReportingSettings" },
+    Method { name: "daemon.setReporting", params: "project_ReportingSettings", result: "null" },
     Method { name: "share.start", params: "share_StartShareParams", result: "share_ShareLink" },
     Method { name: "share.stop", params: "share_ShareParams", result: "null" },
     Method { name: "share.revoke", params: "share_ShareParams", result: "null" },
