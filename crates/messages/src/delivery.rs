@@ -229,6 +229,7 @@ async fn try_resync(inner: &Arc<Inner>) -> Result<bool, Error> {
     Ok(true)
 }
 
+#[async_recursion::async_recursion]
 async fn on_idle(
     inner: &Arc<Inner>,
     agent: &str,

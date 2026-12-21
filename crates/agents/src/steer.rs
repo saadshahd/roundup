@@ -457,6 +457,7 @@ impl Shared {
     /// Steer, which goes before any Message. `text` goes out once, as one
     /// bracketed paste and then `\r` as a write of its own, when `id` is `idle`.
     /// User slash commands also accept post-write local-command Signals (A2698a). `first` binds the initial Steer to its Attempt. Nothing is written again on any failure.
+    #[async_recursion::async_recursion]
     pub(super) async fn prompt(
         &self,
         id: &str,

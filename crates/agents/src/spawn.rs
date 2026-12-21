@@ -683,9 +683,10 @@ impl Agents {
     /// Start Claude Code for node `id`, marked as starting, in a Terminal recorded in the Rail,
     /// then register and watch it; returns the Terminal's id. Failed cleanup keeps its Worktree
     /// ownership record so reopening can recover it without deleting unrelated work.
-    pub(super) async fn run_agent(
+    #[async_recursion::async_recursion]
+    pub(super) async fn run_agent<'a: 'async_recursion>(
         &self,
-        launch: Launch<'_>,
+        launch: Launch<'a>,
         first: Option<String>,
         startup_context: bool,
     ) -> Result<String, RpcError> {
