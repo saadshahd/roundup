@@ -60,6 +60,7 @@ pub(crate) enum After {
     PadCreate,
     RailRemove,
     PadDelete,
+    PadPick,
     /// A7494a: a `mode` spawn starts the Mode it saved.
     Spawn,
     /// HU5: an Extension hears the `taken` or `answered` the call caused.
@@ -132,6 +133,12 @@ pub(crate) fn open_to_unjoined(method: &str) -> bool {
 
 pub(crate) fn closes_terminal(method: &str) -> bool {
     method == "terminal.close"
+}
+
+pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool {
+    method == "agent.signal"
+        && err.code == rpc::code::CONFLICT
+        && err.message.ends_with(" is stopping")
 }
 
 /// The row of `method`, or `None` for a name the Daemon does not serve.
@@ -303,6 +310,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("pad.list", PLAIN),
     ("pad.move", Policy { gate: Gate::Workstream, serial: Serial::Yes, ..PLAIN }),
     ("pad.need", Policy { serial: Serial::Yes, ..PLAIN }),
+    ("pad.pick", Policy { after: After::PadPick, serial: Serial::Yes, ..PLAIN }),
     ("pad.read", Policy { serial: Serial::Yes, ..PLAIN }),
     ("pad.redoDelete", Policy { after: After::PadDelete, serial: Serial::Yes, ..PLAIN }),
     ("pad.rename", Policy { serial: Serial::Yes, ..PLAIN }),

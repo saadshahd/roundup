@@ -195,6 +195,8 @@ import type { MoveParams as pad_MoveParams } from "./pad/MoveParams";
 import type { NeedParams as pad_NeedParams } from "./pad/NeedParams";
 import type { Pad as pad_Pad } from "./pad/Pad";
 import type { PadName as pad_PadName } from "./pad/PadName";
+import type { PadPickParams as pad_PadPickParams } from "./pad/PadPickParams";
+import type { PadPicked as pad_PadPicked } from "./pad/PadPicked";
 import type { PadReadParams as pad_PadReadParams } from "./pad/PadReadParams";
 import type { PadRow as pad_PadRow } from "./pad/PadRow";
 import type { RedoDeleteParams as pad_RedoDeleteParams } from "./pad/RedoDeleteParams";
@@ -416,6 +418,7 @@ export type RpcMethods = {
   "pad.reorder": { params: pad_ReorderParams; result: pad_Pad };
   "pad.setVisibility": { params: pad_SetVisibilityParams; result: pad_Pad };
   "pad.need": { params: pad_NeedParams; result: pad_Pad };
+  "pad.pick": { params: pad_PadPickParams; result: pad_PadPicked };
   "pad.keep": { params: pad_KeepParams; result: pad_Pad };
   "pad.cleared": { params: null; result: pad_SettleClear[] };
   "pad.move": { params: pad_MoveParams; result: pad_Pad };

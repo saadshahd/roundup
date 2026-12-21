@@ -8,7 +8,7 @@ mod guest_tests;
 pub(crate) mod marks;
 pub(crate) mod policy;
 
-use policy::{Actor as Caller, After, Entry, Gate, Policy, policy};
+use policy::{Actor as Caller, After, Entry, Gate, Policy, policy, refused_while_stopping};
 
 /// EP1: a method behind `Gate::Attested` runs only on a connection that sent the start's secret.
 pub(crate) fn require_attested(gate: Gate, conn: &Conn) -> Result<(), RpcError> {
@@ -129,6 +129,7 @@ impl Daemon {
         };
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
+            && !refused_while_stopping(method, err)
         {
             let recorded = self
                 .agents
@@ -437,6 +438,12 @@ impl Daemon {
             Gate::Owner => self.require_owner(&params).await?,
             Gate::UserOrAsker => self.require_user_or_asker(&conn.actor, &params)?,
             Gate::Terminal | Gate::ChildRead => {
+                if row.gate == Gate::ChildRead
+                    && let Some(id) = params.get("id").and_then(|v| v.as_str())
+                    && self.terminals.owner(id).is_none()
+                {
+                    return Err(self.agents.not_a_terminal(&conn.actor, id));
+                }
                 if policy::closes_terminal(method)
                     && let Some(id) = params.get("id").and_then(|v| v.as_str())
                 {
@@ -547,7 +554,7 @@ impl Daemon {
         }
         let reread = match row.after {
             After::MessageSend => note_run.is_some(),
-            After::PromptQueue | After::Spawn => true,
+            After::PromptQueue | After::Spawn | After::PadPick => true,
             _ => false,
         };
         let (sent, params) = if reread {
@@ -584,6 +591,9 @@ impl Daemon {
                 self.publications.invalidate_revoked()?;
                 self.bus
                     .emit(conn.actor.clone(), contracts::EventData::DeliverableChanged);
+            }
+            After::PadPick if outcome.is_ok() => {
+                return self.deliver_pick(conn, &params, outcome?).await;
             }
             After::TodoNotice if outcome.is_ok() => {
                 self.extensions.tell_notices(self).await;

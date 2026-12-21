@@ -6,12 +6,6 @@
   min-block-size: 0;
 }
 
-.storage-center .settings-center {
-  flex: 1;
-  min-block-size: 0;
-  block-size: auto;
-}
-
 .storage-failure {
   flex: none;
   padding: var(--space-3);

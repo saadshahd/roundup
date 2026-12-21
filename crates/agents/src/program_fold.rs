@@ -269,6 +269,7 @@ impl ProgramFold {
                 self.settle(prior.kind, prior.label, false)
             }
             Observation::Delivered => self.delivered(),
+            Observation::QuietPrompt => None,
             Observation::Interrupted => {
                 self.interrupted = true;
                 None

@@ -23,7 +23,7 @@ impl Observation {
             Self::Silent => "silent",
             Self::Screen(_) => "screen",
             Self::ScreenAsked { .. } | Self::Output => "screen asked",
-            Self::Interrupted => "interrupt",
+            Self::Interrupted | Self::QuietPrompt => "interrupt",
             Self::Commands(_) => "commands",
             Self::Order(_) => "order",
             Self::Declared(_) => "declared weight",
@@ -658,6 +658,7 @@ impl Shared {
             Effect::AckInterrupt => {
                 if let Some(waiting) = run.take_interrupt() {
                     let _ = waiting.send(());
+                    claude_code::toolcall::interrupt(&mut agent_facts.tool_call, (self.clock)());
                 }
             }
             Effect::Exit => {

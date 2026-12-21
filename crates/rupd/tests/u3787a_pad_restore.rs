@@ -614,6 +614,7 @@ async fn u3787a_consumed_restore_does_not_reverse_a_later_rename() {
     assert_eq!(call(&w, "pad.read", json!({"name":"Moved"})).await, renamed);
     let mut row = renamed;
     row.as_object_mut().unwrap().remove("text");
+    row.as_object_mut().unwrap().remove("picks");
     assert_eq!(call(&w, "pad.list", Value::Null).await, json!([row]));
 }
 

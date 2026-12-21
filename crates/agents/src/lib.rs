@@ -175,6 +175,7 @@ pub enum Observation {
     Screen(Vec<String>),
     /// TS1: roundup wrote an Interrupt, so the next idle title ends the turn that has no Stop.
     Interrupted,
+    QuietPrompt,
     Order(Option<String>),
     Declared(contracts::Weight),
     /// A7180b: the model read the Stop of `turn` that began at `started` and found it asks
@@ -622,7 +623,7 @@ use door::{Scan, scan_interval_from_env};
 use ending::{Ending, RailPublication};
 pub use events::InboxObserver;
 use events::{channel_deadline_from_env, channel_in, interrupt_bound_from_env, watch};
-use rail_view::{agent_lock, valid_explicit_order};
+use rail_view::{agent_lock, cut_title, valid_explicit_order};
 use registration::{hold, save_signal_conversation};
 use resume::{Abandoned, Resumption};
 use spawn::{Attach, Launch, Origin};

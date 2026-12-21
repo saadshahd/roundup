@@ -47,7 +47,10 @@ impl Facts {
             star: matches!(observation, Observation::Title(title) if title.starts_with('✳')),
             exited: matches!(observation, Observation::Exit { .. }),
             over: matches!(observation, Observation::Exit { .. } | Observation::Stopped),
-            acks: matches!(observation, Observation::Title(_) | Observation::Tick),
+            acks: matches!(
+                observation,
+                Observation::Title(_) | Observation::Tick | Observation::QuietPrompt
+            ),
         }
     }
 

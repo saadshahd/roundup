@@ -429,6 +429,37 @@ impl Agents {
             .guard_terminal_read(actor, terminal, owner, pane_readable)
     }
 
+    pub fn not_a_terminal(&self, actor: &Actor, id: &str) -> RpcError {
+        let mut message = format!(
+            "not found: terminal {id}; a Terminal id is the terminal_id of rail.tree, not an Agent id"
+        );
+        let nodes = self.shared.rail().tree().ok();
+        let named = nodes.and_then(|nodes| {
+            let node = nodes
+                .into_iter()
+                .find(|node| node.id == id && node.kind() == NodeKind::Agent)?;
+            let in_reach = actor.kind != contracts::ActorKind::Agent
+                || self
+                    .shared
+                    .reach(&actor.id)
+                    .is_ok_and(|reach| reach.contains(id));
+            in_reach.then_some(node)
+        });
+        if let Some(node) = named {
+            match node.terminal_id() {
+                Some(terminal) => message.push_str(&format!(
+                    "; Agent {id} is {name} and its terminal_id is {terminal}",
+                    name = node.name
+                )),
+                None => message.push_str(&format!(
+                    "; Agent {id} is {name} and has no running Terminal",
+                    name = node.name
+                )),
+            }
+        }
+        RpcError::new(code::NOT_FOUND, message)
+    }
+
     pub fn guard_terminal_close(&self, terminal: &str) -> Result<(), RpcError> {
         let owner = self.shared.rail().tree()?.into_iter().find(|node| {
             node.kind() == NodeKind::Agent && node.terminal_id().as_deref() == Some(terminal)
@@ -847,6 +878,33 @@ impl Shared {
     /// when `id` has a turn to end; this returns when the Agent's title shows it is no longer
     /// working (`Kind::Idle`) or a question's Kind leaves `needs-you` (H4702a). Physical completion precedes the title timeout; `NOT_ACKED`
     /// means the Escape was written but its outcome is uncertain. Nothing is retried.
+    fn quiet_prompt_ends_turn(&self, id: &str, terminal_id: &str) -> bool {
+        let attempt = match self.runs().slot(id) {
+            Some(Slot::Running(run)) => run.attempt().to_owned(),
+            _ => return false,
+        };
+        let quiet = self
+            .terminals
+            .read_screen(terminal_id, None)
+            .is_ok_and(|screen| claude_code::starting::quiet_prompt(&screen.lines));
+        if !quiet
+            || self
+                .observe(Actor::daemon(), id, &attempt, Observation::QuietPrompt)
+                .is_err()
+        {
+            return false;
+        }
+        let idle = matches!(
+            self.runs().slot(id),
+            Some(Slot::Running(run))
+                if run.view().status.as_ref().is_some_and(|status| status.kind == Kind::Idle)
+        );
+        if idle && let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
+            run.take_interrupt();
+        }
+        idle
+    }
+
     pub(super) async fn interrupt(&self, id: &str) -> Result<(), RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let not_found = || RpcError::not_found(format!("{name} is not running"));
@@ -922,6 +980,7 @@ impl Shared {
             }
             Ok(()) => match tokio::time::timeout(self.steer.interrupt_bound, acked).await {
                 Ok(Ok(())) => return Ok(()),
+                _ if self.quiet_prompt_ends_turn(id, &terminal_id) => return Ok(()),
                 _ => {
                     let name = self.rail().name_or_gone(id)?;
                     log::warn!("agents: {id}: the title did not change after the interrupt");

@@ -488,6 +488,7 @@ export const App = (props: {
           <WindowBar
             app={props.app}
             onFailure={setWindowFailure}
+            covered={settingsOpen()}
             project={renamingProjects().get(projects.active() ?? "")?.name ?? activeTab()?.project.name}
             rail={railOf(projects.active() ?? "")}
             notice={<Toasts queue={toasts} />}
@@ -532,7 +533,6 @@ export const App = (props: {
             return <FloatingLine class="todo-undo" message={failure()} dismiss={undo.dismiss} action={<Show when={undo.uncertain()}><BusyButton kind="quiet" busy={undo.pending()} busyLabel={copy.retrying} onClick={() => undo.retryDelete()}>{copy.todoDeleteRetry}</BusyButton></Show>} />;
           }}</For>
           <div class="centre-frame">
-          <div class="settings-center">
           <div class={{ "settings-center-content": true, "share-guest": props.guest !== undefined }} inert={settingsOpen()} style={{ visibility: settingsOpen() ? "hidden" : "visible" }}>
           <Show when={props.guest}>{guest => <InProject open={activeConnection()}>{open => <GuestShare app={open.app} guest={guest()} onFailure={message => setNativeFailure({ message })} />}</InProject>}</Show>
           <Show when={projects.tabs().length > 0} fallback={<ChooseProject app={props.app} onOpen={path => void projects.open(path)} failure={projects.failure()} onChoose={() => void projects.choose()} onRetry={projects.readFailure() ? () => void projects.reload() : undefined} />}>
@@ -544,15 +544,15 @@ export const App = (props: {
           </Show>
           </div>
           <Show when={forkAsked()}><Loading><ForkSheet app={props.app} open={forkOpen()} sources={forkSources} onClose={() => setForkOpen(false)} /></Loading></Show>
-          <UpdatesHost app={props.app} notify={toasts.notify}><AppSettings app={props.app} project={() => projects.active()} connectionOf={connectionOf} view={settingsView} navigation={() => {
-            const open = activeConnection();
-
-            return `${projects.active()}\n${open?.rail.selected()}`;
-          }} /></UpdatesHost>
-          </div>
           </div>
           </div>
         }
+        cover={<UpdatesHost app={props.app} notify={toasts.notify}><AppSettings app={props.app} project={() => projects.active()} connectionOf={connectionOf} view={settingsView} navigation={() => {
+            const open = activeConnection();
+
+            return `${projects.active()}\n${open?.rail.selected()}`;
+          }} /></UpdatesHost>}
+        covered={settingsOpen()}
         shelfTabs={<Tabs.RootProvider value={shelfTabs} style={{ display: "contents" }} onKeyDown={shelfFocus.moveFocus}>
           <Show when={frame.rendered()}><InProject open={activeConnection()} failure={activeFailure()} failed={() => <ShelfTabs frame={frame} onToggle={shelfFocus.toggle} />}>
             {() => <ProjectShelfTabs frame={frame} onToggle={shelfFocus.toggle} />}

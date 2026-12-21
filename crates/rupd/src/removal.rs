@@ -682,6 +682,7 @@ mod tests {
             .await
             .unwrap();
         kept.as_object_mut().unwrap().remove("text");
+        kept.as_object_mut().unwrap().remove("picks");
         let mut events = daemon.bus.subscribe();
         call(&daemon, "rail.remove", json!({"id":r1}))
             .await
