@@ -180,6 +180,14 @@ p {
   }
 }
 
+.centre[data-rail-slide="click"] { transition: transform var(--duration-drawer) var(--easing-out); }
+
+.centre[data-rail-slide="key"] { transition: transform var(--duration-key) var(--easing-out); }
+
+.centre:is([data-rail-shift], [data-rail-lift]) { transform: translateX(calc(var(--rail-peek-width) - var(--rail-strip-width))); }
+
+.centre[data-rail-lift] { transition: none; }
+
 .rail-scroll {
   padding-left: 0;
   padding-right: 0;

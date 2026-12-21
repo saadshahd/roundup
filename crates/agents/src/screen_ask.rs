@@ -7,6 +7,7 @@ use crate::agent::Runs;
 use crate::{Observation, Shared, Slot, StatusSource};
 
 pub(crate) const QUIET: Duration = Duration::from_millis(2000);
+const SETTLE: Duration = Duration::from_millis(300);
 const POLL: Duration = Duration::from_millis(500);
 const BOUND: Duration = Duration::from_secs(20);
 const LINES: usize = 20;
@@ -104,6 +105,29 @@ impl Shared {
                 self.ask_screen(id, attempt, kind, screen);
             }
         }
+    }
+
+    pub(crate) fn ask_agy_stop(&self, id: &str, attempt: &str) {
+        let Some(shared) = self.me.upgrade() else {
+            return;
+        };
+        let (id, attempt) = (id.to_owned(), attempt.to_owned());
+        tokio::spawn(async move {
+            tokio::time::sleep(SETTLE).await;
+            let Some((terminal, Kind::Idle)) = shared.screen_ask_target(&id) else {
+                return;
+            };
+            let Ok(screen) = shared.terminals.read_screen(&terminal, None) else {
+                return;
+            };
+            if let Some(label) = crate::agy::hook::screen_asks(&screen.lines) {
+                let asked = Observation::ScreenAsked {
+                    from: Kind::Idle,
+                    label,
+                };
+                shared.send_screen(&id, &attempt, asked);
+            }
+        });
     }
 
     fn send_screen(&self, id: &str, attempt: &str, observation: Observation) {
