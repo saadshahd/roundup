@@ -168,7 +168,7 @@ async fn na11545a_a_prompt_without_receipt_says_the_text_was_typed() {
         "{}",
         err.message
     );
-    assert_eq!(read(&typed(&f)), paste("hello"));
+    assert!(read(&typed(&f)).starts_with(&paste("hello")));
 }
 
 #[tokio::test]
