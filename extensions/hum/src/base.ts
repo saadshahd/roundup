@@ -7,10 +7,8 @@ const git = async (cwd: string, ...args: readonly string[]): Promise<string> => 
 
 const holds = (cwd: string, ...args: readonly string[]): Promise<boolean> => git(cwd, ...args).then(() => true, () => false);
 
-/** The lines of git's output that name a cause, the most telling first; `failed to push some refs` names none. */
 const CAUSES = [/^remote: error: (.+)/m, /^remote: (.*denied.*)/im, /^fatal: (.+)/m, /^error: (?!failed to push)(.+)/m, /^ ! (.+)/m];
 
-/** Git's own reason for a failed command, in one line. */
 const reasonOf = (said: string): string =>
 	(CAUSES.map((cause) => cause.exec(said)?.[1]).find((line) => line !== undefined) ?? said.trim().split("\n").at(-1) ?? "").trim().replace(/\.$/, "");
 
@@ -22,7 +20,6 @@ const orReason = async (work: Promise<unknown>, lead: string): Promise<void> => 
 	}
 };
 
-/** How the local base stands to its remote, read fresh: `behind` when the remote holds every commit of it, `alone` when the remote has no such branch. */
 const standing = async (project: string, base: string): Promise<"no-remote" | "alone" | "behind" | "ahead"> => {
 	if ((await git(project, "remote")) === "") return "no-remote";
 
@@ -39,12 +36,10 @@ const standing = async (project: string, base: string): Promise<"no-remote" | "a
 	throw new Error(`${base} here and on the remote each have commits the other lacks. Run \`git pull --rebase origin ${base}\` in the Project's folder`);
 };
 
-/** HU134: brings the checked-out base up to its remote by fast-forward, so a change lands on the newest commit and its push is taken. */
 export const syncBase = async (project: string, base: string): Promise<void> => {
 	if ((await standing(project, base)) === "behind") await orReason(git(project, "merge", "--ff-only", `refs/remotes/origin/${base}`), `${base} cannot take the remote's newer commits`);
 };
 
-/** HU66: puts the base on its remote. A base with no remote, or one the remote already holds, has nothing to push. */
 export const pushBase = async (project: string, base: string): Promise<void> => {
 	const at = await standing(project, base);
 

@@ -25,7 +25,6 @@ const commit = (cwd: string, file: string, text = file): void => {
 	git(cwd, "commit", "-m", file);
 };
 
-/** A Project on `main` and, unless `alone`, its remote and a colleague's clone of it. */
 const repos = (alone = false) => {
 	const root = mkdtempSync(join(tmpdir(), "hu134-"));
 	const [remote, project, colleague] = [join(root, "remote.git"), join(root, "project"), join(root, "colleague")];
@@ -43,7 +42,6 @@ const repos = (alone = false) => {
 	return { root, remote, project, colleague };
 };
 
-/** hum on a docs Todo whose Landing rebases `hum/1` on the local base and fast-forwards it, over real git. */
 const hum = (project: string, saved?: Saved) => {
 	const asks: { text: string; choices: readonly string[] }[] = [];
 	const panels: Panel[] = [];
@@ -98,7 +96,6 @@ const hum = (project: string, saved?: Saved) => {
 		runs, asks, panels, spawns, done,
 		cause: () => rowsOf(panels.at(-1))[0]?.chip,
 		buttons: () => buttonsOf(panels.at(-1), "wait-1").map((button) => button.label),
-		/** Takes the Todo and ends its build step with `file` committed on `hum/1`. */
 		build: async (file: string, text?: string) => {
 			git(project, "worktree", "add", "-q", "-b", "hum/1", tree);
 			commit(tree, file, text);
@@ -125,7 +122,6 @@ describe("HU134", { timeout: 20_000 }, () => {
 
 	it("hu134_push_again_lands_a_base_the_remote_already_holds", async () => {
 		const { project, colleague } = repos();
-		// The record hum kept of the owner's idea on 2026-12-21, less its counts.
 		const kept = JSON.parse(`{"run":{"kind":"docs","state":"merging","talks":true,"log":["run"],"fixRuns":[],"entered":"merging","last":"2","unpushed":true,"held":"stuck","why":"landed locally, not pushed"},"ask":{"text":"Push again, or stop?","choices":["Push again","Stop"]}}`);
 		const h = hum(project, kept);
 
@@ -174,7 +170,6 @@ describe("HU134", { timeout: 20_000 }, () => {
 		const { project, remote } = repos();
 		const h = hum(project);
 
-		// Git refuses a push to a branch that is checked out: a refusal with no hook script to run.
 		git(remote, "config", "core.bare", "false");
 		await h.build("ours");
 
