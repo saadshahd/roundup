@@ -112,6 +112,34 @@ pub(crate) fn check_role(
     Ok(role)
 }
 
+pub(crate) fn check_fits(
+    order: &Order,
+    prompt: Option<&str>,
+    pin: Option<&Pin>,
+    role: Option<contracts::agent::SpawnRole>,
+) -> Result<(), RpcError> {
+    let pin_len = pin
+        .and_then(pin_line)
+        .map_or(0, |line| "\n\n".len() + line.len());
+    let hint_len = if role == Some(contracts::agent::SpawnRole::Job) {
+        crate::rail::hint_reserve()
+    } else {
+        0
+    };
+    let size = steer(order, prompt).len() + pin_len + hint_len;
+    let limit = crate::context_fit::MAX_BODY_BYTES;
+    if size > limit {
+        return Err(RpcError::new(
+            code::INVALID_PARAMS,
+            format!(
+                "body must be 1 to {limit} bytes; the order text is {size} bytes, {} over",
+                size - limit
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// O2, O8: the Order a spawn starts with and the prompt kept beside it.
 pub(crate) fn order_of(
     prompt: Option<String>,
