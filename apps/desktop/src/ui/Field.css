@@ -123,3 +123,13 @@
 [data-slot="field"] [data-slot="input"][type="datetime-local"] {
   cursor: pointer;
 }
+
+[data-slot="field"] .field-bare,
+[data-slot="field"] .field-bare:is(:focus-visible, :disabled) {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--transparent);
+  outline: none;
+}

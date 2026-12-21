@@ -1,5 +1,15 @@
-/* U3764: the settings view covers the centre only, on Tokens; the Rail and the Shelf stay beside it. */
-.settings-center .settings-view {
+/* U11217a: the settings view covers the whole window, on Tokens. */
+.cover {
+  position: absolute;
+  inset: var(--header-height) 0 0;
+  pointer-events: none;
+}
+
+.cover .settings-view {
+  pointer-events: auto;
+}
+
+:is(.cover, .centre-frame) .settings-view {
   position: absolute;
 }
 
@@ -72,7 +82,6 @@
   gap: var(--space-3);
 }
 
-.settings-center,
 .settings-center-content {
   position: relative;
   height: 100%;
@@ -138,7 +147,6 @@
 }
 
 .centre-frame { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.centre-frame .settings-center { flex: 1; height: auto; min-height: 0; }
 .settings-sections {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -351,8 +359,7 @@
 .settings-field .app-select { padding: 0; }
 .settings-field .app-select:not(:first-child) { border-top: 0; }
 .settings-history { display: flex; gap: var(--space-1); align-items: center; }
-.settings-center { display: flex; flex-direction: column; }
-.settings-center .settings-center-content { flex: 1; height: auto; min-height: 0; }
+.centre-frame .settings-center-content { flex: 1; height: auto; min-height: 0; }
 .settings-appearance-preview { display: flex; background: var(--gray-1); color: var(--gray-12); --interface-scale: 1; --text-body: calc(var(--text-body-base) * var(--interface-scale)); font-size: var(--text-body); }
 .settings-appearance-preview[data-scale="small"] { --interface-scale: var(--scale-small); --text-body: calc(var(--text-body-base) * var(--interface-scale)); }
 .settings-appearance-preview[data-scale="large"] { --interface-scale: var(--scale-large); --text-body: calc(var(--text-body-base) * var(--interface-scale)); }
