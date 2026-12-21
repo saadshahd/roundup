@@ -3,7 +3,7 @@ import { createRoot } from "solid-js";
 import { afterEach, expect, it } from "vitest";
 import { appChordsWithoutCommand, registerKeys } from "../keys/registry";
 import { createNativeGpuEmulators } from "./nativeEmulator";
-import { setupMockIpc } from "./nativeEmulatorHarness";
+import { setupMockIpc } from "./nativeEmulatorHarness.test";
 
 afterEach(() => clearMocks());
 
