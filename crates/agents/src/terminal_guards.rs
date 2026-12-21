@@ -1,8 +1,6 @@
 use super::*;
 
 impl Agents {
-    /// H11, H13, M7: the user, or an Agent for any other node (AP4), may Steer or Interrupt; an
-    /// Extension may not.
     pub(super) fn may_steer(&self, actor: &Actor, id: &str, verb: &str) -> Result<(), RpcError> {
         if actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(format!(
@@ -14,14 +12,10 @@ impl Agents {
         self.shared.guard_reach(actor, id, false)
     }
 
-    /// M7: a missing node is NOT_FOUND; otherwise an Agent needs Reach, or its own id
-    /// when `itself` permits it. This is the same check the Agent's command dispatch uses.
     pub fn guard_reach(&self, actor: &Actor, id: &str, itself: bool) -> Result<(), RpcError> {
         self.shared.guard_reach(actor, id, itself)
     }
 
-    /// M13, B54: whether `actor` may use Terminal `terminal`, whose `owner` is as `terminal.list` says;
-    /// `pane_readable` lets an ownerless pane of an Agent in its Reach through, as a read does.
     pub fn guard_terminal_read(
         &self,
         actor: &Actor,
@@ -80,7 +74,6 @@ impl Agents {
         }
     }
 
-    /// B53: whether `actor` may ask the App to show Terminal `terminal`.
     pub fn guard_terminal_show(
         &self,
         actor: &Actor,
@@ -90,7 +83,6 @@ impl Agents {
         self.shared.guard_terminal_show(actor, terminal, owner)
     }
 
-    /// M14: whether `actor` may set the Route in `params`.
     pub fn guard_route(&self, actor: &Actor, params: &Value) -> Result<(), RpcError> {
         self.shared.guard_route(actor, params)
     }
