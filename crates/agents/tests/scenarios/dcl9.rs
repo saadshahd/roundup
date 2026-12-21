@@ -178,3 +178,62 @@ async fn dcl9_restart_preserves_roles_without_launching_agents() {
     );
     assert!(f.inbox().is_empty());
 }
+
+#[tokio::test]
+async fn spr1_a_spawn_missing_role_and_order_names_both_in_one_refusal() {
+    let f = Fixture::new();
+    let door = f.spawn(None, None).await.unwrap().base.id;
+    let err = spawn_as_agent(&f, &door, json!({"order": null, "prompt": "detail"}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    for named in [
+        "`role`",
+        "`job`",
+        "`consult`",
+        "`mode`",
+        "`order`",
+        "done condition",
+        "limits",
+    ] {
+        assert!(err.message.contains(named), "{named}: {}", err.message);
+    }
+    assert_eq!(f.tree().await.len(), 1, "a refused spawn leaves no node");
+}
+
+#[tokio::test]
+async fn spr1_a_spawn_missing_one_field_names_only_it() {
+    let f = Fixture::new();
+    let door = f.spawn(None, None).await.unwrap().base.id;
+    let no_role = spawn_as_agent(&f, &door, json!({"prompt": "detail"}))
+        .await
+        .unwrap_err();
+    assert!(no_role.message.contains("`role`"));
+    assert!(!no_role.message.contains("`order`"));
+    let no_order = spawn_as_agent(
+        &f,
+        &door,
+        json!({"role": "job", "order": null, "prompt": "detail"}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(no_order.code, code::INVALID_PARAMS);
+    assert!(no_order.message.contains("`order`"));
+    assert!(!no_order.message.contains("`role`"));
+}
+
+#[tokio::test]
+async fn spr1_a_mode_spawn_is_never_asked_for_an_order() {
+    let f = Fixture::new();
+    let door = f.spawn(None, None).await.unwrap().base.id;
+    let err = spawn_as_agent(
+        &f,
+        &door,
+        json!({"role": "mode", "order": null, "prompt": "detail"}),
+    )
+    .await
+    .err();
+    if let Some(err) = err {
+        assert!(!err.message.contains("`order`"), "{}", err.message);
+    }
+}
