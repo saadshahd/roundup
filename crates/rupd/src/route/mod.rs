@@ -601,6 +601,10 @@ impl Daemon {
     }
 }
 
+pub(crate) fn refused_while_stopping(method: &str, err: &RpcError) -> bool {
+    method == "agent.signal" && err.code == code::CONFLICT && err.message.ends_with(" is stopping")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -942,8 +946,4 @@ mod tests {
         );
         daemon.terminals.kill(&spawned.id).await.unwrap();
     }
-}
-
-pub(crate) fn refused_while_stopping(method: &str, err: &RpcError) -> bool {
-    method == "agent.signal" && err.code == code::CONFLICT && err.message.ends_with(" is stopping")
 }

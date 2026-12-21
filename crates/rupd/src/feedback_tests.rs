@@ -865,5 +865,8 @@ fn af17_other_signal_refusals_and_other_methods_still_record() {
     assert!(!skipped("agent.dir", &stopping));
     assert!(!skipped("agent.signal", &RpcError::conflict("busy")));
     assert!(!skipped("agent.signal", &RpcError::not_found("x")));
-    assert!(!skipped("agent.signal", &RpcError::new(rpc::code::INVALID_PARAMS, "x")));
+    assert!(!skipped(
+        "agent.signal",
+        &RpcError::new(rpc::code::INVALID_PARAMS, "x")
+    ));
 }
