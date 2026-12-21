@@ -119,8 +119,10 @@ impl World {
 
     async fn pane(&self, agent: &str) -> String {
         let id = self.terminal_of(agent).await;
+        let mut ticks = tokio::time::interval(Duration::from_millis(20));
         tokio::time::timeout(BOUND, async {
             loop {
+                ticks.tick().await;
                 let screen = self
                     .user
                     .request("terminal.screen", json!({"id":id}))
@@ -129,7 +131,6 @@ impl World {
                 if screen.to_string().contains(&format!("WORD{agent}")) {
                     return id.clone();
                 }
-                tokio::time::sleep(Duration::from_millis(20)).await;
             }
         })
         .await
@@ -137,7 +138,12 @@ impl World {
     }
 }
 
-const TOOLS: [&str; 4] = ["terminal.search", "terminal.read", "terminal.snapshot", "terminal.screen"];
+const TOOLS: [&str; 4] = [
+    "terminal.search",
+    "terminal.read",
+    "terminal.snapshot",
+    "terminal.screen",
+];
 
 fn call(method: &str, id: &str) -> (String, Value) {
     let params = match method {
@@ -159,7 +165,11 @@ async fn failure(client: &Client, method: &str, id: &str) -> String {
 
 impl World {
     async fn terminal_ids(&self) -> Vec<String> {
-        let list = self.user.request("terminal.list", Value::Null).await.unwrap();
+        let list = self
+            .user
+            .request("terminal.list", Value::Null)
+            .await
+            .unwrap();
         list.as_array()
             .unwrap()
             .iter()
@@ -172,7 +182,10 @@ impl World {
             self.workstream("pad").await;
         }
         let id = self.spawn(by, parent).await;
-        assert!(!self.terminal_ids().await.contains(&id), "{id} is a Terminal id");
+        assert!(
+            !self.terminal_ids().await.contains(&id),
+            "{id} is a Terminal id"
+        );
         id
     }
 }
@@ -231,7 +244,10 @@ async fn ta11456b_the_terminal_id_still_searches() {
     for method in TOOLS {
         let (method, params) = call(method, &pane);
         let got = w.user.request(&method, params).await.expect(&method);
-        assert!(got.to_string().contains(&format!("WORD{agent}")) || method == "terminal.snapshot", "{method}: {got}");
+        assert!(
+            got.to_string().contains(&format!("WORD{agent}")) || method == "terminal.snapshot",
+            "{method}: {got}"
+        );
     }
 }
 
