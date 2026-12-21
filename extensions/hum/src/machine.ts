@@ -1,6 +1,6 @@
 import picomatch from "picomatch";
 import { type AnyActorLogic, type AnyStateMachine, createAsyncLogic, machineFromJSON } from "xstate";
-import { z } from "zod";
+import * as z from "zod";
 import { Json } from "./json.ts";
 import { type Kind, REVIEWS } from "./schema.ts";
 

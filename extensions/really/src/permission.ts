@@ -7,7 +7,7 @@ import {
   score,
   type Model,
 } from "@saadshahd/really";
-import { z } from "zod";
+import * as z from "zod";
 import { type Answer, type Frame, LIMIT_MS, within } from "./frame.ts";
 
 const wardenWait = decision({
