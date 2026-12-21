@@ -650,6 +650,18 @@ async fn af12_a_sent_draft_is_gone_after_restart() {
 }
 
 #[tokio::test]
+async fn af12_a_dropped_draft_is_gone_after_restart_even_inside_the_undo_window() {
+    let mut s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    missing_agent(&s, &id, "zz").await;
+    let draft = drafts(&s).await[0]["id"].clone();
+    call(&s.daemon, "feedback.draftDrop", json!({"draft": draft})).await;
+    reopened(&mut s);
+    assert!(drafts(&s).await.is_empty());
+    assert_eq!(count(&s, &id).await, 0);
+}
+
+#[tokio::test]
 async fn af13_held_calls_show_as_a_draft_after_rupd_starts() {
     let mut s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
