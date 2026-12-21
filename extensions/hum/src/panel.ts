@@ -40,6 +40,8 @@ type Part = Extract<Element, { kind: "sentence" }>["parts"][number];
 
 const WORD = { stuck: "stuck", you: "you", agent: "Agent", hum: "hum" } as const;
 
+const REBUILDS = ["Run again", "Restart"];
+
 const TONE = { stuck: "red", you: "amber", agent: "accent", hum: "text" } as const;
 
 const ORDER = ["stuck", "you", "agent", "hum", "queued", "waiting", "landed"] as const;
@@ -134,7 +136,7 @@ const addRow = (elements: Panel["elements"], row: Row): void => {
 	else if (stage === "you" && row.wait !== undefined && row.review) buttons.push([`${id}-approve`, answer(row.todo, "Approve", "Approve and land")], ...diff(id, row), [`${id}-changes`, button("Ask for changes", { name: "ask", args: {}, ask: { item: String(row.todo) } }, "message-square-diff")]);
 	else if (stage === "you" && row.wait !== undefined) row.wait.choices.forEach((choice, index) => buttons.push([`${id}-choice-${index}`, answer(row.todo, choice)]));
 	else if (stage === "you" && now !== undefined) buttons.push([`${id}-answer`, open(now, "Answer the Agent")]);
-	else if (stage === "stuck" && row.wait !== undefined) row.wait.choices.forEach((choice, index) => buttons.push([`${id}-choice-${index}`, answer(row.todo, choice, index === 0 ? "Rebuild on main" : choice)]));
+	else if (stage === "stuck" && row.wait !== undefined) row.wait.choices.forEach((choice, index) => buttons.push([`${id}-choice-${index}`, answer(row.todo, choice, REBUILDS.includes(choice) ? "Rebuild on main" : choice)]));
 	else if (stage === "landed") buttons.push([`${id}-clear`, click("hum.clear", row.todo, "Clear", "circle-x")]);
 
 	if (row.place === "running" && now !== undefined && row.step !== undefined && stage !== "stuck") buttons.push([`${id}-terminal`, open(now, `${row.step} Agent`)]);
