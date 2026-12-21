@@ -17,7 +17,10 @@ import re
 import sys
 
 alert_tokens = {
-    "crates/rupd/src/feedback_tests.rs": {"af13_held_calls_show_as_a_draft_after_rupd_starts"},
+    "crates/rupd/src/feedback_tests.rs": {
+        "af13_held_calls_show_as_a_draft_after_rupd_starts",
+        "af18_a_message_to_an_agent_never_held_and_other_failures_still_record",
+    },
     "crates/rup/src/mcp/tests.rs": {"held"},
     "apps/desktop/src/sharedCopy.ts": {"held"},
     "apps/desktop/src/rail/RailFooter.tsx": {"held", "held-content", "held-line", "held-row"},
