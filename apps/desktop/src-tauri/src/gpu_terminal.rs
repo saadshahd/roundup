@@ -23,6 +23,8 @@ mod gtc1_command_list_tests;
 mod tests;
 #[cfg(test)]
 mod u418_paste_image_tests;
+#[cfg(test)]
+mod u8892k_detach_tests;
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::plugin::TauriPlugin;
