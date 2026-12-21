@@ -100,13 +100,13 @@ export const ReportsPane = (props: { agent: string }) => {
         </ul>
       </Show>
       <Show when={chosen().length >= 2}>
-        <BusyButton kind="primary" busy={busy() === "merge"} busyLabel={copy.merging} onClick={() => void merge()}>{copy.merge}</BusyButton>
+        <BusyButton class="reports-start" kind="primary" busy={busy() === "merge"} busyLabel={copy.merging} onClick={() => void merge()}>{copy.merge}</BusyButton>
       </Show>
     </>}>{draft => <>
-      <BusyButton kind="quiet" busyLabel={copy.back} onClick={() => setOpened(null)}>{copy.back}</BusyButton>
+      <BusyButton class="reports-start" kind="quiet" busyLabel={copy.back} onClick={() => setOpened(null)}>{copy.back}</BusyButton>
       <Field.Root>
         <Field.Label>{copy.reportText}</Field.Label>
-        <Field.Textarea rows={4} value={textOf(draft())} onInput={event => { const text = event.currentTarget.value; setEdits(each => ({ ...each, [draft().id]: text })); }} />
+        <Field.Textarea rows={4} value={textOf(draft())} onValueChange={text => setEdits(each => ({ ...each, [draft().id]: text }))} />
       </Field.Root>
       <h3 class="reports-head">{copy.callsHead}</h3>
       <ul class="reports-calls">
@@ -126,8 +126,8 @@ export const ReportsPane = (props: { agent: string }) => {
         </ul>
       </Show>
       <div class="reports-actions">
-        <BusyButton kind="quiet" busy={busy() === "drop"} busyLabel={copy.dropping} onClick={() => void drop(draft())}>{copy.drop}</BusyButton>
         <BusyButton kind="primary" busyLabel={copy.sending} disabled={textOf(draft()).trim() === ""} onClick={() => requestFeedback({ kind: "draft", draft: draft().id, text: textOf(draft()) })}>{copy.send}</BusyButton>
+        <BusyButton kind="quiet" busy={busy() === "drop"} busyLabel={copy.dropping} onClick={() => void drop(draft())}>{copy.drop}</BusyButton>
       </div>
     </>}</Show>
     <FloatingLine message={failure()} dismiss={() => setFailure(null)} />
