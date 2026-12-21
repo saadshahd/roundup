@@ -6,7 +6,6 @@ import type { Completion } from "./Completion";
 import type { ConfigProblem } from "./config/ConfigProblem";
 import type { DayEnded } from "./agent/DayEnded";
 import type { Deliverable } from "./deliverable/Deliverable";
-import type { Draft } from "./feedback/Draft";
 import type { ExitedEvent } from "./terminal/ExitedEvent";
 import type { ExtensionProblem } from "./action/ExtensionProblem";
 import type { LinksEvent } from "./links/LinksEvent";
@@ -48,7 +47,7 @@ export type EventData = { "name": "workstream.updated", "data": AutoParams } | {
 	causes: RemovalCause[],
 } } | { "name": "feedback.drafted", "data": {
 	agent: string,
-	draft?: Draft | null,
+	drafts: string[],
 } } | { "name": "rail.renamed", "data": {
 	id: string,
 	name: string,

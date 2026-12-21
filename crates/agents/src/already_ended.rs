@@ -1,4 +1,4 @@
-use contracts::{Actor, Kind};
+use contracts::{Actor, ActorKind, Kind};
 use rpc::RpcError;
 
 use crate::Shared;
@@ -15,6 +15,13 @@ impl Shared {
         let node = match found {
             Ok(node) => node,
             Err(_) if agent.get() <= self.rail().last_id()? => {
+                if actor.kind != ActorKind::User {
+                    log::info!(
+                        "agents: {:?} {} stopped {id}, already removed: no-op",
+                        actor.kind,
+                        actor.id
+                    );
+                }
                 return Ok(Some(contracts::agent::StopReply {
                     already_ended: Some(format!("{id} already ended (removed)")),
                 }));
