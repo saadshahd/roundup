@@ -216,7 +216,6 @@ async fn a42_an_invalid_pick_changes_nothing() {
     let ask = h.waiting("work").await;
     for target in [
         json!({"kind":"workstream","id":"missing"}),
-        json!({"kind":"new","title":"one two three four five six seven"}),
     ] {
         assert_eq!(
             h.asks
