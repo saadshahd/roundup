@@ -202,6 +202,7 @@ it("pk14_a_recorded_pick_draws_picked_after_the_pad_reopens", async () => {
   await waitFor(() => expect(document.querySelector(".visual-pick")).not.toBeNull());
   expect(at(1).getAttribute("aria-pressed") ?? at(1).getAttribute("aria-checked")).toBe("true");
   expect(line()).toBe(copy.pickEarlier(copy.pickLead("B", false)));
+  expect(copy.pickEarlier("Picked B")).toBe("✓ Picked B · earlier · click another option to change");
   expect(line()).not.toMatch(/sent/);
 });
 
