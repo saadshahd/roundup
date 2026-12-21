@@ -76,12 +76,22 @@ impl Facts {
         unpushed: Option<&str>,
     ) -> Option<Fact> {
         let door = self.ended_pending(state, child)?;
-        let open = state.open_owned_count(&child.id);
-        if open == 0 && unpushed.is_none() {
+        let continued = messages::digest::continuation_in(state, child);
+        let open = if continued.is_some() {
+            0
+        } else {
+            state.open_owned_count(&child.id)
+        };
+        if open == 0 && unpushed.is_none() && continued.is_none() {
             return None;
         }
         let unassigned = state.open_unassigned_count(door);
-        let mut body = if open == 0 {
+        let mut body = if let Some(continued) = &continued {
+            format!(
+                "[ended] {} ended with no report, {continued}. No open Todos remain with it.",
+                child.name
+            )
+        } else if open == 0 {
             format!("[ended] {} ended with no report.", child.name)
         } else {
             format!(

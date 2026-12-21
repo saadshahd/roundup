@@ -155,7 +155,8 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
     if (setting.type === "text" || setting.type === "command") return <label class="extension-text"><span>{setting.label}</span>
       <input class="field-frame" type="text" aria-label={setting.label} value={String(setting.value)} onBlur={event => { if (event.currentTarget.value.trim() !== setting.value) void write(setting.name, event.currentTarget.value.trim()); }}
         onKeyDown={event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); event.currentTarget.blur(); } }} />
-      <Show when={setting.type === "command" && waiting().includes("run")}><span>{copy.commandWaits}</span></Show>
+      <span class="settings-hint">{copy.textHint}</span>
+      <Show when={setting.type === "command" && waiting().includes("run")}><span class="settings-hint">{copy.commandWaits}</span></Show>
     </label>;
 
     const commit = (text: string) => {
@@ -170,6 +171,7 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
     return <label class="extension-number"><span>{setting.label}</span>
       <input class="field-frame" type="text" inputmode="numeric" aria-label={setting.label} value={String(setting.value)} onBlur={event => commit(event.currentTarget.value)}
         onKeyDown={event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); commit(event.currentTarget.value); } }} />
+      <span class="settings-hint">{copy.numberHint}</span>
     </label>;
   };
 
@@ -197,7 +199,7 @@ const tabOf = (dir: string) => `extension:${dir}`;
 /** HU10: the Extensions category of the Settings list, after General: one item per Extension that declares settings. */
 export const ExtensionTabs = (props: { entries: ExtensionEntry[] }) => (
   <>
-    <div class="settings-category" aria-hidden="true">{copy.settingsExtensions}</div>
+    <div class="settings-category" aria-hidden="true">{copy.categoryExtensions(props.entries.length)}</div>
     <Tabs.Trigger value={ALL}>{copy.allExtensions}</Tabs.Trigger>
     <For each={props.entries}>{entry => <Tabs.Trigger value={tabOf(entry.dir)}>{entry.name}</Tabs.Trigger>}</For>
   </>

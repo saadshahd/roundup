@@ -25,6 +25,7 @@ const PADS: usize = 4;
 const ENTRY_BYTES: usize = 512;
 const END_LAST_BYTES: usize = 600;
 const END_ENTRY_BYTES: usize = 1024;
+const CONTINUATION_NAME_BYTES: usize = 96;
 const NO_FINDING: &str = "ended with no finding";
 const CHILDREN: usize = 20;
 const CUT: &str = "[cut]";
@@ -761,6 +762,11 @@ fn entry(
         .flatten()
         .map(|cause| format!("order not delivered: {cause}"));
     let last = stuck.as_deref().unwrap_or(last);
+    let continued = if end {
+        continuation_of(child, meta, from)
+    } else {
+        None
+    };
     let last = if final_reply.is_some() && last.lines().count() > 1 {
         format!("{}[cut]", last.lines().next().unwrap_or_default())
     } else {
@@ -772,7 +778,10 @@ fn entry(
         name: child.name.to_owned(),
         kind: status.kind,
         link: child.link(from.project_key()),
-        last: cut(&last, if end { END_LAST_BYTES } else { LAST_BYTES }),
+        last: match continued {
+            Some(note) => format!("{} {note}", cut(&last, END_LAST_BYTES - note.len() - 1)),
+            None => cut(&last, if end { END_LAST_BYTES } else { LAST_BYTES }),
+        },
         todos,
         pads,
     };
@@ -780,6 +789,28 @@ fn entry(
         fit(entry, if end { END_ENTRY_BYTES } else { ENTRY_BYTES }),
         newest,
     )
+}
+
+pub fn continuation_note(name: &str, id: &str) -> String {
+    let name = cut(name, CONTINUATION_NAME_BYTES);
+    format!("continued by {name} ({id})")
+}
+
+pub fn continuation_in(state: &DigestState, child: &DigestNode) -> Option<String> {
+    continuation_of(NodeRef::from(child), child.parent.as_deref()?, state)
+}
+
+fn continuation_of(child: NodeRef<'_>, meta: &str, from: &impl View) -> Option<String> {
+    let expected = format!("Continues {}", child.name);
+    from.children(meta)
+        .into_iter()
+        .rev()
+        .find(|other| {
+            other.id != child.id
+                && other.name.starts_with("Continues ")
+                && expected.starts_with(other.name)
+        })
+        .map(|other| continuation_note(other.name, other.id))
 }
 
 fn last_event_at(child: NodeRef<'_>, meta: &str, from: &impl View) -> Option<i64> {
@@ -874,6 +905,8 @@ pub(crate) fn fit(mut entry: DigestEntry, max: usize) -> DigestEntry {
 
 #[cfg(test)]
 mod ax11208e_tests;
+#[cfg(test)]
+mod cne1_tests;
 #[cfg(test)]
 mod dtc7_tests;
 #[cfg(test)]

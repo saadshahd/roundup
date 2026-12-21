@@ -16,7 +16,6 @@ export type Entry = {
 
 /** What decides which entries are live: the open Project, the App's update facts (U7208a) and the terminal's numeric fields. */
 type Live = {
-  project: () => string | null;
   /** The Project the Project page is about. */
   viewed: () => string | null;
   updates: Updates;
@@ -64,7 +63,6 @@ const shortcutAndLookEntries: Entry[] = [
 
 /** U5243a: every control the search ranks, whether its page is showing or not. */
 export const settingsEntries = ({
-  project,
   viewed,
   updates,
   numericFields,
@@ -83,7 +81,6 @@ export const settingsEntries = ({
       group: copy.groupEngine,
       label: copy.engine,
       description: copy.engineHint,
-      when: () => !!project(),
     },
     {
       id: "model",
@@ -91,7 +88,6 @@ export const settingsEntries = ({
       group: copy.groupEngine,
       label: copy.model,
       description: copy.modelHint,
-      when: () => !!project(),
     },
     {
       id: "naming",
@@ -138,8 +134,8 @@ export const settingsEntries = ({
     },
     {
       id: "linksHeader",
-      page: copy.settingsEditor,
-      group: copy.settingsEditor,
+      page: copy.settingsTerminal,
+      group: copy.aboveTerminal,
       label: copy.linksHeader,
       description: copy.linksHeaderHint,
       hiddenHint: true,
@@ -179,7 +175,7 @@ export const settingsEntries = ({
     },
     {
       id: "check",
-      page: copy.settingsProject,
+      page: copy.settingsProjectPage,
       group: copy.worktreesGroup,
       label: copy.checkField,
       description: copy.checkField,

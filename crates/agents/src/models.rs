@@ -73,7 +73,8 @@ impl Adapter {
     pub(crate) fn read_stop(self, payload: &serde_json::Value) -> crate::StopRead {
         match self {
             Self::Codex => codex::read_stop(payload),
-            Self::ClaudeCode | Self::OpenCode | Self::Agy => crate::StopRead::Off,
+            Self::Agy => agy::read_stop(payload),
+            Self::ClaudeCode | Self::OpenCode => crate::StopRead::Off,
         }
     }
 
