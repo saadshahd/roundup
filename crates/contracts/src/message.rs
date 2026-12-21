@@ -66,6 +66,12 @@ pub struct Message {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub waiting: Option<String>,
+    #[schemars(
+        description = "TG16: a `pending` Message typed once more because its first typing was never confirmed (TG10)."
+    )]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub resent: bool,
     #[specta(type = specta_typescript::Number)]
     pub at: i64,
 }
