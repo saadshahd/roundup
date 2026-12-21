@@ -337,9 +337,8 @@
 .settings-rows :is(.app-select, .settings-field, .app-segments, .app-switch, .settings-appearance-preview, .settings-preview):not(:first-child) {
   border-top: var(--hairline-width) solid var(--hairline);
 }
-/* MC70: a Machine row is its name, its state beside it and Remove at the trailing edge; a long name ends in an ellipsis before the state. */
+/* MC70: a Machine row is its name, its state beside it and Remove at the trailing edge; a long name ends in an ellipsis before the state. Every row is one icon button tall, so This computer (no Remove) matches the rest. */
 .settings-machines { list-style: none; margin: 0; padding: 0; }
-/* Every row is one icon button tall, so a row without Remove (This computer) matches the rest. */
 .settings-machine {
   display: grid;
   grid-template-columns: minmax(0, auto) auto minmax(var(--space-3), 1fr) auto;
@@ -354,7 +353,6 @@
 .settings-machine-update { grid-column: 3; justify-self: end; margin-inline-end: var(--space-3); }
 .settings-machine-remove { grid-column: 4; }
 .settings-machine .mounted-line { grid-column: 1 / -1; }
-/* The heading sits above the box like every Settings group; the intro and notes beside the box line up with the rows' text. */
 .settings-machines-body { display: flex; flex-direction: column; gap: var(--space-2); }
 .settings-machines-note { margin: 0; padding-inline: var(--space-4); }
 /* A long value (a URL) takes the row's full width, its label above. */
