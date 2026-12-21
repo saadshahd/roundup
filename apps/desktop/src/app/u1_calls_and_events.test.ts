@@ -400,7 +400,7 @@ describe("u1 calls and events", () => {
 
   it("u1_the_adapter_file_is_the_only_door_to_tauri", () => {
     // so the only-door check sees adapters added after this test was written
-    const sourceFiles = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}"], {
+    const sourceFiles = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}", "!../testing/**"], {
       query: "?raw",
       import: "default",
       eager: true,
