@@ -150,7 +150,6 @@ export const LinksView = (props: { spec: Spec; env: Env; shown?: number }) => {
   return <JSONUIProvider registry={registry}><Renderer spec={cut(props.spec, props.shown ?? SHOWN)} registry={registry} /></JSONUIProvider>;
 };
 
-/** The icons of an Agent's links and made items, as many inline as `width` holds. */
 export const Links = (props: { set: LinkSet | undefined; made: readonly MadeItem[]; width: number; env: Env }) => (
   <LinksView spec={specOf(props.set, props.made)} env={props.env} shown={inlineFor(props.width, (props.set?.entries.length ?? 0) + props.made.length + 2)} />
 );

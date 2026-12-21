@@ -14,7 +14,6 @@ import { copy } from "./copy";
 import { logFailureAs } from "../app/log";
 import { appSettings } from "../settings/preferences";
 
-// The spec renderer and its schema library load after the first paint.
 const Links = lazyOnIdle("links.header", () => import("./catalogue").then(module => module.Links));
 
 /**
@@ -103,7 +102,6 @@ export const LinksHeader = (props: { active: () => boolean }) => {
   return (
     <Show when={appSettings().linksHeader && props.active() && door()}>
       {node => (
-        // The header waits for its icons, so it shows whole.
         <Loading><div ref={setHeader} class="links-header" role="group" aria-label={copy.region} data-open={open() ? "" : undefined} data-agent={node().id}>
           <Show when={open()}><Links set={links.read(node().id)} made={shown(node().id)} width={width()} env={env} /></Show>
           <IconButton class="links-handle" aria-label={open() ? copy.collapse : copy.expand} aria-expanded={open() ? "true" : "false"} onClick={() => setToggled({ revision: revision(), open: !open() })}>
