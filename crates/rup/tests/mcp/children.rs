@@ -8,8 +8,6 @@ async fn tree_without_drafts(user: &rpc::Client) -> Value {
     tree
 }
 
-const DRAFT_EVENTS: u64 = 2;
-
 async fn launched(path: &std::path::Path, count: usize) -> Vec<u8> {
     let lines = |bytes: &[u8]| {
         bytes
@@ -414,14 +412,14 @@ async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
         );
     }
     assert_eq!(
-        head_of(&events) + DRAFT_EVENTS * 10,
+        head_of(&events),
         head_of(
             &fx.user
                 .request("events.subscribe", Value::Null)
                 .await
                 .unwrap()
         ),
-        "refused calls emit no mutation events but AF9's"
+        "refused calls emit no mutation events, and AF21 keeps the default off so no draft is made"
     );
     assert_eq!(
         launches,
@@ -514,7 +512,7 @@ async fn u5531a_spawn_visibility_is_atomic_and_defaults_shown() {
     );
     assert_eq!(before, tree_without_drafts(&fx.user).await);
     assert_eq!(
-        head_of(&events) + DRAFT_EVENTS,
+        head_of(&events),
         head_of(
             &fx.user
                 .request("events.subscribe", Value::Null)
