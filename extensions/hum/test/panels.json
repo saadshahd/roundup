@@ -2,100 +2,157 @@
   {
     "root": "root",
     "elements": {
+      "add": {
+        "kind": "input",
+        "label": "Give hum a Todo",
+        "name": "title"
+      },
+      "add-go": {
+        "kind": "button",
+        "label": "Add",
+        "action": {
+          "name": "hum.add",
+          "args": {}
+        }
+      },
+      "empty": {
+        "kind": "heading",
+        "text": "No Todos for hum yet"
+      },
+      "empty-line": {
+        "kind": "text",
+        "text": "hum builds what you give it."
+      },
       "root": {
         "kind": "stack",
         "children": [
-          "empty"
+          "add",
+          "add-go",
+          "empty",
+          "empty-line"
         ]
-      },
-      "empty": {
-        "kind": "text",
-        "text": "hum builds the Todos you give it, one step at a time."
       }
     }
   },
   {
     "root": "root",
     "elements": {
-      "lead": {
-        "kind": "heading",
-        "text": "#1 needs you.",
-        "tone": "amber"
+      "add": {
+        "kind": "input",
+        "label": "Give hum a Todo",
+        "name": "title"
       },
-      "line": {
-        "kind": "sentence",
-        "parts": [
-          {
-            "text": "Running "
-          },
-          {
-            "text": "#2",
-            "link": "wait-2"
-          },
-          {
-            "text": " at building · Queued "
-          },
-          {
-            "text": "#3",
-            "link": "wait-3"
-          },
-          {
-            "text": " · Waiting "
-          },
-          {
-            "text": "#4",
-            "link": "wait-4"
-          },
-          {
-            "text": " (waits on #3) · 1 landed."
-          }
-        ]
+      "add-go": {
+        "kind": "button",
+        "label": "Add",
+        "action": {
+          "name": "hum.add",
+          "args": {}
+        }
       },
       "wait-1-title": {
         "kind": "heading",
         "text": "#1 Todo 1"
       },
-      "wait-1-state": {
-        "kind": "fact-row",
-        "icon": "circle-x",
-        "label": "State",
-        "glyph": "none",
-        "value": "stuck: build ended, no step started",
-        "mono": false
+      "wait-1-cause": {
+        "kind": "sentence",
+        "parts": [
+          {
+            "text": "Conflict with main in "
+          },
+          {
+            "text": "a.md",
+            "mono": true
+          }
+        ]
+      },
+      "wait-1-track": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 3,
+        "passed": [
+          0,
+          1,
+          2
+        ],
+        "actions": [
+          null,
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-1"
+            }
+          },
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-2"
+            }
+          },
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-3"
+            }
+          },
+          null,
+          null
+        ],
+        "tone": "red",
+        "label": "stuck"
       },
       "wait-1-actions": {
         "kind": "action-bar",
-        "default": "wait-1-note",
+        "default": "wait-1-choice-0",
         "children": [
-          "wait-1-note"
+          "wait-1-choice-0",
+          "wait-1-choice-1"
         ]
       },
-      "wait-1-note": {
+      "wait-1-choice-0": {
         "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
+        "label": "Rebuild on main",
         "action": {
-          "name": "ask",
+          "name": "answer",
           "args": {},
-          "ask": {
-            "item": "1"
+          "answer": {
+            "todo": 1,
+            "choice": "Rebuild"
           }
         }
       },
-      "wait-1-chip": {
-        "kind": "chip",
-        "text": "stuck",
-        "tone": "fault"
+      "wait-1-choice-1": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "answer",
+          "args": {},
+          "answer": {
+            "todo": 1,
+            "choice": "Stop"
+          }
+        }
       },
       "wait-1": {
         "kind": "wait-row",
-        "icon": "circle-x",
+        "icon": "clock",
         "tone": "fault",
         "title": "#1 Todo 1",
-        "chip": "wait-1-chip",
+        "track": "wait-1-track",
         "children": [
           "wait-1-title",
-          "wait-1-state",
+          "wait-1-cause",
+          "wait-1-track",
           "wait-1-actions"
         ]
       },
@@ -103,47 +160,88 @@
         "kind": "heading",
         "text": "#2 Todo 2"
       },
-      "wait-2-state": {
-        "kind": "fact-row",
-        "icon": "loader-circle",
-        "label": "State",
-        "glyph": "none",
-        "value": "building",
-        "mono": false
+      "wait-2-track": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 0,
+        "passed": [],
+        "actions": [
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-1"
+            }
+          },
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "tone": "amber",
+        "label": "you"
       },
       "wait-2-actions": {
         "kind": "action-bar",
-        "default": "wait-2-note",
+        "default": "wait-2-answer",
         "children": [
-          "wait-2-note"
+          "wait-2-answer",
+          "wait-2-terminal",
+          "wait-2-stop"
         ]
       },
-      "wait-2-note": {
+      "wait-2-answer": {
         "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
+        "label": "Answer the Agent",
         "action": {
-          "name": "ask",
+          "name": "open",
           "args": {},
-          "ask": {
-            "item": "2"
+          "open": {
+            "agent": "agent-1"
           }
-        }
+        },
+        "icon": "square-terminal"
       },
-      "wait-2-chip": {
-        "kind": "chip",
-        "text": "building",
-        "tone": "neutral"
+      "wait-2-terminal": {
+        "kind": "button",
+        "label": "Talk Agent",
+        "action": {
+          "name": "open",
+          "args": {},
+          "open": {
+            "agent": "agent-1"
+          }
+        },
+        "icon": "square-terminal"
+      },
+      "wait-2-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 2
+          }
+        },
+        "icon": "square-stop"
       },
       "wait-2": {
         "kind": "wait-row",
-        "icon": "loader-circle",
-        "tone": "neutral",
+        "icon": "clock",
+        "tone": "waiting",
         "title": "#2 Todo 2",
-        "chip": "wait-2-chip",
+        "track": "wait-2-track",
         "children": [
           "wait-2-title",
-          "wait-2-state",
+          "wait-2-track",
           "wait-2-actions"
         ]
       },
@@ -151,47 +249,123 @@
         "kind": "heading",
         "text": "#3 Todo 3"
       },
-      "wait-3-state": {
-        "kind": "fact-row",
-        "icon": "clock",
-        "label": "State",
-        "glyph": "none",
-        "value": "queued",
-        "mono": false
+      "wait-3-files": {
+        "kind": "sentence",
+        "parts": [
+          {
+            "text": "a.md",
+            "mono": true
+          },
+          {
+            "text": " "
+          },
+          {
+            "text": "b.md",
+            "mono": true
+          }
+        ]
+      },
+      "wait-3-track": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 4,
+        "passed": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "actions": [
+          null,
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-1"
+            }
+          },
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-2"
+            }
+          },
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-3"
+            }
+          },
+          null,
+          null
+        ],
+        "tone": "amber",
+        "label": "you"
       },
       "wait-3-actions": {
         "kind": "action-bar",
-        "default": "wait-3-note",
+        "default": "wait-3-approve",
         "children": [
-          "wait-3-note"
+          "wait-3-approve",
+          "wait-3-diff",
+          "wait-3-changes"
         ]
       },
-      "wait-3-note": {
+      "wait-3-approve": {
         "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
+        "label": "Approve and land",
+        "action": {
+          "name": "answer",
+          "args": {},
+          "answer": {
+            "todo": 3,
+            "choice": "Approve"
+          }
+        }
+      },
+      "wait-3-diff": {
+        "kind": "button",
+        "label": "Diff",
+        "action": {
+          "name": "open",
+          "args": {},
+          "open": {
+            "agent": "agent-3"
+          }
+        },
+        "icon": "file-diff"
+      },
+      "wait-3-changes": {
+        "kind": "button",
+        "label": "Ask for changes",
         "action": {
           "name": "ask",
           "args": {},
           "ask": {
             "item": "3"
           }
-        }
-      },
-      "wait-3-chip": {
-        "kind": "chip",
-        "text": "queued",
-        "tone": "neutral"
+        },
+        "icon": "message-square-diff"
       },
       "wait-3": {
         "kind": "wait-row",
         "icon": "clock",
-        "tone": "quiet",
+        "tone": "waiting",
         "title": "#3 Todo 3",
-        "chip": "wait-3-chip",
+        "track": "wait-3-track",
         "children": [
           "wait-3-title",
-          "wait-3-state",
+          "wait-3-files",
+          "wait-3-track",
           "wait-3-actions"
         ]
       },
@@ -199,47 +373,77 @@
         "kind": "heading",
         "text": "#4 Todo 4"
       },
-      "wait-4-state": {
-        "kind": "fact-row",
-        "icon": "hourglass",
-        "label": "State",
-        "glyph": "none",
-        "value": "waits on #3",
-        "mono": false
+      "wait-4-track": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 1,
+        "passed": [
+          0
+        ],
+        "actions": [
+          null,
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-1"
+            }
+          },
+          null,
+          null,
+          null,
+          null
+        ],
+        "tone": "accent",
+        "label": "Agent"
       },
       "wait-4-actions": {
         "kind": "action-bar",
-        "default": "wait-4-note",
+        "default": "wait-4-terminal",
         "children": [
-          "wait-4-note"
+          "wait-4-terminal",
+          "wait-4-stop"
         ]
       },
-      "wait-4-note": {
+      "wait-4-terminal": {
         "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
+        "label": "Plan Agent",
         "action": {
-          "name": "ask",
+          "name": "open",
           "args": {},
-          "ask": {
-            "item": "4"
+          "open": {
+            "agent": "agent-1"
           }
-        }
+        },
+        "icon": "square-terminal"
       },
-      "wait-4-chip": {
-        "kind": "chip",
-        "text": "waits on #3",
-        "tone": "neutral"
+      "wait-4-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 4
+          }
+        },
+        "icon": "square-stop"
       },
       "wait-4": {
         "kind": "wait-row",
-        "icon": "hourglass",
-        "tone": "quiet",
+        "icon": "clock",
+        "tone": "neutral",
         "title": "#4 Todo 4",
-        "chip": "wait-4-chip",
+        "track": "wait-4-track",
         "children": [
           "wait-4-title",
-          "wait-4-state",
+          "wait-4-track",
           "wait-4-actions"
         ]
       },
@@ -247,669 +451,487 @@
         "kind": "heading",
         "text": "#5 Todo 5"
       },
-      "wait-5-state": {
-        "kind": "fact-row",
-        "icon": "circle-check",
-        "label": "State",
-        "glyph": "none",
-        "value": "landed",
-        "mono": false
+      "wait-5-track": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 2,
+        "passed": [
+          1
+        ],
+        "actions": [
+          null,
+          null,
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-2"
+            }
+          },
+          null,
+          null,
+          null
+        ],
+        "tone": "accent",
+        "label": "Agent",
+        "skipped": [
+          0
+        ]
       },
       "wait-5-actions": {
         "kind": "action-bar",
-        "default": "wait-5-note",
+        "default": "wait-5-terminal",
         "children": [
-          "wait-5-note"
+          "wait-5-terminal",
+          "wait-5-stop"
         ]
       },
-      "wait-5-note": {
+      "wait-5-terminal": {
         "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
+        "label": "Build Agent",
         "action": {
-          "name": "ask",
+          "name": "open",
           "args": {},
-          "ask": {
-            "item": "5"
+          "open": {
+            "agent": "agent-2"
           }
-        }
+        },
+        "icon": "square-terminal"
       },
-      "wait-5-chip": {
-        "kind": "chip",
-        "text": "landed",
-        "tone": "neutral"
+      "wait-5-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 5
+          }
+        },
+        "icon": "square-stop"
       },
       "wait-5": {
         "kind": "wait-row",
-        "icon": "circle-check",
-        "tone": "pass",
+        "icon": "clock",
+        "tone": "neutral",
         "title": "#5 Todo 5",
-        "chip": "wait-5-chip",
+        "track": "wait-5-track",
         "children": [
           "wait-5-title",
-          "wait-5-state",
+          "wait-5-track",
           "wait-5-actions"
         ]
-      },
-      "root": {
-        "kind": "stack",
-        "children": [
-          "lead",
-          "line",
-          "wait-1",
-          "wait-2",
-          "wait-3",
-          "wait-4",
-          "wait-5"
-        ]
-      }
-    }
-  },
-  {
-    "root": "root",
-    "elements": {
-      "lead": {
-        "kind": "heading",
-        "text": "#6 needs you.",
-        "tone": "amber"
       },
       "wait-6-title": {
         "kind": "heading",
         "text": "#6 Todo 6"
       },
-      "wait-6-head": {
-        "kind": "decision-head",
-        "question": "Which kind of work is this?"
-      },
-      "wait-6-state": {
-        "kind": "fact-row",
-        "icon": "message-circle-question",
-        "label": "State",
-        "glyph": "none",
-        "value": "queued",
-        "mono": false
-      },
-      "wait-6-actions": {
-        "kind": "action-bar",
-        "default": "wait-6-choice-0",
-        "children": [
-          "wait-6-choice-0",
-          "wait-6-choice-1",
-          "wait-6-note"
-        ]
-      },
-      "wait-6-choice-0": {
-        "kind": "button",
-        "label": "docs",
-        "action": {
-          "name": "answer",
-          "args": {},
-          "answer": {
-            "todo": 6,
-            "choice": "docs"
-          }
-        }
-      },
-      "wait-6-choice-1": {
-        "kind": "button",
-        "label": "fix",
-        "action": {
-          "name": "answer",
-          "args": {},
-          "answer": {
-            "todo": 6,
-            "choice": "fix"
-          }
-        }
-      },
-      "wait-6-note": {
-        "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
-        "action": {
-          "name": "ask",
-          "args": {},
-          "ask": {
-            "item": "6"
-          }
-        }
-      },
-      "wait-6-chip": {
-        "kind": "chip",
-        "text": "asks",
-        "tone": "waiting"
-      },
-      "wait-6": {
-        "kind": "wait-row",
-        "icon": "message-circle-question",
-        "tone": "waiting",
-        "title": "#6 Todo 6",
-        "chip": "wait-6-chip",
-        "children": [
-          "wait-6-title",
-          "wait-6-head",
-          "wait-6-state",
-          "wait-6-actions"
-        ]
-      },
-      "root": {
-        "kind": "stack",
-        "children": [
-          "lead",
-          "wait-6"
-        ]
-      }
-    }
-  },
-  {
-    "root": "root",
-    "elements": {
-      "lead": {
-        "kind": "heading",
-        "text": "#7 needs you.",
-        "tone": "amber"
-      },
-      "wait-7-title": {
-        "kind": "heading",
-        "text": "#7 Todo 7"
-      },
-      "wait-7-head": {
-        "kind": "decision-head",
-        "question": "Run cap reached"
-      },
-      "wait-7-state": {
-        "kind": "fact-row",
-        "icon": "message-circle-question",
-        "label": "State",
-        "glyph": "none",
-        "value": "checking",
-        "mono": false
-      },
-      "wait-7-kind": {
-        "kind": "fact-row",
-        "icon": "list-checks",
-        "label": "Kind",
-        "glyph": "none",
-        "value": "docs",
-        "mono": false
-      },
-      "wait-7-cap": {
-        "kind": "fact-row",
-        "icon": "gauge",
-        "label": "Run cap",
-        "glyph": "none",
-        "value": "reached",
-        "mono": false,
-        "note": "Project setting",
-        "tone": "amber"
-      },
-      "wait-7-runs": {
-        "kind": "fact-row",
-        "icon": "history",
-        "label": "Runs",
-        "glyph": "none",
-        "value": "8",
-        "mono": false,
-        "note": "since your last answer"
-      },
-      "wait-7-actions": {
-        "kind": "action-bar",
-        "default": "wait-7-continue",
-        "children": [
-          "wait-7-continue",
-          "wait-7-stop"
-        ]
-      },
-      "wait-7-continue": {
-        "kind": "button",
-        "label": "Continue",
-        "action": {
-          "name": "answer",
-          "args": {},
-          "answer": {
-            "todo": 7,
-            "choice": "Continue"
-          }
-        }
-      },
-      "wait-7-stop": {
-        "kind": "button",
-        "label": "Stop",
-        "icon": "square-stop",
-        "action": {
-          "name": "answer",
-          "args": {},
-          "answer": {
-            "todo": 7,
-            "choice": "Stop"
-          }
-        }
-      },
-      "wait-7-chart": {
-        "kind": "statechart",
-        "states": [
+      "wait-6-track": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 3,
+        "passed": [
+          0,
+          1,
+          2
+        ],
+        "actions": [
+          null,
           {
-            "id": "queued",
-            "label": "queued",
-            "visits": 1
-          },
-          {
-            "id": "building",
-            "label": "building",
-            "visits": 1,
+            "name": "open",
+            "args": {},
             "open": {
               "agent": "agent-1"
             }
           },
           {
-            "id": "checking",
-            "label": "checking",
-            "visits": 1,
+            "name": "open",
+            "args": {},
             "open": {
               "agent": "agent-2"
             }
-          }
-        ],
-        "arrows": [
-          {
-            "from": "queued",
-            "to": "building",
-            "taken": true
           },
           {
-            "from": "building",
-            "to": "checking",
-            "taken": true
-          }
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-3"
+            }
+          },
+          null,
+          null
         ],
-        "current": "checking",
-        "tone": "amber"
+        "tone": "text",
+        "label": "hum"
       },
-      "wait-7-chip": {
-        "kind": "chip",
-        "text": "asks",
-        "tone": "waiting"
+      "wait-6-actions": {
+        "kind": "action-bar",
+        "default": "wait-6-output",
+        "children": [
+          "wait-6-output",
+          "wait-6-stop"
+        ]
+      },
+      "wait-6-output": {
+        "kind": "button",
+        "label": "Check output",
+        "action": {
+          "name": "open",
+          "args": {},
+          "open": {
+            "agent": "agent-3"
+          }
+        },
+        "icon": "list-checks"
+      },
+      "wait-6-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 6
+          }
+        },
+        "icon": "square-stop"
+      },
+      "wait-6": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "neutral",
+        "title": "#6 Todo 6",
+        "track": "wait-6-track",
+        "children": [
+          "wait-6-title",
+          "wait-6-track",
+          "wait-6-actions"
+        ]
+      },
+      "wait-7-title": {
+        "kind": "heading",
+        "text": "#7 Todo 7"
+      },
+      "wait-7-track": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 5,
+        "passed": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "actions": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "tone": "text",
+        "label": "hum"
+      },
+      "wait-7-actions": {
+        "kind": "action-bar",
+        "default": "wait-7-stop",
+        "children": [
+          "wait-7-stop"
+        ]
+      },
+      "wait-7-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 7
+          }
+        },
+        "icon": "square-stop"
       },
       "wait-7": {
         "kind": "wait-row",
-        "icon": "message-circle-question",
-        "tone": "waiting",
+        "icon": "clock",
+        "tone": "neutral",
         "title": "#7 Todo 7",
-        "chip": "wait-7-chip",
+        "track": "wait-7-track",
         "children": [
           "wait-7-title",
-          "wait-7-head",
-          "wait-7-state",
-          "wait-7-kind",
-          "wait-7-cap",
-          "wait-7-runs",
-          "wait-7-actions",
-          "wait-7-chart"
-        ]
-      },
-      "root": {
-        "kind": "stack",
-        "children": [
-          "lead",
-          "wait-7"
-        ]
-      }
-    }
-  },
-  {
-    "root": "root",
-    "elements": {
-      "lead": {
-        "kind": "heading",
-        "text": "Nothing needs you.",
-        "tone": "text"
-      },
-      "line": {
-        "kind": "sentence",
-        "parts": [
-          {
-            "text": "Running "
-          },
-          {
-            "text": "#8",
-            "link": "wait-8"
-          },
-          {
-            "text": " at checking · Waiting "
-          },
-          {
-            "text": "#11",
-            "link": "wait-11"
-          },
-          {
-            "text": " (waits on #8) · 2 landed."
-          }
+          "wait-7-track",
+          "wait-7-actions"
         ]
       },
       "wait-8-title": {
         "kind": "heading",
         "text": "#8 Todo 8"
       },
-      "wait-8-state": {
-        "kind": "fact-row",
-        "icon": "loader-circle",
-        "label": "State",
-        "glyph": "none",
-        "value": "checking",
-        "mono": false
-      },
-      "wait-8-kind": {
-        "kind": "fact-row",
-        "icon": "list-checks",
-        "label": "Kind",
-        "glyph": "none",
-        "value": "docs",
-        "mono": false
+      "wait-8-after": {
+        "kind": "text",
+        "text": "Starts after #1 or #2"
       },
       "wait-8-actions": {
         "kind": "action-bar",
-        "default": "wait-8-open",
+        "default": "wait-8-start",
         "children": [
-          "wait-8-open",
-          "wait-8-note"
+          "wait-8-start",
+          "wait-8-leave"
         ]
       },
-      "wait-8-open": {
+      "wait-8-start": {
         "kind": "button",
-        "label": "Open Agent",
+        "label": "Start next",
         "action": {
-          "name": "open",
+          "name": "answer",
           "args": {},
-          "open": {
-            "agent": "agent-2"
+          "answer": {
+            "todo": 8,
+            "choice": "Start next"
           }
         }
       },
-      "wait-8-note": {
+      "wait-8-leave": {
         "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
+        "label": "Take it out of hum's line",
         "action": {
-          "name": "ask",
-          "args": {},
-          "ask": {
-            "item": "8"
+          "name": "hum.stop",
+          "args": {
+            "todo": 8
           }
-        }
-      },
-      "wait-8-chart": {
-        "kind": "statechart",
-        "states": [
-          {
-            "id": "queued",
-            "label": "queued",
-            "visits": 1
-          },
-          {
-            "id": "building",
-            "label": "building",
-            "visits": 1,
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          {
-            "id": "checking",
-            "label": "checking",
-            "visits": 1,
-            "open": {
-              "agent": "agent-2"
-            }
-          }
-        ],
-        "arrows": [
-          {
-            "from": "queued",
-            "to": "building",
-            "taken": true
-          },
-          {
-            "from": "building",
-            "to": "checking",
-            "taken": true
-          }
-        ],
-        "current": "checking",
-        "tone": "accent"
+        },
+        "icon": "square-stop"
       },
       "wait-8-chip": {
         "kind": "chip",
-        "text": "checking",
+        "text": "next",
         "tone": "neutral"
       },
       "wait-8": {
         "kind": "wait-row",
-        "icon": "loader-circle",
+        "icon": "clock",
         "tone": "neutral",
         "title": "#8 Todo 8",
         "chip": "wait-8-chip",
         "children": [
           "wait-8-title",
-          "wait-8-state",
-          "wait-8-kind",
-          "wait-8-actions",
-          "wait-8-chart"
-        ]
-      },
-      "wait-11-title": {
-        "kind": "heading",
-        "text": "#11 Todo 11"
-      },
-      "wait-11-state": {
-        "kind": "fact-row",
-        "icon": "hourglass",
-        "label": "State",
-        "glyph": "none",
-        "value": "waits on #8",
-        "mono": false
-      },
-      "wait-11-actions": {
-        "kind": "action-bar",
-        "default": "wait-11-note",
-        "children": [
-          "wait-11-note"
-        ]
-      },
-      "wait-11-note": {
-        "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
-        "action": {
-          "name": "ask",
-          "args": {},
-          "ask": {
-            "item": "11"
-          }
-        }
-      },
-      "wait-11-chip": {
-        "kind": "chip",
-        "text": "waits on #8",
-        "tone": "neutral"
-      },
-      "wait-11": {
-        "kind": "wait-row",
-        "icon": "hourglass",
-        "tone": "quiet",
-        "title": "#11 Todo 11",
-        "chip": "wait-11-chip",
-        "children": [
-          "wait-11-title",
-          "wait-11-state",
-          "wait-11-actions"
+          "wait-8-after",
+          "wait-8-actions"
         ]
       },
       "wait-9-title": {
         "kind": "heading",
         "text": "#9 Todo 9"
       },
-      "wait-9-state": {
-        "kind": "fact-row",
-        "icon": "circle-check",
-        "label": "State",
-        "glyph": "none",
-        "value": "worktree holds unlanded changes: a.md",
-        "mono": false
-      },
-      "wait-9-kind": {
-        "kind": "fact-row",
-        "icon": "list-checks",
-        "label": "Kind",
-        "glyph": "none",
-        "value": "docs",
-        "mono": false
-      },
-      "wait-9-actions": {
-        "kind": "action-bar",
-        "default": "wait-9-open",
-        "children": [
-          "wait-9-open",
-          "wait-9-note"
-        ]
-      },
-      "wait-9-open": {
-        "kind": "button",
-        "label": "Open Agent",
-        "action": {
-          "name": "open",
-          "args": {},
-          "open": {
-            "agent": "agent-2"
-          }
-        }
-      },
-      "wait-9-note": {
-        "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
-        "action": {
-          "name": "ask",
-          "args": {},
-          "ask": {
-            "item": "9"
-          }
-        }
-      },
-      "wait-9-chart": {
-        "kind": "statechart",
-        "states": [
-          {
-            "id": "queued",
-            "label": "queued",
-            "visits": 1
-          },
-          {
-            "id": "building",
-            "label": "building",
-            "visits": 1,
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          {
-            "id": "checking",
-            "label": "checking",
-            "visits": 1,
-            "open": {
-              "agent": "agent-2"
-            }
-          }
-        ],
-        "arrows": [
-          {
-            "from": "queued",
-            "to": "building",
-            "taken": true
-          },
-          {
-            "from": "building",
-            "to": "checking",
-            "taken": true
-          }
-        ],
-        "current": "checking"
-      },
       "wait-9-chip": {
         "kind": "chip",
-        "text": "unlanded files",
-        "tone": "waiting"
+        "text": "waits on #8",
+        "tone": "neutral"
       },
       "wait-9": {
         "kind": "wait-row",
-        "icon": "circle-check",
-        "tone": "pass",
+        "icon": "clock",
+        "tone": "neutral",
         "title": "#9 Todo 9",
         "chip": "wait-9-chip",
         "children": [
-          "wait-9-title",
-          "wait-9-state",
-          "wait-9-kind",
-          "wait-9-actions",
-          "wait-9-chart"
+          "wait-9-title"
         ]
       },
       "wait-10-title": {
         "kind": "heading",
         "text": "#10 Todo 10"
       },
-      "wait-10-state": {
-        "kind": "fact-row",
-        "icon": "circle-check",
-        "label": "State",
-        "glyph": "none",
-        "value": "landed",
-        "mono": false
+      "wait-10-track": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 5,
+        "passed": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "actions": [
+          null,
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-1"
+            }
+          },
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-2"
+            }
+          },
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-3"
+            }
+          },
+          null,
+          null
+        ],
+        "tone": "green",
+        "label": ""
       },
       "wait-10-actions": {
         "kind": "action-bar",
-        "default": "wait-10-note",
+        "default": "wait-10-clear",
         "children": [
-          "wait-10-note"
+          "wait-10-clear"
         ]
       },
-      "wait-10-note": {
+      "wait-10-clear": {
         "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
+        "label": "Clear",
         "action": {
-          "name": "ask",
-          "args": {},
-          "ask": {
-            "item": "10"
+          "name": "hum.clear",
+          "args": {
+            "todo": 10
           }
-        }
-      },
-      "wait-10-chip": {
-        "kind": "chip",
-        "text": "landed",
-        "tone": "neutral"
+        },
+        "icon": "circle-x"
       },
       "wait-10": {
         "kind": "wait-row",
-        "icon": "circle-check",
+        "icon": "clock",
         "tone": "pass",
         "title": "#10 Todo 10",
-        "chip": "wait-10-chip",
+        "track": "wait-10-track",
         "children": [
           "wait-10-title",
-          "wait-10-state",
+          "wait-10-track",
           "wait-10-actions"
+        ]
+      },
+      "wait-11-title": {
+        "kind": "heading",
+        "text": "#11 Todo 11"
+      },
+      "wait-11-unlanded": {
+        "kind": "sentence",
+        "parts": [
+          {
+            "text": "The worktree holds unlanded changes: ",
+            "tone": "amber"
+          },
+          {
+            "text": "a.md",
+            "mono": true
+          }
+        ]
+      },
+      "wait-11-track": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 5,
+        "passed": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "actions": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "tone": "green",
+        "label": ""
+      },
+      "wait-11-actions": {
+        "kind": "action-bar",
+        "default": "wait-11-clear",
+        "children": [
+          "wait-11-clear"
+        ]
+      },
+      "wait-11-clear": {
+        "kind": "button",
+        "label": "Clear",
+        "action": {
+          "name": "hum.clear",
+          "args": {
+            "todo": 11
+          }
+        },
+        "icon": "circle-x"
+      },
+      "wait-11": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "pass",
+        "title": "#11 Todo 11",
+        "track": "wait-11-track",
+        "children": [
+          "wait-11-title",
+          "wait-11-unlanded",
+          "wait-11-track",
+          "wait-11-actions"
         ]
       },
       "root": {
         "kind": "stack",
         "children": [
-          "lead",
-          "line",
+          "add",
+          "add-go",
+          "wait-1",
+          "wait-2",
+          "wait-3",
+          "wait-4",
+          "wait-5",
+          "wait-6",
+          "wait-7",
           "wait-8",
-          "wait-11",
           "wait-9",
-          "wait-10"
+          "wait-10",
+          "wait-11"
         ]
       }
     }
@@ -917,103 +939,43 @@
   {
     "root": "root",
     "elements": {
-      "lead": {
-        "kind": "heading",
-        "text": "#12 needs you.",
-        "tone": "amber"
+      "add": {
+        "kind": "input",
+        "label": "Give hum a Todo",
+        "name": "title"
+      },
+      "add-go": {
+        "kind": "button",
+        "label": "Add",
+        "action": {
+          "name": "hum.add",
+          "args": {}
+        }
       },
       "wait-12-title": {
         "kind": "heading",
         "text": "#12 Todo 12"
       },
-      "wait-12-head": {
-        "kind": "decision-head",
-        "question": "Which kind of work is this?"
-      },
-      "wait-12-state": {
-        "kind": "fact-row",
-        "icon": "circle-x",
-        "label": "State",
-        "glyph": "none",
-        "value": "stuck: check failed after 3 tries",
-        "mono": false
-      },
-      "wait-12-kind": {
-        "kind": "fact-row",
-        "icon": "list-checks",
-        "label": "Kind",
-        "glyph": "none",
-        "value": "fix",
-        "mono": false
-      },
-      "wait-12-actions": {
-        "kind": "action-bar",
-        "default": "wait-12-choice-0",
-        "children": [
-          "wait-12-choice-0",
-          "wait-12-choice-1",
-          "wait-12-note"
-        ]
-      },
-      "wait-12-choice-0": {
-        "kind": "button",
-        "label": "docs",
-        "action": {
-          "name": "answer",
-          "args": {},
-          "answer": {
-            "todo": 12,
-            "choice": "docs"
-          }
-        }
-      },
-      "wait-12-choice-1": {
-        "kind": "button",
-        "label": "fix",
-        "action": {
-          "name": "answer",
-          "args": {},
-          "answer": {
-            "todo": 12,
-            "choice": "fix"
-          }
-        }
-      },
-      "wait-12-note": {
-        "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
-        "action": {
-          "name": "ask",
-          "args": {},
-          "ask": {
-            "item": "12"
-          }
-        }
-      },
       "wait-12-chip": {
         "kind": "chip",
-        "text": "stuck",
-        "tone": "fault"
+        "text": "queued",
+        "tone": "neutral"
       },
       "wait-12": {
         "kind": "wait-row",
-        "icon": "circle-x",
-        "tone": "fault",
+        "icon": "clock",
+        "tone": "neutral",
         "title": "#12 Todo 12",
         "chip": "wait-12-chip",
         "children": [
-          "wait-12-title",
-          "wait-12-head",
-          "wait-12-state",
-          "wait-12-kind",
-          "wait-12-actions"
+          "wait-12-title"
         ]
       },
       "root": {
         "kind": "stack",
         "children": [
-          "lead",
+          "add",
+          "add-go",
           "wait-12"
         ]
       }
@@ -1022,562 +984,213 @@
   {
     "root": "root",
     "elements": {
-      "lead": {
-        "kind": "heading",
-        "text": "#14 needs you.",
-        "tone": "amber"
+      "add": {
+        "kind": "input",
+        "label": "Give hum a Todo",
+        "name": "title"
       },
-      "line": {
-        "kind": "sentence",
-        "parts": [
-          {
-            "text": "Running "
-          },
-          {
-            "text": "#13",
-            "link": "wait-13"
-          },
-          {
-            "text": " at checking, "
-          },
-          {
-            "text": "#16",
-            "link": "wait-16"
-          },
-          {
-            "text": " at building, "
-          },
-          {
-            "text": "#17",
-            "link": "wait-17"
-          },
-          {
-            "text": " at checking · 1 landed."
-          }
-        ]
-      },
-      "wait-14-title": {
-        "kind": "heading",
-        "text": "#14 Todo 14"
-      },
-      "wait-14-state": {
-        "kind": "fact-row",
-        "icon": "circle-x",
-        "label": "State",
-        "glyph": "none",
-        "value": "stuck: x",
-        "mono": false
-      },
-      "wait-14-actions": {
-        "kind": "action-bar",
-        "default": "wait-14-note",
-        "children": [
-          "wait-14-note"
-        ]
-      },
-      "wait-14-note": {
+      "add-go": {
         "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
+        "label": "Add",
         "action": {
-          "name": "ask",
-          "args": {},
-          "ask": {
-            "item": "14"
-          }
+          "name": "hum.add",
+          "args": {}
         }
-      },
-      "wait-14-chart": {
-        "kind": "statechart",
-        "states": [
-          {
-            "id": "queued",
-            "label": "queued",
-            "visits": 1
-          },
-          {
-            "id": "building",
-            "label": "building",
-            "visits": 1,
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          {
-            "id": "checking",
-            "label": "checking",
-            "visits": 1,
-            "open": {
-              "agent": "agent-2"
-            }
-          },
-          {
-            "id": "stuck",
-            "label": "stuck",
-            "visits": 1
-          }
-        ],
-        "arrows": [
-          {
-            "from": "queued",
-            "to": "building",
-            "taken": true
-          },
-          {
-            "from": "building",
-            "to": "checking",
-            "taken": true
-          },
-          {
-            "from": "checking",
-            "to": "building",
-            "taken": false
-          },
-          {
-            "from": "checking",
-            "to": "stuck",
-            "taken": true
-          }
-        ],
-        "current": "stuck",
-        "tone": "red"
-      },
-      "wait-14-chip": {
-        "kind": "chip",
-        "text": "stuck",
-        "tone": "fault"
-      },
-      "wait-14": {
-        "kind": "wait-row",
-        "icon": "circle-x",
-        "tone": "fault",
-        "title": "#14 Todo 14",
-        "chip": "wait-14-chip",
-        "children": [
-          "wait-14-title",
-          "wait-14-state",
-          "wait-14-actions",
-          "wait-14-chart"
-        ]
       },
       "wait-13-title": {
         "kind": "heading",
         "text": "#13 Todo 13"
       },
-      "wait-13-state": {
-        "kind": "fact-row",
-        "icon": "loader-circle",
-        "label": "State",
-        "glyph": "none",
-        "value": "checking",
-        "mono": false
+      "wait-13-track": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 0,
+        "passed": [],
+        "actions": [
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-1"
+            }
+          },
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "tone": "amber",
+        "label": "you"
       },
       "wait-13-actions": {
         "kind": "action-bar",
-        "default": "wait-13-note",
+        "default": "wait-13-choice-0",
         "children": [
-          "wait-13-note"
+          "wait-13-choice-0",
+          "wait-13-choice-1"
         ]
       },
-      "wait-13-note": {
+      "wait-13-choice-0": {
         "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
+        "label": "docs",
         "action": {
-          "name": "ask",
+          "name": "answer",
           "args": {},
-          "ask": {
-            "item": "13"
+          "answer": {
+            "todo": 13,
+            "choice": "docs"
           }
         }
       },
-      "wait-13-chart": {
-        "kind": "statechart",
-        "states": [
-          {
-            "id": "queued",
-            "label": "queued",
-            "visits": 1
-          },
-          {
-            "id": "building",
-            "label": "building",
-            "visits": 1,
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          {
-            "id": "checking",
-            "label": "checking",
-            "visits": 1,
-            "open": {
-              "agent": "agent-2"
-            }
-          },
-          {
-            "id": "stuck",
-            "label": "stuck",
-            "visits": 0
+      "wait-13-choice-1": {
+        "kind": "button",
+        "label": "fix",
+        "action": {
+          "name": "answer",
+          "args": {},
+          "answer": {
+            "todo": 13,
+            "choice": "fix"
           }
-        ],
-        "arrows": [
-          {
-            "from": "queued",
-            "to": "building",
-            "taken": true
-          },
-          {
-            "from": "building",
-            "to": "checking",
-            "taken": true
-          },
-          {
-            "from": "checking",
-            "to": "building",
-            "taken": false
-          },
-          {
-            "from": "checking",
-            "to": "stuck",
-            "taken": false
-          }
-        ],
-        "current": "checking",
-        "tone": "accent"
-      },
-      "wait-13-chip": {
-        "kind": "chip",
-        "text": "checking",
-        "tone": "neutral"
+        }
       },
       "wait-13": {
         "kind": "wait-row",
-        "icon": "loader-circle",
-        "tone": "neutral",
+        "icon": "clock",
+        "tone": "waiting",
         "title": "#13 Todo 13",
-        "chip": "wait-13-chip",
+        "track": "wait-13-track",
         "children": [
           "wait-13-title",
-          "wait-13-state",
-          "wait-13-actions",
-          "wait-13-chart"
-        ]
-      },
-      "wait-16-title": {
-        "kind": "heading",
-        "text": "#16 Todo 16"
-      },
-      "wait-16-state": {
-        "kind": "fact-row",
-        "icon": "loader-circle",
-        "label": "State",
-        "glyph": "none",
-        "value": "building",
-        "mono": false
-      },
-      "wait-16-actions": {
-        "kind": "action-bar",
-        "default": "wait-16-note",
-        "children": [
-          "wait-16-note"
-        ]
-      },
-      "wait-16-note": {
-        "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
-        "action": {
-          "name": "ask",
-          "args": {},
-          "ask": {
-            "item": "16"
-          }
-        }
-      },
-      "wait-16-chart": {
-        "kind": "statechart",
-        "states": [
-          {
-            "id": "queued",
-            "label": "queued",
-            "visits": 1
-          },
-          {
-            "id": "building",
-            "label": "building",
-            "visits": 2,
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          {
-            "id": "checking",
-            "label": "checking",
-            "visits": 2,
-            "open": {
-              "agent": "agent-2"
-            }
-          },
-          {
-            "id": "stuck",
-            "label": "stuck",
-            "visits": 0
-          }
-        ],
-        "arrows": [
-          {
-            "from": "queued",
-            "to": "building",
-            "taken": true
-          },
-          {
-            "from": "building",
-            "to": "checking",
-            "taken": true
-          },
-          {
-            "from": "checking",
-            "to": "building",
-            "taken": true
-          },
-          {
-            "from": "checking",
-            "to": "stuck",
-            "taken": false
-          }
-        ],
-        "current": "building",
-        "tone": "accent"
-      },
-      "wait-16-chip": {
-        "kind": "chip",
-        "text": "building",
-        "tone": "neutral"
-      },
-      "wait-16": {
-        "kind": "wait-row",
-        "icon": "loader-circle",
-        "tone": "neutral",
-        "title": "#16 Todo 16",
-        "chip": "wait-16-chip",
-        "children": [
-          "wait-16-title",
-          "wait-16-state",
-          "wait-16-actions",
-          "wait-16-chart"
-        ]
-      },
-      "wait-17-title": {
-        "kind": "heading",
-        "text": "#17 Todo 17"
-      },
-      "wait-17-state": {
-        "kind": "fact-row",
-        "icon": "loader-circle",
-        "label": "State",
-        "glyph": "none",
-        "value": "checking",
-        "mono": false
-      },
-      "wait-17-actions": {
-        "kind": "action-bar",
-        "default": "wait-17-note",
-        "children": [
-          "wait-17-note"
-        ]
-      },
-      "wait-17-note": {
-        "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
-        "action": {
-          "name": "ask",
-          "args": {},
-          "ask": {
-            "item": "17"
-          }
-        }
-      },
-      "wait-17-chart": {
-        "kind": "statechart",
-        "states": [
-          {
-            "id": "queued",
-            "label": "queued",
-            "visits": 0
-          },
-          {
-            "id": "building",
-            "label": "building",
-            "visits": 0
-          },
-          {
-            "id": "checking",
-            "label": "checking",
-            "visits": 0
-          },
-          {
-            "id": "stuck",
-            "label": "stuck",
-            "visits": 0
-          }
-        ],
-        "arrows": [
-          {
-            "from": "queued",
-            "to": "building",
-            "taken": false
-          },
-          {
-            "from": "building",
-            "to": "checking",
-            "taken": false
-          },
-          {
-            "from": "checking",
-            "to": "building",
-            "taken": false
-          },
-          {
-            "from": "checking",
-            "to": "stuck",
-            "taken": false
-          }
-        ],
-        "current": "checking",
-        "tone": "accent"
-      },
-      "wait-17-chip": {
-        "kind": "chip",
-        "text": "checking",
-        "tone": "neutral"
-      },
-      "wait-17": {
-        "kind": "wait-row",
-        "icon": "loader-circle",
-        "tone": "neutral",
-        "title": "#17 Todo 17",
-        "chip": "wait-17-chip",
-        "children": [
-          "wait-17-title",
-          "wait-17-state",
-          "wait-17-actions",
-          "wait-17-chart"
-        ]
-      },
-      "wait-15-title": {
-        "kind": "heading",
-        "text": "#15 Todo 15"
-      },
-      "wait-15-state": {
-        "kind": "fact-row",
-        "icon": "circle-check",
-        "label": "State",
-        "glyph": "none",
-        "value": "landed",
-        "mono": false
-      },
-      "wait-15-actions": {
-        "kind": "action-bar",
-        "default": "wait-15-note",
-        "children": [
-          "wait-15-note"
-        ]
-      },
-      "wait-15-note": {
-        "kind": "button",
-        "label": "Write a note",
-        "icon": "square-pen",
-        "action": {
-          "name": "ask",
-          "args": {},
-          "ask": {
-            "item": "15"
-          }
-        }
-      },
-      "wait-15-chart": {
-        "kind": "statechart",
-        "states": [
-          {
-            "id": "queued",
-            "label": "queued",
-            "visits": 1
-          },
-          {
-            "id": "building",
-            "label": "building",
-            "visits": 1,
-            "open": {
-              "agent": "agent-1"
-            }
-          },
-          {
-            "id": "checking",
-            "label": "checking",
-            "visits": 1,
-            "open": {
-              "agent": "agent-2"
-            }
-          },
-          {
-            "id": "stuck",
-            "label": "stuck",
-            "visits": 0
-          }
-        ],
-        "arrows": [
-          {
-            "from": "queued",
-            "to": "building",
-            "taken": true
-          },
-          {
-            "from": "building",
-            "to": "checking",
-            "taken": true
-          },
-          {
-            "from": "checking",
-            "to": "building",
-            "taken": false
-          },
-          {
-            "from": "checking",
-            "to": "stuck",
-            "taken": false
-          }
-        ]
-      },
-      "wait-15-chip": {
-        "kind": "chip",
-        "text": "landed",
-        "tone": "neutral"
-      },
-      "wait-15": {
-        "kind": "wait-row",
-        "icon": "circle-check",
-        "tone": "pass",
-        "title": "#15 Todo 15",
-        "chip": "wait-15-chip",
-        "children": [
-          "wait-15-title",
-          "wait-15-state",
-          "wait-15-actions",
-          "wait-15-chart"
+          "wait-13-track",
+          "wait-13-actions"
         ]
       },
       "root": {
         "kind": "stack",
         "children": [
-          "lead",
-          "line",
-          "wait-14",
-          "wait-13",
-          "wait-16",
-          "wait-17",
-          "wait-15"
+          "add",
+          "add-go",
+          "wait-13"
+        ]
+      }
+    }
+  },
+  {
+    "root": "root",
+    "elements": {
+      "add": {
+        "kind": "input",
+        "label": "Give hum a Todo",
+        "name": "title"
+      },
+      "add-go": {
+        "kind": "button",
+        "label": "Add",
+        "action": {
+          "name": "hum.add",
+          "args": {}
+        }
+      },
+      "wait-14-title": {
+        "kind": "heading",
+        "text": "#14 Todo 14"
+      },
+      "wait-14-track": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 2,
+        "passed": [
+          0,
+          1
+        ],
+        "actions": [
+          null,
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-1"
+            }
+          },
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-2"
+            }
+          },
+          null,
+          null,
+          null
+        ],
+        "tone": "accent",
+        "label": "Agent"
+      },
+      "wait-14-actions": {
+        "kind": "action-bar",
+        "default": "wait-14-terminal",
+        "children": [
+          "wait-14-terminal",
+          "wait-14-stop"
+        ]
+      },
+      "wait-14-terminal": {
+        "kind": "button",
+        "label": "Check Agent",
+        "action": {
+          "name": "open",
+          "args": {},
+          "open": {
+            "agent": "agent-2"
+          }
+        },
+        "icon": "square-terminal"
+      },
+      "wait-14-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 14
+          }
+        },
+        "icon": "square-stop"
+      },
+      "wait-14": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "neutral",
+        "title": "#14 Todo 14",
+        "track": "wait-14-track",
+        "children": [
+          "wait-14-title",
+          "wait-14-track",
+          "wait-14-actions"
+        ]
+      },
+      "root": {
+        "kind": "stack",
+        "children": [
+          "add",
+          "add-go",
+          "wait-14"
         ]
       }
     }

@@ -49,11 +49,20 @@ export const PhoneSettings = (props: { app: App; project: () => string | null; c
     }
   }, { loadingValue: null });
 
+  const [listed, setListed] = createSignal(false);
+
   const [phones] = createSignal(async (): Promise<PhoneSession[]> => {
-    try { return await calls().rpc("phone.list", null); }
+    try {
+      const list = await calls().rpc("phone.list", null);
+
+      setListed(true);
+
+      return list;
+    }
     catch (error) {
       if (!(error instanceof Error)) throw error;
 
+      setListed(false);
       fail(error);
 
       return [];
@@ -161,7 +170,7 @@ export const PhoneSettings = (props: { app: App; project: () => string | null; c
  return signOut(phone); }}>{copy.phoneSignOut}</BusyButton>
           </li>}</For>
         </ul>
-        <Show when={phones().length === 0}><p class="settings-hint settings-phone-note">{copy.noPhones}</p></Show>
+        <Show when={listed() && phones().length === 0}><p class="settings-hint settings-phone-note">{copy.noPhones}</p></Show>
       </Show>
     </>}</Show>
   </div>;
