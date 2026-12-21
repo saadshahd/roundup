@@ -283,7 +283,7 @@ app-release project:
     cargo build --release -p desktop --features custom-protocol
     cargo run --release -p desktop --features custom-protocol -- "$path"
 
-# CI: the web dist that `tauri::generate_context!` embeds whole, so without the build reports only the budgets read, so every cargo build of `desktop` finds it.
+# CI: the web dist that `tauri::generate_context!` embeds whole, minus the build reports only the budgets read, so every cargo build of `desktop` finds it.
 app-bundle-web:
     CI=true pnpm install --frozen-lockfile
     pnpm -r --if-present build
