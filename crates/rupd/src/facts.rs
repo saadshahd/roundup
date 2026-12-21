@@ -376,4 +376,26 @@ mod tests {
             "a new stall after activity is new"
         );
     }
+
+    #[test]
+    fn b11558_a_fact_for_an_agent_without_a_terminal_is_not_resent() {
+        let nodes = [
+            node("door", "workstream", None, "working"),
+            node("sub", "agent", Some("door"), "working"),
+        ];
+        let mut facts = Facts::default();
+        let stalled: HashSet<String> = ["sub".to_owned()].into();
+        let state = state_with(&nodes, stalled, HashMap::new());
+        let child = state.node("sub").unwrap();
+        for pass in 0..10 {
+            match facts.stall_one(&state, child) {
+                Some(fact) => {
+                    assert_eq!(pass, 0);
+                    facts.stalled.insert(fact.child);
+                }
+                None => assert!(pass > 0),
+            }
+        }
+        assert!(facts.failed().is_empty());
+    }
 }

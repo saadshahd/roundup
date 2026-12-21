@@ -650,3 +650,26 @@ async fn b10848_a_missing_replyto_with_no_open_question_is_unchanged() {
 
     assert_eq!(err.message, "replyTo names no Message: 9");
 }
+
+#[tokio::test]
+async fn b11558_a_message_to_an_agent_without_a_terminal_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Harness::new(dir.path(), vec![agent_node("b", Kind::Working)]);
+
+    let sent = h
+        .call_as(
+            agent("a"),
+            "message.send",
+            json!({"to": "b", "kind": "note", "body": "hi"}),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(sent["status"], "pending");
+    let read = h
+        .call_as(agent("b"), "message.get", json!({"id": sent["id"]}))
+        .await
+        .unwrap();
+    assert_eq!(read["status"], "pending");
+    assert_eq!(read["body"], "hi");
+}
