@@ -45,7 +45,7 @@ impl Host {
                     start_screen_shadow: flag(&set, "startScreenShadow"),
                     screen_ask: flag(&set, "screenAsk"),
                     screen_ask_shadow: flag(&set, "screenAskShadow"),
-                    permission_advice_shadow: flag(&set, "permissionAdviceShadow"),
+                    permission_advice: flag(&set, "permissionAdvice"),
                 };
                 Some((dir.clone(), loaded.name.clone(), child, toggles))
             })
@@ -173,7 +173,7 @@ impl Provider for Decides {
             start_screen_shadow: any(|t| t.start_screen_shadow),
             screen_ask: any(|t| t.screen_ask),
             screen_ask_shadow: any(|t| t.screen_ask_shadow),
-            permission_advice_shadow: any(|t| t.permission_advice_shadow),
+            permission_advice: any(|t| t.permission_advice),
         })
     }
 
