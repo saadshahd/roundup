@@ -173,15 +173,15 @@ mod tests {
         assert_eq!(ps_calls(), 2);
     }
 
-    fn make_idle(shared: &crate::Shared, id: &str) {
+    fn make_status(shared: &crate::Shared, id: &str, kind: contracts::Kind) {
         let mut runs = shared.runs();
         let agent = Runs::agent_mut(&mut *runs, id).unwrap();
         let crate::Slot::Running(run) = &mut agent.slot else {
             panic!("not running")
         };
         let idle = contracts::Status {
-            kind: contracts::Kind::Idle,
-            label: "idle".into(),
+            kind,
+            label: "status".into(),
             since: 0,
             finished: "0".into(),
             waiting: None,
@@ -219,7 +219,7 @@ mod tests {
                 shared
                     .scan_door(&id, format!("/p/{door}.settings.json"))
                     .unwrap();
-                make_idle(&shared, &id);
+                make_status(&shared, &id, contracts::Kind::Idle);
                 assert_eq!(
                     shared.runs().slot(&id).and_then(|slot| match slot {
                         crate::Slot::Running(run) => run.view().status.as_ref().map(|s| s.kind),
@@ -236,15 +236,7 @@ mod tests {
         }
         assert_eq!(ps_calls(), 0);
 
-        let stray = contracts::agent::Stray {
-            pid: 1,
-            command: "sleep".into(),
-        };
-        {
-            let mut runs = shared.runs();
-            let agent = Runs::agent_mut(&mut *runs, &ids[0]).unwrap();
-            agent.facts.strays = vec![stray];
-        }
+        make_status(&shared, &ids[0], contracts::Kind::Working);
         shared.events.observed.notify_waiters();
         for _ in 0..10 {
             tokio::task::yield_now().await;
@@ -255,11 +247,7 @@ mod tests {
             assert_eq!(ps_calls(), round);
         }
 
-        {
-            let mut runs = shared.runs();
-            let agent = Runs::agent_mut(&mut *runs, &ids[0]).unwrap();
-            agent.facts.strays.clear();
-        }
+        make_status(&shared, &ids[0], contracts::Kind::Idle);
         tokio::time::advance(Duration::from_millis(2001)).await;
         settle_ps(4).await;
         let after_end = ps_calls();
