@@ -16,6 +16,10 @@ pub enum Error {
     OrderAskTooLong(usize),
     #[error("order title is {0} words, max {TITLE_CAP}")]
     OrderTitleTooLong(usize),
+    #[error(
+        "order ask is {chars} characters, max {ASK_CAP}; order title is {words} words, max {TITLE_CAP}"
+    )]
+    OrderTooLong { chars: usize, words: usize },
     #[error("an owner selector must be resolved by the Daemon")]
     UnresolvedOwner,
     #[error("must not be empty")]
