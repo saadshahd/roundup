@@ -59,7 +59,8 @@ it("xm1_the_all_extensions_tab_lists_each_bundled_and_installed_extension", asyn
 it("xm5_add_installs_the_folder_and_approves_nothing", async () => {
   const { app, answer } = await mount([row({})]);
 
-  fireEvent.input(screen.getByRole("textbox", { name: copy.addSource }), { target: { value: "example-extension" } });
+  fireEvent.click(addButton(0));
+  fireEvent.input(await screen.findByRole("textbox", { name: copy.addSource }), { target: { value: "example-extension" } });
   fireEvent.click(addButton(0));
 
   const asked = await answer(true);

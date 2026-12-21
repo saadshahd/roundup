@@ -4,6 +4,7 @@ import type { ExtensionRow } from "@contracts/extension_install/ExtensionRow";
 import { answerOf } from "../app/seam";
 import { failureOf } from "../app/failureOf";
 import { BusyButton } from "../ui/BusyButton";
+import { Icon } from "../ink/Icon";
 import { SettingsGroup } from "./SettingsShell";
 import { createMessageToast } from "../ink/messageToast";
 import type { ConnectedProject } from "../state/connectedProject";
@@ -14,6 +15,7 @@ export const AllExtensions = (props: { connection: ConnectedProject }) => {
   const [rows, setRows] = createSignal<ExtensionRow[]>([]);
   const [available, setAvailable] = createSignal<AvailableExtension[]>([]);
   const [source, setSource] = createSignal("");
+  const [sourceOpen, setSourceOpen] = createSignal(false);
   const [refused, setRefused] = createSignal<string | null>(null);
   const [dismissed, setDismissed] = createSignal<string | null>(null);
 
@@ -40,7 +42,16 @@ export const AllExtensions = (props: { connection: ConnectedProject }) => {
 
     await app.rpc("extension.install", { id: staged.id });
     setSource("");
+    setSourceOpen(false);
   });
+
+  const addOrOpen = () => {
+    if (sourceOpen() && source().trim() !== "") return add(source().trim());
+
+    setSourceOpen(open => !open);
+
+    return undefined;
+  };
 
   const update = (row: ExtensionRow) => run(async () => {
     const staged = await app.rpc("extension.stage", { dir: row.dir });
@@ -59,31 +70,30 @@ export const AllExtensions = (props: { connection: ConnectedProject }) => {
   });
 
   return <>
-    <SettingsGroup name={copy.allExtensions}>
+    <SettingsGroup name={copy.allExtensions} action={<BusyButton kind="icon" class="word" aria-label={copy.addExtension} aria-expanded={sourceOpen() ? "true" : "false"} busyLabel={copy.addingExtension} onClick={addOrOpen}><Icon name="plus" /></BusyButton>}>
       <For each={rows()} keyed={false}>{row => <div class="extension-row">
         <div class="extension-head">
           <span>{row().name}</span>
           <span>
-            <Show when={row().source === "installed" && row().chosen}><BusyButton kind="quiet" busyLabel={copy.updatingExtension} onClick={() => update(row())}>{copy.updateExtension}</BusyButton></Show>
-            <BusyButton kind="quiet" busyLabel={copy.removing} onClick={() => clear(row())}>{row().source === "bundled" ? copy.resetExtension : copy.removeExtension}</BusyButton>
+            <Show when={row().source === "installed" && row().chosen}><BusyButton kind="icon" class="word" aria-label={copy.updateExtension} busyLabel={copy.updatingExtension} onClick={() => update(row())}><Icon name="download" /></BusyButton></Show>
+            <BusyButton kind="icon" icon={row().source === "bundled" ? undefined : "delete"} class="word" aria-label={row().source === "bundled" ? copy.resetExtension : copy.removeExtension} busyLabel={copy.removing} onClick={() => clear(row())}><Icon name={row().source === "bundled" ? "rotate-ccw" : "trash"} /></BusyButton>
           </span>
         </div>
         <p class="extension-description">{copy.extensionFacts(copy.extensionSource[row().source], row().version, row().on ? copy.extensionOn : copy.extensionOff, row().chosen ? null : copy.extensionShadowed)}</p>
         <Show when={row().value}>{line => <p class="extension-description">{line()}</p>}</Show>
       </div>}</For>
-      <div class="extension-row">
+      <Show when={sourceOpen()}><div class="extension-row">
         <label class="extension-text"><span>{copy.addSource}</span>
-          <input class="field-frame" type="text" aria-label={copy.addSource} value={source()} onInput={event => setSource(event.currentTarget.value)} />
+          <input class="field-frame" type="text" aria-label={copy.addSource} value={source()} onInput={event => setSource(event.currentTarget.value)} onKeyDown={event => { if (event.key === "Enter" && source().trim() !== "") void add(source().trim()); }} />
         </label>
-        <BusyButton kind="quiet" busyLabel={copy.addingExtension} onClick={() => add(source().trim())}>{copy.addExtension}</BusyButton>
-      </div>
+      </div></Show>
     </SettingsGroup>
     <Show when={available().length > 0}>
       <SettingsGroup name={copy.availableExtensions}>
         <For each={available()} keyed={false}>{each => <div class="extension-row">
           <div class="extension-head">
             <span>{each().name}</span>
-            <BusyButton kind="quiet" busyLabel={copy.addingExtension} onClick={() => add(each().source)}>{copy.addExtension}</BusyButton>
+            <BusyButton kind="icon" class="word" aria-label={copy.addExtension} busyLabel={copy.addingExtension} onClick={() => add(each().source)}><Icon name="plus" /></BusyButton>
           </div>
           <p class="extension-description">{copy.extensionFacts(each().source, each().version)}</p>
         </div>}</For>

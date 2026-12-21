@@ -7,7 +7,9 @@ import { BlockedFailure } from "../ink/MountedLine";
 import { createMessageToast } from "../ink/messageToast";
 import { AddMachineDialog, type AddOutcome, type InstallOutcome } from "./AddMachineDialog";
 import { copy } from "./copy";
+import { IconButton } from "../ui/IconButton";
 import { BusyButton } from "../ui/BusyButton";
+import { Icon } from "../ink/Icon";
 import { coreMissing, installFailure, machineFailure } from "./machineFailure";
 
 type Page = { machines: Machine[]; version: string; failure: string | null };
@@ -166,14 +168,14 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
           {machine.reachable === false ? copy.machineOffline : copy.machineOnline}
         </span>
         <Show when={machine.outdated === true}>
-          <BusyButton kind="quiet" class="settings-machine-update" busy={updating().has(machine.name)} busyLabel={copy.updating} aria-label={copy.machineUpdateLabel(machine.name)} onClick={() => update(machine.name)}>{copy.update}</BusyButton>
+          <BusyButton kind="icon" class="word settings-machine-update" busy={updating().has(machine.name)} busyLabel={copy.updating} aria-label={copy.machineUpdateLabel(machine.name)} onClick={() => update(machine.name)}><Icon name="download" /></BusyButton>
         </Show>
-        <BusyButton kind="quiet" class="settings-machine-remove" busy={removing() === machine.name} disabled={updating().has(machine.name)} busyLabel={copy.removing} aria-label={copy.removeNamed(machine.name)} onClick={() => void remove(machine.name)}>{copy.machineRemove}</BusyButton>
+        <BusyButton kind="icon" icon="delete" class="word settings-machine-remove" busy={removing() === machine.name} disabled={updating().has(machine.name)} busyLabel={copy.removing} aria-label={copy.removeNamed(machine.name)} onClick={() => void remove(machine.name)}><Icon name="trash" /></BusyButton>
       </li>}</For>
     </ul>
     <Show when={listed() !== undefined && failure() === null && machines().length === 0}><p class="settings-hint settings-machines-note">{copy.noOtherMachines}</p></Show>
     <Show when={props.project() !== null} fallback={<p class="settings-hint settings-machines-note">{copy.machinesNeedProject}</p>}>
-      <button ref={element => { trigger = element; }} class="settings-machines-add" data-button="add" type="button" onClick={() => setAdding(true)}>{copy.addMachine}</button>
+      <IconButton ref={element => { trigger = element; }} class="settings-machines-add" aria-label={copy.addMachine} onClick={() => setAdding(true)}><Icon name="plus" /></IconButton>
       <AddMachineDialog open={adding()} hosts={unadded()} add={add} install={install} close={closeAdd} finalFocus={() => trigger ?? null} />
     </Show>
   </div>;
