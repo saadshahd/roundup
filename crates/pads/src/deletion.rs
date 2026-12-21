@@ -79,7 +79,7 @@ pub(crate) fn retain_as(
     name::validate(&p.name)?;
     let pad = source(db, &p.name)
         .map_err(Error::internal)?
-        .ok_or_else(|| Error::not_found(format!("pad {}", p.name)))?
+        .ok_or_else(|| crate::operations::missing(db, &p.name))?
         .pad;
     if p.expected_incarnation
         .as_ref()

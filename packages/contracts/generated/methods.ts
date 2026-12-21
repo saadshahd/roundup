@@ -230,6 +230,7 @@ import type { ProjectMap as project_ProjectMap } from "./project/ProjectMap";
 import type { ProjectModels as project_ProjectModels } from "./project/ProjectModels";
 import type { ProjectSettings as project_ProjectSettings } from "./project/ProjectSettings";
 import type { RenameParams as project_RenameParams } from "./project/RenameParams";
+import type { ReportingSettings as project_ReportingSettings } from "./project/ReportingSettings";
 import type { SetMachine as project_SetMachine } from "./project/SetMachine";
 import type { SetWorktrees as project_SetWorktrees } from "./project/SetWorktrees";
 import type { StartParams as project_StartParams } from "./project/StartParams";
@@ -467,6 +468,8 @@ export type RpcMethods = {
   "ask.pick": { params: ask_PickParams; result: ask_Ask };
   "daemon.getNaming": { params: null; result: project_NamingSettings };
   "daemon.setNaming": { params: project_NamingSettings; result: null };
+  "daemon.getReporting": { params: null; result: project_ReportingSettings };
+  "daemon.setReporting": { params: project_ReportingSettings; result: null };
   "share.start": { params: share_StartShareParams; result: share_ShareLink };
   "share.stop": { params: share_ShareParams; result: null };
   "share.revoke": { params: share_ShareParams; result: null };

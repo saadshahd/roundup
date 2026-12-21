@@ -87,8 +87,19 @@ impl Setup {
     }
 
     fn prepare_as(&self, id: &str, role: Role) -> Result<Vec<String>, rpc::RpcError> {
-        self.launcher()
-            .prepare(folders(&self.dir), id, "1", &self.cwd, None, role)
+        let pair = agents::claude_code::LaunchFacts {
+            automatic_reports: true,
+            ..Default::default()
+        };
+        self.launcher().prepare_on(&agents::claude_code::Request {
+            folders: folders(&self.dir),
+            id,
+            attempt: "1",
+            cwd: &self.cwd,
+            resume: None,
+            role,
+            facts: &pair,
+        })
     }
 
     fn real(&self, path: &Path) -> String {
@@ -497,6 +508,7 @@ impl Setup {
     fn prepare_off(&self, id: &str, role: Role) -> Vec<String> {
         let pair = agents::claude_code::LaunchFacts {
             mcp_off: true,
+            automatic_reports: true,
             ..Default::default()
         };
         self.launcher()
@@ -834,7 +846,9 @@ fn mc43_saving_applies_from_the_next_turn_only() {
 fn mc43_no_file_changes_nothing() {
     let s = setup();
     let none = door_brief(&s, &s.root.path().join("none.md"));
-    s.prepare_as("7", Role::Door).unwrap();
+    s.launcher()
+        .prepare(folders(&s.dir), "7", "1", &s.cwd, None, Role::Door)
+        .unwrap();
     let default = std::fs::read_to_string(s.dir.join("agents/7.brief.md")).unwrap();
     assert_eq!(none, default);
     let empty = s.root.path().join("empty.md");

@@ -25,6 +25,8 @@ pub trait Wiring: Send + Sync {
     /// Read the global naming settings.
     fn naming(&self) -> Result<Naming, RpcError>;
 
+    fn automatic_reports(&self) -> Result<bool, RpcError>;
+
     /// E3: the Context text kept by the Daemon for the first Steer, or `None` for no Context.
     /// A failed or timed-out read leaves that Steer unchanged.
     async fn context(&self, nodes: Vec<RailNode>, id: String) -> Result<Option<String>, RpcError>;
@@ -42,6 +44,7 @@ pub trait Wiring: Send + Sync {
 #[derive(Default)]
 pub struct Quiet {
     renaming: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    reports: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     context: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     inbox: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     todos: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
@@ -52,6 +55,12 @@ impl Quiet {
     #[must_use]
     pub fn with_renaming(mut self, read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         self.renaming = Some(Arc::new(read));
+        self
+    }
+
+    #[must_use]
+    pub fn with_reports(mut self, read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        self.reports = Some(Arc::new(read));
         self
     }
 
@@ -88,6 +97,10 @@ impl Wiring for Quiet {
             automatic_renaming: self.renaming.as_ref().is_none_or(|read| read()),
             guide: None,
         })
+    }
+
+    fn automatic_reports(&self) -> Result<bool, RpcError> {
+        Ok(self.reports.as_ref().is_some_and(|read| read()))
     }
 
     async fn context(&self, _: Vec<RailNode>, _: String) -> Result<Option<String>, RpcError> {
