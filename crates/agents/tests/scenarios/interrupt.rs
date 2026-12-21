@@ -233,12 +233,29 @@ async fn h8790_a_held_message_is_written_when_the_interrupt_ends_the_turn() {
 
 #[tokio::test]
 async fn h11458_an_interrupt_during_an_open_tool_call_ends_the_turn_and_acknowledges() {
-    let (f, id) = working(SPINS, Duration::from_secs(30)).await;
+    let (f, id) = working(SPINS, BOUND).await;
     signal(&f, &id, "PreToolUse").await;
+    let before = status_of(&f.tree().await, &id).finished.clone();
     let reply = interrupt(&f, &id).await.unwrap().unwrap();
     assert_eq!(reply, Value::Null);
-    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Idle);
+    let tree = f.tree().await;
+    let status = status_of(&tree, &id);
+    assert_eq!(status.kind, Kind::Idle);
+    assert_eq!(
+        status.finished.parse::<u64>().unwrap(),
+        before.parse::<u64>().unwrap() + 1
+    );
     assert_eq!(read(&typed(&f)), b"\x1b");
+}
+
+#[tokio::test]
+async fn h11458_a_star_without_an_interrupt_keeps_the_star_hold_with_an_open_tool_call() {
+    let (f, id) = working(LATE, BOUND).await;
+    signal(&f, &id, "PreToolUse").await;
+    std::fs::write(f.dir.path().join("go"), b"").unwrap();
+    tokio::time::sleep(BOUND).await;
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    assert!(read(&typed(&f)).is_empty());
 }
 
 #[tokio::test]

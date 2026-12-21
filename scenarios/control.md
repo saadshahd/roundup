@@ -83,3 +83,10 @@ Source: on 2026-12-06 an interrupt after a hung test command answered "did not a
 - An interrupt after which no ✳ title arrives still fails `NOT_ACKED` naming the running tool call (AX11208b) with the Status unchanged, and the next turn carries no mark (TS6).
 
 Source: on 2026-12-21 `agent.interrupt` of Agent 786 while its `Bash` call had run 4 s answered `-32008` "did not acknowledge the interrupt", and the Agent stayed `working` until its exit keys failed and it was killed. Work order: [#11458](https://github.com/saadshahd/roundup/issues/11458). Policy: no new RPC, Status kind or contract change; vendor title interpretation stays in `crates/agents/src/claude_code/`. Gates: P3 (the `ESC` is the Daemon's own write; no title alone clears `needs-you`), P11 (a held Message is neither lost nor duplicated).
+
+**H11465 H11458's named tests exist and each fails when its clause breaks.** Refines H11458. Given the `interrupt.rs` fixture with an open `Bash` call (`PreToolUse` with no `PostToolUse`) and a spinner title within `SPINNER_HOLD`, then:
+
+- `h11458_an_interrupt_during_an_open_tool_call_ends_the_turn_and_acknowledges` exists in `crates/agents/tests/scenarios/interrupt.rs` and asserts the RPC result is `null`, the Status is `idle` with no `STAR_HOLD` wait, the finish count is one and exactly one `ESC` was written. Test: that name; deleting the finish-count assertion fails a reviewer's check of its body.
+- `h11458_a_star_without_an_interrupt_keeps_the_star_hold_with_an_open_tool_call` exists in the same file and asserts the Status stays `working` through `STAR_HOLD` after a ✳ title with no `agent.interrupt` pending. Test: that name.
+
+Source: the review of PR #11464 found `crates/agents/tests/scenarios/interrupt.rs` lacked the second H11458 test and the first asserted no finish count. The closed-tool-call clause of H11458 stays unasserted until product code closes the call on an interrupt. Work order: [#11465](https://github.com/saadshahd/roundup/issues/11465). Policy: tests only; no product code, RPC or contract change.
