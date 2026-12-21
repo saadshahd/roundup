@@ -898,6 +898,7 @@ fn row_to_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<Message> {
             .map(|text| from_text(7, &text))
             .transpose()?,
         waiting: None,
+        resent: false,
         at: row.get(8)?,
     })
 }

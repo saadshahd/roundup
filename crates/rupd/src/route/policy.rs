@@ -137,8 +137,17 @@ pub(crate) fn closes_terminal(method: &str) -> bool {
 
 pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool {
     method == "agent.signal"
-        && err.code == rpc::code::CONFLICT
-        && err.message.ends_with(" is stopping")
+        && (err.code == rpc::code::CONFLICT && err.message.ends_with(" is stopping")
+            || err.code == rpc::code::NOT_FOUND
+                && err.message.starts_with("not found: ")
+                && err.message.ends_with(" has ended"))
+}
+
+pub(crate) fn read_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
+    (method == "pad.read")
+        .then(|| params.get("name").and_then(serde_json::Value::as_str))
+        .flatten()
+        .map(str::to_owned)
 }
 
 /// The row of `method`, or `None` for a name the Daemon does not serve.
@@ -294,6 +303,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("message.resumeWork", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
     ("message.retryDelivery", PLAIN),
     ("message.send", Policy { after: After::MessageSend, inputs: Inputs::To, ..PLAIN }),
+    ("message.sendNow", PLAIN),
     ("message.stopHandover", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.takeUrgent", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.verifyResult", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
