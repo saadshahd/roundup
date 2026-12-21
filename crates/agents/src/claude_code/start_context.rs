@@ -18,6 +18,16 @@ pub fn hook_context(event: &str, text: &str) -> String {
     .to_string()
 }
 
+pub fn permission_allow() -> String {
+    serde_json::json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PermissionRequest",
+            "decision": {"behavior": "allow"},
+        }
+    })
+    .to_string()
+}
+
 pub fn read_start_context(stdout: &str) -> Result<String, crate::Error> {
     let Some(path) = std::env::var_os("ROUNDUP_BRIEF_FILE") else {
         return Ok(stdout.to_owned());

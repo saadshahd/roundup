@@ -14,7 +14,10 @@ fn scw4_the_launch_hooks_keep_the_approval_hook_beside_the_tool_hooks() {
     for grouped in [&pre[1], &hooks["roundup"]["PostToolUse"][0]] {
         assert_eq!(grouped["matcher"], "*");
         let handler = &grouped["hooks"][0];
-        assert_eq!(handler["command"], hooks["roundup"]["Stop"][0]["command"]);
+        assert_eq!(
+            handler["command"],
+            hooks["roundup"]["SessionStart"][0]["command"]
+        );
     }
 }
 

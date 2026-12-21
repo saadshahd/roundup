@@ -63,7 +63,7 @@ impl Toggles {
             Point::Placement => self.placement,
             Point::StartScreen => self.start_screen,
             Point::ScreenAsk => self.screen_ask,
-            Point::PermissionAdvice => false,
+            Point::PermissionAdvice => self.permission_advice,
         }
     }
 
@@ -73,7 +73,7 @@ impl Toggles {
             Point::Placement => self.placement_shadow,
             Point::StartScreen => self.start_screen_shadow,
             Point::ScreenAsk => self.screen_ask_shadow,
-            Point::PermissionAdvice => self.permission_advice,
+            Point::PermissionAdvice => false,
         }
     }
 }
