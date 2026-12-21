@@ -122,11 +122,7 @@ async fn srr1_a_reported_job_ended_by_the_quota_guard_starts_no_replacement() {
         let stubs = tempfile::tempdir().unwrap();
         for name in ["opencode", "codex", "agy"] {
             let stub = stubs.path().join(name);
-            std::fs::write(
-                &stub,
-                "#!/bin/sh\nwhile [ -d \"$(dirname \"$0\")\" ]; do sleep 0.2; done\n",
-            )
-            .unwrap();
+            std::fs::write(&stub, "#!/bin/sh\nexec sleep 30\n").unwrap();
             std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         let path = format!("{}:/usr/local/bin:/usr/bin:/bin", stubs.path().display());
