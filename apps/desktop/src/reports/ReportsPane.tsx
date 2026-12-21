@@ -7,7 +7,6 @@ import { useConnectedProject } from "../state/connectedProject";
 import { BusyButton } from "../ui/BusyButton";
 import { Checkbox } from "../ui/Checkbox";
 import { Field } from "../ui/Field";
-import { copy as sharedCopy } from "../sharedCopy";
 import { copy } from "./copy";
 
 const UNDO_MS = 8000;
@@ -94,7 +93,7 @@ export const ReportsPane = (props: { agent: string }) => {
           <For each={listed()}>{draft => <li class="reports-row" data-draft={draft.id}>
             <Checkbox checked={chosen().includes(draft.id)} onCheckedChange={on => choose(draft.id, on)}>
               <span class="reports-first">{firstLine(textOf(draft))}</span>
-              <span class="reports-counts">{sharedCopy.dotted(copy.calls(draft.calls.length), copy.notes(draft.notes.length))}</span>
+              <span class="reports-counts">{copy.dotted(copy.calls(draft.calls.length), copy.notes(draft.notes.length))}</span>
             </Checkbox>
             <BusyButton kind="row-action" busyLabel={copy.open} onClick={() => setOpened(draft.id)}>{copy.open}</BusyButton>
           </li>}</For>
