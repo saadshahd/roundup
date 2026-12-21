@@ -10,7 +10,6 @@ import { Icon } from "../ink/Icon";
 import { dismissable } from "../ink/recovery";
 import { createMessageToast } from "../ink/messageToast";
 import { registerKeys } from "../keys/registry";
-import { yieldToRail } from "./railYield";
 import { Combobox } from "../ui/Combobox";
 import { Tabs } from "../ui/Tabs";
 import { Field } from "../ui/Field";
@@ -52,6 +51,20 @@ const IconNames = (props: { onFailure: (failure: string | null) => void }) => (
 const GpuTerminalSwitch = (props: { onSave: (gpuTerminal: boolean) => void }) => (
   <Switch description={copy.gpuTerminalHint} showDescription checked={appSettings().gpuTerminal} onCheckedChange={gpuTerminal => { if (!gpuTerminal) clearLegacyGpuTerminalFlag(); props.onSave(gpuTerminal); }}>{copy.gpuTerminal}</Switch>
 );
+
+const closeOnOutsideChange = (props: { project: () => string | null; navigation?: () => string; onOpenChange?: (open: boolean) => void }, view: SettingsViewState, reset: () => void) => {
+  let lastProject = untrack(props.project);
+
+  createEffect(() => [props.project(), props.navigation?.()] as const, ([current]) => {
+    reset();
+
+    const switched = current !== lastProject;
+
+    lastProject = current;
+
+    if (!switched && view.open()) { props.onOpenChange?.(false); view.close(false); }
+  }, { defer: true });
+};
 
 /** One App-wide center view, available even before a Project is open. */
 export const AppSettings = (props: { app: App; project: () => string | null; connectionOf?: (path: string) => ConnectedProject | undefined; onOpenChange?: (open: boolean) => void; view?: SettingsViewState; navigation?: () => string }) => {
@@ -116,7 +129,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
 
   const back = () => { setForward(true); close(); };
 
-  yieldToRail(props, view, () => setForward(false));
+  closeOnOutsideChange(props, view, () => setForward(false));
 
   /** U7208f: a named page shows whether Settings is closed, open on another page or showing a search. */
   const show = (page?: AppSettingsPage | null) => {
