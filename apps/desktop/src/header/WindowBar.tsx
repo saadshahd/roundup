@@ -81,9 +81,9 @@ export const WindowBar = (props: {
       <div style={{ display: "contents" }} inert={props.covered || undefined}>
         {props.children}
         {props.shelf}
-        <div class="notice-slot">{props.notice}</div>
-        <div class="next-slot">{props.next}</div>
       </div>
+      <div class="notice-slot">{props.notice}</div>
+      <div class="next-slot" inert={props.covered || undefined}>{props.next}</div>
     </div>
   );
 };
