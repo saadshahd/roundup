@@ -59,7 +59,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
   const updates = useUpdates();
   const [section, setSection] = createSignal<string>(copy.settingsAgents);
   const [failure, setFailure] = createSignal<string | null>(null);
-  const { viewed, connection: viewedConnection, setNamed } = createViewedProject(props, () => { if (section() === copy.settingsProject) setSection(copy.settingsAgents); });
+  const { viewed, connection: viewedConnection, setNamed } = createViewedProject(props, () => { if (section() === copy.settingsProjectPage) setSection(copy.settingsAgents); });
   const extensions = createExtensionEntries(viewedConnection); const [numericFailure, setNumericFailure] = createSignal<Record<string, string | null>>({});
   const drafts = draftStorage("app-settings");
   const offeredLine = dismissable(() => offered()?.failure);
@@ -272,7 +272,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
   const controls = markControls({
     permission: () => (
         <Select description={copy.permissionHint} label={copy.permissionMode} value={appSettings().permissionMode} choices={[
-          { value: "", label: copy.permissionDefault }, { value: "default", label: copy.settingsDefault },
+          { value: "", label: copy.permissionDefault }, { value: "default", label: copy.permissionAsk },
           { value: "acceptEdits", label: copy.permissionEdits }, { value: "plan", label: copy.permissionPlan }, { value: "auto", label: copy.permissionAuto },
         ]} onValueChange={permissionMode => { if (permissionMode === "" || permissionMode === "default" || permissionMode === "acceptEdits" || permissionMode === "plan" || permissionMode === "auto") save({ permissionMode }); }} />
     ),
@@ -297,7 +297,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     linksHeader: () => <Switch description={copy.linksHeaderHint} showDescription checked={appSettings().linksHeader} onCheckedChange={linksHeader => save({ linksHeader })}>{copy.linksHeader}</Switch>, gpuTerminal: () => <GpuTerminalSwitch onSave={gpuTerminal => void save({ gpuTerminal })} />,
     fontFamily: () => <>
         <Select label={copy.fontFamily} description={setByFile("fontFamily") ? copy.setByFile("look.json") : copy.fontFamilyHint} disabled={setByFile("fontFamily")} value={appSettings().fontFamily}
-          choices={[{ value: "", label: copy.settingsDefault }, ...[...new Set(["Fira Code", "Menlo", "Monaco", "monospace", appSettings().fontFamily].filter(Boolean))].map(value => ({ value, label: value }))]}
+          choices={[{ value: "", label: copy.fontDefault }, ...[...new Set(["Fira Code", "Menlo", "Monaco", "monospace", appSettings().fontFamily].filter(Boolean))].map(value => ({ value, label: value }))]}
           onValueChange={value => chooseType({ fontFamily: value })} />
         <Show when={current("fontFamily")}>{draft => <Field.Root class="settings-field"><Field.Label>{copy.fontFamily}</Field.Label><Field.Input aria-label={copy.fontFamily} defaultValue={String(draft().value.text)} spellcheck="false" autocorrect="off" autocapitalize="off"
           onInput={event => edit("fontFamily", event.currentTarget)}
@@ -345,7 +345,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
 
   for (const program of ["roundup", "core", "check", "earlier"] as const) createMessageToast({ started: true, get message() { return program === "check" ? (updates.checkFailed() ? copy.updateCheckFailed : null) : program === "earlier" ? (updates.earlierFailed() ? copy.earlierFailed : null) : updateFailure(updates, program); }, dismiss: () => program === "check" ? updates.dismissCheck() : program === "earlier" ? updates.dismissEarlier() : updates.dismiss(program) });
 
-  const entries = (path: string | null = viewed()) => settingsEntries({ project: props.project, viewed: () => path, updates, numericFields });
+  const entries = (path: string | null = viewed()) => settingsEntries({ viewed: () => path, updates, numericFields });
   const { query, setQuery, searching, results } = createSettingsSearch(entries, { setProject: setNamed, setSection, show: () => show() });
 
   return <>
@@ -375,20 +375,21 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         </Field.Root>
         <Show when={!searching()}>
         <Tabs.List aria-label={copy.settings}>
-          <div class="settings-category" aria-hidden="true">{copy.settingsAgents}</div>
+          <div class="settings-category" aria-hidden="true">{copy.categoryAgents}</div>
           <Tabs.Trigger value="Agents">{copy.settingsAgents}</Tabs.Trigger>
-          <ProjectTab viewed={viewed()} />
-          <div class="settings-category" aria-hidden="true">{copy.settingsTerminal}</div>
-          <Tabs.Trigger value="Terminal">{copy.settingsTerminal}</Tabs.Trigger>
-          <div class="settings-category" aria-hidden="true">{copy.settingsEditor}</div>
-          <Tabs.Trigger value="Editor">{copy.settingsEditor}</Tabs.Trigger>
-          <div class="settings-category" aria-hidden="true">{copy.settingsGeneral}</div>
-          <Tabs.Trigger value="Shortcuts">{copy.settingsShortcuts}</Tabs.Trigger>
-          <Tabs.Trigger value="Appearance">{copy.settingsAppearance}</Tabs.Trigger>
           <Tabs.Trigger value="Alerts">{copy.settingsAlerts}</Tabs.Trigger>
+          <ProjectTab viewed={viewed()} name={viewedConnection()?.project?.name ?? viewed()?.split("/").findLast(Boolean) ?? ""} />
+          <div class="settings-category" aria-hidden="true">{copy.categoryLook}</div>
+          <Tabs.Trigger value="Appearance">{copy.settingsAppearance}</Tabs.Trigger>
+          <Tabs.Trigger value="Terminal">{copy.settingsTerminal}</Tabs.Trigger>
+          <Tabs.Trigger value="Editor">{copy.settingsEditor}</Tabs.Trigger>
           <Tabs.Trigger value="Pads">{copy.settingsPads}</Tabs.Trigger>
+          <Tabs.Trigger value="Shortcuts">{copy.settingsShortcuts}</Tabs.Trigger>
+          <div class="settings-category" aria-hidden="true">{copy.categoryDevices}</div>
           <Tabs.Trigger value="Machines">{copy.settingsMachines}</Tabs.Trigger><Tabs.Trigger value="Phone">{copy.settingsPhone}</Tabs.Trigger><Tabs.Trigger value="Sharing">{copy.settingsSharing}</Tabs.Trigger>
-          <Tabs.Trigger value="Updates">{copy.settingsUpdates}</Tabs.Trigger><ExtensionTabs entries={extensions()} />
+          <ExtensionTabs entries={extensions()} />
+          <div class="settings-category" aria-hidden="true">{copy.categoryRoundup}</div>
+          <Tabs.Trigger value="Updates">{copy.settingsUpdates}</Tabs.Trigger>
         </Tabs.List>
         </Show>
         </aside>
@@ -396,20 +397,18 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
       <Show when={!searching()} fallback={<SettingsResults results={results()} controls={controls} />}>
       <Tabs.Content value="Agents"><SettingsGroup name={copy.settingsAgents}>
         {controls.permission()}
-        <Show when={props.project()}>
-          {controls.engine()}
-          {controls.model()}
-        </Show>
+        {controls.engine()}{controls.model()}
         {controls.naming()}
       </SettingsGroup></Tabs.Content>
-      <Tabs.Content value={copy.settingsProject}><ProjectContent connection={viewedConnection()} /></Tabs.Content>
+      <Tabs.Content value={copy.settingsProjectPage}><ProjectContent connection={viewedConnection()} /></Tabs.Content>
       <Tabs.Content value="Terminal"><SettingsGroup hideHeading name={copy.settingsTerminal}>
         {controls.fontFamily()}
         {controls.fontWeight()}{controls.fontSize()}{controls.lineHeight()}{controls.letterSpacing()}
         <Deferred load={() => import("./TerminalPreview")} label={copy.terminalPreview}>{module => <module.TerminalPreview type={preview()} />}</Deferred>
         {controls.gpuTerminal()}
-      </SettingsGroup></Tabs.Content>
-      <Tabs.Content value="Editor"><SettingsGroup hideHeading name={copy.settingsEditor}>{controls.codeEditor()}{controls.linksHeader()}</SettingsGroup></Tabs.Content>
+      </SettingsGroup>
+      <SettingsGroup name={copy.aboveTerminal}>{controls.linksHeader()}</SettingsGroup></Tabs.Content>
+      <Tabs.Content value="Editor"><SettingsGroup hideHeading name={copy.settingsEditor}>{controls.codeEditor()}</SettingsGroup></Tabs.Content>
       <Tabs.Content value="Shortcuts"><SettingsGroup name={copy.settingsShortcuts}><Deferred load={() => import("./ShortcutSetting")} label={copy.settingsShortcuts}>{module => <module.ShortcutSettings capture={props.app.capture} app={props.app} project={props.project} onFailure={setFailure} />}</Deferred></SettingsGroup></Tabs.Content>
       <Tabs.Content value="Appearance"><SettingsGroup name={copy.settingsAppearance}>
         {controls.mode()}
@@ -428,8 +427,9 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
       </SettingsGroup>
       </Tabs.Content>
       <Tabs.Content value="Alerts"><SettingsGroup name={copy.settingsAlerts}>
-        <AlertSettings save={save} /><ResetWarnings onFailure={setFailure} />
-      </SettingsGroup></Tabs.Content>
+        <AlertSettings save={save} />
+      </SettingsGroup>
+      <SettingsGroup name={copy.resetWarningsLabel}><ResetWarnings onFailure={setFailure} /></SettingsGroup></Tabs.Content>
       </Show>
       </div></Tabs.Root>
     </SettingsShell>
