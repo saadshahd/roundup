@@ -1,3 +1,64 @@
+/// Awaits `wait`, panicking "no {what} within {bound}" when it takes longer, so a wait for
+/// something that never comes fails the test at once, naming it, not at the job timeout.
+pub async fn within<T>(
+    what: &str,
+    bound: std::time::Duration,
+    wait: impl std::future::Future<Output = T>,
+) -> T {
+    tokio::time::timeout(bound, wait)
+        .await
+        .unwrap_or_else(|_| panic!("no {what} within {bound:?}"))
+}
+
+/// How long a test waits for the Daemon's reply to one call before it panics.
+pub const REPLY_BOUND: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The next item of `rx`, panicking "no {what} within {bound}" when none arrives.
+pub async fn recv<T>(what: &str, rx: &mut tokio::sync::mpsc::UnboundedReceiver<T>) -> T {
+    within(what, REPLY_BOUND, rx.recv())
+        .await
+        .unwrap_or_else(|| panic!("the channel closed before {what}"))
+}
+
+/// The params of the next `method` request a stand-in Daemon or App saw on `requests`.
+pub async fn request_of(
+    requests: &mut tokio::sync::mpsc::UnboundedReceiver<serde_json::Value>,
+    method: &str,
+) -> serde_json::Value {
+    within(&format!("{method} request"), REPLY_BOUND, async {
+        loop {
+            let request = requests.recv().await.expect("the stand-in saw the call");
+            if request["method"] == method {
+                return request["params"].clone();
+            }
+        }
+    })
+    .await
+}
+
+/// `Client::request`, panicking "no reply to {method} within {bound}" when the Daemon never answers.
+pub trait Call {
+    fn call(
+        &self,
+        method: &str,
+        params: impl serde::Serialize + Send,
+    ) -> impl std::future::Future<Output = Result<serde_json::Value, rpc::RpcError>> + Send;
+}
+
+impl Call for rpc::Client {
+    async fn call(
+        &self,
+        method: &str,
+        params: impl serde::Serialize + Send,
+    ) -> Result<serde_json::Value, rpc::RpcError> {
+        within(
+            &format!("reply to {method}"),
+            REPLY_BOUND,
+            self.request(method, params),
+        )
+        .await
+    }
+}
 pub fn report_delivery(
     instructions: &contracts::agent::Instructions,
     attempt: Option<&str>,

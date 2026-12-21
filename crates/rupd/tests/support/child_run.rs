@@ -3,6 +3,7 @@ use super::rupd_harness;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rpc::{Client, RpcError};
+use rupd::test_support::Call;
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -185,7 +186,7 @@ while True:
         assert!(self.data.path().is_dir());
         let node = self
             .user
-            .request(
+            .call(
                 "agent.spawn",
                 json!({"name":"child","cwd":self.dir.path(),"parent":self.door}),
             )
@@ -208,7 +209,7 @@ while True:
 
     pub async fn screen(&self) -> String {
         self.user
-            .request("terminal.read", json!({"id":self.terminal,"after":0}))
+            .call("terminal.read", json!({"id":self.terminal,"after":0}))
             .await
             .unwrap()["text"]
             .as_str()
@@ -217,12 +218,12 @@ while True:
     }
 
     pub async fn clear(&self) {
-        self.user.request("agent.signal", json!({"id":self.child,"attempt":self.attempt,"payload":{"hook_event_name":"PostToolUse"}})).await.unwrap();
+        self.user.call("agent.signal", json!({"id":self.child,"attempt":self.attempt,"payload":{"hook_event_name":"PostToolUse"}})).await.unwrap();
     }
 
     pub async fn write(&self, identity: Value, bytes: &[u8]) -> Result<Value, RpcError> {
         self.user
-            .request(
+            .call(
                 "terminal.write",
                 json!({"id":self.terminal,"data":STANDARD.encode(bytes),"identity":identity}),
             )
@@ -232,7 +233,7 @@ while True:
     pub async fn resumed(&mut self) {
         let node = self
             .user
-            .request("agent.resume", json!({"id":self.child}))
+            .call("agent.resume", json!({"id":self.child}))
             .await
             .unwrap();
         self.terminal = node["terminal_id"].clone();
@@ -279,14 +280,14 @@ while True:
         let before = self.screen().await.matches("BARRIER").count();
         let observer = Client::connect(&self.daemon.socket).await.unwrap();
         observer
-            .request(
+            .call(
                 "daemon.identify",
                 json!({"actor":{"kind":"agent","id":"b6-observer"}}),
             )
             .await
             .unwrap();
         observer
-            .request(
+            .call(
                 "terminal.write",
                 json!({"id":self.terminal,"data":STANDARD.encode(b"\0")}),
             )
@@ -307,7 +308,7 @@ while True:
 
     pub async fn finish(self) {
         self.user
-            .request("agent.stop", json!({"id":self.child}))
+            .call("agent.stop", json!({"id":self.child}))
             .await
             .unwrap();
     }
