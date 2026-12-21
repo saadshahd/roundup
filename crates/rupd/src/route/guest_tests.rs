@@ -551,3 +551,38 @@ async fn sh47_a_call_past_its_deadline_is_never_run() {
     drop(lines);
     handler.await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn sh48_every_answer_carries_the_owners_clock() {
+    let room = room().await;
+    let (mut conn, _rx) = room.guest();
+    conn.peer_key = Some(NODE.into());
+    let before = provenance::now_ms();
+    let ok = room
+        .daemon
+        .dispatch(
+            &mut conn,
+            &json!({"id":1,"method":"todo.list","params":{}}).to_string(),
+            None,
+        )
+        .await
+        .unwrap()
+        .into_value()
+        .unwrap();
+    let refused = room
+        .daemon
+        .dispatch(
+            &mut conn,
+            &json!({"id":2,"method":"agent.spawn","params":{}}).to_string(),
+            None,
+        )
+        .await
+        .unwrap()
+        .into_value()
+        .unwrap();
+    for answer in [&ok, &refused] {
+        assert!(answer["at"].as_i64().unwrap() >= before, "{answer}");
+    }
+    assert!(ok.get("result").is_some() && ok["result"].get("at").is_none());
+    assert!(refused["error"].get("at").is_none());
+}
