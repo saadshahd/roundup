@@ -24,3 +24,19 @@ fn o19_the_order_property_names_both_caps() {
         assert!(text.contains(&format!("{TITLE_CAP} words")), "{text}");
     }
 }
+
+#[test]
+fn o20_the_schema_says_a_long_title_is_cut() {
+    let descriptions = [
+        description::<LaunchParams>(),
+        description::<CreateWorkstreamParams>(),
+        description::<SetOrderParams>(),
+        description::<HandoffParams>(),
+    ];
+    for text in descriptions {
+        assert!(
+            text.contains(&format!("cut to its first {TITLE_CAP} words")),
+            "{text}"
+        );
+    }
+}

@@ -15,7 +15,7 @@ pub(super) fn placed_parts(
     }
     parts
         .into_iter()
-        .map(|part| {
+        .map(|mut part| {
             if !text.contains(&part.text) {
                 return Err(invalid("placed parts must be spans of the Ask text"));
             }
@@ -24,7 +24,8 @@ pub(super) fn placed_parts(
             {
                 return Err(invalid("target must be a Workstream"));
             }
-            if let Place::New { title, .. } = &part.placement {
+            if let Place::New { title, .. } = &mut part.placement {
+                *title = cut_title(std::mem::take(title));
                 Order::Work {
                     title: Some(title.clone()),
                     ask: part.text.clone(),

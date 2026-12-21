@@ -131,14 +131,14 @@ pub(crate) fn open_to_unjoined(method: &str) -> bool {
     matches!(method, "share.join" | "share.knock" | "share.prove")
 }
 
+pub(crate) fn closes_terminal(method: &str) -> bool {
+    method == "terminal.close"
+}
+
 pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool {
     method == "agent.signal"
         && err.code == rpc::code::CONFLICT
         && err.message.ends_with(" is stopping")
-}
-
-pub(crate) fn closes_terminal(method: &str) -> bool {
-    method == "terminal.close"
 }
 
 /// The row of `method`, or `None` for a name the Daemon does not serve.
