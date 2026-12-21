@@ -8,6 +8,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { labelsFor } from "./labels.ts";
 import { runCheck } from "./checks.ts";
+import { pushBase, syncBase } from "./base.ts";
 import { readChange } from "./change.ts";
 import { z } from "zod";
 import { LandArgs, landOnRunner } from "./ci-land.ts";
@@ -294,9 +295,8 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	},
 	base: async () => baseBranch(await project()),
 	requiresPr: async (base) => (await $.github.branchRules({ branch: base })).requiresPr,
-	pushBase: async (base) => {
-		git(["push", "origin", base], await project());
-	},
+	syncBase: async (base) => syncBase(await project(), base),
+	pushBase: async (base) => pushBase(await project(), base),
 	unlanded: async (branch) => {
 		return unlandedFiles(worktreeOf(await project(), branch));
 	},

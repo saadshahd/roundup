@@ -48,6 +48,7 @@ export type Host = {
 	readonly land?: (agent: string) => Promise<{ readonly merged: true } | { readonly refused: string }>;
 	readonly base?: () => Promise<string>;
 	readonly requiresPr?: (base: string) => Promise<boolean>;
+	readonly syncBase?: (base: string) => Promise<void>;
 	readonly pushBase?: (base: string) => Promise<void>;
 	readonly unlanded?: (branch: string) => Promise<readonly string[]>;
 	readonly push?: (branch: string) => Promise<void>;
