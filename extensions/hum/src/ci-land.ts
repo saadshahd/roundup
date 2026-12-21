@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { writeFile } from "node:fs/promises";
-import { z } from "zod";
+import * as z from "zod";
 import { type Change, cloneTools, type LandReport, landFromRunner, type Runner } from "./land.ts";
 
 /** What `gh` printed and whether it succeeded. */

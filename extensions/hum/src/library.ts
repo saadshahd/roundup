@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
-import { z, ZodError } from "zod";
+import * as z from "zod";
 import { HumConfig, Kind } from "./schema.ts";
 import type { Library } from "./run.ts";
 
@@ -20,7 +20,7 @@ const parsed = <Out>(file: string, schema: z.ZodType<Out>, dropped: readonly str
 	try {
 		return schema.parse(without(dropped).parse(JSON.parse(readFileSync(file, "utf8"))));
 	} catch (error) {
-		const first = error instanceof ZodError ? error.issues[0] : undefined;
+		const first = error instanceof z.ZodError ? error.issues[0] : undefined;
 		const cause = first === undefined ? (error instanceof Error ? error.message : String(error)) : `${first.path.join(".") || "(file)"}: ${first.message}`;
 
 		throw new Error(`${file}: ${cause}`, { cause: error });

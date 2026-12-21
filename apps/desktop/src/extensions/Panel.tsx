@@ -329,8 +329,8 @@ const drawStepTrack = (element: Of<"step-track">, _id: string, context: Context)
   <div class="panel-steps" data-tone={shadeTone(element.tone)} data-turn={element.tone ?? undefined}>
     <ol class="panel-step-list">
       <For each={element.steps}>{(step, index) => <li class="panel-step" data-state={tickState(index(), element)}>
-        <Show when={element.actions?.[index()]?.open?.agent} fallback={step}>{agent => <button type="button" data-button="quiet" class="panel-step-open" aria-current={index() === element.at ? "step" : undefined} onClick={() => context.open(agent())}>{step}</button>}</Show>
-        <Show when={index() === element.at && element.label}> <i class="panel-turn">{element.label}</i></Show>
+        <Show when={element.actions?.[index()]?.open?.agent} fallback={<span class="panel-step-words">{step}</span>}>{agent => <button type="button" data-button="quiet" class="panel-step-open panel-step-words" aria-current={index() === element.at ? "step" : undefined} onClick={() => context.open(agent())}>{step}</button>}</Show>
+        <Show when={index() === element.at && element.label}> <i class="panel-step-words panel-turn">{element.label}</i></Show>
       </li>}</For>
     </ol>
   </div>;

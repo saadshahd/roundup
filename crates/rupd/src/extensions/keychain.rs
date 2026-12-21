@@ -1,8 +1,9 @@
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
+use rpc::busy::command;
 
 use super::secrets::SecretStore;
 
@@ -26,7 +27,7 @@ impl Keychain {
     }
 
     fn item(&self, verb: &str, account: &str, flags: &[&str]) -> Result<Option<Output>, String> {
-        let output = Command::new(TOOL)
+        let output = command(TOOL)
             .args([verb, "-s", SERVICE, "-a", account])
             .args(flags)
             .args(&self.file)
@@ -76,7 +77,7 @@ impl Keychain {
                 "the secret for {account} is too long for the Keychain: keep it under 2,800 bytes"
             ));
         }
-        let mut tool = Command::new(TOOL)
+        let mut tool = command(TOOL)
             .arg("-i")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
