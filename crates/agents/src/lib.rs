@@ -602,6 +602,7 @@ mod spare;
 mod spawn;
 mod spots;
 mod steer;
+mod steer_error;
 mod stop_handover;
 pub use stop_handover::{StopRead, StopTurn, stop_fields};
 mod store;

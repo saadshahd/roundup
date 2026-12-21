@@ -191,6 +191,22 @@ pub(crate) fn moved(current: Option<Kind>, payload: &Value) -> Option<(Kind, Str
     }
 }
 
+pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
+    let text = lines
+        .iter()
+        .map(|line| line.trim_end())
+        .filter(|line| {
+            let line = line.trim_start();
+            !line.is_empty() && !line.starts_with(['│', '╭', '╰', '─', '>', '❯'])
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    match crate::stop_judge::rules(&text) {
+        crate::stop_judge::Verdict::Asks(question) => Some(crate::stop_judge::label(&question)),
+        _ => None,
+    }
+}
+
 /// AY12: startup credential loading flashes `state=blocked:kind=auth` for ~15–50 ms before
 /// clearing to `idle`. Defer it only before the first turn; if it persists for 1 s, open `needs-you`.
 const STARTUP_AUTH_DEFER_MS: i64 = 1_000;

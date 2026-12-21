@@ -401,7 +401,8 @@ impl Git {
                         ],
                         &plan.worktree.path,
                     )
-                    .map(drop),
+                    .map(drop)
+                    .and_then(|()| self.ensure_whole(&plan.worktree.path)),
                 Some(_) => self.take_spare(plan),
             }
             .map_err(failed)?;
@@ -538,13 +539,19 @@ impl Git {
             self.run_raw(folder, &["status", "--porcelain"])
                 .map_err(failed)
         };
-        if status()?.is_empty() {
+        let first = status()?;
+        if first.is_empty() {
             return Ok(());
         }
         // git writes the index last; with none, nobody staged anything there to lose.
         if !self.run(folder, &["ls-files"]).map_err(failed)?.is_empty() {
-            return Err(failed("unfinished Worktree has edits; preserving it"));
+            return if first.lines().all(|line| line.starts_with(" D ")) {
+                Ok(())
+            } else {
+                Err(failed("unfinished Worktree has edits; preserving it"))
+            };
         }
+        self.clear_empty_index_lock(folder);
         self.run(folder, &["read-tree", &plan.commit])
             .map_err(failed)?;
         if status()?.lines().all(|line| line.starts_with(" D ")) {
@@ -982,6 +989,7 @@ pub use shell_calls::{Before, Listing};
 mod remote_main;
 mod repeat;
 mod spots;
+mod whole;
 pub use spots::{MAX_SPOTS, PlacedSpot};
 
 /// A `git status --porcelain` entry under `.roundup/`, which roundup writes and the user does not own.

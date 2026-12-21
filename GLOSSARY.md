@@ -162,7 +162,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | App Settings | same | — |
 | File drop | same | — |
 | Feedback report (`feedback.send`, `feedback.check`) | Send feedback… | — |
-| Feedback draft (`feedback::draft`, `feedback.draft`, `feedback.draftGet`, `feedback.draftDiscard`, `feedback.drafted`, `DoorFacts.feedback_draft`: the one report an Agent saved about a roundup failure, kept until the user sends or discards it) | Report | — |
+| Feedback draft (`feedback::draft`, `feedback.draft`, `feedback.drafts`, `feedback.draftGet`, `feedback.draftDiscard`, `feedback.draftDrop`, `feedback.draftRestore`, `feedback.draftMerge`, `feedback.failed`, `feedback.drafted`, `RailNode.feedback_drafts`: a report about a roundup failure, one per kind of failure in a Project, kept until the user sends or drops it) | Report | — |
 | Window bar | same | — |
 | Project tab | same | — |
 | Tab mark | same | — |

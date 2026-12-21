@@ -39,6 +39,8 @@ const DIAGNOSTICS = "- Agents running: 2\n\nRecent daemon log:\n```text\nt INFO 
 
 const ready: Check = { gh: "ready", diagnostics: DIAGNOSTICS, herdrCore: "0.1.20" };
 
+const stored = (text: string, issue: number | null = null) => ({ id: "d1", text, issue, tool: "rup", calls: [], notes: [] });
+
 const closed = (gh: Check["gh"]): Check => ({ gh, diagnostics: DIAGNOSTICS });
 
 afterEach(() => {
@@ -369,10 +371,10 @@ it("af6_a_long_body_is_cut_with_the_marker", async () => {
 it("af6_a_draft_with_an_issue_opens_that_issue_page", async () => {
   const { app } = await mount(closed("missing"));
 
-  app.handlers["feedback.draftGet"] = () => ({ text: "boom", issue: 12 });
+  app.handlers["feedback.draftGet"] = () => stored("boom", 12);
   app.handlers["feedback.draftDiscard"] = () => null;
 
-  requestFeedback({ kind: "draft", agent: "a1" });
+  requestFeedback({ kind: "draft", draft: "d1", text: "boom" });
   await waitFor(() => expect(field().value).toBe("boom"));
   await waitFor(() => expect(note()).toBe(copy.noGh));
   fireEvent.click(submit());
@@ -383,29 +385,29 @@ it("af6_a_draft_with_an_issue_opens_that_issue_page", async () => {
   );
 });
 
-it("af2_the_draft_opens_with_its_text_and_close_discards_it", async () => {
+it("af2_close_and_escape_keep_the_draft", async () => {
   const { app } = await mount();
   const discarded: unknown[] = [];
 
-  app.handlers["feedback.draftGet"] = () => ({ text: "boom", issue: 12 });
+  app.handlers["feedback.draftGet"] = () => stored("boom", 12);
   app.handlers["feedback.draftDiscard"] = (params) => {
     discarded.push(params);
 
     return null;
   };
 
-  requestFeedback({ kind: "draft", agent: "a1" });
+  requestFeedback({ kind: "draft", draft: "d1", text: "boom" });
   await waitFor(() => expect(field().value).toBe("boom"));
-  expect(discarded).toEqual([]);
   fireEvent.keyDown(field(), { key: "Escape" });
-  await waitFor(() => expect(discarded).toEqual([{ agent: "a1" }]));
+  await waitFor(() => expect(form()).toBeNull());
+  expect(discarded).toEqual([]);
 });
 
 it("af2_a_failed_send_keeps_the_draft_and_a_sent_one_is_gone", async () => {
   const { app, sends, answer } = await mount();
   const discarded: unknown[] = [];
 
-  app.handlers["feedback.draftGet"] = () => ({ text: "boom", issue: 12 });
+  app.handlers["feedback.draftGet"] = () => stored("boom", 12);
   app.handlers["feedback.draftDiscard"] = (params) => {
     discarded.push(params);
 
@@ -416,7 +418,7 @@ it("af2_a_failed_send_keeps_the_draft_and_a_sent_one_is_gone", async () => {
     throw new RpcError(-32002, "gh: HTTP 401: Bad credentials");
   });
 
-  requestFeedback({ kind: "draft", agent: "a1" });
+  requestFeedback({ kind: "draft", draft: "d1", text: "boom" });
   await waitFor(() => expect(field().value).toBe("boom"));
   await waitFor(() => expect(refused()).toBe(false));
   fireEvent.click(submit());
@@ -426,7 +428,7 @@ it("af2_a_failed_send_keeps_the_draft_and_a_sent_one_is_gone", async () => {
   expect(discarded).toEqual([]);
   answer(async () => ({ number: 12, url: ISSUE }));
   fireEvent.click(submit());
-  await waitFor(() => expect(discarded).toEqual([{ agent: "a1" }]));
+  await waitFor(() => expect(discarded).toEqual([{ draft: "d1" }]));
 });
 
 it("af5_report_opens_the_dialog_with_the_error_text", async () => {

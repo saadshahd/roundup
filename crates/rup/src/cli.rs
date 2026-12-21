@@ -154,6 +154,21 @@ fn specs(door: bool) -> Vec<Spec> {
                 }
                 fields.sort_by_key(|field| !field.positional);
             }
+            if offer.method == "todo.assign" {
+                let at = fields.iter().take_while(|field| field.positional).count();
+                fields.insert(
+                    at,
+                    Field {
+                        name: "owner-ref".into(),
+                        kind: Kind::Text(Vec::new()),
+                        required: false,
+                        positional: true,
+                        doc: "The Agent that owns it: `me`, a Rail name, `name:<Rail name>` or an Agent id. Leave it out and `--owner` out to unassign.".into(),
+                        sample: None,
+                        object: false,
+                    },
+                );
+            }
             if offer.method == "terminal.read" {
                 // `rup terminal read 3 --after 120`: a read without it returns what is new since your last read (X16).
                 for field in fields.iter_mut().filter(|field| field.name == "after") {
@@ -603,6 +618,15 @@ fn arguments(spec: &Spec, leaf: &ArgMatches) -> Result<JsonObject, Usage> {
         {
             continue;
         }
+        if spec.offered.method == "todo.assign" && field.name == "owner-ref" {
+            if let Some(agent) = leaf.get_one::<String>("owner-ref") {
+                if leaf.get_one::<String>("owner").is_some() {
+                    return Err(Usage("pass the owner once: positional or --owner".into()));
+                }
+                out.insert("owner".into(), Value::String(agent.clone()));
+            }
+            continue;
+        }
         if spec.offered.method == "api.list" && field.name == "quiet" {
             continue;
         }
@@ -689,6 +713,13 @@ fn gone(socket: &str, why: impl std::fmt::Display) -> Failure {
 }
 
 async fn connect(actor: &Actor) -> Result<rpc::Client, Failure> {
+    connect_holding(actor, None).await
+}
+
+async fn connect_holding(
+    actor: &Actor,
+    call: Option<(&str, &JsonObject)>,
+) -> Result<rpc::Client, Failure> {
     if crate::machine::active() {
         // MC22: on a machine every call is live through the bridge, or away.
         return crate::machine::live_client(actor)
@@ -698,28 +729,38 @@ async fn connect(actor: &Actor) -> Result<rpc::Client, Failure> {
     let socket = rpc::socket_path().map_err(|err| Failure::Gone(err.to_string()))?;
     let shown = socket.display().to_string();
     let handshake = async {
-        let client = rpc::Client::connect(&socket)
-            .await
-            .map_err(|err| match err.kind() {
+        let client = rpc::Client::connect(&socket).await.map_err(|err| {
+            if let Some((tool, arguments)) = call {
+                crate::pending::hold(
+                    &socket,
+                    actor,
+                    tool,
+                    &serde_json::to_string(arguments).unwrap_or_default(),
+                );
+            }
+            match err.kind() {
                 std::io::ErrorKind::PermissionDenied => gone(
                     &shown,
                     "the sandbox denied the socket (Operation not permitted)",
                 ),
                 _ => gone(&shown, err),
-            })?;
+            }
+        })?;
         crate::machine::identify(&client, actor)
             .await
             .map_err(Failure::Rpc)?;
         Ok(client)
     };
-    tokio::time::timeout(CALL_TIMEOUT, handshake)
+    let client = tokio::time::timeout(CALL_TIMEOUT, handshake)
         .await
         .map_err(|_| {
             gone(
                 &shown,
                 format!("no answer within {} s", CALL_TIMEOUT.as_secs()),
             )
-        })?
+        })??;
+    crate::pending::hand_over(&client, &socket).await;
+    Ok(client)
 }
 
 async fn invoke(
@@ -728,7 +769,8 @@ async fn invoke(
     arguments: JsonObject,
     json: bool,
 ) -> Result<(Value, Value), Failure> {
-    let client = connect(actor).await?;
+    let client =
+        connect_holding(actor, Some((spec.offered.tool.name.as_ref(), &arguments))).await?;
     let agent = &actor.id;
     if spec.is_door_only() {
         match mcp::is_door(&client, agent).await {
@@ -750,7 +792,9 @@ async fn invoke(
             .await
             .map_err(Failure::Rpc)?
     };
-    let call = client.request(spec.offered.method, &params);
+    let sent =
+        mcp::todo_page::request_params(spec.offered.method, &params).map_err(Failure::Rpc)?;
+    let call = client.request(spec.offered.method, &sent);
     let result = if spec.waits_for_user() {
         call.await
     } else {
@@ -814,6 +858,7 @@ async fn call(spec: &Spec, leaf: &ArgMatches, matches: &ArgMatches) -> ExitCode 
         }
     };
     let json = leaf.get_flag("json");
+    let owner_ref = arguments.get("owner").is_some_and(Value::is_string);
     match invoke(spec, &actor, arguments, json).await {
         Ok((params, result)) => {
             // I11: `-q` shapes the printing, so it is not a param.
@@ -824,6 +869,12 @@ async fn call(spec: &Spec, leaf: &ArgMatches, matches: &ArgMatches) -> ExitCode 
             };
             print_result(spec.offered.method, &params, &result, json);
             ExitCode::from(DONE)
+        }
+        Err(Failure::Rpc(err)) if owner_ref && err.code == rpc::code::NOT_FOUND => {
+            bad_usage(&format!(
+                "{}; an owner is `me`, a Rail name, `name:<Rail name>`, an Agent id or an Actor as JSON",
+                err.message
+            ))
         }
         Err(failure) => fail(spec, &failure),
     }

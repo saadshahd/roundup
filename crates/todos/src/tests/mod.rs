@@ -15,6 +15,7 @@ mod history;
 mod home;
 mod kill_date;
 mod lease;
+mod list_filter;
 mod list_rows;
 mod ordering;
 mod ownership;

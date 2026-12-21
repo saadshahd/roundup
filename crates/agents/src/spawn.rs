@@ -118,9 +118,12 @@ impl Agents {
             return Ok(first);
         }
         let (id, attempt) = self.insert_spawned(&request)?;
+        if let Some(from) = takes.and_then(|takes| takes.inherits.as_deref()) {
+            self.move_todos(ctx, from, &id).await;
+        }
         // U6000e: the starting row is published before the worktree, config and launch steps.
         ctx.emit(EventData::RailChanged);
-        match self
+        let failed = match self
             .run_agent(
                 Launch {
                     id: &id,
@@ -140,7 +143,7 @@ impl Agents {
             .await
             .map(drop)
         {
-            Ok(()) => {}
+            Ok(()) => None,
             Err(mut err) => {
                 let mut rail = self.shared.rail();
                 let mut runs = self.shared.runs();
@@ -167,15 +170,35 @@ impl Agents {
                     }
                 }
                 drop((rail, runs));
-                ctx.emit(EventData::RailChanged);
-                return Err(err);
+                Some(err)
             }
         };
+        if let Some(err) = failed {
+            if let Some(from) = takes.and_then(|takes| takes.inherits.as_deref()) {
+                self.move_todos(ctx, &id, from).await;
+            }
+            ctx.emit(EventData::RailChanged);
+            return Err(err);
+        }
         if request.start_attribution.is_some() {
             Self::touch_creation(ctx, &id, request.start_attribution.as_ref())?;
         }
         ctx.emit(EventData::RailChanged);
         self.shared.node(&id)
+    }
+
+    async fn move_todos(&self, ctx: &Ctx, from: &str, to: &str) {
+        if let Err(err) = self
+            .shared
+            .wiring
+            .hand_over_todos(ctx.actor.clone(), from.to_owned(), to.to_owned())
+            .await
+        {
+            log::warn!(
+                "agents: Todos of {from} not handed to {to}: {}",
+                err.message
+            );
+        }
     }
 
     /// Parse `params` and the caller into the values the new Agent starts with, or refuse before
