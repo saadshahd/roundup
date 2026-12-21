@@ -250,11 +250,7 @@ impl Agents {
             )
         };
         if let Some(order) = &order {
-<<<<<<< ours
-            Self::check_first_fit(order, spawn_prompt.as_deref(), params.pin.as_ref(), role)?;
-=======
             order::check_fits(order, spawn_prompt.as_deref(), params.pin.as_ref(), role)?;
->>>>>>> theirs
         }
         let given = params
             .name
