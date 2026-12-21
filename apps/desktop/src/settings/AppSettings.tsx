@@ -38,7 +38,8 @@ import { type ConnectedProject } from "../state/connectedProject";
 import { ProjectContent, ProjectTab } from "./ProjectPage";
 import { createSettingsSearch } from "./search";
 import { createViewedProject } from "./viewedProject";
-import { createExtensionEntries, ExtensionContents, ExtensionTabs } from "./ExtensionPage";
+import { ExtensionContents, ExtensionTabs } from "./ExtensionPage";
+import { createExtensionRows } from "./AllExtensions";
 
 /** The segment control loads with the first page that shows one, not with the App. */
 const SegmentGroup = <V extends string>(props: Parameters<typeof import("../ui/SegmentGroup").SegmentGroup<V>>[0]) =>
@@ -74,7 +75,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
   const [section, setSection] = createSignal<string>(copy.settingsAgents);
   const [failure, setFailure] = createSignal<string | null>(null);
   const { viewed, connection: viewedConnection, setNamed } = createViewedProject(props, () => { if (section() === copy.settingsProjectPage) setSection(copy.settingsAgents); });
-  const extensions = createExtensionEntries(viewedConnection); const [numericFailure, setNumericFailure] = createSignal<Record<string, string | null>>({});
+  const extensions = createExtensionRows(viewedConnection); const [numericFailure, setNumericFailure] = createSignal<Record<string, string | null>>({});
   const drafts = draftStorage("app-settings");
   const offeredLine = dismissable(() => offered()?.failure);
   const conflictLine = dismissable(() => numericFields.some(({ name }) => conflicted(name)) ? copy.settingsConflict : null);
@@ -401,7 +402,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
           <Tabs.Trigger value="Shortcuts">{copy.settingsShortcuts}</Tabs.Trigger>
           <div class="settings-category" aria-hidden="true">{copy.categoryDevices}</div>
           <Tabs.Trigger value="Machines">{copy.settingsMachines}</Tabs.Trigger><Tabs.Trigger value="Phone">{copy.settingsPhone}</Tabs.Trigger><Tabs.Trigger value="Sharing">{copy.settingsSharing}</Tabs.Trigger>
-          <ExtensionTabs entries={extensions()} />
+          <ExtensionTabs entries={extensions.entries()} />
           <div class="settings-category" aria-hidden="true">{copy.categoryRoundup}</div>
           <Tabs.Trigger value="Updates">{copy.settingsUpdates}</Tabs.Trigger>
         </Tabs.List>
@@ -433,7 +434,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         {controls.focusMarkers()}<IconNames onFailure={setFailure} />
       </SettingsGroup></Tabs.Content>
       <Tabs.Content value="Machines"><MachinesSettings app={props.app} project={props.project} /></Tabs.Content><Tabs.Content value="Phone"><SettingsGroup hideHeading name={copy.settingsPhone}><PhoneSettings app={props.app} project={props.project} connectionOf={props.connectionOf} /></SettingsGroup></Tabs.Content><Tabs.Content value="Sharing"><SettingsGroup hideHeading name={copy.settingsSharing}><SharingSettings app={props.app} project={props.project} /></SettingsGroup></Tabs.Content>
-      <Tabs.Content value="Pads"><SettingsGroup name={copy.settingsPads}>{controls.padWidth()}</SettingsGroup></Tabs.Content><ExtensionContents entries={extensions()} connection={viewedConnection()} />
+      <Tabs.Content value="Pads"><SettingsGroup name={copy.settingsPads}>{controls.padWidth()}</SettingsGroup></Tabs.Content><ExtensionContents extensions={extensions} connection={viewedConnection()} />
       <Tabs.Content value="Updates"><SettingsGroup name={copy.settingsUpdates} action={<BusyButton kind="icon" aria-label={copy.checkForUpdates} busyLabel={copy.checkingForUpdates} busy={updates.checking()} onClick={() => updates.check()}><Icon name="rotate-cw" /></BusyButton>}>
         <Show when={updates.facts()}>{controls.lookForUpdates()}</Show>
         <Show when={updates.facts()?.roundup}>{controls.updateRoundup()}</Show>
