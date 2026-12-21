@@ -185,7 +185,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Switcher | same | — |
 | Search (`search.find`, `FindParams`, `Found`, `SearchHit`, `SearchKind`, `opens`) | Text matches | — |
 | Help | same | — |
-| Todo | same | task, ticket |
+| Todo | same | task |
 | Reopen (`todo.reopen`, `todo_reopen`) | same | — |
 | Owner (`owner`, Todos only; Pads use Home) | same | assignee |
 | Priority (`Priority`, `priority`) | Priority | — |
@@ -367,6 +367,10 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Code term | User label | Avoid |
 |---|---|---|
 | CI Agent (`CiPayload`, `rupd --ci`) | CI Agent | — |
+| Ticket (`extensions/jira` `Ticket`: one Jira issue the Jira Extension reads through `twg`; never a Todo) | Ticket | — |
+| Sprint (`extensions/jira` `Sprint`: the active Jira sprint, drawn as a board) | Sprint | — |
+| Backlog (`extensions/jira` `Read.backlog`: Tickets in no Sprint, drawn as a list) | Backlog | — |
+| Filter (`extensions/jira` `Filter`: `mine` for Tickets assigned to the owner plus unassigned ones, or `all`; kept in `$.store` per Project) | Filter | — |
 | Store revision (`storage::revision`, `rpc::Module::revision`, `provenance::Touches::revision`, `Rail::revision`, `herdr::Conn::machines_revision`, `machine_list_since`: a counter that moves on every write to a store and on no read; a pass that holds it reads the store again only when it differs) | none | — |
 | Machine (`Machine`, `machine.list`, `machine.add`, `machine.remove`, `machine.update`, `machine.install`, `Installed`, `machine.sshHosts`, `MachineList`, a Machine's `outdated`, `project.setMachine`, a Project's, Agent's or Terminal's `machine`, a Machine's `reachable`) | same | — |
 | Place (`Place`, an Agent's `place`: `github-ci {repo, run, branch}` for a CI Agent, absent for this Mac or a Machine; `agents::CiAgent`, `Agents::ci_agent`, `Agents::ci_status`: the Rail node a CI report makes and the Status Kind it sets) | none | — |
