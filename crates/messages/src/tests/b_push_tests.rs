@@ -7,9 +7,9 @@ use super::b_hop_tests::tree;
 use super::*;
 use super::{FakeRail, agent};
 
-struct Pushes {
-    messages: Arc<Messages>,
-    bus: Bus,
+pub(super) struct Pushes {
+    pub(super) messages: Arc<Messages>,
+    pub(super) bus: Bus,
     rail: Arc<FakeRail>,
     clock: Arc<AtomicI64>,
     touches: Arc<provenance::Touches>,
@@ -18,7 +18,7 @@ struct Pushes {
     dir: std::path::PathBuf,
 }
 
-fn entry(name: &str, todos: u32) -> DigestEntry {
+pub(super) fn entry(name: &str, todos: u32) -> DigestEntry {
     DigestEntry {
         name: name.into(),
         kind: Kind::Working,
@@ -30,7 +30,7 @@ fn entry(name: &str, todos: u32) -> DigestEntry {
 }
 
 impl Pushes {
-    fn new(dir: &Path) -> Self {
+    pub(super) fn new(dir: &Path) -> Self {
         Self::over(dir, FakeRail::new(tree()), Arc::default())
     }
 
@@ -80,7 +80,12 @@ impl Pushes {
         Self::over(&dir, rail, clock)
     }
 
-    async fn call_as(&self, actor: Actor, method: &str, p: Value) -> Result<Value, RpcError> {
+    pub(super) async fn call_as(
+        &self,
+        actor: Actor,
+        method: &str,
+        p: Value,
+    ) -> Result<Value, RpcError> {
         let ctx = Ctx {
             actor,
             bus: self.bus.clone(),
@@ -101,16 +106,16 @@ impl Pushes {
         self.messages.push_digest(meta, child, entry, waking).await;
     }
 
-    async fn push(&self, entry: &DigestEntry) {
+    pub(super) async fn push(&self, entry: &DigestEntry) {
         self.push_digest("top", &entry.name, entry, true).await;
     }
 
-    async fn at(&self, ms: i64) {
+    pub(super) async fn at(&self, ms: i64) {
         self.clock.store(ms, Ordering::SeqCst);
         pushes::flush(&self.messages.inner).await;
     }
 
-    fn pl(&self, m: &Message) -> pushes::Payload {
+    pub(super) fn pl(&self, m: &Message) -> pushes::Payload {
         lock(&self.messages.inner.store).payload(m.id).unwrap()
     }
 
@@ -122,7 +127,7 @@ impl Pushes {
         serde_json::from_value(all).unwrap()
     }
 
-    async fn standing(&self) -> Vec<Message> {
+    pub(super) async fn standing(&self) -> Vec<Message> {
         self.all()
             .await
             .into_iter()

@@ -429,6 +429,61 @@ pub(crate) async fn take_waiting(inner: &Arc<Inner>, door: &str, name: &str) -> 
     taken
 }
 
+pub(crate) async fn drop_answered(inner: &Arc<Inner>, reply: &Message) {
+    let Some(question) = reply.reply_to else {
+        return;
+    };
+    let child = &reply.to;
+    let asked = lock(&inner.store).get(question).ok().flatten();
+    if !asked.is_some_and(|asked| {
+        asked.kind == MessageKind::Question
+            && asked.from.kind == contracts::ActorKind::Agent
+            && asked.from.id == *child
+    }) {
+        return;
+    }
+    let name = crate::load_rail_nodes(inner)
+        .await
+        .ok()
+        .and_then(|nodes| nodes.into_iter().find(|node| node.id == *child))
+        .map(|node| node.base.name);
+    let mut ledger = inner.pushes.lock().await;
+    let mut changed = false;
+    let mut doors: Vec<String> = ledger.metas.keys().cloned().collect();
+    for slot in ledger.metas.values_mut() {
+        let before = slot.waiting.len();
+        slot.waiting
+            .retain(|(id, entry, _)| !(id == child && entry.kind == contracts::Kind::Blocked));
+        changed |= slot.waiting.len() != before;
+    }
+    if changed {
+        ledger.persist(&inner.store, None);
+    }
+    drop(ledger);
+    doors.push(reply.from.id.clone());
+    doors.sort();
+    doors.dedup();
+    let Some(name) = name else {
+        return;
+    };
+    let store = lock(&inner.store);
+    for door in doors {
+        let Ok(open) = store.open_digests(&door) else {
+            continue;
+        };
+        for (message, payload) in open {
+            let entries = payload.entries();
+            let answered = !entries.is_empty()
+                && entries
+                    .iter()
+                    .all(|entry| entry.name == name && entry.kind == contracts::Kind::Blocked);
+            if answered && !store.in_flight(message.id).unwrap_or(true) {
+                let _ = store.drop_answered(message.id);
+            }
+        }
+    }
+}
+
 fn about(entry: &DigestEntry, child: &str) -> bool {
     entry.kind == contracts::Kind::Blocked
         && entry
