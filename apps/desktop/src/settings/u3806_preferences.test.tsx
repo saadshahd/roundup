@@ -201,7 +201,7 @@ it("u3804_reset_restores_the_default", async () => {
   await saveAppSettings({ quickAdd: "ctrl+KeyY" });
   await mount();
   await section("Shortcuts");
-  fireEvent.click(screen.getByText("Reset", { selector: "button" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
   await waitFor(() => expect(CHORDS["todo.capture"].presses).toEqual(["alt+meta+KeyT"]));
   expect(HELP_ROWS.findLast(row => row.what === copy.captureATodo)?.keys).toBe("⌥⌘T");
 });
@@ -211,7 +211,7 @@ it.each(["Font size", "Line height", "Letter spacing"].flatMap(label => [[label,
   await commit("Font size", "17");
   fireEvent.input(screen.getByLabelText(label, { selector: "input" }), { target: { value: typed } });
   await waitFor(() => expect(JSON.parse(localStorage.getItem("roundup:drafts:app-settings")!).drafts).toContainEqual(expect.objectContaining({ value: expect.objectContaining({ text: shown }) })));
-  fireEvent.click(screen.getByText("← Back", { selector: "button" }));
+  fireEvent.click(screen.getByRole("button", { name: "← Back" }));
   cleanup();
   await mount();
   await section("Terminal");
@@ -416,7 +416,7 @@ it("u5205_a_mac_wide_chord_calls_configure_and_reset_returns_none", async () => 
   await waitFor(() => expect(appSettings().quickAddAnywhere).toBe("ctrl+shift+KeyY"));
   expect(configure).toHaveBeenLastCalledWith("ctrl+shift+KeyY");
   expect(appSettings().quickAdd).toBe("alt+meta+KeyT");
-  fireEvent.click(screen.getByText("Reset", { selector: "button" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
   await waitFor(() => expect(appSettings().quickAddAnywhere).toBe(""));
   expect(configure).toHaveBeenLastCalledWith(null);
   expect(appSettings().quickAdd).toBe("alt+meta+KeyT");
