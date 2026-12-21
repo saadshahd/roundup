@@ -4,7 +4,7 @@ import type { Panel } from "../../../packages/contracts/generated/extension/Pane
 import { createRuns, type Host } from "../src/run.ts";
 import type { Saved } from "../src/saved.ts";
 import { Kind } from "../src/schema.ts";
-import { linesOf, rowsOf } from "./panel.ts";
+import { landedIn, rowsOf } from "./panel.ts";
 
 const docs = JSON.parse(readFileSync(new URL("../defaults/kinds/docs.json", import.meta.url), "utf8"));
 
@@ -67,8 +67,7 @@ describe("HU92", () => {
 		const rows = rowsOf(panels.at(-1));
 
 		expect(rows).toHaveLength(8);
-		expect(rows.filter((row) => row.chip === "landed")).toHaveLength(5);
-		expect(linesOf(panels.at(-1)).some((line) => line.includes("5 landed"))).toBe(true);
+		expect(landedIn(panels.at(-1))).toBe(5);
 	});
 
 	it("hu92_a_second_restart_shows_the_same_landed_rows", async () => {
@@ -82,8 +81,7 @@ describe("HU92", () => {
 		await boot().restore();
 		await boot().restore();
 
-		expect(rowsOf(panels.at(-1)).filter((row) => row.chip === "landed")).toHaveLength(5);
-		expect(linesOf(panels.at(-1)).some((line) => line.includes("5 landed"))).toBe(true);
+		expect(landedIn(panels.at(-1))).toBe(5);
 	});
 
 	it("hu92_a_todo_hum_did_not_land_gets_no_row", async () => {
