@@ -1,4 +1,3 @@
-
 use contracts::Actor;
 use contracts::pad::PadPick;
 use serde::{Deserialize, Serialize};
@@ -62,7 +61,8 @@ pub fn blocks(text: &str) -> Vec<Block> {
     for line in text.lines() {
         match open.take() {
             Some((mark, run, is_pick, mut body)) => {
-                let closes = fence(line).is_some_and(|(c, n, rest)| c == mark && n >= run && rest.is_empty());
+                let closes = fence(line)
+                    .is_some_and(|(c, n, rest)| c == mark && n >= run && rest.is_empty());
                 if closes {
                     if is_pick {
                         let n = found.len() + 1;
@@ -144,6 +144,9 @@ mod tests {
 
     #[test]
     fn a_block_under_no_heading_names_only_its_place() {
-        assert_eq!(blocks("```pick\n--- A\n--- B\n```").first().unwrap().name, "pick 1");
+        assert_eq!(
+            blocks("```pick\n--- A\n--- B\n```").first().unwrap().name,
+            "pick 1"
+        );
     }
 }

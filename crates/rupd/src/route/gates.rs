@@ -249,13 +249,21 @@ impl Daemon {
         if let [only] = named.as_slice() {
             targets.push(**only);
         }
-        if let Some(home) = picked.pad.home.as_deref().and_then(|home| doors.iter().find(|node| node.id == home))
+        if let Some(home) = picked
+            .pad
+            .home
+            .as_deref()
+            .and_then(|home| doors.iter().find(|node| node.id == home))
             && !targets.iter().any(|node| node.id == home.id)
         {
             targets.push(*home);
         }
         for door in targets {
-            if sent.only.as_ref().is_some_and(|only| !only.contains(&door.id)) {
+            if sent
+                .only
+                .as_ref()
+                .is_some_and(|only| !only.contains(&door.id))
+            {
                 continue;
             }
             let error = self

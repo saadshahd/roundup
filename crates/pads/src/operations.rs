@@ -6,8 +6,8 @@ use std::sync::Mutex;
 use contracts::agent::RailVisibility;
 use contracts::pad::{
     AppendParams, AppendSectionParams, CreateParams, ExportParams, MoveParams, NeedParams, Pad,
-    PadName, PadNeed, PadNeedKind, PadReadParams, PadPickParams, PadPicked, ReorderParams, SetStorageParams,
-    SetVisibilityParams, WriteParams,
+    PadName, PadNeed, PadNeedKind, PadPickParams, PadPicked, PadReadParams, ReorderParams,
+    SetStorageParams, SetVisibilityParams, WriteParams,
 };
 use contracts::{ActorKind, EventData, Verb};
 use rpc::{Bus, Ctx, OpenError};
@@ -401,11 +401,12 @@ impl Pads {
                 ));
             }
         };
-        let caption = block.captions.get(index).ok_or_else(|| {
-            Error::not_found(format!("option {} of {}", p.letter, block.name))
-        })?;
+        let caption = block
+            .captions
+            .get(index)
+            .ok_or_else(|| Error::not_found(format!("option {} of {}", p.letter, block.name)))?;
         let mut picks = store.picks(&pad.name).map_err(Error::internal)?;
-        picks.retain(|held| held.block != block.name);
+        picks.retain(|stashed| stashed.block != block.name);
         picks.push(pick::Stored {
             block: block.name.clone(),
             hash: pick::hash(&block.text),
@@ -414,9 +415,9 @@ impl Pads {
             who: ctx.actor.clone(),
             at: now_ms().max(0),
         });
-        let held = store.pick_need(&pad.name).map_err(Error::internal)?;
+        let stashed = store.pick_need(&pad.name).map_err(Error::internal)?;
         found(
-            store.set_picks(&pad.name, &picks, held.as_ref(), pad.need.as_ref()),
+            store.set_picks(&pad.name, &picks, stashed.as_ref(), pad.need.as_ref()),
             &pad.name,
         )?;
         found(store.reconcile_picks(&pad.name).map(|()| true), &pad.name)?;

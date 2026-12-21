@@ -587,7 +587,9 @@ fn pk16_the_brief_tells_agents_to_read_picks_before_asking() {
     for role in [Role::Agent, Role::Door] {
         let text = brief(&s, "7", role);
         let line = text.lines().find(|l| l.starts_with("Picks:")).unwrap();
-        assert!(line.contains("read its `picks` with `pad_read` and never ask a picked block again"));
+        assert!(
+            line.contains("read its `picks` with `pad_read` and never ask a picked block again")
+        );
     }
 }
 

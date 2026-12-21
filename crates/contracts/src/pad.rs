@@ -246,7 +246,7 @@ pub struct PadName {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "Read one Pad. The read logs a read Touch unless `touch` is `false`.\n`revision` reads an earlier retained text (P18); `NOT_FOUND` names the current Revision when none matches."
+    description = "Read one Pad. The read logs a read Touch unless `touch` is `false`.\n`revision` reads an earlier retained text (P18); `NOT_FOUND` names the current Revision when none matches.\nThe result's `picks` hold the user's recorded choices in the Pad's `pick` blocks; never ask a picked block again."
 )]
 pub struct PadReadParams {
     pub name: String,

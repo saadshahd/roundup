@@ -135,7 +135,7 @@ fn set_columns(
     db: &Connection,
     name: &str,
     picks: &[pick::Stored],
-    held: Option<&PadNeed>,
+    stashed: Option<&PadNeed>,
     need: Option<&PadNeed>,
 ) -> rusqlite::Result<bool> {
     let json = |value: Option<Result<String, serde_json::Error>>| {
@@ -144,11 +144,11 @@ fn set_columns(
             .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))
     };
     let picks = json((!picks.is_empty()).then(|| serde_json::to_string(picks)))?;
-    let held = json(held.map(serde_json::to_string))?;
+    let stashed = json(stashed.map(serde_json::to_string))?;
     let need = json(need.map(serde_json::to_string))?;
     let changed = db.execute(
         "UPDATE pads SET picks = ?2, pick_need = ?3, need = ?4 WHERE key = ?1",
-        params![key(name), picks, held, need],
+        params![key(name), picks, stashed, need],
     )?;
     Ok(changed == 1)
 }
@@ -168,33 +168,33 @@ pub fn reconcile_picks(db: &Connection, name: &str) -> rusqlite::Result<()> {
             },
         )
         .optional()?;
-    let Some((text, picks, held, need)) = row else {
+    let Some((text, picks, stashed, need)) = row else {
         return Ok(());
     };
     let stored: Vec<pick::Stored> = parse_json(picks).unwrap_or_default();
-    let mut held: Option<PadNeed> = parse_json(held);
-    if stored.is_empty() && held.is_none() {
+    let mut stashed: Option<PadNeed> = parse_json(stashed);
+    if stored.is_empty() && stashed.is_none() {
         return Ok(());
     }
     let mut need: Option<PadNeed> = parse_json(need);
     let total = pick::blocks(&text).len();
     let kept = pick::keep(stored.clone(), &text);
-    if total > 0 && (!kept.is_empty() || held.is_some()) {
+    if total > 0 && (!kept.is_empty() || stashed.is_some()) {
         let open = total.saturating_sub(kept.len());
         if open == 0 {
             if need.as_ref().is_some_and(|n| n.kind == PadNeedKind::Pick) {
-                held = need.take();
+                stashed = need.take();
             }
         } else {
             if need.is_none() {
-                need = held.take();
+                need = stashed.take();
             }
             if let Some(need) = need.as_mut().filter(|n| n.kind == PadNeedKind::Pick) {
                 need.why = pick::waiting(open);
             }
         }
     }
-    set_columns(db, name, &kept, held.as_ref(), need.as_ref()).map(|_| ())
+    set_columns(db, name, &kept, stashed.as_ref(), need.as_ref()).map(|_| ())
 }
 
 /// HU12b: whether Pads are stored as files, read on the caller's connection.
@@ -270,7 +270,11 @@ impl Store {
     pub fn picks(&self, name: &str) -> rusqlite::Result<Vec<pick::Stored>> {
         let text: Option<String> = self
             .db
-            .query_row("SELECT picks FROM pads WHERE key = ?1", [key(name)], |row| row.get(0))
+            .query_row(
+                "SELECT picks FROM pads WHERE key = ?1",
+                [key(name)],
+                |row| row.get(0),
+            )
             .optional()?
             .flatten();
         Ok(parse_json(text).unwrap_or_default())
@@ -279,7 +283,11 @@ impl Store {
     pub fn pick_need(&self, name: &str) -> rusqlite::Result<Option<PadNeed>> {
         let text: Option<String> = self
             .db
-            .query_row("SELECT pick_need FROM pads WHERE key = ?1", [key(name)], |row| row.get(0))
+            .query_row(
+                "SELECT pick_need FROM pads WHERE key = ?1",
+                [key(name)],
+                |row| row.get(0),
+            )
             .optional()?
             .flatten();
         Ok(parse_json(text))
@@ -293,10 +301,10 @@ impl Store {
         &self,
         name: &str,
         picks: &[pick::Stored],
-        held: Option<&PadNeed>,
+        stashed: Option<&PadNeed>,
         need: Option<&PadNeed>,
     ) -> rusqlite::Result<bool> {
-        set_columns(&self.db, name, picks, held, need)
+        set_columns(&self.db, name, picks, stashed, need)
     }
 
     /// Positioned Pads first in position order, then the rest by name as Finder sorts: ignoring case, digit runs by value.

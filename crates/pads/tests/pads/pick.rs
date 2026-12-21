@@ -86,3 +86,24 @@ async fn pk16_a_pad_with_no_picks_reads_an_empty_list() {
     rig.create("notes", TEXT).await;
     assert_eq!(read(&rig).await["picks"], json!([]));
 }
+
+#[tokio::test]
+async fn pk16_pad_read_returns_each_recorded_pick() {
+    let rig = Rig::new();
+    rig.create("notes", TEXT).await;
+    pick(&rig, FIRST, "B").await;
+    pick(&rig, SECOND, "A").await;
+    let picks = read(&rig).await["picks"].clone();
+    let picks = picks.as_array().unwrap();
+    assert_eq!(picks.len(), 2);
+    assert!(
+        picks
+            .iter()
+            .any(|p| p["block"] == SECOND && p["letter"] == "A" && p["caption"] == "Small")
+    );
+    assert!(
+        picks
+            .iter()
+            .all(|p| p["who"]["kind"] == "user" && !p["at"].is_null())
+    );
+}

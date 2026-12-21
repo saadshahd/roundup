@@ -138,7 +138,9 @@ export const useBlockPick = (source: () => BlockSource | undefined): BlockPick |
     const current = ++turn;
 
     show({ kind: "sending", to: "" });
-    void reply(() => connected.app.rpc("pad.pick", { name: owner.name, block, letter, body: copy.sentBody(text, owner.name, "of"), ...(only ? { only } : {}) })).then((result) => {
+    const params = { name: owner.name, block, letter, body: copy.sentBody(text, owner.name, "of"), only };
+
+    void reply(() => connected.app.rpc("pad.pick", params)).then((result) => {
       if (current !== turn) return;
 
       if (result.kind !== "ok") {
@@ -162,7 +164,7 @@ export const useBlockPick = (source: () => BlockSource | undefined): BlockPick |
   };
 
   return {
-    recorded: (block) => source()?.picks?.find((held) => held.block === block)?.letter ?? null,
+    recorded: (block) => source()?.picks?.find((record) => record.block === block)?.letter ?? null,
     pick,
   };
 };
