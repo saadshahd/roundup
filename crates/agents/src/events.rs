@@ -23,7 +23,7 @@ impl Observation {
             Self::Silent => "silent",
             Self::Screen(_) => "screen",
             Self::ScreenAsked { .. } | Self::Output => "screen asked",
-            Self::Interrupted => "interrupt",
+            Self::Interrupted | Self::QuietPrompt => "interrupt",
             Self::Commands(_) => "commands",
             Self::Order(_) => "order",
             Self::Declared(_) => "declared weight",

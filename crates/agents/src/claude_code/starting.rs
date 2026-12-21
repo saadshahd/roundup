@@ -5,6 +5,12 @@ use super::{ClaudeCode, Ending, Kind};
 use crate::{AgentAdapter, View};
 use contracts::Status;
 
+pub(crate) fn quiet_prompt(lines: &[String]) -> bool {
+    crate::jobs::prompt_row_empty(lines)
+        && pre_session_question(lines).is_none()
+        && !lines.iter().any(|line| line.contains("esc to interrupt"))
+}
+
 fn is_question(text: &str) -> bool {
     let lower = text.to_lowercase();
     text.contains("New MCP server found in this project")
