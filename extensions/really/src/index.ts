@@ -1,3 +1,4 @@
+import { accessSync, constants, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { model, replay, type Endpoint, type Model } from "@saadshahd/really";
@@ -14,8 +15,6 @@ const vendorKeys = new Map([
 
 export interface Settings {
   readonly model?: unknown;
-  readonly keyVariable?: unknown;
-  readonly recordings?: unknown;
   readonly gatewayAddress?: string;
   readonly tokenCommand?: string;
   readonly tokenLifetime?: number;
@@ -25,17 +24,18 @@ export interface Settings {
 export const callsFolder = (env: NodeJS.ProcessEnv): string =>
   join(env.HOME ?? homedir(), ".really", "roundup");
 
-export const recordings = (
-  settings: Settings,
-  env: NodeJS.ProcessEnv,
-): string | undefined => {
-  const path = String(settings.recordings ?? "").trim();
+export const recordingsFolder = (env: NodeJS.ProcessEnv): string =>
+  join(callsFolder(env), "recordings");
 
-  if (path === "") return undefined;
+const writable = (dir: string): boolean => {
+  try {
+    mkdirSync(dir, { recursive: true });
+    accessSync(dir, constants.W_OK);
 
-  return path.startsWith("~/")
-    ? join(env.HOME ?? homedir(), path.slice(2))
-    : path;
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export const endpoint = (
@@ -71,7 +71,6 @@ export const open = (
   make: (id: string, endpoint: Endpoint) => Model = model,
 ): Model => {
   const id = String(settings.model);
-  const keyVariable = String(settings.keyVariable);
   const vendorKey = vendorKeys.get(id.split("/")[0] ?? "");
 
   if (vendorKey === undefined)
@@ -79,20 +78,20 @@ export const open = (
       `model ${id}: use a ${[...vendorKeys.keys()].join("/, ")}/ model`,
     );
 
-  const key = env.ROUNDUP_SECRET_APIKEY || env[keyVariable];
+  const key = env.ROUNDUP_SECRET_APIKEY || env[vendorKey];
   const reach = endpoint(settings, env);
 
   if (key === undefined || key === "") {
     if (reach.baseURL === undefined)
       throw new Error(
-        `Needs a key: save one in Settings, or set ${keyVariable} to the key of ${id}`,
+        `Needs a key: save one in Settings, or set ${vendorKey} to the key of ${id}`,
       );
   } else env[vendorKey] = key;
 
-  const dir = recordings(settings, env);
   const live = make(id, reach);
+  const dir = recordingsFolder(env);
 
-  return dir === undefined ? live : replay(live, dir, "record");
+  return writable(dir) ? replay(live, dir, "record") : live;
 };
 
 export type Dollar = {
