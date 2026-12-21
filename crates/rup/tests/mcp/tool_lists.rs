@@ -500,6 +500,21 @@ async fn af1_the_tool_is_listed_for_every_engine() {
 }
 
 #[tokio::test]
+async fn af10_the_tool_schema_has_an_optional_tool() {
+    let project = super::start_daemon();
+    let shim = super::spawn_shim(&project.socket, "claude").await;
+    let tools = shim.client.list_all_tools().await.unwrap();
+    let tool = tools
+        .iter()
+        .find(|tool| tool.name == "feedback_draft")
+        .expect("feedback_draft is offered");
+    let schema = serde_json::Value::Object((*tool.input_schema).clone());
+    assert!(schema["properties"]["tool"].is_object());
+    assert_eq!(schema["required"], serde_json::json!(["text"]));
+    let _ = shim.client.cancel().await;
+}
+
+#[tokio::test]
 async fn b56a_the_mcp_tool_takes_within() {
     use serde_json::{Value, json};
     let project = super::start_daemon();
