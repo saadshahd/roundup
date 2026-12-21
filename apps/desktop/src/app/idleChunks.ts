@@ -36,7 +36,6 @@ export const lazyOnIdle = <P extends Record<string, any>>(key: string, load: () 
   };
 };
 
-/** Runs `run` once the webview goes idle; WebKit without `requestIdleCallback` waits 200 ms. */
 export const whenIdle = (run: () => void): void => void ("requestIdleCallback" in window ? requestIdleCallback(run) : setTimeout(run, 200));
 
 /** R8935b: after the first paint, when the webview goes idle, loads every registered chunk once; a later call loads none. */

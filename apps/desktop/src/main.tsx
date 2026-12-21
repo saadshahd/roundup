@@ -89,5 +89,7 @@ void keystrokes?.start();
 
 loadChunksOnIdle();
 
-// Bars show only while an area scrolls, so their library loads after the first paint.
-whenIdle(() => void import("./scrollHover").then(({ trackScrollbars }) => trackScrollbars(document)).catch(error => logFailure(copy.scrollbarsLoadLog, error)));
+whenIdle(() => void import("./scrollHover").then(({ trackScrollbars }) => trackScrollbars(document)).catch(error => {
+  document.documentElement.setAttribute("data-scrollbars", "");
+  logFailure(copy.scrollbarsLoadLog, error);
+}));

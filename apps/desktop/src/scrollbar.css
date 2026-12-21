@@ -7,7 +7,6 @@
   z-index: var(--layer-tooltip);
 }
 
-/* Until `trackScrollbars` runs, a classic native bar would take a gutter and give it back when the thumbs arrive. */
 :root:not([data-scrollbars]) * {
   scrollbar-width: none;
 }

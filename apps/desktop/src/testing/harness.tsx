@@ -46,7 +46,6 @@ declare global {
 
 window.__question = questionProbe;
 
-// As in `main.tsx`: the bars load after the first paint.
 whenIdle(() => void import("../scrollHover").then(({ trackScrollbars }) => trackScrollbars(document)));
 
 const root = document.getElementById("root");
