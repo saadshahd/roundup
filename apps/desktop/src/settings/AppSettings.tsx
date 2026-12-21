@@ -75,7 +75,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
   const [section, setSection] = createSignal<string>(copy.settingsAgents);
   const [failure, setFailure] = createSignal<string | null>(null);
   const { viewed, connection: viewedConnection, setNamed } = createViewedProject(props, () => { if (section() === copy.settingsProjectPage) setSection(copy.settingsAgents); });
-  const extensions = createExtensionRows(viewedConnection); const [numericFailure, setNumericFailure] = createSignal<Record<string, string | null>>({});
+  const extensions = createExtensionRows(() => view.open() ? viewedConnection() : undefined); const [numericFailure, setNumericFailure] = createSignal<Record<string, string | null>>({});
   const drafts = draftStorage("app-settings");
   const offeredLine = dismissable(() => offered()?.failure);
   const conflictLine = dismissable(() => numericFields.some(({ name }) => conflicted(name)) ? copy.settingsConflict : null);
