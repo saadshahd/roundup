@@ -283,7 +283,7 @@ type AutomaticChanges = { name: "deliverable.changed" }
   // RT8881b adds the rows-moved event.
   | { name: "rail.nodesChanged"; data: import("./generated/agent/RailNode").RailNode[] }
   // AF1 adds the draft-saved-or-gone event.
-  | { name: "feedback.drafted"; data: { agent: string; draft?: import("./generated/feedback/Draft").Draft | null } }
+  | { name: "feedback.drafted"; data: { agent: string; drafts: string[] } }
   | { name: "board.changed"; data: { home: string } };
 
 // A5765b removes only open Events and replaces open's null result with completion.

@@ -713,6 +713,13 @@ fn gone(socket: &str, why: impl std::fmt::Display) -> Failure {
 }
 
 async fn connect(actor: &Actor) -> Result<rpc::Client, Failure> {
+    connect_holding(actor, None).await
+}
+
+async fn connect_holding(
+    actor: &Actor,
+    call: Option<(&str, &JsonObject)>,
+) -> Result<rpc::Client, Failure> {
     if crate::machine::active() {
         // MC22: on a machine every call is live through the bridge, or away.
         return crate::machine::live_client(actor)
@@ -722,28 +729,38 @@ async fn connect(actor: &Actor) -> Result<rpc::Client, Failure> {
     let socket = rpc::socket_path().map_err(|err| Failure::Gone(err.to_string()))?;
     let shown = socket.display().to_string();
     let handshake = async {
-        let client = rpc::Client::connect(&socket)
-            .await
-            .map_err(|err| match err.kind() {
+        let client = rpc::Client::connect(&socket).await.map_err(|err| {
+            if let Some((tool, arguments)) = call {
+                crate::pending::hold(
+                    &socket,
+                    actor,
+                    tool,
+                    &serde_json::to_string(arguments).unwrap_or_default(),
+                );
+            }
+            match err.kind() {
                 std::io::ErrorKind::PermissionDenied => gone(
                     &shown,
                     "the sandbox denied the socket (Operation not permitted)",
                 ),
                 _ => gone(&shown, err),
-            })?;
+            }
+        })?;
         crate::machine::identify(&client, actor)
             .await
             .map_err(Failure::Rpc)?;
         Ok(client)
     };
-    tokio::time::timeout(CALL_TIMEOUT, handshake)
+    let client = tokio::time::timeout(CALL_TIMEOUT, handshake)
         .await
         .map_err(|_| {
             gone(
                 &shown,
                 format!("no answer within {} s", CALL_TIMEOUT.as_secs()),
             )
-        })?
+        })??;
+    crate::pending::hand_over(&client, &socket).await;
+    Ok(client)
 }
 
 async fn invoke(
@@ -752,7 +769,8 @@ async fn invoke(
     arguments: JsonObject,
     json: bool,
 ) -> Result<(Value, Value), Failure> {
-    let client = connect(actor).await?;
+    let client =
+        connect_holding(actor, Some((spec.offered.tool.name.as_ref(), &arguments))).await?;
     let agent = &actor.id;
     if spec.is_door_only() {
         match mcp::is_door(&client, agent).await {

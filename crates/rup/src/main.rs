@@ -17,6 +17,7 @@ mod ci_setup;
 mod cli;
 mod machine;
 mod mcp;
+mod pending;
 mod seq;
 mod share_pipe;
 
