@@ -45,7 +45,7 @@
 }
 
 .pick-option.is-unpicked:not(:hover, :focus-visible) .pick-content {
-  opacity: 0.55;
+  opacity: var(--dim-opacity);
 }
 
 .pick-letter {

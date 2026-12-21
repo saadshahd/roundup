@@ -89,6 +89,7 @@
   /* Disabled neutral tones sit between Radix gray 10 and 11 and keep 4.5:1. */
   --disabled: #707070;
   --press-opacity: 0.9;
+  --dim-opacity: 0.55;
   --accent: #b23300;
   --fork-red: #cb0011;
   --fork-orange: #b23300;
