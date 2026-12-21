@@ -1,5 +1,3 @@
-/// Awaits `wait`, panicking "no {what} within {bound}" when it takes longer, so a wait for
-/// something that never comes fails the test at once, naming it, not at the job timeout.
 pub async fn within<T>(
     what: &str,
     bound: std::time::Duration,
@@ -10,17 +8,14 @@ pub async fn within<T>(
         .unwrap_or_else(|_| panic!("no {what} within {bound:?}"))
 }
 
-/// How long a test waits for the Daemon's reply to one call before it panics.
 pub const REPLY_BOUND: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// The next item of `rx`, panicking "no {what} within {bound}" when none arrives.
 pub async fn recv<T>(what: &str, rx: &mut tokio::sync::mpsc::UnboundedReceiver<T>) -> T {
     within(what, REPLY_BOUND, rx.recv())
         .await
         .unwrap_or_else(|| panic!("the channel closed before {what}"))
 }
 
-/// The params of the next `method` request a stand-in Daemon or App saw on `requests`.
 pub async fn request_of(
     requests: &mut tokio::sync::mpsc::UnboundedReceiver<serde_json::Value>,
     method: &str,
@@ -36,7 +31,6 @@ pub async fn request_of(
     .await
 }
 
-/// `Client::request`, panicking "no reply to {method} within {bound}" when the Daemon never answers.
 pub trait Call {
     fn call(
         &self,
@@ -112,7 +106,6 @@ pub fn record_keyed_report(
 
 use super::*;
 pub use terminal::test_core;
-/// TF8931e: serve in-memory Terminal output on `socket` as binary frames; see `output::serve_memory`.
 pub async fn serve_memory_output(
     socket: tokio::net::UnixStream,
     outputs: Vec<(String, mpsc::Receiver<terminal::Output>)>,
@@ -120,9 +113,6 @@ pub async fn serve_memory_output(
     output::serve_memory(socket, outputs).await
 }
 
-/// MC59b, MC59c: the test-support core's command isolated to `home` and `session` (`env_clear()`,
-/// `HOME`, `HC_SESSION`, and `PATH` only), so test harnesses can end their scratch core
-/// without reaching the user's live core (MC57).
 pub fn core_command(
     home: &Path,
     session: &str,
@@ -228,7 +218,6 @@ impl ReplyState {
     }
 }
 
-/// A Daemon over `data` whose Agents launch `launcher` and read `clock` for stall timing.
 pub fn daemon_with_clock(
     project: &Path,
     data: &Path,
@@ -260,8 +249,6 @@ pub fn daemon_with_messages_fault(
     .unwrap()
 }
 
-/// A Daemon over `data` whose links side call asks `model` instead of the vendor's, and the
-/// Bus its Agents emit on.
 pub fn daemon_with_links(
     project: &Path,
     data: &Path,
@@ -289,16 +276,12 @@ pub fn daemon_with_links(
     (daemon, watchers, agents_bus)
 }
 
-/// Open stores before entering Tokio so background readers see the configured modules.
 pub fn reply_daemon(dir: &Path, door: bool) -> (Daemon, Watchers, Arc<ReplyState>) {
     let (daemon, watchers, state, _) =
         reply_daemon_with(dir, door, Arc::new(|| 1000), Arc::new(|_| Ok(())));
     (daemon, watchers, state)
 }
 
-/// `reply_daemon` on a chosen Messages clock and fault hook, returning its Messages and
-/// starting no watcher (the caller holds them), so a test runs `push_changes` on them itself. A Project reopened on
-/// the same `dir` keeps its stored accounting.
 pub fn reply_daemon_with(
     dir: &Path,
     door: bool,
@@ -320,7 +303,6 @@ pub fn reply_daemon_with(
             "terminal_id":format!("t-{id}"),"worktree":null,"can_resume":false,"yolo":false,
             "channel":null,"stray":[],"model":null,"effort":null,"work":null,"auto":false
         })).unwrap();
-        // Publication authorization reads maker identity from the authoritative Project store.
         let db = rusqlite::Connection::open(daemon.project.join("project.db")).unwrap();
         db.execute(
             "INSERT OR IGNORE INTO nodes(id,kind,name,ord) VALUES(?1,?2,?1,0)",

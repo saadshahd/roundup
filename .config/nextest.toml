@@ -606,8 +606,6 @@ test-group = 'real-claude'
 threads-required = 4
 slow-timeout = { period = "60s", terminate-after = 3 }
 
-# A Daemon call or event that never comes ends its rupd or rup test at 3 min, naming the test, not at the 15-min job timeout.
-# No rupd or rup test passes in over 60 s; the b21 override above sets its own.
 [[profile.default.overrides]]
 filter = 'package(rupd) | package(rup)'
 slow-timeout = { period = "60s", terminate-after = 3 }
