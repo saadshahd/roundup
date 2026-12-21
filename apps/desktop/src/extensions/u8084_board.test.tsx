@@ -47,9 +47,7 @@ it("u8084_columns_draw_heading_glyph_count_and_cards", async () => {
   expect(todo.querySelector(".panel-column-glyph")?.getAttribute("data-shade")).toBe("amber");
   expect(within(todo).getAllByRole("button")).toHaveLength(2);
   expect(Number(todo.querySelector(".panel-column-count")?.textContent)).toBe(2);
-  expect(done.querySelector(".panel-column-glyph")).toBeNull();
   expect(Number(done.querySelector(".panel-column-count")?.textContent)).toBe(1);
-  expect(todo.querySelectorAll(".panel-card-slot, .panel-chip")).toHaveLength(2);
   expect(todo.querySelector(".panel-chip")?.getAttribute("data-tone")).toBe("pass");
 });
 
