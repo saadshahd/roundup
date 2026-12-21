@@ -3,6 +3,7 @@
 import type * as Actor from "../Actor";
 import type * as agent$RailVisibility from "../agent/RailVisibility";
 import type * as pad$PadNeed from "./PadNeed";
+import type * as pad$PadPick from "./PadPick";
 export type Pad = {
 	incarnation: string,
 	name: string,
@@ -16,4 +17,5 @@ export type Pad = {
 	current?: boolean,
 	need?: pad$PadNeed.PadNeed,
 	kept?: boolean,
+	picks?: pad$PadPick.PadPick[],
 };
