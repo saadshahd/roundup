@@ -407,7 +407,8 @@ impl Daemon {
     ) -> Result<(), RpcError> {
         self.ctx(conn.actor.clone())
             .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
-        self.extensions.set_secret(&p)
+        let _ = self.extensions.set_secret(&p)?.await;
+        Ok(())
     }
 
     pub(super) async fn extension_remove(

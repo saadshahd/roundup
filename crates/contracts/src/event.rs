@@ -187,6 +187,11 @@ pub enum EventData {
     #[serde(rename = "extension.problem")]
     ExtensionProblem(crate::action::ExtensionProblem),
     #[schemars(
+        description = "ED23: an Extension's `decide` question was answered or failed; read `extension.settings`. It\ncarries no answer and raises nothing."
+    )]
+    #[serde(rename = "extension.answered")]
+    ExtensionAnswered,
+    #[schemars(
         description = "EP8: an Extension's panel is a new render; read `panel.read`. Nothing is raised: no Toast,\nbadge, count or Inbox row."
     )]
     #[serde(rename = "panel.changed")]

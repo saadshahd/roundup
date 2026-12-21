@@ -2,11 +2,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-li
 import { afterEach, expect, it } from "vitest";
 import type { SettingValue } from "@contracts/extension_settings/SettingValue";
 import type { Capability } from "@contracts/extension/Capability";
+import type { LastAnswer } from "@contracts/extension_settings/LastAnswer";
 import { RpcError } from "../app/seam";
 import { ConnectedProjectContext } from "../state/connectedProject";
 import { ToastHost } from "../testing/toastHost";
 import { isChecked } from "../testing/checked";
 import { mountRail, railCallsTo } from "../rail/railFixture";
+import { clockTime } from "../sharedCopy";
+import { event } from "../testing/nodes";
 import { copy } from "./copy";
 import { ExtensionPage } from "./ExtensionPage";
 
@@ -95,4 +98,23 @@ it("u11215g_extension_text_and_number_settings_show_their_hint", async () => {
 
   expect(field.parentElement?.querySelector(".settings-hint")?.textContent).toBe(copy.numberHint);
   expect(screen.getByRole("textbox", { name: "Base branch" }).parentElement?.querySelector(".settings-hint")?.textContent).toBe(copy.textHint);
+});
+
+it("ed23_the_page_shows_the_last_answer_or_error_as_it_changes", async () => {
+  const app = await mount();
+  const at = Date.now();
+
+  const told = async (last: LastAnswer, words: string[]) => {
+    app.handlers["extension.settings"] = () => ({ dir: "hum", on: true, description: "Owns Todos.", waiting: [], settings: SETTINGS, last_answer: last });
+    app.emit(event({ name: "extension.answered" }));
+
+    const line = await screen.findByText(copy.lastAnswer(last));
+
+    expect(words.filter(word => !line.textContent?.includes(word))).toEqual([]);
+    expect(line.textContent).not.toMatch(/[$€£]|cost|token/i);
+  };
+
+  await told({ state: "unasked" }, ["No answer yet"]);
+  await told({ state: "answered", at, point: "Stop judge", verdict: "asks", ms: 240 }, [clockTime.format(at), "Stop judge", "asks you", "0.2 s"]);
+  await told({ state: "failed", at, point: "Stop judge", cause: "Needs a key: save one in Settings" }, [clockTime.format(at), "Stop judge", "Needs a key: save one in Settings"]);
 });

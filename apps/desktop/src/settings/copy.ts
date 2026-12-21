@@ -1,7 +1,11 @@
 import { copy as reportsCopy } from "../reports/copy";
 import type { Kind } from "@contracts/Kind";
-import { copy as sharedCopy, wordsOf } from "../sharedCopy";
+import { clockTime, copy as sharedCopy, wordsOf } from "../sharedCopy";
 import type { Capability } from "@contracts/extension/Capability";
+import type { DecideVerdict } from "@contracts/extension_settings/DecideVerdict";
+import type { LastAnswer } from "@contracts/extension_settings/LastAnswer";
+
+const VERDICTS: Record<DecideVerdict, string> = { asks: "it asks you something", reports: "it asks nothing", approve: "allow", hold: "left for you", unsure: "not sure" };
 
 export const copy = {
   adding: "Adding…",
@@ -321,6 +325,17 @@ export const copy = {
   extensionOff: "Turned off",
   extensionShadowed: "Not used",
   extensionFacts: (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · "),
+  lastAnswer: (last: LastAnswer) => {
+    if (last.state === "unasked") return "No answer yet since it started.";
+
+    const at = new Date(last.at);
+    const today = at.toDateString() === new Date().toDateString();
+    const when = today ? clockTime.format(at) : `${at.toLocaleDateString("en-GB", { month: "short", day: "numeric" })}, ${clockTime.format(at)}`;
+
+    return last.state === "answered"
+      ? copy.extensionFacts(`Last answer ${when}`, last.point, VERDICTS[last.verdict], `${(last.ms / 1000).toFixed(1)} s`)
+      : copy.extensionFacts(`Last error ${when}`, last.point, last.cause);
+  },
   addTitle: (name: string) => `Add ${name}?`,
   addMessage: (source: string, version: string | null | undefined, asks: string) => `It comes from ${source}${version ? `, version ${version}` : ""}.\n${asks ? `It asks to: ${asks}.` : "It asks for no capability."}`,
   updateTitle: (name: string) => `Update ${name}?`,

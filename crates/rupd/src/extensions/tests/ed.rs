@@ -2,7 +2,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use agents::claude_code::{Point, Provider};
-use contracts::extension::{SetOnParams, SetSettingParams};
+use contracts::extension::{DecideVerdict, LastAnswer, SetOnParams, SetSettingParams};
+use contracts::extension_install::SetSecretParams;
 use serde_json::{Value, json};
 
 use super::{Fx, extensions, with};
@@ -70,7 +71,7 @@ fn frames(fx: &Fx) -> Vec<Value> {
         .collect()
 }
 
-async fn running(fx: &Fx) {
+async fn turned_on(fx: &Fx) {
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     let on = SetOnParams {
         dir: "dec".into(),
@@ -85,18 +86,26 @@ async fn running(fx: &Fx) {
         }
     };
     loading.await.unwrap();
+}
+
+fn save(fx: &Fx, name: &str, value: Value) {
+    fx.daemon
+        .extensions
+        .set_setting(
+            &fx.daemon,
+            SetSettingParams {
+                dir: "dec".into(),
+                name: name.into(),
+                value,
+            },
+        )
+        .unwrap();
+}
+
+async fn running(fx: &Fx) {
+    turned_on(fx).await;
     for name in ["stopJudge", "placement", "startScreen"] {
-        fx.daemon
-            .extensions
-            .set_setting(
-                &fx.daemon,
-                SetSettingParams {
-                    dir: "dec".into(),
-                    name: name.into(),
-                    value: json!(true),
-                },
-            )
-            .unwrap();
+        save(fx, name, json!(true));
     }
 }
 
@@ -207,4 +216,138 @@ async fn ed8_the_mc45_and_mc46_refusals_hold_for_a_decide_extension() {
     let refused =
         std::fs::read_to_string(extensions(fx.root.path()).join("dec/refused.log")).unwrap();
     assert_eq!(refused.matches("not customisable").count(), 3, "{refused}");
+}
+
+const SEEN: &str = r#"
+import { appendFileSync } from "node:fs";
+export function register(on) {
+  on("decide", async ($) => {
+    const { model } = await $.settings.get();
+    const key = process.env.ROUNDUP_SECRET_KEY ?? null;
+    appendFileSync(new URL("seen.log", import.meta.url), JSON.stringify({ pid: process.pid, key, model }) + "\n");
+    return [{ kind: "yesNo", id: "asks", yes: 0.9, confidence: 0.95 }];
+  });
+}
+"#;
+
+fn on_by_default(root: &Path) {
+    dec(root);
+    let dir = extensions(root).join("dec");
+    let manifest = json!({
+        "name": "dec", "module": "index.mjs", "permissions": [], "uses": ["decide"],
+        "settings": [
+            {"name": "stopJudge", "label": "Stop judge", "type": "bool", "default": true},
+            {"name": "key", "label": "Key", "type": "secret", "default": ""},
+            {"name": "model", "label": "Model", "type": "text", "default": "first"},
+        ],
+    });
+    std::fs::write(dir.join("rup-extension.json"), manifest.to_string()).unwrap();
+    std::fs::write(dir.join("index.mjs"), SEEN).unwrap();
+}
+
+fn seen(fx: &Fx) -> Value {
+    let log = std::fs::read_to_string(extensions(fx.root.path()).join("dec/seen.log")).unwrap();
+    serde_json::from_str(log.lines().last().unwrap()).unwrap()
+}
+
+fn last_answer(fx: &Fx) -> Option<LastAnswer> {
+    let page = fx.daemon.extensions.settings(&fx.daemon, "dec").unwrap();
+    page.last_answer
+}
+
+#[tokio::test]
+async fn ed21_an_unsaved_switch_does_what_settings_shows() {
+    let fx = with(on_by_default).await;
+    turned_on(&fx).await;
+    live(&fx).await;
+    let host = &fx.daemon.extensions;
+    let shown = || {
+        let page = host.settings(&fx.daemon, "dec").unwrap();
+        let row = page
+            .settings
+            .iter()
+            .find(|row| row.decl.name == "stopJudge");
+        row.unwrap().value.clone()
+    };
+    assert_eq!(shown(), json!(true));
+    assert_eq!(
+        host.setting_values(&fx.daemon, "dec").unwrap()["stopJudge"],
+        json!(true)
+    );
+    ask(&fx, Point::StopJudge, "go").await.unwrap();
+    save(&fx, "stopJudge", json!(false));
+    assert_eq!(shown(), json!(false));
+    assert!(ask(&fx, Point::StopJudge, "go").await.is_err());
+}
+
+#[tokio::test]
+async fn ed22_a_saved_key_restarts_the_process_and_a_saved_setting_reaches_the_next_answer() {
+    let fx = with(on_by_default).await;
+    turned_on(&fx).await;
+    live(&fx).await;
+    ask(&fx, Point::StopJudge, "go").await.unwrap();
+    let before = seen(&fx);
+    assert_eq!(before["key"], Value::Null);
+
+    let key = SetSecretParams {
+        dir: "dec".into(),
+        name: "key".into(),
+        value: "sk-one".into(),
+        header: None,
+    };
+    let restarted = fx.daemon.extensions.set_secret(&key).unwrap();
+    restarted.await.unwrap();
+    ask(&fx, Point::StopJudge, "go").await.unwrap();
+    let keyed = seen(&fx);
+    assert_eq!(keyed["key"], "sk-one");
+    assert_ne!(keyed["pid"], before["pid"]);
+
+    save(&fx, "model", json!("second"));
+    ask(&fx, Point::StopJudge, "go").await.unwrap();
+    let set = seen(&fx);
+    assert_eq!(set["model"], "second");
+    assert_eq!(set["pid"], keyed["pid"]);
+}
+
+#[tokio::test]
+async fn ed23_settings_holds_the_last_answer_or_the_last_error() {
+    let mut fx = with(dec).await;
+    running(&fx).await;
+    live(&fx).await;
+    assert_eq!(last_answer(&fx), Some(LastAnswer::Unasked));
+    while fx.events.try_recv().is_ok() {}
+
+    ask(&fx, Point::StopJudge, "go").await.unwrap();
+    let Some(LastAnswer::Answered {
+        at, point, verdict, ..
+    }) = last_answer(&fx)
+    else {
+        panic!("{:?}", last_answer(&fx));
+    };
+    assert!(at > 0);
+    assert_eq!(
+        (point.as_str(), verdict),
+        ("stopJudge", DecideVerdict::Asks)
+    );
+    let mut told = 0;
+    while let Ok(event) = fx.events.try_recv() {
+        told += usize::from(matches!(
+            event.data,
+            contracts::EventData::ExtensionAnswered
+        ));
+    }
+    assert_eq!(told, 1);
+
+    ask(&fx, Point::StopJudge, "throw").await.unwrap_err();
+    let Some(LastAnswer::Failed { cause, .. }) = last_answer(&fx) else {
+        panic!("{:?}", last_answer(&fx));
+    };
+    assert!(cause.contains("boom"), "{cause}");
+
+    let off = SetOnParams {
+        dir: "dec".into(),
+        on: false,
+    };
+    fx.daemon.extensions.set_on(&off).unwrap().await.unwrap();
+    assert_eq!(last_answer(&fx), None);
 }
