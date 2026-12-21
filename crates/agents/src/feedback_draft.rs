@@ -71,6 +71,40 @@ impl Agents {
         failure: &RpcError,
         input: &str,
     ) -> Result<(), RpcError> {
+        let (key, call, text) = self.failed_call(agent, tool, failure, input);
+        self.shared
+            .rail()
+            .feedback_record(&key, tool, &call, &text)?;
+        self.announce([agent.to_owned()].into());
+        Ok(())
+    }
+
+    pub fn record_failed_call_now(
+        &self,
+        agent: &str,
+        tool: &str,
+        failure: &RpcError,
+        input: &str,
+    ) -> Result<bool, RpcError> {
+        let (key, call, text) = self.failed_call(agent, tool, failure, input);
+        let recorded = self
+            .shared
+            .rail()
+            .feedback_record_now(&key, tool, &call, &text)?
+            .is_some();
+        if recorded {
+            self.announce([agent.to_owned()].into());
+        }
+        Ok(recorded)
+    }
+
+    fn failed_call(
+        &self,
+        agent: &str,
+        tool: &str,
+        failure: &RpcError,
+        input: &str,
+    ) -> (String, Call, String) {
         let call = Call {
             time: self.stamp(),
             agent: agent.to_owned(),
@@ -79,11 +113,7 @@ impl Agents {
         };
         let key = key_of(tool, &failure.code.to_string(), &failure.message);
         let text = composed(tool, &call);
-        self.shared
-            .rail()
-            .feedback_record(&key, tool, &call, &text)?;
-        self.announce([agent.to_owned()].into());
-        Ok(())
+        (key, call, text)
     }
 
     pub fn record_pending_calls(&self, pending: &[PendingCall]) -> Result<(), RpcError> {

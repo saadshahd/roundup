@@ -130,9 +130,7 @@ impl Daemon {
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
         {
-            let _ = self
-                .agents
-                .record_failed_call(&conn.actor.id, method, err, &input);
+            self.record_failed_call(&conn.actor.id, method, err, input);
         }
         Some(Self::envelope(id?, outcome))
     }

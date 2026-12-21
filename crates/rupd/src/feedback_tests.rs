@@ -420,6 +420,34 @@ async fn af9_a_failed_call_adds_a_call_to_a_draft_with_no_agent_action() {
     assert_eq!(count(&s, &id).await, 1);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn af9_a_call_failing_under_a_held_write_answers_at_once_and_records_after() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let mut events = s.daemon.bus.subscribe();
+    let held = rusqlite::Connection::open(s.daemon.data_dir.join("project.db")).unwrap();
+    held.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let reply = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        missing_agent(&s, &id, "zz"),
+    )
+    .await
+    .expect("the failed call's answer waited on the held write");
+    assert!(reply.get("error").is_some(), "{reply}");
+    held.execute_batch("COMMIT").unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !matches!(
+            events.recv().await.unwrap().data,
+            contracts::EventData::FeedbackDrafted { .. }
+        ) {}
+    })
+    .await
+    .expect("the failed call was never recorded");
+    let all = drafts(&s).await;
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0]["calls"][0]["agent"], id);
+}
+
 #[tokio::test]
 async fn af9_the_same_shape_shares_one_key_and_another_code_does_not() {
     let s = setup(&gh_of("2.103.3"));

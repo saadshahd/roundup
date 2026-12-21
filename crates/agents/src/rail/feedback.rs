@@ -136,6 +136,26 @@ impl Rail {
         Ok(drafts)
     }
 
+    pub(crate) fn feedback_record_now(
+        &mut self,
+        key: &str,
+        tool: &str,
+        call: &Call,
+        text: &str,
+    ) -> Result<Option<String>, StoreError> {
+        self.db.busy_timeout(std::time::Duration::ZERO)?;
+        let recorded = self.feedback_record(key, tool, call, text);
+        self.db.busy_timeout(std::time::Duration::from_secs(5))?;
+        match recorded {
+            Err(StoreError::Sql(rusqlite::Error::SqliteFailure(e, _)))
+                if e.code == rusqlite::ErrorCode::DatabaseBusy =>
+            {
+                Ok(None)
+            }
+            other => other.map(Some),
+        }
+    }
+
     pub(crate) fn feedback_record(
         &mut self,
         key: &str,
