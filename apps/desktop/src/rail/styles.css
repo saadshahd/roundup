@@ -657,9 +657,9 @@
 .rail-unsent-at { flex: none; margin-inline-start: auto; color: var(--grey); font-size: var(--text-caption); }
 .rail-unsent .rail-unsent-body { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .rail-unsent-delivered .rail-unsent-body { color: var(--grey); }
-.rail-unsent-foot { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--line); }
-.rail-unsent-cause { flex: 1; min-width: 0; color: var(--grey); font-size: var(--text-caption); overflow-wrap: anywhere; }
-.rail-unsent-foot [data-button] { flex: none; }
+.rail-unsent-foot { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; min-height: var(--line); }
+.rail-unsent-cause { width: 100%; min-width: 0; color: var(--grey); font-size: var(--text-caption); overflow-wrap: anywhere; }
+.rail-unsent-foot [data-button] { flex: none; align-self: flex-end; }
 
 /* HU33: Continue here sits in the row's one line like Resume, so the tail's Stop, Changes and Pads stay reachable and the busy label stays visible. */
 .rail-row .rail-continue { flex: none; white-space: nowrap; }
