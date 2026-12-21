@@ -215,6 +215,7 @@ impl Fixture {
             prompt: None,
             model: None,
             mcp: true,
+            reports: true,
             role: Role::Agent,
             rup: &self.rup,
             resume: None,
@@ -426,6 +427,7 @@ fn oa2_the_model_reaches_the_config_and_mcp_off_leaves_no_mcp() {
     );
     let off = Request {
         mcp: false,
+        reports: true,
         ..request
     };
     launch_with(fx.var(), &off).unwrap();
@@ -438,12 +440,14 @@ fn oa5_the_launch_config_leaves_opencode_no_background_of_its_own() {
     let bare = Request {
         model: None,
         mcp: false,
+        reports: true,
         ..fx.request()
     };
     assert_eq!(fx.config(&bare)["theme"], "system");
     let full = Request {
         model: Some("anthropic/claude-sonnet-4"),
         mcp: true,
+        reports: true,
         ..bare
     };
     assert_eq!(fx.config(&full)["theme"], "system");
@@ -778,6 +782,7 @@ fn oa2_the_inline_config_names_the_brief_file_beside_the_users_instructions() {
         let request = Request {
             role,
             mcp,
+            reports: true,
             ..fx.request()
         };
         let file = fx.data.join("agents/7.opencode/brief.md");
@@ -787,7 +792,7 @@ fn oa2_the_inline_config_names_the_brief_file_beside_the_users_instructions() {
         );
         assert_eq!(
             std::fs::read_to_string(file).unwrap(),
-            brief::text(role, mcp),
+            brief::text(role, mcp, true),
             "{role:?}"
         );
     }

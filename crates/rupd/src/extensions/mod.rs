@@ -15,6 +15,8 @@ pub(crate) mod decide;
 mod github;
 mod grants;
 mod install;
+#[cfg(target_os = "macos")]
+mod keychain;
 mod lease;
 mod manage;
 mod manifest;

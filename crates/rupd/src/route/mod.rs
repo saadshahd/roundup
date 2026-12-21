@@ -131,6 +131,7 @@ impl Daemon {
         };
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
+            && self.automatic_reports()
             && !refused_while_stopping(method, err)
             && !(err.code == code::NOT_FOUND
                 && pad_read
