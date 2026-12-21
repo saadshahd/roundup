@@ -799,5 +799,10 @@
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
+  },
+  "crates/rupd/tests/rkr1_report_key_reuse.rs": {
+    "cleanup": "Builds its Daemon in a caller-owned TempDir through rupd::test_support; no process is launched.",
+    "data": "Takes the explicit TempDir path; no fallback data resolver.",
+    "kind": "reference"
   }
 }
