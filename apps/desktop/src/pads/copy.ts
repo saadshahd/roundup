@@ -123,6 +123,9 @@ export const copy = {
     `${changed ? "changed pick to" : "picked"} ${letter} “${caption}” in pick ${place.n}${place.heading === null ? "" : ` under “${place.heading}”`}`,
   sendingPick: sharedCopy.sending,
   sentTo: (name: string) => `Sent to ${name}`,
+  doorNames: (names: readonly string[]) => names.join(" and "),
+  /** @prose */
+  pickBlockName: (place: { n: number; heading: string | null }) => `pick ${place.n}${place.heading === null ? "" : ` under “${place.heading}”`}`,
   /** @prose */
   pickSent: (lead: string, name: string) => `✓ ${lead} · sent to ${name} · click another option to change`,
   /** @prose */

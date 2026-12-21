@@ -163,7 +163,7 @@ export const useBlockPick = (source: () => BlockSource | undefined): BlockPick |
           text: failed.map((door) => `${door.name}: ${door.error}`).join("; "),
           retry: () => { pick(block, letter, text, show, recorded, failed.map((door) => door.id)); },
         });
-      } else show({ kind: "sent", to: result.value.doors.map((door) => door.name).join(" and ") });
+      } else show({ kind: "sent", to: copy.doorNames(result.value.doors.map((door) => door.name)) });
     });
   };
 

@@ -93,8 +93,6 @@ const tableOf = (body: string) => {
   return table;
 };
 
-const pickBlockName = (place: { n: number; heading: string | null }) => `pick ${place.n}${place.heading === null ? "" : ` under “${place.heading}”`}`;
-
 /** PK1 to PK3, PK10: the options of a `pick` block in one row, one click picks and sends, a click on another changes the pick. `kinds` draws each option's content as the Pad draws it alone. */
 export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: BlockSend, record?: BlockPick): VisualMount => (host, { text, place }) => {
   const parsed = readPick(text);
@@ -104,7 +102,7 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
   if ("error" in parsed) return showUnreadable(host, text, parsed.error);
 
   const releases: (() => void)[] = [];
-  const earlier = record?.recorded(pickBlockName(place?.() ?? { n: 1, heading: null })) ?? null;
+  const earlier = record?.recorded(copy.pickBlockName(place?.() ?? { n: 1, heading: null })) ?? null;
   const [picked, setPicked] = createSignal<string | null>(earlier);
   const [delivery, show] = createSignal<Delivery>(earlier === null ? { kind: "idle" } : { kind: "earlier", lead: copy.pickLead(earlier, false) });
   let pending: string | null = null;
@@ -149,7 +147,7 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
     };
 
     if (record?.active()) {
-      record.pick(pickBlockName(where), letter, copy.pickFill(letter, option?.caption ?? "", where, changed), cb, () => { setPicked(letter); });
+      record.pick(copy.pickBlockName(where), letter, copy.pickFill(letter, option?.caption ?? "", where, changed), cb, () => { setPicked(letter); });
 
       return;
     }
