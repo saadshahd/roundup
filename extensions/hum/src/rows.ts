@@ -98,7 +98,7 @@ const rowOf = async (id: number, at: Places, todo: (id: number) => Promise<{ tit
 		chip: queued && at.queue.includes(id) ? lineChip(at.queue.indexOf(id)) : queued ? "queued" : at.waiting.has(id) ? (by === undefined ? "waits" : `waits on #${by}`) : undefined,
 		after: queued && at.queue.includes(id) && holders.length > 0 ? `Starts after ${holders.join(" or ")}` : undefined,
 		line: at.queue.includes(id) ? at.queue.indexOf(id) : undefined,
-		cause: stuck ? (held?.why === UNPUSHED ? UNPUSHED : (held?.why ?? `${run?.state ?? ""} ended, no step started`)) : undefined,
+		cause: stuck ? (held?.why ?? `${run?.state ?? ""} ended, no step started`) : undefined,
 		agents,
 		step: current ?? names[rung],
 		wait: asked,

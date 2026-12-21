@@ -60,7 +60,7 @@ const setup = (over: { land?: string; requiresPr?: boolean; patches?: string[]; 
 		pushBase: over.push === undefined ? undefined : async (base) => {
 			calls.push(`push-base ${base}`);
 
-			if (over.push === "fails") throw new Error("no remote");
+			if (over.push === "fails") throw new Error("the remote refused the push");
 		},
 		show: async (panel) => void panels.push(panel),
 		push: async (branch) => void calls.push(`push ${branch}`),
@@ -141,7 +141,7 @@ describe("HU66", () => {
 
 		expect(t.calls).toEqual(["land agent-1", "push-base main"]);
 		expect(t.asks.at(-1)?.choices).toEqual(["Push again", "Stop"]);
-		expect(rowsOf(t.panels.at(-1)).map((row) => row.chip)).toEqual(["landed locally, not pushed"]);
+		expect(rowsOf(t.panels.at(-1)).map((row) => row.chip)).toEqual(["landed locally, not pushed: the remote refused the push"]);
 	});
 
 	it("hu90_the_head_counts_only_pushed_landings", async () => {
