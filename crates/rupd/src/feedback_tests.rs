@@ -745,7 +745,7 @@ async fn af13_held_calls_show_as_a_draft_after_rupd_starts() {
 }
 
 #[tokio::test]
-async fn af16_pending_calls_make_one_draft_per_tool_named_for_the_tool() {
+async fn af16_held_calls_make_one_draft_per_tool_named_for_the_tool() {
     let s = setup(&gh_of("2.103.3"));
     let id = mode(&s).await;
     let pending = |tool: &str, time: u64, input: &str| json!({"time": time, "agent": id, "tool": tool, "error": "no Daemon", "input": input});
