@@ -67,6 +67,7 @@ export type Stream = Backlog & {
   /** Bytes the next chunk may hold, from how fast the last one parsed. */
   chunk: number;
   lost: boolean;
+  skipBacklog: boolean;
   reported: number;
 };
 
@@ -99,10 +100,18 @@ export type PumpDeps<H extends PumpHolder> = {
 
 export const createStream = (): Stream => ({
   phase: { kind: "subscribing", early: [] }, position: 0,
-  ...createBacklog(), after: null, restoring: false, parsing: false, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false, reported: 0,
+  ...createBacklog(), after: null, restoring: false, parsing: false, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false, skipBacklog: false, reported: 0,
 });
 
 const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
+
+const consumeJumpOnReturn = (holder: PumpHolder, stream: Stream): boolean => {
+  if (!stream.skipBacklog || stream.restoring || waiting(stream) === 0 || document.visibilityState === "hidden") return false;
+
+  stream.skipBacklog = false;
+
+  return holder.emulator.jumpOnReturn === true && holder.emulator.isAtBottom() && holder.scrollPlace() === null;
+};
 
 const reportConsumed = (stream: Stream, now: boolean): void => {
   if (stream.phase.kind !== "placed" || stream.after === null || stream.after <= stream.reported) return;
@@ -344,12 +353,11 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
   const settle = (id: string, holder: H, stream: Stream): void => {
     if (stream.parsing) return;
 
-    if (stream.lost && !stream.restoring) {
+    if ((stream.lost && !stream.restoring) || consumeJumpOnReturn(holder, stream)) {
       stream.lost = false;
+      stream.skipBacklog = false;
       void restore(id, holder, stream, false);
-    } else {
-      drain(id, holder, stream);
-    }
+    } else drain(id, holder, stream);
   };
 
   const receive = (id: string, holder: H, stream: Stream, message: OutputMessage): void => {
@@ -365,6 +373,8 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
     }
 
     if (!handles.flag(id, VIEWED)) watches.markUnseen(id, true);
+
+    if (holder.emulator.jumpOnReturn === true && document.visibilityState === "hidden") stream.skipBacklog = true;
 
     place(stream, message);
     settle(id, holder, stream);

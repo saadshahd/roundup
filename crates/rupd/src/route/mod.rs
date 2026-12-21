@@ -57,8 +57,33 @@ impl Daemon {
         self.dispatch_parsed(conn, request, actor).await
     }
 
+    fn stamped(conn: &Conn, frame: Option<Frame>) -> Option<Frame> {
+        let frame = frame?;
+        if conn.peer_key.is_none() {
+            return Some(frame);
+        }
+        match frame.into_value() {
+            Ok(Value::Object(mut answer)) => {
+                answer.insert("at".into(), provenance::now_ms().into());
+                Some(Frame::Value(Value::Object(answer)))
+            }
+            Ok(other) => Some(Frame::Value(other)),
+            Err(_) => None,
+        }
+    }
+
     /// `dispatch` for a line the caller already parsed.
     pub(crate) async fn dispatch_parsed(
+        &self,
+        conn: &mut Conn,
+        request: Value,
+        actor: Option<Actor>,
+    ) -> Option<Frame> {
+        let frame = self.dispatch_unstamped(conn, request, actor).await;
+        Self::stamped(conn, frame)
+    }
+
+    async fn dispatch_unstamped(
         &self,
         conn: &mut Conn,
         mut request: Value,

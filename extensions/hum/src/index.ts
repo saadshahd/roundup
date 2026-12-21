@@ -66,12 +66,18 @@ type Hello = { readonly granted: readonly string[] };
 /** What `rup hum step-ended` passes: the event, the Agent's `ROUNDUP_AGENT_ID` (the hook does not learn the caller) and a check command. */
 type StepEndedArgs = { readonly event: string; readonly agent: string; readonly check?: string };
 
+type ClickFrame = { readonly action: string; readonly args: { readonly todo?: number }; readonly inputs?: Readonly<Record<string, string>> };
+
+type AskFrame = { readonly text: string; readonly item?: string | null };
+
 /** The `agent` frame (HU4b) hum reads. */
 type AgentFrame = { readonly event: string; readonly agent: string; readonly result: "done" | "error" };
 
 type On = {
 	show(panel: Panel): Promise<void>;
 	<Args>(event: "action", spec: { name: string; label: string }, hook: (dollar: Dollar, request: { args: Args }) => Promise<void | Report>): object;
+	(event: "click", hook: (dollar: Dollar, frame: ClickFrame) => Promise<void>): object;
+	(event: "ask", hook: (dollar: Dollar, frame: AskFrame) => Promise<void>): object;
 	(event: "todo", hook: (dollar: Dollar, frame: TodoFrame) => Promise<void>): object;
 	(event: "agent", hook: (dollar: Dollar, frame: AgentFrame) => Promise<void>): object;
 };
@@ -204,6 +210,7 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 
 	return {
 	todo: (id) => $.todos.get({ id }),
+	order: async () => (await $.todos.list()).map((todo) => todo.id),
 	owned: async () => (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && !todo.done).map((todo) => todo.id),
 	load,
 	landed: async () => {
@@ -451,6 +458,26 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 			await intake?.answered(frame.id, frame.answer);
 		}
 		else if (frame.event === "taken" || frame.event === "lapsed") await (await restored()).dropped(frame.id);
+	});
+
+	const give = async (title: string): Promise<void> => {
+		const name = title.trim();
+
+		if (name === "") return;
+
+		const { id } = await $.todos.create({ title: name, body: "", blockers: [] });
+
+		await $.todos.assign({ id, owner: { kind: "ext", id: SELF, parent: null } });
+	};
+
+	on("click", async (_dollar, frame) => {
+		if (frame.action === "hum.add") await give(frame.inputs?.title ?? "");
+		else if (frame.action === "hum.stop" && frame.args.todo !== undefined) await (await restored()).halted(frame.args.todo);
+		else if (frame.action === "hum.clear" && frame.args.todo !== undefined) await (await restored()).cleared(frame.args.todo);
+	});
+
+	on("ask", async (_dollar, frame) => {
+		if (frame.item == null) await give(frame.text.replace(/^\s*@hum\b\s*/i, ""));
 	});
 
 	on("agent", async (_dollar, frame) => {
