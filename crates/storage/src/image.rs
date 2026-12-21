@@ -5,10 +5,10 @@ use rusqlite::Connection;
 
 use crate::added;
 
-/// R3696c: every migration applied to an empty database, built by `build.rs`, without its zero fill.
 const PACKED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/fresh.packed"));
+const FILE_VERSIONS_AT: usize = 18;
+const ROLLBACK_JOURNAL: [u8; 2] = [1, 1];
 
-/// The migrated image, with its zero fill.
 fn unpacked() -> std::io::Result<Vec<u8>> {
     let mut image = vec![0; added::LEN];
     let mut rest = PACKED;
@@ -30,8 +30,6 @@ fn overwrite(image: &mut [u8], at: usize, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The image with a new random id over each placeholder, so a fresh start opens no connection to
-/// give the Project its own.
 fn reidentified() -> std::io::Result<Vec<u8>> {
     let mut random = [0u8; 16];
     getrandom::fill(&mut random).map_err(|e| std::io::Error::other(e.to_string()))?;
@@ -79,10 +77,10 @@ pub(crate) fn reference() -> rusqlite::Result<Connection> {
 
 fn image(read_only: bool) -> rusqlite::Result<Connection> {
     let mut db = Connection::open_in_memory()?;
-    // Bytes 18 and 19 are the file's read and write versions; 1 is a rollback journal, since an
-    // in-memory database has no WAL.
     let image = unpacked()
-        .and_then(|mut image| overwrite(&mut image, 18, &[1, 1]).map(|()| image))
+        .and_then(|mut image| {
+            overwrite(&mut image, FILE_VERSIONS_AT, &ROLLBACK_JOURNAL).map(|()| image)
+        })
         .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
     db.deserialize_read_exact(rusqlite::MAIN_DB, &image[..], image.len(), read_only)?;
     Ok(db)

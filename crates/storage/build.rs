@@ -61,11 +61,9 @@ const HEAD: [&str; 10] = [
     "../messages/migrations/003/up.sql",
 ];
 
-/// The id the image holds in place of a Project's own.
-const IDENTITY: &str = "00000000000000000000000000000001";
+const PLACEHOLDER_ID: &str = "00000000000000000000000000000001";
 
-/// The fewest zeros worth a break between two kept parts: a part's place costs 16 bytes.
-const ZERO_RUN: usize = 32;
+const SHORTEST_DROPPED_ZERO_RUN: usize = 32;
 
 /// R3696c: a fresh `project.db` is copied from this migrated image, not replayed through every migration.
 fn fresh_image(root: &Path, dir: &Path, added: &[String]) -> Result<(), Box<dyn Error>> {
@@ -88,8 +86,7 @@ fn fresh_image(root: &Path, dir: &Path, added: &[String]) -> Result<(), Box<dyn 
     db.pragma_update(None, "page_size", 8192)?;
     let migrations: Vec<M> = sources.iter().map(|s| M::up(s)).collect();
     Migrations::new(migrations).to_latest(&mut db)?;
-    // A placeholder `image.rs` replaces with each Project's own id, in the bytes of the copy.
-    db.execute("UPDATE deliverable_project SET id=?1", [IDENTITY])?;
+    db.execute("UPDATE deliverable_project SET id=?1", [PLACEHOLDER_ID])?;
     let image_path = image
         .to_str()
         .ok_or_else(|| format!("{}: the image path is not UTF-8", image.display()))?;
@@ -98,13 +95,11 @@ fn fresh_image(root: &Path, dir: &Path, added: &[String]) -> Result<(), Box<dyn 
     let image_db = Connection::open(&image)?;
     image_db.pragma_update(None, "journal_mode", "WAL")?;
     drop(image_db);
-    // Nearly all of the image is the zero fill of its pages, so only the bytes between long zero
-    // runs are kept, each with its place.
     let bytes = fs::read(&image)?;
     let mut kept: Vec<(usize, usize)> = Vec::new();
     for (at, _) in bytes.iter().enumerate().filter(|(_, b)| **b != 0) {
         match kept.last_mut() {
-            Some((_, end)) if at - *end < ZERO_RUN => *end = at + 1,
+            Some((_, end)) if at - *end < SHORTEST_DROPPED_ZERO_RUN => *end = at + 1,
             _ => kept.push((at, at + 1)),
         }
     }
@@ -116,9 +111,9 @@ fn fresh_image(root: &Path, dir: &Path, added: &[String]) -> Result<(), Box<dyn 
         .collect();
     fs::write(out.join("fresh.packed"), packed)?;
     let ids: Vec<usize> = bytes
-        .windows(IDENTITY.len())
+        .windows(PLACEHOLDER_ID.len())
         .enumerate()
-        .filter_map(|(at, window)| (window == IDENTITY.as_bytes()).then_some(at))
+        .filter_map(|(at, window)| (window == PLACEHOLDER_ID.as_bytes()).then_some(at))
         .collect();
     if ids.is_empty() {
         return Err("the image holds no placeholder id".into());
