@@ -52,18 +52,27 @@ impl Order {
 
     pub fn validate_explicit(&self) -> Result<(), Error> {
         self.validate()?;
-        if let Self::Work { title, ask, .. } = self {
+        if let Self::Work { ask, .. } = self {
             let chars = ask.trim().chars().count();
-            let words = title
-                .as_deref()
-                .map_or(0, |title| title.split_whitespace().count());
-            match (chars > ASK_CAP, words > TITLE_CAP) {
-                (true, true) => return Err(Error::OrderTooLong { chars, words }),
-                (true, false) => return Err(Error::OrderAskTooLong(chars)),
-                (false, true) => return Err(Error::OrderTitleTooLong(words)),
-                (false, false) => {}
+            if chars > ASK_CAP {
+                return Err(Error::OrderAskTooLong(chars));
             }
         }
         Ok(())
+    }
+
+    pub fn cut_title(mut self) -> Self {
+        if let Self::Work {
+            title: Some(title), ..
+        } = &mut self
+            && title.split_whitespace().count() > TITLE_CAP
+        {
+            *title = title
+                .split_whitespace()
+                .take(TITLE_CAP)
+                .collect::<Vec<_>>()
+                .join(" ");
+        }
+        self
     }
 }

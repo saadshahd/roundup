@@ -51,9 +51,7 @@ impl Agents {
                 "an Extension may not supply start attribution",
             ));
         }
-        if let Some(order) = &order {
-            valid_explicit_order(order)?;
-        }
+        let order = order.map(valid_explicit_order).transpose()?;
         let typed = ctx.actor.kind == ActorKind::User && !name::is_workstream_placeholder(&name);
         let node = shared.rail().insert_ordered(
             NodeKind::Workstream,
