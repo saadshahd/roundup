@@ -9,8 +9,12 @@
   pointer-events: auto;
 }
 
-.settings-view {
+/* Two classes outrank OverlayScrollbars' `[data-overlayscrollbars] { position: relative }`, which loads later. */
+:is(.cover, .centre-frame) .settings-view {
   position: absolute;
+}
+
+.settings-view {
   inset: 0;
   display: flex;
   flex-direction: column;
