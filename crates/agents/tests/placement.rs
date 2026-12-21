@@ -909,3 +909,27 @@ mod a10181 {
         assert!(!dir.path().join("decide.log").exists());
     }
 }
+
+#[tokio::test]
+async fn o21_a_new_destination_title_is_cut_not_refused() {
+    let request = Request::new("fix café".into(), vec![], vec![]);
+    let long = part(
+        "fix café",
+        Destination::New {
+            title: " one two  three four five six seven ".into(),
+        },
+    );
+    let placed = place(&Answer(vec![long]), "accepted", &request, |_, cause| {
+        panic!("{cause}")
+    })
+    .await;
+    assert_eq!(
+        placed,
+        vec![part(
+            "fix café",
+            Destination::New {
+                title: "one two three four five six".into()
+            }
+        )]
+    );
+}
