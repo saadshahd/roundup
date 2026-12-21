@@ -536,11 +536,7 @@ async fn i6_a_dash_reads_the_text_from_stdin() {
     for (args, method, field) in [
         (&["pad", "write", "notes", "-"][..], "pad.write", "text"),
         (&["pad", "append", "notes", "-"], "pad.append", "text"),
-        (
-            &["message", "send", "child", "-"],
-            "message.send",
-            "body",
-        ),
+        (&["message", "send", "child", "-"], "message.send", "body"),
         (&["agent", "prompt", "child", "-"], "agent.prompt", "text"),
         (
             &[
