@@ -118,7 +118,7 @@ impl Daemon {
                 || actor
                     .as_ref()
                     .is_some_and(|who| who.kind == ActorKind::Agent)))
-        .then(|| params.to_string());
+        .then(|| agents::call_input(&params));
         // Only a method the table knows is counted, so a stream of made-up names grows nothing.
         let counted = row.is_some();
         let work = Box::pin(self.answer(conn, row, actor, method, params));
@@ -130,7 +130,17 @@ impl Daemon {
         if let (Err(err), Some(input)) = (&outcome, input)
             && conn.actor.kind == ActorKind::Agent
         {
-            self.record_failed_call(&conn.actor.id, method, err, input);
+            let recorded = self
+                .agents
+                .record_failed_call(&conn.actor.id, method, err, &input);
+            if matches!(recorded, Ok(false)) {
+                let agents = Arc::clone(&self.agents);
+                let (agent, tool, failure) =
+                    (conn.actor.id.clone(), method.to_owned(), err.clone());
+                tokio::task::spawn_blocking(move || {
+                    agents.record_failed_call_when_free(&agent, &tool, &failure, &input)
+                });
+            }
         }
         Some(Self::envelope(id?, outcome))
     }

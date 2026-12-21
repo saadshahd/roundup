@@ -73,32 +73,6 @@ fn log_tail(log: &str) -> Vec<String> {
 }
 
 impl Daemon {
-    pub(crate) fn record_failed_call(
-        &self,
-        agent: &str,
-        method: &str,
-        failure: &RpcError,
-        input: String,
-    ) {
-        match self
-            .agents
-            .record_failed_call_now(agent, method, failure, &input)
-        {
-            Ok(true) => {}
-            Ok(false) => {
-                let agents = std::sync::Arc::clone(&self.agents);
-                let (agent, method, failure) =
-                    (agent.to_owned(), method.to_owned(), failure.clone());
-                tokio::task::spawn_blocking(move || {
-                    if let Err(err) = agents.record_failed_call(&agent, &method, &failure, &input) {
-                        log::warn!("rupd: feedback: failed call not recorded: {err}");
-                    }
-                });
-            }
-            Err(err) => log::warn!("rupd: feedback: failed call not recorded: {err}"),
-        }
-    }
-
     fn owner_only(conn: &Conn, method: &str) -> Result<(), RpcError> {
         if conn.actor.kind != ActorKind::User {
             return Err(RpcError::forbidden(format!(

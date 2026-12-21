@@ -108,13 +108,21 @@ fn add_note(db: &Connection, draft: i64, note: &Note) -> Result<(), StoreError> 
 }
 
 impl Rail {
-    pub(crate) fn feedback_count(&self, agent: &str) -> Result<u32, StoreError> {
-        let count: i64 = self.db.query_row(
-            "SELECT COUNT(*) FROM (SELECT draft FROM feedback_calls WHERE agent = ?1 UNION SELECT draft FROM feedback_notes WHERE agent = ?1)",
-            params![agent],
-            |row| row.get(0),
+    pub(crate) fn feedback_counts(
+        &self,
+    ) -> Result<std::collections::HashMap<String, u32>, StoreError> {
+        let mut statement = self.db.prepare(
+            "SELECT agent, COUNT(*) FROM (SELECT agent, draft FROM feedback_calls UNION SELECT agent, draft FROM feedback_notes) GROUP BY agent",
         )?;
-        Ok(u32::try_from(count)?)
+        let rows = statement.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })?;
+        let mut counts = std::collections::HashMap::new();
+        for row in rows {
+            let (agent, count) = row?;
+            counts.insert(agent, u32::try_from(count)?);
+        }
+        Ok(counts)
     }
 
     pub(crate) fn feedback_ids_of(&self, agent: &str) -> Result<Vec<String>, StoreError> {
@@ -142,17 +150,20 @@ impl Rail {
         tool: &str,
         call: &Call,
         text: &str,
-    ) -> Result<Option<String>, StoreError> {
-        self.db.busy_timeout(std::time::Duration::ZERO)?;
-        let recorded = self.feedback_record(key, tool, call, text);
+    ) -> Result<bool, StoreError> {
+        let waits = self.db.busy_timeout(std::time::Duration::ZERO);
+        let recorded = waits
+            .map_err(StoreError::from)
+            .and_then(|()| self.feedback_record(key, tool, call, text));
         self.db.busy_timeout(std::time::Duration::from_secs(5))?;
         match recorded {
-            Err(StoreError::Sql(rusqlite::Error::SqliteFailure(e, _)))
-                if e.code == rusqlite::ErrorCode::DatabaseBusy =>
+            Ok(_) => Ok(true),
+            Err(StoreError::Sql(err))
+                if err.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) =>
             {
-                Ok(None)
+                Ok(false)
             }
-            other => other.map(Some),
+            Err(err) => Err(err),
         }
     }
 
