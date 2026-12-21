@@ -200,7 +200,12 @@ impl From<Pad> for PadRow {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 pub struct KeepParams {
     pub name: String,
+    #[serde(default = "kept_by_default")]
     pub kept: bool,
+}
+
+fn kept_by_default() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
