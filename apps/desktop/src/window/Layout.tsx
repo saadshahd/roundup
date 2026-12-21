@@ -16,7 +16,7 @@ import { unmountDeferred } from "../state/viewHold";
 import { setResizeDragging } from "../resize/dragging";
 import type { Widths } from "../resize/widths";
 import { bindSurface } from "../state/surfaceStack";
-import { railView } from "../rail/slide";
+import { createCentreRide, railView } from "../rail/slide";
 import { RailToggle } from "../rail/RailToggle";
 
 /** U7156: the strip's head holds the Rail's toggle while the Rail is collapsed; the open Rail's WORKSTREAMS header holds it otherwise. */
@@ -141,6 +141,8 @@ export const Layout = (props: {
   createEffect(() => placement().reducedMotion, reduced => { if (reduced) setShelfSliding(false); });
   onCleanup(() => setShelfSliding(false));
 
+  const centreShift = createCentreRide(() => props.widths, () => props.railSlide, centreElement);
+
   bindSurface({ id: "centre", hosts: ["settings"], element: centreElement });
 
   return (
@@ -157,7 +159,7 @@ export const Layout = (props: {
           {props.rail}
         </div>
       </section>
-      <section class="centre" ref={setCentreElement} aria-busy={props.busy ? "true" : undefined} data-layout-panel="centre" aria-label={copy.centreRegion}>
+      <section class="centre" ref={setCentreElement} data-rail-slide={props.railSlide} data-rail-shift={centreShift()} aria-busy={props.busy ? "true" : undefined} data-layout-panel="centre" aria-label={copy.centreRegion}>
         {props.centre}
       </section>
       <Show when={props.widths}>{(widths) => <ResizeEdge class="rail-edge" side={widths().rail} onDragging={setResizeDragging} />}</Show>

@@ -1,4 +1,3 @@
-import { z } from "zod";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import type { CiStart, Host, ReadyChange, StepSpawn, TodoText } from "./host.ts";
 import shipped from "../defaults/hum.json" with { type: "json" };
@@ -8,16 +7,15 @@ import { alwaysStep, declaredKind, eventsOf, interactionOf, isClear, KIND_LINE, 
 import { type CapEntry, runCapAsk, runCapReached, runsSinceAnswer } from "./run-cap.ts";
 import { fixesSinceAnswer, modelOf, movesKind, PROOF_MARK, promptOf, reads, settled } from "./steps.ts";
 import { partsOf } from "./split.ts";
+import { recalled } from "./proof.ts";
 import { panelOf, type Wait } from "./panel.ts";
-import { brief, rowOf, UNPUSHED } from "./rows.ts";
+import { brief, rowsOf, UNPUSHED } from "./rows.ts";
 import { type Change, type Moment, placeChange } from "./decide/risk.ts";
 import { HumConfig as Config, type Kind, type Level } from "./schema.ts";
 import type { Proof, ReproFiles, Run, Saved } from "./saved.ts";
 import picomatch from "picomatch";
 
 export type { CiStart, Host, ReadyChange, StepSpawn, TodoText } from "./host.ts";
-
-const ProofJson = z.object({ check: z.string(), commit: z.string(), files: z.record(z.string(), z.string()) });
 
 
 
@@ -57,15 +55,15 @@ export const createRuns = (host: Host, library: Library) => {
 	const answered = new Map<number, { run: Run; go: () => Promise<void> }>();
 	const chosen = new Map<number, Kind>();
 	const onCi = new Map<number, { step: string; branch: string }>();
-	const landed = new Set<number>(), through = new Map<number, Run>(), unmoved = new Map<number, Run>();
+	const landed = new Set<number>(), through = new Map<number, Run>(), unmoved = new Map<number, Run>(), idle = new Set<number>();
 	let starting = 0;
 
 	const redraw = async (): Promise<void> => {
 		if (host.show === undefined) return;
 
 		const ids = new Set([...landed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...queue]);
-		const rows = await Promise.all([...ids].map((id) => rowOf(id, { landed, runs, parked, unmoved, ended: through, waiting, onCi, queue }, host.todo, nameOf)));
-		await host.show(panelOf([...open.values()], rows));
+		const rows = await rowsOf(ids, { landed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id));
+		await host.show(panelOf(rows));
 	};
 
 	const nameOf = (kind: Kind): string => Object.entries(library.kinds).find(([, known]) => known === kind)?.[0] ?? "";
@@ -220,24 +218,9 @@ export const createRuns = (host: Host, library: Library) => {
 		return stuck(landing.refused, `landing refused: ${brief(said || landing.refused)}`);
 	};
 
-	/** HU75: the latest proof the Todo's repro step kept as a comment, which outlives a restart. */
-	const recalled = async (id: number): Promise<Proof | undefined> => {
-		const kept = (await host.comments(id)).filter((comment) => comment.body.startsWith(PROOF_MARK)).at(-1);
-
-		if (kept === undefined) return undefined;
-
-		try {
-			const parsed = ProofJson.safeParse(JSON.parse(kept.body.slice(PROOF_MARK.length)));
-
-			return parsed.success ? parsed.data : undefined;
-		} catch {
-			return undefined;
-		}
-	};
-
 	/** HU65: `shows-bug` and `bug-gone` run the repro's own check, never an Agent. */
 	const runProof = async (id: number, run: Run, gone: boolean): Promise<void> => {
-		const proof = run.proof ?? (await recalled(id));
+		const proof = run.proof ?? (await recalled(host, id));
 		const branch = run.branch ?? branchOf(id);
 
 		if (proof === undefined || host.runCheck === undefined) return park(id, run, "stuck", "The repro step reported no check command. Run again, or stop?", ["Run again", "Stop"], undefined, "the repro step reported no check command");
@@ -286,6 +269,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 	const startStep = async (id: number, run: Run, answer?: string): Promise<void> => {
 		unmoved.delete(id);
+		idle.delete(id);
 		const node = run.kind.machine.states[run.state];
 
 		if (node?.invoke?.src === "checks") return runChecks(id, run);
@@ -723,6 +707,28 @@ export const createRuns = (host: Host, library: Library) => {
 		return advance(id, run, next, waiting);
 	};
 
+	/** The user or an Agent took the Todo back, or its lease lapsed (HU4): roundup stopped the Agents, and hum drops the Todo's run and starts nothing more for it. */
+	const dropped = async (id: number): Promise<void> => {
+		const at = queue.indexOf(id);
+
+		if (at >= 0) queue.splice(at, 1);
+
+		answered.delete(id);
+		fronted.delete(id);
+		onCi.delete(id);
+		waiting.delete(id);
+		kindAsked.delete(id);
+		chosen.delete(id);
+		parked.delete(id);
+		through.delete(id);
+		unmoved.delete(id);
+
+		await close(id);
+
+		if (runs.has(id)) await finish(id);
+		else await persist(id);
+	};
+
 	return {
 		/** HU70: at `register`, hum takes back each open Todo it owns: the runs it saved first, so a run's place counts before a Todo with none starts. */
 		restore: async (): Promise<void> => {
@@ -803,7 +809,7 @@ export const createRuns = (host: Host, library: Library) => {
 
 			if (found === undefined) return;
 
-			if (talksAt(found[1].kind, found[1].state)) return redraw();
+			if (talksAt(found[1].kind, found[1].state)) return void idle.add(found[0]), redraw();
 
 			if (!(await commitStep(found[0], found[1]))) return;
 
@@ -974,26 +980,21 @@ export const createRuns = (host: Host, library: Library) => {
 			return go();
 		},
 
-		/** The user or an Agent took the Todo back, or its lease lapsed (HU4): roundup stopped the Agents, and hum drops the Todo's run and starts nothing more for it. */
-		dropped: async (id: number): Promise<void> => {
-			const at = queue.indexOf(id);
+		halted: async (id: number): Promise<void> => {
+			const agent = (runs.get(id) ?? parked.get(id))?.agent;
 
-			if (at >= 0) queue.splice(at, 1);
+			if (agent !== undefined) await host.stop?.(agent);
 
-			answered.delete(id);
-			fronted.delete(id);
-			onCi.delete(id);
-			waiting.delete(id);
-			kindAsked.delete(id);
-			chosen.delete(id);
-			parked.delete(id);
-			through.delete(id);
-			unmoved.delete(id);
-
-			await close(id);
-
-			if (runs.has(id)) await finish(id);
-			else await persist(id);
+			await dropped(id);
+			await host.handToUser(id);
 		},
+
+		cleared: async (id: number): Promise<void> => {
+			landed.delete(id);
+			through.delete(id);
+			await redraw();
+		},
+
+		dropped,
 	};
 };
