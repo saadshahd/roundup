@@ -453,6 +453,7 @@ impl Agents {
             node,
             &self.shared.runs(),
             &rail,
+            &rail.feedback_counts()?,
             crate::rail_view::finished_of(&rail, &p.id)?,
         )?;
         if p.visibility == contracts::agent::RailVisibility::Internal
