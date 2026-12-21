@@ -18,7 +18,6 @@ pub fn hook_context(event: &str, text: &str) -> String {
     .to_string()
 }
 
-/// PVA5: the `PermissionRequest` hook output that allows the call without showing the prompt.
 pub fn permission_allow() -> String {
     serde_json::json!({
         "hookSpecificOutput": {

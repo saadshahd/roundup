@@ -11,7 +11,6 @@ use crate::claude_code::decide::{Decider, Mode, Point, log_shadow};
 
 const BOUND: Duration = Duration::from_secs(20);
 
-/// PVA5: how long the waiting hook's call holds for a verdict, inside `rup permission`'s 3 s.
 const WAIT: Duration = Duration::from_millis(2500);
 
 const SURE: f64 = 0.8;
@@ -22,10 +21,8 @@ const TURN_ENDS: [&str; 4] = ["UserPromptSubmit", "Stop", "StopFailure", "Sessio
 
 const ASK: &str = "Would the user allow this tool call if asked?";
 
-/// An Agent id, a tool name and the hash of its input.
 pub(crate) type Key = (String, String, String);
 
-/// The advisor's verdict once it lands; `None` until then.
 pub(crate) type Verdict = watch::Receiver<Option<String>>;
 
 pub(crate) struct Prompt {
@@ -52,7 +49,6 @@ fn state(tool: &str, payload: &Value) -> String {
     .to_string()
 }
 
-/// The tool a shown permission prompt asks about, or `None` for any other payload.
 fn prompted(payload: &Value) -> Option<&str> {
     let tool = payload["tool_name"].as_str().unwrap_or_default();
     (payload["hook_event_name"].as_str() == Some("PermissionRequest")
@@ -61,8 +57,6 @@ fn prompted(payload: &Value) -> Option<&str> {
     .then_some(tool)
 }
 
-/// Opens a prompt with the verdict `advise` gives it, or answers the open prompts a run or a turn
-/// end settles.
 fn step(
     open: &mut Vec<Prompt>,
     payload: &Value,
@@ -170,8 +164,6 @@ impl Shared {
         });
     }
 
-    /// PVA5: whether roundup allows Agent `id`'s shown permission prompt: only when Permission
-    /// advice is on and the advisor approves within `WAIT`.
     pub(crate) async fn permission_allowed(&self, id: &str, payload: &Value) -> bool {
         let Some(tool) = prompted(payload) else {
             return false;
@@ -187,8 +179,6 @@ impl Shared {
         matches!(said, Ok(Ok(said)) if approves(said.as_deref()))
     }
 
-    /// The verdict on one prompt, asked of the advisor once whichever of the prompt's Signal and
-    /// its waiting hook arrives first.
     fn verdict(&self, id: &str, tool: &str, input: &str, state: String) -> Verdict {
         let key = (id.to_owned(), tool.to_owned(), input.to_owned());
         let mut advice = self.advice.lock().unwrap_or_else(PoisonError::into_inner);

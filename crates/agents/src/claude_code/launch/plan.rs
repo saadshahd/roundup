@@ -213,7 +213,6 @@ fn settings_json(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
         signal_hook,
         { "type": "command", "command": format!("{rup} context {id}"), "timeout": 5 },
     ] }]);
-    // PVA5: the second hook waits up to 3 s for roundup's verdict (A8473a amended).
     let permission = json!([{ "hooks": [
         signal_hook.clone(),
         { "type": "command", "command": format!("{rup} permission {id}"), "timeout": 5 },

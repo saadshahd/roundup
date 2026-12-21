@@ -11,8 +11,6 @@ use serde_json::{Value, json};
 
 /// How long `rup context` waits for the Daemon: inside the 5 s Claude Code gives a hook.
 const CONTEXT_DEADLINE: Duration = Duration::from_secs(4);
-/// PVA5: how long a child's `PermissionRequest` waits for roundup's verdict before the user sees
-/// the prompt (A8473a amended for this event only).
 const PERMISSION_DEADLINE: Duration = Duration::from_secs(3);
 
 mod agy_approve;
@@ -259,9 +257,6 @@ async fn urgent(agent_id: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// PVA5: Claude Code runs this as a child's second `PermissionRequest` hook. It prints an allow
-/// decision only when the Daemon says the advisor approved the call within the deadline; a miss,
-/// an error or a late answer prints nothing, so the user sees the prompt. It always exits 0.
 async fn permission(agent_id: &str) -> ExitCode {
     let mut input = String::new();
     if std::io::stdin().read_to_string(&mut input).is_err() {

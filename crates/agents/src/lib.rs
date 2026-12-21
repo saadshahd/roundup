@@ -294,8 +294,6 @@ struct Shared {
     decide: claude_code::DecideSlot,
     /// HU35: the `/` list each CI Agent's runner reported, by node id.
     ci_commands: Mutex<HashMap<String, Vec<contracts::agent::SessionCommand>>>,
-    /// PVA5: the advisor's verdict on each open child permission prompt, by Agent, tool and input
-    /// hash, shared by the prompt's Signal and its waiting hook so one prompt asks once.
     advice: Mutex<HashMap<permission_advice::Key, permission_advice::Verdict>>,
     /// A node is marked `Starting`, and unmarked on failure, in the same Rail critical section
     /// that creates or reserves it, so `agent.stop` never finds a starting node unmarked.
