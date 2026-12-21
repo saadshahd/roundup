@@ -415,7 +415,7 @@ impl Shared {
                 Some((Slot::Running(run), agent_facts)) => {
                     if run.ended() {
                         Self::own_shell_call(agent_facts, tool_git.shell);
-                        return Err(RpcError::not_found(format!("{name} has ended")));
+                        return poll::ended_run_answer(&name, &observation);
                     }
                     // A21: a Signal naming a conversation of the current Attempt saves it
                     // before being applied (see `fail_conversation_save`).
