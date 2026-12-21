@@ -247,3 +247,84 @@ async fn t7708c_a_new_merge_or_link_can_complete_again() {
             .is_none()
     );
 }
+
+#[tokio::test]
+async fn sa11346b_a_merge_with_pr_closes_false_is_recorded_and_leaves_the_todo_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(dir.path());
+    made(&h, json!({"title": "t", "pr": 7, "pr_closes": false})).await;
+    h.events();
+
+    let left = h
+        .todos
+        .complete_merged(&daemon(&h), 1, 7, "2026-11-19T10:00:00Z")
+        .await
+        .unwrap();
+
+    assert!(left.is_none());
+    let todo = h.call("todo.get", json!({"id": 1})).await.unwrap();
+    assert_eq!(todo["done"], false);
+    assert_eq!(todo["pr_closes"], false);
+    assert_eq!(h.events(), Vec::<String>::new());
+    assert!(h.touches(1).iter().all(|(_, by)| *by != Actor::daemon().id));
+    assert_eq!(
+        h.todos.store().unwrap().merge_record(1).unwrap(),
+        Some((7, "2026-11-19T10:00:00Z".to_owned()))
+    );
+    h.call("todo.update", json!({"id": 1, "pr": 8}))
+        .await
+        .unwrap();
+    h.todos
+        .complete_merged(&daemon(&h), 1, 8, "2026-11-20T10:00:00Z")
+        .await
+        .unwrap();
+    assert_eq!(
+        h.call("todo.get", json!({"id": 1})).await.unwrap()["done"],
+        false
+    );
+}
+
+#[tokio::test]
+async fn sa11346b_the_default_still_completes_on_merge() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Harness::new(dir.path());
+    let todo = made(&h, json!({"title": "t", "pr": 7})).await;
+    assert!(todo.get("pr_closes").is_none());
+
+    let done = h
+        .todos
+        .complete_merged(&daemon(&h), 1, 7, "t1")
+        .await
+        .unwrap();
+
+    assert!(done.is_some_and(|todo| todo.done));
+}
+
+#[tokio::test]
+async fn sa11346b_the_field_persists_and_a_repeat_logs_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = Harness::new(dir.path());
+    made(&h, json!({"title": "t", "pr": 7})).await;
+    let set = h
+        .call("todo.update", json!({"id": 1, "pr_closes": false}))
+        .await
+        .unwrap();
+    assert_eq!(set["pr_closes"], false);
+    h.events();
+    let touches = h.touches(1).len();
+
+    h.call("todo.update", json!({"id": 1, "pr_closes": false}))
+        .await
+        .unwrap();
+
+    assert_eq!(h.events(), Vec::<String>::new());
+    assert_eq!(h.touches(1).len(), touches);
+    assert_eq!(changes(&h, 1).await["changes"].as_array().unwrap().len(), 1);
+    let kept = h
+        .call("todo.update", json!({"id": 1, "title": "u"}))
+        .await
+        .unwrap();
+    assert_eq!(kept["pr_closes"], false);
+    let listed = h.call("todo.list", Value::Null).await.unwrap();
+    assert_eq!(listed[0]["pr_closes"], false);
+}

@@ -702,6 +702,7 @@ fn todos_schema(db: &mut Connection, _: &Path) -> rusqlite::Result<()> {
         include_str!("../../storage/migrations/project/0088-todo-handling.sql"),
         include_str!("../../storage/migrations/project/0089-todo-metric-kill-on.sql"),
         include_str!("../../storage/migrations/project/0092-todo-revision.sql"),
+        include_str!("../../storage/migrations/project/0108-todo-pr-closes.sql"),
     ] {
         db.execute_batch(sql)?;
     }
