@@ -10,7 +10,7 @@ import { labelsFor } from "./labels.ts";
 import { runCheck } from "./checks.ts";
 import { pushBase, syncBase } from "./base.ts";
 import { readChange } from "./change.ts";
-import { z } from "zod";
+import * as z from "zod";
 import { LandArgs, landOnRunner } from "./ci-land.ts";
 import { HumConfig, Kind } from "./schema.ts";
 import { watchLibrary } from "./library.ts";
