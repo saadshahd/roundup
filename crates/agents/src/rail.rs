@@ -508,7 +508,9 @@ impl Rail {
         use contracts::agent::{
             Instruction, InstructionDelivery, InstructionRevision, Instructions,
         };
-        let tx = self.db.transaction()?;
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Deferred)?;
         let home = tx
             .query_row(
                 "SELECT home FROM instruction_homes WHERE agent=?",
