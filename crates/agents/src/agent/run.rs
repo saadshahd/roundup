@@ -900,8 +900,6 @@ impl Run {
         self.first.prompt.take_if(|_| ready)
     }
 
-    /// A7494e: whether a program whose launch carried its prompt has shown it is up: the prompt's
-    /// receipt, its idle prompt, or a question it asks the user before it takes the prompt.
     pub(crate) fn answers_launch(&self) -> bool {
         let asks = || {
             self.view()

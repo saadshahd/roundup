@@ -5,9 +5,6 @@ use super::{
 };
 use serde_json::{Value, json};
 
-/// Stands in for `codex`, `agy` and `opencode`, installed once the starter runs so it is not routed
-/// there: takes its opening prompt from argv as each does,
-/// reports as each does, and prints every byte typed into it.
 const FAKE_TUI: &str = r#"#!/usr/bin/env python3
 import json, os, subprocess, sys, tty
 engine, argv = os.path.basename(sys.argv[0]), sys.argv[1:]
@@ -56,7 +53,6 @@ fn install(dir: &std::path::Path, engine: &str) {
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// The opening prompt each launch of the fake `engine` carried, in order.
 fn carried(run: &Run, engine: &str) -> Vec<Option<String>> {
     std::fs::read_to_string(run.dir.path().join(format!("{engine}-launches.jsonl")))
         .unwrap()
@@ -140,7 +136,6 @@ async fn a10127_a_codex_mode_that_never_shows_its_prompt_fails_and_retries() {
     run.finish().await;
 }
 
-/// A7494e: a root Agent's nested Mode on `engine` starts on its saved prompt, once, under it.
 async fn starts_nested_on(engine: &str) {
     let prompt = "  /compose /intent naming\nKeep spacing  ";
     let mut run = Run::start_with(|dir| {

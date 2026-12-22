@@ -87,19 +87,15 @@ impl Shared {
     }
 }
 
-/// What a start hands the program first.
 pub(super) enum First {
-    /// The node's saved order, or its saved conversation when it has one.
     Saved,
     Prompt(String),
-    /// A prompt its caller types with `mode_prompt`, unless the Adapter's launch can carry it.
     Reserved(String),
 }
 
 impl Agents {
     /// A4452c: type the reserved user text only into the matching fresh, idle Mode Agent.
     /// The coordinator persists its Typing fence before calling; never retry this effect.
-    /// A7494e: a prompt the Adapter's launch carried is already with the program, so none is typed.
     pub async fn mode_prompt(&self, id: &str, attempt: &str, text: &str) -> Result<(), RpcError> {
         if self.adapter_of(id)?.delivers_prompt() {
             return Ok(());
@@ -165,7 +161,6 @@ impl Agents {
             })
     }
 
-    /// A10614: how long a Mode Agent's program has to show it started.
     pub fn mode_start_bound(&self) -> Duration {
         self.shared.first_prompt_bound
     }
@@ -175,8 +170,7 @@ impl Agents {
         self.shared.stop(actor, id).await
     }
 
-    /// A4452c: start a fresh Mode Agent run on `prompt` and await its start within `bound`: a
-    /// SessionStart, or (A7494e) what a program whose launch carried the prompt shows first.
+    /// A4452c: start a fresh Mode Agent run on `prompt` and await its start within `bound`.
     /// A4665: a failed start is retryable only after no launched program remains;
     /// unconfirmed cleanup returns UNKNOWN_OUTCOME to keep the coordinator's fence.
     pub async fn restart_mode(
@@ -311,8 +305,7 @@ impl Agents {
             .await
     }
 
-    /// Any `first` but `Saved` requests a fresh conversation, replacing the saved order as its
-    /// first prompt.
+    /// Any `first` but `Saved` starts a fresh conversation in place of the saved order.
     #[async_recursion::async_recursion]
     pub(super) async fn start_with_role(
         &self,
