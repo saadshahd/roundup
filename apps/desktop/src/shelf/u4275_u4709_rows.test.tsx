@@ -38,7 +38,6 @@ it("u4275a_state_updates_without_row_activation", async () => {
     const label = `${kind} detail`;
 
     setStatus("tokens", kind, label);
-    // The glyph's accessible name is the state identity then the status words, so a name left over from the previous state fails.
     await waitFor(() => {
       for (const fold of document.querySelectorAll('.rail-tree button[aria-label="Expand"][aria-expanded="false"]')) fireEvent.click(fold);
       expect(document.querySelector('.rail-row[data-id="tokens"] .row-state [role=img]')?.getAttribute("aria-label")).toBe(`${identity}, ${label}`);
@@ -129,7 +128,6 @@ it.each(["todos", "pads"] as const)("u4709a_rows_use_updated_at_%s", async kind 
     }
   });
 
-  // The Pad no one wrote for 48 days is idle, so it lists in the closed idle fold.
   if (kind === "pads") await findPadRow("a-pad-with-a-very-long-name-here");
   expect(itemRow(kind).querySelector(".item-age")?.textContent).toBe(kind === "todos" ? "5m" : "2026-09-12");
 });

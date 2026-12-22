@@ -40,7 +40,6 @@ it.each(["read", "write", "save"])("u3560d_clipboard_failure_preserves_input_%s"
   app.clipboardFailure = null;
   app.saveImageFailure = null;
 
-  // Alternate operations clear the same clipboard failure slot as well.
   if (operation === "write") pasteEvent(container.querySelector('[data-terminal="t-a"]')!, "recovered");
   else container.querySelector('[data-terminal="t-a"]')!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "c", metaKey: true }));
   await vi.waitFor(() => expect(notices("alert")).toHaveLength(0));

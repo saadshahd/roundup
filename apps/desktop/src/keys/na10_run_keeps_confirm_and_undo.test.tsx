@@ -19,7 +19,6 @@ afterEach(cleanup);
 
 const CMD_BACKSPACE = { key: "Backspace", code: "Backspace", metaKey: true, shiftKey: true };
 
-/** An Agent's removal asks nothing, so the row that confirms is a Workstream whose running child stays. */
 const mount = async () => {
   const mounted = await mountRail([workstream("a"), agent("child", "working", "busy", { parent: "a" }), agent("b", "idle", "x", { order: 1 })]);
   mounted.app.handlers["rail.remove"] = () => null;

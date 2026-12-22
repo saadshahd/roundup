@@ -1,7 +1,6 @@
 import { findTargets, openPrinted } from "./links";
 import type { OpenTarget } from "../app/seam";
 
-/** Only one web link or one schemeless path opens; any other address, `javascript:` included, does not. */
 export const boxLinkOpener = (openTarget: (target: OpenTarget) => Promise<void>) => (link: string) => {
   const [found, ...rest] = findTargets(link);
 

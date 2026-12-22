@@ -80,7 +80,6 @@ const mountLoading = async () => {
 
   fake.fit = () => fake.size;
 
-  /** The fonts finish: the emulator fits the pane and reports the change, as `size()` does. */
   const finish = async () => {
     fake.size = PANE;
     notify(PANE);

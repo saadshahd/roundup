@@ -25,7 +25,6 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => {
   const app = createFakeApp();
   app.add(path("p"));
-  // An empty read record keeps the fake Daemon's Pads unread, above the folds; a Project with no record counts them read.
   padReadStorage(path("p")).write({});
 
   if (opening === "Project query") app.add(path("other"));
@@ -42,7 +41,6 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
 
   if (opening === "Model query") await saveAppSettings({ engine: "chosen-engine" });
 
-  // A text editor is retained only for a family draft restored before the App is constructed.
   if (opening === "Font family") {
     const { draftStorage } = await import("../state/storage");
     await draftStorage("app-settings").edit({ surface: "settings", object: "fontFamily", recipient: null }, { text: "recovered family", saved: "" }, null, "ordinary").retained;
@@ -207,7 +205,6 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
   expect(field.getAttribute("autocapitalize")).toBe("off");
   const text = "  e\u0301 🧭 日本語 /a_b --x='yes';  ";
   field.focus();
-  // Focus lands its effects as a browser's microtask does, before the keystroke.
   flush();
   fireEvent.input(field, { target: { value: text } });
   await settled();
@@ -219,12 +216,10 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
   fireEvent.blur(field);
   await settled();
 
-  // Some rename holders close on blur.
   if (field.isConnected) expect(field.value).toBe(text);
   expect(daemon.calls.filter(call => call.method === "terminal.write")).toEqual([]);
 });
 
-// The native panel is a second production entry point (main.tsx?capture), not an App child.
 it("u3787d_each_field_keeps_literal_input native CapturePanel request", async () => {
   const { CapturePanel } = await import("../todos/CapturePanel");
   const actions: import("../app/seam").CaptureAction[] = [];
@@ -233,7 +228,6 @@ it("u3787d_each_field_keeps_literal_input native CapturePanel request", async ()
     configure: async () => {}, show: async () => {}, dismiss: async () => {}, publish: async () => {},
     act: async action => { actions.push(action); },
     onRequested: () => () => {}, onAction: () => () => {},
-    // The native port delivers over an event the panel has already subscribed to, never inside its construction.
     onState: listener => {
       queueMicrotask(() => listener({ session: "original", sequence: 0, text: "", owner: "Me", home: "Home", recovered: [], retention: false, failure: null, mode: "dark" }));
 

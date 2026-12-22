@@ -94,7 +94,6 @@ it("u7155b_a_rail_selection_creates_no_terminal_and_replays_nothing", async () =
   const mounted = await mount();
   const select = (id: string) => fireEvent.click(row(id));
 
-  // Every Terminal the Rail can select is shown once, so a second selection is a return.
   for (const id of ["one-b", "r", "one-a"]) {
     select(id);
     await waitFor(() => expect(shownTerminal()).toBe(`t-${id}`));
@@ -132,7 +131,6 @@ it("ip7168d_a_project_switch_redraws_the_terminal_it_shows_once", async () => {
     fireEvent.click(mounted.tab(name));
     await waitFor(() => expect(shownTerminal()).toBe(`t-${name}-a`));
 
-    // xterm resumes a hidden Terminal a task after the switch; this redraw is what the first frame shows.
     expect(mounted.redrawn).toEqual([`t-${name}-a`]);
   }
 });

@@ -1,4 +1,3 @@
-/** The mounted Shelf lists register how they open a Todo or Pad through its Rail row; the Switcher asks here, and opens the Drawer itself when no list is mounted. */
 type Opener = (key: number | string) => boolean;
 
 const selectedRows = new Set<{ kind: "todo" | "pad"; key: () => number | string | undefined }>();
