@@ -10,7 +10,6 @@ pub struct Rgba {
 }
 
 impl Rgba {
-    pub const TRANSPARENT: Self = Self::new(0, 0, 0, 0);
     pub const BLACK: Self = Self::rgb(0, 0, 0);
     pub const WHITE: Self = Self::rgb(255, 255, 255);
 
@@ -242,12 +241,6 @@ impl RenderCell {
     #[must_use]
     pub fn with_flags(mut self, flags: CellFlags) -> Self {
         self.flags = flags;
-        self
-    }
-
-    #[must_use]
-    pub fn with_underline_color(mut self, color: Rgba) -> Self {
-        self.underline_color = Some(color);
         self
     }
 }

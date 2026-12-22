@@ -3,7 +3,7 @@ import { copy as sharedCopy } from "../sharedCopy";
 export const copy = {
   deleting: "Deleting…",
   age: {
-    now: sharedCopy.ageNow,
+    now: "now",
     seconds: sharedCopy.ageSeconds,
     minutes: (value: number) => `${value}m`,
     hours: (value: number) => `${value}h`,

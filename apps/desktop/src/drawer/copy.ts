@@ -2,7 +2,6 @@ import { copy as sharedCopy } from "../sharedCopy";
 
 export const copy = {
   tryAgain: sharedCopy.retryStorage,
-  pads: sharedCopy.pads,
   close: sharedCopy.close,
   drawer: sharedCopy.drawer,
   maximise: sharedCopy.maximise,

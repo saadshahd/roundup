@@ -34,7 +34,7 @@ pub(crate) fn repository(dir: &Path) -> Repository {
     repo
 }
 
-fn worktree(path: &Path, branch: &str) -> Worktree {
+pub(crate) fn worktree(path: &Path, branch: &str) -> Worktree {
     Worktree {
         path: path.to_owned(),
         branch: branch.into(),
@@ -216,7 +216,7 @@ fn fe8927_a_burst_of_paths_keeps_one_past_the_limit() {
     assert_eq!(changes.paths.len(), super::PATHS + 1);
 }
 
-fn commit_file(
+pub(crate) fn commit_file(
     repo: &Repository,
     parent: git2::Oid,
     name: &str,

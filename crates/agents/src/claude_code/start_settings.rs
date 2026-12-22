@@ -2,14 +2,13 @@
 //! once, kept with the Agent beside its lean record and merged into the `--settings` file at every
 //! launch.
 
-use std::io::ErrorKind;
 use std::path::Path;
 
 use rpc::{RpcError, code};
 use serde_json::Value;
 
 use super::launch::{extra_dirs_path, start_settings_path};
-use super::launch_files::replace_file;
+use super::launch_files::{read_kept, replace_file};
 use crate::id::AgentId;
 
 /// ST1: the most a starter sends.
@@ -94,10 +93,8 @@ impl super::Launcher {
             return Ok(None);
         };
         let path = start_settings_path(dir, id);
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(err) => return Err(RpcError::internal(format!("{}: {err}", path.display()))),
+        let Some(bytes) = read_kept(&path)? else {
+            return Ok(None);
         };
         serde_json::from_slice(&bytes)
             .map(Some)
@@ -117,12 +114,11 @@ impl super::Launcher {
             return Ok(Vec::new());
         };
         let path = extra_dirs_path(dir, id);
-        match std::fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|_| RpcError::internal(format!("{} is not JSON", path.display()))),
-            Err(err) if err.kind() == ErrorKind::NotFound => Ok(Vec::new()),
-            Err(err) => Err(RpcError::internal(format!("{}: {err}", path.display()))),
-        }
+        let Some(bytes) = read_kept(&path)? else {
+            return Ok(Vec::new());
+        };
+        serde_json::from_slice(&bytes)
+            .map_err(|_| RpcError::internal(format!("{} is not JSON", path.display())))
     }
 }
 
