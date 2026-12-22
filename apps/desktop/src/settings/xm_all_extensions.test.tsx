@@ -9,7 +9,7 @@ import { AllExtensions, createExtensionRows } from "./AllExtensions";
 
 afterEach(cleanup);
 
-const row = (over: Partial<ExtensionRow>): ExtensionRow => ({ dir: "really", name: "really", source: "bundled", version: "0.1.0", on: false, chosen: true, ...over });
+const row = (over: Partial<ExtensionRow>): ExtensionRow => ({ dir: "really", name: "really", source: "bundled", version: "0.1.0", on: false, chosen: true, appWide: false, ...over });
 
 const addButton = (index: number) => {
   const found = screen.getAllByRole("button", { name: copy.addExtension })[index];
