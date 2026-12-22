@@ -51,7 +51,6 @@ const paintedCells = (selector: string, lines: string[]) => read<Painted>(`new P
   });
 })})`);
 
-// Glyph edges are antialiased, so the farthest pixel of a glyph only comes near its colour.
 const near = (a: string | undefined, b: string | undefined, slack = 24) => !!a && !!b && [1, 3, 5].every(i => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)) <= slack);
 
 const render = async (where: "agent" | "door" | "bubble", renderer: "dom" | "webgl", active: boolean) => {
@@ -76,7 +75,6 @@ const misses = ({ painted, endCol }: Awaited<ReturnType<typeof render>>) => {
   const problems: string[] = [];
 
   painted.rows.forEach((row, index) => {
-    // Rows above the last are selected to their end; the last row to the cell under the pointer.
     const last = index === painted.rows.length - 1 ? endCol - 2 : row.length - 1;
 
     row.forEach(({ bg, ink, glyph }, col) => {
@@ -95,7 +93,6 @@ const misses = ({ painted, endCol }: Awaited<ReturnType<typeof render>>) => {
 it.each([["dom"], ["webgl"]] as const)("u7640a_selected_cells_show_text_on_one_selection_background_%s", async (renderer) => {
   const result = await render("agent", renderer, true);
 
-  // U7640a explicitly commissions this painted-cell assertion (#7640).
   // oxlint-disable-next-line anti-slop/no-new-web-assertions
   expect(misses(result)).toEqual([]);
 
@@ -113,7 +110,6 @@ it.each([
   ["agent", "dom"], ["agent", "webgl"], ["door", "dom"], ["door", "webgl"], ["bubble", "dom"], ["bubble", "webgl"],
 ] as const)("u7640b_each_placement_and_renderer_paints_the_same_%s_%s", async (where, renderer) => {
   for (const active of [true, false]) {
-    // U7640b reuses U7640a's painted-cell assertion in each placement and renderer.
     // oxlint-disable-next-line anti-slop/no-new-web-assertions
     expect(misses(await render(where, renderer, active))).toEqual([]);
   }

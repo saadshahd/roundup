@@ -7,7 +7,6 @@ import { terminalThemeFor } from "./theme";
 afterEach(() => { vi.unstubAllGlobals(); delete document.documentElement.dataset.mode; });
 
 const scheme = (dark: boolean) => {
-  // jsdom does not evaluate prefers-color-scheme; the explicit selector resolves the same Tokens.
   document.documentElement.dataset.mode = dark ? "dark" : "light";
   let change: () => void = () => {};
 

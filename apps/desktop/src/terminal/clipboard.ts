@@ -27,7 +27,6 @@ type Deps = {
 
 export const createClipboard = ({ connected, failures, emulatorFor, exited, isFocused }: Deps): Clipboard => {
   const { app, daemonExit } = connected;
-  // A Terminal shows from an effect's apply, which has no owner of its own: its listeners belong to this Clipboard's.
   const owner = getOwner();
 
   const copy: Clipboard["copy"] = async (id, text) => {
@@ -72,7 +71,6 @@ export const createClipboard = ({ connected, failures, emulatorFor, exited, isFo
 
     if (exited(id) || daemonExit() !== null) return;
 
-    // The temporary file can vanish once the drag ends, so every copy starts inside the drop handler.
     const copies = paths.map((path) => (imagePath.test(path) ? app.saveDroppedImage(path) : Promise.resolve(path)));
 
     void Promise.allSettled(copies).then((settled) => {
@@ -114,7 +112,6 @@ export const createClipboard = ({ connected, failures, emulatorFor, exited, isFo
 
       failures.set(id, "clipboard", clipboardFailure("paste", thrown), { started: true });
     } finally {
-      // Release the pending focus request without moving focus after the paste settles.
       focus(() => {});
     }
   };
@@ -146,7 +143,6 @@ export const createClipboard = ({ connected, failures, emulatorFor, exited, isFo
       void copy(id);
     };
 
-    // The standard Edit > Copy reaches the webview as a `copy` event, not a key press; a key press that did arrive was consumed by onKey, so exactly one runs.
     const onCopy = (event: ClipboardEvent) => {
       if (editor(event.target) || !emulatorFor(id).selection()) return;
       event.preventDefault();

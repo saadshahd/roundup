@@ -18,7 +18,6 @@ const LONG = "ls -la /usr/local/bin /usr/local/lib /opt/x";
 
 const OLLAMA = "ollama run inkling-2-mini";
 
-/** An Agent whose Terminal prints `lines`, and whose record holds `BREW` and `OLLAMA` as shell commands. */
 const mountPrinting = async (lines: string[]) => {
   const mounted = await mountPane([node("a")], [info("t-a")]);
 

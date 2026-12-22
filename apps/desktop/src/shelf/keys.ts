@@ -19,7 +19,6 @@ export const shelfRowKeys = <Id,>(props: {
   focused: () => Id | undefined;
   remove: (id: Id) => void;
   exportPad?: (id: Id) => void;
-  /** The clicked row while focus is stranded on the page body, and the row's own arrow handler. */
   clicked?: () => Id | undefined;
   move?: (id: Id, event: KeyboardEvent) => void;
 }) => {
@@ -99,8 +98,6 @@ export const shelfKeys = (props: { frame: ShelfFrame; shelf: () => HTMLElement |
 
     if (shelf?.getAttribute("data-triage") === "on") return false;
 
-    // A naming field can remove itself while handling Escape; its original path
-    // still belongs to the Shelf, so that same key must not close the fallback.
     const inside = (shelf !== null && (shelf.contains(target) || path.includes(shelf))) || target.closest(".shelf-tabs") !== null;
     const overlay = props.shelf()?.closest(".window")?.getAttribute("data-shelf-mode") === "overlay";
 
