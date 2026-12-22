@@ -444,11 +444,9 @@ impl Refusal {
     }
 }
 
-/// NA11693b: how many of a Terminal's lines a refused prompt carries.
 const REFUSAL_LINES: usize = 10;
 
 impl Shared {
-    /// NA11693b: the one place a prompt is refused as not accepted, so no refusal is bare.
     fn not_accepted(&self, id: &str, name: String, terminal_id: &str, typed: bool) -> PromptError {
         let mut screen = self.terminals.read_screen(terminal_id, None).map_or_else(
             |err| vec![format!("(the Terminal could not be read: {err})")],

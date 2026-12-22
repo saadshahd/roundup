@@ -144,7 +144,10 @@ async fn h11_a_lost_submit_is_not_accepted_and_nothing_is_sent_again() {
 
     assert_eq!(err.code, code::NOT_ACCEPTED);
     assert!(
-        err.message.contains("sad") && !err.message.contains(&id),
+        err.message
+            .lines()
+            .next()
+            .is_some_and(|line| line.contains("sad") && !line.contains(&id)),
         "{}",
         err.message
     );
@@ -781,9 +784,8 @@ async fn h11_a_slash_command_ignores_acceptance_before_its_write_or_from_another
     f.call("agent.signal", json!({"id":node.id,"attempt":attempt.to_string(),"payload":{"hook_event_name":"SessionStart"}})).await.unwrap();
     let error = call.await.unwrap().unwrap_err();
     assert_eq!(error.code, code::NOT_ACCEPTED);
-    assert!(
-        error.message.contains("did not accept the prompt") && !error.message.contains(&node.id)
-    );
+    let sentence = error.message.lines().next().unwrap_or_default();
+    assert!(sentence.contains("did not accept the prompt") && !sentence.contains(&node.id));
     assert_eq!(read(&typed(&f)), bytes);
 }
 

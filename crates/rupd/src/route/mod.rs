@@ -517,7 +517,6 @@ impl Daemon {
             After::PromptQueue
                 if let Err(refused) = &outcome
                     && refused.code == code::NOT_ACCEPTED
-                    // NA11693b: Terminal lines follow the first line and may hold any text.
                     && refused
                         .message
                         .lines()

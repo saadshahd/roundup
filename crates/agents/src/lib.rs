@@ -452,7 +452,6 @@ pub enum PromptError {
         id: String,
         name: String,
         typed: bool,
-        /// NA11693b: the Agent's last Terminal lines, blank ones left out.
         screen: Vec<String>,
     },
     /// No Agent `id` is running.
