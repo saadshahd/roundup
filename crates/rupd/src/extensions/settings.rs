@@ -324,8 +324,6 @@ impl Host {
         Ok(())
     }
 
-    /// What still waits for the owner's approval (EP5) after `dir` loaded, which the App asks
-    /// about once.
     pub(crate) fn waiting(&self, dir: &str) -> SetOnResult {
         let state = self.state.lock();
         let waiting = state.loaded.get(dir).map_or_else(Vec::new, |loaded| {
@@ -334,8 +332,7 @@ impl Host {
         SetOnResult { waiting }
     }
 
-    /// The settings the loaded Extension in `dir` declares; only an Extension with a switch has
-    /// Project settings.
+    /// The declared settings of the loaded Extension in `dir`; one with no switch has none.
     fn declared_settings(
         &self,
         dir: &str,

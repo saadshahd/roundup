@@ -171,7 +171,7 @@ pub struct ClaudeCode {
     prompted: bool,
     /// TS1: a Message started the turn, so no prompt Signal opened it and no title tells its end.
     delivered: bool,
-    /// TS5: when the latest ◐/◑ title of a Message-started turn came.
+    /// TS5, SW11629b: when the latest ◐/◑ title of this turn came; a star soon after it is an Esc's.
     spun_at: Option<i64>,
     /// H8790: this Daemon wrote an Esc and no title has followed: the next star is its answer.
     interrupted: bool,
@@ -370,9 +370,7 @@ impl ClaudeCode {
         match first {
             '◐' | '◑' => {
                 self.star_parked_since = None;
-                if self.delivered {
-                    self.spun_at = Some((self.clock)());
-                }
+                self.spun_at = Some((self.clock)());
                 if kind == Some(Kind::NeedsYou) {
                     return None;
                 }
@@ -384,9 +382,7 @@ impl ClaudeCode {
             '✳' if kind == Some(Kind::Working) && (self.compacting || (self.delivered && !esc)) => {
                 None
             }
-            '✳' if kind == Some(Kind::Working) && !self.open_tools.is_empty() && !interrupted => {
-                None
-            }
+            '✳' if kind == Some(Kind::Working) && !self.open_tools.is_empty() && !esc => None,
             '✳' if kind == Some(Kind::Working) && self.after_pre_tool_use && !interrupted => {
                 let now = (self.clock)();
                 self.star_parked_since.get_or_insert(now);
@@ -406,7 +402,8 @@ impl ClaudeCode {
     /// A parked star that no `PermissionRequest` followed was a plain idle, and so is a spinner
     /// title that nothing followed for `SPINNER_HOLD`.
     fn tick(&mut self) -> Option<Status> {
-        if self.waiting.is_some() || !self.open_tools.is_empty() {
+        let running = !self.open_tools.is_empty() && self.star_parked_since.is_none();
+        if self.waiting.is_some() || running {
             return None;
         }
         if self
