@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 const Part = z.strictObject({ title: z.string().min(1), body: z.string(), waitsOn: z.array(z.number()).default([]) });
 

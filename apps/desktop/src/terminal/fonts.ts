@@ -1,4 +1,4 @@
-import tokens from "../tokens.css?inline";
+import tokens from "../tokens.css?type&inline";
 import { DEFAULT_FONT_SIZE } from "./fontSize";
 import type { Terminal } from "@xterm/xterm";
 

@@ -373,8 +373,9 @@ impl GpuTerminalSession {
         x_px: f32,
         y_px: f32,
         click_count: isize,
+        mods: Mods,
     ) -> Vec<TerminalEngineEvent> {
-        self.backend.begin_selection(x_px, y_px, click_count);
+        self.backend.begin_selection(x_px, y_px, click_count, mods);
         self.backend.drain_events()
     }
 

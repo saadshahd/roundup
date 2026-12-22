@@ -81,7 +81,7 @@ import { Feedback } from "./feedback/Feedback";
 import { createToastQueue } from "./toasts/queue";
 import { createMessageToast, createMessageToasts, ToastQueueContext } from "./ink/messageToast";
 import { Toasts } from "./toasts/Toasts";
-import { GuestShare, type Guest } from "./share/GuestShare";
+import type { Guest } from "./share/GuestShare";
 import { plainFailure } from "./app/refusalCopy";
 import { SharingContext, sharingOf } from "./share/sharing";
 import { deletionToasts } from "./toasts/deletions";
@@ -104,6 +104,8 @@ const ForkSheet = lazy(() => import("./fork/ForkSheet").then(module => ({ defaul
 const TodoHost = lazyOnIdle("todo.host", () => import("./todos/TodoDrawer").then(module => module.TodoHost));
 
 const WalkHost = lazy(() => import("./pads/WalkHost").then(module => ({ default: module.WalkHost })));
+
+const GuestShare = lazy(() => import("./share/GuestShare").then(module => ({ default: module.GuestShare })));
 
 const RestoreHost = lazy(() => import("./window/RestoreHost").then(module => ({ default: module.RestoreHost })));
 
@@ -534,7 +536,7 @@ export const App = (props: {
           }}</For>
           <div class="centre-frame">
           <div class={{ "settings-center-content": true, "share-guest": props.guest !== undefined }} inert={settingsOpen()} style={{ visibility: settingsOpen() ? "hidden" : "visible" }}>
-          <Show when={props.guest}>{guest => <InProject open={activeConnection()}>{open => <GuestShare app={open.app} guest={guest()} onFailure={message => setNativeFailure({ message })} />}</InProject>}</Show>
+          <Show when={props.guest}>{guest => <InProject open={activeConnection()}>{open => <Loading><GuestShare app={open.app} guest={guest()} onFailure={message => setNativeFailure({ message })} /></Loading>}</InProject>}</Show>
           <Show when={projects.tabs().length > 0} fallback={<ChooseProject app={props.app} onOpen={path => void projects.open(path)} failure={projects.failure()} onChoose={() => void projects.choose()} onRetry={projects.readFailure() ? () => void projects.reload() : undefined} />}>
             <ProjectCentre panes={panes} open={activeConnection()} failure={activeFailure()} retry={() => void projects.reopen(projects.active()!)}>
               <AskBar />

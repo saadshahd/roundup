@@ -1,6 +1,6 @@
 import picomatch from "picomatch";
 import { quantile } from "simple-statistics";
-import { z } from "zod";
+import * as z from "zod";
 import type { HumConfig, Launch, Level, PathRule } from "../schema.ts";
 
 /** What only the owner changes: hum's own config, the owner's adapters, the CI workflows, and Claude Code's project settings, whose plugins and hooks load in every run. */

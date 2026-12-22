@@ -90,6 +90,11 @@ mod look;
 pub use look::{Look, Tone};
 
 #[cfg(target_vendor = "apple")]
+mod background;
+#[cfg(target_vendor = "apple")]
+pub use background::run_in_background;
+
+#[cfg(target_vendor = "apple")]
 mod pressure;
 #[cfg(target_vendor = "apple")]
 pub use pressure::Pressure;

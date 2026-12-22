@@ -52,6 +52,7 @@ pub(crate) struct Reading {
     pub headroom: QuotaHeadroom,
     pub burn_ratio: f64,
     pub read_at: Option<i64>,
+    pub window_secs: i64,
 }
 
 impl Reading {
@@ -64,6 +65,7 @@ impl Reading {
             },
             burn_ratio: 1.0,
             read_at: None,
+            window_secs: 0,
         }
     }
 
@@ -90,6 +92,7 @@ impl Reading {
             if used >= worst_used {
                 worst_used = used;
                 earliest_reset = w.resets_at;
+                reading.window_secs = w.window_secs;
             }
         }
         reading.headroom.remaining_pct = 100.0 - worst_used;

@@ -78,6 +78,20 @@ pub(super) struct SpawnRequest {
     pin: Option<contracts::agent::Pin>,
 }
 
+fn check_pin(pin: Option<&contracts::agent::Pin>) -> Result<(), RpcError> {
+    match pin {
+        Some(pin) if pin.chars() > contracts::agent::Pin::MAX_CHARS => Err(RpcError::new(
+            code::INVALID_PARAMS,
+            format!(
+                "the pin holds {} characters; at most {} fit",
+                pin.chars(),
+                contracts::agent::Pin::MAX_CHARS
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
 impl Agents {
     /// The Project folder: `.roundup/`'s parent, where its git repository (if any) lives.
     pub fn project_dir(&self) -> &Path {
@@ -210,18 +224,7 @@ impl Agents {
     ) -> Result<SpawnRequest, RpcError> {
         let size = self.check_spawner(ctx, &mut params)?;
         self.read_relative_cwd(ctx, &mut params)?;
-        if let Some(pin) = &params.pin
-            && pin.chars() > contracts::agent::Pin::MAX_CHARS
-        {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                format!(
-                    "the pin holds {} characters; at most {} fit",
-                    pin.chars(),
-                    contracts::agent::Pin::MAX_CHARS
-                ),
-            ));
-        }
+        check_pin(params.pin.as_ref())?;
         let by_agent = ctx.actor.kind == ActorKind::Agent;
         let mode = params.role == Some(contracts::agent::SpawnRole::Mode);
         let lean = if mode {
@@ -229,7 +232,11 @@ impl Agents {
         } else {
             self.lean_of(&mut params, by_agent)?
         };
-        let role = order::check_role(params.role, by_agent)?;
+        let role = order::check_role(
+            params.role,
+            by_agent,
+            by_agent && !mode && params.prompt.is_some() && params.launch.order.is_none(),
+        )?;
         if mode {
             self.mode_of(ctx, &params)?;
         }
@@ -258,6 +265,7 @@ impl Agents {
             .map(name::given)
             .transpose()
             .map_err(|reason| RpcError::new(code::INVALID_PARAMS, reason))?;
+        self.shared.wiring.note_start(&pair.engine, self.now())?;
         Ok(SpawnRequest {
             by_user_named: given.is_some()
                 && ctx.actor.kind == ActorKind::User
@@ -357,6 +365,7 @@ impl Agents {
         }
         let size = self.terminal_size(params.cols, params.rows)?;
         models::check_engine(params.engine.as_deref())?;
+        self.check_on(params.engine.as_deref())?;
         models::check_permissions(&ctx.actor, params.permission_mode)?;
         if let Some(settings) = &params.launch.settings {
             // ST4: the Daemon refuses any caller but the user and the program before this; an

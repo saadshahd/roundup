@@ -854,6 +854,9 @@ fn lc26_no_launch_installs_a_file_tool_guard() {
     }
 }
 
+#[path = "lean/plugin_skills.rs"]
+mod plugin_skills;
+
 #[path = "lean/user_setup.rs"]
 mod user_setup;
 
