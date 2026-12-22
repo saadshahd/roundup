@@ -49,6 +49,7 @@ mod waiting;
 use contracts::agent::FinalTextKind;
 use contracts::{Kind, Status};
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::stop_judge::{self, UnclearStop, Verdict};
@@ -63,7 +64,9 @@ pub use launch::{
 };
 pub(crate) use limit::read_limits;
 pub(crate) use models::quota_headroom;
-pub use models::{LaunchFacts, Lean, Permission, efforts, engines, models, quota_exhausted};
+pub use models::{
+    LaunchFacts, Lean, Permission, efforts, engines, is_full_id, models, quota_exhausted,
+};
 pub use profiles::{PROFILES, Profile, SCOUT_TOOLS, SCOUT_TOOLS_NO_MCP, profile};
 pub use skills::{BANNED, skill_body, skills};
 pub(crate) use start_context::{CONTEXT_START, verbatim_bytes};
@@ -168,7 +171,7 @@ pub struct ClaudeCode {
     prompted: bool,
     /// TS1: a Message started the turn, so no prompt Signal opened it and no title tells its end.
     delivered: bool,
-    /// TS5: when the latest ◐/◑ title of a Message-started turn came.
+    /// TS5, SW11629b: when the latest ◐/◑ title of this turn came; a star soon after it is an Esc's.
     spun_at: Option<i64>,
     /// H8790: this Daemon wrote an Esc and no title has followed: the next star is its answer.
     interrupted: bool,
@@ -178,6 +181,7 @@ pub struct ClaudeCode {
     compacting: bool,
     /// DCL3: work still running after the foreground turn.
     background: Box<background::Background>,
+    open_tools: BTreeSet<String>,
     /// DCL5: compactions the vendor reported finished, and the last one's payload, so a replay of
     /// the same event is not a second compaction.
     compactions: u64,
@@ -214,6 +218,7 @@ impl ClaudeCode {
             status: None,
             ending: Ending::Running,
             after_pre_tool_use: false,
+            open_tools: BTreeSet::new(),
             star_parked_since: None,
             spinner_at: None,
             clock: Box::new(clock),
@@ -365,9 +370,7 @@ impl ClaudeCode {
         match first {
             '◐' | '◑' => {
                 self.star_parked_since = None;
-                if self.delivered {
-                    self.spun_at = Some((self.clock)());
-                }
+                self.spun_at = Some((self.clock)());
                 if kind == Some(Kind::NeedsYou) {
                     return None;
                 }
@@ -379,6 +382,7 @@ impl ClaudeCode {
             '✳' if kind == Some(Kind::Working) && (self.compacting || (self.delivered && !esc)) => {
                 None
             }
+            '✳' if kind == Some(Kind::Working) && !self.open_tools.is_empty() && !esc => None,
             '✳' if kind == Some(Kind::Working) && self.after_pre_tool_use && !interrupted => {
                 let now = (self.clock)();
                 self.star_parked_since.get_or_insert(now);
@@ -398,7 +402,8 @@ impl ClaudeCode {
     /// A parked star that no `PermissionRequest` followed was a plain idle, and so is a spinner
     /// title that nothing followed for `SPINNER_HOLD`.
     fn tick(&mut self) -> Option<Status> {
-        if self.waiting.is_some() {
+        let running = !self.open_tools.is_empty() && self.star_parked_since.is_none();
+        if self.waiting.is_some() || running {
             return None;
         }
         if self
@@ -556,6 +561,20 @@ impl ClaudeCode {
         match event {
             Some("Stop") => self.background.stopped = true,
             Some("PreToolUse") => self.background.stopped = false,
+            _ => {}
+        }
+        let tool = payload["tool_use_id"].as_str();
+        match (event, tool) {
+            (Some("PreToolUse"), Some(id)) => {
+                self.open_tools.insert(id.to_owned());
+            }
+            (Some("PostToolUse" | "PostToolUseFailure"), Some(id)) => {
+                self.open_tools.remove(id);
+            }
+            (
+                Some("UserPromptSubmit" | "Stop" | "StopFailure" | "SessionStart" | "SessionEnd"),
+                _,
+            ) => self.open_tools.clear(),
             _ => {}
         }
         // DCL3: a Stop while background work runs does not finish the Agent.

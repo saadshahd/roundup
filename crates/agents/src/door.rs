@@ -116,12 +116,20 @@ impl Shared {
     }
 }
 
+pub(super) enum First {
+    Saved,
+    Prompt(String),
+    Reserved(String),
+}
+
 impl Agents {
     /// A4452c: type the reserved user text only into the matching fresh, idle Mode Agent.
     /// The coordinator persists its Typing fence before calling; never retry this effect.
     pub async fn mode_prompt(&self, id: &str, attempt: &str, text: &str) -> Result<(), RpcError> {
+        if self.adapter_of(id)?.delivers_prompt() {
+            return Ok(());
+        }
         // A7498a: only this wait ends as a known failure; nothing is typed until it is over.
-        let signalless = self.signalless(id);
         let ready = async {
             loop {
                 let observed = self.shared.events.observed.notified();
@@ -131,7 +139,7 @@ impl Agents {
                         Some(Slot::Running(run))
                             if run.attempt() == attempt && !run.ended() && !run.closing() =>
                         {
-                            if (run.session_started().is_some() || signalless)
+                            if run.session_started().is_some()
                                 && !run.first().pending()
                                 && run
                                     .view()
@@ -182,29 +190,8 @@ impl Agents {
             })
     }
 
-    fn signalless(&self, id: &str) -> bool {
-        let engine = self.shared.node(id).ok().and_then(|node| node.engine());
-        matches!(
-            crate::models::adapter(engine.as_deref()),
-            Ok(crate::models::Adapter::Codex)
-        )
-    }
-
-    pub fn mode_start_bound(&self, id: &str, engine: Option<&str>) -> std::time::Duration {
-        let named = engine.map(|engine| {
-            matches!(
-                crate::models::adapter(Some(engine)),
-                Ok(crate::models::Adapter::Codex)
-            )
-        });
-        if named.unwrap_or_else(|| self.signalless(id)) {
-            std::time::Duration::from_secs(15)
-        } else {
-            crate::events::bound_from_env(
-                "ROUNDUP_FIRST_PROMPT_BOUND_MS",
-                crate::FIRST_PROMPT_BOUND,
-            )
-        }
+    pub fn mode_start_bound(&self) -> Duration {
+        self.shared.first_prompt_bound
     }
 
     /// Stop the program before a fresh Mode Agent run.
@@ -212,13 +199,14 @@ impl Agents {
         self.shared.stop(actor, id).await
     }
 
-    /// A4452c: start a fresh Mode Agent run and await SessionStart within `bound`.
+    /// A4452c: start a fresh Mode Agent run on `prompt` and await its start within `bound`.
     /// A4665: a failed start is retryable only after no launched program remains;
     /// unconfirmed cleanup returns UNKNOWN_OUTCOME to keep the coordinator's fence.
     pub async fn restart_mode(
         &self,
         ctx: &Ctx,
         params: &contracts::agent::ModeRestartParams,
+        prompt: &str,
         bound: Duration,
     ) -> Result<RailNode, RpcError> {
         let id = params.id.as_str();
@@ -261,7 +249,7 @@ impl Agents {
             .start_with_role(
                 ctx,
                 params,
-                Some(String::new()),
+                First::Reserved(prompt.to_owned()),
                 true,
                 Role::Agent,
                 NodeKind::Agent,
@@ -284,14 +272,16 @@ impl Agents {
             .attempt()
             .map(|attempt| attempt.to_string())
             .unwrap_or_default();
-        let signalless = self.signalless(id);
+        let carried = self
+            .adapter_of(id)
+            .is_ok_and(models::Adapter::delivers_prompt);
         let started = async {
             loop {
                 let observed = self.shared.events.observed.notified();
                 let seen = matches!(
                     self.shared.runs().slot(id),
                     Some(Slot::Running(run)) if run.attempt() == attempt
-                        && (run.session_started().is_some() || (signalless && run.shows_idle_prompt()))
+                        && if carried { run.answers_launch() } else { run.session_started().is_some() }
                 );
                 if seen {
                     return;
@@ -339,12 +329,12 @@ impl Agents {
                 "an Extension may not supply a Door first prompt",
             ));
         }
-        let first = params.prompt.take();
+        let first = params.prompt.take().map_or(First::Saved, First::Prompt);
         self.start_with_role(ctx, params, first, true, Role::Door, NodeKind::Workstream)
             .await
     }
 
-    /// `first` requests a fresh conversation, replacing the saved order as its first prompt.
+    /// Any `first` but `Saved` starts a fresh conversation in place of the saved order.
     #[async_recursion::async_recursion]
     pub(super) async fn start_with_role(
         &self,
@@ -359,7 +349,7 @@ impl Agents {
             cols,
             rows,
         }: StartDoorParams,
-        first: Option<String>,
+        first: First,
         startup_context: bool,
         role: Role,
         kind: NodeKind,
@@ -386,7 +376,8 @@ impl Agents {
         // U3802: a fresh start runs the Engine the call names, else the one the node parked;
         // a saved conversation resumes on the Engine it parked, a call naming another refused
         // below.
-        let engine = if saved && first.is_none() {
+        let resumes = saved && matches!(first, First::Saved);
+        let engine = if resumes {
             parked.engine()
         } else {
             named_engine.clone().or_else(|| parked.engine())
@@ -397,7 +388,7 @@ impl Agents {
             (model, effort)
         };
         let pair = self.choose(role, engine, model, effort)?;
-        if saved && first.is_none() {
+        if resumes {
             // A36: a resume takes the pair the Door parked; one the call names replaces it.
             if own {
                 let current = models::current();
@@ -424,6 +415,12 @@ impl Agents {
                 .resume_saved(ctx, id, START_DOOR_ACK_BOUND, permission_mode, size)
                 .await;
         }
+        let carried = models::adapter(Some(&pair.engine))?.delivers_prompt();
+        let first = match first {
+            First::Saved => None,
+            First::Reserved(_) if !carried => Some(String::new()),
+            First::Prompt(text) | First::Reserved(text) => Some(text),
+        };
         // LP8753a: a program the core lists live for this node is its run; none starts beside it.
         if self.attach_live(id).await {
             ctx.emit(EventData::RailChanged);

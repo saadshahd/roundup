@@ -1,5 +1,4 @@
 import type { Capability } from "@contracts/extension/Capability";
-import type { WorktreeCiState } from "@contracts/agent/WorktreeCiState";
 
 
 
@@ -9,7 +8,7 @@ const running = "Running";
 
 const failed = "Failed";
 
-const word = { name: "Name", ask: "Ask", terminal: "Terminal", done: "Done", text: "Text", pad: "Pad", todo: "Todo", agent: "Agent", title: "Title", start: "Start", retry: "Retry", copied: "Copied", assign: "Assign", stop: "Stop", error: "Error", bench: "Bench", firstPrompt: "First prompt", projectRoot: "Project root", newMode: "New Mode", todos: "Todos", pads: "Pads", workstream: "Workstream", githubCi: "GitHub CI", thisMac: "This Mac" } as const;
+const word = { name: "Name", ask: "Ask", terminal: "Terminal", done: "Done", text: "Text", pad: "Pad", todo: "Todo", agent: "Agent", title: "Title", start: "Start", retry: "Retry", copied: "Copied", assign: "Assign", stop: "Stop", error: "Error", bench: "Bench", firstPrompt: "First prompt", newMode: "New Mode", todos: "Todos", pads: "Pads", workstream: "Workstream", githubCi: "GitHub CI", thisMac: "This Mac" } as const;
 
 
 /** The time of day a line names, as 24-hour hours and minutes whatever the locale. */
@@ -18,8 +17,6 @@ export const clockTime = new Intl.DateTimeFormat("en-GB", {
 });
 
 export const staleSuffix = ", stale";
-
-const noCi = "No CI";
 
 export const draftSurfaceLabels = new Map(Object.entries({ "mode-create": word.newMode, "opening-prompt": word.firstPrompt, "row-name": word.name, rail: "Project item", agent: word.agent, workstream: word.workstream, terminal: word.terminal, orders: "Order", pads: word.pad, todos: word.todo, thread: "Thread", brief: "Brief", notes: "Notes", steer: "Steer", ask: word.ask, header: "Project name", bubbles: "Terminal name", changes: "Agent notes", terminal_selection: "Terminal selection", queries: "Search" }));
 
@@ -41,7 +38,6 @@ export const copy = {
   quick: "Quick",
   deep: "Deep",
   alertAgentGone: "Agent is gone",
-  ageNow: "now",
   justNow: "just now",
   ageSeconds: (value: number) => `${value}s`,
   surfaceLoading: (label: string) => `Loading ${label}…`,
@@ -63,7 +59,6 @@ export const copy = {
   dottedAfter: (value: string) => ` · ${value}`,
   move: "Move",
   comment: "Comment",
-  editAction: "Edit",
   bold: "Bold",
   italic: "Italic",
   quote: "Quote",
@@ -119,8 +114,6 @@ export const copy = {
   undoing: "Undoing…",
   redo: "Redo",
   todoDeleteRetry: "Check deletion",
-  moveUp: "Move up",
-  moveDown: "Move down",
   chooseFolder: "Choose Project…",
   emptyTodosLine: "Keep track of work you and your Agents plan to do.",
   emptyPadsLine: "Notes from you and your Agents live here.",
@@ -154,7 +147,6 @@ export const copy = {
   idle: "Idle",
   done: word.done,
   exitedBySignal: "exited by signal",
-  closeShelf: "Close the Bench",
   maximise: "Maximise",
   restore: "Restore",
   newAgent: "New Agent",
@@ -209,7 +201,6 @@ export const copy = {
   overview: "Overview",
   readAgo: (age: string) => `Read ${age} ago`,
   rail: "Rail",
-  doneCount: " done",
   create: "Create",
   addWorkstreamWord: " Workstream",
   importUnnamed: "Unavailable conversation title",
@@ -227,14 +218,7 @@ export const copy = {
   doorStoppedBecause: (name: string, reason: string) => `${name} stopped. ${reason}`,
   doorStartResumes: "Start picks up the same conversation.",
   doorStartFresh: "Start begins a new conversation.",
-  worktreeCiText: (state: WorktreeCiState, stale: boolean, label = false) => {
-    const values = { passed: "Passed", failed, running, "no-ci": noCi, conflicts: "Conflicts", error: word.error, unknown: "Unknown" };
-    const labels = { passed: "CI passed", failed: "CI failed", running: "CI running", "no-ci": noCi, conflicts: "CI conflicts", error: "CI error", unknown: "CI unknown" };
-
-    return `${(label ? labels : values)[state]}${stale ? staleSuffix : ""}`;
-  },
   worktreePrText: (number: number, stale: boolean) => `#${number}${stale ? staleSuffix : ""}`,
-  worktreeReadUnavailable: "Worktree state is unavailable.",
   shelfLabel: word.bench,
   askBarLabel: word.ask,
   terminal: word.terminal,
@@ -247,11 +231,9 @@ export const copy = {
   updates: "Updates",
   updateName: (program: string, version: string) => `${program} ${version}`,
   newMode: word.newMode,
-  ci: "CI",
   questionMark: "?",
   triage: "Triage",
   auto: "Auto",
-  projectRoot: word.projectRoot,
   askBarShortcut: "Focus Ask bar",
   switcherPlaceholder: word.name,
   noMatch: "No match",
@@ -278,7 +260,7 @@ export const copy = {
   restart: "Restart",
   restarting: "Restarting…",
   comma: ", ",
-  unreadResult: "Unread result",
+  andMore: (count: CopyValue) => ` and ${count} more`,
   moveTo: "Move to…",
   inlineCodeAction: "Inline code",
   rpcFailure: (code: number): string => new Map<number, string>([

@@ -316,11 +316,7 @@ async fn scl9784d_a_reported_job_is_cleared_and_an_unreported_one_is_not_finishe
         .map(|i| (i["id"].clone(), i["reason"].clone()))
         .collect();
     assert_eq!(cleared, [json!(reported)], "{result}");
-    assert_eq!(
-        refused,
-        [(json!(silent), json!("not_finished"))],
-        "{result}"
-    );
+    assert_eq!(refused, [(json!(silent), json!("unreported"))], "{result}");
 }
 
 #[tokio::test]
@@ -338,8 +334,9 @@ async fn scl9919a_a_stopped_job_is_not_in_the_settlement_stop() {
         json!({"id": run.door, "agents": [job]}),
     )
     .await;
-    assert_eq!(result["cleared"][0]["id"], json!(job), "{result}");
-    assert_eq!(result["refused"], json!([]), "{result}");
+    assert_eq!(result["cleared"], json!([]), "{result}");
+    assert_eq!(result["refused"][0]["id"], json!(job), "{result}");
+    assert_eq!(result["refused"][0]["reason"], "unreported", "{result}");
 }
 
 #[tokio::test]
@@ -613,4 +610,94 @@ async fn scl11244c_once_the_job_has_reported_the_next_settle_clears_its_pad() {
     run.stop(&job).await;
     run.pass().await;
     assert!(run.pad_names().await.is_empty());
+}
+
+#[tokio::test]
+async fn sw11629a_a_starting_child_holds_the_settle() {
+    let run = Run::start().await;
+    let done = run.consult().await;
+    run.stop(&done).await;
+    let starting = run.consult().await;
+    let tree = call(&run.daemon, "rail.tree", Value::Null).await;
+    let node = tree
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == starting)
+        .unwrap();
+    assert_eq!(node["status"]["label"], "starting");
+    run.pass().await;
+    run.pass().await;
+    assert!(run.notes("[settled]").await.is_empty());
+    run.stop(&starting).await;
+    run.pass().await;
+    run.pass().await;
+    assert_eq!(run.notes("[settled]").await.len(), 1);
+}
+
+#[tokio::test]
+async fn sw11629c_a_job_with_no_report_is_kept_by_the_settle_clear() {
+    let run = Run::start().await;
+    let silent = run.job().await;
+    run.stop(&silent).await;
+    call(&run.daemon, "agent.stop", json!({"id": silent})).await;
+    let result = as_door(
+        &run.daemon,
+        &run.door,
+        "workstream.clear_finished",
+        json!({"id": run.door, "agents": [silent]}),
+    )
+    .await;
+    assert_eq!(result["cleared"], json!([]), "{result}");
+    assert_eq!(result["refused"][0]["reason"], "unreported", "{result}");
+}
+
+#[tokio::test]
+async fn sw11629b_such_an_agent_does_not_let_a_workstream_settle() {
+    let run = Run::start().await;
+    let done = run.consult().await;
+    run.stop(&done).await;
+    let busy = run.consult().await;
+    let attempt = run.attempt(&busy).await;
+    let signal = |payload: Value| {
+        call(
+            &run.daemon,
+            "agent.signal",
+            json!({"id": busy, "attempt": attempt, "payload": payload}),
+        )
+    };
+    signal(json!({"hook_event_name":"UserPromptSubmit","prompt":"go"})).await;
+    signal(json!({"hook_event_name":"SubagentStart","agent_id":"bg1"})).await;
+    signal(json!({"hook_event_name":"Stop"})).await;
+    run.pass().await;
+    run.pass().await;
+    assert!(run.notes("[settled]").await.is_empty());
+    signal(json!({"hook_event_name":"SubagentStop","agent_id":"bg1"})).await;
+    run.pass().await;
+    run.pass().await;
+    assert_eq!(run.notes("[settled]").await.len(), 1);
+}
+
+#[tokio::test]
+async fn sw11629c_a_reported_job_is_still_cleared_and_stopped() {
+    let run = Run::start().await;
+    let job = run.job().await;
+    run.stop(&job).await;
+    run.report_without_output(&job).await;
+    let result = as_door(
+        &run.daemon,
+        &run.door,
+        "workstream.clear_finished",
+        json!({"id": run.door, "agents": [job]}),
+    )
+    .await;
+    assert_eq!(result["cleared"][0]["id"], json!(job), "{result}");
+    assert_eq!(result["refused"], json!([]), "{result}");
+    let tree = call(&run.daemon, "rail.tree", Value::Null).await;
+    assert!(
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .all(|n| n["id"] != json!(job))
+    );
 }
