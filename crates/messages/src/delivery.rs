@@ -178,58 +178,6 @@ async fn apply_status(
     Ok(())
 }
 
-pub(super) async fn resync(inner: &Arc<Inner>) -> bool {
-    match try_resync(inner).await {
-        Ok(done) => done,
-        Err(err) => {
-            log_failure("resync", &err.to_string());
-            false
-        }
-    }
-}
-
-async fn try_resync(inner: &Arc<Inner>) -> Result<bool, Error> {
-    let known = {
-        let store = lock(&inner.store);
-        store
-            .unsettled_receivers()?
-            .into_iter()
-            .map(|id| store.generation(&id).map(|generation| (id, generation)))
-            .collect::<Result<Vec<_>, _>>()?
-    };
-    let Ok(nodes) = observe_rail_nodes(inner).await else {
-        return Ok(false);
-    };
-    let mut events = Vec::new();
-    lock(&inner.store).atomically(|store| {
-        for (id, generation) in known {
-            if !nodes.iter().any(|node| node.id == id) && store.generation(&id)? == generation {
-                store.end_restart(&id)?;
-                store.clear_flights_to(&id)?;
-                let attempt = generation.map_or(0, |state| state.attempt);
-                reconcile_into(
-                    store,
-                    &id,
-                    (attempt, i64::MAX),
-                    Ending {
-                        end: End::Gone,
-                        receiver: Receiver::Agent,
-                        restart: false,
-                    },
-                    &mut events,
-                )?;
-            }
-        }
-        for node in &nodes {
-            reconcile_node_into(store, node, true, &mut events)?;
-        }
-        Ok(())
-    })?;
-    emit_all(inner, events);
-    Ok(true)
-}
-
-#[async_recursion::async_recursion]
 async fn on_idle(
     inner: &Arc<Inner>,
     agent: &str,
@@ -389,7 +337,7 @@ fn reconcile_node(
     result
 }
 
-fn reconcile_node_into(
+pub(super) fn reconcile_node_into(
     store: &mut Store,
     node: &RailNode,
     restart: bool,
@@ -402,9 +350,7 @@ fn reconcile_node_into(
             && state.closed_revision == i64::MAX
             && state.closed
     });
-    if node.terminal_id().is_some()
-        && !ended(node)
-        && store.retirement(&node.id)?.is_none()
+    if reopens(node, store.retirement(&node.id)?.is_some())
         && (restart || node.status_revision().is_none() || poisoned)
     {
         store.atomically(|store| {
@@ -414,36 +360,54 @@ fn reconcile_node_into(
                 }
             }
             if restart || poisoned {
-                store.set_generation(
-                    &node.id,
-                    store::ReceiverState {
-                        attempt: at.0,
-                        revision: at.1,
-                        closed_revision: -1,
-                        closed: false,
-                    },
-                )?;
+                store.set_generation(&node.id, reopened(at))?;
             }
             Ok(())
         })?;
     }
-    reconcile_into(
-        store,
-        &node.id,
-        at,
-        Ending {
-            end: if permanently_ended(node) {
-                End::Gone
-            } else if closes(node) {
-                End::Closed
-            } else {
-                End::Live
-            },
-            receiver: receiver_of(node.kind() == contracts::agent::NodeKind::Workstream),
-            restart,
+    reconcile_into(store, &node.id, at, ending(node, restart), events)
+}
+
+pub(super) fn reopens(node: &RailNode, retiring: bool) -> bool {
+    node.terminal_id().is_some() && !ended(node) && !retiring
+}
+
+pub(super) fn reopened(at: store::Binding) -> store::ReceiverState {
+    store::ReceiverState {
+        attempt: at.0,
+        revision: at.1,
+        closed_revision: -1,
+        closed: false,
+    }
+}
+
+pub(super) fn ending(node: &RailNode, restart: bool) -> Ending {
+    Ending {
+        end: if permanently_ended(node) {
+            End::Gone
+        } else if closes(node) {
+            End::Closed
+        } else {
+            End::Live
         },
-        events,
-    )
+        receiver: receiver_of(node.kind() == contracts::agent::NodeKind::Workstream),
+        restart,
+    }
+}
+
+pub(super) fn reconciled(
+    mut state: store::ReceiverState,
+    at: store::Binding,
+    end: End,
+    retiring: bool,
+    reserved: bool,
+) -> store::ReceiverState {
+    state.revision = state.revision.max(at.1);
+    if end != End::Live {
+        state.closed_revision = state.closed_revision.max(at.1);
+    }
+    state.closed |= retiring || (end == End::Gone && !reserved);
+    state
 }
 
 pub(super) fn accept_receiver(
@@ -519,13 +483,13 @@ pub(super) fn reconcile(
     result
 }
 
-fn emit_all(inner: &Inner, events: Vec<EventData>) {
+pub(super) fn emit_all(inner: &Inner, events: Vec<EventData>) {
     for event in events {
         inner.bus.emit(Actor::daemon(), event);
     }
 }
 
-fn reconcile_into(
+pub(super) fn reconcile_into(
     store: &mut Store,
     agent: &str,
     at: store::Binding,
@@ -597,21 +561,10 @@ fn reconcile_into(
     if previous.is_some_and(|state| state.attempt > at.0) {
         return Ok(());
     }
-    let mut state =
-        previous
-            .filter(|state| state.attempt == at.0)
-            .unwrap_or(store::ReceiverState {
-                attempt: at.0,
-                revision: at.1,
-                closed_revision: -1,
-                closed: false,
-            });
-    state.revision = state.revision.max(at.1);
-    if closed {
-        state.closed_revision = state.closed_revision.max(at.1);
-    }
-    state.closed |= retiring || (end == End::Gone && !reserved);
-    store.set_generation(agent, state)
+    let state = previous
+        .filter(|state| state.attempt == at.0)
+        .unwrap_or_else(|| reopened(at));
+    store.set_generation(agent, reconciled(state, at, end, retiring, reserved))
 }
 
 const NOTE_IDS: usize = 32;
