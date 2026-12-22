@@ -83,4 +83,12 @@ async fn fp11764b_git_past_the_spawn_bound_fails_the_resume_cleanly() {
     assert!(after[0].worktree().is_some());
     assert!(after[0].terminal_id().is_none());
     assert_eq!(crate::worktrees::git_state(f.dir.path()), before);
+    assert!(f.can_resume(&after, &node.id), "conversation unchanged");
+    let wrapper_git = wrapper.path().join("git");
+    let running = std::process::Command::new("pgrep")
+        .arg("-f")
+        .arg(wrapper_git.to_string_lossy().as_ref())
+        .status()
+        .unwrap();
+    assert!(!running.success(), "a Git process is still running");
 }

@@ -111,6 +111,19 @@ async fn fanout(missing: usize) -> (Vec<Result<Value, rpc::RpcError>>, Vec<usize
     for task in tasks {
         replies.push(task.await.unwrap());
     }
+    let mut resends = Vec::new();
+    for node in nodes.iter().take(missing) {
+        let user = std::sync::Arc::clone(&run.user);
+        let id = node["id"].clone();
+        resends.push(tokio::spawn(async move {
+            let _ = user
+                .request("agent.prompt", json!({"id":id,"text":TEXT}))
+                .await;
+        }));
+    }
+    for resend in resends {
+        resend.await.unwrap();
+    }
     let mut counts = Vec::new();
     for node in &nodes {
         counts.push(written(&screen(&run, &node["terminal_id"]).await, TEXT));
