@@ -68,8 +68,9 @@ impl Shared {
         let (id, terminal_id) = (id.to_owned(), terminal_id.to_owned());
         let poll = crate::INTERRUPT_POLL.min(shared.steer.interrupt_bound / 10);
         tokio::spawn(async move {
+            let mut tick = tokio::time::interval(poll);
             loop {
-                tokio::time::sleep(poll).await;
+                tick.tick().await;
                 let watching = match shared.runs().slot(&id) {
                     Some(Slot::Running(run)) => {
                         !run.ended()

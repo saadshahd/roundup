@@ -431,11 +431,12 @@ async fn h11892_a_prompt_after_a_not_acked_interrupt_ends_the_turn_and_delivers_
     assert_eq!(err.code, code::NOT_ACKED);
     assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
     std::fs::write(f.dir.path().join("go"), b"").unwrap();
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
     for _ in 0..100 {
+        tick.tick().await;
         if status_of(&f.tree().await, &id).kind == Kind::Idle {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let tree = f.tree().await;
     let status = status_of(&tree, &id);
