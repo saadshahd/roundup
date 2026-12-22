@@ -72,7 +72,7 @@ fn xm21_a_rebuilt_daemon_reads_the_secret_without_a_prompt() {
     }
     let kept = Throwaway::new("xm21-rebuilt");
     let store = Keychain::at(kept.0.clone());
-    store.set(ACCOUNT, VALUE).unwrap();
+    store.set(ACCOUNT, VALUE, "").unwrap();
     kept.keep_in_process();
     assert!(kept.reads_in_process());
 
@@ -96,7 +96,7 @@ fn xm21_a_rebuilt_daemon_reads_the_secret_without_a_prompt() {
     let said = String::from_utf8_lossy(&read.stdout);
     assert!(read.status.success() && said.contains("1 passed"), "{said}");
     store.delete(ACCOUNT).unwrap();
-    assert!(!store.has(ACCOUNT));
+    assert_eq!(store.note(ACCOUNT), None);
 }
 
 #[test]
@@ -104,8 +104,21 @@ fn xm21_a_value_too_long_is_refused_and_the_kept_one_stays() {
     let _quiet = SecKeychain::disable_user_interaction().unwrap();
     let kept = Throwaway::new("xm21-long");
     let store = Keychain::at(kept.0.clone());
-    store.set(ACCOUNT, &"k".repeat(2800)).unwrap();
-    let refused = store.set(ACCOUNT, &"z".repeat(3000)).unwrap_err();
+    store.set(ACCOUNT, &"k".repeat(2800), "").unwrap();
+    let refused = store.set(ACCOUNT, &"z".repeat(3000), "").unwrap_err();
     assert!(!refused.contains("zzz"), "{refused}");
     assert_eq!(store.get(ACCOUNT), Some("k".repeat(2800)));
+}
+
+#[test]
+fn xm25_the_note_is_read_apart_from_the_value_and_replaced_with_it() {
+    let _quiet = SecKeychain::disable_user_interaction().unwrap();
+    let kept = Throwaway::new("xm25-note");
+    let store = Keychain::at(kept.0.clone());
+    assert_eq!(store.note(ACCOUNT), None);
+    store.set(ACCOUNT, VALUE, "X-Org,X-Team").unwrap();
+    assert_eq!(store.note(ACCOUNT).as_deref(), Some("X-Org,X-Team"));
+    store.set(ACCOUNT, VALUE, "X-Team").unwrap();
+    assert_eq!(store.note(ACCOUNT).as_deref(), Some("X-Team"));
+    assert_eq!(store.get(ACCOUNT).as_deref(), Some(VALUE));
 }

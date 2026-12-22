@@ -35,7 +35,7 @@ it("u8335_the_menu_holds_an_engine_group_only_when_two_are_offered", async () =>
   await mount();
   const menu = await openMenu();
   const group = await within(menu).findByRole("group", { name: "Engine" });
-  expect(within(group).getAllByRole("menuitemradio").map(item => item.textContent)).toEqual(["Use the default", "Claude Code", "OpenCode"]);
+  expect(within(group).getAllByRole("menuitemradio").map(item => item.textContent)).toEqual(["Automatic", "Claude Code", "OpenCode"]);
   cleanup();
   await mount(engines.slice(0, 1));
   const single = await openMenu();
@@ -58,7 +58,7 @@ it("u8335_the_chords_and_the_default_choice_name_no_engine", async () => {
   const m = await mount();
   const menu = await openMenu();
   fireEvent.click(await within(menu).findByRole("menuitemradio", { name: "OpenCode" }));
-  fireEvent.click(await within(menu).findByRole("menuitemradio", { name: "Use the default" }));
+  fireEvent.click(await within(menu).findByRole("menuitemradio", { name: "Automatic" }));
   fireEvent.click(within(menu).getByRole("menuitem", { name: /^Agent/ }));
   await waitFor(() => expect(railCallsTo(m.app, "agent.spawn")).toHaveLength(1));
   chord("n");
@@ -134,7 +134,7 @@ it("u8335_an_engine_whose_binary_is_missing_shows_it_and_stays_choosable", async
   await mount(engines, app => { app.opencodeBinary = async () => null; });
   const menu = await openMenu();
   const item = await within(menu).findByRole("menuitemradio", { name: /OpenCode/ });
-  await waitFor(() => expect(within(menu).getAllByRole("menuitemradio").map(radio => radio.textContent)).toEqual(["Use the default", "Claude Code", "OpenCodeUnavailable"]));
+  await waitFor(() => expect(within(menu).getAllByRole("menuitemradio").map(radio => radio.textContent)).toEqual(["Automatic", "Claude Code", "OpenCodeUnavailable"]));
   expect(item.hasAttribute("data-disabled")).toBe(false);
   fireEvent.click(item);
   expect(item.getAttribute("aria-checked")).toBe("true");
@@ -145,7 +145,7 @@ it("u8335_an_engine_the_app_cannot_check_shows_no_state", async () => {
   const menu = await openMenu();
   await within(menu).findByRole("menuitemradio", { name: "Other" });
   await settled();
-  expect(within(menu).getAllByRole("menuitemradio").map(radio => radio.textContent)).toEqual(["Use the default", "Other", "Another"]);
+  expect(within(menu).getAllByRole("menuitemradio").map(radio => radio.textContent)).toEqual(["Automatic", "Other", "Another"]);
 });
 
 const modeMount = async () => {
@@ -198,4 +198,24 @@ it("u8337_a_confirmed_dialog_starts_on_the_picked_engine_once", async () => {
   await waitFor(() => expect(railCallsTo(m.app, "agent.restartMode")).toHaveLength(1));
   expect(railCallsTo(m.app, "agent.restartMode")[0]).toMatchObject({ engine: "second" });
   expect(takeStartEngine("agent.restartMode")).toBeUndefined();
+});
+
+const statusOf = (on: Record<string, boolean>) => ({
+  pick: null, wait: null, read_at: null, sessions: [],
+  engines: Object.entries(on).map(([engine, isOn]) => ({ engine, label: engine, plan: "", installed: true, on: isOn, free: false, limits: [], read_at: null, failed: false })),
+});
+
+it("u11246e_the_create_menu_lists_only_engines_that_are_on", async () => {
+  await mount([...engines, { id: "third", label: "Other", models: [], efforts: [] }], app => { app.handlers["engines.status"] = () => statusOf({ first: true, second: false, third: true }); });
+  const menu = await openMenu();
+  const group = await within(menu).findByRole("group", { name: "Engine" });
+  expect(within(group).getAllByRole("menuitemradio").map(item => item.textContent)).toEqual(["Automatic", "Claude Code", "Other"]);
+});
+
+it("u11246e_a_create_menu_pick_of_an_engine_that_is_on_still_starts_on_it", async () => {
+  const m = await mount(engines, app => { app.handlers["engines.status"] = () => statusOf({ first: true, second: true }); });
+  const menu = await openMenu();
+  fireEvent.click(await within(menu).findByRole("menuitemradio", { name: "OpenCode" }));
+  fireEvent.click(within(menu).getByRole("menuitem", { name: /^Agent/ }));
+  await waitFor(() => expect(railCallsTo(m.app, "agent.spawn")).toEqual([{ ...spawn, engine: "second" }]));
 });

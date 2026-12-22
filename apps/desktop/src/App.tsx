@@ -23,7 +23,7 @@ import { dayCall } from "./header/dayCall";
 import { BusyButton } from "./ui/BusyButton";
 import "./buttons.css";
 import "./window/RestoreHost.css";
-import { lazyOnIdle } from "./app/idleChunks";
+import { lazyOnIdle, whenIdle } from "./app/idleChunks";
 import { PadHost } from "./pads/PadDrawer";
 import { lazy, createEffect, createMemo, createRoot, createSignal, createUniqueId, For, getOwner, isDisposed, Loading, onCleanup, onSettled, runWithOwner, Show, untrack, type Accessor } from "solid-js";
 import { ChooseProject, EmptyShelf } from "./window/FirstRun";
@@ -148,7 +148,7 @@ const RUNNING = new Set(["working", "needs-you", "blocked"]);
 
 // The fold helper loads after mount so Motion's layout projection stays out of the entry bundle (R3800).
 const documentMotion = (reducedMotion: Accessor<boolean>) => {
-  const fold = import("./ui/fold").then(({ foldMotion }) => foldMotion(document, reducedMotion));
+  const fold = new Promise<void>(whenIdle).then(() => import("./ui/fold")).then(({ foldMotion }) => foldMotion(document, reducedMotion));
 
   return () => void fold.then(stop => stop());
 };

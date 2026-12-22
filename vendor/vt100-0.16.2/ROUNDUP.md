@@ -380,3 +380,15 @@ printed character is not the last one the repaint draws, a rewrite of one visibl
 cell holding it (same glyph and attributes, so the screen is unchanged). A parser
 restored from it then repeats that character for a first REP. `state_formatted`
 bytes are unchanged. Reuse: no upstream equivalent; same selection as above.
+
+## History without blank tails (X5639e)
+
+`history.rs` replaces the `VecDeque<Row>` of rows that scrolled off. A history
+row keeps the cells up to its last drawn one, in blocks of 2,048 cells it shares
+with its neighbours; readers get the blank cells back. The visible grid keeps
+full rows. The block that empties at the front holds the next rows, so a full
+history allocates nothing as it scrolls (X5639d).
+
+Reuse: upstream 0.18.1 still keeps each history row at full width in a
+`VecDeque`. A general ring buffer cannot help, since the cost is the blank cells
+in each row. Selected: one module in the pinned crate.

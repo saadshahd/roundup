@@ -7,7 +7,7 @@ import { createRoot, createEffect, getOwner, onCleanup, runWithOwner, type Owner
 import { terminalType, followAppAppearance } from "../settings/preferences";
 import { DEFAULT_FONT_SIZE } from "./fontSize";
 import { attachLinkGestures } from "./linkGestures";
-import { terminalTokens, loadDefaultFaces, loadEffectiveFont, remeasure } from "./fonts";
+import { terminalTokens, loadDefaultFaces, loadEffectiveFont, remeasureOnceIfFallback, remeasure } from "./fonts";
 import { attachNativeMenu } from "./nativeMenu";
 import { paintSelection } from "./selectionPaint";
 import { arabicRuns, atlasTrimmer, leaveWebgl, loadWebgl, releaseWebgl } from "./renderer";
@@ -31,6 +31,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import type { IBufferCell, IMarker, ITerminalOptions } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { rowAt } from "./rows";
 
 export type Size = { cols: number; rows: number };
 
@@ -190,13 +191,13 @@ const resolveScrollLine = (terminal: Terminal, place: ScrollPlace): number => {
   const buffer = terminal.buffer.active;
   const clamped = Math.max(0, Math.min(place.line, buffer.baseY));
 
-  if (place.anchor === "" || buffer.getLine(clamped)?.translateToString(true) === place.anchor) return clamped;
+  if (place.anchor === "" || rowAt(buffer, clamped)?.translateToString(true) === place.anchor) return clamped;
 
   let best = -1;
   let distance = Infinity;
 
   for (let line = 0; line <= buffer.baseY; line += 1) {
-    if (buffer.getLine(line)?.translateToString(true) !== place.anchor) continue;
+    if (rowAt(buffer, line)?.translateToString(true) !== place.anchor) continue;
 
     const delta = Math.abs(line - place.line);
 
@@ -213,7 +214,7 @@ const resolveScrollLine = (terminal: Terminal, place: ScrollPlace): number => {
 const readScrollPlace = (terminal: Terminal): ScrollPlace | null => {
   const buffer = terminal.buffer.active;
 
-  return buffer.viewportY >= buffer.baseY ? null : { line: buffer.viewportY, anchor: buffer.getLine(buffer.viewportY)?.translateToString(true) ?? "" };
+  return buffer.viewportY >= buffer.baseY ? null : { line: buffer.viewportY, anchor: rowAt(buffer, buffer.viewportY)?.translateToString(true) ?? "" };
 };
 
 /** U9272d–e: reads xterm's virtual scrollbar range in rows from its viewport scrollable element. */
@@ -331,7 +332,7 @@ const hasContent = (terminal: Terminal, cell: IBufferCell): boolean => {
   const buffer = terminal.buffer.active;
 
   for (let row = 0; row < terminal.rows; row++) {
-    const line = buffer.getLine(row);
+    const line = rowAt(buffer, row);
 
     if (line) for (let column = 0; column < line.length; column++) if (line.getCell(column, cell)?.getChars()) return true;
   }
@@ -580,11 +581,12 @@ export const createXtermEmulators = (
       fontsReady = true;
 
       if (element.parentElement && !disposed) {
-        prepareFontChange();
-        remeasure(terminal);
+        remeasureFallback();
         size();
       }
     }) : undefined;
+
+    let remeasureFallback = () => {};
 
     let fontChanged = false;
     let fontViewport: IMarker | null = null;
@@ -800,6 +802,7 @@ export const createXtermEmulators = (
 
     const open = () => {
       if (!opened) {
+        remeasureFallback = remeasureOnceIfFallback(terminal, prepareFontChange);
         terminal.open(element);
         const { element: terminalElement } = terminal;
 
@@ -867,10 +870,7 @@ export const createXtermEmulators = (
       if (document.fonts) {
         await effectiveFont();
 
-        if (!disposed) {
-          prepareFontChange();
-          remeasure(terminal);
-        }
+        if (!disposed) remeasureFallback();
       }
 
       signal?.throwIfAborted();

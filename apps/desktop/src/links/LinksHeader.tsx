@@ -1,7 +1,7 @@
 import "./styles.css";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
 import ChevronUp from "@lucide/solid/icons/chevron-up";
-import { createEffect, createMemo, createSignal, deep, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, deep, Loading, Show } from "solid-js";
 import { usePadList } from "../pads/padList";
 import { isDoor } from "../state/doorNode";
 import { resolvedWorkstream } from "../state/railTopology";
@@ -9,11 +9,12 @@ import type { MadeItem } from "@contracts/links/MadeItem";
 import { openDeliverable } from "../ask/openDeliverable";
 import { useConnectedProject } from "../state/connectedProject";
 import { IconButton } from "../ui/IconButton";
-import { inlineFor, LinksView, specOf } from "./catalogue";
+import { lazyOnIdle } from "../app/idleChunks";
 import { copy } from "./copy";
 import { logFailureAs } from "../app/log";
 import { appSettings } from "../settings/preferences";
 
+const Links = lazyOnIdle("links.header", () => import("./catalogue").then(module => module.Links));
 
 /**
  * LH6 to LH10: the links header, laid over the top edge of the shown Agent's Terminal (Pane's `header`), out of the layout flow, so it
@@ -74,10 +75,6 @@ export const LinksHeader = (props: { active: () => boolean }) => {
     return [...made.read(id).filter(item => item.kind !== "pad"), ...needing];
   };
 
-  const spec = (id: string) => specOf(links.read(id), shown(id));
-
-  const total = (id: string) => (links.read(id)?.entries.length ?? 0) + shown(id).length + 2;
-
   const env = {
     // LH26: the Daemon names the folder; the App sends it no path.
     editor: () => {
@@ -105,12 +102,12 @@ export const LinksHeader = (props: { active: () => boolean }) => {
   return (
     <Show when={appSettings().linksHeader && props.active() && door()}>
       {node => (
-        <div ref={setHeader} class="links-header" role="group" aria-label={copy.region} data-open={open() ? "" : undefined} data-agent={node().id}>
-          <Show when={open()}><LinksView spec={spec(node().id)} env={env} shown={inlineFor(width(), total(node().id))} /></Show>
+        <Loading on={open()}><div ref={setHeader} class="links-header" role="group" aria-label={copy.region} data-open={open() ? "" : undefined} data-agent={node().id}>
+          <Show when={open()}><Links set={links.read(node().id)} made={shown(node().id)} width={width()} env={env} /></Show>
           <IconButton class="links-handle" aria-label={open() ? copy.collapse : copy.expand} aria-expanded={open() ? "true" : "false"} onClick={() => setToggled({ revision: revision(), open: !open() })}>
             <Show when={open()} fallback={<ChevronDown size={14} aria-hidden="true" />}><ChevronUp size={14} aria-hidden="true" /></Show>
           </IconButton>
-        </div>
+        </div></Loading>
       )}
     </Show>
   );
