@@ -1,13 +1,14 @@
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { type Filter, laneOf, type Lane, pointsUsed, shows } from "./model.ts";
+import { type Live, menuOf } from "./menu.ts";
 import type { Access, Failure, Read, Ticket } from "./rest.ts";
 
 export type Linked = { readonly name: string; readonly state: string };
 
 export type View =
 	| { readonly failure: Failure }
-	| { readonly read: Read; readonly filter: Filter; readonly linked: Readonly<Record<string, Linked>>; readonly ticked: ReadonlySet<string> };
+	| { readonly read: Read; readonly filter: Filter; readonly linked: Readonly<Record<string, Linked>>; readonly ticked: ReadonlySet<string>; readonly agents?: readonly Live[]; notice?: string };
 
 const COLUMNS: readonly { readonly id: Lane; readonly title: string }[] = [
 	{ id: "todo", title: "To do" },
@@ -19,11 +20,13 @@ const MAX_ELEMENTS = 500;
 
 const MAX_TEXT = 200;
 
-const ROW_ELEMENTS = 4;
+const CARD_COST = 6;
+
+const BACKLOG_ROOM = 100;
 
 const SETTING = { site: "site", email: "email", projectKey: "project key", apiToken: "API token" } as const satisfies Record<keyof Access, string>;
 
-const lineOf = (failure: Failure): string => {
+export const lineOf = (failure: Failure): string => {
 	switch (failure.kind) {
 		case "unset":
 			return `Add to Jira's Settings: ${failure.missing.map((name) => SETTING[name]).join(", ")}.`;
@@ -64,7 +67,9 @@ const heading = (read: Read): string => {
 	return `${read.sprint.name} · ends ${read.sprint.end} · ${pointsUsed(read.sprint.tickets)} pts`;
 };
 
-const card = (elements: Panel["elements"], ticket: Ticket, linked: Linked | undefined): string => {
+type Menus = { readonly statuses: readonly string[]; readonly agents: readonly Live[]; readonly sprinting: boolean };
+
+const card = (elements: Panel["elements"], ticket: Ticket, linked: Linked | undefined, menus: Menus, cap: number): string => {
 	const id = `card-${ticket.key}`;
 	const dot = dotOf(elements, `${id}-dot`, linked);
 
@@ -72,19 +77,20 @@ const card = (elements: Panel["elements"], ticket: Ticket, linked: Linked | unde
 		kind: "card",
 		title: clip(ticket.summary),
 		slots: [{ text: ticket.status }, { text: ticket.key }, { text: linked?.name ?? "" }, { text: pointsText(ticket) }, { text: ticket.assignee?.name ?? "" }, dot === null ? { text: "" } : { chip: dot }],
+		menu: menuOf(elements, ticket, menus.statuses, menus.agents, false, cap),
 	};
 
 	return id;
 };
 
-const row = (elements: Panel["elements"], ticket: Ticket, linked: Linked | undefined, ticked: boolean): string => {
+const row = (elements: Panel["elements"], ticket: Ticket, linked: Linked | undefined, ticked: boolean, menus: Menus, cap: number): string => {
 	const id = `row-${ticket.key}`;
 	const dot = dotOf(elements, `${id}-dot`, linked);
 	const meta = [linked?.name ?? "", pointsText(ticket), ticket.assignee?.name ?? ""].join(" · ");
 
 	elements[`${id}-meta`] = { kind: "text", text: meta };
 	elements[`${id}-tick`] = { kind: "button", label: ticked ? "Ticked" : "Tick", action: { name: "jira.tick", args: { key: ticket.key } } };
-	const made: Extract<Element, { kind: "wait-row" }> = { kind: "wait-row", icon: "clock", title: clip(`${ticket.key} ${ticket.summary}`), children: [`${id}-meta`, `${id}-tick`] };
+	const made: Extract<Element, { kind: "wait-row" }> = { kind: "wait-row", icon: "clock", title: clip(`${ticket.key} ${ticket.summary}`), children: [`${id}-meta`, `${id}-tick`], menu: menuOf(elements, ticket, menus.statuses, menus.agents, menus.sprinting, cap) };
 
 	if (dot !== null) made.chip = dot;
 
@@ -102,6 +108,7 @@ export const panelOf = (view: View): Panel => {
 	const elements: Panel["elements"] = {};
 	const children = ["head", "filter-mine", "filter-all"];
 	const inSprint = read.sprint?.tickets ?? [];
+	const menus: Menus = { statuses: [...new Set([...inSprint, ...read.backlog].map((ticket) => ticket.status))], agents: view.agents ?? [], sprinting: read.sprint !== null };
 	const shown = inSprint.filter((ticket) => shows(ticket, read.owner, filter));
 	const hidden = inSprint.length - shown.length;
 
@@ -109,15 +116,36 @@ export const panelOf = (view: View): Panel => {
 	elements["filter-mine"] = { kind: "button", label: "Mine + unassigned", action: { name: "jira.filter", args: { filter: "mine" } } };
 	elements["filter-all"] = { kind: "button", label: "All", action: { name: "jira.filter", args: { filter: "all" } } };
 
+	if (view.notice !== undefined) {
+		elements.notice = { kind: "text", text: view.notice };
+		children.push("notice");
+	}
+
+	if (ticked.size > 0 && menus.sprinting) {
+		elements["add-ticked"] = { kind: "button", label: "Add to sprint", action: { name: "jira.add", args: { keys: [...ticked] } } };
+		children.push("add-ticked");
+	}
+
 	if (hidden > 0) {
 		elements.hidden = { kind: "text", text: `${hidden} hidden` };
 		children.push("hidden");
 	}
 
-	elements.board = {
-		kind: "columns",
-		columns: COLUMNS.map((column) => ({ id: column.id, title: column.title, cards: shown.filter((ticket) => laneOf(ticket) === column.id).map((ticket) => card(elements, ticket, linked[ticket.key])) })),
-	};
+	let drawn = 0;
+
+	const columns = COLUMNS.map((column) => ({
+		id: column.id,
+		title: column.title,
+		cards: shown
+			.filter((ticket) => laneOf(ticket) === column.id)
+			.map((ticket) => {
+				drawn += 1;
+
+				return card(elements, ticket, linked[ticket.key], menus, MAX_ELEMENTS - BACKLOG_ROOM - (shown.length - drawn) * CARD_COST);
+			}),
+	}));
+
+	elements.board = { kind: "columns", columns };
 	children.push("board");
 
 	const done = shown.filter((ticket) => laneOf(ticket) === "done").length;
@@ -126,13 +154,26 @@ export const panelOf = (view: View): Panel => {
 	elements["backlog-head"] = { kind: "heading", text: "Backlog" };
 	children.push("done", "backlog-head");
 
-	const room = Math.floor((MAX_ELEMENTS - Object.keys(elements).length - 2) / ROW_ELEMENTS);
-	const rows = read.backlog.slice(0, room);
+	let rows = 0;
 
-	for (const ticket of rows) children.push(row(elements, ticket, linked[ticket.key], ticked.has(ticket.key)));
+	for (const ticket of read.backlog) {
+		const before = { ...elements };
 
-	if (rows.length < read.backlog.length) {
-		elements["backlog-more"] = { kind: "text", text: `${read.backlog.length - rows.length} more in Jira` };
+		children.push(row(elements, ticket, linked[ticket.key], ticked.has(ticket.key), menus, MAX_ELEMENTS - 2));
+
+		if (Object.keys(elements).length > MAX_ELEMENTS - 2) {
+			children.pop();
+
+			for (const id of Object.keys(elements)) if (!(id in before)) delete elements[id];
+
+			break;
+		}
+
+		rows += 1;
+	}
+
+	if (rows < read.backlog.length) {
+		elements["backlog-more"] = { kind: "text", text: `${read.backlog.length - rows} more in Jira` };
 		children.push("backlog-more");
 	}
 
