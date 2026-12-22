@@ -82,9 +82,9 @@ impl Ordered {
             let mut gates = self.gates.lock().unwrap_or_else(|e| e.into_inner());
             Arc::clone(gates.entry(key.to_owned()).or_default())
         };
-        let held = gate.lock().await;
+        let turn = gate.lock().await;
         let done = work.await;
-        drop(held);
+        drop(turn);
         let mut gates = self.gates.lock().unwrap_or_else(|e| e.into_inner());
         if Arc::strong_count(&gate) == 2 {
             gates.remove(key);
