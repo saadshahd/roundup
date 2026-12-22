@@ -22,13 +22,9 @@ const slot = index => `⟦${index}⟧`;
 
 const product = (left, right, merge) => left.flatMap(a => right.map(b => merge(a, b)));
 
-// Ordered row titles and status lines longer than three words, each named exactly (U5205, U7208b, and U11246c's line in Issue #11246).
 const LONG_LABELS = new Set(['Answered. The Door is told, and the Pad leaves “For you”.', 'curl -fsSL https://releases.herdr.dev/core/install.sh | sh', 'herdr-core is not installed on ⟦0⟧', 'then put herdr-core on its ssh PATH', 'Installing herdr-core on ⟦0⟧…', '⟦0⟧/⟦1⟧ ⟦2⟧ → ⟦3⟧', 'Placed in ⟦0⟧ / ⟦1⟧', "Couldn't delete ⟦0⟧ ⟦1⟧", 'Call it a day', 'What Board Agent gets', 'Open a Project first', 'Read-only: runs on GitHub CI', 'started by ⟦0⟧ (⟦1⟧)', 'Downloading ⟦value⟧ of ⟦value⟧ MB', 'Quick add from any app', '⟦0⟧ belongs to the Terminal', "can't reach ⟦0⟧: ⟦1⟧", 'Pad ⟦0⟧ was deleted', 'Find a Pad by name or Workstream', 'Changed since you read it', 'Changed since you folded it', 'Find active and recent Claude Code conversations in this Project', 'Written by ⟦0⟧ from its TLA+ check', 'Walk to the break', '⟦0⟧ more lines · ⟦1⟧ characters', '⟦0⟧ is off in ⟦1⟧', 'Restarting in ⟦0⟧ s', 'More matches: add words to narrow', 'Its Agent is gone', 'Changes since you read', 'No earlier version kept', "Couldn't show this image", 'Answer from your phone', 'Sign in QR code', 'Last seen just now', 'Signing with your GitHub key', 'Last seen ⟦value⟧ min ago', 'Last seen ⟦value⟧ h ago', 'Last seen ⟦value⟧ d ago', '⟦0⟧ waiting for its report', 'Move back from Later', '⟦0⟧ program would not stop', '⟦0⟧ programs would not stop', 'runs as ⟦0⟧ · from ⟦1⟧', 'Copy sudo kill for ⟦0⟧ from ⟦1⟧', 'Free models · no limit']);
 
-// U5919a and U7371a and U7489c (`draft`, a pull request's state, not unfinished work) and U7675a and U7675b (the Changes view's state lines) and U7676c and U7676d (the notes bar's Sent, Couldn't send and kept-from-restart lines, in the owner's words) and U7677b and U7677d (a saved note's old-side range and the composer's save hint, in the owner's words) and U7679c (the Overview's line for a lens that lists no module, in the owner's words) and U7680a and U7680d (the Viewed count's "N of M viewed" and "All N viewed", and the words of a viewed item that changed, in the owner's words) and U8009c (the line under the Changes tabs, from the owner's draft) and U7683f (the Flows lens's "Rust not traced" line and "Changed since traced", in the owner's words) and SAC3 (the stopped Door's cause line for a Daemon restart, in the owner's words) and PU7 (the Rail menu's "Call it a day", in the owner's words) and TY2 (the toy's motion read) and PM3b (the map's Folders switch segment, in the owner's words) and PM4a (the map's Describe button, its sheet title and its prompt label, in the owner's words) and PK14 (the reopened pick line, in the scenario's words) and U52b and HM7589d (the first-run checklist's gh row, its note and the herdr-core install command, from the approved look in #9658) and TG15 (the unsent popover's Send now button and its why line, from the owner's approved draft) order these labels word for word, including their vocabulary and length.
 const ORDERED_LABELS = new Set(['✓ ⟦0⟧ · earlier · click another option to change', "The engine's own default.", "The command roundup runs in a Worktree before it lands the changes on the base branch. Landing waits until it passes; empty means Landing is refused.", "Agents work on a copy of the repo and land their changes when done.", "A whole number, 1 or more.", "The Daemon restarted and ended it.", 'Daemon not responding', 'Stop the stuck Daemon and open', 'Answered. The Door is told, and the Pad leaves “For you”.', 'Cancel', "Describe this 1 folder of ⟦0⟧ in one line each, so the Project map shows what each one holds:\n\n⟦value⟧\n\nFor each folder, read its files, then write one sentence under 100 characters that says what it holds:\n- If a mod.rs, lib.rs or main.rs sits in the folder, or a <folder name>.rs beside it, make the sentence that file's first `//!` line.\n- Otherwise, if the folder has a README.md, make the sentence its first line after the title.\n- Otherwise, create a README.md in the folder holding only the sentence.\n\nChange nothing else, then land your change.", "Describe these ⟦value⟧ folders of ⟦0⟧ in one line each, so the Project map shows what each one holds:\n\n⟦value⟧\n\nFor each folder, read its files, then write one sentence under 100 characters that says what it holds:\n- If a mod.rs, lib.rs or main.rs sits in the folder, or a <folder name>.rs beside it, make the sentence that file's first `//!` line.\n- Otherwise, if the folder has a README.md, make the sentence its first line after the title.\n- Otherwise, create a README.md in the folder holding only the sentence.\n\nChange nothing else, then land your change.", 'Describe ⟦0⟧ folder', 'Describe ⟦0⟧ folders', 'Describe folders', 'Prompt for the Agent', 'One entry point and what it calls', 'Every changed folder, code and tests together', 'Code with its tests left out', 'Tests only', 'New Agent with a Prompt…', 'Jump to What Needs You', 'Open Folder…', 'Folder', 'Folders', 'Door stopped · ⟦0⟧ waiting', 'Close to the Left', 'Close to the Right', 'draft', 'No changes against ⟦0⟧', "Everything in ⟦0⟧'s folder matches ⟦1⟧", "⟦0⟧'s folder no longer exists", '⟦0⟧ updated this file', 'Sent ⟦0⟧ note to ⟦1⟧', 'Sent ⟦0⟧ notes to ⟦1⟧', "Couldn't send ⟦0⟧ note to ⟦1⟧", "Couldn't send ⟦0⟧ notes to ⟦1⟧", '⟦0⟧ note kept from before the restart', '⟦0⟧ notes kept from before the restart', 'Notes for lines no longer shown', 'Old line ⟦0⟧', 'Old lines ⟦0⟧-⟦1⟧', '⌘↵ Save · Esc Cancel', 'No changes in ⟦0⟧', '⟦0⟧ of ⟦1⟧ viewed', 'All ⟦1⟧ viewed', 'Changed since you viewed it', '⟦0⟧ not traced · ⟦1⟧ files', 'Changed since traced', 'Call it a day', '90% there by ⟦0⟧ ms, done at ⟦1⟧ ms · overshoots ⟦2⟧%', '90% there by ⟦0⟧ ms, done at ⟦1⟧ ms', 'not signed in (optional)', "PR chips and the Door's GitHub tools need it.", 'curl -fsSL https://releases.herdr.dev/core/install.sh | sh', 'Send now — I cleared it', 'Send now types a held Message once. It is for when you cleared the box but roundup saw no submit.']);
-
-// Babel owns syntax and lexical binding resolution. This layer describes only copy policy.
 
 export function checkCopy(files, { glossary = '', baseline = [], previous = baseline, root = '/__copy__', rules = null, catalogues = Object.keys(files).filter(defaultCatalogue) } = {}) {
   const catalogue = file => catalogues.includes(file);
@@ -147,7 +143,6 @@ export function checkCopy(files, { glossary = '', baseline = [], previous = base
 
   const entryId = (module, name, key) => entryMaps.get(`${module.file}:${name}`)?.get(key) ?? `${module.file}:${key}`;
 
-  // Resolve reads via Babel bindings, including aliases and destructuring. Tests never seed reachability.
   const selections = new Map();
   const labels = new Set();
 
@@ -263,7 +258,6 @@ export function checkCopy(files, { glossary = '', baseline = [], previous = base
   const origins = new Map();
   const literals = new Map();
 
-  // Moving a definition must not change which duplicate owns its exact exemption.
   const duplicateRank = (identity, text, branch) => {
     const index = previous.findIndex(row => row.rule === 'duplicate-copy' && row.identity === identity && row.fingerprint === hash(text) && row.branch === String(branch));
 
@@ -552,7 +546,6 @@ export function checkCopy(files, { glossary = '', baseline = [], previous = base
     return inherit(values);
   };
 
-  // Evaluate only reachable roots; unused entries cannot keep a dependency alive.
   for (const id of [...used]) {
     try { entryValues(id); } catch (error) { report('unanalysable-copy', entries.get(id)?.module.file ?? '', id, error.message); }
   }
@@ -573,7 +566,6 @@ export function checkCopy(files, { glossary = '', baseline = [], previous = base
     const node = unwrap(entry.node);
     const reference = node.type === 'MemberExpression' && node.object.type === 'Identifier' ? imported(entry.module, binding(entry.module, node.object)) : null;
 
-    // Forwarding a shared entry introduces neither a definition nor an unused key.
     if (reference && entryMaps.has(`${reference.module.file}:${reference.name}`)) continue;
 
     if (!used.has(id)) { report('unused-copy', entry.module.file, entry.key, entry.module.source.slice(entry.node.start, entry.node.end), '0'); continue; }
@@ -606,7 +598,6 @@ export function checkCopy(files, { glossary = '', baseline = [], previous = base
   return { inventory: inventory(diagnostics), diagnostics: applyBaseline(diagnostics, baseline, previous).filter(row => !rules || rules.includes(row.rule)) };
 }
 
-/** U5557b: the type checker owns chip text; this guard owns JSX's otherwise-string shortcut attribute and renderer ownership. */
 export const checkKeys = files => Object.entries(files).filter(([file]) => production(file) && file !== 'keys/chords.ts').flatMap(([file, source]) => {
   const diagnostics = [];
   const fail = node => diagnostics.push({ rule: 'key-source', message: `${file}:${node.loc.start.line}: keys must come from the registry; only KeyChip emits kbd` });
@@ -631,7 +622,6 @@ export const checkKeys = files => Object.entries(files).filter(([file]) => produ
         return namesRegistry(path.get(path.isSpreadElement() ? 'argument' : 'expression'), name, seen);
       }
 
-      // Copies and derived arrays retain their registry source regardless of the copying API.
       if (path.isCallExpression()) {
         const callee = path.get('callee');
 
@@ -655,7 +645,6 @@ export const checkKeys = files => Object.entries(files).filter(([file]) => produ
 
   traverse(tree, {
     StringLiteral(path) {
-      // Saved shortcut defaults and reservation rules belong to Settings; UI call sites cannot type physical presses.
       if (/^(?:(?:ctrl|alt|meta|shift)\+)+(?:Key[A-Z]|Digit[0-9]|[A-Z][a-zA-Z]+)$/.test(path.node.value)
         && !['settings/preferences.ts', 'settings/shortcutRules.ts', 'settings/ShortcutSetting.tsx'].includes(file)
         && !path.findParent(parent => parent.isObjectProperty() && keyOf(parent.node.key) === 'presses')) fail(path.node);
@@ -668,7 +657,6 @@ export const checkKeys = files => Object.entries(files).filter(([file]) => produ
       if (callee.type === 'MemberExpression' && namesRegistry(path.get('callee.object'), 'CHORDS') && ['find', 'findLast', 'filter', 'findIndex', 'findLastIndex'].includes(keyOf(callee.property))) {
         const selector = path.get('arguments.0');
 
-        // Keep selectors inline so this guard can inspect every registry lookup.
         if (!selector.isArrowFunctionExpression() && !selector.isFunctionExpression()) {
           fail(path.node);
 

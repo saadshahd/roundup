@@ -29,7 +29,6 @@ const open = () => {
 
     terminal.textarea?.dispatchEvent(down);
 
-    // The browser fires a keypress for Enter unless keydown was cancelled or an IME holds the key.
     if (!down.defaultPrevented && !init.isComposing) {
       terminal.textarea?.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", charCode: 13, keyCode: 13, bubbles: true, cancelable: true, ...init }));
     }
