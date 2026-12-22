@@ -419,16 +419,13 @@ fn todo_id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::
     let sent = serde_json::Value::deserialize(deserializer)?;
     let id = match &sent {
         serde_json::Value::Number(n) => n.as_u64(),
-        serde_json::Value::String(s)
-            if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) =>
-        {
+        serde_json::Value::String(s) if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) => {
             s.parse().ok()
         }
         _ => None,
     };
-    id.and_then(|id| u32::try_from(id).ok()).ok_or_else(|| {
-        serde::de::Error::custom(format!("id must be a number: 529, not {sent}"))
-    })
+    id.and_then(|id| u32::try_from(id).ok())
+        .ok_or_else(|| serde::de::Error::custom(format!("id must be a number: 529, not {sent}")))
 }
 
 fn todo_id_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
