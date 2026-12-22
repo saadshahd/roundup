@@ -140,6 +140,7 @@ pub enum ClearRefusal {
     OpenTodo,
     BlockerOfOpenTodo,
     NotFinished,
+    Unreported,
     DirtyWorktree,
     NotInWorkstream,
 }
