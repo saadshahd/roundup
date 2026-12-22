@@ -1,6 +1,6 @@
 # Hot Daemon record
 
-Module: `crates/rupd` (the router in `src/connection.rs`, the periodic passes `digest.rs` `push_once`, `workstream_state.rs` `tell_changes`), `crates/messages` (`delivery.rs` `spawn_push_clock`, `pushes.rs` `flush`, `failure.rs` `sweep`), `crates/rup` (`cli.rs`) and `tools/release/promote.py`. Ids: HD8493a–HD8493f. Work order: [#8493](https://github.com/saadshahd/roundup/issues/8493) (refs #8473, #5180). Terms: Daemon, Project, Message (`GLOSSARY.md`). Principles: P10 (one idle batch).
+Module: `crates/rupd` (the router in `src/connection.rs`, the periodic passes `digest.rs` `push_once`, `workstream_state.rs` `tell_changes`), `crates/messages` (`delivery.rs` `spawn_push_clock`, `pushes.rs` `flush`, `failure.rs` `sweep`), `crates/rup` (`cli.rs`) and `tools/release/promote.py`. Ids: HD8493a–HD8493h. Work order: [#8493](https://github.com/saadshahd/roundup/issues/8493) (refs #8473, #5180). Terms: Daemon, Project, Message (`GLOSSARY.md`). Principles: P10 (one idle batch).
 
 When a Project's Daemon runs hot, it records what it did and keeps a profile that can be symbolized, so a diagnosis after the hot period still names the cause. Adds one read method and one `rup` verb; new names join `GLOSSARY.md` in the implementing PR (Contract recipe). Tests use no process and no real clock: the clock, the CPU reading and the stack capture are injected.
 
@@ -31,3 +31,4 @@ Candidates named by the order: `tokio-metrics` (task poll and busy time), `traci
 
 **HD8493g the counters name what they measure.** Given a method that waits 120 ms and does no work, when `daemon.busy` is read, then its row's time is named `wall_ms` (wall-clock from entry to return, waits included, never CPU time), and `rup busy` heads that column `wall ms`, never "busy ms". Tests: `hd8493g_rup_busy_names_its_column_wall_ms`, in `crates/rup`; the field is read as `wall_ms` by `hd8493a_router_counts_calls_and_busy_time` and `crates/rup/tests/i11.rs`.
 
+**HD8493h a stack sample gives its memory back.** Given a Daemon process, when one stack sample starts, reports and ends, then it allocates under 16 MB in all and holds under 8 MB of it afterwards. Test: `hd8493h_a_stack_sample_gives_its_memory_back`, in `crates/rupd/tests/hd8493h_sample_memory.rs`, over a counting allocator.

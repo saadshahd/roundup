@@ -6,7 +6,11 @@ use super::*;
 impl Agents {
     /// Start Claude Code as `launch` says: its Origin, when its Terminal is recorded and how it asks
     /// for permission.
-    pub(crate) async fn start(&self, launch: Launch<'_>) -> Result<terminal::Spawned, RpcError> {
+    #[async_recursion::async_recursion]
+    pub(crate) async fn start<'a: 'async_recursion>(
+        &self,
+        launch: Launch<'a>,
+    ) -> Result<terminal::Spawned, RpcError> {
         let Launch {
             id,
             attempt,

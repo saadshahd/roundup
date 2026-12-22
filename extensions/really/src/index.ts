@@ -21,6 +21,11 @@ export interface Settings {
   readonly tokenHeader?: string;
 }
 
+export interface Secrets {
+  readonly apiKey?: string | null;
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
 export const callsFolder = (env: NodeJS.ProcessEnv): string =>
   join(env.HOME ?? homedir(), ".really", "roundup");
 
@@ -40,15 +45,13 @@ const writable = (dir: string): boolean => {
 
 export const endpoint = (
   settings: Settings,
+  secrets: Secrets,
   env: NodeJS.ProcessEnv,
 ): Endpoint => {
   const baseURL = settings.gatewayAddress?.trim() || undefined;
   const command = settings.tokenCommand?.trim() ?? "";
   const header = settings.tokenHeader?.trim() || "Authorization";
-
-  const headers: Record<string, string> = JSON.parse(
-    env.ROUNDUP_SECRET_HEADERS || "{}",
-  );
+  const headers = secrets.headers ?? {};
 
   const tokenHelper = {
     command: env.SHELL || "/bin/sh",
@@ -60,6 +63,7 @@ export const endpoint = (
 
   return {
     baseURL,
+    apiKey: secrets.apiKey || undefined,
     headers: Object.keys(headers).length === 0 ? undefined : headers,
     tokenHelper: command === "" ? undefined : tokenHelper,
   };
@@ -67,6 +71,7 @@ export const endpoint = (
 
 export const open = (
   settings: Settings,
+  secrets: Secrets = {},
   env: NodeJS.ProcessEnv = process.env,
   make: (id: string, endpoint: Endpoint) => Model = model,
 ): Model => {
@@ -78,15 +83,10 @@ export const open = (
       `model ${id}: use a ${[...vendorKeys.keys()].join("/, ")}/ model`,
     );
 
-  const key = env.ROUNDUP_SECRET_APIKEY || env[vendorKey];
-  const reach = endpoint(settings, env);
+  const reach = endpoint(settings, secrets, env);
 
-  if (key === undefined || key === "") {
-    if (reach.baseURL === undefined)
-      throw new Error(
-        `Needs a key: save one in Settings, or set ${vendorKey} to the key of ${id}`,
-      );
-  } else env[vendorKey] = key;
+  if (!reach.apiKey && !env[vendorKey] && reach.baseURL === undefined)
+    throw new Error(`Add key: save one in Settings > really, or set ${vendorKey} to the key of ${id}`);
 
   const live = make(id, reach);
   const dir = recordingsFolder(env);
@@ -95,7 +95,12 @@ export const open = (
 };
 
 export type Dollar = {
-  readonly settings: { readonly get: () => Promise<Settings> };
+  readonly settings: {
+    readonly get: () => Promise<Settings>;
+    readonly secret: <Name extends keyof Secrets>(of: {
+      readonly name: Name;
+    }) => Promise<Secrets[Name]>;
+  };
 };
 
 export type Hook = (dollar: Dollar, frame: Frame) => Promise<Answer[]>;
@@ -114,7 +119,11 @@ export function register(on: (event: "decide", hook: Hook) => void): void {
         `this Extension answers ${[...answers.keys()].join(" and ")}, not ${frame.point}`,
       );
 
-    const settings = await $.settings.get();
+    const [settings, apiKey, headers] = await Promise.all([
+      $.settings.get(),
+      $.settings.secret({ name: "apiKey" }),
+      $.settings.secret({ name: "headers" }),
+    ]);
 
     const make = (id: string, reach: Endpoint) =>
       noted(model(id, reach), callsFolder(process.env), {
@@ -122,6 +131,6 @@ export function register(on: (event: "decide", hook: Hook) => void): void {
         input: point.input(frame),
       });
 
-    return point.answer(open(settings, process.env, make), frame);
+    return point.answer(open(settings, { apiKey, headers }, process.env, make), frame);
   });
 }

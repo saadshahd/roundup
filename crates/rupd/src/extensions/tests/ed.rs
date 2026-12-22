@@ -224,7 +224,7 @@ import { appendFileSync } from "node:fs";
 export function register(on) {
   on("decide", async ($) => {
     const { model } = await $.settings.get();
-    const key = process.env.ROUNDUP_SECRET_KEY ?? null;
+    const key = await $.settings.secret({ name: "key" });
     appendFileSync(new URL("seen.log", import.meta.url), JSON.stringify({ pid: process.pid, key, model }) + "\n");
     return [{ kind: "yesNo", id: "asks", yes: 0.9, confidence: 0.95 }];
   });

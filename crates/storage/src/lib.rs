@@ -11,12 +11,12 @@ pub use project::{connect, fixture, migrations, revision};
 
 mod added {
     include!(concat!(env!("OUT_DIR"), "/added_migrations.rs"));
-    include!(concat!(env!("OUT_DIR"), "/fresh_regions.rs"));
+    include!(concat!(env!("OUT_DIR"), "/fresh_layout.rs"));
 }
 
 #[cfg(test)]
 use {
-    image::{IDENTITIES, reference},
+    image::reference,
     project::apply,
     rusqlite::Connection,
     rusqlite_migration::{M, Migrations},

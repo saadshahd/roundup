@@ -27,6 +27,7 @@ native = { path = "../../../crates/native" }
 provenance = { path = "../../../crates/provenance" }
 rpc = { path = "../../../crates/rpc" }
 rupd = { path = "../../../crates/rupd" }
+reqwest = { version = "0.13", default-features = false }
 semver = "1"
 storage = { path = "../../../crates/storage" }
 serde.workspace = true

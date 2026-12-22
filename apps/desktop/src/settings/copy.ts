@@ -6,6 +6,8 @@ import type { LastAnswer } from "@contracts/extension_settings/LastAnswer";
 
 const VERDICTS: Record<DecideVerdict, string> = { asks: "the Agent asks you something", reports: "the Agent asks nothing", approve: "allow", hold: "left for you", unsure: "not sure" };
 
+const dayAndTime = (at: number) => new Date(at * 1000).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", numberingSystem: "latn" });
+
 export const copy = {
   adding: "Adding…",
   allowing: "Allowing…",
@@ -182,7 +184,7 @@ export const copy = {
   herdrCore: sharedCopy.herdrCore,
   permissionHint: "Choose permissions for new Agents.",
   /** @prose */
-  engineHint: "Claude Code, unless a Project picks another.",
+  engineHint: "Automatic picks one for each start.",
   /** @prose */
   modelHint: "The engine's own default.",
   fontFamilyHint: "Choose Default to use the bundled font.",
@@ -210,7 +212,43 @@ export const copy = {
   /** @prose */
   noSettingsControl: (control: string, page: string) => `There is no control "${control}" on the ${page} page.`,
   settingsAgents: sharedCopy.agents,
-  settingsProject: "Worktrees and models",
+  settingsEngines: "Engines",
+  enginesDescription: "Which engines start new Agents, and how much each has left.",
+  enginesStart: (label: string) => `New Agents start on ${label}.`,
+  enginesNone: "No engine can take new work.",
+  enginesWait: (label: string, back: number, now: number) => { const hours = Math.max(1, Math.ceil((back * 1000 - now) / 3_600_000));
+
+ return `New Agents wait. ${label} comes back in ${hours} ${hours === 1 ? "hour" : "hours"} (${dayAndTime(back)}).`; },
+  enginesLeft: (pct: number) => `${Math.round(pct)}% left`,
+  enginesResets: (at: number) => `resets ${dayAndTime(at)}`,
+  enginesOut: "out",
+  enginesBack: (at: number) => `back ${dayAndTime(at)}`,
+  enginesFree: "Free models",
+  enginesNoLimit: "no limit",
+  enginesReading: sharedCopy.reading,
+  enginesNotInstalled: "Not installed",
+  enginesFailed: (at: number | null, pct: number | null) => at === null || pct === null ? "Couldn't read just now." : `Couldn't read just now. At ${clockTime.format(new Date(at * 1000))}, ${Math.round(pct)}% was left.`,
+  enginesSwitch: (label: string) => `${label} on`,
+  /** @prose */
+  enginesRead: (at: number | null) => at === null ? "Not read yet" : `Read ${clockTime.format(new Date(at * 1000))} from each engine`,
+  enginesReadAgain: "Read again",
+  enginesReadingNow: "Reading engines…",
+  enginesPicks: "How roundup picks",
+  enginesRuleMost: "Most left",
+  /** @prose */
+  enginesRuleMostLine: "The engine with the most of its plan left starts new Agents.",
+  enginesRuleOut: "Out means skip",
+  /** @prose */
+  enginesRuleOutLine: "An engine that is out is skipped until it comes back.",
+  enginesRuleFree: "Free models last",
+  /** @prose */
+  enginesRuleFreeLine: "Free models start Agents only when every plan engine is out.",
+  enginesRuleOff: "Off means never",
+  /** @prose */
+  enginesRuleOffLine: "An engine turned off here never starts an Agent.",
+  enginesLastWeek: "Last 7 days",
+  enginesAgents: (count: number) => `${count} ${count === 1 ? "agent" : "agents"}`,
+  settingsProject: sharedCopy.worktrees,
   settingsProjectPage: "Project",
   categoryAgents: sharedCopy.agents,
   categoryProject: (name: string) => `Project · ${name}`,
@@ -222,7 +260,7 @@ export const copy = {
   settingsEditor: "Editor",
   codeEditor: "Code editor",
   codeEditorHint: "Opens the text files you click in Terminals, changes and the Rail.",
-  editorAutomatic: "Automatic",
+  editorAutomatic: sharedCopy.automatic,
   linksHeader: "Links header",
   linksHeaderHint: "Show each Agent's links above its Terminal.",
   gpuTerminal: "Experimental GPU terminal",
@@ -245,11 +283,7 @@ export const copy = {
   permissionPlan: "Plan",
   permissionAuto: sharedCopy.auto,
   engine: sharedCopy.engine,
-  effort: "Effort",
-  modelsGroup: "Models",
-  roleDoor: sharedCopy.draftSurface("agent"),
-  roleSubagent: "Subagent",
-  modelDefault: sharedCopy.useDefault,
+  modelDefault: "Use the default",
   fontFamily: "Font family",
   fontSize: "Font size",
   fontSizeRefusal: (min: number, max: number) => `Choose a font size from ${min} to ${max}.`,
@@ -300,8 +334,6 @@ export const copy = {
   worktreesSwitch: "Give each Agent its own Worktree",
   /** @prose */
   worktreesSwitchHint: "Agents work on a copy of the repo and land their changes when done.",
-  /** @prose */
-  pickEngineFirst: "Pick an engine first",
   aboveTerminal: "Above each Terminal",
   fontDefault: "Default (Fira Code)",
   textHint: "Enter to save",
@@ -346,6 +378,8 @@ export const copy = {
   secretSaving: sharedCopy.saving,
   secretSet: "Set",
   secretNotSet: "Not set",
+  secretAdd: "Add key",
+  secretHint: (name: string) => `roundup keeps it in the Keychain. It reads it only when ${name} runs.`,
   headerName: "Header name",
   headerValue: "Header value",
   commandWaits: "Waits for Allow",

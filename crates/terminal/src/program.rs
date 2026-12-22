@@ -24,6 +24,7 @@ impl Terminals {
         Ok(self.kill_in(id).await?)
     }
 
+    #[async_recursion::async_recursion]
     pub(super) async fn kill_in(&self, id: &str) -> Result<(), Error> {
         self.kill_within(id, KILL_WAIT).await
     }
