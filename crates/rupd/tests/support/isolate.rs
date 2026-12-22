@@ -100,7 +100,7 @@ pub fn end_cores(
 }
 
 fn running_under(home: &ScratchHome) -> io::Result<Vec<String>> {
-    let table = output(Command::new("ps").args(["axeww", "-o", "pid=,ppid=,command="]))?;
+    let table = printed(Command::new("ps").args(["axeww", "-o", "pid=,ppid=,command="]))?;
     let servers = if cfg!(target_os = "macos") {
         servers_under(&open_core_files()?, &home.resolved)
     } else {
@@ -167,19 +167,20 @@ pub fn held_by(table: &str, servers: &[String], home: &Path, own: u32) -> Vec<St
         .collect()
 }
 
-fn output(command: &mut Command) -> io::Result<String> {
+fn printed(command: &mut Command) -> io::Result<String> {
     let out = command.output()?;
-    if out.status.success() {
+    if !out.stdout.is_empty() {
         return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
     }
     Err(io::Error::other(format!(
-        "{command:?} failed: {}",
+        "{command:?} printed nothing ({}): {}",
+        out.status,
         String::from_utf8_lossy(&out.stderr)
     )))
 }
 
 pub fn real_homes(home: Option<PathBuf>) -> io::Result<Vec<PathBuf>> {
-    let account = output(Command::new("sh").args(["-c", "eval echo \"~$(id -un)\""]))?;
+    let account = printed(Command::new("sh").args(["-c", "eval echo \"~$(id -un)\""]))?;
     Ok(home
         .into_iter()
         .chain([PathBuf::from(account.trim_end())])
