@@ -640,6 +640,7 @@ mod spare;
 mod spawn;
 mod spots;
 mod steer;
+pub use steer::DOOR_INTERRUPT_LINE;
 mod steer_error;
 mod steer_wait;
 mod stop_handover;
