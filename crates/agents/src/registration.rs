@@ -566,10 +566,16 @@ mod tests {
             Err("gated".into())
         }
 
-        fn toggles(&self) -> Option<crate::claude_code::Toggles> {
+        async fn decide(
+            &self,
+            _: crate::claude_code::Point,
+            _: String,
+            _: Vec<contracts::decide::Question>,
+            _: std::time::Duration,
+        ) -> Result<Vec<contracts::decide::Answer>, String> {
             let _ = self.entered.lock().unwrap().send(());
             let _ = self.gate.lock().unwrap().recv();
-            None
+            Err("gated".into())
         }
     }
 
@@ -593,6 +599,13 @@ mod tests {
             "session_id": conversation});
         for case in ["finish_starting", "finish_resuming", "promote_resuming"] {
             let (_dir, _bus, shared) = crate::tests::shared_over_temp_dir(Arc::new(|| 0));
+            let Ok(mut shared) = Arc::try_unwrap(shared) else {
+                panic!("a second holder of Shared");
+            };
+            let shared = Arc::new_cyclic(|me| {
+                shared.me = me.clone();
+                shared
+            });
             let (release, gate) = std::sync::mpsc::channel();
             let (entered, asked_of) = std::sync::mpsc::channel();
             let gated = Arc::new(Gated {
@@ -600,6 +613,10 @@ mod tests {
                 gate: std::sync::Mutex::new(gate),
             });
             shared.decide.bind(gated.clone());
+            shared.decide.publish(crate::claude_code::Toggles {
+                permission_advice: true,
+                ..Default::default()
+            });
             let id = shared
                 .rail()
                 .insert(NodeKind::Agent, "a", None, Some("1"))
@@ -622,6 +639,7 @@ mod tests {
                 done: tokio::sync::oneshot::channel().0,
             };
             let parked = VecDeque::from([(Actor::daemon(), ask.clone())]);
+            let runtime = tokio::runtime::Handle::current();
             let asking = {
                 let (shared, id) = (Arc::clone(&shared), id.clone());
                 match case {
@@ -633,6 +651,7 @@ mod tests {
                             *gated = parked;
                         }
                         std::thread::spawn(move || {
+                            let _in = runtime.enter();
                             shared
                                 .finish_starting(&id, "1", |named| {
                                     crate::Run::fixture(Arc::new(|| 0), named)
@@ -644,6 +663,7 @@ mod tests {
                         shared.runs().put(&id, resuming(parked));
                         let ack = ack.clone();
                         std::thread::spawn(move || {
+                            let _in = runtime.enter();
                             shared
                                 .observe(Actor::daemon(), &id, "2", Observation::Signal(ack))
                                 .unwrap();
@@ -653,7 +673,10 @@ mod tests {
                         let mut waiting = parked;
                         waiting.push_back((Actor::daemon(), ack.clone()));
                         shared.runs().put(&id, resuming(waiting));
-                        std::thread::spawn(move || shared.promote_parked_resume_ack(&id))
+                        std::thread::spawn(move || {
+                            let _in = runtime.enter();
+                            shared.promote_parked_resume_ack(&id)
+                        })
                     }
                 }
             };
