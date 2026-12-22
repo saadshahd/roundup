@@ -1,6 +1,8 @@
 use super::*;
 use crate::steer_error::SteerError;
 
+const INBOX_READ: Duration = Duration::from_millis(250);
+
 impl Shared {
     /// A4452a: send the coordination text of `id`'s `attempt` to its Claude inbox on a task of its
     /// own, since `agent.spawn` has returned by now. Nothing is typed; a refused write settles to
@@ -160,7 +162,7 @@ impl Shared {
     /// A26b: a Claude Code Agent whose `roundup` MCP server is on takes its first prompt once that
     /// server has reported its Channel, so a first turn never finds a `roundup` tool missing. The
     /// wait ends at the connection, `first_prompt_bound`, a `missing` Channel, or (TS14) `idle`
-    /// with a listening inbox, which can come later than `idle`.
+    /// with a listening inbox, which can come later than `idle` and sends no event of its own.
     async fn wait_for_channel(&self, id: &str, attempt: &str) {
         let mcp = self
             .rail()
@@ -194,9 +196,11 @@ impl Shared {
                 match idle {
                     None => return,
                     Some(true) if self.wiring.inbox_listening(id.to_owned()).await => return,
-                    Some(_) => {}
+                    Some(true) => {
+                        let _ = tokio::time::timeout(INBOX_READ, observed).await;
+                    }
+                    Some(false) => observed.await,
                 }
-                observed.await;
             }
         };
         let _ = tokio::time::timeout(self.first_prompt_bound, ready).await;

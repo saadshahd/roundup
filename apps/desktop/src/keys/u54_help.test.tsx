@@ -43,13 +43,11 @@ const focusableEmulator = (): EmulatorFactory => () => {
 
 const open = async (prompt = "") => {
   const app = createFakeApp();
-  // An Agent's removal asks nothing, so a probe of the remove chord would remove it; "team" runs a Terminal and asks.
   app.handlers["terminal.list"] = () => [info("7", { owner: "team" })];
   app.opened.project = { name: "p", path: "/p" };
   app.handlers["terminal.snapshot"] = () => ({ cols: 80, rows: 24, after: 0, data: "" });
   app.handlers["rail.tree"] = () => [
     mode("w", prompt, { name: "lead" }),
-    // A Workstream gives the free root Agent a Move destination.
     workstream("team"),
     ...["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((id) => agent(id, "idle", "x", { parent: id === "i" ? null : "w" })),
   ];
@@ -86,7 +84,6 @@ const MODS = [
   { altKey: true, shiftKey: true },
 ];
 
-// `⌘N` selects the new Agent, which ends what Forward would reopen, so the sweep presses it last.
 const CODES = [..."ABCDEFGHIJKLMOPQRSTUVWXYZ"].map((letter) => `Key${letter}`).concat([..."0123456789"].map((digit) => `Digit${digit}`), ["BracketLeft", "BracketRight", "Period", "Comma", "Backspace", "Backslash", "Slash", "KeyN"]);
 
 const MODAL_PRESSES = ["meta+shift+KeyF", "meta+shift+KeyM", "meta+shift+KeyP", "alt+meta+KeyT"];
@@ -104,46 +101,35 @@ const boundPresses = async (from: Element, modSets: readonly KeyboardEventInit[]
       if (skip.includes(pressOf(press))) continue;
 
       from.dispatchEvent(press);
-      // `⌘K` arms the leader, which would take every later probe.
       endLeader();
       flush();
 
-      // Only dismiss prompts opened by the sweep; Escape beneath Help would close Help itself.
       if (!help()) {
-        // `⌘/` opens the Ask bar, which would swallow every later probe.
         document.querySelector(".ask-input")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 
-        // The dialog acknowledges the controlled opening before the sweep can dismiss its field.
         if (press.defaultPrevented && code === "KeyT" && mods.metaKey && mods.altKey) {
           await waitFor(() => expect(document.querySelector(".capture-field")).not.toBeNull());
         }
 
-        // `⌥⌘T` opens the capture field, a modal layer that would take every later probe.
         document.querySelector(".capture-field")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 
-        // The App view must close before the next scope probe, preserving its original focus.
         document.querySelector('.settings-view[aria-label="Settings"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 
-        // `⇧⌘M` opens the Mode dialog, a modal layer that would take every later probe.
         if (press.defaultPrevented && code === "KeyM" && mods.metaKey && mods.shiftKey) {
-          // No spawn capacity (an earlier probe's create in flight) binds the key and opens nothing.
           await waitFor(() => expect(document.querySelector(".mode-prompt-dialog")).not.toBeNull(), { timeout: 5000 }).then(async () => {
             document.querySelector(".mode-prompt-dialog")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
             await waitFor(() => expect(document.querySelector(".mode-prompt-dialog")).toBeNull());
           }, () => undefined);
         }
 
-        // `⇧⌘N` opens the spawn prompt, which would stop `⌘K` from opening the switcher.
         document.querySelector(".spawn-prompt-field:not([readonly])")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 
-        // `⇧⌘F` opens the Feedback form, a modal layer that would take every later probe.
         if (press.defaultPrevented && code === "KeyF" && mods.metaKey && mods.shiftKey) {
           await waitFor(() => expect(screen.queryByRole("dialog", { name: feedbackCopy.title })).not.toBeNull(), { timeout: 1000 });
           fireEvent.click(within(screen.getByRole("dialog", { name: feedbackCopy.title })).getByRole("button", { name: feedbackCopy.close }));
           await waitFor(() => expect(screen.queryByRole("dialog", { name: feedbackCopy.title })).toBeNull());
         }
 
-        // `⇧⌘P` opens the Switcher, a modal layer that would take every later probe.
         if (press.defaultPrevented && code === "KeyP" && mods.metaKey && mods.shiftKey) {
           await screen.findByRole("combobox");
           document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
@@ -221,7 +207,6 @@ describe("u54 keyboard help", () => {
 
   it("u54_while_open_the_listed_chords_do_nothing_and_the_rail_does_not_reorder", async () => {
     const app = await open();
-    // The selected Terminal attaches, then asks for its screen; the calls to compare start after that.
     await waitFor(() => expect(app.calls.some(call => call.method === "terminal.snapshot")).toBe(true));
     await waitFor(() => expect(app.calls.some(call => call.method === "deliverable.list")).toBe(true));
     const calls = [...app.calls];
@@ -240,7 +225,6 @@ describe("u54 keyboard help", () => {
     await open("Saved Mode prompt");
     fireEvent.click(rowOf("team"));
     await waitFor(() => expect(document.querySelector('.rail-actions [aria-label="Create"]')).not.toBeNull());
-    // The map chunk loads on idle; in by the sweep, ⇧⌘G mounts the map in place, as on the Mac.
     loadChunksOnIdle(run => run());
     await waitFor(() => expect(chunkImports()["map.project"]).toBeGreaterThan(0));
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -250,7 +234,6 @@ describe("u54 keyboard help", () => {
     await openInTeam();
 
     const listed = CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inRail && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).sort();
-    // Arrow keys are probed for `⌘` alone: the Terminal tabs bind them with other modifiers too.
     const outsideTerminal = document.querySelector<HTMLElement>(".rail-tree")!;
     outsideTerminal.focus();
     const bound = [...new Set([...(await boundPresses(outsideTerminal, MODS, CODES, MODAL_PRESSES)), ...(await boundPresses(outsideTerminal, [{ metaKey: true }], ["ArrowUp", "ArrowDown"])), ...(await boundPresses(outsideTerminal, [{ altKey: true, metaKey: true }], ["KeyN"]))])].sort();
@@ -276,11 +259,8 @@ describe("u54 keyboard help", () => {
 
     const row = rowOf("team");
 
-    // The tree types ahead on ⌥ and a letter, which a Mac makes into another character and Help lists as no chord; ⌥1 to ⌥9 bind from the Terminal's probe above.
-    // ⌘A is the tree's select-all, which one selected row makes no chord either.
     const railPresses = await boundPresses(row, MODS.filter((mods) => !("altKey" in mods)), CODES.filter((code) => code !== "KeyA" && code !== "BracketRight"));
 
-    // A Rail chord binds while focus is in the Rail, and ⌘2 above moved it to the pane.
     const railOnly: string[] = [];
 
     for (const code of ["Backspace"]) {
@@ -288,7 +268,6 @@ describe("u54 keyboard help", () => {
       railOnly.push(...(await boundPresses(row, [{ metaKey: true }], [code])));
     }
 
-    // Unmodified R binds only on a focused Mode row.
     const mode = rowOf("lead");
     mode.focus();
     const restart = new KeyboardEvent("keydown", { key: "r", code: "KeyR", bubbles: true, cancelable: true });
@@ -296,7 +275,6 @@ describe("u54 keyboard help", () => {
 
     if (restart.defaultPrevented) railOnly.push(pressOf(restart));
 
-    // Unmodified M binds only on a focused root Agent with a destination.
     const free = rowOf("i");
     free.focus();
     const move = new KeyboardEvent("keydown", { key: "m", code: "KeyM", bubbles: true, cancelable: true });

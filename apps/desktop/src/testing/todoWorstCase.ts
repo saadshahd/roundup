@@ -59,6 +59,5 @@ export const mountTodoWorstCase = (controls: Controls) => {
   };
 
   group.append(button, count);
-  // Kept outside the App so the harness fixture controls cannot change its row geometry.
   document.body.append(group);
 };

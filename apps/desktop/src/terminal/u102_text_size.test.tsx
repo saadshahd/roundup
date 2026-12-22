@@ -20,7 +20,6 @@ const press = (target: Element, key: string, options: KeyboardEventInit = {}) =>
 const mount = async (exit: () => DaemonExit | null = () => null) => {
   const mounted = await mountPane([terminal("a"), terminal("b")], [info("t-a"), info("t-b")], 0, exit);
   mounted.connected.rail.select("a");
-  // Snapshot parsing schedules reflow in screens.ts; finish it before exercising a size chord.
   await vi.waitFor(() => expect(mounted.app.calls.some((call) => call.method === "terminal.snapshot")).toBe(true));
   await Promise.resolve();
   await Promise.resolve();

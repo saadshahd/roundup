@@ -1,4 +1,3 @@
-// jsdom never evaluates a media query, so a test applies one by unwrapping the `@media` blocks whose features it turns on and dropping the rest.
 export type Setting = "dark" | "more-contrast" | "reduced-transparency" | "reduced-motion";
 
 const FEATURE: Record<Setting, string> = {

@@ -1,6 +1,5 @@
 import { copy } from "./app/copy";
 
-/** The Daemon's coded answer when the Terminal host fails, in App words: no host name, code or hint. */
 const LABELS = {
   core_missing: copy.coreFailure_core_missing,
   unsupported_generation: copy.coreFailure_unsupported_generation,
@@ -21,10 +20,8 @@ const isCoreFailureCode = (code: string): code is CoreFailureCode => Object.hasO
 
 export const coreFailureLabel = (code: string): string => (isCoreFailureCode(code) ? LABELS[code] : LABELS.core_error);
 
-/** The Daemon keeps a core failure's code at the start of its message: `core_closed: ...`, or `machine: core_closed: ...`. */
 const SEGMENT = /^([^\s:]+): /;
 
-/** A start or Restart failure the Daemon names: `Mode <name> (<id>) Attempt <n> Terminal <address> core code <code>: <cause>`. */
 const NAMED = /^(.+?) core code (\S+): /s;
 
 const SUBJECT = /^Mode (.+?) \(\d+\) Attempt (?:\d+|none) Terminal (\S+)$/s;
