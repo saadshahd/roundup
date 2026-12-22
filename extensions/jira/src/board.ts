@@ -79,7 +79,7 @@ export const createBoard = (host: Host) => {
 	const handed = async (ticket: Ticket, agent: string): Promise<void> => {
 		await link(ticket.key, agent);
 
-		if (ticket.category === "new") await changed(host.jira.move( ticket.key, inProgress()));
+		if (ticket.category === "new") await changed(host.jira.move(ticket.key, inProgress()));
 		else await draw();
 	};
 
@@ -138,20 +138,18 @@ export const createBoard = (host: Host) => {
 
 			await draw();
 		},
-		move: async (key: string, status: string): Promise<void> => changed(host.jira.move( key, status)),
+		move: async (key: string, status: string): Promise<void> => changed(host.jira.move(key, status)),
 		add: async (keys: readonly string[]): Promise<void> => {
-			for (const key of keys) {
-				const reply = await host.jira.add(key);
+			const reply = await host.jira.add(keys);
 
-				if (!reply.ok) {
-					notice = lineOf(reply.failure);
-					await draw();
+			if (!reply.ok) {
+				notice = lineOf(reply.failure);
+				await draw();
 
-					return;
-				}
-
-				ticked.delete(key);
+				return;
 			}
+
+			for (const key of keys) ticked.delete(key);
 
 			notice = undefined;
 			await refresh();

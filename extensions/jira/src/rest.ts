@@ -33,7 +33,7 @@ export type Read = { readonly sprint: Sprint | null; readonly backlog: readonly 
 export type Jira = {
 	readonly read: () => Promise<Reply<Read>>;
 	readonly move: (key: string, status: string) => Promise<Reply<null>>;
-	readonly add: (key: string) => Promise<Reply<null>>;
+	readonly add: (keys: readonly string[]) => Promise<Reply<null>>;
 };
 
 export type Send = (url: string, init: RequestInit) => Promise<Response>;
@@ -224,9 +224,9 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 
 		if (!opened.ok) return opened;
 
-		const given_ = opened.value;
-		const get = getter(given_, send);
-		const place = await placeOf(get, given_.projectKey.trim().toUpperCase());
+		const access = opened.value;
+		const get = getter(access, send);
+		const place = await placeOf(get, access.projectKey.trim().toUpperCase());
 
 		if (!place.ok) return place;
 
@@ -239,7 +239,7 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 			category: fields.status.statusCategory.key,
 			points: pointsFields.map((id) => z.number().safeParse(fields[id]).data).find((value) => value !== undefined) ?? null,
 			assignee: fields.assignee ? { id: fields.assignee.accountId, name: fields.assignee.displayName } : null,
-			url: `https://${hostOf(given_.site)}/browse/${key}`,
+			url: `https://${hostOf(access.site)}/browse/${key}`,
 		});
 
 		const tickets = async (path: string): Promise<Reply<readonly Ticket[]>> => {
@@ -283,12 +283,12 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 
 		const wanted = options.value.transitions.find((transition) => transition.to.name === status) ?? options.value.transitions.find((transition) => transition.name === status);
 
-		if (wanted === undefined) return failed("failed", `${key} cannot move to ${status}`);
+		if (wanted === undefined) return failed("failed", `${key} cannot move to ${status}; it can move to ${[...new Set(options.value.transitions.map((transition) => transition.to.name))].join(", ")}`);
 
 		return poster(opened.value, send)(path, { transition: { id: wanted.id } });
 	};
 
-	const add = async (key: string): Promise<Reply<null>> => {
+	const add = async (keys: readonly string[]): Promise<Reply<null>> => {
 		const opened = await given();
 
 		if (!opened.ok) return opened;
@@ -306,7 +306,7 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 
 		if (sprint === undefined) return failed("failed", "There is no active sprint to add to");
 
-		return poster(opened.value, send)(`/rest/agile/1.0/sprint/${sprint.id}/issue`, { issues: [key] });
+		return poster(opened.value, send)(`/rest/agile/1.0/sprint/${sprint.id}/issue`, { issues: keys });
 	};
 
 	return { read, move, add };

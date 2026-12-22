@@ -6,6 +6,8 @@ export type Live = { readonly id: string; readonly name: string; readonly state:
 
 const MAX_LIST = 30;
 
+const SEND_COST = 4;
+
 const words = (text: string, count: number): string => text.split(/\s+/).filter((word) => word !== "").slice(0, count).join(" ");
 
 const slugOf = (text: string): string =>
@@ -30,7 +32,7 @@ const field = (elements: Panel["elements"], id: string, label: string, name: str
 	return id;
 };
 
-export const menuOf = (elements: Panel["elements"], ticket: Ticket, statuses: readonly string[], agents: readonly Live[], backlog: boolean): MenuItem[] => {
+export const menuOf = (elements: Panel["elements"], ticket: Ticket, statuses: readonly string[], agents: readonly Live[], backlog: boolean, cap: number): MenuItem[] => {
 	const key = ticket.key;
 	const start = `start-${key}`;
 
@@ -41,7 +43,9 @@ export const menuOf = (elements: Panel["elements"], ticket: Ticket, statuses: re
 		send: { label: "Start", action: { name: "jira.start", args: { key } } },
 	};
 
-	const sends = agents.slice(0, MAX_LIST).map((agent): MenuItem => {
+	const sends = agents.slice(0, MAX_LIST).flatMap((agent): MenuItem[] => {
+		if (Object.keys(elements).length + SEND_COST > cap) return [];
+
 		const sheet = `send-${key}-${agent.id}`;
 
 		elements[sheet] = {
@@ -51,7 +55,7 @@ export const menuOf = (elements: Panel["elements"], ticket: Ticket, statuses: re
 			send: { label: "Send", action: { name: "jira.send", args: { key, agent: agent.id } } },
 		};
 
-		return { kind: "action", id: `m-${key}-send-${agent.id}`, label: `${agent.name} · ${agent.state}`, action: { name: "jira.sheet", args: { key }, sheet } };
+		return [{ kind: "action", id: `m-${key}-send-${agent.id}`, label: `${agent.name} · ${agent.state}`, action: { name: "jira.sheet", args: { key }, sheet } }];
 	});
 
 	const moves = statuses

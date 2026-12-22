@@ -254,6 +254,15 @@ describe("JR23", () => {
 		expect(textOf(panel)).toContain(`${370 - rows} more in Jira`);
 	});
 
+	it("jr23_ten_agents_still_fit_a_panel", async () => {
+		const read = await readOf({ sprints: [{ ...SPRINT, tickets: tickets(58, "A") }], backlog: tickets(370, "B") });
+		const agents = Array.from({ length: 10 }, (_, index) => ({ id: `ag${index}`, name: `Agent ${index}`, state: "waiting", branch: `b-${index}` }));
+		const panel = panelOf({ read, filter: "all", linked: {}, ticked: new Set(), agents });
+
+		expect(Object.values(panel.elements).filter((element) => element.kind === "card")).toHaveLength(58);
+		expect(Object.keys(panel.elements).length).toBeLessThanOrEqual(500);
+	});
+
 	it("jr23_a_long_summary_is_cut_to_what_a_panel_holds", async () => {
 		const long = "x".repeat(255);
 		const panel = await panelFor({ sprints: [{ ...SPRINT, tickets: [raw("A-1", "To Do", "new", { summary: long })] }], backlog: [raw("B-1", "To Do", "new", { summary: long })] });
@@ -624,6 +633,12 @@ describe("JR10", () => {
 });
 
 describe("JR11", () => {
+	it("jr11_a_move_with_no_transition_names_the_options", async () => {
+		const reply = await jiraOf(writing()).move("A-1", "Nowhere");
+
+		expect(reply).toEqual({ ok: false, failure: { kind: "failed", line: "A-1 cannot move to Nowhere; it can move to Doing, To Do, Code Review, Verify, Done" } });
+	});
+
 	it("jr11_move_to_lists_the_allowed_statuses", async () => {
 		const items = menuOf(await panelFor({}, "all"), "card-A-2");
 		const moves = flat(items).find((item) => item.kind === "submenu" && item.label === "Move to");
@@ -662,12 +677,20 @@ describe("JR12", () => {
 
 		await board.add(["B-1", "B-2"]);
 
-		expect(exec.calls.filter((call) => call.startsWith("add"))).toEqual(["add B-1", "add B-2"]);
+		expect(exec.calls.filter((call) => call.startsWith("add"))).toEqual(["add B-1,B-2"]);
 		expect(last(shown).elements["add-ticked"]).toBeUndefined();
 	});
 
 	it("jr12_the_menu_adds_one_row", async () => {
 		expect(actionOf(menuOf(await panelFor(), "row-B-2"), "Add to sprint")).toMatchObject({ name: "jira.add", args: { keys: ["B-2"] } });
+	});
+
+	it("jr12_no_active_sprint_offers_no_add_to_sprint", async () => {
+		const read = await readOf({ sprints: [] });
+		const panel = panelOf({ read, filter: "all", linked: {}, ticked: new Set(["B-1"]) });
+
+		expect(labels(menuOf(panel, "row-B-1"))).not.toContain("Add to sprint");
+		expect(panel.elements["add-ticked"]).toBeUndefined();
 	});
 
 	it("jr12_a_board_card_has_no_add_to_sprint", async () => {
