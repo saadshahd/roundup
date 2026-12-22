@@ -1,0 +1,20 @@
+# UI: removing a Rail row keeps the user in their Workstream
+
+Module: `apps/desktop` (`src/rail/`, `src/state/`). Ids: U11749a. Acceptance for [#11749](https://github.com/saadshahd/roundup/issues/11749), the owner's report of 2026-12-22: "why when I remove items for a workstream rail it activates the next workstream? that sucks". Narrows U358's "the next row, else the previous row" and U5951a's next-row focus, which read the Rail's flat order and so cross a Workstream's edge. Tests marked planned belong to implementation.
+
+**U11749a a removal never moves the selection out of the Workstream it was in.** Given a Rail with Workstreams W1 and W2 in that order, and the selected row `r` removed, either a child Agent or other row under W1 (a finished row included) or a row that has W1 as its Workstream, when the removal is acknowledged, then the selection and Rail focus move to the nearest surviving row under the same Workstream (the next sibling, else the previous one, as U3474b says), and, when W1 has no row left, to W1 itself; they never move to W2, to a row under W2, or to a row outside W1's subtree. Removing a Workstream itself keeps U358's rule: the next Workstream, else the previous one. Given one selection of several rows removed at once, the same rule applies from the last removed row, within the Workstream that held it; a selection spanning Workstreams falls back within the Workstream of its last removed row. A removal that is refused or fails returns the row and the selection (U358) and changes nothing else. The user's own click, key or drag after the removal wins over this fallback, as U358 says.
+
+The rule is one shared choice of survivor, not one per path. Every path that removes a row under a Workstream calls it, and the same one runs when the Daemon removes the selected row (`reselect` in `state/rail.ts`, after a tree refresh) and the row has no hand-off taker (H7200d): the survivor is within the same Workstream, else the Workstream, else nothing, never a row of another Workstream. A selection of a row that is not under a Workstream (a Project-root Agent) keeps U358's order among root rows.
+
+Paths, each with one planned behavior test that mounts the fixture with W1 holding children `a`, `b` and W2 after it, selects the last child (and, in a second case, the only child) of W1, removes it, and asserts `rail.selected()`, `document.activeElement` and zero selection of W2 or its rows (rule 10; no pixel or copy assertion):
+
+| Path | Holder on main | Planned test |
+| --- | --- | --- |
+| `⇧⌘⌫` on the selected row | `Rail.tsx`, `removeSelected` (U358, U6171a) | `u11749a_chord_removal_stays_in_the_workstream` |
+| Row menu `remove` and a row's retry-removal button | `rail/menu/model.ts`, `requestRemove`; `Rail.tsx`, `onRetryRemoval` | `u11749a_menu_removal_stays_in_the_workstream` |
+| Remove of a multi-row selection | `Rail.tsx`, `removeSelection` (U5690d) | `u11749a_selection_removal_stays_in_the_workstream` |
+| A removal of the selected row by the Daemon or another surface (Undo, Redo, a finished row leaving, a bulk clear of finished rows) | `state/rail.ts`, `reselect` | `u11749a_daemon_removal_stays_in_the_workstream` |
+
+The implementer names any other remove path found under `apps/desktop/src` on the Issue and adds a row and a test for it before the PR is ready; a path already covered by one shared function needs only the one test of its caller. U358's last-row fallback, key repeat, confirmation and failure tests, U5951a, U3787a and H7200d keep their proofs; where one asserts a next row that lies in another Workstream, it is edited to the new rule and named in the PR body.
+
+Policy — scope: no new RPC, App seam command, contract type, Token, copy or motion. Reuse `afterElseBefore` (`keys/survivor.ts`) with the survivor filter limited to the removed row's Workstream subtree (`rail/railTree.ts` topology); add no selection state machine (AGENTS.md rule 9). Rendered policy: the observer is Chromium and the fake App seam; `just capture U11749a` (dark, 1512×950, `tree-40`) shows W1's last child removed with W1 still selected and focused. No native Mac observation is needed.
