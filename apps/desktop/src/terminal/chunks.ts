@@ -46,7 +46,6 @@ export const takeFirst = (backlog: Backlog): void => {
   }
 };
 
-/** Small output events share one parse budget: one event per frame would stretch a burst over hundreds of frames. The head of the queue must hold offset `after`. */
 export const nextChunk = (backlog: Backlog, after: number, limit: number): Uint8Array => {
   const offset = firstOffset(backlog);
   const first = backlog.chunks[backlog.head];
