@@ -173,11 +173,11 @@ const candidates = (source: string): { line: number; text: string }[] => {
     if (node.type === "TemplateLiteral" && /^(?:<span data-pad-color=" "> <\/span>|<mark> <\/mark>|<details data-pad-agents><summary> <\/summary> <\/details>)$/.test(node.quasis.map(part => part.value.cooked ?? "").join(" "))) return;
     const parent = ancestors.at(-1);
 
-    // FontFaceSet.load consumes CSS font syntax, never App copy.
+    // FontFaceSet.load and check consume CSS font syntax, never App copy.
     const call = (parent?.type === "CallExpression" || parent?.type === "OptionalCallExpression") && (parent.callee.type === "MemberExpression" || parent.callee.type === "OptionalMemberExpression") ? parent.callee : null;
     const owner = call?.object;
 
-    if (call?.property.type === "Identifier" && call.property.name === "load" && owner?.type === "MemberExpression" && owner.object.type === "Identifier" && owner.object.name === "document" && owner.property.type === "Identifier" && owner.property.name === "fonts") return;
+    if (call?.property.type === "Identifier" && ["load", "check"].includes(call.property.name) && owner?.type === "MemberExpression" && owner.object.type === "Identifier" && owner.object.name === "document" && owner.property.type === "Identifier" && owner.property.name === "fonts") return;
 
     const uiSetter = (parent?.type === "CallExpression" || parent?.type === "OptionalCallExpression") && call?.property.type === "Identifier" && call.property.name === "setAttribute" && parent.arguments[0]?.type === "StringLiteral" && UI_ATTRIBUTES.test(parent.arguments[0].value) && parent.arguments[1] === node;
 

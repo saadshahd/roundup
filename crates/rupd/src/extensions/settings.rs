@@ -273,7 +273,11 @@ impl Host {
                 format!("setting \"{}\" {cause}", p.name),
             )
         })?;
-        self.keep_setting(daemon, &p.dir, &p.name, &p.value)
+        daemon
+            .agents
+            .set_extension_setting(&p.dir, &p.name, &p.value)?;
+        self.publish(daemon);
+        Ok(())
     }
 
     pub(crate) fn save_setting(

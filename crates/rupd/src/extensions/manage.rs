@@ -184,6 +184,7 @@ impl Host {
             last_answer: LastAnswer::default(),
             description: None,
             off: false,
+            toggles: agents::claude_code::Toggles::default(),
             bundled,
         });
         loaded.bundled = bundled;

@@ -10,7 +10,7 @@ use contracts::extension::{Capability, LastAnswer};
 use serde_json::{Value, json};
 
 use super::child::Child;
-use super::{Daemon, Host, settings};
+use super::{Daemon, Host, Loaded, settings};
 
 pub(crate) struct Decides(pub(crate) Weak<Daemon>);
 
@@ -18,31 +18,83 @@ fn flag(set: &std::collections::BTreeMap<String, Value>, name: &str) -> bool {
     set.get(name) == Some(&Value::Bool(true))
 }
 
+fn toggles_of(set: &std::collections::BTreeMap<String, Value>) -> Toggles {
+    Toggles {
+        stop_judge: flag(set, "stopJudge"),
+        placement: flag(set, "placement"),
+        start_screen: flag(set, "startScreen"),
+        stop_judge_shadow: flag(set, "stopJudgeShadow"),
+        placement_shadow: flag(set, "placementShadow"),
+        start_screen_shadow: flag(set, "startScreenShadow"),
+        screen_ask: flag(set, "screenAsk"),
+        screen_ask_shadow: flag(set, "screenAskShadow"),
+        permission_advice: flag(set, "permissionAdvice"),
+    }
+}
+
+fn decides(loaded: &Loaded) -> bool {
+    loaded.granted.contains(&Capability::Decide) && !loaded.off && loaded.live.is_some()
+}
+
 impl Host {
-    fn deciders(&self, daemon: &Daemon) -> Vec<(String, String, Arc<Child>, Toggles)> {
+    fn deciders(&self) -> Vec<(String, String, Arc<Child>, Toggles)> {
         let state = self.state.lock();
         state
             .loaded
             .iter()
-            .filter(|(_, loaded)| loaded.granted.contains(&Capability::Decide) && !loaded.off)
+            .filter(|(_, loaded)| decides(loaded))
             .filter_map(|(dir, loaded)| {
                 let child = loaded.live.clone()?;
-                let (_, saved) = self.state_of(daemon, dir).ok()?;
-                let set = settings::over_defaults(&loaded.settings, saved);
-                let toggles = Toggles {
-                    stop_judge: flag(&set, "stopJudge"),
-                    placement: flag(&set, "placement"),
-                    start_screen: flag(&set, "startScreen"),
-                    stop_judge_shadow: flag(&set, "stopJudgeShadow"),
-                    placement_shadow: flag(&set, "placementShadow"),
-                    start_screen_shadow: flag(&set, "startScreenShadow"),
-                    screen_ask: flag(&set, "screenAsk"),
-                    screen_ask_shadow: flag(&set, "screenAskShadow"),
-                    permission_advice: flag(&set, "permissionAdvice"),
-                };
-                Some((dir.clone(), loaded.name.clone(), child, toggles))
+                Some((dir.clone(), loaded.name.clone(), child, loaded.toggles))
             })
             .collect()
+    }
+
+    pub(super) fn publish(&self, daemon: &Daemon) {
+        let _one = self.publishing.lock();
+        let dirs: Vec<_> = self
+            .state
+            .lock()
+            .loaded
+            .iter()
+            .filter(|(_, loaded)| decides(loaded))
+            .map(|(dir, loaded)| (dir.clone(), loaded.settings.clone()))
+            .collect();
+        let read: Vec<(String, Toggles)> = dirs
+            .into_iter()
+            .map(|(dir, declared)| {
+                let toggles = daemon
+                    .agents
+                    .extension_state(&dir)
+                    .map(|(_, saved)| toggles_of(&settings::over_defaults(&declared, saved)))
+                    .unwrap_or_default();
+                (dir, toggles)
+            })
+            .collect();
+        let mut state = self.state.lock();
+        for (dir, toggles) in read {
+            if let Some(loaded) = state.loaded.get_mut(&dir) {
+                loaded.toggles = toggles;
+            }
+        }
+        let all: Vec<Toggles> = state
+            .loaded
+            .values()
+            .filter(|loaded| decides(loaded))
+            .map(|loaded| loaded.toggles)
+            .collect();
+        let any = |f: fn(&Toggles) -> bool| all.iter().any(f);
+        daemon.agents.decide_slot().publish(Toggles {
+            stop_judge: any(|t| t.stop_judge),
+            placement: any(|t| t.placement),
+            start_screen: any(|t| t.start_screen),
+            stop_judge_shadow: any(|t| t.stop_judge_shadow),
+            placement_shadow: any(|t| t.placement_shadow),
+            start_screen_shadow: any(|t| t.start_screen_shadow),
+            screen_ask: any(|t| t.screen_ask),
+            screen_ask_shadow: any(|t| t.screen_ask_shadow),
+            permission_advice: any(|t| t.permission_advice),
+        });
     }
 
     fn keep_answer(
@@ -191,7 +243,7 @@ impl Provider for Decides {
         let daemon = self.0.upgrade().ok_or("roundup is closing")?;
         let (dir, _, child, _) = daemon
             .extensions
-            .deciders(&daemon)
+            .deciders()
             .into_iter()
             .find(|(_, _, _, toggles)| toggles.on_or_shadow(point))
             .ok_or("no Extension granted decide is on for this point")?;
@@ -210,23 +262,6 @@ impl Provider for Decides {
             outcome
         });
         asked.await.map_err(|err| err.to_string())?
-    }
-
-    fn toggles(&self) -> Option<Toggles> {
-        let daemon = self.0.upgrade()?;
-        let all = daemon.extensions.deciders(&daemon);
-        let any = |f: fn(&Toggles) -> bool| all.iter().any(|(_, _, _, t)| f(t));
-        Some(Toggles {
-            stop_judge: any(|t| t.stop_judge),
-            placement: any(|t| t.placement),
-            start_screen: any(|t| t.start_screen),
-            stop_judge_shadow: any(|t| t.stop_judge_shadow),
-            placement_shadow: any(|t| t.placement_shadow),
-            start_screen_shadow: any(|t| t.start_screen_shadow),
-            screen_ask: any(|t| t.screen_ask),
-            screen_ask_shadow: any(|t| t.screen_ask_shadow),
-            permission_advice: any(|t| t.permission_advice),
-        })
     }
 
     fn log(&self) -> Option<PathBuf> {
