@@ -843,7 +843,10 @@ fn kind_name(kind: NodeKind) -> &'static str {
 }
 
 fn give(db: &Connection, name: &str) -> rusqlite::Result<()> {
-    db.execute("INSERT OR IGNORE INTO given_names(name) VALUES (?)", params![name])?;
+    db.execute(
+        "INSERT OR IGNORE INTO given_names(name) VALUES (?)",
+        params![name],
+    )?;
     Ok(())
 }
 
