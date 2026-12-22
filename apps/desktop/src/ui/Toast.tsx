@@ -49,10 +49,10 @@ export function createToast(policy: {
 
       const duration = card.duration ?? DURATION;
 
-      if (!Number.isFinite(duration) && !card.body) throw new Error("A timeless Toast needs a body");
+      if (!Number.isFinite(duration)) throw new Error("A Toast needs a time");
       const data: Meta = { glyph: card.glyph, label: card.label, body: card.body, extra: card.extra, duration, closing: false, silent: false };
 
-      store({ id: card.id, type: card.type ?? "info", title: card.name, description: card.content, duration, data, onDismiss() {
+      store({ id: card.id, type: card.type ?? "info", priority: "polite", title: card.name, description: card.content, duration, data, onDismiss() {
         data.closing = true;
 
         if (!data.silent) policy.onDismiss?.(card.id);
@@ -68,14 +68,14 @@ export function createToast(policy: {
   };
 }
 
-export function ToastProvider(props: { toast: ReturnType<typeof createToast>; label: string; pageHidden?: boolean; expanded?: boolean }) {
+export function ToastProvider(props: { toast: ReturnType<typeof createToast>; label: string; expanded?: boolean }) {
   onCleanup(() => props.toast.remove());
 
-  return <ToastRegion toaster={props.toast.store} side="top" aria-label={props.label} class="app-toasts" maxVisible={Infinity} expanded={props.expanded ?? false} data-newest-first={props.toast.newestFirst}>
+  return <ToastRegion toaster={props.toast.store} side="top" shortcut={null} aria-label={props.label} class="app-toasts" maxVisible={Infinity} expanded={props.expanded ?? false} data-newest-first={props.toast.newestFirst}>
     {(card) => {
       const meta = metaOf(card);
 
-      return <Toast class="app-toast" render={(attrs) => <li {...attrs} tabindex="-1" />} onKeyDown={(event) => {
+      return <Toast class="app-toast" render={(attrs) => <li {...attrs} tabindex="-1" />} onMouseDown={(event) => event.preventDefault()} onKeyDown={(event) => {
         if (event.key === "Escape") event.stopPropagation();
       }}>
         {(state) => <div class="app-toast-clip">
@@ -87,9 +87,9 @@ export function ToastProvider(props: { toast: ReturnType<typeof createToast>; la
               <ToastTitle render={(attrs) => <span {...attrs} />}>{card.title}</ToastTitle>
             </span>{" "}
             <ToastDescription render={(attrs) => <span {...attrs} />}>{card.description}</ToastDescription>
-          </button>}>{(body) => <div class="app-toast-body" data-timed={Number.isFinite(meta.duration) ? "" : undefined}>{body()()}</div>}</Show>
+          </button>}>{(body) => <div class="app-toast-body">{body()()}</div>}</Show>
           <Show when={card.type === "error" && !meta.body && meta.label}>{label => <button type="button" data-button="quiet" class="app-toast-report" data-report-failure onClick={() => requestFeedback({ kind: "error", text: label() })}>{copy.report}</button>}</Show>
-          <span class="app-toast-bar" aria-hidden="true" style={{ "--toast-time": `${meta.duration}ms`, "animation-play-state": state.expanded || props.pageHidden ? "paused" : "running" }} />
+          <span class="app-toast-bar" aria-hidden="true" style={{ "--toast-time": `${meta.duration}ms`, "animation-play-state": state.hovered ? "paused" : "running" }} />
         </div>}
       </Toast>;
     }}

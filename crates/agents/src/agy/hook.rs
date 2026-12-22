@@ -4,16 +4,11 @@
 use contracts::{Kind, Status};
 use serde_json::{Map, Value, json};
 
-use std::path::Path;
-
-use crate::hooks::{Shell, Writes};
+use crate::hooks::{LAUNCH_MARK, Writes, heads, resumed, text};
 use crate::id::is_uuid;
 use crate::program_fold::{ProgramAction, blocked_label};
 use crate::{Seen, Source, StopRead, StopTurn};
 
-/// A launch's own acknowledgement of a resume: agy fires no `SessionStart` for `-r`, so the
-/// Daemon makes one to stand for it.
-const LAUNCH_MARK: &str = "roundupLaunch";
 /// An event word, an id or a stop reason.
 const SHORT: usize = 64;
 /// An error shown whole.
@@ -29,14 +24,10 @@ pub(crate) fn owns(payload: &Value) -> bool {
     payload.get("hookEventName").is_some_and(Value::is_string)
 }
 
-fn text<'a>(payload: &'a Value, field: &str) -> Option<&'a str> {
-    payload.get(field).and_then(Value::as_str)
-}
-
 /// What the supervisor reads from one of agy's payloads; `None` when it is not one.
 pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
     let name = text(payload, "hookEventName")?;
-    let resumed = text(payload, LAUNCH_MARK) == Some("resume");
+    let resumed = resumed(payload);
     Some(Seen {
         name,
         prompt: text(payload, "lastUserInput")
@@ -97,38 +88,16 @@ fn tool_name(payload: &Value) -> Option<&str> {
     payload.get("toolCall").and_then(|call| text(call, "name"))
 }
 
+fn tool_path(payload: &Value) -> Option<&str> {
+    text(payload.get("toolCall")?.get("args")?, "Path")
+}
+
 pub(crate) fn writes(payload: &Value) -> Writes {
     let event = text(payload, "hookEventName");
     match tool_name(payload) {
-        Some(SHELL) => Writes {
-            paths: Vec::new(),
-            shell: match event {
-                Some("PreToolUse") => Some(Shell::Started),
-                Some("PostToolUse") => Some(Shell::Ended),
-                _ => None,
-            },
-        },
+        Some(SHELL) => Writes::shell(event, "PreToolUse", "PostToolUse"),
         Some(name) if WRITERS.contains(&name) && event == Some("PostToolUse") => {
-            let named = payload
-                .get("toolCall")
-                .and_then(|call| call.get("args"))
-                .and_then(|args| text(args, "Path"))
-                .map(Path::new);
-            let path = named.and_then(|path| {
-                if path.is_absolute() {
-                    Some(path.to_path_buf())
-                } else {
-                    let cwd = text(payload, "cwd").map(Path::new)?;
-                    cwd.is_absolute().then(|| cwd.join(path))
-                }
-            });
-            Writes {
-                paths: path
-                    .map(|path| path.to_string_lossy().into_owned())
-                    .into_iter()
-                    .collect(),
-                shell: None,
-            }
+            Writes::files(tool_path(payload).into_iter(), text(payload, "cwd"))
         }
         _ => Writes::default(),
     }
@@ -136,22 +105,17 @@ pub(crate) fn writes(payload: &Value) -> Writes {
 
 /// `payload` with only the fields the Daemon reads, each cut where its reader cuts it.
 pub(crate) fn cut(payload: &Value) -> Value {
-    let mut kept = Map::new();
-    let head = |field: &str, max: usize| {
-        text(payload, field).map(|text| Value::from(text.chars().take(max).collect::<String>()))
-    };
-    for (field, max) in [
-        ("hookEventName", SHORT),
-        ("lastUserInput", PROMPT),
-        ("conversationId", SHORT),
-        ("terminationReason", SHORT),
-        (LAUNCH_MARK, SHORT),
-        ("error", LABEL),
-    ] {
-        if let Some(value) = head(field, max) {
-            kept.insert(field.to_owned(), value);
-        }
-    }
+    let mut kept = heads(
+        payload,
+        &[
+            ("hookEventName", SHORT),
+            ("lastUserInput", PROMPT),
+            ("conversationId", SHORT),
+            ("terminationReason", SHORT),
+            (LAUNCH_MARK, SHORT),
+            ("error", LABEL),
+        ],
+    );
     if let Some(cwd) = text(payload, "cwd")
         .filter(|cwd| cwd.len() <= PATH)
         .filter(|_| tool_name(payload).is_some())
@@ -164,12 +128,7 @@ pub(crate) fn cut(payload: &Value) -> Value {
             "name".to_owned(),
             Value::from(name.chars().take(SHORT).collect::<String>()),
         );
-        let path = payload
-            .get("toolCall")
-            .and_then(|call| call.get("args"))
-            .and_then(|args| text(args, "Path"))
-            .filter(|path| path.len() <= PATH);
-        if let Some(path) = path {
+        if let Some(path) = tool_path(payload).filter(|path| path.len() <= PATH) {
             call.insert("args".to_owned(), json!({ "Path": path }));
         }
         kept.insert("toolCall".to_owned(), Value::Object(call));

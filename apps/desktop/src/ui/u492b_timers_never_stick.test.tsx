@@ -39,7 +39,7 @@ it("u492b_a_window_blur_undone_at_once_leaves_toasts_timed", async () => {
   expect(cards()).toBe(0);
 });
 
-it("u492b_an_untimed_toast_without_a_body_is_refused", () => {
+it("u492b_an_untimed_toast_is_refused", () => {
   const toast = mount();
-  expect(() => toast.show({ id: "a", name: "Stuck", content: "Forever", duration: Number.POSITIVE_INFINITY })).toThrow();
+  expect(() => toast.show({ id: "a", name: "Stuck", content: "Forever", body: () => "Forever", duration: Number.POSITIVE_INFINITY })).toThrow();
 });

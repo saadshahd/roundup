@@ -1,13 +1,12 @@
 //! What an Agent's lean launch is remembered as (LC4, LC7).
 
 use crate::id::AgentId;
-use std::io::ErrorKind;
 use std::path::Path;
 
 use rpc::RpcError;
 
 use super::launch::{Launcher, lean_path};
-use super::launch_files::replace_file;
+use super::launch_files::{read_kept, replace_file};
 use super::models::Lean;
 
 impl Launcher {
@@ -25,10 +24,8 @@ impl Launcher {
             return Ok(None);
         };
         let path = lean_path(dir, id);
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
-            Err(err) => return Err(RpcError::internal(format!("{}: {err}", path.display()))),
+        let Some(bytes) = read_kept(&path)? else {
+            return Ok(None);
         };
         serde_json::from_slice(&bytes)
             .map(Some)

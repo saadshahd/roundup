@@ -636,9 +636,12 @@ fn oa7_user_installed_or_disabled_moo_omits_the_bundled_copy() {
 #[test]
 fn oa2_the_bin_comes_from_the_roundup_override() {
     let set = |name: &str| (name == "ROUNDUP_OPENCODE_BIN").then(|| "/opt/oc".into());
-    assert_eq!(launch::bin(set), Path::new("/opt/oc"));
-    assert_eq!(launch::bin(|_| None), Path::new("opencode"));
-    assert_eq!(launch::bin(|_| Some("".into())), Path::new("opencode"));
+    assert_eq!(launch::BIN.named(set), Path::new("/opt/oc"));
+    assert_eq!(launch::BIN.named(|_| None), Path::new("opencode"));
+    assert_eq!(
+        launch::BIN.named(|_| Some("".into())),
+        Path::new("opencode")
+    );
 }
 
 #[test]

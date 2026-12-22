@@ -656,7 +656,7 @@ impl Agents {
     }
 
     /// OA4: the Adapter node `id`'s Engine names.
-    fn adapter_of(&self, id: &str) -> Result<models::Adapter, RpcError> {
+    pub(super) fn adapter_of(&self, id: &str) -> Result<models::Adapter, RpcError> {
         let node = self.shared.rail().node(crate::rail::agent_id(id)?)?;
         models::adapter(node.engine().as_deref())
     }
