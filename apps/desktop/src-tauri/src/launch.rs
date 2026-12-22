@@ -1,4 +1,3 @@
-//! U3787f: native delivery waits for the main webview; URLs stay opaque until link.read.
 use crate::Unpoisoned;
 use std::collections::VecDeque;
 #[cfg(any(target_os = "macos", test))]
@@ -53,8 +52,6 @@ pub(crate) fn deliver<R: Runtime>(app: &AppHandle<R>, request: NativeOpen) {
         .push(request);
 }
 
-/// The single-instance plugin already forwards links on Linux/Windows. macOS delivers
-/// URLs through RunEvent::Opened, which the deep-link plugin alone consumes.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn second_launch<R: Runtime>(app: &AppHandle<R>, args: Vec<String>, cwd: String) {
     if let Some(path) = args.get(1).filter(|arg| !arg.contains("://")) {
@@ -81,8 +78,6 @@ pub(crate) fn second_launch<R: Runtime>(app: &AppHandle<R>, args: Vec<String>, c
     }
 }
 
-/// Subscribe before deep-link initializes: its cold CLI delivery and later OS delivery
-/// then share the event route, with no get_current snapshot that can replay an invocation.
 #[cfg(target_os = "macos")]
 pub(crate) fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("native-open")

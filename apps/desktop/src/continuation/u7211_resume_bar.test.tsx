@@ -65,7 +65,6 @@ const mount = async (setup: Setup) => {
   render(() => <ToastHost><ConnectedProjectContext value={connected}><ResumeBar notify={candidate => toasts.push(candidate)} active={() => true} projects={() => [connected]} /></ConnectedProjectContext></ToastHost>);
   await connected.rail.settled();
 
-  // The line stays mounted and goes empty; it shows only while it has something to say.
   const bar = () => document.querySelector<HTMLElement>(".resume-bar");
 
   const inBar = () => {
@@ -79,7 +78,6 @@ const mount = async (setup: Setup) => {
   return { toasts, reads, sent, select: connected.rail.select, bar, inBar };
 };
 
-/** The card a failure of the line shows as, in the App's Toast region (U7314g). */
 const failure = () => within(screen.getByRole("region", { name: "Updates" }));
 
 const command = () => captureActions(document.body).find(each => each.name === "leader.resume");
@@ -114,7 +112,6 @@ it("u7211a_a_failed_read_says_so_and_retries", async () => {
     return planOf(id, id === "a" ? [action("x1")] : []);
   } });
 
-  // U7314b: the failed read is a Toast with Retry, and holds no place over the Terminal.
   select("a");
   await waitFor(() => expect(notice("alert").textContent).toContain(copy.checkFailed(copy.rpcFailure(CODE))));
   expect(bar()).toBeNull();

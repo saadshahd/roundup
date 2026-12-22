@@ -28,14 +28,12 @@ import { AfterFirstFrame } from "../ui/AfterFirstFrame";
 type DrawerProps = {
   id: number;
   order?: readonly number[];
-  /** The list that opened this Drawer keeps its acknowledged deletion available to Undo. */
   region?: string | undefined;
   onNavigate?: (id: number) => void;
   onComment?: (focus: ReturnType<typeof captureFocus>) => void;
   todos: TodosState;
 };
 
-/** The current Todo follows list Events; TodoHistory captures and acknowledges this opening's read. A body lives under one id: moving to another Todo remounts it, so nothing it holds outlives the Todo it was made for. */
 export const TodoDrawer = (props: DrawerProps) => <Show when={props.id} keyed>{id => {
   const focused = document.activeElement;
   const navigation = focused instanceof HTMLElement && focused.hasAttribute("data-todo-navigation") ? focused.getAttribute("aria-label") : null;
@@ -43,13 +41,11 @@ export const TodoDrawer = (props: DrawerProps) => <Show when={props.id} keyed>{i
   return <TodoDrawerBody {...props} id={id} navigation={navigation} />;
 }}</Show>;
 
-/** U3787h, U8889c: a delete refused while a restore runs is a polite mark in an element the drawer mounts, repeated on each refused press. */
 const RestorePending = (props: { refusal: string | null; uncertain: boolean; press: number }) =>
   <div class="todo-delete-feedback"><AfterFirstFrame><StateMark live="polite" press={props.press} text={!props.uncertain && props.refusal ? props.refusal : null} /></AfterFirstFrame></div>;
 
 type Connected = ReturnType<typeof useConnectedProject>;
 
-/** The list carries no body, so the body comes from one read and then from this Todo's own Events. */
 const createFullTodo = ({ app, events }: Connected, id: () => number, onFailure: (message: string) => void) => {
   const [full, setFull] = createSignal<Todo | null>(null);
 
@@ -85,7 +81,6 @@ const blockerDrafts = (base: Todo, original: Pick<Todo, "title" | "body" | "done
   return { origin, waiting };
 };
 
-/** `navigation` names the header button that had focus when the body was replaced, so the new body returns focus to it. */
 const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
   const connected = useConnectedProject();
   const { app, drawer, drafts, project, events } = connected, shownOwner = createOwnerShown(connected);
@@ -118,7 +113,6 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
     : drafts.undo.uncertain() ? (drafts.undo.ids().length ? copy.todoDeleteUnconfirmed(drafts.undo.ids()) : copy.deleteUnconfirmed)
     : drafts.undo.pending() ? copy.todoRestorePending : null;
 
-  // U6249d F3: a Todo someone else deleted leaves nothing to show, so the Drawer closes; unsaved text kept for it keeps the line that says why.
   const keptText = () => drafts.list().some(draft => draft.destination.surface === "todos" && draft.destination.object === String(props.id));
 
   const [saved, setSaved] = createSignal(0);
@@ -160,11 +154,9 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
     if (!reopening && focused && stayed) focus(() => titleRow?.querySelector<HTMLElement>("p[tabindex]")?.focus());
   });
 
-  // Picks run one after another, each from the list the previous one answered: the list state only catches up when the Event arrives.
   const [answered, setAnswered] = createSignal<Todo | null>(null);
   let picks: Promise<unknown> = Promise.resolve();
 
-  // The list state does not refire when only this Todo's fields change, so the cache watches the blockers itself.
   createEffect(createMemo(() => todo()?.blockers.join(",")), () => { setAnswered(null); }, { defer: true });
 
   const blockerBase = () => answered() ?? todo();
@@ -181,25 +173,20 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
     const targetId = base.id, capture = targeted ? undefined : captured(), original = capture?.after ?? base;
 
     const next = blockersAfter(action, blocker);
-    // Each queued choice owns its revision, even while its History read is outstanding.
     const destination = { surface: "todos", object: String(base.id), recipient: `blockers:${crypto.randomUUID()}` };
     const expected = capture?.seq ?? null;
 
     const { origin, waiting } = blockerDrafts(base, original, action, blocker, expected, next);
 
-    // Each pick owns its field for as long as it runs.
     const [choice, dispose] = createRoot(done => [createDraftField(drafts, destination, blockerSchema), done] as const);
     choice.keep(waiting, null);
 
     const choose = async () => {
-      // A queued add/remove composes with the preceding accepted pick, using one Values/sequence pair.
       let change: Change | undefined;
       const readFailure = await failureOf(async () => { change = (await app.rpc("todo.getHistory", { id: targetId })).changes.at(-1); });
 
-      // Discarding a choice before its read returns never authorizes a later mutation.
       if (!choice.draft()) return;
 
-      // A failed read leaves no change behind.
       if (!change) {
         const unread = new Error(readFailure ?? copy.originalUnverified);
         await choice.send(() => Promise.resolve<Applied<Todo>>({ kind: "refused", error: unread, thrown: unread }));
@@ -223,7 +210,6 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
         return reply;
       });
 
-      // A throw that is no Error is a bug: the queue reports it.
       if (bug !== undefined) throw bug;
 
       if (sent.kind === "skipped") return;
@@ -236,7 +222,6 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
 
     const pick = () => choose().finally(dispose);
 
-    // A bug that rejects one pick is reported, and the picks behind it still run.
     picks = picks.then(pick, (bug) => {
       reportError(bug);
 
@@ -261,7 +246,6 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
  await props.todos.reload();
 
  if (drawer.content() === opening) {
-   // Readback can remove the focused action; keep the Drawer owning its return.
    if (document.activeElement === document.body) focus(() => detail?.focus({ preventScroll: true }));
    drawer.close("key");
 
@@ -274,7 +258,6 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
     });
   };
 
-  // U7310d: a failed change, an unconfirmed delete and a failed title save show as toasts; each refused press repeats the refusal.
   const refusalPress = <Show when={deleteRefused()} keyed>{press => <span>{press > 0 && deletionRefusal()}</span>}</Show>;
   createMessageToast({ started: true, dismiss: () => { setDeleteRefused(0); setFailure(null); }, get message() { return deletionRefusal() && drafts.undo.uncertain() ? deletionRefusal() : failure(); },
     get content() { return deletionRefusal() && drafts.undo.uncertain() ? refusalPress : undefined; }, get recover() { return deletionRefusal() && drafts.undo.uncertain() ? { run: () => drafts.undo.retryDelete(), label: copy.todoDeleteRetry } : undefined; } });
@@ -323,7 +306,6 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
 };
 
 
-/** The Todo's Drawer with the shared list the Shelf reads (U15); it lives while the Drawer does. */
 export const TodoHost = (props: { id: number }) => {
   const todos = useTodoList();
 

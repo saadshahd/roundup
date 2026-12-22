@@ -17,14 +17,12 @@ afterAll(async () => { await page?.close(); });
 
 type Point = { x: number; y: number };
 
-/** CDP's modifier bit for Alt. */
 const ALT = 1;
 
 const rows = '.shelf [data-shelf-group="unassigned"] .todo-list .todo-row-button';
 
 const setup = async () => {
   await page.scheme("dark");
-  // selection keeps tree-40's Todos with only four Rail nodes.
   await page.load("/harness.html?view=workstreams&items=1&seed=selection", 1512, 950);
   await page.until(`() => Boolean(document.querySelector('.shelf-tabs [role=tab]')) && Boolean(document.querySelector('.rail-row[data-branch][aria-expanded]')) && Boolean(window.__fake)`);
   await page.call(`() => {
@@ -36,13 +34,11 @@ const setup = async () => {
     document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control')?.click();
   }`);
   await page.until(`() => document.querySelectorAll(".shelf .todo-list .todo-row-button").length > 2`);
-  // The drop's calls must be the only ones: the seed's own are not counted.
   await page.call(`() => { window.__mark = window.__fake.app.calls.length; }`);
 };
 
 const ids = () => page.call<number[]>(`rows => [...document.querySelector('.shelf').querySelectorAll(rows)].map(b => Number(/#(\\d+)/.exec(b.getAttribute('aria-label'))[1]))`, rows);
 
-/** A point near the start of row `n`'s button, its drag surface (U7276a). */
 const centre = (n: number) => page.call<Point>(`(rows, n) => {
   const b = document.querySelector('.shelf').querySelectorAll(rows)[n].getBoundingClientRect();
   return {x: b.left + 8, y: b.top + b.height / 2};
@@ -57,7 +53,6 @@ const drag = async (from: Point, to: Point, release = true) => {
 
   for (let step = 1; step <= 8; step++) await page.pointer("move", from.x + ((to.x - from.x) * step) / 8, from.y + ((to.y - from.y) * step) / 8);
 
-  // U3800e: a release commits the drop the last painted frame showed, so the last move paints before it.
   await page.call("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))))");
 
   if (release) await page.pointer("up", to.x, to.y);
@@ -97,7 +92,6 @@ run("u3710 dragging sideways sets depth and dragging vertically sets order", () 
     expect(await focusedTodo()).toBe(order[1]);
   });
 
-  // U7276c: ⌥→ makes a focused Todo the last child of the row above, ⌥← puts it just after its parent; one call each, and focus stays on the row.
   it("u7276c_alt_right_nests_under_the_row_above", async () => {
     await setup();
     const order = await ids();
@@ -132,7 +126,6 @@ run("u3710 dragging sideways sets depth and dragging vertically sets order", () 
 
     const order = await ids();
 
-    // An Agent present in selection keeps this blocker outside the unassigned group.
     const extra = await page.call<number>(`async order => {
       const rpc = window.__fake.app.rpc;
       const extra = await rpc('todo.create', {title:'Other blocker',body:null,blockers:null,owner:{kind:'agent',id:'migrate',parent:null}});
@@ -143,7 +136,6 @@ run("u3710 dragging sideways sets depth and dragging vertically sets order", () 
     }`, order);
 
     await page.until(`() => document.querySelector('.shelf [data-todo="' + window.__retainedId + '"] .todo-row-button').getAttribute('aria-label').toLowerCase().includes('blocked')`);
-    // A new owner group slides this row; its animation must finish before measuring the grip.
     await page.call(`async () => { await Promise.all(document.querySelector('.shelf [data-todo="' + window.__retainedId + '"]').getAnimations().map(animation => animation.finished)); }`);
     const second = await centre(1);
 
@@ -187,12 +179,10 @@ run("u3710 dragging sideways sets depth and dragging vertically sets order", () 
     const order = await ids();
     const first = await centre(0);
 
-    // The first gap cannot gain a parent, even beyond the inline edge.
     await drag(first, { x: first.x + 8 * await treeStep(), y: first.y });
     await settled();
     expect(await calls()).toEqual([]);
 
-    // The second row goes one level under the first, however far right the pointer is.
     const second = await centre(1);
 
     await drag(second, { x: second.x + 8 * await treeStep(), y: second.y });
@@ -206,7 +196,6 @@ run("u3710 dragging sideways sets depth and dragging vertically sets order", () 
   }, 60_000);
 
   it.each([1512, 1280])("u4710b_nearest_step_and_unnest_use_distance_at_%s", async width => {
-    // U3800e: the depth changes a quarter of a level past the halfway mark, so 0.7 of a step keeps it and 0.8 changes it.
     for (const fraction of [0.7, 0.8, -1]) {
       await setup();
       await page.resize(width, width === 1280 ? 820 : 950);
@@ -251,7 +240,6 @@ run("u3710 dragging sideways sets depth and dragging vertically sets order", () 
     }`, order);
     await page.until(`() => Boolean(document.querySelector('.shelf .todo-list [aria-level="2"]'))`);
 
-    // U3800e: pressed at the row button's far end, the deeper levels share the room left before the window's edge.
     const far = await page.call<{ from: Point; to: Point }>(`rows => {
       const row = document.querySelector('.shelf').querySelectorAll(rows)[2].getBoundingClientRect();
       const y = row.top + row.height / 2;
@@ -277,7 +265,6 @@ run("u3710 dragging sideways sets depth and dragging vertically sets order", () 
     await page.until(`() => document.querySelector('[role=alert]') !== null`);
     await settled();
     expect(await page.call<string>(`() => document.querySelector('[role=alert]').textContent`)).toBe("todo would wait on itself");
-    // The refused call throws before the fake records it, so nothing else was called.
     expect(await calls()).toEqual([]);
     expect(await ids()).toEqual(order);
   }, 60_000);
@@ -297,7 +284,6 @@ run("u3710 dragging sideways sets depth and dragging vertically sets order", () 
     const first = await centre(0);
     const last = await centre((await ids()).length - 1);
 
-    // First project a different order inside the list, then release outside it.
     await drag(last, { x: last.x, y: first.y }, false);
     await page.pointer("move", 900, 10);
     await page.pointer("up", 900, 10);

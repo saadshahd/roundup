@@ -1,16 +1,9 @@
-//! A9254b: Codex's hook payloads (snake_case JSON on stdin of a `hooks` command), read once where
-//! they enter. Vendor facts: codex-cli 0.174.0, 2026-12-09, from payloads recorded in a real
-//! session. A Codex Signal carries the first prompt for naming only; CA3's fold leaves Status and
-//! Kind untouched.
-
 use serde_json::{Value, json};
 
 use crate::hooks::{LAUNCH_MARK, Writes, heads, resumed, text};
 use crate::{Seen, Source, StopRead, StopTurn};
 
-/// An event word or turn id.
 const SHORT: usize = 64;
-/// The head of the user's text; `name::from_prompt` reads its first words.
 const PROMPT: usize = 1024;
 const PATH: usize = 1024;
 const PATCH: usize = 64 * 1024;
@@ -23,13 +16,10 @@ const PATCH_HEADS: [&str; 4] = [
     "*** Move to: ",
 ];
 
-/// Whether `payload` is one Codex's hook sent: it names its event as `hook_event_name` and carries
-/// Codex's `turn_id` (Claude Code carries `prompt_id` instead).
 pub(crate) fn owns(payload: &Value) -> bool {
     text(payload, "hook_event_name").is_some() && text(payload, "turn_id").is_some()
 }
 
-/// What the supervisor reads from one of Codex's payloads; `None` when it is not one.
 pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
     if !owns(payload) {
         return None;
@@ -49,7 +39,6 @@ pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
     })
 }
 
-/// `payload` with only the fields the Daemon reads, each cut where its reader cuts it.
 pub(crate) fn cut(payload: &Value) -> Value {
     let mut kept = heads(
         payload,

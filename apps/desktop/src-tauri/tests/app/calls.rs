@@ -1,4 +1,3 @@
-//! Scenarios S2 and S3: calls, events and Daemon exits.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::panic, clippy::indexing_slicing)]
 
@@ -286,7 +285,6 @@ fn s1_a_failed_roundup_project_start_exits_non_zero_without_panicking() {
     .build(mock_context(noop_assets()))
     .unwrap();
 
-    // Tauri runs the setup hook when the event loop starts; the project opens after it returns (S1b).
     #[allow(deprecated)]
     app.run_iteration(|_, _| {});
 

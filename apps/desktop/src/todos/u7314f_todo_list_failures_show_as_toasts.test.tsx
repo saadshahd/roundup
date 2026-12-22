@@ -8,12 +8,10 @@ afterEach(cleanup);
 
 const toasts = () => screen.getByRole("region", { name: "Updates" });
 
-/** The reserved lines the screen itself holds, empty or not: a failure has no place in it. */
 const reservedLines = () => [...document.querySelectorAll(".message-body")].filter(line => !line.closest(".app-toasts"));
 
 const elements = (root: Element) => [...root.querySelectorAll("*")];
 
-/** A failed Todos list read is tried 5 times (U6249b) before its failure shows. */
 const READ_ATTEMPTS = 5;
 
 it("u7314f_todo_list_failures_show_as_toasts", async () => {

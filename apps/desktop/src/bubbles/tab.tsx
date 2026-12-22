@@ -22,7 +22,6 @@ import { useDisplayNow } from "../state/clock";
 import { provideFocusTarget } from "../keys/focus";
 import { copy } from "./copy";
 
-/** Calls `leave` each time the App window loses focus, until the returned function runs. */
 const onWindowBlur = (leave: () => void) => {
   // listener-owner: the caller runs the returned function to remove it.
   window.addEventListener("blur", leave);
@@ -54,7 +53,6 @@ const createFirstFocusSelection = (caret: () => ListedDraft["selection"]) => {
   };
 };
 
-/** Everything a Terminal tab reads from the Bubbles that owns it. */
 export type TabContext = {
   props: { screens: Screens };
   connected: ConnectedProject;
@@ -98,8 +96,6 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
   let restored: "none" | "current" = "none";
   const [changed, change] = createSignal(false);
   const [typed, setTyped] = createSignal("");
-  // One draft field per rename: a new session opens a new one over the retained revision it started from.
-  /** Whether this rename holds a draft: it opened on a retained one, or the owner has typed. */
   const kept = () => restored !== "none" || changed();
 
   const submitMode = () => restored === "current" && !changed() ? "enter" : "both";
@@ -143,11 +139,9 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
     if (stale) setEditing(prior => prior?.id === id ? null : prior);
   });
 
-  /** Saves the name; the kept draft is sent with it. */
   const commit = async (draft: Field, value: string) => {
     const live = rail.terminals().find(candidate => candidate.incarnation === destination.object && candidate.id === id && candidate.running);
 
-    // A moved original keeps the draft in the field it was typed in.
     if (!live || readOnly() || base !== nameFor(live)) return;
 
     const renamed = async () => appliedOrRefused(rename(live, value));
@@ -167,12 +161,11 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
     if (sent.kind === "refused") setFailure({ message: plainFailure(sent.error), terminal: live });
   };
 
-  // The check shows exactly when Enter would send a new name (U8132a).
+  // The check shows exactly when Enter would send a new name.
   const sendable = () => typed().trim() !== "" && typed().trim() !== name() && base === name();
 
   const now = useDisplayNow(() => terminal().status !== undefined);
 
-  /** PS12.3: the program's label (the Kind's word when empty) and its age, as the Rail row shows them (PS10.2). */
   const tip = () => {
     const status = terminal().status;
 
@@ -181,7 +174,6 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
 
   const tab = () => document.querySelector<HTMLElement>(`button.terminal-tab[data-bubble="${id}"]`);
 
-  /** U2694b: the tab and Bubble share actions and the same rename editor. */
   const copied = createCopyFeedback();
   createEffect(createMemo(() => terminal().incarnation), copied.reset);
 
@@ -240,7 +232,6 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
 
               onSettled(() => {
                 api().edit();
-                // Switching away from the App saves a changed name; an untouched one stays open.
                 const leaveApp = () => { if (submitMode() === "both" && field && field.value !== initial) api().submit(); };
 
                 // onSettled refuses onCleanup, so the cleanup it returns removes the listener.

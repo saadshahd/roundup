@@ -1,17 +1,11 @@
-//! F5: find, by name, a vendor program running under a Door that the Daemon did not start. The
-//! names come from the Adapters (`claude_code::programs`); this file writes none. It reads the
-//! process table once per scan and prevents nothing.
-
 use std::path::Path;
 
 use fixedbitset::FixedBitSet;
 
 use contracts::agent::Stray;
 
-/// Programs that run the file named after them: their program name is that file's.
 const INTERPRETERS: [&str; 7] = ["sh", "bash", "dash", "zsh", "node", "python", "python3"];
 
-/// One row of `ps -o pid=,ppid=,comm=,args=`.
 #[derive(Debug, PartialEq, Eq)]
 struct Row<'a> {
     pid: u32,
@@ -20,7 +14,6 @@ struct Row<'a> {
     args: &'a str,
 }
 
-/// A topology belongs to the borrowed snapshot; only published Strays outlive it.
 pub(crate) struct Table<'a> {
     rows: Vec<Row<'a>>,
     children: Vec<usize>,
@@ -31,7 +24,6 @@ pub(crate) struct Table<'a> {
     edges: usize,
 }
 
-/// The rows of `table`; a row that is not `pid ppid comm args` is skipped.
 pub(crate) fn parse(table: &str) -> Table<'_> {
     let mut rows: Vec<_> = table
         .lines()
@@ -96,7 +88,6 @@ fn is_program(row: &Row<'_>, programs: &[&str]) -> bool {
                 .is_some_and(|word| programs.contains(&base(word))))
 }
 
-/// Door-owned roots are excluded even when another owned root reaches them.
 pub(crate) fn strays(
     table: &mut Table<'_>,
     marker: &str,
@@ -122,10 +113,8 @@ pub(crate) fn strays(
         {
             continue;
         }
-        // Missing Terminal roots still own rows whose parent PID names them.
         table.pending.push(pid);
     }
-    // Duplicate missing roots must not cause repeated edge visits either.
     table.pending.sort_unstable();
     table.pending.dedup();
     let mut found = Vec::new();
@@ -241,7 +230,6 @@ mod tests {
                 "SCAN doors={doors} prep={prepared:?} walk={:?} total={total:?}",
                 total - prepared
             );
-            // Base 767fa083: 65,557 / 314,713 bytes for this 410-row fixture.
             assert!(total.bytes_allocated < if doors == 1 { 60_000 } else { 120_000 });
         }
     }

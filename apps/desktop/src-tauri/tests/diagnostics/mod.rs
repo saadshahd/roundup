@@ -1,4 +1,3 @@
-//! U3787f: observe the production sink with private-content fixtures.
 use tauri::{
     Manager,
     test::{mock_builder, mock_context, noop_assets},
@@ -217,7 +216,6 @@ fn s5810a_startup_refusal_reaches_user_and_log() {
             config,
             Some(project),
             move |_, message, code| {
-                // This is the native-message dispatch boundary, before dismissal may exit.
                 copy.lock().unwrap().push((message, code));
             },
         )
@@ -237,7 +235,6 @@ fn s5810a_startup_refusal_reaches_user_and_log() {
                 .0
                 .contains("Local data is incompatible with this build.")
         );
-        // The recovery instructions may name the data folder; the identifier may not.
         assert!(
             !observed[0]
                 .0
@@ -303,7 +300,6 @@ fn s5810b_restore_reports_each_refusal_without_losing_projects() {
         };
         wait_for(|| settled(&app.state::<crate::AppState>()));
         wait_for(|| observed.lock().unwrap().len() == if all { 3 } else { 1 });
-        // Dispatch is native, so feedback does not depend on a webview listener existing.
         let observed = observed.lock().unwrap();
         assert_eq!(observed.len(), if all { 3 } else { 1 });
         for (message, name) in observed.iter().zip(if all {

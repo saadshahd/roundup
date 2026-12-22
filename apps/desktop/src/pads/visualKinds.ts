@@ -12,7 +12,6 @@ import { mountStatechart } from "./statechartBlock";
 import { notDrawn, showUnreadable } from "./visualBlocks";
 import type { VisualKind, VisualMount } from "./visualBlocks";
 
-/** Where each renderer comes from. A renderer's module is requested when the first block of its kind mounts, never for a Pad without one. */
 export type Renderers = {
   mermaid(): Promise<MermaidApi>;
   canvas(): Promise<CanvasApi>;
@@ -75,7 +74,6 @@ const lazy = <Api>(load: () => Promise<Api>, mount: (api: Api) => VisualMount): 
   let release: (() => void) | undefined;
   let live = true;
 
-  // A renderer that fails to load or to draw shows the block's text and the failure, never an empty block.
   void load()
     .then((api) => {
       if (live) release = mount(api)(host, context);
@@ -92,18 +90,14 @@ const lazy = <Api>(load: () => Promise<Api>, mount: (api: Api) => VisualMount): 
 
 let renderers = bundledRenderers;
 
-/** Swaps where the renderers come from; a test passes its own. */
 export const useRenderers = (next: Renderers) => {
   renderers = next;
 };
 
-/** The empty Drawing the `/` menu inserts. */
 export const emptyDrawing = { language: "excalidraw", body: '{"type":"excalidraw","version":2,"elements":[]}' };
 
-/** The renderers in use, for the export of a Pad's blocks. */
 export const currentRenderers = () => renderers;
 
-/** The statechart viewer for a surface that draws its own controls, requested as a Pad's is. */
 export const statechartMount = (controls: Controls, ask?: BlockSend): VisualMount => lazy(renderers.statechart, (api) => mountStatechart(api, controls, ask));
 
 const drawnKinds = (ask?: BlockSend) =>
@@ -113,7 +107,6 @@ const drawnKinds = (ask?: BlockSend) =>
     ["excalidraw", { fullScreen: true, textWhenFocused: false, mount: lazy(renderers.canvas, mountDrawing) }],
   ]);
 
-/** PK1: a `pick` block's options are drawn by the kinds above. PK10: a pick, a `toy` block's (TY1) **Use these** and a statechart's **Ask why** each go through `send`. */
 export const visualKinds = (send: BlockSend = (_agent, _text, show) => { show({ kind: "nobody" }); }, record?: BlockPick) => {
   const kinds = drawnKinds(send);
 

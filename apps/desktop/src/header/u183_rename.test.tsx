@@ -205,8 +205,6 @@ it("u2773b_header_late_rejection_keeps_acknowledged_project_title", async () => 
 });
 
 
-// Production opening inventory: focused-tab F2, name double-click, native menu Rename.
-// Recovery in the mounted Strip is copy/discard-only; it opens no additional rename target.
 it.each(["F2", "double-click", "native Rename"] as const)("u3787c_escape_restores_the_name_project_%s", async opening => {
   const { app, view } = await openTabs({ api: [], web: [] });
   const sends = vi.spyOn(app, "renameProject");

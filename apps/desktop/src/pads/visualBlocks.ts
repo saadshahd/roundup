@@ -9,27 +9,22 @@ import { mountFullScreen } from "./fullScreen";
 export type VisualContext = {
   text: string;
   readonly: boolean;
-  /** Replaces this block's text, as the user's own edit of the document. */
   replace(text: string): void;
   place?(): BlockPlace;
 };
 
 export type BlockPlace = { n: number; heading: string | null };
 
-/** Fills `host` with the rendering and returns what releases it. */
 export type VisualMount = (host: HTMLElement, context: VisualContext) => () => void;
 
 export type VisualKind = {
   mount: VisualMount;
-  /** Mermaid shows its text while the cursor is in it; a Drawing is edited only on its canvas. */
   textWhenFocused: boolean;
-  /** VF1: the block carries the Full screen control. */
   fullScreen?: boolean;
 };
 
 type Block = { node: DocumentNode; pos: number; kind: VisualKind };
 
-/** U148: a block that cannot be drawn shows its text and one error line in place of the drawing. */
 export const element = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, className?: string, text?: string) => {
   const node = document.createElement(tag);
 
@@ -53,10 +48,8 @@ export const showUnreadable = (host: HTMLElement, text: string, message: string)
   return () => {};
 };
 
-/** The error line of a renderer that threw or failed to load: its message's first line. */
 export const notDrawn = (failure: Error) => copy.notDrawn(failure.message.split("\n")[0] ?? "");
 
-/** Mounts a block, or shows its text and the failure when its renderer throws. */
 const mountOrShow = (mount: VisualMount, host: HTMLElement, context: VisualContext) => {
   try {
     return mount(host, context);
@@ -67,7 +60,6 @@ const mountOrShow = (mount: VisualMount, host: HTMLElement, context: VisualConte
   }
 };
 
-/** Replaces the paragraph holding the cursor with an empty fenced block; the Pad's `/` menu runs it. */
 export const insertBlock = (view: EditorView, { language, body }: { language: string; body: string }) => {
   const { $from } = view.state.selection;
   const codeBlock = view.state.schema.nodes.code_block;
@@ -110,9 +102,6 @@ const placeOf = (doc: DocumentNode, blocks: Block[], index: number): BlockPlace 
 const focusedIn = (state: EditorState, { node, pos }: Block) =>
   state.selection.from > pos && state.selection.to < pos + node.nodeSize;
 
-/**
- * VF3: a wheel over `host` reaches what it holds only while focus is inside it, or while `free` holds; otherwise nothing inside hears it, so the page beneath scrolls. A press inside focuses `host`; Escape that nothing inside cancelled, a press outside or Tab away give the wheel back. Escape travels on, so a handler the page delegates still hears it.
- */
 const wheelOnFocus = (host: HTMLElement, free: () => boolean) => {
   const focused = () => host.matches(":focus-within");
 
@@ -141,11 +130,7 @@ const wheelOnFocus = (host: HTMLElement, free: () => boolean) => {
   });
 };
 
-/**
- * U148, U149: a fenced block of a visual kind (`mermaid`, `excalidraw`) renders beside its own text. The document keeps the code block, so the stored Markdown is the block's text byte for byte; only an edit changes it.
- */
 export const visualBlocks = (kinds: ReadonlyMap<string, VisualKind>, readonly: () => boolean) => {
-  // What each block's widget was built from, and the text it last wrote itself: a write of its own keeps the widget, any other change builds a new one.
   const slots = new Map<number, { loaded: string; own: string }>();
   // The editor's own first focus puts the cursor in a leading block; only the user's key or pointer opens a block's text.
   let armed = false;
@@ -203,8 +188,6 @@ export const visualBlocks = (kinds: ReadonlyMap<string, VisualKind>, readonly: (
                   leaveFull = mountFullScreen(control, stage, host);
                 }
 
-                // VF1 puts the full-screen layer inside the host; the block there always takes the wheel, and its Escape is the layer's.
-                // VF3: Mermaid has no camera to pan or zoom, so the wheel over it always scrolls the Pad and it never takes focus.
                 if (!block.kind.textWhenFocused) wheelOnFocus(host, () => stage.classList.contains("is-full"));
 
                 const unmount = mountOrShow(block.kind.mount, stage, {

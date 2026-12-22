@@ -4,11 +4,6 @@ import { createRestartable } from "../ink/restartable";
 import type { ConnectedProject } from "../state/connectedProject";
 import type { Screens } from "./screens";
 
-/**
- * U162: the window's native File drop, reported by the App seam, taken by one view of a Terminal: the pane or a Bubble.
- * `body` is the view's rectangle and `terminal` the Terminal it shows. The answer is true while an `over` is inside the rectangle of a Terminal that takes input,
- * so the view shows its ring only while a drop would be taken.
- */
 export const createFileDrop = (
   connected: Pick<ConnectedProject, "app" | "daemonExit">,
   screens: () => Pick<Screens, "emulatorFor" | "exited" | "pasteDropped">,

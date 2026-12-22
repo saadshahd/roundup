@@ -160,6 +160,16 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
     } else {
         None
     };
+    let watchdog = crate::watchdog::Watchdog::start(
+        daemon.agents.locks(),
+        daemon
+            .observers
+            .hang_bound
+            .unwrap_or(crate::watchdog::BOUND),
+    )?;
+    if let Some(gate) = daemon.observers.rail_gate.clone() {
+        crate::observers::hold_rail_at_gate(gate, Arc::clone(&daemon.agents));
+    }
     let daemon = Arc::new(daemon);
     daemon.start_idle_end();
     daemon.start_limits();
@@ -197,8 +207,11 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
                     io::Error::new(io::ErrorKind::TimedOut, "startup notification timed out")
                 })??;
         }
-        let stdin_closed =
-            tokio::task::spawn_blocking(|| io::copy(&mut io::stdin().lock(), &mut io::sink()));
+        let stdin_closed = tokio::task::spawn_blocking(move || {
+            let closed = io::copy(&mut io::stdin().lock(), &mut io::sink());
+            watchdog.stdin_closed();
+            closed
+        });
         tokio::select! {
             served = crate::serve(listener, Arc::clone(&daemon), watchers) => {
                 by = contracts::agent::EndedBy::DaemonRestart;

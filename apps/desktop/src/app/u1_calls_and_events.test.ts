@@ -1,4 +1,3 @@
-// T4902 retires T29 duration setup; existing non-duration proofs below remain.
 import { Channel } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
@@ -399,7 +398,6 @@ describe("u1 calls and events", () => {
   });
 
   it("u1_the_adapter_file_is_the_only_door_to_tauri", () => {
-    // so the only-door check sees adapters added after this test was written
     const sourceFiles = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}", "!../testing/nativeEmulatorHarness.ts"], {
       query: "?raw",
       import: "default",

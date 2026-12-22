@@ -4,7 +4,6 @@ import { copy } from "./copy";
 import { saveViewer, viewer } from "../resize/viewer";
 import { createSlideLifetime } from "../ui/slideLifetime";
 
-/** U4708: the PADS tab and each Pad row draw this one icon. */
 export const PAD_ICON = "sticky-note";
 
 export const SHELF_TABS = [
@@ -14,7 +13,6 @@ export const SHELF_TABS = [
 
 export type ShelfTab = (typeof SHELF_TABS)[number]["value"];
 
-/** U6224: closed, peeking in from the trailing edge without being used, or open. */
 type ShelfPhase = "closed" | "peeking" | "open";
 
 type Kept = { open: boolean; tab: ShelfTab; maximised: boolean };
@@ -26,53 +24,35 @@ const createSettled = <Args extends unknown[]>(run: (...args: Args) => void) => 
 };
 
 export type ShelfFrame = {
-  /** Whether the user has the Shelf open; a peek is not open. */
   open: Accessor<boolean>;
-  /** U6224: the Shelf covers the centre at the pointer's request and nothing is saved. */
   peeking: Accessor<boolean>;
-  /** U6224: a peek is in the layout, sliding in, resting or sliding back; it never reserves width. */
   covering: Accessor<boolean>;
-  /** U6224: slide in over the centre without saving anything. */
   peek: () => void;
-  /** U6224: slide a peek back without saving anything. */
   unpeek: () => void;
-  /** U6224: use turns a peek into the open Shelf, in place and saved. */
   promote: () => void;
-  /** Whether its box is in the layout: false once the close has ended (U369). */
   rendered: Accessor<boolean>;
   /** Whether it sits at its open position; one frame behind `open` while it slides in. */
   shown: Accessor<boolean>;
-  /** True from the first toggle of a Project; a restored state never animates (U370). */
   animated: Accessor<boolean>;
-  /** U3721b: the latest change started by a key, so it slides in the key duration. */
   keyed: Accessor<boolean>;
   maximised: Accessor<boolean>;
   toggleMaximise: (source?: ActivationSource) => void;
-  /** U3721a, U3721b: leave the maximised state with no motion of its own, for a close that already moves; after a closing slide it waits for the slide to end. */
   unmaximise: () => void;
   tab: Accessor<ShelfTab>;
   setTab: (tab: ShelfTab) => void;
   toggle: (source?: ActivationSource) => void;
-  /** U8005a: close the open Shelf without saving, as a view that needs the room asks (`slides` false shows it at once, for a Project switch); the user's own toggle brings it back. */
   fold: (source?: ActivationSource, slides?: boolean) => void;
-  /** U8075: open the Shelf a Changes fold closed, in the fold's duration. */
   unfold: (source?: ActivationSource) => void;
-  /** U8075: the running slide is a Changes fold's, which takes `--duration-layout`. */
   folding: Accessor<boolean>;
-  /** Bind the Shelf whose browser animations retain its content. */
   attach: (element: HTMLElement) => void;
   sliding: Accessor<boolean>;
-  /** Release a slide on a Project switch or removal. */
   settle: () => void;
-  /** Whether the Layout, measured, floats the Shelf over the centre instead of reserving width for it. */
   overlaid: Accessor<boolean>;
-  /** The Layout publishes its measured mode here. */
   setOverlaid: (overlaid: boolean) => void;
 };
 
-/** U370, U373: the Shelf's open state and open tab, one record for every Project, so a Project switch changes none of them. */
+/** One open state and open tab for every Project, so a Project switch changes none of them. */
 export const createShelfFrame = (path: Accessor<string | null>, reducedMotion: Accessor<boolean>, reflow: (() => void) | undefined, initialOpen = true, surface: Accessor<string> = () => "shelf", maximisedByDefault: (surface: string) => boolean = () => false): ShelfFrame => {
-  // What a Project and surface restore to; every signal below starts over from it when either changes.
   const restored = createMemo(() => {
     const at = path();
     const side = surface();
@@ -110,7 +90,6 @@ export const createShelfFrame = (path: Accessor<string | null>, reducedMotion: A
 
   createEffect(restored, () => lifetime.settle(), { defer: true });
 
-  // U3010b: reduced motion switched on mid-slide settles the latest destination now and replays nothing.
   createEffect(reducedMotion, (reduced) => {
     if (!reduced) return;
 
@@ -118,7 +97,7 @@ export const createShelfFrame = (path: Accessor<string | null>, reducedMotion: A
     lifetime.settle();
   }, { defer: true });
 
-  // U8074: a finished slide leaves no `animated` behind, so a later Project switch changes no attribute from true.
+  // A finished slide leaves no `animated` behind, so a later Project switch changes no attribute from true.
   createEffect(lifetime.sliding, (sliding) => { if (!sliding) setAnimated(false); }, { defer: true });
 
   const rendered = () => phase() !== "closed" || lifetime.exiting();
@@ -159,7 +138,6 @@ export const createShelfFrame = (path: Accessor<string | null>, reducedMotion: A
   };
 
   const toggle = (source: ActivationSource = "pointer") => {
-    // U6224: the bar tab, `⌘K B` and the close button turn a peek into the open Shelf where it stands.
     if (peeking()) {
       promote();
 

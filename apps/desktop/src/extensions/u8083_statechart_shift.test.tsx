@@ -8,7 +8,6 @@ type Chart = Extract<Element, { kind: "statechart" }>;
 
 const waiting: (() => void)[] = [];
 
-// The layout is not the subject here: each box sits in its own row, and each call waits until the test lets it finish.
 const graph = vi.fn((boxes: [string, Size][]) => new Promise<Layout>(resolve => waiting.push(() => resolve({
   boxes: Object.fromEntries(boxes.map(([id], row) => [id, { x: 0, y: row * 36 }])),
   routes: {}, labels: {}, width: 120, height: boxes.length * 36,
@@ -20,7 +19,6 @@ afterEach(cleanup);
 
 const chartOf = (...labels: string[]): Chart => ({ kind: "statechart", states: labels.map(label => ({ id: label, label, visits: 0 })), arrows: [] });
 
-/** Lets the layout the chart asked for finish. */
 const finish = async () => {
   await vi.waitFor(() => expect(waiting.length).toBeGreaterThan(0));
   waiting.splice(0).forEach(done => done());

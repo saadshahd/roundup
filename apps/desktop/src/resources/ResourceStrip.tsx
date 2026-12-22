@@ -14,13 +14,11 @@ import { WorktreeControl } from "../changes/WorktreeControl";
 import "./styles.css";
 import { isDoor } from "../state/doorNode";
 
-/** RE8934d: the Agent an Event says moved its numbers (status, tool call, Worktree, resources changed); the strip reads again on each, never on a timer. */
 const movedBy = (event: DaemonEvent): string | null =>
   event.name === "agent.status" ? (event.data.status.kind === "working" ? event.data.id : null) : event.name === "agent.toolCall" || event.name === "agent.resourcesChanged" || event.name === "agent.worktreeState" ? event.data.id : null;
 
 const isRunning = (node: RailNode): boolean => isDoor(node) && node.status?.kind === "working";
 
-/** U444: one value as an icon and its number, named for a screen reader and on hover; a missing value hides with its icon. */
 const Value = (props: { icon: "memory" | "cpu" | "disk"; name: string; text: string }) => (
   <Show when={props.text !== MISSING}>
     <Tip kind="changing" content={props.name}>
@@ -43,7 +41,6 @@ const Values = (props: { memory: string; cpu: string; disk: string }) => (
   </>
 );
 
-/** U444: the centre's last line, under the Terminal, with the selected Agent's memory, CPU and disk only; none of it is on the Rail. The line stays when empty. */
 export const ResourceStrip = () => {
   const { app, events, rail, daemonExit, hasView, hideView } = useConnectedProject();
   const [visible, setVisible] = createSignal(document.visibilityState !== "hidden");
@@ -63,7 +60,6 @@ export const ResourceStrip = () => {
 
   makeEventListener(document, "visibilitychange", onVisibility);
 
-  // No call is pending twice at once, and none is made while the strip is not shown; a push that lands mid-call reads once more after it.
   let pending = false;
   let again = false;
 

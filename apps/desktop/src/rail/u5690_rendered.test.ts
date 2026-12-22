@@ -67,7 +67,6 @@ it("u5690_rendered_selection_actions_on_dense_tree", async () => {
 
     await wait("!!document.querySelector('.rail-row .name')?.textContent.includes('A selected row')");
     await capture("dense-before");
-    // Solid 2 batches the write a click made: each click waits for the next microtask, as a user's separate clicks do.
     await read(`(async () => { for (const id of ${JSON.stringify(chosen)}) { document.querySelector('.rail-row[data-id="'+id+'"]').dispatchEvent(new MouseEvent('click',{bubbles:true,metaKey:true})); await Promise.resolve(); } return true; })()`);
     const point = await read<{ x: number; y: number }>(`(() => { const box = document.querySelector('.rail-row[data-id="${chosen[0]}"]').getBoundingClientRect(); return {x:box.left+80,y:box.top+box.height/2}; })()`);
     await browser("mouse", "move", String(point.x), String(point.y));
@@ -95,7 +94,6 @@ it("u5690_rendered_selection_actions_on_dense_tree", async () => {
     await browser("press", "Escape");
     expect(await read("window.__fake.app.calls.filter(call => ['agent.spawn','agent.resume','agent.stop','rail.startDoor'].includes(call.method))")).toEqual([]);
     await read(`(async () => { for (const id of ${JSON.stringify(chosen)}) { document.querySelector('.rail-row[data-id="'+id+'"]').dispatchEvent(new MouseEvent('click',{bubbles:true,metaKey:true})); await Promise.resolve(); } document.querySelector('.rail-row[data-id="${chosen[0]}"]').focus(); return true; })()`);
-    // AF8717a: the selection holds a row with unsaved work in its folder, and its removal asks nothing.
     await browser("press", "Meta+Shift+Backspace");
     await wait(`!document.querySelector('.rail-row[data-id="${chosen[0]}"]')`);
     expect(await read("window.__question.shown")).toBeNull();

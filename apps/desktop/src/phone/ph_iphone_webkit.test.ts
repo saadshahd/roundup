@@ -17,11 +17,6 @@ import {
 } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-/**
- * PH4 to PH7: the Phone page in WebKit as an iPhone 15 (real touch taps), over a stand-in for the Daemon that speaks its
- * API: the page's own files, an event stream the test can drop, and a record of every call. It starts no Daemon and
- * opens no socket besides its own loopback port. What a Terminal draws is a token no test spells out.
- */
 const page = resolve(
   process.cwd(),
   "../../crates",

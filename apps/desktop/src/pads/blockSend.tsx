@@ -9,10 +9,8 @@ import { IconButton } from "../ui/IconButton";
 import { copy } from "./copy";
 import "./blockSend.css";
 
-/** PK10: what the Pad or Todo holding a block is, to word the Message and to find its Home. */
 export type BlockSource = { name: string; home: string | null; pad?: true; picks?: readonly { block: string; letter: string }[] | undefined };
 
-/** PK10: the line under a block's controls. */
 export type Delivery =
   | { kind: "idle" }
   | { kind: "sending"; to: string }
@@ -23,10 +21,8 @@ export type Delivery =
 
 export type ShowDelivery = (delivery: Delivery) => void;
 
-/** PK10: a block's one send; `text` is the Message without its ` in “<name>”`. */
 export type BlockSend = (agent: string | null, text: string, show: ShowDelivery, joint?: string) => void;
 
-/** PK10: a block's delivery line and the setter that drives it; the space is kept when idle (P17.G5). */
 export const DeliveryLine = (props: { delivery: Delivery }) => {
   const line = () => {
     const delivery = props.delivery;
@@ -58,7 +54,6 @@ export const DeliveryLine = (props: { delivery: Delivery }) => {
   );
 };
 
-/** PK10: for a block drawn as DOM, the line's node to place, its setter and what removes it. */
 export const mountDelivery = () => {
   const [delivery, show] = createSignal<Delivery>({ kind: "idle" });
   const node = document.createElement("div");
@@ -66,7 +61,6 @@ export const mountDelivery = () => {
   return { node, show, dispose: render(() => <DeliveryLine delivery={delivery()} />, node) };
 };
 
-/** PK10: the Door whose Rail name is `agent` when exactly one has it (PK9), else the Door of the source's Home, else none. */
 export const useBlockSend = (source: () => BlockSource | undefined): BlockSend => {
   const connected = useContext(ConnectedProjectContext);
   let turn = 0;

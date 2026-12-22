@@ -1,6 +1,3 @@
-//! HU4: an Extension granted `todos.own` hears, in a `todo` frame, when it gets, loses or is
-//! answered on a Todo it owns, and a loss ends the Agents it started for that Todo.
-
 use contracts::Actor;
 use std::sync::Weak;
 
@@ -17,8 +14,6 @@ use super::node::node_id;
 use crate::Daemon;
 
 impl Host {
-    /// Writes `notice` to the Extension that holds the Todo, once it runs and is granted
-    /// `todos.own`. `taken` and `lapsed` also stop the Agents it started for that Todo.
     pub(super) async fn tell(&self, daemon: &Daemon, notice: Notice) {
         let Notice {
             holder,
@@ -54,7 +49,6 @@ impl Host {
         }
     }
 
-    /// Sends what an Extension missed while it was not running, once `dir` runs as `child`.
     pub(super) async fn tell_unheard(&self, dir: &str, child: &Child) {
         let actor = node_id(dir);
         let missed: Vec<ToExtension> = {
@@ -68,7 +62,6 @@ impl Host {
         }
     }
 
-    /// Stops every Agent `holder` started for `todo`, and no other.
     async fn stop_agents_for(&self, daemon: &Daemon, holder: &Actor, todo: u32) {
         let agents: Vec<String> = {
             let mut runs = self.todo_agents.lock();
@@ -90,7 +83,6 @@ impl Host {
     }
 }
 
-/// HU4b: tells each Extension that started an Agent when it ends, until the Bus closes.
 pub(super) async fn hear_agents_end(mut events: rpc::Live, daemon: Weak<Daemon>) {
     loop {
         match events.recv().await {
@@ -124,8 +116,6 @@ pub(super) async fn hear_agents_end(mut events: rpc::Live, daemon: Weak<Daemon>)
 }
 
 impl Host {
-    /// Remembers `agent`, which `manifest`'s Extension started, so its end is told once, when the
-    /// Extension is granted `todos.own`.
     pub(super) fn hear_end_of(&self, agent: &str, manifest: &Manifest) {
         if manifest.granted.contains(&Capability::TodosOwn) {
             self.heard_agents
@@ -134,9 +124,6 @@ impl Host {
         }
     }
 
-    /// Writes `ended` once to the Extension that started `agent`, if it still holds `todos.own`.
-    /// While the Extension is not running the frame waits, and `tell_unheard` sends it once the
-    /// restarted child has registered (HU70).
     async fn tell_ended(&self, agent: &str, result: AgentResult) {
         let Some(dir) = self.heard_agents.lock().remove(agent) else {
             return;
@@ -149,8 +136,6 @@ impl Host {
         self.send_agent_frame(&dir, agent, frame).await;
     }
 
-    /// HU86: writes `idle` to the Extension that started `agent` once per turn end, and keeps the
-    /// Agent remembered for its end.
     async fn tell_idle(&self, agent: &str) {
         let Some(dir) = self.heard_agents.lock().get(agent).cloned() else {
             return;

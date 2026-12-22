@@ -6,7 +6,6 @@ import { KindGlyph } from "../ink/KindGlyph";
 import { railAge } from "../shelf/Age";
 import { copy } from "./copy";
 
-/** SH25: the Guest's copy of a shared Workstream. A Mac is named only by its chip; only the Guest's own rows open a Terminal. */
 export const SharedRows = (props: { shared: ShareCopy; login: string; now: number; onOpen: (agent: string) => void }): JSX.Element => (
   <section class="share-rows" aria-label={props.shared.snapshot.name}>
     <header class="share-rows-head">

@@ -1,26 +1,17 @@
-//! CP1: the table of language servers, and finding one. A server counts only when its version
-//! reads as one that speaks `--lsp` and its initialize answer advertises call hierarchy.
-
 use std::path::{Path, PathBuf};
 
 use contracts::agent::{CallPathCause, ServerLookup};
 
-/// One language: its extensions and the executable to run as a server.
 pub(super) struct Row {
     pub language: &'static str,
     pub extensions: &'static [&'static str],
     pub program: &'static str,
     pub args: &'static [&'static str],
-    /// The first major version whose executable speaks the server protocol.
     pub first_major: u32,
     pub name: &'static str,
-    /// Where a project carries its own copy, under the Worktree.
     pub local: Option<&'static str>,
-    /// The `languageId` of a document sent to it.
     pub language_id: &'static str,
-    /// What a missing server reads as.
     pub not_installed: &'static str,
-    /// CP5, RA3: the time a trace has.
     pub limit: std::time::Duration,
 }
 
@@ -52,13 +43,11 @@ const ROWS: [Row; 2] = [
     },
 ];
 
-/// Languages the Daemon names though it has no server row for them: they read as no server.
 const NAMED: [(&str, &str); 3] = [("py", "python"), ("go", "go"), ("js", "javascript")];
 
 impl Row {
-    /// RA2: what the server is started with. Rust gets its own target directory under the
-    /// Daemon's cache and cargo offline and locked, so it takes no lock the Agent's cargo needs,
-    /// writes nothing in the Agent's `target/` and fetches nothing.
+    /// Rust gets its own target directory and offline, locked cargo, so it takes no lock the
+    /// Agent's cargo needs, writes nothing in the Agent's `target/` and fetches nothing.
     pub(super) fn launch(
         &self,
         target: &Path,
@@ -117,8 +106,7 @@ fn cause(kind: &str, detail: String) -> CallPathCause {
     }
 }
 
-/// The server for `language` in the project at `root`: its own copy, then PATH. Runs only the
-/// executable's version read, in `root` so a project's toolchain file picks the toolchain.
+/// The version is read in `root` so a project's toolchain file picks the toolchain.
 pub(super) fn find(
     language: &str,
     root: &Path,

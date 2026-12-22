@@ -4,14 +4,9 @@ type Entry<Cause> = { cause: Cause; stint: number | undefined };
 
 type Stints<K> = { stints: ReadonlyMap<K, number>; next: number };
 
-/**
- * P3557c: a failure that belongs to an item. It shows only while its key is present, and a key that
- * left and came back starts clean. `"unknown"` (a fault) keeps every failure as it stands.
- */
 export const createItemFailures = <K, Cause = string>(present: Accessor<readonly K[] | "unknown">) => {
   const [record, setRecord] = createStore<Record<string, Entry<Cause> | undefined>>({});
 
-  // Each stretch a key is present has its own number, so a failure set in an earlier stretch never shows again.
   const stretches = createMemo<Stints<K>>((previous = { stints: new Map(), next: 0 }) => {
     const keys = present();
 

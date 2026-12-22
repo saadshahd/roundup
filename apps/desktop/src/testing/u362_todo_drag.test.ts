@@ -112,20 +112,17 @@ run('u362 rendered Todo drag that moves nothing', () => {
     const elsewhere = await point('.shelf-head');
     const calls = () => page.call<string[]>(`() => window.__fake.app.calls.filter(c => c.method === 'todo.move' || c.method === 'todo.reorder').map(c => c.method)`);
 
-    // Escape over a Home.
     await page.pointer('down', from.x, from.y);
     await page.pointer('move', home.x, home.y);
     expect(await page.call(`() => Boolean(document.querySelector('[data-todo-drop]'))`)).toBe(true);
     await page.press('Escape', 'Escape');
     await page.pointer('up', home.x, home.y);
     expect(await page.call(`() => document.querySelector('[data-todo-drop]')`)).toBeNull();
-    // Over a Home, then back out of the Rail and released there.
     await page.pointer('down', from.x, from.y);
     await page.pointer('move', home.x, home.y);
     await page.pointer('move', elsewhere.x + 10, elsewhere.y);
     expect(await page.call(`() => document.querySelector('[data-todo-drop]')`)).toBeNull();
     await page.pointer('up', elsewhere.x + 10, elsewhere.y);
-    // An Agent row is no Home.
     const agent = await point('.rail-row:not([data-branch])');
     await page.pointer('down', from.x, from.y);
     await page.pointer('move', agent.x, agent.y);

@@ -1,4 +1,3 @@
-//! R24 measurement-only, run-owned evidence. No RPC accepts code or a destination path.
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -316,7 +315,6 @@ fn finish<R: Runtime>(app: &tauri::AppHandle<R>) {
         return;
     }
     let handle = app.clone();
-    // Only shutdown has a deadline; no timer wakes the measured idle workload.
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         let state = handle.state::<Collector>();

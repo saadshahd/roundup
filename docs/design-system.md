@@ -223,6 +223,19 @@ Each rule of `web.css` that moves a computed style of an element the App renders
 - `[data-slot="tree-indicator"]`: `display: inline-flex` and `flex-shrink: 0`, the chevron's box; its colour and rotation are overridden in `ui/Tree.css`.
 - `[data-slot="toast-list"]`: the stack's flex column, zero margin and padding and no list marker; its gap is overridden in `ui/Toast.css`.
 
+### Library overrides in Pad and Todo sheets
+
+- Crepe and ProseMirror themes are not imported: their literal declarations enter D1 even when a later rule overrides them.
+- Some rules stay unlayered or carry extra specificity, to win over library and reading sheets whatever the chunk load order.
+- Crepe's inline heading menu is clipped by a scroll container, so opening it releases the overflow.
+- Excalidraw's z-indexed layers are stacked inside the surface, so Edit and the box buttons still take clicks.
+- Excalidraw 0.18.1 draws its compact bottom bar on short canvases with no prop to drop it, and its button colour rule outranks the quiet ink.
+- Crepe shows the block menu before floating-ui places it, so it stays hidden until placed, or a resting pointer picks an item.
+- Crepe's reset replaces native text selection with its object-selection wash.
+- The active-row slot has a fixed width, because a `ch` width grows with the row's bold face.
+- ui-sdk gives every radio slot a fixed control height with no wrapping, which clips a pick cell to one letter.
+- Todo drawer rows inherit one font size, so the `ch`-based reading width resolves to the same edge.
+
 ### Icon meaning and inventory (U4898)
 
 D19 is critic-only specification policy; it adds no DOM, SVG-path or pixel assertion. Apply it to every PR adding or changing an icon, including a direct library import, status mark, dynamic name or wrapper caller. Resolve every alternative, assign its existing glossary term and role (identity, state or action), then compare the changed glyph with all inventory rows. The same action across objects is one concept; two object terms are not. Bare circles, dots, squares and rotated squares form the status families; compound drawings such as `bot` and `workflow` do not become bare squares because they contain square nodes. Render each changed icon beside its actual neighbours at its production size in both themes. The critic's explicit D19 approval is the only outside visual acceptance; no user or Mac-only check is added. U4898 specifies the paired Rail captures and retains all other passing Checks.

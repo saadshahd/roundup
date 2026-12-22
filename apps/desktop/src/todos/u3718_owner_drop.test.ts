@@ -54,7 +54,6 @@ it("u3718_a_refused_assign_keeps_the_row_and_shows_its_cause", async () => {
   await vi.waitFor(() => expect(shown).toHaveBeenCalledWith("no such agent"));
 });
 
-// Hit-test inputs stand in for browser coordinates; assertions concern target routing only.
 it.each(["own-group", "outside"])("u3718_no_owner_assignment_target_for_%s", async place => {
   const { connected, todos } = await mountTodos([todo(1)]);
   const group = document.querySelector<HTMLElement>('[data-shelf-group="unassigned"]')!;

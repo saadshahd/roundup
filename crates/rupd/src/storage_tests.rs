@@ -1,4 +1,3 @@
-//! N16, U5740c: the Daemon over the Project schema `storage` owns.
 use rusqlite::Connection;
 use rusqlite_migration::Migrations;
 use std::path::Path;
@@ -12,7 +11,6 @@ const STORES: [&str; 6] = [
     "digest",
 ];
 
-/// What the retired standalone Messages and Digest stores created, which the Project must still hold.
 fn standalone_messages(current: &mut Connection, digest: bool) {
     let sql: &[&str] = if digest {
         &[
@@ -58,7 +56,6 @@ mod standalone {
     include!("../tests/support/store_migrations.rs");
 }
 
-/// The Pads crate's migration files as a standalone store built them, for the expected schema.
 fn pads_standalone(db: &mut Connection, _: &Path) -> rusqlite::Result<()> {
     use rusqlite_migration::M;
     Migrations::new(vec![
@@ -67,19 +64,15 @@ fn pads_standalone(db: &mut Connection, _: &Path) -> rusqlite::Result<()> {
         M::up(include_str!("../../pads/migrations/003/up.sql")),
         M::up(include_str!("../../pads/migrations/004/up.sql")),
         M::up(include_str!("../../pads/migrations/005/up.sql")),
-        // P7499a: the Project's own migration adds the column the Pads crate now reads.
         M::up(include_str!(
             "../../storage/migrations/project/0059-pad-visibility.sql"
         )),
-        // LH19: the Project's own migration adds the creator column the Pads crate now reads.
         M::up(include_str!(
             "../../storage/migrations/project/0064-pad-creator.sql"
         )),
-        // P18: the Project's own migration adds the Revision history the Pads crate now reads.
         M::up(include_str!(
             "../../storage/migrations/project/0091-pad-rounds.sql"
         )),
-        // PA1: the Project's own migration adds the need column the Pads crate now reads.
         M::up(include_str!(
             "../../storage/migrations/project/0093-pad-need.sql"
         )),
@@ -91,11 +84,9 @@ fn pads_standalone(db: &mut Connection, _: &Path) -> rusqlite::Result<()> {
     .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))
 }
 
-// The prefix just before 0046-delete-reactions, the migration these tests retire tables with.
 fn saved_prefix_before_reactions_retire() -> (tempfile::TempDir, Connection, usize) {
     let dir = tempfile::tempdir().unwrap();
     let mut db = Connection::open(dir.path().join("project.db")).unwrap();
-    // The migrations before 0046-delete-reactions: a later migration must not move the prefix.
     let prefix = 45;
     Migrations::new(storage::migrations()[..prefix].to_vec())
         .to_latest(&mut db)
@@ -204,7 +195,6 @@ async fn n16_all_stores_share_one_project_database() {
         "message_sender_names".to_owned(),
         "CREATETABLEmessage_sender_names(agentTEXTPRIMARYKEYNOTNULL,nameTEXTNOTNULL)".to_owned(),
     );
-    // Publications extend the Project owner, rather than a second standalone store.
     resize_schema
         .execute_batch(include_str!(
             "../../storage/migrations/project/0004-deliverables.sql"
@@ -216,7 +206,6 @@ async fn n16_all_stores_share_one_project_database() {
         ))
         .unwrap();
     expected.extend(standalone::schema(&resize_schema));
-    // Project-only retention observes the same Message admission/receipt transaction.
     resize_schema
         .execute_batch(include_str!("../../messages/migrations/001/up.sql"))
         .unwrap();
@@ -236,7 +225,6 @@ async fn n16_all_stores_share_one_project_database() {
     expected.extend(standalone::schema(&resize_schema));
     let rail = include_str!("../../storage/migrations/project/0027-rail-deletions.sql");
     resize_schema.execute_batch(rail).unwrap();
-    // B6506: the Messages' payload column is the one Project migration.
     resize_schema
         .execute_batch(include_str!(
             "../../storage/migrations/project/0052-message-payload.sql"
@@ -250,7 +238,6 @@ async fn n16_all_stores_share_one_project_database() {
     expected.extend(standalone::schema(&resize_schema));
     let mut retention = Connection::open_in_memory().unwrap();
     agents::schema::open(&mut retention, Path::new("agents")).unwrap();
-    // U7946a: the Project adds a delivery's `cause` by 0065, after the Message columns; replay that order.
     retention
         .execute_batch(
             "ALTER TABLE instruction_deliveries DROP COLUMN cause;
@@ -349,41 +336,27 @@ async fn n16_all_stores_share_one_project_database() {
     ] {
         expected.remove(name);
     }
-    // The standalone Agents store keeps its frozen head; the Project drops the answers table.
     expected.remove("decision_answers");
     expected.remove("decision_answers_agent");
     expected.remove("chains");
     expected.remove("iterations");
     let mut actual: std::collections::BTreeMap<_, _> =
         standalone::schema(&db).into_iter().collect();
-    // DCL6: the Daemon's settlement markers have no standalone store; they are proved through its RPC.
     actual.remove("door_settlement");
-    // EP8: the panel render counter is the Daemon's own; the EP8 tests prove it through the Daemon.
     actual.remove("panel_render");
-    // EP23: the Extension store is the Daemon's own; the EP23 tests prove it through the Daemon.
     actual.remove("extension_store");
-    // HU3: the Todo lease is the Daemon's own; the HU3 tests prove it through the Todos store.
-    // HU13: the CI runs and the sends the Daemon owes are the Daemon's own; the HU13 tests prove them through its RPC.
     actual.retain(|name, _| !name.starts_with("ci_run") && name != "ci_owed");
     actual.remove("todo_lease");
-    // HU5: the Todo question is the Daemon's own; the HU5 tests prove it through the Todos store.
     actual.remove("todo_question");
     actual.remove("todo_question_todo");
-    // M5159c: no migration drops the retired Checkpoint tables; no store creates or reads them.
     actual.remove("checkpoints");
     actual.remove("marks");
-    // MC20: the report Marks are the Daemon's own; they are proved through its RPC.
     actual.remove("report_marks");
-    // SCL8775: a clear's pad count is the Daemon's own; the SCL8775 test proves it through `link.read`.
     actual.remove("clear_pads");
-    // RC8901f, RC8901l: the Project's indexes for `import.list` and a Rail change; the Agents and Messages stores keep their frozen heads.
     actual.remove("nodes_conversation");
     actual.remove("receiver_generations_open");
-    // RC8901c: the per-Door pending weight is the Project's own; RC8901c's test proves it through the Messages store.
     actual.retain(|name, _| !name.starts_with("door_waiting"));
-    // TR8929d: the Workstreams the Queue counted as running are the Project's own; the Queue test proves them through `workstream.queue`.
     actual.remove("workstream_running");
-    // C7707c: the search index and its triggers are the Project's own; `search.find` proves them through the Daemon.
     actual.retain(|name, _| {
         !["todos_fts", "messages_fts", "pads_fts"]
             .iter()
@@ -438,8 +411,6 @@ async fn n16_all_stores_share_one_project_database() {
         )
         .await
         .unwrap();
-    // A stopped child is sufficient for Digest's persisted cursor; no Terminal or Message
-    // delivery is needed to exercise that store's production write path.
     db.execute(
         "INSERT INTO nodes(kind,name,parent,ord) VALUES('agent','stopped child',?,0)",
         [&ws],
@@ -549,8 +520,6 @@ async fn u5740c_current_project_drops_only_retired_tables() {
     )
     .unwrap();
     db.execute("INSERT INTO reaction_firings(id,reaction,operation,ordinal,message,matched,definition,evidence) VALUES('firing-kept','retired','auto-1',1,5900,1,?1,'accepted evidence')", [&record]).unwrap();
-    // Kept replay must cross a full page of retired Events, keep original numbers,
-    // and tolerate a retired final row without changing the persisted log.
     db.execute_batch(
         r#"
         INSERT INTO events(id,event) VALUES
@@ -579,7 +548,6 @@ async fn u5740c_current_project_drops_only_retired_tables() {
             ],
         )
     };
-    // 0046 runs here with the later migrations, so the open leaves the retained tables as they stand.
     Migrations::new(storage::migrations())
         .to_latest(&mut db)
         .unwrap();
@@ -639,7 +607,6 @@ async fn u5740c_current_project_drops_only_retired_tables() {
                 .iter()
                 .all(|event| matches!(event.data, contracts::EventData::RailChanged))
         );
-        // Opening a persisted Agent never starts a Terminal/program or adds a Message.
         assert_eq!(daemon.terminals.list().await.len(), 0);
         assert_eq!(
             db.query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0))
@@ -677,20 +644,16 @@ fn u5740c_other_representations_are_unchanged_on_refusal() {
     }
 }
 
-/// R3696c: these stores (Touches opens through `connect`, which reads the schema once) have no startup recovery and `storage::connect` already initialized WAL.
-/// Holding SQLite's read lock closed detects an eager schema read without a timing threshold.
 #[test]
 fn r3696c_idle_project_stores_do_not_read_the_schema_on_open() {
     let dir = tempfile::tempdir().unwrap();
     storage::connect(dir.path()).unwrap();
-    // N22: Pads, Todos and Touches all open through `storage::connect`, which checks the schema, so none stays idle under the lock.
     let bus = rpc::Bus::new();
     drop(pads::Pads::open(dir.path(), bus.clone()).unwrap());
     drop(todos::Todos::open(dir.path(), bus).unwrap());
     drop(provenance::Touches::open(dir.path()).unwrap());
 }
 
-/// The Todos migrations as the pre-N22 standalone store ran them.
 fn todos_schema(db: &mut Connection, _: &Path) -> rusqlite::Result<()> {
     for sql in [
         include_str!("../../todos/migrations/001/up.sql"),
@@ -703,7 +666,6 @@ fn todos_schema(db: &mut Connection, _: &Path) -> rusqlite::Result<()> {
         include_str!("../../todos/migrations/009/up.sql"),
         include_str!("../../todos/migrations/010/up.sql"),
         include_str!("../../todos/migrations/011/up.sql"),
-        // T7708a: the Project's own migration adds the columns the Todos crate now reads.
         include_str!("../../storage/migrations/project/0060-todo-pr.sql"),
         include_str!("../../storage/migrations/project/0081-todo-owner-change.sql"),
         include_str!("../../storage/migrations/project/0088-todo-handling.sql"),

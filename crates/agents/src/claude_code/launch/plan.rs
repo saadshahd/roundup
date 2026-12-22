@@ -1,6 +1,4 @@
-//! What a launch is: the argv, the files and the permission mode, decided from facts already
-//! read. Nothing here touches the disk, the environment or the clock; `write` reads the facts and
-//! then writes the plan.
+//! Pure: `write` reads the facts and writes the plan.
 #![deny(clippy::fn_params_excessive_bools, clippy::too_many_lines)]
 
 use crate::id::AgentId;
@@ -19,21 +17,14 @@ use super::paths::Paths;
 use super::{INTENT_MISSING, Launcher, STATE_EVENTS};
 use crate::brief::{self, Role};
 
-/// The facts of one launch that `write` reads before the plan is made.
 pub(super) struct Facts {
-    /// The user's and Project's settings, read to decide roundup's own keys, never written.
     pub carried: Value,
-    /// Roundup's defaults for the keys no source of the user's sets ([`defaults`]).
     pub defaults: Map<String, Value>,
     pub missing_intent: bool,
-    /// MC80: the bundled plugins a Machine's launch is given by name.
     pub bundled: Vec<String>,
     pub delivery: extras::Delivery,
-    /// The Agent's `PATH`.
     pub path: OsString,
-    /// The `rup` the Agent's hooks and MCP server run: this Mac's, or the one on its Machine.
     pub rup: PathBuf,
-    /// The mode Claude Code takes when none is chosen.
     pub inherited_mode: String,
     pub socket: PathBuf,
 }
@@ -48,7 +39,6 @@ pub(super) fn defaults(carried: &Value) -> Map<String, Value> {
         .collect()
 }
 
-/// Who is launched, where and how.
 pub(super) struct Spec<'a> {
     pub launcher: &'a Launcher,
     pub id: AgentId,
@@ -60,17 +50,13 @@ pub(super) struct Spec<'a> {
     pub paths: &'a Paths,
 }
 
-/// Everything `write` puts on disk and returns, in the order it does.
 pub(super) struct Plan {
     pub settings: Value,
     pub mcp_config: Option<Value>,
     pub brief: String,
-    /// The extras' skills a plugin folder of their own links.
     pub skills: Vec<(String, PathBuf)>,
     pub bundled: Vec<String>,
-    /// `None` clears the Agent's note: bypass wins over any set mode.
     pub mode: Option<LaunchMode>,
-    /// The socket the Agent's messaging endpoint is made at; a stale one is removed first.
     pub socket: PathBuf,
     pub argv: Vec<String>,
 }
@@ -137,7 +123,7 @@ fn settings(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
             )),
         );
     }
-    // A3507b: only roundup's own keys; Claude Code loads the user's sources itself.
+    // Only roundup's keys: Claude Code loads the user's sources itself.
     let mut settings = own;
     let fields = settings
         .as_object_mut()
@@ -145,13 +131,11 @@ fn settings(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
     fields.extend(facts.defaults.clone());
     if spec.facts.permission == Permission::Bypass {
         fields.insert("skipDangerousModePermissionPrompt".into(), json!(true));
-        // Roundup has already checked its Route and actor authority. Claude's
-        // inbox class vocabulary differs from the launch-mode label on our notes.
+        // Route and actor are already checked; Claude's inbox classes differ from our note's mode label.
         fields.insert("crossSessionInbound".into(), json!("accept"));
     }
     if !spec.facts.extra_dirs.is_empty() {
-        // U9571d: a directory the launch's own settings name is trusted, so Claude Code asks no
-        // "add this directory" question that would hold the first prompt.
+        // A directory these settings name is not asked about, which would hold the first prompt.
         let permissions = fields
             .entry("permissions")
             .or_insert_with(|| json!({}))
@@ -160,9 +144,7 @@ fn settings(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
         permissions.insert("additionalDirectories".into(), json!(spec.facts.extra_dirs));
     }
     if let Some(theirs) = &spec.facts.start_settings {
-        // ST1: the starter's keys join roundup's; roundup's value wins on a shared key.
         start_settings::merge(&mut settings, theirs);
-        // ST5: the file names the mode the launch's argv does.
         if start_settings::mode_of(theirs).is_some() {
             let mode = start_mode(spec).unwrap_or("bypassPermissions");
             if let Some(permissions) = settings
@@ -176,8 +158,6 @@ fn settings(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
     Ok(settings)
 }
 
-/// ST5: the mode `settings` and the user's choice settle on: the user's field wins over the
-/// starter's; `None` under bypass.
 fn start_mode<'a>(spec: &'a Spec<'_>) -> Option<&'a str> {
     match spec.facts.permission {
         Permission::Bypass => None,
@@ -190,8 +170,6 @@ fn start_mode<'a>(spec: &'a Spec<'_>) -> Option<&'a str> {
     }
 }
 
-/// A20: the hook command, not the program, carries the launch's Attempt.
-/// A43: `path` is the Agent's `PATH` in Claude Code's `env`, and `ROUNDUP_AGENT_ID` its id.
 fn settings_json(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
     let agent_id = spec.id.to_string();
     let rup = try_quote(
@@ -242,7 +220,6 @@ fn settings_json(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
             json!({ "allow": ["mcp__roundup__*"] }),
         );
     }
-    // LC14: Claude Code's status line keeps the one line on screen for the whole session.
     if facts.missing_intent {
         settings.insert(
             "statusLine".into(),
@@ -260,8 +237,6 @@ pub(super) const NO_FLICKER: &str = "CLAUDE_CODE_NO_FLICKER";
 pub(super) const ALTERNATE_SCREEN: &str = "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN";
 pub(super) const CODE_MODE: &str = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE";
 
-/// Whether the launch's tool options leave Claude Code's Code Mode out: its own `--tools` list
-/// or a deny rule of the user's.
 fn restricts_tools(spec: &Spec<'_>, facts: &Facts) -> bool {
     let denies = facts
         .carried
@@ -271,13 +246,12 @@ fn restricts_tools(spec: &Spec<'_>, facts: &Facts) -> bool {
     denies || (spec.lean.is_some() && profile(spec.role).tools.is_some())
 }
 
-/// User env wins over defaults; identity, PATH and the named lean exclusion are explicit.
 fn env(spec: &Spec<'_>, facts: &Facts, agent_id: String) -> Map<String, Value> {
     let mut env = Map::new();
     for (key, default) in [
         ("CLAUDE_CODE_ENABLE_FUNCTION_HOOKS", "1"),
         ("CLAUDE_CODE_PLUGIN_DIR_WATCH", "0"),
-        // RLH2: Claude Code hands a session to its background service when its client exits.
+        // Else Claude Code hands the session to its background service when its client exits.
         ("CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF", "1"),
         ("ENABLE_TOOL_SEARCH", "true"),
     ] {
@@ -291,7 +265,7 @@ fn env(spec: &Spec<'_>, facts: &Facts, agent_id: String) -> Map<String, Value> {
             env.insert(key.into(), default.into());
         }
     }
-    // A3516f: a user who did not pick another renderer keeps fullscreen after failed starts.
+    // Without this, failed starts take fullscreen from a user who picked no renderer.
     if facts
         .carried
         .get("tui")
@@ -303,7 +277,7 @@ fn env(spec: &Spec<'_>, facts: &Facts, agent_id: String) -> Map<String, Value> {
     {
         env.insert(NO_FLICKER.into(), "1".into());
     }
-    // A3516g: Claude Code warns at every start where tool options leave Code Mode out.
+    // Claude Code warns at every start where tool options leave Code Mode out.
     if restricts_tools(spec, facts)
         && (facts
             .carried
@@ -318,7 +292,7 @@ fn env(spec: &Spec<'_>, facts: &Facts, agent_id: String) -> Map<String, Value> {
     env
 }
 
-/// `RUPD_SOCKET` is left out: Claude Code's environment, which the server inherits, has it.
+/// `RUPD_SOCKET` is left out: the server inherits it from Claude Code.
 fn mcp_config(spec: &Spec<'_>, facts: &Facts) -> Option<Value> {
     let mut servers = Map::new();
     if spec.mcp() {
@@ -340,8 +314,6 @@ fn brief(spec: &Spec<'_>, facts: &Facts) -> String {
     if facts.missing_intent {
         brief = brief::without_intent(&brief);
     }
-    // MC43: the file only adds after roundup's own text; an unreadable or empty one adds nothing.
-    // MC49: a refused one leaves the last accepted text.
     if spec.role == Role::Door
         && let Some(text) = door_text(spec.launcher)
     {
@@ -369,7 +341,6 @@ fn door_text(launcher: &Launcher) -> Option<String> {
     accepted.clone()
 }
 
-/// A note names the same selected or inherited mode as this launch.
 fn mode(spec: &Spec<'_>, facts: &Facts) -> Option<LaunchMode> {
     match spec.facts.permission {
         Permission::Bypass => None,
@@ -425,7 +396,6 @@ fn argv(
         (Permission::Selected(_), Some(mode)) => {
             argv.extend(["--permission-mode".into(), mode.effective.clone()]);
         }
-        // ST5: the starter's mode rides the command line as well as the file.
         (Permission::Inherit, Some(mode)) if start_mode(spec).is_some() => {
             argv.extend(["--permission-mode".into(), mode.effective.clone()]);
         }
@@ -442,7 +412,6 @@ fn argv(
     argv
 }
 
-/// The flags only a lean launch takes: its Brief, tools, plugins and switches.
 fn lean_args(spec: &Spec<'_>, facts: &Facts) -> Vec<String> {
     let Some(lean) = &spec.lean else {
         return Vec::new();

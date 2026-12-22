@@ -1,5 +1,3 @@
-//! MC72, MC75: `herdr-core machine update <name>` is the CLI's, which `connect` has no method for.
-
 use std::ffi::OsStr;
 use std::process::Stdio;
 
@@ -7,8 +5,6 @@ use tokio::process::Command;
 
 use crate::error::{Error, Result};
 
-/// Runs `<program> machine update <name>` on this Mac; the CLI reaches the machine through the
-/// user's own ssh. A failure carries the `kind` of the JSON line the CLI printed, never the line.
 pub async fn update_machine(program: impl AsRef<OsStr>, name: &str) -> Result<()> {
     let out = Command::new(program)
         .args(["machine", "update", name])
@@ -29,7 +25,6 @@ pub async fn update_machine(program: impl AsRef<OsStr>, name: &str) -> Result<()
     ))
 }
 
-/// MC72: the `kind` of the CLI's `{"error":{"kind":…}}` line, the last one that parses.
 fn kind_of(bytes: &[u8]) -> Option<String> {
     String::from_utf8_lossy(bytes)
         .lines()
@@ -41,7 +36,6 @@ fn kind_of(bytes: &[u8]) -> Option<String> {
         })
 }
 
-/// MC75: whether `found` is an older herdr-core than `than`; a version neither reads is not older.
 pub fn older(found: &str, than: &str) -> bool {
     match (semver::Version::parse(found), semver::Version::parse(than)) {
         (Ok(found), Ok(than)) => {

@@ -14,7 +14,6 @@ import { coreMissing, installFailure, machineFailure } from "./machineFailure";
 
 type Page = { machines: Machine[]; version: string; failure: string | null };
 
-/** MC70: the page that lists the Machines; adding is a dialog, and it is no sidebar, Rail level or panel. */
 export const MachinesSettings = (props: { app: App; project: () => string | null }) => {
   const calls = () => {
     const path = props.project();
@@ -34,7 +33,6 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
     }
   };
 
-  // Rereads whenever the Project changes; an add, remove or update writes the list the Daemon answers with.
   // read-guarded: `read` catches the rejection into the page's `failure`.
   const [listed, setListed] = createSignal<Page | undefined>(async () => {
     const project = calls();
@@ -71,7 +69,6 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
 
   const setMachines = (next: Machine[]) => setListed(page => ({ machines: next, version: page?.version ?? "", failure: null }));
 
-  /** Whether the Machine was added, why not, or that the Host has no herdr-core (MC85). */
   const add = async (name: string, host = false): Promise<AddOutcome> => {
     const project = calls();
 
@@ -90,7 +87,6 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
     }
   };
 
-  /** MC86: installs herdr-core through the Daemon's ssh; the dialog adds the Machine once it answers. */
   const install = async (name: string): Promise<InstallOutcome> => {
     const project = calls();
 
@@ -110,7 +106,6 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
 
     if (project === null || updating().has(name) || !answerOf(await props.app.ask(copy.machineRemoveQuestion(name))).accepted) return;
 
-    // U170: busy once the answer is yes, so the button does not read Removing… while the question is open.
     setRemoving(name);
 
     try {
@@ -125,7 +120,6 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
     }
   };
 
-  /** MC75: one CLI run at a time per row; a failure shows its sentence and offers Update again. */
   const update = async (name: string) => {
     const project = calls();
 
