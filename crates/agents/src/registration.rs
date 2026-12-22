@@ -548,13 +548,13 @@ mod tests {
         assert!(!super::is_resume_ack(&fork, saved, false));
     }
 
-    struct Held {
+    struct Gated {
         entered: std::sync::Mutex<std::sync::mpsc::Sender<()>>,
         gate: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
     }
 
     #[async_trait::async_trait]
-    impl crate::claude_code::Provider for Held {
+    impl crate::claude_code::Provider for Gated {
         async fn answer(
             &self,
             _: crate::claude_code::Point,
@@ -563,7 +563,7 @@ mod tests {
             _: &[u8],
             _: std::time::Duration,
         ) -> Result<serde_json::Value, String> {
-            Err("held".into())
+            Err("gated".into())
         }
 
         fn toggles(&self) -> Option<crate::claude_code::Toggles> {
@@ -595,11 +595,11 @@ mod tests {
             let (_dir, _bus, shared) = crate::tests::shared_over_temp_dir(Arc::new(|| 0));
             let (release, gate) = std::sync::mpsc::channel();
             let (entered, asked_of) = std::sync::mpsc::channel();
-            let held = Arc::new(Held {
+            let gated = Arc::new(Gated {
                 entered: std::sync::Mutex::new(entered),
                 gate: std::sync::Mutex::new(gate),
             });
-            shared.decide.bind(held.clone());
+            shared.decide.bind(gated.clone());
             let id = shared
                 .rail()
                 .insert(NodeKind::Agent, "a", None, Some("1"))
@@ -627,10 +627,10 @@ mod tests {
                 match case {
                     "finish_starting" => {
                         shared.mark_starting(&id, Ordinal::parse("1").unwrap());
-                        if let Some(Slot::Starting { parked: held, .. }) =
+                        if let Some(Slot::Starting { parked: gated, .. }) =
                             shared.runs().slot_mut(&id)
                         {
-                            *held = parked;
+                            *gated = parked;
                         }
                         std::thread::spawn(move || {
                             shared
