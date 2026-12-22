@@ -53,9 +53,10 @@ def rust_rows(path):
             raise ValueError(f"failed Rust test: {case.attrib}")
         suite, name = case.attrib["classname"], case.attrib["name"]
         start = datetime.fromisoformat(case.attrib["timestamp"]).timestamp() * 1000
-        # Conservatively include every test in the real-Claude binaries, including B21.
-        real = suite in RUST_SUITES["real_suites"]
-        rows.append(dict(id=f"{suite}::{name}", start=start, end=start + float(case.attrib["time"]) * 1000, real=real))
+        # Conservatively include every test in the real-Claude test files, including B21.
+        test = f"{suite}::{name}"
+        real = test.startswith(tuple(RUST_SUITES["real_test_prefixes"]))
+        rows.append(dict(id=test, start=start, end=start + float(case.attrib["time"]) * 1000, real=real))
     if len(rows) != int(report.attrib["tests"]):
         raise ValueError("incomplete Rust lifecycle report")
     executions = [json.loads(p.read_text()) for p in (path.parent / "rust-events").glob("*.json")]

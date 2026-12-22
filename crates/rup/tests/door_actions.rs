@@ -1,13 +1,8 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-#![allow(clippy::panic, clippy::indexing_slicing)]
-#[path = "e2e/daemon.rs"]
-#[allow(dead_code)]
-mod daemon;
+use crate::daemon;
 use contracts::{EventData, Kind};
 use daemon::aimock;
 use serde_json::{Value, json};
 use std::time::Duration;
-#[path = "door_actions/placement_and_removal.rs"]
 mod placement_and_removal;
 #[tokio::test]
 async fn m9_a_door_asked_for_a_workstream_makes_one() {

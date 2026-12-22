@@ -1,15 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#![allow(dead_code)]
-
-#[path = "e2e/daemon.rs"]
-mod daemon;
-
-use std::collections::BTreeMap;
+use crate::daemon;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
@@ -42,14 +31,6 @@ impl Shim {
             .expect("the shim answered the call")
             .unwrap()
     }
-
-    async fn tools(&self) -> Value {
-        let tools = tokio::time::timeout(BOUND, self.client.list_all_tools())
-            .await
-            .expect("the shim listed its tools")
-            .unwrap();
-        serde_json::to_value(tools).unwrap()
-    }
 }
 
 fn text(result: &CallToolResult) -> String {
@@ -63,22 +44,14 @@ fn text(result: &CallToolResult) -> String {
 struct Run {
     project: Project,
     log: PathBuf,
-    brief: PathBuf,
 }
 
 impl Run {
     fn start() -> Run {
         let scratch = tempfile::tempdir().unwrap().keep();
-        let (log, brief) = (scratch.join("launches"), scratch.join("brief.json"));
-        let project = start(&[
-            ("FAKE_CLAUDE_LAUNCH_LOG", log.to_str().unwrap()),
-            ("FAKE_CLAUDE_BRIEF_REPORT", brief.to_str().unwrap()),
-        ]);
-        Run {
-            project,
-            log,
-            brief,
-        }
+        let log = scratch.join("launches");
+        let project = start(&[("FAKE_CLAUDE_LAUNCH_LOG", log.to_str().unwrap())]);
+        Run { project, log }
     }
 
     fn launch_number(&self, count: usize) -> Value {
@@ -128,36 +101,6 @@ impl Run {
                 _child: child,
             },
         )
-    }
-
-    async fn brief(&self) -> String {
-        tokio::time::timeout(BOUND, async {
-            loop {
-                if let Ok(text) = std::fs::read_to_string(&self.brief)
-                    && let Ok(seen) = serde_json::from_str::<Value>(&text)
-                {
-                    return seen["brief"].as_str().unwrap().to_owned();
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .expect("the fake claude reported")
-    }
-
-    fn launch_files(&self) -> BTreeMap<String, Vec<u8>> {
-        let agents = self.project.data_dir().join("agents");
-        std::fs::read_dir(agents)
-            .unwrap()
-            .map(|entry| entry.unwrap())
-            .filter(|entry| entry.file_type().unwrap().is_file())
-            .map(|entry| {
-                (
-                    entry.file_name().to_string_lossy().into_owned(),
-                    std::fs::read(entry.path()).unwrap(),
-                )
-            })
-            .collect()
     }
 }
 

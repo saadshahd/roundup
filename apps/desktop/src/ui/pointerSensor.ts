@@ -1,4 +1,5 @@
 import { PointerActivationConstraints, PointerSensor, type Draggable } from "@dnd-kit/dom";
+import { makeEventListener } from "@solid-primitives/event-listener";
 
 const PRESS_DRAG_PX = 4;
 
@@ -14,8 +15,7 @@ class InterruptiblePointerSensor extends PointerSensor {
     const owner = event.view ?? window;
     const cancel = (event: Event) => this.handleCancel(event);
 
-    owner.addEventListener("blur", cancel);
-    this.stopBlur = () => owner.removeEventListener("blur", cancel);
+    this.stopBlur = makeEventListener(owner, "blur", cancel);
   }
 
   protected override handleStart(source: Draggable, event: PointerEvent) {

@@ -1,4 +1,5 @@
 import { createEffect, createMemo, onCleanup } from "solid-js";
+import { makeEventListener } from "@solid-primitives/event-listener";
 import type { ConnectedProject } from "../state/connectedProject";
 import { CHORDS } from "./chords";
 import { armLeader, endLeader, leaderArmed, modalOpen, registerKeys } from "./registry";
@@ -17,9 +18,6 @@ export const createLeader = ({ daemonExit }: Pick<ConnectedProject, "daemonExit"
     endLeader();
   };
 
-  window.addEventListener("pointerdown", pointer, true);
-  onCleanup(() => {
-    window.removeEventListener("pointerdown", pointer, true);
-    endLeader();
-  });
+  makeEventListener(window, "pointerdown", pointer, true);
+  onCleanup(endLeader);
 };
