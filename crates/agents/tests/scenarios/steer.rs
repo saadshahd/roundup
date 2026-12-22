@@ -190,6 +190,7 @@ async fn na11545a_a_prompt_refused_before_the_write_says_nothing_was_typed() {
         "{}",
         err.message
     );
+    assert!(err.message.contains("'s Terminal"), "{}", err.message);
     assert_eq!(read(&typed(&f)), before);
 }
 

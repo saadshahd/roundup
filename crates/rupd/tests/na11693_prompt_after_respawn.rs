@@ -25,34 +25,30 @@ async fn ended_and_respawned(run: &mut child_run::Run) {
 }
 
 #[tokio::test]
-async fn na11693a_a_prompt_to_a_respawned_idle_agent_is_accepted() {
+async fn na11693a_a_prompt_to_a_respawned_idle_agent_answers_waiting() {
     let mut run = child_run::Run::start().await;
     ended_and_respawned(&mut run).await;
     idle(&run).await;
-    let prompt = run.user.request(
-        "agent.prompt",
-        json!({"id":run.child,"text":"after the respawn"}),
-    );
-    let submit = async {
-        while !run.screen().await.contains("BYTE:0d") {
+    let reply = run
+        .user
+        .request(
+            "agent.prompt",
+            json!({"id":run.child,"text":"after the respawn"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reply["waiting"], true, "{reply}");
+    let received = run.dir.path().join(format!("received-{}.jsonl", run.child));
+    tokio::time::timeout(child_run::BOUND, async {
+        while !std::fs::read_to_string(&received)
+            .is_ok_and(|text| text.matches("after the respawn").count() == 1)
+        {
             tokio::task::yield_now().await;
         }
-        for _ in 0..4000 {
-            tokio::task::yield_now().await;
-            run.user
-                .request(
-                    "agent.signal",
-                    json!({"id":run.child,"attempt":run.attempt,"payload":{"hook_event_name":"UserPromptSubmit","prompt":"after the respawn"}}),
-                )
-                .await
-                .unwrap();
-        }
-    };
-    let reply = tokio::select! { reply = prompt => reply, () = submit => unreachable!() };
-    let reply = reply.unwrap();
-    assert!(reply.get("waiting").is_none_or(|w| w.is_null()), "{reply}");
-    let screen = run.recorded_input().await;
-    assert_eq!(screen.matches("BYTE:0d").count(), 1, "{screen}");
+    })
+    .await
+    .unwrap();
+    assert!(!run.recorded_input().await.contains("after the respawn"));
     run.finish().await;
 }
 
@@ -74,5 +70,28 @@ async fn na11693a_a_prompt_to_a_respawned_starting_agent_is_queued() {
         ),
         Err(error) => panic!("{error:?}"),
     }
+    run.finish().await;
+}
+
+#[tokio::test]
+async fn na11693b_a_refused_prompt_carries_the_last_terminal_lines() {
+    // The fake `claude` sends no `UserPromptSubmit` without `order-submit`: it never accepts.
+    let run = child_run::Run::start_with(|project| {
+        std::fs::write(project.join("steer-bound-ms"), "300").unwrap();
+    })
+    .await;
+    idle(&run).await;
+    rupd_harness::agent_spool_drained(run.dir.path(), &run.child).await;
+    let refused = run
+        .user
+        .request("agent.prompt", json!({"id":run.child,"text":"never taken"}))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, rpc::code::NOT_ACCEPTED, "{refused:?}");
+    let (_, lines) = refused
+        .message
+        .split_once("last Terminal lines:\n")
+        .unwrap_or_else(|| panic!("{refused:?}"));
+    assert!(lines.contains("BYTE:0d"), "{refused:?}");
     run.finish().await;
 }

@@ -517,7 +517,12 @@ impl Daemon {
             After::PromptQueue
                 if let Err(refused) = &outcome
                     && refused.code == code::NOT_ACCEPTED
-                    && refused.message.contains(agents::TYPED_NOTE) =>
+                    // NA11693b: Terminal lines follow the first line and may hold any text.
+                    && refused
+                        .message
+                        .lines()
+                        .next()
+                        .is_some_and(|line| line.contains(agents::TYPED_NOTE)) =>
             {
                 return self.hold_typed_prompt(conn, &params, refused).await;
             }

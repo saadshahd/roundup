@@ -49,6 +49,7 @@ impl NoteInbox for Typist {
                 id: "agy-1".into(),
                 name: "agy-1".into(),
                 typed: true,
+                screen: Vec::new(),
             });
         }
         Ok(())
