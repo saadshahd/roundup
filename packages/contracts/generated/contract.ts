@@ -70,7 +70,7 @@ export const CONTRACT = {
     "board.edit": "0b7da1466b3f2e1a",
     "board.library": "b345b0aa75350fac",
     "board.presence": "d6bb4bda5ff3ff8b",
-    "board.read": "6062ca900e9a6f13",
+    "board.read": "570be61a02033113",
     "board.readLibrary": "611f5ae05356cc2f",
     "board.readPresence": "be9486e48b5fa541",
     "board.saveLibrary": "2525dd6a10a6bab0",

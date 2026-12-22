@@ -81,6 +81,17 @@ pub struct ReadParams {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "Read one Workstream's Board.")]
+pub struct BoardReadParams {
+    #[schemars(
+        description = "The Rail id of the Workstream whose Board to read. Left out, an Agent reads the Board of the Workstream it works under."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub home: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "A Workstream's Board.")]
 pub struct Board {
     pub items: Vec<BoardItem>,
