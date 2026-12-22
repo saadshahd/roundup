@@ -2,19 +2,15 @@ use super::*;
 
 pub(crate) type Job = Box<dyn FnOnce(&Shared) -> Result<(), RpcError> + Send>;
 
-/// What `apply_with` leaves for after the `rail` and `runs` guards drop: one batch per Signal, in
-/// the order the guards admitted them, each run in its own order and stopped at its first failure.
 #[derive(Default)]
 pub(crate) struct Later {
     queue: Mutex<std::collections::VecDeque<Vec<Job>>>,
     turn: Mutex<()>,
-    /// Owner records are read, changed and replaced whole, so two writers never interleave.
     pub(crate) owners: Mutex<()>,
     #[cfg(test)]
     pub(crate) owner_write: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
-/// Runs the queued effects when the guards its holder declared after it are gone.
 pub(crate) struct AfterGuards<'a>(pub(crate) &'a Shared);
 
 impl Drop for AfterGuards<'_> {
