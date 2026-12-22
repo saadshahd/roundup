@@ -335,6 +335,7 @@ pub fn types() -> specta::Types {
         .register::<crate::board::BoardItem>()
         .register::<crate::board::BoardOp>()
         .register::<crate::board::ReadParams>()
+        .register::<crate::board::BoardReadParams>()
         .register::<crate::board::Board>()
         .register::<crate::board::EditParams>()
         .register::<crate::board::EditResult>()
