@@ -368,8 +368,6 @@ impl Git {
         Ok(())
     }
 
-    /// AF8717n: delete the branch `reference` (`refs/heads/…`) only while it is at `tip`, then drop
-    /// its section from the git config. A section that stays is logged and fails nothing.
     pub(super) fn delete_branch(
         &self,
         project: &Path,
