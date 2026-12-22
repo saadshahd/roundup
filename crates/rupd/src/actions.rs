@@ -397,7 +397,8 @@ impl Daemon {
     ) -> Result<(), RpcError> {
         self.ctx(conn.actor.clone())
             .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
-        self.extensions.set_setting(self, p)
+        let _ = self.extensions.save_setting(self, p)?.await;
+        Ok(())
     }
 
     pub(super) async fn extension_set_secret(

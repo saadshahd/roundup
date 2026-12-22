@@ -71,10 +71,10 @@ fn frames(fx: &Fx) -> Vec<Value> {
         .collect()
 }
 
-async fn turned_on(fx: &Fx) {
+async fn turned_on(fx: &Fx, dir: &str) {
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     let on = SetOnParams {
-        dir: "dec".into(),
+        dir: dir.into(),
         on: true,
     };
     let loading = loop {
@@ -88,22 +88,23 @@ async fn turned_on(fx: &Fx) {
     loading.await.unwrap();
 }
 
+fn setting(name: &str, value: Value) -> SetSettingParams {
+    SetSettingParams {
+        dir: "dec".into(),
+        name: name.into(),
+        value,
+    }
+}
+
 fn save(fx: &Fx, name: &str, value: Value) {
     fx.daemon
         .extensions
-        .set_setting(
-            &fx.daemon,
-            SetSettingParams {
-                dir: "dec".into(),
-                name: name.into(),
-                value,
-            },
-        )
+        .set_setting(&fx.daemon, setting(name, value))
         .unwrap();
 }
 
 async fn running(fx: &Fx) {
-    turned_on(fx).await;
+    turned_on(fx, "dec").await;
     for name in ["stopJudge", "placement", "startScreen"] {
         save(fx, name, json!(true));
     }
@@ -255,62 +256,112 @@ fn last_answer(fx: &Fx) -> Option<LastAnswer> {
     page.last_answer
 }
 
-#[tokio::test]
-async fn ed21_an_unsaved_switch_does_what_settings_shows() {
-    let fx = with(on_by_default).await;
-    turned_on(&fx).await;
-    live(&fx).await;
-    let host = &fx.daemon.extensions;
-    let shown = || {
-        let page = host.settings(&fx.daemon, "dec").unwrap();
-        let row = page
-            .settings
-            .iter()
-            .find(|row| row.decl.name == "stopJudge");
-        row.unwrap().value.clone()
-    };
-    assert_eq!(shown(), json!(true));
-    assert_eq!(
-        host.setting_values(&fx.daemon, "dec").unwrap()["stopJudge"],
-        json!(true)
-    );
-    ask(&fx, Point::StopJudge, "go").await.unwrap();
-    save(&fx, "stopJudge", json!(false));
-    assert_eq!(shown(), json!(false));
-    assert!(ask(&fx, Point::StopJudge, "go").await.is_err());
+fn twins(root: &Path) {
+    on_by_default(root);
+    let (dec, twin) = (extensions(root).join("dec"), extensions(root).join("twin"));
+    std::fs::create_dir_all(&twin).unwrap();
+    std::fs::copy(dec.join("index.mjs"), twin.join("index.mjs")).unwrap();
+    let manifest = std::fs::read_to_string(dec.join("rup-extension.json")).unwrap();
+    let manifest = manifest.replace(r#""name":"dec""#, r#""name":"twin""#);
+    std::fs::write(twin.join("rup-extension.json"), manifest).unwrap();
 }
 
-#[tokio::test]
-async fn ed22_a_saved_key_restarts_the_process_and_a_saved_setting_reaches_the_next_answer() {
+async fn defaults() -> Fx {
     let fx = with(on_by_default).await;
-    turned_on(&fx).await;
+    turned_on(&fx, "dec").await;
     live(&fx).await;
-    ask(&fx, Point::StopJudge, "go").await.unwrap();
-    let before = seen(&fx);
-    assert_eq!(before["key"], Value::Null);
+    fx
+}
 
+async fn keyed(fx: &Fx, value: &str) {
     let key = SetSecretParams {
         dir: "dec".into(),
         name: "key".into(),
-        value: "sk-one".into(),
+        value: value.into(),
         header: None,
     };
     let restarted = fx.daemon.extensions.set_secret(&key).unwrap();
     restarted.await.unwrap();
-    ask(&fx, Point::StopJudge, "go").await.unwrap();
-    let keyed = seen(&fx);
-    assert_eq!(keyed["key"], "sk-one");
-    assert_ne!(keyed["pid"], before["pid"]);
+}
 
-    save(&fx, "model", json!("second"));
-    ask(&fx, Point::StopJudge, "go").await.unwrap();
-    let set = seen(&fx);
-    assert_eq!(set["model"], "second");
-    assert_eq!(set["pid"], keyed["pid"]);
+async fn seen_next(fx: &Fx) -> Value {
+    ask(fx, Point::StopJudge, "go").await.unwrap();
+    seen(fx)
+}
+
+fn shown(fx: &Fx, name: &str) -> Value {
+    let page = fx.daemon.extensions.settings(&fx.daemon, "dec").unwrap();
+    let row = page.settings.iter().find(|row| row.decl.name == name);
+    row.unwrap().value.clone()
 }
 
 #[tokio::test]
-async fn ed23_settings_holds_the_last_answer_or_the_last_error() {
+async fn xm22_an_unsaved_bool_reads_its_manifest_default_on_the_decide_toggles() {
+    let fx = defaults().await;
+    ask(&fx, Point::StopJudge, "go").await.unwrap();
+}
+
+#[tokio::test]
+async fn xm22_a_saved_false_overrides_a_default_true() {
+    let fx = defaults().await;
+    save(&fx, "stopJudge", json!(false));
+    assert_eq!(shown(&fx, "stopJudge"), json!(false));
+    assert!(ask(&fx, Point::StopJudge, "go").await.is_err());
+}
+
+#[tokio::test]
+async fn xm22_the_settings_page_and_the_daemon_read_one_value() {
+    let fx = defaults().await;
+    let read = || fx.daemon.extensions.setting_values(&fx.daemon, "dec");
+    assert_eq!(shown(&fx, "stopJudge"), json!(true));
+    assert_eq!(read().unwrap()["stopJudge"], json!(true));
+    assert_eq!(seen_next(&fx).await["model"], shown(&fx, "model"));
+    save(&fx, "stopJudge", json!(false));
+    assert_eq!(read().unwrap()["stopJudge"], shown(&fx, "stopJudge"));
+}
+
+#[tokio::test]
+async fn xm23_saving_a_secret_restarts_that_extension_and_it_sees_the_key() {
+    let fx = defaults().await;
+    let before = seen_next(&fx).await;
+    assert_eq!(before["key"], Value::Null);
+    keyed(&fx, "sk-one").await;
+    let after = seen_next(&fx).await;
+    assert_eq!(after["key"], "sk-one");
+    assert_ne!(after["pid"], before["pid"]);
+}
+
+#[tokio::test]
+async fn xm23_a_removed_secret_restarts_it_without_the_key() {
+    let fx = defaults().await;
+    keyed(&fx, "sk-one").await;
+    let before = seen_next(&fx).await;
+    assert_eq!(before["key"], "sk-one");
+    keyed(&fx, "").await;
+    let after = seen_next(&fx).await;
+    assert_eq!(after["key"], Value::Null);
+    assert_ne!(after["pid"], before["pid"]);
+}
+
+#[tokio::test]
+async fn xm23_saving_a_setting_restarts_that_extension_only() {
+    let fx = with(twins).await;
+    turned_on(&fx, "dec").await;
+    turned_on(&fx, "twin").await;
+    let host = &fx.daemon.extensions;
+    let child = |dir: &str| host.state.lock().loaded[dir].live.clone().unwrap();
+    let (dec, twin) = (child("dec"), child("twin"));
+    let restarted = host
+        .save_setting(&fx.daemon, setting("model", json!("second")))
+        .unwrap();
+    restarted.await.unwrap();
+    assert!(!std::sync::Arc::ptr_eq(&dec, &child("dec")));
+    assert!(std::sync::Arc::ptr_eq(&twin, &child("twin")));
+    assert_eq!(seen_next(&fx).await["model"], "second");
+}
+
+#[tokio::test]
+async fn xm24_a_decided_answer_shows_time_point_verdict_and_latency() {
     let mut fx = with(dec).await;
     running(&fx).await;
     live(&fx).await;
@@ -337,7 +388,14 @@ async fn ed23_settings_holds_the_last_answer_or_the_last_error() {
         ));
     }
     assert_eq!(told, 1);
+}
 
+#[tokio::test]
+async fn xm24_a_newer_error_shows_its_cause_in_place_of_the_answer() {
+    let fx = with(dec).await;
+    running(&fx).await;
+    live(&fx).await;
+    ask(&fx, Point::StopJudge, "go").await.unwrap();
     ask(&fx, Point::StopJudge, "throw").await.unwrap_err();
     let Some(LastAnswer::Failed { cause, .. }) = last_answer(&fx) else {
         panic!("{:?}", last_answer(&fx));

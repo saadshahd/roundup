@@ -250,6 +250,16 @@ impl Host {
             .set_extension_setting(&p.dir, &p.name, &p.value)
     }
 
+    pub(crate) fn save_setting(
+        &self,
+        daemon: &Daemon,
+        p: SetSettingParams,
+    ) -> Result<JoinHandle<()>, RpcError> {
+        let dir = p.dir.clone();
+        self.set_setting(daemon, p)?;
+        Ok(self.rescan(self.daemon()?, &dir))
+    }
+
     /// Turns the Extension on or off here and starts loading it again; the task ends when it has.
     pub(crate) fn set_on(&self, p: &SetOnParams) -> Result<JoinHandle<()>, RpcError> {
         self.declared_settings(&p.dir)?;

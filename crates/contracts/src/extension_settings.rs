@@ -77,7 +77,7 @@ pub struct SettingsRead {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[schemars(
-    description = "ED23: what the Daemon read in a `decide` answer: a stop or a screen `asks` or `reports`, a\npermission prompt gets `approve` or `hold`, and `unsure` leaves the question to the rules."
+    description = "XM24: what the Daemon read in a `decide` answer: a stop or a screen `asks` or `reports`, a\npermission prompt gets `approve` or `hold`, and `unsure` leaves the question to the rules."
 )]
 pub enum DecideVerdict {
     Asks,
@@ -90,7 +90,7 @@ pub enum DecideVerdict {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(tag = "state", rename_all = "lowercase")]
 #[schemars(
-    description = "ED23: how the last `decide` question went since the Extension's process started. `point` is\nthe label of the point's own switch; `at` is milliseconds since the Unix epoch."
+    description = "XM24: how the last `decide` question went since the Extension's process started. `point` is\nthe label of the point's own switch; `at` is milliseconds since the Unix epoch."
 )]
 pub enum LastAnswer {
     #[default]
@@ -124,7 +124,7 @@ pub struct ExtensionSettings {
     )]
     pub waiting: Vec<Capability>,
     #[schemars(
-        description = "ED23: only for an Extension that is on and granted `decide`; absent otherwise."
+        description = "XM24: only for an Extension that is on and granted `decide`; absent otherwise."
     )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]

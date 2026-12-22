@@ -100,21 +100,33 @@ it("u11215g_extension_text_and_number_settings_show_their_hint", async () => {
   expect(screen.getByRole("textbox", { name: "Base branch" }).parentElement?.querySelector(".settings-hint")?.textContent).toBe(copy.textHint);
 });
 
-it("ed23_the_page_shows_the_last_answer_or_error_as_it_changes", async () => {
+const lineFor = async (last: LastAnswer) => {
   const app = await mount();
-  const at = Date.now();
+  app.handlers["extension.settings"] = () => ({ dir: "hum", on: true, description: "Owns Todos.", waiting: [], settings: SETTINGS, last_answer: last });
+  app.emit(event({ name: "extension.answered" }));
 
-  const told = async (last: LastAnswer, words: string[]) => {
-    app.handlers["extension.settings"] = () => ({ dir: "hum", on: true, description: "Owns Todos.", waiting: [], settings: SETTINGS, last_answer: last });
-    app.emit(event({ name: "extension.answered" }));
+  return (await screen.findByText(copy.lastAnswer(last))).textContent;
+};
 
-    const line = await screen.findByText(copy.lastAnswer(last));
+const at = Date.now();
 
-    expect(words.filter(word => !line.textContent?.includes(word))).toEqual([]);
-    expect(line.textContent).not.toMatch(/[$€£]|cost|token/i);
-  };
+const ANSWERED: LastAnswer = { state: "answered", at, point: "Stop judge", verdict: "asks", ms: 240 };
 
-  await told({ state: "unasked" }, ["No answer yet"]);
-  await told({ state: "answered", at, point: "Stop judge", verdict: "asks", ms: 240 }, [clockTime.format(at), "Stop judge", "asks you", "0.2 s"]);
-  await told({ state: "failed", at, point: "Stop judge", cause: "Needs a key: save one in Settings" }, [clockTime.format(at), "Stop judge", "Needs a key: save one in Settings"]);
+const FAILED: LastAnswer = { state: "failed", at, point: "Stop judge", cause: "Needs a key: save one in Settings" };
+
+it("xm24_a_decided_answer_shows_time_point_verdict_and_latency", async () => {
+  expect(await lineFor(ANSWERED)).toBe(`Last answer ${clockTime.format(at)} · Stop judge · the Agent asks you something · 0.2 s`);
+});
+
+it("xm24_a_newer_error_shows_its_cause_in_place_of_the_answer", async () => {
+  expect(await lineFor(FAILED)).toBe(`Last error ${clockTime.format(at)} · Stop judge · Needs a key: save one in Settings`);
+});
+
+it("xm24_no_answer_yet_shows_the_empty_line", async () => {
+  expect(await lineFor({ state: "unasked" })).not.toMatch(/\d/);
+});
+
+it("xm24_the_line_holds_no_input_text_key_or_cost", async () => {
+  expect(Object.keys(ANSWERED).sort()).toEqual(["at", "ms", "point", "state", "verdict"]);
+  expect(await lineFor(ANSWERED)).not.toMatch(/[$€£]|cost|price|token/i);
 });

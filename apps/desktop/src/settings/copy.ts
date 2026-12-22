@@ -58,7 +58,6 @@ export const copy = {
   add: "Add machine",
   machineOnline: "Online",
   machineOffline: "Offline",
-  machineRemove: sharedCopy.remove,
   removeNamed: (name: string) => `Remove ${name}`,
   machineRemoveQuestion: (name: string) => ({ title: sharedCopy.removeQuestion(name), message: "roundup forgets this Machine. Its Agents show offline and nothing of roundup is deleted. Add it again to use it.", okLabel: sharedCopy.remove, cancelLabel: sharedCopy.keep }),
   machineUpdateLabel: (name: string) => `Update ${name}`,
@@ -325,7 +324,7 @@ export const copy = {
   extensionShadowed: "Not used",
   extensionFacts: (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · "),
   lastAnswer: (last: LastAnswer) => {
-    if (last.state === "unasked") return "No answer yet since it started.";
+    if (last.state === "unasked") return "No answer yet";
 
     const at = new Date(last.at);
     const today = at.toDateString() === new Date().toDateString();

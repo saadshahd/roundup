@@ -677,7 +677,7 @@ mod tests {
     }
 
     #[test]
-    fn ed23_a_verdict_reads_as_the_daemon_acts_on_it() {
+    fn xm24_a_verdict_reads_as_the_daemon_acts_on_it() {
         let read = |point: Point, id: &str, yes: f64, confidence: f64| {
             let answer = serde_json::json!(
                 {"kind": "yesNo", "id": id, "yes": yes, "confidence": confidence}

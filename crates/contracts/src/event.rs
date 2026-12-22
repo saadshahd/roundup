@@ -187,7 +187,7 @@ pub enum EventData {
     #[serde(rename = "extension.problem")]
     ExtensionProblem(crate::action::ExtensionProblem),
     #[schemars(
-        description = "ED23: an Extension's `decide` question was answered or failed; read `extension.settings`. It\ncarries no answer and raises nothing."
+        description = "XM24: an Extension's `decide` question was answered or failed; read `extension.settings`. It\ncarries no answer and raises nothing."
     )]
     #[serde(rename = "extension.answered")]
     ExtensionAnswered,
