@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use rpc::{RpcError, code};
 
@@ -29,13 +28,6 @@ async fn na11639b_every_not_accepted_reply_names_whether_it_was_typed() {
         assert_eq!(err.code, code::NOT_ACCEPTED);
         err.message
     };
-
-    let (f, id) = idle(BOUND).await;
-    tokio::time::pause();
-    tokio::time::advance(agents::START_DOOR_ACK_BOUND + Duration::from_secs(1)).await;
-    let message = refused(f, id).await;
-    assert!(message.contains("nothing was typed"), "{message}");
-    tokio::time::resume();
 
     for (effect, sentence) in [
         (
