@@ -1,6 +1,3 @@
-//! G2c, G2d: where a new branch starts, read from refs a background refresh fetched into `refs/remotes/` alone, so the Project's
-//! `HEAD`, branch, index and files stay as they were.
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -11,9 +8,6 @@ use super::{Git, Provision, failed, invalid};
 const FETCH_BUDGET: Duration = Duration::from_secs(5);
 
 impl Git {
-    /// The commit a new branch starts at, read from the refs the last `refresh` fetched and never
-    /// from the network: `existing`, the branch's own tip, else `branch`'s tip on `origin`, else the
-    /// Base's upstream tip when `head` is behind it, else `head`.
     pub(super) fn start_commit(
         &self,
         project: &Path,
@@ -63,8 +57,6 @@ impl Git {
         Ok((commit, base))
     }
 
-    /// G2d: fetch the Project's remotes into `refs/remotes/`, within 5 s in all. The Project's
-    /// `HEAD`, branch, index and files stay as they were.
     pub fn refresh(&self, project: &Path) -> Result<(), String> {
         let end = Instant::now() + FETCH_BUDGET;
         let mut remotes = Vec::new();
@@ -138,7 +130,6 @@ impl Git {
         .is_ok()
     }
 
-    /// The remote, the branch ref on it and the local ref that tracks it, for `base`.
     fn upstream_of(&self, project: &Path, base: &str) -> Option<(String, String, String)> {
         let remote = self
             .run(
@@ -177,7 +168,6 @@ impl Git {
     }
 }
 
-/// G2d: one stage of a spawn, with the Agent's id and the milliseconds it took.
 pub(crate) fn spawn_trace(id: &str, stage: &str, since: Instant) {
     log::info!(
         "agents: spawn_trace id={id} stage={stage} ms={}",
@@ -203,15 +193,13 @@ pub(crate) fn spawn_stage<T>(
     Err(err)
 }
 
-/// `cwd` mapped into `worktree_path`, the same subpath it was of `project`; `None` when `cwd` is
-/// not under `project` at all (left for the usual cwd validation to reject).
 pub fn map_cwd(project: &Path, cwd: &Path, worktree_path: &Path) -> Option<PathBuf> {
     let relative = cwd.strip_prefix(project).ok()?;
     Some(worktree_path.join(relative))
 }
 
 impl Provision {
-    /// The Agent id its ownership ref `refs/roundup/provisioning/<id>/…` names.
+    /// `owner` is `refs/roundup/provisioning/<id>/…`.
     pub(crate) fn agent_id(&self) -> &str {
         self.owner.split('/').nth(3).unwrap_or_default()
     }

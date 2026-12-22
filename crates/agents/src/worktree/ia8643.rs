@@ -1,4 +1,3 @@
-//! IA8643a and IA8643b: reads skip the writers' turn, and a queued write's bound starts with it.
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,8 +9,6 @@ struct Fixture {
     git: Git,
 }
 
-/// A `git` wrapper on `PATH`: a `worktree remove` or `branch` waits while `hold` exists, then
-/// for `pause` seconds, and logs when it starts and ends; every other command reaches real git.
 fn fixture(pause: &str) -> Fixture {
     let tools = tempfile::tempdir().unwrap();
     let real = String::from_utf8(

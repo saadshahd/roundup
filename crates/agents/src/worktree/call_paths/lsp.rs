@@ -1,6 +1,3 @@
-//! CP1, CP5: one language server child spoken to over stdio, framed by `lsp-server`'s messages.
-//! The child leads its own process group and dies with the client, however the trace ends.
-
 use std::io::BufReader;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -13,12 +10,10 @@ use std::time::{Duration, Instant};
 use lsp_server::{Message, Notification, Request, RequestId, Response};
 use serde_json::{Value, json};
 
-/// Why a request ended without an answer.
 #[derive(Debug)]
 pub(super) enum Stop {
     Timeout,
     Cancelled,
-    /// RA2: cargo could not read a dependency offline, with its message.
     Cargo(String),
     Error(String),
 }
@@ -31,13 +26,10 @@ pub(super) struct Client {
     deadline: Instant,
     cancel: Arc<AtomicBool>,
     pub(super) capabilities: Value,
-    /// What the server said when cargo failed offline.
     pub(super) cargo_failure: Option<String>,
 }
 
 impl Client {
-    /// Start `program args` in `root` with `env` added and complete `initialize` with
-    /// `options`; with `await_quiescent` it returns once the server reports it has loaded; the whole client has until `deadline`.
     pub(super) fn start(
         program: &Path,
         args: &[&str],
@@ -109,7 +101,6 @@ impl Client {
             .map_err(|err| Stop::Error(err.to_string()))
     }
 
-    /// The result of `method`, answering the server's own requests with null meanwhile.
     pub(super) fn request(&mut self, method: &str, params: Value) -> Result<Value, Stop> {
         self.next += 1;
         let id = RequestId::from(self.next);
@@ -127,8 +118,7 @@ impl Client {
         }
     }
 
-    /// Block until the server says `quiescent`: rust-analyzer answers call hierarchy as empty
-    /// until it has loaded the workspace.
+    /// rust-analyzer answers call hierarchy as empty until it has loaded the workspace.
     fn wait_quiescent(&mut self) -> Result<(), Stop> {
         self.pump(|message| {
             matches!(message, Message::Notification(note)
@@ -138,8 +128,6 @@ impl Client {
         .map(drop)
     }
 
-    /// Read messages until `take` accepts one, answering the server's own requests with null
-    /// and noting cargo's offline failures meanwhile.
     fn pump(&mut self, take: impl Fn(&Message) -> bool) -> Result<Message, Stop> {
         loop {
             if self.cancel.load(Ordering::Relaxed) {
