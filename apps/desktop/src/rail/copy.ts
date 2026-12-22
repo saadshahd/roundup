@@ -13,6 +13,8 @@ const railDraftLabels = new Map([["rail-task", work], ["rail-name", sharedCopy.n
 
 const dash = "—";
 
+const noCi = "No CI";
+
 const cores = (n: number) => n === 1 ? "1 core" : `${n.toFixed(1)} cores`;
 
 const fseventsdTip = ({ memory_bytes, cores: used, dirs }: FseventsdBlame) =>
@@ -200,9 +202,14 @@ export const copy = {
   doorStopReason: (by: string): string | null => doorStopReasons.get(by) ?? null,
   doorStartResumes: sharedCopy.doorStartResumes,
   doorStartFresh: sharedCopy.doorStartFresh,
-  worktreeCiText: sharedCopy.worktreeCiText,
+  worktreeCiText: (state: WorktreeCiState, stale: boolean, label = false) => {
+    const values = { passed: "Passed", failed: sharedCopy.draftStatus.failed, running: sharedCopy.running, "no-ci": noCi, conflicts: "Conflicts", error: sharedCopy.error, unknown: "Unknown" };
+    const labels = { passed: "CI passed", failed: "CI failed", running: "CI running", "no-ci": noCi, conflicts: "CI conflicts", error: "CI error", unknown: "CI unknown" };
+
+    return `${(label ? labels : values)[state]}${stale ? staleSuffix : ""}`;
+  },
   worktreeCiGlyph: (state: WorktreeCiState) => ({ passed: "✓" /* taste-skill-ignore: existing worktree CI check is a state glyph, not decoration. */, failed: "✗", running: "…", "no-ci": dash, conflicts: "!", error: "⚠", unknown: sharedCopy.questionMark }[state]),
-  ci: sharedCopy.ci,
+  ci: "CI",
   worktreePrText: sharedCopy.worktreePrText,
   worktreePrState: (number: number, stale: boolean) => `PR ${sharedCopy.worktreePrText(number, stale)}`,
   worktreePrOpens: "opens in browser",
@@ -285,6 +292,7 @@ export const copy = {
   padNeedMark: (count: CopyValue) => `▤ ${count}`,
   todoProgress: (done: CopyValue, total: CopyValue) => `${done}/${total} Todos`,
   comma: sharedCopy.comma,
+  andMore: sharedCopy.andMore,
   endedByIdleness: "Ended by idleness",
   unreadResult: "Unread result",
   stopQuestion: (name: string) => `Stop ${name}?`,

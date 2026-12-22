@@ -218,3 +218,63 @@ async fn sac2_call_it_a_day_skips_a_needs_you_agent() {
         .unwrap();
     assert_eq!(out["asked"], json!([]), "{out}");
 }
+
+async fn signal_with(run: &Run, id: &str, payload: serde_json::Value) {
+    let tree = run.user.request("rail.tree", ()).await.unwrap();
+    let attempt = tree
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == json!(id))
+        .unwrap()["attempt"]
+        .clone();
+    run.user
+        .request(
+            "agent.signal",
+            json!({"id": id, "attempt": attempt, "payload": payload}),
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn sw11629b_an_idle_agent_with_a_running_background_task_is_not_asked_for_its_note() {
+    let run = Run::start().await;
+    rupd_harness::spool_drained(run.dir.path()).await;
+    signal(&run, &run.child, "UserPromptSubmit").await;
+    signal_with(
+        &run,
+        &run.child,
+        json!({"hook_event_name": "SubagentStart", "agent_id": "bg1"}),
+    )
+    .await;
+    signal(&run, &run.child, "Stop").await;
+    let tree = run.user.request("rail.tree", ()).await.unwrap();
+    let kind = tree
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == json!(run.child))
+        .unwrap()["status"]["kind"]
+        .clone();
+    assert_eq!(kind, "working", "a Stop with a task running is not rest");
+    let out = run
+        .user
+        .request("agent.callItADay", json!({"scope": "project"}))
+        .await
+        .unwrap();
+    assert_eq!(out["asked"], json!([run.child]), "{out}");
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let pad = format!("note-{}", run.child);
+    assert!(
+        !typed(&run.screen().await).contains(&pad),
+        "no prompt is written while the task runs"
+    );
+    signal_with(
+        &run,
+        &run.child,
+        json!({"hook_event_name": "SubagentStop", "agent_id": "bg1"}),
+    )
+    .await;
+    asked(&run).await;
+}
