@@ -2,7 +2,7 @@
 
 Audited main: `9e90a8434abbfd21a03b3e6a1d8b1d87e9e1f491` (2026-11-03). This extends the reviewed inventory; it is not the complete audit or an owner decision request. No deletion is authorized. Earlier observations retain their own revision pins.
 
-[Source catalogue](catalogues/rail-source.json) records hashes, exact help, runtime menu models, fixtures and linked direction. [Rendered evidence](rendered-rail.json) records isolated headless Chromium at 1512×950, dark, with the existing fake Daemon and native-menu projection. A projected menu proves webview reachability and its model, never NSMenu appearance or execution against the real Daemon.
+[Source catalogue](https://github.com/saadshahd/roundup/blob/89e1b64bcb5122f5cbadd99fb7a32c79061854e6/docs/evidence/docs/audits/U5741/catalogues/rail-source.json) records hashes, exact help, runtime menu models, fixtures and linked direction. [Rendered evidence](https://github.com/saadshahd/roundup/blob/89e1b64bcb5122f5cbadd99fb7a32c79061854e6/docs/evidence/docs/audits/U5741/rendered-rail.json) records isolated headless Chromium at 1512×950, dark, with the existing fake Daemon and native-menu projection. A projected menu proves webview reachability and its model, never NSMenu appearance or execution against the real Daemon.
 
 ## Criteria and evidence
 
