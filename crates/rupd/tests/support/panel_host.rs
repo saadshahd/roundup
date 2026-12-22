@@ -68,8 +68,8 @@ impl Fx {
             .iter()
             .filter_map(Value::as_str)
             .collect();
-        daemon.set_on(name, true).await;
         daemon.approve(name, name, &uses).await.unwrap();
+        daemon.set_on(name, true).await;
         daemon
             .capabilities(name, |row| row["granted"] == manifest["uses"])
             .await;
