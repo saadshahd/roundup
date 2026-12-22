@@ -242,6 +242,11 @@ async fn n16_all_stores_share_one_project_database() {
             "../../storage/migrations/project/0052-message-payload.sql"
         ))
         .unwrap();
+    resize_schema
+        .execute_batch(include_str!(
+            "../../storage/migrations/project/0111-git-facts.sql"
+        ))
+        .unwrap();
     expected.extend(standalone::schema(&resize_schema));
     let mut retention = Connection::open_in_memory().unwrap();
     agents::schema::open(&mut retention, Path::new("agents")).unwrap();
