@@ -441,7 +441,7 @@ fn with_tools(role: Role, mcp: bool, reports: bool) -> String {
         },
     );
     text.push_str("Wait for Agents with `agent_wake` (`ids` is required beside `within`), then end your turn instead of polling `terminal_read` or `rail_tree`; a child in `error` or `needs-you` tells you without asking; a wake is due in 60 minutes unless `--within <minutes>` (`within`) is sized to the work.\n");
-    text.push_str("`message_report` reports your own result: leave out `confidence` and `caveats` unless the result rests on something you could not check (`confidence` `medium` or `low`, with its reason) or a limit changes what your coordinator or the user does next (one caveat per limit); no other Message carries either.\n\n");
+    text.push_str("`message_report` reports your own result: leave out `confidence` and `caveats` unless the result rests on something you could not check (`confidence` as `{level, reason}`, `level` `medium` or `low`) or a limit changes what your coordinator or the user does next (one caveat per limit); no other Message carries either.\n\n");
     text.push_str(TERMINAL_HABIT);
     text.push_str(COMMAND_RULE);
     text.push_str(ASK_RULE);

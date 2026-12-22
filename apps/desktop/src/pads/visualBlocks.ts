@@ -30,6 +30,16 @@ export type VisualKind = {
 type Block = { node: DocumentNode; pos: number; kind: VisualKind };
 
 /** U148: a block that cannot be drawn shows its text and one error line in place of the drawing. */
+export const element = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, className?: string, text?: string) => {
+  const node = document.createElement(tag);
+
+  if (className) node.className = className;
+
+  if (text !== undefined) node.textContent = text;
+
+  return node;
+};
+
 export const showUnreadable = (host: HTMLElement, text: string, message: string) => {
   const source = document.createElement("pre");
   const line = document.createElement("p");

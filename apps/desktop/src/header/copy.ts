@@ -1,9 +1,6 @@
 import { copy as sharedCopy, type CopyValue } from "../sharedCopy";
 
 export const copy = {
-  railDraftConflict: sharedCopy.railDraftConflict,
-  draftIdentity: sharedCopy.draftIdentity,
-  draftStatus: sharedCopy.draftStatus,
   storageRetry: sharedCopy.storageRetry,
   draftRetention: sharedCopy.draftRetention,
   close: sharedCopy.close,
@@ -43,11 +40,9 @@ export const copy = {
     "needs-you": "Needs you only",
     off: "Off",
   },
-  copied: sharedCopy.copied,
   comma: sharedCopy.comma,
   runningAgents: (count: number, verb: string, names: string, more: string) =>
     `${count} ${verb}: ${names}${more}.`,
-  unreadResult: sharedCopy.unreadResult,
   previousProjectsMark: "◂ ",
   nextProjectsMark: " ▸",
   roundup: sharedCopy.roundup,

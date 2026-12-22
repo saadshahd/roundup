@@ -52,7 +52,6 @@ pub trait Wiring: Send + Sync {
 #[derive(Default)]
 pub struct Quiet {
     renaming: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
-    reports: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     context: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     inbox: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     todos: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
@@ -65,12 +64,6 @@ impl Quiet {
     #[must_use]
     pub fn with_renaming(mut self, read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         self.renaming = Some(Arc::new(read));
-        self
-    }
-
-    #[must_use]
-    pub fn with_reports(mut self, read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
-        self.reports = Some(Arc::new(read));
         self
     }
 
@@ -94,16 +87,6 @@ impl Quiet {
     }
 
     #[must_use]
-    pub fn with_off(self, engines: &[&str]) -> Self {
-        *self
-            .off
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            engines.iter().map(|id| (*id).to_owned()).collect();
-        self
-    }
-
-    #[must_use]
     pub fn shared(self) -> Arc<dyn Wiring> {
         Arc::new(self)
     }
@@ -120,7 +103,7 @@ impl Wiring for Quiet {
     }
 
     fn automatic_reports(&self) -> Result<bool, RpcError> {
-        Ok(self.reports.as_ref().is_some_and(|read| read()))
+        Ok(false)
     }
 
     async fn context(&self, _: Vec<RailNode>, _: String) -> Result<Option<String>, RpcError> {
