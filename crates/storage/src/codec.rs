@@ -1,4 +1,3 @@
-//! N22: columns that hold a word or a JSON document read and write through a type, never a bare string.
 use std::{fmt::Display, str::FromStr};
 
 use rusqlite::{
@@ -7,7 +6,6 @@ use rusqlite::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 
-/// A column holding `T`'s word (`Display`); a stored word `T` does not parse fails the read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Word<T>(pub T);
 
@@ -30,7 +28,6 @@ impl<T: Display> ToSql for Word<T> {
     }
 }
 
-/// A column holding `T` as one JSON document; a document `T` does not read fails the read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Json<T>(pub T);
 

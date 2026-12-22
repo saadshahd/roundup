@@ -43,8 +43,6 @@ impl<'de> Deserialize<'de> for Parsed {
                 Ok(Parsed(Value::Array(values)))
             }
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Parsed, A::Error> {
-                // R16 staging/candidates-growth.jsonl: complete rows parse in 64 vs 77 µs.
-                // Stage a bounded prefix so small objects reserve only their actual size.
                 let mut staged = std::array::from_fn::<_, 8, _>(|_| None);
                 let mut count = 0;
                 while count < staged.len() {
@@ -110,7 +108,6 @@ mod tests {
 
         #[test]
         fn z3802g_frame_parser_matches_json(value in json()) {
-            // Unique keys force both sides of the eight-entry staging boundary on every run.
             let mut inputs = vec![value.clone()];
             for count in [7, 8, 9, 12] {
                 inputs.push(Value::Object((0..count).map(|id| {

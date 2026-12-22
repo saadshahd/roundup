@@ -3,17 +3,14 @@ import type { Held } from "./chart.ts";
 import type { Kind } from "./schema.ts";
 import { interactionOf } from "./machine.ts";
 
-/** HU89: the first sentence of a refusal, cut to about twelve words. */
 export const brief = (text: string): string => {
 	const words = (text.split(/(?<=[.!?])\s/)[0] ?? text).replace(/\.$/, "").split(/\s+/);
 
 	return words.length > 12 ? `${words.slice(0, 12).join(" ")}…` : words.join(" ");
 };
 
-/** HU66: the row's word for a landing whose push to the remote failed. */
 export const UNPUSHED = "landed locally, not pushed";
 
-/** What hum knows of its Todos, by the place each is in. */
 type Places = {
 	readonly landed: ReadonlySet<number>;
 	readonly runs: ReadonlyMap<number, Held>;

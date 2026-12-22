@@ -1,4 +1,3 @@
-//! AppKit's accessibility preference is authoritative even when WebKit lacks its media query.
 use block2::RcBlock;
 use objc2::{
     MainThreadMarker, msg_send,
@@ -22,8 +21,6 @@ impl Drop for Observer {
 }
 thread_local! { static OBSERVER: RefCell<Observer> = const { RefCell::new(Observer(None)) }; }
 
-/// Observe the native preference on the main thread, including its initial value.
-/// Unavailable AppKit selects the opaque fallback.
 pub fn watch_transparency(changed: impl Fn(bool) + 'static) {
     let Some(_main) = MainThreadMarker::new() else {
         changed(true);

@@ -1,4 +1,3 @@
-/** What each event a step reports means, as its prompt tells the Agent. */
 export const EVENT_MEANINGS = new Map(Object.entries({
 	"plan-ready": "the plan is complete and the work can be built from it",
 	"needs-split": "the work is too big for one change and should be split into smaller Todos: first write a Pad linked to this Todo holding JSON `{\"parts\": [{\"title\": \"…\", \"body\": \"…\", \"waitsOn\": [1]}]}`, at least two parts, each waitsOn naming parts listed before it by their place from 1",

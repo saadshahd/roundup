@@ -6,7 +6,6 @@ import { Kind } from "../src/schema.ts";
 
 const library: Library = { kinds: { fix: Kind.parse(JSON.parse(readFileSync(new URL("../defaults/kinds/fix.json", import.meta.url), "utf8"))) }, roles: {} };
 
-/** The store write after `$.agents.spawn` fails once, as a crash there would. */
 const world = (failAfterSpawn: boolean) => {
 	const kept = new Map<number, Saved>();
 	const spawns: StepSpawn[] = [];

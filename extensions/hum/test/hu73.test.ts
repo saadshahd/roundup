@@ -8,7 +8,6 @@ type Spawn = Parameters<ReturnType<typeof fakeDollar>["agents"]["spawn"]>[0];
 
 const manifest = JSON.parse(readFileSync(new URL("../rup-extension.json", import.meta.url), "utf8"));
 
-/** hum registered against a store and an Agent count, with the hooks it declared. */
 const start = async (recorded: boolean) => {
 	vi.stubEnv("GITHUB_RUN_ID", undefined);
 	const saved: unknown[] = [];

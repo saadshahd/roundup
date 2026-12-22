@@ -1,13 +1,8 @@
-//! MC20, MC21: an Agent's sequence number on this machine, durable across `rup` runs and reboots.
-//! `<dir>/seq/<agent>` holds the last `seq` handed out; it is written and fsynced before the
-//! number is used, so a crash after it skips a number and never repeats one.
-
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
 pub(crate) use rpc::spool::root;
 
-/// The next `seq` of `agent`, from 1, increasing by 1, and the report id `<agent>:<seq>`.
 pub fn next(agent: &str) -> io::Result<String> {
     next_in(&root()?, agent)
 }
@@ -24,7 +19,6 @@ fn next_in(root: &std::path::Path, agent: &str) -> io::Result<String> {
         .create(true)
         .truncate(false)
         .open(dir.join(agent))?;
-    // Two hooks of one Agent never read the same number.
     rpc::spool::lock_within(&file)?;
     let seq = last(&mut file)? + 1;
     file.set_len(0)?;
