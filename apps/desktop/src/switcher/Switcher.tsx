@@ -1,3 +1,4 @@
+import { dequal } from "dequal";
 import { isDoor } from "../state/doorNode";
 import type { KeyText } from "../keys/chords";
 import { Dialog, DialogContent } from "@ui-sdk/solid/dialog";
@@ -146,7 +147,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
       start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0, direction: input.selectionDirection ?? "none",
     } : previous?.selection ?? null;
 
-    if ((!previous && text() === "") || (previous?.value.query === text() && JSON.stringify(previous.selection) === JSON.stringify(selection))) return;
+    if ((!previous && text() === "") || (previous?.value.query === text() && dequal(previous.selection, selection))) return;
 
     if (previous?.value.query === text()) drafts.setSelection(previous.revision, selection);
     else drafts.edit(destination, { query: text() }, selection, "ordinary");
