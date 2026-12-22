@@ -29,8 +29,7 @@ export const loadDefaultFaces = (): Promise<void> =>
 const stylesOf = ({ fontWeight, fontWeightBold }: Terminal["options"]): string[] =>
   [`normal ${fontWeight}`, `normal ${fontWeightBold}`, `italic ${fontWeight}`, `italic ${fontWeightBold}`];
 
-/** Whether every face `terminal` asks for is loaded, so the cells xterm measures now are the final ones. */
-export const effectiveFontLoaded = ({ options }: Pick<Terminal, "options">): boolean =>
+const effectiveFontLoaded = ({ options }: Pick<Terminal, "options">): boolean =>
   !document.fonts || stylesOf(options).every(style => document.fonts.check(`${style} ${options.fontSize ?? DEFAULT_FONT_SIZE}px ${options.fontFamily ?? terminalTokens.family}`));
 
 /** Loads the faces `terminal` now asks for, again while its size or family changes underneath the wait. */
@@ -55,4 +54,16 @@ export const remeasure = (terminal: Pick<Terminal, "options" | "clearTextureAtla
   terminal.options.fontFamily = terminalTokens.mono;
   terminal.options.fontFamily = family;
   terminal.clearTextureAtlas();
+};
+
+export const remeasureOnceIfFallback = (terminal: Terminal, prepare: () => void): (() => void) => {
+  let fallback = !effectiveFontLoaded(terminal);
+
+  return () => {
+    if (!fallback) return;
+
+    fallback = false;
+    prepare();
+    remeasure(terminal);
+  };
 };
