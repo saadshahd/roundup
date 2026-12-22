@@ -15,7 +15,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use contracts::EventData;
 use contracts::links::{LinkEntry, LinkKind, LinkSet};
-use serde_json::{Value, json};
+use serde_json::json;
 
 const BOUND: Duration = Duration::from_secs(5);
 const PR: &str = "https://github.com/acme/app/pull/7";

@@ -440,7 +440,8 @@ async fn scl8683_link_read_of_a_restore_link_lists_the_cleared_items() {
 async fn scl8683_an_unknown_restore_key_is_not_found() {
     let run = Run::start().await;
     let err = run
-        .user
+        .served
+        .client
         .request(
             "link.read",
             json!({"url": restore_link(&run, "clear-nowhere-1")}),
