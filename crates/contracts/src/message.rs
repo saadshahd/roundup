@@ -85,7 +85,7 @@ pub struct Message {
 pub struct SendParams {
     pub to: String,
     #[schemars(
-        description = "B11446: `note` or `question`; without one the send is a `note`. A `replyTo` needs a `kind`."
+        description = "B11446: `note` or `question`; without one the send is a `note`, with or without `replyTo`."
     )]
     #[serde(default = "note_kind")]
     pub kind: MessageKind,
