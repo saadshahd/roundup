@@ -916,6 +916,8 @@ mod reopen_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tw2_tests;
+#[cfg(test)]
 mod u7946_tests;
 
 #[inline]

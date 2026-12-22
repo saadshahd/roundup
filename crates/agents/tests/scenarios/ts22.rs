@@ -122,14 +122,18 @@ async fn ts22_a_directory_mention_is_not_a_question() {
 async fn tw1_no_other_event_ends_an_open_trust_prompt() {
     let answered = tempfile::tempdir().unwrap().keep().join("answered");
     let now = Arc::new(AtomicI64::new(0));
-    let (f, id, _) = spawned(&answering(&answered), Arc::clone(&now)).await;
+    let script =
+        answering(&answered).replacen("while", "printf '\\033]0;✳ Working\\007'\nwhile", 1);
+    let (f, id, _) = spawned(&script, Arc::clone(&now)).await;
     let tree = f.until(|t| status_of(t, &id).kind == Kind::NeedsYou).await;
     let held = status_of(&tree, &id).clone();
 
     let attempt = f.attempt(&id).await;
+    f.agents.deliver_for_test(&id).unwrap();
     for payload in [
         serde_json::json!({"hook_event_name":"SessionStart","source":"startup"}),
         serde_json::json!({"hook_event_name":"Stop"}),
+        serde_json::json!({"hook_event_name":"SessionEnd"}),
     ] {
         f.call(
             "agent.signal",
