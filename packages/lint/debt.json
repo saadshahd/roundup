@@ -1508,7 +1508,7 @@
     {"path": "apps/desktop/src/testing/contrast.ts", "ceiling": 14, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/testing/deadClasses.ts", "ceiling": 3, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/testing/designChecks.ts", "ceiling": 8, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "apps/desktop/src/testing/domStubs.ts", "ceiling": 17, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "apps/desktop/src/testing/domStubs.ts", "ceiling": 16, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/testing/draftProjects.tsx", "ceiling": 3, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/testing/fakeApp.ts", "ceiling": 43, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/testing/globalAppServer.ts", "ceiling": 1, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
