@@ -54,8 +54,7 @@ impl Host {
         rows
     }
 
-    pub(crate) fn set_secret(&self, p: &SetSecretParams) -> Result<JoinHandle<()>, RpcError> {
-        let daemon = self.daemon()?;
+    pub(crate) fn set_secret(&self, p: &SetSecretParams) -> Result<(), RpcError> {
         let (name, declared) = self.declared_in(&p.dir)?;
         let kind = declared
             .iter()
@@ -100,7 +99,12 @@ impl Host {
             self.secrets.set(&account, &kept, &note)
         }
         .map_err(RpcError::internal)?;
-        Ok(self.rescan(daemon, &p.dir))
+        if let Some(loaded) = self.state.lock().loaded.get_mut(&p.dir)
+            && matches!(loaded.last_answer, LastAnswer::Failed { .. })
+        {
+            loaded.last_answer = LastAnswer::Unasked;
+        }
+        Ok(())
     }
 
     pub(crate) fn remove(&self, p: &RemoveParams) -> Result<JoinHandle<()>, RpcError> {

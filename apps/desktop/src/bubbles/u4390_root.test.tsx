@@ -40,7 +40,6 @@ const openThroughStaleList = async (activation: string) => {
   mounted.app.emit(event({ name: "terminal.changed" }));
   await requested.promise;
   acknowledgement.resolve({ terminal_id: "9" });
-  // The opening queues its refresh synchronously after consuming the acknowledgement.
   await acknowledgement.promise;
   stale.resolve([project]);
   await openingRequested.promise;

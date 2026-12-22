@@ -90,7 +90,6 @@ const refusedClearDone = async () => {
 it("u8696b_a_refused_delete_restores_rows_with_one_retry", async () => {
   await refusedClearDone();
   expect(document.querySelector(".shelf-done-line")).not.toBeNull();
-  // getByRole throws unless exactly one Retry shows.
   screen.getByRole("button", { name: "Retry" });
 });
 
@@ -104,7 +103,6 @@ it("u8696b_retry_deletes_the_restored_rows", async () => {
  return remove(params); };
 
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  // The rows leave in the click's frame, while the Daemon still holds its answer.
   await waitFor(() => expect(document.querySelector(".shelf-done-line")).toBeNull());
   expect(todoCallsTo(app, "todo.delete")).toHaveLength(2);
   answer.resolve(null);

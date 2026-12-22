@@ -4,7 +4,6 @@ import { app, batch, doubleAt, drag, editor, openPadSteps, placement, point, sel
 
 beforeAll(setViewport);
 
-// Every surface shares the one `user-select: none` chrome rule, so one title-bar, one Rail and one Shelf surface represent it.
 const chromeSurfaces = [".traffic-lights", '[data-id="migrate"] .name', ".shelf-tabs"];
 
 it.each(["drag", "double-click"])(
@@ -33,13 +32,11 @@ it.each(["pane-across-shelf", "blank-bubbles-into-pane"])("u2680c_chrome_drag_an
   expect(await read<boolean>("getSelection().isCollapsed")).toBe(true);
 }, 90_000);
 
-// The copy path is shared; the rich editor takes a double-click and the plain input a drag.
 it.each([{ kind: "pad", gesture: "double-click" }, { kind: "rename", gesture: "drag" }] as const)("u2680d_editors_keep_native_selection_and_copy_$kind ($gesture)", async ({ kind, gesture }) => {
   const selector = await editor(kind);
   const before = await read<string>(`document.querySelector(${JSON.stringify(selector)}).value ?? document.querySelector(${JSON.stringify(selector)}).textContent`);
 
   if (gesture === "drag") {
-    // Rename initially selects its full name; collapse it before starting a new pointer selection.
     await batch(
       ["wait", "--fn", `document.activeElement === document.querySelector(${JSON.stringify(selector)})`],
       ["press", "Home"],
