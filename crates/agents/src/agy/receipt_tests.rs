@@ -1,5 +1,3 @@
-//! AY8: launch-carried opening prompt receipt and expiry tests for the agy Adapter.
-
 use std::sync::Arc;
 
 use contracts::Kind;

@@ -13,53 +13,32 @@ use crate::models::Adapter;
 use crate::{AgentAdapter, Observation, View};
 use crate::{Clock, FirstSteerCompletion, SteerWait};
 
-/// A node's place in `Shared::runs`.
 // Slots live in one map and are matched in place; boxing `Run` would add an indirection at every site.
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum Slot {
-    /// Its Terminal is starting; `since` is when, on `clock`, it was marked.
     Starting {
         attempt: Ordinal,
         since: i64,
-        /// A `rail.rename` came while it started; its first prompt must not undo it.
         named: bool,
         branch: Option<String>,
-        /// Signals that reached `agent.signal` in this window, in arrival order, applied once
-        /// the Agent is registered (A14).
         parked: VecDeque<(Actor, Value)>,
     },
-    /// A22: a resume's launch is pending acknowledgement; `since` is when, on `clock`, it began.
     Resuming {
         mode: contracts::agent::ResumeMode,
         attempt: Ordinal,
         since: i64,
-        /// The stashed exited Run, presented and restored on rollback; `None` when there was
-        /// nothing to restore (a reopened Agent with no live Run, A12).
         old: Option<Box<Run>>,
-        /// The saved conversation id the ack must name.
         conversation_id: String,
-        /// U7191i: the launch carries `--fork-session`, so the ack names a new conversation id.
         fork: bool,
-        /// The directory the new Attempt runs in, saved alongside the conversation id (A21)
-        /// once the ack confirms it.
         cwd: String,
-        /// A35 reserves this prompt before the acknowledging Status can admit Messages.
         prompt: Option<String>,
-        /// H19: retain a ready title arriving before the ack, so the first prompt can enter.
         starred: bool,
-        /// The Terminal this launch started, once `agent.resume` has spawned it; `None` until
-        /// then, so a Signal cannot arrive for it any earlier.
         terminal_id: Option<String>,
-        /// Signals parked exactly as `Starting`'s, awaiting the ack among them (A14).
         parked: VecDeque<(Actor, Value)>,
-        /// Promotion or timeout claims this sender under the runs lock. Failure sends only
-        /// after cleanup finishes; a timer that loses the claim still awaits this sender.
         done: tokio::sync::oneshot::Sender<Result<(), RpcError>>,
     },
     Running(Run),
-    /// A failed Resume retains its Terminal until cleanup is confirmed or explicitly stopped.
     ResumeCleanup {
-        /// Keep the last acknowledged Run until cleanup or explicit Stop restores it.
         old: Option<Box<Run>>,
         attempt: Ordinal,
         terminal_id: String,
@@ -67,7 +46,6 @@ pub(crate) enum Slot {
         error: RpcError,
     },
     Closing,
-    /// No Slot: the node has no program and its facts stay. `Runs` reads it as absent.
     Gone,
 }
 
@@ -111,7 +89,6 @@ impl Slot {
         }
     }
 
-    /// The node's name is final: no prompt renames it.
     pub(crate) fn settle_name(&mut self) {
         match self {
             Self::Running(run) => {
@@ -123,8 +100,6 @@ impl Slot {
     }
 }
 
-/// How far a Run is from its Terminal's end. A Run can be closing and exited at once: a stop
-/// is under way and the program has already gone.
 #[derive(Clone, Copy)]
 enum Life {
     Live,
@@ -141,7 +116,6 @@ impl Life {
         matches!(self, Self::Ended | Self::Closing { exited: true })
     }
 
-    /// The program is gone, whether or not a stop is under way.
     fn exit(self) -> Self {
         match self {
             Self::Closing { .. } => Self::Closing { exited: true },
@@ -149,7 +123,6 @@ impl Life {
         }
     }
 
-    /// A stop is no longer under way; `ended` says the program is gone as well.
     fn release(self, ended: bool) -> Self {
         if ended || self.ended() {
             Self::Ended
@@ -159,32 +132,23 @@ impl Life {
     }
 }
 
-/// How far a first Steer has come (H12).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Progress {
     Reserved,
     Written,
     Acknowledged,
-    /// AY8: the launch carried the opening prompt; waiting for the vendor's first receipt Signal.
     LaunchSent,
 }
 
-/// B6, H12: an Agent's first Steer, from the prompt it is spawned with to its accounted result.
 pub(crate) struct FirstSteer {
-    /// Sent as a Steer at the first `SessionStart`, then gone.
     prompt: Option<String>,
-    /// No Message overtakes the first Steer before its completion or refusal.
     pending: bool,
-    /// Retained first Steer result; only its physical writer may settle an active effect.
     completion: Option<watch::Sender<Option<FirstSteerCompletion>>>,
-    /// Retained after the acknowledgement so a dropped coordinator can retry.
     progress: Option<Progress>,
-    /// U9571b: `FIRST_PROMPT_BOUND` passed with no Signal, so the prompt is typed no more.
     lapsed: bool,
 }
 
 impl FirstSteer {
-    /// A fresh start: `prompt`, when there is one, is owed and tracked.
     fn spawned(prompt: Option<String>) -> Self {
         Self {
             pending: prompt.is_some(),
@@ -195,7 +159,6 @@ impl FirstSteer {
         }
     }
 
-    /// A resume: as `spawned`, with the write reserved.
     fn resumed(prompt: Option<String>) -> Self {
         Self {
             progress: prompt.as_ref().map(|_| Progress::Reserved),
@@ -203,8 +166,6 @@ impl FirstSteer {
         }
     }
 
-    /// OA4, AY8: the launch carried the opening prompt, so no Steer is owed and none holds a
-    /// Message; when a prompt rode the argv, the first receipt Signal marks its delivery submitted.
     fn delivered_at_launch(has_prompt: bool) -> Self {
         Self {
             prompt: None,
@@ -219,7 +180,6 @@ impl FirstSteer {
         }
     }
 
-    /// An Agent reattached after a Daemon restart: nothing is owed.
     fn reattached() -> Self {
         Self {
             prompt: None,
@@ -241,58 +201,46 @@ impl FirstSteer {
         }
     }
 
-    /// Whether no Message may yet overtake the first Steer.
     pub(crate) fn pending(&self) -> bool {
         self.pending
     }
 
-    /// The writer is done, whatever came of it.
     pub(crate) fn settle(&mut self) {
         self.pending = false;
     }
 
-    /// U9571b: `FIRST_PROMPT_BOUND` passed with no Signal: no Message or Steer waits behind the
-    /// first prompt, and an `idle` is a finish again. A prompt not yet sent still goes at a late
-    /// `SessionStart` (U7946a).
     pub(crate) fn lapse(&mut self) {
         self.pending = false;
         self.lapsed = true;
     }
 
-    /// U9571b: whether the first prompt's bound passed with no Signal.
     pub(crate) fn lapsed(&self) -> bool {
         self.lapsed
     }
 
-    /// Test seam: hold or release the Messages behind the first Steer.
     #[cfg(test)]
     pub(crate) fn set_pending(&mut self, pending: bool) {
         self.pending = pending;
     }
 
-    /// The result sender, for the task that writes the first Steer.
     pub(crate) fn completion(&self) -> Option<watch::Sender<Option<FirstSteerCompletion>>> {
         self.completion.clone()
     }
 
-    /// A receiver of the result, when the first Steer is tracked.
     pub(crate) fn subscribe(&self) -> Option<watch::Receiver<Option<FirstSteerCompletion>>> {
         self.completion.as_ref().map(watch::Sender::subscribe)
     }
 
-    /// AY8: whether a launch-carried opening prompt is waiting for its first receipt Signal.
     pub(crate) fn awaiting_launch_receipt(&self) -> bool {
         self.progress == Some(Progress::LaunchSent)
     }
 
-    /// AY8: the vendor's first receipt Signal arrived for the launch-carried opening prompt.
     pub(crate) fn acknowledge_launch(&mut self) {
         if self.progress == Some(Progress::LaunchSent) {
             self.progress = Some(Progress::Acknowledged);
         }
     }
 
-    /// B56: the turn the spawn asked for has not begun, so an `idle` now is no finish.
     pub(crate) fn awaiting_first_turn(&self) -> bool {
         !self.lapsed
             && (self.prompt.is_some()
@@ -303,26 +251,22 @@ impl FirstSteer {
                 ))
     }
 
-    /// Whether the first Steer's physical write was acknowledged.
     pub(crate) fn acknowledged(&self) -> bool {
         self.progress == Some(Progress::Acknowledged)
     }
 
-    /// The first Steer's bytes are about to be written.
     pub(crate) fn begin_write(&mut self) {
         if self.progress == Some(Progress::Reserved) {
             self.progress = Some(Progress::Written);
         }
     }
 
-    /// H12: a late UserPromptSubmit after a refusal still acknowledges a written Steer.
     fn acknowledge(&mut self) {
         if self.progress == Some(Progress::Written) {
             self.progress = Some(Progress::Acknowledged);
         }
     }
 
-    /// No writer owns a prompt still waiting for H19: drop it and refuse.
     fn refuse_unwritten(&mut self) {
         if self.prompt.take().is_some() {
             self.pending = false;
@@ -333,14 +277,11 @@ impl FirstSteer {
     }
 }
 
-/// What the program was started with.
 struct Launch {
-    /// A42 keeps a new Ask's first Steer byte for byte; other starts include E3 Context.
     startup_context: bool,
     yolo: bool,
 }
 
-/// An Adapter and the state its last fold left.
 pub(crate) struct Fold {
     adapter: Box<dyn AgentAdapter + Send>,
     view: View,
@@ -358,39 +299,27 @@ impl Fold {
     }
 }
 
-/// An Agent's program and what is left to tell it.
 pub(crate) struct Run {
     launch: Launch,
     input_started: bool,
     resume: Resume,
     attempt: Ordinal,
     status_revision: Ordinal,
-    /// A7498a: Signals folded so far; a prompt's Enter retry reads whether any came after it.
     signals: u64,
     titles: u64,
     life: Life,
     fold: Fold,
     first: FirstSteer,
-    /// H19: when the first `SessionStart` arrived; repeats cannot extend the Ask wait.
     session_started: Option<tokio::time::Instant>,
-    /// H19: the first title with the star glyph has arrived.
     starred: bool,
-    /// H11: the Steer awaiting submission or local-command acceptance.
     steer: Option<SteerWait>,
-    /// H13: the Interrupt written and awaiting the title that acknowledges it.
     interrupt: Option<oneshot::Sender<()>>,
     door_interrupt: DoorInterrupt,
-    /// The first prompt has been submitted, or a `rail.rename` came first: either way the name
-    /// is settled and no prompt renames the node.
     named: Naming,
     terminal_id: String,
-    /// A8473e: who is ending this run, known before its program's exit says so.
     end_hint: Option<(EndedBy, Option<String>)>,
     relaunching: bool,
-    /// A8473e: the cause of the end this run folded; every end publishes one.
     end: Option<RunEnd>,
-    /// A21: the effective working directory this launch runs in, after Worktree mapping; saved
-    /// to `agents.db` alongside the conversation id the first Signal to name one carries.
     cwd: String,
     side_channel: SideChannel,
 }
@@ -436,8 +365,6 @@ impl Run {
         }
     }
 
-    /// A fresh start of `terminal_id`; a `prompt` is owed as the first Steer, unless `adapter`'s
-    /// launch carried it.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn starting(
         adapter: Adapter,
@@ -473,7 +400,6 @@ impl Run {
         )
     }
 
-    /// A resume's acknowledged launch. `continued` says input already reached the conversation.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn resumed(
         adapter: Adapter,
@@ -511,7 +437,6 @@ impl Run {
         run
     }
 
-    /// A Run reattached to its still-running Terminal after a Daemon restart.
     pub(crate) fn reattached(
         fold: Fold,
         attempt: Ordinal,
@@ -531,7 +456,6 @@ impl Run {
         )
     }
 
-    /// A settled Run of Terminal "1", owing nothing.
     #[cfg(test)]
     pub(crate) fn fixture(clock: Clock, named: bool) -> Self {
         Self::new(
@@ -554,7 +478,6 @@ impl Run {
         &self.attempt
     }
 
-    /// Test seam: the Run now belongs to another Attempt and Terminal.
     #[cfg(test)]
     pub(crate) fn relaunch(&mut self, attempt: Ordinal, terminal_id: String) {
         self.attempt = attempt;
@@ -565,7 +488,6 @@ impl Run {
         &self.terminal_id
     }
 
-    /// The Terminal now attached to this Attempt's program.
     pub(crate) fn set_terminal_id(&mut self, terminal_id: String) {
         self.terminal_id = terminal_id;
     }
@@ -590,12 +512,10 @@ impl Run {
         self.launch.startup_context
     }
 
-    /// The Agent's state as the last fold left it.
     pub(crate) fn view(&self) -> &View {
         &self.fold.view
     }
 
-    /// Fold `observation` into the Agent's Status; the second is whether its completion moved.
     pub(crate) fn observe(&mut self, observation: Observation) -> (Option<Status>, bool) {
         if matches!(observation, Observation::Signal(_)) {
             self.signals += 1;
@@ -618,7 +538,6 @@ impl Run {
         }
         let (mut status, completion) = self.fold.observe(observation);
         if signalled && let Some(end) = &self.end {
-            // The Rail names who sent the signal, never a bare exit.
             let by = match end.ended_by {
                 EndedBy::UserStop => "stopped by you",
                 EndedBy::Guard if end.cause.is_none() => "ended by the memory guard",
@@ -639,7 +558,6 @@ impl Run {
         (status, completion)
     }
 
-    /// A8473e: `by` is ending this run; the first cause named stands.
     pub(crate) fn note_end(&mut self, by: EndedBy, cause: Option<String>) {
         self.end_hint.get_or_insert((by, cause));
     }
@@ -667,7 +585,6 @@ impl Run {
         self.end.as_ref()
     }
 
-    /// A sender of the end is under way, so a stream end is no news.
     pub(crate) fn end_foreseen(&self) -> bool {
         self.end_hint.is_some() || self.life.closing()
     }
@@ -681,8 +598,6 @@ impl Run {
         })
     }
 
-    /// The end an exit with `code` is: a hinted sender's, else Claude Code's own exit, else a
-    /// signal nobody here sent, which the host did.
     fn exit_end(&self, code: Option<i32>) -> RunEnd {
         self.hinted_end(code).unwrap_or(RunEnd {
             ended_by: if code.is_some() {
@@ -695,7 +610,6 @@ impl Run {
         })
     }
 
-    /// The Agent's program was replaced by one the spawn seam made.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn replace_fold(&mut self, spawned: (Box<dyn AgentAdapter + Send>, View)) {
         self.fold = Fold::new(spawned);
@@ -709,17 +623,14 @@ impl Run {
         &mut self.first
     }
 
-    /// A stop is under way.
     pub(crate) fn closing(&self) -> bool {
         self.life.closing()
     }
 
-    /// The program is gone.
     pub(crate) fn ended(&self) -> bool {
         self.life.ended()
     }
 
-    /// U8825a: who ended the program, once it has ended and the end was recorded.
     pub(crate) fn ended_by(&self) -> Option<EndedBy> {
         self.end
             .as_ref()
@@ -727,7 +638,6 @@ impl Run {
             .map(|end| end.ended_by)
     }
 
-    /// A stop begins; `false` when one is already under way.
     pub(crate) fn begin_closing(&mut self) -> bool {
         if self.life.closing() {
             return false;
@@ -738,22 +648,18 @@ impl Run {
         true
     }
 
-    /// The stop is over; `ended` says the program is gone, as an earlier exit may have said.
     pub(crate) fn release_closing(&mut self, ended: bool) {
         self.life = self.life.release(ended);
     }
 
-    /// The stop was confirmed: the program is gone and no stop remains.
     pub(crate) fn finish_closing(&mut self) {
         self.life = Life::Ended;
     }
 
-    /// The program exited; a stop under way stays so until it is released.
     pub(crate) fn exit(&mut self) {
         self.life = self.life.exit();
     }
 
-    /// A5556: whether this Attempt has received explicit input.
     pub(crate) fn input_started(&self) -> bool {
         self.input_started
     }
@@ -780,7 +686,6 @@ impl Run {
         self.session_started
     }
 
-    /// H19: the first `SessionStart` arrived; later ones keep the first instant.
     pub(crate) fn note_session_start(&mut self) {
         self.session_started
             .get_or_insert_with(tokio::time::Instant::now);
@@ -798,7 +703,6 @@ impl Run {
         self.named != Naming::Open
     }
 
-    /// Settles the name; `true` when it was not yet settled.
     pub(crate) fn claim_name(&mut self) -> bool {
         let open = self.named == Naming::Open;
         self.named = Naming::Settled;
@@ -817,13 +721,10 @@ impl Run {
         };
     }
 
-    /// A7498a: how many Signals this Run has folded.
     pub(crate) fn signals(&self) -> u64 {
         self.signals
     }
 
-    /// U9571e: how many Terminal titles this Run has folded; a child still changing its title is
-    /// not yet idle at its input.
     pub(crate) fn titles(&self) -> u64 {
         self.titles
     }
@@ -842,11 +743,9 @@ impl Run {
 
     pub(crate) fn wait_for_interrupt(&mut self, acked: oneshot::Sender<()>) {
         self.interrupt = Some(acked);
-        // TS1: the Esc leaves no Stop, so the turn it ends is read from the title that follows.
         self.fold.observe(Observation::Interrupted);
     }
 
-    /// An Interrupt is written and its title has not come.
     pub(crate) fn interrupt_waiting(&self) -> bool {
         self.interrupt
             .as_ref()
@@ -869,7 +768,6 @@ impl Run {
         self.interrupt.take()
     }
 
-    /// H11, H12: a submitted prompt ends the Steer's wait and acknowledges a written first Steer.
     pub(crate) fn submit_steer(&mut self) {
         self.first.acknowledge();
         if let Some(steer) = self.steer.take() {
@@ -877,17 +775,12 @@ impl Run {
         }
     }
 
-    /// The Agent is over (exit or stop): no Steer or Interrupt waits on it, and a first prompt
-    /// nobody has written is refused.
     pub(crate) fn finish_waits(&mut self) {
         self.steer = None;
         self.first.refuse_unwritten();
         self.interrupt = None;
     }
 
-    /// The first prompt, once the first `SessionStart` has released it, or (TS14) once the Terminal
-    /// reports its idle prompt with no Signal yet; the `idle` a lapsed bound settles to (U9571b) is
-    /// no such report.
     pub(crate) fn release_prompt(&mut self) -> Option<String> {
         let ready = self.session_started.is_some() || self.shows_idle_prompt();
         self.first.prompt.take_if(|_| ready)
@@ -913,8 +806,6 @@ impl Run {
                 .is_some_and(|status| status.kind == Kind::Idle)
     }
 
-    /// Announce `status` as this Run's next Status revision. The caller holds `runs`, so
-    /// announcements leave in the order the Status changed; `emit` never blocks.
     pub(crate) fn publish(
         &mut self,
         bus: &Bus,

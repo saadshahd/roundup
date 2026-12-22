@@ -1,6 +1,5 @@
 use rpc::RpcError;
 
-/// RB3798c: what a Rail or Ask store call can fail with, typed until the RPC edge.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum StoreError {
     #[error(transparent)]
@@ -21,7 +20,6 @@ pub(crate) enum StoreError {
     Invalid(String),
     #[error("{0}")]
     Internal(String),
-    /// A refusal that carries its own code and data (Undo refusals, a caller's callback).
     #[error(transparent)]
     Refused(#[from] RpcError),
 }
