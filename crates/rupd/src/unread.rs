@@ -49,7 +49,9 @@ impl Unread {
                 None => run.await.and_then(|frame| frame.into_value().ok()),
             };
             if let Some(mut answer) = answer {
-                answer["id"] = request["id"].clone();
+                if let Some(reply) = answer.as_object_mut() {
+                    reply.insert("id".to_owned(), request["id"].clone());
+                }
                 let (told, read) = oneshot::channel();
                 let sent = replies.send(Frame::Answer(answer.clone(), told)).is_ok();
                 let was_read = sent && read.await.is_ok();
