@@ -1735,7 +1735,7 @@
     {"path": "crates/agents/src/adoption.rs", "ceiling": 7, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/agent/fold.rs", "ceiling": 29, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/agent/mod.rs", "ceiling": 21, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "crates/agents/src/agent/run.rs", "ceiling": 112, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "crates/agents/src/agent/run.rs", "ceiling": 110, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/agy/approval_tests.rs", "ceiling": 1, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/agy/blocked_tests.rs", "ceiling": 8, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/agy/hook.rs", "ceiling": 23, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
