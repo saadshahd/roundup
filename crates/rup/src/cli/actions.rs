@@ -402,9 +402,11 @@ pub(super) async fn run_named(
     match serde_json::from_value::<RunResult>(result) {
         Ok(RunResult {
             status: RunStatus::Done,
-        }) => println!("done"),
+            say,
+        }) => println!("{}", say.as_deref().unwrap_or("done")),
         Ok(RunResult {
             status: RunStatus::Awaiting,
+            ..
         }) => {
             println!("awaiting: the confirm or prompt it opened, for you to finish in the App");
         }
