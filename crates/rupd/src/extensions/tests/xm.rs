@@ -538,11 +538,9 @@ async fn xm26_an_app_wide_extension_is_on_in_every_project() {
         std::fs::write(dir.join("rup-extension.json"), manifest.to_string()).unwrap();
         std::fs::write(dir.join("index.mjs"), "export function register() {}").unwrap();
     }
-    crate::extensions::approvals::Approvals::load(Some(
-        shared.path().join("extension-approvals.json"),
-    ))
-    .record("everywhere", "everywhere", &[Capability::Decide])
-    .unwrap();
+    crate::extensions::approvals::Approvals::load(Some(shared.path().join("extension-approvals.json")))
+        .record("everywhere", "everywhere", &[Capability::Decide])
+        .unwrap();
     let first = project(&extensions(shared.path())).await;
     let second = project(&extensions(shared.path())).await;
     for dir in ["everywhere", "here"] {
