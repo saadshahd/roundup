@@ -107,7 +107,7 @@ pub trait Provider: Send + Sync {
 #[derive(Clone, Default)]
 pub struct DecideSlot {
     provider: Arc<std::sync::OnceLock<Arc<dyn Provider>>>,
-    toggles: Arc<arc_swap::ArcSwap<Toggles>>,
+    toggles: Arc<std::sync::RwLock<Toggles>>,
 }
 
 const SCREEN_ASK: &str = "Does the screen's last lines ask the user something the user must answer or decide before the work can go on?";
@@ -118,11 +118,17 @@ impl DecideSlot {
     }
 
     pub fn publish(&self, toggles: Toggles) {
-        self.toggles.store(Arc::new(toggles));
+        *self
+            .toggles
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = toggles;
     }
 
     fn toggles(&self) -> Toggles {
-        **self.toggles.load()
+        *self
+            .toggles
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub(crate) fn screen_ask_wanted(&self) -> bool {
