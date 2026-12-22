@@ -1,4 +1,3 @@
-import { copy as reportsCopy } from "../reports/copy";
 import type { Kind } from "@contracts/Kind";
 import { clockTime, copy as sharedCopy, wordsOf } from "../sharedCopy";
 import type { Capability } from "@contracts/extension/Capability";
@@ -125,7 +124,7 @@ export const copy = {
   groupPermissions: "Permissions",
   groupEngine: "Engine and model",
   groupNaming: "Naming",
-  groupReports: reportsCopy.reports,
+  groupReports: sharedCopy.reports,
   groupFont: "Font",
   groupExperimental: "Experimental",
   groupQuickAdd: "Quick add",
