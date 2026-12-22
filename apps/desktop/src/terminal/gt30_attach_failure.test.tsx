@@ -5,6 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import { registerKeys } from "../keys/registry";
 import { setupMockIpc } from "../testing/nativeEmulatorHarness";
 import { createNativeGpuEmulators } from "./nativeEmulator";
+import { createNativeCaller } from "./nativeProtocol";
 
 afterEach(() => { clearMocks(); document.body.replaceChildren(); });
 
@@ -112,4 +113,21 @@ it("gt31_a_failed_attach_drops_the_queued_commands", async () => {
     emulator.dispose();
     dispose();
   });
+});
+
+it("gt31_commands_issued_before_the_attach_are_dropped_when_it_fails", async () => {
+  const { forCmd } = setupMockIpc(cmd => (cmd === attachRefusal ? refuse(cmd) : undefined));
+  const caller = createNativeCaller();
+  const rect = { x: 0, y: 0, width: 800, height: 400 };
+
+  const busy = caller.call("gpu_terminal_detach", { terminalId: "t-31b" });
+  const write = caller.call("gpu_terminal_write", { terminalId: "t-31b", bytes: [97] });
+  const chords = caller.call("gpu_terminal_set_reserved_chords", { terminalId: "t-31b", chords: [] });
+
+  await expect(caller.call("gpu_terminal_attach", { terminalId: "t-31b", rect, dpr: 1 })).rejects.toBeDefined();
+  await busy;
+  await write;
+  await chords;
+  expect(forCmd("gpu_terminal_write")).toHaveLength(0);
+  expect(forCmd("gpu_terminal_set_reserved_chords")).toHaveLength(0);
 });

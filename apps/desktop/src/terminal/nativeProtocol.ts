@@ -127,43 +127,35 @@ const nativeCommandPriority = <K extends NativeCommand>(
 export const createNativeCaller = (): NativeCaller => {
   const queue = new PQueue({ concurrency: 1 });
   let scrollEpoch = 0;
-  let attaching: Promise<boolean> | null = null;
   let attachFailed = false;
 
   const call: NativeCaller["call"] = (command, args) => {
     const isScroll = command === "gpu_terminal_mouse" && isScrollMouseArgs(args);
     const epoch = scrollEpoch;
-    const gate = attaching;
-    const refused = attachFailed;
 
     const task = async (): Promise<NativeCommandMap[typeof command]["result"]> => {
       const gated = command !== "gpu_terminal_attach" && command !== "gpu_terminal_detach";
-      const dropped = gated && (refused || (gate !== null && !(await gate)));
 
-      if ((isScroll && epoch !== scrollEpoch) || dropped) {
+      if ((isScroll && epoch !== scrollEpoch) || (gated && attachFailed)) {
         // SAFETY: a scroll mouse command's result is void, so the dropped task resolves with the value it would have.
         return undefined as NativeCommandMap[typeof command]["result"];
       }
 
-      return callNativeNow(command, args);
+      if (command !== "gpu_terminal_attach") return callNativeNow(command, args);
+
+      try {
+        const result = await callNativeNow(command, args);
+
+        attachFailed = false;
+
+        return result;
+      } catch (error) {
+        attachFailed = true;
+        throw error;
+      }
     };
 
-    const queued = queue.add(task, { priority: nativeCommandPriority(command, args) });
-
-    if (command === "gpu_terminal_attach") {
-      const settled = queued.then(() => true, () => false);
-
-      attachFailed = false;
-      attaching = settled;
-      void settled.then((ok) => {
-        if (attaching !== settled) return;
-
-        attaching = null;
-        attachFailed = !ok;
-      });
-    }
-
-    return queued;
+    return queue.add(task, { priority: nativeCommandPriority(command, args) });
   };
 
   const fire: NativeCaller["fire"] = (command, args) => {
