@@ -185,6 +185,24 @@ pub(crate) fn spawn_trace(id: &str, stage: &str, since: Instant) {
     );
 }
 
+pub(crate) fn spawn_stage<T>(
+    id: &str,
+    stage: &str,
+    since: Instant,
+    result: Result<T, rpc::RpcError>,
+) -> Result<T, rpc::RpcError> {
+    let Err(mut err) = result else {
+        spawn_trace(id, stage, since);
+        return result;
+    };
+    let ms = since.elapsed().as_millis();
+    log::info!("agents: spawn_trace id={id} stage={stage} ms={ms} failed=true");
+    if err.message.ends_with("Git deadline exceeded") {
+        err.message = format!("{} in {stage} after {ms} ms", err.message);
+    }
+    Err(err)
+}
+
 /// `cwd` mapped into `worktree_path`, the same subpath it was of `project`; `None` when `cwd` is
 /// not under `project` at all (left for the usual cwd validation to reject).
 pub fn map_cwd(project: &Path, cwd: &Path, worktree_path: &Path) -> Option<PathBuf> {
