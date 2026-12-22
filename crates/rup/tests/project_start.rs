@@ -1,18 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "common/served.rs"]
-mod common;
-
-#[allow(dead_code)]
-#[path = "e2e/daemon.rs"]
-mod daemon;
-#[allow(dead_code)]
-#[path = "common/waiting.rs"]
-mod waiting;
+use crate::{common, daemon, waiting};
 use contracts::{Actor, ActorKind, IdentifyParams};
 use rpc::Client;
 use serde_json::{Value, json};

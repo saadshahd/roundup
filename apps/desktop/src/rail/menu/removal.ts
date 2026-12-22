@@ -21,34 +21,42 @@ const below = (nodes: readonly RailNode[], id: string): RailNode[] =>
 
 export type Known = { todos: readonly TodoRow[]; pads: readonly PadRow[] };
 
-export const judgeRemoval = async (app: AppSeam, nodes: readonly RailNode[], id: string, selected: ReadonlySet<string> = new Set(), known: Known | null = null): Promise<Removal> => {
-  const [todoRead, padRead] = known
-    ? [{ status: "fulfilled" as const, value: known.todos }, { status: "fulfilled" as const, value: known.pads }]
-    : await Promise.allSettled([app.rpc("todo.list", null), app.rpc("pad.list", null)]);
-
+const readKnown = async (app: AppSeam) => {
+  const [todoRead, padRead] = await Promise.allSettled([app.rpc("todo.list", null), app.rpc("pad.list", null)]);
   const todos: readonly TodoRow[] = todoRead.status === "fulfilled" ? todoRead.value : [];
   const pads: readonly PadRow[] = padRead.status === "fulfilled" ? padRead.value : [];
-  const removal: Removal = { affectedIds: below(nodes, id).map(node => node.id), removedIds: [], goes: { agents: [], todos: 0, pads: 0 }, stays: { agents: [], todos: 0, pads: 0 }, unread: [...(todoRead.status === "rejected" ? ["todo" as const] : []), ...(padRead.status === "rejected" ? ["pad" as const] : [])] };
-  const staying = new Set<string>();
+  const unread: Removal["unread"] = [...(todoRead.status === "rejected" ? ["todo" as const] : []), ...(padRead.status === "rejected" ? ["pad" as const] : [])];
 
-  for (const node of below(nodes, id)) {
+  return { todos, pads, unread };
+};
+
+const judgeNodes = (nodes: readonly RailNode[], selected: ReadonlySet<string>) => {
+  const removedIds: string[] = [];
+  const goes: string[] = [];
+  const stays: Stay[] = [];
+
+  for (const node of nodes) {
     if (node.kind === "group") continue;
 
     if (node.kind !== "agent") {
-      removal.removedIds.push(node.id);
+      removedIds.push(node.id);
       continue;
     }
 
-    const reason = selected.has(node.id) || FINISHED.has(node.status?.kind ?? "") ? null : copy.running;
-
-    if (reason === null) {
-      removal.goes.agents.push(node.name);
-      removal.removedIds.push(node.id);
-    } else {
-      removal.stays.agents.push({ name: node.name, reason });
-      staying.add(node.id);
-    }
+    if (selected.has(node.id) || FINISHED.has(node.status?.kind ?? "")) {
+      goes.push(node.name);
+      removedIds.push(node.id);
+    } else stays.push({ name: node.name, reason: copy.running });
   }
+
+  return { removedIds, goes, stays };
+};
+
+export const judgeRemoval = async (app: AppSeam, nodes: readonly RailNode[], id: string, selected: ReadonlySet<string> = new Set(), known: Known | null = null): Promise<Removal> => {
+  const { todos, pads, unread } = known ? { ...known, unread: [] } : await readKnown(app);
+  const descendants = below(nodes, id);
+  const agents = judgeNodes(descendants, selected);
+  const removal: Removal = { affectedIds: descendants.map(node => node.id), removedIds: agents.removedIds, goes: { agents: agents.goes, todos: 0, pads: 0 }, stays: { agents: agents.stays, todos: 0, pads: 0 }, unread };
 
   for (const todo of todos.filter((each: TodoRow) => each.home === id)) {
     if (todo.done) removal.goes.todos += 1;

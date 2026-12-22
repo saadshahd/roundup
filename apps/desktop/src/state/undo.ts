@@ -127,6 +127,130 @@ const unconfirmed = (now: Work) => {
   }
 };
 
+const restoreRailDeletion = async (app: AppSeam, { project, operation }: RailDeletion) => {
+  const params = { project, operation };
+  const restored = await confirmed(() => app.rpc("rail.deletion", params), () => app.rpc("rail.restore", params), result => !!result.deletion?.restored);
+
+  if (!restored.deletion?.restored) throw new Error(copy.todoRestoreUnknown);
+
+  return restored.deletion;
+};
+
+const restorePadDeletions = async (app: AppSeam, receipts: readonly PadDeletion[]) => {
+  const failed: PadDeletion[] = [];
+  const causes: string[] = [];
+  const members: PadRedo[] = [];
+
+  for (const receipt of receipts) {
+    try {
+      const restored = await confirmed(() => readPad(app, receipt.operation), () => app.rpc("pad.restore", { project: receipt.project, operation: receipt.operation }), result => result.restored);
+
+      if (!restored.restored) throw new Error(copy.todoRestoreUnknown);
+      members.push({ receipt: restored, operation: crypto.randomUUID(), request: null });
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      failed.push(snapshot(receipt));
+      causes.push(`${receipt.pad.name}: ${plainFailure(error)}`);
+    }
+  }
+
+  return { failed, causes, members };
+};
+
+const restoreTodoDeletion = async (app: AppSeam, { operation }: Deletion) => {
+  const restored = await confirmed(() => app.rpc("todo.deletion", { operation }), () => app.rpc("todo.restore", { operation }), result => result.state === "restored");
+
+  if (restored.state !== "restored") throw new Error(copy.todoRestoreUnknown);
+
+  return restored;
+};
+
+const redoTodoDeletion = async (app: AppSeam, source: Deletion, operation: string) => {
+  const restoration = source.restoration;
+
+  if (!restoration) throw new Error(copy.todoRestoreUnknown);
+  const receipt = await confirmed(() => app.rpc("todo.deletion", { operation }), () => app.rpc("todo.redo", { source: source.operation, restoration, operation }), () => true);
+
+  if (receipt.state !== "deleted") throw new Error(copy.todoRestoreUnknown);
+
+  return receipt;
+};
+
+const redoRailDeletion = async (app: AppSeam, source: RailDeletion, operation: string) => {
+  const restoration = source.restoration;
+  const params = { project: source.project, operation };
+
+  if (!restoration) throw new Error(copy.todoRestoreUnknown);
+  const receipt = await confirmed(() => app.rpc("rail.deletion", params), () => app.rpc("rail.redo", { ...params, source: source.operation, restoration }), () => true);
+
+  if (!receipt.deletion || receipt.deletion.restored) throw new Error(copy.todoRestoreUnknown);
+
+  return receipt.deletion;
+};
+
+const redoPadDeletion = async (app: AppSeam, member: PadRedo) => {
+  let applyError: unknown;
+
+  const requested = async () => {
+    if (!member.request) {
+      const current = await app.rpc("pad.read", { name: member.receipt.pad.name });
+      member.request = { project: member.receipt.project, restoredOperation: member.receipt.operation, operation: member.operation, expectedIncarnation: member.receipt.pad.incarnation, expectedRevision: current.revision, expectedHome: current.home };
+    }
+
+    return member.request;
+  };
+
+  try {
+    const receipt = await confirmed(
+      () => readPad(app, member.operation),
+      async () => app.rpc("pad.redoDelete", await requested()).catch(error => { applyError = error; throw error; }),
+      () => true,
+    );
+
+    if (receipt.restored) throw new Error(copy.todoRestoreUnknown);
+
+    return receipt;
+  } catch (error) {
+    if (error instanceof Error && error === applyError && outcomeOf(error) === "failed") member.request = null;
+    throw error;
+  }
+};
+
+const redoPadDeletions = async (app: AppSeam, members: readonly PadRedo[]) => {
+  const failed: PadRedo[] = [];
+  const causes: { error: Error; message: string }[] = [];
+  const receipts: PadDeletion[] = [];
+
+  for (const member of members) {
+    try {
+      receipts.push(await redoPadDeletion(app, member));
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      failed.push(member);
+      causes.push({ error, message: `${member.receipt.pad.name}: ${plainFailure(error)}` });
+    }
+  }
+
+  return { failed, causes, receipts };
+};
+
+const deletePad = async (app: AppSeam, pad: PadAsk, sentBefore: boolean) => {
+  let applyError: unknown;
+  let sent = sentBefore;
+
+  try {
+    const receipt = await confirmed(
+      () => sent ? readPad(app, pad.operation) : null,
+      () => (sent = true, app.rpc("pad.delete", { name: pad.name, expectedIncarnation: pad.incarnation, operation: pad.operation })).catch(error => { applyError = error; throw error; }),
+      () => true,
+    );
+
+    return { receipt };
+  } catch (error) {
+    return { error, refused: error === applyError && outcomeOf(error) === "failed" };
+  }
+};
+
 const createHistoryFeed = () => {
   const listeners = new Set<(change: HistoryChange) => void>();
 
@@ -332,25 +456,17 @@ export function createTodoUndo() {
 
     try {
       for (const pad of asked.pads) {
-        let applyError: unknown;
-        let sent = kept !== null;
+        const outcome = await deletePad(app, pad, kept !== null);
 
-        try {
-          const receipt = await confirmed(
-            () => sent ? readPad(app, pad.operation) : null,
-            () => (sent = true, app.rpc("pad.delete", { name: pad.name, expectedIncarnation: pad.incarnation, operation: pad.operation })).catch(error => { applyError = error; throw error; }),
-            () => true,
-          );
-
-          if (!receipt.restored) receipts.push(receipt);
-        } catch (error) {
-          const refused = error === applyError && outcomeOf(error) === "failed";
-
-          if (!refused || kept) unknown.push(pad);
-
-          if (!(error instanceof Error)) throw error;
-          failed.push({ id: pad.incarnation, message: plainFailure(error) });
+        if ("receipt" in outcome) {
+          if (!outcome.receipt.restored) receipts.push(outcome.receipt);
+          continue;
         }
+
+        if (!outcome.refused || kept) unknown.push(pad);
+
+        if (!(outcome.error instanceof Error)) throw outcome.error;
+        failed.push({ id: pad.incarnation, message: plainFailure(outcome.error) });
       }
 
       after = unknown.length ? { kind: "unconfirmed", asked: { ...asked, pads: unknown, receipts } } : idle;
@@ -365,6 +481,49 @@ export function createTodoUndo() {
     } finally { setWork(after); }
 
     return failed;
+  };
+
+  const withRailLifted = async (direction: "undo" | "redo", change: () => Promise<void>) => {
+    const lift = railPending?.(direction);
+    let kept = false;
+
+    try {
+      await change();
+      kept = true;
+    } finally { await lift?.(kept); }
+  };
+
+  const undoRail = (app: AppSeam, operation: Extract<Stacked, { kind: "rail" }>) => withRailLifted("undo", async () => {
+    const receipt = await restoreRailDeletion(app, operation.receipt);
+    setRedoes(all => [...all, { kind: "rail", receipt, name: operation.name, operation: crypto.randomUUID(), regions: [...operation.regions] }]);
+    drop(operation.id);
+  });
+
+  const undoPads = async (app: AppSeam, operation: Extract<Stacked, { kind: "pads" }>) => {
+    const { failed, causes, members } = await restorePadDeletions(app, operation.receipts);
+    const source = snapshot(operation);
+
+    if (members.length) setRedoes(all => {
+      const previous = all.find(item => item.kind === "pads" && item.source.id === source.id);
+
+      return previous?.kind === "pads"
+        ? all.map(item => item === previous ? { ...previous, members: [...previous.members, ...members] } : item)
+        : [...all, { kind: "pads", source, members, regions: [...operation.regions] }];
+    });
+
+    if (failed.length) setHistory(draft => {
+      const at = draft.stack.find(item => item.id === source.id);
+
+      if (at?.kind === "pads") at.receipts = failed;
+    });
+    else drop(source.id);
+    setFailure(causes.length ? { kind: "restore", message: causes.join("; ") } : null);
+  };
+
+  const undoTodos = async (app: AppSeam, operation: Extract<Stacked, { kind: "todos" }>) => {
+    const receipt = await restoreTodoDeletion(app, operation.receipt);
+    setRedoes(all => [...all, { kind: "todos", receipt, operation: crypto.randomUUID(), regions: [...operation.regions] }]);
+    drop(operation.id);
   };
 
   const undoNow = async (region?: string) => {
@@ -385,74 +544,40 @@ export function createTodoUndo() {
     announce({ kind: "moved" });
 
     try {
-      if (operation.kind === "rail") {
-        const lift = railPending?.("undo");
-        let kept = false;
-
-        try {
-          const { project, operation: key } = operation.receipt;
-          const params = { project, operation: key };
-          const restored = await confirmed(() => app.rpc("rail.deletion", params), () => app.rpc("rail.restore", params), result => !!result.deletion?.restored);
-
-          if (!restored.deletion?.restored) throw new Error(copy.todoRestoreUnknown);
-          setRedoes(all => [...all, { kind: "rail", receipt: restored.deletion!, name: operation.name, operation: crypto.randomUUID(), regions: [...operation.regions] }]);
-          drop(operation.id);
-          kept = true;
-        } finally { await lift?.(kept); }
-
-        return;
-      }
-
-      if (operation.kind === "pads") {
-        const failed: PadDeletion[] = [];
-        const causes: string[] = [];
-        const members: PadRedo[] = [];
-
-        for (const receipt of operation.receipts) {
-          try {
-            const restored = await confirmed(() => readPad(app, receipt.operation), () => app.rpc("pad.restore", { project: receipt.project, operation: receipt.operation }), result => result.restored);
-
-            if (!restored.restored) throw new Error(copy.todoRestoreUnknown);
-            members.push({ receipt: restored, operation: crypto.randomUUID(), request: null });
-          } catch (error) {
-            if (!(error instanceof Error)) throw error;
-            failed.push(snapshot(receipt));
-            causes.push(`${receipt.pad.name}: ${plainFailure(error)}`);
-          }
-        }
-
-        // SAFETY: the stacked action was found by kind "pads" above.
-        const source = snapshot(operation) as Extract<Stacked, { kind: "pads" }>;
-
-        if (members.length) setRedoes(all => {
-          const previous = all.find(item => item.kind === "pads" && item.source.id === source.id);
-
-          return previous?.kind === "pads"
-            ? all.map(item => item === previous ? { ...previous, members: [...previous.members, ...members] } : item)
-            : [...all, { kind: "pads", source, members, regions: [...operation.regions] }];
-        });
-
-        if (failed.length) setHistory(draft => {
-          const at = draft.stack.find(item => item.id === source.id);
-
-          if (at?.kind === "pads") at.receipts = failed;
-        });
-        else drop(source.id);
-        setFailure(causes.length ? { kind: "restore", message: causes.join("; ") } : null);
-
-        return;
-      }
-
-      const receipt = operation.receipt;
-      const restored = await confirmed(() => app.rpc("todo.deletion", { operation: receipt.operation }), () => app.rpc("todo.restore", { operation: receipt.operation }), result => result.state === "restored");
-
-      if (restored.state !== "restored") throw new Error(copy.todoRestoreUnknown);
-      setRedoes(all => [...all, { kind: "todos", receipt: restored, operation: crypto.randomUUID(), regions: [...operation.regions] }]);
-      drop(operation.id);
+      if (operation.kind === "rail") await undoRail(app, operation);
+      else if (operation.kind === "pads") await undoPads(app, operation);
+      else await undoTodos(app, operation);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       setFailure({ kind: "restore", message: plainFailure(error) });
     } finally { setWork(idle); }
+  };
+
+  const redoTodos = async (app: AppSeam, action: Extract<Redo, { kind: "todos" }>) => {
+    const receipt = await redoTodoDeletion(app, action.receipt, action.operation);
+    push({ id: crypto.randomUUID(), kind: "todos", receipt, regions: [...action.regions] });
+  };
+
+  const redoRail = (app: AppSeam, action: Extract<Redo, { kind: "rail" }>) => withRailLifted("redo", async () => {
+    const receipt = await redoRailDeletion(app, action.receipt, action.operation);
+    push({ id: crypto.randomUUID(), kind: "rail", receipt, name: action.name, regions: [...action.regions] });
+  });
+
+  const redoPads = async (app: AppSeam, action: Extract<Redo, { kind: "pads" }>) => {
+    const { failed, causes, receipts } = await redoPadDeletions(app, action.members);
+
+    if (receipts.length) setHistory(draft => {
+      const at = draft.stack.find(item => item.id === action.source.id);
+
+      if (at?.kind === "pads") {
+        at.regions = [...action.regions];
+        at.receipts.push(...receipts);
+      } else draft.stack.push({ ...action.source, regions: [...action.regions], receipts: [...receipts] });
+    });
+
+    action.members = failed;
+
+    return causes;
   };
 
   const redoNow = async (region?: string) => {
@@ -474,74 +599,10 @@ export function createTodoUndo() {
     announce({ kind: "moved" });
 
     try {
-      if (action.kind === "todos") {
-        const restoration = action.receipt.restoration;
-
-        if (!restoration) throw new Error(copy.todoRestoreUnknown);
-        const receipt = await confirmed(() => app.rpc("todo.deletion", { operation: action.operation }), () => app.rpc("todo.redo", { source: action.receipt.operation, restoration, operation: action.operation }), () => true);
-
-        if (receipt.state !== "deleted") throw new Error(copy.todoRestoreUnknown);
-        push({ id: crypto.randomUUID(), kind: "todos", receipt, regions: [...action.regions] });
-      } else if (action.kind === "rail") {
-        const lift = railPending?.("redo");
-        let kept = false;
-
-        try {
-          const restoration = action.receipt.restoration;
-          const params = { project: action.receipt.project, operation: action.operation };
-
-          if (!restoration) throw new Error(copy.todoRestoreUnknown);
-          const receipt = await confirmed(() => app.rpc("rail.deletion", params), () => app.rpc("rail.redo", { ...params, source: action.receipt.operation, restoration }), () => true);
-
-          if (!receipt.deletion || receipt.deletion.restored) throw new Error(copy.todoRestoreUnknown);
-          push({ id: crypto.randomUUID(), kind: "rail", receipt: receipt.deletion, name: action.name, regions: [...action.regions] });
-          kept = true;
-        } finally { await lift?.(kept); }
-      } else {
-        const failed: PadRedo[] = [];
-        const causes: { error: Error; message: string }[] = [];
-        const receipts: PadDeletion[] = [];
-
-        for (const member of action.members) {
-          let applyError: unknown;
-
-          const requested = async () => {
-            if (!member.request) {
-              const current = await app.rpc("pad.read", { name: member.receipt.pad.name });
-              member.request = { project: member.receipt.project, restoredOperation: member.receipt.operation, operation: member.operation, expectedIncarnation: member.receipt.pad.incarnation, expectedRevision: current.revision, expectedHome: current.home };
-            }
-
-            return member.request;
-          };
-
-          try {
-            const receipt = await confirmed(
-              () => readPad(app, member.operation),
-              async () => app.rpc("pad.redoDelete", await requested()).catch(error => { applyError = error; throw error; }),
-              () => true,
-            );
-
-            if (receipt.restored) throw new Error(copy.todoRestoreUnknown);
-            receipts.push(receipt);
-          } catch (error) {
-            if (!(error instanceof Error)) throw error;
-
-            if (error === applyError && outcomeOf(error) === "failed") member.request = null;
-            failed.push(member);
-            causes.push({ error, message: `${member.receipt.pad.name}: ${plainFailure(error)}` });
-          }
-        }
-
-        if (receipts.length) setHistory(draft => {
-          const at = draft.stack.find(item => item.id === action.source.id);
-
-          if (at?.kind === "pads") {
-            at.regions = [...action.regions];
-            at.receipts.push(...receipts);
-          } else draft.stack.push({ ...action.source, regions: [...action.regions], receipts: [...receipts] });
-        });
-
-        action.members = failed;
+      if (action.kind === "todos") await redoTodos(app, action);
+      else if (action.kind === "rail") await redoRail(app, action);
+      else {
+        const causes = await redoPads(app, action);
 
         if (causes.length) {
           if (causes.some(cause => outcomeOf(cause.error) === "unknown")) after = { kind: "unconfirmed", asked: wanted };

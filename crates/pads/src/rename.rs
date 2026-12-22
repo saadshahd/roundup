@@ -1,5 +1,3 @@
-//! Identity-preserving name changes and rollback of their optional file mirror.
-
 use std::path::PathBuf;
 
 use contracts::{
@@ -37,7 +35,6 @@ impl Pads {
                 mirror.original.stage(&self.files_dir, &pad.name)?;
                 let destination = self.files_dir.join(format!("{}.md", p.new_name));
                 if let Some((_, backup)) = mirror.original.files.last() {
-                    // hard_link refuses an occupied path and preserves external edits and metadata.
                     std::fs::hard_link(backup, &destination).map_err(Error::internal)?;
                 } else {
                     files::write_new(&self.files_dir, &p.new_name, &pad.text)?;

@@ -101,8 +101,6 @@ const excludes = (modal: KeyScope | undefined, owner: HTMLElement | undefined): 
 
 export const modalOutside = (owner: HTMLElement | undefined): boolean => excludes(topModal(), owner);
 
-export const modalOutsideTracked = (owner: HTMLElement | undefined): boolean => excludes(topModal(), owner);
-
 const takeLeaderKey = (event: KeyboardEvent): void => {
   if (MODIFIER_KEYS.has(event.key)) return;
 

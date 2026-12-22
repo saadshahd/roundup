@@ -1,16 +1,6 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "common/served.rs"]
-mod common;
-use common::QuotaProject;
+use crate::{common, common::QuotaProject, daemon};
 use serde_json::{Value, json};
-#[path = "deliverables/publication.rs"]
 mod publication;
-#[path = "deliverables/quota.rs"]
 mod quota;
 async fn call(c: &rpc::Client, method: &str, args: Value) -> Value {
     c.request(method, args).await.unwrap()
@@ -246,10 +236,6 @@ async fn dv1_only_explicit_publication() {
     .await;
     assert_eq!(list_all(&c).await.as_array().unwrap().len(), 1);
 }
-
-#[allow(dead_code)]
-#[path = "e2e/daemon.rs"]
-mod daemon;
 
 async fn reached(path: &std::path::Path) {
     tokio::time::timeout(std::time::Duration::from_secs(10), async {

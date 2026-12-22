@@ -7,7 +7,6 @@ const KEPT = new URL("panels.json", import.meta.url);
 
 const agents = { 1: "agent-1", 2: "agent-2", 3: "agent-3" };
 
-/** Every shape of panel hum builds: the empty one, and a row of each state, with its buttons. */
 const drawn = () => [
 	panelOf([]),
 	panelOf([
@@ -37,7 +36,6 @@ describe("HU93", () => {
 		expect(rowsOf(panel)).toEqual([{ title: "#249 Todo 249", chip: "queued" }]);
 	});
 
-	// The Daemon's own check runs over this file: `hu93_the_daemon_accepts_every_panel_hum_builds` in the Daemon crate. Run with UPDATE_PANELS=1 to write it.
 	it("hu93_the_kept_panels_are_what_hum_builds", () => {
 		if (process.env.UPDATE_PANELS === "1") writeFileSync(KEPT, `${JSON.stringify(drawn(), null, 2)}\n`);
 

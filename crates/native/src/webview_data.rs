@@ -1,11 +1,9 @@
-//! N5467b: ask the invoking WebKit store for its directories, never infer a Library path.
 use objc2::{msg_send, rc::Retained, runtime::AnyObject, sel};
 use objc2_foundation::NSURL;
 use std::path::PathBuf;
 
 use crate::Error;
 
-/// Reads configuration metadata only, on WebKit's main thread. No website records are fetched.
 pub fn webview_data_path<R: tauri::Runtime>(view: &tauri::Webview<R>) -> Result<PathBuf, Error> {
     let (send, receive) = std::sync::mpsc::sync_channel(1);
     view.with_webview(move |platform| {
