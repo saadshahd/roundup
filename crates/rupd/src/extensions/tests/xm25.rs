@@ -56,16 +56,15 @@ async fn started(fx: &Fx) {
     panic!("keyed never loaded");
 }
 
-fn save(fx: &Fx, name: &str, value: &str, header: Option<&str>) {
-    fx.daemon
-        .extensions
-        .set_secret(&SetSecretParams {
-            dir: "keyed".into(),
-            name: name.into(),
-            value: value.into(),
-            header: header.map(str::to_owned),
-        })
-        .unwrap();
+async fn save(fx: &Fx, name: &str, value: &str, header: Option<&str>) {
+    let secret = SetSecretParams {
+        dir: "keyed".into(),
+        name: name.into(),
+        value: value.into(),
+        header: header.map(str::to_owned),
+    };
+    let restarted = fx.daemon.extensions.set_secret(&secret).unwrap();
+    restarted.await.unwrap();
 }
 
 async fn judge(fx: &Fx) -> Value {
@@ -98,8 +97,8 @@ async fn judge(fx: &Fx) -> Value {
 async fn xm25_a_start_an_update_and_the_settings_page_read_no_secret() {
     let fx = with(|root| keyed(root, "1.0.0")).await;
     started(&fx).await;
-    save(&fx, "key", "test-key", None);
-    save(&fx, "headers", "test-value", Some("X-Team"));
+    save(&fx, "key", "test-key", None).await;
+    save(&fx, "headers", "test-value", Some("X-Team")).await;
     fx.secrets.reads.lock().clear();
 
     started(&fx).await;
@@ -122,7 +121,7 @@ async fn xm25_the_feature_reads_the_secret_it_asks_for_when_it_runs() {
     assert_eq!(got["env"], json!([]));
     assert!(got["other"].as_str().unwrap().contains("secret setting"));
 
-    save(&fx, "key", "test-key", None);
+    save(&fx, "key", "test-key", None).await;
     fx.secrets.reads.lock().clear();
     assert_eq!(judge(&fx).await["key"], "test-key");
     assert_eq!(*fx.secrets.reads.lock(), ["keyed/key"]);
