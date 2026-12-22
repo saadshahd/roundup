@@ -7,9 +7,8 @@
 
 use crate::Role;
 use crate::brief;
-use crate::guard::marks::PROJECT_DATA;
 use crate::id::AgentId;
-use crate::launch_files::{discard_dir, is_symlink, path_with, resolve};
+use crate::launch_files::{Bin, Start, discard_dir, is_symlink};
 use crate::plugins::{PLUGINS, front_matter, materialize_selected};
 use rpc::{RpcError, code};
 use serde_json::Value;
@@ -19,7 +18,11 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-const BIN_VARIABLE: &str = "ROUNDUP_CODEX_BIN";
+pub(crate) const BIN: Bin = Bin {
+    variable: "ROUNDUP_CODEX_BIN",
+    name: "codex",
+    product: "Codex",
+};
 /// The pinned plugins that carry Codex hooks (`hooks/codex.json`); the rest only add skills.
 const HOOKED: [&str; 3] = ["hope", "hunch", "hold"];
 /// The marketplace name moo.md's `.agents/plugins/marketplace.json` gives its plugins.
@@ -63,13 +66,6 @@ pub(crate) struct Request<'a> {
     pub machine: Option<&'a str>,
 }
 
-/// `ROUNDUP_CODEX_BIN`, else `codex`; a variable set to nothing counts as unset.
-pub(super) fn bin(var: impl Fn(&str) -> Option<OsString>) -> OsString {
-    var(BIN_VARIABLE)
-        .filter(|bin| !bin.is_empty())
-        .unwrap_or_else(|| "codex".into())
-}
-
 /// Where an Agent's moo plugins unpack, and the folder their hooks keep state in.
 fn launch_dir(data: &Path, id: AgentId) -> PathBuf {
     data.join("agents").join(format!("{id}.codex"))
@@ -104,26 +100,18 @@ pub(super) fn launch_with(
     {
         return Err(invalid(format!("{session:?} is not a session id")));
     }
-    let id = AgentId::parse(request.id)
-        .ok_or_else(|| invalid(format!("{:?} is not a node id", request.id)))?;
-    let program = resolve(&bin(&var), var("PATH").as_ref(), "Codex", BIN_VARIABLE)?;
-    let cwd = request
-        .cwd
-        .canonicalize()
-        .map_err(|err| invalid(format!("cwd {} is unusable: {err}", request.cwd.display())))?;
-    if !cwd.is_dir() {
-        return Err(invalid(format!("cwd {} is not a folder", cwd.display())));
-    }
-    let rup_dir = request
-        .rup
-        .parent()
-        .filter(|dir| request.rup.is_absolute() && dir.is_absolute())
-        .ok_or_else(|| {
-            RpcError::internal(format!(
-                "rup is not at an absolute path: {}",
-                request.rup.display()
-            ))
-        })?;
+    let Start {
+        id,
+        program,
+        cwd,
+        mut env,
+    } = Start::checked(
+        &BIN,
+        &var,
+        (request.id, request.data),
+        request.cwd,
+        request.rup,
+    )?;
     let rup_text = request
         .rup
         .to_str()
@@ -218,16 +206,7 @@ pub(super) fn launch_with(
         // `--` keeps a prompt that starts with a dash from reading as a flag.
         argv.extend(["--".to_owned(), prompt.to_owned()]);
     }
-    let mut env = BTreeMap::from([
-        ("ROUNDUP_AGENT_ID".to_owned(), id.to_string()),
-        ("ROUNDUP_AGENT".to_owned(), id.to_string()),
-        ("ROUNDUP_ATTEMPT".to_owned(), request.attempt.to_owned()),
-        (
-            PROJECT_DATA.to_owned(),
-            request.data.to_string_lossy().into_owned(),
-        ),
-        ("PATH".to_owned(), path_with(rup_dir, var("PATH"))),
-    ]);
+    env.insert("ROUNDUP_ATTEMPT".to_owned(), request.attempt.to_owned());
     env.extend(moo_env);
     // AMG7: the guard marks an Agent's processes by its Daemon's socket, set or default.
     if let Some(socket) = &socket {
