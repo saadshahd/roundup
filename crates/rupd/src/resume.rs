@@ -1,6 +1,3 @@
-//! U3078d-h: explicit Resume of unfinished work. Reconciliation reads the retained evidence and
-//! changes nothing; resuming accepts one decision and one successor Message through the Message
-//! holder's one write. No Model call, program start or restart happens here.
 use contracts::ActorKind;
 use contracts::deliverable::Resolution;
 use contracts::message::*;
@@ -190,7 +187,6 @@ impl Daemon {
         p: ProgressParams,
     ) -> Result<Reconciliation, RpcError> {
         let mut out = self.reconcile(conn, &p).await?;
-        // U3078g, RS8854: an Agent the user stopped is no offer; the user's own request still resumes it.
         if self
             .agents
             .run_end(&p.id)

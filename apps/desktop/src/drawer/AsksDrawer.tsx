@@ -6,12 +6,10 @@ import { cardAsksBelow } from "../state/cardAsks";
 import { copy } from "./copy";
 import "./asks.css";
 
-/** A8666d: the Drawer surface kind of one row's asks, so a second click on the same ✋ closes it. */
 export const asksSurface = (id: string) => `asks:${id}`;
 
 const NUMBER = /(#\d+)/;
 
-/** A `#N` of the Project's repository opens its page on GitHub; the rest of `where` opens as any printed link does. */
 const Where = (props: { text: string; base: string }) => {
   const { app } = useConnectedProject();
 
@@ -35,7 +33,6 @@ const AskRow = (props: { ask: CardAsk; base: string; whole?: boolean }) => {
   </tr>;
 };
 
-/** A8666d: the open Card asks of a row and every Agent under it, with the done ones folded into one line. */
 export const AsksDrawer = (props: { id: string }) => {
   const { rail, project } = useConnectedProject();
   const node = () => rail.nodes.find(each => each.id === props.id);

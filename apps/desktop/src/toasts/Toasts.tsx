@@ -4,7 +4,6 @@ import { createEffect, createSignal, Show } from "solid-js";
 import type { ToastQueue } from "./queue";
 import "./styles.css";
 
-/** UNL1: the notice line, one reserved line in the window bar left of Next. The newest card shows in it and `+N` opens the rest under it, so no card floats over content unasked. The shared Toast renders, times and announces each card; the library's own region is the only live region, so a wrapper never announces a card twice. */
 export const Toasts = (props: { queue: ToastQueue }) => {
   const [open, setOpen] = createSignal(false, { ownedWrite: true });
   const behind = () => Math.max(0, props.queue.toast.count() - 1);

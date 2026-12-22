@@ -14,8 +14,6 @@ const native = join(createRequire(import.meta.url).resolve("agent-browser/packag
 export const agentBrowserExecutable = existsSync(native) ? native : "agent-browser";
 
 
-/** A headless Chromium on a fresh profile, driven over its DevTools pipe, with Vite serving the U26 harness; never the user's browser. */
-
 /** Flags for a headless test Chrome on a fresh profile: the mock keychain and basic password store keep macOS from asking the user for keychain access. */
 export const headlessChromeArgs = ["--headless=new", "--no-sandbox", "--disable-gpu", "--use-mock-keychain", "--password-store=basic", "--remote-debugging-pipe", "--no-first-run"];
 
@@ -41,34 +39,23 @@ type Eval<T> = { result: { value: T }; exceptionDetails?: { text: string; except
 export const FULLSCREEN = { width: 1512, height: 950 } as const;
 
 export type ChromePage = {
-  /** Loads the harness at `path` (or at an absolute URL) with the window at `width` by `height`, FULLSCREEN when omitted. */
   load(path: string, width?: number, height?: number): Promise<void>;
-  /** Resizes the window without reloading the page. */
   resize(width: number, height: number): Promise<void>;
-  /** Sets the page's `prefers-color-scheme` and, with `more`, `prefers-contrast`; optional reduced motion or transparency; all hold across loads. */
+  /** `prefers-color-scheme` and the other media features set here hold across loads. */
   scheme(name: "light" | "dark", contrast?: "more", reduced?: "motion" | "transparency"): Promise<void>;
-  /** Runs a constant function declaration with `args` passed as data; rejects after 20 s without a DevTools reply. */
   call<T>(declaration: string, ...args: Json[]): Promise<T>;
-  /** Resolves when the page function returns truthy, or throws after `ms` (15 s by default). */
   until(predicate: string, ms?: number): Promise<void>;
-  /** Moves the pointer to the page point (x, y), which makes `:hover` apply there. */
   hover(x: number, y: number): Promise<void>;
-  /** Scrolls with a real wheel event at the page point; native legacy deltas agree with deltaY. */
+  /** A real wheel event: native legacy deltas agree with deltaY. */
   wheel(x: number, y: number, deltaY: number): Promise<void>;
-  /** Moves the pointer to (x, y) with the primary button down or up: `down` makes `:active` apply on the element there. */
   pointer(type: "down" | "move" | "up", x: number, y: number): Promise<void>;
-  /** One real left click (press, then release) at the page point (x, y). */
   click(x: number, y: number): Promise<void>;
-  /** Two real left clicks at the page point (x, y), the second with a click count of 2, so the page receives `dblclick`. */
   doubleClick(x: number, y: number): Promise<void>;
-  /** Presses the left button down at the page point (x, y) and holds it; `release` lets go. */
   down(x: number, y: number): Promise<void>;
   release(x: number, y: number): Promise<void>;
-  /** Sends one real key press (down, then up) to the focused element: `key` as `KeyboardEvent.key`, `code` as `KeyboardEvent.code`; `modifiers` is the CDP bit set (1 is Alt). */
+  /** `modifiers` is the CDP bit set (1 is Alt). */
   press(key: string, code: string, modifiers?: number): Promise<void>;
-  /** Holds or releases a real key, so a pressed control can be observed before activation. */
   key(type: "down" | "up", key: string, code: string): Promise<void>;
-  /** The PNG of the page as base64. */
   shot(): Promise<string>;
   close(): Promise<void>;
 };
@@ -81,8 +68,7 @@ export const openPage = async (
   const startup = performance.now();
   let stage = "executable-reading";
   let ready = false;
-  // A move while the button is pressed carries `buttons: 1`, as a real drag does.
-  let kept = false;
+  let buttonDown = false;
 
   const completed = (name: string) => {
     stage = name;
@@ -92,7 +78,7 @@ export const openPage = async (
   completed(stage);
 
   if (process.platform === "linux") {
-    // U26's private cold executable at 100 read IOPS exhausts 20 s on
+    // A private cold executable at 100 read IOPS exhausts 20 s on
     // scattered demand faults. Large sequential reads use fewer disk requests
     // (3.1 s total at 140 IOPS versus two startup timeouts without them).
     // Stream rather than retaining Chrome's ~300 MB executable in Node's RSS.
@@ -395,9 +381,9 @@ export const openPage = async (
       await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY }, session);
     },
     pointer: async (type, x, y) => {
-      if (type !== "move") kept = type === "down";
+      if (type !== "move") buttonDown = type === "down";
 
-      await send("Input.dispatchMouseEvent", { type: { down: "mousePressed", move: "mouseMoved", up: "mouseReleased" }[type], x, y, button: type === "move" && !kept ? "none" : "left", buttons: type === "down" || (type === "move" && kept) ? 1 : 0, clickCount: type === "move" ? 0 : 1 }, session);
+      await send("Input.dispatchMouseEvent", { type: { down: "mousePressed", move: "mouseMoved", up: "mouseReleased" }[type], x, y, button: type === "move" && !buttonDown ? "none" : "left", buttons: type === "down" || (type === "move" && buttonDown) ? 1 : 0, clickCount: type === "move" ? 0 : 1 }, session);
     },
     click: async (x, y) => {
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, session);
@@ -415,10 +401,10 @@ export const openPage = async (
     down: async (x, y) => {
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, session);
       await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 }, session);
-      kept = true;
+      buttonDown = true;
     },
     release: async (x, y) => {
-      kept = false;
+      buttonDown = false;
       await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, session);
     },
     press: async (key, code, modifiers = 0) => {
@@ -456,7 +442,7 @@ export const openPage = async (
 
       // Page.navigate acknowledges the request before replacing the document.
       // Probing the old document can leave an awaited Runtime call stranded
-      // when navigation destroys its context (U361/U445's repeated loads).
+      // when navigation destroys its context.
       if (navigation.loaderId && !loaded.has(navigation.loaderId)) {
         const id = navigation.loaderId;
 

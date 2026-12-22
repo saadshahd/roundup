@@ -4,17 +4,13 @@ import type { PadRow } from "@contracts/pad/PadRow";
 import type { TodoRow } from "@contracts/todo/TodoRow";
 import type { AppSeam } from "../../app/seam";
 
-/** Why an Agent stays at the Project root when its Workstream goes (A34), in words. */
 export type Stay = { name: string; reason: string };
 
-/** A34's judgement of a Workstream, from the same facts: what goes, and what stays at the Project root. */
 export type Removal = {
-  /** Removed Agents and non-Agent containers, for irreversible-loss detection only. */
   removedIds: string[];
   affectedIds: string[];
   goes: { agents: string[]; todos: number; pads: number };
   stays: { agents: Stay[]; todos: number; pads: number };
-  /** Lists whose read failed (U5301a): their counts are unknown, not zero. */
   unread: ("todo" | "pad")[];
 };
 
@@ -23,10 +19,8 @@ const FINISHED = new Set(["done", "error"]);
 const below = (nodes: readonly RailNode[], id: string): RailNode[] =>
   nodes.filter((node) => node.parent === id).flatMap((child) => [child, ...below(nodes, child.id)]);
 
-/** U4461: the Todos and Pads the App already holds, read from its shared lists; `null` where they have not answered. */
 export type Known = { todos: readonly TodoRow[]; pads: readonly PadRow[] };
 
-/** Reads what `rail.remove` of Workstream `id` will judge: its Agents by Status, its Todos by `done`, its Pads by Home. Writes nothing. */
 export const judgeRemoval = async (app: AppSeam, nodes: readonly RailNode[], id: string, selected: ReadonlySet<string> = new Set(), known: Known | null = null): Promise<Removal> => {
   const [todoRead, padRead] = known
     ? [{ status: "fulfilled" as const, value: known.todos }, { status: "fulfilled" as const, value: known.pads }]
@@ -66,18 +60,15 @@ export const judgeRemoval = async (app: AppSeam, nodes: readonly RailNode[], id:
   return removal;
 };
 
-/** U4601: names precede counts; each scope's judgment is presented once. */
 export const goesLine = ({ goes }: Removal, name: string) =>
   copy.goes([name, ...goes.agents, ...(goes.todos ? [copy.doneTodoCount(goes.todos)] : []), ...(goes.pads ? [copy.removalPadCount(goes.pads)] : [])].join(", "));
 
-/** U4601: only work preserved by Remove this belongs in Stays. */
 export const staysLine = ({ stays }: Removal) => {
   const list = [...stays.agents.map(agent => agent.name), ...(stays.todos ? [copy.openTodoCount(stays.todos)] : []), ...(stays.pads ? [copy.removalPadCount(stays.pads)] : [])].join(", ");
 
   return list === "" ? null : copy.staysRemoveThis(list);
 };
 
-/** The native question carries the plan and offers only distinct removal scopes. */
 export const removalQuestion = (removal: Removal, name: string) => {
   const stays = staysLine(removal);
 

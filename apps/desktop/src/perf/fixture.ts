@@ -4,7 +4,7 @@ import type { AppSeam } from "../app/seam";
 import { USER } from "../pads/owner";
 import { isDoor } from "../state/doorNode";
 
-/** Derived from testing/seeds.ts's nestedTree, todosAt and padsAt; no random seed or wall time enters the workload description. */
+/** No random seed or wall time enters the workload description. */
 const description = {
   identity: "tree-40-native-v1",
   rail: [

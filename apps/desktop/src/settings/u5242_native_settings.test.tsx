@@ -119,7 +119,6 @@ it("u5242d_mode_and_scale_previews_follow_the_draft_without_committing", async (
   fireEvent.click(screen.getByRole("radio", { name: "Light" }));
   await waitFor(() => expect(preview().dataset).toMatchObject({ scale: "large", mode: "light" }));
   await waitFor(() => expect(appSettings()).toMatchObject({ interfaceScale: "large", mode: "light" }));
-  // Nothing applied the App's appearance here, so the preview alone shows the choice.
   expect(document.documentElement.dataset.interfaceScale).toBeUndefined();
   expect(preview().dataset).toMatchObject({ scale: "large", mode: "light" });
 });

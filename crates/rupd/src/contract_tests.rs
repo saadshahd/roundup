@@ -2,7 +2,6 @@ use super::*;
 
 #[tokio::test]
 async fn c4_wire_envelope_bytes_match_before_migration() {
-    // Captured from e9485a975 through the real Daemon before migrating the contracts.
     #[derive(serde::Deserialize)]
     struct Envelope {
         request: String,
@@ -61,7 +60,6 @@ async fn b5_the_user_sets_non_agent_routes_through_daemon_dispatch() {
     }
 }
 
-// Exercise the authenticated connection through production request dispatch.
 async fn send_note_from(daemon: &Daemon, from: &str, to: &str, body: &str) -> Value {
     let (events, _) = mpsc::unbounded_channel();
     let mut conn = Conn {
@@ -124,7 +122,6 @@ async fn b2_a_user_set_non_agent_auto_route_reaches_the_inbox() {
             &json!({"id":2,"method":"message.get","params":{"id":id}}).to_string(),
         )
         .await;
-        // U6296a: the pending Message may now also carry its waiting reason.
         let mut pending_core = pending["result"].clone();
         pending_core.as_object_mut().unwrap().remove("waiting");
         let mut sent_core = sent.clone();
@@ -781,6 +778,57 @@ async fn u5740b_removed_methods_are_unknown() {
         );
     }
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[tokio::test]
+async fn cr1_a_name_resolves_to_its_one_continuation() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = tests::daemon_in(dir.path());
+    let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
+    db.execute_batch("INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Continues Once',0),(2,'agent','Continues Continues Twice',1),(3,'agent','Twice',2),(4,'agent','Continues Twice',3);").unwrap();
+    let sent = send_note_from(&daemon, "user", "Once", "stop").await;
+    assert_eq!(sent["to"], "1", "{sent}");
+    let exact = send_note_from(&daemon, "user", "Twice", "stop").await;
+    assert_eq!(exact["to"], "3", "{exact}");
+    let result = tests::ask(
+        &daemon,
+        &json!({"id":1,"method":"message.send","params":{"to":"name:Once","kind":"note","body":"stop"}}).to_string(),
+    )
+    .await;
+    assert_eq!(result["error"]["code"], code::NOT_FOUND, "{result}");
+}
+
+#[tokio::test]
+async fn cr2_two_continuations_of_a_name_conflict_and_no_match_is_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = tests::daemon_in(dir.path());
+    let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
+    db.execute_batch("INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Continues Once',0),(2,'agent','Continues Continues Once',1),(3,'agent','Other',2);").unwrap();
+    let send = |to: &'static str| {
+        json!({"id":1,"method":"message.send","params":{"to":to,"kind":"note","body":"stop"}})
+            .to_string()
+    };
+    let conflict = tests::ask(&daemon, &send("Once")).await;
+    assert_eq!(conflict["error"]["code"], code::CONFLICT, "{conflict}");
+    let text = conflict["error"]["message"].as_str().unwrap();
+    assert!(text.contains("ambiguous Agent \"Once\""), "{text}");
+    assert!(text.contains("Project root/Continues Once (1)"), "{text}");
+    assert!(
+        text.contains("Project root/Continues Continues Once (2)"),
+        "{text}"
+    );
+    let missing = tests::ask(&daemon, &send("Missing")).await;
+    assert_eq!(missing["error"]["code"], code::NOT_FOUND, "{missing}");
+    let text = missing["error"]["message"].as_str().unwrap();
+    assert!(
+        text.contains("not found: Agent \"Missing\"; available Agent Rail names:"),
+        "{text}"
+    );
     assert_eq!(
         db.query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0))
             .unwrap(),

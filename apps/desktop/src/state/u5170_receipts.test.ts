@@ -8,7 +8,6 @@ type Params = { operation: string };
 
 type Reply = object | null;
 
-/** A todoUndo on a stub App; `answer` replaces one method's reply, and every call is logged in order. */
 const harness = () => {
   const calls: string[] = [];
   const answers = new Map<string, (params: Params) => Promise<Reply> | Reply>();
@@ -40,7 +39,6 @@ const restored = (params: Params): Reply => ({ operation: params.operation, dele
 it("u5170c_a_lost_acknowledgement_never_applies_twice", async () => {
   const { undo, calls, answer } = harness();
   await undo.removeTodos([1], "todos");
-  // The earlier restore's reply was lost, so the Daemon already holds the restoration.
   answer("todo.deletion", restored);
   await undo.undo("todos");
   expect(calls).not.toContain("todo.restore");
@@ -80,7 +78,6 @@ it("u5991b_undo_started_during_a_remove_runs_after_it", async () => {
   await Promise.all([removing, undoing]);
   expect(calls.indexOf("rail.restore")).toBeGreaterThan(calls.lastIndexOf("rail.remove"));
 
-  // An idle call starts in the same tick.
   const before = calls.length;
   void undo.undo("rail");
   expect(calls.length).toBeGreaterThan(before);

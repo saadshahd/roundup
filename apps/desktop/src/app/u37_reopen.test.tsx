@@ -149,7 +149,6 @@ describe("u37 Reopen after the Daemon exits", () => {
     reopen(screen.getByRole("region", { name: "Updates" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: windowCopy.reopen })).toBeNull());
 
-    // A pointer press focuses the row before the click lands; the Rail's Tree takes focus on click too, and that move would cancel the Pane's own claim on focus.
     const row = (await screen.findByText("a")).closest<HTMLElement>(".rail-row")!;
 
     row.focus();
@@ -168,7 +167,6 @@ describe("u37 Reopen after the Daemon exits", () => {
     app.openProject = (path) => (asked.count++, open(path));
     app.exitDaemon({ code: 1 });
     reopen(toasts());
-    // A second click is a task of its own: the first has applied by then.
     flush();
     reopen(toasts());
 

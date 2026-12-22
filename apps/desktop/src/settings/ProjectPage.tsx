@@ -9,7 +9,6 @@ import { Tabs } from "../ui/Tabs";
 import { Field } from "../ui/Field";
 import { Switch } from "../ui/Switch";
 
-/** U7887a: the Project page of Settings, for the connection it sits in: Worktrees. */
 export const ProjectPage = () => {
   const { app } = useConnectedProject();
   const [failure, setFailure] = createSignal<string | null>(null);
@@ -18,7 +17,6 @@ export const ProjectPage = () => {
   const [savedCheck, setSavedCheck] = createSignal<string | null | undefined>(undefined);
   const [checkText, setCheckText] = createSignal("");
 
-  // Each opening reads the current Worktrees check.
   onSettled(() => void (async () => {
     const message = await failureOf(async () => {
       const project = await app.rpc("project.get", null);
@@ -82,12 +80,10 @@ export const ProjectPage = () => {
   </>;
 };
 
-/** U7887c: the Project page's content, for the Project the page is about. */
 export const ProjectContent = (props: { connection: ConnectedProject | undefined }) => (
   <Show when={props.connection} keyed>{open => <ConnectedProjectContext value={open}><ProjectPage /></ConnectedProjectContext>}</Show>
 );
 
-/** U7887c: the Project page's tab and its content, offered while a Project is viewed. */
 export const ProjectTab = (props: { viewed: string | null; name: string }) => (
   <Show when={props.viewed}>
     <div class="settings-category" aria-hidden="true">{copy.categoryProject(props.name)}</div>

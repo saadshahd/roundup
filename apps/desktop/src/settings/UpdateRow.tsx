@@ -22,7 +22,6 @@ const shown = {
 
 const roundupFailures = new Map<string, string>(Object.entries(copy.updateFailures));
 
-/** U7208b: roundup's failure is the catalogue's sentence for the kind the App leads it with; herdr-core's is the line it printed (U7208c). Settings shows it as a toast (U7314e). */
 export const updateFailure = (updates: Updates, program: Program) => {
   const message = updates.failure(program);
 
@@ -31,7 +30,6 @@ export const updateFailure = (updates: Updates, program: Program) => {
   return roundupFailures.get(kindOf(message)) ?? copy.updateFailed;
 };
 
-/** U7208a: one program's name and version, whether a newer one is ready, and the button that updates it. Its download progress shows below, in one line. */
 export const progressLine = (now: UpdateProgress | null) => now === null ? null : now.stage === "installing" ? copy.updateInstalling : copy.updateDownloading(now.downloaded, now.total);
 
 export const UpdateRow = (props: { program: Program; updates: Updates }) => {
@@ -45,7 +43,6 @@ export const UpdateRow = (props: { program: Program; updates: Updates }) => {
     return facts ? copy.updateName(own().name, facts.version) : own().name;
   };
 
-  /** U7208b: how far the roundup download has got, shown on the row's line while it runs. */
   const progress = () => progressLine(props.program === "roundup" && props.updates.picked() === null ? props.updates.progress() : null);
 
   const state = () => {
@@ -81,7 +78,6 @@ export const UpdateRow = (props: { program: Program; updates: Updates }) => {
   );
 };
 
-/** U7208h: the Look for updates switch, its hint shown under the label. */
 export const LookForUpdates = (props: { updates: Updates; onChange: (looking: boolean) => void }) => (
   <Switch
     showDescription

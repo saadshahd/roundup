@@ -5,7 +5,6 @@ import { it } from "vitest";
 import { browser, read, url, wait } from "../ui/tabsBrowser";
 import { captureDir } from "../testing/captures";
 
-// Policy observer: the critic judges geometry; behavior is asserted by u3710/u3718.
 it.each([true, false].flatMap(base => [1280, 1512].map(width => ({base, width}))))("u4710a_u4710b_u4710c_columns_and_landing_$base/$width", async ({base, width}) => {
   if (base && !process.env.U500_BASE_ROOT) return;
   const revision = execFileSync("git", ["rev-parse", base ? "origin/main" : "HEAD"], {encoding:"utf8"}).trim();
@@ -87,7 +86,6 @@ it.each([true, false].flatMap(base => [1280, 1512].map(width => ({base, width}))
     await browser("mouse", "up");
     await wait("!document.querySelector('[data-dnd-placeholder]')");
     await shot("accepted");
-    // A second lift canceled with Escape leaves no accepted change.
     await browser("mouse", "move", String(start.x), String(start.y));
     await browser("mouse", "down");
     await browser("mouse", "move", String(start.x-start.step), String(start.y));

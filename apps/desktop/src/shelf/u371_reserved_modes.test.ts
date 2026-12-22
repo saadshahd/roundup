@@ -57,7 +57,6 @@ it("u371_resizing_preserves_the_selection", async () => {
   await settle();
   expect(await evaluate("document.querySelector('.window').dataset.shelfMode")).toBe("reserved");
   expect(await read()).toEqual(before);
-  // Rail resizing crosses the same floor without replacing the Terminal.
   await press("shelf", "ArrowLeft");
   await settle();
   await press("rail", "ArrowLeft");

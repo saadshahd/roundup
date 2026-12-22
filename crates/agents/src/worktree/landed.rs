@@ -1,6 +1,3 @@
-//! LR8672a, LR8672b: what the Base's remote already holds. Reads only: nothing here writes a ref,
-//! the index or a file of the checkout.
-
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -10,17 +7,13 @@ use rpc::RpcError;
 
 use super::{Git, failed};
 
-/// More files than this are not judged: each costs a few git reads.
 pub(super) const JUDGED: usize = 200;
 
-/// What a file's landed state was read from: the repository's HEAD, index and the refs the read
-/// named, and the file itself.
 #[derive(Clone, PartialEq, Eq)]
 struct Stamp(Vec<Option<(SystemTime, u64)>>);
 
 type Entry = (PathBuf, String, Option<String>, String, String);
 
-/// DS9740c: the landed state of each file last judged, bounded by `KEPT`.
 #[derive(Default)]
 pub(super) struct Judged {
     landed: HashMap<Entry, (Stamp, bool)>,
@@ -35,7 +28,6 @@ impl Judged {
     }
 }
 
-/// More entries than this are dropped at once rather than aged.
 pub(super) const KEPT: usize = 4096;
 
 fn stat(path: &Path) -> Option<(SystemTime, u64)> {
@@ -43,7 +35,6 @@ fn stat(path: &Path) -> Option<(SystemTime, u64)> {
     Some((meta.modified().ok()?, meta.len()))
 }
 
-/// The git directory of the checkout `dir` and the one holding its refs.
 fn git_dirs(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     let dot = dir.join(".git");
     let git = if dot.is_file() {
@@ -59,7 +50,21 @@ fn git_dirs(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     Some((git, common))
 }
 
-/// The stamp of the reads a judgment of `dir` makes, none when the folders are not git's to read.
+pub(super) fn checkout_of(start: &Path) -> Option<PathBuf> {
+    let start = std::fs::canonicalize(start).ok()?;
+    start
+        .ancestors()
+        .find(|dir| git_dirs(dir).is_some_and(|(git, _)| git.join("HEAD").is_file()))
+        .map(Path::to_path_buf)
+}
+
+pub(super) fn main_checkout(top: &Path) -> Option<PathBuf> {
+    let common = std::fs::canonicalize(git_dirs(top)?.1).ok()?;
+    (common.file_name()? == ".git")
+        .then(|| common.parent().map(Path::to_path_buf))
+        .flatten()
+}
+
 fn stamp_of(dir: &Path, names: &[&str]) -> Option<Vec<Option<(SystemTime, u64)>>> {
     let (git, common) = git_dirs(dir)?;
     let mut stamp = vec![
@@ -81,7 +86,6 @@ fn stamp_of(dir: &Path, names: &[&str]) -> Option<Vec<Option<(SystemTime, u64)>>
 }
 
 impl Git {
-    /// DS9740c: the id of the working-tree file at `path` read before and not touched since.
     pub(super) fn kept_blob(&self, dir: &Path, path: &str) -> Option<String> {
         let now = stat(&dir.join(path))?;
         let kept = self.landed.lock().ok()?;
@@ -89,7 +93,6 @@ impl Git {
         (*was == now).then(|| blob.clone())
     }
 
-    /// DS9740c: keeps `blob`, the id of the file at `path` as it stands now.
     pub(super) fn keep_blob(&self, dir: &Path, path: &str, blob: &str) {
         let Some(now) = stat(&dir.join(path)) else {
             return;
@@ -103,8 +106,6 @@ impl Git {
         }
     }
 
-    /// DS9740c: the Base reference and the commits of HEAD and of it, kept while HEAD, the branch
-    /// it names and the reference are as they were read.
     pub(super) fn kept_inputs(&self, dir: &Path) -> Option<(String, String)> {
         let kept = self.landed.lock().ok()?;
         let (stamp, inputs) = kept.inputs.get(dir)?;
@@ -125,7 +126,6 @@ impl Git {
         }
     }
 
-    /// The remote-tracking ref the local branch `base` tracks, none for a Base without one.
     pub(super) fn upstream(&self, project: &Path, base: &str) -> Option<String> {
         let name = format!("{base}@{{upstream}}");
         let found = self
@@ -137,7 +137,6 @@ impl Git {
         self.commit_at(project, &found).map(|_| found)
     }
 
-    /// LR8672a: the commits of `tip` whose patch `upstream` lacks.
     pub(super) fn unlanded_commits(
         &self,
         project: &Path,
@@ -156,8 +155,6 @@ impl Git {
             .collect())
     }
 
-    /// LR8672d: marks each file whose change `upstream` holds, in `dir`'s working tree (or its
-    /// `end` commit), measured from `base`.
     pub(super) fn mark_landed(
         &self,
         dir: &Path,
@@ -178,7 +175,6 @@ impl Git {
         }
     }
 
-    /// LR8672b: the paths among `entries` (path, status) whose change `upstream` holds.
     pub(super) fn landed_paths(
         &self,
         dir: &Path,
@@ -202,8 +198,6 @@ impl Git {
             .collect()
     }
 
-    /// DS9740c: `read`'s answer for `file`, kept until HEAD, the index, a ref it named or the file
-    /// itself changes; the file's own blob stands for `hash-object` when the listing has it.
     #[allow(clippy::too_many_arguments)]
     fn kept(
         &self,
@@ -327,8 +321,6 @@ impl Git {
         status == ChangedStatus::Modified && self.reverse_applies(dir, base, end, &spec, path)
     }
 
-    /// Whether the diff of `path` from `base` reverse-applies on the file as `spec` holds it,
-    /// checked in a scratch folder so no checkout is touched.
     fn reverse_applies(
         &self,
         dir: &Path,

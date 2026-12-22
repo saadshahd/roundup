@@ -36,7 +36,6 @@
   user-select: text;
 }
 
-/* U3787a, U7192: failure feedback takes the centre's top row and the centre sits one line lower while it shows, so it never covers the Terminal. */
 .floating-line.todo-undo {
   top: 0;
   bottom: auto;

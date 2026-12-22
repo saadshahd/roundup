@@ -1,4 +1,3 @@
-//! N7: direct launch failure must preserve seeded App data and reap the Daemon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -73,7 +72,6 @@ const CLASSES: [&str; 5] = [
     "linux-8370c",
 ];
 
-/// Budgets and provenance that give every known Linux class a baseline, so launch cleanup is observed on whichever class runs the test.
 fn every_class_budgets(dir: &Path) -> std::path::PathBuf {
     let src = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut budgets: serde_json::Value =
@@ -165,7 +163,6 @@ fn n7_launch_sites_clean_on_success_and_failure() {
                 String::from_utf8_lossy(&out.stderr)
             );
         } else {
-            // A host outside the measured classes is refused after the launches, which are checked below.
             let stderr = String::from_utf8_lossy(&out.stderr);
             assert!(
                 report.is_file() || stderr.contains("perf: machine class:"),

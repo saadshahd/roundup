@@ -1,4 +1,3 @@
-//! Transactional Rail removal.
 use super::*;
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -34,9 +33,6 @@ impl From<RailNode> for Position {
 }
 
 impl Rail {
-    /// Delete `id`. Its children (a Workstream or an Agent may have any) move to its own
-    /// parent, at its place, in order, first; one transaction, so a failed delete leaves them
-    /// still under `id`.
     pub fn remove(&mut self, id: AgentId) -> Result<(), StoreError> {
         self.remember_names()?;
         let tx = self.db.transaction()?;
@@ -51,15 +47,11 @@ impl Rail {
             .ok_or_else(|| StoreError::invalid("Rail row is not among its siblings"))?;
         let children = siblings(&nodes, Some(id));
         ids.splice(at..=at, children);
-        // Reparent before deleting: a child's row still points at `id` until `place` runs, and a
-        // delete while one does would fail its foreign key.
         place(&tx, parent, &ids)?;
         tx.execute("DELETE FROM nodes WHERE id = ?", params![id])?;
         Ok(tx.commit()?)
     }
 
-    /// A34: Rail, Todo, Pad and Touch rows share one transaction. The callback stages the
-    /// external files and Worktrees before any node leaves; its returned guard survives commit.
     pub fn remove_workstream<T, E: Into<StoreError>>(
         &mut self,
         id: AgentId,
@@ -91,7 +83,6 @@ impl Rail {
         let out = apply(&tx, removal).map_err(Into::<StoreError>::into)?;
         Self::remove_graph(&tx, id, removal)?;
         if let Some(((actor, operation), mut graph)) = retained.take() {
-            // Queue reads prune missing nodes; retain that change before any reader can do so.
             let mut removed: Vec<_> = removal
                 .removed
                 .iter()
@@ -159,7 +150,6 @@ impl Rail {
                 }
             }
         }
-        // Flatten only removed ancestors; unchosen subtrees keep their internal relationships.
         for parent in std::iter::once(None).chain(
             nodes
                 .iter()
@@ -170,7 +160,6 @@ impl Rail {
             surviving_children(&nodes, parent, &selected, &mut children);
             place(db, parent, &children)?;
         }
-        // Reparenting has detached every survivor. Delete selected children before ancestors.
         fn delete_selected(
             db: &Connection,
             nodes: &[RailNode],
@@ -199,7 +188,6 @@ impl Rail {
         Self::read_deletion(&self.db, actor, operation)
     }
 
-    /// Drop a restored operation's receipt and participant rows so its key can retain a smaller selection.
     pub(crate) fn forget_restored_deletion(&self, operation: &str) -> Result<(), StoreError> {
         let tx = self.db.unchecked_transaction()?;
         tx.execute(
@@ -236,8 +224,6 @@ impl Rail {
         .transpose()
     }
 
-    /// The owning Todo transaction coordinates Rail and Pad restoration. It must commit
-    /// before any events, Touches or file guards are published.
     pub fn restore_removal_in(
         db: &rusqlite::Transaction,
         actor: &contracts::Actor,
@@ -300,8 +286,6 @@ impl Rail {
                 }
             }
         }
-        // The changeset already contains every trigger's graph mutation. Replaying
-        // triggers would create new instruction revisions or repeat placement effects.
         let config = rusqlite::config::DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER;
         let enabled = db.db_config(config)?;
         db.set_db_config(config, false)?;
@@ -309,7 +293,6 @@ impl Rail {
             &mut graph.as_slice(),
             None::<fn(&str) -> bool>,
             |kind, item| {
-                // A surviving row's newer values win. Inserts never replace an occupied identity.
                 if matches!(
                     kind,
                     rusqlite::session::ConflictType::SQLITE_CHANGESET_DATA
@@ -331,8 +314,6 @@ impl Rail {
         })?;
         let mut affected = Vec::new();
         {
-            // Restore all surviving placements before inserting retained relationships. Changeset
-            // order updates are bookkeeping and cannot decide whether a user's move wins.
             for node in &current {
                 db.execute(
                     "UPDATE nodes SET parent=?,ord=? WHERE id=?",
@@ -357,7 +338,6 @@ impl Rail {
                             })
                 })
                 .collect();
-            // Following restored siblings must be in place before they anchor earlier ones.
             reconnect.sort_by_key(|node| std::cmp::Reverse(node.order));
             for node in reconnect {
                 affected.push(node.parent.clone());
@@ -408,7 +388,6 @@ impl Rail {
     }
 }
 
-/// The deletion a retained removal record carries.
 fn retained(
     removal: &contracts::agent::Removal,
 ) -> Result<&contracts::agent::Deletion, StoreError> {
@@ -427,7 +406,6 @@ fn retained_mut(
         .ok_or_else(|| StoreError::not_found("Rail removal"))
 }
 
-/// M7: whether `id` is in Agent `agent`'s Reach, read inside the restoring transaction.
 fn in_reach(
     db: &Connection,
     nodes: &[RailNode],
@@ -449,7 +427,6 @@ impl Rail {
     }
 
     fn restored_boundary(db: &Connection, operation: &str) -> Result<Vec<String>, StoreError> {
-        // Read only retained identities. Order normalization is bookkeeping, not user placement.
         let mut result = Vec::new();
         for (table, predicate, ignored) in [
             (
@@ -540,7 +517,6 @@ impl Rail {
             .map(|i| i.id.clone())
             .collect();
         selected.push(id.clone());
-        // Promote only surviving direct children of removed nodes. A newer move elsewhere wins.
         removal
             .kept
             .retain(|item| item.kind != contracts::agent::RemovalKind::Agent);

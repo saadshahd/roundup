@@ -90,7 +90,6 @@ it.each(["Agent", "Door", "Bubble"].flatMap(host => [false, true].map(webgl => (
   const [place, setPlace] = createSignal({ x: 0, y: 0, w: 800, h: 500, min: false });
   let screens!: Screens;
 
-  // U7314b: the Pane and the Bubble show their failures in the App's Toast region.
   const mounted = render(() => createComponent(ToastHost, { get children() {
     if (hostKind !== "Bubble") return createComponent(ConnectedProjectContext, {
       value: connected,
@@ -172,7 +171,6 @@ it.each(["Agent", "Door", "Bubble"].flatMap(host => [false, true].map(webgl => (
   expect(callsTo(app, "terminal.resize")).toEqual([{ id: "t-a", cols: 90, rows: 25 }]);
   notify(2);
   expect(callsTo(app, "terminal.resize")).toHaveLength(1);
-  // Host-only and font-family changes do not require a DPR notification.
   cols = 85;
   [...hostObservers].forEach(changed => changed());
   vi.advanceTimersToNextFrame();

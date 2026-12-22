@@ -11,7 +11,7 @@ import { recordFrames } from "./frames";
 import type { FrameReport, LayerAction, PreferenceAction, TodoAction } from "./frames";
 import { SETUP_BOUND_MS, appears, bounded, reportTerminal, sleep, terminalReady, timerResolutionMs, writeInChunks } from "./run";
 
-/** `docs/motion.md`, **Native performance protocol**: every 2 s one cycle of the workload, over the 60 s sample. */
+/** `docs/motion.md`, **Native performance protocol**. */
 const CYCLE_MS = 2000;
 
 const CYCLES = 30;
@@ -20,7 +20,6 @@ const SETTLE_MS = 400;
 
 const WORKING_GLYPHS = 10;
 
-/** Reads the App's accessor; disposal releases only this recorder, never the App's media subscription. */
 export const createPreferenceObserver = (reduced: Accessor<boolean>, now: () => number, phase: () => PreferenceAction["phase"], journal: PreferenceAction[], displacement: () => Pick<PreferenceAction, "movement" | "glyphs" | "todos"> = () => ({}), settlement?: {
   previousFrame?(): PreferenceAction["previous_frame"];
   afterUpdate(callback: () => void): void;
@@ -70,7 +69,6 @@ export const createPreferenceObserver = (reduced: Accessor<boolean>, now: () => 
   return dispose;
 });
 
-/** The first task after the rendering update that follows the current animation callback. */
 const afterUpdate = (callback: () => void) => {
   const channel = new MessageChannel();
 
@@ -83,13 +81,9 @@ const afterUpdate = (callback: () => void) => {
   channel.port2.postMessage(null);
 };
 
-/** The only thing the drivers ask of time: a fake clock in tests, `setTimeout` in the App. */
 type Clock = { sleep(ms: number): Promise<void> };
 
-/**
- * Runs `cycle` once every `CYCLE_MS`, `CYCLES` times, and answers whether every one completed. A cycle that reports a missing target ends the run
- * at once, so the report stays invalid (U3010g): a target never found is not completed, and is never skipped.
- */
+/** A missing target ends the run at once, so the report stays invalid instead of skipping it. */
 export const everyTwoSeconds = async (clock: Clock, cycle: (index: number) => Promise<boolean>, present: () => boolean = () => true): Promise<{ performed: number; completed: boolean }> => {
   let performed = 0;
 
@@ -105,21 +99,17 @@ export const everyTwoSeconds = async (clock: Clock, cycle: (index: number) => Pr
   return { performed, completed: true };
 };
 
-/** The Layers actions: test controls activate directly; the App observes native input and its result. */
 export type Layers = {
   openDrawer(): boolean | Promise<boolean>;
   closeDrawer(): boolean | Promise<boolean>;
-  /** The key close: Escape inside the Drawer. */
   escapeDrawer(): boolean | Promise<boolean>;
   toggleShelf(): boolean | Promise<boolean>;
   keyShelf(): boolean | Promise<boolean>;
-  /** Waits for half-displacement, or records final settlement if the live source reduces movement first. */
   halfway(panel: "drawer" | "shelf", action: () => boolean | Promise<boolean>): Promise<boolean>;
   /** Reduced motion has final geometry rather than interruptible displacement. */
   settled(panel: "drawer" | "shelf", action: () => boolean | Promise<boolean>): Promise<boolean>;
 };
 
-/** One Layers cycle: a Drawer cycle, then a Shelf cycle, alternating. Normal motion reverses at measured half-displacement; reduced motion observes settlement before the next action. */
 export const layersCycle = (layers: Layers, reduced: Accessor<boolean> = () => false) => async (index: number): Promise<boolean> => {
   // Read the live source for every segment: a switch can settle the preceding one.
   const movement = (panel: "drawer" | "shelf", action: () => boolean | Promise<boolean>) => reduced() ? layers.settled(panel, action) : layers.halfway(panel, action);
@@ -131,11 +121,10 @@ export const layersCycle = (layers: Layers, reduced: Accessor<boolean> = () => f
 
     if (!(await movement("drawer", layers.openDrawer))) return false;
 
-    // Interrupt the reopened movement with a key before it settles.
     return layers.escapeDrawer();
   }
 
-  // Start open, reverse twice, then interrupt by key back to open for the next cycle.
+  // Ends open, ready for the next cycle.
   if (!(await movement("shelf", layers.toggleShelf))) return false;
 
   if (!(await movement("shelf", layers.toggleShelf))) return false;
@@ -145,7 +134,6 @@ export const layersCycle = (layers: Layers, reduced: Accessor<boolean> = () => f
   return layers.keyShelf();
 };
 
-/** What the Todos driver does to the temporary Project's Todos; each answers whether it completed. */
 export type Todos = {
   open(): Promise<number[]>;
   create(): Promise<boolean>;
@@ -154,7 +142,6 @@ export type Todos = {
   reorder(id: number, before: number): Promise<boolean>;
 };
 
-/** One Todos cycle: insertion, completion, done-fold toggle, reorder, one per cycle in that order. It completes nothing that would leave the list empty. */
 export const todosCycle = (todos: Todos) => async (index: number): Promise<boolean> => {
   const open = await todos.open();
 
@@ -178,7 +165,6 @@ export const todosCycle = (todos: Todos) => async (index: number): Promise<boole
   }
 };
 
-/** The Glyphs workload acts on nothing: it holds that ten working Glyphs stay in the Rail for the whole sample, under the one stream. */
 export const glyphsCycle = (working: () => number) => async (): Promise<boolean> => working() >= WORKING_GLYPHS;
 
 const SHELF_ROW = '.shelf [data-todo] .todo-row-button';
@@ -195,7 +181,7 @@ const clickAt = (selector: string): boolean => {
 
 type LayerStart = { at_ms: number; left: number; width: number; edge: number; opening: boolean; reduced: boolean };
 
-/** Reads displayed boxes; animation progress/time is not displacement. */
+/** Animation progress and time are not displacement. */
 const observeLayerMovement = async (panel: "drawer" | "shelf", action: () => boolean | Promise<boolean>, journal: LayerAction[], activation: () => LayerStart | null, reduced: Accessor<boolean>, criterion: "halfway" | "reduced-settlement"): Promise<boolean> => {
   const element = document.querySelector<HTMLElement>(`.${panel}`);
   const root = document.querySelector("[data-layout-root]");
@@ -277,7 +263,7 @@ const observeLayerMovement = async (panel: "drawer" | "shelf", action: () => boo
 
 type Listen = (type: "click" | "keydown" | "pointerdown", listener: (event: Event) => void) => () => void;
 
-/** Observe the platform's real activation; never send input or take focus from its current owner. */
+/** Never send input or take focus from its current owner. */
 const observeActivation = (selector: string, source: "pointer" | "hairline" | "key" | "escape", accept: () => boolean, listen: Listen, applied: () => boolean = () => true): Promise<boolean> => {
   const target = document.querySelector(selector);
 
@@ -394,7 +380,7 @@ const workingGlyphs = (fixture?: Fixture) => [...document.querySelectorAll('.rai
   return box.width > 0 && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth;
 }).length;
 
-/** Read the fixture's current arcs before the shared source cancels their loops; never infer angle from animation time. */
+/** Read before the shared source cancels the loops; never infer angle from animation time. */
 export const glyphDisplacement = (fixture: Pick<Fixture, "working">): NonNullable<PreferenceAction["glyphs"]> => fixture.working.flatMap(id => {
   const row = [...document.querySelectorAll<HTMLElement>('.rail-row[data-kind="working"]')].find(row => row.dataset.id === id);
   const arc = row?.querySelector<SVGSVGElement>('.glyph[data-drawing="quarter"] > .kind-mark');
@@ -404,7 +390,7 @@ export const glyphDisplacement = (fixture: Pick<Fixture, "working">): NonNullabl
 
   if (box.width <= 0 || box.height <= 0 || box.top < 0 || box.bottom > innerHeight || box.left < 0 || box.right > innerWidth) return [];
 
-  // Only the active transform loop qualifies. An outgoing frozen arc or opacity fade does not.
+  // An outgoing frozen arc or opacity fade does not qualify.
   if (!arc.getAnimations().some(animation => animation.playState === "running" && animation.effect instanceof KeyframeEffect && animation.effect.getTiming().iterations === Infinity && animation.effect.getKeyframes().some(frame => frame.transform !== undefined))) return [];
 
   const transform = getComputedStyle(arc).transform;
@@ -414,7 +400,7 @@ export const glyphDisplacement = (fixture: Pick<Fixture, "working">): NonNullabl
   return Number.isFinite(degrees) ? [{ target: id, transform, degrees }] : [];
 });
 
-/** The installed row owner animates translations to final geometry; read its displayed offset, never animation time. */
+/** Read the displayed offset, never animation time. */
 export const todoDisplacement = (fixture: Pick<Fixture, "todos">, action: TodoAction | undefined): PreferenceAction["todos"] => {
   if (!action) return undefined;
   const ids = new Set([...fixture.todos.map(row => row.id), ...action.targets]);
@@ -434,7 +420,7 @@ export const todoDisplacement = (fixture: Pick<Fixture, "todos">, action: TodoAc
       const from = frames[0]?.transform;
       const to = frames.at(-1)?.transform;
 
-      // The existing sorted-list owner uses exactly two translation endpoints.
+      // The sorted-list owner uses exactly two translation endpoints.
       // Fades, loops, keyframes with intermediate destinations and other effects cannot stand for row displacement.
       if (frames.length !== 2 || !is(string(), from) || !is(string(), to) || animation.effect.getTiming().iterations !== 1) continue;
       const start = new DOMMatrixReadOnly(from);
@@ -458,7 +444,6 @@ export const todoDisplacement = (fixture: Pick<Fixture, "todos">, action: TodoAc
   return { action_at_ms: action.at_ms, action: action.action, targets: [...action.targets], rows };
 };
 
-/** Read the existing motion owners after a live enable change; missing fixture/targets never establish settlement. */
 export const preferenceSettlement = (workload: string, fixture: Fixture | undefined, layer?: LayerAction, todo?: TodoAction): "settled" | "moving" | "unavailable" => {
   if (!fixture || workingGlyphs(fixture) !== WORKING_GLYPHS) return "unavailable";
 
@@ -489,17 +474,13 @@ export const preferenceSettlement = (workload: string, fixture: Fixture | undefi
 
 const wallClock: Clock = { sleep };
 
-/**
- * Creates a Todo in `home`. A created Todo has no home, and the Shelf of a selected Workstream lists only its own Todos: a homeless one
- * never reaches a row the driver can press, so the Layers cycle found no target on WKWebView and the run stayed invalid (U3010g).
- */
+/** A created Todo has no home and a selected Workstream's Shelf lists only its own Todos, so a homeless one gives the driver no row to press. */
 export const createHomed = async (app: Pick<AppSeam, "rpc">, home: string, title: string): Promise<void> => {
   const todo = await app.rpc("todo.create", { title, body: null, blockers: null });
 
   await app.rpc("todo.move", { id: todo.id, home });
 };
 
-/** The Workstream the run made: the last one on the Rail, which the new Workstream's selected row is. */
 const runWorkstream = async (app: AppSeam): Promise<string> => {
   const home = (await app.rpc("rail.tree", null)).filter((node) => node.kind === "workstream").at(-1)?.id;
 
@@ -508,7 +489,6 @@ const runWorkstream = async (app: AppSeam): Promise<string> => {
   return home;
 };
 
-/** Fixture writes stay at the existing RPC seam; rendered controls retain fold, drag and focus ownership. */
 export const fixtureTodos = (app: Pick<AppSeam, "rpc">, fixture: Fixture, controls: Pick<Todos, "toggleFold" | "reorder">, journal: TodoAction[]): Todos => {
   let inserted: number | null = null;
   let repeat = 0;
@@ -597,7 +577,6 @@ export const fixtureTodos = (app: Pick<AppSeam, "rpc">, fixture: Fixture, contro
   };
 };
 
-/** Observe native input without generating it. Both the actual source and the authoritative result must match. */
 export const pointerReorder = (id: number): Promise<boolean> => new Promise(resolve => {
   const controller = new AbortController();
   let pressed = false;
@@ -621,7 +600,7 @@ export const pointerReorder = (id: number): Promise<boolean> => new Promise(reso
   window.addEventListener("keydown", event => { if (event.key === "Escape") finish(false); }, { capture: true, signal: controller.signal });
 });
 
-/** Preparation uses the existing disclosure owners, so nested structural actions reach rendered rows. */
+/** Uses the disclosure owners, so nested structural actions reach rendered rows. */
 export const expandFixtureTodos = async (fixture: Pick<Fixture, "todos">): Promise<void> => {
   for (const control of document.querySelectorAll<HTMLElement>('.shelf-groups [aria-expanded="false"] .shelf-group-control')) control.click();
 
@@ -657,7 +636,7 @@ export const domTodos = (app: AppSeam, fixture: Fixture, journal: TodoAction[]):
     if (!document.querySelector(`.shelf [data-todo="${id}"]`) || !document.querySelector(`.shelf [data-todo="${before}"]`)) return false;
 
     if (!(await pointerReorder(id))) return false;
-    // Drag mutations are asynchronous. Keep the existing settling bound and refuse an unapplied result.
+    // Drag mutations are asynchronous.
     const until = performance.now() + SETTLE_MS;
 
     do {
@@ -672,10 +651,8 @@ export const domTodos = (app: AppSeam, fixture: Fixture, journal: TodoAction[]):
   },
 }, journal);
 
-/** The workload's setup, then the cycle its actions repeat; an unknown workload is an error, never an empty run. */
 const prepare = async (app: AppSeam, workload: string, journal: LayerAction[], todoJournal: TodoAction[], reduced: Accessor<boolean>, fixture?: Fixture): Promise<(index: number) => Promise<boolean>> => {
   if (workload === "layers" || workload === "todos" || workload === "drag") {
-    // Rows to open, complete and reorder; one open Todo always stays.
     const home = fixture?.home ?? await runWorkstream(app);
 
     if (workload === "drag") {
@@ -688,7 +665,7 @@ const prepare = async (app: AppSeam, workload: string, journal: LayerAction[], t
       await appears(() => document.querySelector(".shelf-groups"), "the scoped Shelf after the work-items command");
     }
 
-    // Open the existing owner groups through their controls; setup does not replace their state owner.
+    // Setup opens the groups through their controls so it does not replace their state owner.
     if (fixture) await expandFixtureTodos(fixture);
 
     if (workload === "drag") clickAt('.shelf-groups [aria-expanded="false"] .shelf-group-control');
@@ -714,10 +691,6 @@ const prepare = async (app: AppSeam, workload: string, journal: LayerAction[], t
   throw new Error(`the workload ${workload} is not layers, todos, drag or glyphs`);
 };
 
-/**
- * The frame run of `scenarios/ui-motion.md` U3010e: in a build made with `VITE_ROUNDUP_PERF` and `VITE_ROUNDUP_PERF_WORKLOAD`,
- * `start` opens a Terminal, records the workload's frame intervals and writes one `FRAMES <json>` line through that Terminal.
- */
 export const createFrameRun = (app: AppSeam, workload: string, cwd: string, reduced: Accessor<boolean>) => {
   const terminal = reportTerminal(createXtermEmulators());
 
@@ -804,7 +777,6 @@ export const createFrameRun = (app: AppSeam, workload: string, cwd: string, redu
       const observed = element.getBoundingClientRect().left;
       const progress = (observed - action.from) / distance;
 
-      // A settled, reversed or never-started segment is not a live movement.
       if (progress <= 0 || progress >= 1 - 1 / Math.abs(distance)) return {};
 
       return { movement: { panel: action.panel, target: action.target, action_at_ms: action.at_ms, from: action.from, destination: action.destination, observed, progress } };

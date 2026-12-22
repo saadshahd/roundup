@@ -1,5 +1,3 @@
-// U198’s description parsing and workstream resolution remain in Rust. This
-// inventoried real-Daemon fixture now proves U5483c’s Adapter → Rail path.
 import type { SignalParams } from "@contracts/agent/SignalParams";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,8 +14,6 @@ import { rowNames, rowOf } from "../rail/railFixture";
 import { ToastHost } from "./toastHost";
 
 it("u5940a_adapter_text_and_questions_do_not_protect_a_settled_child", async () => {
-  // Use the same vendor as rupd's b50_note_inbox observer: a real PTY,
-  // messaging socket, hook commands and a byte log, with no model involved.
   const vendor = await mkdtemp(join(tmpdir(), "u5483-vendor-"));
   const binary = join(vendor, "claude");
   await writeFile(binary, await readFile(resolve("../../crates/rupd/tests/support/fake_claude.txt")), { mode: 0o755 });
@@ -65,9 +61,7 @@ it("u5940a_adapter_text_and_questions_do_not_protect_a_settled_child", async () 
     const callStart = calls.length;
     const signal = (payload: SignalParams["payload"]) => app.rpc("agent.signal", { id: child.id, attempt: doorOf(child)!.attempt!, payload });
 
-    // Real Adapter input classes, including a question beyond a displayed excerpt.
-    // The Rail never receives or inspects these strings. A7180: the Daemon reads a Stop that asks
-    // the user and shows it needs-you, which stays shown like any native needs-you.
+    // The Daemon reads a Stop that asks the user and shows it needs-you, which stays shown like any native needs-you.
     const replies: [string | undefined, boolean][] = [
       ["Should I publish three pages or five", true],
       ["Published the pages", false],

@@ -6,7 +6,6 @@ import { shelfScope } from "../shelf/scope";
 import type { TodosState } from "./state";
 import { openTodos } from "./todoView";
 
-/** U2744a: the open membership used by the Shelf and its window-bar count. */
 export const shownTodos = (connected: ConnectedProject, todos: TodosState): Accessor<TodoRow[]> => {
   const scope = shelfScope(connected);
 

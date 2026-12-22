@@ -71,7 +71,6 @@ try:
           field.value='  e\u0301 🧪\n次の行  '; field.dispatchEvent(new Event('input',{bubbles:true}));
           window.__fake.failNext(-32003,'Comment could not be sent; retry or dismiss the failure.','todo.comment');
         })()""")
-        # Solid 2 enables the send button on the next flush, so the click is its own step.
         browser('wait', '--fn', '!document.querySelector(".todo-comments-send button").disabled')
         evaluate("document.querySelector('.todo-comments-send button').click()")
         browser('wait', '--fn', 'Boolean(document.querySelector(".app-toast [role=alert]"))')

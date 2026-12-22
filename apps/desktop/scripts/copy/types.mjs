@@ -1,7 +1,6 @@
 import ts from 'typescript-analysis';
 import { resolve } from 'node:path';
 
-/** Lazily supplies compiler-proven keys; a broad string or any is never a key inventory. */
 export function copyKeyTypes(files, root) {
   let program;
   const sources = new Map(Object.entries(files).map(([file, source]) => [resolve(root, file), source]));

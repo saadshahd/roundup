@@ -45,7 +45,6 @@ const valueWords = (item: Element): string => {
   return `${name} ${item.querySelector(".resource-num")?.textContent}`;
 };
 
-// Read each icon by its accessible name alongside its number.
 const words = () => {
   const values = [...document.querySelectorAll(".resource-inspection .resource-value")].map(valueWords).join(" · ");
   const notice = document.querySelector(".resource-stale")?.getAttribute("aria-label") ?? "";
@@ -108,7 +107,6 @@ describe("u408 the Resource strip", () => {
 
     push(app, "b");
     await settle(2000);
-    // U6249b: the refused read is made 5 times.
     expect(calls()).toBe(6);
     connected.showView("resources");
   connected.rail.select("w");
@@ -177,7 +175,6 @@ describe("u408 the Resource strip", () => {
     await settle(60_000);
     expect(calls()).toBe(1);
 
-    // A push mid-call waits for it, then reads once more; never two at once.
     push(app);
     push(app);
     push(app, "b");

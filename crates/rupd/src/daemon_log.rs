@@ -1,7 +1,3 @@
-//! The Daemon's log: one `log` facade, a size-capped `rupd.log` (S8888a), repeats of one cause
-//! collapsed into a count (S8888c). Lines name Agents and Projects by id, never by prompt, name
-//! or path (S8888d).
-
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
@@ -25,13 +21,11 @@ struct Repeat {
     skipped: u64,
 }
 
-/// The facade's logger: `file-rotate` writes and rotates the file, this wrapper collapses repeats.
 pub struct DaemonLog {
     file: Mutex<FileRotate<AppendCount>>,
     last: Mutex<Option<Repeat>>,
 }
 
-/// Open `rupd.log` in `dir`; past [`MAX_BYTES`] it rotates and keeps one earlier file.
 pub fn open(dir: &Path) -> io::Result<DaemonLog> {
     fs::create_dir_all(dir)?;
     Ok(DaemonLog {
@@ -46,7 +40,6 @@ pub fn open(dir: &Path) -> io::Result<DaemonLog> {
     })
 }
 
-/// Install the Daemon's log as the process's `log` facade.
 pub fn init(dir: &Path) -> io::Result<()> {
     log::set_boxed_logger(Box::new(open(dir)?)).map_err(io::Error::other)?;
     log::set_max_level(log::LevelFilter::Info);
@@ -58,7 +51,6 @@ impl DaemonLog {
         let at = OffsetDateTime::now_utc()
             .format(&Rfc3339)
             .unwrap_or_default();
-        // A log that cannot be written has nowhere to report itself.
         let _ = writeln!(self.file.lock(), "{at} {level} {target} {message}");
     }
 
@@ -106,7 +98,6 @@ impl Log for DaemonLog {
         });
     }
 
-    /// A repeat's summary is written when another line arrives or the log is flushed.
     fn flush(&self) {
         if let Some(repeat) = self.last.lock().take() {
             self.summarize(&repeat);

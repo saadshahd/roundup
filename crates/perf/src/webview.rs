@@ -5,10 +5,8 @@ use serde_json::Value;
 use crate::budget::{Budgets, Miss, Report, judge_all, median};
 use crate::measure::field;
 
-/// Frames slower than this mean the window was not drawn at full rate (behind other windows, occluded): the run says nothing about rendering.
 const FRAME_LIMIT_MS: f64 = 25.0;
 
-/// Required hop attribution, including the retained coarse input-to-dispatch span (`apps/desktop/src/perf/keystrokes.ts`, `hops`).
 pub const HOPS: [&str; 13] = [
     "keydown_to_input",
     "input_to_dispatch",
@@ -29,12 +27,10 @@ pub fn failure(message: impl Into<String>) -> io::Error {
     io::Error::other(message.into())
 }
 
-/// The `PERF <json>` line in what a Terminal printed, if it is complete.
 pub fn perf_line(printed: &str) -> Option<&str> {
     marked_line(printed, "PERF ")
 }
 
-/// The line after `marker` (`PERF ` for the keystroke run, `FRAMES ` for the frame run of U3010e) in what a Terminal printed, if it is complete.
 pub fn marked_line<'a>(printed: &'a str, marker: &str) -> Option<&'a str> {
     let start = printed.find(marker)?;
     let line = &printed[start + marker.len()..];
@@ -42,7 +38,6 @@ pub fn marked_line<'a>(printed: &'a str, marker: &str) -> Option<&'a str> {
     line.find('\n').map(|end| &line[..end])
 }
 
-/// Invalid observations have no latency verdict; dropped keys are budget failures in `judge_runs`.
 pub fn checked(report: &Value) -> io::Result<()> {
     if let Some(error) = report["error"].as_str() {
         return Err(failure(format!("the webview failed: {error}")));
@@ -69,7 +64,6 @@ pub fn checked(report: &Value) -> io::Result<()> {
             "invalid sample count: keys, dropped and n must be integers",
         ));
     };
-    // Drops include warm-up keys, so they may exceed the missing measured samples.
     if samples == 0 || samples > keys || samples.saturating_add(dropped) < keys {
         return Err(failure(format!(
             "invalid sample count: {samples} rendered samples and {dropped} dropped keys do not account for {keys} measured keys"
@@ -78,7 +72,6 @@ pub fn checked(report: &Value) -> io::Result<()> {
 
     let uncertainty = calibration(report)?;
 
-    // R20: a report without every hop's p50/p95 cannot choose a repair.
     for hop in HOPS {
         let measured = field(field(report, "hops"), hop);
         if measured["n"].as_u64() != Some(samples)
@@ -109,7 +102,6 @@ pub fn checked(report: &Value) -> io::Result<()> {
     Ok(())
 }
 
-/// R21 judges every observation; a median cannot hide one failed run. Invalid observations take exit 2 precedence.
 pub fn judge_runs(reports: &[Value], limit_ms: f64) -> (u8, Vec<String>) {
     if reports.is_empty() || !limit_ms.is_finite() || limit_ms <= 0.0 {
         return (2, vec!["no runs or invalid keystroke budget".into()]);
@@ -123,7 +115,6 @@ pub fn judge_runs(reports: &[Value], limit_ms: f64) -> (u8, Vec<String>) {
             failures.push(format!("run {run}: invalid observation: {error}"));
             continue;
         }
-        // `checked` validated these fields at the report boundary.
         let (Some(p95), Some(dropped)) = (
             field(report, "p95").as_f64(),
             field(report, "dropped").as_u64(),
@@ -144,7 +135,6 @@ pub fn judge_runs(reports: &[Value], limit_ms: f64) -> (u8, Vec<String>) {
     (exit, failures)
 }
 
-/// Recompute causal clock bounds from the retained exchanges, never from timer resolution alone.
 fn calibration(report: &Value) -> io::Result<f64> {
     let invalid = || failure("invalid clock calibration evidence");
     let calibration = &report["calibration"];
@@ -184,19 +174,15 @@ fn calibration(report: &Value) -> io::Result<f64> {
     Ok(uncertainty)
 }
 
-/// The two metrics SP4 adds beside K3's fields, each with the sample counts of its own kind.
 pub const SWITCH_METRICS: [(&str, &str); 2] = [
     ("switcher_open_p95_ms", "switcher_open"),
     ("switch_p95_ms", "switch"),
 ];
 
-/// SP4: the samples of each kind a run takes after the warm-up; fewer, dropped or kept, is a run that skipped steps.
 const SWITCH_STEPS: u64 = 100;
 
-/// SP6: more than this share of either kind of sample dropped leaves no verdict.
 const DROPPED_SHARE: f64 = 0.05;
 
-/// SP6: a report without a usable Switcher-open and switch reading is invalid (exit 2), never a pass.
 pub fn checked_switch(report: &Value) -> io::Result<()> {
     if let Some(error) = report["error"].as_str() {
         return Err(failure(format!("the webview failed: {error}")));
@@ -249,8 +235,6 @@ pub fn dropped_steps(report: &Value) -> Vec<String> {
         .collect()
 }
 
-/// SP6: each metric is the median over the runs of the run's p95, judged against its limit and its baseline for `baseline_key`.
-/// Exit 2 for an invalid run or a budgeted metric the runs did not measure, exit 1 naming the metric, its value and its limit or baseline.
 pub fn judge_switch(
     reports: &[Value],
     budgets: &Budgets,
@@ -299,7 +283,6 @@ pub fn judge_switch(
         per_run,
         skipped: vec![],
     };
-    // Keystroke latency has its own judgement (`judge_runs`); it is not a switch metric.
     let budgets: Budgets = budgets
         .iter()
         .filter(|(name, _)| SWITCH_METRICS.iter().any(|(metric, _)| metric == name))
@@ -335,7 +318,6 @@ pub fn judge_switch(
     (u8::from(!failures.is_empty()), failures)
 }
 
-/// K3's verdict, and in the idle workload SP6's on the Switcher metrics; the worse exit wins.
 pub fn judged(
     reports: &[Value],
     limit: f64,

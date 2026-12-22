@@ -20,7 +20,7 @@ let before: Record<string, string>;
 
 const fixtures: StartedDaemon[] = [];
 
-/** Every path under `dir` with its bytes, so a test can prove the folder unchanged. The Config's own AGENTS.md (MC44) is shipped, not data, so `.roundup` is left out. */
+/** The Config's own AGENTS.md is shipped, not data, so `.roundup` is left out. */
 const snapshot = async (dir: string): Promise<Record<string, string>> => {
   const result: Record<string, string> = {};
 
@@ -67,7 +67,6 @@ const open = async (env: Record<string, string> = {}) => {
   return fixture;
 };
 
-/** The last Daemon launch: its Project, its `ROUNDUP_DATA_DIR` and the process. */
 const lastLaunch = () => {
   const index = runtime.spawn.mock.calls.findLastIndex((call) => call[0].endsWith("/rupd"));
   const [, args, options] = runtime.spawn.mock.calls[index]!;
@@ -147,7 +146,6 @@ it("n5_fixture_cleans_data_after_stop_and_failed_start", async () => {
   expect(existsSync(fixture.dataDir)).toBe(false);
   expect(existsSync(fixture.dir)).toBe(false);
 
-  // The Daemon serves, then the dev server fails to start.
   const failed = { project: "", data: "", cache: "", presentAtExit: false };
 
   runtime.createServer.mockImplementationOnce(async (config) => {

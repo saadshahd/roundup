@@ -27,7 +27,6 @@ const CONFLICT = -32003;
 
 const DAEMON: Actor = { kind: "ext", id: ["ru", "pd"].join(""), parent: null };
 
-/** Where a handler reports the Event the real Daemon would send after the same write. */
 export type Announce = (data: EventData) => void;
 
 export type TodoStore = { todos: Todo[]; changes?: Map<number, Change[]>; reads?: Map<number, number>; comments?: Map<number, Comment[]>; /** Ref URLs whose Pad or heading the fake Daemon calls gone. */ missing?: Set<string>; /** What the fake `gh` reports of each linked PR number; an unlisted one is open. */ prs?: Map<number, { state: PrState; cause?: string }> };
@@ -48,7 +47,6 @@ const withBlocked = (todos: Todo[]): Todo[] =>
     blocked: todo.blockers.some((id) => todos.some((other) => other.id === id && !other.done)),
   }));
 
-/** Replaces `store.todos` with `change` applied, derives `blocked`, and announces `todo.updated` for `id` and `todo.unblocked` for every Todo the change freed. */
 const values = (todo: Todo): Values => ({ title: todo.title, body: todo.body, done: todo.done, blockers: [...todo.blockers].toSorted(), owner: todo.owner, priority: todo.priority });
 
 const recordChanges = (store: TodoStore, before: Todo[], actor: Actor | null) => {
@@ -79,7 +77,6 @@ const changeTodos = (store: TodoStore, announce: Announce, id: number, change: (
   return { ...updated };
 };
 
-/** The Todo methods over `store.todos`, which start in id order as T2 says and change it only by `todo.reorder` (T11); each write also sends the Events the real Daemon sends. */
 export const todoHandlers = (store: TodoStore, announce: Announce, actor: () => Actor = () => USER): Handlers => {
   store.todos = store.todos.toSorted((a, b) => a.id - b.id);
 
@@ -154,7 +151,6 @@ const todoMethods = (store: TodoStore, announce: Announce, actor: () => Actor): 
     changeTodos(store, announce, id, (todos) =>
       todos.map((todo) => (todo.id === id ? { ...todo, title: title ?? todo.title, body: body ?? todo.body, priority: priority === undefined ? todo.priority : priority, pr: pr === undefined ? todo.pr : pr } : todo)), actor(),
     ),
-  // T7708b: the fake `gh` answers from `store.prs`; a merge completes the Todo as the Daemon does, once.
   "todo.checkPr": ({ id }) => readPr(id),
   "todo.checkPrs": () => store.todos.filter((todo) => !todo.done && todo.pr !== null).map((todo) => readPr(todo.id)),
   "todo.complete": ({ id }) =>
@@ -313,7 +309,6 @@ const changePad = (store: PadStore, announce: Announce, name: string, change: (p
   return { ...next };
 };
 
-/** The Pad methods over `store.pads`, with the Provenance history `store.history`; each write also sends `pad.changed`. */
 export const padHandlers = (store: PadStore, announce: Announce, actor: () => Actor = () => USER): Handlers => {
   const request = (p: DeleteParams) => JSON.stringify([p.name, p.operation ?? null, p.expectedIncarnation ?? null]);
   const project = crypto.randomUUID();

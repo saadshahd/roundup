@@ -1,10 +1,8 @@
-/* U3713: an opaque panel over the centre pane, clear of the title bar, with the Switcher's surface and hairline and the drawer shadow. */
 .capture.app-dialog {
   width: min(var(--capture-width), calc(100vw - var(--space-6) * 2));
   padding: var(--space-3);
 }
 
-/* A one-row textarea in the shared frame (U6545a). */
 .capture-field {
   display: block;
   resize: none;
@@ -27,7 +25,6 @@
   padding: var(--space-2) var(--space-3);
 }
 
-/* U3740: the Owner and Home the new Todo gets, quiet under the field. */
 .capture-target {
   display: flex;
   gap: var(--space-3);

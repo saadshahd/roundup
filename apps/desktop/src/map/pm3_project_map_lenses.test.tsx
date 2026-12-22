@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mountNavigation } from "../testing/navigationFixture";
 import { railCallsTo } from "../rail/railFixture";
 
-// ESM exports are non-configurable: spy mode lets the scenario record the `animate` and `animateLayout` calls.
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("motion", { spy: true });
 

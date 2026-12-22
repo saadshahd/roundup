@@ -24,7 +24,6 @@ afterEach(() => {
 
 describe("p3557c_failure_lifetime_todo", () => {
   const fail = async () => {
-    // The Daemon refuses the read, so opening it fails.
     const mounted = await mountToasts(tree(), { unreadable: true });
 
     mounted.app.emit(by(AGENT, { name: "todo.updated", data: todo(1, USER) }));
