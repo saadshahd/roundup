@@ -452,6 +452,7 @@ pub enum PromptError {
         id: String,
         name: String,
         typed: bool,
+        screen: Vec<String>,
     },
     /// No Agent `id` is running.
     NotFound { id: String, name: String },
@@ -464,20 +465,37 @@ pub enum PromptError {
     Rail(RpcError),
 }
 
+fn last_lines(f: &mut std::fmt::Formatter<'_>, name: &str, screen: &[String]) -> std::fmt::Result {
+    if screen.is_empty() {
+        return write!(f, "\n{name}'s Terminal shows no text");
+    }
+    write!(f, "\n{name}'s last Terminal lines:")?;
+    screen.iter().try_for_each(|line| write!(f, "\n{line}"))
+}
+
 impl std::fmt::Display for PromptError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Busy { name, kind, .. } => write!(f, "{name} is {kind:?}, not idle"),
             Self::NotAccepted {
-                name, typed: true, ..
-            } => write!(
-                f,
-                "{name} did not accept the prompt; {TYPED_NOTE} and may still be submitted, so read {name}'s Terminal before resending"
-            ),
-            Self::NotAccepted { name, .. } => write!(
-                f,
-                "{name} did not accept the prompt; nothing was typed, so a resend is safe"
-            ),
+                name,
+                typed,
+                screen,
+                ..
+            } => {
+                if *typed {
+                    write!(
+                        f,
+                        "{name} did not accept the prompt; {TYPED_NOTE} and may still be submitted, so read {name}'s Terminal before resending"
+                    )?;
+                } else {
+                    write!(
+                        f,
+                        "{name} did not accept the prompt; nothing was typed, so a resend is safe"
+                    )?;
+                }
+                last_lines(f, name, screen)
+            }
             Self::NotFound { name, .. } => write!(f, "{name} is not running"),
             Self::Wait {
                 name,
