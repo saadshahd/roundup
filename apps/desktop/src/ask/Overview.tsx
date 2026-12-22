@@ -1,6 +1,6 @@
 import { createEventListener } from "@solid-primitives/event-listener";
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
-import { createRowCollection, rowKey } from "../ui/RowCollection";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMountedRows, rowKey } from "../ui/RowCollection";
 import { copy } from "./copy";
 import { queueFocus } from "../keys/focus";
 import { createCut } from "../ink/Tip";
@@ -24,32 +24,14 @@ export const ProjectOverview = () => {
 
   const called = (id: string | null) => rail.nodes.filter((node): node is DoorNode => isDoor(node) && node.tool_call !== undefined && resolvedWorkstream(rail.nodes, node.id) === id);
 
-  const heads = new Map<string, HTMLElement>();
-
   const entries = () => hasView("workstreams")
     ? [...workstreams().flatMap(node => [node, ...under(node.id)]), ...attention().filter(node => node.kind !== "workstream" && resolvedWorkstream(rail.nodes, node.id) === null)]
     : attention();
 
-  const content = createRowCollection(() => entries().filter(node => {
-    const head = heads.get(node.id);
-
-    return head && !head.closest("[hidden], [inert], [disabled], [aria-disabled=true]");
-  }).map(node => ({ value: node.id, label: node.name })), { onActivate: id => rail.select(id) });
-
-  const track = (id: string) => {
-    let current: HTMLElement | undefined;
-
-    onCleanup(() => { if (current && heads.get(id) === current) heads.delete(id); });
-
-    return (element: HTMLElement) => {
-      current = element;
-      heads.set(id, element);
-      content.register(element, id);
-    };
-  };
+  const content = createMountedRows(() => entries().map(node => ({ value: node.id, label: node.name })), { onActivate: id => rail.select(id) });
 
   const entry = (node: RailNode, waiting = false) => {
-    const head = track(node.id);
+    const head = content.track(node.id);
 
     return <OverviewEntry node={node} waiting={waiting} status={true} select={() => rail.select(node.id)} selected={content.selection.isSelected(node.id)} head={head} />;
   };
