@@ -5,7 +5,6 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
-async-recursion.workspace = true
 log = "0.4"
 agents = { path = "../agents" }
 async-trait.workspace = true

@@ -285,6 +285,7 @@ export const copy = {
   padNeedMark: (count: CopyValue) => `▤ ${count}`,
   todoProgress: (done: CopyValue, total: CopyValue) => `${done}/${total} Todos`,
   comma: sharedCopy.comma,
+  andMore: sharedCopy.andMore,
   endedByIdleness: "Ended by idleness",
   unreadResult: "Unread result",
   stopQuestion: (name: string) => `Stop ${name}?`,
