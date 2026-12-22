@@ -69,6 +69,7 @@ impl Host {
             move |_| {
                 if let Some(daemon) = weak.upgrade() {
                     let _ = changes.send(daemon.extensions.turned_elsewhere(&daemon));
+                    daemon.extensions.publish(&daemon);
                 }
             },
         ))

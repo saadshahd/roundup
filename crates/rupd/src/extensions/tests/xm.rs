@@ -526,8 +526,11 @@ async fn xm26_an_app_wide_extension_is_on_in_every_project() {
         let dir = extensions(shared.path()).join(folder);
         std::fs::create_dir_all(&dir).unwrap();
         let mut manifest = json!({
-            "name": folder, "module": "index.mjs", "permissions": [],
-            "settings": [{"name": "model", "label": "Model", "type": "text", "default": "a"}],
+            "name": folder, "module": "index.mjs", "permissions": [], "uses": ["decide"],
+            "settings": [
+                {"name": "model", "label": "Model", "type": "text", "default": "a"},
+                {"name": "stopJudge", "label": "Stop judge", "type": "bool", "default": false},
+            ],
         });
         if let Some(scope) = scope {
             manifest["scope"] = scope.into();
@@ -535,6 +538,9 @@ async fn xm26_an_app_wide_extension_is_on_in_every_project() {
         std::fs::write(dir.join("rup-extension.json"), manifest.to_string()).unwrap();
         std::fs::write(dir.join("index.mjs"), "export function register() {}").unwrap();
     }
+    crate::extensions::approvals::Approvals::load(Some(shared.path().join("extension-approvals.json")))
+        .record("everywhere", "everywhere", &[Capability::Decide])
+        .unwrap();
     let first = project(&extensions(shared.path())).await;
     let second = project(&extensions(shared.path())).await;
     for dir in ["everywhere", "here"] {
@@ -582,6 +588,29 @@ async fn xm26_an_app_wide_extension_is_on_in_every_project() {
         tick.tick().await;
     }
     assert!(runs(), "the other Project's Daemon never loaded it");
+    for judges in [true, false] {
+        let params = SetSettingParams {
+            dir: "everywhere".into(),
+            name: "stopJudge".into(),
+            value: judges.into(),
+        };
+        first
+            .daemon
+            .extensions
+            .set_setting(&first.daemon, params)
+            .unwrap();
+        let heard = || {
+            let deciders = second.daemon.extensions.deciders();
+            deciders.iter().any(|(.., toggles)| toggles.stop_judge) == judges
+        };
+        for _ in 0..100 {
+            if heard() {
+                break;
+            }
+            tick.tick().await;
+        }
+        assert!(heard(), "the other Project's Daemon kept the old switch");
+    }
     second
         .daemon
         .extensions
