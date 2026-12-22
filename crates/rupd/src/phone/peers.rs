@@ -1,6 +1,3 @@
-//! PH12: the other Daemons of the Mac. Each lists itself in the shared directory; the one that
-//! serves the port reads their Rails and Terminals through their sockets.
-
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,8 +16,6 @@ use super::desk::{Others, Project, Seam};
 use super::hidden::Flags;
 use super::hub::Out;
 
-/// A Daemon of the Mac: its Project, the socket that answers for it and the Project's No phone
-/// access flags.
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Entry {
     pub(crate) project: String,
@@ -47,8 +42,6 @@ impl Peers {
         self.dir.join(format!("{name}.json"))
     }
 
-    /// Lists this Daemon for the one that serves the port, until `self` drops. A Daemon lists once:
-    /// the listings other sockets of its Project left behind are replaced.
     pub(crate) fn register(&self) -> io::Result<()> {
         let Some(own) = &self.own else { return Ok(()) };
         std::fs::create_dir_all(&self.dir)?;
@@ -60,7 +53,6 @@ impl Peers {
         std::fs::write(self.file(&own.socket), serde_json::to_vec(own)?)
     }
 
-    /// Every listing with its file and age.
     fn listed(&self) -> Vec<(PathBuf, Entry, SystemTime)> {
         let Ok(files) = std::fs::read_dir(&self.dir) else {
             return Vec::new();
@@ -76,7 +68,6 @@ impl Peers {
             .collect()
     }
 
-    /// One listing per Daemon (its newest), never this Daemon's own Project.
     fn others(&self) -> Vec<(PathBuf, Entry)> {
         let mut listed = self.listed();
         listed.sort_by_key(|(_, _, written)| std::cmp::Reverse(*written));
@@ -91,7 +82,6 @@ impl Peers {
         found
     }
 
-    /// Follows the Terminal `terminal` of whichever other Daemon runs it, into `out`.
     pub(crate) fn stream(&self, terminal: &str, out: Out) -> Aborting {
         let (terminal, others) = (terminal.to_owned(), self.others());
         Aborting(tokio::spawn(async move {
@@ -142,7 +132,6 @@ impl Others for Peers {
     }
 }
 
-/// A Project of another Daemon: what the desk asks of its own Daemon, asked over that one's socket.
 struct Elsewhere {
     entry: Entry,
     file: PathBuf,
@@ -157,7 +146,6 @@ impl Elsewhere {
         let client = match rpc::Client::connect(&self.entry.socket).await {
             Ok(client) => client,
             Err(err) => {
-                // A Daemon that has ended leaves its listing behind.
                 let _ = std::fs::remove_file(&self.file);
                 return Err(RpcError::internal(err));
             }
@@ -169,7 +157,6 @@ impl Elsewhere {
 
 #[async_trait]
 impl Seam for Elsewhere {
-    /// PH9: the Project's own No phone access flags are applied here.
     async fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
         let tree: Vec<RailNode> = self.call("rail.tree", Value::Null).await?;
         let flags = Flags::open(&self.entry.hidden);

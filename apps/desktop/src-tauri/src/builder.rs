@@ -1,5 +1,3 @@
-//! Builds the App: plugins, managed state, menu and the setup that starts the Projects.
-
 use std::path::{Path, PathBuf};
 
 use rpc::RpcError;
@@ -14,8 +12,6 @@ use crate::{
     navigation, updates, window,
 };
 
-/// Build with stderr feedback and an observable fatal exit. The native entry point additionally
-/// presents dialogs through `build_with_feedback`; mock runtimes never open OS dialogs here.
 pub fn build<R: Runtime>(
     builder: Builder<R>,
     config: Config,
@@ -42,7 +38,6 @@ pub(crate) fn build_with_feedback<R: Runtime>(
     let core_feed = config.core_feed.clone();
     let refusal = config.refusal.clone();
     let builder = builder.manage(std::sync::Mutex::new(launch::Delivery::default()));
-    // CH7077e: only an installed build has a feed to read.
     let builder = if installed {
         builder.plugin(tauri_plugin_updater::Builder::new().build())
     } else {
@@ -88,7 +83,6 @@ pub(crate) fn build_with_feedback<R: Runtime>(
                 alert::Plugin(app.handle().clone()),
             ))));
             log::info!(target: "roundup::shell", "start App {}", app.package_info().version);
-            // CH7077a, CH7077c: a build that must open nothing says why before any Daemon starts.
             if let Some(refusal) = refusal.clone() {
                 let message = diagnostics::report("open roundup", &refusal);
                 feedback(app.handle(), message, Some(1));
@@ -109,7 +103,6 @@ pub(crate) fn build_with_feedback<R: Runtime>(
                     })
                 })
                 .and_then(|dir| {
-                    // U5984q: a Dev Fork or `ROUNDUP_DATA_DIR` keeps the Daemon's pictures outside `$APPDATA`.
                     let pictures = data_dir.as_deref().unwrap_or(&dir).join("projects");
                     if let Err(error) = app.asset_protocol_scope().allow_directory(&pictures, true)
                     {
@@ -122,7 +115,6 @@ pub(crate) fn build_with_feedback<R: Runtime>(
                 feedback(app.handle(), message, Some(1));
                 return Ok(());
             }
-            // Daemons answer on their own time (up to `ready_bound` each); the event loop must not wait.
             let restoring = match state.begin_restore(app.handle()) {
                 Ok(restoring) => restoring,
                 Err(error) => {
@@ -167,7 +159,6 @@ pub(crate) fn build_with_feedback<R: Runtime>(
         })
 }
 
-/// FA5980c, FA5980d: a Fork App sets its own Dock icon and window title; the live App sets neither.
 fn show_fork<R: Runtime>(app: &mut tauri::App<R>, data_dir: Option<&Path>, channel: Channel) {
     let identity = app.state::<fork_app::Identity>();
     let fork = identity.0.clone();
@@ -188,7 +179,6 @@ fn show_fork<R: Runtime>(app: &mut tauri::App<R>, data_dir: Option<&Path>, chann
     );
 }
 
-/// AI7152a: the Dev/Source plate, else the Fork's icon; rendered off the main thread so Ready never waits.
 #[cfg(target_vendor = "apple")]
 fn show_dock_icon<R: Runtime>(app: &AppHandle<R>, fork_folder: Option<PathBuf>, channel: Channel) {
     let app = app.clone();

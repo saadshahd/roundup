@@ -59,7 +59,6 @@ export const leaveWebgl = (terminal: Pick<Terminal, "element">, renderer: Render
   return { kind: to };
 };
 
-/** Loads the WebGL renderer, or leaves the DOM renderer and says so once through `warn`. Returns whether WebGL is in use. */
 export const attachRenderer = (
   terminal: Pick<Terminal, "loadAddon">,
   createWebgl: () => RendererAddon,
@@ -83,7 +82,6 @@ export const attachRenderer = (
   }
 };
 
-/** `attachRenderer`, answering with the Renderer in use. */
 export const loadWebgl = (
   terminal: Pick<Terminal, "loadAddon">,
   createWebgl: () => RendererAddon,
@@ -99,7 +97,6 @@ const ARABIC = "؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿";
 
 const ARABIC_RUN = new RegExp(`[${ARABIC}]+(?:[ \\-.,!?:;'"()0-9]+[${ARABIC}]+)*[.,!?:]?`, "g");
 
-/** Each Arabic string needing shaping, spaces between words included. */
 export const arabicRuns = (text: string): [number, number][] =>
   // WebGL gives joined cells a fake codepoint but rasterizes one-character strings as ordinary glyphs.
   // Leaving single characters unjoined avoids a missing glyph and the joined-cell redraw cache leak.

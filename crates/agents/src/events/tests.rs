@@ -108,7 +108,6 @@ async fn a2_a_parked_star_reads_idle_when_star_hold_has_passed_and_not_before() 
 
     w.star();
 
-    // An observation window: no Status may change while the star is parked.
     tokio::time::sleep(HOLD - Duration::from_millis(1)).await;
     assert!(!w.has_news());
     assert_eq!(w.next_kind().await, Kind::Idle);
@@ -146,9 +145,6 @@ async fn a2_an_exit_ends_the_watch_without_waiting_out_a_parked_star() {
         .unwrap();
     assert!(star.elapsed() < HOLD);
 }
-/// `watch` only starts once an Agent is `Running`, so in production a non-Signal Observation
-/// never reaches a `Starting` id; reached directly here, it must still answer the way
-/// `agent.signal` answers any other unknown id, not pretend the id is already registered.
 #[test]
 fn a14_a_non_signal_observation_for_a_starting_id_is_still_not_found() {
     let (_dir, _bus, shared) = shared_over_temp_dir(Arc::new(|| 0));
@@ -167,8 +163,6 @@ fn a14_a_non_signal_observation_for_a_starting_id_is_still_not_found() {
         .unwrap_err();
     assert_eq!(err.code, rpc::code::NOT_FOUND);
 }
-/// A parked Signal whose `rail.rename` fails (a SQLite trigger refuses the update) must not panic while `finish_starting` still holds `rail` and `runs`: a panic
-/// there would poison both mutexes, so every later `rail()`/`runs()` call would panic too.
 #[test]
 fn a14_a_failed_rail_write_for_a_parked_signal_does_not_poison_the_locks() {
     let (dir, _bus, shared) = shared_over_temp_dir(Arc::new(|| 0));
@@ -191,14 +185,9 @@ fn a14_a_failed_rail_write_for_a_parked_signal_does_not_poison_the_locks() {
 
     db.execute_batch("DROP TRIGGER fail_write").unwrap();
     assert_eq!(prompts.unwrap(), Vec::<String>::new());
-    // Neither lock was poisoned by the failed write: both can still be acquired.
     assert!(matches!(shared.runs().slot(&id), Some(Slot::Running(_))));
     shared.rail().tree().unwrap();
 }
-/// A21: a parked `SessionStart` whose conversation save fails must abort `finish_starting`
-/// outright (never apply it, never drain anything after it) rather than log and continue as
-/// a failed rename does; and it must put `id` back as `Running` so the caller's own
-/// failed-spawn cleanup (which only removes an Attempt it still finds in `runs`) still runs.
 #[test]
 fn a21_a_failed_parked_save_reinserts_so_the_caller_can_clean_up() {
     let (dir, _bus, shared) = shared_over_temp_dir(Arc::new(|| 0));
@@ -217,7 +206,6 @@ fn a21_a_failed_parked_save_reinserts_so_the_caller_can_clean_up() {
                 "session_id": "11111111-1111-1111-1111-111111111111",
             }),
         ));
-        // Never reached if the save aborts the drain as it must.
         parked.push_back((Actor::daemon(), json!({"hook_event_name": "Stop"})));
     }
     let db = refuse_rail_writes(dir.path());
@@ -230,12 +218,9 @@ fn a21_a_failed_parked_save_reinserts_so_the_caller_can_clean_up() {
     let Some(Slot::Running(run)) = runs.slot(&id) else {
         panic!("put back as Running for the caller's cleanup to find")
     };
-    // The Stop parked after the SessionStart was never drained: the abort is immediate.
     assert_eq!(run.view().status.as_ref().unwrap().kind, Kind::Working);
 }
 
-/// The build rendezvous makes the late Signal contend for both locks,
-/// so one interleaving detects a broken registration fence without a stress loop.
 #[test]
 fn a14_a_signal_released_once_the_agent_is_registered_never_outruns_the_parked_one() {
     let (_dir, bus, shared) = shared_over_temp_dir(Arc::new(|| 0));
@@ -323,7 +308,6 @@ async fn b37_a7_old_title_tick_exit_and_signal_do_not_change_a_new_run() {
         Observation::Signal(json!({"hook_event_name":"Stop"})),
         Observation::Signal(json!({"hook_event_name":"StopFailure"})),
     ] {
-        // A20: ignored, never an error to the sender.
         let ignored = watched
             .shared
             .observe(Actor::daemon(), "1", "1", observation)
@@ -652,7 +636,6 @@ fn b3563c_receipts_of_one_transcript_reach_the_observer_in_the_order_they_were_r
     state
         .observer
         .set(Arc::new(move |_, ids| {
-            // The report of 7 stalls after its read, as a slow `message.delivered` emit does.
             if ids == [7] {
                 stall.wait();
                 stall.wait();
@@ -670,7 +653,6 @@ fn b3563c_receipts_of_one_transcript_reach_the_observer_in_the_order_they_were_r
         scan(7);
         gate.wait();
         scan(8);
-        // The second scan may not read, let alone report, while the first report stalls.
         std::thread::sleep(std::time::Duration::from_millis(200));
         gate.wait();
     });

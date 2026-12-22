@@ -48,9 +48,7 @@ async fn import_resources(daemon: &Daemon, root: &Path) -> Value {
         .collect();
     let mut rail = import_rpc(daemon, "rail.tree", Value::Null).await["result"].clone();
     for node in rail.as_array_mut().unwrap() {
-        // Closed Status timestamps belong to the Daemon lifetime, not retained work.
         node["status"].as_object_mut().unwrap().remove("since");
-        // The overview arrives from a background read, not from retained work.
         node.as_object_mut().unwrap().remove("overview");
     }
     json!({
@@ -155,7 +153,6 @@ async fn u3082a_non_directory_entries_do_not_break_import() {
     let config = root.path().join("config");
     let project = root.path().join("project");
     std::fs::create_dir(&project).unwrap();
-    // TMPDIR may sit inside a checkout; its parent repository must not relate our fixtures.
     import_git(&project, &["init", "-b", "main"]);
     let at = time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
@@ -335,7 +332,6 @@ async fn refused_import_revision(change: &str) {
         1
     );
     assert!(!root.path().join(".roundup/worktrees").exists());
-    // Refresh proves unchanged-source success through the same public seam.
     let found = import_rpc(&daemon, "project.importDiscover", json!({"period":"week"})).await;
     let candidate = &found["result"]["candidates"][0];
     let success = import_rpc(
@@ -396,7 +392,6 @@ async fn u3037b_commit_reads_only_selected_contents() {
         .find(|c| c["source"] == "00000001-1111-4111-8111-111111111111")
         .unwrap();
     let selection = json!({"source":candidate["source"], "revision":candidate["revision"]});
-    // Malformed unrelated history would make a rescan fail, but is never read.
     std::fs::write(&other, vec![b'x'; 1024 * 1024]).unwrap();
     let before = import_files(&config);
     opened.lock().clear();
@@ -416,7 +411,6 @@ async fn u3037b_commit_reads_only_selected_contents() {
     let source = std::fs::read(&selected).unwrap();
     let retained = import_added_files(&config, &before);
     assert_eq!(retained.len(), 1);
-    // The existing continuation copier changes identity and cwd, retaining the complete record.
     assert!(
         std::str::from_utf8(&retained[0].1)
             .unwrap()
@@ -428,7 +422,6 @@ async fn u3037b_commit_reads_only_selected_contents() {
         json!([])
     );
 
-    // An unimported changed preview is refused without inspecting other contents.
     let changed = import_source(&config, root.path(), 3, &at);
     let found = import_rpc(&daemon, "project.importDiscover", json!({"period":"day"})).await;
     let candidate = found["result"]["candidates"]

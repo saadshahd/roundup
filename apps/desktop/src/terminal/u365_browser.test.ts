@@ -17,7 +17,6 @@ it.each(["agent", "door", "shell"])("u365_plain_click_opens_once_%s", async kind
   expect(await opened()).toEqual([{ kind: "path", path: "/abs/path/a.ts", line: null }, { kind: "url", url: "https://example.com" }]);
 }, 60_000);
 
-// The shell placement opens a real shell in a Bubble, in addition to centre Agent/Door Terminals.
 it.each(["agent", "door", "shell"])("u365_slash_commands_stay_plain_text_%s", async kind => {
   await load(kind);
   await read("window.__fake.app.calls.length = 0");
@@ -286,7 +285,7 @@ it.skipIf(!captureDir("U365")).each(process.env.U500_BASE_ROOT ? [true, false] :
     await browser("focus", ".target-link[href='https://example.com']");
     await wait("document.activeElement?.getAttribute('href') === 'https://example.com'");
     await capture("U505", mode + "-focused-url");
-    // U505 truncates long Ask text; Tab/focus can still reach its clipped links.
+    // Long Ask text is truncated; Tab focus still reaches its clipped links.
     await browser("focus", ".target-link:last-of-type");
     await browser("press", "Enter");
     await wait("document.querySelector('[role=alert]')?.textContent.includes('missing-directory')");

@@ -1,4 +1,4 @@
-/* U3530: native viewports keep their content and input handlers. Library thumbs
+/* Native viewports keep their content and input handlers. Library thumbs
    live in overlay slots beside their host, in its scrolling content, so even classic scrollbars reserve no gutter
    and a scrolling ancestor carries host and bar together. */
 .scrollbar-slot {
@@ -11,7 +11,7 @@
   scrollbar-width: none;
 }
 
-/* U7310a: OverlayScrollbars' own sheet can load after this one and resets every `--os-*` on `.os-scrollbar`; the compound selector outranks it in any order. */
+/* OverlayScrollbars' own sheet can load after this one and resets every `--os-*` on `.os-scrollbar`; the compound selector outranks it in any order. */
 .os-scrollbar.app-scrollbar {
   --os-size: var(--space-2);
   --os-padding-perpendicular: 0;
@@ -28,7 +28,7 @@
 }
 
 /* Library interaction styling keeps a hovered thumb visible after auto-hide.
-   Only an active drag may outlast the scroll idle delay (U3530b). */
+   Only an active drag may outlast the scroll idle delay. */
 .app-scrollbar.os-scrollbar-auto-hide-hidden:not(:active) {
   opacity: 0;
   visibility: hidden;

@@ -2,7 +2,6 @@ import { createMemo, createSignal, isPending } from "solid-js";
 
 type Answer<Reply> = { reply?: Awaited<Reply> | undefined; error?: Error | undefined };
 
-/** One Daemon read that no reader waits on: `reply` is its newest answer, kept through a later read or failure, and `error` its newest failure, which an answer after it clears. A read asked for again replaces the one in flight, and `pending` holds while it is out beside an earlier answer; a `source` of `false` asks nothing. */
 export const createReply = <Args, Reply>(source: () => Args | false, fetch: (args: Args) => Promise<Reply>) => {
   const [asked, ask] = createSignal(0);
 

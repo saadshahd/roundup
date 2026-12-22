@@ -61,7 +61,6 @@ const required = <T,>(value: T | undefined): T => {
   return value;
 };
 
-/** Every slide attribute value the document took, read from each record's `oldValue` and its current value. */
 const watchSlides = () => {
   const seen: string[] = [];
 

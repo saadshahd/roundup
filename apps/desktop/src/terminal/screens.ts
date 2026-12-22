@@ -23,49 +23,30 @@ import { readOnlyIn } from "./ReadOnlyMark";
 
 export type Screens = {
   prepare(host: HTMLElement, settled?: () => boolean, signal?: AbortSignal): Promise<TerminalPreparation>;
-  /** The Terminal's emulator, created on first call; it receives output only while the Terminal is shown. It is disposed after `HIDDEN_RELEASE_MS` hidden, on exit or removal, and past `MAX_LIVE_EMULATORS`; the next call makes a new one. */
   emulatorFor(id: string): Emulator;
-  /** Opens a Terminal's emulator in the pane, records the fitted size, and subscribes to its output: the screen is restored, then output follows it. */
   show(id: string, host: HTMLElement, focus?: boolean): Size;
-  /** The Terminal leaves the pane: only its output subscription is released, and nothing it still sends reaches the emulator. */
   hide(id: string): void;
-  /** IP7168d: draws every Terminal this Pane shows now; a Pane shown again calls it so its first frame holds the output that arrived while it was hidden. */
   redraw(): void;
-  /** Tells the Daemon the size of the Terminal's pane. A Terminal that has exited, or a Daemon that has, takes no resize. */
   resize(id: string, size: Size, changedOnly?: boolean): void;
   setFontSize(size: number): void;
-  /**
-   * Whether the Terminal's view sits at its newest line; false once the user has scrolled up. True before the Terminal's first show; reading it makes no emulator.
-   */
   isAtBottom(id: string): boolean;
-  /** U7211a: the Terminal's view rows as its emulator last drew them; null for no Terminal or before its first frame. Makes no emulator. */
   rows(id: string | null): ViewRows | null;
-  /** Returns the Terminal's view to its newest line, as clicking `↓ latest` or typing (U12) does. */
   returnToBottom(id: string): void;
   copy(id: string): Promise<void>;
   paste(id: string, event: Pick<ClipboardEvent, "clipboardData">): Promise<void>;
-  /** Whether the Terminal has exited. */
   exited(id: string): boolean;
-  /** Whether a plain Terminal has output its user has not viewed since: it arrived while `viewing(id, false)` applied, and `viewing(id, true)` clears it. */
   unseen(id: string): boolean;
-  /** Tells whether the user can see the Terminal now: its Bubble is open and its tab selected. */
   viewing(id: string, on: boolean): void;
-  /** Whether `viewing(id, true)` holds: the Terminal's Bubble is open, so that Bubble shows its failure and the pane does not. */
   viewedInBubble(id: string): boolean;
-  /** U162, U7659a: pastes dropped paths as one shell line fragment, each image file's copy in its place; an exited Terminal or Daemon, or no path, takes nothing. */
   pasteDropped(id: string, paths: string[]): void;
-  /** The selected Terminal's last failed call or `terminal.output`, until a later call for that Terminal succeeds. */
   failure(id: string | null): string | null;
-  /** U6249b: the verb that tries the shown failure of `failure(id)` again, or null when it has none. */
   retry(id: string | null): (() => void) | null;
-  /** P3557c: the user dismisses the failure `failure(id)` shows; an older failure of that Terminal then shows, and no other Terminal, call or input changes. */
   dismiss(id: string | null): void;
   dispose(): void;
 };
 
 export { HIDDEN_RELEASE_MS };
 
-/** U8892c: at most this many emulators live at once. */
 export const MAX_LIVE_EMULATORS = 3;
 
 type View = { atBottom: Accessor<boolean>; setAtBottom: (value: boolean) => void; rows: Accessor<ViewRows | null>; setRows: (rows: ViewRows | null) => void; scroll: ScrollPlace | null };
@@ -83,7 +64,6 @@ type Holder = {
   returnToBottom: () => void;
   stream: Stream | null;
   complete: boolean;
-  /** Order of the last `show`, for evicting the least recently shown hidden emulator. */
   shownAt: number;
   releaseTimer: ReturnType<typeof setTimeout> | null;
   shownSize: Size | null;
@@ -116,10 +96,7 @@ const trackFocus = (holder: { focused: boolean; emulator: Emulator }, host: HTML
   return () => { holder.focused = false; stopClipboard(); stopFocus?.(); };
 };
 
-/**
- * `openObject` is the App's one route for a `roundup://` link (AL3); without it the link goes to the OS like any other address.
- * An emulator is made when a Terminal shows, from an effect's apply, which has no owner of its own: it belongs to whoever created the screens.
- */
+// An emulator is made from an effect's apply, which has no owner of its own: it belongs to whoever created the screens.
 const newView = (): View => {
   const [atBottom, setAtBottom] = createSignal(true, { ownedWrite: true });
   const [rows, setRows] = createSignal<ViewRows | null>(null, { ownedWrite: true });
@@ -189,7 +166,7 @@ const bindScroll = (holder: Holder, view: View): void => {
   };
 
   emulator.onScroll(() => {
-    // U9272a–c: keep the saved scroll place across snapshot rebuilds and freshly re-created emulators until restore finishes.
+    // Keeps the saved scroll place across snapshot rebuilds and fresh emulators until restore finishes.
     if (holder.restoringScroll || (!holder.complete && view.scroll !== null)) return;
 
     holder.syncScroll();
@@ -238,7 +215,6 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
   const railHandles = createRailHandles(rail), { handles } = railHandles;
 
   const holders = new IndexMap<Holder>(handles);
-  /** The offset up to which a Terminal's output was shown, kept when its stream is released. */
   const shownTo = new IndexMap<number>(handles);
   /** Scroll state outlives an emulator, so reading it never makes one. */
   const views = new IndexMap<View>(handles);
@@ -260,7 +236,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
     if (holder) holder.shownSize = size;
 
-    // U6418c: only a size sent to the Daemon is recorded as the PTY's; one that landed while it was down is sent after it returns.
+    // Only a size sent to the Daemon is recorded as the PTY's; one that landed while it was down is sent after it returns.
     if (exited(id) || daemonExit() !== null || readOnlyIn(rail.nodes, id)) return;
 
     if (holder) holder.resizeSize = size;
@@ -274,7 +250,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
     if (holder.resizeSize?.cols === holder.shownSize.cols && holder.resizeSize.rows === holder.shownSize.rows) return;
 
-    // U6418c: `resize` compares with the size the PTY holds, which a restore or snapshot may have left narrower than the fit.
+    // `resize` compares with the size the PTY holds, which a restore or snapshot may have left narrower than the fit.
     resize(id, holder.emulator.fit());
   };
 

@@ -1,7 +1,3 @@
-//! G10-G12: start an Agent in a git worktree the user already works in. The user's pick is the
-//! only way in: `agent.adopt` and `agent.adoptable` are no Agent tool, and a path is never chosen
-//! by an Agent.
-
 use std::path::{Path, PathBuf};
 
 use contracts::agent::{AdoptParams, Adoptable, RailNode};
@@ -10,7 +6,6 @@ use rpc::RpcError;
 use super::*;
 
 impl Agents {
-    /// The directories an Agent or Terminal of this Rail works in, and those any node records.
     async fn adoption_claims(&self) -> Result<(Vec<PathBuf>, Vec<PathBuf>), RpcError> {
         let mut recorded: Vec<PathBuf> = Vec::new();
         let mut taken: Vec<PathBuf> = Vec::new();
@@ -35,7 +30,6 @@ impl Agents {
         Ok((busy, recorded))
     }
 
-    /// G10: the worktrees a caller may pick to adopt.
     pub async fn adoptable(&self, ctx: &Ctx) -> Result<Vec<Adoptable>, RpcError> {
         if ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(
@@ -49,7 +43,6 @@ impl Agents {
             .map_err(RpcError::internal)?
     }
 
-    /// G10: start an Agent in `params.path`, on the caller's pick.
     pub async fn adopt(&self, ctx: &Ctx, params: AdoptParams) -> Result<RailNode, RpcError> {
         if ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden("an Extension may not adopt a worktree"));
@@ -115,7 +108,6 @@ impl Agents {
             Err(err) => Err(RpcError::from(err)),
         };
         if let Err(err) = started {
-            // G12: a failed start removes the node only; git's side is never touched.
             let mut rail = self.shared.rail();
             let mut runs = self.shared.runs();
             runs.forget(&id);

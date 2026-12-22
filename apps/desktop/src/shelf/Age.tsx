@@ -14,7 +14,6 @@ export const Age = (props: { updatedAt: number }) => {
   return <span class="item-age">{age(props.updatedAt, now())}</span>;
 };
 
-/** U7205c: a Rail row's age in short units, `<n>s`, `<n>m`, `<n>h` or `<n>d`, on U4709a's boundaries; past 7 days it keeps counting days. */
 export const railAge = (since: number, now: number): string => {
   const span = elapsed(since, now);
 

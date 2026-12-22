@@ -19,15 +19,11 @@ const WARMUP: usize = 100;
 const TERMINALS: usize = 10;
 const TREE_SIZES: [usize; 2] = [10, 40];
 
-/// IP7168c: after the Terminals' login shells settle, how long a Daemon with nothing to do is watched.
 const IDLE_SETTLE: Duration = Duration::from_secs(1);
 const IDLE_WINDOW: Duration = Duration::from_secs(4);
 
-/// H15's tool-use loop: 100 tool uses, each running `rup signal` for `PreToolUse` and again for
-/// `PostToolUse`, since `STATE_EVENTS` keeps both.
 const HOOK_LOOP_CALLS: usize = 200;
 
-/// Metrics of one Daemon, by name.
 pub type Sample = BTreeMap<String, f64>;
 
 pub const METRICS: [&str; 13] = [
@@ -54,7 +50,6 @@ pub(crate) fn ms(elapsed: Duration) -> f64 {
     elapsed.as_secs_f64() * 1000.0
 }
 
-/// Nearest-rank percentile, `p` in 0..=1.
 pub fn percentile(mut values: Vec<f64>, p: f64) -> f64 {
     values.sort_by(f64::total_cmp);
 
@@ -62,7 +57,6 @@ pub fn percentile(mut values: Vec<f64>, p: f64) -> f64 {
     values.get(rank).copied().unwrap_or(f64::NAN)
 }
 
-/// The Value's member, or `Null` as serde_json's index gives for a missing one.
 pub fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
     const NULL: &Value = &Value::Null;
     value.get(key).unwrap_or(NULL)
@@ -79,12 +73,9 @@ fn resident_mb(system: &mut System, pid: u32) -> io::Result<f64> {
         .ok_or_else(|| io::Error::other("rupd is gone"))
 }
 
-/// What a Daemon did over an idle window.
 #[derive(Debug, PartialEq)]
 pub struct Idle {
-    /// Whether another connection committed to the Project database during the window.
     pub wrote: bool,
-    /// The Daemon's CPU time over the window, as a share of one core (100 is one core busy).
     pub cpu_percent: f64,
 }
 
@@ -105,7 +96,6 @@ fn cpu_ms(system: &mut System, pid: u32) -> io::Result<u64> {
         .ok_or_else(|| io::Error::other("rupd is gone"))
 }
 
-/// IP7168c: watch process `pid` and its Project database `db` for `window`: whether the database was written and the CPU the process spent. `data_version` differs after another connection commits, so a read-only connection that writes nothing sees a commit.
 pub async fn idle_window(pid: u32, db: &Path, window: Duration) -> io::Result<Idle> {
     let reader = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(io::Error::other)?;
@@ -125,7 +115,6 @@ pub async fn idle_window(pid: u32, db: &Path, window: Duration) -> io::Result<Id
     })
 }
 
-/// The one Project database under a Daemon's data folder.
 fn project_db(data: &Path) -> io::Result<std::path::PathBuf> {
     let mut found = std::fs::read_dir(data.join("projects"))?
         .map(|entry| entry.map(|entry| entry.path().join("project.db")))
@@ -186,8 +175,6 @@ async fn wait_for_output(
     }
 }
 
-/// Select Terminal `terminal` on `events` once its program printed `ready`, and return with everything
-/// printed so far delivered, so the next frame is a byte the measurement caused.
 async fn select_when_ready(
     client: &Client,
     events: &Client,
@@ -230,8 +217,6 @@ async fn select_when_ready(
     Ok(())
 }
 
-/// R15: each write's own call time, sending the next only after `echo` has seen the last come back,
-/// so the Terminal never holds more than one unread write (it refuses past 16).
 pub async fn paced_writes(
     mut write: impl AsyncFnMut() -> io::Result<()>,
     mut echo: impl AsyncFnMut() -> io::Result<()>,
@@ -252,7 +237,6 @@ pub async fn paced_writes(
     Ok(taken)
 }
 
-/// From the write call to the `terminal.output` frame it causes; the program is `cat` on a raw tty with echo off, so a byte only comes back if `cat` read and rewrote it.
 async fn write_to_output(
     writer: &Client,
     events: &mut broadcast::Receiver<OutputFrame>,
@@ -303,9 +287,6 @@ pub(crate) async fn first_ping(socket: &Path, child: &mut Child) -> io::Result<(
     }
 }
 
-/// H15: run the built `rup signal` `calls` times, one after another (Claude Code answers one hook at
-/// a time, spike finding 8), and return the wall time. A call that exits non-zero fails the metric:
-/// a `rup signal` that always fails would otherwise report a fast, passing loop.
 pub async fn hook_calls(
     rup: &Path,
     socket: &Path,
@@ -342,9 +323,6 @@ pub async fn hook_calls(
     Ok(started.elapsed())
 }
 
-/// H15: the cost of a 100-tool-use loop's hook processes against a fresh Daemon, as the wall time
-/// of `HOOK_LOOP_CALLS` `rup signal` runs. A Daemon and Agent of its own, so this metric shares no
-/// state with `one_run`'s.
 async fn hook_loop_ms(rupd: &Path, rup: &Path) -> io::Result<f64> {
     let dir = tempfile::tempdir()?;
     let project = dir.path().join("project");
@@ -410,8 +388,6 @@ async fn hook_loop_ms(rupd: &Path, rup: &Path) -> io::Result<f64> {
     crate::launch::finish(dir, &mut child, false, result).await
 }
 
-/// One fresh Daemon on an empty Project: cold start, memory with ten login-shell Terminals, and call latencies with 10 and 40 Workstreams on the Rail.
-/// `stderr` receives the Daemon's diagnostics, including its store-open and socket-bind times.
 pub async fn one_run(
     rupd: &Path,
     rup: &Path,
@@ -433,7 +409,6 @@ pub async fn one_run(
     let want = |name: &str| only.is_none_or(|picked| picked == name);
     let mut sample = Sample::new();
 
-    // Each sample uses empty storage so no earlier run supplies plugin files.
     if want("cold_plugin_materialization_ms") {
         let plugins = tempfile::tempdir()?;
         let started = Instant::now();
@@ -536,7 +511,6 @@ pub async fn one_run(
         );
     }
 
-    // The Terminal's first output is `ready`, printed once `stty` has made the tty raw: before that a write is line-edited, and more than a line of them is refused.
     if want("write_to_output_p95_ms") || want("terminal_write_p95_ms") {
     let mut selected = Client::connect(&socket).await?;
     let mut events = selected
@@ -565,7 +539,6 @@ pub async fn one_run(
         );
     }
 
-    // Each write waits for its echo before the next (R15): unpaced, a busy machine leaves 16 unread and the Terminal refuses.
     let params = json!({ "id": terminal, "data": "YQ==" });
 
     if want("terminal_write_p95_ms") {
@@ -612,7 +585,6 @@ pub async fn one_run(
     crate::launch::finish(dir, &mut child, false, result).await
 }
 
-/// X14's bounded, isolated real-Daemon observation.
 pub mod flood {
     use rpc::{Client, OutputFrame};
     use serde::{Deserialize, Serialize};
@@ -626,16 +598,13 @@ pub mod flood {
 
     type Error = Box<dyn std::error::Error + Send + Sync>;
 
-    /// Retained evidence, including partial collection and cleanup failures.
     #[derive(Debug, Default, Serialize, Deserialize)]
     pub struct Observation {
         pub capacity: usize,
         pub chunks: BTreeMap<String, usize>,
         pub markers_emitted: Vec<String>,
         pub markers_received: Vec<String>,
-        /// Gaps the Terminals' own output streams reported to their subscribers (not Rail lag).
         pub output_gaps: usize,
-        /// Frames the observer's own bounded intake dropped before it counted them.
         pub intake_lagged: u64,
         pub lagged: u64,
         pub lag_errors: usize,
@@ -645,7 +614,6 @@ pub mod flood {
     }
 
     impl Observation {
-        /// Acceptance requires complete counters, markers, isolation, and successful shutdown.
         pub fn passed(&self) -> bool {
             self.error.is_none()
                 && self.cleaned_up
@@ -660,8 +628,6 @@ pub mod flood {
         }
     }
 
-    /// Each Terminal's program makes this many separate writes with a pause between, then ends: more than the Bus
-    /// capacity of chunks, as the core reads each as its own frame, with little data for a loaded runner to drain.
     const FLOOD_WRITES: usize = 2000;
 
     async fn call(client: &Client, method: &str, params: Value) -> Result<Value, Error> {
@@ -686,15 +652,12 @@ pub mod flood {
                 if done == chunks.len() && list.iter().all(|t| t["running"] == false) {
                     return Ok(done);
                 }
-                // Terminal's reader publishes its final bytes before marking the entry exited.
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
         .await?
     }
 
-    /// Uses only temporary Project/data/socket resources. The bound covers startup and collection;
-    /// shutdown has its own ten-second bound and runs even after collection failure.
     pub async fn observe(bound: Duration) -> Observation {
         let mut report = Observation::default();
         let mut daemon = None;
@@ -728,7 +691,6 @@ pub mod flood {
                     .to_owned();
                 report.chunks.insert(id, 0);
             }
-            // One connection per Terminal: its selected output drains independently of the others.
             let counted = Arc::new(Mutex::new(BTreeMap::<String, (usize, usize, u64)>::new()));
             let mut collectors = tokio::task::JoinSet::new();
             for id in report.chunks.keys() {
@@ -741,7 +703,6 @@ pub mod flood {
                     .insert(id.clone(), (0, 0, 0));
                 let (id, counted) = (id.clone(), Arc::clone(&counted));
                 collectors.spawn(async move {
-                    // Keeps the connection, and so the selection, until the collector is dropped.
                     let _selected = selected;
                     loop {
                         let frame = frames.recv().await;
@@ -773,7 +734,6 @@ pub mod flood {
                 .await?;
                 report.markers_emitted.push(identity.into());
             }
-            // RPC's reader drains independently while the actual Rail receiver remains unread.
             for id in report.chunks.keys() {
                 call(&client, "terminal.write", json!({"id":id,"data":"Z28K"})).await?;
             }
@@ -793,7 +753,6 @@ pub mod flood {
                 }
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
-            // Quiesce producers so resuming has a finite, exact observation boundary.
             owner.stop_terminals().await?;
             stopped(&client, &report.chunks).await?;
             collectors.abort_all();

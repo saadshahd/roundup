@@ -1,9 +1,3 @@
-//! Git worktrees for Agents (G1/G2, `scenarios/worktrees.md`). The `git` command, run with
-//! `rpc::busy::command` and no shell: `git worktree add` and `git branch` are the same
-//! operations a user runs, and the user's own hooks and config apply (`docs/worktrees.md`).
-//! `git2` stays rejected for writes (worktree add, rebase): its rebase reports conflicts
-//! differently. Reads of a kept Worktree's state use it (`fold`, WF8928), falling back to `git`.
-
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -13,14 +7,11 @@ use std::time::{Duration, Instant};
 use contracts::agent::WorktreeState;
 use rpc::{RpcError, code};
 
-/// What provisioning makes. `RailNode.worktree` (`contracts::agent::Worktree`) stores the same
-/// three values as strings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Worktree {
     pub path: PathBuf,
     pub branch: String,
     pub base: String,
-    /// G11: the user's own worktree; no path here deletes its directory, branch or commits (G12).
     pub adopted: bool,
     pub location: Option<WorktreeLocation>,
     pub agent: Option<String>,
@@ -34,16 +25,12 @@ pub struct Provision {
 }
 
 impl Provision {
-    /// The branch existed before this plan, so no failure path may delete it (HU8).
     fn keeps_branch(&self) -> bool {
         self.owner.contains("/existing-")
     }
 }
 
 impl Worktree {
-    /// The Agent id the folder belongs to: the id it was made for when known (a taken Spare names
-    /// none); else its folder is `agent-<id>` (`worktree_path`), whatever branch the record follows;
-    /// the branch's `roundup/agent-<id>` name stands in for any other folder name.
     pub(crate) fn agent_key(&self) -> String {
         if let Some(agent) = &self.agent {
             return agent.clone();
@@ -74,25 +61,18 @@ impl Worktree {
     }
 }
 
-/// How long an App-facing operation's `git` commands may take together.
 const BOUND: Duration = Duration::from_secs(3);
 
 pub const SPAWN_WORKTREE_BOUND: Duration = Duration::from_secs(20);
 
 const SPAWN_STEP_BOUND: Duration = Duration::from_secs(28);
 
-/// Runs one Project's `git`, one command at a time: `git worktree add` and the rest take the
-/// repository's locks, and two Agents provisioned at once would otherwise fail on `index.lock`.
 #[derive(Clone)]
 pub struct Git {
-    /// Resolves the `git` binary. A test prepends a wrapper's directory, with the real `PATH`
-    /// after it, so every command the wrapper does not fake still reaches the real `git`.
     path: OsString,
     lock: Arc<(Mutex<bool>, Condvar)>,
-    /// G2542: canonical paths of enrolled directories; removal and recovery retain them.
     enrolled: Arc<RwLock<Vec<PathBuf>>>,
     occupied: Arc<RwLock<Vec<PathBuf>>>,
-    /// G2542c: directories a preparation is running in.
     busy: Arc<Mutex<Vec<PathBuf>>>,
     deadline: Option<Instant>,
     bound: Duration,
@@ -101,36 +81,24 @@ pub struct Git {
     step_end: Option<Instant>,
     forked: Arc<std::sync::atomic::AtomicBool>,
     brought: Arc<RwLock<(Vec<String>, Vec<PathBuf>)>>,
-    /// MC30: the Machine the Project's folder is on; `None` is this Mac.
     machine: Arc<RwLock<Option<String>>>,
     host: Arc<RwLock<Option<Arc<dyn Machines>>>>,
-    /// C7684d: files `repeat_scan` has read, over every scan this Git (and its readers) ran.
     scan_reads: Arc<std::sync::atomic::AtomicUsize>,
-    /// DS9740c: each file's landed state with the stamp of the reads it came from.
     landed: Arc<Mutex<landed::Judged>>,
     commits: Arc<fold::facts::Commits>,
-    /// CP5: the time one call-path trace has.
     call_limit: Duration,
-    /// RA4: (build scripts and proc macros off, outgoing calls only) for Rust traces. Lean on, outgoing
-    /// calls off: RA6's measurement cut time to the first answer by 93%, and incoming calls cost nothing.
     call_levers: (bool, bool),
-    /// U7693: the time one remote-main call has, in place of 5 s (read) and 60 s (fetch).
     network_limit: Option<Duration>,
-    /// U7960a: merge bases by (checkout, HEAD and reference commits).
     bases: Arc<Mutex<HashMap<(PathBuf, String), String>>>,
-    /// WL8772a: where a new Worktree on this Mac goes, `<data>/worktrees`; `None` keeps it inside
-    /// the Project folder.
     worktree_root: Option<PathBuf>,
-    /// RWM1a: what each checkout's last `state_of` read answered.
     reads: Arc<reads::Reads>,
+    shell: Option<OsString>,
 }
 
-/// One worktree as git lists it: its folder, its branch's short name, and its HEAD commit.
 pub(super) struct Listed {
     pub(super) path: PathBuf,
     pub(super) branch: Option<String>,
     pub(super) head: Option<String>,
-    /// The lock's reason, empty when it has none; `None` when the folder is not locked.
     pub(super) locked: Option<String>,
 }
 
@@ -170,36 +138,31 @@ impl Git {
             bases: Arc::default(),
             worktree_root: None,
             reads: Arc::default(),
+            shell: std::env::var_os("SHELL").filter(|s| !s.is_empty()),
         }
     }
 
-    /// WL8772a: put each new Worktree on this Mac under `root`, outside its Project folder.
     #[must_use]
     pub fn with_worktree_root(mut self, root: PathBuf) -> Self {
         self.worktree_root = Some(root);
         self
     }
 
-    /// Give each call-path trace `limit`, not the default: a test ends a silent server quickly.
     pub fn with_call_path_limit(mut self, limit: Duration) -> Self {
         self.call_limit = limit;
         self
     }
 
-    /// Run Rust traces with the cost levers of RA4 on: a test reads how a reply names them.
     pub fn with_call_path_levers(mut self, lean: bool, outgoing_only: bool) -> Self {
         self.call_levers = (lean, outgoing_only);
         self
     }
 
-    /// Give each remote-main call `limit`, not the default: a test ends a silent remote quickly.
     pub fn with_network_limit(mut self, limit: Duration) -> Self {
         self.network_limit = Some(limit);
         self
     }
 
-    /// Give each `bounded` operation `bound`, not the default: a test that holds a command
-    /// open while it observes something else must not race the product's budget.
     pub fn with_bound(mut self, bound: Duration) -> Self {
         self.bound = bound;
         self
@@ -211,7 +174,6 @@ impl Git {
         self
     }
 
-    // Optional collection must never queue local git reads behind its own IO.
     pub(super) fn reader(&self) -> Self {
         Self {
             machine: self.machine.clone(),
@@ -226,7 +188,6 @@ impl Git {
         }
     }
 
-    /// One budget covers lock acquisition and every command in an App-facing operation.
     pub(crate) fn bounded(&self) -> Self {
         Self {
             deadline: Some(Instant::now() + self.bound),
@@ -243,7 +204,6 @@ impl Git {
         }
     }
 
-    /// G2a: a bounded operation's fresh budget for the steps after a command that ran past it.
     pub(crate) fn renewed(&self) -> Self {
         if let Some(end) = self.step_end {
             Self {
@@ -274,7 +234,6 @@ impl Git {
         self.plan_on(project, id, None)
     }
 
-    /// `plan`, on the caller's `branch` when given, which git must accept as a branch name.
     pub fn plan_on(
         &self,
         project: &Path,
@@ -326,8 +285,6 @@ impl Git {
         }
         worktree.base = base;
         let commit = self.start_commit(project, &worktree.base, branch, existing.clone(), commit);
-        // Provisioning can precede the first launch. A fresh ownership ref also prevents a
-        // stale recovery plan from claiming a later reservation for the same Agent.
         let mut nonce = [0u8; 16];
         getrandom::fill(&mut nonce).map_err(RpcError::internal)?;
         let ownership: String = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
@@ -345,7 +302,6 @@ impl Git {
         self.provision_with(project, plan, None)
     }
 
-    /// `provision`, taking the Spare Worktree at `spare` (HU83) in place of a new checkout.
     pub(crate) fn provision_from(
         &self,
         project: &Path,
@@ -432,7 +388,6 @@ impl Git {
         if output.status.code() == Some(1) {
             return Ok(None);
         }
-        // show-ref reports an absent exact ref as 128 on older Git versions.
         if !self
             .run(dir, &["for-each-ref", "--format=%(refname)", name])
             .map_err(failed)?
@@ -504,12 +459,9 @@ impl Git {
             if registered.is_none() {
                 return Err(failed("provisioning path is not its registered Worktree"));
             }
-            // A folder holding edits is refused; a clean or cut-short checkout goes.
             self.refuse_edited_checkout(plan)?;
         }
         if let Some(entry) = registered {
-            // G2b: git locks a folder `initializing` until its checkout ends; any other lock is
-            // someone's, and keeps the folder.
             if entry
                 .locked
                 .as_deref()
@@ -517,7 +469,6 @@ impl Git {
             {
                 return Err(failed("provisioning Worktree is locked; preserving it"));
             }
-            // RM9142d: the folder's size never counts against the budget.
             self.drop_worktree(project, &plan.worktree.path, Some(&entry))?;
         }
         let after = self.renewed();
@@ -528,8 +479,6 @@ impl Git {
         after.finish(project, plan)
     }
 
-    /// G2b: refuse unless the plan's folder is a complete clean checkout or one cut short,
-    /// holding only files of the plan's commit with some missing.
     fn refuse_edited_checkout(&self, plan: &Provision) -> Result<(), RpcError> {
         let folder = &plan.worktree.path;
         let status = || {
@@ -540,7 +489,6 @@ impl Git {
         if first.is_empty() {
             return Ok(());
         }
-        // git writes the index last; with none, nobody staged anything there to lose.
         if !self.run(folder, &["ls-files"]).map_err(failed)?.is_empty() {
             return if first.lines().all(|line| line.starts_with(" D ")) {
                 Ok(())
@@ -558,11 +506,6 @@ impl Git {
         }
     }
 
-    /// A22, AF8717i: the folder the Agent resumes in. Whatever the folder holds or whichever
-    /// branch it is on, it resumes as it is; the branch it is on is returned for the record when
-    /// it differs (RB8811). A folder git lost track of is registered again, touching no working
-    /// file; an adopted one (G12) never is. Only a folder that is gone refuses, after
-    /// `make_again` had its turn: an adopted one's.
     pub fn verify_resumable(
         &self,
         project: &Path,
@@ -583,7 +526,6 @@ impl Git {
         Ok(entry.branch.filter(|branch| *branch != worktree.branch))
     }
 
-    /// The worktree git lists at `path`, if any.
     pub(super) fn listed_at(
         &self,
         project: &Path,
@@ -596,10 +538,6 @@ impl Git {
             .find(|entry| entry.path == path))
     }
 
-    /// AF8717i: give a folder git no longer lists its registration back, as `git worktree
-    /// repair` does for a moved one: a new administrative entry at a scratch path, its pointer
-    /// written into the folder, then repaired to the folder. HEAD is the recorded branch, else the
-    /// branch roundup made, else the Base; the index is read from HEAD. No working file changes.
     fn repair_registration(&self, project: &Path, worktree: &Worktree) -> Result<(), RpcError> {
         self.refuse_in_fork(worktree)?;
         let recorded = format!("refs/heads/{}", worktree.branch);
@@ -660,8 +598,6 @@ impl Git {
         Ok(())
     }
 
-    /// G3: `ahead` and `behind` between the Worktree's work and its Base, and whether the Worktree has
-    /// changes outside `.roundup/`. Runs no command that writes.
     pub fn state(&self, project: &Path, worktree: &Worktree) -> Result<WorktreeState, RpcError> {
         if !self.is_dir(&worktree.path) {
             return Err(WorktreeError::Missing(worktree.path.display().to_string()).into());
@@ -680,8 +616,6 @@ impl Git {
         })
     }
 
-    /// LR8672b: the changed entries outside `.roundup/` the Base's upstream does not hold, and the
-    /// paths it does.
     pub(super) fn leftovers(
         &self,
         project: &Path,
@@ -705,10 +639,6 @@ impl Git {
         Ok((pending, judged.into_iter().collect()))
     }
 
-    /// G3, G5: the commits the Base lacks and the commits the work lacks, counted from what git holds
-    /// now. The work ends at the branch and at the folder's HEAD, so a deleted branch or a detached
-    /// HEAD still counts its commits; a Base that is gone leaves every other branch, tag and remote
-    /// as what the work is measured against. Nothing left to count is none.
     fn commits(&self, project: &Path, worktree: &Worktree) -> Result<(u32, u32), RpcError> {
         let tips = self.tips(project, worktree)?;
         if tips.is_empty() {
@@ -724,7 +654,6 @@ impl Git {
                 .map_err(failed)
         };
         let tips: Vec<&str> = tips.iter().map(String::as_str).collect();
-        // LR8672a: a commit the Base's upstream holds by patch is not ahead.
         if let Some(upstream) = self.upstream(project, &worktree.base) {
             let mut unlanded = std::collections::BTreeSet::new();
             for tip in &tips {
@@ -757,8 +686,6 @@ impl Git {
         }
     }
 
-    /// The commits the folder's work ends at: its recorded branch, the branch roundup made and the
-    /// folder's HEAD as git lists it, each once.
     pub(super) fn tips(
         &self,
         project: &Path,
@@ -781,7 +708,6 @@ impl Git {
         Ok(tips)
     }
 
-    /// The commit `name` names, or nothing when git cannot resolve it.
     fn commit(&self, project: &Path, name: &str) -> Result<Option<String>, RpcError> {
         let output = self
             .output(
@@ -801,13 +727,10 @@ impl Git {
             .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned()))
     }
 
-    /// Whether the Worktree has a staged, unstaged or untracked change outside `.roundup/`.
     fn dirty(&self, worktree: &Worktree) -> Result<bool, RpcError> {
         Ok(!self.dirty_entries(worktree, true)?.is_empty())
     }
 
-    /// The paths of the staged, unstaged and untracked changes outside `.roundup/`, with how each
-    /// reads in the working copy.
     fn dirty_entries(
         &self,
         worktree: &Worktree,
@@ -843,10 +766,7 @@ impl Git {
         Ok(entries)
     }
 
-    /// The entries the Worktree's directory changed, and the commits its work holds that the Base
-    /// lacks. A directory already gone has no entries.
     pub fn unlanded(&self, project: &Path, worktree: &Worktree) -> Result<(usize, u64), RpcError> {
-        // A folder git no longer lists, or whose `.git` pointer is gone, cannot be read; its files count as work to keep.
         let dirty = if !self.exists(&worktree.path) {
             0
         } else if self.listed_at(project, &worktree.path)?.is_some()
@@ -860,9 +780,6 @@ impl Git {
         Ok((dirty, u64::from(ahead)))
     }
 
-    /// G5, AF8717j: delete the Worktree's directory and the branch roundup made, whatever the
-    /// folder holds or which branch it is on; a directory already gone is not an error, and only
-    /// git's record of it is removed.
     pub fn discard(&self, project: &Path, worktree: &Worktree) -> Result<(), RpcError> {
         if self.never_removes(worktree) || self.is_occupied(&worktree.path) {
             return Ok(());
@@ -887,7 +804,6 @@ impl Git {
             .collect())
     }
 
-    /// Every worktree git lists for the Project's repository, the primary checkout first.
     pub(super) fn listed(&self, project: &Path) -> Result<Vec<Listed>, RpcError> {
         let listing = self
             .run(project, &["worktree", "list", "--porcelain", "-z"])
@@ -916,8 +832,6 @@ impl Git {
     }
 }
 
-/// `path` as git lists it, even when the directory is gone: the nearest existing ancestor is
-/// resolved (a symlinked temp directory) and the missing rest is appended.
 pub(crate) fn canonical_path(path: &Path) -> PathBuf {
     if let Ok(resolved) = path.canonicalize() {
         return resolved;
@@ -989,7 +903,6 @@ mod spots;
 mod whole;
 pub use spots::{MAX_SPOTS, PlacedSpot};
 
-/// A `git status --porcelain` entry under `.roundup/`, which roundup writes and the user does not own.
 fn is_roundup_entry(entry: &str) -> bool {
     entry
         .get(3..)

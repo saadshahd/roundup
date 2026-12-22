@@ -3,7 +3,6 @@ import { documentBrowser } from "./u4698dBrowser";
 
 const { browser, evaluate, openDocument } = documentBrowser();
 
-// U7641a: the real editor prevents Escape's default, so only a browser shows that a plain Escape reaches the field and puts the body back.
 it(
   "u7641a_esc_in_the_rich_body_puts_back_the_body_the_edit_started_with",
   { retry: 0, timeout: 90_000 },

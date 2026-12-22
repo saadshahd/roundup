@@ -18,7 +18,6 @@ afterAll(async () => { await page?.close(); }, 60_000);
 
 type Edges = { scroll: number; client: number; rail: number; ages: { depth: number; right: number }[]; frames: number[]; heights: number[] };
 
-// The age's text, not its slot, must end on the one x: a long age that spills out of its slot moves that edge.
 const read = `() => {
   const textRight = a => { const range = document.createRange(); range.selectNodeContents(a); return a.firstChild ? range.getBoundingClientRect().right : a.getBoundingClientRect().right; };
   const tree = document.querySelector('.rail-tree');
@@ -36,7 +35,6 @@ run("u7205f_depth_moves_no_edge", async () => {
   await page.load("/harness.html?view=workstreams&items=1&tabs=1&seed=tree-40", 1512, 950);
   await page.until(`() => Boolean(window.__fake) && document.querySelectorAll('.rail-row .row-age').length > 3`);
 
-  // The seed nests two deep; one Agent spawned under the deepest Agent makes depth 3, then every branch unfolds.
   await page.call<void>(`() => { window.__fake.app.handlers['agent.spawn']({ parent: 'tokens' }); }`);
   await page.until(`() => document.querySelectorAll('.rail-row .row-age').length > 3`);
 
@@ -108,7 +106,6 @@ const focusWorktreeRow = () => page.call<void>(`() => { [...document.querySelect
 
 run("u7205h_a_worktree_row_is_one_line_with_chips_left_of_the_changes_icon", async () => {
   await openWorktreeRow();
-  // AF8717g took the ahead chip; a Rail wider than --query-rail-detail shows the CI and PR chips together.
   await page.call<void>(`() => { document.querySelector('.rail').style.width = '400px'; }`);
   await focusWorktreeRow();
 

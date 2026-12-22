@@ -92,8 +92,6 @@ async fn b56b_a_finish_the_daemon_holds_at_the_due_time_fires_without_deadline()
     assert!(!asked.fired);
     settle().await;
 
-    // `alpha` finished before the due time, and the Waker meets the due time before that
-    // finish's Event: the finish it already holds fires the request as B42.
     {
         let mut nodes = state.nodes.lock();
         let alpha = nodes.iter_mut().find(|node| node.id == "2").unwrap();
@@ -149,7 +147,6 @@ async fn b56b_one_timer_serves_the_earliest_request() {
         id: "1".into(),
         parent: None,
     };
-    // Three requests added out of due-time order: 10m, then earlier 3m, then middle 6m.
     let r10 = waker
         .ask(
             &waiter,
@@ -203,25 +200,21 @@ async fn b56b_one_timer_serves_the_earliest_request() {
         "later request leaves the earliest timer intact"
     );
 
-    // First deadline (3m) fires and re-arms for 6m.
     tokio::time::advance(Duration::from_secs(3 * 60)).await;
     settle().await;
     assert_eq!(messages.wakes().unwrap().len(), 2);
     assert_eq!(waker.armed_due().await, Some(base_ms + 6 * 60_000));
 
-    // Second deadline (6m) fires and re-arms for 10m.
     tokio::time::advance(Duration::from_secs(3 * 60)).await;
     settle().await;
     assert_eq!(messages.wakes().unwrap().len(), 1);
     assert_eq!(waker.armed_due().await, Some(base_ms + 10 * 60_000));
 
-    // Third deadline (10m) fires; no open requests remain, so no timer exists.
     tokio::time::advance(Duration::from_secs(4 * 60)).await;
     settle().await;
     assert!(messages.wakes().unwrap().is_empty());
     assert_eq!(waker.armed_due().await, None);
 
-    // Dropping a waiter re-arms the single timer back to None (B41(f)).
     waker
         .ask(
             &waiter,

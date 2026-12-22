@@ -16,7 +16,6 @@ it("u8890c_rail_row_above_read_line_holds_place", async () => {
   const items = () => [...document.querySelectorAll<HTMLElement>("[role=treeitem][data-id]")];
   const box = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 100, width: 100 });
 
-  // jsdom has no layout: each row is ROW tall, stacked from the scroller's top and shifted by its scrollTop.
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     const list = items();
     const owner = list.find(item => item === this || item.contains(this));
@@ -35,14 +34,12 @@ it("u8890c_rail_row_above_read_line_holds_place", async () => {
 
   app.handlers["rail.tree"] = () => tree;
 
-  // At the top, the new row is the first Agent row.
   await next("new0", -1);
   // oxlint-disable-next-line anti-slop/no-new-web-assertions -- U8890c names the Rail's scroll offset
   expect(scroller.scrollTop).toBe(0);
   // oxlint-disable-next-line anti-slop/no-new-web-assertions -- U8890c names the new row as the first shown
   expect(items()[0]?.textContent).toContain("new0");
 
-  // Scrolled, a row above the read line leaves row a10 where it was.
   scroller.scrollTop = 10 * ROW;
   scroller.dispatchEvent(new Event("scroll"));
   const read = rowOf("a10");

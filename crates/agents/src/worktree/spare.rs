@@ -1,23 +1,16 @@
-//! HU83: the git side of a Spare Worktree, a detached checkout kept apart from every Agent's branch.
-
 use std::path::{Path, PathBuf};
 
 use rpc::RpcError;
 
 use super::{Git, Provision, failed};
 
-/// The longest a Spare Worktree's files take to write.
 const FILL: std::time::Duration = std::time::Duration::from_secs(120);
 
 impl Git {
-    /// Whether the Project's folder is on this machine, the only place a Spare Worktree is kept.
     pub(crate) fn keeps_spares(&self) -> bool {
         !self.is_forked() && matches!(self.remote(), Ok(None))
     }
 
-    /// The commit a new Spare Worktree at `path` starts on: the Project's `HEAD`, detached. G2d:
-    /// the folder is added empty and its files are written outside the runner's lock, so a spawn's
-    /// own git writes never wait on them.
     pub(crate) fn add_spare(&self, project: &Path, path: &Path) -> Result<String, RpcError> {
         let commit = self.head(project)?;
         self.run(
@@ -57,14 +50,12 @@ impl Git {
         .map_err(failed)
     }
 
-    /// Check the Spare Worktree out at `commit`, still detached.
     pub(crate) fn sync_spare(&self, path: &Path, commit: &str) -> Result<(), RpcError> {
         self.run(path, &["checkout", "--detach", commit])
             .map(drop)
             .map_err(failed)
     }
 
-    /// The files that differ between two commits; `None` when git cannot compare them.
     pub(crate) fn spare_changes(
         &self,
         project: &Path,
@@ -84,14 +75,11 @@ impl Git {
         )
     }
 
-    /// Put the plan's branch on the Spare Worktree, which the plan names as its path (WL8847a).
     pub(super) fn take_spare(&self, plan: &Provision) -> Result<(), String> {
         self.run(&plan.worktree.path, &["checkout", &plan.worktree.branch])
             .map(drop)
     }
 
-    /// WL8847d: remove each clean Spare Worktree a build before WL8847a left in
-    /// `<project>/.roundup/spares`, and keep every other one; then the emptied folders.
     pub(crate) fn retire_old_spares(
         &self,
         project: &Path,
@@ -130,7 +118,6 @@ impl Git {
         matches!((status, ahead), (Ok(status), Ok(ahead)) if status.is_empty() && ahead.is_empty())
     }
 
-    /// Whether the folder is a detached checkout: a Spare Worktree, not an Agent's.
     pub(crate) fn is_detached(&self, path: &Path) -> bool {
         self.run(path, &["symbolic-ref", "-q", "HEAD"]).is_err()
     }

@@ -22,7 +22,6 @@ describe("u33 spawn with a prompt", () => {
     await mountRail([workstream("g")]);
 
     chord("n");
-    // SpawnPromptField's ref focuses the input from a queued microtask (SpawnPromptField.tsx); this flushes it.
     await Promise.resolve();
 
     expect(document.activeElement).toBe(field());

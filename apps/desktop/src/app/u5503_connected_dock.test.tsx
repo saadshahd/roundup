@@ -8,7 +8,6 @@ import { notices } from "../testing/notices";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
-// U5959b: Ready rows keep the last hour of Date.now, so the fixtures' small `since` values need a clock at 0.
 beforeEach(() => {
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -119,7 +118,6 @@ it.each([false, true])("u5503_menu_changes_leave_badge_behavior_unchanged (badge
     await waitFor(() => expect(app.badges.at(-1)).toBe(0));
     const badges = [...app.badges];
     cleanup();
-    // The acknowledgement this run saved lands through the storage queue; clearing before it does would hand it to the next run.
     await new Promise(resolve => setTimeout(resolve));
     localStorage.clear();
 

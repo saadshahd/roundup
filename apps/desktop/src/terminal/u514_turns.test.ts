@@ -6,7 +6,6 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const OSC = (body: string) => `\x1b]${body}\x07`;
 
-/** One command as a marked shell prints it: prompt, command, output, end. */
 const turn = (command: string, output: string[], exit = 0, cwd = "/work") =>
   OSC(`7;file://host${cwd}`) + OSC("133;A") + "$ " + OSC("133;B") + command + "\r\n" + OSC("133;C") +
   output.map((line) => `${line}\r\n`).join("") + OSC(`133;D;${exit}`);

@@ -52,7 +52,6 @@ describe("u111 opening and closing a Drawer leaves the layout where it was", () 
     expect(options.every((option) => option?.preventScroll === true)).toBe(true);
   });
 
-  // Every Drawer opens through DrawerHost, and U64's close on a new selection calls the same `drawer.close()` (test above).
   it("u111_a_todo_drawer_opened_from_its_row_and_closed_with_close_passes_prevent_scroll", async () => {
     await mountTodos([todo(1)]);
     const row = await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #\d+ todo 1/ });

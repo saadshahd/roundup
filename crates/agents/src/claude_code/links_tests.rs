@@ -4,7 +4,6 @@ use async_trait::async_trait;
 use contracts::links::{LinkEntry, LinkKind, LinkSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// A model that answers `answer`, counting its calls.
 struct Model {
     answer: Result<LinkSet, String>,
     calls: AtomicUsize,
@@ -63,7 +62,6 @@ async fn lh1_link_like_text_calls_the_model() {
 async fn lh1_text_without_a_link_calls_no_model_and_keeps_the_set() {
     let model = model(Ok(LinkSet::default()));
     let last = set([entry(LinkKind::Pr, PR)]);
-    // Lower case, no hyphen-digits, no port: nothing link-like.
     for text in ["plain prose, abc-123 and localhost only", "a blinker"] {
         assert_eq!(
             answer(&model, true, text, &last, None).await,
@@ -81,7 +79,6 @@ fn lh1_the_turn_text_is_bounded_and_the_newest_kept() {
     assert!(kept.len() <= TEXT_BOUND);
     assert!(kept.ends_with("newest"));
 
-    // The adapter reads only what the transcript added since the offset, complete lines only.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("t.jsonl");
     let first = r#"{"message":{"role":"user","content":"first"}}"#;
@@ -114,12 +111,10 @@ async fn lh2_an_answer_becomes_the_agents_set() {
 async fn lh2_a_bad_or_failed_answer_keeps_the_set_and_logs() {
     let model = model(Err("absent or invalid structured output: eof".into()));
     let got = answer(&model, true, PR, &set([entry(LinkKind::Pr, PR)]), None).await;
-    // The cause reaches the caller, which logs it and changes nothing.
     assert_eq!(
         got,
         Err("absent or invalid structured output: eof".to_owned())
     );
-    // A tooltip of more than five words is cut, and more than 12 entries are not kept.
     let mut long = entry(LinkKind::Asked, PR);
     long.tooltip = "one two three four five six".into();
     assert_eq!(
@@ -149,7 +144,6 @@ fn lh3_a_url_not_in_the_text_never_reaches_the_set() {
         accept(set([wanted.clone()]), &text, &LinkSet::default(), None).entries,
         vec![wanted.clone()]
     );
-    // A rewritten URL, or one that is only the start of a longer one, is dropped.
     let longer = format!("see {PR}9");
     assert!(
         accept(set([wanted.clone()]), &longer, &LinkSet::default(), None)
@@ -168,7 +162,6 @@ fn lh3_a_url_not_in_the_text_never_reaches_the_set() {
         vec![wanted.clone()],
         "other entries of the answer stand"
     );
-    // A URL the Agent already holds stands without being in this turn's text.
     let last = set([other.clone()]);
     assert_eq!(
         accept(set([other.clone()]), "nothing", &last, None).entries,
@@ -216,7 +209,6 @@ fn lh3_a_key_alone_builds_no_url() {
     );
 }
 
-/// A model that answers after `delay`.
 struct Slow(std::time::Duration);
 
 #[async_trait]
@@ -273,7 +265,6 @@ fn log_of(path: &std::path::Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
-/// A model that fails its first `fails` calls, then answers.
 struct Flaky {
     fails: usize,
     calls: AtomicUsize,

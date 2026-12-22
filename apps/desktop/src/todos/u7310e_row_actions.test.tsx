@@ -17,7 +17,6 @@ const line = (id: number, author: Actor, body: string): Comment => ({ id, author
 
 const URL = "roundup://pad/notes?project=k";
 
-// A Todo with the user's comment, an Agent's comment, a Pad ref and its history.
 const open = async () => {
   const m = await mountTodos([todo(1, { refs: [URL] })], true, [agent("a", "idle", "Idle", { name: "builder" })]);
   m.store.comments?.set(1, [line(1, USER, "mine"), line(2, AGENT, "which branch?")]);
@@ -55,12 +54,10 @@ it("u7310e_icon_actions_are_named_by_their_labels", async () => {
   for (const button of actions) {
     if (!button) throw new Error("every action shows");
 
-    // An icon: no text of its own; the shared Tooltip shows its name.
     expect(button.textContent).toBe("");
     fireEvent.keyDown(document, { key: "Tab" });
     button.focus();
 
-    // U7413a: Copy and Remove are universal icons and show no name tooltip; Reply and send show theirs.
     if (/^(Copy|Unlink )/.test(button.getAttribute("aria-label") ?? "")) {
       await new Promise(done => setTimeout(done, 300));
       expect(screen.queryByRole("tooltip")).toBeNull();
@@ -75,7 +72,6 @@ it("u7310e_icon_actions_are_named_by_their_labels", async () => {
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
   }
 
-  // A comment's Copy writes its text.
   fireEvent.click(within(theirs).getByRole("button", { name: "Copy" }));
   await waitFor(() => expect(m.app.clipboardWrites).toEqual(["which branch?"]));
 });
@@ -86,7 +82,6 @@ it("u7310e_right_click_and_keys_open_the_row_menu", async () => {
   const reply = within(theirs).getByRole("button", { name: "Reply" });
   const copy = within(theirs).getByRole("button", { name: "Copy" });
 
-  // A right-click on an Agent's comment shows Reply and Copy, named as its icons; Copy writes the comment's text.
   fireEvent.contextMenu(within(theirs).getByText("which branch?"));
   expect(m.app.menuLabels()).toEqual([reply.getAttribute("aria-label"), copy.getAttribute("aria-label")]);
   await m.app.pickMenu("Copy");
@@ -96,7 +91,6 @@ it("u7310e_right_click_and_keys_open_the_row_menu", async () => {
   await m.app.pickMenu("Reply");
   expect(document.activeElement).toBe(field);
 
-  // ContextMenu with focus in the user's comment shows its Copy.
   const mineCopy = within(mine).getByRole("button", { name: "Copy" });
   mineCopy.focus();
   fireEvent.keyDown(mineCopy, { key: "ContextMenu", code: "ContextMenu" });
@@ -104,7 +98,6 @@ it("u7310e_right_click_and_keys_open_the_row_menu", async () => {
   await m.app.pickMenu("Copy");
   await waitFor(() => expect(m.app.clipboardWrites).toEqual(["which branch?", "mine"]));
 
-  // Shift+F10 on a Pad ref's link shows Unlink, named as its icon, and choosing it unlinks once.
   const unlink = within(refs).getByRole("button", { name: "Unlink notes" });
   const link = within(refs).getByRole("link");
   link.focus();

@@ -44,6 +44,7 @@ export const copy = {
   clipboardCopyRetry: "Try again, or select text and use the context menu.",
   copy: sharedCopy.copy,
   daemonExit: (exit: string) => `Disconnected: ${exit}`,
+  daemonNotResponding: "Daemon not responding",
   coreFailure_core_missing: "Terminals are not available on this Mac.",
   coreFailure_unsupported_generation: "Terminals need an update before they can start.",
   coreFailure_core_closed: "The Terminal connection was lost.",

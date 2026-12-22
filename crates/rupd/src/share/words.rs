@@ -1,11 +1,8 @@
-//! SH9: the Knock words both screens show, from the signed message alone.
-
 use bip39::Language;
 use sha2::{Digest, Sha256};
 
 const DOMAIN: &[u8] = b"roundup knock words v1";
 
-/// The first 44 bits of SHA-256 over the domain and the signed message, as 4 words of the BIP-39 English list.
 pub fn of(message: &[u8]) -> Vec<String> {
     let mut hash = Sha256::new();
     hash.update(DOMAIN);

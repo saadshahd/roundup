@@ -1,6 +1,3 @@
-//! FE8927: one file-event stream for the Daemon. Owners register a path prefix and get a handle;
-//! the stream's single watcher feeds a table that routes each change to the owner of the longest
-//! matching prefix, after dropping build noise.
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -8,27 +5,20 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 
-/// How many routed events pass between writes of the last event id.
 const PERSIST_EVERY: u64 = 64;
 
-/// One change, as an owner sees it. `rescan` says the stream lost track below `path`.
 pub struct Change {
     pub path: PathBuf,
     pub rescan: bool,
 }
 
-/// What a prefix covers.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
-    /// The prefix and everything below it.
     Tree,
-    /// The prefix and its direct children.
     Folder,
-    /// The prefix alone, a file that may not exist yet.
     File,
 }
 
-/// One event from the backend; `id` is the OS event id when it has one.
 pub struct Raw {
     pub path: PathBuf,
     pub rescan: bool,
@@ -37,10 +27,7 @@ pub struct Raw {
 
 pub type Sink = Arc<dyn Fn(Raw) + Send + Sync>;
 
-/// The seam to the OS: one per stream, so one watcher per Daemon.
 pub trait Backend: Send + Sync {
-    /// Starts sending to `sink`, replaying from `since` when the OS can. Returns whether it
-    /// resumed from `since`; `false` means it started from now. It crawls nothing either way.
     fn start(&self, since: Option<u64>, sink: Sink) -> bool;
     fn watch(&self, path: &Path, recursive: bool) -> io::Result<()>;
     fn unwatch(&self, path: &Path);
@@ -57,9 +44,7 @@ struct Owner {
 struct Table {
     owners: BTreeMap<PathBuf, Vec<(u64, Owner)>>,
     active: BTreeSet<(PathBuf, bool)>,
-    /// Roots that do not exist yet, each watched through its nearest existing parent.
     waiting: BTreeMap<PathBuf, PathBuf>,
-    /// Backend calls planned under this lock, applied in order after it is released.
     pending: Vec<Op>,
 }
 
@@ -81,7 +66,6 @@ struct Inner {
     backend: Box<dyn Backend>,
     arming: Sender<Job>,
     table: Mutex<Table>,
-    /// Serialises backend calls, which never run under `table`.
     applying: Mutex<()>,
     store: Option<PathBuf>,
     serial: AtomicU64,
@@ -91,7 +75,6 @@ struct Inner {
 
 pub struct Stream(Arc<Inner>);
 
-/// `deliver` without the arm's rescan, for an owner that has read its state since registering.
 pub fn after_arming(
     deliver: impl Fn(&Change) + Send + Sync + 'static,
 ) -> impl Fn(&Change) + Send + Sync + 'static {
@@ -103,7 +86,6 @@ pub fn after_arming(
     }
 }
 
-/// Keeps a prefix registered; dropping it removes the prefix and its watch.
 pub struct Handle {
     inner: Arc<Inner>,
     prefix: PathBuf,
@@ -111,7 +93,6 @@ pub struct Handle {
 }
 
 impl Stream {
-    /// Starts the stream on `backend`, resuming from the id stored in `store` when there is one.
     pub fn new(backend: Box<dyn Backend>, store: Option<PathBuf>) -> Stream {
         let since = store
             .as_ref()
@@ -147,8 +128,6 @@ impl Stream {
         Stream(inner)
     }
 
-    /// Routes changes at or below `prefix` (as `scope` says) to `deliver`. Registrations of the
-    /// very same prefix share its changes; it returns at once and rescans the owner once armed.
     pub fn register(
         &self,
         prefix: &Path,
@@ -243,7 +222,6 @@ impl Drop for Inner {
 }
 
 impl Inner {
-    /// Watches the fewest roots that cover every owner.
     fn rewatch(&self, table: &mut Table) {
         let wanted: BTreeSet<(PathBuf, bool)> = table
             .owners
@@ -290,7 +268,6 @@ impl Inner {
         table.active = wanted;
     }
 
-    /// Runs the planned backend calls in plan order, never under `table`.
     fn apply(&self) {
         let _turn = self.applying.lock().unwrap_or_else(|e| e.into_inner());
         loop {
@@ -312,9 +289,6 @@ impl Inner {
         }
     }
 
-    /// A root that did not exist is watched through an existing parent. For each waiting root
-    /// that `moves` selects, watches again from its nearer parent; returns the roots that now
-    /// exist, whose owners must read them once, since files may have come before the watch.
     fn retry_waiting(
         &self,
         table: &mut Table,
@@ -345,9 +319,6 @@ impl Inner {
             .collect()
     }
 
-    /// A folder made between the check for a waiting root's nearest parent and the OS arming
-    /// that parent's watch raises no event. After a watch is armed, finds each waiting root's
-    /// nearest parent again until it stays the one watched, and sends its owners a rescan.
     fn settle(&self) {
         loop {
             let (moved, rescans) = {
@@ -426,7 +397,6 @@ impl Inner {
     }
 }
 
-/// The owners of the longest prefix that covers `path`; none when the path is build noise below it.
 fn owner_of(table: &Table, path: &Path) -> Vec<Deliver> {
     for prefix in path.ancestors() {
         let Some(owners) = table.owners.get(prefix) else {
@@ -452,7 +422,6 @@ fn owner_of(table: &Table, path: &Path) -> Vec<Deliver> {
     Vec::new()
 }
 
-/// `target/`, `node_modules/` and `.git/objects` below `prefix`.
 fn noise(path: &Path, prefix: &Path) -> bool {
     let below = path.strip_prefix(prefix).unwrap_or(path);
     let mut parts = below.components().filter_map(|part| match part {
@@ -467,8 +436,6 @@ fn noise(path: &Path, prefix: &Path) -> bool {
     })
 }
 
-/// `path` with its nearest existing ancestor resolved: events name real paths, and a temp folder
-/// is a link on macOS.
 pub(crate) fn real(path: &Path) -> PathBuf {
     let mut rest = Vec::new();
     let mut head = path;
@@ -489,15 +456,11 @@ pub(crate) fn real(path: &Path) -> PathBuf {
 #[derive(Default)]
 struct Notify {
     watcher: Mutex<Option<notify::RecommendedWatcher>>,
-    /// The watched roots, which the watcher's callback reads to drop build noise before queueing.
     roots: Arc<RwLock<BTreeSet<PathBuf>>>,
 }
 
 impl Backend for Notify {
-    /// The `notify` crate reports no event ids, so it always starts from now.
     fn start(&self, _since: Option<u64>, sink: Sink) -> bool {
-        // A watch or unwatch waits on the watcher's event thread, so that thread only queues: the
-        // routing, its backend calls and the owners' callbacks run on this one.
         let (queue, events) = std::sync::mpsc::channel();
         let roots = Arc::clone(&self.roots);
         let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -570,12 +533,10 @@ impl Backend for Notify {
 
 static SHARED: OnceLock<Stream> = OnceLock::new();
 
-/// Starts the Daemon's stream, keeping its last event id in `store`. The first call wins.
 pub fn open(store: PathBuf) -> &'static Stream {
     SHARED.get_or_init(|| Stream::new(Box::new(Notify::default()), Some(store)))
 }
 
-/// The Daemon's stream, started without a stored id when nothing opened it first.
 pub fn shared() -> &'static Stream {
     SHARED.get_or_init(|| Stream::new(Box::new(Notify::default()), None))
 }
@@ -593,7 +554,6 @@ mod tests {
         crawls: AtomicUsize,
         sink: Mutex<Option<Sink>>,
         watched: Mutex<Vec<PathBuf>>,
-        /// A folder the OS makes while it arms the next watch, as a writer does in that gap.
         makes: Mutex<Option<PathBuf>>,
         slow: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
     }
@@ -736,7 +696,6 @@ mod tests {
         }
         owners.push(owner(&stream, &root, Scope::Tree));
         assert_eq!(fake.started.load(Ordering::SeqCst), 1);
-        // The Tree root covers every transcript folder under it.
         assert_eq!(fake.watched.lock().unwrap().as_slice(), [root]);
     }
 
@@ -908,7 +867,6 @@ mod tests {
                 let path = entry.path();
                 let name = entry.file_name().to_string_lossy().into_owned();
                 if path.is_dir() {
-                    // `perf` drives another product's core, never the Daemon.
                     if !matches!(name.as_str(), "target" | "tests" | "node_modules" | "perf") {
                         stack.push(path);
                     }

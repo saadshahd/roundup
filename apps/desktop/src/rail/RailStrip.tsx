@@ -13,7 +13,6 @@ import { isWorkstream, resolvedWorkstream } from "../state/railTopology";
 import { markKind, rowAttention, rowKind, rowUnread } from "./rollup";
 import "./strip.css";
 
-/** U6228: the collapsed Rail (its marks carry names for assistive technology only; the peek shows them, so no tooltips): one mark per Workstream, in the Rail's order, each with the state glyph and needs-you count its row rolls up from its Agents. */
 export const RailStrip = () => {
   const { rail, unseen } = useConnectedProject();
   const dismissed = (node: Parameters<typeof rail.dismissed>[0]) => rail.dismissed(node);
