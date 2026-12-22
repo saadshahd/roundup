@@ -70,16 +70,16 @@ it("rl11661e_a_stuck_daemon_is_stopped_only_by_the_users_click_and_the_project_o
   expect(opened).toEqual([PATH, PATH]);
 });
 
-it("rl11661e_a_first_open_of_a_held_project_offers_the_stop", async () => {
+it("rl11661e_a_first_open_of_a_locked_project_offers_the_stop", async () => {
   const app = createFakeApp();
 
-  app.chooser.path = "/work/held";
+  app.chooser.path = "/work/locked";
   app.opened.failure = new RpcError(DAEMON_STUCK, "the Daemon does not answer");
   render(() => <App app={app} reducedMotion={() => false} clock={() => 0} />);
   fireEvent.click(await screen.findByRole("button", { name: "Choose Project…" }));
 
   fireEvent.click(await screen.findByRole("button", { name: windowCopy.stopStuckDaemon }));
 
-  await waitFor(() => expect(app.stoppedDaemons).toEqual(["/work/held"]));
+  await waitFor(() => expect(app.stoppedDaemons).toEqual(["/work/locked"]));
   await waitFor(() => expect(screen.queryByRole("button", { name: windowCopy.stopStuckDaemon })).toBeNull());
 });
