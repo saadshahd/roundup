@@ -92,6 +92,8 @@ fn check_pin(pin: Option<&contracts::agent::Pin>) -> Result<(), RpcError> {
     }
 }
 
+const START_RETRY: std::time::Duration = std::time::Duration::from_millis(250);
+
 impl Agents {
     /// The Project folder: `.roundup/`'s parent, where its git repository (if any) lives.
     pub fn project_dir(&self) -> &Path {
@@ -137,26 +139,24 @@ impl Agents {
         }
         // U6000e: the starting row is published before the worktree, config and launch steps.
         ctx.emit(EventData::RailChanged);
-        let failed = match self
-            .run_agent(
-                Launch {
-                    id: &id,
-                    attempt: &attempt,
-                    cwd: Path::new(&request.cwd),
-                    origin: Origin::Fresh,
-                    attach: Attach::Now,
-                    permission: request.permission,
-                    size: request.size,
-                    branch: request.branch.as_deref(),
-                    base: request.base.as_deref(),
-                    prompt: None,
-                },
-                None,
-                true,
-            )
-            .await
-            .map(drop)
-        {
+        let launch = || Launch {
+            id: &id,
+            attempt: &attempt,
+            cwd: Path::new(&request.cwd),
+            origin: Origin::Fresh,
+            attach: Attach::Now,
+            permission: request.permission,
+            size: request.size,
+            branch: request.branch.as_deref(),
+            base: request.base.as_deref(),
+            prompt: None,
+        };
+        let mut started = self.run_agent(launch(), None, true).await.map(drop);
+        if started.is_err() && self.shared.worktree_of(&id)?.is_some() {
+            tokio::time::sleep(START_RETRY).await;
+            started = self.run_agent(launch(), None, true).await.map(drop);
+        }
+        let failed = match started {
             Ok(()) => None,
             Err(mut err) => {
                 let mut rail = self.shared.rail();
