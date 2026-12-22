@@ -1,5 +1,3 @@
-//! LK4, T27: a link to a Pad or one of its sections, `roundup://pad/<name>?project=<key>#<heading>`.
-
 use percent_encoding::percent_decode_str;
 
 use crate::{Error, section};
@@ -7,12 +5,10 @@ use crate::{Error, section};
 pub struct PadRef {
     pub project: String,
     pub name: String,
-    /// The heading as the link spells it, if the link names a section.
     pub heading: Option<String>,
 }
 
 impl PadRef {
-    /// Equal for two links that name the same Pad and the same section.
     pub fn target(&self) -> String {
         match &self.heading {
             Some(heading) => format!("{}#{}", self.name, section::wanted(heading)),
@@ -21,7 +17,6 @@ impl PadRef {
     }
 }
 
-/// Why `url` is no Pad link of the shape LK1 and LK4 describe.
 pub fn parse(url: &str) -> Result<PadRef, Error> {
     let url = url::Url::parse(url)
         .map_err(|err| Error::BadLink(format!("the URL does not parse ({err})")))?;

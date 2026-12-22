@@ -48,6 +48,14 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - Codex's hook payloads carry `turn_id` where Claude Code's carry `prompt_id`, which tells them apart (facts recorded from codex-cli 0.174.0).
 - A Codex Signal is used for naming only; its Kind comes from the Terminal's program status.
 
+- A launch passes no flag beyond `--cd` and `-c` overrides, since a Codex release may lack another (CA6). The `--` before the prompt keeps a prompt that starts with a dash from reading as a flag.
+- The user's login stays in Codex's own home: nothing is set or copied there, and the only reads there are whether a moo plugin is installed and the configured Model (CA7).
+- The Brief goes in `developer_instructions`, which adds to Codex's base instructions; `model_instructions_file` would replace them (CA2).
+- Codex starts an MCP server with a filtered environment, so `rup mcp` is handed this Daemon's socket, else it would dial the default one.
+- Codex keeps the trust of a hook a `-c` override defines in its `session_flags` layer, keyed by event, group and handler. The trusted hash in the tests is what codex-cli 0.177.3 `hooks/list` gave.
+- Of the pinned moo.md plugins only hope, hunch and hold carry Codex hooks. Codex lists a skill itself only from its own home, so the model reads theirs by path (CA9).
+- A launch refuses a symlinked agents or launch folder before writing anything (A13), and clears an earlier launch's unpacked tree so it holds exactly this selection.
+
 ### Asks
 
 - Ask intake is durable and its Steers are user-authorized, kept apart from Message delivery.

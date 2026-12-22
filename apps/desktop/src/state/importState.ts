@@ -51,6 +51,26 @@ const unimported = <T>(selected: ReadonlyMap<string, T>, submitted: ReadonlyMap<
   return rest;
 };
 
+const commitImport = (app: AppSeam, selections: ImportSelection[], agent: string | undefined) => {
+  const params: ImportCommitParams = { selections };
+
+  if (agent !== undefined) params.agent = agent;
+
+  return app.rpc("project.importCommit", params);
+};
+
+type Saved = v.InferOutput<typeof savedSchema>;
+
+const externalForm = (saved: Saved) => {
+  const external: v.InferOutput<typeof form> = { period: saved.period, sources: saved.selected.map(entry => entry.source), revisions: saved.selected.map(entry => entry.revision), titles: saved.selected.map(entry => entry.title) };
+
+  if (saved.prompt !== undefined) external.prompt = saved.prompt;
+
+  if (saved.agent !== undefined) external.agent = saved.agent;
+
+  return external;
+};
+
 const noAdd = (): (id: string) => void => () => undefined;
 
 export const createImport = (app: AppSeam, path: string, onOpened: (workstream: string, agent: string | null) => void, drafts?: ReturnType<typeof draftStorage>) => {
@@ -146,11 +166,7 @@ export const createImport = (app: AppSeam, path: string, onOpened: (workstream: 
         if (problem?.cause === "changed") await drafts?.retry();
       }
 
-      const external: v.InferOutput<typeof form> = { period: saved.period, sources: saved.selected.map(entry => entry.source), revisions: saved.selected.map(entry => entry.revision), titles: saved.selected.map(entry => entry.title) };
-
-      if (saved.prompt !== undefined) external.prompt = saved.prompt;
-
-      if (saved.agent !== undefined) external.agent = saved.agent;
+      const external = externalForm(saved);
 
       const known = choices().some(entry => (entry.prompt ?? DEFAULT_PROMPT) === (saved.prompt ?? DEFAULT_PROMPT) && entry.agent === saved.agent && entry.period === saved.period
         && dequal(entry.sources, external.sources) && dequal(entry.revisions, external.revisions)
@@ -260,6 +276,20 @@ export const createImport = (app: AppSeam, path: string, onOpened: (workstream: 
     } finally {
       if (mine === latest) { clearTimeout(deadline); setLoading(false); }
     }
+  };
+
+  const confirmable = () => !starting() && !pending() && verified() && selected().size > 0;
+
+  const adopt = async (rest: Map<string, { revision: string; title: string }>, refused: ReadonlyMap<string, ImportFailure>, uncertain: boolean) => {
+    setSelected(rest);
+    setFailed(refused);
+
+    if (rest.size === 0) { setOpen(false); setDiscovery(null); setVerified(false); }
+
+    persist();
+
+    if (uncertain) setVerified(false);
+    else if (refused.size > 0) await refresh();
   };
 
   return {
@@ -374,7 +404,7 @@ export const createImport = (app: AppSeam, path: string, onOpened: (workstream: 
       return persist();
     },
     confirm: async () => {
-      if (starting() || pending() || !verified() || selected().size === 0) return;
+      if (!confirmable()) return;
       setPending(true);
       setFailure(null);
       const submitted = new Map(selected());
@@ -385,26 +415,11 @@ export const createImport = (app: AppSeam, path: string, onOpened: (workstream: 
       const selections: ImportSelection[] = [...submitted].map(([source, entry]) => ({ source, revision: entry.revision }));
 
       try {
-        const params: ImportCommitParams = { selections };
-        const agent = listingAgent();
-
-        if (agent !== undefined) params.agent = agent;
-
-        const { outcomes } = await app.rpc("project.importCommit", params);
+        const { outcomes } = await commitImport(app, selections, listingAgent());
         const { refused, created, uncertain } = tally(outcomes);
 
         if (submittedRevision) drafts?.settle(submittedRevision, refused.size === 0 ? "acknowledged" : uncertain ? "unknown" : "failed");
-        const rest = unimported(selected(), submitted, outcomes);
-
-        setSelected(rest);
-        setFailed(refused);
-
-        if (rest.size === 0) { setOpen(false); setDiscovery(null); setVerified(false); }
-
-        persist();
-
-        if (uncertain) setVerified(false);
-        else if (refused.size > 0) await refresh();
+        await adopt(unimported(selected(), submitted, outcomes), refused, uncertain);
 
         if (created[0] !== undefined) onOpened(created[0].workstream, created[0].agent);
       } catch (error) {

@@ -236,7 +236,7 @@ async fn i3_json_prints_the_result_alone() {
     let list = out(&run.rup(&["--json", "pad", "list"]).await);
     assert!(serde_json::from_str::<Value>(&list).unwrap().is_array());
     let failed = run.rup(&["pad", "read", "missing", "--json"]).await;
-    assert!(out(&failed).is_empty() && err(&failed).starts_with("rup: "));
+    assert!(out(&failed).is_empty() && err(&failed).starts_with("{\"error\":"));
 }
 
 #[tokio::test]
@@ -884,4 +884,5 @@ async fn i13_agent_spawn_help_example_is_a_minimal_accepted_work_order() {
 mod ax11230c;
 mod cw2_scout_role;
 mod hb3_agent_refs;
+mod i12024;
 mod json_flag_help;
