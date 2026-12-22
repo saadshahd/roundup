@@ -1,6 +1,7 @@
 //! HU9: an Extension's settings are the Project's: whether it is on here and the values of what
 //! its manifest declares, kept in the Rail by folder (EP6).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use contracts::extension::{
@@ -10,6 +11,7 @@ use contracts::extension::{
 use contracts::{Actor, EventData};
 use rpc::{RpcError, code};
 use serde_json::{Map, Value};
+use tokio::task::JoinHandle;
 
 use super::{Host, manifest, secrets};
 use crate::Daemon;
@@ -17,7 +19,30 @@ use crate::Daemon;
 /// The setting a CI-capable Extension declares for HU32's switch.
 const NOTE_SWITCH: &str = "noteToCiAgent";
 
+pub(super) fn over_defaults(
+    declared: &[SettingDecl],
+    saved: BTreeMap<String, Value>,
+) -> BTreeMap<String, Value> {
+    declared
+        .iter()
+        .map(|decl| (decl.name.clone(), decl.default.clone()))
+        .chain(saved)
+        .collect()
+}
+
 impl Host {
+    pub(crate) fn setting_values(
+        &self,
+        daemon: &Daemon,
+        dir: &str,
+    ) -> Result<BTreeMap<String, Value>, RpcError> {
+        let (_, saved) = daemon.agents.extension_state(dir)?;
+        Ok(match self.state.lock().loaded.get(dir) {
+            Some(loaded) => over_defaults(&loaded.settings, saved),
+            None => saved,
+        })
+    }
+
     /// Whether this Project turned on the Extension in `dir`; off until it does.
     pub(super) fn is_on(daemon: &Daemon, dir: &str) -> bool {
         daemon.agents.extension_state(dir).is_ok_and(|(on, _)| on)
@@ -55,7 +80,8 @@ impl Host {
         daemon: &Daemon,
         manifest: &manifest::Manifest,
     ) -> Result<Value, RpcError> {
-        let (_, set) = daemon.agents.extension_state(&manifest.dir)?;
+        let (_, saved) = daemon.agents.extension_state(&manifest.dir)?;
+        let set = over_defaults(&manifest.settings, saved);
         let values: Map<String, Value> = manifest
             .settings
             .iter()
@@ -137,10 +163,8 @@ impl Host {
     pub(crate) fn takes_notes(&self, daemon: &Daemon) -> bool {
         let dirs: Vec<String> = self.state.lock().loaded.keys().cloned().collect();
         dirs.iter().any(|dir| {
-            daemon
-                .agents
-                .extension_state(dir)
-                .is_ok_and(|(_, set)| set.get(NOTE_SWITCH) == Some(&Value::Bool(true)))
+            self.setting_values(daemon, dir)
+                .is_ok_and(|set| set.get(NOTE_SWITCH) == Some(&Value::Bool(true)))
         })
     }
 
@@ -151,7 +175,8 @@ impl Host {
         dir: &str,
     ) -> Result<ExtensionSettings, RpcError> {
         let declared = self.declared_settings(dir)?;
-        let (on, set) = daemon.agents.extension_state(dir)?;
+        let (on, saved) = daemon.agents.extension_state(dir)?;
+        let set = over_defaults(&declared, saved);
         let name = self
             .state
             .lock()
@@ -172,6 +197,7 @@ impl Host {
             on,
             description,
             waiting,
+            last_answer: self.last_answer(dir),
             settings,
         })
     }
@@ -180,7 +206,7 @@ impl Host {
         &self,
         extension: &str,
         decl: &SettingDecl,
-        set: &std::collections::BTreeMap<String, Value>,
+        set: &BTreeMap<String, Value>,
     ) -> Value {
         let account = secrets::account(extension, &decl.name);
         match decl.kind {
@@ -198,7 +224,7 @@ impl Host {
             }
             _ => {}
         }
-        set.get(&decl.name).unwrap_or(&decl.default).clone()
+        set.get(&decl.name).cloned().unwrap_or_default()
     }
 
     /// The manifest's one line, and what it asks that the Mac's record does not yet grant.
@@ -246,23 +272,37 @@ impl Host {
         })?;
         daemon
             .agents
-            .set_extension_setting(&p.dir, &p.name, &p.value)
+            .set_extension_setting(&p.dir, &p.name, &p.value)?;
+        self.publish(daemon);
+        Ok(())
+    }
+
+    pub(crate) fn save_setting(
+        &self,
+        daemon: &Daemon,
+        p: SetSettingParams,
+    ) -> Result<JoinHandle<()>, RpcError> {
+        let dir = p.dir.clone();
+        self.set_setting(daemon, p)?;
+        Ok(self.rescan(self.daemon()?, &dir))
     }
 
     /// Turns the Extension on or off here and starts loading it again; the task ends when it has.
-    pub(crate) fn set_on(&self, p: &SetOnParams) -> Result<tokio::task::JoinHandle<()>, RpcError> {
+    pub(crate) fn set_on(&self, p: &SetOnParams) -> Result<JoinHandle<()>, RpcError> {
         self.declared_settings(&p.dir)?;
         let daemon = self.daemon()?;
         if p.on {
             self.approve_asked(&p.dir)?;
         }
         daemon.agents.set_extension_on(&p.dir, p.on)?;
-        if let Some(loaded) = self.state.lock().loaded.get_mut(&p.dir) {
+        Ok(self.rescan(daemon, &p.dir))
+    }
+
+    pub(super) fn rescan(&self, daemon: Arc<Daemon>, dir: &str) -> JoinHandle<()> {
+        if let Some(loaded) = self.state.lock().loaded.get_mut(dir) {
             loaded.fingerprint.clear();
         }
-        Ok(tokio::spawn(async move {
-            daemon.extensions.scan(&daemon).await;
-        }))
+        tokio::spawn(async move { daemon.extensions.scan(&daemon).await })
     }
 
     /// EP5: turning the Extension on is the owner's approval of the whole set its manifest asks,
@@ -288,12 +328,7 @@ impl Host {
     pub(crate) fn waiting(&self, dir: &str) -> SetOnResult {
         let state = self.state.lock();
         let waiting = state.loaded.get(dir).map_or_else(Vec::new, |loaded| {
-            loaded
-                .uses
-                .iter()
-                .copied()
-                .filter(|capability| !loaded.granted.contains(capability))
-                .collect()
+            super::approvals::waiting(&loaded.uses, &loaded.granted)
         });
         SetOnResult { waiting }
     }

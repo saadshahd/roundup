@@ -124,6 +124,7 @@ pub const EVENT_NAMES: &[&str] = &[
     "workstream.queueChanged",
     "action.userChanged",
     "extension.problem",
+    "extension.answered",
     "panel.changed",
     "config.changed",
     "config.problem",

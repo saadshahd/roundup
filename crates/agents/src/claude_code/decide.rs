@@ -5,6 +5,9 @@ use std::{
     time::Duration,
 };
 
+use contracts::decide::Answer;
+use contracts::extension::DecideVerdict;
+
 use super::Launcher;
 
 const LOG_LINES: usize = 200;
@@ -27,7 +30,23 @@ pub enum Point {
 }
 
 impl Point {
-    fn name(self) -> &'static str {
+    pub fn verdict(self, answers: &[Answer]) -> Result<DecideVerdict, String> {
+        match (self, answers) {
+            (Self::StopJudge, _) => crate::stop_judge::leaning(answers).map(|(verdict, _)| verdict),
+            (Self::PermissionAdvice, _) => crate::permission_advice::advice(answers),
+            (
+                Self::ScreenAsk,
+                [
+                    Answer::YesNo {
+                        yes, confidence, ..
+                    },
+                ],
+            ) => Ok(screen_verdict(*yes >= 0.5, *confidence)),
+            _ => Err("the answer does not fit the question".into()),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
         match self {
             Self::StopJudge => "stopJudge",
             Self::Placement => "placement",
@@ -35,6 +54,16 @@ impl Point {
             Self::ScreenAsk => "screenAsk",
             Self::PermissionAdvice => "permissionAdvice",
         }
+    }
+}
+
+fn screen_verdict(asks: bool, confidence: f64) -> DecideVerdict {
+    if confidence >= 0.8 && asks {
+        DecideVerdict::Asks
+    } else if confidence >= 0.8 || confidence <= 0.2 {
+        DecideVerdict::Reports
+    } else {
+        DecideVerdict::Unsure
     }
 }
 
@@ -99,30 +128,40 @@ pub trait Provider: Send + Sync {
         Err("typed decide is not implemented by this provider".into())
     }
 
-    fn toggles(&self) -> Option<Toggles> {
-        None
-    }
-
     fn log(&self) -> Option<PathBuf> {
         None
     }
 }
 
 #[derive(Clone, Default)]
-pub struct DecideSlot(Arc<std::sync::OnceLock<Arc<dyn Provider>>>);
+pub struct DecideSlot {
+    provider: Arc<std::sync::OnceLock<Arc<dyn Provider>>>,
+    toggles: Arc<std::sync::RwLock<Toggles>>,
+}
 
 const SCREEN_ASK: &str = "Does the screen's last lines ask the user something the user must answer or decide before the work can go on?";
 
 impl DecideSlot {
     pub fn bind(&self, provider: Arc<dyn Provider>) {
-        let _ = self.0.set(provider);
+        let _ = self.provider.set(provider);
+    }
+
+    pub fn publish(&self, toggles: Toggles) {
+        *self
+            .toggles
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = toggles;
+    }
+
+    fn toggles(&self) -> Toggles {
+        *self
+            .toggles
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub(crate) fn screen_ask_wanted(&self) -> bool {
-        self.0
-            .get()
-            .and_then(|provider| provider.toggles())
-            .is_some_and(|toggles| toggles.on_or_shadow(Point::ScreenAsk))
+        self.provider.get().is_some() && self.toggles().on_or_shadow(Point::ScreenAsk)
     }
 
     pub(crate) async fn screen_ask(
@@ -131,8 +170,8 @@ impl DecideSlot {
         input: &[u8],
         bound: Duration,
     ) -> Result<bool, String> {
-        let provider = self.0.get().ok_or("no provider")?;
-        let toggles = provider.toggles().unwrap_or_default();
+        let provider = self.provider.get().ok_or("no provider")?;
+        let toggles = self.toggles();
         let answer = tokio::time::timeout(
             bound,
             provider.answer(Point::ScreenAsk, SCREEN_ASK, "", input, bound),
@@ -150,9 +189,10 @@ impl DecideSlot {
         let asks = answer.get("asks").and_then(serde_json::Value::as_bool);
         let confidence = answer.get("confidence").and_then(serde_json::Value::as_f64);
         match (asks, confidence) {
-            (Some(asks), Some(c)) if c >= 0.8 => Ok(asks),
-            (Some(_), Some(c)) if c <= 0.2 => Ok(false),
-            (Some(_), Some(c)) => Err(format!("confidence {c} is between 0.2 and 0.8")),
+            (Some(asks), Some(c)) => match screen_verdict(asks, c) {
+                DecideVerdict::Unsure => Err(format!("confidence {c} is between 0.2 and 0.8")),
+                verdict => Ok(verdict == DecideVerdict::Asks),
+            },
             _ => Err("malformed answer".into()),
         }
     }
@@ -181,12 +221,19 @@ impl Decider {
         }
     }
 
+    fn toggles(&self) -> Toggles {
+        if self.provider.is_some() {
+            self.toggles
+        } else {
+            self.slot.toggles()
+        }
+    }
+
     pub(crate) fn mode(&self, point: Point) -> Option<Mode> {
-        let provider = self
-            .provider
-            .clone()
-            .or_else(|| self.slot.0.get().cloned())?;
-        let toggles = provider.toggles().unwrap_or(self.toggles);
+        if self.provider.is_none() && self.slot.provider.get().is_none() {
+            return None;
+        }
+        let toggles = self.toggles();
         if toggles.on(point) {
             Some(Mode::On)
         } else if toggles.shadow(point) {
@@ -197,7 +244,10 @@ impl Decider {
     }
 
     pub(crate) fn log_path(&self) -> Option<PathBuf> {
-        let provider = self.provider.clone().or_else(|| self.slot.0.get().cloned());
+        let provider = self
+            .provider
+            .clone()
+            .or_else(|| self.slot.provider.get().cloned());
         provider
             .and_then(|provider| provider.log())
             .or_else(|| self.log.clone())
@@ -213,7 +263,7 @@ impl Decider {
         let provider = self
             .provider
             .clone()
-            .or_else(|| self.slot.0.get().cloned())
+            .or_else(|| self.slot.provider.get().cloned())
             .ok_or_else(|| "no decide provider".to_owned())?;
         tokio::time::timeout(bound, provider.decide(point, state, questions, bound))
             .await
@@ -237,8 +287,8 @@ impl Decider {
         let provider = self
             .provider
             .clone()
-            .or_else(|| self.slot.0.get().cloned())?;
-        let toggles = provider.toggles().unwrap_or(self.toggles);
+            .or_else(|| self.slot.provider.get().cloned())?;
+        let toggles = self.toggles();
         let mode = if toggles.on(point) {
             Mode::On
         } else if toggles.shadow(point) {
@@ -284,11 +334,14 @@ impl Decider {
             serde_json::from_value::<T>(value)
                 .map_err(|e| format!("invalid structured output: {e}"))
         };
-        let provider = self.provider.clone().or_else(|| self.slot.0.get().cloned());
+        let provider = self
+            .provider
+            .clone()
+            .or_else(|| self.slot.provider.get().cloned());
         let (Some(point), Some(provider)) = (point, provider) else {
             return typed(built_in().await?);
         };
-        let toggles = provider.toggles().unwrap_or(self.toggles);
+        let toggles = self.toggles();
         let on = toggles.on(point);
         let shadow = toggles.shadow(point);
         if !on && !shadow {
@@ -644,5 +697,47 @@ mod tests {
                 .unwrap()
                 .all(|e| e.unwrap().file_name() != "decide.log")
         );
+    }
+
+    #[test]
+    fn xm24_a_verdict_reads_as_the_daemon_acts_on_it() {
+        let read = |point: Point, id: &str, yes: f64, confidence: f64| {
+            let answer = serde_json::json!(
+                {"kind": "yesNo", "id": id, "yes": yes, "confidence": confidence}
+            );
+            point.verdict(&[serde_json::from_value(answer).unwrap()])
+        };
+        for (point, id, yes, confidence, verdict) in [
+            (Point::StopJudge, "asks", 0.9, 0.9, DecideVerdict::Asks),
+            (Point::StopJudge, "asks", 0.1, 0.1, DecideVerdict::Reports),
+            (Point::StopJudge, "asks", 0.5, 0.5, DecideVerdict::Unsure),
+            (Point::ScreenAsk, "asks", 0.9, 0.9, DecideVerdict::Asks),
+            (Point::ScreenAsk, "asks", 0.1, 0.9, DecideVerdict::Reports),
+            (
+                Point::PermissionAdvice,
+                "allow",
+                0.9,
+                0.9,
+                DecideVerdict::Approve,
+            ),
+            (
+                Point::PermissionAdvice,
+                "allow",
+                0.1,
+                0.9,
+                DecideVerdict::Hold,
+            ),
+            (
+                Point::PermissionAdvice,
+                "allow",
+                0.9,
+                0.5,
+                DecideVerdict::Unsure,
+            ),
+        ] {
+            assert_eq!(read(point, id, yes, confidence), Ok(verdict));
+        }
+        assert!(read(Point::StopJudge, "asks", 0.1, 0.9).is_err());
+        assert!(Point::PermissionAdvice.verdict(&[]).is_err());
     }
 }
