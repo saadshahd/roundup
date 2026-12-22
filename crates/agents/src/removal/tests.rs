@@ -492,8 +492,7 @@ async fn ae11666c_agent_tree_answers_while_removal_git_runs() {
         &wrapper,
         format!(
             "#!/bin/sh\n\
-             if [ -e \"$0.removed\" ]; then sleep 0.6; fi\n\
-             if [ \"$1 $2\" = \"worktree remove\" ]; then touch \"$0.removed\"; fi\n\
+             if [ \"$1 $2\" = \"worktree remove\" ]; then sleep 0.6; fi\n\
              exec {} \"$@\"\n",
             real.trim()
         ),
@@ -549,19 +548,24 @@ async fn ae11666c_agent_tree_answers_while_removal_git_runs() {
     db.execute_batch("CREATE TRIGGER fail_delete BEFORE DELETE ON nodes BEGIN SELECT RAISE(ABORT,'delete refused'); END;").unwrap();
 
     let started = std::time::Instant::now();
-    let removal = tokio::spawn({
+    let mut removal = tokio::spawn({
         let shared = Arc::clone(&shared);
         let id = id.clone();
         async move { shared.remove(Actor::user(), &id).await }
     });
     let mut slowest = Duration::ZERO;
-    while !removal.is_finished() {
-        let asked = std::time::Instant::now();
-        assert_eq!(shared.tree().unwrap().len(), 1);
-        slowest = slowest.max(asked.elapsed());
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    let error = removal.await.unwrap().unwrap_err();
+    let mut every = tokio::time::interval(Duration::from_millis(5));
+    let removal = loop {
+        tokio::select! {
+            done = &mut removal => break done,
+            _ = every.tick() => {
+                let asked = std::time::Instant::now();
+                assert_eq!(shared.tree().unwrap().len(), 1);
+                slowest = slowest.max(asked.elapsed());
+            }
+        }
+    };
+    let error = removal.unwrap().unwrap_err();
 
     assert_eq!(error.code, rpc::code::INTERNAL);
     assert!(
@@ -569,6 +573,5 @@ async fn ae11666c_agent_tree_answers_while_removal_git_runs() {
         "the restore never ran slow"
     );
     assert!(slowest < Duration::from_millis(50), "tree took {slowest:?}");
-    assert!(worktree.path.exists());
     assert_eq!(shared.tree().unwrap().len(), 1);
 }

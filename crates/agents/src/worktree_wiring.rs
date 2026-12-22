@@ -244,8 +244,6 @@ pub(super) fn reconcile_closed(
     settle_closed(rail, source, result)
 }
 
-/// `reconcile_closed` for a caller whose Rail is shared: the Rail is locked to read the plan and
-/// to settle it, never while git recovers.
 pub(super) fn reconcile_closed_between(
     shared: &Shared,
     dir: &Path,

@@ -639,7 +639,12 @@ impl Shared {
         if let Some(hook) = self.events.later.owner_write.lock().unwrap().clone() {
             hook();
         }
-        let _write = self.events.later.owners.lock().unwrap_or_else(|e| e.into_inner());
+        let _write = self
+            .events
+            .later
+            .owners
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let body = match std::fs::read(&path) {
             Ok(body) => body,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),

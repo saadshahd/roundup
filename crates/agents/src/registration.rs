@@ -549,7 +549,7 @@ mod tests {
     }
 
     struct Held {
-        entered: std::sync::atomic::AtomicBool,
+        entered: std::sync::Mutex<std::sync::mpsc::Sender<()>>,
         gate: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
     }
 
@@ -567,8 +567,7 @@ mod tests {
         }
 
         fn toggles(&self) -> Option<crate::claude_code::Toggles> {
-            self.entered
-                .store(true, std::sync::atomic::Ordering::SeqCst);
+            let _ = self.entered.lock().unwrap().send(());
             let _ = self.gate.lock().unwrap().recv();
             None
         }
@@ -595,8 +594,9 @@ mod tests {
         for case in ["finish_starting", "finish_resuming", "promote_resuming"] {
             let (_dir, _bus, shared) = crate::tests::shared_over_temp_dir(Arc::new(|| 0));
             let (release, gate) = std::sync::mpsc::channel();
+            let (entered, asked_of) = std::sync::mpsc::channel();
             let held = Arc::new(Held {
-                entered: false.into(),
+                entered: std::sync::Mutex::new(entered),
                 gate: std::sync::Mutex::new(gate),
             });
             shared.decide.bind(held.clone());
@@ -657,11 +657,9 @@ mod tests {
                     }
                 }
             };
-            let started = Instant::now();
-            while !held.entered.load(std::sync::atomic::Ordering::SeqCst) {
-                assert!(started.elapsed() < Duration::from_secs(5), "{case}: no advice ask");
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            asked_of
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap_or_else(|_| panic!("{case}: no advice ask"));
 
             let asked = Instant::now();
             shared.tree().unwrap();
@@ -675,7 +673,10 @@ mod tests {
             );
             assert!(matches!(
                 shared.runs().agent(&id),
-                Some(Agent { slot: Slot::Running(_), .. })
+                Some(Agent {
+                    slot: Slot::Running(_),
+                    ..
+                })
             ));
         }
     }
