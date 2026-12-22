@@ -23,8 +23,8 @@ impl Host {
         daemon.agents.extension_state(dir).is_ok_and(|(on, _)| on)
     }
 
-    /// An Extension with settings runs only in a Project that turned it on: when this one has
-    /// not, the Extension is remembered with its manifest, any process of it ends and it has no
+    /// An Extension with settings, or one that ships with roundup (JR22), runs only in a Project
+    /// that turned it on: when this one has not, the Extension is remembered with its manifest, any process of it ends and it has no
     /// node, action or panel here. `true` when it stays off.
     pub(super) async fn stay_off(
         &self,
@@ -33,7 +33,8 @@ impl Host {
         print: &str,
         manifest: &manifest::Manifest,
     ) -> bool {
-        if manifest.settings.is_empty() || Self::is_on(daemon, folder) {
+        let switch = !manifest.settings.is_empty() || self.ships(folder);
+        if !switch || Self::is_on(daemon, folder) {
             return false;
         }
         self.remember(folder, print.to_owned(), Some(manifest));
@@ -70,6 +71,32 @@ impl Host {
             })
             .collect();
         Ok(Value::Object(values))
+    }
+
+    pub(super) fn settings_secret(
+        &self,
+        manifest: &manifest::Manifest,
+        params: &Value,
+    ) -> Result<Value, RpcError> {
+        let name = params.get("name").and_then(Value::as_str);
+        let decl = manifest
+            .settings
+            .iter()
+            .find(|decl| Some(decl.name.as_str()) == name && secrets::kept(decl.kind))
+            .ok_or_else(|| {
+                RpcError::new(
+                    code::INVALID_PARAMS,
+                    format!(
+                        "$.settings.secret needs the name of a secret setting {} declares",
+                        manifest.name
+                    ),
+                )
+            })?;
+        let account = secrets::account(&manifest.name, &decl.name);
+        Ok(match decl.kind {
+            SettingKind::Headers => secrets::headers(self.secrets.as_ref(), &account).into(),
+            _ => self.secrets.get(&account).into(),
+        })
     }
 
     /// HU73: `$.settings.set({ name, value })` changes a setting this Extension declares, in its own
@@ -158,17 +185,15 @@ impl Host {
         let account = secrets::account(extension, &decl.name);
         match decl.kind {
             SettingKind::Secret => {
-                return Value::from(if self.secrets.has(&account) {
-                    "set"
-                } else {
-                    "not set"
+                return Value::from(match self.secrets.note(&account) {
+                    Some(_) => "set",
+                    None => "not set",
                 });
             }
             SettingKind::Headers => {
-                let names = secrets::headers(self.secrets.as_ref(), &account);
-                return names
+                return secrets::header_names(self.secrets.as_ref(), &account)
                     .into_iter()
-                    .map(|(name, _)| (name, Value::from("set")))
+                    .map(|name| (name, Value::from("set")))
                     .collect();
             }
             _ => {}
@@ -183,7 +208,7 @@ impl Host {
                 loaded.description.clone(),
                 loaded.name.clone(),
                 loaded.uses.clone(),
-                !loaded.settings.is_empty(),
+                loaded.switch(),
             )
         });
         known.map_or_else(Default::default, |(description, name, uses, switch)| {
@@ -273,15 +298,15 @@ impl Host {
         SetOnResult { waiting }
     }
 
-    /// The settings the loaded Extension in `dir` declares; only an Extension that declares some
-    /// has Project settings.
+    /// The settings the loaded Extension in `dir` declares; only an Extension with a switch has
+    /// Project settings.
     fn declared_settings(
         &self,
         dir: &str,
     ) -> Result<Vec<contracts::extension::SettingDecl>, RpcError> {
         match self.state.lock().loaded.get(dir) {
             None => Err(RpcError::not_found(format!("Extension {dir}"))),
-            Some(loaded) if loaded.settings.is_empty() => Err(RpcError::conflict(format!(
+            Some(loaded) if !loaded.switch() => Err(RpcError::conflict(format!(
                 "{} declares no settings",
                 loaded.name
             ))),

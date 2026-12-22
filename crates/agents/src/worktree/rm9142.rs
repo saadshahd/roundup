@@ -72,6 +72,23 @@ fn rm9142d_a_daemon_start_deletes_what_a_stopped_delete_left() {
 }
 
 #[test]
+fn rm9142e_a_folder_delete_waits_for_the_one_queued_before_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (large, small) = (dir.path().join("large"), dir.path().join("small"));
+    std::fs::create_dir(&large).unwrap();
+    std::fs::create_dir(&small).unwrap();
+    for n in 0..2000 {
+        std::fs::write(large.join(n.to_string()), "").unwrap();
+    }
+
+    delete_aside_later(large.clone());
+    delete_aside(&small).unwrap();
+
+    assert!(!small.exists());
+    assert!(!large.exists());
+}
+
+#[test]
 fn rb10138a_a_moved_branch_tip_restores_the_folder() {
     let tools = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();

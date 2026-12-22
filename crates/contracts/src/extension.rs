@@ -113,7 +113,7 @@ pub struct ExtensionCapabilities {
     pub granted: Vec<Capability>,
     pub waiting: Vec<Capability>,
     #[schemars(
-        description = "It declares settings, so its page has the switch that grants its set; no alert asks for it."
+        description = "It declares settings or ships with roundup, so its page has the switch that grants its set; no alert asks for it."
     )]
     pub switch: bool,
 }

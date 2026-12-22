@@ -229,6 +229,7 @@ async fn try_resync(inner: &Arc<Inner>) -> Result<bool, Error> {
     Ok(true)
 }
 
+#[async_recursion::async_recursion]
 async fn on_idle(
     inner: &Arc<Inner>,
     agent: &str,
@@ -728,6 +729,10 @@ impl Messages {
         Ok(Some(node))
     }
 }
+
+#[cfg(test)]
+#[path = "delivery_na11545c_tests.rs"]
+mod na11545c_tests;
 
 #[cfg(test)]
 mod tests {

@@ -91,6 +91,7 @@ pub(crate) struct Limits {
     readers: Vec<(&'static str, Reader)>,
     cache: Mutex<HashMap<(String, String), Reading>>,
     flights: Mutex<HashSet<&'static str>>,
+    failed: Mutex<HashSet<String>>,
     landed: Condvar,
 }
 
@@ -125,6 +126,7 @@ impl Limits {
             readers,
             cache: Mutex::default(),
             flights: Mutex::default(),
+            failed: Mutex::default(),
             landed: Condvar::new(),
         })
     }
@@ -153,6 +155,10 @@ impl Limits {
     pub(crate) fn settle(&self, engine: &str, read: Result<Groups, String>, now: i64) {
         match read {
             Ok(groups) => {
+                self.failed
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .remove(engine);
                 let mut cache = self
                     .cache
                     .lock()
@@ -161,8 +167,45 @@ impl Limits {
                     cache.insert((engine.to_owned(), group), reading.read_at(now));
                 }
             }
-            Err(reason) => log::debug!("limits: {engine} was not read: {reason}"),
+            Err(reason) => {
+                log::debug!("limits: {engine} was not read: {reason}");
+                self.failed
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .insert(engine.to_owned());
+            }
         }
+    }
+
+    pub(crate) fn groups(&self, engine: &str) -> Vec<(String, Reading)> {
+        let cache = self
+            .cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut kept: Vec<(String, Reading)> = cache
+            .iter()
+            .filter(|((own, _), _)| own == engine)
+            .map(|((_, group), reading)| (group.clone(), *reading))
+            .collect();
+        kept.sort_by(|a, b| a.0.cmp(&b.0));
+        kept
+    }
+
+    pub(crate) fn failed(&self, engine: &str) -> bool {
+        self.failed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(engine)
+    }
+
+    pub(crate) fn wait_idle(&self, bound: Duration) {
+        let flights = self
+            .flights
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _ = self
+            .landed
+            .wait_timeout_while(flights, bound, |flights| !flights.is_empty());
     }
 
     pub(crate) fn refresh(self: &Arc<Self>, engine: &str) {

@@ -2,6 +2,7 @@ use super::*;
 use crate::worktree_wiring::real_paths;
 
 impl Agents {
+    #[async_recursion::async_recursion]
     pub(super) async fn provision_worktree(
         &self,
         id: &str,

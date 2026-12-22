@@ -2,7 +2,7 @@ use super::*;
 
 pub(crate) fn valid_explicit_order(order: Order) -> Result<Order, RpcError> {
     order
-        .validate_explicit()
+        .validate()
         .map_err(|message| RpcError::new(code::INVALID_PARAMS, message))?;
     Ok(order.cut_title())
 }
