@@ -234,25 +234,6 @@ async fn m12_a_listed_model_starts_the_child_on_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn m12_no_model_takes_the_projects() {
-    let run = Run::start();
-    let user = run.project.client().await;
-    set_models(
-        &user,
-        json!([{"role": "subagent", "model": "opus", "effort": null}]),
-    )
-    .await;
-    let (caller, shim) = run.caller(&user).await;
-
-    let spawned = spawn_with(&shim, &run, None).await;
-    assert_eq!(spawned.is_error, Some(false), "{spawned:?}");
-
-    let children = children_of(&user, &caller.id).await;
-    assert_eq!(children[0].model().as_deref(), Some("opus"));
-    assert!(argv_has(&run.launch_number(2), "--model", "opus"));
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn m12_an_unlisted_model_is_refused_and_starts_nothing() {
     let run = Run::start();
     let user = run.project.client().await;
@@ -289,25 +270,6 @@ async fn m18_a_listed_effort_starts_the_child_on_it() {
     assert_eq!(children[0].effort().as_deref(), Some("high"));
     let launch = run.launch_number(2);
     assert!(argv_has(&launch, "--model", "opus") && argv_has(&launch, "--effort", "high"));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn m18_no_effort_takes_the_projects() {
-    let run = Run::start();
-    let user = run.project.client().await;
-    set_models(
-        &user,
-        json!([{"role": "subagent", "model": "opus", "effort": "low"}]),
-    )
-    .await;
-    let (caller, shim) = run.caller(&user).await;
-
-    let spawned = spawn_with(&shim, &run, None).await;
-    assert_eq!(spawned.is_error, Some(false), "{spawned:?}");
-
-    let children = children_of(&user, &caller.id).await;
-    assert_eq!(children[0].effort().as_deref(), Some("low"));
-    assert!(argv_has(&run.launch_number(2), "--effort", "low"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

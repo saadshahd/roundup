@@ -15,7 +15,7 @@ import { CONFLICT_CODE, NOT_FOUND_CODE, RpcError } from "../app/seam";
 import type { ConnectedProject } from "../state/connectedProject";
 import { AllExtensions, type ExtensionRows } from "./AllExtensions";
 
-type ExtensionEntry = { dir: string; name: string };
+type ExtensionEntry = { dir: string; name: string; appWide: boolean };
 
 const wholeNumber = (text: string): number | null => /^\d+$/.test(text.trim()) && Number(text) >= 1 ? Number(text) : null;
 
@@ -191,14 +191,22 @@ const ALL = "extensions:all";
 
 const tabOf = (dir: string) => `extension:${dir}`;
 
-/** HU10: the Extensions category of the Settings list, one item per Extension that All extensions lists. */
-export const ExtensionTabs = (props: { entries: ExtensionEntry[] }) => (
-  <>
-    <div class="settings-category" aria-hidden="true">{copy.categoryExtensions(props.entries.length)}</div>
+const Tab = (props: { entry: ExtensionEntry }) => <Tabs.Trigger value={tabOf(props.entry.dir)}>{props.entry.name}</Tabs.Trigger>;
+
+export const ExtensionTabs = (props: { entries: ExtensionEntry[]; project: string }) => {
+  const appWide = () => props.entries.filter(entry => entry.appWide);
+  const own = () => props.entries.filter(entry => !entry.appWide);
+
+  return <>
+    <div class="settings-category" aria-hidden="true">{copy.categoryAppExtensions(appWide().length)}</div>
     <Tabs.Trigger value={ALL}>{copy.allExtensions}</Tabs.Trigger>
-    <For each={props.entries} keyed={entry => entry.dir}>{entry => <Tabs.Trigger value={tabOf(entry().dir)}>{entry().name}</Tabs.Trigger>}</For>
-  </>
-);
+    <For each={appWide()} keyed={entry => entry.dir}>{entry => <Tab entry={entry()} />}</For>
+    <Show when={own().length > 0}>
+      <div class="settings-category" aria-hidden="true">{copy.categoryProjectExtensions(props.project, own().length)}</div>
+      <For each={own()} keyed={entry => entry.dir}>{entry => <Tab entry={entry()} />}</For>
+    </Show>
+  </>;
+};
 
 export const ExtensionContents = (props: { extensions: ExtensionRows; connection: ConnectedProject | undefined }) => {
   const tabs = useTabsContext();
