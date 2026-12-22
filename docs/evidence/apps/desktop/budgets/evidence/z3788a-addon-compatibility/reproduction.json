@@ -1,9 +1,0 @@
-{
-  "freshNpmCi": true,
-  "freshBrowserProfile": true,
-  "sameViewport": true,
-  "completeResultEqual": false,
-  "exit": 0,
-  "checks": 40,
-  "resultSha256": "559d6c5b482f69769c871d2c62ab2d898615e6f75a28965afcc61f426752b220"
-}
