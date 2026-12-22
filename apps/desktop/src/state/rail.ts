@@ -418,7 +418,6 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     setStorageFailure(await storage?.write(layout) ?? null);
   };
 
-  /** The App's own line reports a refused write (U3791c); the Rail's line is its layout's alone. */
   const saveResumptions = async () => { await resumptions?.write({ ...snapshot(resumed) }); };
 
   /** Opens the Workstreams above `id`, and returns the flips the Rail now holds. */
