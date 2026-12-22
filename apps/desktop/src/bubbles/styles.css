@@ -1,6 +1,3 @@
-/* Keep "styles.css" in the name: vite.config.ts loads only CSS files matching it. */
-
-/* The layer floats over the centre pane, so no bubble resizes it. */
 .centre-stack {
   position: relative;
 }
@@ -11,7 +8,6 @@
   pointer-events: none;
 }
 
-/* The frame is a zero-size manual popover at the pane's corner, so it sits in the browser top layer and the bubble keeps its place in the pane's own coordinates; the browser's popover box rules are reset. */
 .bubble-frame {
   position: fixed;
   inset: auto;
@@ -26,7 +22,6 @@
   pointer-events: auto;
 }
 
-/* The frame sits in the top layer, whose native backdrop always spans the window, so the dim is drawn on the centre column itself, from the window bar to the top of the Terminal bar, hint line included, which stays undimmed, above every pane descendant while any Bubble is open. Pointer events pass through. */
 .centre-stack::before {
   content: "";
   position: absolute;
@@ -61,7 +56,6 @@
   pointer-events: auto;
 }
 
-/* Seamless opaque bottom cap matching --radius-drawer so rounded bottom corners stay crisp in both xterm and GPU modes without transparent padding or square Metal corner bleed. */
 .bubble::after {
   content: "";
   flex: none;
@@ -107,7 +101,6 @@
   clip-path: var(--gpu-bubble-cutout);
 }
 
-/* An overlay Shelf floats over the pane's trailing edge, so a bubble's pane ends where the Shelf begins; a reserved Shelf is its own column and the pane is already narrower. */
 .window[data-shelf="open"][data-shelf-mode="overlay"] .bubbles {
   right: max(var(--length-zero), calc(var(--shelf-span) - var(--space-4)));
 }
@@ -145,7 +138,6 @@
   font-size: var(--text-body);
 }
 
-/* The fit leaves under one cell spare; the body paints it as the Terminal's ground. */
 .bubble-body {
   position: relative;
   flex: 1;
@@ -189,7 +181,6 @@
   overflow-x: auto;
   overscroll-behavior: contain;
   overflow-y: hidden;
-  /* The row keeps its full height: the scrollbar would take part of it and cut every label. Wheel, drag and keyboard focus still scroll. */
   scrollbar-width: none;
   white-space: nowrap;
 }
@@ -221,13 +212,10 @@
   min-width: var(--space-5);
 }
 
-/* A Terminal has no leading Kind, but reserves the same title column.
-   The empty slot also belongs to the rename field. */
 .terminal-tab::before {
   content: "";
 }
 
-/* FlatTab's inactive edge spacers must not add gaps before the title. */
 .terminal-tab-pair [data-button="icon"] {
   margin-inline-start: var(--space-3);
 }
@@ -237,7 +225,6 @@
   flex: none;
 }
 
-/* A plain Terminal's shell has no state roundup can read; output the user has not seen is one quiet dot, never the accent, amber or red. */
 .terminal-tab-slot {
   display: inline-flex;
   flex: none;
@@ -270,7 +257,6 @@
   cursor: pointer;
 }
 
-/* The field is a click target to the checks: it keeps a hover and a pressed rule that paint nothing new. */
 .terminal-tab-editor [data-slot="editable-input"]:hover {
   color: inherit;
 }

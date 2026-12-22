@@ -8,8 +8,6 @@ const IDLE_MS = 500;
 
 const idle = new WeakMap<Element, { timer: ReturnType<typeof setTimeout>; until: number }>();
 
-/** xterm 6 owns a virtual scrollbar, not a native overflow viewport.
- * Its public API has no scroll-only auto-hide delay; keep this timer only there. */
 export const showScrollbars = (element: HTMLElement): void => {
   const until = performance.now() + IDLE_MS;
   const pending = idle.get(element);
@@ -37,14 +35,6 @@ export const showScrollbars = (element: HTMLElement): void => {
   idle.set(element, { timer: setTimeout(hide, IDLE_MS), until });
 };
 
-/** The library's own in-host mode wraps a host's children in a viewport element. Solid
- * inserts later children straight into the host, outside that wrapper (probed: after wrapping, a
- * second render put its nodes beside the viewport, so they never scrolled), so every Solid-owned
- * host keeps the host itself as the viewport and its bars in an external slot. The slot joins the
- * host's parent, absolutely placed from the host's rect measured against the slot's own containing block (a
- * fixed dialog host has no offsetParent), which scrolls with every ancestor, so the bar never
- * leaves its edge and nothing re-places it on scroll. The library owns visibility, drag, geometry
- * and its idle delay. */
 export const trackScrollbars = (doc: Document): void => {
   const entries = new Map<HTMLElement, { bars: Scrollbars; slot: HTMLElement; width: number; height: number }>();
   const roots = new Map<Document | ShadowRoot, MutationObserver>();
@@ -56,7 +46,6 @@ export const trackScrollbars = (doc: Document): void => {
 
     if (hidden) return;
 
-    // Placed from the slot's own containing block, so a fixed host (a dialog, whose offsetParent is null) still gets its bar on its edge.
     const rect = element.getBoundingClientRect();
     const parent = slot.offsetParent;
     const view = element.ownerDocument.defaultView;
@@ -109,7 +98,6 @@ export const trackScrollbars = (doc: Document): void => {
       const x = /auto|scroll/.test(style.overflowX);
       const y = /auto|scroll/.test(style.overflowY);
 
-      // Explicitly hidden bars (Rail and tab strips) retain their existing policy.
       if ((!x && !y) || style.scrollbarWidth === "none") continue;
 
       const slot = doc.createElement("div");
@@ -167,7 +155,6 @@ export const trackScrollbars = (doc: Document): void => {
       root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
     }
 
-    // A drop's task only records what changed; the rescan runs at the next frame, once for every record that landed before it.
     const added = new Set<Element>();
     const changed = new Set<Node>();
     let scanning = 0;
@@ -182,7 +169,6 @@ export const trackScrollbars = (doc: Document): void => {
 
       for (const node of mounted) if (node.isConnected) discover(node);
 
-      // Records from inside a Terminal move no tracked bar, so they place nothing. A bar re-places only when the change is in or around its host's parent.
       if (moved.length) flush(moved);
     };
 
@@ -197,7 +183,6 @@ export const trackScrollbars = (doc: Document): void => {
 
       if (!changed.size) return;
 
-      // A closed layer leaves no slot of its bars for a frame; only the rescan waits.
       prune();
       scanning ||= requestAnimationFrame(scan);
     });
@@ -208,8 +193,6 @@ export const trackScrollbars = (doc: Document): void => {
     const updateField = (event: Event) => {
       const target = event.composedPath()[0];
 
-      // Textarea values bypass DOM observers. Forcing unchanged geometry would
-      // mutate the sibling thumbs during every keystroke of a fitting draft.
       if (!(target instanceof HTMLTextAreaElement)) return;
       const entry = entries.get(target);
 

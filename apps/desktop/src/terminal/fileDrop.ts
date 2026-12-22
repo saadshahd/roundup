@@ -24,7 +24,6 @@ export const createFileDrop = (
 
     if (view === undefined || box === undefined || x < box.left || x >= box.right || y < box.top || y >= box.bottom) return false;
 
-    // An open Drawer or another view sits over this one, so the rectangle alone would take its drops.
     const hit = document.elementFromPoint?.(x, y);
 
     return hit === undefined || (hit !== null && view.contains(hit));

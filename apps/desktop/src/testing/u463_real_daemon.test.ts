@@ -30,7 +30,6 @@ const observer = async (width: number, input: "keyboard" | "pointer", name: stri
   const profile = await mkdtemp(join(tmpdir(), "u463-browser-"));
   const config = join(profile, "agent-browser-config.json");
 
-  // An empty config excludes personal browser defaults and connections as well as environment overrides.
   await writeFile(config, "{}");
   const session = `u463-${process.pid}-${width}-${input}-${name}`;
 
@@ -47,7 +46,6 @@ const observer = async (width: number, input: "keyboard" | "pointer", name: stri
     return Array.isArray(reply) ? reply.at(-1)!.result : reply.data;
   };
 
-  // The sequential batch keeps readiness commands between inputs without reconnecting for each one.
   const batch = (...commands: string[][]) => browser("batch", "--bail", ...commands.map(command => command.map(arg => "'" + arg.replaceAll("'", "'\\''") + "'").join(" ")));
 
   const wait = (expression: string) => browser("wait", "--fn", expression);
@@ -63,14 +61,12 @@ const observer = async (width: number, input: "keyboard" | "pointer", name: stri
     try { await browser("close"); } finally {
       await real.stop();
       await rm(profile, { recursive: true, force: true }).catch(error => {
-        // Chromium cache helpers may finish after close; as in chromePage, leave only this temporary profile to the OS.
         if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOTEMPTY") throw error;
       });
     }
   } };
 };
 
-// The narrowest supported window is 1280 by 800.
 const width = 1280;
 
 {
@@ -108,7 +104,6 @@ const width = 1280;
         ["press", "Enter"]
       );
 
-      // The Door starts once rail.tree acknowledges the new Workstream row.
       await batch(
         ["wait", "--fn", `window.__u463Calls.some(call => call.method === 'rail.startDoor')`],
         ["wait", "--fn", `!!document.querySelector('.pane-screen textarea')`]
@@ -152,8 +147,6 @@ const width = 1280;
   }, 180_000);
 }
 
-// Cancel activates the Centre button the choose test reaches by both inputs, and the
-// boundary checks the served seam, not an input path, so both run by keyboard only.
 it(`u463_cancel_keeps_first_run_and_the_next_choice_opens_the_project ${width} keyboard`, async () => {
   const fixture = await observer(width, "keyboard", "cancel");
   const { real, browser, batch, wait, activate, app } = fixture;
@@ -168,7 +161,6 @@ it(`u463_cancel_keeps_first_run_and_the_next_choice_opens_the_project ${width} k
 
     await browser("eval", "window.__firstRun.cancelNextChoice()");
     await activate('[aria-label="Centre"] .choose-project > [data-button=primary]');
-    // The chooser's null result creates no asynchronous RPC work (state/projects.ts choose).
     expect((await browser("eval", "document.querySelectorAll('.project-tab [role=tab]').length")).result).toBe(0);
     expect(await app.rpc("rail.tree", null)).toEqual([]);
     expect(await app.rpc("terminal.list", null)).toEqual([]);
@@ -255,8 +247,6 @@ it("u2875d_real_import_reopen_and_resume", async () => {
       );
     };
 
-    // Imported rows already report idle. Wait for the new Attempt and Terminal so
-    // that status cannot acknowledge a resume/start which has not completed yet.
     const idle = async (id: string) => vi.waitFor(async () => {
       const node = (await app.rpc("rail.tree", null)).find((row) => row.id === id);
 
@@ -278,11 +268,9 @@ it("u2875d_real_import_reopen_and_resume", async () => {
       await browser("screenshot", join(captures, "imported-closed.png"));
     }
 
-    // A fresh page cannot reuse the old connection after a Daemon restart.
     await browser("open", "about:blank");
     await real.restart();
     await browser("open", `${real.base}/harness.html?view=workstreams&items=1&tabs=1&daemon=1`);
-    // The reopened App restores the selected child, and a closed fold never holds the selected row.
     await wait(`!!document.querySelector('.rail-row[data-id="${child.id}"]')`);
     await activate(`.rail-row[data-id="${child.id}"] .name`);
     await browser("eval", "(async () => { window.__importMenu = (await import('/src/testing/menuProbe.ts')).menuProbe; })()");
@@ -348,7 +336,6 @@ it("u4590_visible_launch_params_match_first_pty_grid", async () => {
   const { readFile, mkdtemp, writeFile, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const scratch = await mkdtemp(join(tmpdir(), "u4590-"));
-  // Reuse spawn.rs's kernel-size program rather than another vendor simulation.
   const source = await readFile(join(process.cwd(), "../../crates/agents/tests/scenarios/spawn.rs"), "utf8");
   const program = source.split('const SIZE_PROGRAM: &str = r#"exec python3 -c \'')[1]!.split("'\"#;")[0]!;
   const executable = join(scratch, "size-program");
@@ -413,7 +400,6 @@ it("u4590_visible_launch_params_match_first_pty_grid", async () => {
       const id = trace.outcome.result.terminal_id;
       const incarnation = (await app.rpc("terminal.list", null)).find(terminal => terminal.id === id)!.incarnation;
       let before = "";
-      // A resize redraw clears the screen; the output log retains the program's first frame.
       await expect.poll(async () => {
         const output = await app.rpc("terminal.catchUp", { id, incarnation, after: 0 });
         expect(output.kind).toBe("contiguous");
@@ -477,7 +463,6 @@ it.skipIf(!captureDir("A4899a"))("a4899a_a_blocked_door_takes_the_named_ask_in_t
     expect(prompt.text).toBe("");
     const blocker = await app.rpc("todo.create", { title: "Await review", body: null, blockers: null });
 
-    // The Todo follows its creator, so create it through the Door's public CLI identity.
     const { stdout } = await promisify(execFile)(resolve(process.cwd(), "../../target/debug/rup"),
       ["todo", "create", "Apply feedback", "--blockers", String(blocker.id), "--agent", door.id, "--json"],
       { cwd: real.dir, env: { ...process.env, RUPD_SOCKET: join(real.dir, "rupd.sock") } });

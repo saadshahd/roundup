@@ -13,7 +13,6 @@ const setup = () => {
   const terminal = spy.mock.instances.at(-1)!;
   spy.mockRestore();
   made.push(emulator);
-  // Real DOM selection needs an opened xterm; jsdom cannot create a WebGL context.
   emulator.show(document.body.appendChild(document.createElement("div")), false);
   const input: number[][] = [];
   emulator.onInput(bytes => input.push([...bytes]));
@@ -69,7 +68,6 @@ it.each(["$ ", "❯ "])("u4679_arabic_edits_preserve_program_input_%s", async pr
       await write('\r\x1b[2K' + prompt + text);
     }
 
-    // The fake program consumes exactly the bytes the emulator delivers, with DEL editing one character.
     let received = wide;
 
     for (const bytes of input) {

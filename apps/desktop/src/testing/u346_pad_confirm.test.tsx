@@ -6,7 +6,6 @@ import { openPad, openShelf, waitForReload } from "../pads/padsFixture";
 import { RpcError } from "../app/seam";
 import { openPadsSearch } from "./padsSearch";
 
-// jsdom has no layout, so the editor's scroll-to-selection asks a Range for rects it cannot give.
 Range.prototype.getClientRects ??= () => document.body.getClientRects();
 
 Range.prototype.getBoundingClientRect ??= () => document.body.getBoundingClientRect();
@@ -48,7 +47,6 @@ it("p2544d_stale_write_without_event_keeps_draft", async () => {
       name: "notes", text: "my draft", expectedRevision: 2, expectedIncarnation: pad.incarnation,
     });
     expect(field.value).toBe("my draft");
-    // Observation window: PadDrawer.tsx debounces autosave at 500 ms; a conflict must suppress it.
     await new Promise((done) => setTimeout(done, 550));
     expect(calls.filter((call) => call.method === "pad.write")).toHaveLength(2);
     fireEvent.click(screen.getByText("Use theirs"));
@@ -63,7 +61,6 @@ it("p2544d_stale_write_without_event_keeps_draft", async () => {
       { method: "pad.write", params: { name: "notes", text: "my draft", expectedRevision: 2, expectedIncarnation: pad.incarnation } },
       { method: "pad.write", params: { name: "notes", text: "after choice", expectedRevision: 3, expectedIncarnation: pad.incarnation } },
     ]));
-    // A list row carries no text: the open and each changed Revision (remote, intervening) are each one read.
     expect(calls.filter((call) => call.method === "pad.read")).toHaveLength(3);
   } finally {
     cleanup();
@@ -143,9 +140,6 @@ it("p2544e_reopen_saved_agent_work", async () => {
       await browser("press", "Enter");
       await editWalk(browser);
       await browser("wait", ".ProseMirror[role=textbox]");
-      // DrawerHost and styles.css's Shelf transitions finish independently before the next pointer input.
-      // Readiness comes after the lazy editor mounts, so its layout participates in the settled frame.
-      // Overlay thumbs follow a ScrollTimeline; only the wall-clock transitions finish at rest.
       await evaluate(`(async () => {
         await Promise.all(document.getAnimations()
           .filter(animation => animation.timeline === document.timeline && animation.effect.getComputedTiming().iterations !== Infinity)
