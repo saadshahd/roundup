@@ -1,5 +1,5 @@
 import { plainFailure } from "../app/refusalCopy";
-import { createEffect, createSignal, createMemo, For, onCleanup, refresh, Show, untrack } from "solid-js";
+import { createEffect, createSignal, createMemo, For, Loading, onCleanup, refresh, Show, untrack } from "solid-js";
 import { logFailureAs } from "../app/log";
 import type { JSX } from "@solidjs/web";
 import type { App, AppSettingsPage } from "../app/seam";
@@ -26,9 +26,7 @@ import { clearLegacyGpuTerminalFlag } from "../terminal/lazyEmulator";
 import { AlertSettings } from "./AlertSettings";
 import { chooseIconNames } from "../ui/Tip";
 import { ResetWarnings } from "./ResetWarnings";
-import { MachinesSettings } from "./MachinesSettings";
-import { PhoneSettings } from "./PhoneSettings";
-import { SharingSettings } from "./SharingSettings";
+import { lazyOnIdle } from "../app/idleChunks";
 import { settingsEntries } from "./entries";
 import { markControls } from "./place";
 import { EarlierVersions } from "./EarlierVersions";
@@ -36,9 +34,16 @@ import { LookForUpdates, UpdateRow, updateFailure } from "./UpdateRow";
 import { SettingsGroup, SettingsResults, SettingsShell } from "./SettingsShell";
 import { type ConnectedProject } from "../state/connectedProject";
 import { ProjectContent, ProjectTab } from "./ProjectPage";
+import { EnginesSettings } from "./EnginesSettings";
 import { createSettingsSearch } from "./search";
 import { createViewedProject } from "./viewedProject";
 import { createExtensionEntries, ExtensionContents, ExtensionTabs } from "./ExtensionPage";
+
+const MachinesSettings = lazyOnIdle("settings.machines", () => import("./MachinesSettings").then(module => module.MachinesSettings));
+
+const PhoneSettings = lazyOnIdle("settings.phone", () => import("./PhoneSettings").then(module => module.PhoneSettings));
+
+const SharingSettings = lazyOnIdle("settings.sharing", () => import("./SharingSettings").then(module => module.SharingSettings));
 
 /** The segment control loads with the first page that shows one, not with the App. */
 const SegmentGroup = <V extends string>(props: Parameters<typeof import("../ui/SegmentGroup").SegmentGroup<V>>[0]) =>
@@ -229,17 +234,12 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
 
   const chooseEngine = (engine: string) => {
     const list = offered()?.list;
-    const only = list?.engines.length === 1 ? list.engines[0]?.id : undefined;
-    const previous = appSettings().engine;
-    const same = previous === engine || (previous || only) === (engine || only);
-
     const patch: Parameters<typeof saveAppSettings>[0] = { engine, engineLabel: list?.engines.find(item => item.id === engine)?.label ?? "" };
 
-    if (!same) { patch.model = ""; patch.modelLabel = ""; }
+    if (appSettings().engine !== engine) { patch.model = ""; patch.modelLabel = ""; }
 
     save(patch);
   };
-
 
   const defaults = [{ value: "", label: copy.modelDefault }];
 
@@ -291,16 +291,17 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         ]} onValueChange={permissionMode => { if (permissionMode === "" || permissionMode === "default" || permissionMode === "acceptEdits" || permissionMode === "plan" || permissionMode === "auto") save({ permissionMode }); }} />
     ),
     engine: () => (
-          <Field.Root class="settings-field"><Field.Label>{copy.engine}</Field.Label><Combobox.Picker label={copy.engine} value={appSettings().engine} savedLabel={appSettings().engineLabel || copy.engine}
-            items={[...defaults, ...(offered()?.list?.engines ?? []).map(item => ({ value: item.id, label: item.label }))]}
+          <Field.Root class="settings-field"><Field.Label>{copy.engine}</Field.Label><Combobox.Picker label={copy.engine} value={appSettings().engine} savedLabel={appSettings().engineLabel || copy.editorAutomatic}
+            items={[{ value: "", label: copy.editorAutomatic }, ...(offered()?.list?.engines ?? []).filter(item => item.id !== "auto").map(item => ({ value: item.id, label: item.label }))]}
             onSelect={chooseEngine} /><Field.HelperText>{copy.engineHint}</Field.HelperText></Field.Root>
     ),
     model: () => (
-          <Field.Root class="settings-field"><Field.Label>{copy.model}</Field.Label><Combobox.Picker label={copy.model} value={appSettings().model} savedLabel={appSettings().modelLabel || copy.model}
+          <Show when={appSettings().engine !== ""}><Field.Root class="settings-field"><Field.Label>{copy.model}</Field.Label><Combobox.Picker label={copy.model} value={appSettings().model} savedLabel={appSettings().modelLabel || copy.model}
             items={[...defaults, ...((offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models ?? []).map(item => ({ value: item.id, label: item.label }))]}
-            onSelect={model => save({ model, modelLabel: (offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models.find(item => item.id === model)?.label ?? "" })} /><Field.HelperText>{copy.modelHint}</Field.HelperText></Field.Root>
+            onSelect={model => save({ model, modelLabel: (offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models.find(item => item.id === model)?.label ?? "" })} /><Field.HelperText>{copy.modelHint}</Field.HelperText></Field.Root></Show>
     ),
-    naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>, reports: () => <Deferred load={() => import("./ReportingSettings")} label={copy.automaticReports}>{module => <module.ReportingSettings app={props.app} />}</Deferred>,
+    engines: () => <EnginesSettings app={props.app} />, naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
+    reports: () => <Deferred load={() => import("./ReportingSettings")} label={copy.automaticReports}>{module => <module.ReportingSettings app={props.app} />}</Deferred>,
     codeEditor: () => {
       const saved = appSettings().codeEditor, installed = editors() ?? [];
 
@@ -391,6 +392,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         <Tabs.List aria-label={copy.settings}>
           <div class="settings-category" aria-hidden="true">{copy.categoryAgents}</div>
           <Tabs.Trigger value="Agents">{copy.settingsAgents}</Tabs.Trigger>
+          <Tabs.Trigger value="Engines">{copy.settingsEngines}</Tabs.Trigger>
           <Tabs.Trigger value="Alerts">{copy.settingsAlerts}</Tabs.Trigger>
           <ProjectTab viewed={viewed()} name={viewedConnection()?.project?.name ?? viewed()?.split("/").findLast(Boolean) ?? ""} />
           <div class="settings-category" aria-hidden="true">{copy.categoryLook}</div>
@@ -414,6 +416,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         {controls.engine()}{controls.model()}
         {controls.naming()}{controls.reports()}
       </SettingsGroup></Tabs.Content>
+      <Tabs.Content value="Engines"><SettingsGroup hideHeading name={copy.settingsEngines}>{controls.engines()}</SettingsGroup></Tabs.Content>
       <Tabs.Content value={copy.settingsProjectPage}><ProjectContent connection={viewedConnection()} /></Tabs.Content>
       <Tabs.Content value="Terminal"><SettingsGroup hideHeading name={copy.settingsTerminal}>
         {controls.fontFamily()}
@@ -432,7 +435,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         </section>
         {controls.focusMarkers()}<IconNames onFailure={setFailure} />
       </SettingsGroup></Tabs.Content>
-      <Tabs.Content value="Machines"><MachinesSettings app={props.app} project={props.project} /></Tabs.Content><Tabs.Content value="Phone"><SettingsGroup hideHeading name={copy.settingsPhone}><PhoneSettings app={props.app} project={props.project} connectionOf={props.connectionOf} /></SettingsGroup></Tabs.Content><Tabs.Content value="Sharing"><SettingsGroup hideHeading name={copy.settingsSharing}><SharingSettings app={props.app} project={props.project} /></SettingsGroup></Tabs.Content>
+      <Tabs.Content value="Machines"><Loading><MachinesSettings app={props.app} project={props.project} /></Loading></Tabs.Content><Tabs.Content value="Phone"><SettingsGroup hideHeading name={copy.settingsPhone}><Loading><PhoneSettings app={props.app} project={props.project} connectionOf={props.connectionOf} /></Loading></SettingsGroup></Tabs.Content><Tabs.Content value="Sharing"><SettingsGroup hideHeading name={copy.settingsSharing}><Loading><SharingSettings app={props.app} project={props.project} /></Loading></SettingsGroup></Tabs.Content>
       <Tabs.Content value="Pads"><SettingsGroup name={copy.settingsPads}>{controls.padWidth()}</SettingsGroup></Tabs.Content><ExtensionContents entries={extensions()} connection={viewedConnection()} />
       <Tabs.Content value="Updates"><SettingsGroup name={copy.settingsUpdates} action={<BusyButton kind="icon" aria-label={copy.checkForUpdates} busyLabel={copy.checkingForUpdates} busy={updates.checking()} onClick={() => updates.check()}><Icon name="rotate-cw" /></BusyButton>}>
         <Show when={updates.facts()}>{controls.lookForUpdates()}</Show>

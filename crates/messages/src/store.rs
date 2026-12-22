@@ -9,6 +9,8 @@ use rpc::OpenError;
 
 mod wakes;
 
+pub(crate) use receivers::SeenReceiver;
+
 use crate::pushes::{Payload, Payloads};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -234,10 +236,6 @@ impl Store {
             )
             .map_err(Error::internal)
             .map(|_| ())
-    }
-
-    pub(crate) fn receivers(&self) -> Result<Vec<String>, Error> {
-        self.db.prepare("SELECT id FROM receiver_generations UNION SELECT to_id FROM messages WHERE to_id != 'you'").and_then(|mut q| q.query_map([], |r| r.get(0))?.collect()).map_err(Error::internal)
     }
 
     pub(crate) fn generation(&self, agent: &str) -> Result<Option<ReceiverState>, Error> {
@@ -874,6 +872,7 @@ impl Store {
     }
 }
 
+mod receivers;
 mod routes;
 
 #[cfg(test)]

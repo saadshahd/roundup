@@ -35,11 +35,12 @@ const frame: Frame = {
 describe("ED12 the key comes from the model's own variable and its absence is an error", () => {
   it("ed12_the_key_is_read_from_the_models_own_variable", () => {
     const env: NodeJS.ProcessEnv = { OPENROUTER_API_KEY: KEY, HOME: home() };
-    open({ model: "openrouter/some-model" }, env, make);
+    open({ model: "openrouter/some-model" }, {}, env, make);
     expect(env.OPENROUTER_API_KEY).toBe(KEY);
     expect(() =>
       open(
         { model: "typesafe/jev-latest" },
+        {},
         { OPENROUTER_API_KEY: KEY, HOME: home() },
         make,
       ),
@@ -48,7 +49,6 @@ describe("ED12 the key comes from the model's own variable and its absence is an
 
   it("ed12_no_key_answers_an_error", async () => {
     vi.stubEnv("TYPESAFE_API_KEY", undefined);
-    vi.stubEnv("ROUNDUP_SECRET_APIKEY", undefined);
     let hook: Hook | undefined;
 
     register((_event, registered) => {
@@ -58,6 +58,7 @@ describe("ED12 the key comes from the model's own variable and its absence is an
     const dollar: Dollar = {
       settings: {
         get: async () => ({ model: "typesafe/jev-latest" }),
+        secret: async () => undefined,
       },
     };
 
@@ -70,7 +71,7 @@ describe("ED12 the key comes from the model's own variable and its absence is an
 
     const failure = (() => {
       try {
-        open({ model: "cloudflare/clef" }, env, make);
+        open({ model: "cloudflare/clef" }, {}, env, make);
 
         return "";
       } catch (error) {

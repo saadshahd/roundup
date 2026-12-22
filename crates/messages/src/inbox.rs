@@ -117,8 +117,17 @@ async fn load<'a>(
         let store = lock(&inner.store);
         let mut keep = Vec::with_capacity(notes.len());
         for m in notes {
-            if store.in_flight(m.id)? && lock(&inner.inbox_written).contains(&m.id) {
-                continue;
+            if store.in_flight(m.id)? {
+                if lock(&inner.inbox_written).contains(&m.id)
+                    || failure::awaits_receipt(inner, agent, m.id)
+                {
+                    continue;
+                }
+                if failure::has_receipt_record(inner, agent, at, m.id) {
+                    failure::hold(inner, &[m.id], Some(failure::UNCONFIRMED));
+                    failure::record(inner, agent, failure::UNCONFIRMED);
+                    continue;
+                }
             }
             let waiting = failure::waiting_reason(failure::admitted(inner, agent, &m), state);
             failure::hold(inner, &[m.id], waiting);
@@ -479,11 +488,18 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn setup(path: &Path) -> (Messages, Arc<BatchRail>, Arc<BatchInbox>) {
+        setup_at(path, Arc::new(|| 100_000))
+    }
+
+    pub(crate) fn setup_at(
+        path: &Path,
+        clock: Arc<dyn Fn() -> i64 + Send + Sync>,
+    ) -> (Messages, Arc<BatchRail>, Arc<BatchInbox>) {
         let rail = Arc::new(BatchRail::default());
         lock(&rail.nodes).push(live("m"));
         let env = Env {
             touches: Arc::new(provenance::Touches::in_memory().unwrap()),
-            clock: Arc::new(|| 100_000),
+            clock,
             fault: Arc::new(|_| Ok(())),
         };
         let messages = Messages::open_with(path, Bus::new(), rail.clone(), env).unwrap();

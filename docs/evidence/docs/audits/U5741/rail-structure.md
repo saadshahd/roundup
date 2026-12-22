@@ -2,7 +2,7 @@
 
 Audited main: `ed2bac6a9f8055f84e72624792b975411f15b0b7`, 2026-11-03. Continue the existing inventory. This is neither the complete inventory nor an owner decision request; no deletion is authorized.
 
-[Inspected sources and direction](catalogues/rail-structure-source.json) pin this slice independently of earlier evidence. [Rendered openings](rendered-rail-structure.json) use a fresh isolated headless session, the existing fake Daemon and dark 1512×950. They establish webview reachability and boundary calls, not real filesystem/editor/clipboard effects, native appearance, Message delivery or persisted reopening.
+[Inspected sources and direction](https://github.com/saadshahd/roundup/blob/89e1b64bcb5122f5cbadd99fb7a32c79061854e6/docs/evidence/docs/audits/U5741/catalogues/rail-structure-source.json) pin this slice independently of earlier evidence. [Rendered openings](https://github.com/saadshahd/roundup/blob/89e1b64bcb5122f5cbadd99fb7a32c79061854e6/docs/evidence/docs/audits/U5741/rendered-rail-structure.json) use a fresh isolated headless session, the existing fake Daemon and dark 1512×950. They establish webview reachability and boundary calls, not real filesystem/editor/clipboard effects, native appearance, Message delivery or persisted reopening.
 
 ## Reading the decisions
 

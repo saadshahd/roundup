@@ -1,8 +1,9 @@
 use std::path::Path;
 
-use contracts::extension::SettingKind;
+use contracts::extension::{LastAnswer, SettingKind};
 use contracts::extension_install::{ExtensionRow, ExtensionSource, RemoveParams, SetSecretParams};
 use rpc::{RpcError, code};
+use tokio::task::JoinHandle;
 
 use super::{Host, Loaded, manifest, secrets};
 use crate::Daemon;
@@ -52,15 +53,16 @@ impl Host {
         rows
     }
 
-    pub(crate) fn set_secret(&self, p: &SetSecretParams) -> Result<(), RpcError> {
+    pub(crate) fn set_secret(&self, p: &SetSecretParams) -> Result<JoinHandle<()>, RpcError> {
+        let daemon = self.daemon()?;
         let (name, declared) = self.declared_in(&p.dir)?;
         let kind = declared
             .iter()
             .find(|decl| decl.name == p.name && secrets::kept(decl.kind))
             .map(|decl| decl.kind);
         let account = secrets::account(&name, &p.name);
-        let kept = match (kind, p.header.as_deref()) {
-            (Some(SettingKind::Secret), None) => p.value.clone(),
+        let (kept, note) = match (kind, p.header.as_deref()) {
+            (Some(SettingKind::Secret), None) => (p.value.clone(), String::new()),
             (Some(SettingKind::Headers), Some(header))
                 if hyper::header::HeaderName::from_bytes(header.as_bytes()).is_ok() =>
             {
@@ -70,10 +72,12 @@ impl Host {
                 } else {
                     rows.insert(header.into(), p.value.clone().into());
                 }
+                let names: Vec<_> = rows.keys().map(String::as_str).collect();
+                let note = names.join(",");
                 if rows.is_empty() {
-                    String::new()
+                    (String::new(), note)
                 } else {
-                    serde_json::Value::Object(rows).to_string()
+                    (serde_json::Value::Object(rows).to_string(), note)
                 }
             }
             (Some(SettingKind::Headers), _) => {
@@ -92,34 +96,13 @@ impl Host {
         if kept.is_empty() {
             self.secrets.delete(&account)
         } else {
-            self.secrets.set(&account, &kept)
+            self.secrets.set(&account, &kept, &note)
         }
-        .map_err(RpcError::internal)
+        .map_err(RpcError::internal)?;
+        Ok(self.rescan(daemon, &p.dir))
     }
 
-    pub(super) fn secret_env(&self, manifest: &manifest::Manifest) -> Vec<(String, String)> {
-        self.secret_values(
-            &manifest.name,
-            &manifest
-                .settings
-                .iter()
-                .filter(|decl| secrets::kept(decl.kind))
-                .map(|decl| decl.name.clone())
-                .collect::<Vec<_>>(),
-        )
-    }
-
-    pub(crate) fn secret_values(&self, extension: &str, names: &[String]) -> Vec<(String, String)> {
-        names
-            .iter()
-            .filter_map(|name| {
-                let value = self.secrets.get(&secrets::account(extension, name))?;
-                Some((name.clone(), value))
-            })
-            .collect()
-    }
-
-    pub(crate) fn remove(&self, p: &RemoveParams) -> Result<tokio::task::JoinHandle<()>, RpcError> {
+    pub(crate) fn remove(&self, p: &RemoveParams) -> Result<JoinHandle<()>, RpcError> {
         let daemon = self.daemon()?;
         let mut parts = Path::new(&p.dir).components();
         if !(matches!(parts.next(), Some(std::path::Component::Normal(_)))
@@ -162,12 +145,7 @@ impl Host {
                 .map_err(RpcError::internal)?;
         }
         daemon.agents.set_extension_on(&p.dir, false)?;
-        if let Some(loaded) = self.state.lock().loaded.get_mut(&p.dir) {
-            loaded.fingerprint.clear();
-        }
-        Ok(tokio::spawn(async move {
-            daemon.extensions.scan(&daemon).await;
-        }))
+        Ok(self.rescan(daemon, &p.dir))
     }
 
     fn declared_in(
@@ -190,6 +168,7 @@ impl Host {
         print: String,
         manifest: Option<&manifest::Manifest>,
     ) {
+        let bundled = self.ships(folder);
         let mut state = self.state.lock();
         let loaded = state.loaded.entry(folder.into()).or_insert_with(|| Loaded {
             fingerprint: String::new(),
@@ -201,9 +180,13 @@ impl Host {
             shown: None,
             health: None,
             settings: Vec::new(),
+            last_answer: LastAnswer::default(),
             description: None,
             off: false,
+            toggles: agents::claude_code::Toggles::default(),
+            bundled,
         });
+        loaded.bundled = bundled;
         loaded.fingerprint = print;
         if let Some(manifest) = manifest {
             loaded.name.clone_from(&manifest.name);

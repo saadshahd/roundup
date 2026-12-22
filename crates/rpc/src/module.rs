@@ -41,6 +41,8 @@ pub trait EventLog: Send + Sync {
 
 const FRAME_HEAD: &[u8] = br#"{"jsonrpc":"2.0","method":"event","params":"#;
 
+const SEQ_HEAD: &[u8] = br#"{"seq":"#;
+
 /// An Event encoded once, as the `event` notification line every subscriber writes. Clones share
 /// the one buffer.
 #[derive(Clone)]
@@ -64,7 +66,15 @@ impl Published {
     pub fn saved(seq: u64, json: &[u8]) -> Self {
         let mut line = Vec::with_capacity(FRAME_HEAD.len() + json.len() + 2);
         line.extend_from_slice(FRAME_HEAD);
-        line.extend_from_slice(json);
+        match json.strip_prefix(b"{") {
+            Some(rest) if !json.starts_with(SEQ_HEAD) => {
+                line.extend_from_slice(SEQ_HEAD);
+                line.extend_from_slice(seq.to_string().as_bytes());
+                line.push(b',');
+                line.extend_from_slice(rest);
+            }
+            _ => line.extend_from_slice(json),
+        }
         Self::framed(Some(seq), None, line)
     }
 

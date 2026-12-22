@@ -292,7 +292,11 @@ impl Daemon {
             && let Some(Value::Array(agents)) = params.get_mut("agents")
         {
             for agent in agents.iter_mut() {
-                string(&nodes, actor, last_id, agent, false)?;
+                if let Err(error) = string(&nodes, actor, last_id, agent, false)
+                    && error.code != code::NOT_FOUND
+                {
+                    return Err(error);
+                }
             }
         }
         if inputs == Inputs::Rewind
