@@ -670,11 +670,11 @@ async fn o21_a_place_new_title_is_cut_to_six_words() {
 }
 
 #[tokio::test]
-async fn o21_a_long_ask_is_still_refused_in_every_caller_placed() {
+async fn o22_a_long_ask_is_stored_whole_in_a_placed_part() {
     let dir = tempfile::tempdir().unwrap();
     let h = Harness::open(dir.path());
     let text = "x".repeat(212);
-    let err = h
+    let ask = h
         .asks
         .call(
             &h.ctx,
@@ -684,7 +684,6 @@ async fn o21_a_long_ask_is_still_refused_in_every_caller_placed() {
             ]}),
         )
         .await
-        .unwrap_err();
-    assert_eq!(err.code, rpc::code::INVALID_PARAMS);
-    assert!(!err.message.contains("title"), "{}", err.message);
+        .unwrap();
+    assert_eq!(ask["parts"][0]["text"], text);
 }

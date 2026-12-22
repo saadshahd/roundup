@@ -36,6 +36,10 @@ P5 says "a dropped or rejected Agent leaves no worktree and no branch". The user
 
 `RailNode` gains `worktree: {path, branch, base} | null`; every caller of `RailNode` (the webview's `railFixture`, `seeds.ts`, the e2e tests) changes in that PR. `rail.remove` gains the error `worktree_unlanded` (A16 does not; it is G5's), and `agent.spawn` and `rail.startDoor` the codes of G2. The error codes are existing `rpc::code` constants with a lowercase prefix in the message (see `scenarios/worktrees.md`), so `crates/rpc` is untouched. `agent.worktreeState` returns `{ahead, behind, dirty}`, which is not a Status (`GLOSSARY.md`), so its name avoids that word. The Agents module owns the `project.*` methods (it adds `project` to its namespaces; the App's `project` command is a seam command, not RPC). No UI scenario is written here: a Rail badge for ahead, behind and dirty, and a Landing button, come after this lands.
 
+## This repository's packages
+
+Each Worktree of this repository links its Node packages to one copy in pnpm's store (`scenarios/worktree-location.md`, WL11651). Change a package only through `patches/`, which gives the patched package its own copy; never edit a file inside `node_modules`, since every Worktree on that package version reads it. To go back to a full copy in each Worktree, set `enableGlobalVirtualStore: false` in `pnpm-workspace.yaml` and run `pnpm install`. Each Worktree keeps its own Rust `target/`.
+
 ## Open for the user
 
 - `~/.claude.json` keeps a pre-trust entry (A4) for each Worktree path; discarding or removing a Worktree does not clean it, and legacy Worktree paths are never reused, so those entries are only clutter. Enrolled paths stay fixed across assignments.
@@ -80,7 +84,7 @@ Before switching, canonical path, repository identity, git registration, branch 
 
 Clean removal retains the enrolled directory and ignored files at the same path on a parked detached commit, deleting only the Agent branch and node after all users stop and a second clean/landed check passes. Dirty or ahead work remains attached to its stopped Agent. Explicit discard may discard Agent work but retains dependency roots; unenrollment does not delete the directory. G6's fresh-directory rollback deletion never applies to enrolled paths. G9 removal/rollback must likewise preserve enrolled directories and ignored files. Failed metadata restoration reports recovery instructions and retains the path.
 
-No vendor-specific orchestration, automatic adoption, ecosystem detection, copy engine or background replenishment is included. Inspection/editor opening and Terminal integration belong to their own work orders. Shared writable dependency symlinks between active assignments are prohibited. Project commands supply ecosystem knowledge and validate/refresh retained `.env` without logging secrets.
+No vendor-specific orchestration, automatic adoption, ecosystem detection, copy engine or background replenishment is included. Inspection/editor opening and Terminal integration belong to their own work orders. roundup makes no shared writable dependency links between active assignments. A Project's own package manager may link them to one shared copy, as this repository's pnpm does (WL11651a). Project commands supply ecosystem knowledge and validate/refresh retained `.env` without logging secrets.
 
 ### Reuse evidence and decision
 

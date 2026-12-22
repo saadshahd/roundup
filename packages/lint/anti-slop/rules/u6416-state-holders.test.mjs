@@ -35,6 +35,8 @@ test("u6416_state_holder_lints", () => {
     ["no-null-component", "const Host = (props) => { createEffect(() => props.on()); return null; };", 1],
     ["no-null-component", "const Host = (props) => { createEffect(() => props.on()); return document.title; };", 0],
     ["no-promise-chain-queue", "const queue = createQueue(); queue.add(() => work());", 0],
+    ["no-raw-row-read", "while (buffer.getLine(row + 1)?.isWrapped) row++;", 1],
+    ["no-raw-row-read", "while (rowAt(buffer, row + 1)?.isWrapped) row++;", 0],
   ];
 
   try {

@@ -9,6 +9,7 @@ license = "MIT"
 version = "0.0.0"
 
 [workspace.dependencies]
+async-recursion = "1.2"
 async-trait = "0.1"
 base64 = "0.23"
 portable-pty = "0.9"

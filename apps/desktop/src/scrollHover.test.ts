@@ -5,6 +5,8 @@ const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => r
 
 it("u3800g_scroll_hover_marks_new_areas", async () => {
   trackScrollbars(document);
+  expect(document.documentElement.hasAttribute("data-scrollbars")).toBe(true);
+
   const area = document.body.appendChild(document.createElement("div"));
 
   area.style.overflowY = "auto";

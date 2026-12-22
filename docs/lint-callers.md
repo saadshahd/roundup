@@ -54,7 +54,6 @@ Each executable edge below reaches CI or the human instructions below; none depe
 | `lint` | `justfile`, `lint-web` → `pre.yml` | `pnpm lint` |
 | `typecheck` | `justfile`, `lint-web` → `pre.yml` | `pnpm typecheck` |
 | `slop` | `justfile`, `lint-web` → `pre.yml` | `pnpm slop` |
-| `postinstall` | pnpm install lifecycle; `.github/actions/setup/action.yml` | `pnpm install --frozen-lockfile` automatically runs `postinstall` |
 | `prepare` | pnpm install lifecycle; `.github/actions/setup/action.yml` | `pnpm install --frozen-lockfile` automatically runs `prepare` |
 | `lint:styles` | `justfile`, `lint-web` → `pre.yml` | `pnpm lint:styles` |
 | `lint:cycles` | `justfile`, `lint-web` → `pre.yml` | `pnpm lint:cycles` |

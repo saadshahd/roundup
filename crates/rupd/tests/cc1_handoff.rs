@@ -166,6 +166,7 @@ async fn cc1_no_context_count_reaches_a_result() {
 #[tokio::test]
 async fn hb2_a_handoff_leaves_no_ended_note_about_the_todos_it_handed_over() {
     let run = Run::start().await;
+    std::fs::write(run.dir.path().join("order-submit"), "accept").unwrap();
     let call = |method: &'static str, params: Value| {
         let user = run.user.clone();
         async move { user.request(method, params).await.unwrap() }

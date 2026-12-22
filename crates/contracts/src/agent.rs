@@ -237,8 +237,7 @@ pub enum Order {
         #[specta(optional, type = String)]
         title: Option<String>,
         #[schemars(
-            length(max = 200),
-            description = "O7, O18: what the Agent is asked to do, at most 200 characters."
+            description = "O7, O22: what the Agent is asked to do, one short line; over 200 characters it is shown cut and the whole text is kept."
         )]
         ask: String,
         #[schemars(
