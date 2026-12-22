@@ -21,7 +21,7 @@ it("u3799_the_event_and_cmd_comma_open_app_settings_with_four_groups", async () 
   await screen.findByRole("button", { name: /Choose/ });
   fireEvent.keyDown(window, { key: ",", code: "Comma", metaKey: true });
   const view = await screen.findByRole("region", { name: "Settings" });
-  expect(within(view).getAllByRole("tab").map(item => item.textContent)).toEqual(["Agents", "Alerts", "Appearance", "Terminal", "Editor", "Pads", "Shortcuts", "Machines", "Phone", "Sharing", "All extensions", "Updates"]);
+  expect(within(view).getAllByRole("tab").map(item => item.textContent)).toEqual(["Agents", "Engines", "Alerts", "Appearance", "Terminal", "Editor", "Pads", "Shortcuts", "Machines", "Phone", "Sharing", "All extensions", "Updates"]);
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.keyDown(window, { key: ",", code: "Comma", metaKey: true });
   expect(screen.getByRole("region", { name: "Settings" })).toBe(view);
@@ -241,7 +241,7 @@ it.each([false, true])("u4277a_sections_work_by_pointer_and_keyboard_project_%s"
   const tabs = new Map(within(view).getAllByRole("tab").map(tab => [tab.getAttribute("data-value"), tab]));
 
   // U7887a: a selected Project adds its Project page after Agents.
-  const pages = project ? ["Agents", "Alerts", "Project", "Appearance", "Terminal", "Editor", "Pads", "Shortcuts"] : ["Agents", "Alerts", "Appearance", "Terminal", "Editor", "Pads", "Shortcuts"];
+  const pages = project ? ["Agents", "Engines", "Alerts", "Project", "Appearance", "Terminal", "Editor", "Pads", "Shortcuts"] : ["Agents", "Engines", "Alerts", "Appearance", "Terminal", "Editor", "Pads", "Shortcuts"];
 
   const categories = [...view.querySelectorAll(".settings-category")].map(heading => heading.textContent ?? "");
 
