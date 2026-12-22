@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use agents::{IDLE_END_AFTER, IdleWatch};
 use contracts::agent::EndedBy;
@@ -12,9 +11,11 @@ use crate::common::{Fixture, until_file};
 use crate::ise8838::idle_job;
 use crate::resume::CONVERSATION;
 
-const LINE: &str = "the user did not interrupt you. Go on with your order.";
-const PROGRAM: &str =
-    "echo $$ > pid; echo \"$@\" > argv.txt; trap 'exit 0' USR1; while :; do sleep 0.2; done";
+pub(crate) const LINE: &str =
+    "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.";
+const PROGRAM: &str = "echo $$ > pid; echo \"$@\" > argv.txt; stty raw -echo; \
+     printf '\\033]0;\\342\\234\\263 Claude Code\\007'; \
+     trap 'exit 0' USR1; cat >> typed <&0 & while :; do sleep 0.2; done";
 
 fn signal(sig: &str, pid: &str) {
     std::process::Command::new("kill")
@@ -66,9 +67,8 @@ async fn ended_by(f: &mut Fixture, by: EndedBy) -> String {
     id
 }
 
-async fn resumed_argv(f: Fixture, id: &str) -> String {
-    let argv = f.dir.path().join("argv.txt");
-    std::fs::remove_file(&argv).ok();
+async fn resumed_typed(f: Fixture, id: &str, told: bool) -> String {
+    std::fs::remove_file(crate::steer::typed(&f)).ok();
     let f = Arc::new(f);
     let before = f.attempt(id).await;
     let resuming = {
@@ -77,16 +77,12 @@ async fn resumed_argv(f: Fixture, id: &str) -> String {
     };
     f.until_attempt_changed(id, &before).await;
     f.session_start(id, CONVERSATION, "resume").await.unwrap();
-    resuming.await.unwrap().unwrap();
-    let mut tick = tokio::time::interval(Duration::from_millis(20));
-    for _ in 0..500 {
-        let text = std::fs::read_to_string(&argv).unwrap_or_default();
-        if text.ends_with('\n') {
-            return text;
-        }
-        tick.tick().await;
+    if told {
+        crate::steer::until_typed(&f, crate::steer::paste(LINE).len()).await;
+        crate::steer::signal(&f, id, "UserPromptSubmit").await;
     }
-    panic!("no launch ever resumed");
+    resuming.await.unwrap().unwrap();
+    crate::steer::read(&crate::steer::typed(&f))
 }
 
 #[tokio::test]
@@ -102,8 +98,8 @@ async fn osr1_a_resume_after_a_roundup_stop_tells_the_agent_to_go_on() {
     ] {
         let mut f = Fixture::running(PROGRAM);
         let id = ended_by(&mut f, by).await;
-        let argv = resumed_argv(f, &id).await;
-        assert_eq!(argv.contains(LINE), told, "{by:?}: {argv}");
+        let typed = resumed_typed(f, &id, told).await;
+        assert_eq!(typed.contains(LINE), told, "{by:?}: {typed}");
     }
 }
 

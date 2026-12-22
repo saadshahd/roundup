@@ -325,7 +325,7 @@ async fn ise8870a_a_user_prompt_to_an_idle_ended_job_resumes_it() {
     f.until_attempt_changed(&id, &old).await;
     f.session_start(&id, CONVERSATION, "resume").await.unwrap();
 
-    let text = crate::steer::paste("carry on");
+    let text = crate::steer::paste(&format!("{}\n\ncarry on", crate::osr::LINE));
     let typed = crate::steer::until_typed(&f, text.len()).await;
     assert_eq!(typed.matches("carry on").count(), 1, "{typed:?}");
     crate::steer::signal(&f, &id, "UserPromptSubmit").await;

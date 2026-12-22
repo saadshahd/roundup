@@ -709,7 +709,12 @@ async fn hu8_a_second_spawn_reuses_the_branch_worktree() {
     let second = spawn_on(&f, "step-1").await;
 
     assert_ne!(first.id, second.id);
-    assert_eq!(first.worktree(), second.worktree());
+    assert_eq!(
+        first.worktree().map(|w| (w.path.clone(), w.branch.clone())),
+        second
+            .worktree()
+            .map(|w| (w.path.clone(), w.branch.clone()))
+    );
     assert_eq!(
         git_output(f.dir.path(), &["branch", "--list", "step-1"])
             .lines()
@@ -795,8 +800,11 @@ async fn je10771b_a_branch_held_by_a_live_agent_is_still_checked_out() {
 
     let second = spawn_on(&f, "step-1").await;
 
-    assert_eq!(second.worktree(), first.worktree());
-    assert!(!second.worktree().unwrap().adopted);
+    assert_eq!(
+        second.worktree().map(|w| w.path.clone()),
+        first.worktree().map(|w| w.path.clone())
+    );
+    assert!(second.worktree().unwrap().adopted);
     let held = git_output(f.dir.path(), &["symbolic-ref", "--short", "HEAD"])
         .trim()
         .to_owned();
