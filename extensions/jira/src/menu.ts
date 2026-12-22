@@ -1,6 +1,6 @@
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import type { MenuItem } from "../../../packages/contracts/generated/extension_board/MenuItem";
-import type { Ticket } from "./twg.ts";
+import type { Ticket } from "./rest.ts";
 
 export type Live = { readonly id: string; readonly name: string; readonly state: string; readonly branch: string };
 
@@ -20,9 +20,9 @@ export const nameOf = (ticket: Ticket): string => `${ticket.key} ${words(ticket.
 
 export const branchOf = (ticket: Ticket): string => `${ticket.key.toLowerCase()}-${slugOf(ticket.summary)}`.replace(/-+$/, "");
 
-export const startPrompt = (ticket: Ticket): string => `Deliver Jira ticket ${ticket.key}: ${ticket.summary}\n${ticket.url}\n\nRead it with \`twg jira view ${ticket.key}\`, do the work, and move it with \`twg\` when it is done.`;
+export const startPrompt = (ticket: Ticket): string => `Deliver Jira ticket ${ticket.key}: ${ticket.summary}\n${ticket.url}\n\nRead it at that link, do the work, and move it when it is done.`;
 
-export const sendMessage = (ticket: Ticket): string => `About Jira ticket ${ticket.key}: ${ticket.summary}\n${ticket.url}\n\nYou can read and move it with \`twg\`.`;
+export const sendMessage = (ticket: Ticket): string => `About Jira ticket ${ticket.key}: ${ticket.summary}\n${ticket.url}`;
 
 const field = (elements: Panel["elements"], id: string, label: string, name: string, value: string): string => {
 	elements[id] = { kind: "input", label, name, value };

@@ -451,17 +451,20 @@ impl Shared {
         drafts: &HashMap<String, u32>,
         finished: u64,
     ) -> Result<RailNode, RpcError> {
+        let mut ci = None;
         // A5287: the guards of `agent.makeWorkstream` and `agent.saveAsMode`.
         if let Role::Agent(agent) = &mut node.role {
-            agent.can_make_workstream = agent.mode_prompt.is_none()
-                && node.base.parent.is_none()
-                && rail.has_conversation(crate::rail::agent_id(&node.base.id)?)?;
+            agent.can_make_workstream =
+                agent.mode_prompt.is_none() && node.base.parent.is_none() && agent.door.can_resume;
             agent.can_save_as_mode = agent.mode_prompt.is_none()
                 && matches!(
                     Launcher::load_lean(&self.rail_view.data_dir, &node.base.id),
                     Ok(Some(_))
                 );
-            agent.can_continue_here = match rail.ci_link(crate::rail::agent_id(&node.base.id)?)? {
+            if agent.place.is_some() {
+                ci = rail.ci_link(crate::rail::agent_id(&node.base.id)?)?;
+            }
+            agent.can_continue_here = match &ci {
                 Some(link) => crate::continue_ci::switched_on(rail, &link.dir)?,
                 None => false,
             };
@@ -543,10 +546,7 @@ impl Shared {
         {
             door.status = Some(status.clone());
             door.status_revision = Some(Ordinal::first());
-        } else if let Some(status) = rail
-            .ci_link(crate::rail::agent_id(id)?)?
-            .and_then(|link| link.status)
-        {
+        } else if let Some(status) = ci.and_then(|link| link.status) {
             door.status = Some(status);
             door.status_revision = Some(Ordinal::first());
         }

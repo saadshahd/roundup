@@ -3,17 +3,20 @@ import { z } from "zod";
 import { type Agent, createBoard } from "./board.ts";
 import type { Filter } from "./model.ts";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
-import { spawnTwg } from "./twg.ts";
+import { createJira } from "./rest.ts";
 
 type Kept = Readonly<Record<string, string>> | Filter | null;
 
 type Dollar = {
+	readonly settings: { get(): Promise<Settings>; secret(of: { name: "apiToken" }): Promise<string | null> };
 	readonly store: { get(p: { key: string }): Promise<Kept>; set(p: { key: string; value: Kept }): Promise<object> };
 	readonly rail: { tree(): Promise<readonly { id: string; kind: string; name: string; branch?: string | null; status?: { kind: string } | null }[]> };
 	readonly agents: { spawn(p: { cwd: string; prompt: string; name: string; worktree: { branch: string }; visibility: "shown" }): Promise<{ id: string }> };
 	readonly messages: { send(p: { to: string; kind: "note"; body: string }): Promise<object> };
 	readonly daemon: { ping(): Promise<{ project: string }> };
 };
+
+type Settings = { readonly site: string; readonly email: string; readonly projectKey: string };
 
 type Hello = { readonly granted: readonly string[] };
 
@@ -33,7 +36,7 @@ const Chosen = z.enum(["mine", "all"]);
 
 export function register(on: On, _hello: Hello | null, $: Dollar): void {
 	const board = createBoard({
-		exec: spawnTwg,
+		jira: createJira(async () => ({ ...(await $.settings.get()), apiToken: (await $.settings.secret({ name: "apiToken" })) ?? "" }), fetch),
 		show: (panel) => on.show(panel),
 		agents: async (): Promise<readonly Agent[]> => (await $.rail.tree()).filter((node) => node.kind === "agent").map((node) => ({ id: node.id, name: node.name, state: node.status?.kind ?? "", branch: node.branch ?? "" })),
 		filter: async () => Chosen.nullable().catch(null).parse(await $.store.get({ key: "filter" })),

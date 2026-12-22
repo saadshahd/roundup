@@ -1,6 +1,27 @@
 use super::*;
 
 impl Shared {
+    pub(super) fn screen_tail(&self, terminal_id: &str) -> String {
+        let Ok(screen) = self.terminals.read_screen(terminal_id, None) else {
+            return "the screen could not be read".to_owned();
+        };
+        let mut rows: Vec<&str> = screen
+            .lines
+            .iter()
+            .rev()
+            .map(|line| line.trim())
+            .filter(|line| !line.is_empty())
+            .take(5)
+            .collect();
+        rows.reverse();
+        let tail = rows.join(" / ");
+        let end = (0..=tail.len().min(500))
+            .rev()
+            .find(|&end| tail.is_char_boundary(end))
+            .unwrap_or(0);
+        format!("screen: {}", tail.get(..end).unwrap_or_default())
+    }
+
     pub(super) fn quiet_prompt_ends_turn(&self, id: &str, terminal_id: &str) -> bool {
         let attempt = match self.runs().slot(id) {
             Some(Slot::Running(run)) => run.attempt().to_owned(),

@@ -2,7 +2,7 @@ import type { Panel } from "../../../packages/contracts/generated/extension/Pane
 import { type Filter, laneOf } from "./model.ts";
 import { branchOf, nameOf, sendMessage, startPrompt } from "./menu.ts";
 import { type Linked, lineOf, panelOf, type View } from "./panel.ts";
-import { addToSprint, type Exec, moveTicket, type Read, readJira, type Reply, type Ticket } from "./twg.ts";
+import type { Jira, Read, Reply, Ticket } from "./rest.ts";
 
 const EVERY_MS = 60_000;
 
@@ -11,7 +11,7 @@ export type Agent = { readonly id: string; readonly name: string; readonly state
 export type Edited = Readonly<Record<string, string>>;
 
 export type Host = {
-	readonly exec: Exec;
+	readonly jira: Jira;
 	readonly show: (panel: Panel) => Promise<void>;
 	readonly agents: () => Promise<readonly Agent[]>;
 	readonly filter: () => Promise<Filter | null>;
@@ -61,9 +61,9 @@ export const createBoard = (host: Host) => {
 		await host.show(panelOf(view));
 	};
 
-	const ticketOf = (key: string): Ticket | undefined => [...(last?.sprint.tickets ?? []), ...(last?.backlog ?? [])].find((ticket) => ticket.key === key);
+	const ticketOf = (key: string): Ticket | undefined => [...(last?.sprint?.tickets ?? []), ...(last?.backlog ?? [])].find((ticket) => ticket.key === key);
 
-	const inProgress = (): string => last?.sprint.tickets.find((ticket) => ticket.category === "indeterminate" && laneOf(ticket) === "progress")?.status ?? "In Progress";
+	const inProgress = (): string => last?.sprint?.tickets.find((ticket) => ticket.category === "indeterminate" && laneOf(ticket) === "progress")?.status ?? "In Progress";
 
 	const link = async (key: string, agent: string): Promise<void> => host.setLinks({ ...(await host.links()), [key]: agent });
 
@@ -79,7 +79,7 @@ export const createBoard = (host: Host) => {
 	const handed = async (ticket: Ticket, agent: string): Promise<void> => {
 		await link(ticket.key, agent);
 
-		if (ticket.category === "new") await changed(moveTicket(host.exec, ticket.key, inProgress()));
+		if (ticket.category === "new") await changed(host.jira.move( ticket.key, inProgress()));
 		else await draw();
 	};
 
@@ -98,7 +98,7 @@ export const createBoard = (host: Host) => {
 			do {
 				again = false;
 
-				const read = await readJira(host.exec);
+				const read = await host.jira.read();
 
 				if (!selected) return;
 
@@ -138,10 +138,10 @@ export const createBoard = (host: Host) => {
 
 			await draw();
 		},
-		move: async (key: string, status: string): Promise<void> => changed(moveTicket(host.exec, key, status)),
+		move: async (key: string, status: string): Promise<void> => changed(host.jira.move( key, status)),
 		add: async (keys: readonly string[]): Promise<void> => {
 			for (const key of keys) {
-				const reply = await addToSprint(host.exec, key);
+				const reply = await host.jira.add(key);
 
 				if (!reply.ok) {
 					notice = lineOf(reply.failure);

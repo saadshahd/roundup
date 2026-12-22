@@ -658,6 +658,31 @@ mod tests {
         assert_eq!(git(dir.path(), &["branch", "--list", "kept"]), "kept");
     }
 
+    #[test]
+    fn af8717n_a_deleted_branch_leaves_no_config_section() {
+        let (dir, git_, _) = fixture();
+        git(dir.path(), &["branch", "kept"]);
+        let on = |id: &str, branch: &str| {
+            let plan = git_.plan_on(dir.path(), id, Some(branch)).unwrap();
+            git_.provision(dir.path(), &plan).unwrap()
+        };
+        let worktrees = [on("made", "chosen"), on("kept", "kept")];
+        for name in ["chosen", "kept"] {
+            git(
+                dir.path(),
+                &["config", &format!("branch.{name}.remote"), "."],
+            );
+        }
+        for w in worktrees {
+            let aside = git_.remove_aside(dir.path(), &w, false).unwrap().unwrap();
+            super::super::delete_aside(&aside).unwrap();
+        }
+        assert_eq!(
+            git(dir.path(), &["config", "--get-regexp", "^branch\\."]),
+            "branch.kept.remote ."
+        );
+    }
+
     fn ref_exists(dir: &Path, reference: &str) -> bool {
         !git(dir, &["for-each-ref", reference]).is_empty()
     }

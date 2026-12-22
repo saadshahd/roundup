@@ -603,6 +603,17 @@ fn m2219_on_brief_is_unchanged() {
 }
 
 #[test]
+fn u11822a_the_brief_shows_confidence_as_level_and_reason() {
+    for role in [Role::Agent, Role::Door] {
+        let text = brief(&setup(), "7", role);
+        assert!(
+            text.contains("`confidence` as `{level, reason}`"),
+            "{role:?}"
+        );
+    }
+}
+
+#[test]
 fn pa3_the_brief_tells_an_agent_to_link_a_pad_and_call_pad_need() {
     for role in [Role::Agent, Role::Door] {
         let text = brief(&setup(), "7", role);

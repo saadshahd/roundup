@@ -16,9 +16,6 @@ export const doneTodos = (all: readonly TodoRow[]): TodoRow[] => all.filter((tod
 export const blockersOf = (todo: TodoRow, known: ReadonlyMap<number, TodoRow>): TodoRow[] =>
   todo.blockers.flatMap((id) => known.get(id) ?? []).toSorted(byId);
 
-export const openBlockersOf = (todo: TodoRow, known: ReadonlyMap<number, TodoRow>): TodoRow[] =>
-  blockersOf(todo, known).filter((blocker) => !blocker.done);
-
 export const blockedBy = (todo: TodoRow, all: readonly TodoRow[]): TodoRow[] =>
   all.filter((other) => other.blockers.includes(todo.id)).toSorted(byId);
 
