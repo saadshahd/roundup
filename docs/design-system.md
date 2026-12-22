@@ -43,7 +43,6 @@ Starting values. The thresholds in the checks are fixed; a value that fails a th
 | `--scrim` | `rgba(0,0,0,.40)` | same | darkens the centre beneath an overlay Shelf |
 | `--text` | `var(--gray-12)` | `var(--gray-12)` | body text |
 | `--grey` | `var(--gray-11)` | `var(--gray-11)` | secondary text, Glyph tone of `blocked`, `idle`, `done` |
-| `--cache-write` | `var(--gray-9)` | `var(--gray-9)` | Measurement cache-write segment and swatch |
 | `--disabled` | `#707070` | `#999999` | the label of a button that cannot act (4.5:1 on `--ground` and `--sunken`) |
 | `--press-opacity` | `0.9` | same | immediate button feedback, including filled buttons and independently coloured Glyphs |
 | `--accent` | `#b23300` | `#fc6a3e` | Glyph tone of `working`, the primary action |
@@ -72,7 +71,7 @@ Starting values. The thresholds in the checks are fixed; a value that fails a th
 | `--hairline-width` / `--stroke-width` / `--tick-border-width` | `1px` / `2px` / `1.5px` | same | hairlines, placement marks and the Ask tick |
 | `--scrollbar-thumb-width` | `6px` | same | xterm scrollbar thumb width |
 | `--window-header-height` / `--drawer-min-width` | `38px` / `560px` | same | existing header and Drawer geometry |
-| `--rail-menu-min-width` / `--rail-menu-max-width` | `132px` / `252px` | same | Rail context menu limits |
+| `--rail-menu-min-width` | `132px` | same | Rail context menu limit |
 | `--ask-width` / `--ask-menu-width` | `640px` / `320px` | same | Ask field and its picker |
 | `--pad-editor-height` | `360px` | same | Pad editor preview height |
 | `--pad-chart-height` | `240px` | same | Height of a Mermaid chart's plot (U7312c) |

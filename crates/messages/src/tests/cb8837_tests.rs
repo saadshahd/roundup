@@ -94,10 +94,10 @@ async fn cb8837b_a_never_acknowledged_message_is_swept_no_more_than_its_schedule
     let note = pending(&f.messages, &Actor::daemon(), "first");
     f.start().await;
     f.advance(600).await;
-    let writes = lock(&f.inbox.batches).len();
-    assert_eq!(writes, 5);
+    assert_eq!(lock(&f.inbox.batches).len(), 1);
     let passes = f.passes();
-    assert!(passes <= writes + 3, "{passes} passes for {writes} writes");
+    let due = 5;
+    assert!(passes <= due + 3, "{passes} passes for {due} due times");
     let still = lock(&f.messages.inner.store).list_pending_to("m").unwrap();
     assert_eq!(still.iter().map(|m| m.id).collect::<Vec<_>>(), [note.id]);
 }

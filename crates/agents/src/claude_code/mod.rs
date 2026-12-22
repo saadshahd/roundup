@@ -63,7 +63,9 @@ pub use launch::{
 };
 pub(crate) use limit::read_limits;
 pub(crate) use models::quota_headroom;
-pub use models::{LaunchFacts, Lean, Permission, efforts, engines, models, quota_exhausted};
+pub use models::{
+    LaunchFacts, Lean, Permission, efforts, engines, is_full_id, models, quota_exhausted,
+};
 pub use profiles::{PROFILES, Profile, SCOUT_TOOLS, SCOUT_TOOLS_NO_MCP, profile};
 pub use skills::{BANNED, skill_body, skills};
 pub(crate) use start_context::{CONTEXT_START, verbatim_bytes};

@@ -5,7 +5,7 @@ import { ConnectedProjectContext } from "../state/connectedProject";
 import { ToastHost } from "../testing/toastHost";
 import { mountRail, railCallsTo, settled } from "../rail/railFixture";
 import { copy } from "./copy";
-import { AllExtensions } from "./AllExtensions";
+import { AllExtensions, createExtensionRows } from "./AllExtensions";
 
 afterEach(cleanup);
 
@@ -30,7 +30,9 @@ const mount = async (rows: ExtensionRow[]) => {
   mounted.app.handlers["extension.update"] = () => first;
   mounted.app.handlers["extension.remove"] = () => null;
 
-  render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}><AllExtensions connection={mounted.connected} /></ConnectedProjectContext></ToastHost>);
+  const Listed = () => <AllExtensions connection={mounted.connected} extensions={createExtensionRows(() => mounted.connected)} />;
+
+  render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}><Listed /></ConnectedProjectContext></ToastHost>);
   await screen.findByText(first.name);
 
   const answer = async (accepted: boolean) => {

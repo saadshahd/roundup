@@ -1,11 +1,15 @@
 //! Atomic launch-file writes shared by every Adapter.
 
-use rpc::RpcError;
+use rpc::{RpcError, code};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+
+use crate::guard::marks::PROJECT_DATA;
+use crate::id::AgentId;
 
 /// Write to a fresh file beside `path`, then rename it over `path` itself, so a reader never sees
 /// half a file and two writers never share a temp file. A symlink at `path` is replaced, never
@@ -78,6 +82,86 @@ pub(crate) fn resolve(
             named.display()
         ))
     })
+}
+
+pub(crate) struct Bin {
+    pub(crate) variable: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) product: &'static str,
+}
+
+impl Bin {
+    pub(crate) fn named(&self, var: impl Fn(&str) -> Option<OsString>) -> OsString {
+        var(self.variable)
+            .filter(|bin| !bin.is_empty())
+            .unwrap_or_else(|| self.name.into())
+    }
+
+    pub(crate) fn chosen(&self) -> OsString {
+        self.named(|name| std::env::var_os(name))
+    }
+}
+
+fn invalid(message: String) -> RpcError {
+    RpcError::new(code::INVALID_PARAMS, message)
+}
+
+pub(crate) fn node_id(id: &str) -> Result<AgentId, RpcError> {
+    AgentId::parse(id).ok_or_else(|| invalid(format!("{id:?} is not a node id")))
+}
+
+pub(crate) fn usable_cwd(cwd: &Path) -> Result<PathBuf, RpcError> {
+    let real = cwd
+        .canonicalize()
+        .map_err(|err| invalid(format!("cwd {} is unusable: {err}", cwd.display())))?;
+    if !real.is_dir() {
+        return Err(invalid(format!("cwd {} is not a folder", real.display())));
+    }
+    Ok(real)
+}
+
+pub(crate) struct Start {
+    pub(crate) id: AgentId,
+    pub(crate) program: PathBuf,
+    pub(crate) cwd: PathBuf,
+    pub(crate) env: BTreeMap<String, String>,
+}
+
+impl Start {
+    pub(crate) fn checked(
+        bin: &Bin,
+        var: impl Fn(&str) -> Option<OsString>,
+        (id, data): (&str, &Path),
+        cwd: &Path,
+        rup: &Path,
+    ) -> Result<Self, RpcError> {
+        let id = node_id(id)?;
+        let program = resolve(
+            &bin.named(&var),
+            var("PATH").as_ref(),
+            bin.product,
+            bin.variable,
+        )?;
+        let cwd = usable_cwd(cwd)?;
+        let rup_dir = rup
+            .parent()
+            .filter(|dir| rup.is_absolute() && dir.is_absolute())
+            .ok_or_else(|| {
+                RpcError::internal(format!("rup is not at an absolute path: {}", rup.display()))
+            })?;
+        let env = BTreeMap::from([
+            ("ROUNDUP_AGENT_ID".to_owned(), id.to_string()),
+            ("ROUNDUP_AGENT".to_owned(), id.to_string()),
+            (PROJECT_DATA.to_owned(), data.to_string_lossy().into_owned()),
+            ("PATH".to_owned(), path_with(rup_dir, var("PATH"))),
+        ]);
+        Ok(Self {
+            id,
+            program,
+            cwd,
+            env,
+        })
+    }
 }
 
 pub(crate) fn path_with(rup_dir: &Path, current: Option<OsString>) -> String {

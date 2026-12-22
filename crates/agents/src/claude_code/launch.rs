@@ -25,6 +25,7 @@ use super::models::{LaunchFacts, Lean, Permission};
 use super::plugins;
 use super::profiles::profile;
 use crate::brief::Role;
+use crate::launch_files::Bin;
 
 /// LC14: the one line a Door shows when its bundle lacks the `intent` skill.
 pub const INTENT_MISSING: &str =
@@ -394,6 +395,12 @@ impl Launcher {
         self.lacks_intent || !plugins::has_intent()
     }
 
+    pub(crate) const BIN: Bin = Bin {
+        variable: "ROUNDUP_CLAUDE_BIN",
+        name: "claude",
+        product: "Claude Code",
+    };
+
     pub fn from_env() -> Result<Self, OpenError> {
         Self::from_vars(|name| std::env::var_os(name), &std::env::current_exe()?)
     }
@@ -406,8 +413,7 @@ impl Launcher {
         exe: &Path,
     ) -> Result<Self, OpenError> {
         let var = |name: &str| var(name).filter(|value| !value.is_empty());
-        let bin = var("ROUNDUP_CLAUDE_BIN")
-            .map_or_else(|| "claude".into(), |bin| bin.to_string_lossy().into_owned());
+        let bin = Self::BIN.named(var).to_string_lossy().into_owned();
         let home = var("HOME").map(PathBuf::from);
         let config_dir = var("CLAUDE_CONFIG_DIR").map(PathBuf::from);
         let claude_json = match (&config_dir, &home) {

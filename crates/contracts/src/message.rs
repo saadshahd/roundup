@@ -89,6 +89,7 @@ pub struct SendParams {
     )]
     #[serde(default = "note_kind")]
     pub kind: MessageKind,
+    #[schemars(description = "The Message's words. Named `body`, not `text` or `message`.")]
     pub body: String,
     #[serde(rename = "replyTo", default)]
     pub reply_to: Option<u32>,

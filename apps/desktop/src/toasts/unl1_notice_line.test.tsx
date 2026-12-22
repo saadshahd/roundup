@@ -95,7 +95,7 @@ it("unl1_plus_n_leaves_with_the_last_card_and_the_next_toast_starts_folded", asy
   expect(opened()).toBe(false);
 });
 
-it("unl1_pointer_or_focus_pauses_the_stack_and_leaves_it_folded", async () => {
+it("unl1_pointer_pauses_the_stack_and_pointer_or_focus_leaves_it_folded", async () => {
   const { app } = await mountToasts(tree(), {
     todos: [1, 2, 3].map((id) => todo(id, USER, `task ${id}`)),
   });
@@ -126,13 +126,7 @@ it("unl1_pointer_or_focus_pauses_the_stack_and_leaves_it_folded", async () => {
   flush();
   await settle();
 
-  expect(bar().style.animationPlayState).toBe("paused");
+  expect(bar().style.animationPlayState).not.toBe("paused");
   expect(line().hasAttribute("data-open")).toBe(false);
   expect(found(more()).getAttribute("aria-expanded")).toBe("false");
-
-  front.blur();
-  flush();
-  await settle();
-
-  expect(bar().style.animationPlayState).not.toBe("paused");
 });

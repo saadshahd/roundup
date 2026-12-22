@@ -363,8 +363,25 @@ impl Git {
         tip: Option<&str>,
     ) -> Result<(), RpcError> {
         if let (Some(branch), Some(tip)) = (branch, tip) {
-            self.run(project, &["update-ref", "-d", branch, tip])
-                .map_err(failed)?;
+            self.delete_branch(project, branch, tip)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn delete_branch(
+        &self,
+        project: &Path,
+        reference: &str,
+        tip: &str,
+    ) -> Result<(), RpcError> {
+        self.run(project, &["update-ref", "-d", reference, tip])
+            .map_err(failed)?;
+        let section = format!("branch.{}", reference.trim_start_matches("refs/heads/"));
+        match self.run(project, &["config", "--remove-section", &section]) {
+            Err(err) if !err.contains("no such section") => {
+                log::warn!("agents: could not drop the git config section {section}: {err}");
+            }
+            _ => {}
         }
         Ok(())
     }
