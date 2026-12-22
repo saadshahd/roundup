@@ -120,6 +120,7 @@ impl Messages {
         if let Some(node) = &receiver_status
             && !uses_inbox
             && node.terminal_id().is_none()
+            && ended(node)
             && !ended_by_idleness(node)
         {
             return Err(Error::conflict(format!(
