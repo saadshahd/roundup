@@ -17,7 +17,6 @@ async fn t27_refs_keep_order_and_one_per_target() {
     let todo = h.call("todo.get", json!({"id": 1})).await.unwrap();
     assert_eq!(todo["refs"], json!([plan, NOTES]));
     assert_eq!(h.events(), ["todo.refAdded 1", "todo.refAdded 1"]);
-    // A ref is no Change: History keeps its creation entry and the Todo does not update.
     let history = h.call("todo.getHistory", json!({"id": 1})).await.unwrap();
     assert_eq!(history["changes"].as_array().unwrap().len(), 1);
     let by_a = h.touches(1).into_iter().filter(|(_, who)| who == "a");

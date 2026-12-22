@@ -53,13 +53,9 @@ struct Raw {
     webview_footprint: Option<PathBuf>,
 }
 
-/// What one invocation does, chosen once from the flags.
 enum Mode {
-    /// X14's isolated flood observation.
     Flood { timeout: std::time::Duration },
-    /// Rule 7's measurement against `budgets.json`, then G2g's spawn run.
     Gate(Gate),
-    /// G2g's spawn run alone.
     Spawn,
 }
 
@@ -133,7 +129,6 @@ impl Args {
     }
 }
 
-/// The launcher takes only an absolute `rup` (R14), so a relative path is joined to the current directory.
 fn absolute(path: &str) -> std::io::Result<PathBuf> {
     std::path::absolute(path)
 }
@@ -157,8 +152,6 @@ async fn sample(
         if let Some(parent) = log.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        // Open before the cold-start timer; a direct file descriptor needs no collector
-        // task or pipe drain and survives an observer error before perf.json is written.
         let stderr = std::fs::File::create(&log)?;
         log::info!(
             "run {turn}/{}: load {load:.1} on {cpus} cpus; Daemon log {}",
@@ -205,7 +198,6 @@ async fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
     }
 }
 
-/// G2g: the table, `target/perf.json`'s `spawn` part, and whether roundup's part kept its budget.
 async fn spawn(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
     let Some(claude) = args.spawn.claude.clone().or_else(perf::spawn::find_claude) else {
         println!("spawn: skipped, no claude");
@@ -267,7 +259,6 @@ async fn measure(args: &Args, gate: &Gate) -> Result<bool, Box<dyn std::error::E
     if gate.runs == 0 {
         return Err("no load figures recorded".into());
     }
-    // Keep R10's missing binary error before machine selection.
     if !args.rupd.is_file() {
         return Err(format!("rupd not found at {}", args.rupd.display()).into());
     }
@@ -364,7 +355,6 @@ async fn measure(args: &Args, gate: &Gate) -> Result<bool, Box<dyn std::error::E
     }
 
     let class = if cfg!(target_os = "linux") {
-        // R16: each class's baseline provenance sits beside the budgets.
         let provenance =
             perf::machine::read_provenance(&gate.budgets.with_file_name("classes.json"))?;
 
@@ -434,7 +424,6 @@ mod tests {
     }
 }
 
-// Build orchestration delegates all Daemon launches to sample and its owned one_run launcher.
 mod paired_host {
     use perf::budget::Report;
     use perf::paired::{Build, Environment, Error, Identity};
@@ -517,7 +506,6 @@ mod paired_host {
             let base = self
                 .command(&root, "git", &["merge-base", "origin/main", &head])
                 .await?;
-            // Metadata belongs to the actual common observer and toolchain, never either source tree's perf binary.
             let observer = std::env::current_exe()?;
             let hash = self
                 .command(
@@ -570,7 +558,6 @@ mod paired_host {
             let root = self.root.clone();
             let checkout = self.owned.path().join(side);
             let path = checkout.to_str().ok_or("checkout path is not UTF-8")?;
-            // Register before attempting checkout so a partial failure is also cleaned up.
             self.checkouts.push(checkout.clone());
             self.command(
                 &root,

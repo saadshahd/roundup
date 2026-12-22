@@ -15,7 +15,6 @@ it("u4459_the_widths_leave_the_centre_its_minimum", () => {
 
     return computed;
   });
-  // A user writes the widths from outside any owner, as a handler does.
   const { widths, dispose } = createRoot(dispose => ({ widths: createWidths(() => "/p"), dispose }));
   widths.rail.commit(10000);
   widths.shelf.commit(10000);
@@ -23,7 +22,6 @@ it("u4459_the_widths_leave_the_centre_its_minimum", () => {
   const available = 1280 - widths.rail.now();
   render(() => <Layout widths={widths} header={null} rail={null} centre={null} shelf={null} overlay={null} />);
   expect(available).toBeGreaterThanOrEqual(388);
-  // At the two maxima the Shelf must overlay; reserving both widths leaves only 240 px.
   expect(document.querySelector(".window")?.getAttribute("data-shelf-mode")).toBe("overlay");
   dispose();
 });

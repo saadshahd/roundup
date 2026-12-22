@@ -3,7 +3,6 @@ import { Deferred } from "../ui/Deferred";
 import { copy } from "./copy";
 import { useConnectedProject } from "../state/connectedProject";
 
-/** U3813/U3814: the native `Import Claude Code Work…` command opens its center page. */
 export const ProjectSettingsView = () => {
   const { app, project, settingsView, importing, rail } = useConnectedProject();
   onCleanup(app.onProjectPage(({ path, command }) => {

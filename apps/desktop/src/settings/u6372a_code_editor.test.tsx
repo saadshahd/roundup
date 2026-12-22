@@ -24,7 +24,6 @@ it("u6372a_the_editor_group_lists_automatic_and_the_installed_editors_and_the_ch
   fireEvent.click(list.getByRole("option", { name: "Zed" }));
   await waitFor(() => expect(appSettings().codeEditor).toBe("dev.zed.Zed"));
 
-  // A reload reads the stored record; the Project tab's seam carries the choice on every open.
   expect(JSON.parse(localStorage.getItem("roundup:app-settings")!)).toEqual({ codeEditor: "dev.zed.Zed" });
   await opened.openTarget({ kind: "path", path: "/p/a.ts", line: 3 });
   await opened.openInEditor("/p", undefined);

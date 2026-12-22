@@ -123,7 +123,6 @@ const versions = () =>
 
 const note = () => notices("status")[0]?.textContent;
 
-/** Send refuses with `aria-disabled`, never the `disabled` attribute, so it stays focusable. */
 const refused = () => submit().getAttribute("aria-disabled") === "true";
 
 const submitOrNull = () =>

@@ -17,7 +17,6 @@ import { Disclosure } from "../ui/Disclosure";
 
 const PERIODS: readonly ImportPeriod[] = ["day", "week", "month"];
 
-/** U2875d: the Project's `Import Claude Code` panel. Opening discovers; nothing submits until `Import` is pressed, and a restored selection waits for a fresh discovery to match it. */
 export const ImportPanel = (props: { onClose: () => void }) => {
   const { app, importing: state, drafts, project, rail, daemonExit, now, events } = useConnectedProject();
   const [copyFailure, failCopy] = createSignal<string | null>(null);
@@ -126,7 +125,6 @@ export const ImportPanel = (props: { onClose: () => void }) => {
                     <Checkbox class="import-check" controlRef={head} onKeyDown={rowKey} onClickCapture={event => {
                       if (event.ctrlKey || !event.metaKey && !event.shiftKey) return;
                       event.preventDefault(); event.stopPropagation();
-                      // Let the canceled click settle before the retained choice is clicked again.
                       queueMicrotask(() => content.click(event));
                     }} checked={wanted().has(candidate.source)} onCheckedChange={(checked) => state.choose(candidate.source, candidate.title, candidate.revision, checked)}>
                       <span class="import-title">{candidate.title || copy.importUnnamed}</span>

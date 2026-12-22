@@ -15,7 +15,6 @@ const languages = new Map<string, Kind>([["mermaid", "diagram"], ["excalidraw", 
 
 const OPENING = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
 
-/** The top-level fenced blocks of a visual kind, as stored: where each starts and ends in the text, and its body. */
 const fences = (text: string) => {
   const found: Fence[] = [];
   const lines = text.split("\n");
@@ -42,7 +41,6 @@ const fences = (text: string) => {
   return found;
 };
 
-/** U7415a, U7415b: the Pad's text with each renderable diagram and drawing replaced by its image link, and the images; `null` when the Pad has none, so the export writes its stored text alone. */
 export const exportWithImages = async (stored: string, folder: string): Promise<{ text: string; images: ExportImage[] } | null> => {
   const blocks = fences(stored);
 
@@ -57,7 +55,6 @@ export const exportWithImages = async (stored: string, folder: string): Promise<
   let at = 0;
 
   for (const block of blocks) {
-    // An invalid block stays fenced, unnumbered, as U148 and U149 show it; the export goes on.
     const [drawn] = await Promise.allSettled([draw(block)]);
 
     if (drawn.status === "rejected") continue;
@@ -74,7 +71,6 @@ export const exportWithImages = async (stored: string, folder: string): Promise<
   return images.length === 0 ? null : { text: text + stored.slice(at), images };
 };
 
-/** U21, U7415a: asks for the file, then writes the `.md` and, when the Pad holds a renderable diagram or drawing, the folder of images beside it. */
 export const exportPad = async (app: Pick<AppSeam, "chooseSavePath" | "rpc">, name: string) => {
   const path = await app.chooseSavePath([name, ".md"].join(""));
 

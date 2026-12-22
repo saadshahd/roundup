@@ -5,7 +5,6 @@ import { agent } from "../testing/nodes";
 import { questionDialog, answerQuestion } from "../shelf/bulkQuestionHarness";
 import { openTabs, path, projectTabs, tab } from "./stripFixture";
 
-// jsdom has no layout; Ark excludes zero-size controls from its focus targets.
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(20);
   vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1024);

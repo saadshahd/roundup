@@ -5,9 +5,7 @@ import { OwnerPicker } from "./OwnerPicker";
 
 afterEach(() => { Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility"); cleanup(); vi.restoreAllMocks(); });
 
-/** U6236c: a row the browser gives no box (replaced, or hidden) leaves its picker the box of the element it was opened from, not the window's top-left. */
 it.each(["owner", "home"])("u6236c_a_picker_whose_row_has_no_box_sits_against_its_own_anchor: %s", async kind => {
-  // jsdom has no layout; a browser reports an element that renders no box as invisible.
   Object.defineProperty(HTMLElement.prototype, "checkVisibility", { configurable: true, value: () => false });
   const anchor = document.body.appendChild(document.createElement("button"));
   const measured = vi.spyOn(anchor, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 100, 40, 40));

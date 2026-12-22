@@ -1,4 +1,3 @@
-//! S6b (`scenarios/app.md`): `gh_status` reads only whether gh is signed in.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

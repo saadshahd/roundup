@@ -28,7 +28,6 @@ const isConfig = (name: string, extension: string, folders: string[]) =>
 const isTest = (name: string, folders: string[]) =>
   folders.some(folder => TEST_FOLDERS.has(folder)) || /[._-](test|spec)s?\./.test(name) || name.endsWith("tests.rs") || name.startsWith("test_");
 
-/** A file's kind, read from its path alone and ignoring case; the first matching rule wins (PM3c). */
 export const kindOf = (path: string): FileKind => {
   const segments = path.toLowerCase().split("/");
   const name = segments.pop() ?? "";

@@ -1,6 +1,3 @@
-//! What the App keeps between runs, in its data folder (S10): the open Projects in order and the
-//! names the user gave. Reached from Rust only; incompatible reads refuse startup; failed writes retain recoverable memory.
-
 use crate::Unpoisoned;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -21,7 +18,6 @@ struct Saved {
 
 pub struct Store {
     dir: OnceLock<PathBuf>,
-    /// Read from the file on first use; without a folder it only lives as long as the App.
     saved: Mutex<Option<Result<Saved, RpcError>>>,
 }
 
@@ -37,8 +33,6 @@ impl Store {
         store
     }
 
-    /// Sets the folder unless one is already set, so a test's folder is never replaced by the user's.
-    /// The folder the App keeps its data in, once it is known (N1 hands it to each Daemon).
     pub fn dir(&self) -> Option<&Path> {
         self.dir.get().map(PathBuf::as_path)
     }
@@ -80,8 +74,6 @@ impl Store {
         self.with(true, |saved| saved.open = paths)
     }
 
-    /// `None` removes the stored name. A captured base is compared under the same lock as the
-    /// write, so a stale editor cannot replace a name accepted after its last read.
     pub fn set_name(
         &self,
         path: &str,
@@ -149,7 +141,6 @@ impl Store {
     }
 }
 
-/// Written beside its final name and renamed, so a crash never leaves half a file.
 fn write(dir: &Path, saved: &Saved) {
     let result = std::fs::create_dir_all(dir).and_then(|()| {
         let temporary = dir.join(format!("{FILE}.tmp"));

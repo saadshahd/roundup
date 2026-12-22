@@ -1,4 +1,3 @@
-//! Scenario R13 (`scenarios/perf.md`): a busy machine skips a metric's regression test instead of failing it on noise.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -124,8 +123,6 @@ fn r13_a_threshold_for_another_os_does_not_skip_this_os() {
 
 #[test]
 fn r13_load_per_cpu_is_the_median_of_the_runs_divided_by_cpu_count() {
-    // Median of [1, 2, 9] is 2 (/2 = 1.0); the mean is 4 (/2 = 2.0), so using
-    // the mean here instead of the median would change the expected result.
     assert_eq!(load_per_cpu(&[1.0, 2.0, 9.0], 2), 1.0);
 }
 
@@ -135,8 +132,6 @@ fn r13_the_skip_summary_reports_the_median_load_per_cpu_over_multiple_runs() {
         "write_to_output_p95_ms".to_string(),
         budget(None, 0.0, &[("linux", 1.0)], &[("linux", 2.0)]),
     )]);
-    // The median of [4, 6, 100] is 6; the mean (36.67) is far off, so a
-    // mean-instead-of-median regression would print a different number here.
     let result = report(
         "linux",
         2,
@@ -188,8 +183,6 @@ fn r13_an_unbudgeted_metric_does_not_stop_the_rest_from_being_judged() {
         "write_to_output_p95_ms".to_string(),
         budget(Some(16.0), 0.0, &[], &[]),
     )]);
-    // "aaa_unbudgeted" sorts before "write_to_output_p95_ms" in the BTreeMap
-    // iteration order, so it is the metric the loop visits first.
     let result = report(
         "linux",
         1,
@@ -286,9 +279,6 @@ fn r13_the_skipped_key_is_present_and_empty_when_nothing_was_skipped() {
 fn r13_the_skipped_key_in_perf_json_holds_the_skipped_metrics() {
     let cpus = std::thread::available_parallelism().unwrap().get() as f64;
     let load = cpus * 3.0;
-    // `conclude` stamps the report with `std::env::consts::OS`, so the
-    // budget's keys must follow the host OS, not a hardcoded "linux": this
-    // test must hold on macOS CI (`.github/workflows/check.yml`) too.
     let os = std::env::consts::OS;
     let budgets: Budgets = BTreeMap::from([(
         "write_to_output_p95_ms".to_string(),
@@ -356,7 +346,6 @@ fn r13_exits_0_when_every_metric_was_skipped_and_nothing_exceeded_its_limit() {
     ]);
     let per_run = BTreeMap::from([
         ("write_to_output_p95_ms".to_string(), vec![0.07]),
-        // Far over a 10% regression ceiling on 0.055: the skip keeps this green.
         ("terminal_write_p95_ms".to_string(), vec![0.2]),
     ]);
     let dir = tempfile::tempdir().unwrap();
@@ -364,9 +353,6 @@ fn r13_exits_0_when_every_metric_was_skipped_and_nothing_exceeded_its_limit() {
 
     assert!(conclude(per_run, vec![cpus * 3.0], &budgets, None, &out).unwrap());
 
-    // The 0 exit must come from both metrics' regression tests being
-    // skipped for load, not from terminal_write_p95_ms coincidentally having
-    // no budget for this OS (which is the bug this test guards against).
     let written: serde_json::Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
     assert_eq!(written["skipped"].as_array().unwrap().len(), 2);
 }

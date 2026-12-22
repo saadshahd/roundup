@@ -1,13 +1,9 @@
-//! The Models a vendor's CLI lists, read once per process in the background: an Adapter's
-//! `models()` never waits on the vendor, and offers its built-in list until the read ends.
-
 use std::ffi::OsString;
 use std::io::Read;
 use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// How long the vendor's `models` command may run before it is killed.
 const BOUND: Duration = Duration::from_secs(10);
 
 type Models = Vec<(String, String)>;
@@ -122,7 +118,6 @@ impl Listing {
         }
     }
 
-    /// The last good list; a call starts a read when none runs and the gap has passed.
     pub(crate) fn discovered(
         &'static self,
         bin: fn() -> OsString,
@@ -207,7 +202,6 @@ fn run_read(bin: &OsString, parse: fn(&str) -> Option<Models>) -> Result<Models,
         let _ = sender.send(text);
     });
     let text = receiver.recv_timeout(BOUND).ok();
-    // A read past its bound, or one that failed, is killed and reaped here.
     let _ = child.kill();
     let _ = child.wait();
     let text = text.ok_or_else(|| format!("it did not answer within {}s", BOUND.as_secs()))?;

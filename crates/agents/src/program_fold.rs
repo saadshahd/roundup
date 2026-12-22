@@ -1,7 +1,3 @@
-//! The fold of an Adapter that is a black-box program: its Kind comes from its Terminal's
-//! program status (PS9.2) when its tooling pushes no Signal, else from the Signals its
-//! `Reader` reads; either way a Message delivery, and the exit, stop and failed-save folds.
-
 use contracts::agent::FinalTextKind;
 use contracts::{Kind, Status, WaitingRecord, Weight};
 use serde_json::Value;
@@ -13,25 +9,17 @@ use crate::{AgentAdapter, Folded, Observation, View};
 enum Ending {
     Running,
     Exited,
-    /// Roundup killed it on purpose, so the exit that follows is not an error.
     Stopped,
-    /// A21: roundup could not save the Agent's conversation. Final like `Stopped`.
     Failed,
 }
 
-/// What one Signal says the program is doing given its current Kind; `None` when it says nothing
-/// new.
 pub(crate) type Reader = fn(Option<Kind>, &Value) -> Option<(Kind, String)>;
 
 pub(crate) type ScreenReader = fn(&[String]) -> Option<(Kind, String)>;
 
-/// What a hooked Adapter's program-status reader asks `ProgramFold` to do.
 pub(crate) enum ProgramAction {
-    /// Leave Status unchanged and clear any deferred transition.
     Ignore,
-    /// Move to `(kind, label)` immediately.
     Move(Kind, String),
-    /// Defer `(kind, label)` until `defer_ms` elapses without a clearing report or Signal.
     Defer {
         kind: Kind,
         label: String,
@@ -39,13 +27,9 @@ pub(crate) enum ProgramAction {
     },
 }
 
-/// What one Terminal program status says given the Agent's current Kind, whether this Attempt has
-/// already started working, and `BlockedKind`.
 pub(crate) type ProgramReader =
     fn(Option<Kind>, bool, Status, Option<terminal::BlockedKind>) -> ProgramAction;
 
-/// A readable label for a `needs-you` report: its own when it has words, else the word for what the
-/// program is blocked on (NY4).
 pub(crate) fn blocked_label(label: String, blocked: Option<terminal::BlockedKind>) -> String {
     if !label.trim().is_empty() {
         return label;
@@ -86,22 +70,17 @@ struct Deferred {
 }
 
 pub(crate) struct ProgramFold {
-    /// The Adapter's hook Signal reader; `None` for an Adapter whose tooling pushes none.
     reader: Option<Reader>,
-    /// Optional filter for Terminal program status alongside hook Signals (AY7, AY12).
     program_reader: Option<ProgramReader>,
     screen_reader: Option<ScreenReader>,
     status: Option<Status>,
     record: Option<WaitingRecord>,
-    /// Whether this Attempt has reached `Kind::Working` (or was restored after restart).
     worked: bool,
     interrupted: bool,
-    /// Deferred transition waiting for `Observation::Tick` at `deferred.at`.
     deferred: Option<Deferred>,
     model_needs: Option<Status>,
     ending: Ending,
     stop_is_idle: bool,
-    /// U3566c: the Agent's published finishes, carried across Attempts by its caller.
     finished: u64,
     clock: Box<dyn Fn() -> i64 + Send>,
 }
@@ -125,17 +104,13 @@ impl ProgramFold {
         }
     }
 
-    /// An adapter for a program that has just started: working until it says otherwise.
     fn starting(clock: impl Fn() -> i64 + Send + 'static) -> Self {
         let mut adapter = Self::new(clock);
         adapter.settle(Kind::Working, "starting".into(), false);
         adapter
     }
 
-    /// Adopt `kind` and `label`; `since` moves only when the Kind does. A working turn that
-    /// reaches `idle` or `done` counts one finish.
     fn settle(&mut self, kind: Kind, label: String, finishing: bool) -> Option<Status> {
-        // NY4: every `needs-you` carries a question the user can read, or the Status stays.
         if kind == Kind::NeedsYou && !crate::stop_judge::readable_label(&label) {
             return None;
         }
@@ -199,7 +174,6 @@ impl ProgramFold {
         }
     }
 
-    /// TS1: a Message reaching an `idle` Agent is its next prompt, so its turn starts here.
     fn delivered(&mut self) -> Option<Status> {
         let idle = self.status.as_ref().is_some_and(|s| s.kind == Kind::Idle);
         if self.ending != Ending::Running || !idle {
@@ -389,8 +363,6 @@ impl AgentAdapter for ProgramFold {
     }
 }
 
-/// The spawn seam: the adapter of a program whose hooks push Signals `read` reads, with optional
-/// Terminal program status folding `program`, waiting for its first turn, and its first view.
 pub(crate) fn hooked(
     clock: impl Fn() -> i64 + Send + 'static,
     read: Reader,
@@ -404,9 +376,6 @@ pub(crate) fn hooked(
     (Box::new(adapter), view)
 }
 
-/// AY10: as [`hooked`], starting `Working` because the launch already carried an opening prompt.
-/// Keeps `worked = false` until the first real turn signal arrives, so AY12's startup auth flash
-/// suppression still holds before the vendor finishes booting.
 pub(crate) fn hooked_working(
     clock: impl Fn() -> i64 + Send + 'static,
     read: Reader,
@@ -421,7 +390,6 @@ pub(crate) fn hooked_working(
     (Box::new(adapter), view)
 }
 
-/// The spawn seam: the adapter of a program that has just started, and its first view.
 #[cfg(feature = "test-support")]
 pub(crate) fn starting(
     clock: impl Fn() -> i64 + Send + 'static,

@@ -7,19 +7,16 @@ const byId = (a: TodoRow, b: TodoRow): number => a.id - b.id;
 
 export const kindOf = (todo: TodoRow): "done" | "blocked" | "idle" => (todo.done ? "done" : todo.blocked ? "blocked" : "idle");
 
-/** T10: the Daemon's order, never sorted here. */
 export const openTodos = (all: readonly TodoRow[]): TodoRow[] => all.filter((todo) => !todo.done);
 
 export const doneTodos = (all: readonly TodoRow[]): TodoRow[] => all.filter((todo) => todo.done);
 
-/** Every blocker of `todo` still in the list, done or not, in id order. */
 export const blockersOf = (todo: TodoRow, known: ReadonlyMap<number, TodoRow>): TodoRow[] =>
   todo.blockers.flatMap((id) => known.get(id) ?? []).toSorted(byId);
 
 export const blockedBy = (todo: TodoRow, all: readonly TodoRow[]): TodoRow[] =>
   all.filter((other) => other.blockers.includes(todo.id)).toSorted(byId);
 
-/** #5644's 338,120 reads for 80 Todos become one adjacency build per revision. */
 export const blockerGraph = (all: readonly TodoRow[]) => {
   const known = new Map(all.map(todo => [todo.id, todo]));
   const forward = new Map<number, Set<number>>();
@@ -81,14 +78,11 @@ export const blockerChoices = (todo: TodoRow, graph: ReturnType<typeof blockerGr
   };
 };
 
-/** Candidates preserve id order and reject direct edges and transitive cycles. */
 export const offeredAsBlockers = (todo: TodoRow, all: readonly TodoRow[]): TodoRow[] =>
   blockerChoices(todo, blockerGraph(all)).offeredBlockers;
 
-/** U3708: a row of the Todos tree: its depth and the Todo it nests under, both read from `blockers` alone. */
 export type NestedRow = { todo: TodoRow; level: number; parent: number | null };
 
-/** U3708: the Todos of one owner list in tree order, including retained done members (U3809). A Todo nests under its first blocker in the list, directly below it among that blocker's children in the Todo order (T10); one with none is at level 1. */
 export const treeRows = (list: readonly TodoRow[]): NestedRow[] => {
   const inList = new Map(list.map((todo) => [todo.id, todo]));
   const parentOf = (todo: TodoRow): number | null => todo.blockers.find((id) => inList.get(id) !== undefined && id !== todo.id) ?? null;
@@ -118,16 +112,13 @@ export const treeRows = (list: readonly TodoRow[]): NestedRow[] => {
     for (let at = nested.length - 1; at >= 0; at--) pending.push({ todo: nested[at]!, level: row.level + 1, parent: row.todo.id });
   }
 
-  // A cycle among stale blockers leaves no root: draw what is left at level 1 rather than drop a Todo.
   for (const todo of list) if (!seen.has(todo.id)) rows.push({ todo, level: 1, parent: null });
 
   return rows;
 };
 
-/** U3710: what a drop of `id` under `parent` at `index` among that parent's other children changes: its new `blockers` (absent when its depth is kept) and the `before` of a `todo.reorder` (absent when its place is kept). */
 export type DropPlan = { blockers?: number[]; before?: number | null };
 
-/** `flat` is the list's open Todos in the Daemon's order (T10); `all` is every Todo, as `beforeOf` reads it. */
 export const planDrop = (rows: readonly NestedRow[], flat: readonly TodoRow[], all: readonly TodoRow[], id: number, parent: number | null, index: number): DropPlan => {
   const own = rows.find((row) => row.todo.id === id);
 
@@ -162,7 +153,6 @@ export const planDrop = (rows: readonly NestedRow[], flat: readonly TodoRow[], a
   return plan;
 };
 
-/** Preorder columns: subtree end is exclusive; firstChild/nextSibling enumerate only immediate children. */
 export const rowTopology = (rows: readonly NestedRow[]) => {
   const index = new Map<number, number>();
   const parent: (number | null)[] = [];
@@ -197,7 +187,6 @@ export const rowTopology = (rows: readonly NestedRow[]) => {
   return { rows, index, parent, end, firstChild, nextSibling, root, children };
 };
 
-/** U3808: the latest eligible Handed Todo of each live Agent. */
 export const nowTodos = (list: readonly TodoRow[], handed: readonly Handed[], agents: ReadonlySet<string>): Set<number> => {
     const latest = new Map<string, { id: number; seq: number }>();
 

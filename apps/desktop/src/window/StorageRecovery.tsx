@@ -12,9 +12,7 @@ const start = () => initializeStorage().then(result => {
   return result;
 });
 
-/** The production startup gate never mounts editors while saved work is unavailable. */
 export const StorageRecovery = (props: { children: JSX.Element }) => {
-  // The signal holds the latest initialization; a retry replaces it, which shows the restoring line again.
   const [initialization, setInitialization] = createSignal(start());
   const result = createMemo(initialization);
   const retry = () => setInitialization(start());
