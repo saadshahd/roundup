@@ -301,12 +301,7 @@ impl Host {
     pub(crate) fn waiting(&self, dir: &str) -> SetOnResult {
         let state = self.state.lock();
         let waiting = state.loaded.get(dir).map_or_else(Vec::new, |loaded| {
-            loaded
-                .uses
-                .iter()
-                .copied()
-                .filter(|capability| !loaded.granted.contains(capability))
-                .collect()
+            super::approvals::waiting(&loaded.uses, &loaded.granted)
         });
         SetOnResult { waiting }
     }
