@@ -36,7 +36,7 @@ pub(super) fn check(dirs: &[String], engine: Option<&str>, home: &Path) -> Resul
         if path.components().any(|part| part == Component::ParentDir) {
             return Err(refuse("has a `..` component"));
         }
-        let resolved = resolve(path);
+        let resolved = crate::file_stream::real(path);
         if !bounds.iter().any(|bound| resolved.starts_with(bound)) {
             return Err(refuse(
                 "is outside the temporary folder and the caller's worktree",
@@ -44,25 +44,6 @@ pub(super) fn check(dirs: &[String], engine: Option<&str>, home: &Path) -> Resul
         }
     }
     Ok(())
-}
-
-/// The path with its longest existing prefix's symlinks resolved, so a folder not yet made still
-/// answers for where it will be.
-fn resolve(path: &Path) -> PathBuf {
-    let mut rest = Vec::new();
-    let mut head = path;
-    loop {
-        if let Ok(real) = head.canonicalize() {
-            return rest.iter().rev().fold(real, |real, part| real.join(part));
-        }
-        match (head.parent(), head.file_name()) {
-            (Some(parent), Some(name)) => {
-                rest.push(name.to_owned());
-                head = parent;
-            }
-            _ => return path.to_owned(),
-        }
-    }
 }
 
 #[cfg(test)]

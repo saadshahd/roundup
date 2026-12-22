@@ -45,7 +45,7 @@ it("pu7_a_workstream_offers_call_it_a_day_and_pick_up_by_what_is_under_it", asyn
 
 it("pu7_choosing_an_item_sends_one_call", async () => {
   const { app } = await mountRail([door("w", "idle", "ready"), agent("l", "idle", "ready", { parent: "w" }), exited("x", { parent: "w" })], [exitedTerminal("x", 0)]);
-  app.handlers["agent.callItADay"] = () => ({ asked: ["l"] });
+  app.handlers["agent.callItADay"] = () => ({ asked: ["l"], kept: [] });
   app.handlers["agent.pickUp"] = () => ({ started: [], failed: [] });
 
   open("w");

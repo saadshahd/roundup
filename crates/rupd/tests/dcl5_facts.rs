@@ -150,6 +150,8 @@ async fn dcl5_end_and_stall_facts_reach_the_door_through_the_daemon() {
     run.pass().await;
     let ended = run.note_naming("[ended]", "sub").await;
     assert!(ended.contains("7 open Todos"), "{ended}");
+    assert!(ended.contains("resumable"), "{ended}");
+    assert!(ended.contains("agent_resume"), "{ended}");
     let todos = run.call("todo.list", Value::Null).await;
     let owned = todos
         .as_array()

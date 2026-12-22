@@ -47,10 +47,10 @@ defaults:
 jobs:
   # L89: on a PR, what the diff reaches decides which lanes run; a lane the diff misses is skipped at job level and holds no runner. `main` pushes have no base, so `affected.py`
   # prints `all` and every lane runs. The runner's own cargo suffices: `affected.py` only reads the manifests and the changed test sources, and `stable` keeps rustup from fetching
-  # the pinned toolchain. L121: every lane waits for `plan`, so it runs on the OVH box, not behind hosted runners (10 min at the median on 2026-12-21); setup's self-hosted path is boxd's.
+  # the pinned toolchain. L121: every lane waits for `plan`, so it has its own pool on the OVH box, whose light jobs held it back 7 min on 2026-12-22; setup's self-hosted path is boxd's.
   plan:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-plan"]' || '["ubuntu-24.04"]') }}
     outputs:
       rust: ${{ steps.plan.outputs.rust }}
       ping: ${{ steps.plan.outputs.ping }}

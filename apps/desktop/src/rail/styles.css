@@ -226,10 +226,6 @@
   max-height: calc(6lh + 2 * var(--space-1));
 }
 
-.start-machine {
-  margin: var(--space-1) var(--space-3) var(--space-2);
-}
-
 .rail-tree {
   position: relative;
   font-family: var(--font-ui);
@@ -260,17 +256,6 @@
   filter: grayscale(1);
 }
 
-/* U2694: the dialog replaces the floating menu; its opaque surface keeps the standard panel shadow. */
-
-/* U367: kept Agents' reasons remain readable when the confirm is narrow. */
-
-/* U405: Pads and Todos hang as leaves on the Agent's trunk, one step under its Glyph; a Todo's Glyph sits on its first line. */
-
-/* U405: a Pad leaf's name is --grey, set on the name so the button kind keeps its own colour rules. */
-.rail-pad span {
-  color: var(--grey);
-}
-
 /* Resting counts align with the 16 px marks inside the edge-aligned 24 px targets. */
 .line :is(.ink-count) {
   margin-right: var(--space-1);
@@ -280,7 +265,6 @@
   margin-right: 0;
 }
 
-/* U404: the owned control is `◇<n>` in --grey (the row action's) at --text-caption. */
 /* The changes mark sits left of the ring, so a row with none holds no room and the ring's x still never depends on it. */
 .rail-row .action-slot[data-slot="changes"] { order: -1; }
 .rail-row .action-slot[data-slot="needs"]:empty { display: none; }
@@ -312,10 +296,6 @@
 .rail-fold button {
   min-height: var(--space-6);
 }
-
-/* U448: a Rail Todo is one line; its Drawer holds the body and Home. Blockers and actions stay available. */
-
-/* U461a: a rejected toggle keeps its message below the Rail Todo's controls. */
 
 /* U397's 163 px stress surface gives the row its whole width; U466's supported resize widths retain the row inset.
    U6228i: the container is the box the rows draw in, so a peek (the body at --rail-peek-width over a 56 px strip) measures its own width. */
@@ -372,8 +352,6 @@
   }
 
 }
-
-/* U520: the tree's name is for a screen reader; the section head speaks to the eye. */
 
 /* U2556c: reserve actions so hover and selection never move Worktree state. */
 .worktree-chip {
@@ -462,8 +440,6 @@
 .rail-row:not(:focus-within, [data-selected="true"]) .worktree-chips { max-width: 0; padding-inline-start: 0; overflow: hidden; }
 /* U7276b: shown chips take their own presses, so a press on one never drags the row. */
 .rail-row:is(:focus-within, [data-selected="true"]) .worktree-chips { pointer-events: auto; }
-
-/* U4335a: the state and name follow the same depth as the incoming elbow. */
 
 .rail-row .line::before { content: none; }
 .rail-row .row-state { position: static; margin-inline-start: 0; }
