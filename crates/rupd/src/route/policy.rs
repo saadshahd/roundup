@@ -79,7 +79,6 @@ pub(crate) enum Serial {
 use contracts::{Inputs, agent_inputs};
 use serde_json::Value;
 
-/// The reference fields of the params that name an Agent by selector.
 pub(crate) fn agent_refs(method: &str, params: &Value) -> Vec<String> {
     let this = agent_inputs(method);
     let text = |key: &str| params.get(key).and_then(Value::as_str).map(str::to_owned);
