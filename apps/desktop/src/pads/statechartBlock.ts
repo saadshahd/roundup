@@ -6,7 +6,7 @@ import { padDrawingColour } from "./drawingColours";
 import "./statechartBlock.css";
 import { mountDelivery } from "./blockSend";
 import type { BlockSend } from "./blockSend";
-import { showUnreadable } from "./visualBlocks";
+import { element, showUnreadable } from "./visualBlocks";
 import type { VisualMount } from "./visualBlocks";
 
 const Block = v.object({
@@ -143,16 +143,6 @@ const union = (rects: Rect[]): Rect => {
   const top = Math.min(...rects.map((rect) => rect.y));
 
   return { x: left, y: top, width: Math.max(...rects.map((rect) => rect.x + rect.width)) - left, height: Math.max(...rects.map((rect) => rect.y + rect.height)) - top };
-};
-
-const element = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, className?: string, text?: string) => {
-  const node = document.createElement(tag);
-
-  if (className) node.className = className;
-
-  if (text !== undefined) node.textContent = text;
-
-  return node;
 };
 
 const button = (label: string, onClick: () => void) => {

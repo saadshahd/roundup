@@ -16,6 +16,7 @@ agents = { path = "../agents" }
 base64.workspace = true
 boards = { path = "../boards" }
 contracts = { path = "../contracts" }
+flate2 = "1"
 memchr = "2"
 parking_lot = "0.12"
 messages = { path = "../messages" }
@@ -66,10 +67,11 @@ security-framework = "3"
 libproc = "0.15"
 
 [build-dependencies]
+contracts = { path = "../contracts" }
 flate2 = "1"
+serde_json.workspace = true
 
 [dev-dependencies]
-flate2 = "1"
 rusqlite = { workspace = true, features = ["trace"] }
 stats_alloc = "0.1"
 notify = "8"

@@ -6,7 +6,7 @@ use contracts::{Actor, ActorKind, Kind};
 use rpc::{Ctx, Module, RpcError, code};
 use serde_json::{Value, json};
 
-use crate::common::{Fixture, status_of, until_file};
+use crate::common::{Fixture, log_to_stderr, logged, status_of, until_file};
 
 const ACKS: &str = "stty raw -echo; echo 1 > \"$(dirname \"$0\")/ready\"; \
     dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
@@ -26,6 +26,10 @@ const QUIET: &str = "stty raw -echo; printf '\\342\\235\\257 '; echo 1 > \"$(dir
     dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
     exec cat >> \"$(dirname \"$0\")/typed\"";
 const BUSY: &str = "stty raw -echo; printf '* Working (esc to interrupt)\\r\\n\\342\\235\\257 '; \
+    echo 1 > \"$(dirname \"$0\")/ready\"; \
+    dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
+    exec cat >> \"$(dirname \"$0\")/typed\"";
+const FOOTER: &str = "stty raw -echo; printf 'Interrupted\\r\\n\\342\\235\\257 \\r\\n  bypass permissions on (shift+tab to cycle)\\r\\n'; \
     echo 1 > \"$(dirname \"$0\")/ready\"; \
     dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
     exec cat >> \"$(dirname \"$0\")/typed\"";
@@ -369,6 +373,38 @@ async fn h11501_a_running_screen_fails_not_acked_only_at_the_bound() {
     let err = call.await.unwrap().unwrap_err();
     assert_eq!(err.code, code::NOT_ACKED);
     assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    tokio::time::sleep(BOUND).await;
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}
+
+#[tokio::test]
+async fn h11754_an_interrupted_screen_with_a_footer_is_a_quiet_prompt() {
+    let (f, id) = working(FOOTER, BOUND).await;
+    let before = status_of(&f.tree().await, &id).finished.clone();
+    let reply = interrupt(&f, &id).await.unwrap().unwrap();
+    assert_eq!(reply, Value::Null);
+    let tree = f.tree().await;
+    let status = status_of(&tree, &id);
+    assert_eq!(status.kind, Kind::Idle);
+    assert_eq!(
+        status.finished.parse::<u64>().unwrap(),
+        before.parse::<u64>().unwrap() + 1
+    );
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}
+
+#[tokio::test]
+async fn h11754_an_unacknowledged_interrupt_logs_the_screen_it_read() {
+    log_to_stderr();
+    let (f, id) = working(BUSY, BOUND).await;
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    let line = logged()
+        .into_iter()
+        .find(|line| line.contains("the title did not change after the interrupt"))
+        .unwrap();
+    assert!(line.contains("esc to interrupt"), "{line}");
     tokio::time::sleep(BOUND).await;
     assert_eq!(read(&typed(&f)), b"\x1b");
 }

@@ -9,7 +9,7 @@ use contracts::workstream::{
     ClearFinished, ClearFinishedParams, ClearItem, ClearKind, ClearRefusal,
 };
 use contracts::{Actor, ActorKind};
-use rpc::{RpcError, code};
+use rpc::RpcError;
 use serde_json::json;
 
 use crate::rewind::belongs;
@@ -69,12 +69,6 @@ impl Daemon {
         if conn.actor.kind != ActorKind::Agent || conn.actor.id != door.id {
             return Err(RpcError::forbidden(
                 "only the Door of a Workstream clears its finished work",
-            ));
-        }
-        if agents.is_empty() && todos.is_empty() {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                "name at least one child to clear",
             ));
         }
         let open_jobs: HashSet<String> = {
