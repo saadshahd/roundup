@@ -8,10 +8,15 @@ use crate::common::Fixture;
 use crate::resume::CONVERSATION;
 use crate::steer::signal;
 
-const SCRIPT: &str = "case \"$*\" in *--resume*) sleep 30;; *) until [ -e \"$(dirname \"$0\")/quit\" ]; do sleep 0.02; done;; esac";
+const SCRIPT: &str = "case \"$*\" in *--resume*) until [ -e \"$(dirname \"$0\")/quit-again\" ]; do sleep 0.02; done;; *) until [ -e \"$(dirname \"$0\")/quit\" ]; do sleep 0.02; done;; esac";
 
 async fn started(f: &Fixture) -> RailNode {
-    let node = f.spawn(None, None).await.unwrap();
+    let cwd = f.dir.path().to_string_lossy().into_owned();
+    let node = f
+        .call("agent.spawn", json!({"cwd": cwd, "engine": "claude-code"}))
+        .await
+        .unwrap();
+    let node: RailNode = serde_json::from_value(node).unwrap();
     f.session_start(&node.id, CONVERSATION, "startup")
         .await
         .unwrap();
@@ -22,8 +27,8 @@ async fn started(f: &Fixture) -> RailNode {
         .unwrap()
 }
 
-async fn exit_program(f: &Fixture, node: &RailNode) {
-    std::fs::write(f.dir.path().join("quit"), "1").unwrap();
+async fn exit_program(f: &Fixture, node: &RailNode, quit: &str) {
+    std::fs::write(f.dir.path().join(quit), "1").unwrap();
     crate::common::until_holds("the program exits", || {
         std::fs::read_dir(f.dir.path()).is_ok()
     })
@@ -39,7 +44,7 @@ async fn rd11831_an_exited_program_reads_as_ended_and_a_plain_resume_starts_it()
     let f = Arc::new(Fixture::running(SCRIPT));
     let node = started(&f).await;
     signal(&f, &node.id, "SessionEnd").await;
-    exit_program(&f, &node).await;
+    exit_program(&f, &node, "quit").await;
     let before = f.attempt(&node.id).await;
 
     let pending = {
@@ -71,10 +76,19 @@ async fn rd11831_an_exit_after_a_killed_stop_marks_the_current_attempt_ended() {
         .unwrap();
     pending.await.unwrap().unwrap();
     let current = started_again(&f, &node.id).await;
-    exit_program(&f, &current).await;
+    exit_program(&f, &current, "quit-again").await;
 
-    let err = f.resume(&node.id).await;
-    assert!(err.is_ok() || err.unwrap_err().code != code::CONFLICT);
+    std::fs::remove_file(f.dir.path().join("quit-again")).unwrap();
+    let before = f.attempt(&node.id).await;
+    let pending = {
+        let (f, id) = (Arc::clone(&f), node.id.clone());
+        tokio::spawn(async move { f.resume(&id).await })
+    };
+    f.until_attempt_changed(&node.id, &before).await;
+    f.session_start(&node.id, CONVERSATION, "resume")
+        .await
+        .unwrap();
+    assert_eq!(pending.await.unwrap().unwrap().id, node.id);
 }
 
 async fn started_again(f: &Fixture, id: &str) -> RailNode {
