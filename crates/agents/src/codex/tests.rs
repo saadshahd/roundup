@@ -466,8 +466,8 @@ fn ca2_the_bin_comes_from_the_roundup_override() {
     let fx = fixture();
     let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
     assert_eq!(argv[0], fx.bin.to_string_lossy());
-    assert_eq!(super::launch::BIN.named(|_| None), "codex");
-    assert_eq!(super::launch::BIN.named(|_| Some(OsString::new())), "codex");
+    assert_eq!(super::launch::bin(|_| None), "codex");
+    assert_eq!(super::launch::bin(|_| Some(OsString::new())), "codex");
 }
 
 #[test]

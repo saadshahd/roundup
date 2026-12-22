@@ -54,6 +54,36 @@ pub(crate) fn discard_dir(dir: &Path) -> std::io::Result<()> {
     }
 }
 
+/// The executable `bin` names, on `path` when it has no folder part; a miss names `product` and
+/// the `variable` that overrides it.
+pub(crate) fn resolve(
+    bin: &OsString,
+    path: Option<&OsString>,
+    product: &str,
+    variable: &str,
+) -> Result<PathBuf, RpcError> {
+    let named = Path::new(bin);
+    let runnable = |file: &Path| {
+        std::fs::metadata(file)
+            .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+    };
+    let found = if named.components().count() > 1 || named.is_absolute() {
+        runnable(named).then(|| named.to_owned())
+    } else {
+        path.and_then(|paths| {
+            std::env::split_paths(paths)
+                .map(|dir| dir.join(named))
+                .find(|file| runnable(file))
+        })
+    };
+    found.ok_or_else(|| {
+        RpcError::internal(format!(
+            "{product} executable {} not found; install it or set {variable}",
+            named.display()
+        ))
+    })
+}
+
 pub(crate) struct Bin {
     pub(crate) variable: &'static str,
     pub(crate) name: &'static str,
@@ -69,34 +99,6 @@ impl Bin {
 
     pub(crate) fn chosen(&self) -> OsString {
         self.named(|name| std::env::var_os(name))
-    }
-
-    /// The executable this names, on `PATH` when it has no folder part; a miss names the product
-    /// and the variable that overrides it.
-    fn resolve(&self, var: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf, RpcError> {
-        let bin = self.named(&var);
-        let named = Path::new(&bin);
-        let runnable = |file: &Path| {
-            std::fs::metadata(file)
-                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-        };
-        let found = if named.components().count() > 1 || named.is_absolute() {
-            runnable(named).then(|| named.to_owned())
-        } else {
-            var("PATH").and_then(|paths| {
-                std::env::split_paths(&paths)
-                    .map(|dir| dir.join(named))
-                    .find(|file| runnable(file))
-            })
-        };
-        found.ok_or_else(|| {
-            RpcError::internal(format!(
-                "{} executable {} not found; install it or set {}",
-                self.product,
-                named.display(),
-                self.variable
-            ))
-        })
     }
 }
 
@@ -134,7 +136,12 @@ impl Start {
         rup: &Path,
     ) -> Result<Self, RpcError> {
         let id = node_id(id)?;
-        let program = bin.resolve(&var)?;
+        let program = resolve(
+            &bin.named(&var),
+            var("PATH").as_ref(),
+            bin.product,
+            bin.variable,
+        )?;
         let cwd = folder(cwd)?;
         let rup_dir = rup
             .parent()
@@ -157,7 +164,7 @@ impl Start {
     }
 }
 
-fn path_with(rup_dir: &Path, current: Option<OsString>) -> String {
+pub(crate) fn path_with(rup_dir: &Path, current: Option<OsString>) -> String {
     let mut path = rup_dir.as_os_str().to_owned();
     if let Some(next) = current.filter(|next| !next.is_empty()) {
         path.push(":");
