@@ -65,6 +65,7 @@ pub struct TurnRow {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayLineMatch {
     pub row: usize,
+    pub column: usize,
     pub span: usize,
     pub command: String,
 }

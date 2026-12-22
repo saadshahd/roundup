@@ -1,4 +1,4 @@
-// U7283a: first, so the list loads before any component imports its own sheet.
+// First, so the list loads before any component imports its own sheet.
 import "./sheets";
 import { StorageRecovery } from "./window/StorageRecovery";
 import { createRoot } from "solid-js";
@@ -25,7 +25,6 @@ const capturing = new URLSearchParams(location.search).has("capture");
 
 await Promise.all([
   capturing ? undefined : tauri.projects(),
-  // U6044a: the root wears the Fork colour before the first view mounts.
   applyForkColour(tauri, document.documentElement),
 ]);
 
@@ -58,7 +57,7 @@ const keystrokes = !import.meta.env.VITE_ROUNDUP_IDLE_PERF && import.meta.env.VI
     })
   : null;
 
-// Opt-in at build time (SP1): the Switcher and switch marks exist only in a perf build and are read from `window`.
+// Opt-in at build time: the Switcher and switch marks exist only in a perf build and are read from `window`.
 if (!import.meta.env.VITE_ROUNDUP_IDLE_PERF && import.meta.env.VITE_ROUNDUP_PERF) {
   const { createSwitchProbe, SWITCH_PROBE } = await import("./perf/switch");
   const probe = createSwitchProbe(() => performance.now());

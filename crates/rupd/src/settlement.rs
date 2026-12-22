@@ -1,7 +1,3 @@
-//! DCL6: once a Door's children have changed and then come to rest, the Door hears one settled
-//! note, so it reconciles its Todos and Pads and summarizes. The note, the Door's reply and the
-//! note's own delivery are never a child change, so none of them arms another.
-
 use parking_lot::Mutex;
 use std::collections::HashSet;
 use std::path::Path;
@@ -16,21 +12,15 @@ use sha2::{Digest, Sha256};
 
 use crate::digest::Reader;
 
-/// Where the note names the child changes it answers, so a crash after sending finds it again.
 const TOKEN: &str = "settlement:";
 
-/// Where the stop note names the child changes it answers.
 const STOP: &str = "settlement-stop:";
 
-/// How long the children must have gone unchanged before the Door is told: a replayed Stop and
-/// Working pair rests only for an instant, and costs the Door no turn.
 const QUIET_MS: i64 = 2_000;
 
-/// The markers `door_settlement` stores in `project.db`; in memory when none is given.
 pub struct Settlements(Mutex<Connection>, i64);
 
 impl Settlements {
-    /// The store when `project.db` cannot be opened: markers last until the Daemon stops.
     pub fn in_memory() -> rusqlite::Result<Self> {
         let store = Self(Mutex::new(Connection::open_in_memory()?), QUIET_MS);
         store.migrate()?;
@@ -41,7 +31,6 @@ impl Settlements {
         Ok(Self(Mutex::new(Connection::open(path)?), QUIET_MS))
     }
 
-    /// The same store, telling a Door as soon as its children rest.
     #[cfg(test)]
     fn without_quiet(mut self) -> Self {
         self.1 = 0;
@@ -99,8 +88,6 @@ impl Settlements {
     }
 }
 
-/// What the children are, as one string: it moves when a child finishes a turn, is replaced or
-/// restarts, and by nothing the Door or the Daemon does.
 fn marker(children: &[&DigestNode]) -> String {
     let mut parts: Vec<String> = children
         .iter()
@@ -120,11 +107,8 @@ fn marker(children: &[&DigestNode]) -> String {
     sum.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
-/// Which settlement note a Door needs once its children rest.
 enum DueKind {
-    /// Open Jobs with no report of their current Attempt block settlement until the Door decides.
     Stop(Vec<String>),
-    /// Every child is settled; `sent` is true when a crashed pass already sent the note.
     Settled {
         sent: bool,
         retry: bool,
@@ -133,20 +117,17 @@ enum DueKind {
     },
 }
 
-/// A Door whose children changed and now rest: the marker to answer and which note to send.
 struct Due {
     door: String,
     marker: String,
     kind: DueKind,
 }
 
-/// Outcome of one settlement pass: earliest quiet wait remaining and the Doors waiting on it.
 pub(crate) struct QuietWait {
     pub(crate) wait: std::time::Duration,
     pub(crate) doors: HashSet<String>,
 }
 
-/// Settle every Door in `state` (startup and lag recovery).
 pub(crate) async fn settle_all(
     reader: &Reader,
     messages: &messages::Messages,
@@ -163,8 +144,6 @@ fn stopped_by_door(agents: &agents::Agents, id: &str) -> Result<bool, rpc::RpcEr
         .is_some_and(|end| end.ended_by == EndedBy::UserStop))
 }
 
-/// RC8901h: settle only `doors`, checking open Jobs and pending Messages only for a Door whose
-/// children are finished and at rest.
 pub(crate) async fn settle_doors(
     reader: &Reader,
     messages: &messages::Messages,
@@ -227,8 +206,6 @@ pub(crate) async fn settle_doors(
                 continue;
             }
         }
-        // The Door's own last turn counts too: a note answers a Door that has had the quiet
-        // period to take what it was just given, such as a started Door's replayed backlog.
         let last = children
             .iter()
             .chain(std::iter::once(&door))
@@ -360,7 +337,6 @@ pub(crate) async fn settle_doors(
                 orders,
             } => {
                 if !sent {
-                    // Written before the note, so a crash after sending finds the note by its token.
                     let settled = match store.row(&door) {
                         Ok((settled, _)) => settled,
                         Err(err) => {
@@ -404,7 +380,6 @@ pub(crate) async fn settle_doors(
     })
 }
 
-/// DCL6, DCL6b: the settled note; with Card asks it lays the summary out by them.
 fn settled_body(marker: &str, asks: &[String], settled: Option<&pads::Settled>) -> String {
     let body = settled_summary(marker, asks);
     let Some(settled) = settled.filter(|settled| !settled.cleared.is_empty()) else {

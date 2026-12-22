@@ -15,6 +15,21 @@ impl RailRead for Agents {
 }
 
 impl Agents {
+    pub fn wait_unlocked(&self) {
+        drop(self.shared.rail());
+        drop(self.shared.runs());
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn hold_rail(&self) -> impl Sized + '_ {
+        self.shared.rail()
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn hold_runs(&self) -> impl Sized + '_ {
+        self.shared.runs()
+    }
+
     /// `rail.tree`: every node, each parent before its children. It waits on no file (RO2).
     pub fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
         self.shared.tree()

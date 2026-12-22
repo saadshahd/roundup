@@ -1,7 +1,3 @@
-//! ST1, ST2, ST5: the Claude Code settings a starter sends with `agent.spawn`. They are checked
-//! once, kept with the Agent beside its lean record and merged into the `--settings` file at every
-//! launch.
-
 use std::path::Path;
 
 use rpc::{RpcError, code};
@@ -11,10 +7,8 @@ use super::launch::{extra_dirs_path, start_settings_path};
 use super::launch_files::{read_kept, replace_file};
 use crate::id::AgentId;
 
-/// ST1: the most a starter sends.
 const MAX_BYTES: usize = 64 * 1024;
 
-/// ST5: the values of `permissions.defaultMode` Claude Code takes.
 const MODES: [&str; 5] = [
     "default",
     "acceptEdits",
@@ -23,9 +17,7 @@ const MODES: [&str; 5] = [
     "bypassPermissions",
 ];
 
-/// ST1: `settings` is a JSON object of at most 64 KiB whose `permissions.defaultMode`, when it
-/// names one, is a mode Claude Code takes. The message never quotes a value, since an `env` entry
-/// may be a secret.
+/// The message never quotes a value: an `env` entry may be a secret.
 pub fn check(settings: &Value) -> Result<(), RpcError> {
     let invalid = |message: &str| RpcError::new(code::INVALID_PARAMS, message.to_owned());
     if !settings.is_object() {
@@ -49,14 +41,11 @@ pub fn check(settings: &Value) -> Result<(), RpcError> {
     }
 }
 
-/// ST5: the mode `settings` names.
 pub(super) fn mode_of(settings: &Value) -> Option<&str> {
     settings.pointer("/permissions/defaultMode")?.as_str()
 }
 
-/// ST1: Claude Code's own joining of settings sources, with `own` first: an array joins and an
-/// entry already there is not repeated, an object merges key by key, and any other pair keeps
-/// `own`. A key only `theirs` holds is its own.
+/// Claude Code's own joining of settings sources, `own` winning.
 pub(super) fn merge(own: &mut Value, theirs: &Value) {
     match (own, theirs) {
         (Value::Array(own), Value::Array(theirs)) => {
@@ -81,13 +70,11 @@ pub(super) fn merge(own: &mut Value, theirs: &Value) {
 }
 
 impl super::Launcher {
-    /// ST2: keep `settings` with Agent `id` for every launch after.
     pub fn save_start_settings(dir: &Path, id: &str, settings: &Value) -> Result<(), RpcError> {
         let id = AgentId::parse(id).ok_or_else(|| RpcError::internal("not a node id"))?;
         replace_file(&start_settings_path(dir, id), settings).map_err(RpcError::internal)
     }
 
-    /// What `save_start_settings` kept: `None` for an Agent started without any.
     pub fn load_start_settings(dir: &Path, id: &str) -> Result<Option<Value>, RpcError> {
         let Some(id) = AgentId::parse(id) else {
             return Ok(None);
@@ -101,14 +88,12 @@ impl super::Launcher {
             .map_err(|_| RpcError::internal(format!("{} is not JSON", path.display())))
     }
 
-    /// SD1: keep the extra folders with Agent `id` for every launch after.
     pub fn save_extra_dirs(dir: &Path, id: &str, dirs: &[String]) -> Result<(), RpcError> {
         let id = AgentId::parse(id).ok_or_else(|| RpcError::internal("not a node id"))?;
         replace_file(&extra_dirs_path(dir, id), &serde_json::json!(dirs))
             .map_err(RpcError::internal)
     }
 
-    /// What `save_extra_dirs` kept: none for an Agent started without any.
     pub fn load_extra_dirs(dir: &Path, id: &str) -> Result<Vec<String>, RpcError> {
         let Some(id) = AgentId::parse(id) else {
             return Ok(Vec::new());

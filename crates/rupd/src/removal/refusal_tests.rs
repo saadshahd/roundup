@@ -49,8 +49,6 @@ async fn u3787j_unremovable_blocker_refusal_retains_the_deletion() {
         )
         .unwrap();
         let refusal = if caller == "agent" {
-            // The Daemon refuses an Agent caller before the Rail; the Rail's own check decides the
-            // refusal copy, so run it in the transaction `rail.restore` would open.
             let agent = contracts::Actor {
                 kind: contracts::ActorKind::Agent,
                 id: "1".into(),

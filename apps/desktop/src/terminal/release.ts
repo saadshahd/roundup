@@ -12,10 +12,8 @@ type Releasable = {
   host: HTMLElement | null;
 };
 
-/** U8892a: a hidden Terminal's emulator is disposed after this long unshown. */
 export const HIDDEN_RELEASE_MS = 300_000;
 
-/** Keeps a Terminal's screen for its next show, and lets go of its output subscription. */
 export const createRelease = ({ shownTo, exited, disposed, holders, reconcile, forgetView }: { shownTo: IndexMap<number>; exited: (id: string) => boolean; disposed: () => boolean; holders: IndexMap<Releasable & { releaseTimer: ReturnType<typeof setTimeout> | null; stopClipboard: (() => void) | null; stopWatching: (() => void) | null }>; reconcile: () => void; forgetView?: (id: string) => void }) => {
   const release = async (id: string, holder: Releasable): Promise<void> => {
     const stream = holder.stream;
@@ -41,7 +39,6 @@ export const createRelease = ({ shownTo, exited, disposed, holders, reconcile, f
     }
   };
 
-  /** U8892: drops a Terminal's emulator and holder; a later `show` restores it from the Daemon's Output. */
   const discard = (id: string, forget: boolean): void => {
     const holder = holders.get(id);
 

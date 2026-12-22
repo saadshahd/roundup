@@ -11,7 +11,6 @@ afterEach(() => { cleanup(); endLeader(); localStorage.clear(); sessionStorage.c
 
 const PROJECTS = ["/one", "/two", "/three"];
 
-/** Three open Projects, each with an Agent whose Terminal holds output; every emulator construction and write is counted. */
 const mount = async () => {
   const app = createFakeApp();
 
@@ -85,7 +84,6 @@ it("u7155a_a_project_switch_creates_no_terminal_and_replays_nothing", async () =
   for (const name of ["two", "one", "three", "two", "one"]) {
     fireEvent.click(mounted.tab(name));
     await waitFor(() => expect(shownTerminal()).toBe(`t-${name}-a`));
-    // The first frame already holds the Terminal: it is mounted, not created.
     expect(document.querySelector(".pane-host:not([data-inactive]) .pane-screen [data-terminal]")).not.toBeNull();
   }
 

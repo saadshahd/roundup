@@ -154,7 +154,9 @@ impl Agents {
         {
             let NodeId { id } = p;
             self.may_steer(&ctx.actor, &id, "Interrupt")?;
-            shared.interrupt(&id).await?;
+            shared
+                .interrupt(&id, ctx.actor.kind != ActorKind::User)
+                .await?;
             Self::touch_rail(ctx, &id)?;
             Ok(())
         }

@@ -17,7 +17,6 @@ describe("u57 no pane header", () => {
     connected.rail.select("a");
     flush();
 
-    // U4453a replaces O6's goal line; resize remains covered here.
     expect(callsTo(app, "terminal.resize")).toEqual([{ id: "t-a", cols: 100, rows: 30 }]);
   });
 

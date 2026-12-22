@@ -128,25 +128,29 @@ impl Shared {
             .rail()
             .name_or_gone(id)
             .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
-        match self.runs().slot(id) {
+        let terminal_id = match self.runs().slot(id) {
             Some(Slot::Running(run))
                 if attempt.is_none_or(|attempt| run.attempt() == attempt)
                     && !run.ended()
-                    && !run.closing() => {}
+                    && !run.closing() =>
+            {
+                run.terminal_id().to_owned()
+            }
             _ => {
                 return Err(SteerError::Refused(PromptError::NotFound {
                     id: id.to_owned(),
                     name,
                 }));
             }
-        }
+        };
         match self.wiring.coordinate(from, id.to_owned(), text).await {
             Ok(Delivery::Sent) => Ok(()),
-            Ok(Delivery::Refused) => Err(SteerError::Refused(PromptError::NotAccepted {
-                id: id.to_owned(),
+            Ok(Delivery::Refused) => Err(SteerError::Refused(self.not_accepted(
+                id,
                 name,
-                typed: false,
-            })),
+                &terminal_id,
+                false,
+            ))),
             Err(error) => Err(SteerError::Refused(PromptError::Rail(error))),
         }
     }
@@ -338,6 +342,10 @@ impl Agents {
             .map_err(PromptError::from)
     }
 
+    pub fn take_door_interrupt(&self, id: &str) -> bool {
+        self.shared.take_door_interrupt(id)
+    }
+
     pub async fn hand_over(&self, id: &str, message: u32, text: &str) -> Handover {
         let Ok(agent) = crate::rail::agent_id(id) else {
             return Handover::Typed;
@@ -440,7 +448,92 @@ impl Refusal {
     }
 }
 
+const REFUSAL_LINES: usize = 10;
+
+pub(super) fn door_lined(
+    runs: &mut HashMap<AgentId, Agent>,
+    id: &str,
+    notes: &[claude_code::inbox::Entry],
+) -> Option<Vec<claude_code::inbox::Entry>> {
+    let Some(Slot::Running(run)) = runs.slot_mut(id) else {
+        return None;
+    };
+    if notes.is_empty() || !run.door_interrupted() {
+        return None;
+    }
+    run.set_door_interrupted(false);
+    Some(
+        notes
+            .iter()
+            .enumerate()
+            .map(|(at, note)| claude_code::inbox::Entry {
+                id: note.id,
+                kind: note.kind,
+                from: note.from.clone(),
+                text: if at == 0 {
+                    format!("{DOOR_INTERRUPT_LINE}\n{}", note.text)
+                } else {
+                    note.text.clone()
+                },
+                one_line: note.one_line,
+            })
+            .collect(),
+    )
+}
+
+pub(super) fn inbox_write_lined(
+    launcher: &claude_code::Launcher,
+    runs: &mut HashMap<AgentId, Agent>,
+    id: &str,
+    notes: &[claude_code::inbox::Entry],
+    yolo: bool,
+) -> Result<(), contracts::agent::Inbox> {
+    let lined = door_lined(runs, id, notes);
+    let written = launcher.inbox_write(id, lined.as_deref().unwrap_or(notes), yolo);
+    if written.is_err()
+        && lined.is_some()
+        && let Some(Slot::Running(run)) = runs.slot_mut(id)
+    {
+        run.set_door_interrupted(true);
+    }
+    written
+}
+
+pub const DOOR_INTERRUPT_LINE: &str =
+    "Interrupted by a Door, not the user. This text is the go-ahead.";
+
 impl Shared {
+    fn not_accepted(&self, id: &str, name: String, terminal_id: &str, typed: bool) -> PromptError {
+        let mut screen = self.terminals.read_screen(terminal_id, None).map_or_else(
+            |err| vec![format!("(the Terminal could not be read: {err})")],
+            |screen| screen.lines,
+        );
+        screen.retain(|line| !line.trim().is_empty());
+        screen.drain(..screen.len().saturating_sub(REFUSAL_LINES));
+        PromptError::NotAccepted {
+            id: id.to_owned(),
+            name,
+            typed,
+            screen,
+        }
+    }
+
+    pub(super) fn take_door_interrupt(&self, id: &str) -> bool {
+        match self.runs().slot_mut(id) {
+            Some(Slot::Running(run)) if run.door_interrupted() => {
+                run.set_door_interrupted(false);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn restore_door_interrupt(&self, id: &str) {
+        if let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
+            run.set_door_interrupted(true);
+        }
+    }
+
     fn refuses_typing(&self, id: &str) -> Option<Kind> {
         match self.runs().slot(id) {
             Some(Slot::Running(run)) => run
@@ -523,11 +616,12 @@ impl Shared {
                     if started.is_some_and(|started| {
                         tokio::time::Instant::now() >= started + START_DOOR_ACK_BOUND
                     }) {
-                        return Err(SteerError::Refused(PromptError::NotAccepted {
-                            id: id.to_owned(),
-                            name: name.clone(),
-                            typed: false,
-                        }));
+                        return Err(SteerError::Refused(self.not_accepted(
+                            id,
+                            name.clone(),
+                            run.terminal_id(),
+                            false,
+                        )));
                     }
                     if started.is_none() || !run.starred() || kind != Kind::Idle {
                         return Err(SteerError::Refused(PromptError::Busy {
@@ -615,6 +709,15 @@ impl Shared {
             }
         }
         .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
+        let door_line =
+            first.is_none() && record.is_none() && !verbatim && self.take_door_interrupt(id);
+        let lined;
+        let text = if door_line {
+            lined = format!("{DOOR_INTERRUPT_LINE}\n{text}");
+            lined.as_str()
+        } else {
+            text
+        };
         let retaining = self.me.upgrade();
         let retained_delivery = delivery.clone();
         let bytes = if verbatim {
@@ -710,14 +813,12 @@ impl Shared {
             }
             (Err(err), _) => {
                 log::warn!("agents: could not write the prompt to terminal {terminal_id}: {err}");
-                let reason = PromptError::NotAccepted {
-                    typed: err.code == code::UNKNOWN_OUTCOME,
-                    id: id.to_owned(),
-                    name: self
-                        .rail()
-                        .name_or_gone(id)
-                        .map_err(|error| SteerError::Uncertain(PromptError::Rail(error.into())))?,
-                };
+                let name = self
+                    .rail()
+                    .name_or_gone(id)
+                    .map_err(|error| SteerError::Uncertain(PromptError::Rail(error.into())))?;
+                let typed = err.code == code::UNKNOWN_OUTCOME;
+                let reason = self.not_accepted(id, name, &terminal_id, typed);
                 if err.code == code::UNKNOWN_OUTCOME {
                     SteerError::Uncertain(reason)
                 } else {
@@ -751,16 +852,18 @@ impl Shared {
                         }
                         return Ok(());
                     }
-                    _ => SteerError::Uncertain(PromptError::NotAccepted {
-                        typed: true,
-                        id: id.to_owned(),
-                        name: self.rail().name_or_gone(id).map_err(|error| {
+                    _ => {
+                        let name = self.rail().name_or_gone(id).map_err(|error| {
                             SteerError::Uncertain(PromptError::Rail(error.into()))
-                        })?,
-                    }),
+                        })?;
+                        SteerError::Uncertain(self.not_accepted(id, name, &terminal_id, true))
+                    }
                 }
             }
         };
+        if door_line && matches!(failure, SteerError::Refused(_)) {
+            self.restore_door_interrupt(id);
+        }
         let name = self
             .rail()
             .name_or_gone(id)
@@ -788,7 +891,7 @@ impl Shared {
     /// when `id` has a turn to end; this returns when the Agent's title shows it is no longer
     /// working (`Kind::Idle`) or a question's Kind leaves `needs-you` (H4702a). Physical completion precedes the title timeout; `NOT_ACKED`
     /// means the Escape was written but its outcome is uncertain. Nothing is retried.
-    pub(super) async fn interrupt(&self, id: &str) -> Result<(), RpcError> {
+    pub(super) async fn interrupt(&self, id: &str, by_door: bool) -> Result<(), RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let not_found = || RpcError::not_found(format!("{name} is not running"));
         let (terminal_id, acked) = {
@@ -841,6 +944,9 @@ impl Shared {
             })
             .await;
         if written.is_ok() {
+            if by_door && let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
+                run.set_door_interrupted(true);
+            }
             // TS11: the Esc may leave no title, so the watcher reads the Adapter's next Tick now.
             self.wake_table_read(id);
         }
