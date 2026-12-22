@@ -4,16 +4,29 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-#[path = "common/in_process.rs"]
-mod in_process;
-#[path = "common/output.rs"]
-mod output;
-use in_process::{Project, start_daemon};
-use output::{err as stderr, out as stdout};
-
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
+use std::sync::Arc;
 use std::time::Duration;
+
+use tokio::net::UnixListener;
+
+struct Project {
+    dir: tempfile::TempDir,
+    socket: PathBuf,
+}
+
+fn start_daemon() -> Project {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("rupd.sock");
+    let (daemon, watchers) = rupd::Daemon::open(&dir.path().join(".roundup")).unwrap();
+    tokio::spawn(rupd::serve(
+        UnixListener::bind(&socket).unwrap(),
+        Arc::new(daemon),
+        watchers,
+    ));
+    Project { dir, socket }
+}
 
 async fn rup(project: &Project, args: &[&str]) -> Output {
     let home: &Path = project.dir.path();
@@ -28,6 +41,14 @@ async fn rup(project: &Project, args: &[&str]) -> Output {
         .await
         .unwrap()
         .unwrap()
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8(out.stdout.clone()).unwrap()
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8(out.stderr.clone()).unwrap()
 }
 
 #[tokio::test]

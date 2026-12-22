@@ -8,13 +8,32 @@
 #[path = "e2e/daemon.rs"]
 mod daemon;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
+use std::sync::Arc;
 use std::time::Duration;
 
 use rmcp::ServiceExt;
 use rmcp::model::CallToolRequestParams;
 use serde_json::{Value, json};
+use tokio::net::UnixListener;
+
+struct Project {
+    dir: tempfile::TempDir,
+    socket: PathBuf,
+}
+
+fn start_daemon() -> Project {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("rupd.sock");
+    let (daemon, watchers) = rupd::Daemon::open(&dir.path().join(".roundup")).unwrap();
+    tokio::spawn(rupd::serve(
+        UnixListener::bind(&socket).unwrap(),
+        Arc::new(daemon),
+        watchers,
+    ));
+    Project { dir, socket }
+}
 
 async fn rup(socket: Option<&Path>, home: &Path, args: &[&str]) -> Output {
     let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_rup"));
@@ -27,6 +46,14 @@ async fn rup(socket: Option<&Path>, home: &Path, args: &[&str]) -> Output {
         .await
         .unwrap()
         .unwrap()
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8(out.stdout.clone()).unwrap()
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8(out.stderr.clone()).unwrap()
 }
 
 #[tokio::test]
@@ -150,12 +177,6 @@ async fn cl4_an_unknown_command_exits_2_with_the_help() {
 
 #[path = "common/served.rs"]
 mod common;
-#[path = "common/in_process.rs"]
-mod in_process;
-#[path = "common/output.rs"]
-mod output;
-use in_process::start_daemon;
-use output::{err as stderr, out as stdout};
 
 #[tokio::test]
 async fn cl2706a_outside_callers_read_current_rail_names() {
