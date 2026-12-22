@@ -92,7 +92,7 @@ pub(super) fn message_report() -> Offered {
 pub(super) fn agent_spawn() -> Offered {
     offered::<agent::SpawnParams>(
         "agent.spawn",
-        "Start a child Agent in a folder of this Project. Put a `title` of at most six words, the one-sentence ask (one short line; over 200 characters it is shown cut and the whole text is kept), the done condition and the limits in `order`, and the working detail in `prompt`; a `prompt` without an `order` is refused. Name its `role`: `job` for one bounded outcome that ends with a report, `consult` for a child that answers questions and rests when idle, `mode` (a root Agent outside any Workstream only) for a Mode beneath you that keeps `prompt` as its saved first prompt, takes no `order`, and asks the user directly; a call without a role is refused. Name the child after its task. The child's Home is you.",
+        "Start a child Agent in a folder of this Project; omit `cwd` to start it where you are. Put a `title` of at most six words, the one-sentence ask (one short line; over 200 characters it is shown cut and the whole text is kept), the done condition and the limits in `order`, and the working detail in `prompt`; a `prompt` without an `order` is refused. Name its `role`: `job` for one bounded outcome that ends with a report, `consult` for a child that answers questions and rests when idle, `mode` (a root Agent outside any Workstream only) for a Mode beneath you that keeps `prompt` as its saved first prompt, takes no `order`, and asks the user directly; a call without a role is refused. Name the child after its task. The child's Home is you.",
     )
 }
 
@@ -129,6 +129,23 @@ pub(super) fn agent_set_visibility() -> Offered {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cw4_agent_spawn_schema_leaves_cwd_optional() {
+        let tool = agent_spawn().tool;
+        let required = tool
+            .input_schema
+            .get("required")
+            .and_then(|r| r.as_array())
+            .cloned()
+            .unwrap_or_default();
+        assert!(!required.iter().any(|name| name == "cwd"), "{required:?}");
+        assert!(
+            tool.description
+                .unwrap_or_default()
+                .contains("omit `cwd` to start it where you are")
+        );
+    }
 
     #[test]
     fn swb11068a_agent_spawn_offers_worktree_base() {

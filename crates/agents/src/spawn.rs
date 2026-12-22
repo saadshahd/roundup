@@ -406,6 +406,18 @@ impl Agents {
     }
 
     fn read_relative_cwd(&self, ctx: &Ctx, params: &mut SpawnParams) -> Result<(), RpcError> {
+        if params.cwd.is_empty() {
+            if ctx.actor.kind != ActorKind::Agent {
+                return Err(RpcError::new(
+                    code::INVALID_PARAMS,
+                    format!(
+                        "cwd is required; use the project folder {}",
+                        self.project_dir().display()
+                    ),
+                ));
+            }
+            params.cwd = ".".to_owned();
+        }
         let given = Path::new(&params.cwd);
         if given.is_absolute() || ctx.actor.kind != ActorKind::Agent {
             return Ok(());
