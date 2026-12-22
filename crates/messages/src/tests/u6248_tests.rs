@@ -206,7 +206,7 @@ async fn eo2a_a_note_in_flight_in_a_running_attempt_is_not_written_after_a_resta
     messages.retry_delivery("m").await;
     assert!(writes(&inbox).is_empty());
     assert_eq!(
-        messages.delivery_failure("m").as_deref(),
+        messages.delivery_failure("m"),
         Some(failure::UNCONFIRMED)
     );
     messages.confirm_inbox("m", &[note.id]);
