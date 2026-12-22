@@ -1,6 +1,5 @@
 use rpc::RpcError;
 
-/// Every way a Pad operation refuses. Only the handler turns it into an `RpcError`.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{0}")]
@@ -9,7 +8,6 @@ pub enum Error {
     NotFound(String),
     #[error("{0}")]
     Forbidden(String),
-    /// A link that is no Pad link of the shape LK1 and LK4 describe, with the reason.
     #[error("{0}")]
     BadLink(String),
     #[error("{0}")]
@@ -20,7 +18,6 @@ pub enum Error {
     UndoParent { id: String, name: String },
     #[error("Can't undo: a Pad named \"{0}\" already exists")]
     UndoPadName(String),
-    /// A refusal from `rpc` itself (parameters, Item access, reply encoding).
     #[error(transparent)]
     Rpc(#[from] RpcError),
 }

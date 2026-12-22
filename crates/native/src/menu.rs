@@ -1,4 +1,3 @@
-//! AppKit draws native rows; a non-interactive layer adds display-only hints.
 #![deny(clippy::undocumented_unsafe_blocks)]
 use objc2::{
     AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class,
@@ -19,12 +18,8 @@ use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
 use tauri::{AppHandle, Runtime};
 
-/// Tag of the container item that holds the responder's Find entry in Edit.
 const FIND_TAG: isize = 3787;
 
-/// Refresh responder actions and decorate the freshly built Project submenu on the main thread.
-/// Call after installation and every projection, including no Project. Indices include separators;
-/// plain Project titles and key equivalents stay untouched.
 pub fn project_menu_hints<R: Runtime>(
     app: &AppHandle<R>,
     hints: Vec<(Vec<usize>, String)>,
@@ -38,11 +33,9 @@ pub fn project_menu_hints<R: Runtime>(
     })
 }
 
-/// Decorate the installed Project submenu of the application menu, when there is one.
 fn decorate_project_menu(main: MainThreadMarker, hints: Vec<(Vec<usize>, String)>) {
     let application = NSApplication::sharedApplication(main);
     sync_responder_menu(&application);
-    // Menus can be absent during teardown.
     let Some(menu) = application.mainMenu() else {
         return;
     };
@@ -55,7 +48,6 @@ fn decorate_project_menu(main: MainThreadMarker, hints: Vec<(Vec<usize>, String)
     decorate_project_tree(main, &submenu, &hints);
 }
 
-/// AppKit owns validation and dispatch; Project commands keep muda's explicit availability.
 fn sync_responder_menu(application: &NSApplication) {
     let main = application.mtm();
     let Some(menu) = application.mainMenu() else {
@@ -66,7 +58,6 @@ fn sync_responder_menu(application: &NSApplication) {
             .and_then(|item| item.submenu())
     };
     if let Some(file) = submenu("File") {
-        // Tauri's default File menu contains only standard Close Window on macOS.
         file.setAutoenablesItems(true);
         file.update();
     }
@@ -85,7 +76,6 @@ fn sync_responder_menu(application: &NSApplication) {
                 &NSString::from_str("f"),
             )
         };
-        // NSTextFinderActionShowFindInterface = 1. Nil target follows the responder chain.
         item.setTag(1);
         // SAFETY: a nil target is the documented way to follow the responder chain.
         unsafe { item.setTarget(None) };
@@ -100,8 +90,6 @@ fn sync_responder_menu(application: &NSApplication) {
         edit.addItem(&container);
         submenu.update();
     }
-    // Edit stays manually enabled: Terminal Copy is handled by the webview's copy
-    // event even when WebKit's native selection validator would disable it.
 }
 
 fn has_find_owner(menu: &NSMenu) -> bool {
@@ -117,7 +105,6 @@ fn has_find_owner(menu: &NSMenu) -> bool {
         })
 }
 
-/// Each index path selects a leaf in the installed menu, including duplicate Agent names.
 fn decorate_project_tree(main: MainThreadMarker, submenu: &NSMenu, hints: &[(Vec<usize>, String)]) {
     decorate(
         main,
@@ -150,9 +137,6 @@ fn decorate_project_tree(main: MainThreadMarker, submenu: &NSMenu, hints: &[(Vec
     }
 }
 
-// AppKit's gap between the menu's right edge and the key-equivalent column. A 20 pt
-// guess ended 5 pt short of ⌘N in the owner's Mac observation 7. It is applied to
-// the laid-out menu width of each final row, never to the longest title.
 const KEY_INSET: f64 = 15.0;
 
 fn hint_stop(menu_width: f64, right_inset: f64, hint_width: f64, origin: f64) -> f64 {
@@ -162,15 +146,10 @@ fn hint_stop(menu_width: f64, right_inset: f64, hint_width: f64, origin: f64) ->
 struct HintState {
     item: Weak<NSMenuItem>,
     hint: Retained<NSAttributedString>,
-    // AppKit repaints a row's highlight without invalidating this overlay and
-    // offers no highlight signal (muda owns the menu delegate), so the overlay
-    // polls while attached and repaints when its row's highlight flips.
     highlighted: Cell<bool>,
     timer: RefCell<Option<Retained<NSTimer>>>,
 }
 
-// NSMenuItem.view stays nil: AppKit owns titles, keys, selection and tracking.
-// The accessory owns the drawing views; weak references release retired items.
 define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
@@ -178,8 +157,6 @@ define_class!(
     struct HintView;
 
     impl HintView {
-        // AppKit draws key equivalents vibrantly inside the menu's visual-effect
-        // window; a plain subview paints the same colour darker and heavier.
         #[unsafe(method(allowsVibrancy))]
         fn allows_vibrancy(&self) -> bool {
             true
@@ -264,9 +241,6 @@ impl HintView {
     }
 }
 
-// A zero-height accessory supplies the actual menu window through AppKit's
-// documented item-view lifecycle. Action rows keep view == nil, and attachment
-// requires no window-update notification during native tracking.
 define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
@@ -325,9 +299,6 @@ impl Drop for MenuAnchor {
     }
 }
 
-// The NSColor AppKit's own key equivalents resolve to. The vibrant menu material
-// brightens alpha-white label colours, so a rest hint uses the tertiary tone to
-// land on the dim grey of ⌘N; a highlighted row flips to the selected-text colour.
 fn hint_color(enabled: bool, highlighted: bool) -> Retained<NSColor> {
     match (enabled, highlighted) {
         (false, _) => NSColor::disabledControlTextColor(),
@@ -336,7 +307,6 @@ fn hint_color(enabled: bool, highlighted: bool) -> Retained<NSColor> {
     }
 }
 
-/// The menu's font and the given colour; `None` when the menu has no font.
 fn hint_attributes(
     menu: &NSMenu,
     color: &NSColor,
@@ -351,10 +321,7 @@ fn hint_attributes(
     ))
 }
 
-// The accessory is not an action row: its zero height preserves every native
-// title, key equivalent, highlight and tracking target in the existing menu.
 fn decorate(main: MainThreadMarker, submenu: &NSMenu, hints: Vec<(usize, String)>) {
-    // Tauri knows only its own rows, so retire any accessory before applying its indices.
     for index in (0..submenu.numberOfItems()).rev() {
         let is_anchor = submenu
             .itemAtIndex(index)
@@ -398,7 +365,6 @@ fn decorate(main: MainThreadMarker, submenu: &NSMenu, hints: Vec<(usize, String)
             highlighted: Cell::new(false),
             timer: RefCell::new(None),
         });
-        // `msg_send!` stays: `define_class!` types are initialised through their super's init.
         // SAFETY: `initWithFrame:` on an allocated NSView subclass with its ivars set.
         let view: Retained<HintView> =
             unsafe { msg_send![super(view), initWithFrame: NSRect::ZERO] };
@@ -413,7 +379,6 @@ fn decorate(main: MainThreadMarker, submenu: &NSMenu, hints: Vec<(usize, String)
         return;
     }
     let anchor = MenuAnchor::alloc(main).set_ivars(views);
-    // `msg_send!` stays: `define_class!` types are initialised through their super's init.
     // SAFETY: `initWithFrame:` on an allocated NSView subclass with its ivars set.
     let anchor: Retained<MenuAnchor> = unsafe {
         msg_send![super(anchor), initWithFrame: NSRect::new(NSPoint::ZERO, NSSize::new(width, 0.0))]
@@ -426,7 +391,6 @@ fn decorate(main: MainThreadMarker, submenu: &NSMenu, hints: Vec<(usize, String)
     submenu.addItem(&accessory);
 }
 
-/// Decorate the items of a tracked popup submenu whose title has a hint.
 fn decorate_by_title(main: MainThreadMarker, submenu: &NSMenu, hints: &[(String, String)]) {
     let mut matching = Vec::new();
     for index in 0..submenu.numberOfItems() {
@@ -446,7 +410,6 @@ fn decorate_by_title(main: MainThreadMarker, submenu: &NSMenu, hints: &[(String,
     decorate(main, submenu, matching);
 }
 
-/// Keep the observer scoped to the synchronous popup; AppKit supplies each menu as it tracks it.
 pub fn context_menu<R: Runtime>(
     window: &tauri::Window<R>,
     menu: &tauri::menu::Menu<R>,
@@ -546,7 +509,6 @@ pub(crate) mod tests {
 
     pub(crate) fn u3787b_native_responder_find_and_close_follow_availability() {
         let main = MainThreadMarker::new().expect("main-thread harness");
-        // Restore the prior menu and close only these probe windows.
         let app = NSApplication::sharedApplication(main);
         let prior = app.mainMenu();
         app.setActivationPolicy(objc2_app_kit::NSApplicationActivationPolicy::Regular);
@@ -602,7 +564,6 @@ pub(crate) mod tests {
         let responders = (0..2)
             .map(|_| {
                 let responder = FindResponder::alloc(main).set_ivars(FindState::default());
-                // `msg_send!` stays: `define_class!` types are initialised through their super's init.
                 // SAFETY: `init` on an allocated NSResponder subclass with its ivars set.
                 let responder: Retained<FindResponder> =
                     unsafe { msg_send![super(responder), init] };
@@ -611,9 +572,6 @@ pub(crate) mod tests {
             .collect::<Vec<_>>();
         for (index, window) in windows.iter().enumerate() {
             window.makeKeyAndOrderFront(None);
-            // AppKit activation arrives through the event queue. Unlike the App,
-            // this harness has no running event loop: dispatch until AppKit reports
-            // this probe window as key before testing nil-target menu validation.
             let deadline = NSDate::dateWithTimeIntervalSinceNow(5.0);
             loop {
                 if app
@@ -638,7 +596,6 @@ pub(crate) mod tests {
                     app.sendEvent(&event);
                 }
             }
-            // A bare NSResponder has no view hierarchy to link it to the window.
             // SAFETY: the window outlives the responder chain it joins.
             unsafe { responders[index].setNextResponder(Some(window)) };
             assert!(window.makeFirstResponder(Some(&responders[index])));
@@ -663,8 +620,6 @@ pub(crate) mod tests {
             }
         }
         let editor = NSTextView::new(main);
-        // NSTextView only validates the modern finder action when its find bar
-        // is enabled. A bare text view otherwise exercises an unavailable editor.
         editor.setUsesFindBar(true);
         editor.setString(&NSString::from_str("native editor"));
         let content = windows[1].contentView().expect("content view");
@@ -689,8 +644,6 @@ pub(crate) mod tests {
             "Find targets the focused native editor"
         );
         assert!(windows[1].makeFirstResponder(Some(&responders[1])));
-        // A projected registration owns the native accelerator; the responder entry
-        // must be absent, so AppKit cannot fire both paths for one key equivalent.
         let terminal = titled_item(main, "Terminal Find");
         // SAFETY: the target is a retained responder that implements the action.
         unsafe {
@@ -701,8 +654,6 @@ pub(crate) mod tests {
         terminal.setKeyEquivalentModifierMask(NSEventModifierFlags::Command);
         submenus[2].addItem(&terminal);
         sync_responder_menu(&app);
-        // AppKit can add native editing items after NSTextView becomes focused.
-        // Only the responder Find entry must disappear when Project owns Cmd+F.
         assert_eq!(
             submenus[1].indexOfItemWithTag(FIND_TAG),
             -1,
@@ -808,10 +759,8 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn u4462_the_hint_stop_is_the_key_equivalent_edge() {
-        // A full 300 pt row with a 20 pt trailing inset and a 40 pt hint.
         assert_eq!(hint_stop(300.0, 20.0, 40.0, 0.0), 240.0);
         assert_eq!(hint_stop(420.0, 20.0, 40.0, 10.0), 370.0);
-        // The hint's right edge lands on the shared inset for any menu width.
         for width in [292.0, 420.0] {
             let (hint, origin) = (31.5, 3.0);
             let right = hint_stop(width, KEY_INSET, hint, origin) + hint;

@@ -65,7 +65,6 @@ test("l105_no_capture_test_defines_its_own_artifact_path", () => {
   }
 });
 
-// Stub only the browser: selection must cross Python into the real TypeScript helper.
 const pythonObserver = resolve("src/drawer/u430_browser.test.py");
 
 const pythonCapture = (observer: string, variant: string) => execFileSync("python3", ["-B", "-c", `

@@ -1,16 +1,16 @@
 {
-  "real_suites": [
-    "rup::e12_model_boundary",
-    "rup::e6_shim",
-    "rup::d2_agent_status",
-    "rup::door_actions",
-    "rup::q11_plugins",
-    "rup::x17_scheme",
-    "rup::yolo_modes",
-    "rup::u2694c_linked_content",
-    "rup::e2e",
-    "rup::o12",
-    "rupd::b21_stopped_door"
+  "real_test_prefixes": [
+    "rup::real_daemon::e12_model_boundary::",
+    "rup::real_daemon::e6_shim::",
+    "rup::real_daemon::d2_agent_status::",
+    "rup::real_daemon::door_actions::",
+    "rup::real_daemon::q11_plugins::",
+    "rup::real_daemon::x17_scheme::",
+    "rup::real_daemon::yolo_modes::",
+    "rup::real_daemon::u2694c_linked_content::",
+    "rup::real_daemon::e2e::",
+    "rup::real_daemon::o12::",
+    "rupd::b21_stopped_door::"
   ],
   "required_test_prefix": "rupd::b21_stopped_door::b21_"
 }

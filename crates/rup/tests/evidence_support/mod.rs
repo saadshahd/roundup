@@ -1,6 +1,4 @@
-#[path = "../e2e/daemon.rs"]
-#[allow(dead_code)]
-pub mod daemon;
+use crate::daemon;
 #[allow(unused_imports)]
 use serde_json::{Value, json};
 

@@ -336,11 +336,14 @@ impl AppState {
     }
 
     pub async fn rpc(&self, path: &str, method: &str, params: Value) -> Result<Value, RpcError> {
-        if matches!(method, "daemon.getNaming" | "daemon.setNaming") {
+        if matches!(
+            method,
+            "daemon.getNaming" | "daemon.setNaming" | "daemon.getReporting" | "daemon.setReporting"
+        ) {
             let root = self.shared.store.dir().ok_or_else(|| {
                 RpcError::internal("App data folder is unavailable; reopen Settings to retry.")
             })?;
-            return daemon::naming_settings(root, method, params);
+            return daemon::global_settings(root, method, params);
         }
         let Access { client, run, .. } = self.access(path).await?;
         let result = self.bounded(method, client.request(method, params)).await;

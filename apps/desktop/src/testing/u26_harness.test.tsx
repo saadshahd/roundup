@@ -31,11 +31,9 @@ const mount = (seed: SeedName, railIds?: readonly string[]) => {
 
 const rail = () => screen.findByRole("region", { name: copy.rail });
 
-// The real editor is covered by pads/u20_pad_drawer.test.tsx; this checks the seed-to-Drawer wiring.
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("../pads/PadRichEditor", () => ({ default: () => null }));
 
-// Dispose siblings together so teardown does not rerender the dense Shelf between removals.
 afterEach(() => cleanup());
 
 describe("u26 the harness seeds", () => {
@@ -94,7 +92,6 @@ describe("u26 the harness seeds", () => {
     const { app } = seedApp("tree-40", Date.now());
     render(() => <App app={app} initialShelfOpen reducedMotion={() => true} clock={Date.now} createEmulator={fakeEmulators().factory} />);
 
-    // Direct identity queries keep this wiring check within rule 10's five seconds.
     const tab = await waitFor(() => {
       const tab = document.querySelector<HTMLButtonElement>("#shelf-tab-pads");
       expect(tab).not.toBeNull();

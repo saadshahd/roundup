@@ -1,27 +1,6 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "e2e/daemon.rs"]
-#[allow(dead_code)]
-mod daemon;
-
+use crate::{doors, launch_gate, plugin_fixture, waiting};
 use serde_json::{Value, json};
 
-#[path = "common/doors.rs"]
-#[allow(dead_code)]
-mod doors;
-#[path = "common/launch_gate.rs"]
-#[allow(dead_code)]
-mod launch_gate;
-#[path = "common/plugin_fixture.rs"]
-#[allow(dead_code)]
-mod plugin_fixture;
-#[path = "common/waiting.rs"]
-#[allow(dead_code)]
-mod waiting;
 use doors::child_of;
 use launch_gate::Gate;
 use plugin_fixture::plugin_fixture;

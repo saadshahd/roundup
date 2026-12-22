@@ -7,7 +7,6 @@ import { createLinkProvider } from "./linkProvider";
 import type { Printed } from "./links";
 import { rowAt } from "./rows";
 
-/** Leave enough time to cancel the first click when the user selects a word. */
 export const LINK_CLICK_MS = 500;
 
 const lineEnd = (terminal: Terminal, y: number) => {
@@ -28,7 +27,6 @@ const lineEnd = (terminal: Terminal, y: number) => {
   return end;
 };
 
-/** Own link gestures before mouse reports, retaining xterm's native selection elsewhere. */
 export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (printed: Printed) => void) => {
   // SAFETY: pinned xterm 6.1 keeps per-cell OSC 8 state on `_core`; it registers its own OSC 8 link provider while constructing, which this module replaces.
   const terminal = plain as Terminal & { _core: Core };
@@ -95,7 +93,6 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
     if (!screen) return;
     const buffer = terminal.buffer.active;
 
-    // xterm's buffer decorations are hidden in the alternate buffer; screen-relative ink serves both buffers.
     for (let y = link.range.start.y; y <= link.range.end.y; y++) {
       const row = y - 1 - buffer.viewportY;
 
@@ -207,7 +204,6 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
     return dispose;
   });
 
-  // A scroll always ends in a render, so one pass per frame after xterm draws covers both.
   const rendered = terminal.onRender(refresh);
 
   return () => {

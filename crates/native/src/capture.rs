@@ -1,4 +1,3 @@
-//! The panel's Objective-C class, handles and thread obligations never leave this module.
 use std::sync::mpsc;
 
 use crate::Error;
@@ -6,9 +5,6 @@ use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 use tauri_nspanel::{ManagerExt, WebviewWindowExt};
 use tauri_plugin_positioner::{Position, WindowExt};
 
-// Expansion audit: define_class! generates the private RawCapturePanel NSObject subclass,
-// NSObjectProtocol and Send/Sync implementations. Only on_main's closure touches those objects;
-// the public owner contains a Tauri AppHandle, never an upstream PanelHandle or native pointer.
 tauri_nspanel::tauri_panel! {
     panel!(NativeCapturePanel {
         config: {
@@ -20,16 +16,12 @@ tauri_nspanel::tauri_panel! {
 
 const LABEL: &str = "todo-capture";
 
-/// Native facts sampled on the main thread after the requested operation.
 #[derive(Debug)]
 pub struct CapturePanelState {
     pub visible: bool,
     pub can_become_main: bool,
 }
 
-/// One App's reusable Capture panel. Cloning a safe Tauri handle creates no native object.
-/// Methods dispatch to AppKit's main thread and wait for acknowledgment. Call from an async
-/// command's blocking task when the caller is not already on the event-loop thread.
 pub struct CapturePanel<R: Runtime> {
     app: AppHandle<R>,
     url: WebviewUrl,
@@ -46,14 +38,10 @@ impl<R: Runtime> CapturePanel<R> {
         Ok(Self { app, url })
     }
 
-    /// Replace the App's OS binding after acknowledgment; a refused registration keeps the old one.
-    /// Call from a worker: the official plugin dispatches OS registration to the event loop.
     pub fn configure(&self, chord: Option<&str>) -> Result<(), Error> {
         replace_binding(&self.app, chord)
     }
 
-    /// Create once, place on the cursor's display, and order front without activating the App.
-    /// A repeated show is inert: it never moves or focuses an already visible panel.
     pub fn show(&self) -> Result<CapturePanelState, Error> {
         let url = self.url.clone();
         self.on_main(move |app| {
@@ -97,10 +85,8 @@ impl<R: Runtime> CapturePanel<R> {
                 let monitor = app
                     .monitor_from_point(cursor.x, cursor.y)?
                     .ok_or(Error::NoDisplay)?;
-                // Positioner centers on the current display; select that display first.
                 window.set_position(*monitor.position())?;
                 window.move_window(Position::Center)?;
-                // Positioner 2.4 centers in full screen bounds, not the usable work area.
                 let area = monitor.work_area();
                 let size = window.outer_size()?;
                 let position = window.outer_position()?;
@@ -119,7 +105,6 @@ impl<R: Runtime> CapturePanel<R> {
         })
     }
 
-    /// Dismiss without activating any other roundup window. AppKit retains the previous App.
     pub fn dismiss(&self) -> Result<CapturePanelState, Error> {
         self.on_main(|app| {
             let panel = app
@@ -133,7 +118,6 @@ impl<R: Runtime> CapturePanel<R> {
         })
     }
 
-    /// Remove the retained native object on the main thread before Tauri destroys its owner.
     pub fn release(&self) -> Result<(), Error> {
         self.on_main(|app| {
             if let Ok(panel) = app.get_webview_panel(LABEL) {
@@ -161,14 +145,12 @@ impl<R: Runtime> CapturePanel<R> {
             } else {
                 Err(Error::OffMainThread)
             };
-            // A dropped caller cannot authorize a later operation; this only acknowledges it.
             let _ = send.send(result);
         })?;
         receive.recv()?
     }
 }
 
-/// Register the selected native libraries without granting their JS command permissions.
 pub fn register_capture<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     let lifetime = tauri::plugin::Builder::<R, ()>::new("capture-panel")
         .invoke_handler(tauri::generate_handler![control])
@@ -190,7 +172,6 @@ pub fn register_capture<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             }
         })
         .build();
-    // Builder composition avoids taking AppHandle's plugin lock inside another plugin's setup.
     builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_nspanel::init())
@@ -211,7 +192,6 @@ enum CaptureRequest {
 #[derive(Default)]
 struct Binding(std::sync::Mutex<Option<tauri_plugin_global_shortcut::Shortcut>>);
 
-/// The command edge: the webview reads the error's message.
 #[tauri::command]
 async fn control<R: Runtime>(
     app: AppHandle<R>,
@@ -229,7 +209,6 @@ async fn run<R: Runtime>(
     request: CaptureRequest,
 ) -> Result<(), Error> {
     use tauri::Emitter;
-    // The panel is a presentation client; only the main window owns settings and drafts.
     let allowed = match &request {
         CaptureRequest::Act { .. } => window.label() == LABEL,
         _ => window.label() == "main",

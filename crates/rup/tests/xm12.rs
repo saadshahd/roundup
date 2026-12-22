@@ -1,91 +1,9 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
-use std::path::{Path, PathBuf};
-use std::process::Output;
-use std::time::Duration;
-
+use crate::{output, stand_in};
 use rupd::test_support::request_of;
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::UnixListener;
-use tokio::sync::mpsc;
 
-#[path = "common/served.rs"]
-#[allow(dead_code)]
-mod common;
-
-fn rup_args(socket: &Path) -> tokio::process::Command {
-    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_rup"));
-    command
-        .env("RUPD_SOCKET", socket)
-        .env("ROUNDUP_AGENT", "a1")
-        .kill_on_drop(true);
-    command
-}
-
-struct Run(PathBuf);
-
-fn on(socket: &Path) -> Run {
-    Run(socket.to_owned())
-}
-
-impl Run {
-    async fn rup(&self, args: &[&str]) -> Output {
-        let mut command = rup_args(&self.0);
-        command.args(args);
-        tokio::time::timeout(Duration::from_secs(30), command.output())
-            .await
-            .expect("rup ended")
-            .unwrap()
-    }
-}
-
-fn out(output: &Output) -> String {
-    String::from_utf8(output.stdout.clone()).unwrap()
-}
-
-fn err(output: &Output) -> String {
-    String::from_utf8(output.stderr.clone()).unwrap()
-}
-
-fn code(output: &Output) -> i32 {
-    output.status.code().unwrap()
-}
-
-fn stand_in(socket: &Path, replies: Vec<(&'static str, Value)>) -> mpsc::UnboundedReceiver<Value> {
-    let listener = UnixListener::bind(socket).unwrap();
-    let (seen, requests) = mpsc::unbounded_channel();
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let (seen, replies) = (seen.clone(), replies.clone());
-            tokio::spawn(async move {
-                let (read, mut write) = stream.into_split();
-                let mut lines = BufReader::new(read).lines();
-                while let Some(line) = lines.next_line().await.unwrap() {
-                    let request: Value = serde_json::from_str(&line).unwrap();
-                    let method = request["method"].as_str().unwrap().to_owned();
-                    let _ = seen.send(request.clone());
-                    let result = replies
-                        .iter()
-                        .find(|(name, _)| *name == method)
-                        .map_or(Value::Null, |(_, reply)| reply.clone());
-                    let reply = json!({"jsonrpc":"2.0","id":request["id"],"result":result});
-                    write
-                        .write_all(format!("{reply}\n").as_bytes())
-                        .await
-                        .unwrap();
-                }
-            });
-        }
-    });
-    requests
-}
+use output::{code, err, out};
+use stand_in::{on, stand_in};
 
 #[tokio::test]
 async fn xm12_rup_ext_commands_are_in_help_and_exit_codes_hold() {

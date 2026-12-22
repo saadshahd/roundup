@@ -1,10 +1,8 @@
 import type { Terminal } from "@xterm/xterm";
 import { rowAt, wrapEnd, wrapStart } from "./rows";
 
-/** U7889a: a printed command on screen: the view row it starts on, the column its text starts at, the rows it wraps over and its text. */
 export type PlayLine = { row: number; column: number; span: number; command: string };
 
-/** The command a screen line spells, or null when it spells none of `commands`; an indent and a leading `$ ` are not part of it. */
 const spelled = (text: string, commands: ReadonlySet<string>): string | null => {
   const line = text.trim();
 
@@ -15,7 +13,6 @@ const spelled = (text: string, commands: ReadonlySet<string>): string | null => 
 
 type Logical = { first: number; last: number; text: string };
 
-/** The view's rows grouped as the lines they wrap: first and last row, and the text. */
 const logicalLines = (terminal: Pick<Terminal, "buffer" | "rows">): Logical[] => {
   const buffer = terminal.buffer.active;
   const logical: Logical[] = [];
@@ -24,7 +21,6 @@ const logicalLines = (terminal: Pick<Terminal, "buffer" | "rows">): Logical[] =>
 
   while (first < end) {
     const last = wrapEnd(buffer, first);
-    // A row that continues into the next fills the pane, so every row but the last keeps its trailing cells.
     let text = "";
 
     for (let row = first; row <= last; row++) text += rowAt(buffer, row)?.translateToString(row === last) ?? "";
@@ -36,7 +32,6 @@ const logicalLines = (terminal: Pick<Terminal, "buffer" | "rows">): Logical[] =>
   return logical;
 };
 
-/** A line ending in `\` joins the next, as the record's command does; the longest chain that spells a command wins. */
 const chain = (logical: readonly Logical[], at: number, commands: ReadonlySet<string>): { upTo: number; command: string } | null => {
   let joined = "";
   let match: { upTo: number; command: string } | null = null;
@@ -58,7 +53,6 @@ const chain = (logical: readonly Logical[], at: number, commands: ReadonlySet<st
   return match;
 };
 
-/** The command the line at `at` starts, with the last logical line it runs to: a lone line's own spelling beats a chain's. */
 const resolve = (logical: readonly Logical[], at: number, commands: ReadonlySet<string>): { command: string; upTo: number } | null => {
   const start = logical[at];
 
@@ -71,10 +65,6 @@ const resolve = (logical: readonly Logical[], at: number, commands: ReadonlySet<
   return command === null ? null : { command, upTo: match?.upTo ?? at };
 };
 
-/**
- * U7889a: the view's lines that equal a printed command, a wrapped long line as one. A line that equals none, however it is
- * coloured, gets nothing: the commands come from the Agent's record, never from how the screen looks.
- */
 export const playLines = (terminal: Pick<Terminal, "buffer" | "rows">, printed: readonly string[]): PlayLine[] => {
   if (printed.length === 0) return [];
 
