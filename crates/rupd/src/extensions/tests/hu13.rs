@@ -30,6 +30,7 @@ fn manifest(granted: Vec<Capability>) -> super::super::manifest::Manifest {
         dir: "hum".into(),
         granted,
         settings: Vec::new(),
+        app_wide: false,
         description: None,
         commands: Vec::new(),
         version: None,
