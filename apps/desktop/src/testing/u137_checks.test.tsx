@@ -207,7 +207,6 @@ const rendered = chrome || process.env.CI ? describe : describe.skip;
 rendered("u137 rendered surfaces", () => {
   let page: Awaited<ReturnType<typeof openPage>>;
 
-  // The first load compiles the harness bundle; do it here so no test's 5 s budget pays for it.
   beforeAll(async () => {
     if (!chrome) throw new Error("U137 requires Chromium");
 

@@ -27,7 +27,6 @@ it("u6283a_scroll_does_no_own_work", async () => {
   const renders = vi.fn();
 
   terminal.onRender(renders);
-  // The first render after output fits and sets the flags once; scrolling then changes neither.
   terminal.refresh(0, terminal.rows - 1);
   await vi.waitFor(() => expect(renders).toHaveBeenCalled());
   proposed.mockClear();
@@ -135,7 +134,6 @@ it("u6283a_terminal_mutations_place_no_bar", async () => {
 
 const OSC = (body: string) => `\x1b]${body}\x07`;
 
-/** One command with 12 rows of output, taller than the 10-row screen, so the view always sits inside the last Turn. */
 const longTurn = () => OSC("133;A") + "$ " + OSC("133;B") + "cmd\r\n" + OSC("133;C") + Array.from({ length: 12 }, (_, row) => `row ${row}\r\n`).join("") + OSC("133;D;0");
 
 const frameCalls = async (turns: number) => {
@@ -189,7 +187,6 @@ it("u6283e_frame_cost_does_not_grow_with_turns", async () => {
   const many = await frameCalls(200);
 
   expect(many.turns).toBe(200);
-  // Text rows are read for the Turns in view only, and Turns are found by search, not by walking all of them.
   expect(many.lines).toBe(few.lines);
   expect(many.reads).toBeLessThanOrEqual(few.reads + 2 * Math.ceil(Math.log2(200)) + 6);
 }, 30_000);

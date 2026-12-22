@@ -17,7 +17,6 @@ type ShelfPhase = "closed" | "peeking" | "open";
 
 type Kept = { open: boolean; tab: ShelfTab; maximised: boolean };
 
-/** A call reads what every call before it in the same turn wrote. */
 const createSettled = <Args extends unknown[]>(run: (...args: Args) => void) => (...args: Args): void => {
   flush();
   run(...args);
@@ -31,7 +30,6 @@ export type ShelfFrame = {
   unpeek: () => void;
   promote: () => void;
   rendered: Accessor<boolean>;
-  /** Whether it sits at its open position; one frame behind `open` while it slides in. */
   shown: Accessor<boolean>;
   animated: Accessor<boolean>;
   keyed: Accessor<boolean>;
@@ -51,7 +49,6 @@ export type ShelfFrame = {
   setOverlaid: (overlaid: boolean) => void;
 };
 
-/** One open state and open tab for every Project, so a Project switch changes none of them. */
 export const createShelfFrame = (path: Accessor<string | null>, reducedMotion: Accessor<boolean>, reflow: (() => void) | undefined, initialOpen = true, surface: Accessor<string> = () => "shelf", maximisedByDefault: (surface: string) => boolean = () => false): ShelfFrame => {
   const restored = createMemo(() => {
     const at = path();
@@ -67,7 +64,6 @@ export const createShelfFrame = (path: Accessor<string | null>, reducedMotion: A
   const [maximised, setMaximised] = createSignal(() => restored().maximised);
   const [overlaid, setOverlaid] = createSignal(false);
   const [phase, setPhase] = createSignal<ShelfPhase>(() => restored().phase);
-  // A peek keeps covering the centre while it slides back, so the layout does not reserve width for a Shelf that never opened.
   const [covered, setCovered] = createSignal(() => restored().covered);
   const open = () => phase() === "open";
   const peeking = () => phase() === "peeking";
@@ -79,7 +75,6 @@ export const createShelfFrame = (path: Accessor<string | null>, reducedMotion: A
   const [folding, setFolding] = createSignal(false);
   const [tab, setTabSignal] = createSignal(() => restored().tab);
 
-  // Reads lag writes within one turn, so a caller that has just written passes what it wrote.
   const save = (changed: Partial<Kept> = {}) => untrack(() => {
     if (path() === null) return;
     const kept: Kept = { open: open(), tab: tab(), maximised: maximised(), ...changed };
@@ -97,7 +92,6 @@ export const createShelfFrame = (path: Accessor<string | null>, reducedMotion: A
     lifetime.settle();
   }, { defer: true });
 
-  // A finished slide leaves no `animated` behind, so a later Project switch changes no attribute from true.
   createEffect(lifetime.sliding, (sliding) => { if (!sliding) setAnimated(false); }, { defer: true });
 
   const rendered = () => phase() !== "closed" || lifetime.exiting();
@@ -113,7 +107,6 @@ export const createShelfFrame = (path: Accessor<string | null>, reducedMotion: A
   }, { defer: true });
 
   const move = (to: ShelfPhase, slides: boolean, remember: boolean, source: ActivationSource = "pointer", fold = false) => {
-    // One update: `rendered` must never read false between the phase and the exit retention changing.
     setAnimated(slides);
     setKeyed(source === "key");
     setFolding(fold);
@@ -186,7 +179,6 @@ export const createShelfFrame = (path: Accessor<string | null>, reducedMotion: A
   const unmaximise = () => {
     if (!maximised()) return;
 
-    // A closing slide carries the full-width Shelf out whole; the width drops once it has left.
     if (lifetime.exiting()) {
       restoreAfterExit = true;
 

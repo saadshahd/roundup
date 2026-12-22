@@ -1,7 +1,6 @@
 import type { ITheme } from "@xterm/xterm";
 import "../tokens.css";
 
-/** The Daemon reports both colours to a program, so a theme always names them. */
 export type TerminalTheme = ITheme & { background: string; foreground: string };
 
 export const terminalThemeFor = (): TerminalTheme => {
@@ -10,7 +9,6 @@ export const terminalThemeFor = (): TerminalTheme => {
   const value = (name: string): string => {
     const colour = styles.getPropertyValue(`--terminal-${name}`).trim();
 
-    // Production CSS can shorten hex; terminal.scheme requires #rrggbb.
     return colour.replace(/^#([a-f\d])([a-f\d])([a-f\d])$/i, "#$1$1$2$2$3$3");
   };
 

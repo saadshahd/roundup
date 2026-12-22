@@ -19,7 +19,6 @@ export const Find = (props: { query: string; setQuery: (query: string) => void; 
         placeholder={copy.findLabel}
         aria-label={copy.findLabel}
         value={props.query}
-        // `props.query` still holds the old text until the write lands, so the new text steps directly.
         onValueChange={(value) => { props.setQuery(value); step(value, false); }}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
