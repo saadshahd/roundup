@@ -7,7 +7,6 @@ type Kind = PlaceNode["kind"];
 
 type Outline = { kind: Kind; below: Outline[] };
 
-/** Any tree of the three kinds; `valid` keeps what the Daemon could hold. */
 const trees = fc.letrec<{ node: Outline }>(tie => ({
   node: fc.oneof(
     { depthSize: "small" },
@@ -16,7 +15,6 @@ const trees = fc.letrec<{ node: Outline }>(tie => ({
   ),
 })).node;
 
-/** Keeps the nodes the Daemon would hold: below a Workstream sit Agents and Groups, below a Group anything, below an Agent an Agent; a Workstream sits only in Groups. */
 const valid = (outline: Outline, under: Kind | null, groupsOnly: boolean): Outline | null => {
   if (outline.kind === "workstream" && (under === "workstream" || under === "agent" || !groupsOnly)) return null;
 
@@ -57,7 +55,6 @@ it("u6550c_every_shown_drop_is_accepted", () => {
     for (const { id } of rows) {
       const remaining = remainingRows(withDepths, id);
 
-      // Every slot and depth the line can show is accepted, and a pointer over any slot, at any depth, resolves to one.
       for (let slot = 0; slot <= remaining.length; slot++) {
         for (const depth of legalDepths(remaining, rules, id, slot)) expect(rules.takes(id, dropAt(remaining, rules.nests, slot, depth).parent)).toBe(true);
 
@@ -74,7 +71,6 @@ it("u6550c_every_shown_drop_is_accepted", () => {
 });
 
 it("u6550b_workstream_has_no_slot_in_a_workstream", () => {
-  // Two Workstreams with Agents, an Agent under an Agent, and a Group of a third.
   const { nodes, rows } = flatten([
     { kind: "workstream", below: [{ kind: "agent", below: [{ kind: "agent", below: [] }] }, { kind: "agent", below: [] }] },
     { kind: "workstream", below: [{ kind: "agent", below: [] }] },
@@ -100,7 +96,6 @@ it("u6550b_workstream_has_no_slot_in_a_workstream", () => {
 });
 
 it("u6550c_a_lifted_workstream_stops_only_at_root_gaps", () => {
-  // W0 with two Agents (the lifted row, folded), W1 with two Agents, W2: the indices a pointer or a key may stop at are the ones outside W1's Agents.
   const { nodes, rows } = flatten([
     { kind: "workstream", below: [] },
     { kind: "workstream", below: [{ kind: "agent", below: [] }, { kind: "agent", below: [] }] },
@@ -109,7 +104,6 @@ it("u6550c_a_lifted_workstream_stops_only_at_root_gaps", () => {
 
   const rules = { nests: (id: string) => nodes.get(id)?.kind === "workstream", takes: (id: string, parent: string | null) => placeable(nodes, id, parent) };
 
-  // Drop indices 0..4 of the lifted W0 among [W1, a, b, W2]: before W1, before a, before b, before W2, after W2.
   const bits = legalGaps(rows, rules, "n0");
   expect(Array.from({ length: 5 }, (_, at) => ((bits[at >>> 5] ?? 0) >>> (at & 31) & 1) === 1)).toEqual([true, false, false, true, true]);
 });

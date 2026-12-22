@@ -1,5 +1,3 @@
-//! CS8908, WF8928d to WF8928h, U2556a, U7371 and NR10 through `agent.worktreeState`: the kept
-//! Worktree state, its git fold and its GitHub fold, counted at the spawn helper and the folds' seams.
 #![allow(clippy::unwrap_used)]
 use super::*;
 use crate::github_fold::GithubFold;
@@ -34,7 +32,6 @@ fn repository() -> tempfile::TempDir {
     dir
 }
 
-/// Lets background threads finish while the paused clock moves a second per turn.
 async fn spin(real: Duration) {
     let end = Instant::now() + real;
     while Instant::now() < end {
@@ -59,7 +56,6 @@ fn spawn_rows() -> Vec<(String, u64)> {
         .collect()
 }
 
-/// Asks counted at the fake `gh`: each ask starts with a read of the branch's pull request.
 fn asks(gh: &Gh) -> usize {
     gh.calls()
         .iter()
@@ -76,8 +72,6 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// `count` Agents, each on its own Worktree of one repository, read once and settled, asking
-    /// GitHub through `github`. `adopted` marks the first as an Adopted Worktree.
     async fn new(count: usize, github: GithubFold, adopted: bool) -> Self {
         let repo = repository();
         git(
@@ -146,9 +140,6 @@ impl Fixture {
         fixture
     }
 
-    /// Waits until no GitHub ask is queued or running and the worker folded what they marked: idle
-    /// for several turns, and none is being folded. Far less than `PENDING`
-    /// passes, so a settle never starts a periodic ask of its own.
     async fn settle(&self) {
         let holds = &self.shared.worktree_holds;
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -166,8 +157,6 @@ impl Fixture {
         }
     }
 
-    /// Waits, in real time, for `done`: a change the OS reports to a watcher thread reaches the
-    /// hold only when that thread runs, which `settle` cannot see.
     async fn until(&self, what: &str, done: impl Fn() -> bool) {
         let deadline = Instant::now() + Duration::from_secs(20);
         while !done() {
@@ -194,7 +183,6 @@ impl Fixture {
     }
 }
 
-/// An asker with no process: the branch has no pull request.
 fn no_pull() -> GithubFold {
     GithubFold::new(Arc::new(|_: &Path, _: &str, _: Option<&str>| {
         Answer::Fresh {
@@ -251,14 +239,12 @@ async fn cs8908e_one_edit_starts_no_git_status_for_any_worktree() {
             .unwrap()
             .dirty
     );
-    // WF8928a: the edit folds in process, so no Worktree starts a `git status`.
     assert_eq!(status_calls() - before, 0);
 }
 
 #[tokio::test(start_paused = true)]
 async fn wf8928d_reads_start_no_child() {
     let fixture = Fixture::new(10, no_pull(), false).await;
-    // A change the worker has not folded yet is still not read by a read.
     let record = fixture
         .shared
         .node(&fixture.ids[0])
@@ -320,7 +306,6 @@ async fn cs8908d_a_head_move_reads_that_worktree_once() {
 
 #[tokio::test(start_paused = true)]
 async fn wf8928d_ten_minute_soak_spawns_nothing() {
-    // Each branch has a PR whose checks ended and whose auto-merge is off: nothing can change it.
     let gh = Gh::new(
         "https://github.com/acme/one/pull/23",
         HEAD,
@@ -340,7 +325,6 @@ async fn wf8928d_ten_minute_soak_spawns_nothing() {
     assert_eq!(spawn_calls(), before, "{:?}", spawn_rows());
 }
 
-/// One `agent.worktreeState` read's fold reads, spawns, bytes allocated and reply size.
 async fn one_read(fixture: &Fixture) -> (crate::worktree::FoldReads, u64, usize, usize) {
     let id = &fixture.ids[0];
     let (reads, spawns) = (fixture.reads(id), spawn_calls());
@@ -393,7 +377,6 @@ async fn wf8928f_other_tool_worktrees_are_never_read() {
     assert_eq!(kept.len(), 2);
     let after: Vec<_> = fixture.ids.iter().map(|id| fixture.reads(id)).collect();
     assert_eq!(after, reads, "an other-tool Worktree's change was folded");
-    // The Adopted Worktree is read as a roundup one: an edit in it folds.
     let adopted = fixture
         .shared
         .node(&fixture.ids[0])
@@ -432,7 +415,6 @@ async fn wf8928h_user_actions_run_git_without_waiting_for_the_fold() {
     git(path, &["commit", "-q", "-m", "work"]);
     let fold = fixture.fold(id);
     let before = spawn_calls();
-    // Another thread keeps the fold busy for both actions: neither waits for it.
     let (parked, release) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
     let busy = std::thread::spawn(move || {
         let _busy = fold.lock().unwrap();
@@ -470,11 +452,9 @@ async fn wf8928g_asks_only_while_a_check_runs_or_auto_merge_is_armed() {
     assert_eq!(fixture.wire(id).await["ci"]["state"], "running");
     let first = asks(&gh);
     assert_eq!(first, 1);
-    // A running check: asked again each `PENDING`.
     tokio::time::advance(PENDING).await;
     fixture.settle().await;
     assert_eq!(asks(&gh), first + 1);
-    // The check ends and auto-merge is armed: still asked.
     gh.runs(&[("check", "success")]);
     gh.pull(url, HEAD, true);
     tokio::time::advance(PENDING).await;
@@ -489,7 +469,6 @@ async fn wf8928g_asks_only_while_a_check_runs_or_auto_merge_is_armed() {
     fixture.settle().await;
     let armed = asks(&gh);
     assert_eq!(armed, first + 3);
-    // Disarmed with checks ended: never asked again.
     gh.pull(url, HEAD, false);
     tokio::time::advance(PENDING).await;
     fixture.settle().await;
@@ -514,7 +493,6 @@ async fn wf8928g_push_and_agent_gh_command_trigger_one_ask() {
     let id = fixture.ids[0].clone();
     let record = fixture.shared.node(&id).unwrap().worktree().unwrap();
     assert_eq!(asks(&gh), 1);
-    // A push of the branch writes its remote ref in the Project's refs.
     let remote = tempfile::tempdir().unwrap();
     git(remote.path(), &["init", "-q", "--bare"]);
     git(
@@ -528,7 +506,6 @@ async fn wf8928g_push_and_agent_gh_command_trigger_one_ask() {
     fixture.until("the push's ask", || asks(&gh) >= 2).await;
     fixture.settle().await;
     assert_eq!(asks(&gh), 2);
-    // An Agent's finished `gh` command asks once; another command asks nothing.
     fixture.shared.runs().put(
         &id,
         crate::Slot::Running(crate::Run::fixture(Arc::new(|| 0), true)),
@@ -570,7 +547,6 @@ async fn wf8928g_a_push_reported_only_by_its_new_remote_folder_asks_once() {
         .unwrap()
         .branch;
     assert_eq!(asks(&gh), 1);
-    // Linux arms a new folder's watch after the push wrote the ref into it: only the folder is told.
     let elsewhere = tempfile::tempdir().unwrap();
     let remotes = elsewhere.path().join("refs/remotes");
     std::fs::create_dir_all(remotes.join("mirror")).unwrap();
@@ -589,7 +565,6 @@ fn wf8928g_not_modified_keeps_state_and_age_moves() {
         &["check"],
     );
     let github = through(&gh);
-    // The first ask finds the pull request by branch; the next reads it by number.
     github.ask("agent", gh.dir.path(), "work", 50);
     let first = github.ask("agent", gh.dir.path(), "work", 100);
     assert_eq!(first.read_at, Some(100));
@@ -645,7 +620,6 @@ fn wf8928g_folded_state_shows_its_age() {
         json!({"state":"passed","stale":false,"read_at":100})
     );
     assert_eq!(fresh["evidence"]["stale"], false);
-    // The next ask gets no answer: every mark keeps its state and shows the older read.
     gh.put("fail", "1");
     github.ask("agent", gh.dir.path(), "work", 700);
     let behind = wire(HEAD);
@@ -683,8 +657,6 @@ fn u7371d_the_pr_fact_carries_the_pulls_html_url() {
     );
 }
 
-/// U2556a: git is the authority for ahead, behind and dirty; GitHub's facts join it and go stale or
-/// away with GitHub's own answer.
 #[tokio::test(start_paused = true)]
 async fn u2556a_base_state_is_authoritative_with_optional_wire_facts() {
     let gh = Gh::new(
@@ -771,8 +743,6 @@ async fn u7371a_gh_is_draft_reaches_the_contract() {
     }
 }
 
-/// U7371b: the branch is integrated when it has commits its Base lacks and their change is in the
-/// Base already, picked or squashed; a branch at its Base or ahead of it is not.
 #[tokio::test(start_paused = true)]
 async fn u7371b_integrated_state_reaches_the_contract() {
     for (case, want) in [
@@ -793,7 +763,6 @@ async fn u7371b_integrated_state_reaches_the_contract() {
             }
         }
         if case == "picked" || case == "squashed" {
-            // The Base moves on first, so a pick is a new commit, never the branch's own.
             std::fs::write(fixture.repo.join("base"), "base").unwrap();
             git(&fixture.repo, &["add", "base"]);
             git(&fixture.repo, &["commit", "-q", "-m", "base"]);
@@ -817,8 +786,6 @@ async fn u7371b_integrated_state_reaches_the_contract() {
     }
 }
 
-/// NR10: the public `agent.worktreeState` carries the repository, PR head and complete
-/// required-check set, and every gap stays distinct from a complete pass.
 #[tokio::test(start_paused = true)]
 async fn nr10_public_worktree_evidence_preserves_head_and_completeness() {
     let gh = Gh::new("https://github.com/acme/one/pull/23", HEAD, &[], &["check"]);
@@ -868,7 +835,6 @@ async fn nr10_public_worktree_evidence_preserves_head_and_completeness() {
     assert!(waiting["read_at"].as_u64().unwrap() > 0);
     assert!(waiting["revision"].is_null());
 
-    // A fix is committed: the evidence names a head the branch has left, so it cannot authorize.
     let complete = ask(
         "https://github.com/acme/two/pull/23",
         &[("check", "success")],
@@ -879,7 +845,6 @@ async fn nr10_public_worktree_evidence_preserves_head_and_completeness() {
     spin(Duration::from_millis(1000)).await;
     let moved = fixture.wire(&id).await["evidence"].clone();
     assert_eq!(moved["stale"], true, "{moved}");
-    // GitHub reads the pushed head: the evidence is current again.
     let pushed = git(path, &["rev-parse", "HEAD"]);
     gh.pull("https://github.com/acme/two/pull/23", &pushed, false);
     fixture.shared.worktree_holds.ask(&id);
@@ -889,7 +854,6 @@ async fn nr10_public_worktree_evidence_preserves_head_and_completeness() {
         (&current["head"], &current["stale"]),
         (&json!(pushed), &json!(false))
     );
-    // An ask that gets no answer keeps the evidence and marks it stale.
     gh.put("fail", "4");
     fixture.shared.worktree_holds.ask(&id);
     fixture.settle().await;
@@ -900,7 +864,6 @@ async fn nr10_public_worktree_evidence_preserves_head_and_completeness() {
     );
 }
 
-/// NR10: with no pull request ever read, an unusable `gh` is evidence that says why, never a pass.
 #[tokio::test(start_paused = true)]
 async fn nr10_public_evidence_names_an_unusable_gh() {
     let missing = GithubFold::with_gh(PathBuf::from("/nonexistent/gh"), Duration::from_secs(1));
@@ -984,3 +947,6 @@ async fn wf8928k_reads_during_a_first_read_open_no_second_fold() {
 
 #[path = "worktree_hold_failed_tests.rs"]
 mod failed;
+
+#[path = "worktree_hold_listing_tests.rs"]
+mod listing;

@@ -2,14 +2,8 @@ import table from "./placement.json";
 
 type Kind = keyof typeof table;
 
-/** The part of a Rail node the placement rule reads. */
 export type PlaceNode = { id: string; kind: Kind; parent: string | null };
 
-/**
- * Whether the Daemon's `rail.move` takes `id` under `parent` (null is the root): the kind table in `placement.json`, which
- * `placement_table_is_check_parent` in `crates/agents/src/rail/tests.rs` ties to `check_parent`, plus never into itself.
- * A Group that holds a Workstream is kept to the Workstream's row.
- */
 export const placeable = (nodes: ReadonlyMap<string, PlaceNode>, id: string, parent: string | null): boolean => {
   const node = nodes.get(id);
 
@@ -35,7 +29,6 @@ export const placeable = (nodes: ReadonlyMap<string, PlaceNode>, id: string, par
   const fits = (kind: Kind): boolean => {
     const rule = table[kind][above[0]!.kind];
 
-    // "chain": under a Group whose own ancestors are all Groups.
     return rule === "chain" ? above.every((each) => each.kind === "group") : rule === true;
   };
 

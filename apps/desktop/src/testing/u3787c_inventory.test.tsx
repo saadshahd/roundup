@@ -10,7 +10,6 @@ import { openProjectPage } from "./menuProbe";
 import { showPadsSearch, showShelfTab } from "./shelfTabs";
 import { settled } from "../rail/railFixture";
 
-// Final App inventory: Todo creator controls and shared Pad Home groups use the Shelf holder.
 const shelf = ["Todos", "Pads"] as const;
 
 const names = ["Alpha", "Bravo", "Charlie", "Delta", "Éclair"];
@@ -193,7 +192,6 @@ it.each([workstream, (id: string) => agent(id, "idle", "ready")])("u3787c_each_l
   const before = daemon.calls.length;
   const selected = () => rows.filter(row => row.hasAttribute("data-selected"));
 
-  // U3787c's Rail clause: a range starts at the tree's anchor (the last row chosen or ⌘-toggled) and keeps the ⌘-clicked rows, and ⌘⇧-click ranges as ⇧-click does.
   for (const [at, metaKey, shiftKey, expected] of [[1, true, false, [1]], [3, false, true, [1, 2, 3]], [2, true, false, [1, 3]], [4, true, true, [1, 2, 3, 4]], [0, false, true, [0, 1, 2, 3]]] as const) {
     fireEvent.click(rows[at]!, { metaKey, shiftKey });
     await settled();

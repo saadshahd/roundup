@@ -4,7 +4,6 @@ import { click, load, move, output, settled } from "./linkBrowser";
 
 const KEY = "project-0000000000000000";
 
-/** The fake Daemon reads an Agent other than the selected row for a link to it, as `link.read` does for an Agent of this Project; answers its id. */
 const readsAgent = () => read<string>(`(() => {
   const app = window.__fake.app;
   const current = document.querySelector('.rail-row[data-selected]')?.dataset.id;

@@ -1,4 +1,3 @@
-//! Scenarios S8, S10 and the window grants: several open Projects, stored Projects and window operations.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::panic, clippy::indexing_slicing)]
 

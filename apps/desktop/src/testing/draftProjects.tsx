@@ -10,7 +10,6 @@ import { createFakeApp } from "./fakeApp";
 import { info, terminal } from "./nodes";
 import { ProjectDraftsContext, useConnectedProject, type createProjectDrafts, type ConnectedProject } from "../state/connectedProject";
 
-/** Two real temporary Projects behind the whole App, on the fake Daemon seam. */
 export const openDraftProjects = async () => {
   const directory = mkdtempSync(join(tmpdir(), "roundup-drafts-"));
   const paths = [join(directory, "a"), join(directory, "b")];
@@ -38,7 +37,7 @@ export const openDraftProjects = async () => {
     },
   }));
 
-  // U7155a: a Project's Pane stays mounted across switches, so its newest connection is the one the last Terminal created for it saw.
+  // A Project's Pane stays mounted across switches, so its newest connection is the one the last Terminal created for it saw.
   const connection = (index: number) => seen.filter((open) => open.project.path === paths[index]).at(-1);
 
   const select = async (index: number) => {

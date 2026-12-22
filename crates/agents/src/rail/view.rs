@@ -1,9 +1,6 @@
-//! Loading stored Rail nodes, before live Agent facts are applied.
 use super::row::{COLUMNS as NODES, NodeRow};
 use super::*;
 
-// R3696c: adding visibility made the compound empty-history read cost 915 VM steps.
-// Test the preparation gate once, then read the ordinary rows without per-node predicates.
 const PREPARING: &str = "SELECT EXISTS(SELECT 1 FROM closed_sources WHERE published=0)";
 pub(super) fn load_nodes(
     db: &Connection,
@@ -12,7 +9,6 @@ pub(super) fn load_nodes(
     load_with(db, include_preparation, 0, |node, _| node)
 }
 
-/// RT8881c: the one node `id` as `load_nodes` presents it, read by its own key; a node a pending closure hides is gone.
 pub(super) fn load_one(db: &Connection, id: i64) -> Result<Option<RailNode>, StoreError> {
     let mut query = db.prepare_cached(&format!("{NODES} WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM closed_sources WHERE published=0 AND (workstream=nodes.id OR agent=nodes.id))"))?;
 
@@ -49,27 +45,20 @@ fn load_with<T>(
 }
 
 impl Rail {
-    /// Every node, each parent before its children, siblings by `order`.
     pub fn tree(&self) -> Result<Vec<RailNode>, StoreError> {
         self.tree_with(|node, _| Ok(node))
     }
 
-    /// Present each reachable node with its finish count from the same SQLite read.
     pub(crate) fn tree_with(
         &self,
         mut present: impl FnMut(RailNode, u64) -> Result<RailNode, RpcError>,
     ) -> Result<Vec<RailNode>, StoreError> {
-        // R3696c: the separate finish-count query/map made a forty-Workstream
-        // reply allocate 290 times. Keep the count beside its node during traversal.
-        // R3696c: growing this buffer costs 19,968 bytes per forty-node reply.
-        // A previous length reserves space without the count query that regressed timing.
         let flat = load_with(
             &self.db,
             false,
             self.tree_capacity.get(),
             |node, finished| (node, finished),
         )?;
-        // Retain no nodes; bound speculative space after a large tree is removed.
         self.tree_capacity.set(flat.len().min(256));
         let reads = &self.reads;
         let needs = &self.pr_needs;
@@ -86,7 +75,6 @@ impl Rail {
         })
     }
 
-    /// U3566c: the Agent's published finishes; `0` for a node never counted.
     pub(crate) fn finished(&self, id: AgentId) -> Result<u64, StoreError> {
         Ok(self
             .db
@@ -156,7 +144,6 @@ fn ordered(
     mut flat: Vec<(RailNode, u64)>,
     present: &mut impl FnMut(RailNode, u64) -> Result<RailNode, RpcError>,
 ) -> Result<Vec<RailNode>, StoreError> {
-    // R3696c's root-only allocation bound needs no topology or second payload buffer.
     if flat.iter().all(|(node, _)| node.parent.is_none()) {
         flat.sort_unstable_by_key(|(node, _)| node.order);
         return flat
@@ -180,8 +167,6 @@ fn corrupt() -> StoreError {
 }
 
 fn topology(flat: &[(RailNode, u64)]) -> Walk {
-    // These ids originate as SQLite integers in load_with, never arbitrary RPC text; one that
-    // is not marks the walk `broken`, which `walk` reports before it reads any payload.
     let mut broken = false;
     let mut id = |text: &str| {
         text.parse().unwrap_or_else(|_| {
@@ -212,8 +197,6 @@ fn topology(flat: &[(RailNode, u64)]) -> Walk {
             row.children = start..end;
         }
     }
-    // R5636e: reuse the loaded payload allocation instead of allocating another
-    // node-sized output buffer. slots keeps moved payload locations current.
     let mut slots = vec![0; flat.len()];
     for (index, row) in topology.iter().enumerate() {
         match slots.get_mut(row.payload) {
@@ -303,15 +286,12 @@ mod tests {
             })
             .sum();
         log::warn!("forty Workstreams: {steps} SQLite instructions");
-        // Start attribution, the Machine, the adopted flag, the CI link, the Engine, the pin checks and Later each add
-        // one projected column: one instruction per row.
         assert!(
             steps <= 1300,
             "Rail read executed {steps} SQLite instructions for forty Workstreams"
         );
     }
     fn nested(count: usize, branching: bool) -> Vec<(RailNode, u64)> {
-        // Payload construction is outside the measured traversal, with no database/process.
         let template: RailNode = serde_json::from_value(serde_json::json!({
             "id":"1", "kind":"workstream", "name":"payload", "order":0,
             "can_resume":false, "can_make_workstream":false, "can_save_as_mode":false,
@@ -351,7 +331,6 @@ mod tests {
                     "RAIL count={count} branching={branching} prep={prepared:?} walk={:?} total={total:?}",
                     total - prepared
                 );
-                // Base 767fa083: 920 bytes/node (36,800 / 368,000) for both shapes.
                 assert!(total.bytes_allocated < count * 256);
                 std::hint::black_box(out);
             }
@@ -360,7 +339,6 @@ mod tests {
     #[test]
     fn r5636c_nested_order_keeps_payloads_and_finish_counts() {
         let mut flat = nested(4, false);
-        // Two roots, with an earlier-ordered child that must follow its parent.
         flat[0].0.parent = None;
         flat[0].0.order = 99;
         flat[1].0.parent = Some(i64::MAX.to_string());

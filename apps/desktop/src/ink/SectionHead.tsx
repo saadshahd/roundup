@@ -4,7 +4,6 @@ import { TreeItem, TreeItemIndicator } from "@ui-sdk/solid/tree";
 import { tabStop } from "../ui/TreeView";
 import { Icon } from "./Icon";
 
-/** Shared inert heading, or the tree item of its caller's tree whose rows it opens and closes. */
 export const SectionHead = (props: {
   icon: ComponentProps<typeof Icon>["name"];
   label: string;

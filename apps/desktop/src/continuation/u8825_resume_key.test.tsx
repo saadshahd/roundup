@@ -17,7 +17,6 @@ import { ResumeBar } from "./ResumeBar";
 
 afterEach(cleanup);
 
-/** An Agent whose run ended, as the Daemon reports who ended it. */
 const ended = (id: string, by: EndedBy): RailNode =>
   agent(id, "error", "exited", {
     terminal_id: null,
@@ -25,7 +24,6 @@ const ended = (id: string, by: EndedBy): RailNode =>
     ended_by: by,
   });
 
-/** Open Projects, each over its own Daemon with its Agents; the key is offered in the first. */
 const mount = async (
   projects: Record<string, RailNode[]>,
   refuse: readonly string[] = [],

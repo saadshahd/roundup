@@ -2,7 +2,7 @@ import { createEffect, createMemo, createProjection, onCleanup, untrack, useCont
 import { ShelfActions } from "./BulkDelete";
 import { createRowCollection } from "../ui/RowCollection";
 
-/** U458: identities, rather than positions, survive a list refetch. */
+/** Identities, rather than positions, survive a list refetch. */
 export const createSelection = <Id>(ids: Accessor<readonly Id[]>, context: Accessor<string>, find?: (id: Id) => HTMLButtonElement | null | undefined) => {
   const host = useContext(ShelfActions);
   const list = createRowCollection(() => visibleOrder().map(id => ({ value: String(id), label: rowOf(id)?.querySelector(".shelf-title")?.textContent ?? rowOf(id)?.textContent ?? "" })));
@@ -123,7 +123,7 @@ export const createSelection = <Id>(ids: Accessor<readonly Id[]>, context: Acces
   return {
     afterRemoval,
     focused: () => ids().find(id => rowOf(id) === document.activeElement),
-    /** U6829a: the row a click chose when the webview left focus off it. */
+    /** The row a click chose when the webview left focus off it. */
     clicked: () => {
       const [only, ...more] = selected();
       const row = only === undefined || more.length > 0 ? undefined : rowOf(only);

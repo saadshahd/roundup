@@ -1,6 +1,3 @@
-//! AY3: agy's hook payloads (camelCase JSON on stdin of a `hooks.json` command), read once where
-//! they enter. Vendor facts: agy 1.5.25, 2026-12-07, from payloads recorded in a real session.
-
 use contracts::{Kind, Status};
 use serde_json::{Map, Value, json};
 
@@ -9,22 +6,17 @@ use crate::id::is_uuid;
 use crate::program_fold::{ProgramAction, blocked_label};
 use crate::{Seen, Source, StopRead, StopTurn};
 
-/// An event word, an id or a stop reason.
 const SHORT: usize = 64;
-/// An error shown whole.
 const LABEL: usize = 256;
-/// The head of the user's text; `name::from_prompt` reads its first words.
 const PROMPT: usize = 1024;
 const PATH: usize = 1024;
 const WRITERS: [&str; 2] = ["write_file", "edit_file"];
 const SHELL: &str = "run_command";
 
-/// Whether `payload` is one agy's hook sent: it names its event as `hookEventName`.
 pub(crate) fn owns(payload: &Value) -> bool {
     payload.get("hookEventName").is_some_and(Value::is_string)
 }
 
-/// What the supervisor reads from one of agy's payloads; `None` when it is not one.
 pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
     let name = text(payload, "hookEventName")?;
     let resumed = resumed(payload);
@@ -75,7 +67,6 @@ fn continue_with(reason: &str) -> Value {
     json!({ "decision": "continue", "reason": reason })
 }
 
-/// The Signal that stands for a resumed launch's `SessionStart`.
 pub(crate) fn launch_ack(conversation: &str) -> Value {
     json!({
         "hookEventName": "SessionStart",
@@ -103,7 +94,6 @@ pub(crate) fn writes(payload: &Value) -> Writes {
     }
 }
 
-/// `payload` with only the fields the Daemon reads, each cut where its reader cuts it.
 pub(crate) fn cut(payload: &Value) -> Value {
     let mut kept = heads(
         payload,
@@ -142,10 +132,6 @@ pub(crate) fn cut(payload: &Value) -> Value {
     Value::Object(kept)
 }
 
-/// What one Signal says agy is doing: a model call starts a turn's work, and the `Stop` that ends
-/// the loop ends it, in an `error` when agy says it stopped on one. A `Stop` with background
-/// tasks still running leaves the work going; a late `PreInvocation` draining from the Spool
-/// while an OSC 7501 prompt holds `needs-you` leaves it open; every other event says nothing.
 pub(crate) fn moved(current: Option<Kind>, payload: &Value) -> Option<(Kind, String)> {
     match text(payload, "hookEventName")? {
         "PreInvocation" if current == Some(Kind::NeedsYou) => None,
@@ -176,16 +162,8 @@ pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
     }
 }
 
-/// AY12: startup credential loading flashes `state=blocked:kind=auth` for ~15–50 ms before
-/// clearing to `idle`. Defer it only before the first turn; if it persists for 1 s, open `needs-you`.
 const STARTUP_AUTH_DEFER_MS: i64 = 1_000;
 
-/// AY7, AY12: agy 1.5.27 reports permission (command, MCP tool, file edit/create), `ask_question`,
-/// and sign-in prompts via OSC 7501 `state=blocked` and clears them with `state=working`
-/// (answered) or `state=idle` / `state=done` (cancelled). Fail-safe: any `state=blocked` opens
-/// `needs-you` (including omitted/unknown `kind` and mid-session `auth`), falling back to a
-/// readable label when `msg` is empty; only a startup `kind=auth` flash (< 1 s before the first
-/// turn) is suppressed, and routine reports outside `NeedsYou` change nothing.
 pub(crate) fn program_moved(
     current: Option<Kind>,
     worked: bool,

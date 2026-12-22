@@ -1,4 +1,3 @@
-//! A41: one worker per Door types each queued routed part, bounded by A9543a.
 use super::*;
 
 impl Intake {
@@ -24,11 +23,8 @@ impl Intake {
         workstream: &str,
     ) -> Result<(), RpcError> {
         loop {
-            // notify_waiters reaches this registration even before it is polled.
-            // Subscribe before prompt's authoritative admission, including no-write BUSY.
             let observed = self.agents.shared.events.observed.notified();
             let pending = {
-                // Same lock order as wake/finish so a concurrent enqueue cannot lose its wake.
                 let mut doors = lock(&self.doors, "Ask workers")?;
                 let next = self.store()?.next_queued(workstream)?;
                 if next.is_none() {
@@ -39,8 +35,6 @@ impl Intake {
             let Some((id, ord, mut part)) = pending else {
                 return Ok(());
             };
-            // Removal settles its Rail deletion before a queued part reports its cause.
-            // A closing Attempt never grants input admission.
             if self
                 .agents
                 .shared
@@ -99,7 +93,6 @@ impl Intake {
                             }
                         }
                     }
-                    // Claim before prompt. BUSY guarantees no bytes and is the only retry.
                     part.state = State::Typed;
                     if !self.store()?.update(&id, ord, &part, State::Queued)? {
                         continue;

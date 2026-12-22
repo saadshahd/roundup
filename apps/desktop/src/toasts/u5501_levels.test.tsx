@@ -68,7 +68,6 @@ it("u5501_quiet_holds_one_row_per_eligible_event", async () => {
   app.emit(status("a", "needs-you"));
   app.emit(status("a", "error"));
   app.emit(status("a", "error"));
-  // Fake timers hold the microtask that publishes a write; flushing publishes it now.
   flush();
   expect(connected.held.rows()).toHaveLength(2);
   expect(connected.held.rows().map(row => [row.agent, row.kind])).toEqual([["a", "error"], ["a", "needs-you"]]);

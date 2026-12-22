@@ -13,7 +13,6 @@ import { changeFailureOf, doesClearTodoFailure, failureOf } from "../app/failure
 import { refTarget } from "./refTarget";
 
 
-/** U3760: the Todo's Pad links in the order added. An `ok` one opens its Pad; a `missing` one is text. An Agent's change shows without reopening. */
 export const TodoRefs = (props: { id: number; saved?: () => number; onSaved?: () => void }) => {
   const { app, padCentre, events, rail } = useConnectedProject();
   const [refs, setRefs] = createSignal<readonly Ref[]>([]);
@@ -23,7 +22,6 @@ export const TodoRefs = (props: { id: number; saved?: () => number; onSaved?: ()
   let latest = 0;
   let alive = true;
 
-  // Only the newest fetch may write, so overlapping answers never put an older list back.
   const refresh = async () => {
     const mine = ++latest;
     const id = props.id;
@@ -39,7 +37,6 @@ export const TodoRefs = (props: { id: number; saved?: () => number; onSaved?: ()
 
   createEffect(createMemo(() => props.id), () => { setRefs([]); setFailure(null); setActionFailure(null); void untrack(refresh); });
 
-  // A Pad that changes or goes away moves a ref between `ok` and `missing`.
   onCleanup(events.subscribe((event) => {
     if (doesClearTodoFailure(event, props.id)) setActionFailure(null);
 
@@ -51,7 +48,6 @@ export const TodoRefs = (props: { id: number; saved?: () => number; onSaved?: ()
   const remove = async (url: string, button: HTMLElement) => {
     const focus = captureFocus();
     const section = button.closest<HTMLElement>(".todo-refs");
-    // With no row left, the section unmounts: focus goes to the first control after it.
     const parent = section?.parentElement;
     const index = section ? [...(parent?.children ?? [])].indexOf(section) : -1;
     const rows = [...(section?.querySelectorAll<HTMLElement>(".todo-ref") ?? [])];
@@ -67,7 +63,6 @@ export const TodoRefs = (props: { id: number; saved?: () => number; onSaved?: ()
     if (message !== null) return;
     props.onSaved?.();
     await refresh();
-    // The row is gone; focus its next (else previous) row so the user keeps their place.
     const left = [...(section?.isConnected ? section.querySelectorAll<HTMLElement>(".todo-ref") : [])];
     const row = left[Math.min(at, left.length - 1)];
 
@@ -75,7 +70,6 @@ export const TodoRefs = (props: { id: number; saved?: () => number; onSaved?: ()
       if (document.activeElement === document.body || !document.activeElement?.isConnected) {
         if (row) (row.querySelector<HTMLElement>(".todo-ref-link") ?? row.querySelector<HTMLElement>("button"))?.focus();
         else {
-          // The section unmounted: the first control among what now sits where it was.
           const following = [...(parent?.children ?? [])].slice(index).filter((next) => next instanceof HTMLElement);
           const control = following.flatMap((next) => [next, ...next.querySelectorAll<HTMLElement>("button,a[href]")]).find((found) => found.matches("button,a[href]"));
           control?.focus();
@@ -86,7 +80,6 @@ export const TodoRefs = (props: { id: number; saved?: () => number; onSaved?: ()
 
   const openPad = (target: ReturnType<typeof refTarget>) => padCentre.open(target.name, { heading: target.heading ?? undefined });
 
-  // U7310e: a Pad ref's row opens Open, the Pad's link entries and Unlink in the native menu; a missing Pad's only Unlink.
   let section: HTMLElement | undefined;
 
   const refMenu = createRowMenu(() => section, "[data-ref]", (row, x, y) => {
@@ -102,7 +95,6 @@ export const TodoRefs = (props: { id: number; saved?: () => number; onSaved?: ()
     ], x, y);
   });
 
-  // U7310d: a failed read or unlink shows as a toast.
   createMessageToast({ started: true, get message() { return actionFailure() ?? failure(); }, recover: { run: () => refresh(), label: copy.padRefRetry }, dismiss: () => { setActionFailure(null); setFailure(null); } });
 
   return <Show when={refs().length > 0}>

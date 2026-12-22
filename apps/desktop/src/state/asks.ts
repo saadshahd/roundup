@@ -14,10 +14,8 @@ import { copy } from "./copy";
 import { hashProjects, withNamedProjects } from "./askTokens";
 import { createPlacedWatch } from "./askPlaced";
 
-/** U505: one Ask as the App shows it; `pending` is the optimistic entry between Enter and the Daemon's answer. */
 export type AskEntry = { key: string; at?: number; text: string; parts: readonly AskPart[]; pending: boolean };
 
-/** A captured revision identity is echoed even when replies arrive out of order. */
 export type AskSubmission = SendParams & { submission: string };
 
 export type AskOutcome =
@@ -25,62 +23,36 @@ export type AskOutcome =
   | { kind: "refused"; submission: string; error: RpcError }
   | { kind: "unknown"; submission: string; message: string };
 
-/** P3557c: one failure with an identity of its own; dismissing it never touches a later failure that reads the same. */
 export type AskFailure = { id: number; message: string };
 
 export type IntakeFailure = AskFailure & { kind: "refused" | "unknown"; submission: string; destination: string | null };
 
 export type AsksState = {
-  /** Newest first; an Ask still being sent comes before every other. */
   entries(): readonly AskEntry[];
-  /** U505: exact Sent parts already viewed at their destination. */
   acknowledged(entry: AskEntry, index: number): boolean;
-  /** Fetches `ask.list` once; later changes arrive as `ask.changed`. */
   load(): void;
   loadState(): "loading" | "ready" | "failed";
-  /** U504: optimistic entry appears before intake settles. Acknowledgement means durable intake, not delivery. */
   send(request: AskSubmission): Promise<AskOutcome>;
-  /** Read-only authoritative acceptance lookup. Absence cannot prove refusal of an in-flight request. */
   reconcile(submission: string): Promise<AskOutcome>;
-  /** U6271b: the open Projects a part can go to; fewer than two means the chip is not shown. */
   projects(): readonly Project[];
-  /** U8045a: every open Project's Workstreams, for the `@` list. */
   workstreams(): readonly { value: string; label: string }[];
-  /** U6271b: one `ask.place` call over every open Project's Workstreams; stores no Ask. */
   place(text: string): Promise<readonly PlacedPart[]>;
-  /** U6271c: the Project a part went to and how to reach its Workstreams; `null` with fewer than two open Projects. */
   destination(entry: AskEntry, index: number): AskDestination | null;
-  /** U8047d: each part that was `placing` and now is not and was not dropped; returns the call that stops listening. */
   placed(listener: (end: { entry: AskEntry; index: number }) => void): () => void;
-  /** U506: `ask.pick` for one part; resolves with the failure message or `null`. */
   pick(id: string, part: number, target: Target): Promise<string | null>;
   picking(id: string, part: number): boolean;
-  /** The message of the last `ask.pick` for that part that failed, until that part's acknowledged pick or its dismissal. */
   pickFailure(id: string, part: number): string | undefined;
-  /** The `ask.list` load failure, else the intake failure's message. */
   failure(): string | null;
-  /** P3557c: the `ask.list` load failure; only its own successful load or `dismiss` clears it. */
   listFailure(): AskFailure | null;
-  /** P3557c: the last intake refusal or uncertain intake with its submission revision and captured destination. */
   intakeFailure(): IntakeFailure | null;
-  /** P3557c: the failure of the last `ask.pick` of that part; a retry keeps it until the part's acknowledged pick. */
   partFailure(id: string, part: number): AskFailure | undefined;
-  /** P3557c: clears exactly this failure; no RPC, no Ask change, no draft touched. */
   dismiss(failure: AskFailure): void;
 };
 
-/** U6271c: where a part went; `local` is the Project this Ask list belongs to. */
 export type AskDestination = { project: Project; local: boolean; nodes(): readonly RailNode[]; open(id: string): void };
 
-/** The part an Ask holds until the Daemon's answer replaces it (A40). */
 const placing = (text: string): AskPart => ({ text, placement: { kind: "unclear", question: "", candidates: [] }, state: "placing" });
 
-/**
- * U6271a: sends each placed part to the Daemon of its own Project, in order, verbatim.
- * A `routed` part types into its Workstream; a `new` part fixes `project` so that Daemon starts the Workstream (A42).
- * An `unclear` part is stored `waiting` by `active` until `ask.pick` (A42); a part naming no open Project goes to `active`.
- * Part `index` is sent as submission `<submission>:<index>`, so an equal retry replays the same Ask (A40).
- */
 export const sendPlaced = async (
   app: Pick<App, "forProject">,
   active: AppSeam,
@@ -118,13 +90,10 @@ const partKey = (entry: Pick<AskEntry, "key" | "parts">, index: number): string 
   return JSON.stringify([entry.key, index, part?.text, placement?.kind, placement?.kind === "unclear" ? placement.question : placement?.kind === "extension" ? placement.extension : placement?.workstream]);
 };
 
-/** Where placed parts go: each to the Daemon of the open Project it names. */
 export type AskRouting = {
   app: Pick<App, "forProject">;
   open(): readonly Project[];
-  /** U6271c: a Project's Rail nodes; empty while it is not connected. */
   nodes?(path: string): readonly RailNode[];
-  /** U6271c: shows that Project, then selects the Workstream in it. */
   show?(path: string, workstream: string): void;
 };
 
@@ -135,7 +104,6 @@ const placeAll = async (app: AppSeam, routing: AskRouting | undefined, text: str
   return app.rpc("ask.place", { text, projects });
 };
 
-/** U6271a, U8045c: the parts to send: the ones given, or the placed parts when the text names two Projects with `#`; none otherwise. */
 const partsOf = async (app: AppSeam, routing: AskRouting, captured: AskSubmission): Promise<readonly PlacedPart[] | undefined> => {
   if (captured.parts?.length) return captured.parts;
   const named = hashProjects(captured.text, routing.open().map(project => project.name));
@@ -143,12 +111,10 @@ const partsOf = async (app: AppSeam, routing: AskRouting, captured: AskSubmissio
   return captured.workstream || captured.project || named.length < 2 ? undefined : withNamedProjects(await placeAll(app, routing, captured.text), named);
 };
 
-/** Sends one submission to the Daemon or Daemons that own it; the first Ask is the acknowledgement. */
 const deliver = async (app: AppSeam, routing: AskRouting | undefined, captured: AskSubmission): Promise<Ask[]> => {
   const parts = routing && await partsOf(app, routing, captured);
 
   if (routing && parts) return sendPlaced(routing.app, app, routing.open(), captured.submission, parts);
-  // U6271b, U8045c: a fixed Project, or the one `#Project` the text names, is placed within by the Daemon that owns it.
   const open = routing?.open() ?? [];
   const fixed = captured.project ?? (captured.workstream ? undefined : hashProjects(captured.text, open.map(project => project.name))[0]);
   const owner = fixed ? open.find(project => project.name === fixed) : undefined;
@@ -184,14 +150,12 @@ export const createAsks = (app: AppSeam, events: Events, viewed?: { path: string
 
   const fail = (message: string): AskFailure => ({ id: ++sequence, message });
   let loaded = false;
-  // The bar asks for the list from its body, which is an owned scope.
   const [loadState, setLoadState] = createSignal<"loading" | "ready" | "failed">("loading", { ownedWrite: true });
   const placedWatch = createPlacedWatch(entryOf);
 
   const upsert = (ask: Ask): void => {
     placedWatch.watch(ask);
     const invalid = new Set(ask.parts.flatMap((part, index) => part.state !== "typed" ? [partKey({ key: ask.id, parts: ask.parts }, index)] : []));
-    // The updater reads the latest write, so several upserts in one turn each filter the list the last one left.
     // SAFETY: the updater below assigns it; flow analysis does not follow an assignment made inside a callback.
     let kept = undefined as string[] | undefined;
 
@@ -261,7 +225,6 @@ export const createAsks = (app: AppSeam, events: Events, viewed?: { path: string
     },
 
     send: async (request) => {
-      // Copy before awaiting: later editor mutations cannot change this submission.
       const captured = { ...request };
       const { text, submission } = captured;
       const key = submission;
@@ -294,7 +257,6 @@ export const createAsks = (app: AppSeam, events: Events, viewed?: { path: string
 
     reconcile: async (submission) => {
       try {
-        // Routed parts are stored as `<submission>:<index>` by the Daemon of each part's Project.
         const own = (ask: Ask): boolean => ask.submission === submission || (ask.submission?.startsWith(`${submission}:`) ?? false);
         const doors = routing ? [app, ...routing.open().map(project => routing.app.forProject(project.path))] : [app];
         const lists = await Promise.all(doors.map(door => door.rpc("ask.list", null)));

@@ -19,7 +19,6 @@ const execute = promisify(execFile);
 
 const ART = captureDir("U463");
 
-// E10: the Door's Claude is the pinned one, its model aimock serving these turns.
 const DOOR_REQUEST = resolve(process.cwd(), "src/testing/fixtures/u463_door_request.json");
 
 const observer = async (width: number, input: "keyboard" | "pointer", name: string, fixture?: string, running?: StartedDaemon, env: Record<string, string> = {}) => {
@@ -48,8 +47,7 @@ const observer = async (width: number, input: "keyboard" | "pointer", name: stri
     return Array.isArray(reply) ? reply.at(-1)!.result : reply.data;
   };
 
-  // CI5527e: 118844 ms on the rejected head. The installed sequential batch
-  // keeps readiness commands between inputs without reconnecting for each one.
+  // The sequential batch keeps readiness commands between inputs without reconnecting for each one.
   const batch = (...commands: string[][]) => browser("batch", "--bail", ...commands.map(command => command.map(arg => "'" + arg.replaceAll("'", "'\\''") + "'").join(" ")));
 
   const wait = (expression: string) => browser("wait", "--fn", expression);
@@ -72,7 +70,7 @@ const observer = async (width: number, input: "keyboard" | "pointer", name: stri
   } };
 };
 
-// One window, 1280 by 800, the narrowest supported.
+// The narrowest supported window is 1280 by 800.
 const width = 1280;
 
 {
@@ -110,7 +108,7 @@ const width = 1280;
         ["press", "Enter"]
       );
 
-      // U191: creating the Workstream starts its Door once rail.tree acknowledges the row.
+      // The Door starts once rail.tree acknowledges the new Workstream row.
       await batch(
         ["wait", "--fn", `window.__u463Calls.some(call => call.method === 'rail.startDoor')`],
         ["wait", "--fn", `!!document.querySelector('.pane-screen textarea')`]
@@ -127,7 +125,6 @@ const width = 1280;
       expect(rendered.terminal).toBe(doorOf(workstream)!.terminal_id);
       expect((await browser("eval", "window.__u463Calls.find(call => call.method === 'rail.startDoor').params.id")).result).toBe(workstream.id);
       expect((await app.rpc("terminal.list", null)).map((terminal) => terminal.id)).toContain(doorOf(workstream)!.terminal_id);
-      // U467: the user types to the Door in its own Terminal; the real Claude reads the line as its prompt.
       await batch(
         ["click", ".pane-screen"],
         ["type", ".pane-screen textarea", "u463 real request"],
@@ -210,8 +207,6 @@ it(`u463_the_first_run_observer_is_opt_in_and_confined_to_its_project ${width} k
   } finally { await fixture.close(); }
 }, 180_000);
 
-// U2773g composes the category proofs on one real Project; it adds no editor or storage seam.
-
 it("u2875d_real_import_reopen_and_resume", async () => {
   const fixture = await observer(1512, "pointer", "import", undefined, undefined, { FAKE_CLAUDE_LAUNCH_LOG: "/dev/null" });
   const { real, browser, batch, wait, activate, app } = fixture;
@@ -287,11 +282,10 @@ it("u2875d_real_import_reopen_and_resume", async () => {
     await browser("open", "about:blank");
     await real.restart();
     await browser("open", `${real.base}/harness.html?view=workstreams&items=1&tabs=1&daemon=1`);
-    // The reopened App restores the selected child, and a closed fold never holds the selected row (U6238a).
+    // The reopened App restores the selected child, and a closed fold never holds the selected row.
     await wait(`!!document.querySelector('.rail-row[data-id="${child.id}"]')`);
     await activate(`.rail-row[data-id="${child.id}"] .name`);
     await browser("eval", "(async () => { window.__importMenu = (await import('/src/testing/menuProbe.ts')).menuProbe; })()");
-    // U7191a: an exited row with a saved conversation lists Restart, its one action that resumes it.
     await choose(child.id, "restart");
     await idle(child.id);
     const resumed = (await app.rpc("rail.tree", null)).find((node) => node.id === child.id)!;
@@ -354,7 +348,7 @@ it("u4590_visible_launch_params_match_first_pty_grid", async () => {
   const { readFile, mkdtemp, writeFile, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const scratch = await mkdtemp(join(tmpdir(), "u4590-"));
-  // #4609's kernel-size program is the shared observer, rather than another vendor simulation.
+  // Reuse spawn.rs's kernel-size program rather than another vendor simulation.
   const source = await readFile(join(process.cwd(), "../../crates/agents/tests/scenarios/spawn.rs"), "utf8");
   const program = source.split('const SIZE_PROGRAM: &str = r#"exec python3 -c \'')[1]!.split("'\"#;")[0]!;
   const executable = join(scratch, "size-program");
@@ -468,7 +462,6 @@ it.skipIf(!captureDir("A4899a"))("a4899a_a_blocked_door_takes_the_named_ask_in_t
     await lane.until("typeof window.__checks === 'function' && !!document.querySelector('.ask-input')");
     await lane.browser("set", "media", "dark");
     await lane.until("matchMedia('(prefers-color-scheme: dark)').matches");
-    // The densest existing seed remains the visual baseline for this delivery change.
     await lane.capture("A4899a", "tree-40");
     await lane.evaluate("window.__fake.failNext(-32003, 'Door unavailable. Start it and retry.', 'ask.send')");
     await lane.browser("fill", ".ask-input", "@Feedback retain this failed draft");
@@ -484,7 +477,7 @@ it.skipIf(!captureDir("A4899a"))("a4899a_a_blocked_door_takes_the_named_ask_in_t
     expect(prompt.text).toBe("");
     const blocker = await app.rpc("todo.create", { title: "Await review", body: null, blockers: null });
 
-    // A33 follows the creator, so create through the Door's public CLI identity.
+    // The Todo follows its creator, so create it through the Door's public CLI identity.
     const { stdout } = await promisify(execFile)(resolve(process.cwd(), "../../target/debug/rup"),
       ["todo", "create", "Apply feedback", "--blockers", String(blocker.id), "--agent", door.id, "--json"],
       { cwd: real.dir, env: { ...process.env, RUPD_SOCKET: join(real.dir, "rupd.sock") } });
@@ -529,8 +522,6 @@ it("u5552a_restored_paste_reaches_only_the_focused_program", async () => {
   const logs = await mkdtemp(join(tmpdir(), "u5552-input-"));
   const config = join(profile, "config.json");
   await writeFile(config, "{}");
-  // The existing fake vendor starts a child with its settings environment. Each
-  // raw PTY reader logs exact received bytes under its Agent identity.
   const program = `import os,tty,sys\ntty.setraw(0)\np=os.path.join(${JSON.stringify(logs)},os.environ['ROUNDUP_AGENT_ID'])\nopen(p,'wb').close()\nsys.stdout.write('\\x1b[?2004hREADY');sys.stdout.flush()\nwhile True:\n b=os.read(0,4096)\n if not b: break\n with open(p,'ab') as f: f.write(b);f.flush()\n`;
   const real = await startRealDaemon({ FAKE_CLAUDE_CHILD_PROCESS: JSON.stringify(["python3", "-u", "-c", program]) }, true);
   const app = createServedApp(real.base);
@@ -569,7 +560,6 @@ it("u5552a_restored_paste_reaches_only_the_focused_program", async () => {
       await wait(input(doorOf(agent)!.terminal_id!));
     }
 
-    // Reload the webview only: both Daemon and fake-vendor PTYs stay alive.
     await browser("reload");
     await wait(`!!document.querySelector('.rail-row[data-id="${agents[0]!.id}"]')`);
     await read(`(() => { const fetch = window.fetch.bind(window); window.__writes = []; window.fetch = (url, options) => { if (String(url).endsWith('/__daemon/rpc')) { const call = JSON.parse(options.body); if (call.method === 'terminal.write') window.__writes.push(call.params); } return fetch(url, options); }; })()`);
@@ -580,7 +570,6 @@ it("u5552a_restored_paste_reaches_only_the_focused_program", async () => {
       console.info("restored paste", step, agent.id);
 
       if (step === 1) {
-        // Existing Rail keyboard opening: focus the second row and Return.
         await browser("focus", `.rail-row[data-id="${agent.id}"]`);
         await browser("press", "Enter");
       } else {

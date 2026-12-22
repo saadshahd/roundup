@@ -28,7 +28,6 @@ const drawer = () => document.querySelector<HTMLElement>(".drawer") as HTMLEleme
 
 const press = () => leaderKey("KeyB", {}, document.body);
 
-/** The Bench's size as the user sees it: the window's and the Drawer's own marks. */
 const size = () => {
   if (drawer().dataset["open"] === "true") return windowOf().dataset["shelfMode"] === "reserved" && drawer().dataset["maximised"] === "true" ? "full" : "item";
 

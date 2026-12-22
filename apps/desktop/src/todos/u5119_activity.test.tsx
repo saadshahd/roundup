@@ -3,7 +3,6 @@ import { afterEach, expect, it } from "vitest";
 import { notice, notices } from "../testing/notices";
 import { mountTodos, todo, todoCallsTo } from "./testHarness";
 
-// U5119 uses the scenario's existing App seam, with independent source failures.
 afterEach(cleanup);
 
 const values = { title: "Original", body: "", done: false, blockers: [], owner: null, priority: null };
@@ -71,7 +70,6 @@ it.each((["comments", "history"] as const).flatMap(failed => [0, 3, 30].flatMap(
   }
 
   field.focus();
-  // Recovery has ten entries older than the exposed boundary and five newer.
   const recoveredComments = count === 30 ? [...comments(10, -9), ...comments(5, 31)] : comments(30);
   const recoveredChanges = count === 30 ? [...changes(10, -9), ...changes(5, 31)] : changes(30);
 

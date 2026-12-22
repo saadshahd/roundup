@@ -28,7 +28,6 @@ def evaluate(script):
     return browser('eval', script)['result']
 
 
-# Sends one comment, then reads the new block's animations at once.
 arrive = r"""(async () => {
   const d=document.querySelector('.drawer');
   const all=()=>[...d.querySelectorAll('.todo-comment')];
@@ -62,7 +61,6 @@ try:
     moving = evaluate(arrive)
     assert moving['running'] == 0, moving
 
-    # Keep the same open Drawer: only the host motion preference changes.
     browser('set', 'media', 'dark', 'reduced-motion')
     assert evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches') is True
     still = evaluate(arrive)

@@ -25,24 +25,19 @@ export const toastTodo = (id: number, creator: Actor, title = "ship it"): Todo =
 
 export const pad = (name: string, _actor: Actor): Pad => ({ incarnation: `fixture-${name}`, name, text: "", updated_at: 0, revision: 1, home: null, creator: { kind: "user", id: "you", parent: null }, visibility: "shown" as const });
 
-/** U5151a: the Adapter-mapped cause and next action a failed turn carries. */
 export const FAILURE = "Claude's servers failed; send the Agent a message to retry.";
 
-/** The cause a refused `todo.list` carries, which a Toast's open shows as its failure line. */
 export const UNREADABLE = "Daemon unavailable";
 
-/** Each Agent's statuses carry rising revisions, as the Daemon's do; the Rail drops one that is not newer than its row. */
 const revisions = new Map<string, bigint>();
 
 export const status = (id: string, kind: Kind) =>
   event({ name: "agent.status", data: { id, attempt: "1", status_revision: String(revisions.set(id, (revisions.get(id) ?? 1n) + 1n).get(id)), status: { kind, label: kind === "error" ? FAILURE : kind, since: NOW, finished: "0" } } });
 
-/** The failure lines on screen. ui-sdk's hidden announcer is an alert too, and no line. */
 export const alerts = (options?: { hidden?: boolean }) => screen.queryAllByRole("alert", options).filter((node) => !node.hasAttribute("data-ui-sdk-announcer"));
 
 export const by = (actor: Actor, data: Parameters<typeof event>[0]) => ({ ...event(data), actor });
 
-/** The Toasts on a fake Daemon: `front` is whether roundup is the app in front, `sounds` counts the chimes. */
 export const mountToasts = async (tree: RailNode[], options: { unreadable?: true; todos?: Todo[]; pads?: Pad[]; selected?: string | null; reducedMotion?: boolean; front?: boolean; project?: ProjectAlerts; busy?: () => boolean } = {}) => {
   const app = createFakeApp();
 
@@ -57,7 +52,6 @@ export const mountToasts = async (tree: RailNode[], options: { unreadable?: true
 
   const connected = await connectProject(app, { name: "p", path: "/p" }, () => options.reducedMotion ?? false, () => NOW);
   const [front, setFront] = createSignal(options.front ?? true);
-  /** Whether roundup is in front changes at once, as it does when the user switches windows. */
   const moveFront = (value: boolean) => { setFront(value); flush(); };
 
   const sounds: number[] = [];

@@ -10,14 +10,13 @@ import type { ImportPeriod } from "@contracts/project/ImportPeriod";
 import { copy } from "./copy";
 import { BusyButton } from "../ui/BusyButton";
 import { useConnectedProject } from "../state/connectedProject";
-import { createRowCollection, rowKey } from "../ui/RowCollection";
+import { createMountedRows, rowKey } from "../ui/RowCollection";
 import { Checkbox } from "../ui/Checkbox";
 import { SettingsGroup, SettingsShell } from "../settings/SettingsShell";
 import { Disclosure } from "../ui/Disclosure";
 
 const PERIODS: readonly ImportPeriod[] = ["day", "week", "month"];
 
-/** U2875d: the Project's `Import Claude Code` panel. Opening discovers; nothing submits until `Import` is pressed, and a restored selection waits for a fresh discovery to match it. */
 export const ImportPanel = (props: { onClose: () => void }) => {
   const { app, importing: state, drafts, project, rail, daemonExit, now, events } = useConnectedProject();
   const [copyFailure, failCopy] = createSignal<string | null>(null);
@@ -59,7 +58,6 @@ export const ImportPanel = (props: { onClose: () => void }) => {
 
   const choose = state.setPeriod;
   const confirm = state.confirm;
-  const heads = new Map<string, HTMLButtonElement>();
 
   const toggle = (source: string) => {
     const candidate = found()?.candidates.find(candidate => candidate.source === source);
@@ -67,11 +65,7 @@ export const ImportPanel = (props: { onClose: () => void }) => {
     if (candidate) void state.choose(source, candidate.title, candidate.revision, !wanted().has(source));
   };
 
-  const content = createRowCollection(() => (found()?.candidates ?? []).filter(candidate => {
-    const head = heads.get(candidate.source);
-
-    return head && !head.closest("[hidden], [inert], [disabled], [aria-disabled=true]");
-  }).map(candidate => ({ value: candidate.source, label: candidate.title || copy.importUnnamed })), {
+  const content = createMountedRows(() => (found()?.candidates ?? []).map(candidate => ({ value: candidate.source, label: candidate.title || copy.importUnnamed })), {
     onActivate: toggle,
   }, {
     selectedValues: () => [...wanted().keys()],
@@ -82,11 +76,6 @@ export const ImportPanel = (props: { onClose: () => void }) => {
     replace: value => { void state.selectSources(value === null ? [] : [value]); },
     toggle,
   });
-
-  const head = (source: string, element: HTMLButtonElement) => {
-    heads.set(source, element);
-    content.register(element, source);
-  };
 
   const dismiss = () => { if (!pending()) props.onClose(); };
 
@@ -129,14 +118,13 @@ export const ImportPanel = (props: { onClose: () => void }) => {
             {(result) => <>
               <ul class="import-list" aria-label={copy.importResults}>
                 <For each={result().candidates}>{(candidate) => {
-                  onCleanup(() => heads.delete(candidate.source));
+                  const head = content.track(candidate.source);
 
                   return (
                   <li class="import-candidate">
-                    <Checkbox class="import-check" controlRef={element => head(candidate.source, element)} onKeyDown={rowKey} onClickCapture={event => {
+                    <Checkbox class="import-check" controlRef={head} onKeyDown={rowKey} onClickCapture={event => {
                       if (event.ctrlKey || !event.metaKey && !event.shiftKey) return;
                       event.preventDefault(); event.stopPropagation();
-                      // Let the canceled click settle before the retained choice is clicked again.
                       queueMicrotask(() => content.click(event));
                     }} checked={wanted().has(candidate.source)} onCheckedChange={(checked) => state.choose(candidate.source, candidate.title, candidate.revision, checked)}>
                       <span class="import-title">{candidate.title || copy.importUnnamed}</span>

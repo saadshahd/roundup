@@ -190,7 +190,6 @@ describe("the Phone page", () => {
       'button[aria-label="Enter"]',
     );
 
-    // iOS Safari: a prevented touchstart cancels the click, so a touch tap sends on touchend alone.
     const start = new Event("touchstart", { bubbles: true, cancelable: true });
     enter?.dispatchEvent(start);
     expect(start.defaultPrevented).toBe(true);

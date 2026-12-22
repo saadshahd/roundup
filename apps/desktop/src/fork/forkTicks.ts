@@ -2,7 +2,6 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { ForkPick } from "../app/seam";
 
-/** FS5979b: one row of the sheet: a Project, a Door or an Agent, in the Rail's order and nesting. */
 export type ForkRow = { id: string; name: string; kind: "project" | "door" | "agent"; path: string; children: ForkRow[] };
 
 export type ForkSource = { path: string; name: string; nodes: readonly RailNode[] };
@@ -13,7 +12,6 @@ const rowOf = (path: string, nodes: readonly RailNode[], parent: string | null):
     .sort((a, b) => a.order - b.order)
     .map(node => ({ id: `${path}\n${node.id}`, name: node.name, kind: node.kind === "workstream" ? "door" : "agent", path, children: rowOf(path, nodes, node.id) }));
 
-/** The Rail of each open Project as rows; a group folder adds no row of its own. */
 export const forkRows = (sources: readonly ForkSource[]): ForkRow[] => sources.map(source => {
   const flat = source.nodes.map(node => ({ ...node, parent: groupParent(source.nodes, node) }));
 
@@ -35,7 +33,6 @@ const groupParent = (nodes: readonly RailNode[], node: RailNode): string | null 
 
 const below = (row: ForkRow): ForkRow[] => row.children.flatMap(child => [child, ...below(child)]);
 
-/** FS5979b: which rows are kept. Unticking a row unticks what is under it; ticking one ticks what is under it and the rows above it. */
 export const createForkTicks = (rows: () => ForkRow[]) => {
   const all = () => rows().flatMap(row => [row, ...below(row)]);
   const [kept, setKept] = createSignal<ReadonlySet<string>>(new Set(untrack(() => all().map(row => row.id))), { ownedWrite: true });
@@ -71,7 +68,6 @@ export const createForkTicks = (rows: () => ForkRow[]) => {
     setKept(next);
   };
 
-  /** FS5979d: one pick per ticked Project; `agents` is `all`, `none` or the ticked Door and Agent ids. */
   const picks = (): ForkPick[] => rows().filter(row => kept().has(row.id)).map(row => {
     const agents = below(row);
     const ticked = agents.filter(agent => kept().has(agent.id));

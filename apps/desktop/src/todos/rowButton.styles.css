@@ -6,7 +6,6 @@
 }
 .todo-move { min-width: var(--space-5); min-height: var(--space-5); }
 
-/* U359: the rows are plain on the Shelf's `--sunken` (the row's rules are in ink/styles.css); the list has no padding, so its rows share the head's left edge. No transition: the wash answers at once (D6, D7). */
 .shelf .todo-row-button {
   min-height: var(--space-5);
   font-size: var(--text-body);
@@ -16,16 +15,11 @@
   font-weight: 400;
 }
 
-/* U3731: a Todo's body line sits under its title, grey, one line, cut with `…` (the whole line is its title attribute); no key hint is drawn, since no chord addresses one row. */
-
-/* U361: a Todo or Pad row's wash is the row's box and its content is inset from the wash by --space-2 sideways and --space-1 above and below (the row's own padding). */
 .shelf-row.todo-inset,
 .shelf-row.pad-inset {
   padding-inline: var(--space-2);
 }
 
-/* U361: draw a 16 px Token box; the native input retains a 24 px hit area
-   starting on the Glyph edge. Its extra width stays in the column gap. */
 input.todo-tick {
   appearance: none;
   font-size: var(--text-body);
@@ -49,7 +43,6 @@ input.todo-tick {
   background-color: var(--grey);
 }
 
-/* D5 needs a contrasting Glyph tone; two filled shapes keep D8’s border rule. */
 .todo-tick:not(:checked)::after {
   content: "";
   position: absolute;
@@ -65,7 +58,6 @@ input.todo-tick {
   background-color: var(--accent);
 }
 
-/* U3769: the tick is an SVG stroke over the checked box; unchecked, its dash offset hides it. */
 .todo-tick-box {
   position: relative;
   display: inline-flex;
@@ -90,7 +82,6 @@ input.todo-tick {
 
 .todo-tick-mark[data-checked="true"] path { clip-path: inset(0); }
 
-/* U3769: a separate decorative layer strikes each wrapped line without painting behind the readable title (D5). */
 .todo-row .shelf-title { position: relative; }
 .todo-row .todo-strike { position: absolute; inset: 0; pointer-events: none; clip-path: inset(0 100% 0 0); }
 .todo-row .todo-strike::after {
@@ -107,7 +98,6 @@ input.todo-tick {
 .todo-row[data-group-complete="true"] .todo-strike,
 .todo-row:not([data-group-complete]):has(.todo-tick:checked) .todo-strike { clip-path: inset(0); }
 
-/* U3770: a finish plays the tick, ring and strike once; nothing carries `data-motion` at rest. Unchecking runs forward keyframes from drawn to hidden, with the same ease-out. */
 @keyframes todo-tick-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes todo-tick-erase { from { clip-path: inset(0); } to { clip-path: inset(0 100% 0 0); } }
 @keyframes todo-ring-pop { 0% { transform: scale(0.9); } 55% { transform: scale(1.06); } 100% { transform: scale(1); } }
@@ -149,7 +139,6 @@ input.todo-tick {
 }
 
 .todo-tick:disabled { cursor: default; }
-/* Hover and press show through the ring's ink, never a fill. */
 .todo-tick:hover:not(:disabled) { color: var(--text); }
 .todo-tick[data-pressed="true"]:not(:disabled) {
   color: var(--ink-pressed);
@@ -171,7 +160,6 @@ input.todo-tick {
   grid-row: 1;
 }
 
-/* DOM order is row, tick box, blockers; drawing order keeps the Glyph first. */
 .shelf-row.todo-inset .shelf-head {
   min-width: 0;
   grid-column: -2 / -1;
@@ -182,7 +170,6 @@ input.todo-tick {
   grid-row: 2;
 }
 
-/* Keep the prefix separate while the title list clips once, in reading order. */
 .todo-inset :is([data-todo-waits], [data-todo-also-waits]) {
   display: flex;
   min-width: 0;
@@ -204,7 +191,6 @@ input.todo-tick {
   white-space: nowrap;
 }
 
-/* U3720: the owner list floats over the Shelf: opaque, lifted, and as tall as the window leaves room for. */
 .owner-picker {
   box-sizing: border-box;
   max-height: min(var(--available-height, 100vh), calc(var(--space-6) * 8));
@@ -214,7 +200,6 @@ input.todo-tick {
 
 .pad-inset .shelf-glyph { color: var(--grey); }
 
-/* U3708: the tree row shares the title's ink feedback, without a hover box. */
 .todo-row[role="treeitem"] {
   color: var(--grey);
   cursor: pointer;
@@ -222,7 +207,6 @@ input.todo-tick {
 .todo-row[role="treeitem"]:hover {
   color: var(--text);
 }
-/* A Pad row is a treeitem like a Todo row: it rests at --grey and lifts to --text on hover (D6); its wash is the row's own. */
 .pad-inset[role="treeitem"] {
   color: var(--grey);
   cursor: pointer;
@@ -235,12 +219,10 @@ input.todo-tick {
   transition-duration: var(--duration-instant);
 }
 
-/* U53, U6398a: the done rows mount and unmount with the fold; ui/fold.ts projects the rows below. */
 .todo-done-toggle {
   display: contents;
 }
 
-/* U3768/U4463: scope progress keeps its quiet count when composed into the head. */
 .todo-progress {
   padding-inline: var(--space-2);
   padding-block: var(--space-1);
@@ -255,7 +237,6 @@ input.todo-tick {
   text-align: end;
 }
 
-/* U3770: the count rolls in when a finish replaces it; a mounted count carries no animation. */
 @keyframes todo-count-roll { from { opacity: 0; transform: translateY(var(--space-1)); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -264,7 +245,6 @@ input.todo-tick {
   }
 }
 
-/* U3809: each row already carries its absolute tree indent; a group body folds by grid rows. */
 .todo-list .todo-dependency { cursor: auto; margin-block: 0; }
 .todo-dependency .todo-group-body { padding-inline-start: 0; }
 .todo-dependency .todo-group-body { display: grid; grid-template-rows: 1fr; }
@@ -305,20 +285,17 @@ input.todo-tick {
 }
 .row-controls,
 .row-icons { opacity: 0; pointer-events: none; }
-/* U7488b: one reveal for Rail, Shelf, Todo and Pad rows; hover, focus within and selection all set `data-reveal` (rowReveal.ts). */
 [data-reveal="shown"] :is(.row-controls, .row-icons) { opacity: 1; pointer-events: auto; }
 .todo-row [data-group-toggle] { opacity: 0; pointer-events: none; }
 .todo-row:focus-within [data-group-toggle],
 .todo-row[data-selected="true"] [data-group-toggle] { opacity: 1; pointer-events: auto; }
 .row-name-editor { flex: 1; min-width: 0; position: relative; z-index: 1; }
 
-/* U7314g: the draft-conflict note takes its own line under the field, in flow, so the rows below move down and none is covered. */
 .row-name-editor .mounted-line {
   padding-block: var(--space-1);
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* U7641a: renaming in place keeps the name's own box, so only the caret and the selection show the edit. */
 .row-name-editor input.shelf-title {
   box-sizing: border-box;
   width: 100%;
@@ -333,7 +310,6 @@ input.todo-tick {
   background: var(--transparent);
 }
 .row-name-editor input.shelf-title:focus-visible { outline: none; }
-/* U7641a, D6: in a Shelf row the field is the row's 24 px head with the name's 16 px line centred in it, where the name sits. */
 .shelf-row .row-name-editor {
   --name-field-height: var(--space-5);
   --name-field-line: var(--space-4);
@@ -343,9 +319,6 @@ input.todo-tick {
 :is(.shelf-row, .rail-row):focus-within .row-secondary,
 :is(.shelf-row, .rail-row)[data-selected="true"] .row-secondary { opacity: 1; }
 
-/* Parent-row failures reserve their owned-items control while exposing recovery. */
-
-/* U4335a: glyph and name share the tree depth; notices keep their row target. */
 .shelf-row.todo-row {
   --todo-depth: 0;
   padding-inline-end: 0;
@@ -358,7 +331,6 @@ input.todo-tick {
 .todo-row [data-group-toggle] { position: absolute; right: 100%; }
 .todo-group-content { position: relative; }
 
-/* Keep aggregate progress available to assistive technology without a detail row. */
 .todo-row .todo-group-status {
   position: absolute;
   width: var(--hairline-width);
@@ -373,7 +345,6 @@ input.todo-tick {
   grid-template-columns: 0 minmax(0, 1fr);
 }
 
-/* Todo names keep their existing ink tones inside the shared row paint. */
 .shelf-row.todo-row {
   color: var(--grey);
 }

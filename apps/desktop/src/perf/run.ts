@@ -26,7 +26,6 @@ const FRAMES = 60;
 /** A report holds every hop, so it is a few KiB; one write that large into a tty under the stream is the likeliest to be cut short. */
 const WRITE_CHUNK = 4096;
 
-/** Hands `bytes` to `write` in order, `WRITE_CHUNK` at a time, each after the last was accepted. */
 export const writeInChunks = async (bytes: Uint8Array, write: (chunk: Uint8Array) => Promise<void>): Promise<void> => {
   for (let at = 0; at < bytes.length; at += WRITE_CHUNK) await write(bytes.subarray(at, at + WRITE_CHUNK));
 };
@@ -59,7 +58,6 @@ export const pollUntil = <T>(look: () => Promise<T | null>, ms: number, step: st
   });
 };
 
-/** Resolves with what `find` returns as soon as the DOM holds it; fails at the bound. */
 export const appears = <T>(find: () => T | null, what: string): Promise<T> =>
   new Promise((resolve, reject) => {
     const found = find();
@@ -82,7 +80,7 @@ export const appears = <T>(find: () => T | null, what: string): Promise<T> =>
     }, SETUP_BOUND_MS);
   });
 
-/** Mean time between animation frames over `FRAMES`: about 8.3 or 16.7 ms when the window is drawn at full rate, far more when throttled behind other windows. At the bound it fails naming the ticks seen and the visibility. */
+/** About 8.3 or 16.7 ms at full rate, far more when throttled behind other windows. */
 export const frameMs = (step: string): Promise<number> =>
   new Promise((resolve, reject) => {
     let first = 0;
@@ -128,7 +126,6 @@ export const timerResolutionMs = (): number => {
   return smallest;
 };
 
-/** The `PERF` line's body: the K2 numbers and the conditions they were taken in, or the reason there are none (`scenarios/perf.md` K3). */
 type PerfReport =
   | { error: string }
   | (Summary & {
@@ -166,7 +163,6 @@ export const press = (target: HTMLElement) => {
 
 const hasReadyLine = (text: string) => text.includes(`\n${READY}\n`) || text.includes(`\n${READY}\r\n`);
 
-/** Binds parsed or retained readiness and the report to the shell selected by terminalReady. */
 export const reportTerminal = <E extends Pick<Emulator, "write">>(create: (id: string) => E) => {
   let target: string | null = null;
   let expected: string | null = null;
@@ -186,7 +182,7 @@ export const reportTerminal = <E extends Pick<Emulator, "write">>(create: (id: s
       if (id === expected && target === null) { target = id; announce(); }
     },
     target: () => target,
-    /** K3 types into the same Terminal as the report; an Agent can already have an xterm input earlier in the document. */
+    /** Typing goes into the same Terminal as the report; an Agent can already have an xterm input earlier in the document. */
     input: () => [...document.querySelectorAll<HTMLElement>(".bubble[data-bubble]")]
       .find((bubble) => bubble.dataset.bubble === target)
       ?.querySelector<HTMLElement>(INPUT) ?? null,
@@ -219,7 +215,6 @@ export const reportTerminal = <E extends Pick<Emulator, "write">>(create: (id: s
   };
 };
 
-/** Binds a live or retained ready line to one shell before typing or reporting. */
 const readyTerminal = async (app: Pick<AppSeam, "rpc">, terminal: ReturnType<typeof reportTerminal>, id: string): Promise<void> => {
   terminal.select(id);
   // Read the retained log, not the screen snapshot: READY may already have scrolled off the grid.
@@ -258,7 +253,6 @@ const readyTerminal = async (app: Pick<AppSeam, "rpc">, terminal: ReturnType<typ
   }
 };
 
-/** Creates the measurement Workstream, waits out Agent focus, then binds live and retained readiness to its one shell. */
 export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnType<typeof reportTerminal>, beforeMeasure?: (input: HTMLElement) => Promise<void>): Promise<HTMLElement> => {
   const create = await appears(
     () => [...document.querySelectorAll("button")].find((button) => ["Create", "New Workstream"].includes(button.getAttribute("aria-label") ?? "") && button.getAttribute("aria-disabled") !== "true") ?? null,
@@ -310,7 +304,7 @@ export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnT
   return input;
 };
 
-/** The App owns both Terminals; snapshots count raw bytes without draining a never-ending log. */
+/** Snapshots count raw bytes without draining a never-ending log. */
 type FloodEvidence = { id: string; command: string; opened: boolean; samples: { at_ms: number; bytes: number; state: "visible" | "folded" }[]; bytes: number; bytes_per_second: number; interval_ms: number };
 
 /** A producer is silent only when a full window passes with no new bytes; two samples a few ms apart prove nothing. */
@@ -368,10 +362,6 @@ export const startFlood = async (app: Pick<AppSeam, "rpc">, input: HTMLElement, 
   } };
 };
 
-/**
- * The keystroke run of `scenarios/perf.md` (K1 to K3): in a build made with `VITE_ROUNDUP_PERF`, `start` opens a Terminal, types
- * into it and writes one `PERF <json>` line through that Terminal, where `crates/perf` reads it from `terminal.output`.
- */
 export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "idle", cwd = "", gpu = false) => {
   const run = crypto.randomUUID();
   const recorder = createRecorder(() => performance.now(), run, () => terminal.target(), undefined, gpu ? createNativeGpuEmulators : undefined);
@@ -387,7 +377,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
     await writeInChunks(new TextEncoder().encode(line), async (data) => void (await bounded(app.rpc("terminal.write", { id, data: toBase64(data) }), SETUP_BOUND_MS, "the keystroke report write")));
   };
 
-  /** SP4's seed: the `tree-40` Project, and a second shell Terminal so a Terminal step always has one other than the last picked. */
+  /** A second shell Terminal, so a Terminal step always has one other than the last picked. */
   const seedSwitcher = async (shell: string) => {
     await bounded(prepareFixture(app, cwd, shell), SETUP_BOUND_MS * 3, "the tree-40 fixture setup");
 
@@ -435,7 +425,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
     let frame: number | undefined;
 
     const textarea = await terminalReady(app, terminal, workload === "flood" ? async (input) => {
-      // #3550: a live yes can starve drawing; sample the display period before load so it cannot block typing.
+      // A live yes can starve drawing; sample the display period before load so it cannot block typing.
       frame = await frameMs("the display frames before flood");
       flood = await startFlood(app, input, (evidence) => { floodEvidence = evidence; });
       await flood.sample();
@@ -467,7 +457,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
     await flood?.sample();
     const measured = await exchange();
     const keystroke = recorder.report(measured.samples, exchanges, timerResolution, WARMUP_KEYS);
-    // SP4: the Switcher loops follow the typing, in the idle build only; a flood build keeps its one question.
+    // A flood build keeps its one question, so only the idle build runs the Switcher loops.
     const switcher = workload === "idle" ? await switchReport(id) : {};
 
     await report({

@@ -12,7 +12,6 @@ import { ToastHost } from "../testing/toastHost";
 
 afterEach(cleanup);
 
-/** A Pane whose Terminal is a real focusable field, standing in for xterm's hidden textarea (as `u31_rail_keyboard.test.tsx` does). */
 const mountPaneWithDrawer = async () => {
   const app = createFakeApp();
   app.handlers["rail.tree"] = () => [node("a")];
@@ -76,8 +75,6 @@ describe("u40 the Drawer takes and gives back focus", () => {
 
     connected.drawer.open(() => <input aria-label="field" />);
     await vi.waitFor(() => expect(screen.getByLabelText("Drawer").contains(document.activeElement)).toBe(true));
-    // Fired at whatever holds focus now: if focus had wrongly stayed on `field`, this is the same
-    // `input` event that drives `field`'s own listener into a `terminal.write` (screens.ts onInput).
     fireEvent.input(document.activeElement ?? document.body, { target: { value: "x" } });
 
     expect(app.calls.slice(before).some((call) => call.method === "terminal.write")).toBe(false);

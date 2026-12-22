@@ -19,7 +19,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** A Terminal whose host fits PANE however its emulator was last sized, as a settled layout does. */
 const mount = async (daemonExit: () => DaemonExit | null = () => null) => {
   const { app, connected } = await connectFakeProject([node("a")], [info("t-a")], 0, daemonExit);
   const { factory, made } = fakeEmulators();
@@ -47,7 +46,6 @@ const mount = async (daemonExit: () => DaemonExit | null = () => null) => {
   return { app, connected, screens };
 };
 
-/** A Terminal whose font faces load after `show`: its host fits NARROW until then, PANE after. */
 const mountLoading = async () => {
   const { app, connected } = await connectFakeProject([node("a")], [info("t-a")], 0, () => null);
   const { factory, made } = fakeEmulators();

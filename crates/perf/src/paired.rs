@@ -1,4 +1,3 @@
-//! R16: one host, one observer, alternating immutable source revisions.
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::PathBuf;
@@ -25,7 +24,6 @@ pub struct Build {
     pub hashes: String,
 }
 
-/// External effects only. Production and deterministic fixtures use this same orchestration.
 pub trait Environment {
     fn references(&mut self) -> impl Future<Output = Result<[String; 2], Error>>;
     fn identity(&mut self) -> Result<Identity, Error>;
@@ -110,7 +108,6 @@ fn valid(report: &Report, budgets: &Budgets) -> Result<(), Error> {
     Ok(())
 }
 
-/// A stored selection does no Git work. Pair builds both revisions before any sampling.
 pub async fn collect(
     selection: Comparison,
     budgets: &Budgets,
@@ -192,7 +189,6 @@ pub async fn collect(
     Ok(Some(result))
 }
 
-/// The median of one metric over a side's invocations; a side without it is an invalid pair.
 fn median_of(side: &[&Invocation], name: &str) -> Result<f64, Error> {
     let values = side
         .iter()
@@ -207,7 +203,6 @@ fn median_of(side: &[&Invocation], name: &str) -> Result<f64, Error> {
     Ok(median(&values))
 }
 
-/// Validate retained observations before deriving the paired verdict; also used on deserialized reports.
 pub fn judge(pair: &mut Pair, budgets: &Budgets) -> Result<(), Error> {
     let base: Vec<_> = pair
         .invocations
@@ -274,7 +269,6 @@ pub fn judge(pair: &mut Pair, budgets: &Budgets) -> Result<(), Error> {
             over_limit: budget.limit.is_some_and(|limit| head_value > limit),
         });
     }
-    // Partial calibration remains a second, independent check, using head invocation medians.
     let report = Report {
         os: "linux".into(),
         class: Some(pair.class.clone()),

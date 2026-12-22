@@ -3,7 +3,7 @@ import { createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 import * as v from "valibot";
 import { command } from "../app/command";
 import type { App, DaemonExit, Project } from "../app/seam";
-import { retryRead, RpcError } from "../app/seam";
+import { DAEMON_STUCK, retryRead, RpcError } from "../app/seam";
 import { captureFocus } from "../keys/focus";
 import { modalOpen, questionPending } from "../keys/registry";
 import { createClosedTabs } from "./closedTabs";
@@ -109,7 +109,32 @@ const openedProject = async (app: App, all: OpenTab[], path: string): Promise<Pr
   return undefined;
 };
 
+const stuck: DaemonExit = { code: null, reason: "stuck" };
+
+const isStuck = (thrown: Error): boolean => thrown instanceof RpcError && thrown.code === DAEMON_STUCK;
+
 const folderOf = (path: string): string => path.split("/").filter(Boolean).at(-1) ?? path;
+
+const openOrStuck = async (app: App, path: string): Promise<{ project: Project; exit: DaemonExit | null; refusal?: Error }> => {
+  try {
+    return { project: await app.openProject(path), exit: null };
+  } catch (thrown) {
+    if (thrown instanceof Error && isStuck(thrown)) return { project: { path, name: folderOf(path) }, exit: stuck, refusal: thrown };
+
+    throw thrown;
+  }
+};
+
+const placed = (all: OpenTab[], project: Project, exit: DaemonExit | null, index = all.length): OpenTab[] =>
+  all.some((tab) => tab.project.path === project.path)
+    ? all.map((tab) => (tab.project.path === project.path ? { ...tab, project, exit, reopenFailure: null, generation: tab.exit && !exit ? tab.generation + 1 : tab.generation } : tab))
+    : all.toSpliced(index, 0, { project, exit, reopenFailure: null, generation: 0 });
+
+const notReopened = (tab: OpenTab, message: string, error: Error): OpenTab => {
+  if (!tab.exit) return tab;
+
+  return isStuck(error) ? { ...tab, exit: stuck, reopenFailure: null } : { ...tab, reopenFailure: message };
+};
 
 export const createProjectsState = (app: App, saved = openTabStorage(), order = tabOrderStorage()): ProjectsState => {
   const [loaded, setLoaded] = createSignal(false);
@@ -164,24 +189,22 @@ export const createProjectsState = (app: App, saved = openTabStorage(), order = 
   const closedTabs = createClosedTabs();
 
   const openPath = (path: string, index?: number) => untrack(async () => {
-    const project = await app.openProject(path);
-    const known = tabs().find((tab) => tab.project.path === project.path);
+    const { project, exit, refusal } = await openOrStuck(app, path);
+    const known = tabs().some((tab) => tab.project.path === project.path);
 
     setFailure(null);
+    setTabs((all) => placed(all, project, exit, index));
 
-    if (known) update(project.path, (tab) => ({ ...tab, project, exit: null, reopenFailure: null, generation: tab.exit ? tab.generation + 1 : tab.generation }));
-    else if (index === undefined) setTabs((all) => [...all, { project, exit: null, reopenFailure: null, generation: 0 }]);
-    else {
-      setTabs((all) => all.toSpliced(index, 0, { project, exit: null, reopenFailure: null, generation: 0 }));
-      void order.write(tabs().map(tab => tab.project.path));
-    }
+    if (!known && index !== undefined) void order.write(tabs().map(tab => tab.project.path));
 
     show(project.path);
+
+    if (refusal) throw refusal;
 
     return project;
   });
 
-  const fail = setFailure;
+  const fail = (message: string, error: Error) => { if (!isStuck(error)) setFailure(message); };
 
   const choosing = command(() => untrack(async () => {
     const path = await app.chooseProjectPath();
@@ -194,11 +217,13 @@ export const createProjectsState = (app: App, saved = openTabStorage(), order = 
   const openingRequested = command(openPath, { fail, rethrow: true });
   let reopenTarget = "";
 
-  const reopenCall = command(async (path: string) => {
+  const reopenCall = command((path: string) => untrack(async () => {
+    if (tabs().find(tab => tab.project.path === path)?.exit?.reason === "stuck") await app.stopStuckDaemon(path);
+
     const project = await app.openProject(path);
 
     update(path, (tab) => ({ project, exit: tab.exit, reopenFailure: null, generation: tab.generation + 1 }));
-  }, { fail: (message) => update(reopenTarget, (tab) => (tab.exit ? { ...tab, reopenFailure: message } : tab)) });
+  }), { fail: (message, error) => update(reopenTarget, (tab) => notReopened(tab, message, error)) });
 
   const renaming = command((path: string, name: string, base?: string) => app.renameProject(path, name, base), { fail });
 

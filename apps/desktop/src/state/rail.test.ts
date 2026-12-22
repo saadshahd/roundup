@@ -25,6 +25,26 @@ const open = async (tree: RailNode[], terminals: TerminalInfo[] = []) => {
 };
 
 describe("u3 Rail state", () => {
+  it("u3791c_a_refused_resumption_save_adds_no_rail_line", async () => {
+    const app = createFakeApp();
+    app.handlers["rail.tree"] = () => [door("a", "working", "reading")];
+    app.handlers["terminal.list"] = () => [];
+    let saves = 0;
+
+    const write = () => {
+      saves++;
+
+      return Promise.resolve("resumption refused");
+    };
+
+    const rail = createRailState(app, await connectEvents(app), undefined, undefined, { read: () => null, write });
+    await rail.settled();
+    flush();
+
+    expect(saves).toBe(1);
+    expect(rail.storageFailure()).toBeNull();
+  });
+
   it("s3806b_terminal_failure_retains_original_recovery_without_a_rail_row", async () => {
     const target = { id: "7", incarnation: "original" };
     const { app, rail } = await open([workstream("home"), workstream("elsewhere")], [info("7", target)]);
@@ -73,7 +93,6 @@ describe("u3 Rail state", () => {
 
     if (change !== "unrelated") {
       expect(rail.commandFailure.retry()).toBeNull();
-      // Reappearance of an old id/incarnation cannot resurrect a cleared failure.
       app.handlers["terminal.list"] = () => [info("7", { incarnation: "original" })];
       await rail.refresh({ terminals: true });
       expect(rail.commandFailure.message()).toBeNull();
@@ -159,7 +178,6 @@ describe("u3 Rail state", () => {
     const fresh: RailNode = { ...workstream("ws"), workstream_state: "idle" };
     const { app, rail } = await open([stale]);
 
-    // A restarted subscription (Daemon restart, App wake, socket reconnect) is a new connection: it reads the whole Rail before it applies an Event.
     app.handlers["rail.tree"] = () => [fresh];
     const restarted = createRailState(app, await connectEvents(app));
     await restarted.settled();
@@ -489,7 +507,6 @@ describe("U5151c", () => {
 });
 
 describe("U5991 pending changes", () => {
-  /** Every value `rail.nodes` takes, as ids, from now on. */
   const framesOf = (rail: { readonly nodes: readonly RailNode[] }): string[][] => {
     const frames: string[][] = [];
 
@@ -514,7 +531,6 @@ describe("U5991 pending changes", () => {
 
     const added = (ids: string[]) => ids.filter(id => id !== "kept" && id !== "leaving");
 
-    // From the frame the new row is drawn in, each frame holds one row for it: the drawn one or the Daemon's.
     expect(frames.slice(2).every(ids => added(ids).length === 1), JSON.stringify(frames)).toBe(true);
     expect(frames.slice(1, -1).some(ids => ids.includes("leaving")), JSON.stringify(frames)).toBe(false);
     expect(frames.at(-1)).toEqual(["kept", "leaving", "made"]);
@@ -545,7 +561,6 @@ describe("U5991 pending changes", () => {
     app.emit(event({ name: "rail.renamed", data: { id: "a", name: "New" } }));
     flush();
     expect(rail.nodes[0]?.name).toBe("Old");
-    // The read was asked before the rename, so it answers with the name the rename replaced.
     answer.resolve([node("a", { name: "Old" })]);
     await refreshed;
     await rail.settled();
@@ -586,7 +601,6 @@ describe("U5991 pending changes", () => {
     const lift = show(rail);
     flush();
     expect(rail.nodes).not.toEqual([kept]);
-    // A refused call lifts its pending change (railCommand's `finally`).
     lift();
 
     flush();

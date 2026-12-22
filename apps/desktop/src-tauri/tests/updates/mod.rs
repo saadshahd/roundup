@@ -1,4 +1,3 @@
-//! U7208b to U7208d through the native App seam: the commands Settings › Updates calls.
 use super::*;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -6,8 +5,6 @@ use std::sync::Mutex;
 mod earlier;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// A `herdr-core` on a `PATH` of its own, so its script uses shell built-ins only: `--version` prints
-/// the version kept in `core-version`, and `update` runs `update_body` after noting that it ran.
 fn fake_core(fx: &mut Fixture, version: &str, update_body: &str) {
     let update_body = update_body.replace("{dir}", &fx.dir.path().display().to_string());
     let bin = fx.dir.path().join("bin");
@@ -26,13 +23,11 @@ fn fake_core(fx: &mut Fixture, version: &str, update_body: &str) {
     fx.config.search_path = bin.into_os_string();
 }
 
-/// A release feed that answers every request with `body`, once `go` is sent; its URL.
 fn serve_feed(body: &'static str) -> (String, mpsc::Sender<()>) {
     let (url, go, _reads) = serve_counted(body);
     (url, go)
 }
 
-/// `serve_feed`, and the count of the requests it has answered.
 fn serve_counted(body: &'static str) -> (String, mpsc::Sender<()>, Arc<AtomicUsize>) {
     let reads = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&reads);
@@ -55,7 +50,6 @@ fn serve_counted(body: &'static str) -> (String, mpsc::Sender<()>, Arc<AtomicUsi
     (url, go, reads)
 }
 
-/// Every payload of the Tauri event `name`, as the App sends it.
 fn payloads(app: &App<MockRuntime>, name: &str) -> mpsc::Receiver<Value> {
     let (tx, rx) = mpsc::channel();
     app.listen(name, move |event| {
@@ -121,7 +115,6 @@ fn u7208d_updates_answers_the_versions_and_what_is_ready() {
     fx.config.core_feed = Some(url);
     let (mut app, webview) = app(fx.config.clone(), None);
     let looked = payloads(&app, "updates-changed");
-    // Tauri runs the setup hook, which starts the look, when the event loop starts.
     #[allow(deprecated)]
     app.run_iteration(|_, _| {});
     assert_eq!(
@@ -191,14 +184,8 @@ fn u7208g_a_failed_read_answers_an_error_and_changes_nothing() {
     );
 }
 
-/// The bytes of every package the roundup feed serves.
 const PACKAGE: usize = 5000;
 
-/// A roundup feed whose answers a test changes as it runs. `/latest.json` offers `offer` with its
-/// package at `/<version>` and a signature the package does not match, or answers 204 when `offer`
-/// is `None`. A package answers `PACKAGE` bytes, or 404 once its version is in `gone`; asking for
-/// a gone one moves the offer to `next`, as a merge replaces the `dev` release's build. `asked` keeps
-/// every path asked.
 #[derive(Default)]
 struct Feed {
     offer: Option<&'static str>,
@@ -233,7 +220,6 @@ impl Feed {
     }
 }
 
-/// Serves `feed`; the URL of its `/latest.json`.
 fn serve_roundup(feed: &Arc<Mutex<Feed>>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
@@ -257,7 +243,6 @@ fn serve_roundup(feed: &Arc<Mutex<Feed>>) -> String {
     format!("{origin}/latest.json")
 }
 
-/// The Stable build's `plugins.updater`, reading `feed` instead of the alpha feed, over plain HTTP.
 fn updater_config(feed: &str) -> Value {
     let overlay = Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.stable.conf.json");
     let overlay: Value = serde_json::from_slice(&std::fs::read(overlay).unwrap()).unwrap();
@@ -267,15 +252,11 @@ fn updater_config(feed: &str) -> Value {
     updater
 }
 
-/// A Stable App reading the roundup feed at `url`, once its launch look has sent its facts.
 struct Stable {
     app: App<MockRuntime>,
     webview: WebviewWindow<MockRuntime>,
-    /// The facts the launch look sent.
     launch: Value,
-    /// Every `updates-changed` after the launch look.
     looked: mpsc::Receiver<Value>,
-    /// Every `update-progress`, the launch look's included.
     progress: mpsc::Receiver<Value>,
 }
 
@@ -290,7 +271,6 @@ fn stable_app(fx: &mut Fixture, url: &str) -> Stable {
     let (mut app, webview) = app_in(context, fx.config.clone(), None);
     let looked = payloads(&app, "updates-changed");
     let progress = payloads(&app, "update-progress");
-    // Tauri runs the setup hook, which starts the look, when the event loop starts.
     #[allow(deprecated)]
     app.run_iteration(|_, _| {});
     let launch = looked
@@ -305,7 +285,6 @@ fn stable_app(fx: &mut Fixture, url: &str) -> Stable {
     }
 }
 
-/// A feed offering `offer`, served to a Stable App whose launch look found it ready.
 fn offered(fx: &mut Fixture, offer: Feed) -> (Arc<Mutex<Feed>>, Stable) {
     let ready = offer.offer;
     let feed = Arc::new(Mutex::new(offer));
@@ -374,7 +353,6 @@ fn u7208b_the_click_installs_what_the_feed_offers_then() {
         ["/latest.json", "/99.0.1"],
         "the click fetched only what the feed offers at the click"
     );
-    // A test has no key to sign a package, so the newer build's own check is what stops it.
     assert_eq!(error["message"], SIGNATURE);
     let told = stable
         .looked
@@ -461,8 +439,6 @@ fn u7208b_with_nothing_newer_at_the_click_the_app_is_up_to_date() {
     );
 }
 
-/// A fake herdr-core 0.1.21 whose release feed offers 0.1.22, read once `go` is sent; the App is
-/// built and its event loop started, and the reads the feed has answered are counted.
 struct Counted {
     _fx: Fixture,
     app: App<MockRuntime>,
@@ -497,7 +473,6 @@ fn look_for_updates(webview: &WebviewWindow<MockRuntime>, on: bool) {
     );
 }
 
-/// Longer than the wait the first look gives the webview to say the switch is Off.
 const PAST_LAUNCH: Duration = Duration::from_millis(3500);
 
 const READY: fn() -> Value =

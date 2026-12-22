@@ -67,7 +67,6 @@ it.each([[1280, 820], [1512, 950]])("u4698e_activity_rendered_%sx%s", { retry: 0
   await browser("wait", ".todo-comment details[open]");
   await capture("agent-open");
   await add(4, 200);
-  // Reopen to observe the opening fold rather than evicting live rows.
   await browser("click", ".drawer .close");
   await browser("wait", "--fn", "document.querySelector('.drawer')?.dataset.mounted === 'false'");
   await browser("focus", '[data-todo="1"] .todo-row-button');

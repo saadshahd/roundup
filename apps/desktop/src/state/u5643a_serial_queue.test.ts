@@ -1,7 +1,6 @@
 import PQueue from "p-queue";
 import { expect, it } from "vitest";
 
-// U5643a: the draft writes keep order and the first starts in the tick of `add`; p-queue at concurrency 1 supplies both.
 it("u5643a_serial_queue_keeps_order_and_starts_in_the_same_tick", async () => {
   const queue = new PQueue({ concurrency: 1 });
   const log: string[] = [];

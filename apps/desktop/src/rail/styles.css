@@ -1,4 +1,3 @@
-/* U4313b: the Rail creation row and Terminal bar share one height. */
 :root {
   --rail-actions-height: calc(var(--space-5) + var(--space-4));
 }
@@ -8,7 +7,6 @@
   flex: none;
 }
 
-/* U391: the footer is the Rail's last child, outside the scrolling list, and reaches both of the Rail's edges (the Rail's own padding is the list's). One hairline above it (D8). */
 .rail-actions {
   display: flex;
   flex: none;
@@ -22,7 +20,6 @@
   border-top-color: var(--hairline);
 }
 
-/* The footer's state keeps --space-3 from the create button. */
 .rail-actions .state-mark { margin-inline-start: var(--space-3); }
 
 .rail-create-menu[data-pointer] {
@@ -41,13 +38,11 @@
   }
 }
 
-/* U357: a depth is an --indent column, not padding, so the indent is a Token step times the depth and no spacing value of its own (D2). */
 .rail-row,
 .rail-fold {
   --elbow-y: calc(var(--space-6) / 2);
 }
 
-/* The tree's row is a flex line with its own inset; a Rail row is the indent column and the line. */
 .rail-tree .app-tree {
   padding: 0;
 }
@@ -65,7 +60,6 @@
   grid-column: 2;
 }
 
-/* U7314a: while a name is edited its line may wrap, so a note (a draft conflict) takes a line of its own under the field: the field keeps its width and the rows below move down. */
 .rail-row[data-editing="true"] .line {
   flex-wrap: wrap;
 }
@@ -77,7 +71,6 @@
   min-height: var(--space-6);
 }
 
-/* U172: a Workstream row opens a block, told from the one above by space and one hairline in the middle of it; the first one has neither. A line, not a border, so the row stays 32 px (U448). */
 .rail-row {
   position: relative;
 }
@@ -108,7 +101,6 @@
   white-space: pre;
 }
 
-/* U404: an Agent's name is regular weight; a Workstream's stays 600. */
 .rail-row .name {
   flex: 0 1 auto;
   min-width: 0;
@@ -119,7 +111,6 @@
   line-height: 1.15;
 }
 
-/* U7205c: the age is the row's last item, a fixed slot at the end edge, so its right edge never depends on which chips or icons a row shows; six characters hold four digits and a unit at any interface scale. */
 .rail-row .row-age {
   flex: none;
   box-sizing: border-box;
@@ -143,12 +134,10 @@
   font-weight: 600;
 }
 
-/* U131, U4707: the fold's glyph reserves the same leading column as a row's, derived from the Token. */
 .rail-fold .glyph {
   margin-inline-start: 0;
 }
 
-/* Keep disclosure clear of the reserved Kind column and its title. */
 .rail-row .rail-chevron {
   position: absolute;
   transform: translateX(calc(-1 * var(--space-3)));
@@ -156,7 +145,6 @@
   min-width: var(--space-4);
 }
 
-/* U403: the right side never gives way: an Ink count open, up to five Glyphs and the Agent count folded. */
 .rail-row .ink-count {
   display: inline-flex;
   flex: none;
@@ -170,7 +158,6 @@
   color: var(--amber);
 }
 
-/* U3744: a queued Workstream's place is state, so it stays visible beside the name and never wraps; the actions keep the trailing edge (U112). */
 .rail-row .queue-badge {
   opacity: 1;
   flex: none;
@@ -190,7 +177,6 @@
   font-size: var(--text-caption);
 }
 
-/* The name fills remaining space so a queue badge cannot pull trailing actions inward. */
 .line:has(.queue-badge) .name {
   flex: 1;
   min-width: 0;
@@ -204,7 +190,6 @@
   min-width: 0;
 }
 
-/* U403: the name keeps the room; the Door's Glyph and the right side follow it. */
 .rail-row .fill {
   flex: 1 1 0;
   min-width: 0;
@@ -229,18 +214,14 @@
 .rail-tree {
   position: relative;
   font-family: var(--font-ui);
-  /* U357: one depth is a glyph and its gap, so a child's glyph sits under its parent's name. */
   --rail-step: var(--tree-step);
-  /* The leading gap keeps every glyph clear of the tree's connecting lines. */
   --rail-edge: var(--space-3);
-  /* Overview's space-3 inset plus space-1 tile padding. */
   --rail-inset: var(--space-4);
   --rail-slot: var(--space-5);
   --rail-section-gap: var(--space-4);
   --tree-origin: calc(var(--rail-inset) + var(--space-4) / 2);
 }
 
-/* U142: the whole Rail (rows, done summary, pinned bar and the gaps between) selects rows, never text; a field the user types in, the error line and the menu keep theirs. */
 .rail-tree {
   -webkit-user-select: none;
   user-select: none;
@@ -251,12 +232,10 @@
   user-select: text;
 }
 
-/* Greyed, not faded: opacity would sink the Live lines under the 4.5:1 contrast U25 keeps; grayscale holds it (rail/u25_daemon_gone.test.tsx). */
 .rail-tree [role="tree"][aria-disabled="true"] {
   filter: grayscale(1);
 }
 
-/* Resting counts align with the 16 px marks inside the edge-aligned 24 px targets. */
 .line :is(.ink-count) {
   margin-right: var(--space-1);
 }
@@ -265,7 +244,6 @@
   margin-right: 0;
 }
 
-/* The changes mark sits left of the ring, so a row with none holds no room and the ring's x still never depends on it. */
 .rail-row .action-slot[data-slot="changes"] { order: -1; }
 .rail-row .action-slot[data-slot="needs"]:empty { display: none; }
 .rail-row .action-slot[data-slot="needs"] { inline-size: calc(var(--rail-slot) * 1.75); min-inline-size: calc(var(--rail-slot) * 1.75); }
@@ -281,7 +259,6 @@
   font-size: var(--text-caption);
   color: var(--grey);
 }
-/* U7488c: the ring is two stroked circles; `--ring-ratio` is the done share, drawn as the fill's dash. */
 .todo-ring {
   flex: none;
   display: block;
@@ -297,8 +274,6 @@
   min-height: var(--space-6);
 }
 
-/* U397's 163 px stress surface gives the row its whole width; U466's supported resize widths retain the row inset.
-   U6228i: the container is the box the rows draw in, so a peek (the body at --rail-peek-width over a 56 px strip) measures its own width. */
 .rail-body {
   container-type: inline-size;
   container-name: rail;
@@ -312,7 +287,6 @@
   }
 }
 
-/* The trailing Glyph and controls share a group so their gaps never consume the name's room. */
 .rail-row .row-tail {
   position: relative;
   display: flex;
@@ -327,7 +301,6 @@
   }
 }
 
-/* Each content row owns its inset independently of the shared wash. */
 .rail-fold {
   box-sizing: border-box;
   padding-left: 0;
@@ -343,7 +316,6 @@
   font-size: var(--text-row);
 }
 
-/* U397: the 163 px stress surface reserves the whole width for row controls. */
 @container rail (width < env(--query-rail-compact)) {
  .rail-tree .rail-row,
  .rail-fold {
@@ -353,7 +325,6 @@
 
 }
 
-/* U2556c: reserve actions so hover and selection never move Worktree state. */
 .worktree-chip {
   flex: none;
   max-width: 100%;
@@ -384,7 +355,6 @@
   min-width: 0;
   white-space: nowrap;
 }
-/* Drop optional detail before squeezing the Agent's readable name. */
 @container rail (width <= env(--query-rail-detail)) {
  .worktree-chip:is([data-state="pr"], [data-state="draft"], [data-state="open"]) {
     display: none;
@@ -400,7 +370,6 @@
     display: none;
   }
 }
-/* U7371b: a finished row recedes by text colour alone, a Token that keeps D5 contrast. */
 .rail-row[data-finished="true"] .name {
   color: var(--grey);
 }
@@ -408,7 +377,6 @@
   color: var(--grey);
 }
 
-/* The field ends before the row's icons, which stay inert while the name is edited. */
 .rail-row[data-editing="true"] :is(.row-tail, .row-icons) {
   visibility: hidden;
   pointer-events: none;
@@ -430,24 +398,18 @@
 .rail-row .rail-chevron { opacity: 0; pointer-events: none; }
 .rail-row:has(.rail-chevron):is(:hover, :has(.rail-chevron:focus-visible)) .rail-chevron { opacity: 1; pointer-events: auto; }
 
-/* U7205h: the chips sit --space-2 after the name in one group, left of the Changes icon; the name gives way first. */
 .rail-row .name-group { display: flex; flex: 1 1 0; min-width: 0; overflow: hidden; align-items: center; }
 .name-group .name { flex: 0 1 auto; }
-/* U8132: the rename frame reaches past the field, so a name group holding one does not clip it. */
 .rail-row .name-group:has(.rename-shell) { overflow: visible; }
 .rail-row .worktree-chips { flex: none; max-width: none; padding-inline-start: var(--space-2); }
-/* U7205h: at rest the chips stay readable to assistive tech but take no width, so they never cut a name that fits. */
 .rail-row:not(:focus-within, [data-selected="true"]) .worktree-chips { max-width: 0; padding-inline-start: 0; overflow: hidden; }
-/* U7276b: shown chips take their own presses, so a press on one never drags the row. */
 .rail-row:is(:focus-within, [data-selected="true"]) .worktree-chips { pointer-events: auto; }
 
 .rail-row .line::before { content: none; }
 .rail-row .row-state { position: static; margin-inline-start: 0; }
-/* U4707: the 32px Token leaves no column left of the glyph, so the chevron takes the glyph's place only while the pointer or keyboard is on it; selection and focus keep the glyph. */
-/* U7590c: the chevron stays inside the Glyph's box, so the line's gap to the name holds. */
 .rail-row .rail-chevron { left: 0; transform: none; z-index: 1; box-sizing: border-box; max-inline-size: var(--space-4); padding: 0; overflow: hidden; }
 .rail-row:has(.rail-chevron):is(:hover, :has(.rail-chevron:focus-visible)) .row-state { opacity: 0; }
-.rail-row[data-lifted="true"] :is(.row-icons, .row-controls, [data-slot="changes"]) { opacity: 0; pointer-events: none; } /* U6550a: a lifted row shows its folded count with no control over it. */
+.rail-row[data-lifted="true"] :is(.row-icons, .row-controls, [data-slot="changes"]) { opacity: 0; pointer-events: none; }
 .rail-row[data-multiple="true"]:not(:hover, :focus-within) :is(.rail-chevron, .row-secondary) { opacity: 0; pointer-events: none; }
 .rail-row .row-state { flex: none; }
 
@@ -478,7 +440,6 @@
 }
 
 .rail-section + .rail-section { margin-top: var(--rail-section-gap); position: relative; }
-/* U5147b: one hairline centred in the gap, the root divider's span and paint. */
 .rail-section + .rail-section::before {
   content: "";
   position: absolute;
@@ -499,13 +460,11 @@
 
 .rail .section-head { padding-inline: var(--space-4); }
 
-/* U4898: Overview anchors the leading column; trailing slots keep their edge. */
 .rail-tree .section-head {
   padding-inline-start: var(--rail-inset);
   padding-inline-end: var(--rail-edge);
   column-gap: var(--space-3);
 }
-/* U7156a: the Rail's toggle stands beside the tree, which owns only its items, and sits in the trailing column the rows' marks use at the top of the Workstreams header, the first; that header's chevron takes the slot before it. Every other header keeps its chevron in that column. */
 .rail-sortable { position: relative; }
 .rail-sortable .rail-toggle {
   position: absolute;
@@ -522,25 +481,21 @@
   width: var(--rail-slot);
   flex: none;
 }
-/* U7590: names first. A row holds its marks in fixed places: the changes mark, the Todos ring and the age at the end edge. The three action slots overlay the age cell on hover, focus or selection and hold no room at rest, so revealing them moves no mark. A group of sibling rows holds the changes and ring column only while one of them shows a mark there (U7590a). A group's chevron keeps its one slot. */
 :root { --rail-age-room: calc(var(--text-caption) * 3.6); }
 .rail-row .line { position: relative; }
 .rail-row .row-tail { justify-content: flex-end; }
 .rail-row .row-tail:has(.rail-group-chevron) { inline-size: var(--rail-slot); min-inline-size: var(--rail-slot); }
 .rail-row .action-slot { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; inline-size: var(--rail-slot); min-inline-size: var(--rail-slot); }
-/* U7590a: an Agent row's Todos slot holds its room when empty, so the ring's x and the Changes icon's never depend on the Todos; a drafted report takes that room, and a Workstream row, which has no Todos slot, holds none. */
 .rail-row .action-slot[data-slot="todos"] { inline-size: var(--rail-slot); min-inline-size: var(--rail-slot); }
 .rail-row .action-slot[data-slot="report"]:empty,
 [data-slot="report"]:not(:empty) + [data-slot="todos"]:empty { display: none; }
 .rail-row .rail-pads-control { min-inline-size: 0; inline-size: var(--rail-slot); justify-content: center; }
 .rail-row[data-marks="none"] .action-slot:is([data-slot="todos"], [data-slot="changes"]) { display: none; }
 .rail-row .row-end { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: flex-end; min-inline-size: calc(var(--rail-slot) * 3); }
-/* U7590b: the actions lie over the age cell, out of flow, so revealing them moves no mark; the age of that row alone hides. */
 .rail-row .row-icons { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; flex: none; align-items: center; }
 .rail-row[data-reveal="shown"]:has(.row-icons[data-actions]) .row-age { visibility: hidden; }
 .rail:has(.empty-state) .rail-scroll { flex: none; }
 
-/* U5171: a collapsed Workstream shows how many Agents it hides, as a dim count beside the name. */
 .rail-row .hidden-agents {
   flex: none;
   margin-inline-end: auto;
@@ -550,13 +505,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* U5151a: the failure line sits in the name column under the name, wraps to its full length, however long and unbroken (U5151h). */
 .rail-row .failure-line {
   padding-inline-start: var(--length-zero);
   overflow-wrap: anywhere;
 }
 
-/* The idle branch uses the same Token columns as ordinary Rail rows. */
 .rail-fold-content {
   grid-column: 2;
   display: flex;
@@ -618,7 +571,6 @@
   padding-inline: 0;
 }
 
-/* U7205a: Retry, Open and Resume stay as one quiet control in the row's one line; their reasons are the glyph's Tooltip. */
 .rail-row .rail-unreachable, .rail-row .rail-resume { flex: none; white-space: nowrap; }
 .rail-unsent { width: calc(var(--space-6) * 8); display: grid; gap: var(--space-2); }
 .rail-row .rail-unsent, .rail-unsent :where(*) { white-space: normal; }
@@ -637,10 +589,8 @@
 .rail-unsent-cause { width: 100%; min-width: 0; color: var(--grey); font-size: var(--text-caption); overflow-wrap: anywhere; }
 .rail-unsent-foot [data-button] { flex: none; align-self: flex-end; }
 
-/* HU33: Continue here sits in the row's one line like Resume, so the tail's Stop, Changes and Pads stay reachable and the busy label stays visible. */
 .rail-row .rail-continue { flex: none; white-space: nowrap; }
 
-/* U7915a: the amber dot marks the row done on a pointer click; it stays state, never a control. */
 .rail-row .row-mark { cursor: pointer; }
 
 .rail-create-menu [data-slot="menu-radio-item"] {

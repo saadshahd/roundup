@@ -6,7 +6,6 @@ import { appSettings, saveAppSettings } from "../settings/preferences";
 
 afterEach(cleanup);
 
-// U7259: an error counts only while its Dock badge switch is on.
 beforeEach(() => saveAppSettings({ stateAlerts: { ...appSettings().stateAlerts, error: { ...appSettings().stateAlerts.error, badge: true } } }));
 
 describe("u10 Dock badge", () => {

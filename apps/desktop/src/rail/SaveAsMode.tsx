@@ -10,7 +10,6 @@ import { applying } from "../app/pending";
 import { unknownOutcomeLine } from "../app/failureOf";
 import { DialogFailure } from "../ink/MountedLine";
 
-/** A5214b: ask for the Mode's name, then `agent.saveAsMode`; the Agent row stays as it was. */
 export const SaveAsMode = (props: { id: string; onClose: () => void; finalFocus: () => HTMLElement | null }) => {
   const { app, rail } = useConnectedProject();
   const [open, setOpen] = createSignal(true);

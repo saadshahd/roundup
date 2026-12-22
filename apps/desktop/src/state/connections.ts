@@ -13,24 +13,20 @@ import type { Clock } from "./clock";
 import type { OpenTab } from "./projects";
 import { railStorage } from "./railStorage";
 
-/** One open tab's connection to its Daemon (U6920a). A failed one keeps `last`, the last connected value or none. */
 export type Connection =
   | { kind: "connecting" }
   | { kind: "connected"; open: ConnectedProject }
   | { kind: "failed"; error: Error; last: ConnectedProject | null };
 
-/** What the tab's regions read: the live connection, or the last one while a reconnect fails. */
 export const connectedOf = (connection: Connection | undefined): ConnectedProject | undefined => {
   if (connection?.kind === "connected") return connection.open;
 
   return connection?.kind === "failed" ? connection.last ?? undefined : undefined;
 };
 
-/** What the tab's regions show in place of a connection: the failure of one that failed with no last connected value to keep. */
 export const failedOf = (connection: Connection | undefined): Error | undefined =>
   connection?.kind === "failed" && !connection.last ? connection.error : undefined;
 
-/** Every open tab that has a connection to read, by Project path. */
 export const connectedEntries = (connections: ReadonlyMap<string, Connection>): [string, ConnectedProject][] =>
   [...connections].flatMap(([path, each]) => {
     const open = connectedOf(each);
@@ -50,22 +46,16 @@ export type ConnectionDeps = {
   onRecovered: (path: string, generation: number) => void;
   onRequested: (request: Requested) => void;
   onOpen: (request: ProjectRequest, signal: AbortSignal) => Promise<ActionReply>;
-  /** MC40, MC41: a look or keys file the App refused, as a Toast. */
   configFailure: (path: string, file: string, cause: string) => void;
-  /** U410: the Events of this Project that make a Toast; it returns what stops them. */
   watch: (open: ConnectedProject) => () => void;
   active: (path: string) => boolean;
-  /** U3566: this Project is on screen in a visible, focused window. */
   viewing: (path: string) => boolean;
-  /** U6271a: every open Project, so a placed part reaches its own Daemon. */
   open: () => readonly Project[];
-  /** U6271c: another Project's Rail nodes, and showing it with one of its Workstreams selected. */
   nodes: (path: string) => readonly RailNode[];
   openIn: (path: string, workstream: string) => void;
   openShelf: ShelfRequest;
 };
 
-/** LK6: a link of another open Project, read from that Project's Daemon; a key no open Project holds is NOT_FOUND naming it. */
 const answerLinkRead = async (app: AppCalls, { id, params: { url } }: Extract<ActionRequest, { method: "link.read" }>): Promise<ActionReply> => {
   const key = URL.canParse(url) ? new URL(url).searchParams.get("project") : null;
 
@@ -82,14 +72,12 @@ const answerLinkRead = async (app: AppCalls, { id, params: { url } }: Extract<Ac
   }
 };
 
-/** One Project's live connection, kept while its tab is open and its regions are not on screen, so its Tab mark stays current (U181). */
 const createConnection = (path: string, deps: ConnectionDeps): Accessor<Connection> => {
   const tab = () => deps.tabOf(path);
   const project = untrack(tab)?.project;
 
   if (!project) return () => ({ kind: "connecting" });
 
-  // The effects below create roots and watches in their apply, which has no ambient owner: they belong to this connection.
   const owner = getOwner();
   let registration = new AbortController();
   onCleanup(() => registration.abort());
@@ -120,7 +108,6 @@ const createConnection = (path: string, deps: ConnectionDeps): Accessor<Connecti
         return null;
       }
 
-      // Clearing a newer exit would hide its Reopen action.
       if (tab()?.exit === exit) deps.onRecovered(path, generation);
 
       return { kind: "connected", open };
@@ -131,7 +118,6 @@ const createConnection = (path: string, deps: ConnectionDeps): Accessor<Connecti
     }
   };
 
-  // A newer generation ends the owner of the one it replaces, and drops its answer.
   const generationOf = createMemo(() => tab()?.generation);
   createEffect(generationOf, generation => {
     if (generation === undefined) return;
@@ -148,7 +134,6 @@ const createConnection = (path: string, deps: ConnectionDeps): Accessor<Connecti
     }));
   });
 
-  // A failed replacement keeps the last valid connection while the native owner retries.
   const connection = createMemo<Connection>((previous: Connection = { kind: "connecting" }) => {
     const latest = attempt();
 
@@ -170,7 +155,6 @@ const createConnection = (path: string, deps: ConnectionDeps): Accessor<Connecti
     }));
   });
 
-  // M8: rename keeps its request Event; open completes through the registered App relay.
   createEffect(open, current => {
     if (!current) return;
 
@@ -184,7 +168,6 @@ const createConnection = (path: string, deps: ConnectionDeps): Accessor<Connecti
     });
   });
 
-  // U410: the Events of this Project that make a Toast.
   createEffect(open, current => {
     if (!current) return;
 
@@ -196,7 +179,6 @@ const createConnection = (path: string, deps: ConnectionDeps): Accessor<Connecti
   return connection;
 };
 
-/** One `Connection` per open tab, keyed by Project path; a closed tab ends its connection with its root. */
 export const createConnections = (paths: Accessor<readonly string[]>, deps: ConnectionDeps): Accessor<ReadonlyMap<string, Connection>> => {
   const mapped = mapArray(paths, path => ({ path, connection: createConnection(path, deps) }));
 

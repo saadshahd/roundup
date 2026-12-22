@@ -48,7 +48,7 @@ const hasArguments = (selector: string) => {
   return found;
 };
 
-/** R9119a, R9119b: re-matching these vendor selectors over the Todo drawer's 800 elements is style recalc inside its first open's click. The App renders ui-sdk's Command, never the dropped widgets' slots (none of `neverRendered` is in the built chunks). */
+/** Re-matching these vendor selectors over the Todo drawer's 800 elements is style recalc inside its first open's click. The App renders ui-sdk's Command, never the dropped widgets' slots (none of `neverRendered` is in the built chunks). */
 export const cheapVendorHas = (): Plugin => ({
   postcssPlugin: "roundup-cheap-vendor-has",
   Once(root) {
