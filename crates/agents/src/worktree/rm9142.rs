@@ -71,7 +71,6 @@ fn rm9142d_a_daemon_start_deletes_what_a_stopped_delete_left() {
     assert!(kept.exists());
 }
 
-/// `count` folders in `dir`, each holding 200 files.
 fn filled_folders(dir: &Path, count: usize) -> Vec<std::path::PathBuf> {
     (0..count)
         .map(|folder| {
@@ -94,9 +93,8 @@ fn rm9142e_queued_folder_deletes_run_one_at_a_time_in_order() {
 
     delete_aside_later(large.clone());
     delete_aside_later(small.clone());
-    // No deadline of its own: a background thread on a loaded Mac can wait minutes for a turn.
     while small.exists() {
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::thread::park_timeout(std::time::Duration::from_millis(5));
     }
 
     assert!(!large.exists());

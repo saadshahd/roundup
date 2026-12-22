@@ -455,8 +455,7 @@ pub(super) fn set_aside(path: &Path) -> Result<Option<PathBuf>, RpcError> {
     }
 }
 
-/// RM9142e: the deletes no one waits on, one at a time. Four at once took 1.3 to 2 times the CPU
-/// of four in turn.
+/// RM9142e: unawaited deletes, in turn: four at once took 1.3 to 2 times the CPU of four in turn.
 static DELETES: LazyLock<Sender<PathBuf>> = LazyLock::new(|| {
     let (queue, deletes) = channel::<PathBuf>();
     let spawned = std::thread::Builder::new()
@@ -478,8 +477,7 @@ static DELETES: LazyLock<Sender<PathBuf>> = LazyLock::new(|| {
     queue
 });
 
-/// RM9142e: delete a set-aside directory on the calling thread, at its priority, behind no queued
-/// delete; a failure leaves a hidden sibling, never a Worktree.
+/// RM9142e: delete on the calling thread; a failure leaves a hidden sibling, never a Worktree.
 pub fn delete_aside(aside: &Path) -> std::io::Result<()> {
     std::fs::remove_dir_all(aside)
 }
