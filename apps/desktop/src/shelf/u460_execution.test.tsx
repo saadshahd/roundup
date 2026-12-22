@@ -70,7 +70,6 @@ it("u460_confirmation_never_expands_or_outlives_its_scope", async () => {
   await askToDelete(2);
   store.todos.push(todo(3));
   app.emit({ actor: USER, name: "todo.created", data: todo(3) });
-  // The read after the delete lands empty first, so the group remounts folded: the new row is in the list, not on screen.
   await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #3 /, hidden: true });
   connected.rail.select("scope-row");
   await questionClosed();
@@ -195,15 +194,12 @@ it("u460_refresh_shows_only_after_a_failed_readback", async () => {
   expect([screen.queryByRole("button", { name: "Retry" })]).toEqual([null]);
   kept.resolve(null);
   await screen.findByText("Couldn't delete 2 Todos");
-  // getByRole throws unless exactly one Retry shows.
   screen.getByRole("button", { name: "Retry" });
 });
 
-// BulkDelete owns deletion only; save acknowledgements belong to the item editors.
 const actions = ["deleted", "removed-event", "refused", "dismissed", "readback-unrelated"] as const;
 
 for (const owner of ["todos", "pads"] as const) {
-  // The pads run of readback-unrelated proves it for both owners, BulkDelete being owner-blind; a Todos push does not reload the list, so the Todos run has no unrelated read to show.
   it.each(owner === "todos" ? actions.filter(action => action !== "readback-unrelated") : actions)(`p3557c_failure_lifetime_shelf_${owner}_%s`, async action => {
     const fixture = owner === "todos"
       ? await mountTodos([todo(1, { title: "same" }), todo(2, { title: "same" }), todo(3)])
@@ -244,7 +240,6 @@ for (const owner of ["todos", "pads"] as const) {
 
       row("first").focus();
       fireEvent.keyDown(row("first"), { key: "d", code: "KeyD" });
-      // The Todos list shows its own failure as a card with its Retry too, and a card behind the newest is hidden from the tree while the stack is folded; the newest is the readback of the deletion.
       const deletion = () => within(screen.getByRole("region", { name: "Updates" }));
       const readbackActions = () => within(deletion().getAllByRole("alert", { hidden: true }).find(alert => alert.textContent?.includes(readbackError.message))!.closest<HTMLElement>(".message-body")!).getAllByRole("button", { hidden: true });
       await waitFor(() => expect(readbackActions()).toHaveLength(3), { timeout: 5000 });
@@ -291,7 +286,6 @@ for (const owner of ["todos", "pads"] as const) {
       await questionClosed();
     }
 
-    // Dismiss clears the whole failure; a deleted or removed row leaves the count; a refused row stays in it.
     await waitFor(() => expect(screen.queryByText(message(action === "refused" ? 2 : 1)) !== null).toBe(action !== "dismissed"));
     expect(row("second")).toBeTruthy();
     expect(row("second")).toBeTruthy();

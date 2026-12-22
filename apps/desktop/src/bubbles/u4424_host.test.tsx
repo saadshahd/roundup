@@ -39,7 +39,6 @@ it("u4424b_tab_host_replacement_keeps_the_bubble_and_terminal", async () => {
   app.emitOutput("9", "before\r\n");
   await waitFor(() => expect(emulator.written).toHaveLength(1));
   setHostPresent(false);
-  // MutationObserver delivery is the host-discovery boundary; the Bubble must survive it.
   await waitFor(() => expect(document.querySelector(".resource-agent")).toBeNull());
   expect(bubble.isConnected).toBe(true);
   expect(bubble.hidden).toBe(false);

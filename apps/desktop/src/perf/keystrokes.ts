@@ -3,7 +3,6 @@ import type { Calibration } from "./calibration";
 
 export const PATIENCE_MS = 500;
 
-/** Thrown away so the first renders (font load, glyph atlas) do not count. */
 export const WARMUP_KEYS = 100;
 
 export type Summary = { n: number; dropped: number } & (
@@ -11,7 +10,6 @@ export type Summary = { n: number; dropped: number } & (
   | { error: string; p50: null; p95: null; p99: null; max: null }
 );
 
-/** Nearest rank, the same rule as `crates/perf`. */
 export const percentile = (sorted: number[], share: number): number => {
   const value = sorted[Math.max(Math.ceil(share * sorted.length), 1) - 1];
 
@@ -21,7 +19,6 @@ export const percentile = (sorted: number[], share: number): number => {
   return value;
 };
 
-/** Daemon marks are converted with retained calibration before any cross-clock subtraction. */
 export const BOUNDARIES = ["keydown", "input", "encoding", "encoded", "dispatched", "received", "written", "read", "replied", "arrived", "parsed", "rendered"] as const;
 
 type Boundary = (typeof BOUNDARIES)[number];
@@ -61,7 +58,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
 
       if (end <= previous) continue;
 
-      // Duplicate identity is ambiguous; it cannot supply a complete chain.
       if (record.marks[boundary] !== undefined) {
         delete record.marks.dispatched;
         continue;
@@ -122,7 +118,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
 
       for (const record of batch(bytes)) if (record.marks.input !== undefined) record.marks.encoding ??= at;
     },
-    /** Includes any wait for the previous reply. */
     encoded: (id: string, bytes?: readonly number[]) => {
       if (id !== target()) return;
 
@@ -226,7 +221,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
     unsent: (count: number) => {
       unsent += count;
     },
-    /** A dropped warm-up key still counts as dropped, though its latency is excluded. */
     summary: (skip: number): Summary => {
       const sorted = latencies
         .flatMap(({ key, ms }) => (key >= skip ? [ms] : []))
@@ -260,7 +254,6 @@ export type Surroundings = {
   expired(): boolean;
 };
 
-/** 20 to 40 ms apart, so the key's phase against the display frame is not constant. Stopping when time is spent lets a run of dropped keys still end in a report. */
 export const typeKeys = async (
   probe: KeystrokeProbe,
   surroundings: Surroundings,
