@@ -22,6 +22,9 @@ use serde_json::Value;
 /// A Todo or Pad call is a few SQLite statements; past this the Daemon is wedged, and a hung tool call would hang the Agent's turn.
 pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
+pub(crate) const RECONNECT_WAIT: Duration = Duration::from_secs(3);
+const RECONNECT_STEP: Duration = Duration::from_millis(250);
+
 /// `ttlMs` and `cacheScope` are required by the client's `tools/list` schema (M4). The tool set is fixed for
 /// the life of this process, so the reply is `public` and fresh for an hour.
 #[macro_use]
@@ -577,6 +580,18 @@ impl Shim {
             })?
     }
 
+    async fn connect_waiting(&self) -> Result<rpc::Client, Gone> {
+        let until = tokio::time::Instant::now() + RECONNECT_WAIT;
+        loop {
+            match self.connect().await {
+                Err(Gone::Unreachable(_, _)) if tokio::time::Instant::now() < until => {
+                    tokio::time::sleep(RECONNECT_STEP).await;
+                }
+                done => return done,
+            }
+        }
+    }
+
     /// B20: whether this Agent is a Door. A Daemon that cannot say leaves the tool out, and says so.
     async fn is_door(&self, start: &rpc::Client) -> bool {
         match is_door(start, &self.actor.id).await {
@@ -627,7 +642,7 @@ impl Shim {
                 },
             );
         }
-        let client = match self.connect().await {
+        let client = match self.connect_waiting().await {
             Ok(client) => client,
             Err(gone) => {
                 if matches!(gone, Gone::Unreachable(_, Some(_))) {
