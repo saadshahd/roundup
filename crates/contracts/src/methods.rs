@@ -280,6 +280,7 @@ mod metadata_tests {
         ))
         .unwrap();
         let current = metadata();
+        let described = crate::describe::describe_all();
         for row in before["methods"].as_array().unwrap() {
             let name = row["name"].as_str().unwrap();
             let method = current.iter().find(|m| m.name == name).unwrap();
@@ -295,7 +296,7 @@ mod metadata_tests {
                 PerfDisposition::OffPath(reason) => serde_json::json!({"off_path":reason}),
             };
             assert_eq!(row["perf"], perf, "{name}");
-            let described = crate::describe::describe(name).unwrap();
+            let described = described.iter().find(|d| d.name == name).unwrap();
             assert_eq!(row["summary"], described.summary, "{name}");
             assert_eq!(row["description"], described.description, "{name}");
         }

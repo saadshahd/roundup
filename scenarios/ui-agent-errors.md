@@ -81,7 +81,7 @@ Acceptance for Issue #6248. A failure that heals inside its schedule never rende
 | Failure | Who can act | Heals alone | Action |
 |---|---|---|---|
 | Message held by the send path (A5556a first-input gate, busy Door batch, reserved restart) | no one | yes, when the gate opens | none; not a failure |
-| Written Message with no receipt | no one at first | usually | re-write at 30 s, 1, 2, 4 min, then every 8 min; line after the fourth miss (DCL1a's action) |
+| Written Message with no receipt | no one at first | usually | none (EO1a); line after waits of 30 s, 1, 2 and 4 min |
 | Transcript unreadable | the user | no | `Open` at once (DCL1a) |
 | `StopFailure` `overloaded`, `rate_limit`, `server_error` | no one | usually | resume after 1, 4, 16 min; `Resume` after the third miss |
 | `StopFailure` `authentication_failed`, `oauth_org_not_allowed`, `account_on_hold`, `billing_error`, `invalid_request`, `model_not_found`, `max_output_tokens`, `cloud_credential_error`, `unknown` | the user | no | `error` at once with U5151b's label |
@@ -89,7 +89,7 @@ Acceptance for Issue #6248. A failure that heals inside its schedule never rende
 **U6248a only a written Message can miss its receipt.** Amends DCL1. Given an Agent with pending Messages, then:
 
 - A Message that the send path holds by its own rules (A5556a's first-input gate, a busy Door's batch, a reserved restart) is never a delivery failure. The sweep and the send path decide eligibility through one shared predicate. Test: `u6248a_waiting_messages_are_not_delivery_failures` in `crates/messages/src/tests/`, injected clock: a resumed Agent before its first input holds an Agent's note for ten minutes and `delivery_failure()` stays empty; after its first input the note is written once.
-- The receipt clock starts at the inbox write, not at the oldest pending Message. A missed receipt re-writes the same Message (same `msg_id`) at 30 s, 1, 2 and 4 min, then every 8 min, each with full jitter. `node.unreachable` stays empty until four writes have missed while the session stays live, and clears on the receipt; a receipt after the second miss keeps it empty throughout. Test: `u6248a_redelivery_backs_off_and_shows_after_four_misses` in `crates/messages/src/tests/`, injected clock and a seeded jitter.
+- The receipt clock starts at the inbox write, not at the oldest pending Message. A missed receipt writes nothing again (EO1a, `scenarios/prompt-once.md`); the waits are 30 s, 1, 2 and 4 min, then 8 min, each with full jitter. `node.unreachable` stays empty until four waits have passed while the session stays live, and clears on the receipt. Test: `eo1a_a_note_is_written_once_in_an_attempt_and_shows_after_four_waits` in `crates/messages/src/tests/`, injected clock and a seeded jitter.
 - `transcript unreadable` still shows at once (DCL1a), and a write or previous-entry read failure keeps DCL1's visible line after the fourth miss. Test: the existing `dcl1_unreadable_transcript_exposes_delivery_failure` in `crates/messages/src/tests/dcl_tests.rs` still holds.
 
 **U6248b roundup resumes a turn Claude gave up.** Amends U5151c. Given an Agent whose Claude Code ended a turn after its own retries, then:

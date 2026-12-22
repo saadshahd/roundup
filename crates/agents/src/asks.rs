@@ -502,7 +502,7 @@ impl Intake {
                             engine: None,
                             permission_mode: None,
                         },
-                        None,
+                        crate::door::First::Saved,
                         false,
                         Role::Door,
                         NodeKind::Workstream,

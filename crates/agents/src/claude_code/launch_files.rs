@@ -1,5 +1,6 @@
 //! Atomic launch-file writes and the vendor config lock.
 
+use rpc::RpcError;
 use serde_json::Value;
 use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
@@ -7,6 +8,14 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 pub(super) use crate::launch_files::{is_symlink, replace_file, replace_text};
+
+pub(super) fn read_kept(path: &Path) -> Result<Option<Vec<u8>>, RpcError> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(RpcError::internal(format!("{}: {err}", path.display()))),
+    }
+}
 
 /// A config lock this old was left by a holder that died: Claude Code keeps `proper-lockfile`'s
 /// 10 s default, and a live holder refreshes the lock's mtime every 5 s.

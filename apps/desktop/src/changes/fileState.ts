@@ -42,8 +42,6 @@ type NoticeInput = {
   path: string;
 };
 
-export const selectedNotice = ({ side, start, end }: LineSelection) => copy.selectedLines(side, start === end ? `${start}` : `${start}–${end}`, start === end);
-
 export const noticeFor = (input: NoticeInput): string | null => {
   const { value } = input;
 
