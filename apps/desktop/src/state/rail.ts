@@ -418,9 +418,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     setStorageFailure(await storage?.write(layout) ?? null);
   };
 
-  const saveResumptions = async () => {
-    setStorageFailure(await resumptions?.write({ ...snapshot(resumed) }) ?? null);
-  };
+  const saveResumptions = async () => { await resumptions?.write({ ...snapshot(resumed) }); };
 
   /** Opens the Workstreams above `id`, and returns the flips the Rail now holds. */
   const reveal = (id: string | null): string[] => {

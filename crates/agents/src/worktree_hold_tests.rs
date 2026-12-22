@@ -984,3 +984,6 @@ async fn wf8928k_reads_during_a_first_read_open_no_second_fold() {
 
 #[path = "worktree_hold_failed_tests.rs"]
 mod failed;
+
+#[path = "worktree_hold_listing_tests.rs"]
+mod listing;
