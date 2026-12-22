@@ -1,22 +1,9 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
+use crate::{daemon_run, output};
 use std::path::Path;
 
 use rupd::test_support::recv;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
-
-#[path = "common/served.rs"]
-mod common;
-#[path = "common/daemon_run.rs"]
-mod daemon_run;
-#[path = "common/output.rs"]
-mod output;
 
 use daemon_run::{on, start_daemon};
 use output::{code, err, out};
