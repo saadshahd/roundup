@@ -305,6 +305,11 @@ async fn a8646a_the_tool_reaches_agent_check_report() {
         .unwrap();
     let description = tool.description.clone().unwrap_or_default();
     assert!(description.contains("once on each report"), "{description}");
+    assert!(
+        description
+            .contains("position in the `pin.facts` you passed to `agent_spawn`, counted from 1"),
+        "{description}"
+    );
     // A8646c: the clash question's parts, in order.
     let at = |part: &str| {
         description

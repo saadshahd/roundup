@@ -808,19 +808,15 @@ impl Agents {
             .rail()
             .pin(id)?
             .ok_or_else(|| invalid(format!("{} has no pin", node.name)))?;
+        if let Some(message) = crate::pin_range::refusal(&node.name, pin.facts.len(), &verdicts) {
+            return Err(invalid(message));
+        }
         let mut named = std::collections::HashSet::new();
         for verdict in &verdicts {
             if !named.insert(verdict.fact) {
                 return Err(invalid(format!(
                     "pin fact {} is named more than once",
                     verdict.fact
-                )));
-            }
-            if verdict.fact == 0 || verdict.fact as usize > pin.facts.len() {
-                return Err(invalid(format!(
-                    "pin fact {} is outside 1 to {}",
-                    verdict.fact,
-                    pin.facts.len()
                 )));
             }
             if verdict.kind != PinCheckKind::Held
