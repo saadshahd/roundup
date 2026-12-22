@@ -195,6 +195,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rupd/tests/fp11764a_prompt_fanout.rs": {
+    "cleanup": "Run::finish stops the Daemon before the caller-owned TempDir drops.",
+    "data": "Delegates launches to support/child_run.rs with its caller-owned TempDir.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/u11246_engines.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
