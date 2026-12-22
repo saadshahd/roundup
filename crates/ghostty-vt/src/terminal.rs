@@ -667,10 +667,6 @@ impl Terminal {
         })
     }
 
-    pub fn select_line(&self, coord: PointCoord) -> Result<Option<Selection>, Error> {
-        self.select_line_at(PointTag::Active, coord)
-    }
-
     pub fn select_line_at(
         &self,
         tag: PointTag,
