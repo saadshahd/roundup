@@ -284,7 +284,8 @@ type AutomaticChanges = { name: "deliverable.changed" }
   | { name: "rail.nodesChanged"; data: import("./generated/agent/RailNode").RailNode[] }
   // AF1 adds the draft-saved-or-gone event.
   | { name: "feedback.drafted"; data: { agent: string; drafts: string[] } }
-  | { name: "board.changed"; data: { home: string } };
+  | { name: "board.changed"; data: { home: string } }
+  | { name: "extension.answered" };
 
 // A5765b removes only open Events and replaces open's null result with completion.
 type RenameRequest = Extract<Before["project/Requested"], { kind: "rename" }>;
