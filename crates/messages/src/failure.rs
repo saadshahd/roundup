@@ -161,14 +161,23 @@ pub(crate) fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
 
 pub(crate) fn typed_unreceipted(inner: &Inner, agent: &str, at: store::Binding, ids: &[u32]) {
     let since = (inner.clock)();
-    lock(&inner.failures).typed.insert(
-        agent.to_owned(),
-        Typed {
-            at,
-            since,
-            ids: ids.to_vec(),
-        },
-    );
+    {
+        let mut failures = lock(&inner.failures);
+        let mut typed = failures
+            .typed
+            .remove(agent)
+            .filter(|typed| typed.at.0 == at.0)
+            .map_or_else(Vec::new, |typed| typed.ids);
+        typed.extend_from_slice(ids);
+        failures.typed.insert(
+            agent.to_owned(),
+            Typed {
+                at,
+                since,
+                ids: typed,
+            },
+        );
+    }
     hold(inner, ids, Some(AWAITING_RECEIPT));
 }
 

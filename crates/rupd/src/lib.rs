@@ -91,6 +91,7 @@ mod settlement;
 mod settlement_clear;
 pub mod share;
 mod ssh_hosts;
+mod start;
 #[cfg(test)]
 mod storage_tests;
 #[cfg(test)]
@@ -120,6 +121,7 @@ use observers::{
 pub use open::Watchers;
 pub use phone::SignedIn;
 pub use ssh_hosts::ssh_hosts;
+pub use start::start;
 use std::collections::HashMap;
 use std::io;
 use std::path::Path;

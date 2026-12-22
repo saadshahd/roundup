@@ -283,10 +283,11 @@ app-release project:
     cargo build --release -p desktop --features custom-protocol
     cargo run --release -p desktop --features custom-protocol -- "$path"
 
-# CI: the web dist that `tauri::generate_context!` embeds, so every cargo build of `desktop` finds it.
+# CI: the web dist that `tauri::generate_context!` embeds whole, minus the build reports only the budgets read, so every cargo build of `desktop` finds it.
 app-bundle-web:
     CI=true pnpm install --frozen-lockfile
     pnpm -r --if-present build
+    rm -r apps/desktop/dist/.vite
 
 # CI: the one cargo build of everything the App bundle compiles, run by C9b, `app-bundle` and tauri's runner: a different `-p` list changes cargo feature unification, so every dependency rebuilds.
 app-bundle-cargo targets="--bins":
@@ -340,14 +341,18 @@ app-bundle channel="source" n="":
         cp "target/$triple/release/$bin" "target/app-bundle-inputs/$bin-$triple"
     done
     cp -L "$GHOSTTY_VT_LIB_DIR/libghostty-vt.1.dylib" "target/app-bundle-inputs/libghostty-vt.1.dylib"
+    strip -x target/app-bundle-inputs/libghostty-vt.1.dylib
+    codesign --force --sign - target/app-bundle-inputs/libghostty-vt.1.dylib
     # SH12: Tailscale publishes no macOS binary, so the pinned tag is built here. The macOS
-    # runner image puts no Go on PATH: CI takes Homebrew's.
+    # runner image puts no Go on PATH: CI takes Homebrew's. The tag list is the one Tailcat's own releases use.
     if [ -z "${APP_BUNDLE_BUILT:-}" ] || [ ! -x "target/app-bundle-inputs/tailcat-$triple" ]; then
         if ! command -v go >/dev/null; then
             [ -n "${CI:-}" ] || { echo "app-bundle builds Tailcat with Go: brew install go" >&2; exit 2; }
             brew install --quiet go
         fi
-        GOBIN="$PWD/target/tailcat-build" go install github.com/tailscale/tailcat/cmd/tailcat@v0.8.0
+        tailcat=github.com/tailscale/tailcat
+        tags=$(cat "$(go mod download -json "$tailcat@v0.8.0" | jq -r .Dir)/build-tags.txt")
+        GOBIN="$PWD/target/tailcat-build" go install -trimpath -tags "$tags" -ldflags "-s -w" "$tailcat/cmd/tailcat@v0.8.0"
         cp target/tailcat-build/tailcat "target/app-bundle-inputs/tailcat-$triple"
     fi
     if [ -z "${APP_BUNDLE_BUILT:-}" ] || [ ! -x target/app-bundle-inputs/sidecar/node ]; then
@@ -361,7 +366,17 @@ app-bundle channel="source" n="":
     printf '[]\n' > target/app-bundle-inputs/extensions/index.json
     cd apps/desktop/src-tauri
     npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri build --ci --target "$triple" --features custom-protocol,gpu-terminal --bundles app --no-sign --runner ../../../tools/sidecar/cargo-runner.sh --config tauri.bundle.conf.json ${overlay[@]+"${overlay[@]}"}
-    # `--no-sign` skips the update archive's signature too, so the archive is signed on its own.
+    if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -n "${APP_BUNDLE_UPDATER:-}" ]; then
+        if ! command -v libdeflate-gzip >/dev/null; then
+            [ -n "${CI:-}" ] || { echo "app-bundle packs the update with libdeflate: brew install libdeflate" >&2; exit 2; }
+            brew install --quiet libdeflate
+        fi
+        for archive in ../../../target/"$triple"/release/bundle/macos/*.app.tar.gz; do
+            gunzip "$archive"
+            libdeflate-gzip -12 "${archive%.gz}"
+        done
+    fi
+    # `--no-sign` skips the update archive's signature too, so the archive is signed on its own. It is signed after libdeflate repacks it; the updater reads only gzip.
     if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
         for archive in ../../../target/"$triple"/release/bundle/macos/*.app.tar.gz; do
             npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri signer sign "$archive"
@@ -396,7 +411,7 @@ app-bundle-check bundle:
         extracted = Path(folder).resolve() / source.name
         shutil.copytree(source, extracted, symlinks=True)
         binaries = extracted / "Contents/MacOS"
-        for name in ["roundup", "rupd", "rup", "sidecar/node"]:
+        for name in ["roundup", "rupd", "rup", "tailcat", "sidecar/node"]:
             binary = binaries / name
             if (not binary.is_file() or not os.access(binary, os.X_OK)
                     or not binary.resolve().is_relative_to(extracted)):
@@ -415,6 +430,9 @@ app-bundle-check bundle:
             if "libghostty-vt" in rupd_deps:
                 raise SystemExit("rupd unexpectedly links libghostty-vt (GT9)")
             print(json.dumps({"ghostty_vt_dylib": str(dylib), "rpath": "@executable_path/../Frameworks", "rupd_unlinked": True}), flush=True)
+        tailcat = subprocess.check_output([binaries / "tailcat", "version"], text=True).strip()
+        if tailcat != "v0.8.0":
+            raise SystemExit(f"unexpected Tailcat: {tailcat}")
         sidecar = binaries / "sidecar"
         for path in sidecar.rglob("*"):
             if path.is_symlink() and not path.resolve().is_relative_to(extracted):
