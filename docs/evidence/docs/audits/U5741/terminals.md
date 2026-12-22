@@ -1,6 +1,6 @@
 # U5741 Terminal controls and shell panels
 
-Audit pin: main `db6e931a36215f457171a1d7e3b7b049f71da948`. Continue the reviewed inventory; this is neither the complete inventory nor an owner request. No deletion is authorized. Source hashes and inspected boundaries are in [terminal-source.json](catalogues/terminal-source.json); isolated openings and Checks are in [rendered-terminals.json](rendered-terminals.json).
+Audit pin: main `db6e931a36215f457171a1d7e3b7b049f71da948`. Continue the reviewed inventory; this is neither the complete inventory nor an owner request. No deletion is authorized. Source hashes and inspected boundaries are in [terminal-source.json](https://github.com/saadshahd/roundup/blob/89e1b64bcb5122f5cbadd99fb7a32c79061854e6/docs/evidence/docs/audits/U5741/catalogues/terminal-source.json); isolated openings and Checks are in [rendered-terminals.json](https://github.com/saadshahd/roundup/blob/89e1b64bcb5122f5cbadd99fb7a32c79061854e6/docs/evidence/docs/audits/U5741/rendered-terminals.json).
 
 Real Agent Terminals, direct access, native question continuation and Ask are protected by U5741. A shell panel, Find or a formatting preference must not be confused with that protected access. Overview remain excluded. No usage measurement is assumed.
 

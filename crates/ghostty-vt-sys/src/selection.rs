@@ -8,14 +8,6 @@ pub struct GhosttySelection {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct GhosttySelectionBuffer {
-    pub ptr: *mut GhosttySelection,
-    pub cap: usize,
-    pub len: usize,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
 pub struct GhosttyTerminalSelectWordOptions {
     pub size: usize,
     pub ref_: GhosttyGridRef,
@@ -49,11 +41,6 @@ unsafe extern "C" {
     ) -> GhosttyResult;
     pub fn ghostty_terminal_select_all(
         terminal: GhosttyTerminal,
-        out_selection: *mut GhosttySelection,
-    ) -> GhosttyResult;
-    pub fn ghostty_terminal_select_output(
-        terminal: GhosttyTerminal,
-        ref_: *const GhosttyGridRef,
         out_selection: *mut GhosttySelection,
     ) -> GhosttyResult;
 }

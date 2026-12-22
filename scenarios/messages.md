@@ -419,3 +419,13 @@ Policy: no new Message kind, Route or RPC method; the `kind` of a stored Message
 **Checks on main.** 1. `crates/messages/src/dispatch.rs`, `require_kind` returns `kind is required with replyTo and must be note or question`. 2. `scenarios/messages.md`, B11446(b) refuses a `replyTo` with no `kind`.
 
 Observer (policy): `cargo nextest run -p messages -p rup b11635`; exit 0 means every then-clause holds, exit 1 names the failing test. No real Claude or Mac observation is required.
+
+**B11734 a send that names `text` instead of `body` says what to pass.** Found by #11734: an Agent called `message.send {to: "388", text: …}` and got ``invalid params: missing field `body` (code -32602)``, which did not say that the Message's words go in `body`, so the note never reached the Agent it was for. Policy: no RPC, Message kind, contract or error-code change, the code stays `INVALID_PARAMS`, and `text` is not accepted as a synonym for `body` (as TA11488 refuses `agent` for `id`). Given an open Project with Agents `a` and `c`, then:
+(a) `message.send {to: "c", text: "hi"}` (no `body`, any other field the method does not take) is `INVALID_PARAMS`, still holds ``missing field `body` ``, and adds that the Message's words go in `body`; nothing is stored and no Terminal is written.
+(b) the same call through `rup mcp` as `message_send` gets the same error, and the `body` description in `message_send`'s input schema says it holds the Message's words, as `text` and `message` do not name it (C4).
+(c) a call with `body` is unchanged: B1 holds byte for byte.
+Tests: `b11734_a_send_with_text_and_no_body_says_to_pass_body` in `crates/messages/src/tests/` (a, c: the error text, `message.list` empty after, and the same send with `body` stored), `b11734_message_send_over_the_mcp_transport_says_to_pass_body` in `crates/rup/tests/mcp/children.rs` (b over the real transport), and `b11734_message_send_describes_body_as_the_words` in `crates/rup/src/mcp/c4_policy.rs` (b's schema; `crates/rup/src/mcp/fixtures/c4-before.json` changes only for `message.send`'s `body` description).
+
+**Checks on main.** 1. `crates/contracts/src/message.rs`, the `message.send` params require `body` and a missing one is serde's ``missing field `body` ``. 2. `scenarios/terminal-agent-id.md`, TA11488 is the same repair for `id`.
+
+Observer (policy): `cargo nextest run -p messages -p rup b11734`; exit 0 means every then-clause holds, exit 1 names the failing test. No real Claude or Mac observation is required.

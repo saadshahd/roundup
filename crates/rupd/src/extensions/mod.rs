@@ -96,6 +96,7 @@ pub(crate) struct Host {
     daemon: Mutex<Weak<Daemon>>,
     /// One scan at a time.
     scanning: tokio::sync::Mutex<()>,
+    publishing: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -130,6 +131,7 @@ struct Loaded {
     description: Option<String>,
     /// HU9, JR22: it has a switch this Project has not turned on, so it runs nowhere here.
     off: bool,
+    toggles: agents::claude_code::Toggles,
     bundled: bool,
 }
 
@@ -166,6 +168,7 @@ impl Host {
             unheard: Mutex::default(),
             daemon: Mutex::new(Weak::new()),
             scanning: tokio::sync::Mutex::new(()),
+            publishing: Mutex::new(()),
         }
     }
 
@@ -315,6 +318,7 @@ impl Host {
             }
         }
         while loads.join_next().await.is_some() {}
+        self.publish(daemon);
     }
 
     fn problem(&self, daemon: &Daemon, extension: &str, cause: String) {
@@ -405,6 +409,7 @@ impl Host {
                     last_answer: contracts::extension::LastAnswer::default(),
                     description: manifest.description.clone(),
                     off: false,
+                    toggles: agents::claude_code::Toggles::default(),
                     bundled,
                 },
             )
@@ -415,6 +420,7 @@ impl Host {
         self.tell_unheard(&folder_name, &child).await;
         self.problems_of_declaring(daemon, &name, causes);
         self.reconcile(daemon, true);
+        self.publish(daemon);
         if service {
             self.running(&folder_name);
             daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
@@ -518,6 +524,7 @@ impl Host {
             loaded.declared.clear();
             (loaded.name.clone(), Self::is_service(loaded))
         };
+        self.publish(daemon);
         if service {
             // EP14: a service's exit shows on its own node, never as a problem.
             self.after_exit(daemon, folder, ended.code);
