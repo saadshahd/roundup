@@ -14,8 +14,6 @@ fn staged_ref(id: &str) -> String {
 }
 
 impl Git {
-    /// Files are read through a temporary index, so a conflict, lock, detached HEAD or unlisted
-    /// folder never fails the save.
     pub fn save_work(&self, project: &Path, worktree: &Worktree) -> Result<bool, RpcError> {
         if worktree.adopted {
             return Ok(false);
@@ -23,8 +21,6 @@ impl Git {
         let (dirty, ahead) = self.unlanded(project, worktree)?;
         let id = worktree.agent_key();
         if dirty == 0 && ahead == 0 {
-            // With the folder gone its work is unseen, so only a present, clean folder stales a
-            // save.
             if self.exists(&worktree.path) {
                 self.delete_saved_refs(project, &id)?;
             }
@@ -33,7 +29,6 @@ impl Git {
         let tips = self.tips(project, worktree)?;
         let listed = self.listed_at(project, &worktree.path)?;
         if !self.exists(&worktree.path) {
-            // A save made while the folder was there holds its tips and files.
             let saved = self.reference(project, &saved_ref(&id))?;
             let kept = saved.is_some()
                 && tips.iter().all(|tip| {
@@ -85,7 +80,6 @@ impl Git {
         files(&["read-tree", &head])?;
         files(&["add", "-A"])?;
         let tree = files(&["write-tree"])?;
-        // A conflicted or unregistered index leaves nothing staged.
         let staged = if listed.is_some() && worktree.path.join(".git").exists() {
             self.run(&worktree.path, &["write-tree"]).ok()
         } else {
@@ -200,7 +194,6 @@ impl Git {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
 
-    /// The caller deletes the set-aside directory, after the reply.
     pub fn release_ended(
         &self,
         project: &Path,
@@ -237,7 +230,6 @@ impl Git {
         Ok(())
     }
 
-    /// A `worktree add` killed at its bound leaves a half tree, locked as initializing.
     fn add_or_clean(
         &self,
         project: &Path,
@@ -247,7 +239,6 @@ impl Git {
         let Err(err) = self.run(project, args) else {
             return Ok(());
         };
-        // The clean-up gets the default budget, not what the killed add left of a short one.
         let after = self
             .clone()
             .with_bound(self.bound.max(super::BOUND))
@@ -293,7 +284,6 @@ impl Git {
         let subject = self
             .run(project, &["log", "-1", "--format=%s", &saved])
             .map_err(failed)?;
-        // A commit roundup wrote has the folder's HEAD as first parent.
         let wrapped = subject == "roundup saved work";
         let head = if wrapped || subject == "roundup saved commits" {
             format!("{saved}^")
@@ -476,7 +466,6 @@ mod tests {
         std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o700);
         std::fs::set_permissions(&objects, perms).unwrap();
         if result.is_ok() {
-            // Root ignores file modes.
             return;
         }
         assert!(w.path.join("new").exists());
@@ -503,7 +492,6 @@ mod tests {
             git_.remove_aside_tracked(dir.path(), &w, false, &saved)
         });
         if result.is_ok() {
-            // Root ignores file modes.
             return;
         }
         assert!(saved.load(Ordering::Relaxed));

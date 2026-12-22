@@ -9,7 +9,6 @@ use super::Git;
 
 const QUEUE: Duration = Duration::from_secs(120);
 
-/// Stays under the App's 30 s call bound.
 const CHANGING_CAP: Duration = Duration::from_secs(25);
 
 const PROBE: Duration = Duration::from_millis(250);
@@ -137,7 +136,6 @@ impl Git {
             .env("PATH", &self.path)
             .args(args)
             .stdin(stdin);
-        // No deadline: Landing's check and git hooks run as long as they take.
         let Some(mut deadline) = deadline else {
             return rpc::busy::output_with_stdin(&mut command).map_err(|err| err.to_string());
         };
@@ -146,7 +144,6 @@ impl Git {
                 end.min(Instant::now() + CHANGING_CAP)
             });
             let mut watch = folder.map(|folder| (folder, size_of(folder), Instant::now()));
-            // Files avoid pipe backpressure and inherited hook pipes keeping collection alive.
             let mut stdout = tempfile::tempfile().map_err(|err| err.to_string())?;
             let mut stderr = tempfile::tempfile().map_err(|err| err.to_string())?;
             command
@@ -180,7 +177,6 @@ impl Git {
                     break Err(err);
                 }
             };
-            // A hook can spawn descendants even when Git has exited.
             if let Some(pid) = i32::try_from(child.id())
                 .ok()
                 .and_then(rustix::process::Pid::from_raw)
@@ -224,7 +220,6 @@ fn check_output_size(stdout: &std::fs::File, stderr: &std::fs::File) -> Result<(
     }
 }
 
-// Keep IO outside the state mutex so bounded contenders can reach their own timeout.
 struct Guard<'a>(&'a Git);
 
 impl Drop for Guard<'_> {
@@ -234,7 +229,6 @@ impl Drop for Guard<'_> {
             lock.clear_poison();
             err.into_inner()
         }) = false;
-        // A waiter waking after its deadline must not strand the other contenders.
         released.notify_all();
     }
 }

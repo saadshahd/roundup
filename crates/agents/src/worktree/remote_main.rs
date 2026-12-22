@@ -1,6 +1,3 @@
-//! Network calls hold no runner lock (`Git::hold`) while they wait, so reads of the same
-//! Project answer meanwhile.
-
 use std::io::Read;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -147,7 +144,6 @@ impl Git {
             .spawn()
             .map_err(io)?;
         let waited = child.wait_timeout(limit).map_err(io);
-        // The group ends whether git finished or not: a hook or ssh must not outlive the call.
         if let Some(pid) = i32::try_from(child.id())
             .ok()
             .and_then(rustix::process::Pid::from_raw)

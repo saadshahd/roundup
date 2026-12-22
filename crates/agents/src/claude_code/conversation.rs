@@ -12,7 +12,6 @@ use super::discovery::io_error;
 use super::vendor_list::Sidecar;
 use super::{Launcher, is_uuid};
 
-// Thread-local: an injected fault must not reach another test's import.
 #[cfg(test)]
 thread_local! {
     static IO_FAILURE: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
@@ -64,7 +63,6 @@ impl RetainedCopy {
 
     fn sync(&self) -> Result<(), RpcError> {
         let mut dir = self.path.parent();
-        // A new directory needs its own fsync to survive a crash.
         for _ in 0..4 {
             let Some(path) = dir else {
                 break;
@@ -97,7 +95,6 @@ impl Launcher {
         ))
     }
 
-    /// Claude Code writes no transcript before the first prompt; with no sidecar, assume saved.
     pub async fn has_transcript(&self, id: &str) -> Result<bool, RpcError> {
         if !is_uuid(id) {
             return Err(RpcError::internal("invalid saved conversation id"));
@@ -217,7 +214,6 @@ impl Launcher {
     pub fn record_conversation(&self, cwd: &Path, id: &str) -> Result<Vec<u8>, RpcError> {
         let path = self.conversation_path(cwd, id)?;
         let mut bytes = std::fs::read(&path).map_err(|err| io_error(&path, err))?;
-        // Claude may be mid-append: freeze only complete records.
         let end = bytes
             .iter()
             .rposition(|b| *b == b'\n')
@@ -346,7 +342,6 @@ impl Launcher {
             .parent()
             .ok_or_else(|| RpcError::internal("missing conversation directory"))?;
         io(dir, "create directory", || std::fs::create_dir_all(dir))?;
-        // Only a synced file takes the transcript name; the hard link stays until the Rail commits.
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -364,7 +359,6 @@ impl Launcher {
         copy.sync()
     }
 
-    /// Removes only the same inode with the exact bytes, so a user's edit is never lost.
     pub(crate) fn discard_conversation(&self, ownership: &[u8]) -> Result<(), RpcError> {
         let copy = RetainedCopy::read(ownership)?;
         let owner = RetainedCopy::metadata(&copy.owner)?;
@@ -385,7 +379,6 @@ impl Launcher {
             copy.sync()?;
         }
         if owner.is_some() {
-            // An interrupted write: only a prefix of the reserved text is ours to remove.
             let actual = io(&copy.owner, "read owner", || std::fs::read(&copy.owner))?;
             if !copy.text.as_bytes().starts_with(&actual) {
                 return Err(RpcError::conflict(
@@ -400,7 +393,6 @@ impl Launcher {
         Ok(())
     }
 
-    /// Releases only the proof link: user edits stand, and a repeat after a crash is safe.
     pub(crate) fn finish_conversation(&self, ownership: &[u8]) -> Result<(), RpcError> {
         let copy = RetainedCopy::read(ownership)?;
         let Some(owner) = RetainedCopy::metadata(&copy.owner)? else {
@@ -451,7 +443,6 @@ pub(super) fn context_limit(model: &str) -> Option<u64> {
     }
 }
 
-// Mirrors CARD_RE of moo.md `hunch/hooks/tend.tsx`.
 static CARD_RE: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| Regex::new(r"(?m)^```card[^\S\n]*\n([\s\S]*?)\n```[^\S\n]*\n?"));
 
@@ -496,7 +487,6 @@ pub(super) fn merge_cards(card: &mut ConversationCard, text: &str) -> Result<(),
     Ok(())
 }
 
-/// Category names as Claude Code 2.1.296 lists them in `/context`.
 pub(super) fn measured_parts(categories: &Value) -> Vec<ContextPart> {
     [
         ("System prompt", ContextPartKind::System),
@@ -604,7 +594,6 @@ mod tests {
                     "{error:?}"
                 );
             }
-            // The fault leaves a partial file that would mask the next one.
             for path in [&copy.path, &copy.owner] {
                 if path.try_exists().unwrap() {
                     std::fs::remove_file(path).unwrap();

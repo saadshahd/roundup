@@ -13,7 +13,6 @@ use crate::models::Adapter;
 use crate::{AgentAdapter, Observation, View};
 use crate::{Clock, FirstSteerCompletion, SteerWait};
 
-// Slots live in one map and are matched in place; boxing `Run` would add an indirection at every site.
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum Slot {
     Starting {

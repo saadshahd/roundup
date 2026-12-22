@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex};
 
 pub(crate) const MAX_AGE: Duration = Duration::from_millis(POLL_MS as u64);
 
-/// `read_at` is Unix milliseconds.
 #[derive(Clone)]
 pub(crate) struct PsSnapshot {
     pub(crate) at: i64,

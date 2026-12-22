@@ -25,7 +25,6 @@ const DEPTH: usize = 6;
 
 pub(super) const LIMIT: Duration = Duration::from_secs(30);
 
-/// rust-analyzer loads the whole workspace first.
 pub(super) const RUST_LIMIT: Duration = Duration::from_secs(120);
 
 struct FileChange {
@@ -547,7 +546,6 @@ fn flows(calls: &[FunctionCalls], changed: &BTreeSet<String>) -> (Vec<Flow>, boo
     for key in changed.iter().filter(|k| !called.contains(k.as_str())) {
         grow(key, CallStatus::Changed, &mut flows, &mut reached);
     }
-    // A cycle nothing outside calls has no entry; its first function stands in.
     for key in changed {
         if !reached.contains(key) {
             grow(key, CallStatus::Changed, &mut flows, &mut reached);
