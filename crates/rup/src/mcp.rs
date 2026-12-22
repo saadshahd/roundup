@@ -193,14 +193,12 @@ fn with_arguments(tool: &Tool) -> Tool {
     tool
 }
 
-/// U4593: ends the description with how to name an Agent or owner, on a tool that takes one.
 fn with_naming(method: &str, tool: &mut Tool) {
     let properties = tool.input_schema.get("properties");
     let takes_owner = tool
         .input_schema
         .get("$defs")
         .is_some_and(|defs| defs.get("Owner").is_some());
-    // An `Owner` is also an Agent reference; a Message or Todo `id` is a number and never one.
     let names_agent = takes_owner
         || contracts::agent_inputs(method)
             .params()

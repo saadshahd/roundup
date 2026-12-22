@@ -1,7 +1,3 @@
-//! Which of a method's params name an Agent or owner. The one table: the Daemon resolves these
-//! params, and a tool that offers one says how to name it (U4593).
-
-/// The reference fields of a method's params that name an Agent by selector.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Inputs {
     None,
@@ -24,7 +20,6 @@ pub enum Inputs {
 }
 
 impl Inputs {
-    /// The params that name an Agent or owner. `StartDoor`'s `id` is a Workstream, its Door's id.
     pub fn params(self) -> &'static [&'static str] {
         match self {
             Inputs::None => &[],
@@ -44,8 +39,6 @@ impl Inputs {
         }
     }
 }
-
-/// The [`Inputs`] of a method; a method not named here takes no Agent or owner.
 pub fn agent_inputs(method: &str) -> Inputs {
     match method {
         "agent.brief"

@@ -168,13 +168,11 @@ impl Daemon {
         if spawned_by_agent && let Some(parent) = params.get_mut("parent") {
             *parent = json!(actor.id);
         }
-        // Params that may also name the user or another non-Agent.
-        let user = matches!(
+        let may_name_non_agent = matches!(
             inputs,
             Inputs::To | Inputs::RouteSet | Inputs::Maker | Inputs::Provenance
         );
         let fields: Vec<(&str, bool)> = match inputs {
-            // Owners and lists are walked below.
             Inputs::Owner | Inputs::Wake | Inputs::Rewind | Inputs::Clear => Vec::new(),
             Inputs::Spawn if spawned_by_agent => Vec::new(),
             Inputs::Reader if !params.field("after").is_null() => Vec::new(),
@@ -192,7 +190,7 @@ impl Daemon {
                     }
                     _ => true,
                 })
-                .map(|&field| (field, user))
+                .map(|&field| (field, may_name_non_agent))
                 .collect(),
         };
         let has_owner = inputs == Inputs::Owner;
