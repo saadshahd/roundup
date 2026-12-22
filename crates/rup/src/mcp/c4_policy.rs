@@ -1,7 +1,6 @@
 use super::*;
 use std::collections::BTreeMap;
 
-/// C5459c: a `Text<N>` field adds `maxLength` to the input schema; nothing else of it may change.
 fn without_max_length(value: &mut Value) {
     match value {
         Value::Object(map) => {
@@ -15,7 +14,6 @@ fn without_max_length(value: &mut Value) {
 
 #[test]
 fn c4_declarations_preserve_mcp_policy() {
-    // Captured from main 09f5f6611, plus D11's `kept` and U7287's report `confidence` and `caveats` and PW2's `walk` link kind and T21's For Agents fold and P7499a's Pad `visibility` and ST1's `settings` and HU8's `worktree` and IA8643f's `worktree` fate on `rail.remove` and A8645e's `pin` and SCL8683's `restore` link kind and RWM1b's `fresh` on `agent.worktreeState` and B56a's `within` on `agent.wake` and T9430a's `handling` on the Todo methods and T9432a's `metric` and `kill_on` on `todo.create` and I12's optional `on` and WL10755f's `project` on `project.setWorktrees` and U9569a's field descriptions on `message.report` and AX11208a's `urgent` on `message.send` and AX11771a's `agent.interrupt` description and AX11817's `agent.spawn` description and SA11346b's `pr_closes` on the Todo methods and U4593's naming sentences only on tools that take an Agent or owner: descriptions, names, schemas, reshaping, injection and role sets.
     let before: Value = serde_json::from_str(include_str!("fixtures/c4-before.json")).unwrap();
     let rows: BTreeMap<_, _> = commands(true)
         .into_iter()
@@ -28,7 +26,6 @@ fn c4_declarations_preserve_mcp_policy() {
                 ])),
             );
             if params.get("operation").is_some() {
-                // P9a, T6a: the key `rup` made is random; the row pins that it made one.
                 params["operation"] = "made".into();
             }
             let mut row = serde_json::json!({
@@ -66,7 +63,6 @@ fn c4_declarations_preserve_mcp_policy() {
         assert_eq!(rows.get(method.as_str()), Some(expected), "{method}");
     }
     for (role, list) in [("agents", tools(false)), ("doors", door_tools())] {
-        // Pin the base methods' entire role sets without making additions update this record.
         let mut methods: Vec<_> = list
             .iter()
             .map(|offer| offer.method)
@@ -92,7 +88,6 @@ fn a5168a_only_a_door_is_offered_the_tools() {
 
 #[test]
 fn af8717a_the_mcp_remove_tools_take_no_worktree_field() {
-    // `rail.removeSelection` is the user's alone and is no tool.
     let offer = commands(true)
         .into_iter()
         .find(|offer| offer.method == "rail.remove")

@@ -41,19 +41,11 @@ impl Agents {
             let new = rail.insert_agent(rail::NewAgent {
                 name: &name,
                 parent: source.parent.as_deref(),
-                work: None,
-                start_attribution: None,
-                visibility: contracts::agent::RailVisibility::default(),
-                spawn_prompt: None,
-                spawner: None,
-                role: None,
                 engine: engine.as_deref(),
                 model: model.as_deref(),
                 effort: effort.as_deref(),
-                route_reason: None,
-                mode_prompt: None,
-                pin: None,
                 machine: machine.as_deref(),
+                ..Default::default()
             })?;
             rail.place_after(crate::rail::agent_id(&new.id)?, crate::rail::agent_id(id)?)?;
             (conversation, cwd, new)

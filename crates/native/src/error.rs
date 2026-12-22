@@ -1,6 +1,3 @@
-//! The one failure type of the native crate: what macOS, Tauri or a native library refused.
-
-/// Every message reads as it did when these were strings; callers convert once at their command edge.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{0}")]
@@ -38,7 +35,6 @@ pub enum Error {
     },
     #[error("Could not release the previous quick-add shortcut: {0}. Try again.")]
     ShortcutRelease(tauri_plugin_global_shortcut::Error),
-    /// macOS refused banners; the cause is the system's own description or roundup's hint.
     #[error("{0}")]
     BannerRefused(String),
     #[error("WebKit cannot report its browser data configuration")]

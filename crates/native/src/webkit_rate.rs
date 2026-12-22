@@ -1,7 +1,3 @@
-//! S2297a: turns off WebKit's `PreferPageRenderingUpdatesNear60FPSEnabled` so the webview draws at the display's rate.
-//! WebKit has no public API for it. The private calls, `+[WKPreferences _features]` and
-//! `-[WKPreferences _setEnabled:forFeature:]` (the ones Safari's Feature Flags menu uses), are named here and nowhere else.
-
 use std::fmt;
 
 use objc2::rc::Retained;
@@ -16,7 +12,6 @@ unsafe extern "C" {}
 
 const FEATURE: &str = "PreferPageRenderingUpdatesNear60FPSEnabled";
 
-/// What a WebKit lacks, so the webview keeps its own rate.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Missing {
     Features,
@@ -43,14 +38,12 @@ fn responds(receiver: &AnyObject, selector: Sel) -> bool {
     unsafe { msg_send![receiver, respondsToSelector: selector] }
 }
 
-/// A new `WKPreferences`.
 fn new_preferences() -> Option<Retained<AnyObject>> {
     let class: &AnyObject = AnyClass::get(c"WKPreferences")?.as_ref();
     // SAFETY: WKPreferences inherits NSObject; new returns an owned preferences instance.
     unsafe { msg_send![class, new] }
 }
 
-/// `+[WKPreferences _features]`, or `None` when this WebKit has no such class method.
 fn webkit_features() -> Option<Retained<NSArray<AnyObject>>> {
     let class = AnyClass::get(c"WKPreferences")?;
     let class: &AnyObject = class.as_ref();
@@ -69,7 +62,6 @@ fn find(features: &NSArray<AnyObject>) -> Option<Retained<AnyObject>> {
     })
 }
 
-/// Turns the feature off on `preferences`; `features` is `webkit_features()` (a parameter so a test can stand in for a WebKit).
 fn turn_off(preferences: &AnyObject, features: Option<&NSArray<AnyObject>>) -> Result<(), Missing> {
     let features = features.ok_or(Missing::Features)?;
     if !responds(preferences, sel!(_setEnabled:forFeature:)) {
@@ -82,7 +74,6 @@ fn turn_off(preferences: &AnyObject, features: Option<&NSArray<AnyObject>>) -> R
     Ok(())
 }
 
-/// Whether `preferences` reports the feature on, through `-[WKPreferences _isEnabledForFeature:]`; `None` when it cannot say.
 fn is_on(preferences: &AnyObject) -> Option<bool> {
     let features = webkit_features()?;
     let feature = find(&features)?;
@@ -93,15 +84,12 @@ fn is_on(preferences: &AnyObject) -> Option<bool> {
     Some(unsafe { msg_send![preferences, _isEnabledForFeature: &*feature] })
 }
 
-/// Owned WebKit preferences, constructed only on the main thread and never transferable to another thread.
-/// No native pointer or Objective-C receiver crosses this interface.
 pub struct Preferences {
     object: Retained<AnyObject>,
     _main: MainThreadMarker,
 }
 
 impl Preferences {
-    /// Returns `None` off the main thread or when WebKit has no preferences class.
     pub fn new() -> Option<Self> {
         let main = MainThreadMarker::new()?;
         Some(Self {
@@ -110,18 +98,15 @@ impl Preferences {
         })
     }
 
-    /// Preserve WebKit's default when its private feature API is unavailable.
     pub fn turn_off(&self) -> Result<(), Missing> {
         turn_off(&self.object, webkit_features().as_deref())
     }
 
-    /// Read WebKit's actual feature value, or `None` if it cannot report it.
     pub fn is_on(&self) -> Option<bool> {
         is_on(&self.object)
     }
 }
 
-/// The setup for one webview: its preferences, with one stderr line when WebKit lacks a call.
 fn apply(webview: &AnyObject, main: MainThreadMarker) {
     // SAFETY: the only caller borrows Tauri's live WKWebView in its main-thread callback.
     // Both getters return retained objects; no WKWebView pointer escapes this callback.
@@ -140,7 +125,6 @@ fn apply(webview: &AnyObject, main: MainThreadMarker) {
     }
 }
 
-/// The plugin that runs `apply` on each webview as it is created, the main window's and any later one's.
 pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new("webkit-rate")
         .on_webview_ready(|webview| {

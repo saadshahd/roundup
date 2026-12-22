@@ -99,7 +99,26 @@ async fn drain_agent(
             continue;
         };
         drop(text);
-        match crate::bridge::apply(&line, socket).await {
+        let (marked_queue, marked_id) = (queue.to_owned(), entry.id.clone());
+        match tokio::task::spawn_blocking(move || rpc::spool::hold(&marked_queue, &marked_id)).await
+        {
+            Ok(Ok(rpc::spool::Hand::Marked)) => {}
+            Ok(Ok(rpc::spool::Hand::SetAside)) => {
+                log::warn!(
+                    "spool: set aside {}, in hand when two Daemons died; its Agent {agent} may be waiting",
+                    entry.id
+                );
+                crate::bridge::note_set_aside(&line, &entry.id, socket).await;
+                done += 1;
+                continue;
+            }
+            _ => return (done, false),
+        }
+        let applied = crate::bridge::apply(&line, socket).await;
+        let (released, marked_id) = (queue.to_owned(), entry.id.clone());
+        let _ =
+            tokio::task::spawn_blocking(move || rpc::spool::release(&released, &marked_id)).await;
+        match applied {
             Some(Ok(())) => {}
             Some(Err(error)) if over(&error, agent, socket).await => {
                 log::warn!(
