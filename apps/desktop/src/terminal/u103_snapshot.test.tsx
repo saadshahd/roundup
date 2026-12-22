@@ -384,7 +384,6 @@ it.each(["", "later\r\n"])("z3788a_retained_emulator_catches_up_hidden_output_%j
 
   if (!terminal) throw new Error("xterm was not created");
   spy.mockRestore();
-  // The host has no layout in jsdom; parsing and the stream owner remain real.
   const screens = createRoot(() => createScreens(connected, () => ({ ...emulator, show: () => ({ cols: 80, rows: 24 }) })));
   const host = document.createElement("div");
   const parsed = () => new Promise<void>(resolve => emulator.write(new Uint8Array(), resolve));
@@ -402,7 +401,6 @@ it.each(["", "later\r\n"])("z3788a_retained_emulator_catches_up_hidden_output_%j
   app.emitOutput("t-a", hidden);
   screens.show("t-a", host);
   await vi.waitFor(() => expect(app.calls.filter(call => call.method === "terminal.catchUp")).toHaveLength(1));
-  // The subscription precedes catch-up: the reply overlaps the first half of this live chunk.
   app.emitOutput("t-a", "overlap-tail");
   reply.resolve({ kind: "contiguous", id: "t-a", incarnation: "fixture-t-a", from: after,
     after: after + new TextEncoder().encode(hidden + "overlap").length,

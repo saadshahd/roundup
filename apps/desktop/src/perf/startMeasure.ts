@@ -4,7 +4,6 @@ export const SURFACES = ["pad", "todo", "changes"] as const;
 
 export type Surface = (typeof SURFACES)[number];
 
-/** A reading over target is reported, never a failure. */
 export const START_TARGETS = { firstRailRowMs: 300, clickToLayoutP95Ms: 16 } as const;
 
 export const SLOWER = 1.1;

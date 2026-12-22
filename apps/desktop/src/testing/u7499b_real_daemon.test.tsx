@@ -9,7 +9,6 @@ import { ToastHost } from "./toastHost";
 import { createServedApp } from "./realSeam";
 import { startRealDaemon, type StartedDaemon } from "./realDaemonFixture";
 
-// Keep the real Daemon: the fake cannot show that its `pad.changed` and `pad.list` carry a need into the For you section.
 let real: StartedDaemon;
 
 beforeAll(async () => { real = await startRealDaemon({}); }, 120_000);

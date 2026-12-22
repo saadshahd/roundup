@@ -8,7 +8,6 @@ import { createItemFailure } from "../state/itemFailure";
 import { railCommand } from "../rail/railCommands";
 import { RpcError } from "../app/seam";
 
-/** The Avoid words of GLOSSARY.md's tables, as `loop/rules.sh vocab` reads them: a cell ends at its first `.` or `;`. */
 const avoidWords = (): string[] => {
   const lines = readFileSync(resolve(process.cwd(), "../../GLOSSARY.md"), "utf8").split("\n");
   const words: string[] = [];

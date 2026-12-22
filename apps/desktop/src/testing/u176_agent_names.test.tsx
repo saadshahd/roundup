@@ -62,7 +62,6 @@ describe("u2773 Rail task destinations", () => {
     await waitFor(() => expect(document.activeElement).toBe(task()));
   };
 
-  // Solid 2 batches writes: each event settles before the next read sees what it wrote.
   const type = (text: string) => { fireEvent.input(task(), { target: { value: text } }); flush(); };
 
   const submit = () => { fireEvent.keyDown(task(), { key: "Enter" }); flush(); };
@@ -159,7 +158,6 @@ describe("u2773 Rail persisted edits", () => {
     const conflicted = screen.getByLabelText<HTMLInputElement>("Name", { selector: "input" });
     expect(conflicted.value).toBe(" exact e\u0301 😀 ");
     fireEvent.keyDown(conflicted, { key: "Enter" });
-    // A refused save emits no acknowledgement, so wait before proving no rename started.
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(app.calls.filter(call => call.method === "rail.rename")).toEqual([]);
     tree = [workstream("elsewhere", { name: "Elsewhere" })];

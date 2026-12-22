@@ -30,14 +30,8 @@ const reportAttachFailure = (failures: Failures, id: string, thrown: Error, retr
 
 const MAX_BUFFERED_BYTES = 1_048_576;
 
-/** A parse cannot be interrupted, so a chunk is sized to take about this long: a typed echo waits behind at most one. */
 const TARGET_PARSE_MS = 2;
 
-/**
- * Parse time one display frame may spend on backlog. One chunk per frame caps a redraw-heavy TUI at about
- * `chunk × fps` bytes a second, and the screen trailed an OpenCode wheel flick by up to 0.7 s.
- * A chunk that takes longer than this still gets its own frame.
- */
 const FRAME_PARSE_MS = 4;
 
 const MIN_CHUNK_BYTES = 512;
@@ -219,9 +213,6 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
           stream.spent += took;
 
-          // The Mac flood trace spends 13 ms p95 parsed→frame, so once the frame's parse budget is spent, yield to
-          // rendering: timer-only rests can start several parses before a frame. xterm schedules the next write's
-          // parse in a task, after this frame's render callbacks have run.
           if (waiting(stream) > 0 && stream.spent >= FRAME_PARSE_MS) {
             stream.spent = 0;
             requestAnimationFrame(() => {
@@ -237,8 +228,6 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
           stream.parsing = false;
 
-          // A gap delivered during the parse found `settle` returning early; nothing else will start its restore.
-          // Backlog left in this frame's budget goes on at once, unless the drain loop is still running to take it.
           if ((stream.lost || (waiting(stream) > 0 && !inline)) && isOpen(stream) && holder.stream === stream) settle(id, holder, stream);
         });
         inline = false;
@@ -262,7 +251,6 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
     if (!isOpen(stream) || refusedForNoId("terminal.snapshot", id)) return false;
 
     if (retained !== null) {
-      // The emulator kept its own size, not the PTY's.
       holder.resizeSize = null;
       stream.after = retained;
       reflow(id, holder);
@@ -364,7 +352,6 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
     settle(id, holder, stream);
   };
 
-  /** Installs the Terminal's output subscription first, then asks for its screen, so no byte falls between them. */
   const attach = async (id: string, holder: H, stream: Stream): Promise<void> => {
     try {
       if (watches.watching(id)) await watches.stop(id);

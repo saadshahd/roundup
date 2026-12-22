@@ -375,15 +375,14 @@ async fn defaults() -> Fx {
     fx
 }
 
-async fn keyed(fx: &Fx, value: &str) {
+fn keyed(fx: &Fx, value: &str) {
     let key = SetSecretParams {
         dir: "dec".into(),
         name: "key".into(),
         value: value.into(),
         header: None,
     };
-    let restarted = fx.daemon.extensions.set_secret(&key).unwrap();
-    restarted.await.unwrap();
+    fx.daemon.extensions.set_secret(&key).unwrap();
 }
 
 async fn seen_next(fx: &Fx) -> Value {
@@ -423,26 +422,26 @@ async fn xm22_the_settings_page_and_the_daemon_read_one_value() {
 }
 
 #[tokio::test]
-async fn xm23_saving_a_secret_restarts_that_extension_and_it_sees_the_key() {
+async fn xm23_a_saved_secret_is_read_without_a_restart() {
     let fx = defaults().await;
     let before = seen_next(&fx).await;
     assert_eq!(before["key"], Value::Null);
-    keyed(&fx, "sk-one").await;
+    keyed(&fx, "sk-one");
     let after = seen_next(&fx).await;
     assert_eq!(after["key"], "sk-one");
-    assert_ne!(after["pid"], before["pid"]);
+    assert_eq!(after["pid"], before["pid"]);
 }
 
 #[tokio::test]
-async fn xm23_a_removed_secret_restarts_it_without_the_key() {
+async fn xm23_a_removed_secret_is_gone_without_a_restart() {
     let fx = defaults().await;
-    keyed(&fx, "sk-one").await;
+    keyed(&fx, "sk-one");
     let before = seen_next(&fx).await;
     assert_eq!(before["key"], "sk-one");
-    keyed(&fx, "").await;
+    keyed(&fx, "");
     let after = seen_next(&fx).await;
     assert_eq!(after["key"], Value::Null);
-    assert_ne!(after["pid"], before["pid"]);
+    assert_eq!(after["pid"], before["pid"]);
 }
 
 #[tokio::test]

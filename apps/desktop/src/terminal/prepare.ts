@@ -2,7 +2,6 @@ import { retryRead } from "../app/seam";
 import { copy as appCopy } from "./copy";
 import type { Emulator, EmulatorFactory, TerminalPreparation } from "./emulator";
 
-/** One try of `prepare`: the preparation, or the reason it stopped for good (cancelled, out of time, or no renderer), which no retry changes. */
 type Preparing = { kind: "prepared"; value: TerminalPreparation } | { kind: "stopped"; reason: unknown };
 
 type Deps = {
@@ -12,15 +11,13 @@ type Deps = {
 };
 
 export const createPrepare = ({ createEmulator, copy, adopt }: Deps) => async (host: HTMLElement, settled = () => true, signal?: AbortSignal): Promise<TerminalPreparation> => {
-  // Include lazy loading, fonts and layout in the same finite preparation budget, across every try.
   const deadline = AbortSignal.timeout(5_000);
   const cancellation = AbortSignal.any(signal ? [signal, deadline] : [deadline]);
-  const asError = (reason: { message: string }): Error => reason instanceof Error ? reason : new Error(reason.message, { cause: reason }); // callers branch on `instanceof Error`
+  const asError = (reason: { message: string }): Error => reason instanceof Error ? reason : new Error(reason.message, { cause: reason });
   const stopped = () => ({ kind: "stopped", reason: deadline.aborted ? new Error(appCopy.terminalDestinationUnavailable) : asError(cancellation.reason) }) as const;
 
   const waiting = new AbortController();
 
-  // A cancellation answers at once, not after the wait between two tries.
   const gone = new Promise<never>((_, reject) => {
     const abort = () => reject(stopped().reason);
 
@@ -28,7 +25,6 @@ export const createPrepare = ({ createEmulator, copy, adopt }: Deps) => async (h
     else cancellation.addEventListener("abort", abort, { once: true, signal: waiting.signal });
   });
 
-  // Attaching is local and cheap to repeat, so a try that fails quickly is made again by the read retry.
   const attempts = retryRead(async (): Promise<Preparing> => {
     if (cancellation.aborted) return stopped();
 
@@ -63,7 +59,6 @@ export const createPrepare = ({ createEmulator, copy, adopt }: Deps) => async (h
   });
 
   const preparing = await Promise.race([attempts, gone]).catch((error) => {
-    // A try that finishes after the answer has no owner.
     void attempts.then(late => { if (late.kind === "prepared") late.value.dispose(); }, () => {});
 
     throw error;

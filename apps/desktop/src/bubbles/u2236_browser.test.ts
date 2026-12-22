@@ -106,7 +106,6 @@ it("u4459_the_bar_stays_clickable_under_the_lowest_bubble", async () => {
     await page.down(edge.x, edge.y);
     await page.pointer("move", edge.x, 2000);
     await page.release(edge.x, 2000);
-    // Bubble.drag applies the final pending place synchronously on pointerup.
     const dir = scheme === "dark" ? captureDir("U4459") : null;
 
     if (dir) {

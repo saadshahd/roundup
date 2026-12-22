@@ -139,7 +139,6 @@
   flex: 1;
 }
 
-/* Clear done stays above the full-row fold hit target. */
 .shelf-done-line button:not(.todo-row-button) {
   position: relative;
   z-index: 1;
@@ -189,13 +188,10 @@
 .shelf-bar { box-sizing: border-box; }
 .shelf:has(.shelf-controls button):not(:has(.shelf-bar)) { padding-top: var(--space-6); }
 :is(.window[data-shelf-maximised="true"]:not(:has(.drawer[data-open="true"])) .shelf, .drawer[data-maximised="true"]:not([data-fill="true"])) { width: calc(100% - var(--rail-width)); }
-/* Hidden content must also suppress descendants that explicitly restore visibility. */
 :is(.window[data-shelf-maximised="true"][data-shelf="open"]:not(:has(.drawer[data-open="true"])), .window:has(.drawer[data-open="true"][data-maximised="true"]:not([data-fill="true"]))) .centre { content-visibility: hidden; }
 
-/* The filled item covers centre content and recovery; the Terminal bar below stays visible and reachable. */
 .window:has(.drawer[data-open="true"][data-fill="true"]) :is(.project-center-area, .bubbles, .resource-strip, .resource-inspection, .settings-view) { content-visibility: hidden; }
 
-/* The mode's keys sit after the rows, stuck to the bottom of the scroll area, so no row moves. */
 .triage-hints {
   position: sticky;
   bottom: 0;
@@ -264,13 +260,11 @@
 
 .shelf-group-control:focus { color: var(--text); }
 
-/* Keep the Shelf origin ahead of generic tree padding even when tree CSS loads later. */
 .shelf-row.row-wash:is(.todo-row, .todo-inset, .pad-inset),
 .shelf-groups .shelf-group-control[data-slot="tree-item"] {
   padding-inline-start: calc(var(--row-text-inset) - var(--space-4) * 2 - var(--space-2) + var(--todo-depth, 0) * var(--tree-step));
 }
 
-/* Keep nested Todo padding on the tree scale without moving the title edge. */
 .shelf-row.row-wash.todo-inset {
   padding-inline-start: calc(var(--space-2) + var(--todo-depth, 0) * var(--tree-step));
   column-gap: var(--space-1);
