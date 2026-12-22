@@ -75,8 +75,9 @@ async fn main() -> ExitCode {
             )
         )
     {
-        eprintln!(
-            "rup: --json applies to ping and the commands of rup help; mcp owns stdout for the protocol"
+        cli::report_failure(
+            true,
+            "--json applies to ping and the commands of rup help; mcp owns stdout for the protocol",
         );
         return ExitCode::from(2);
     }
@@ -128,7 +129,7 @@ async fn main() -> ExitCode {
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("rup: {err}");
+            cli::report_failure(options.json, &err);
             ExitCode::FAILURE
         }
     }
