@@ -13,13 +13,13 @@ import { ExtensionContents, ExtensionTabs } from "./ExtensionPage";
 
 afterEach(cleanup);
 
-const row = (dir: string, over: Partial<ExtensionRow> = {}): ExtensionRow => ({ dir, name: dir, source: "bundled", version: "0.1.0", on: false, chosen: true, ...over });
+const row = (dir: string, over: Partial<ExtensionRow> = {}): ExtensionRow => ({ dir, name: dir, source: "bundled", version: "0.1.0", on: false, chosen: true, appWide: false, ...over });
 
 it("xm1b_the_settings_list_names_every_listed_extension_even_one_not_loaded", async () => {
   const mounted = await mountRail([]);
   let loaded = false;
 
-  mounted.app.handlers["extension.list"] = () => [row("hum"), row("really", { on: true }), row("plain"), row("hum", { source: "installed", chosen: false })];
+  mounted.app.handlers["extension.list"] = () => [row("hum"), row("really", { on: true, appWide: true }), row("plain"), row("hum", { source: "installed", chosen: false })];
   mounted.app.handlers["extension.available"] = () => [];
   mounted.app.handlers["extension.settings"] = params => {
     // SAFETY: extension.settings is only ever called with the dir it reads.
@@ -35,14 +35,15 @@ it("xm1b_the_settings_list_names_every_listed_extension_even_one_not_loaded", as
   const Listed = () => {
     const extensions = createExtensionRows(() => mounted.connected);
 
-    return <Tabs.Root lazyMount defaultValue="extensions:all"><Tabs.List><ExtensionTabs entries={extensions.entries()} /></Tabs.List><ExtensionContents extensions={extensions} connection={mounted.connected} /></Tabs.Root>;
+    return <Tabs.Root lazyMount defaultValue="extensions:all"><Tabs.List><ExtensionTabs entries={extensions.entries()} project="moo" /></Tabs.List><ExtensionContents extensions={extensions} connection={mounted.connected} /></Tabs.Root>;
   };
 
   render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}><Listed /></ConnectedProjectContext></ToastHost>);
 
   await screen.findByRole("tab", { name: "really" });
-  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual([copy.allExtensions, "hum", "really", "plain"]);
-  expect(screen.getByText(copy.categoryExtensions(3))).toBeTruthy();
+  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual([copy.allExtensions, "really", "hum", "plain"]);
+  expect(screen.getByText(copy.categoryAppExtensions(1))).toBeTruthy();
+  expect(screen.getByText(copy.categoryProjectExtensions("moo", 2))).toBeTruthy();
   expect(railCallsTo(mounted.app, "extension.settings")).toEqual([]);
 
   fireEvent.click(screen.getByRole("tab", { name: "really" }));
