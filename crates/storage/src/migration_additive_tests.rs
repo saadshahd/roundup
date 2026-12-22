@@ -1,4 +1,3 @@
-//! MG1, MG3: a migration the previous build cannot read fails; a database one migration ahead opens.
 use super::*;
 use std::collections::HashSet;
 
@@ -15,7 +14,6 @@ fn statements(sql: &str) -> Vec<String> {
         if piece.is_empty() {
             continue;
         }
-        // A trigger's body holds `;`: it is one statement up to its closing `END`.
         if open {
             let last = out.last_mut().unwrap();
             last.push_str("; ");
@@ -29,7 +27,6 @@ fn statements(sql: &str) -> Vec<String> {
     out
 }
 
-/// The statements of `sql` the previous build cannot read; `existing` are the tables on `origin/main`.
 fn rejected(sql: &str, existing: &HashSet<String>) -> Vec<String> {
     let table_of = |rest: &str| {
         rest.trim_start_matches("IF NOT EXISTS ")
@@ -40,7 +37,6 @@ fn rejected(sql: &str, existing: &HashSet<String>) -> Vec<String> {
             .to_lowercase()
     };
     let all = statements(sql);
-    // C7707d: a table this file creates holds nothing the previous build reads.
     let created: HashSet<String> = all
         .iter()
         .filter_map(|s| {
@@ -104,8 +100,6 @@ fn rejected(sql: &str, existing: &HashSet<String>) -> Vec<String> {
         .collect()
 }
 
-/// Whether `update` (the text after `UPDATE `) assigns only a column this file adds: the old build
-/// does not read that column, so filling it changes nothing it reads.
 fn fills_added_column(update: &str, added: &[String]) -> bool {
     let Some((_, set)) = update.split_once(" SET ") else {
         return false;
@@ -183,7 +177,6 @@ fn mg1_dropping_renaming_or_rewriting_fails_naming_the_statement() {
     }
 }
 
-/// The migration files on this change and not on `origin/main` hold only additive statements.
 #[test]
 fn mg1_the_changes_own_migrations_are_additive() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
