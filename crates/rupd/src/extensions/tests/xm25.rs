@@ -57,16 +57,13 @@ async fn started(fx: &Fx) {
 }
 
 async fn save(fx: &Fx, name: &str, value: &str, header: Option<&str>) {
-    let restarted = fx
-        .daemon
-        .extensions
-        .set_secret(&SetSecretParams {
-            dir: "keyed".into(),
-            name: name.into(),
-            value: value.into(),
-            header: header.map(str::to_owned),
-        })
-        .unwrap();
+    let secret = SetSecretParams {
+        dir: "keyed".into(),
+        name: name.into(),
+        value: value.into(),
+        header: header.map(str::to_owned),
+    };
+    let restarted = fx.daemon.extensions.set_secret(&secret).unwrap();
     restarted.await.unwrap();
 }
 
