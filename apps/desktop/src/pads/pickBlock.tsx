@@ -6,7 +6,7 @@ import type { ToggleChoice } from "../ui/ToggleChoices";
 import { DeliveryLine } from "./blockSend";
 import type { BlockPick, BlockSend, Delivery } from "./blockSend";
 import { copy } from "./copy";
-import { showUnreadable } from "./visualBlocks";
+import { element, showUnreadable } from "./visualBlocks";
 import type { VisualKind, VisualMount } from "./visualBlocks";
 
 type PickOption = { letter: string; caption: string; kind: string; body: string };
@@ -66,16 +66,6 @@ export const readPick = (text: string): Parsed => {
   }
 
   return { agent, options };
-};
-
-const element = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, className?: string, text?: string) => {
-  const node = document.createElement(tag);
-
-  if (className) node.className = className;
-
-  if (text !== undefined) node.textContent = text;
-
-  return node;
 };
 
 const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());

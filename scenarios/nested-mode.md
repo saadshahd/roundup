@@ -30,6 +30,16 @@ Module: `crates/contracts`, `crates/rup`, `crates/agents`, `crates/rupd`, `crate
 
 **A7494d the launch sets are unchanged.** Given a nested Mode, then its launch argv and files equal a root Mode's apart from the parent and the Context's `ask` (LC1: the ordinary Agent role, not the child profile), and a Job or Consult spawn still launches as before. Test: `a7494d_a_nested_mode_launches_as_a_root_mode_does`.
 
+**A7494e a Mode starts the same on every Engine.** Given a Mode, at the root or nested as in A7494a, on the codex, agy or opencode Engine, when it starts or restarts without a saved conversation, then:
+
+- Its launch carries the exact saved first prompt, as an ordinary Agent's launch on that Engine does (OA2, CA2, AY2); nothing is typed into its Terminal, and one delivered user note records the prompt. A nested Mode sits under its starter. Tests, one per Engine: `a7494e_a_nested_codex_mode_starts_on_its_saved_prompt`, `a7494e_a_nested_agy_mode_starts_on_its_saved_prompt`, `a7494e_a_nested_opencode_mode_starts_on_its_saved_prompt` (real Daemon, fake Engines, `crates/rupd/tests/support/mode_engines.rs`).
+- The start completes when the program shows it is up: the prompt's receipt, its idle prompt, or a question it asks first, such as an update or sign-in. A question leaves the Mode running and `needs-you`; the program takes the prompt once the user answers. Test: `a7494e_a_question_before_the_prompt_leaves_the_mode_running`.
+- A program that shows none of these within `FIRST_PROMPT_BOUND` fails with A4665's cleanup and retry (A10127's test).
+
+Claude Code is unchanged: its prompt is typed after `SessionStart`.
+
+Source (A7494e): on 2026-12-22 real opencode 2.5.1 started with no prompt reported idle and never a `SessionStart`; agy's recorded `SessionStart` carries the first user input, so it comes with the first turn; and codex 0.177.4 first asked about an update. Each start waited for a session or an idle prompt that did not come, then was stopped.
+
 **U7494a the Rail shows a nested Mode beneath its starter.** Amends U4547a, U4547d and U4547e. Given a root Mode `Planner` with a nested Mode `Shape pad naming` and a Subagent `Explore` beneath the nested Mode, then:
 
 - The nested Mode appears beneath Planner in Planner's section (MODES), in Rail order, with its Restart action, Restart menu item and R key (U4547d) and a First prompt setting (U4547c); Explore appears beneath it as an ordinary Agent. Clearing its first prompt leaves it beneath Planner and keeps it in MODES with its root. Test: `u7494a_a_nested_mode_shows_beneath_its_starter_with_restart`.

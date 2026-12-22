@@ -108,7 +108,7 @@ pub struct Git {
     scan_reads: Arc<std::sync::atomic::AtomicUsize>,
     /// DS9740c: each file's landed state with the stamp of the reads it came from.
     landed: Arc<Mutex<landed::Judged>>,
-    commits: Arc<fold::Commits>,
+    commits: Arc<fold::facts::Commits>,
     /// CP5: the time one call-path trace has.
     call_limit: Duration,
     /// RA4: (build scripts and proc macros off, outgoing calls only) for Rust traces. Lean on, outgoing
@@ -523,9 +523,7 @@ impl Git {
         }
         let after = self.renewed();
         if branch.is_some() && !plan.keeps_branch() {
-            after
-                .run(project, &["update-ref", "-d", &branch_ref, &plan.commit])
-                .map_err(failed)?;
+            after.delete_branch(project, &branch_ref, &plan.commit)?;
             after.forget_made(project, &plan.worktree)?;
         }
         after.finish(project, plan)
