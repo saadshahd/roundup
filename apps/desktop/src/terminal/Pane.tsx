@@ -81,7 +81,6 @@ const focusOpenFind = (screen: HTMLElement | undefined): void => {
   input?.select();
 };
 
-// A drawn Row has no Terminal to wait for, so preparation does not hide its empty view.
 const hidesEmptyOutput = (node: RailNode, preparing: boolean) => preparing && !isProvisional(node);
 
 const refitWhileShown = (shown: () => HTMLElement | undefined, refit: () => void) => {
@@ -123,7 +122,6 @@ const isPaneGpuCovered = (
   || viewOpening
   || (selected.kind === "agent" && !hidesEmptyOutput(selected, preparing) && terminalId === null && (notice === null || notice.kind === "command"));
 
-/** `over` floats over the Terminal's fixed top inset, out of the layout flow, so it never resizes the Terminal. */
 export const Pane = (props: { active?: () => boolean; notice?: string | null; retryNotice?: (() => void) | undefined; createEmulator?: EmulatorFactory | undefined; screensRef?: (screens: Screens) => void; observeTerminal?: ((id: string | null) => void) | undefined; openObject?: ((url: string, surface: string) => void) | undefined; over?: JSX.Element; /** LH6: the links header laid over the Terminal's top edge. */ header?: JSX.Element }) => {
   const connected = useConnectedProject();
   const { rail } = connected;
@@ -167,7 +165,6 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
 
   const notice = createMemo(() => paneNotice({ given: givenNotice, retry: props.retryNotice, rail, screens, terminal: terminalId() }));
 
-  // A toast, so a failure never changes the Terminal's size or place.
   createMessageToast({ started: true, get message() { return notice()?.message; }, dismiss: () => notice()?.recovery.dismiss?.(), get recover() { return notice()?.recovery.recover; }, get notice() { return notice()?.kind === "command" && notice()?.notice === true; } });
 
   const [screen, setScreen] = createSignal<HTMLDivElement>();
@@ -200,7 +197,6 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
 
       controller.signal.throwIfAborted();
 
-      // A host that cannot be prepared must not block the launch: the Terminal fits to it once shown.
       console.warn(error);
 
       return undefined;
@@ -225,7 +221,6 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     pendingFrame ??= requestAnimationFrame(refit);
   };
 
-  // A drag or a Drawer slide changes the width every frame, so the Terminal is fitted once when it ends.
   createEffect(createMemo(() => layoutMoving() || connected.hasView("changes")), (now) => { if (!now) refitNextFrame(); }, { defer: true });
 
   createEffect(terminalId, (_id, previous) => { if (previous != null) untrack(() => screens.hide(previous)); });
@@ -238,7 +233,6 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
 
     return { host, id, focusPermission, doorNotRunning, preparing: host !== undefined && preparing(), opening: viewOpening() };
   }, ({ host, id, focusPermission, doorNotRunning, preparing, opening }) => {
-    // The Terminal the Changes open covers is mounted once the view has cut in, not in the click's task.
     if (!host || preparing || opening) return;
 
     if (id === null) {
@@ -250,9 +244,7 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     untrack(() => {
       screens.resize(id, screens.show(id, host, false));
 
-      // A modal layer keeps its focus; the Dialog's close returns focus to the pane.
       if (!rail.restored() && !doorNotRunning && !modalOpen() && !connected.hasView("changes")) {
-        // A mounted Drawer may still cover the centre until its dismissal effects settle.
         const focus = () => focusPermission(() => screens.emulatorFor(id).focus());
 
         if (host.closest(".window")?.querySelector('.drawer[data-mounted="true"]')) queueMicrotask(focus);
@@ -261,8 +253,6 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     });
   });
 
-  // Solid settles every memo before any effect, so the emulator is made inside this memo: an effect
-  // would not have run at the first `isAtBottom` read.
   const latest = createMemo(() => {
     const id = terminalId();
 
@@ -324,7 +314,6 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
 
   const dropOver = createFileDrop(connected, () => screens, terminalId, () => body);
 
-  // A Card appearing, growing or going changes the Terminal's room without a window resize.
   refitWhileShown(createMemo(() => active() ? screen() : undefined), refitNextFrame);
   onCleanup(() => {
     if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);

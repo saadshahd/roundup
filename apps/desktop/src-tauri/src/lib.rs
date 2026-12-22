@@ -1,5 +1,3 @@
-//! The App: starts a Daemon for each open Project and passes calls and events to the webview (`scenarios/app.md`).
-
 pub mod alert;
 mod channel;
 mod config;
@@ -36,7 +34,6 @@ mod builder;
 mod commands;
 mod run;
 
-/// A lock result's guard; a lock a panicking holder poisoned is used as it was left.
 pub(crate) trait Unpoisoned {
     type Guard;
     fn unpoisoned(self) -> Self::Guard;

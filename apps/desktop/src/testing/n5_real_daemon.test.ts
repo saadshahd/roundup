@@ -10,8 +10,6 @@ import { startRealDaemon } from "./realDaemonFixture";
 import type { StartedDaemon } from "./realDaemonFixture";
 import { createServedApp } from "./realSeam";
 
-// N5 uses only the Daemon relay routes, so do not load the App's transform,
-// reporting and CSS plugins for each isolated server.
 const runtime = { spawn: vi.fn(spawn), createServer: vi.fn((config: Parameters<typeof createServer>[0]) => createServer(mergeConfig(config ?? {}, { configFile: false }))) };
 
 let home: string;
@@ -20,7 +18,6 @@ let before: Record<string, string>;
 
 const fixtures: StartedDaemon[] = [];
 
-/** The Config's own AGENTS.md is shipped, not data, so `.roundup` is left out. */
 const snapshot = async (dir: string): Promise<Record<string, string>> => {
   const result: Record<string, string> = {};
 
@@ -80,7 +77,6 @@ const lastLaunch = () => {
   return { project: args[0]!, data: data!, child };
 };
 
-/** Delays each signal to `child`, as a Daemon still finishing its writes would; a fixture that removes its data before the exit then fails. */
 const slowToExit = (child: ChildProcess) => {
   const kill = child.kill.bind(child);
 
@@ -163,7 +159,6 @@ it("n5_fixture_cleans_data_after_stop_and_failed_start", async () => {
 
   for (const folder of [failed.project, failed.data, failed.cache]) expect(existsSync(folder)).toBe(false);
 
-  // The Daemon exits before serving: its socket path lies under a file.
   const early = { project: "", data: "", presentAtExit: false };
 
   runtime.spawn.mockImplementationOnce((command, args, options) => {
