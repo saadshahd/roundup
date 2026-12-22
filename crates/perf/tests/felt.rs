@@ -1,4 +1,3 @@
-//! Scenarios FC8936c to FC8936e (`scenarios/perf-felt-cost.md`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -6,7 +6,6 @@ import type { RailState } from "../state/rail";
 import { resolvedWorkstream } from "../state/railTopology";
 import { copy } from "./copy";
 
-/** U449–U451: the Project strip and selected Workstream share the native window bar. */
 export const WindowBar = (props: {
   app: Pick<App, "setWindowTitle" | "dragWindow" | "zoomWindow">;
   project: string | undefined;
@@ -36,7 +35,6 @@ export const WindowBar = (props: {
 
   onCleanup(() => { disposed = true; });
 
-  // Serialize native writes: an older pending setter must finish before the newest title reaches the window.
   const write = async () => {
     if (writing || disposed) return;
     writing = true;

@@ -3,8 +3,6 @@
 use super::*;
 
 impl Launcher {
-    /// Keyed by the NFC path Claude Code looks up. An unreadable config is never overwritten, and
-    /// trust is never withdrawn.
     pub(super) fn trust(&self, cwd: &Path) -> Result<(), RpcError> {
         let _serial = TRUSTING.lock().unwrap_or_else(PoisonError::into_inner);
         let _lock = ConfigLock::take(&self.claude_json).map_err(RpcError::internal)?;

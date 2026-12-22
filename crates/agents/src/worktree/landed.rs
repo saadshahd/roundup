@@ -7,7 +7,6 @@ use rpc::RpcError;
 
 use super::{Git, failed};
 
-/// Each judged file costs a few git reads.
 pub(super) const JUDGED: usize = 200;
 
 #[derive(Clone, PartialEq, Eq)]

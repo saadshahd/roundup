@@ -2,7 +2,6 @@ import type { ConnectedProject } from "../state/connectedProject";
 import type { TodosState } from "./state";
 import { ownersOnRail, sameOwner } from "../shelf/scope";
 
-/** Existing Shelf drag destinations: a Rail Home or a different owner group. */
 export const todoDropTargets = (connected: ConnectedProject, todos: TodosState) => ({
   home: (id: number, x: number, y: number) => {
     const current = todos.byId().get(id)?.home;
@@ -34,7 +33,6 @@ export const todoDropTargets = (connected: ConnectedProject, todos: TodosState) 
       const group = element.dataset.shelfGroup!;
       const owner = ownersOnRail(connected).find(each => each.id === group);
 
-      // A drop on the own group reorders (U155), and a group that left the Rail takes nothing.
       if (!owner || !own || sameOwner(owner.actor, own.owner)) return null;
 
       return { element, attribute: "data-drop-target", owner: owner.actor };

@@ -1,7 +1,3 @@
-//! CH7077e: an installed build's "Update available" item, offered from its channel's signed feed
-//! (`plugins.updater` of its config overlay). Nothing here installs or relaunches until the user
-//! presses `Update roundup` (U7208b), and that press installs what the feed offers then.
-
 use crate::Unpoisoned;
 use std::fmt;
 use std::future::Future;
@@ -18,18 +14,13 @@ use crate::updates::Row;
 
 pub(crate) const ITEM: &str = "install-update";
 
-/// Sent while `install` runs, as the updater reports the download and when it starts to install.
 const PROGRESS: &str = "update-progress";
 
-/// The least time between two `downloading` events; a download's first chunk always sends one.
 const EVERY: Duration = Duration::from_millis(250);
 
-/// The newer version the feed offered at the last look; `None` when it offered none. Managed only
-/// on an installed build: a Source build has no feed (U7208a).
 #[derive(Default)]
 pub(crate) struct Offered(Mutex<Option<Update>>);
 
-/// The roundup row of the Updates facts; `None` on a build with no feed.
 pub(crate) fn row<R: Runtime>(app: &AppHandle<R>) -> Option<Row> {
     let offered = app.try_state::<Offered>()?;
     let ready = offered
@@ -44,8 +35,6 @@ pub(crate) fn row<R: Runtime>(app: &AppHandle<R>) -> Option<Row> {
     })
 }
 
-/// Reads the feed and keeps what it offers now, a newer version or none: the application menu holds
-/// "Update available" only while one is offered. A failed read changes nothing.
 pub(crate) async fn look<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Update>, Failure> {
     let offer = match app.updater() {
         Ok(updater) => updater.check().await,
@@ -57,7 +46,6 @@ pub(crate) async fn look<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Update
     Ok(offer)
 }
 
-/// U7208i: no version is offered and the menu holds no "Update available".
 pub(crate) fn forget<R: Runtime>(app: &AppHandle<R>) {
     if let Some(offered) = app.try_state::<Offered>() {
         *offered.0.lock().unpoisoned() = None;
@@ -65,7 +53,6 @@ pub(crate) fn forget<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Adds "Update available" once while a version is offered, and takes it away once none is.
 fn show<R: Runtime>(app: &AppHandle<R>, offered: bool) {
     let shown = application(app).and_then(|application| match application.get(ITEM) {
         Some(item) if !offered => application.remove(&item),
@@ -80,7 +67,6 @@ fn show<R: Runtime>(app: &AppHandle<R>, offered: bool) {
     }
 }
 
-/// The application submenu: the first of the App's menu.
 fn application<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
     match app
         .menu()
@@ -95,7 +81,6 @@ fn application<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
     }
 }
 
-/// What `update-progress` carries: the bytes so far, the total when the feed said it, and the stage.
 #[derive(Clone, Copy, Default, Serialize)]
 struct Progress {
     downloaded: u64,
@@ -111,15 +96,12 @@ enum Stage {
     Installing,
 }
 
-/// What a download has reported so far, and when its last `downloading` event went out.
 #[derive(Default)]
 struct Seen {
     progress: Progress,
     sent: Option<Instant>,
 }
 
-/// Sends `update-progress` for one install (U7208b): the download's bytes at most once per `EVERY`,
-/// then once when it is whole.
 struct Report<'a, R: Runtime> {
     app: &'a AppHandle<R>,
     seen: Mutex<Seen>,
@@ -156,11 +138,6 @@ impl<'a, R: Runtime> Report<'a, R> {
     }
 }
 
-/// `Update roundup`: read the feed again and install what it offers now, never a version an
-/// earlier look offered, leave every Daemon so Agents keep running (S5981a), then relaunch on the
-/// new bundle. With nothing newer offered now it installs nothing. A failure says why and leaves
-/// the Daemons running. Unless it relaunches, the webview hears the facts the click's looks left
-/// (U7208b).
 pub(crate) async fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let ready = app
         .try_state::<Offered>()
@@ -240,8 +217,6 @@ async fn leave_and_restart<R: Runtime>(
     }
 }
 
-/// Downloads and installs `update`. When the server no longer holds its build, reads the feed once
-/// more and installs the newer version it offers then.
 async fn put<R: Runtime>(
     app: &AppHandle<R>,
     update: Update,
@@ -269,14 +244,12 @@ async fn download<R: Runtime>(update: &Update, report: &Report<'_, R>) -> Result
         .await
 }
 
-/// Logs why the install failed and tells the webview the facts the click's looks left; answers `why`.
 async fn fail<R: Runtime>(app: &AppHandle<R>, why: String) -> String {
     crate::diagnostics::report("install the update", &why);
     crate::updates::tell(app).await;
     why
 }
 
-/// Runs `leave` only once `install` has succeeded.
 pub(crate) async fn install_then_leave(
     install: impl Future<Output = Result<(), String>>,
     leave: impl Future<Output = Result<(), String>>,
@@ -285,38 +258,24 @@ pub(crate) async fn install_then_leave(
     leave.await
 }
 
-/// The download answered 404 or 410: the release no longer holds the build the feed offered, as the
-/// `dev` release keeps only its newest build. The updater names the status only in its text.
 fn gone(error: &Error) -> bool {
     matches!(error, Error::Network(status)
         if status.ends_with("404 Not Found") || status.ends_with("410 Gone"))
 }
 
-/// Why a look or an install failed. Its text leads with the kind word the webview reads to pick its
-/// sentence from the copy catalogue (U7208b), then says the cause in the App's own words for the
-/// log; the feed's text stays out of both.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Failure {
-    /// Neither the feed nor the download could be reached.
     Unreachable,
-    /// The feed offers no build for this Mac.
     NoBuild,
-    /// The offered build is gone and the feed offers no newer one.
     Replaced,
-    /// The download started and broke off.
     BrokeOff,
-    /// The server answered the download with an error other than gone.
     Refused,
-    /// The download does not match the update's signature.
     Signature,
-    /// The download could not be put in place.
     NotInstalled,
-    /// Anything else the updater reports.
     Failed,
 }
 
 impl Failure {
-    /// A failed feed read. The updater reads a feed's error answer as no release.
     fn of_look(error: &Error) -> Self {
         match error {
             Error::Reqwest(_) | Error::Network(_) => Self::Unreachable,
@@ -327,7 +286,6 @@ impl Failure {
         }
     }
 
-    /// A failed download or install.
     fn of_install(error: &Error) -> Self {
         match error {
             Error::Network(_) if gone(error) => Self::Replaced,

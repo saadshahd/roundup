@@ -39,7 +39,6 @@ fn etime_seconds(etime: &str) -> Option<i64> {
     Some(seconds)
 }
 
-/// `started` is Unix milliseconds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Process {
     pub pid: u32,
@@ -51,7 +50,6 @@ pub struct Process {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Background {
     pub agents: BTreeSet<String>,
-    /// PID to start time (Unix ms), so a reused PID reads as new.
     pub processes: BTreeMap<u32, i64>,
     pub commands: Vec<String>,
     pub unavailable: Option<String>,
@@ -62,7 +60,6 @@ pub struct Background {
 pub struct Retained {
     agents: BTreeSet<String>,
     stopped: bool,
-    /// Unix milliseconds.
     turn_started: i64,
 }
 
@@ -152,7 +149,6 @@ impl Background {
     }
 }
 
-/// Claude Code runs a command as `<shell> -c source …/shell-snapshots/… && eval '<command>' …`.
 fn tool_command(process: &Process) -> Option<String> {
     let args = &process.command;
     let shell = args
@@ -173,7 +169,6 @@ fn tool_command(process: &Process) -> Option<String> {
     Some(without_cd(&command).to_owned())
 }
 
-/// Claude Code prefixes a command with `cd <dir>;` or `cd <dir> &&`.
 fn without_cd(command: &str) -> &str {
     let Some(after) = command.strip_prefix("cd ") else {
         return command;

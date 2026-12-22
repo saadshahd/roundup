@@ -22,12 +22,10 @@ const FIXED = new Set(["agent", "model", "title", "then", "samples", "of"]);
 
 const NEEDS: Record<Model, readonly string[]> = { retry: ["attempts", "wait"], limit: ["limit"], motion: ["duration", "easing"] };
 
-/** The curves of `tokens.css`, as the cubic-bezier points each Token names. */
 const CURVES = { out: [0.32, 0.72, 0, 1], todo: [0.22, 1, 0.36, 1], pop: [0.34, 1.56, 0.64, 1], linear: null } satisfies Record<string, readonly [number, number, number, number] | null>;
 
 const NUMBER = /^(-?\d+(?:\.\d+)?)\s*(.*)$/;
 
-/** One `value | spec` line as a control: a slider for `min..max [step s]`, a choice for `a, b, c`. */
 const controlOf = (name: string, value: string, spec: string): Control | { error: string } => {
   const range = /^(-?\d+(?:\.\d+)?)\.\.(-?\d+(?:\.\d+)?)(?:\s+step\s+(\d+(?:\.\d+)?))?$/.exec(spec);
 
@@ -108,7 +106,6 @@ const modelError = (kind: (typeof MODELS)[number], lines: Map<string, string>, n
   return null;
 };
 
-/** TY1: the block's text as a toy, or the first failure in words. */
 export const readToy = (text: string): Toy | { error: string } => {
   const read = readLines(text);
 
@@ -139,14 +136,12 @@ const curveOf = (name: string) => {
   return points ? cubicBezier(...points) : (progress: number) => progress;
 };
 
-/** TY2: the pure numbers of the `retry` model: the waits between tries and what the rule gives up after. */
 export const retryOf = (attempts: number, wait: number, double: boolean, each: number) => {
   const waits = Array.from({ length: Math.max(attempts - 1, 0) }, (_, at) => (double ? wait * 2 ** at : wait));
 
   return { waits, total: waits.reduce((sum, next) => sum + next, 0) + each * attempts };
 };
 
-/** TY2: when a curve first passes 0.9, and how far past 1 it goes. */
 export const motionOf = (easing: string, ms: number) => {
   const at = curveOf(easing);
   let peak = 1;
@@ -165,7 +160,6 @@ export const motionOf = (easing: string, ms: number) => {
 
 let animator: typeof animate = animate;
 
-/** Swaps what plays the ball; a test passes a spy. */
 export const useToyAnimator = (next: typeof animate) => {
   animator = next;
 };
@@ -174,7 +168,6 @@ const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce
 
 const show = (control: Control) => `${control.value}${control.unit ? ` ${control.unit}` : ""}`;
 
-/** TY1 to TY3: a `toy` block draws its controls and the consequence of the model; **Use these** goes through `send` (PK10). */
 export const mountToy = (send: BlockSend): VisualMount => (host, { text }) => {
   const toy = readToy(text);
 

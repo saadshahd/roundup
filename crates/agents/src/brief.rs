@@ -1,25 +1,13 @@
-//! E1: the Brief, the start text every Engine delivers through its own seam. It holds only what is the same
-//! for every Agent of a role (E9), every Engine gets the same bytes, and it names no vendor's tool: that roundup supervises it, the tools `rup mcp` offers and,
-//! for a Door, B24's role guidance. A name, Terminal id, parent, peer or Todo changes, so none is
-//! written here. A tool is described only once `crates/rup` offers it, and `agent_digest` and `workstream_rewind` only to a Door.
-
-/// What an Agent is to roundup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
-    /// Any Agent started by `agent.spawn`.
     Agent,
-    /// A Workstream's Door, started by `rail.startDoor`.
     Door,
-    /// LC4: a Subagent started with `scout: true`, which reads, searches and saves memory. It takes the
-    /// Subagent's Model and Effort, so it is no entry of `ALL`.
     Scout,
 }
 
 impl Role {
-    /// A36: every Role, the one list a Project's Models are set for.
     pub const ALL: [Role; 2] = [Role::Door, Role::Agent];
 
-    /// A36: the Role's name in `project.get` and `project.setModels`.
     pub fn id(self) -> &'static str {
         match self {
             Role::Door => "door",
@@ -28,9 +16,6 @@ impl Role {
     }
 }
 
-/// The tools `rup mcp` offers. The Brief carries no description of them: the server sends each one
-/// when the tool loads, so only a rule no description holds is written below. The names feed a
-/// Door's allow-list and the `rup` command each name stands for when MCP is off.
 const TOOLS: &[&str] = &[
     "feedback_draft",
     "deliverable_publish",
@@ -131,7 +116,6 @@ const TOOLS: &[&str] = &[
     "terminal_kill",
 ];
 
-/// The tools beyond `TOOLS` that only a Door is offered: B20's digest.
 const DOOR_TOOLS_EXTRA: [&str; 12] = [
     "agent_set_visibility",
     "agent_digest",
@@ -147,7 +131,6 @@ const DOOR_TOOLS_EXTRA: [&str; 12] = [
     "workstream_clear_finished",
 ];
 
-/// E3: fixed Workstream habits are shared by Door Briefs and member start Context.
 pub const WORKSTREAM_GUIDANCE: &str = "\
 ## Working in a Workstream
 
@@ -168,10 +151,8 @@ const MEMBER_START: &str = "On that input, find the intent and elicit what is mi
 
 const DOOR_START: &str = "On that input and on each later ask, hand the work to a child with `agent_spawn` on that turn, as Your role says.";
 
-/// LC14: the Door's standing instruction; a Door whose bundle lacks the skill has the Brief without it.
 const INTENT: &str = "Tell each child that takes a user's ask, in its `prompt`, to run the `hope:intent` skill on the user's words first. ";
 
-/// LC14: `text` for a Door, without the standing instruction.
 pub fn without_intent(text: &str) -> String {
     text.replace(INTENT, "")
 }
@@ -217,7 +198,6 @@ When the user must act in an Agent (a permission ask, a question, a failure, a r
 Read a PR's or an Issue's state with `github_pr_get` or `github_issue_get` before you state it to the user or ask the user to act on it. Do a GitHub errand those tools cover (`github_pr_set_body`, `github_pr_ready`, `github_pr_auto_merge`) yourself; never ask the user to run `gh` for it. An ask to the user names only what the user alone can do, and you do not restate it unless something changed since you made it.
 ";
 
-/// AF3, AF4, AF7: every Agent drafts a report for roundup's own repository, which the user sends.
 const FEEDBACK_RULE: &str = "\
 ## Reporting to roundup
 
@@ -226,32 +206,25 @@ Search the open Issues on saadshahd/roundup with your own tools first and pass a
 
 ";
 
-/// M13: how to read a Terminal without flooding the context.
 const TERMINAL_HABIT: &str = "\
 To read a Terminal, search first with `terminal_search` for a pattern, read what is new with `terminal_read` from the `next` of your last read, or look at what is on screen now with `terminal_screen`. \
 Never read from 0 again. Close each Terminal you start when you are done with it.
 
 ";
 
-/// LC4: what a scout is told.
 const SCOUT: &str = "\
 ## Your role
 
 You are a scout: you read and search, and delegate implementation work to a child Agent. Answer the ask that started you in a few lines and send it to your parent with `message_send`.
 ";
 
-/// Q6: `hope/skills/reduce/SKILL.md` of `saadshahd/moo.md` commit 595eda0e3b477d1af1daad82f395073d4f912c8d,
-/// vendored byte for byte.
 const REDUCE: &str = include_str!("../assets/reduce.md");
 
-/// A5482: questions follow the coordinator from Context, without changing native permissions.
-/// U7889f: the Daemon reads a command from a fenced block labelled `sh`, so the Brief asks for one.
 const COMMAND_RULE: &str = "\
 Each command you hand the user to run goes in a fenced block labelled `sh`, one command per line, with no prose or `#` comment inside; roundup puts a ▶ on each such line.
 
 ";
 
-/// A8646c: the clash question's order lives in the `agent_check_report` description, read before the call.
 const CHECK_RULE: &str = "\
 ## Checking a report
 
@@ -276,7 +249,6 @@ Answer final text with an ordinary note, without `replyTo` when there is no ques
 
 ";
 
-/// Q6 and Q7: reduce what the user reads and show it in a view the App draws.
 const REDUCE_RULE: &str = "\
 ## Reduce and show
 
@@ -286,7 +258,6 @@ When text explains structure, a flow or a comparison, use the smallest view the 
 
 ";
 
-/// Q5561: fixed guidance for both writing roles and tool modes: Pads, Todo bodies and comments (#7312).
 const PAD_RULE: &str = "\
 ## Pads and Todos
 
@@ -324,7 +295,6 @@ Before you ask a question you put in a Pad, read its `picks` with `pad_read` and
 
 ";
 
-/// PL3: the places a user can be sent to, as links the user clicks.
 const PLACE_RULE: &str = "\
 ## Places
 
@@ -335,7 +305,6 @@ Take `<key>` from `daemon.ping`'s `projectKey`, as in every link. A click only m
 
 ";
 
-/// Q9: B24's additions for a Door's own questions to `you`.
 const DOOR_QUESTIONS: &str = "\
 Open a question with the question. State a guess once, as a choice to confirm. \
 Write a list as the choices and nothing around them; each choice may carry its sketch or rows. \
@@ -343,7 +312,6 @@ Leave out an acknowledgment such as \"On it.\", a connective such as \"Separatel
 A choice of 2 to 6 options whose difference shows faster drawn than told is a `pick` block in a Pad, as Picks says; link that Pad.
 ";
 
-/// Q12: a Door message stands on its own. Door only: the Agent Brief holds none of it.
 const DOOR_STANDS_ALONE: &str = "\
 Every message you write for the user stands on its own. It holds (a) each fact the user needs to follow it, and to answer it when it asks; \
 (b) each choice shown as what the user would see or get, a sketch, a wireframe or rows, never a bare title; \
@@ -353,10 +321,8 @@ A Pad, Todo, Issue, PR, child Terminal or link adds depth or is where the act ha
 Give the link of a Pad or Todo you point to, and keep the whole question in the message.
 ";
 
-/// M2219: the `rup` command for tool `name`: `noun_verbName` is `rup noun verb-name`, and the two ref tools are `rup todo ref add|remove`.
 fn command(name: &str) -> String {
     match name {
-        // T28: the one pair of commands with a group word between noun and verb.
         "todo_addRef" => return "rup todo ref add".into(),
         "todo_removeRef" => return "rup todo ref remove".into(),
         _ => {}
@@ -376,9 +342,6 @@ fn command(name: &str) -> String {
     text.trim_end().to_owned()
 }
 
-/// E9: the Brief text for `role`, the same bytes for every Agent of it, so sessions share one
-/// prompt cache. The Agent's id reaches it in its Context at start (E3). `mcp` is whether the
-/// roundup MCP server is launched (M2219); with it off the Brief names `rup` commands instead.
 pub fn text(role: Role, mcp: bool, reports: bool) -> String {
     let brief = with_tools(role, mcp, reports);
     if mcp {
@@ -403,7 +366,6 @@ pub(crate) fn door_tools() -> impl Iterator<Item = &'static str> {
 }
 
 fn with_tools(role: Role, mcp: bool, reports: bool) -> String {
-    // M11: the tools to load together on the first turn.
     let first_turn = match (mcp, role) {
         (true, Role::Door) => {
             "Call `agent_context`, `message_list` and `agent_digest` together first."

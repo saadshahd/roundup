@@ -1,13 +1,9 @@
-//! One Signal's payload, read the same whichever Adapter's hook pushed it: the Adapter that owns
-//! the payload's shape reads it, so nothing outside an Adapter probes a payload for a vendor field.
-
 use std::path::Path;
 
 use serde_json::{Map, Value};
 
 use crate::{Seen, agy, claude_code, codex, opencode};
 
-/// What the supervisor reads from `payload`.
 pub(crate) fn see(payload: &Value) -> Seen<'_> {
     agy::see(payload)
         .or_else(|| codex::see(payload))
@@ -91,7 +87,6 @@ pub(crate) fn writes(payload: &Value) -> Writes {
     }
 }
 
-/// `payload` with only the fields a Daemon reads, each cut where its reader cuts it (A8473m).
 pub fn cut_payload(payload: &Value) -> Value {
     if agy::owns(payload) {
         agy::cut(payload)

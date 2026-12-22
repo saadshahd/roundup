@@ -1,36 +1,24 @@
-//! AMG10: what an ended Agent left is ended: SIGTERM first, SIGKILL after a grace.
-
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use super::{Kill, Reading};
 
-/// How long a process of an ended Agent has between SIGTERM and SIGKILL.
 const GRACE: Duration = Duration::from_secs(2);
 
-/// What one reaping returns.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Reaped {
-    /// The processes to signal now.
     pub kills: Vec<(u32, Kill)>,
-    /// Each Agent whose last left process is gone, with how many processes it left.
     pub over: Vec<(String, usize)>,
 }
 
-/// AMG10: ends the processes an ended Agent left: SIGTERM at the first reading that finds one,
-/// SIGKILL at each reading from `GRACE` later while it runs.
 #[derive(Default)]
 pub struct Reaper {
     termed: HashMap<(u32, u64), (String, Instant)>,
-    /// Processes signalled per Agent whose reaping is not over.
     counts: HashMap<String, usize>,
-    /// The last reading found a process of an Agent that is not live.
     busy: bool,
 }
 
 impl Reaper {
-    /// An Agent counts as ended when it is not in `live` and none of its readings is
-    /// `protected`: while its own program runs, every process it started is its.
     pub fn reap(&mut self, readings: &[Reading], live: &HashSet<String>, now: Instant) -> Reaped {
         self.busy = readings
             .iter()
@@ -79,7 +67,6 @@ impl Reaper {
         }
     }
 
-    /// Whether an ended Agent still had a process at the last reading, so the sampler reads on.
     pub fn busy(&self) -> bool {
         self.busy
     }

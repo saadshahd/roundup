@@ -39,7 +39,6 @@ it("u7494a_a_nested_mode_shows_beneath_its_starter_with_restart", async () => {
   fireEvent.click(within(rowOf("Shape pad naming")).getByRole("button", { name: copy.restart }));
   await waitFor(() => expect(railCallsTo(m.app, "agent.restartMode")).toEqual([{ id: "Shape pad naming", request: expect.any(String) }]));
   await m.rail.settled();
-  // Clearing its first prompt leaves it beneath Planner, in the same section.
 
   nodes[2] = mode("Shape pad naming", "", { parent: "Planner", order: 0, mode_prompt: "" });
   await m.rail.refresh();

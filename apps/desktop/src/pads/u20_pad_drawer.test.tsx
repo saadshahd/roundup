@@ -45,7 +45,6 @@ describe("u20 open and edit", () => {
     ]);
   });
 
-  // Rule 10: the title/owner appearance belongs to the paired rendered Pad observer.
   it("u20_opening_calls_pad_read_once_without_a_Shelf", async () => {
     const original = padOf("auth-notes", AGENT);
     const { app, connected } = await openShelf([original]);
@@ -130,7 +129,6 @@ describe("u20 open and edit", () => {
     expect(calls().slice(before)).toEqual(["pad.get", "pad.list"]);
   });
 
-  // Rule 10: p2544b_inflight_edits_are_not_lost proves the retained draft, selection and subsequent write.
   it("u20_clicking_back_in_while_a_save_is_in_flight_never_loses_an_agents_append", async () => {
     const { app, state } = await openShelf([padOf("release-checklist", USER, "old")]);
     const reply = deferred<Pad>();
@@ -275,7 +273,6 @@ describe("u20 open and edit", () => {
     within(field).getByText(/newest/);
   });
 
-  // Rule 10: p2544b_deletion_cancels_a_queued_save still observes the deleted Pad; the rendered observer owns its exact copy.
   it("u20_a_write_that_fails_after_the_drawer_closed_shows_its_message_on_the_shelf", async () => {
     const { app, connected } = await openShelf([
       padOf("release-checklist", USER, "old"),
@@ -307,7 +304,6 @@ it("p2544b_pause_coalesces_latest_draft", async () => {
   const field = await openPad("notes");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   fireEvent.input(field, { target: { value: "first" } });
-  // PadBody's 500 ms pause is the behavior under test.
   await vi.advanceTimersByTimeAsync(499);
   expect(app.calls.filter((call) => call.method === "pad.write")).toEqual([]);
   fireEvent.input(field, { target: { value: "latest" } });
@@ -326,7 +322,6 @@ it("p2544b_unchanged_or_undone_draft_does_not_autosave", async () => {
   fireEvent.input(field, { target: { value: "edited" } });
   flush();
   fireEvent.input(field, { target: { value: "original" } });
-  // Observation window: neither an undone draft nor a later idle pause may write.
   await vi.advanceTimersByTimeAsync(1000);
   expect(app.calls.filter((call) => call.method === "pad.write")).toEqual([]);
 });
@@ -416,7 +411,6 @@ it("p2544b_save_lifetime_is_pad_scoped", async () => {
   connected.drawer.close();
   await openPad("other");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  // Observation window after the old Drawer unmounts.
   await vi.advanceTimersByTimeAsync(1000);
   expect(app.calls.filter((call) => call.method === "pad.write")).toEqual([
     { method: "pad.write", params: { name: "notes", text: "draft", expectedRevision: 1, expectedIncarnation: "fixture-notes" } },
@@ -491,10 +485,8 @@ it("p2544b_an_external_change_during_save_still_requires_a_choice", async () => 
   app.emit({ actor: AGENT, name: "pad.changed", data: { name: "notes" } });
   await screen.findByText(/Changed by/);
   reply.resolve(padOf("notes", USER, "draft"));
-  // The visible response is the app's acknowledgement; its conflict must remain unresolved.
   await waitFor(() => expect(notices("status")).toHaveLength(0));
   await reply.promise;
-  // rpc's async unwrap, then PadBody's acknowledgement (padsFixture.writeAdopted).
   await writeAdopted();
   expect(screen.queryByText(/Changed by/)).not.toBeNull();
   expect(field.value).toBe("draft");
@@ -512,7 +504,6 @@ it("p2544b_project_switch_cannot_write_into_the_new_connection", async () => {
   const next = await openShelf([padOf("notes", USER, "new project")]);
   const newField = await openPad("notes");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  // Observation window after disposing the old Project's Drawer.
   await vi.advanceTimersByTimeAsync(1000);
   expect(previous.app.calls.filter((call) => call.method === "pad.write")).toEqual([
     { method: "pad.write", params: { name: "notes", text: "previous project draft", expectedRevision: 1, expectedIncarnation: "fixture-notes" } },

@@ -14,7 +14,6 @@ const scenes = {
   "plant": new URL("./doodles/plant.svg?no-inline", import.meta.url).href,
 };
 
-/** U4464: one named empty view; the owning surface supplies its next action. */
 export const EmptyState = (props: { art: keyof typeof scenes; title: string; line?: string; action?: JSX.Element; actions?: readonly { label: string; chord: Chord; run: () => void }[] | undefined; available?: boolean | undefined }) => {
   const title = createUniqueId();
 

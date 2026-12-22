@@ -35,7 +35,6 @@ pub struct Live {
 pub struct Listed {
     pub source: String,
     pub title: String,
-    /// Relative to the Project.
     pub cwd: PathBuf,
     pub last_activity_ms: i64,
     pub revision: String,
@@ -216,7 +215,6 @@ impl Sidecar {
         Ok(found?.released.unwrap_or(false))
     }
 
-    /// The SDK's initialize handshake alone sends the Model no turn.
     pub(super) async fn commands(
         &self,
         config: &Path,
@@ -293,7 +291,6 @@ impl Sidecar {
                 .take(MAX_NOTICE_BYTES)
                 .read_to_end(&mut text)
                 .await;
-            // Drain so a chatty SDK never blocks on a full pipe.
             let _ = tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await;
             String::from_utf8_lossy(&text)
                 .lines()
@@ -460,7 +457,6 @@ fn read_records(
             return Ok(out);
         }
         if line.len() as u64 > MAX_RECORD {
-            // A record this long is payload; the fields read here are short.
             while line.last() != Some(&b'\n') {
                 line.clear();
                 let more = reader
@@ -522,7 +518,6 @@ impl Launcher {
         window: (i64, i64),
         include_live: bool,
     ) -> Result<Listing, RpcError> {
-        // A newer listing drops this one, so a late result never arrives.
         let mut mine = 0;
         self.listings.send_modify(|count| {
             *count += 1;
@@ -582,7 +577,6 @@ impl Launcher {
                 "op": "list",
                 "dirs": roots.iter().map(|root| root.to_string_lossy()).collect::<Vec<_>>(),
                 "since": now_ms.saturating_sub(period_ms),
-                // A running program is listed however old its file is.
                 "include": live.keys().collect::<Vec<_>>(),
             }))
             .await?;
@@ -709,7 +703,6 @@ fn assemble(
         let path = match paths {
             [path] => path,
             [] => {
-                // A session the SDK read from elsewhere than local files cannot be retained.
                 if scoped {
                     exclude(
                         &mut out,
@@ -750,7 +743,6 @@ fn assemble(
         let mut sidechain = false;
         let mut foreign_identity = false;
         let mut revision = source_revision(&before);
-        // A session whose cwd exists elsewhere is decided without opening its file.
         let placed = row.cwd.as_deref().is_some_and(|cwd| {
             Path::new(cwd).exists() || !removed_worktrees.contains(&canonical_path(Path::new(cwd)))
         }) || live_cwd.clone().next().is_some();

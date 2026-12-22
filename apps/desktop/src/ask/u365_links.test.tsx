@@ -75,7 +75,6 @@ it("u365_ask_slash_commands_stay_plain_text", async () => {
   expect(app.attemptedTargets).toEqual([]);
 });
 
-/** The App's one route for a `roundup://` link, on a mounted Project. */
 const routeLinks = (app: Awaited<ReturnType<typeof mountAskBar>>["app"], connected: Awaited<ReturnType<typeof mountAskBar>>["connected"], ann: ReturnType<typeof agent>) => {
   app.add(connected.project.path);
   app.handlers["link.read"] = () => ({ kind: "agent", id: "ann", node: ann, digest: null });

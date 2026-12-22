@@ -3,17 +3,13 @@ use contracts::agent::SpawnRole;
 use std::collections::HashMap;
 use tokio::time::Instant;
 
-/// ISE8838a: how long a reported Job sits idle, and how long the user's last input counts as use,
-/// before the Daemon ends its session.
 pub const IDLE_END_AFTER: Duration = Duration::from_secs(600);
 
-/// ISE8838a: when the Daemon first saw each Job idle, under the Daemon's clock.
 #[derive(Default)]
 pub struct IdleWatch {
     seen: HashMap<String, (i64, Instant)>,
 }
 
-/// DCL9: a Job that has not reported in its current Attempt.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenJob {
     pub id: String,
@@ -21,9 +17,6 @@ pub struct OpenJob {
     pub attempt: String,
 }
 
-/// DCL9: the one stop fact of a Job that went idle without reporting. `id` names the Job and its
-/// Attempt, so a supervisor that offers it again on a later pass or after a reopen offers the same
-/// fact.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JobStop {
     pub id: String,
@@ -31,8 +24,6 @@ pub struct JobStop {
     pub attempt: String,
 }
 
-/// ISE8838b(d): whether the last prompt row of a Claude Code screen holds text the user has not
-/// sent. A row is the prompt when, past its box border, it opens with `>` or `❯`.
 pub(crate) fn prompt_holds_text(lines: &[String]) -> bool {
     lines
         .iter()
@@ -49,7 +40,6 @@ pub(crate) fn prompt_holds_text(lines: &[String]) -> bool {
         .unwrap_or(false)
 }
 
-/// TS13: whether a Claude Code screen shows a prompt row with nothing typed on it.
 pub(crate) fn prompt_row_empty(lines: &[String]) -> bool {
     lines
         .iter()
@@ -71,8 +61,6 @@ impl Shared {
 }
 
 impl Agents {
-    /// ISE8838b(d): the Daemon reads the Terminal's prompt row; a screen it cannot read counts as
-    /// unsent input, since ending the session would lose it.
     fn holds_unsent_input(&self, terminal: &str) -> bool {
         self.shared
             .terminals
@@ -80,7 +68,6 @@ impl Agents {
             .map_or(true, |screen| prompt_holds_text(&screen.lines))
     }
 
-    /// DCL8: whether `id` is a Door (a Workstream), the one receiver whose Start carries the snapshot.
     pub fn is_door(&self, id: &str) -> bool {
         crate::rail::agent_id(id)
             .and_then(|id| self.shared.rail().node(id))
@@ -94,17 +81,12 @@ impl Agents {
         node.work().map(|order| crate::order::steer(&order, None))
     }
 
-    /// DCR3: whether `job` is in the Reach of `door` (M7).
     pub fn in_reach(&self, door: &str, job: &str) -> bool {
         self.shared
             .reach(door)
             .is_ok_and(|reach| reach.contains(job))
     }
 
-    /// DCL9: every Job whose current Attempt has no report, as the Door's open-Job snapshot.
-    /// `reported_attempts` gives the Attempt of each retained report of an Agent; a question
-    /// is no report, and a report of an earlier Attempt does not close this one. Reads stored
-    /// records only: it starts nothing.
     pub fn open_jobs(
         &self,
         reported_attempts: impl Fn(&str) -> Result<Vec<String>, RpcError>,
@@ -130,8 +112,6 @@ impl Agents {
         Ok(open)
     }
 
-    /// RC8901h: whether one Agent is an open Job (role `Job` with no report of `attempt`),
-    /// without listing the whole Rail.
     pub fn is_open_job(
         &self,
         id: &str,
@@ -151,8 +131,6 @@ impl Agents {
             .any(|reported| reported == attempt))
     }
 
-    /// DCR1: on a quit, before any program ends, record each open Job that is mid-turn as cut
-    /// off. A Job that reported, went idle without a report, or was stopped is finished.
     pub fn mark_cut_off(
         &self,
         reported_attempts: impl Fn(&str) -> Result<Vec<String>, RpcError>,
@@ -173,8 +151,6 @@ impl Agents {
         Ok(())
     }
 
-    /// DCL9: what an idle `id` leaves the Door. A Job without a report of its current Attempt
-    /// is a stop fact; a Consult's idle is rest, and so is an Agent that has no role.
     pub fn idle_stop(
         &self,
         id: &str,
@@ -191,10 +167,6 @@ impl Agents {
             }))
     }
 
-    /// ISE8838a, ISE8838b: end each reported Job whose session has been idle for `IDLE_END_AFTER`
-    /// at `now`, counted from the later of its Status change and the user's last input. A
-    /// Consult, a Door, a working or waiting Agent and an Open Job are never ended. Answers the
-    /// ids it ended.
     pub async fn end_idle_jobs(
         &self,
         watch: &mut IdleWatch,

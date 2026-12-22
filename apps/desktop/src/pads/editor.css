@@ -1,6 +1,3 @@
-/* Milkdown's optional theme is supplied here, using its existing component classes.
-   Do not import Crepe/ProseMirror themes: their literal declarations enter D1 even
-   when a later rule overrides them. Reading typography stays in reading.styles.css. */
 @layer editor {
   .milkdown {
     position: relative;
@@ -24,7 +21,6 @@
     align-items: center;
     justify-content: center;
   }
-  /* A Mermaid diagram keeps the fills its own markup draws, so it is outside the icon rule. */
   .milkdown svg:not([role~="graphics-document"]) {
     width: var(--space-4);
     height: var(--space-4);
@@ -238,7 +234,6 @@
     content: attr(data-placeholder);
   }
 
-  /* The library owns table placement and drag state; only the paint is App-owned. */
   .milkdown .milkdown-table-block {
     display: block;
     position: relative;
@@ -365,7 +360,6 @@
     display: none;
   }
 
-  /* Keep the native caret; CrepeBuilder does not enable a virtual cursor feature. */
   .milkdown .ProseMirror-gapcursor {
     display: none;
     pointer-events: none;
@@ -387,8 +381,6 @@
   }
 }
 
-/* Centre with flex alignment rather than computed auto margins: D2 can then
-   measure actual section spacing independently from the reading measure. */
 .pad-head,
 .pad-rich-editor.reading {
   align-self: center;
@@ -405,9 +397,6 @@
   color: var(--text);
 }
 
-/* P9640a: a table with column widths lays its columns out at them, so a drag
-   moves the edge in place, and the wrapper scrolls a table wider than the Pad.
-   Unlayered to win over `.reading table`, a block that shrinks its columns to fit. */
 .milkdown .table-wrapper:has(col) {
   overflow-x: auto;
   overscroll-behavior: contain;
@@ -419,8 +408,6 @@
   margin-block: 0;
 }
 
-/* A scroll container clips Crepe's inline heading menu; opening it releases
-   overflow so the existing library options remain reachable. */
 .milkdown .top-bar-inner:has(.top-bar-heading-dropdown) {
   overflow: visible;
 }
@@ -429,7 +416,6 @@
 .pad-rich-editor .pad-syntax-string { color: var(--accent); }
 .pad-rich-editor .pad-syntax-number { color: var(--pad-amber); }
 .pad-rich-editor .pad-syntax-comment { color: var(--grey); }
-/* U7312c: a `diff` or `patch` fence colours removed lines red and added lines green. */
 .pad-rich-editor .pad-syntax-deleted { color: var(--red); }
 .pad-rich-editor .pad-syntax-inserted { color: var(--pad-green); }
 
@@ -437,7 +423,6 @@
   margin-block: var(--space-4);
 }
 
-/* PV3: the whole 28 px row toggles; the chevron follows the label and turns to point down as the fold opens. */
 details[data-pad-agents] summary {
   display: flex;
   align-items: center;
@@ -490,7 +475,6 @@ details[data-pad-agents][open]::details-content {
   }
 }
 
-/* PV3: in the walk the body is the Markdown the Agent wrote, 20 px lines in a softer ink. */
 details[data-pad-agents] .pad-agents-body {
   font-size: var(--pad-text-small);
   line-height: calc(var(--space-5) - var(--space-1));
@@ -520,7 +504,6 @@ details[data-pad-agents] textarea {
   }
 }
 
-/* The node view supplies its marker column; list padding would indent twice. */
 .ProseMirror :is(ul, ol)[data-spread] {
   padding-inline-start: 0;
 }
@@ -549,7 +532,6 @@ details[data-pad-agents] input {
   vertical-align: baseline;
 }
 
-/* U7310a, PV8: where a heading's fold mark hangs in the gutter, the mark leaves the line, so every heading's text keeps the column edge with or without a mark. */
 :is([data-maximised="true"], .walk-body) {
   --pad-heading-hang: calc((var(--space-3) + var(--space-2)) * -1);
 }
@@ -575,7 +557,6 @@ details[data-pad-agents] input {
   vertical-align: baseline;
 }
 
-/* PV1: a heading's fold mark is a chevron, shown on the heading's hover or focus and kept while it is folded; it turns to point down as the fold opens. */
 details[data-pad-heading] summary {
   display: inline-flex;
   align-items: center;
@@ -614,7 +595,6 @@ details[data-pad-agents] summary:focus-visible {
   color: var(--text);
 }
 
-/* U7424a: a fold mark with keyboard focus draws the App's focus ring, as U4382a's shared forms do. */
 details[data-pad-heading] summary:focus-visible {
   outline: var(--stroke-width) solid var(--accent);
   outline-offset: var(--stroke-width);

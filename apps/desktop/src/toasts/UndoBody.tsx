@@ -4,7 +4,6 @@ import { Icon } from "../ink/Icon";
 import { IconButton } from "../ui/IconButton";
 import { copy } from "./copy";
 
-/** U9657a: the card of a deletion: warning glyph, the line, Undo with its key chip and the close. */
 export const UndoBody = (props: { line: string; undo: () => void; close: () => void }) => (
   <div class="undo-toast">
     <span class="undo-toast-glyph" aria-hidden="true"><Icon name="warning" /></span>

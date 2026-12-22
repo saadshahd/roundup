@@ -14,7 +14,6 @@ import { DialogFailure } from "../ink/MountedLine";
 import { StateMark } from "../ink/StateMark";
 import { createDraftField } from "../state/draftField";
 
-/** A4452c: the row menu captures the Mode Agent independently of the selected Todo scope. */
 export const ModePrompt = (props: { restart: () => ReturnType<RailMenuModel["restartMode"]>; id: string; onClose: () => void; finalFocus: () => HTMLElement | null }) => {
   const connected = useConnectedProject();
   const current = createMemo(() => connected.rail.nodes.find((node): node is Extract<RailNode, { kind: "agent" }> => node.kind === "agent" && node.parent === null && node.id === props.id));
@@ -40,7 +39,6 @@ export const ModePrompt = (props: { restart: () => ReturnType<RailMenuModel["res
     if (!revision || revision.value.text === (current()?.mode_prompt ?? "")) return true;
     const prompt = String(revision.value.text);
 
-    // A blur sends only the owner's own typing; a recovered prompt waits for typing or Restart.
     const sent = await field.send(() => applying(async () => {
       await connected.app.rpc("agent.setModePrompt", prompt.trim() === "" ? { id } : { id, prompt });
       await connected.rail.refresh();

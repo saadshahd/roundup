@@ -6,8 +6,7 @@ import { copy } from "./copy";
 import type { JSX } from "@solidjs/web";
 import "./rowButton.styles.css";
 
-/** A clickable row of the Shelf or a Drawer: plain text, no button chrome; a long title wraps under its `#`, not under the glyph; `hang={false}` is the Shelf's (U359), whose Glyph is its own column. */
-export const RowButton = (props: { onClick: (event: MouseEvent) => void; pressed?: boolean | undefined; selectionActive?: boolean | undefined; children: JSX.Element; ref?: (row: HTMLButtonElement) => void; reorderable?: boolean; /** The button is the row's drag surface: a press on it and a move drag the row. */ dragSurface?: boolean; keysSuspended?: boolean; hang?: boolean; label?: string; onKeyDown?: (event: KeyboardEvent) => void; onOpen?: () => void; onRename?: () => void; /** U3709: the run for Tab (`false`) or ⇧Tab (`true`), or null where it is not this row's. */ nest?: ((out: boolean) => (() => Promise<string | null>) | null) | undefined; onNest?: ((run: () => Promise<string | null>) => void) | undefined; onPointerDown?: (event: PointerEvent) => void }) => {
+export const RowButton = (props: { onClick: (event: MouseEvent) => void; pressed?: boolean | undefined; selectionActive?: boolean | undefined; children: JSX.Element; ref?: (row: HTMLButtonElement) => void; reorderable?: boolean; dragSurface?: boolean; keysSuspended?: boolean; hang?: boolean; label?: string; onKeyDown?: (event: KeyboardEvent) => void; onOpen?: () => void; onRename?: () => void; nest?: ((out: boolean) => (() => Promise<string | null>) | null) | undefined; onNest?: ((run: () => Promise<string | null>) => void) | undefined; onPointerDown?: (event: PointerEvent) => void }) => {
   let button: HTMLButtonElement | undefined;
   const [surface, setSurface] = createSignal<HTMLButtonElement>();
 
@@ -15,7 +14,6 @@ export const RowButton = (props: { onClick: (event: MouseEvent) => void; pressed
     if (event.target === event.currentTarget && !event.defaultPrevented && !props.keysSuspended) props.onKeyDown?.(event);
   });
 
-  // One layer holds row commands and navigation: only the first eligible layer of a press is consulted.
   if (untrack(() => props.onKeyDown || props.nest || props.onOpen || props.onRename)) registerKeys({ kind: "layer", element: () => button, active: () => document.activeElement === button && !modalOpen(), modal: false }, [{
     chords: ["Meta+Enter", "ArrowUp", "ArrowDown", "Shift+ArrowUp", "Shift+ArrowDown", "Alt+ArrowUp", "Alt+ArrowDown", "Backspace", "Escape"],
     when: (event) => !props.keysSuspended && props.onKeyDown !== undefined && event.target === button

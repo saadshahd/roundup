@@ -10,7 +10,6 @@ import { captureDir } from "../testing/captures";
 
 const exec = promisify(execFile);
 
-// U4464's rendered policy observer: appearance is recorded for the independent critic.
 it.skipIf(!captureDir("U4464") && !captureDir("U5163"))("u5606_capture_empty_views_in_both_themes", { timeout: 240_000, retry: 0 }, async () => {
   const phase = process.env.ROUNDUP_CAPTURE_PHASE ?? "head";
   const root = process.env.U4464_ROOT ?? process.cwd();
@@ -34,7 +33,6 @@ it.skipIf(!captureDir("U4464") && !captureDir("U5163"))("u5606_capture_empty_vie
   mkdirSync(dir, { recursive: true });
 
   const snap = async (name: string) => {
-    // EmptyState.tsx measures in ResizeObserver before paint; the next frame paints its Portal.
     await read(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
 
     const scenes = await read(`(() => {
@@ -61,7 +59,6 @@ it.skipIf(!captureDir("U4464") && !captureDir("U5163"))("u5606_capture_empty_vie
 
     writeFileSync(join(dir, `${name}.scenes.json`), JSON.stringify(scenes, null, 2));
 
-    // U5163 keeps both schemes’ readings; Builder media stays dark-only.
     if (!captureDir("U5163") || name.startsWith("dark-")) await browser("screenshot", join(dir, `${name}.png`));
     const observation = await read(`({ revision: ${JSON.stringify(revision)}, checks: window.__checks(), empty: [...document.querySelectorAll('.empty-state')].map(el => ({name: el.querySelector('h3')?.textContent, artHidden: el.querySelector('.empty-state-art')?.getAttribute('aria-hidden')})), failures: [...document.querySelectorAll('[role=alert]')].map(el => el.textContent) })`);
     const palette = await read(`(() => { const root = getComputedStyle(document.documentElement); const tokens = Object.fromEntries(['accent','ground','sunken','selected','selected-hover','button-accent-fill','button-accent-ink','button-key-ink','text-selection','text-selection-ink','doodle-ground'].map(name => [name, root.getPropertyValue('--'+name).trim()])); return {increasedContrast:matchMedia('(prefers-contrast: more)').matches,tokens,buttons:[...document.querySelectorAll('.empty-state button')].map(el => ({label:el.textContent,ink:getComputedStyle(el).color,fill:getComputedStyle(el).backgroundColor,key:el.querySelector('kbd') ? getComputedStyle(el.querySelector('kbd')).color : null})),selection:{fill:getComputedStyle(document.body,'::selection').backgroundColor,ink:getComputedStyle(document.body,'::selection').color},formRings:[...document.querySelectorAll('.app-select-trigger,.app-combobox-input,[data-slot="field"] [data-slot="input"]')].map(el => ({ink:getComputedStyle(el).outlineColor,ground:getComputedStyle(el).backgroundColor}))}; })()`);
@@ -75,7 +72,6 @@ it.skipIf(!captureDir("U4464") && !captureDir("U5163"))("u5606_capture_empty_vie
     await wait(`!!window.__fake && !!document.querySelector('.rail-tree,.choose-project')`);
   };
 
-  // seedApp rejects before its call log; observe RPC before App copies the seam.
   writeFileSync(join(profile, "creation-observer.js"), `(() => {
       let controls;
       Object.defineProperty(window, '__fake', {
@@ -220,7 +216,6 @@ it.skipIf(!captureDir("U4464") && !captureDir("U5163"))("u5606_capture_empty_vie
   }
 });
 
-// U401 is a critic-only observer: record production marks and the four shared surfaces.
 it.skipIf(!captureDir("U401"))("u401_capture_shared_glyphs_for_the_critic", async () => {
   const phase = process.env.ROUNDUP_CAPTURE_PHASE ?? "head";
   const server = await appServer();

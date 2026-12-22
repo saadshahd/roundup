@@ -6,7 +6,6 @@ import type { Kind } from "@contracts/Kind";
 import { curveOf, durationMs } from "../ui/reorderMotion";
 import { glyphOf, hasInk } from "./glyph";
 
-/** U401: one 12 px circle on the 16 px box; the more a Kind asks of the user, the more of it is filled. The marks inside a disc are `--ground`. */
 const DRAWINGS = {
   ring: () => null,
   barred: () => <path d="M2 8h12" />,
@@ -20,9 +19,7 @@ export const LABELS: Record<Kind, string> = { error: copy.error, "needs-you": co
 
 const SOLID = new Set(["cross", "check"]);
 
-/** M9/M10: the working arc turns by turning the whole `<svg>`. The ring is a circle about the box's centre, so only the arc shows the turn, and an HTML-level box turns on the compositor, where an SVG child repaints and relays out its page every frame. An outgoing mark keeps its displayed angle in `frozen`. */
 const Mark = (props: { kind: Kind; frozen?: string; reduced: Accessor<boolean>; ref?: (svg: SVGSVGElement) => void; class?: string }) => {
-  // U3800d: a redraw hands the Glyph a fresh row; only a different drawing replaces the marks inside.
   const drawing = createMemo(() => glyphOf(props.kind).drawing);
   let svg!: SVGSVGElement;
 
@@ -56,7 +53,6 @@ const Mark = (props: { kind: Kind; frozen?: string; reduced: Accessor<boolean>; 
   );
 };
 
-/** M9: a Kind change on a mounted Glyph crossfades over the 150 ms fade preset; the latest Kind wins and the old mark is inert. */
 export const KindGlyph = (props: { kind: Kind; decorative?: boolean; label?: string; class?: string }) => {
   const reduced = useContext(ReducedMotionContext) ?? (window.matchMedia ? createReducedMotion(query => window.matchMedia(query)) : () => true);
   const [leaving, setLeaving] = createSignal<{ kind: Kind; from: number; turn: string }>();
@@ -67,18 +63,14 @@ export const KindGlyph = (props: { kind: Kind; decorative?: boolean; label?: str
 
   const stop = () => { running.forEach(animation => animation.cancel()); running = []; };
 
-  // A computation runs before Solid redraws the Mark, so the turning `<svg>` still shows its angle to read.
-  // The memo passes on only a different Kind: a redraw that hands the same Kind again starts no fade and reads no style.
   const changed = createMemo(() => props.kind);
 
   createEffect(
     () => {
       const kind = changed();
 
-      // A redraw re-reads the prop for every Glyph; only a different Kind is a change to fade.
       if (kind === shown) return undefined;
 
-      // Read what is on screen before the running fade is cancelled, so an interrupted fade continues from it.
       const from = current ? parseFloat(getComputedStyle(current).opacity) || 1 : 1;
       const turn = current && glyphOf(shown).drawing === "quarter" ? getComputedStyle(current).transform : "none";
 
@@ -108,11 +100,9 @@ export const KindGlyph = (props: { kind: Kind; decorative?: boolean; label?: str
 
       if (!mark || !outgoing || !current) return;
 
-      // Read only when a crossfade runs: a style read in every mounted glyph's first effect forces a style recalculation per row.
       const seconds = durationMs("--duration-reduced") / 1000;
 
       if (!(seconds > 0)) return setLeaving(undefined);
-      // Opaque marks stacked: an eased pair keeps the combined Glyph from dimming at the midpoint.
       const fades = [animate(current, { opacity: [0, 1] }, { duration: seconds, ease: curveOf("--easing-glyph-in") }), animate(outgoing, { opacity: [mark.from, 0] }, { duration: seconds, ease: curveOf("--easing-glyph-out") })];
 
       running = fades;

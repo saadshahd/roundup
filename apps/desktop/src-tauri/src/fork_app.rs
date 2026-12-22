@@ -1,28 +1,21 @@
-//! FA5980: the Fork's own App: its recoloured icon, its small `.app`, its title and menu-bar mark.
-
 use contracts::data::{ForkColour, ForkRecord};
 use icns::{IconFamily, IconType, Image as Icon, PixelFormat};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::image::Image;
 
-/// The live Dock icon; the Fork icon recolours its plate only.
 const ARTWORK: &[u8] = include_bytes!("../icons/artwork.png");
 
-/// The plate's tone in `artwork.png` (S12).
 const PLATE: [u8; 3] = [0xe8, 0x57, 0x2a];
 
-/// How far (Euclidean, in RGB) a pixel may lie from the plate tone and still be plate, edge shading included.
 const PLATE_REACH: f64 = 60.0;
 
-/// The Fork the running App is on: its name and colour.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Fork {
     pub name: String,
     pub colour: ForkColour,
 }
 
-/// The managed state: `Some` while the App runs on a Fork's data folder.
 #[derive(Debug, Default)]
 pub(crate) struct Identity(pub Option<Fork>);
 
@@ -45,7 +38,6 @@ fn record(folder: &Path) -> Option<ForkRecord> {
     serde_json::from_str(&text).ok()
 }
 
-/// The Fork whose data folder is `folder`; `None` for the live folder or an unreadable `fork.json`.
 pub(crate) fn read(folder: &Path) -> Option<Fork> {
     record(folder).map(|record| Fork {
         name: record.name,
@@ -53,7 +45,6 @@ pub(crate) fn read(folder: &Path) -> Option<Fork> {
     })
 }
 
-/// The hue of the colour in `docs/design-system.md`, "Fork colour accents".
 fn hue(colour: ForkColour) -> f64 {
     match colour {
         ForkColour::Red => 355.0,
@@ -67,7 +58,6 @@ fn hue(colour: ForkColour) -> f64 {
     }
 }
 
-/// The light `--accent` of the colour in `docs/design-system.md`.
 pub(crate) fn accent(colour: ForkColour) -> [u8; 3] {
     match colour {
         ForkColour::Red => [0xcb, 0x00, 0x11],
@@ -81,7 +71,6 @@ pub(crate) fn accent(colour: ForkColour) -> [u8; 3] {
     }
 }
 
-/// Whether the colour is part of the plate, shading of its edge included.
 pub(crate) fn is_plate(rgb: [u8; 3]) -> bool {
     let sum: f64 = rgb
         .iter()
@@ -124,11 +113,9 @@ fn from_hsl(hue: f64, saturation: f64, lightness: f64) -> [u8; 3] {
         _ => (chroma, 0.0, second),
     };
     let base = lightness - chroma / 2.0;
-    // each channel is clamped to 0..1 before scaling to a byte.
     [r, g, b].map(|c| ((c + base).clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
-/// FA5980a: `artwork` (a PNG) with only its plate in the Fork colour's hue.
 pub(crate) fn render_icon(artwork: &[u8], colour: ForkColour) -> Result<Icon, String> {
     let mut icon = Icon::read_png(std::io::Cursor::new(artwork)).map_err(|e| e.to_string())?;
     if icon.pixel_format() != PixelFormat::RGBA {
@@ -145,7 +132,6 @@ pub(crate) fn render_icon(artwork: &[u8], colour: ForkColour) -> Result<Icon, St
     Ok(icon)
 }
 
-/// FA5980c: the Fork icon for the data folder `folder`; `None` keeps the live icon.
 #[cfg(any(test, target_vendor = "apple"))]
 pub(crate) fn fork_icon(folder: &Path) -> Option<Image<'static>> {
     let fork = read(folder)?;
@@ -153,14 +139,12 @@ pub(crate) fn fork_icon(folder: &Path) -> Option<Image<'static>> {
     Some(Image::new_owned(icon.into_data().into_vec(), 1024, 1024))
 }
 
-/// AI7152a: the icon of a Channel whose plate is `colour`.
 #[cfg(any(test, target_vendor = "apple"))]
 pub(crate) fn channel_icon(colour: ForkColour) -> Option<Image<'static>> {
     let icon = render_icon(ARTWORK, colour).ok()?;
     Some(Image::new_owned(icon.into_data().into_vec(), 1024, 1024))
 }
 
-/// The PNG bytes of `image`, which the native icon call takes.
 #[cfg(any(test, target_vendor = "apple"))]
 pub(crate) fn png(image: &Image<'_>) -> Option<Vec<u8>> {
     let icon = Icon::from_data(
@@ -175,7 +159,6 @@ pub(crate) fn png(image: &Image<'_>) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// FA5980d: the window title; a Fork's name is never dropped from it.
 pub(crate) fn window_title(fork: Option<&str>, title: &str) -> String {
     match fork {
         Some(name) => format!("{title} — {name}"),
@@ -183,7 +166,6 @@ pub(crate) fn window_title(fork: Option<&str>, title: &str) -> String {
     }
 }
 
-/// FA5980d: the menu-bar mark's pixels for a Fork: the glyph's alpha in the Fork colour's Token.
 pub(crate) fn tint(image: &Image<'_>, colour: ForkColour) -> Image<'static> {
     let [r, g, b] = accent(colour);
     let mut rgba = image.rgba().to_vec();
@@ -193,7 +175,6 @@ pub(crate) fn tint(image: &Image<'_>, colour: ForkColour) -> Image<'static> {
     Image::new_owned(rgba, image.width(), image.height())
 }
 
-/// The mean of `rgba` over `factor` by `factor` blocks, weighted by alpha.
 fn shrink(rgba: &[u8], side: usize, factor: usize) -> Vec<u8> {
     let out = side / factor;
     let mut small = vec![0u8; out * out * 4];
@@ -258,7 +239,6 @@ fn escape(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// A name safe as a folder name and bundle identifier part.
 fn slug(text: &str) -> String {
     text.chars()
         .map(|c| {
@@ -293,8 +273,6 @@ fn shell_quote(path: &Path) -> String {
     format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
 }
 
-/// U6266b: the `.app`'s executable: Finder gives the binary no environment, so it names the Fork's
-/// folder and drops the live App's per-instance variables before it runs the binary.
 fn launcher_script(fork: &Path, binary: &Path) -> String {
     format!(
         "#!/bin/sh\nunset ROUNDUP_DEV_PORT ROUNDUP_RUPD_BIN\nROUNDUP_DATA_DIR={} exec {} \"$@\"\n",
@@ -303,13 +281,10 @@ fn launcher_script(fork: &Path, binary: &Path) -> String {
     )
 }
 
-/// FA5980b: `<fork>/<name>.app`, its executable a launcher that runs `binary` on the Fork. Replaces an earlier one;
-/// a failure leaves no half-made bundle.
 pub(crate) fn make(fork: &Path, binary: &Path) -> Result<PathBuf, String> {
     make_from(fork, binary, ARTWORK)
 }
 
-/// The `.app` file stem of a Fork's name; `None` when empty.
 pub(crate) fn file_name(name: &str) -> Option<String> {
     let file: String = name
         .chars()
@@ -361,7 +336,6 @@ fn make_from(fork: &Path, binary: &Path, artwork: &[u8]) -> Result<PathBuf, Stri
         }
         #[cfg(not(unix))]
         return Err("a Fork's .app needs a unix launcher".into());
-        // A renamed Fork leaves no `.app` of its old name behind.
         for entry in fs::read_dir(fork).map_err(io)?.flatten() {
             if entry.path().extension().is_some_and(|ext| ext == "app") {
                 fs::remove_dir_all(entry.path()).map_err(io)?;
@@ -418,8 +392,6 @@ mod tests {
         d.min(360.0 - d)
     }
 
-    /// The mean hue of the plate pixels of `to`, which must equal `from` outside the plate, and how
-    /// many plate pixels there are.
     fn plate_hue(from: &Icon, to: &[u8]) -> (f64, usize) {
         let (mut sin, mut cos, mut plate) = (0.0f64, 0.0f64, 0usize);
         for (a, b) in from
@@ -471,7 +443,6 @@ mod tests {
         let rgba = |colour| channel_icon(colour).unwrap().rgba().to_vec();
         assert_ne!(rgba(ForkColour::Violet), rgba(ForkColour::Blue));
         assert_ne!(rgba(ForkColour::Violet), rgba(ForkColour::Orange));
-        // The bundles' committed icons are those renders; Stable's is the artwork itself.
         let committed = |name: &str| {
             let path = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("icons")
@@ -484,7 +455,6 @@ mod tests {
         assert_eq!(committed("dev@2x.png"), rgba(ForkColour::Violet));
         assert_eq!(committed("source@2x.png"), rgba(ForkColour::Blue));
         assert_eq!(committed("icon@2x.png"), source().into_data().into_vec());
-        // The plate hue of each bundle's icon is its Channel's, within 6° of `docs/design-system.md`.
         let from = source();
         for (name, colour) in [
             ("dev@2x.png", ForkColour::Violet),
@@ -499,7 +469,6 @@ mod tests {
     #[test]
     fn ai7152e_a_colliding_fork_still_resolves_and_makes_its_app() {
         let tmp = tempfile::tempdir().unwrap();
-        // Violet is Dev's plate; the second Fork also repeats the first one's name.
         let older = fork_in(tmp.path(), "a", "main", ForkColour::Violet);
         let later = fork_in(tmp.path(), "b", "Main", ForkColour::Violet);
         for (folder, name) in [(&older, "main"), (&later, "Main")] {
@@ -526,7 +495,6 @@ mod tests {
             .iter()
             .zip(to.data().as_chunks::<4>().0.iter())
         {
-            // a faint edge pixel carries too little alpha to see.
             for c in (0..3).filter(|_| a[3] > 200) {
                 assert!(a[c].abs_diff(b[c]) <= 24, "{a:?} {b:?}");
             }

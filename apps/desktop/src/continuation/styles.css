@@ -1,15 +1,12 @@
-/* U7211a: the line floats over the Terminal's top inset (Pane's `over`), on its own ground like any overlay line. */
 .floating-line.resume-bar {
   padding-inline: var(--space-2);
 }
 
-/* #7271: a surface and one hairline on the lower edge (inside the row's height) read it as chrome, not output. */
 .floating-line.resume-bar {
   background: var(--surface);
   border-block-end: var(--hairline-width) solid var(--hairline);
 }
 
-/* The actions follow the text they act on instead of sitting at the far edge. */
 .floating-line.resume-bar :is(.ink, .floating-status) {
   flex: 0 1 auto;
 }
