@@ -1,5 +1,4 @@
 use super::*;
-use crate::RECEIPT_BOUND;
 use provenance::now_ms;
 
 impl Agents {
