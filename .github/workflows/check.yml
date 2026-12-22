@@ -571,11 +571,11 @@ jobs:
         with: { name: 'unsigned-bundles-${{ matrix.channel }}', path: 'unsigned-bundles/${{ matrix.channel }}/', if-no-files-found: error, retention-days: 1 }
 
   # T7295: the web lanes' `rupd`, `rup` and test core, built once per Rust source tree and cached under that tree's hash. A PR that changes no Rust restores the build `main` saved,
-  # so no web lane installs a toolchain or compiles (154 s of each lane's setup in run 43959571073); a PR that changes Rust builds once here, not once per lane.
+  # so no web lane installs a toolchain or compiles (154 s of each lane's setup in run 43959571073); a PR that changes Rust builds once here, not once per lane. L121: a push builds on the OVH box, whose heavy pool takes no PR: on 2026-12-22 `main`'s build waited 32 min for a hosted runner.
   daemon:
     needs: plan
     if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.plan.outputs.daemon_hit != 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && github.event_name == 'push' && '["self-hosted","linux","ovh-heavy"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 20
     env:
       CARGO_TARGET_DIR: target
@@ -588,14 +588,10 @@ jobs:
           sparse-checkout: |
             /*
             !/crates/perf/evidence/
-      - uses: ./.github/actions/setup
-        with:
-          rust: 'build'
-          node: 'false'
-      - uses: actions/cache/save@v5
-        with:
-          path: ${{ env.DAEMON_BINARIES }}
-          key: ${{ needs.plan.outputs.daemon_key }}
+      - { if: runner.environment != 'self-hosted', uses: ./.github/actions/setup, with: { rust: 'build', node: 'false' } }
+      - if: runner.environment == 'self-hosted'
+        run: rustup toolchain install && CARGO_INCREMENTAL=0 cargo build -p rupd -p rup -p terminal --features terminal/test-support
+      - { uses: actions/cache/save@v5, with: { path: '${{ env.DAEMON_BINARIES }}', key: '${{ needs.plan.outputs.daemon_key }}' } }
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'daemon' } }
 
   # CI7297b: a PR's changed web test files, and only those, at once after `plan`, so the author reads the failure of their own test before the full verdict. Only the `app` and

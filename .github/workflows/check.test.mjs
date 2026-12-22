@@ -431,7 +431,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
         assert.equal(runsOn.includes('ovh-light'), false, `${file}:${jobName} must never route to ovh-light`);
       }
 
-      if (!runsOn.includes('OVH_LIGHT')) continue;
+      if (!runsOn.includes('"ovh-light"')) continue;
       routedCount += 1;
 
       const base = {
@@ -476,6 +476,19 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
   }
 
   assert.equal(routedCount, 22);
+});
+
+test('test_l121_ovh_heavy_takes_only_the_daemon_build_of_a_push', () => {
+  const { daemon } = parse(readFileSync(join(root, '.github/workflows/check.yml'), 'utf8')).jobs;
+  const on = (event_name, OVH_LIGHT) => evalRunsOn(daemon['runs-on'], { github: { event_name }, vars: { OVH_LIGHT } });
+
+  assert.deepEqual(on('push', '1'), ['self-hosted', 'linux', 'ovh-heavy']);
+  assert.deepEqual(on('push', '0'), ['ubuntu-24.04'], 'OVH off');
+  assert.deepEqual(on('pull_request', '1'), ['ubuntu-24.04'], 'a PR, from a fork or not');
+
+  const setup = readFileSync(join(root, '.github/actions/setup/action.yml'), 'utf8');
+  const build = daemon.steps.map(step => step.run ?? '').join('\n').match(/cargo build .*/)[0];
+  assert.ok(setup.includes(`${build};`), `the cache key hashes setup's build line, not the box's: ${build}`);
 });
 
 test('test_l34_l82_triage_and_fix_triggers_cut_churn', () => {
