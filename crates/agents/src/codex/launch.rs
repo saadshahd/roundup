@@ -1,16 +1,17 @@
 //! CA2, A9254b: what an Agent's Codex is started with: `--cd <cwd>`, `-c` overrides for the Model,
 //! the Effort, the Brief, the `roundup` MCP server and the hooks, and the opening prompt as the
 //! final positional. The hooks are `UserPromptSubmit` for naming, with its trust, and the pinned
-//! moo.md plugins' own. CA6: no other flag, since a Codex release may lack it. The user's login
-//! stays in the vendor's own home: nothing is set or copied there, and the only reads there are
-//! whether a moo plugin is installed and the configured Model (CA7).
+//! moo.md plugins' own; CA9 lists those plugins' skills after the Brief. CA6: no other flag, since
+//! a Codex release may lack it. The user's login stays in the vendor's own home: nothing is set or
+//! copied there, and the only reads there are whether a moo plugin is installed and the configured
+//! Model (CA7).
 
 use crate::Role;
 use crate::brief;
 use crate::guard::marks::PROJECT_DATA;
 use crate::id::AgentId;
 use crate::launch_files::{discard_dir, is_symlink, path_with, resolve};
-use crate::plugins::materialize_selected;
+use crate::plugins::{PLUGINS, front_matter, materialize_selected};
 use rpc::{RpcError, code};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -20,8 +21,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 const BIN_VARIABLE: &str = "ROUNDUP_CODEX_BIN";
-/// The pinned plugins that carry Codex hooks (`hooks/codex.json`); the rest only add skills, which
-/// Codex loads from an install in its own home and no launch flag can supply.
+/// The pinned plugins that carry Codex hooks (`hooks/codex.json`); the rest only add skills.
 const HOOKED: [&str; 3] = ["hope", "hunch", "hold"];
 /// The marketplace name moo.md's `.agents/plugins/marketplace.json` gives its plugins.
 const MARKETPLACE: &str = "moo-md";
@@ -163,12 +163,17 @@ pub(super) fn launch_with(
     }
     // CA2: `developer_instructions` adds to Codex's own base instructions; `model_instructions_file`
     // would replace them. The Brief is the same text every Engine gets (E9).
-    set(format!(
-        "developer_instructions={}",
-        text(&brief::text(request.role, request.mcp, request.reports))
-    ));
+    let Moo {
+        mut hooks,
+        env: moo_env,
+        skills,
+    } = unpack_moo(&var, request, id)?;
+    let mut instructions = brief::text(request.role, request.mcp, request.reports);
+    if !skills.is_empty() {
+        instructions = format!("{instructions}\n\n{skills}");
+    }
+    set(format!("developer_instructions={}", text(&instructions)));
     let hook_command = format!("{rup_quoted} signal \"$ROUNDUP_AGENT_ID\"; echo '{{}}'");
-    let (mut hooks, moo_env) = moo_hooks(&var, request, id)?;
     hooks
         .entry("UserPromptSubmit".to_owned())
         .or_default()
@@ -235,14 +240,20 @@ pub(super) fn launch_with(
     Ok((argv, env))
 }
 
-/// Hook groups by event, and the environment those hooks read.
-type MooHooks = (BTreeMap<String, Vec<Value>>, BTreeMap<String, String>);
+/// What the moo plugins roundup brings add to a launch: hook groups by event, the environment
+/// those hooks read, and the skill list (empty when it brings none).
+#[derive(Default)]
+struct Moo {
+    hooks: BTreeMap<String, Vec<Value>>,
+    env: BTreeMap<String, String>,
+    skills: String,
+}
 
-fn moo_hooks(
+fn unpack_moo(
     var: &impl Fn(&str) -> Option<OsString>,
     request: &Request<'_>,
     id: AgentId,
-) -> Result<MooHooks, RpcError> {
+) -> Result<Moo, RpcError> {
     let installed = |name: &str| {
         codex_home(var).is_some_and(|home| {
             home.join("plugins/cache")
@@ -251,10 +262,13 @@ fn moo_hooks(
                 .is_dir()
         })
     };
-    let bundled: Vec<&str> = HOOKED.into_iter().filter(|name| !installed(name)).collect();
-    let mut events: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    let bundled: Vec<&str> = PLUGINS
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| !installed(name))
+        .collect();
     if bundled.is_empty() {
-        return Ok((events, BTreeMap::new()));
+        return Ok(Moo::default());
     }
     // A13: a symlinked agents folder, or one where the launch folder goes, could land a write
     // anywhere, so refuse before anything is written.
@@ -268,16 +282,18 @@ fn moo_hooks(
             ));
         }
     }
+    // An earlier launch may have left a plugin since installed, or an older pin's files, and the
+    // unpacked tree must hold exactly the selection.
+    discard_dir(&moo).map_err(RpcError::internal)?;
     materialize_selected(&moo, MANIFEST, &bundled).map_err(RpcError::internal)?;
-    for name in &bundled {
-        std::fs::create_dir_all(state.join(name)).map_err(RpcError::internal)?;
-    }
     let exports = |name: &str| {
         format!(
             "export PLUGIN_ROOT=\"$ROUNDUP_MOO_ROOT/{name}\" PLUGIN_DATA=\"$ROUNDUP_MOO_DATA/{name}\" CLAUDE_PLUGIN_ROOT=\"$ROUNDUP_MOO_ROOT/{name}\" CLAUDE_PLUGIN_DATA=\"$ROUNDUP_MOO_DATA/{name}\"; "
         )
     };
-    for name in bundled {
+    let mut events: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    for &name in bundled.iter().filter(|name| HOOKED.contains(name)) {
+        std::fs::create_dir_all(state.join(name)).map_err(RpcError::internal)?;
         let file =
             std::fs::read(moo.join(name).join("hooks/codex.json")).map_err(RpcError::internal)?;
         let file: Value = serde_json::from_slice(&file).map_err(RpcError::internal)?;
@@ -306,7 +322,65 @@ fn moo_hooks(
         ("ROUNDUP_MOO_ROOT".to_owned(), text(&moo)?),
         ("ROUNDUP_MOO_DATA".to_owned(), text(&state)?),
     ]);
-    Ok((events, env))
+    Ok(Moo {
+        hooks: events,
+        env,
+        skills: skill_list(&moo, &bundled)?,
+    })
+}
+
+/// CA9: the skills of the plugins `names` unpacked under `root`, for the model to read by path:
+/// Codex lists a skill itself only from its own home. The wording follows Codex's own skill list,
+/// so a skill here and an installed one are used alike.
+pub(super) fn skill_list(root: &Path, names: &[&str]) -> Result<String, RpcError> {
+    let mut list = format!(
+        "## Skills\n\nA skill is a set of local instructions to follow that is stored in a `SKILL.md` \
+         file. Below are skills that can be used, besides any listed elsewhere. Each entry is \
+         `<plugin>:<skill>: description`, and its file is \
+         `{}/<plugin>/skills/<skill>/SKILL.md`.\n\n### Available skills",
+        root.display()
+    );
+    for plugin in names {
+        let mut skills: Vec<PathBuf> = std::fs::read_dir(root.join(plugin).join("skills"))
+            .map_err(RpcError::internal)?
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect::<std::io::Result<_>>()
+            .map_err(RpcError::internal)?;
+        // A `skills/` folder also holds code the skills share, which is no skill.
+        skills.retain(|entry| entry.join("SKILL.md").is_file());
+        skills.sort();
+        for skill in skills {
+            let text =
+                std::fs::read_to_string(skill.join("SKILL.md")).map_err(RpcError::internal)?;
+            let broken = || RpcError::internal(format!("{} has no description", skill.display()));
+            let fields = front_matter(&text).ok_or_else(broken)?;
+            // A skill only the user may call is not the model's to pick.
+            if fields
+                .get("disable-model-invocation")
+                .is_some_and(|value| value.eq_ignore_ascii_case("true"))
+            {
+                continue;
+            }
+            let (name, description) = fields
+                .get("name")
+                .zip(fields.get("description"))
+                .ok_or_else(broken)?;
+            list.push_str(&format!("\n- {plugin}:{name}: {description}"));
+        }
+    }
+    list.push_str(
+        "\n\n### How to use skills\n\
+         - Trigger rules: If the user names a skill (with `$SkillName` or plain text) OR the task \
+         clearly matches a skill's description shown above, you must use that skill for that turn. \
+         Multiple mentions mean use them all. Do not carry skills across turns unless re-mentioned.\n\
+         - Missing/blocked: If a named skill isn't in the list or the path can't be read, say so \
+         briefly and continue with the best fallback.\n\
+         - After deciding to use a skill, open and read its `SKILL.md` completely before taking task \
+         actions. If a read is truncated or paginated, continue until EOF.\n\
+         - When `SKILL.md` references relative paths or `${CLAUDE_SKILL_DIR}`, resolve them from the \
+         directory containing that `SKILL.md`. A skill it names without a plugin is the one listed above.",
+    );
+    Ok(list)
 }
 
 /// The home Codex reads its config and installed plugins from: `CODEX_HOME`, else `~/.codex`.
