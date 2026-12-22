@@ -1,5 +1,9 @@
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const END_BOUND: Duration = Duration::from_secs(5);
 
 pub fn isolate(
     command: &mut Command,
@@ -26,42 +30,118 @@ pub fn isolate(
     );
 }
 
-pub fn end_cores(home: &Path, core: &Path, path: &std::ffi::OsStr, survivors: bool) {
-    stop_sessions(home, core, path);
-    if !survivors {
-        kill_under(home);
+pub struct ScratchHome(PathBuf);
+
+impl ScratchHome {
+    pub fn new(home: &Path) -> io::Result<Self> {
+        Self::outside(&real_homes(std::env::var_os("HOME"))?, home)
+    }
+
+    pub fn outside(real: &[PathBuf], home: &Path) -> io::Result<Self> {
+        let resolved = match (home.canonicalize(), home.parent(), home.file_name()) {
+            (Ok(found), ..) => found,
+            (Err(_), Some(parent), Some(name)) => parent.canonicalize()?.join(name),
+            (Err(err), ..) => return Err(err),
+        };
+        let temporary = [std::env::temp_dir(), PathBuf::from("/tmp")]
+            .iter()
+            .filter_map(|dir| dir.canonicalize().ok())
+            .any(|dir| resolved != dir && resolved.starts_with(dir));
+        let is_real = real
+            .iter()
+            .any(|dir| dir.canonicalize().is_ok_and(|dir| dir == resolved));
+        if !temporary || is_real {
+            return Err(io::Error::other(format!(
+                "{} is no scratch HOME: a test ends processes only under a temporary folder",
+                home.display()
+            )));
+        }
+        Ok(Self(home.to_owned()))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
     }
 }
 
-fn kill_under(home: &Path) {
-    let Ok(table) = Command::new("ps")
-        .args(["axeww", "-o", "pid=,command="])
-        .stderr(Stdio::null())
-        .output()
-    else {
-        return;
-    };
-    let wanted = format!("HOME={}", home.display());
-    for line in String::from_utf8_lossy(&table.stdout).lines() {
-        let (pid, rest) = line.trim().split_once(' ').unwrap_or_default();
-        let held = rest.match_indices(&wanted).any(|(at, _)| {
-            rest[..at].ends_with(' ')
-                && rest[at + wanted.len()..]
-                    .chars()
-                    .next()
-                    .is_none_or(char::is_whitespace)
-        });
-        if held
-            && pid
-                .parse::<u32>()
-                .is_ok_and(|pid| pid != std::process::id())
-        {
-            let _ = Command::new("kill")
-                .args(["-9", pid])
-                .stderr(Stdio::null())
-                .status();
-        }
+pub fn end_cores(
+    home: &ScratchHome,
+    core: Option<&Path>,
+    path: &std::ffi::OsStr,
+) -> io::Result<()> {
+    let home = home.path();
+    if let Some(core) = core {
+        stop_sessions(home, core, path);
     }
+    let started = Instant::now();
+    loop {
+        let held = running_under(home)?;
+        if held.is_empty() {
+            return Ok(());
+        }
+        if started.elapsed() > END_BOUND {
+            return Err(io::Error::other(format!(
+                "still running under {}: {held:?}",
+                home.display()
+            )));
+        }
+        Command::new("kill")
+            .arg("-9")
+            .args(&held)
+            .stderr(Stdio::null())
+            .status()?;
+        std::thread::park_timeout(Duration::from_millis(50));
+    }
+}
+
+fn running_under(home: &Path) -> io::Result<Vec<String>> {
+    let table = output(Command::new("ps").args(["axeww", "-o", "pid=,ppid=,command="]))?;
+    Ok(held_by(&table, home, std::process::id()))
+}
+
+pub fn held_by(table: &str, home: &Path, own: u32) -> Vec<String> {
+    let rows: Vec<(&str, &str, &str)> = table
+        .lines()
+        .filter_map(|line| {
+            let (pid, rest) = line.trim().split_once(' ')?;
+            let (parent, command) = rest.trim_start().split_once(' ')?;
+            Some((pid, parent, command))
+        })
+        .collect();
+    let own = own.to_string();
+    let mut spared = vec![own.as_str()];
+    while let Some((_, parent, _)) = rows
+        .iter()
+        .find(|(pid, parent, _)| spared.last() == Some(pid) && !spared.contains(parent))
+    {
+        spared.push(parent);
+    }
+    let wanted = format!("HOME={}", home.display());
+    rows.iter()
+        .filter(|(pid, ..)| !spared.contains(pid))
+        .filter(|(.., command)| command.split_whitespace().any(|word| word == wanted))
+        .map(|(pid, ..)| (*pid).to_owned())
+        .collect()
+}
+
+fn output(command: &mut Command) -> io::Result<String> {
+    let out = command.output()?;
+    if out.status.success() {
+        return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
+    }
+    Err(io::Error::other(format!(
+        "{command:?} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    )))
+}
+
+pub fn real_homes(home: Option<std::ffi::OsString>) -> io::Result<Vec<PathBuf>> {
+    let account = output(Command::new("sh").args(["-c", "eval echo \"~$(id -un)\""]))?;
+    Ok(home
+        .map(PathBuf::from)
+        .into_iter()
+        .chain([PathBuf::from(account.trim_end())])
+        .collect())
 }
 
 fn stop_sessions(home: &Path, core: &Path, path: &std::ffi::OsStr) {

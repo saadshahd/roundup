@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 
 GUARD = Path(__file__).resolve().parent / 'leftovers.py'
+SLEEP = [sys.executable, '-c', 'import time; time.sleep(60)']
 
 
 def guard(run_id):
@@ -26,7 +27,7 @@ class Leftovers(unittest.TestCase):
     def test_tp11049d_a_leftover_process_fails_the_guard(self):
         run_id = f'made-up-{uuid.uuid4()}'
         env = dict(os.environ, NEXTEST_RUN_ID=run_id, NEXTEST_TEST_NAME='x::left_over')
-        child = subprocess.Popen(['sleep', '60'], env=env)
+        child = subprocess.Popen(SLEEP, env=env)
         try:
             time.sleep(0.2)
             result = guard(run_id)
@@ -38,6 +39,23 @@ class Leftovers(unittest.TestCase):
         finally:
             child.kill()
             child.wait()
+
+    def test_tp11049d_a_core_known_only_by_its_scratch_home_fails_the_guard(self):
+        run_id, other = str(uuid.uuid4()), str(uuid.uuid4())
+        children = [
+            subprocess.Popen(SLEEP, env={'HOME': f'/tmp/rh{run[:8]}x1y2z3'}) for run in (run_id, other)
+        ]
+        try:
+            time.sleep(0.2)
+            result = guard(run_id)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f'leftover pid {children[0].pid}:', result.stderr)
+            children[0].wait(timeout=5)
+            self.assertIsNone(children[1].poll())
+        finally:
+            for child in children:
+                child.kill()
+                child.wait()
 
     def test_tp11049d_a_clean_run_passes_the_guard(self):
         started = time.monotonic()

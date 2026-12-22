@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""TP11049d: after a nextest run, kill every process still carrying a NEXTEST_RUN_ID and fail naming each.
+"""TP11049d: after a nextest run, kill every process still carrying a NEXTEST_RUN_ID, or the
+scratch HOME `rupd_harness.rs` names after its run, and fail naming each.
 
 Usage: leftovers.py [run-id]. With a run id only that run's processes count; with none, any run's.
 """
@@ -10,6 +11,7 @@ import subprocess
 import sys
 
 RUN = re.compile(r'(?:^|\s)NEXTEST_RUN_ID=(\S+)')
+HOME = re.compile(r'(?:^|\s)HOME=/tmp/rh(\S+)')
 TEST = re.compile(r'(?:^|\s)NEXTEST_TEST_NAME=(\S+)')
 ASSIGNMENT = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=')
 
@@ -21,13 +23,19 @@ def table():
     return out.stdout.splitlines()
 
 
+def of_run(rest, run_id):
+    run, home = RUN.search(rest), HOME.search(rest)
+    if not run_id:
+        return bool(run or home)
+    return bool(run and run.group(1) == run_id) or bool(home and home.group(1).startswith(run_id[:8]))
+
+
 def leftovers(lines, run_id=None, own=None):
     own = {os.getpid(), os.getppid()} if own is None else own
     found = []
     for line in lines:
         pid, _, rest = line.strip().partition(' ')
-        run = RUN.search(rest)
-        if not pid.isdigit() or int(pid) in own or not run or (run_id and run.group(1) != run_id):
+        if not pid.isdigit() or int(pid) in own or not of_run(rest, run_id):
             continue
         words = []
         for word in rest.split():
