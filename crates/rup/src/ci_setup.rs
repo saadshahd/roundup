@@ -1,7 +1,3 @@
-//! HU21, HU99: `rup ci setup [--secret <name>] [--runner <label>] [--container <image>]
-//! [--env <NAME=value>]...` writes `.github/workflows/roundup-ci.yml` in the current
-//! repo and commits nothing.
-
 use std::path::Path;
 
 use serde_json::Value;
@@ -13,7 +9,6 @@ const USAGE: &str = "usage: rup ci setup [--secret <name>] [--runner <label>] \
 [--container <image>] [--env <NAME=value>]...";
 const COMMIT: &str = env!("ROUNDUP_BUILD_COMMIT");
 
-/// The words a secret, plugin or marketplace name may hold: they go into YAML and a shell line.
 fn plain(word: &str) -> bool {
     !word.is_empty()
         && !word.starts_with('-')
@@ -22,7 +17,6 @@ fn plain(word: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "._-@/:".contains(c))
 }
 
-/// The `claude plugin` lines for what `.claude/settings.json` enables.
 fn plugin_lines(settings: &Value) -> Result<String, String> {
     let enabled = settings
         .get("enabledPlugins")
@@ -67,7 +61,6 @@ fn plugin_lines(settings: &Value) -> Result<String, String> {
         .join("\n          "))
 }
 
-/// What `rup ci setup` was asked to write.
 #[derive(Debug, Default)]
 pub struct Options {
     pub secret: Option<String>,
@@ -77,7 +70,6 @@ pub struct Options {
 }
 
 impl Options {
-    /// The flags after `rup ci setup`; every refusal carries the usage line.
     pub fn parse(args: &[&str]) -> Result<Self, String> {
         let bad = |why: String| format!("{why}\n{USAGE}");
         let mut options = Self::default();
@@ -119,12 +111,10 @@ fn shell_name(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// A JSON string is a double-quoted YAML scalar, so `${{ }}`, `: ` and `#` stay inside it.
 fn quoted(value: &str) -> String {
     Value::from(value).to_string()
 }
 
-/// The workflow for `commit`, with the plugins of `settings` and what `options` names.
 pub fn render(commit: &str, options: &Options, settings: &Value) -> Result<String, String> {
     let secret = options.secret.as_deref().unwrap_or(DEFAULT_SECRET);
     if !plain(secret) {
@@ -163,7 +153,6 @@ pub fn render(commit: &str, options: &Options, settings: &Value) -> Result<Strin
         ("@SECRET@", secret),
         ("@PLUGINS@", plugins.as_str()),
     ];
-    // One pass, so a value holding a marker is never substituted again.
     let mut out = String::with_capacity(TEMPLATE.len());
     let mut rest = TEMPLATE;
     while let Some(at) = rest.find('@') {
@@ -184,7 +173,6 @@ pub fn render(commit: &str, options: &Options, settings: &Value) -> Result<Strin
     Ok(out)
 }
 
-/// Write the file under `repo`; the message names what to commit.
 pub fn setup(repo: &Path, options: &Options, commit: &str) -> Result<String, String> {
     if commit.is_empty() {
         return Err("this rup was built without a git commit to pin".into());
@@ -207,7 +195,6 @@ pub fn setup(repo: &Path, options: &Options, commit: &str) -> Result<String, Str
     ))
 }
 
-/// `rup ci setup` with its flags.
 pub fn run(args: &[&str]) -> Result<(), String> {
     let options = Options::parse(args)?;
     let here = std::env::current_dir().map_err(|err| err.to_string())?;

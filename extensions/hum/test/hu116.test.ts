@@ -5,7 +5,6 @@ import { type Dollar, fakeDollar } from "./dollar.ts";
 
 const url = (number: number) => `https://github.com/o/r/issues/${number}`;
 
-/** The intake over a `gh` that lists issues 114, 111, 107 and 68, and Todos made before hum stored their links. */
 const intake = () => {
 	const filed: string[] = [];
 	let kept: Intake | undefined;

@@ -202,6 +202,7 @@ pub struct CiLink {
     pub status: Option<contracts::Status>,
 }
 
+#[derive(Default)]
 pub struct NewAgent<'a> {
     pub name: &'a str,
     pub parent: Option<&'a str>,

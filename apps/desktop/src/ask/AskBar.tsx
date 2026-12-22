@@ -1,3 +1,4 @@
+import type { RailNode } from "@contracts/agent/RailNode";
 import { dequal } from "dequal";
 import { plainFailure } from "../app/refusalCopy";
 import { doorStatus } from "../state/doorNode";
@@ -49,6 +50,22 @@ const followScroll = (field: HTMLTextAreaElement) => {
   if (tint) tint.scrollTop = field.scrollTop;
 };
 
+const startsMention = (text: string, name: string) => text.toLowerCase().startsWith(`@${name.toLowerCase()} `);
+
+const addressee = (nodes: readonly RailNode[], value: string, recipient: string | undefined, previous: { workstream: unknown; name: unknown; text: string }) => {
+  const captured = v.safeParse(v.string(), previous.workstream);
+  const previousName = v.safeParse(v.string(), previous.name);
+
+  const named = recipient === undefined
+    ? nodes.filter(node => node.kind === "workstream" && startsMention(value, node.name)).sort((a, b) => b.name.length - a.name.length)[0]
+    : nodes.find(node => node.kind === "workstream" && node.id === recipient);
+
+  const keep = recipient === undefined && captured.success && previousName.success && startsMention(value, previousName.output)
+    && !(named && named.name.length > previousName.output.length && !startsMention(previous.text, named.name));
+
+  return { workstream: keep ? captured.output : named?.id ?? null, name: keep ? previousName.output : named?.name ?? null };
+};
+
 export const AskBar = () => {
   const connected = useConnectedProject();
   const { asks, rail, daemonExit, drafts } = connected;
@@ -97,19 +114,7 @@ export const AskBar = () => {
 
   const setText = (value: string, recipient?: string) => {
     const previous = current();
-    const captured = v.safeParse(v.string(), previous?.value.workstream);
-    const previousName = v.safeParse(v.string(), previous?.value.name);
-    const starts = (text: string, name: string) => text.toLowerCase().startsWith(`@${name.toLowerCase()} `);
-
-    const named = recipient === undefined
-      ? rail.nodes.filter(node => node.kind === "workstream" && starts(value, node.name)).sort((a, b) => b.name.length - a.name.length)[0]
-      : rail.nodes.find(node => node.kind === "workstream" && node.id === recipient);
-
-    const keep = recipient === undefined && captured.success && previousName.success && starts(value, previousName.output)
-      && !(named && named.name.length > previousName.output.length && !starts(text(), named.name));
-
-    const workstream = keep ? captured.output : named?.id ?? null;
-    const name = keep ? previousName.output : named?.name ?? null;
+    const { workstream, name } = addressee(rail.nodes, value, recipient, { workstream: previous?.value.workstream, name: previous?.value.name, text: text() });
 
     const recovering = selected() !== null;
 
