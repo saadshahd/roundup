@@ -182,6 +182,7 @@ impl Host {
                 last_answer: contracts::extension::LastAnswer::default(),
                 description: None,
                 off: false,
+                toggles: agents::claude_code::Toggles::default(),
                 bundled: false,
             },
         );

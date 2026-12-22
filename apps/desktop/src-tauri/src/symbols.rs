@@ -37,7 +37,7 @@ fn kept_uuid(name: &str) -> Option<&str> {
 }
 
 fn prune(folder: &Path, newest: &str) -> std::io::Result<()> {
-    let mut held: Vec<_> = std::fs::read_dir(folder)?
+    let mut found: Vec<_> = std::fs::read_dir(folder)?
         .flatten()
         .filter(|entry| {
             entry
@@ -50,9 +50,9 @@ fn prune(folder: &Path, newest: &str) -> std::io::Result<()> {
             Some((modified, entry.path()))
         })
         .collect();
-    held.sort();
-    let excess = held.len().saturating_sub(KEEP);
-    for (_, path) in held
+    found.sort();
+    let excess = found.len().saturating_sub(KEEP);
+    for (_, path) in found
         .into_iter()
         .filter(|(_, path)| path.file_name().and_then(|name| name.to_str()) != Some(newest))
         .take(excess)
@@ -272,7 +272,7 @@ mod tests {
     fn ds11670c_the_eleventh_symbol_file_removes_the_oldest() {
         let folder = tempfile::tempdir().unwrap_or_else(|_| unreachable!());
         let uuid = |n: usize| format!("{n:08X}-0000-0000-0000-000000000000");
-        let start = SystemTime::now() - Duration::from_secs(10_000);
+        let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
         for n in 0..10 {
             let file = std::fs::File::create(folder.path().join(format!("{}{SUFFIX}", uuid(n))))
                 .unwrap_or_else(|_| unreachable!());

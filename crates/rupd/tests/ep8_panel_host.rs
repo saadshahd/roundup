@@ -86,7 +86,9 @@ async fn ep8_render_ids_after_a_rupd_restart_exceed_every_earlier_one() {
     let second = fx.render(&panel()).await;
     assert!(second > first);
     fx.restart();
-    fx.until_granted(&fx.app().await).await;
+    fx.daemon
+        .capabilities("hum", |row| row["granted"] == json!(["panel"]))
+        .await;
     let after = fx.render(&panel()).await;
     assert!(after > second, "{after} after {second}");
 }

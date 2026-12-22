@@ -1,9 +1,10 @@
-#[path = "rupd_harness.rs"]
-mod rupd_harness;
+#[path = "attested.rs"]
+mod attested;
 
+use attested::Attested;
 use rpc::{Client, RpcError};
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
@@ -38,128 +39,58 @@ fn panel() -> Value {
 }
 
 struct Fx {
-    daemon: rupd_harness::Rupd,
-    secret: String,
-    bin: PathBuf,
+    daemon: Attested,
     base: PathBuf,
     ext: PathBuf,
     _root: tempfile::TempDir,
 }
 
-fn spawn(bin: &std::path::Path, base: &std::path::Path) -> (rupd_harness::Rupd, String) {
-    let mut daemon = rupd_harness::start(bin, &base.join("proj"), true, |cmd| {
-        cmd.env("HOME", base.join("home"))
-            .env("ROUNDUP_RUP_BIN", bin.with_file_name("rup"))
-            .env("ROUNDUP_SIDECAR_DIR", base.join("unused-sidecar"))
-            .env("CLAUDE_CONFIG_DIR", base.join("config"))
-            .env("ROUNDUP_DATA_DIR", base.join("data"))
-            .arg("--notify-bound")
-            .stdout(Stdio::piped());
-    });
-    let mut line = [0u8; 76];
-    daemon
-        .child
-        .stdout
-        .as_mut()
-        .unwrap()
-        .read_exact(&mut line)
-        .unwrap();
-    let secret = std::str::from_utf8(&line)
-        .unwrap()
-        .strip_prefix("rupd-bound ")
-        .and_then(|rest| rest.strip_suffix('\n'))
-        .unwrap()
-        .to_owned();
-    (daemon, secret)
-}
-
 impl Fx {
     async fn start() -> Self {
+        let manifest =
+            json!({"name": "hum", "module": "index.mjs", "permissions": [], "uses": ["panel"]});
+        Self::start_with(&manifest, MODULE, &panel()).await
+    }
+
+    async fn start_with(manifest: &Value, module: &str, panel: &Value) -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
-        let ext = base.join("home/.roundup/extensions/hum");
-        std::fs::create_dir_all(base.join("proj")).unwrap();
-        std::fs::create_dir_all(base.join("data")).unwrap();
+        let name = manifest["name"].as_str().unwrap();
+        let ext = base.join("home/.roundup/extensions").join(name);
         std::fs::create_dir_all(&ext).unwrap();
-        std::fs::write(ext.join("panel.json"), panel().to_string()).unwrap();
-        std::fs::write(
-            ext.join("rup-extension.json"),
-            json!({"name": "hum", "module": "index.mjs", "permissions": [], "uses": ["panel"]})
-                .to_string(),
-        )
-        .unwrap();
-        std::fs::write(ext.join("index.mjs"), MODULE).unwrap();
-        let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
-        let (daemon, secret) = spawn(&bin, &base);
-        let fx = Self {
+        std::fs::write(ext.join("panel.json"), panel.to_string()).unwrap();
+        std::fs::write(ext.join("rup-extension.json"), manifest.to_string()).unwrap();
+        std::fs::write(ext.join("index.mjs"), module).unwrap();
+        let daemon = Attested::start(&base, "proj", |_| {});
+        let uses: Vec<&str> = manifest["uses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        daemon.approve(name, name, &uses).await.unwrap();
+        daemon
+            .capabilities(name, |row| row["granted"] == manifest["uses"])
+            .await;
+        Self {
             daemon,
-            secret,
-            bin,
             base,
             ext,
             _root: root,
-        };
-        fx.approve().await;
-        fx
-    }
-
-    async fn approve(&self) {
-        let app = self.app().await;
-        let mut tick = tokio::time::interval(Duration::from_millis(50));
-        for _ in 0..400 {
-            let listed = app
-                .request("extension.capabilities", Value::Null)
-                .await
-                .unwrap();
-            if listed.as_array().is_some_and(|rows| !rows.is_empty()) {
-                break;
-            }
-            tick.tick().await;
         }
-        app.request(
-            "extension.approve",
-            json!({"dir": "hum", "name": "hum", "uses": ["panel"]}),
-        )
-        .await
-        .unwrap();
-        self.until_granted(&app).await;
-    }
-
-    async fn until_granted(&self, app: &Client) {
-        let mut tick = tokio::time::interval(Duration::from_millis(25));
-        for _ in 0..400 {
-            let listed = app
-                .request("extension.capabilities", Value::Null)
-                .await
-                .unwrap();
-            if listed[0]["granted"] == json!(["panel"]) {
-                return;
-            }
-            tick.tick().await;
-        }
-        panic!("panel was never granted");
     }
 
     fn restart(&mut self) {
-        self.daemon.leave_survivors();
-        let _ = self.daemon.child.kill();
-        let _ = self.daemon.child.wait();
-        let (daemon, secret) = spawn(&self.bin, &self.base);
-        self.daemon = daemon;
-        self.secret = secret;
+        self.daemon.kill();
+        self.daemon = Attested::start(&self.base, "proj", |_| {});
     }
 
     async fn plain(&self) -> Client {
-        Client::connect(&self.daemon.socket).await.unwrap()
+        self.daemon.user().await
     }
 
     async fn app(&self) -> Client {
-        let client = self.plain().await;
-        client
-            .request("app.attest", json!({ "secret": self.secret }))
-            .await
-            .unwrap();
-        client
+        self.daemon.app().await
     }
 
     fn lines(&self, file: &str) -> Vec<Value> {
@@ -185,18 +116,7 @@ impl Fx {
     async fn show(&self, panel: &Value) -> Value {
         std::fs::write(self.ext.join("panel.json"), panel.to_string()).unwrap();
         let before = self.lines("shown.log").len();
-        let user = self.plain().await;
-        let mut tick = tokio::time::interval(Duration::from_millis(50));
-        for _ in 0..400 {
-            if user
-                .request("action.run", json!({"name": "panel.show"}))
-                .await
-                .is_ok()
-            {
-                break;
-            }
-            tick.tick().await;
-        }
+        self.daemon.run("panel.show").await;
         self.until_lines("shown.log", before + 1)
             .await
             .pop()
