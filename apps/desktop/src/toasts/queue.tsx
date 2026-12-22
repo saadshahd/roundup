@@ -143,6 +143,16 @@ const createHold = (busy: () => boolean, room: (busy: boolean) => number, show: 
   };
 };
 
+/** The newest two Entries show and, past three, one summary card stands for the rest. The summary is the oldest card, so it rests last; its count changes in place, since showing it again would restart its time (UNL2a). */
+const placement = (all: readonly Entry[], displayed: ReadonlySet<string>) => {
+  const hidden = all.length > MOST_SHOWN ? all.length - (MOST_SHOWN - 1) : 0;
+  const cards = hidden > 0 ? all.slice(0, MOST_SHOWN - 1) : all;
+  const summarised = hidden > 0 && displayed.has(MORE);
+  const staying = new Set(hidden > 0 && !summarised ? [] : [...cards.map((entry) => entry.id), ...(summarised ? [MORE] : [])]);
+
+  return { hidden, cards, summarised, leaving: [...displayed].filter((id) => !staying.has(id)) };
+};
+
 /** U410 to U414. Event policy lives here: queued Toasts while away, coalescing by Agent, the summary card and the one-per-second sound. Lifetimes belong to the shared Toast; with nothing pushed, nothing runs. */
 export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () => number = Date.now, busy: () => boolean = () => false): ToastQueue => {
   // `sync` plans from the list straight after a change, before a signal would commit it, so the list lives here and the signal only publishes it.
@@ -231,22 +241,14 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
 
   const shown = createMemo(() => Math.min(published().length, MOST_SHOWN));
 
-  /** Shows the newest two Entries and, past three, one summary card standing for the rest. The summary is the oldest card, so it rests last; its count changes in place, since showing it again would restart its time (UNL2a). */
   function sync() {
     runWithOwner(owner, placeCards);
   }
 
   function placeCards() {
-    const all = list;
-    const hidden = all.length > MOST_SHOWN ? all.length - (MOST_SHOWN - 1) : 0;
-    const cards = hidden > 0 ? all.slice(0, MOST_SHOWN - 1) : all;
+    const { hidden, cards, summarised, leaving } = placement(list, displayed);
 
-    const summarised = hidden > 0 && displayed.has(MORE);
-    const staying = new Set(hidden > 0 && !summarised ? [] : [...cards.map((entry) => entry.id), ...(summarised ? [MORE] : [])]);
-
-    for (const id of displayed) {
-      if (staying.has(id)) continue;
-
+    for (const id of leaving) {
       displayed.delete(id);
       toast.remove(id);
     }
