@@ -23,13 +23,11 @@ it.each(cases)("u4463_space_requests_auto_once_from_the_head_%s_%s", async (seed
   await openShelf(seed, 288, width, 1512, "dark");
   await browser("set", "viewport", "1512", "950");
 
-  // The empty seed's existing Workstream action supplies the scenario's scoped Workstream.
   if (seed === "empty-project") {
     await evaluate(`window.__fake.app.rpc('rail.createWorkstream', {name:'Research', parent:null})`);
     await settle();
   }
 
-  // Keep the dense seed's Todos in scope so refusal captures include its progress line.
   if (seed === "tree-40") {
     await evaluate(`(async () => {
       const todos = await window.__fake.app.rpc('todo.list', null);
@@ -37,7 +35,6 @@ it.each(cases)("u4463_space_requests_auto_once_from_the_head_%s_%s", async (seed
     })()`);
   }
 
-  // The App opens a requesting descendant; this Auto observer needs the Workstream itself.
   if (seed === "tree-40") {
     await evaluate(`(async () => {
       const tree = await window.__fake.app.rpc('rail.tree', null);
@@ -50,7 +47,6 @@ it.each(cases)("u4463_space_requests_auto_once_from_the_head_%s_%s", async (seed
   await browser("wait", target);
   await browser("click", `${target} .name`);
   await browser("wait", ".shelf-bar [role=switch]");
-  // Acknowledge Auto through the Workstream event.
   await evaluate(`(async () => {
     let tree = await window.__fake.app.rpc('rail.tree', {});
     window.__fake.app.handlers['workstream.setAuto'] = ({id, auto}) => {

@@ -1,7 +1,6 @@
 import { toBase64 } from "./base64";
 import type { Emulator } from "./emulator";
 
-/** Tauri may run two `rpc` calls out of order, so at most one write is in flight; what is typed meanwhile goes as one write. */
 export const createTyping = (emulator: Emulator, write: (data: string) => Promise<boolean>) => {
   let typed: number[] = [];
   let writing = false;

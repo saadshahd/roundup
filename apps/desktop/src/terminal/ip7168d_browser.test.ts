@@ -11,7 +11,6 @@ const write = (text: string) =>
 const drawn = (text: string) =>
   `[...document.querySelectorAll('.pane-host .xterm-rows')].some(rows => rows.textContent.includes('${text}'))`;
 
-/** xterm pauses from an `IntersectionObserver` notification; this observer is made after xterm's, so it is told once xterm has been. */
 const outsideViewport = () =>
   read(`new Promise(resolve => {
     const observer = new IntersectionObserver(entries => {
@@ -22,7 +21,6 @@ const outsideViewport = () =>
     observer.observe(document.querySelector('.pane-host .xterm-screen'));
   })`);
 
-/** A render xterm had queued has run by the second frame. */
 const frames = () =>
   read(
     "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
@@ -45,11 +43,9 @@ it("ip7168d_a_hidden_panes_terminal_parses_output_and_draws_nothing_until_shown"
   );
   await read(`window.__terminals.get('${TERMINAL}').ready`);
 
-  // A shown Terminal draws what it is sent, so a later absence is the pause and not a page that cannot draw.
   await write("\x1b[2J\x1b[HSHOWNMARK7168");
   await wait(drawn("SHOWNMARK7168"));
 
-  // The same state the App gives a Project that is not selected.
   await read(
     "document.querySelector('.pane-host').setAttribute('data-inactive', '')",
   );

@@ -178,7 +178,6 @@ it.skipIf(!captureDir("U4355"))("u4355_rendered_pending_import", async () => {
         await capture("pending");
         const readBack = () => page.evaluate("(() => {const b=document.querySelector('.settings-head button'); if(!b)return null; const s=getComputedStyle(b);return {ariaDisabled:b.getAttribute('aria-disabled'),nativeDisabled:b.disabled,title:b.title,tabIndex:b.tabIndex,color:s.color,cursor:s.cursor,cjkFont:document.fonts.check('13px \"Noto Sans CJK JP\"')};})()");
         const restingBack = await readBack();
-        // A real coordinate press can target the disabled control without waiting for it to enable.
         const box = await page.evaluate<{ x: number; y: number }>("(() => {const r=document.querySelector('.settings-head button').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
         await page.browser("mouse", "move", String(Math.round(box.x)), String(Math.round(box.y)));
         await page.browser("mouse", "down");

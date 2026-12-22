@@ -38,5 +38,4 @@ export const move = async (col = 2, row = 0) => {
 
 export const click = async () => { await browser("mouse", "down"); await browser("mouse", "up"); };
 
-// An observation window bounds absence after the application's click-disambiguation timer.
 export const settled = () => read(`new Promise(resolve => setTimeout(resolve, ${LINK_CLICK_MS + 50}))`);

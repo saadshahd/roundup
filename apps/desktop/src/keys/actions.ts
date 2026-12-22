@@ -105,7 +105,6 @@ const answerRun = async (run: RunParams, focus: Element | null = document.active
 
   if (result.status === "awaiting") return { result };
 
-  // A confirm opens a tick after its key runs, so `awaiting` is read once that has passed.
   await new Promise(resolve => setTimeout(resolve, 0));
 
   return { result: { status: modalOpen() || leaderArmed() || questionPending() ? "awaiting" : "done" } };
