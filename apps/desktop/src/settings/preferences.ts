@@ -201,7 +201,7 @@ const launchDefaults = (method: string, params: Parameters<AppSeam["rpc"]>[1], s
   const own = named ?? settings.engine;
   // The saved Model is its saved Engine's; another Engine's start does not carry it.
   const savedModel = named === undefined || named === settings.engine ? settings.model : "";
-  const keepsModel = savedModel && !(params && "model" in params && params.model);
+  const keepsModel = own && savedModel && !(params && "model" in params && params.model);
 
   return Object.assign({}, own ? { engine: own } : undefined, keepsModel ? { model: savedModel } : undefined);
 };

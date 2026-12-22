@@ -94,7 +94,9 @@ export const RailFooter = (props: {
 
   const readOffers = async () => {
     const list = await app.rpc("models.list", null).catch(() => null);
-    const engines = list?.engines ?? [];
+    const status = await app.rpc("engines.status", null).catch(() => null);
+    const off = new Set(status?.engines.filter(row => !row.on).map(row => row.engine));
+    const engines = (list?.engines ?? []).filter(({ id }) => id !== "auto" && !off.has(id));
 
     setOffers(engines);
 

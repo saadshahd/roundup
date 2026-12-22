@@ -111,6 +111,8 @@ import type { Resolution as deliverable_Resolution } from "./deliverable/Resolut
 import type { DescribeParams as describe_DescribeParams } from "./describe/DescribeParams";
 import type { MethodDescription as describe_MethodDescription } from "./describe/MethodDescription";
 import type { MethodList as describe_MethodList } from "./describe/MethodList";
+import type { EnginesStatus as engines_EnginesStatus } from "./engines/EnginesStatus";
+import type { SetEngineOn as engines_SetEngineOn } from "./engines/SetEngineOn";
 import type { ApproveParams as extension_ApproveParams } from "./extension/ApproveParams";
 import type { CurrentPanel as extension_CurrentPanel } from "./extension/CurrentPanel";
 import type { ExtensionCapabilities as extension_ExtensionCapabilities } from "./extension/ExtensionCapabilities";
@@ -372,6 +374,9 @@ export type RpcMethods = {
   "project.get": { params: null; result: project_ProjectSettings };
   "project.map": { params: null; result: project_ProjectMap };
   "project.setModels": { params: project_ProjectModels; result: null };
+  "engines.status": { params: null; result: engines_EnginesStatus };
+  "engines.setOn": { params: engines_SetEngineOn; result: null };
+  "engines.read": { params: null; result: engines_EnginesStatus };
   "models.list": { params: null; result: project_ModelList };
   "project.rename": { params: project_RenameParams; result: null };
   "rail.removeSelection": { params: agent_RemoveSelectionParams; result: agent_Removal };
