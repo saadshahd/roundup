@@ -848,6 +848,11 @@ mod update_keeps_runs {
         assert_eq!(repaired["attempt"], uninterrupted["attempt"]);
         assert_eq!(repaired["core_id"], uninterrupted["core_id"]);
         assert_eq!(repaired["input_started"], uninterrupted["input_started"]);
+
+        tokio::time::pause();
+        tokio::time::advance(agents::CHANNEL_DEADLINE + std::time::Duration::from_secs(1)).await;
+        tokio::task::yield_now().await;
+
         assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Idle);
     }
 
