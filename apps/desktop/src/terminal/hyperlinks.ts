@@ -15,7 +15,6 @@ export const trackHyperlinks = (terminal: Terminal & { _core: Core }, open: (pri
   // SAFETY: getNullCell() returns the buffer's shared fill cell, so loading into it would corrupt later blank cells; a fresh instance of its class is the same shape.
   const work = new (core._bufferService.buffer.getNullCell().constructor as new () => Cell)();
 
-  // The list starts again at row 0 past its end once full.
   const lineAt = (row: number) => {
     const { lines } = core._bufferService.buffer;
 
