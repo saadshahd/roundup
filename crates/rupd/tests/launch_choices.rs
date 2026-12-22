@@ -364,7 +364,10 @@ async fn ar1_a_spawn_on_auto_records_its_route_reason() {
         .await
         .unwrap();
     run.user
-        .request("rail.startDoor", json!({"id":door["id"]}))
+        .request(
+            "rail.startDoor",
+            json!({"id":door["id"], "engine":"claude-code"}),
+        )
         .await
         .unwrap();
     run.node(&door["id"]).await;
@@ -423,6 +426,30 @@ async fn stub_opencode(run: &Run) {
 }
 
 #[tokio::test]
+async fn ar1_a_model_named_without_an_engine_routes_to_an_engine_that_lists_it() {
+    let run = Run::start().await;
+    stub_opencode(&run).await;
+    let door = run
+        .user
+        .request("rail.createWorkstream", json!({"name":"work"}))
+        .await
+        .unwrap();
+    run.user
+        .request(
+            "rail.startDoor",
+            json!({"id":door["id"], "model":"sonnet", "effort":"high"}),
+        )
+        .await
+        .unwrap();
+    let node = node_of(&run, &door["id"]).await;
+    assert_eq!(
+        (&node["engine"], &node["model"], &node["effort"]),
+        (&json!("claude-code"), &json!("sonnet"), &json!("high")),
+        "{node}"
+    );
+}
+
+#[tokio::test]
 async fn ar1_a_door_role_saved_on_auto_routes_a_start_naming_no_engine() {
     let run = Run::start().await;
     stub_opencode(&run).await;
@@ -447,40 +474,12 @@ async fn ar1_a_door_role_saved_on_auto_routes_a_start_naming_no_engine() {
 }
 
 #[tokio::test]
-async fn ar1_a_project_role_saved_on_auto_routes_a_spawn_naming_no_engine() {
+async fn ar1_a_spawn_by_the_user_naming_no_engine_routes() {
     let run = Run::start().await;
     stub_opencode(&run).await;
-    run.user
-        .request(
-            "project.setModels",
-            json!({"roles":[{"role":"subagent","engine":"auto","model":null,"effort":null}]}),
-        )
-        .await
-        .unwrap();
-    let door = run
+    let spawned = run
         .user
-        .request("rail.createWorkstream", json!({"name":"work"}))
-        .await
-        .unwrap();
-    run.user
-        .request("rail.startDoor", json!({"id":door["id"]}))
-        .await
-        .unwrap();
-    run.node(&door["id"]).await;
-    let agent = Client::connect(&run._daemon.socket).await.unwrap();
-    agent
-        .request(
-            "daemon.identify",
-            json!({"actor":{"kind":"agent","id":door["id"]}}),
-        )
-        .await
-        .unwrap();
-    let order = json!({"kind":"work","title":"Read repository","ask":"Read repository","done":"Report findings","limits":["Read only"]});
-    let spawned = agent
-        .request(
-            "agent.spawn",
-            json!({"cwd":run.dir.path(), "role":"job", "order":order}),
-        )
+        .request("agent.spawn", json!({"cwd":run.dir.path()}))
         .await
         .unwrap();
     let node = node_of(&run, &spawned["id"]).await;
@@ -507,7 +506,10 @@ impl Auto {
             .await
             .unwrap();
         run.user
-            .request("rail.startDoor", json!({"id":ws["id"]}))
+            .request(
+                "rail.startDoor",
+                json!({"id":ws["id"], "engine":"claude-code"}),
+            )
             .await
             .unwrap();
         run.node(&ws["id"]).await;
@@ -671,7 +673,10 @@ async fn ar4_no_rpc_result_carries_a_price_or_token_count() {
         .await
         .unwrap();
     run.user
-        .request("rail.startDoor", json!({"id":door["id"]}))
+        .request(
+            "rail.startDoor",
+            json!({"id":door["id"], "engine":"claude-code"}),
+        )
         .await
         .unwrap();
     run.node(&door["id"]).await;
