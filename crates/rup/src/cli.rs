@@ -400,6 +400,10 @@ const FAILED: u8 = 1;
 const BAD_USAGE: u8 = 2;
 
 pub async fn run(args: Vec<String>) -> ExitCode {
+    JSON_ERRORS.store(
+        args.iter().any(|arg| arg == "--json"),
+        std::sync::atomic::Ordering::Relaxed,
+    );
     if let Some((which, rest)) = actions::command(&args) {
         return actions::run_command(which, &rest).await;
     }
@@ -472,8 +476,41 @@ pub async fn run(args: Vec<String>) -> ExitCode {
     call(spec, leaf, &matches).await
 }
 
+const HELP_HINT: &str = "run \"rup help\" to see the commands";
+
+static JSON_ERRORS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn report(plain: &str, code: &str, message: &str, hint: &str) {
+    if JSON_ERRORS.load(std::sync::atomic::Ordering::Relaxed) {
+        eprintln!(
+            "{}",
+            serde_json::json!({ "error": { "message": message, "code": code, "hint": hint } })
+        );
+    } else {
+        eprintln!("{plain}");
+    }
+}
+
+pub fn report_failure(json: bool, err: &str) {
+    JSON_ERRORS.store(json, std::sync::atomic::Ordering::Relaxed);
+    let first = err.lines().next().unwrap_or(err);
+    let (code, hint) = if first.starts_with("no Daemon") {
+        ("NO_DAEMON", socket_hint())
+    } else if first.starts_with("usage:") || first.starts_with("--json applies") {
+        ("USAGE", String::new())
+    } else {
+        ("INTERNAL", String::new())
+    };
+    report(&format!("rup: {err}"), code, first, &hint);
+}
+
+fn socket_hint() -> String {
+    rpc::socket_path().map_or_else(|_| String::new(), |path| path.display().to_string())
+}
+
 fn bad_usage(why: &str) -> ExitCode {
-    eprintln!("rup: {why}\nrun \"rup help\" to see the commands");
+    let (message, hint) = why.split_once('\n').unwrap_or((why, HELP_HINT));
+    report(&format!("rup: {message}\n{hint}"), "USAGE", message, hint);
     ExitCode::from(BAD_USAGE)
 }
 
@@ -506,29 +543,41 @@ fn code_name(code: i64) -> &'static str {
 fn fail(spec: &Spec, failure: &Failure) -> ExitCode {
     match failure {
         Failure::Usage(why) => return bad_usage(why),
-        Failure::Gone(why) => eprintln!("rup: {why}"),
+        Failure::Gone(why) => {
+            let (first, rest) = why.split_once('\n').unwrap_or((why, ""));
+            let (code, hint) = if first.starts_with("no Daemon answered") {
+                ("NO_DAEMON", socket_hint())
+            } else {
+                ("UNAVAILABLE", rest.to_owned())
+            };
+            report(&format!("rup: {why}"), code, first, &hint);
+        }
         Failure::Rpc(err) => {
-            eprintln!("rup: {} ({})", err.message, code_name(err.code));
-            eprintln!(
-                "{}",
-                match err.code {
-                    _ if let Some(next) = help::next_step(spec, &err.message) => next,
-                    rpc::code::FORBIDDEN => "this Agent may not act on that node".to_owned(),
-                    rpc::code::EVENTS_EXPIRED => return ExitCode::from(FAILED),
-                    rpc::code::NOT_FOUND => format!("list them with `rup {} list`", spec.noun),
-                    rpc::code::METHOD_NOT_FOUND if spec.offered.method == "api.describe" => {
-                        "list them with \"rup api list\"".to_owned()
-                    }
-                    rpc::code::UNKNOWN_OUTCOME => format!(
-                        "the call may or may not have been applied; read before you retry: `rup help {} list`",
-                        spec.noun
-                    ),
-                    _ => format!(
-                        "see its arguments with `rup help {} {}`",
-                        spec.noun, spec.verb
-                    ),
+            let next = match err.code {
+                _ if let Some(next) = help::next_step(spec, &err.message) => next,
+                rpc::code::FORBIDDEN => "this Agent may not act on that node".to_owned(),
+                rpc::code::EVENTS_EXPIRED => String::new(),
+                rpc::code::NOT_FOUND => format!("list them with `rup {} list`", spec.noun),
+                rpc::code::METHOD_NOT_FOUND if spec.offered.method == "api.describe" => {
+                    "list them with \"rup api list\"".to_owned()
                 }
-            );
+                rpc::code::UNKNOWN_OUTCOME => format!(
+                    "the call may or may not have been applied; read before you retry: `rup help {} list`",
+                    spec.noun
+                ),
+                _ => format!(
+                    "see its arguments with `rup help {} {}`",
+                    spec.noun, spec.verb
+                ),
+            };
+            let name = code_name(err.code);
+            let first = format!("rup: {} ({name})", err.message);
+            let plain = if next.is_empty() {
+                first
+            } else {
+                format!("{first}\n{next}")
+            };
+            report(&plain, name, &err.message, &next);
         }
     }
     ExitCode::from(FAILED)
