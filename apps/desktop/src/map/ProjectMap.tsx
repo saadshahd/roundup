@@ -14,7 +14,6 @@ import { Describe } from "./DescribeButton";
 import { type Item, itemsOf, kindsOf, layoutOf, type Metric, type Tile, treeOf } from "./tree";
 import { fadeHandles, type Handle, type Rect, resizeLevel, type Size, zoomHandles } from "./motion";
 
-/** One level in view: the crumb it carries, the items it holds before they are sized, and where its tile lay in the level above. */
 type Level = { label: string; source: Item[]; from: Rect | null };
 
 type Roots = { folders: Item[]; kinds: Item[] | null; read: ProjectMapRead | null };
@@ -55,7 +54,6 @@ const Crumbs = (props: { trail: Level[]; onZoomOut: (to: number, source: Activat
 const Switches = (props: { metric: Metric; lens: Lens; onMetric: (next: Metric) => void; onLens: (next: Lens) => void; onSource: (source: ActivationSource) => void }) => {
   const [root, setRoot] = createSignal<HTMLElement>();
 
-  // Captured, so the source is known before the radio's own handler changes the value.
   createEventListener(root, "keydown", () => props.onSource("key"), true);
   createEventListener(root, "pointerdown", () => props.onSource("pointer"), true);
   createEventListener(root, "click", event => props.onSource(activationSource(event)), true);
@@ -78,7 +76,6 @@ const TileButton = (props: { tile: Tile; onOpen: (tile: Tile, source: Activation
   </button>
 );
 
-/** The centre view of the Project's folders as a zooming treemap (PM2a–PM2f). */
 export const ProjectMap = () => {
   const connected = useConnectedProject();
   const { app, project, hideView, reducedMotion } = connected;

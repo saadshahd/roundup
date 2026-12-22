@@ -97,7 +97,6 @@ it("u2556b_local_failure_is_reported_and_refresh_recovers", async () => {
   send(app, "b", { ahead: 5, behind: 2, dirty: false, ci: { state: "passed", stale: false } });
   await connected.worktrees.refresh("a");
   await waitFor(() => expect(rowOf("b").querySelector("[data-state=passed]")?.getAttribute("aria-label")).toBe("CI passed"));
-  // AF8717g: a failed read of the folder shows no chip on the row.
   await waitFor(() => expect(connected.worktrees.read("a")?.failure).not.toBeNull());
   expect(rowOf("a").querySelector(".worktree-chip")).toBeNull();
   failed = false;
@@ -118,7 +117,6 @@ it.each(["passed", "no-ci", "conflicts", "error", "unknown"] as const)("u2556c_c
 it("wf8928g_folded_state_shows_its_age", async () => {
   const { app, connected } = await mountRail([agent("a", "working", "busy", { worktree })]);
   await waitFor(() => expect(connected.worktrees.read("a")?.failure).toBeNull());
-  // The Rail's display clock is the wall clock here.
   const readAt = Math.floor((Date.now() - 5 * 60_000 - 1_000) / 1000);
   const age = railAge(readAt * 1000, Date.now());
   send(app, "a", { ahead: 0, behind: 0, dirty: false, ci: { state: "passed", stale: true, read_at: readAt }, pr: { number: 7, stale: false, read_at: readAt } });

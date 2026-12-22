@@ -10,7 +10,6 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import { descendantsOf, isWorkstreamChild } from "./railTopology";
 import { storageSchema, storedValue } from "./storage";
 
-/** U3566c: the finish count the user has read, per Agent id, of one original Project. */
 const acknowledgedSchema = storageSchema("roundup:unseen", v.record(v.string(), v.pipe(v.string(), v.regex(/^\d+$/))));
 
 type Acknowledged = v.InferOutput<typeof acknowledgedSchema>;
@@ -24,34 +23,22 @@ const finishTimesSchema = storageSchema("roundup:finish-times", v.record(v.strin
 const publicationsSchema = storageSchema("roundup:seen-publications", v.record(v.string(), v.boolean()));
 
 export type UnseenState = {
-  /** U3566a: whether Agent `id` finished a turn the user has not viewed. */
   of(id: string): boolean;
-  /** U5502: latest unread deliberately committed publication, from this Project's list. */
   finishAt(id: string): number;
   publicationAt(id: string): number | null;
   publicationFailure(): string | null;
-  /** Project catalogue shared by unread-result tracking and Made. */
   publications: {
     records: Accessor<Deliverable[]>;
     failure: Accessor<string | null>;
     loading: Accessor<boolean>;
-    /** Read the catalogue again, for the Retry of its failure line. */
     reload: () => void;
   };
-  /** U3566b: whether any Agent below Workstream `id` is unseen. */
   below(id: string): boolean;
-  /** U3566b: whether any Agent of the Project is unseen. */
   any(): boolean;
 };
 
 const finishes = (node: RailNode): bigint => BigInt(isDoor(node) ? node.status?.finished ?? "0" : "0");
 
-/**
- * U3566: an Agent is unseen while its Daemon-kept finish count is above the count the user has
- * read. The read counts are App state per original Project, so they survive a reload; with no
- * record yet, the first tree's counts are the baseline and history is not unread. `viewing`
- * holds while the selected Agent's pane is displayed in a visible, focused, active Project.
- */
 export const createUnseen = (
   nodes: () => readonly RailNode[],
   selected: Accessor<string | null>,
@@ -60,29 +47,23 @@ export const createUnseen = (
   publications?: { app: AppSeam; events: Events; path: string; observedAt: number },
 ): UnseenState => {
   const finishStorage = storedValue(`roundup:finish-times:${publications?.path ?? ""}`, finishTimesSchema);
-  // The replay below runs inside this owner and retains finishes at once.
   const [finishTimes, setFinishTimes] = createSignal(finishStorage.read() ?? {}, { ownedWrite: true });
 
   const retainFinish = (id: string, status: Pick<Status, "kind" | "finished" | "since">) => {
-    // A working Status dates the new work, never the earlier finish.
     if (status.kind !== "idle" && status.kind !== "done" && status.kind !== "blocked") return;
     // SAFETY: the updater below assigns it; flow analysis does not follow an assignment made inside a callback.
     let next = undefined as ReturnType<typeof finishTimes> | undefined;
 
-    // Several Agents finish in one tree: each retention starts from the one before it.
     setFinishTimes(all => BigInt(status.finished) <= BigInt(all[id]?.count ?? "0") ? all : next = { ...all, [id]: { count: status.finished, at: status.since } });
 
     if (next) finishStorage.write(next);
   };
 
   if (publications) {
-    // Recover counted finishes from a disconnected gap before reconciling the current tree.
     const stop = publications.events.subscribe(event => {
       if (event.name !== "agent.status") return;
       const node = nodes().find(node => node.id === event.data.id);
 
-      // The current Rail already applied its Attempt/revision guards. Stale events may
-      // describe history, but cannot introduce a finish the authoritative tree lacks.
       if (node && BigInt(event.data.status.finished) <= finishes(node)) retainFinish(node.id, event.data.status);
     }, { replay: true });
 
@@ -145,7 +126,6 @@ export const createUnseen = (
       const next = { ...previous };
 
       for (const record of records) {
-        // A failed initial read cannot acknowledge publications made during recovery.
         if (!(record.id in next)) next[record.id] = previous === null && (publicationFailure() === null || record.published_at < publications.observedAt);
       }
 
@@ -162,7 +142,6 @@ export const createUnseen = (
     }
   };
 
-  // The catalogue keeps its last list through a failed or later read; only the newest read lands.
   const load = async () => {
     const mine = ++requested;
     const records = await list();

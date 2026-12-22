@@ -1,4 +1,3 @@
-//! Scenario R16 (`scenarios/perf.md`): a Linux run compares only the baseline measured on its own machine class.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -36,7 +35,6 @@ fn builder(model: &str) -> Machine {
     machine(model, "0-3", 4, "0-3")
 }
 
-/// Every class measured, each with a distinct value per metric so reuse across classes shows.
 fn budgets() -> Budgets {
     LINUX_METRICS
         .iter()
@@ -138,7 +136,6 @@ fn r16_selected_class_judges_only_its_own_baseline() {
         skipped: vec![],
     };
 
-    // 9V45 measured 1.0 (ceiling 1.1); 9V74 measured 3.0 (ceiling 3.3): the same 2.0 fails on one and passes on the other.
     let slow = judge_all(&report(class(MODELS[0].1)), &budgets).unwrap();
     let fast = judge_all(&report(class(MODELS[2].1)), &budgets).unwrap();
 
@@ -228,7 +225,6 @@ fn r16_class_baselines_have_pinned_provenance() {
         assert!(!provenance[key].trim().is_empty(), "{key}");
     }
 
-    // Every committed Linux baseline sits under a class that has provenance.
     for (name, budget) in &committed {
         for key in budget.baseline.keys().filter(|k| k.starts_with("linux")) {
             assert!(

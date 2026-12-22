@@ -1,4 +1,3 @@
-//! FB7: the build id is the commit the App was built from (`scenarios/feedback-facts.md`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

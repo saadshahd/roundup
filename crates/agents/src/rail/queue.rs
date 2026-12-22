@@ -1,9 +1,7 @@
-//! A3195, A3197: the Project's Queue, stored in the Rail's database.
 use super::*;
 use contracts::workstream::{QueueEntry, QueueFailure, StartChoice};
 
 impl Rail {
-    /// The entries in Queue order. An entry whose Workstream left the Rail goes first.
     pub fn queue_entries(&mut self) -> Result<Vec<QueueEntry>, StoreError> {
         self.db.execute(
             "DELETE FROM workstream_queue
@@ -31,7 +29,6 @@ impl Rail {
             .collect::<Result<_, _>>()?)
     }
 
-    /// Append `workstream` (a Rail id) last; `after` is the Todo it waits for.
     pub fn queue_push(&mut self, workstream: &str, after: u32) -> Result<(), StoreError> {
         let id: i64 = workstream.parse()?;
         self.db.execute(
@@ -42,7 +39,6 @@ impl Rail {
         Ok(())
     }
 
-    /// Whether an entry was removed.
     pub fn queue_remove(&mut self, workstream: &str) -> Result<bool, StoreError> {
         let id: i64 = workstream.parse()?;
         let removed = self
@@ -51,7 +47,6 @@ impl Rail {
         Ok(removed > 0)
     }
 
-    /// Record (`Some`) or clear (`None`) the failure of an entry's last start.
     pub fn queue_fail(
         &mut self,
         workstream: &str,

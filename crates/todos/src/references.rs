@@ -1,4 +1,3 @@
-//! Pad links attached to a Todo.
 use contracts::todo::{RefParams, Todo, TodoId};
 use contracts::{EventData, Verb};
 use rpc::Ctx;
@@ -7,7 +6,6 @@ use super::{Todos, item};
 use crate::error::Error;
 
 impl Todos {
-    /// T27: a link that is no Pad link is `INVALID_PARAMS` before the Todo is looked up. The Daemon has checked the Pad and heading exist (`pads::Pads::holds`).
     pub(super) async fn add_ref(&self, ctx: &Ctx, p: RefParams) -> Result<Todo, Error> {
         let link = pads::reference::parse(&p.url)
             .map_err(|why| Error::InvalidParams(format!("not a Pad link: {why}")))?;
@@ -29,7 +27,6 @@ impl Todos {
         }
         store.get(p.id)
     }
-    /// T27: the links of a Todo as added, for the Daemon to read their state. It logs no Touch.
     pub(super) fn read_refs(&self, id: u32) -> Result<Vec<String>, Error> {
         let store = self.store()?;
         store.get(id)?;

@@ -10,7 +10,6 @@ import { fakeEmulators } from "../terminal/paneHarness";
 import { runAction } from "../keys/actions";
 import { endLeader } from "../keys/registry";
 
-// ESM exports are non-configurable: spy mode lets the scenario record the zoom's `animate` calls and hold their handles.
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("motion", { spy: true });
 

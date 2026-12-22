@@ -1,6 +1,3 @@
-//! PH2: who may reach the phone server: the private ranges, sign-in codes, sessions, and the
-//! window in which the certificate may be downloaded.
-
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv6Addr};
 use std::path::{Path, PathBuf};
@@ -15,14 +12,10 @@ use contracts::phone::PhoneOpen;
 
 use super::SignedIn;
 
-/// How long a sign-in code, and the certificate download, stay open: installing a profile
-/// takes longer than 2 minutes, so the code lives until it is used or Add a phone has been
-/// open this long.
 pub(crate) const OPEN_FOR: Duration = Duration::from_secs(1800);
 const FAILURES: usize = 5;
 const FAILURE_WINDOW: Duration = Duration::from_secs(60);
 
-/// Time since the server began, which a test may move forward.
 pub(crate) struct Clock {
     begun: Instant,
     skew: Mutex<Duration>,
@@ -46,12 +39,10 @@ impl Clock {
     }
 }
 
-/// The addresses a request may come from.
 #[derive(Clone)]
 pub(crate) struct Ranges(Vec<(IpAddr, u8)>);
 
 impl Ranges {
-    /// 10/8, 172.16/12, 192.168/16 and fe80::/10.
     pub(crate) fn private() -> Self {
         let v4 = |a, b, prefix| (IpAddr::from([a, b, 0, 0]), prefix);
         Self(vec![
@@ -110,7 +101,6 @@ struct Session {
 #[derive(Default)]
 struct State {
     codes: HashMap<String, Duration>,
-    /// Keyed by the SHA-256 of the cookie's token, so the server holds no usable cookie.
     sessions: HashMap<String, Session>,
     failures: VecDeque<Duration>,
     download_until: Option<Duration>,
@@ -120,15 +110,12 @@ struct State {
 pub(crate) struct Access {
     clock: Clock,
     state: Mutex<State>,
-    /// Where signed-in phones are kept, so a restart or another Daemon taking over the port
-    /// leaves them signed in.
     kept: OnceLock<PathBuf>,
     changed: OnceLock<Arc<dyn Fn() + Send + Sync>>,
 }
 
 fn secret() -> String {
     let mut bytes = [0u8; 32];
-    // A failed system random source leaves no safe secret to make.
     if getrandom::fill(&mut bytes).is_err() {
         std::process::abort();
     }
@@ -149,12 +136,10 @@ impl Access {
         }
     }
 
-    /// Where a phone signing in or out, or opening or closing a Terminal, is told; set once.
     pub(crate) fn on_change(&self, changed: Arc<dyn Fn() + Send + Sync>) {
         let _ = self.changed.set(changed);
     }
 
-    /// Tells what listens that the phones, or what they look at, changed.
     pub(crate) fn changed(&self) {
         if let Some(changed) = self.changed.get() {
             changed();
@@ -166,9 +151,6 @@ impl Access {
         &self.clock
     }
 
-    /// PH2: a session lasts until its phone is signed out, so the Daemon that serves the port
-    /// keeps them in `dir` (only the hashes of the cookies) and reads them back when it begins
-    /// to serve.
     pub(crate) fn restore(&self, dir: &Path) {
         let file = dir.join("sessions.json");
         let kept = self.kept.get_or_init(|| file.clone()).clone();
@@ -215,7 +197,6 @@ impl Access {
         }
     }
 
-    /// A one-time code for the Sign in QR code.
     pub(crate) fn issue_code(&self) -> String {
         let code = secret();
         let now = self.clock.now();
@@ -225,7 +206,6 @@ impl Access {
         code
     }
 
-    /// Trades `code` for a session token; a used or expired code is refused.
     pub(crate) fn sign_in(&self, code: &str, label: &str) -> SignIn {
         let now = self.clock.now();
         let mut state = self.state.lock();
@@ -259,7 +239,6 @@ impl Access {
         }
     }
 
-    /// The phone behind `token`, seen now; and a receiver that ends when its session does.
     pub(crate) fn session(&self, token: &str) -> Option<(u32, watch::Receiver<()>)> {
         let now = self.clock.now();
         let mut state = self.state.lock();
@@ -292,7 +271,6 @@ impl Access {
         phones
     }
 
-    /// Ends that phone's session only.
     pub(crate) fn sign_out(&self, id: u32) -> bool {
         let mut state = self.state.lock();
         let key = state
@@ -319,7 +297,6 @@ impl Access {
         self.changed();
     }
 
-    /// Add a phone is open: the certificate may be downloaded for the next 2 minutes.
     pub(crate) fn open_download(&self) {
         self.state.lock().download_until = Some(self.clock.now() + OPEN_FOR);
     }

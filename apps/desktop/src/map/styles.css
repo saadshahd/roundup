@@ -1,5 +1,3 @@
-/* Keep "styles.css" in the name: vite.config.ts loads only CSS files matching it. */
-
 .map {
   position: absolute;
   inset: 0;

@@ -1,6 +1,6 @@
 import { flush } from "solid-js";
 import { questionDialog, answerQuestion } from "../shelf/bulkQuestionHarness";
-// U2694f/g exercise the mounted App: row-only fixtures miss the menu's activation and Bubble restoration.
+// The mounted App: row-only fixtures miss the menu's activation and Bubble restoration.
 import { RequestedApp as App } from "../testing/requestedApp";
 import { seedApp } from "../testing/seeds";
 import type { SeedName } from "../testing/seeds";

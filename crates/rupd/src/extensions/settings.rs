@@ -1,6 +1,3 @@
-//! HU9: an Extension's settings are the Project's: whether it is on here and the values of what
-//! its manifest declares, kept in the Rail by folder (EP6).
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -16,7 +13,6 @@ use tokio::task::JoinHandle;
 use super::{Host, manifest, secrets};
 use crate::Daemon;
 
-/// The setting a CI-capable Extension declares for HU32's switch.
 const NOTE_SWITCH: &str = "noteToCiAgent";
 
 pub(super) fn over_defaults(
@@ -43,7 +39,6 @@ impl Host {
         })
     }
 
-    /// Whether this Project turned on the Extension in `dir`; off until it does.
     pub(super) fn is_on(daemon: &Daemon, dir: &str) -> bool {
         daemon
             .extensions
@@ -51,9 +46,6 @@ impl Host {
             .is_ok_and(|(on, _)| on)
     }
 
-    /// An Extension with settings, or one that ships with roundup (JR22), runs only in a Project
-    /// that turned it on: when this one has not, the Extension is remembered with its manifest, any process of it ends and it has no
-    /// node, action or panel here. `true` when it stays off.
     pub(super) async fn stay_off(
         &self,
         daemon: &Arc<Daemon>,
@@ -77,7 +69,6 @@ impl Host {
         true
     }
 
-    /// `$.settings.get()`: each declared setting, the Project's value or else its default.
     pub(super) fn settings_get(
         &self,
         daemon: &Daemon,
@@ -128,8 +119,6 @@ impl Host {
         })
     }
 
-    /// HU73: `$.settings.set({ name, value })` changes a setting this Extension declares, in its own
-    /// folder only; no other Extension's setting and no roundup setting is reachable from it.
     pub(super) fn settings_set(
         &self,
         daemon: &Daemon,
@@ -162,7 +151,6 @@ impl Host {
         Ok(Value::Null)
     }
 
-    /// HU32: whether a loaded Extension has its "note to a running CI Agent" switch on here.
     pub(crate) fn takes_notes(&self, daemon: &Daemon) -> bool {
         let dirs: Vec<String> = self.state.lock().loaded.keys().cloned().collect();
         dirs.iter().any(|dir| {
@@ -171,7 +159,6 @@ impl Host {
         })
     }
 
-    /// `extension.settings`: the Extension's on or off here and each declared setting with its value.
     pub(crate) fn settings(
         &self,
         daemon: &Daemon,
@@ -230,7 +217,6 @@ impl Host {
         set.get(&decl.name).cloned().unwrap_or_default()
     }
 
-    /// The manifest's one line, and what it asks that the Mac's record does not yet grant.
     fn described(&self, dir: &str) -> (Option<String>, Vec<Capability>) {
         let known = self.state.lock().loaded.get(dir).map(|loaded| {
             (
@@ -288,7 +274,6 @@ impl Host {
         Ok(self.rescan(self.daemon()?, &dir))
     }
 
-    /// Turns the Extension on or off here and starts loading it again; the task ends when it has.
     pub(crate) fn set_on(&self, p: &SetOnParams) -> Result<JoinHandle<()>, RpcError> {
         self.declared_settings(&p.dir)?;
         let daemon = self.daemon()?;
@@ -306,8 +291,6 @@ impl Host {
         tokio::spawn(async move { daemon.extensions.scan(&daemon).await })
     }
 
-    /// EP5: turning the Extension on is the owner's approval of the whole set its manifest asks,
-    /// recorded for the Mac before it starts; a record that cannot be written leaves it off.
     fn approve_asked(&self, dir: &str) -> Result<(), RpcError> {
         let asked = self
             .state
@@ -332,7 +315,6 @@ impl Host {
         SetOnResult { waiting }
     }
 
-    /// The declared settings of the loaded Extension in `dir`; one with no switch has none.
     fn declared_settings(
         &self,
         dir: &str,

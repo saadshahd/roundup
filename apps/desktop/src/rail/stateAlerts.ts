@@ -5,11 +5,9 @@ import { appSettings } from "../settings/preferences";
 import { mayRaise, type ProjectAlerts } from "../state/projectAlerts";
 import { stateLabel } from "./copy";
 
-/** U5232d: per Agent, at most one alert and one sound in this many milliseconds. */
 const WINDOW_MS = 5000;
 
 export type StateAlerts = {
-  /** U5232c: an Agent's Kind just changed (`after` is the Kind it left; a turn's end, U9216, is `idle` after `working`, and takes Done's choices). Calls `stateAlert` as the owner chose and answers whether the Toast of `needs-you` and `error` sounds its chime, which that Toast alone plays. */
   changed(agent: { key: string; id: string; name: string; kind: Kind; after?: Kind | undefined; selected: boolean; level?: AlertLevel; project?: ProjectAlerts }): { chime: boolean };
 };
 
@@ -19,7 +17,6 @@ const choiceOf = (level: AlertLevel, kind: Kind): { alert: boolean; sound: boole
 const raises = (level: AlertLevel, project: ProjectAlerts, kind: Kind, ended: boolean): boolean =>
   level !== "quiet" && mayRaise(project, kind) && (kind !== "idle" || level === "all" || ended);
 
-/** The Alert and Sound choices of U5232. `onFailure` gets the cause of a refused call, or null after one that worked. */
 export const createStateAlerts = (
   send: (alert: StateAlert) => Promise<void>,
   inFront: () => boolean,

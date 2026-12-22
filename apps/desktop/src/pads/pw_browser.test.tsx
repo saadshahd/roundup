@@ -20,7 +20,6 @@ const KEY = "project-0000000000000000";
 
 const TEXT = (n: number) => Array.from({ length: n }, (_, i) => `# Part ${i + 1}\nBody ${i + 1}`).join("\n\n");
 
-/** A Project "/project" holding `nodes` (Agent `chosen` by default) and the Pads `notes` and `plan` (3 steps each) unless `pads` gives other text; `click` is a plain click on a walk link of a Pad, from a Terminal. */
 const mount = async ({ pads: texts = {}, nodes = [agent("chosen", "idle", "ready")] }: { pads?: Record<string, string>; nodes?: RailNode[] } = {}) => {
   const app = createFakeApp();
   app.add("/project");
@@ -75,7 +74,6 @@ const mount = async ({ pads: texts = {}, nodes = [agent("chosen", "idle", "ready
   const open = receive;
   const project = connected;
 
-  /** A plain click on a walk link of `pad`; with `terminal`, the click lands in that Terminal, which holds focus. */
   const click = (pad: string, terminal?: string) => {
     if (terminal !== undefined) {
       const screen = document.body.appendChild(document.createElement("div"));
@@ -93,7 +91,6 @@ const mount = async ({ pads: texts = {}, nodes = [agent("chosen", "idle", "ready
 
 const walkEl = () => document.querySelector<HTMLElement>("[data-walk]");
 
-/** The open walk, once it shows. */
 const shown = () => waitFor(() => {
   const found = walkEl();
 
@@ -102,7 +99,6 @@ const shown = () => waitFor(() => {
   return found;
 });
 
-/** The step the open walk shows, of its steps. */
 const step = async () => {
   const walk = await shown();
 
@@ -474,7 +470,6 @@ it("pw9_a_step_is_drawn_by_the_pads_readonly_editor_at_the_pad_width", async () 
     await waitFor(() => expect(column()).toBe(width));
   }
 
-  // The column is the element carrying data-pad-width, so a width rule must match it for the setting to take effect.
   const css = readFileSync("src/pads/styles.css", "utf8");
 
   for (const width of ["narrow", "wide", "full"]) expect(css).toContain(`.walk-main[data-pad-width="${width}"]`);
@@ -504,7 +499,6 @@ it("pw10_a_long_step_scrolls_and_fades_while_more_is_below", async () => {
   expect(frame.hasAttribute("data-more")).toBe(false);
 });
 
-/** Opens the listed Pad `name` as the Pad list does, without pressing Edit. */
 const openFromList = async (name: string) => {
   const row = await findPadRow(name);
 
@@ -550,9 +544,8 @@ it("pw12_done_saves_then_shows_the_walk_at_the_carets_step", async () => {
 
   root.value = "# Part 1\nBody 1\n\n# Part 2\nedited\n\n# Part 3\nBody 3";
 
-  // The caret goes to the end of the document, whose size in ProseMirror positions is found by trying down from the text's length.
   for (let at = root.value.length; at > 0; at--) {
-    try { root.setSelectionRange(at, at, "none"); break; } catch { /* beyond the document */ }
+    try { root.setSelectionRange(at, at, "none"); break; } catch { }
   }
 
   fireEvent.click(screen.getByRole("button", { name: "Done" }));

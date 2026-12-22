@@ -1,7 +1,7 @@
 import { waitFor } from "@solidjs/testing-library";
 import { copy } from "./copy";
 
-/** U2228a: a row's accessible name is its name, then its Status label; read that label once the row carries one. */
+/** A row's accessible name is its name, then its Status label, which it may carry only later. */
 export const rowStatusLabel = async (row: HTMLElement): Promise<string> => {
   let label = "";
 

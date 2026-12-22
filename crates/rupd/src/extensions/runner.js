@@ -1,5 +1,3 @@
-// The Extension host's side of the process boundary: loads the owner's module, runs
-// `register(on, hello, $)` and answers the host's runs, speaking JSON lines over stdio.
 const { pathToFileURL } = require("node:url");
 
 const readline = require("node:readline");
@@ -8,7 +6,6 @@ const isText = (value) => Object(value) instanceof String;
 
 const send = (message) => process.stdout.write(JSON.stringify(message) + "\n");
 
-// stdout belongs to the protocol; a module's own output goes to stderr.
 console.log = console.info = console.debug = (...parts) => console.error(...parts);
 
 const entries = [];
@@ -32,27 +29,22 @@ const $ = new Proxy({}, { get: (_, ns) => (isText(ns) ? namespace(ns) : undefine
 
 const clickHooks = [];
 
-// EP19: the ask ids this process already acted on, so an `ask` seen twice acts once.
 const askHooks = [];
 
 const decideHooks = [];
 
-// HU4: the hooks of `on("todo", hook)`, run for each `todo` frame.
 const todoHooks = [];
 
-// HU4b: the hooks of `on("agent", hook)`, run for each `agent` frame.
 const agentHooks = [];
 
 const seenAsks = new Set();
 
-// EP8: one `show` waits for its answer at a time; `shows` holds the ones not yet answered.
 const shows = new Map();
 
 let nextAsk = 1;
 
 let showQueue = Promise.resolve();
 
-// EP9: the newest render roundup answered, and the click ids this process already acted on.
 let newest = null;
 
 const seenClicks = new Set();
@@ -74,7 +66,6 @@ function health(note) {
   send({ t: "health", note: String(note).slice(0, 80) });
 }
 
-// A click acts only when its render is the newest, no newer `show` is unanswered and its id is unseen.
 async function click(message) {
   if (message.render !== newest || shows.size > 0 || seenClicks.has(message.id)) return;
 
@@ -157,7 +148,6 @@ function on(event, matcher, hook) {
     return { catch: () => ({}) };
   }
 
-  // The interface only grows: an event this host does not know is ignored, never a load failure.
   if (event !== "action") {
     const ignored = { catch: () => ignored };
 
@@ -217,7 +207,6 @@ async function run(id, name, args) {
 
 let toldHello;
 
-// The host's first line; `register` gets it as its second argument.
 const hello = new Promise((resolve) => { toldHello = resolve; });
 
 const input = readline.createInterface({ input: process.stdin });

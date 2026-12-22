@@ -1,6 +1,3 @@
-//! PH2: the certificate authority made once on this Mac, and the certificate it signs for the
-//! server.
-
 use std::io;
 use std::net::IpAddr;
 use std::path::Path;
@@ -28,7 +25,6 @@ pub(crate) struct Authority {
 }
 
 impl Authority {
-    /// Reads the authority in `dir`, making it the first time.
     pub(crate) fn open(dir: &Path) -> io::Result<Self> {
         let (cert_file, key_file) = (dir.join("authority.pem"), dir.join("authority.key"));
         let mut params = CertificateParams::default();
@@ -45,8 +41,6 @@ impl Authority {
         ) {
             let der = pem_der(&pem).map_err(|err| named(&cert_file, err))?;
             let key = KeyPair::from_pem(&key).map_err(|err| named(&key_file, err))?;
-            // The stored certificate is the one phones trust; the same name and key sign leaves
-            // that chain to it.
             return Ok(Self {
                 der,
                 issuer: Issuer::new(params, key),
@@ -65,12 +59,10 @@ impl Authority {
         })
     }
 
-    /// The certificate a phone installs.
     pub(crate) fn der(&self) -> &[u8] {
         &self.der
     }
 
-    /// SHA-256 of the certificate, as the profile's details show it.
     pub(crate) fn fingerprint(&self) -> String {
         Sha256::digest(&self.der)
             .iter()
@@ -79,7 +71,6 @@ impl Authority {
             .join(":")
     }
 
-    /// A server certificate for `hosts` and `names`, signed by this authority.
     pub(crate) fn serve_for(
         &self,
         hosts: &[IpAddr],
@@ -94,7 +85,6 @@ impl Authority {
         }
         params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
         params.not_before = time::OffsetDateTime::now_utc() - time::Duration::days(1);
-        // iOS refuses a server certificate valid for more than 825 days.
         params.not_after = params.not_before + time::Duration::days(397);
         let key = KeyPair::generate().map_err(failed)?;
         let leaf = params.signed_by(&key, &self.issuer).map_err(failed)?;

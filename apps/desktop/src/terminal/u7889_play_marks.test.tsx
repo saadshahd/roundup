@@ -64,7 +64,7 @@ it("u7889a_a_screen_line_matches_only_a_printed_command_wrapped_or_not", () => {
   const written = new Promise<void>((resolve) => emulator.write(new TextEncoder().encode(`prose\r\nollama run inkling-2-mini\r\nollama run inkling\r\nls\r\n${LONG}\r\n`), resolve));
 
   return written.then(() => {
-    expect(emulator.playLines?.([OLLAMA, "ls", LONG])).toEqual([{ row: 1, span: 2, command: OLLAMA }, { row: 4, span: 1, command: "ls" }, { row: 5, span: 3, command: LONG }]);
+    expect(emulator.playLines?.([OLLAMA, "ls", LONG])).toEqual([{ row: 1, column: 0, span: 2, command: OLLAMA }, { row: 4, column: 0, span: 1, command: "ls" }, { row: 5, column: 0, span: 3, command: LONG }]);
     expect(emulator.playLines?.([])).toEqual([]);
     emulator.dispose();
   });
@@ -105,8 +105,8 @@ it("u7889a_one_play_mark_spans_a_command_the_record_joined_from_continued_lines"
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
   emulator.show(document.body.appendChild(document.createElement("div")), false);
   terminal.resize(20, 10);
-  await new Promise<void>((resolve) => emulator.write(new TextEncoder().encode("cargo build \\\r\n  --release\r\n"), resolve));
-  expect(emulator.playLines?.(["cargo build --release"])).toEqual([{ row: 0, span: 2, command: "cargo build --release" }]);
+  await new Promise<void>((resolve) => emulator.write(new TextEncoder().encode("  cargo build \\\r\n    --release\r\n"), resolve));
+  expect(emulator.playLines?.(["cargo build --release"])).toEqual([{ row: 0, column: 2, span: 2, command: "cargo build --release" }]);
   emulator.dispose();
 });
 

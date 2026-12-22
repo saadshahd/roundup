@@ -152,7 +152,6 @@ describe("u505 an Ask row shows progress from Agent state", () => {
   });
 });
 
-/** Only `⌘/` opens the Ask (U6244c), so each mount opens it as the user does. */
 const mountAskBar = async (...args: Parameters<typeof mountQuietAskBar>) => {
   const mounted = await mountQuietAskBar(...args);
 

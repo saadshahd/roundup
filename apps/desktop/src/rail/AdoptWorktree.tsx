@@ -8,13 +8,11 @@ import { Disclosure } from "../ui/Disclosure";
 import { DialogFailure } from "../ink/MountedLine";
 import { adoptRefusedSaid, copy } from "./copy";
 
-/** G10: the user's pick of a worktree to start an Agent in. Discovery changes nothing; choosing a row sends `agent.adopt` with the branch the row showed. */
 export const AdoptWorktree = (props: { onClose: () => void; onAdopted: (id: string) => void }) => {
   const { app, rail } = useConnectedProject();
   const [rows, setRows] = createSignal<readonly Adoptable[] | null>(null);
   const [failure, setFailure] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
-  // The dialog owns focus: focus moving inside it must not dismiss the picker.
   let content: HTMLElement | undefined;
 
   void failureOf(async () => { setRows(await app.rpc("agent.adoptable", null)); }).then(failed => { if (failed !== null) { setFailure(failed); setRows([]); } });

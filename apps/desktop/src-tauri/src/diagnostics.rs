@@ -1,6 +1,3 @@
-//! Native shell diagnostics: content stays with its owner, not in the log.
-//! The webview logs the raw cause of a failure the user did not start (U8004a) through the plugin's `webview` targets.
-
 use tauri::{Runtime, plugin::TauriPlugin};
 
 pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
@@ -26,8 +23,6 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
-/// Tauri creates configured windows and calls setup during run, where errors become panics.
-/// Report before unwinding (or an FFI abort), without exposing the foreign panic payload.
 pub(crate) fn startup<T>(start: impl FnOnce() -> tauri::Result<T>) -> tauri::Result<T> {
     let thread = std::thread::current().id();
     let previous = std::sync::Arc::new(std::panic::take_hook());
@@ -39,7 +34,6 @@ pub(crate) fn startup<T>(start: impl FnOnce() -> tauri::Result<T>) -> tauri::Res
             other_threads(info);
         }
     }));
-    // Restore the host's hook outside unwinding, then keep the original fatal failure.
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(start));
     std::panic::set_hook(Box::new(move |info| previous(info)));
     match result {
@@ -81,8 +75,7 @@ pub(crate) fn failure(operation: &'static str, error: &tauri::Error) {
     }
 }
 
-/// Only App-owned causes or the typed foreign causes above may enter this destination.
-#[allow(clippy::print_stderr)] // the shell is no Daemon: a failed start reads this line on stderr
+#[allow(clippy::print_stderr)]
 pub(crate) fn report(operation: &str, cause: &str) -> String {
     let message = format!("{operation}: {cause}");
     eprintln!("{message}");

@@ -11,7 +11,6 @@ const nodes = () => ["a", "b", "c", "d", "e"].map((id, order) => agent(id, "done
 
 const selected = () => [...document.querySelectorAll<HTMLElement>('.rail-row[data-selected]')].map(row => row.dataset.id);
 
-// A press focuses the row before its click, and Ark applies the toggle a task later.
 const select = async (...ids: string[]) => {
   for (const id of ids) {
     rowOf(id).focus();

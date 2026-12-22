@@ -1,4 +1,3 @@
-/* U8069: the panel is the centre of its Mode. Columns: the waits list, then the open wait's detail (U8070). */
 .extension-panel.extension-panel {
   position: absolute;
   inset: 0;
@@ -103,7 +102,6 @@
 
 .extension-panel [aria-disabled="true"] { color: var(--disabled); cursor: default; }
 
-/* U8070: the open wait's detail. Columns: icon, label, value; groups 24 px apart, rows of a group 8 px. */
 .panel-list { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 
 .panel-meta { color: var(--meta); font-size: var(--text-small); }

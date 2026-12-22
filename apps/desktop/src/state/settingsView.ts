@@ -1,12 +1,10 @@
 import { captureFocus, queueFocus } from "../keys/focus";
 import { createSignal, untrack, type Accessor } from "solid-js";
 
-/** U3814: the open center page and its original return destination, retained when changing pages. */
 export type SettingsViewState = {
   open: Accessor<boolean>;
   page: Accessor<"import-work">;
   show(opener: HTMLElement, page?: "import-work", restore?: () => void): void;
-  /** Closes the view; `refocus` false leaves focus where the user put it. */
   close(refocus?: boolean): void;
 };
 

@@ -1,6 +1,3 @@
-//! OC8711a, OC8711b, OC8734b, OC8734c, RC8901h: a digest event folds into its parts in O(1)
-//! without rebuilding a world snapshot, and Workstream state skips unchanged reads.
-
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use async_trait::async_trait;
@@ -16,7 +13,6 @@ use crate::workstream_state::{Tell, tell_once};
 
 use super::*;
 
-/// A store of `records` that counts its reads and moves `revision` on a write.
 struct Store {
     namespace: &'static [&'static str],
     records: parking_lot::Mutex<Vec<Value>>,
@@ -164,12 +160,10 @@ fn message_value(id: u32, from: &str, to: &str) -> Value {
     .unwrap()
 }
 
-/// A store 100x the owner's: 1,000 Agents, 5,000 Todos and 1,000 Pads.
 fn fixture() -> Fixture {
     fixture_of(1_000, 5_000, 1_000)
 }
 
-/// A store of `agents` Rail rows, `todos` Todos and `pads` Pads.
 pub(crate) fn fixture_of(agents: usize, todos: usize, pads: usize) -> Fixture {
     fixture_with_messages(agents, todos, pads, 0)
 }
@@ -254,7 +248,6 @@ impl Fixture {
             .unwrap();
     }
 
-    /// The Rail store, for a Messages runtime that reads it.
     pub(crate) fn rail_module(&self) -> Arc<dyn Module> {
         self.rail.clone()
     }
@@ -391,7 +384,6 @@ async fn oc8734c_a_change_without_an_event_is_found() {
     let f = fixture();
     let (mut fold, seen, settlements) = f.seed_digest().await;
     let read = f.reads();
-    // The write sends no event: the Bus is never told, as when a receiver lagged.
     f.pads.write(pad("late"));
     let messages = f.daemon.sender.get().unwrap();
     fold.resync(&f.reader, messages, &seen, &settlements, true)
@@ -471,7 +463,6 @@ fn rc8901h_an_event_costs_the_same_at_100x_the_store() {
         );
     }
 
-    // Measure CPU over a short batch of identical Todo events.
     let run_cpu_batch = |f: &Fixture,
                          fold: &mut Fold,
                          seen: &messages::digest::Seen,
@@ -487,9 +478,6 @@ fn rc8901h_an_event_costs_the_same_at_100x_the_store() {
         });
         thread_cpu_nanos().saturating_sub(began)
     };
-    // A 1x and a 100x batch run back to back, in alternating order, form a pair. A loaded CI core
-    // inflates both batches of a pair alike, so the median of the pairs' ratios cancels the load;
-    // the fastest batch of each side does not, as each side's fastest may fall in a different slice.
     let mut permille: Vec<u64> = (0..60)
         .map(|pair| {
             let (s_cpu, b_cpu) = if pair % 2 == 0 {
@@ -553,7 +541,6 @@ async fn rc8901h_folded_parts_equal_a_fresh_build() {
         .unwrap()
         .to_owned();
 
-    // Seed before mutations, then drain every Bus event produced by real RPC calls.
     while events.try_recv().is_ok() {}
     let reader = daemon.reader();
     let mut fold = Fold::seed(&reader).await.unwrap();
@@ -591,7 +578,6 @@ async fn rc8901h_folded_parts_equal_a_fresh_build() {
     )
     .await;
 
-    // 2. Pad create, write, rename, delete.
     let p1 = as_door(
         &daemon,
         &door,
@@ -627,7 +613,6 @@ async fn rc8901h_folded_parts_equal_a_fresh_build() {
     )
     .await;
 
-    // 3. Rail rename and Message send.
     call(
         &daemon,
         "rail.rename",
@@ -642,7 +627,6 @@ async fn rc8901h_folded_parts_equal_a_fresh_build() {
     )
     .await;
 
-    // Fold every emitted event in arrival order.
     let mut folded_count = 0usize;
     while let Ok(event) = events.try_recv() {
         waits_fold.apply(&event.data);
