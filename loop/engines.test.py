@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -177,6 +178,14 @@ class Stream(unittest.TestCase):
             'type': 'object', 'properties': {'verdict': {'type': 'string', 'enum': ['approve', 'reject']},
                                              'findings': {'type': 'string'}},
             'required': ['verdict', 'findings'], 'additionalProperties': False})
+
+    def test_l23_a_run_the_deadline_cuts_off_ends_the_step_green_and_a_silent_one_does_not(self):
+        hang = [sys.executable, '-c', 'import time; print("{}", flush=True); time.sleep(60)']
+        for ends, idle, want in ((0.5, 30, 0), (30, 0.5, -9)):
+            with self.subTest(want=want), tempfile.TemporaryDirectory() as path, redirect_stdout(io.StringIO()), \
+                    patch.object(engines.deadline, 'ends', time.monotonic() + ends), \
+                    patch.object(engines.deadline.lines, '__defaults__', (None, idle)):
+                self.assertEqual(engines.stream(hang, '', f'{path}/events', dict(os.environ), None, None), want)
 
 
 FAKE_CLAUDE = '''#!/usr/bin/env python3
