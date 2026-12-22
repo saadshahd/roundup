@@ -108,7 +108,6 @@ fn stand_in(socket: &Path, replies: Vec<(&'static str, Value)>) -> mpsc::Unbound
     requests
 }
 
-
 fn capabilities() -> Value {
     json!([{"dir":"needs-me","name":"needs-me","asked":["decide"],"granted":[],"waiting":[],"switch":true}])
 }
@@ -125,11 +124,13 @@ async fn xm29_on_asks_then_turns_the_extension_on() {
         ],
     );
     let run = on(&socket);
-    let turned = run
-        .rup_answering(&["ext", "on", "needs-me"], "y\n")
-        .await;
+    let turned = run.rup_answering(&["ext", "on", "needs-me"], "y\n").await;
     assert_eq!(code(&turned), 0, "{}", err(&turned));
-    assert!(out(&turned).contains("needs-me\nasks: decide"), "{}", out(&turned));
+    assert!(
+        out(&turned).contains("needs-me\nasks: decide"),
+        "{}",
+        out(&turned)
+    );
     assert!(out(&turned).trim_end().ends_with("on"));
     assert_eq!(
         request_of(&mut seen, "extension.setOn").await,
@@ -170,7 +171,11 @@ async fn xm29_declining_changes_nothing() {
     let run = on(&socket);
     let declined = run.rup_answering(&["ext", "on", "needs-me"], "n\n").await;
     assert_eq!(code(&declined), 1);
-    assert!(err(&declined).contains("rup: not turned on"), "{}", err(&declined));
+    assert!(
+        err(&declined).contains("rup: not turned on"),
+        "{}",
+        err(&declined)
+    );
     assert_eq!(code(&run.rup(&["ext", "list"]).await), 0);
     request_of(&mut seen, "extension.capabilities").await;
     request_of(&mut seen, "extension.list").await;
@@ -209,7 +214,9 @@ async fn xm29_an_unknown_extension_exits_1_naming_not_found() {
 #[tokio::test]
 async fn xm29_help_names_on_and_off() {
     let dir = tempfile::tempdir().unwrap();
-    let help = on(&dir.path().join("none.sock")).rup(&["ext", "--help"]).await;
+    let help = on(&dir.path().join("none.sock"))
+        .rup(&["ext", "--help"])
+        .await;
     let text = out(&help);
     assert!(text.contains("rup ext on <extension>"), "{text}");
     assert!(text.contains("rup ext off <extension>"), "{text}");
