@@ -72,7 +72,10 @@ async fn q11_a_loaded_bundle_allows_a_subsequent_agent() {
         .unwrap()
         .to_owned();
     events
-        .request("rail.startDoor", json!({"id": door}))
+        .request(
+            "rail.startDoor",
+            json!({"id": door, "engine": "claude-code"}),
+        )
         .await
         .unwrap();
     for kind in [Kind::Working, Kind::Idle] {
@@ -91,7 +94,7 @@ async fn q11_a_loaded_bundle_allows_a_subsequent_agent() {
         .request(
             "agent.spawn",
             json!({
-                "cwd": project.dir.path(), "prompt": "What is this Workstream for?"
+                "cwd": project.dir.path(), "engine": "claude-code", "prompt": "What is this Workstream for?"
             }),
         )
         .await
@@ -576,7 +579,7 @@ async fn a41_a_leading_slash_runs_the_skill() {
     let node = client.request("rail.createWorkstream", json!({"name":"Skill","order":{"kind":"work","title":"Skill","ask":"A41 initial","limits":[]}})).await.unwrap();
     let id = node["id"].as_str().unwrap();
     client
-        .request("rail.startDoor", json!({"id":id}))
+        .request("rail.startDoor", json!({"id":id, "engine":"claude-code"}))
         .await
         .unwrap();
     tokio::time::timeout(project.bound(), project.next(&mut client, |event| matches!(event, EventData::AgentStatus(status) if status.id == id && status.status.kind == Kind::Idle).then_some(()))).await.unwrap_or_else(|_| panic!("{:?}",project.model.as_ref().unwrap().journal()));
