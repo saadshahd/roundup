@@ -103,4 +103,8 @@ export const copy = {
   terminal: sharedCopy.terminal,
   /** @prose */
   gpuTerminalLog: (command: string) => `Terminal ${command} failed.`,
+  /** @prose */
+  gpuTerminalFailed: "The GPU terminal could not start.",
+  retryGpuTerminal: "Retry",
+  useStandardTerminal: "Use standard terminal",
 } as const;
