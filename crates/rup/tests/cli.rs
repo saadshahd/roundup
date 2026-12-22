@@ -1,10 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
+use crate::{common, daemon_run, output};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -16,13 +10,6 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::sync::mpsc;
-
-#[path = "common/served.rs"]
-mod common;
-#[path = "common/daemon_run.rs"]
-mod daemon_run;
-#[path = "common/output.rs"]
-mod output;
 
 use daemon_run::{BOUND, Run, on, start_daemon};
 use output::{code, err, out};
@@ -828,7 +815,6 @@ async fn a2693a_cli_and_mcp_forward_the_resume_mode() {
         assert_eq!(request, json!({"id":"child","mode":mode}));
     }
 }
-#[path = "cli/rail_names.rs"]
 mod rail_names;
 #[tokio::test]
 async fn t21_the_cli_comment_is_the_same_call() {
@@ -845,14 +831,10 @@ async fn t21_the_cli_comment_is_the_same_call() {
     assert_eq!(comment["body"], "which branch?");
 }
 
-#[path = "cli/tool_catalogue.rs"]
 mod tool_catalogue;
 
-#[path = "cli/boards.rs"]
 mod boards;
-#[path = "cli/kill_fields.rs"]
 mod kill_fields;
-#[path = "cli/pads.rs"]
 mod pads;
 
 #[tokio::test]
@@ -899,11 +881,7 @@ async fn i13_agent_spawn_help_example_is_a_minimal_accepted_work_order() {
     assert_eq!(code(&output), 0, "{}", err(&output));
 }
 
-#[path = "cli/ax11230c.rs"]
 mod ax11230c;
-#[path = "cli/cw2_scout_role.rs"]
 mod cw2_scout_role;
-#[path = "cli/hb3_agent_refs.rs"]
 mod hb3_agent_refs;
-#[path = "cli/json_flag_help.rs"]
 mod json_flag_help;
