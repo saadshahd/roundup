@@ -5,7 +5,7 @@ Status: Accepted
 ## Decision
 
 - Every Message to an Agent goes through the receiver's inbox, never typed into its Terminal input. A failed inbox check leaves the Message `pending`, and the next eligible event retries in id order.
-- A Message the send path holds by its own rules (waiting for first input, an unready inbox, a busy receiver, a reserved restart) is never a delivery failure. Only an inbox write that failed, or no receipt after four writes, is one.
+- A Message the send path holds by its own rules (waiting for first input, an unready inbox, a busy receiver, a reserved restart) is never a delivery failure. Only an inbox write that failed, or a write with no receipt after four waits, is one. A write is never repeated in the same Attempt.
 - A Message to the user is delivered at once, whatever Routes exist, because the user has no `idle` to wait on.
 - A Route the user or an Extension set is never overridden by an Agent.
 - Quiet digest notes alone start no Door turn. A turn that starts with a Message pending is that Message's turn, so a quiet note arriving after its write stays stored.

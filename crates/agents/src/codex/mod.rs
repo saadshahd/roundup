@@ -14,6 +14,12 @@ pub(crate) use launch::{Request, discard, launch};
 pub(crate) use limit::read_limits;
 pub(crate) use models::{efforts, engine, models, quota_headroom};
 
+pub(crate) const BIN: crate::launch_files::Bin = crate::launch_files::Bin {
+    variable: "ROUNDUP_CODEX_BIN",
+    name: "codex",
+    product: "Codex",
+};
+
 #[cfg(test)]
 mod stop_tests;
 #[cfg(test)]
