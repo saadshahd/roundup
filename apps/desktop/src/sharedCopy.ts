@@ -96,6 +96,7 @@ export const copy = {
   moveToLater: "Move to Later",
   /** AF5: opens Send feedback with the error text. */
   report: "Report…",
+  reports: "Reports",
   dismissedFailure: (label: string) => `Dismissed: ${label}`,
   retryStorage: "Try again",
   draftSurface: (surface: string) => draftSurfaceLabels.get(surface) ?? "Input",
