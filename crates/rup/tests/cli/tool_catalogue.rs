@@ -276,3 +276,35 @@ async fn i2_a_commands_help_names_its_arguments_flags_and_an_example() {
         }
     }
 }
+
+#[tokio::test]
+async fn dsg3_the_message_list_text_names_the_tool_that_reads_a_report() {
+    const SENTENCE: &str = "A child's final report is not a Message: read it with agent_digest, or terminal_read for the whole reply.";
+    let dir = tempfile::tempdir().unwrap();
+    let run = on(&dir.path().join("none"));
+    let help = out(&run.rup(&["help", "message", "list"]).await);
+    assert!(help.contains(SENTENCE), "{help}");
+    let socket = dir.path().join("tool.sock");
+    let _requests = stand_in(&socket, false, Vec::new(), &[]);
+    let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_rup"))
+        .args(["mcp", "a1"])
+        .env("RUPD_SOCKET", &socket)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let transport = (child.stdout.take().unwrap(), child.stdin.take().unwrap());
+    let client = tokio::time::timeout(BOUND, ().serve(transport))
+        .await
+        .unwrap()
+        .unwrap();
+    let tools = client.list_all_tools().await.unwrap();
+    let tool = tools.iter().find(|t| t.name == "message_list").unwrap();
+    assert!(
+        tool.description.as_deref().unwrap_or("").contains(SENTENCE),
+        "{:?}",
+        tool.description
+    );
+}

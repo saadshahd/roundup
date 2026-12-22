@@ -303,7 +303,7 @@ impl Agents {
                 let (git, project) = self
                     .shared
                     .git
-                    .bounded()
+                    .for_spawn_step()
                     .at(worktree.location.as_ref(), self.project_dir());
                 let own = worktree.clone();
                 let followed = tokio::task::spawn_blocking(move || {
