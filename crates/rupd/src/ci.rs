@@ -703,8 +703,8 @@ pub async fn run(run_key: &str, out: &Path) -> io::Result<()> {
     let (daemon, watchers) = Daemon::open_observed(&project, &out.join("data"), observers)
         .map_err(|err| fail(&format!("the scratch Project did not open: {err}")))?;
     daemon
-        .agents
-        .set_extension_on(&name, true)
+        .extensions
+        .keep_on(&daemon, &name, true)
         .map_err(|_| fail("the Extension could not be turned on"))?;
     daemon
         .extensions

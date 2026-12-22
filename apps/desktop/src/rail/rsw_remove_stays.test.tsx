@@ -11,7 +11,6 @@ const CHORD = { key: "Backspace", code: "Backspace", metaKey: true, shiftKey: tr
 
 const child = (id: string, parent: string, order: number) => agent(id, "idle", "x", { parent, order });
 
-/** Workstream A holding a1 and a2, above Workstream B holding b1, on a fake Daemon that removes rows. */
 const mount = async () => {
   const tree: RailNode[] = [door("A", "idle", "x", { order: 0 }), child("a1", "A", 0), child("a2", "A", 1), door("B", "idle", "x", { order: 1 }), child("b1", "B", 0)];
   const mounted = await mountRail(tree);
