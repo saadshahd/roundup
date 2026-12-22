@@ -24,6 +24,7 @@ import { createDraftField } from "../state/draftField";
 import { markRenamed, RenameMark, RenameShell } from "../ui/RenameShell";
 import type { Applied } from "../app/pending";
 import type { StripTab } from "./tab";
+import { selectionOf } from "../state/storage";
 
 const schema = v.strictObject({ name: v.string(), base: v.exactOptional(v.string()) });
 
@@ -187,7 +188,7 @@ export const ProjectTab = (props: {
   let restored: "none" | "current" = "none";
 
   const capture = (draft: Field | undefined, field: HTMLInputElement) => {
-    const selection = { start: field.selectionStart ?? 0, end: field.selectionEnd ?? 0, direction: field.selectionDirection ?? "none" };
+    const selection = selectionOf(field);
 
     draft?.keep(base === undefined ? { name: field.value } : { name: field.value, base }, selection);
   };

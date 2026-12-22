@@ -187,6 +187,13 @@ const perLift = <K, T>(key: () => K, make: () => T) => {
   };
 };
 
+const releasePresses = (element: Element | undefined) => {
+  if (!element) return;
+  clearPress(element);
+
+  for (const control of element.querySelectorAll("[data-pressed]")) clearPress(control);
+};
+
 const posed = <T extends { index: number; shift: number }>(rows: T[], pose: number[]) => {
   for (const row of rows) row.shift = pose[row.index] ?? 0;
 
@@ -474,11 +481,7 @@ const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
 
     if (feedback) feedback.dropAnimation = undefined;
 
-    if (source?.element) {
-      clearPress(source.element);
-
-      for (const control of source.element.querySelectorAll("[data-pressed]")) clearPress(control);
-    }
+    releasePresses(source?.element);
 
     previewed = null;
     refocus = null;

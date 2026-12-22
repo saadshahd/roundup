@@ -53,6 +53,13 @@ export const NativeAlert = (props: {
   let generation = 0;
   onCleanup(() => { generation++; });
 
+  const conclude = async ({ accepted, suppress, each }: Read) => {
+    if (accepted && suppress) await suppressQuestion(suppress);
+
+    if (accepted) await props.onConfirm(each);
+    else props.onCancel();
+  };
+
   const request = async () => {
     if (pending || !props.open) return;
     pending = true;
@@ -66,7 +73,8 @@ export const NativeAlert = (props: {
     try {
       const question = { ...props.question };
       const key = "thisLabel" in question ? undefined : props.key;
-      const { accepted, suppress, each } = read(await ask(props.app, question, key), key);
+      const outcome = read(await ask(props.app, question, key), key);
+      const { accepted } = outcome;
 
       if (mine !== generation || !props.open) return;
 
@@ -78,10 +86,7 @@ export const NativeAlert = (props: {
         return;
       }
 
-      if (accepted && suppress) await suppressQuestion(suppress);
-
-      if (accepted) await props.onConfirm(each);
-      else props.onCancel();
+      await conclude(outcome);
       queueMicrotask(() => focus(() => untrack(() => props.finalFocus())?.focus({ preventScroll: true })));
     } catch (error) {
       if (!(error instanceof Error)) throw error;
