@@ -469,7 +469,7 @@ fn noise(path: &Path, prefix: &Path) -> bool {
 
 /// `path` with its nearest existing ancestor resolved: events name real paths, and a temp folder
 /// is a link on macOS.
-fn real(path: &Path) -> PathBuf {
+pub(crate) fn real(path: &Path) -> PathBuf {
     let mut rest = Vec::new();
     let mut head = path;
     loop {
