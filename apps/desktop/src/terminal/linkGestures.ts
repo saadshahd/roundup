@@ -5,12 +5,13 @@ import { trackHyperlinks } from "./hyperlinks";
 import type { Core } from "./hyperlinks";
 import { createLinkProvider } from "./linkProvider";
 import type { Printed } from "./links";
+import { rowAt } from "./rows";
 
 /** Leave enough time to cancel the first click when the user selects a word. */
 export const LINK_CLICK_MS = 500;
 
 const lineEnd = (terminal: Terminal, y: number) => {
-  const line = terminal.buffer.active.getLine(y - 1);
+  const line = rowAt(terminal.buffer.active, y - 1);
 
   if (!line) return terminal.cols;
 
@@ -142,7 +143,7 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
       terminal.focus();
 
       if (event.detail > 1) {
-        const line = terminal.buffer.active.getLine(cell.row)?.translateToString() ?? "";
+        const line = rowAt(terminal.buffer.active, cell.row)?.translateToString() ?? "";
         const word = [...line.matchAll(/\S+/g)].find(match => match.index <= cell.x && match.index + match[0].length > cell.x);
 
         if (word) terminal.select(word.index, cell.row, word[0].length);

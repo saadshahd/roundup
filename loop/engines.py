@@ -17,6 +17,7 @@ import os
 import secrets
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -120,7 +121,8 @@ def as_app_token(revoke, rights=RIGHTS):
 def stream(command, prompt, events, env, account, rights=RUN_RIGHTS):
     """Run `command` on `prompt` as `account`, `git` and `gh` holding a fresh App token with `rights` (a run's, unless
     None: then they keep the job's own `GH_TOKEN`), writing its stdout lines to `events`, which the public step log shows
-    only as each event's kinds and `event_line.label`s; revokes the App token after. Returns the exit code."""
+    only as each event's kinds and `event_line.label`s; revokes the App token after. Returns the exit code, 0 for a run
+    `deadline.ends` cut off."""
     if rights is not None:
         name, email = account
         env = {**env, 'GH_TOKEN': app_token(rights), 'GIT_AUTHOR_NAME': name, 'GIT_AUTHOR_EMAIL': email,
@@ -152,7 +154,8 @@ def stream(command, prompt, events, env, account, rights=RUN_RIGHTS):
     finally:
         if rights is not None:
             subprocess.run(['gh', 'api', '-X', 'DELETE', '/installation/token'], env=env, timeout=60)
-    return run.returncode
+    cut = run.returncode == -signal.SIGKILL and time.monotonic() >= deadline.ends
+    return 0 if cut else run.returncode
 
 
 def answer_out(output, answer):

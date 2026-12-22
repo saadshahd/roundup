@@ -11,6 +11,7 @@ use super::*;
 mod a35_tests;
 mod ax11230_tests;
 mod b11446_tests;
+mod b11635_tests;
 mod b9999_tests;
 mod b_fault_tests;
 mod b_hop_tests;
@@ -22,6 +23,7 @@ mod dcl_tests;
 mod inv_tests;
 mod ip7168_tests;
 mod ise8838d_tests;
+mod oc11664_tests;
 mod oc8721_tests;
 mod oc8734_tests;
 mod rc8901_tests;
@@ -646,3 +648,43 @@ async fn b2_a_message_to_an_idle_door_reaches_its_inbox_without_a_later_status_e
     assert_eq!(got["status"], "delivered");
 }
 mod u6248_tests;
+
+pub(crate) async fn statements_run(
+    messages: &Messages,
+    run: impl std::future::Future<Output = ()>,
+) -> usize {
+    use rusqlite::trace::TraceEventCodes;
+    use std::cell::Cell;
+    thread_local! { static STATEMENTS: Cell<usize> = const { Cell::new(0) }; }
+    STATEMENTS.set(0);
+    lock(&messages.inner.store).db.trace_v2(
+        TraceEventCodes::SQLITE_TRACE_STMT,
+        Some(|_| STATEMENTS.set(STATEMENTS.get() + 1)),
+    );
+    run.await;
+    lock(&messages.inner.store)
+        .db
+        .trace_v2(TraceEventCodes::empty(), None);
+    STATEMENTS.get()
+}
+
+pub(crate) async fn statements_by_history<F, Fut>(
+    history: [usize; 2],
+    seed: impl Fn(&Messages, usize),
+    handler: F,
+) -> [usize; 2]
+where
+    F: Fn(Arc<Inner>) -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    let mut counts = [0; 2];
+    for (slot, rows) in history.into_iter().enumerate() {
+        let dir = tempfile::tempdir().unwrap();
+        let rail = Arc::new(crate::inbox::tests::BatchRail::default());
+        lock(&rail.nodes).push(crate::inbox::tests::live("m"));
+        let messages = Messages::open(dir.path(), Bus::new(), rail).unwrap();
+        seed(&messages, rows);
+        counts[slot] = statements_run(&messages, handler(messages.inner.clone())).await;
+    }
+    counts
+}

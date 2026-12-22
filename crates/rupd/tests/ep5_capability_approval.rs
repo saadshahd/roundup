@@ -4,19 +4,16 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+#[path = "support/attested.rs"]
+mod attested;
 
-use rpc::Client;
+use attested::{Attested, fake_claude, written};
 use serde_json::{Value, json};
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::Duration;
 
 struct Fx {
-    daemon: rupd_harness::Rupd,
-    secret: String,
+    daemon: Attested,
     project: PathBuf,
     extensions: PathBuf,
     _root: tempfile::TempDir,
@@ -27,47 +24,14 @@ impl Fx {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
         let project = base.join("proj");
-        let home = base.join("home");
-        let extensions = home.join(".roundup/extensions");
-        std::fs::create_dir_all(&project).unwrap();
+        let extensions = base.join("home/.roundup/extensions");
         std::fs::create_dir_all(&extensions).unwrap();
-        std::fs::create_dir_all(base.join("data")).unwrap();
         for (folder, name, uses) in folders {
             write_ext(&extensions, &project, folder, name, uses);
         }
-        let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
-        let mut daemon = rupd_harness::start(&bin, &project, true, |cmd| {
-            cmd.env("HOME", &home)
-                .env("ROUNDUP_RUP_BIN", bin.with_file_name("rup"))
-                .env(
-                    "ROUNDUP_CLAUDE_BIN",
-                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                        .join("../rup/tests/e2e/fake_claude.py"),
-                )
-                .env("ROUNDUP_SIDECAR_DIR", base.join("unused-sidecar"))
-                .env("CLAUDE_CONFIG_DIR", base.join("config"))
-                .env("ROUNDUP_DATA_DIR", base.join("data"))
-                .env("FAKE_CLAUDE_LAUNCH_LOG", base.join("launches"))
-                .arg("--notify-bound")
-                .stdout(Stdio::piped());
-        });
-        let mut line = [0u8; 76];
-        daemon
-            .child
-            .stdout
-            .as_mut()
-            .unwrap()
-            .read_exact(&mut line)
-            .unwrap();
-        let secret = std::str::from_utf8(&line)
-            .unwrap()
-            .strip_prefix("rupd-bound ")
-            .and_then(|rest| rest.strip_suffix('\n'))
-            .unwrap()
-            .to_owned();
+        let daemon = Attested::start(&base, "proj", |command| fake_claude(command, &base));
         Self {
             daemon,
-            secret,
             project,
             extensions,
             _root: root,
@@ -114,84 +78,22 @@ export function register(on, hello) {{
 }
 
 impl Fx {
-    async fn user(&self) -> Client {
-        Client::connect(&self.daemon.socket).await.unwrap()
-    }
-
-    async fn attested(&self) -> Client {
-        let client = self.user().await;
-        client
-            .request("app.attest", json!({ "secret": self.secret }))
-            .await
-            .unwrap();
-        client
-    }
-
     async fn hello_granted(&self, folder: &str, granted: &[&str]) -> Value {
         let file = self.extensions.join(folder).join("hello.json");
-        let mut last = String::new();
-        let mut tick = tokio::time::interval(Duration::from_millis(50));
-        for _ in 0..400 {
-            if let Ok(text) = std::fs::read_to_string(&file) {
-                last = text.clone();
-                if let Ok(hello) = serde_json::from_str::<Value>(&text)
-                    && hello["granted"] == json!(granted)
-                {
-                    return hello;
-                }
-            }
-            tick.tick().await;
-        }
-        let caps = self
-            .user()
-            .await
-            .request("extension.capabilities", Value::Null)
-            .await;
-        panic!("{folder}'s hello never granted {granted:?}; last: {last}; {caps:?}");
-    }
-
-    async fn approve(
-        &self,
-        folder: &str,
-        name: &str,
-        uses: &[&str],
-    ) -> Result<Value, rpc::RpcError> {
-        self.attested()
-            .await
-            .request(
-                "extension.approve",
-                json!({"dir": folder, "name": name, "uses": uses}),
-            )
-            .await
+        written(&file, |hello| hello["granted"] == json!(granted)).await
     }
 
     async fn probe(&self, folder: &str) -> Value {
-        let user = self.user().await;
-        let name = format!("probe.{folder}");
-        let mut ran = Err(rpc::RpcError::internal("not listed"));
-        let mut tick = tokio::time::interval(Duration::from_millis(50));
-        for _ in 0..400 {
-            ran = user.request("action.run", json!({ "name": name })).await;
-            if ran.is_ok() {
-                break;
-            }
-            tick.tick().await;
-        }
-        ran.unwrap();
+        self.daemon.run(&format!("probe.{folder}")).await;
         let text =
             std::fs::read_to_string(self.extensions.join(folder).join("probe.json")).unwrap();
         serde_json::from_str(&text).unwrap()
     }
 
     async fn agents(&self) -> usize {
-        let tree = self
-            .user()
+        self.daemon
+            .tree()
             .await
-            .request("rail.tree", Value::Null)
-            .await
-            .unwrap();
-        tree.as_array()
-            .unwrap()
             .iter()
             .filter(|node| node["kind"] == "agent")
             .count()
@@ -218,6 +120,7 @@ async fn ep5_an_extension_asking_panel_is_granted_it_only_after_an_attested_appr
         ])
     );
     let listed = fx
+        .daemon
         .user()
         .await
         .request("extension.capabilities", Value::Null)
@@ -227,9 +130,10 @@ async fn ep5_an_extension_asking_panel_is_granted_it_only_after_an_attested_appr
         listed,
         json!([{"dir": "hum", "name": "hum", "asked": ["panel"], "granted": [], "waiting": ["panel"], "switch": false}])
     );
-    fx.approve("hum", "hum", &["panel"]).await.unwrap();
+    fx.daemon.approve("hum", "hum", &["panel"]).await.unwrap();
     fx.hello_granted("hum", &["panel"]).await;
     let listed = fx
+        .daemon
         .user()
         .await
         .request("extension.capabilities", Value::Null)
@@ -244,6 +148,7 @@ async fn ep5_the_approval_call_on_an_unattested_connection_is_forbidden() {
     let fx = Fx::start(&[("hum", "hum", &["panel"])]).await;
     fx.hello_granted("hum", &[]).await;
     let refused = fx
+        .daemon
         .user()
         .await
         .request(
@@ -253,7 +158,7 @@ async fn ep5_the_approval_call_on_an_unattested_connection_is_forbidden() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, rpc::code::FORBIDDEN);
-    let claimed = fx.user().await;
+    let claimed = fx.daemon.user().await;
     claimed
         .request(
             "daemon.identify",
@@ -270,6 +175,7 @@ async fn ep5_the_approval_call_on_an_unattested_connection_is_forbidden() {
         .unwrap_err();
     assert_eq!(refused.code, rpc::code::FORBIDDEN);
     let listed = fx
+        .daemon
         .user()
         .await
         .request("extension.capabilities", Value::Null)
@@ -283,7 +189,7 @@ async fn ep5_adding_a_capability_asks_again_for_only_the_added() {
     let all = ["panel", "agents.settings"];
     let fx = Fx::start(&[("hum", "hum", &all)]).await;
     fx.hello_granted("hum", &[]).await;
-    fx.approve("hum", "hum", &all).await.unwrap();
+    fx.daemon.approve("hum", "hum", &all).await.unwrap();
     fx.hello_granted("hum", &["panel", "agents.settings"]).await;
 
     fx.write("hum", "hum", &["panel", "agents.place", "agents.settings"]);
@@ -291,6 +197,7 @@ async fn ep5_adding_a_capability_asks_again_for_only_the_added() {
     let mut listed = Value::Null;
     for _ in 0..400 {
         listed = fx
+            .daemon
             .user()
             .await
             .request("extension.capabilities", Value::Null)
@@ -306,7 +213,7 @@ async fn ep5_adding_a_capability_asks_again_for_only_the_added() {
     fx.hello_granted("hum", &["panel", "agents.settings"]).await;
 
     let three = ["panel", "agents.place", "agents.settings"];
-    fx.approve("hum", "hum", &three).await.unwrap();
+    fx.daemon.approve("hum", "hum", &three).await.unwrap();
     fx.hello_granted("hum", &three).await;
 
     fx.write("hum", "renamed", &three);
@@ -318,22 +225,25 @@ async fn ep5_approving_the_waiting_set_without_service_holds() {
     let fx = Fx::start(&[("hum", "hum", &["service", "panel"])]).await;
     fx.hello_granted("hum", &["service"]).await;
     let listed = fx
+        .daemon
         .user()
         .await
         .request("extension.capabilities", Value::Null)
         .await
         .unwrap();
     assert_eq!(listed[0]["waiting"], json!(["panel"]));
-    fx.approve("hum", "hum", &["panel"]).await.unwrap();
+    fx.daemon.approve("hum", "hum", &["panel"]).await.unwrap();
     fx.hello_granted("hum", &["panel", "service"]).await;
     let listed = fx
+        .daemon
         .user()
         .await
         .request("extension.capabilities", Value::Null)
         .await
         .unwrap();
     assert_eq!(listed[0]["waiting"], json!([]));
-    fx.approve("hum", "hum", &["service", "panel"])
+    fx.daemon
+        .approve("hum", "hum", &["service", "panel"])
         .await
         .unwrap();
 }
@@ -349,7 +259,7 @@ async fn ep6_a_second_folder_with_the_same_name_gets_its_own_store_actor_and_no_
     let fx = Fx::start(&[("hum", "hum", &["panel"]), ("humtwo", "hum", &["panel"])]).await;
     fx.hello_granted("hum", &[]).await;
     fx.hello_granted("humtwo", &[]).await;
-    fx.approve("hum", "hum", &["panel"]).await.unwrap();
+    fx.daemon.approve("hum", "hum", &["panel"]).await.unwrap();
     fx.hello_granted("hum", &["panel"]).await;
     fx.hello_granted("humtwo", &[]).await;
 
@@ -357,7 +267,7 @@ async fn ep6_a_second_folder_with_the_same_name_gets_its_own_store_actor_and_no_
     assert_eq!(fx.probe("hum").await["seen"], "yes");
     assert_eq!(fx.probe("humtwo").await["seen"], Value::Null);
 
-    let user = fx.user().await;
+    let user = fx.daemon.user().await;
     for (folder, other) in [("hum", "humtwo"), ("humtwo", "hum")] {
         let touched = user
             .request(
@@ -398,7 +308,8 @@ async fn ep6_a_second_folder_with_the_same_name_gets_its_own_store_actor_and_no_
 async fn ep7_spawn_with_settings_starts_for_an_extension_granted_agents_settings() {
     let fx = Fx::start(&[("hum", "hum", &["agents.settings"])]).await;
     fx.hello_granted("hum", &[]).await;
-    fx.approve("hum", "hum", &["agents.settings"])
+    fx.daemon
+        .approve("hum", "hum", &["agents.settings"])
         .await
         .unwrap();
     fx.hello_granted("hum", &["agents.settings"]).await;
@@ -420,7 +331,7 @@ async fn ep7_spawn_with_settings_from_an_ungranted_extension_is_forbidden_and_st
 async fn hu3_an_extension_without_todos_own_cannot_be_made_owner() {
     let fx = Fx::start(&[("hum", "hum", &["panel"])]).await;
     fx.hello_granted("hum", &[]).await;
-    let user = fx.user().await;
+    let user = fx.daemon.user().await;
     let todo = user
         .request("todo.create", json!({"title": "t"}))
         .await
@@ -442,7 +353,10 @@ async fn hu3_an_extension_without_todos_own_cannot_be_made_owner() {
 async fn hu3_an_extension_granted_todos_own_owns_the_todo_it_is_assigned() {
     let fx = Fx::start(&[("hum", "hum", &["todos.own"])]).await;
     fx.hello_granted("hum", &[]).await;
-    fx.approve("hum", "hum", &["todos.own"]).await.unwrap();
+    fx.daemon
+        .approve("hum", "hum", &["todos.own"])
+        .await
+        .unwrap();
     let hello = fx.hello_granted("hum", &["todos.own"]).await;
     assert!(
         hello["offers"]
@@ -450,7 +364,7 @@ async fn hu3_an_extension_granted_todos_own_owns_the_todo_it_is_assigned() {
             .unwrap()
             .contains(&json!("todos.own"))
     );
-    let user = fx.user().await;
+    let user = fx.daemon.user().await;
     let todo = user
         .request("todo.create", json!({"title": "t"}))
         .await
@@ -466,7 +380,7 @@ async fn hu3_an_extension_granted_todos_own_owns_the_todo_it_is_assigned() {
 #[tokio::test]
 async fn ep16_program_methods_are_gone() {
     let fx = Fx::start(&[]).await;
-    let user = fx.user().await;
+    let user = fx.daemon.user().await;
     for suffix in [
         ["set", "Program"],
         ["clear", "Program"],
@@ -486,7 +400,7 @@ async fn ep16_program_methods_are_gone() {
 async fn ep16_identify_refuses_an_ext_claim() {
     let fx = Fx::start(&[("hum", "hum", &["panel"])]).await;
     fx.hello_granted("hum", &[]).await;
-    let claimed = fx.user().await;
+    let claimed = fx.daemon.user().await;
     let refused = claimed
         .request(
             "daemon.identify",
@@ -509,7 +423,7 @@ async fn ep16_identify_refuses_an_ext_claim() {
         .unwrap();
     fx.probe("hum").await;
     let touched = |actor_id: &'static str| {
-        let user = fx.user();
+        let user = fx.daemon.user();
         async move {
             let touched = user
                 .await
@@ -545,13 +459,13 @@ async fn ep16_identify_refuses_an_ext_claim() {
 async fn ep16_identify_allows_only_the_apps_relay_claim_after_attest() {
     let fx = Fx::start(&[]).await;
     let claim = |id: &str| json!({"actor": {"kind": "ext", "id": id, "parent": null}});
-    let unattested = fx.user().await;
+    let unattested = fx.daemon.user().await;
     let refused = unattested
         .request("daemon.identify", claim("app"))
         .await
         .unwrap_err();
     assert_eq!(refused.code, rpc::code::FORBIDDEN);
-    let attested = fx.attested().await;
+    let attested = fx.daemon.app().await;
     let refused = attested
         .request("daemon.identify", claim("ext:hum"))
         .await
@@ -568,6 +482,7 @@ async fn hu3_identify_still_refuses_ext() {
     let fx = Fx::start(&[("hum", "hum", &["panel"])]).await;
     fx.hello_granted("hum", &[]).await;
     let refused = fx
+        .daemon
         .user()
         .await
         .request(

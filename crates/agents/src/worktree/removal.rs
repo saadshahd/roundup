@@ -3,7 +3,9 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Sender, channel};
 
 use rpc::RpcError;
 
@@ -79,7 +81,7 @@ impl Git {
     }
 
     /// IA8643d, IA8643e: take the Worktree off git's list at once and leave its directory
-    /// renamed beside it, for `delete_aside` to delete later. The repository's write turn holds
+    /// renamed beside it, to be deleted later. The repository's write turn holds
     /// for the rename's `worktree prune` and the branch's deletion, never for the directory's
     /// size. `discard` is the user's word on unlanded work. `None` when no directory was set aside.
     pub fn remove_aside(
@@ -305,7 +307,7 @@ impl Git {
 
     /// Take the folder at `path` off git's list, lock and all, deleting what is left of it; a
     /// folder git does not list is deleted. `entry` is what git listed there. RM9142d: a folder
-    /// on this Mac is renamed aside first and deleted on a thread of its own, so no Git budget
+    /// on this Mac is renamed aside first and deleted by `delete_aside_later`, so no Git budget
     /// waits for its size.
     pub(super) fn drop_worktree(
         &self,
@@ -453,28 +455,42 @@ pub(super) fn set_aside(path: &Path) -> Result<Option<PathBuf>, RpcError> {
     }
 }
 
-/// Delete a directory `remove_aside` set aside; a failure leaves a hidden sibling, never a Worktree.
+/// RM9142e: unawaited deletes, in turn: four at once took 1.3 to 2 times the CPU of four in turn.
+static DELETES: LazyLock<Sender<PathBuf>> = LazyLock::new(|| {
+    let (queue, deletes) = channel::<PathBuf>();
+    let spawned = std::thread::Builder::new()
+        .name("worktree-delete".into())
+        .spawn(move || {
+            #[cfg(target_vendor = "apple")]
+            if let Err(err) = native::run_in_background() {
+                log::warn!("agents: folder deletes run at normal priority: {err}");
+            }
+            for aside in deletes {
+                if let Err(err) = std::fs::remove_dir_all(&aside) {
+                    log::warn!("agents: could not delete {}: {err}", aside.display());
+                }
+            }
+        });
+    if let Err(err) = spawned {
+        log::warn!("agents: could not start the folder deletes: {err}");
+    }
+    queue
+});
+
+/// RM9142e: delete on the calling thread; a failure leaves a hidden sibling, never a Worktree.
 pub fn delete_aside(aside: &Path) -> std::io::Result<()> {
     std::fs::remove_dir_all(aside)
 }
 
-/// RM9142d: delete a set-aside directory on a thread of its own, with no deadline. One that
-/// cannot be deleted stays a hidden sibling for `delete_leftovers` at the next Daemon start.
-pub(super) fn delete_aside_later(aside: PathBuf) {
-    let spawned = std::thread::Builder::new()
-        .name("worktree-delete".into())
-        .spawn(move || {
-            if let Err(err) = delete_aside(&aside) {
-                log::warn!("agents: could not delete {}: {err}", aside.display());
-            }
-        });
-    if let Err(err) = spawned {
-        log::warn!("agents: could not start a folder delete: {err}");
+/// RM9142d: a directory that cannot be deleted waits for `delete_leftovers` at the next start.
+pub fn delete_aside_later(aside: PathBuf) {
+    if let Err(err) = DELETES.send(aside) {
+        log::warn!("agents: could not queue a folder delete: {err}");
     }
 }
 
 /// RM9142d: delete each directory an earlier Daemon set aside in `parent` and did not finish
-/// deleting; this process's own are its threads'. Returns the failures, one line each.
+/// deleting; this process's own are its queue's. Returns the failures, one line each.
 fn delete_set_aside(parent: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(parent) else {
         return Vec::new();

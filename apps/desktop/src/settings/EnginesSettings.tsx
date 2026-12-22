@@ -1,0 +1,99 @@
+import { createSignal, untrack, For, onSettled, Show } from "solid-js";
+import type { EnginesStatus } from "@contracts/engines/EnginesStatus";
+import type { EngineRow } from "@contracts/engines/EngineRow";
+import type { App } from "../app/seam";
+import { failureOf } from "../app/failureOf";
+import { createMessageToast } from "../ink/messageToast";
+import { Icon } from "../ink/Icon";
+import { BusyButton } from "../ui/BusyButton";
+import { Disclosure } from "../ui/Disclosure";
+import { Progress } from "../ui/Progress";
+import { Switch } from "../ui/Switch";
+import { copy } from "./copy";
+import { SettingsGroup } from "./SettingsShell";
+
+const failedLine = (row: EngineRow) => copy.enginesFailed(row.read_at, row.limits.length ? Math.min(...row.limits.map(limit => limit.remaining_pct)) : null);
+
+const Limits = (props: { row: EngineRow }) => (
+  <For each={props.row.limits}>{limit => <div class="settings-engine-limit" role="group" aria-label={limit.label}>
+    <span class="settings-engine-limit-name">{limit.label}</span>
+    <Show when={!limit.out} fallback={<><span class="settings-engine-out">{copy.enginesOut}</span><span class="settings-engine-when">{copy.enginesBack(limit.resets_at)}</span></>}>
+      <Progress label={limit.label} value={limit.remaining_pct} max={100}><span class="settings-engine-left">{copy.enginesLeft(limit.remaining_pct)}</span></Progress>
+      <span class="settings-engine-when">{copy.enginesResets(limit.resets_at)}</span>
+    </Show>
+  </div>}</For>
+);
+
+const Body = (props: { row: EngineRow }) => (
+  <Show when={props.row.installed} fallback={<p class="settings-engine-note">{copy.enginesNotInstalled}</p>}>
+    <Show when={props.row.failed}><p class="settings-engine-note">{failedLine(props.row)}</p></Show>
+    <Show when={props.row.free} fallback={<Show when={props.row.limits.length > 0 || props.row.failed} fallback={<p class="settings-engine-note">{copy.enginesReading}</p>}><Show when={!props.row.failed}><Limits row={props.row} /></Show></Show>}>
+      <p class="settings-engine-note">{copy.enginesFree}</p>
+    </Show>
+  </Show>
+);
+
+export const EnginesSettings = (props: { app: App }) => {
+  const calls = () => untrack(() => props.app.forProject(""));
+  const [status, setStatus] = createSignal<EnginesStatus | null>(null);
+  const [failure, setFailure] = createSignal<string | null>(null);
+  const [reading, setReading] = createSignal(false);
+
+  const take = async (call: () => Promise<EnginesStatus>) => {
+    const message = await failureOf(async () => { setStatus(await call()); });
+
+    setFailure(message);
+  };
+
+  onSettled(() => void take(() => calls().rpc("engines.status", null)));
+
+  const turn = async (engine: string, on: boolean) => {
+    const message = await failureOf(() => calls().rpc("engines.setOn", { engine, on }));
+
+    if (message !== null) return setFailure(message);
+
+    await take(() => calls().rpc("engines.status", null));
+  };
+
+  const readAgain = async () => {
+    setReading(true);
+    await take(() => calls().rpc("engines.read", null));
+    setReading(false);
+  };
+
+  createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => setFailure(null) });
+
+  const labelOf = (engine: string) => status()?.engines.find(row => row.engine === engine)?.label ?? engine;
+
+  return <Show when={status()}>{current => <>
+    <SettingsGroup name={copy.settingsEngines} hideHeading>
+      <div class="settings-engines-top">
+        <Show when={current().pick} fallback={<>
+          <p class="settings-engines-pick">{copy.enginesNone}</p>
+          <Show when={current().wait}>{wait => <p class="settings-hint">{copy.enginesWait(wait().label, wait().back, Date.now())}</p>}</Show>
+        </>}>{pick => <>
+          <p class="settings-engines-pick">{copy.enginesStart(pick().label)}</p>
+          <p class="settings-hint">{pick().why}</p>
+        </>}</Show>
+      </div>
+      <For each={current().engines}>{row => <div class="settings-engine-row" role="group" aria-label={row.label}>
+        <div class="settings-engine-head">
+          <span class="settings-engine-name">{row.label}</span>
+          <span class="settings-engine-plan">{row.plan}</span>
+          <Switch checked={row.on} disabled={!row.installed} onCheckedChange={on => void turn(row.engine, on)}><span class="settings-visually-hidden">{copy.enginesSwitch(row.label)}</span></Switch>
+        </div>
+        <Body row={row} />
+      </div>}</For>
+      <div class="settings-engines-read">
+        <span>{copy.enginesRead(current().read_at)}</span>
+        <BusyButton kind="icon" aria-label={copy.enginesReadAgain} busyLabel={copy.enginesReadingNow} busy={reading()} onClick={() => void readAgain()}><Icon name="rotate-cw" /></BusyButton>
+      </div>
+    </SettingsGroup>
+    <Disclosure class="settings-engines-fold" label={copy.enginesPicks}>
+      <dl class="settings-engines-rules"><div><dt>{copy.enginesRuleMost}</dt><dd>{copy.enginesRuleMostLine}</dd></div><div><dt>{copy.enginesRuleOut}</dt><dd>{copy.enginesRuleOutLine}</dd></div><div><dt>{copy.enginesRuleFree}</dt><dd>{copy.enginesRuleFreeLine}</dd></div><div><dt>{copy.enginesRuleOff}</dt><dd>{copy.enginesRuleOffLine}</dd></div></dl>
+    </Disclosure>
+    <Disclosure class="settings-engines-fold" label={copy.enginesLastWeek}>
+      <ul class="settings-engines-sessions" aria-label={copy.enginesLastWeek}><For each={current().sessions}>{item => <li><span>{labelOf(item.engine)}</span><span>{copy.enginesAgents(item.count)}</span></li>}</For></ul>
+    </Disclosure>
+  </>}</Show>;
+};

@@ -29,6 +29,7 @@ const ended = (id: string, by: EndedBy): RailNode =>
 const mount = async (
   projects: Record<string, RailNode[]>,
   refuse: readonly string[] = [],
+  gone: readonly string[] = [],
 ) => {
   const resumed: string[] = [];
   const toasts: Candidate[] = [];
@@ -46,6 +47,12 @@ const mount = async (
         pending_checks: [],
       });
       app.handlers["agent.resume"] = ({ id }) => {
+        if (gone.includes(id)) {
+          nodes.splice(0, nodes.length, ...nodes.filter((n) => n.id !== id));
+
+          throw new RpcError(-32001, "not found: an Agent that is gone");
+        }
+
         if (refuse.includes(id))
           throw new RpcError(INTERNAL_CODE + 1, "refused");
 
@@ -135,4 +142,20 @@ it("u8825a_the_key_leaves_user_stopped_and_guard_ended_agents", async () => {
   await waitFor(() => expect(toasts).toHaveLength(1));
 
   expect(resumed).toEqual(["d"]);
+});
+
+it("u11619a_a_removed_agent_leaves_the_rail_and_is_not_counted_failed", async () => {
+  const nodes = [ended("a", "host_died"), ended("b", "host_died")];
+  const { resumed, toasts } = await mount({ "/p": nodes }, [], ["b"]);
+
+  await waitFor(() => expect(command()).toBeDefined());
+  command()?.run();
+  await waitFor(() => expect(toasts).toHaveLength(1));
+
+  expect(resumed).toEqual(["a"]);
+  expect(nodes.map((node) => node.id)).toEqual(["a"]);
+  expect(toasts[0]).toMatchObject({
+    kind: "done",
+    line: copy.resumedAgents(1),
+  });
 });

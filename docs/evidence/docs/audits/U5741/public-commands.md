@@ -4,7 +4,7 @@ Audited main: `0ff0b698e2cc3768a6ae316b9f829e52b20808f7`. Continuation of [endpo
 
 ## Runtime reconciliation
 
-[catalogues/public-current.json](catalogues/public-current.json) retains freshly rebuilt binary hashes, exact commands/results, both real stdio MCP initializations and `tools/list` replies with full schemas, every API description, source archives, vendor help, direction and replay. JSON/zlib/base64 fields include decoded SHA-256; decoding uses JSON after zlib decompression of base64 bytes. Paths in replies refer only to the disposable isolated Project.
+[catalogues/public-current.json](https://github.com/saadshahd/roundup/blob/89e1b64bcb5122f5cbadd99fb7a32c79061854e6/docs/evidence/docs/audits/U5741/catalogues/public-current.json) retains freshly rebuilt binary hashes, exact commands/results, both real stdio MCP initializations and `tools/list` replies with full schemas, every API description, source archives, vendor help, direction and replay. JSON/zlib/base64 fields include decoded SHA-256; decoding uses JSON after zlib decompression of base64 bytes. Paths in replies refer only to the disposable isolated Project.
 
 | Observer | Actual result |
 | --- | --- |

@@ -478,6 +478,7 @@ impl Shared {
     /// Steer, which goes before any Message. `text` goes out once, as one
     /// bracketed paste and then `\r` as a write of its own, when `id` is `idle`.
     /// User slash commands also accept post-write local-command Signals (A2698a). `first` binds the initial Steer to its Attempt. Nothing is written again on any failure.
+    #[async_recursion::async_recursion]
     pub(super) async fn prompt(
         &self,
         id: &str,
@@ -643,7 +644,6 @@ impl Shared {
         } else {
             self.on_a_new_line_after_typing(&terminal_id, claude_code::steer_bytes(text))
         };
-        let retry_enter = record.as_ref().is_some_and(|r| r.retry_enter);
         let before = self.steer.before_steer.clone();
         let agent = id.to_owned();
         // B6: await the physical effect before starting the submit timeout. An enqueue
@@ -750,10 +750,10 @@ impl Shared {
                     written(id).map_err(|error| SteerError::Uncertain(PromptError::Rail(error)))?;
                 }
                 let mut submitted = submitted;
-                // A7498a: a first prompt waits `steer_bound` for its receipt, presses Enter once,
-                // then waits `receipt_bound`; any other Steer waits `steer_bound` only.
+                // A7498a, N11547a: a prompt waits `steer_bound` for its receipt, presses Enter
+                // once, then waits `receipt_bound`.
                 let mut landed = tokio::time::timeout(self.steer_bound, &mut submitted).await;
-                if retry_enter && landed.is_err() {
+                if landed.is_err() {
                     self.press_enter_once(id, &terminal_id).await;
                     landed = tokio::time::timeout(self.receipt_bound, &mut submitted).await;
                 }
