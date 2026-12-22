@@ -650,3 +650,140 @@ async fn b10848_a_missing_replyto_with_no_open_question_is_unchanged() {
 
     assert_eq!(err.message, "replyTo names no Message: 9");
 }
+
+struct NoInbox;
+
+#[async_trait]
+impl NoteInbox for NoInbox {
+    fn has_inbox(&self, _: &str) -> bool {
+        false
+    }
+
+    async fn check(&self, _: &str) -> contracts::agent::Inbox {
+        contracts::agent::Inbox::Ok
+    }
+
+    fn write(
+        &self,
+        _: &str,
+        _: &[agents::claude_code::inbox::Entry],
+    ) -> Result<(), contracts::agent::Inbox> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn b11558_a_message_to_an_agent_without_a_terminal_waits() {
+    use contracts::message::{MessageStatus, Reason};
+
+    let dir = tempfile::tempdir().unwrap();
+    let rail = FakeRail::new(vec![
+        agent_node("b", Kind::Working),
+        agent_node("c", Kind::Working),
+    ]);
+    let h = Harness::open(dir.path(), rail.clone(), true);
+    h.messages.listen();
+    let mut completed = h.messages.inner.completed.subscribe();
+    while completed.recv().await.unwrap() != "initial" {}
+    let status = |id: &str, revision: &str, kind: Kind| {
+        h.bus.emit(
+            Actor::daemon(),
+            EventData::AgentStatus(Box::new(contracts::agent::StatusEvent {
+                end: None,
+                ended: false,
+                id: id.into(),
+                attempt: contracts::agent::Ordinal::parse("1").unwrap(),
+                status_revision: contracts::agent::Ordinal::parse(revision).unwrap(),
+                status: Status {
+                    kind,
+                    label: "test".into(),
+                    since: 0,
+                    finished: "0".into(),
+                    waiting: None,
+                },
+            })),
+        );
+    };
+    let settled = || {
+        let mut completed = h.messages.inner.completed.subscribe();
+        async move {
+            tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                while completed.recv().await.unwrap() != "on_status" {}
+            })
+            .await
+            .expect("status reconciliation completed");
+        }
+    };
+    let send = |to: &str, body: &str| {
+        h.call_as(
+            agent("a"),
+            "message.send",
+            json!({"to": to, "kind": "note", "body": body}),
+        )
+    };
+
+    let typed_dir = tempfile::tempdir().unwrap();
+    let typed = Messages::open(
+        typed_dir.path(),
+        Bus::new(),
+        FakeRail::new(vec![agent_node("b", Kind::Working)]),
+    )
+    .unwrap();
+    typed.set_inbox(Arc::new(NoInbox));
+    let waiting = typed
+        .call(
+            &h.ctx(agent("a")),
+            "message.send",
+            json!({"to": "b", "kind": "note", "body": "hi"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(waiting["status"], "pending");
+
+    let first = send("b", "one").await.unwrap();
+    let second = send("b", "two").await.unwrap();
+    let dropped = send("c", "three").await.unwrap();
+    for sent in [&first, &second, &dropped] {
+        assert_eq!(sent["status"], "pending");
+    }
+    assert_eq!(h.inbox.written(), Vec::<u32>::new());
+
+    *rail.0.lock().unwrap() = vec![
+        edit(at(agent_node("b", Kind::Idle), "1", "2"), |door| {
+            door.terminal_id = Some("terminal-b".into());
+        }),
+        agent_node("c", Kind::Working),
+    ];
+    let waiting = settled();
+    status("b", "2", Kind::Idle);
+    waiting.await;
+    assert_eq!(
+        h.inbox.typed(),
+        [
+            ("b".to_owned(), "one".to_owned()),
+            ("b".to_owned(), "two".to_owned())
+        ]
+    );
+    for sent in [&first, &second] {
+        let read = h
+            .call_as(agent("b"), "message.get", json!({"id": sent["id"]}))
+            .await
+            .unwrap();
+        assert_eq!(read["status"], "delivered");
+    }
+
+    rail.0.lock().unwrap().retain(|n| n.id != "c");
+    h.bus.emit(Actor::daemon(), EventData::RailChanged);
+    let waiting = settled();
+    status("c", "2", Kind::Done);
+    waiting.await;
+    let gone = h
+        .messages
+        .thread("c")
+        .unwrap()
+        .into_iter()
+        .map(|m| (m.status, m.reason))
+        .collect::<Vec<_>>();
+    assert_eq!(gone, [(MessageStatus::Dropped, Some(Reason::ReceiverGone))]);
+    assert_eq!(h.inbox.written().len(), 2);
+}

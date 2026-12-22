@@ -974,7 +974,7 @@ mod reads;
 mod removal;
 mod saved;
 mod sweep;
-pub use removal::delete_aside;
+pub use removal::{delete_aside, delete_aside_later};
 pub use saved::saved_ref;
 pub(crate) use sweep::{DISK_FLOOR, Entry, PathVolume};
 mod spare;

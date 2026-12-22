@@ -1,5 +1,3 @@
-use crate::agent::ASK_CAP;
-
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Error {
     #[error("order ask must not be empty")]
@@ -12,8 +10,6 @@ pub enum Error {
     EmptyOrderLimit,
     #[error("order question must not be empty")]
     EmptyOrderQuestion,
-    #[error("order ask is {0} characters, max {ASK_CAP}")]
-    OrderAskTooLong(usize),
     #[error("an owner selector must be resolved by the Daemon")]
     UnresolvedOwner,
     #[error("must not be empty")]

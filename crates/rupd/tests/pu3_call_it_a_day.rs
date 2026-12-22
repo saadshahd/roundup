@@ -24,6 +24,10 @@ fn typed(screen: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+fn accepts(project: &std::path::Path) {
+    std::fs::write(project.join("order-submit"), "").unwrap();
+}
+
 async fn asked(run: &Run) -> String {
     let pad = format!("note-{}", run.child);
     tokio::time::timeout(BOUND, async {
@@ -41,7 +45,7 @@ async fn asked(run: &Run) -> String {
 
 #[tokio::test]
 async fn pu3_every_live_agent_in_the_scope_is_asked_and_then_stopped() {
-    let run = Run::start().await;
+    let run = Run::start_with(accepts).await;
     let out = run
         .user
         .request("agent.callItADay", json!({"scope": "project"}))
@@ -132,7 +136,7 @@ async fn pu3_a_working_agent_is_asked_at_its_next_stop() {
 
 #[tokio::test]
 async fn pu3_a_door_is_neither_asked_nor_stopped() {
-    let run = Run::start().await;
+    let run = Run::start_with(accepts).await;
     let door = run
         .user
         .request("rail.createWorkstream", json!({"name": "Ship"}))

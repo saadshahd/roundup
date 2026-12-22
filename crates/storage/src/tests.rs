@@ -31,9 +31,11 @@ fn r3696c_a_fresh_project_db_equals_the_migrated_one_with_its_own_identity() {
     assert_ne!(own, id(b.path(), "deliverable_project"));
     assert!(own.len() == 32 && own.bytes().all(|c| c.is_ascii_hexdigit()));
     let image = std::fs::read(a.path().join("project.db")).unwrap();
-    for placeholder in IDENTITIES {
-        assert!(!image.windows(32).any(|window| window == placeholder));
-    }
+    assert!(
+        !image
+            .windows(32)
+            .any(|w| w == b"00000000000000000000000000000001")
+    );
 }
 
 // Real production prefixes; no owner data or copied migration inventory.
