@@ -67,8 +67,7 @@ pub(super) async fn run(spec: &Spec, leaf: &ArgMatches) -> ExitCode {
                 return ExitCode::from(DONE);
             }
             Err(err) => {
-                eprintln!("rup: cannot write to stdout: {err}");
-                return ExitCode::from(FAILED);
+                return super::unreadable(&format!("cannot write to stdout: {err}"));
             }
         }
         last = Some(seq);
@@ -77,6 +76,13 @@ pub(super) async fn run(spec: &Spec, leaf: &ArgMatches) -> ExitCode {
         }
     }
     let at = last.unwrap_or(head);
-    eprintln!("rup: connection lost after event {at}; resume with --after {at}");
+    let message = format!("connection lost after event {at}");
+    let hint = format!("resume with --after {at}");
+    super::report(
+        &format!("rup: {message}; {hint}"),
+        "UNAVAILABLE",
+        &message,
+        &hint,
+    );
     ExitCode::from(FAILED)
 }

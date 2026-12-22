@@ -3,7 +3,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use super::{BAD_USAGE, DONE, FAILED, Failure, bad_usage, connect};
+use super::{DONE, FAILED, bad_usage, connect};
 use crate::mcp::CALL_TIMEOUT;
 
 pub(super) const EXT_HELP: &str = "\
@@ -34,13 +34,22 @@ async fn call(client: &rpc::Client, method: &str, params: Value) -> Result<Value
     match tokio::time::timeout(CALL_TIMEOUT, client.request(method, params)).await {
         Ok(Ok(result)) => Ok(result),
         Ok(Err(err)) => {
-            eprintln!("rup: {} ({})", err.message, super::code_name(err.code));
+            let name = super::code_name(err.code);
+            super::report(
+                &format!("rup: {} ({name})", err.message),
+                name,
+                &err.message,
+                "",
+            );
             Err(ExitCode::from(FAILED))
         }
         Err(_) => {
-            eprintln!(
-                "rup: no answer within {} s (UNKNOWN_OUTCOME)",
-                CALL_TIMEOUT.as_secs()
+            let message = format!("no answer within {} s", CALL_TIMEOUT.as_secs());
+            super::report(
+                &format!("rup: {message} (UNKNOWN_OUTCOME)"),
+                "UNKNOWN_OUTCOME",
+                &message,
+                "",
             );
             Err(ExitCode::from(FAILED))
         }
@@ -89,14 +98,7 @@ pub(super) async fn run(args: &[String]) -> ExitCode {
     }
     let client = match connect(&contracts::Actor::user()).await {
         Ok(client) => client,
-        Err(Failure::Gone(why) | Failure::Usage(why)) => {
-            eprintln!("rup: {why}");
-            return ExitCode::from(FAILED);
-        }
-        Err(Failure::Rpc(err)) => {
-            eprintln!("rup: {}", err.message);
-            return ExitCode::from(FAILED);
-        }
+        Err(failure) => return super::side_failure(&failure),
     };
     let done = match words.as_slice() {
         ["list"] => call(&client, "extension.list", json!({}))
@@ -139,8 +141,7 @@ pub(super) async fn run(args: &[String]) -> ExitCode {
                 println!("{shown}");
             }),
         _ => {
-            eprintln!("rup: see `rup ext --help`");
-            return ExitCode::from(BAD_USAGE);
+            return bad_usage("see `rup ext --help`");
         }
     };
     match done {
@@ -157,7 +158,7 @@ async fn commit(
 ) -> Result<(), ExitCode> {
     let staged = call(client, "extension.stage", stage).await?;
     if !confirmed(&staged, yes) {
-        eprintln!("rup: not installed");
+        super::report("rup: not installed", "INTERNAL", "not installed", "");
         return Err(ExitCode::from(FAILED));
     }
     let row = call(client, method, json!({"id": staged.get("id")})).await?;
