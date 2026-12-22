@@ -544,85 +544,6 @@ async fn o7_an_empty_done_is_invalid_params() {
 }
 
 #[tokio::test]
-async fn o18_a_refusal_names_the_length_and_the_cap() {
-    let f = Fixture::new();
-    let id = spawn(&f, json!({})).await.unwrap().base.id;
-    let mut kept = None;
-    for (len, fits) in [(200, true), (201, false)] {
-        let order = work(&"é".repeat(len), &[]);
-        let before = f.tree().await.len();
-        let results = [
-            spawn(&f, json!({"order": order})).await.map(drop),
-            f.call(
-                "rail.createWorkstream",
-                json!({"name": format!("w{len}"), "parent": null, "order": order}),
-            )
-            .await
-            .map(drop),
-            f.call("agent.setOrder", json!({"id": id, "order": order}))
-                .await
-                .map(drop),
-        ];
-        for result in results {
-            match (fits, result) {
-                (true, Ok(())) => {}
-                (false, Err(err)) => {
-                    assert_eq!(err.code, code::INVALID_PARAMS);
-                    assert!(err.message.contains("order ask is 201 characters, max 200"));
-                }
-                (fits, result) => panic!("{len} characters: fits {fits}, got {result:?}"),
-            }
-        }
-        let tree = f.tree().await;
-        if fits {
-            kept = order_of(&tree, &id);
-            assert_eq!(kept, Some(order));
-        } else {
-            assert_eq!(tree.len(), before, "a refusal added a node");
-            assert_eq!(order_of(&tree, &id), kept, "a refusal changed the order");
-        }
-    }
-}
-
-#[tokio::test]
-async fn o20_a_long_ask_is_still_refused_and_names_only_the_ask() {
-    let f = Fixture::new();
-    let id = spawn(&f, json!({})).await.unwrap().base.id;
-    let before = f.tree().await.len();
-    let kept = order_of(&f.tree().await, &id);
-    let order = json!({
-        "kind": "work",
-        "title": "one two three four five six seven",
-        "ask": "x".repeat(212),
-        "limits": []
-    });
-    let results = [
-        spawn(&f, json!({"order": order})).await.map(drop),
-        f.call(
-            "rail.createWorkstream",
-            json!({"name": "w", "parent": null, "order": order}),
-        )
-        .await
-        .map(drop),
-        f.call("agent.setOrder", json!({"id": id, "order": order}))
-            .await
-            .map(drop),
-    ];
-    for result in results {
-        let err = result.unwrap_err();
-        assert_eq!(err.code, code::INVALID_PARAMS);
-        assert!(
-            err.message.contains("order ask is 212 characters, max 200"),
-            "{}",
-            err.message
-        );
-        assert!(!err.message.contains("title"), "{}", err.message);
-    }
-    assert_eq!(f.tree().await.len(), before);
-    assert_eq!(order_of(&f.tree().await, &id), kept);
-}
-
-#[tokio::test]
 async fn o14_title_is_optional_and_stored() {
     let f = Fixture::new();
     let with = spawn(&f, json!({"order": full_order()})).await.unwrap();
@@ -966,7 +887,7 @@ async fn o21_a_handoff_title_is_cut_to_six_words() {
 }
 
 #[tokio::test]
-async fn o21_a_long_ask_is_still_refused_in_every_caller() {
+async fn o22_a_long_ask_is_stored_whole() {
     let f = Fixture::new();
     let id = spawn(&f, json!({})).await.unwrap().base.id;
     let ctx = from(
@@ -975,15 +896,32 @@ async fn o21_a_long_ask_is_still_refused_in_every_caller() {
         &f,
         &Arc::new(Touches::in_memory().unwrap()),
     );
-    let order: Order = serde_json::from_value(json!({
-        "kind": "work", "title": "one two three four five six seven", "ask": "x".repeat(212), "limits": []
-    }))
+    let long = format!("  {}  ", "é".repeat(207));
+    let whole = work(&long, &["l"]);
+    let spawned = spawn(&f, json!({"order": whole})).await.unwrap();
+    f.call(
+        "rail.createWorkstream",
+        json!({"name": "w", "parent": null, "order": whole}),
+    )
+    .await
     .unwrap();
-    let err = f
-        .agents
-        .start_handoff(&ctx, order, "plan", &[])
+    f.call("agent.setOrder", json!({"id": id, "order": whole}))
         .await
-        .unwrap_err();
+        .unwrap();
+    let builder = f
+        .agents
+        .start_handoff(&ctx, whole.clone(), "plan", &[])
+        .await
+        .unwrap();
+    let tree = f.tree().await;
+    assert_eq!(order_of(&tree, &spawned.id), Some(whole.clone()));
+    assert_eq!(order_of(&tree, &id), Some(whole.clone()));
+    assert_eq!(order_of(&tree, &builder.id), Some(whole.clone()));
+    assert!(
+        tree.iter()
+            .any(|node| node.name == "w" && node.work() == Some(whole.clone()))
+    );
+    let blank = json!({"kind": "work", "ask": "  ", "limits": []});
+    let err = spawn(&f, json!({"order": blank})).await.unwrap_err();
     assert_eq!(err.code, code::INVALID_PARAMS);
-    assert!(err.message.contains("order ask is 212 characters, max 200"));
 }

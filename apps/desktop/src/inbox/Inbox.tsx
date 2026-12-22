@@ -15,7 +15,7 @@ import { activationSource, registerKeys } from "../keys/registry";
 import { useConnectedProject } from "../state/connectedProject";
 import { createReply } from "../state/read";
 import { createItemFailures } from "../ink/itemFailures";
-import { failureOf } from "../app/failureOf";
+import { resumeOutcome } from "./resumeOutcome";
 import { createRowCollection, rowKey } from "../ui/RowCollection";
 import { CopyButton } from "../ui/CopyButton";
 import { InboxRow } from "./InboxRow";
@@ -168,20 +168,24 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     retry: (row) => void (async () => {
       const { node } = row;
 
-      if (!node) return;
-
-      if (busy().has(row.key)) return;
+      if (!node || busy().has(row.key)) return;
 
       flag(row.key, true);
 
-      const message = await failureOf(() => app.rpc("agent.resume", { id: node.id }));
+      const { message, gone } = await resumeOutcome(app, node.id);
 
       if (!alive) return;
 
       flag(row.key, false);
+
       fail(row.key, message);
 
       if (message !== null) setOpenKey(row.key);
+
+      if (gone) {
+        setOpenKey(current => current === row.key ? null : current);
+        await rail.refresh();
+      }
     })(),
     open: (row) => {
       drawer.close();

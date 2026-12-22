@@ -79,20 +79,6 @@ pub(super) struct Started {
     pub ended: oneshot::Receiver<Ended>,
 }
 
-fn secret_variable(setting: &str) -> String {
-    let word = |c: char| {
-        if c.is_ascii_alphanumeric() {
-            c.to_ascii_uppercase()
-        } else {
-            '_'
-        }
-    };
-    format!(
-        "ROUNDUP_SECRET_{}",
-        setting.chars().map(word).collect::<String>()
-    )
-}
-
 static IDS: AtomicU64 = AtomicU64::new(1);
 
 impl Child {
@@ -102,7 +88,6 @@ impl Child {
         module: &Path,
         granted: Vec<Capability>,
         log: Option<&Path>,
-        secrets: &[(String, String)],
     ) -> std::io::Result<Started> {
         let mut process = rpc::busy::async_command(node)
             .arg("--disable-sigusr1")
@@ -113,11 +98,6 @@ impl Child {
             .env_remove("NODE_OPTIONS")
             .env("NODE_USE_ENV_PROXY", "1")
             .env("NODE_USE_SYSTEM_CA", "1")
-            .envs(
-                secrets
-                    .iter()
-                    .map(|(name, value)| (secret_variable(name), value)),
-            )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

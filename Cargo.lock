@@ -3596,6 +3596,7 @@ dependencies = [
  "dispatch2",
  "gpu-renderer",
  "gpu-terminal-host",
+ "libc",
  "log",
  "muda",
  "objc2",

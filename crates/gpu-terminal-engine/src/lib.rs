@@ -10,6 +10,7 @@ pub mod osc;
 pub mod screen_view;
 mod screenshot;
 mod session;
+mod shift;
 pub mod theme;
 pub mod turns_ux;
 
