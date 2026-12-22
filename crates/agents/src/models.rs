@@ -475,6 +475,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ar12_the_default_order_is_claude_code_codex_antigravity_opencode() {
+        assert_eq!(default_order(), ["claude-code", "codex", "agy", "opencode"]);
+        assert_eq!(
+            ordered(&["opencode".to_owned(), "agy".to_owned(), "codex".to_owned()]),
+            ["agy", "codex", "claude-code", "opencode"]
+        );
+    }
+
+    #[test]
     fn ar1_an_explicit_engine_model_and_effort_is_never_overridden() {
         let project = ProjectModels { roles: Vec::new() };
         let named = resolve(
