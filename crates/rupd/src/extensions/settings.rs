@@ -36,7 +36,7 @@ impl Host {
         daemon: &Daemon,
         dir: &str,
     ) -> Result<BTreeMap<String, Value>, RpcError> {
-        let (_, saved) = daemon.agents.extension_state(dir)?;
+        let (_, saved) = self.state_of(daemon, dir)?;
         Ok(match self.state.lock().loaded.get(dir) {
             Some(loaded) => over_defaults(&loaded.settings, saved),
             None => saved,
@@ -83,7 +83,7 @@ impl Host {
         daemon: &Daemon,
         manifest: &manifest::Manifest,
     ) -> Result<Value, RpcError> {
-        let (_, saved) = daemon.agents.extension_state(&manifest.dir)?;
+        let (_, saved) = self.state_of(daemon, &manifest.dir)?;
         let set = over_defaults(&manifest.settings, saved);
         let values: Map<String, Value> = manifest
             .settings
@@ -178,7 +178,7 @@ impl Host {
         dir: &str,
     ) -> Result<ExtensionSettings, RpcError> {
         let declared = self.declared_settings(dir)?;
-        let (on, saved) = daemon.agents.extension_state(dir)?;
+        let (on, saved) = self.state_of(daemon, dir)?;
         let set = over_defaults(&declared, saved);
         let name = self
             .state
@@ -293,7 +293,7 @@ impl Host {
         if p.on {
             self.approve_asked(&p.dir)?;
         }
-        daemon.agents.set_extension_on(&p.dir, p.on)?;
+        self.keep_on(&daemon, &p.dir, p.on)?;
         Ok(self.rescan(daemon, &p.dir))
     }
 

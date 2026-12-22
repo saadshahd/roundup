@@ -145,7 +145,7 @@ impl Host {
                 .delete(&secrets::account(&name, &decl.name))
                 .map_err(RpcError::internal)?;
         }
-        daemon.agents.set_extension_on(&p.dir, false)?;
+        self.drop_state(&daemon, &p.dir)?;
         Ok(self.rescan(daemon, &p.dir))
     }
 
