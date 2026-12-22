@@ -1,9 +1,8 @@
-import { projectMenu } from "./menuProbe";
 import * as v from "valibot";
 import type { SpawnParams } from "@contracts/agent/SpawnParams";
 import type { Event as DaemonEvent } from "@contracts/Event";
-import { INTERNAL_CODE, appSettingsPageSchema, projectSchema, rpcFailureSchema, RpcError } from "../app/seam";
-import { probeMenu, probeQuestion, probeRemovalQuestion } from "./menuProbe";
+import { INTERNAL_CODE, projectSchema, rpcFailureSchema, RpcError } from "../app/seam";
+import { probeMenu, probeQuestion, probeRemovalQuestion, hostCommandSeam } from "./menuProbe";
 import type { AppSeam, DaemonExited, OutputSubscription } from "../app/seam";
 
 const outcomeSchema = v.union([
@@ -320,42 +319,7 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
             void start();
           }),
       ),
-    selectProjectMenu: async (path, items) => { projectMenu.path = path; projectMenu.items = items ?? []; },
-    onProjectPage: (listener) => {
-      const receive = (event: Event) => { if (event instanceof CustomEvent) listener(event.detail); };
-
-      window.addEventListener("open-project-page", receive);
-
-      return () => window.removeEventListener("open-project-page", receive);
-    },
-    forkBranch: async () => "fork",
-    forkColour: async () => null,
-    forkMake: async () => {},
-    forkList: async () => [],
-    forkRename: async () => {},
-    forkRecolour: async () => {},
-    onForkSheet: (listener) => {
-      window.addEventListener("open-fork-sheet", listener);
-
-      return () => window.removeEventListener("open-fork-sheet", listener);
-    },
-    onFeedback: (listener) => {
-      window.addEventListener("open-feedback", listener);
-
-      return () => window.removeEventListener("open-feedback", listener);
-    },
-    onDockReopen: (listener) => {
-      window.addEventListener("dock-reopen", listener);
-
-      return () => window.removeEventListener("dock-reopen", listener);
-    },
-    onAppSettings: (listener) => {
-      const receive = (event: Event) => listener(v.parse(appSettingsPageSchema, event instanceof CustomEvent ? event.detail : undefined) ?? null);
-
-      window.addEventListener("open-app-settings", receive);
-
-      return () => window.removeEventListener("open-app-settings", receive);
-    },
+    ...hostCommandSeam,
     onFileDrop: () => () => {},
     onDaemonExited: (listener) => {
       exits.add(listener);

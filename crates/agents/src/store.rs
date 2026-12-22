@@ -63,11 +63,13 @@ impl Agents {
             }
         }
         let launcher = launcher.with_read_cache(dir);
-        let mut rail = rail::Rail::open(&dir.join(if dir.join("project.db").exists() {
+        let db = dir.join(if dir.join("project.db").exists() {
             "project.db"
         } else {
             "agents.db"
-        }))?;
+        });
+        let mut rail = rail::Rail::open(&db)?;
+        git.keep_facts(&db);
         let enrolled = rail.get_prepared()?.enrolled;
         git.set_enrolled(&enrolled.iter().map(PathBuf::from).collect::<Vec<_>>());
         git.set_host(Arc::clone(&terminals) as Arc<dyn worktree::Machines>);
@@ -455,13 +457,11 @@ impl Agents {
         let mut runs = self.shared.runs();
         let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
         let read_to = self.shared.events.inbox.read_to(id);
-        let lined = crate::steer::door_lined(&mut runs, id, notes);
-        launcher
-            .inbox_write(id, lined.as_deref().unwrap_or(notes), yolo)
-            .inspect_err(|state| {
+        crate::steer::inbox_write_lined(&launcher, &mut runs, id, notes, yolo).inspect_err(
+            |state| {
                 self.shared.events.inbox.set(id, *state);
-                crate::steer::restore_door(&mut runs, id, lined.is_some());
-            })?;
+            },
+        )?;
         let attempt = matches!(runs.slot(id), Some(Slot::Running(_)))
             .then(|| runs.slot(id).map(|slot| slot.attempt().to_string()))
             .flatten();

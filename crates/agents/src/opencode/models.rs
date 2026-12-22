@@ -16,7 +16,7 @@ static LISTING: crate::model_listing::Listing =
 /// the one background read, and a call before it ends sees the built-in list.
 pub(crate) fn models() -> Vec<(String, String)> {
     #[cfg(not(any(test, feature = "test-support")))]
-    if let Some(read) = LISTING.discovered(super::launch::env_bin, parse) {
+    if let Some(read) = LISTING.discovered(|| super::launch::BIN.chosen(), parse) {
         return read;
     }
     builtin()

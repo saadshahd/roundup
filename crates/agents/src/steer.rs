@@ -475,10 +475,22 @@ pub(super) fn door_lined(
     )
 }
 
-pub(super) fn restore_door(runs: &mut HashMap<AgentId, Agent>, id: &str, lined: bool) {
-    if lined && let Some(Slot::Running(run)) = runs.slot_mut(id) {
+pub(super) fn inbox_write_lined(
+    launcher: &claude_code::Launcher,
+    runs: &mut HashMap<AgentId, Agent>,
+    id: &str,
+    notes: &[claude_code::inbox::Entry],
+    yolo: bool,
+) -> Result<(), contracts::agent::Inbox> {
+    let lined = door_lined(runs, id, notes);
+    let written = launcher.inbox_write(id, lined.as_deref().unwrap_or(notes), yolo);
+    if written.is_err()
+        && lined.is_some()
+        && let Some(Slot::Running(run)) = runs.slot_mut(id)
+    {
         run.set_door_interrupted(true);
     }
+    written
 }
 
 pub const DOOR_INTERRUPT_LINE: &str =
@@ -941,7 +953,10 @@ impl Shared {
                     return Ok(());
                 }
                 let name = self.rail().name_or_gone(id)?;
-                log::warn!("agents: {id}: the title did not change after the interrupt");
+                log::warn!(
+                    "agents: {id}: the title did not change after the interrupt; {}",
+                    self.screen_tail(&terminal_id)
+                );
                 RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name))
             }
         };
