@@ -391,20 +391,8 @@ fn mc13_an_agent_records_its_machine_across_a_reopen() {
     let (dir, mut rail) = rail();
     let new = |name, machine| super::NewAgent {
         name,
-        parent: None,
-        work: None,
-        start_attribution: None,
-        visibility: contracts::agent::RailVisibility::default(),
-        spawn_prompt: None,
-        spawner: None,
-        role: None,
-        engine: None,
-        model: None,
-        effort: None,
-        route_reason: None,
-        mode_prompt: None,
-        pin: None,
         machine,
+        ..Default::default()
     };
     let remote = rail.insert_agent(new("remote", Some("build-box"))).unwrap();
     let local = rail.insert_agent(new("local", None)).unwrap();

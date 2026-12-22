@@ -102,20 +102,10 @@ fn refused_first_prompt(shared: &crate::Shared) -> (String, String) {
     let node = rail
         .insert_agent(crate::rail::NewAgent {
             name: "refused",
-            parent: None,
             work: Some(&contracts::agent::Order::work("build it")),
-            start_attribution: None,
             visibility: contracts::agent::RailVisibility::Shown,
-            spawn_prompt: None,
-            spawner: None,
             role: Some(contracts::agent::SpawnRole::Job),
-            engine: None,
-            model: None,
-            effort: None,
-            route_reason: None,
-            mode_prompt: None,
-            pin: None,
-            machine: None,
+            ..Default::default()
         })
         .unwrap();
     let agent = crate::rail::agent_id(&node.id).unwrap();
