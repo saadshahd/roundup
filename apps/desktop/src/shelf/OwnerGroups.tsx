@@ -8,7 +8,6 @@ import { copy } from "./copy";
 import { captureFocus } from "../keys/focus";
 import type { OwnerGroup } from "./scope";
 
-/** The groups as the items the tree walks; the group named like the scope has no header to walk to, so its own groups stand in its place. */
 const treeItems = <T,>(groups: readonly OwnerGroup<T>[], bare: string | null): TreeItemData[] => groups.flatMap(group => {
   const children = treeItems(group.children ?? [], bare);
 
@@ -23,11 +22,9 @@ const sameItems = (a: readonly TreeItemData[], b: readonly TreeItemData[]): bool
 
 const groupIds = <T,>(groups: readonly OwnerGroup<T>[]): string[] => groups.flatMap(group => [group.id, ...groupIds(group.children ?? [])]);
 
-/** Nonempty owner groups use the existing tree so explicit folds survive item refetches. */
 export const OwnerGroups = <T,>(props: {
   groups: Accessor<readonly OwnerGroup<T>[]>;
   dragging: Accessor<boolean>;
-  /** A list may retain finishing rows while its count already reflects the refetched state. */
   detail?: (group: OwnerGroup<T>) => JSX.Element;
   target?: Accessor<string | null>;
   mark?: (group: OwnerGroup<T>) => JSX.Element;
@@ -43,7 +40,6 @@ export const OwnerGroups = <T,>(props: {
   label?: string;
   children: (group: Accessor<OwnerGroup<T>>) => JSX.Element;
 }) => {
-  // A Todo filed before the first group mounts has already counted: the group starts open then.
   const startsClosed = untrack(() => !props.unfold?.() && !props.arrivals?.().includes("unassigned") && props.focus?.() !== "unassigned" && props.groups().some(group => group.id === "unassigned" && group.items.length > 0) ? ["unassigned"] : []);
 
   const [closed, setClosed] = createSignal<string[]>((kept = startsClosed) => {
@@ -66,7 +62,6 @@ export const OwnerGroups = <T,>(props: {
 
     if (!props.dragging()) return groups;
 
-    // Append newly revealed targets and hold their places even when an owner's Todos change mid-drag.
     const order = new Map(previous.map((group, at) => [group.id, at]));
 
     return groups.toSorted((a, b) => (order.get(a.id) ?? groups.length) - (order.get(b.id) ?? groups.length));
@@ -88,7 +83,6 @@ export const OwnerGroups = <T,>(props: {
     setClosed(kept => kept.filter(each => each !== id && !shown().some(group => group.id === each && group.children?.some(child => child.id === id))));
     const focus = captureFocus();
 
-    // The controlled open state shows the group before the next paint; a hidden Todo cannot take native focus.
     requestAnimationFrame(() => focus(() => {
       if (props.focus?.() !== id) return;
       const branch = document.querySelector<HTMLElement>(`[data-shelf-group="${CSS.escape(id)}"]`);
@@ -101,7 +95,6 @@ export const OwnerGroups = <T,>(props: {
   });
 
   const branches = (groups: Accessor<readonly OwnerGroup<T>[]>, level: number): JSX.Element => (
-    // Keyed by id, a group the list drops keeps its last value until its row goes, so no read between sees it missing.
     <For each={groups()} keyed={each => each.id}>{group => {
       const id = untrack(() => group().id);
       const open = () => !closed().includes(id);
@@ -110,7 +103,6 @@ export const OwnerGroups = <T,>(props: {
         <Show when={props.bare?.() !== id}>
           <div class="shelf-group-head">
             <TreeItem value={id} class="shelf-group-control row-wash row-wash-inert" data-button="quiet" onKeyDown={event => {
-              // ui-sdk's tree presses an item on Enter; with no selection it leaves Space unhandled, which a disclosure button answers.
               if (event.key !== " ") return;
               event.preventDefault();
               setClosed(kept => open() ? [...kept, id] : kept.filter(each => each !== id));

@@ -36,7 +36,6 @@ type ListedDraft = ReturnType<ConnectedProject["drafts"]["list"]>[number];
 const appliedOrRefused = (failure: string | null): Applied<null> =>
   failure === null ? { kind: "applied", value: null } : { kind: "refused", error: new Error(failure), thrown: failure };
 
-/** On an input's first focus, once the library has left its caret at the end: restores `caret`, else selects the whole text. */
 const createFirstFocusSelection = (caret: () => ListedDraft["selection"]) => {
   let done = false;
 
@@ -75,7 +74,6 @@ export type TabContext = {
 };
 
 export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
-  // The context is built once by Bubbles and never replaced.
   // oxlint-disable-next-line solid/reactivity
   const { props, connected, schema, drafts, records, editing, setEditing, shown, nameFor, placeOf, toggleMinimised, readOnly, rename, setFailure, clearItemFailure, lastTarget, close, bubbleMenus } = tabProps.ctx;
   const { rail, app } = connected;
@@ -125,7 +123,6 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
   const capture = (draft: Field, input: HTMLInputElement) => {
     const caret = { start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0, direction: input.selectionDirection ?? "none" };
 
-    // The draft keeps its own revision while it reads the same name; only the caret moves.
     if (draft.draft()?.value.name === input.value) {
       draft.select(caret);
 
@@ -146,7 +143,6 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
 
     const renamed = async () => appliedOrRefused(rename(live, value));
 
-    // Enter, a click elsewhere: the owner's own send, so a recovered name goes too. An untouched name has no draft to send.
     if (kept()) draft.save();
     const sent = await (kept() ? draft.send(renamed) : renamed());
 
@@ -161,7 +157,6 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
     if (sent.kind === "refused") setFailure({ message: plainFailure(sent.error), terminal: live });
   };
 
-  // The check shows exactly when Enter would send a new name.
   const sendable = () => typed().trim() !== "" && typed().trim() !== name() && base === name();
 
   const now = useDisplayNow(() => terminal().status !== undefined);
@@ -223,7 +218,6 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
                 if (!input || event.key !== "Escape" || event.isComposing) return;
 
                 if (kept() || input.value !== initial) capture(draft, input);
-                // Ark blurs before onEditChange; cancellation must close through that callback.
                 cancelling = true;
                 event.preventDefault();
                 event.stopPropagation();
@@ -234,13 +228,11 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
                 api().edit();
                 const leaveApp = () => { if (submitMode() === "both" && field && field.value !== initial) api().submit(); };
 
-                // onSettled refuses onCleanup, so the cleanup it returns removes the listener.
                 return onWindowBlur(leaveApp);
               });
 
               const select = createFirstFocusSelection(() => selection);
 
-              // The library ends an edit whose text did not change without committing it; Enter still settles a restored draft and reports a moved original.
               const enterOnUnchanged = (event: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
                 if (event.key === "Enter" && !event.isComposing && event.currentTarget.value === initial) void commit(draft, initial);
               };

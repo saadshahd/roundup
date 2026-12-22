@@ -168,6 +168,13 @@ Each line is a choice in `apps/desktop` that the code cannot explain by itself.
 - The dev recipe test kills its process group, because without the guard the recipe may open a window.
 - Fake programs on a private path use shell built-ins only.
 - A test cannot sign a package, so the signature check is what stops the install.
+- Fake Daemon fixtures pad their folder to an exact socket length instead of assuming the temporary directory is short, so a long one fails loudly.
+- Opening the release fifo blocks until the fake reads it, so a fake that died first would hang the test.
+- On Linux, Tauri creates webview data folders in the real App data folder, so tests point every App folder at the fixture.
+- The restart test changes only the child Daemon's PATH and Claude configuration, never the test process's or the user's.
+- A reftable repository cannot be opened by libgit2, so it still reads through git and keeps the App's time bound.
+- The Spare Worktree is off where the call under test must add its own Worktree through the wrapper.
+- The update-exit tests leave the herdr-core session running after the Daemon goes, which a quit does not.
 
 ### Clipboard
 

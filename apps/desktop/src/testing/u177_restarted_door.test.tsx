@@ -45,7 +45,6 @@ describe("u177 a stopped Door starts again on the real Daemon", () => {
 
     const messages = async (app: AppSeam) => (await app.rpc("message.list", { to: null, status: null })).filter(message => message.from.kind === "user").map((message) => [message.body, message.status]);
 
-    // A Message is the same Daemon delivery as typing into the Door's Terminal, without the keystrokes.
     const send = async (app: AppSeam, body: string) => {
       const workstream = (await app.rpc("rail.tree", null)).find((node) => node.kind === "workstream")!;
 
