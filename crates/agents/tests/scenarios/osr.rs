@@ -13,6 +13,10 @@ use crate::resume::CONVERSATION;
 
 pub(crate) const LINE: &str =
     "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.";
+pub(crate) fn first_paste() -> String {
+    format!("\x1b[200~{LINE}\x1b[201~\r")
+}
+
 const PROGRAM: &str = "echo $$ > pid; echo \"$@\" > argv.txt; stty raw -echo; \
      printf '\\033]0;\\342\\234\\263 Claude Code\\007'; \
      trap 'exit 0' USR1; cat >> typed <&0 & while :; do sleep 0.2; done";
@@ -78,7 +82,7 @@ async fn resumed_typed(f: Fixture, id: &str, told: bool) -> String {
     f.until_attempt_changed(id, &before).await;
     f.session_start(id, CONVERSATION, "resume").await.unwrap();
     if told {
-        crate::steer::until_typed(&f, crate::steer::paste(LINE).len()).await;
+        crate::steer::until_typed(&f, first_paste().len()).await;
         crate::steer::signal(&f, id, "UserPromptSubmit").await;
     }
     resuming.await.unwrap().unwrap();
