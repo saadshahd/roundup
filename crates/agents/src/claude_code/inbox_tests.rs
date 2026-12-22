@@ -158,7 +158,6 @@ fn b5718a_oversized_complete_records_keep_receipts_with_bounded_allocations() {
             };
             let mut transcript = tempfile::NamedTempFile::new().unwrap();
             for (template, want) in if escaped { &escaped_cases } else { &cases } {
-                // Reusing the file keeps fixture copies out of the test's time budget.
                 let file = transcript.as_file_mut();
                 file.rewind().unwrap();
                 let mut parts = template.split('$');

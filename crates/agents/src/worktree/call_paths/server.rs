@@ -15,7 +15,6 @@ pub(super) struct Row {
     pub limit: std::time::Duration,
 }
 
-/// Measured on TypeScript 7.0.2: `tsc --lsp -stdio` exists from 7.
 const ROWS: [Row; 2] = [
     Row {
         language: "typescript",
@@ -46,8 +45,6 @@ const ROWS: [Row; 2] = [
 const NAMED: [(&str, &str); 3] = [("py", "python"), ("go", "go"), ("js", "javascript")];
 
 impl Row {
-    /// Rust gets its own target directory and offline, locked cargo, so it takes no lock the
-    /// Agent's cargo needs, writes nothing in the Agent's `target/` and fetches nothing.
     pub(super) fn launch(
         &self,
         target: &Path,
@@ -106,7 +103,6 @@ fn cause(kind: &str, detail: String) -> CallPathCause {
     }
 }
 
-/// The version is read in `root` so a project's toolchain file picks the toolchain.
 pub(super) fn find(
     language: &str,
     root: &Path,
@@ -127,7 +123,6 @@ pub(super) fn find(
     let Some(program) = found else {
         return Err(cause("notInstalled", row.not_installed.into()));
     };
-    // A rustup proxy exists when its component does not: the failed read says so.
     let out = rpc::busy::command(&program)
         .arg("--version")
         .current_dir(root)

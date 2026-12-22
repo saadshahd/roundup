@@ -35,7 +35,6 @@ fn native_parent(pid: u32) -> Option<u32> {
 
 #[cfg(not(target_vendor = "apple"))]
 fn native_parent(pid: u32) -> Option<u32> {
-    // `comm` may hold spaces and parentheses, so cut after its last `)`.
     std::fs::read_to_string(format!("/proc/{pid}/stat"))
         .ok()?
         .rsplit_once(')')?

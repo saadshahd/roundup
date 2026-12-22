@@ -104,7 +104,6 @@ impl Launcher {
                 self.rup.display()
             )));
         }
-        // A symlinked agents directory could land a write anywhere.
         let paths = Paths::new(&dir, id);
         if is_symlink(&paths.agents) {
             return Err(invalid(format!("{} is a symlink", paths.agents.display())));

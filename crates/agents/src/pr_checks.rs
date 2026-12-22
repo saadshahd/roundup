@@ -43,7 +43,6 @@ pub struct PrChecks {
     pub draft: Option<bool>,
     pub head: String,
     pub checks: Vec<Check>,
-    /// Unix seconds.
     pub read_at: u64,
 }
 
@@ -368,7 +367,6 @@ fn non_github_remote(dir: &Path) -> bool {
     let host = if remote.contains("://") {
         parsed.as_ref().ok().and_then(url::Url::host_str)
     } else {
-        // `url` rejects SCP syntax.
         remote
             .split_once('@')
             .map(|(_, rest)| rest.split(':').next().unwrap_or(""))
@@ -422,7 +420,6 @@ fn wait_for(command: &mut Command, deadline: Instant) -> Result<Output, Gap> {
         .ok()
         .and_then(rustix::process::Pid::from_raw)
     {
-        // Descendants holding the pipe die with the group, so the reader always ends.
         let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
     }
     let _ = child.wait();
@@ -433,7 +430,6 @@ fn wait_for(command: &mut Command, deadline: Instant) -> Result<Output, Gap> {
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > LIMIT {
         return Err(Gap::ReadFailed);
     }
-    // A signalled gh has no code: never passing.
     Ok(Output {
         code: status.code().unwrap_or(-1),
         bytes,

@@ -16,7 +16,6 @@ pub(super) struct Sym {
     pub kind: String,
     pub path: String,
     pub containers: Vec<String>,
-    /// 0-based lines and column.
     pub range: (u32, u32),
     pub sel: (u32, u32),
 }
@@ -93,9 +92,7 @@ pub(super) struct SideData {
     pub root: PathBuf,
     row: &'static Row,
     pub outgoing_only: bool,
-    /// Keeps a renamed file's symbols under one key.
     pub key_paths: HashMap<String, String>,
-    /// 1-based.
     pub changed: HashMap<String, Vec<(u32, u32)>>,
     pub tables: HashMap<String, Rc<Vec<Sym>>>,
     pub lines: HashMap<String, Rc<Vec<String>>>,
@@ -292,7 +289,6 @@ impl SideData {
                 range: (line, line),
                 sel: (line, col),
             });
-        // LSP ranges lie in the caller's file: the function itself going out, the other coming in.
         let site_rel = if outgoing { own_rel } else { &rel };
         self.table(client, site_rel)?;
         let site_text = self.lines.get(site_rel).cloned().unwrap_or_default();

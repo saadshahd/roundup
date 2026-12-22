@@ -581,7 +581,6 @@ async fn worker(shared: Weak<Shared>, wake: Arc<Notify>) {
         };
         let holds = &shared.worktree_holds;
         let marked = {
-            // Listed as folding before `dirty` is released, so no reader sees neither.
             let mut dirty = holds.dirty.lock().unwrap_or_else(|e| e.into_inner());
             holds
                 .folding
@@ -682,7 +681,6 @@ impl Shared {
                     log::warn!("agents: GitHub ask for {id} failed: {err}");
                 }
                 if let Some(shared) = me.upgrade() {
-                    // Marked before the ask ends, so no moment shows neither.
                     let holds = &shared.worktree_holds;
                     holds.mark(&id, |_| {});
                     holds

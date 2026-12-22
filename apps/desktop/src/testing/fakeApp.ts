@@ -10,6 +10,13 @@ import type { ActionRequest, ActionReply, ProjectCalls, AppSeam, RemovalQuestion
 
 const CONFLICT = -32003;
 
+const GLOBAL_SETTINGS = new Set<string>(["daemon.getNaming", "daemon.setNaming", "daemon.getReporting", "daemon.setReporting"]);
+
+const withoutProject = (app: FakeApp): FakeApp => ({
+  ...app,
+  rpc: (method, params) => GLOBAL_SETTINGS.has(method) ? app.rpc(method, params) : Promise.reject(new RpcError(CONFLICT, "Open a Project first")),
+});
+
 const METHOD_NOT_FOUND = -32601;
 
 export type Handlers = {
@@ -489,7 +496,7 @@ export const createFakeApp = (): FakeApp => {
 
       return other;
     },
-    forProject: (path) => app.of(path),
+    forProject: (path) => path === "" ? withoutProject(app) : app.of(path),
     removalQuestions: [],
     answerRemoval: undefined,
     askRemoval: async question => {

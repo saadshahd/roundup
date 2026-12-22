@@ -345,7 +345,6 @@ impl ProgramFold {
             quiet_since: None,
             unclear: None,
             commands: Arc::default(),
-            // No session-commands handshake exists to ask for.
             commands_asked: true,
             reads_screen: self.screen_reader.is_some(),
         }
