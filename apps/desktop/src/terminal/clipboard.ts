@@ -10,14 +10,10 @@ import type { Failures } from "./failures";
 
 export type Clipboard = {
   copy(id: string, text?: string): Promise<void>;
-  /** U8004a: a Terminal program's OSC 52 write; its failure goes to the App log only, and an empty text never reaches the clipboard. */
   program(id: string, text: string): Promise<void>;
   paste(id: string, event: Pick<ClipboardEvent, "clipboardData">): Promise<void>;
-  /** Pastes dropped paths as one shell line fragment (U162); an exited Terminal or Daemon, or no path, takes nothing. */
   pastePaths(id: string, paths: string[]): void;
-  /** U7659a: copies each dropped image file before pasting, then pastes all paths through `pastePaths`; a failed copy shows its message and pastes nothing for that file. */
   pasteDropped(id: string, paths: string[]): void;
-  /** Routes the host's copy and paste events and keys to this Clipboard; returns the way to stop. */
   listen(id: string, host: HTMLElement): () => void;
 };
 
@@ -29,7 +25,6 @@ type Deps = {
   isFocused: (id: string) => boolean;
 };
 
-/** U3560b, U162: copy, paste and dropped paths of a Terminal. */
 export const createClipboard = ({ connected, failures, emulatorFor, exited, isFocused }: Deps): Clipboard => {
   const { app, daemonExit } = connected;
   // A Terminal shows from an effect's apply, which has no owner of its own: its listeners belong to this Clipboard's.
@@ -159,7 +154,6 @@ export const createClipboard = ({ connected, failures, emulatorFor, exited, isFo
       void copy(id);
     };
 
-    // One root owns the host's listeners.
     return runWithOwner(owner, () => createRoot(dispose => {
       makeEventListener(host, "paste", onPaste, true);
       makeEventListener(host, "copy", onCopy, true);

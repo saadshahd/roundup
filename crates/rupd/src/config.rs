@@ -1,7 +1,3 @@
-//! MC40, MC41, MC44, MC45: the owner's `look.json` and `keys.json`, read by the Daemon and applied
-//! live, and the `AGENTS.md` written for the owner's own agent. A refused file raises one
-//! `config.problem` and leaves the last good state as it was.
-
 use parking_lot::Mutex;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -15,14 +11,10 @@ use tokio::sync::mpsc;
 
 use crate::Daemon;
 
-/// MC44: what the owner's agent reads; written once, then the owner's.
 const AGENTS_MD: &str = include_str!("config_agents.md");
 
-/// How long saves are gathered into one read.
 const SETTLE: Duration = Duration::from_millis(150);
-/// The Terminal font sizes the design system allows (`--text-terminal-min` and `-max`).
 const FONT_SIZE: std::ops::RangeInclusive<f64> = 9.0..=21.0;
-/// The colour Tokens a look may name: neutrals and the accent, never a Kind's tone.
 const COLOURS: [&str; 8] = [
     "accent", "ground", "sunken", "text", "grey", "hover", "selected", "hairline",
 ];
@@ -35,7 +27,6 @@ pub(crate) struct Config {
 #[derive(Default)]
 struct Read {
     good: ConfigState,
-    /// The text each file had at its last read, so an unrelated save raises nothing twice.
     seen: [Option<Option<String>>; 2],
 }
 
@@ -51,7 +42,6 @@ impl Config {
         self.state.lock().good.clone()
     }
 
-    /// MC44: writes `AGENTS.md` when the Config has none, never over the owner's.
     fn write_agents_md(&self) {
         use std::io::Write;
         if self.dir.as_os_str().is_empty() || std::fs::create_dir_all(&self.dir).is_err() {
@@ -66,8 +56,6 @@ impl Config {
         }
     }
 
-    /// Reads both files once, then again on each save, until the Daemon ends. A folder made after
-    /// startup is watched from the first event on its nearest existing parent.
     pub(crate) fn start(&self, daemon: &Arc<Daemon>) {
         let daemon = Arc::clone(daemon);
         daemon.config.write_agents_md();
@@ -101,7 +89,6 @@ impl Config {
                 continue;
             }
             *seen = Some(text.clone());
-            // A deleted file returns the defaults.
             let parsed = match &text {
                 None => Ok(BTreeMap::new()),
                 Some(text) if slot == 0 => parse_look(text),
@@ -133,8 +120,6 @@ impl Config {
     }
 }
 
-/// MC45, MC46: a key of an attention rule, a second surface or an interruption refuses the file
-/// before any other key is read.
 fn object(text: &str) -> Result<serde_json::Map<String, Value>, String> {
     let value = serde_json::from_str(text);
     if let Some(cause) = value.as_ref().ok().and_then(crate::attention::refused_key) {
@@ -153,7 +138,6 @@ fn hex_colour(value: &str) -> bool {
     })
 }
 
-/// MC40: `look.json` names Tokens; a key that is no Token or a value outside its type refuses it whole.
 pub(crate) fn parse_look(text: &str) -> Result<BTreeMap<String, String>, String> {
     let mut look = BTreeMap::new();
     for (key, value) in object(text)? {
@@ -191,7 +175,6 @@ pub(crate) fn parse_look(text: &str) -> Result<BTreeMap<String, String>, String>
     Ok(look)
 }
 
-/// MC41: whether `press` reads as `[ctrl+][alt+][meta+][shift+]<Code>` with `ctrl` or `meta` in it.
 fn press_parses(press: &str) -> bool {
     let mut parts: Vec<&str> = press.split('+').collect();
     let Some(code) = parts.pop() else {
@@ -206,8 +189,6 @@ fn press_parses(press: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric())
 }
 
-/// MC41: `keys.json` is `{ "<action name>": "<press>" }`; the App checks the names and the
-/// Terminal's own chords, which only it knows.
 pub(crate) fn parse_keys(text: &str) -> Result<BTreeMap<String, String>, String> {
     let mut keys = BTreeMap::new();
     for (name, value) in object(text)? {

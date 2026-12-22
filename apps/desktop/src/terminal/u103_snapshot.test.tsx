@@ -26,7 +26,6 @@ const snapshotOf = (text: string, after: number, size: Size = { cols: 100, rows:
 
 type Recorder = Emulator & { log: string[]; shown: boolean; fits: number };
 
-/** Records, in order, `size <cols>x<rows>` and each written text. */
 const recordingEmulators = () => {
   const made = new Map<string, Recorder>();
 
@@ -75,7 +74,6 @@ const recordingEmulators = () => {
   return { factory, made };
 };
 
-/** A Pane over a Daemon whose `terminal.snapshot` answers are controlled by the test, one per call. */
 const mount = async (
   tree = [node("a")],
   terminals = [info("t-a")],
@@ -84,7 +82,6 @@ const mount = async (
   const { app, connected } = await connectFakeProject(tree, terminals);
   const { factory, made } = recordingEmulators();
   const pending: ((reply: Reply) => void)[] = [];
-  /** How many output subscriptions were installed when each snapshot was asked for. */
   const subscriptionsAtSnapshot: number[] = [];
 
   app.handlers["terminal.snapshot"] = () => {
@@ -111,7 +108,6 @@ const mount = async (
   return { app, connected, pending, snapshots, subscriptionsAtSnapshot, log, logOf, shown: () => made.get("t-a")?.shown ?? false, fits: () => made.get("t-a")?.fits ?? 0 };
 };
 
-/** U6249b: a captured read is tried 5 times; all fail before its exhausted line is asserted. */
 const READ_ATTEMPTS = 5;
 
 const exhaust = async (pending: ((reply: Reply) => void)[], index: number, message: string) => {

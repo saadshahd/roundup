@@ -1,10 +1,3 @@
-//! HU13: the GitHub channel's send side. A start, an answer or a stop is saved in the Project
-//! database before it is sent and leaves only once sent, so a rupd quit in between sends it when
-//! it next opens (NothingLost). A start pushes the payload to `refs/roundup/inbox/<run key>`, then
-//! dispatches `roundup-ci.yml` with only the key; a stop pushes `refs/roundup/stop/<hold>`, then
-//! cancels the run the hold's first report named (StopEndsRuns). rupd sends only while it runs
-//! (NoNewTodoAway).
-
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -15,16 +8,12 @@ use rusqlite::{Connection, params};
 use crate::github;
 use crate::github_channel::git;
 
-/// The workflow file `rup ci setup` writes (HU21).
 pub(crate) const WORKFLOW: &str = "roundup-ci.yml";
 
-/// A send that failed this many times is given up: its run is over, or GitHub refuses it.
 const ATTEMPTS: i64 = 3;
 
-/// One send at a time, so two callers never send the same owed row twice.
 static SENDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// What `gh repo view` says of the Project's repo.
 pub struct RepoView {
     pub public: bool,
     pub name: String,
@@ -36,14 +25,12 @@ pub struct Sender {
     gh: OsString,
 }
 
-/// A fresh key naming one run: its inbox ref and its report refs.
 pub fn mint_run_key() -> Result<String, RpcError> {
     let mut bytes = [0u8; 8];
     getrandom::fill(&mut bytes).map_err(RpcError::internal)?;
     Ok(format!("r{}", hex::encode(bytes)))
 }
 
-/// The run id the first report of a run carried, kept for a cancel (StopEndsRuns).
 pub(crate) fn note_run(db: &Connection, run_key: &str, run_id: &str) -> rusqlite::Result<()> {
     db.execute(
         "UPDATE ci_run SET run_id = ?2 WHERE run_key = ?1 AND run_id IS NULL",
@@ -57,7 +44,6 @@ fn internal(err: impl std::fmt::Display) -> RpcError {
 }
 
 impl Sender {
-    /// `data` is the Project's data folder, `dir` its repo and `gh` the program that is `gh`.
     pub fn open(data: &Path, dir: PathBuf, gh: OsString) -> Result<Self, RpcError> {
         Ok(Self {
             db: parking_lot::Mutex::new(storage::connect(data).map_err(internal)?),
@@ -66,7 +52,6 @@ impl Sender {
         })
     }
 
-    /// The Project's repo as `gh` names it, and whether it is public: no CI run for it.
     pub async fn repo_view(&self) -> Result<RepoView, RpcError> {
         let out = github::run(
             &self.gh,
@@ -86,7 +71,6 @@ impl Sender {
         })
     }
 
-    /// HU14: the repo `run_key`'s run is on, which its Agents' `place` names.
     pub fn note_repo(&self, run_key: &str, repo: &str) -> Result<(), RpcError> {
         self.db
             .lock()
@@ -98,7 +82,6 @@ impl Sender {
             .map_err(internal)
     }
 
-    /// The retries a new start of `todo`'s `step` carries: the runs it already had.
     pub fn runs_of(&self, todo: u32, step: &str) -> Result<u32, RpcError> {
         let n: i64 = self
             .db
@@ -112,7 +95,6 @@ impl Sender {
         Ok(u32::try_from(n).unwrap_or(u32::MAX))
     }
 
-    /// Saves a start, which `send_owed` sends.
     pub fn owe_start(&self, payload: &CiPayload) -> Result<(), RpcError> {
         let text = serde_json::to_string(payload).map_err(internal)?;
         let mut db = self.db.lock();
@@ -136,12 +118,10 @@ impl Sender {
         tx.commit().map_err(internal)
     }
 
-    /// Saves a stop for each hold of `todo` that has a run not stopped yet. Returns how many.
     pub fn owe_stop_of_todo(&self, todo: u32) -> Result<usize, RpcError> {
         self.owe_stop("todo = ?1", i64::from(todo))
     }
 
-    /// Saves a stop for `hold`, when it has a run not stopped yet.
     pub fn owe_stop_of_hold(&self, hold: &str) -> Result<usize, RpcError> {
         self.owe_stop("hold = ?1", hold.to_owned())
     }
@@ -171,8 +151,6 @@ impl Sender {
         Ok(holds.len())
     }
 
-    /// Sends every owed start and stop in the order they were saved. A send that fails stays
-    /// owed for the next open, up to `ATTEMPTS` tries; the first failure is what returns.
     pub async fn send_owed(&self) -> Result<(), RpcError> {
         let _one = SENDING.lock().await;
         let owed: Vec<(i64, String, String, String, String, bool)> = {
@@ -317,7 +295,6 @@ impl Sender {
     }
 }
 
-/// A commit of `tree` with no parent, authored by roundup.
 pub(crate) async fn commit_tree(dir: &Path, tree: &str) -> Result<String, RpcError> {
     git(
         dir,

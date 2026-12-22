@@ -11,7 +11,6 @@ import { workstream, info, node, terminal } from "../testing/nodes";
 
 const write = (terminal: Terminal, data: string) => new Promise<void>((resolve) => terminal.write(data, resolve));
 
-/** A real xterm emulator with 50 lines already written, scrolled to the bottom. */
 const writtenRealEmulator = async (): Promise<{ emulator: Emulator; terminal: Terminal }> => {
   const spy = vi.spyOn(xtermModule, "Terminal");
   const emulator = createXtermEmulators()("t-a");
@@ -33,8 +32,7 @@ describe("u34 bounded scrollback", () => {
 
     await write(terminal, "new line\r\n".repeat(10_100));
 
-    // The real factory's 24-row grid plus the scenario's 10,000 scrollback lines.
-    expect(terminal.buffer.active.length).toBe(10_024);
+    expect(terminal.buffer.active.length).toBe(24 + 10_000);
   });
 
   it("u34_the_real_emulator_is_at_the_bottom_after_output", async () => {

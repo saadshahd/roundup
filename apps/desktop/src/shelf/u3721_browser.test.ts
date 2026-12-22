@@ -72,7 +72,7 @@ it("u4279b_maximised_shelf_excludes_covered_controls", async () => {
   expect(await evaluate("!!document.activeElement.closest('.centre')")).toBe(false);
   expect(await evaluate(actions)).toBe(calls);
   expect(await evaluate("document.querySelector('.rail [aria-selected=true]')?.getAttribute('data-id') ?? null")).toBe(selected);
-  // U4279b explicitly commissions this one viewport geometry guard (#4279).
+  // The scenario explicitly commissions this one viewport geometry guard.
   // oxlint-disable-next-line anti-slop/no-new-web-assertions
   expect(await evaluate(`(() => { const r = document.querySelector('[data-layout-root]').getBoundingClientRect(); return Math.abs(r.top) <= 1 && Math.abs(r.bottom - innerHeight) <= 1; })()`)).toBe(true);
 }, 90_000);
