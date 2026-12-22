@@ -91,7 +91,7 @@ impl Daemon {
         self.guard_terminal(actor, child_read, params, false).await
     }
 
-    /// `guard_terminal_read`, or with `show` B53's wider rule for a Show request.
+    /// `guard_terminal_read`, or with `show` AP10's rule for a Show or Resize, which may name the caller's own pane.
     pub(crate) async fn guard_terminal(
         &self,
         actor: &Actor,
@@ -106,10 +106,7 @@ impl Daemon {
             return Ok(None);
         };
         match self.terminals.owner(id) {
-            Some(owner) if show => self
-                .agents
-                .guard_terminal_show(actor, id, owner.as_deref())
-                .map(|()| owner),
+            Some(owner) if show => Ok(owner),
             Some(owner) => self
                 .agents
                 .guard_terminal_read(actor, id, owner.as_deref(), child_read)

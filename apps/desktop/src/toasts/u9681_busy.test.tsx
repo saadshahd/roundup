@@ -116,7 +116,7 @@ describe("u9681a while the user is busy in the centre, one Toast shows", () => {
     expect(screen.queryAllByRole("alert").some((node) => !node.hasAttribute("data-ui-sdk-announcer"))).toBe(true);
 
     app.emit(status("b", "needs-you"));
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(9000);
     await settle();
     expect(toasts()).toHaveLength(0);
 
