@@ -46,7 +46,6 @@ it("r3800_first_terminal_loads_and_replays_once", async () => {
   first.setSize({ cols: 120, rows: 40 });
   first.write(new TextEncoder().encode("screen"));
   first.onInput((bytes) => typed.push([...bytes]));
-  // Before the load, show answers the snapshot grid, as an emulator whose faces are pending does.
   expect(first.show(document.createElement("div"), true)).toEqual({ cols: 120, rows: 40 });
   expect(log).toEqual([]);
 

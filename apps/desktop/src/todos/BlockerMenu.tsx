@@ -10,7 +10,6 @@ import { Combobox } from "../ui/Combobox";
 import { Popover } from "../ui/Popover";
 import "./blockerMenu.styles.css";
 
-/** U3728: `+ Blocker` opens a floating, filterable menu of the other Todos; Escape closes it and returns focus to the button. */
 export const BlockerMenu = (props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;

@@ -11,7 +11,6 @@ afterEach(cleanup);
 it("u501_shortcuts_follow_focus", async () => {
   const { app } = await mountBubbles();
 
-  // A modal layer (Help) owns the chord, so the Bubble action underneath does not run.
   const panel = document.body.appendChild(document.createElement("div"));
   let open = true;
   const pressed: string[] = [];
@@ -25,7 +24,6 @@ it("u501_shortcuts_follow_focus", async () => {
   bubbleChord("t");
   expect([pressed, bubbleCalls(app, "terminal.open")]).toEqual([["layer"], []]);
 
-  // Once the layer closes, the registry hands the chord back to the Bubble.
   open = false;
   bubbleChord("t");
   expect(pressed).toEqual(["layer"]);

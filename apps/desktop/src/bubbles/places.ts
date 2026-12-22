@@ -6,10 +6,8 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { ancestorsOf } from "../state/railTopology";
 
-/** A bubble's rectangle in the centre pane's pixels, whether it is minimised (U469), and the name the user gave it (U511). */
 export type Place = { x: number; y: number; w: number; h: number; min: boolean; name?: string | undefined; restore?: Rect | undefined };
 
-/** A rectangle in the centre pane's pixels: the size a filled bubble returns to (U2237). */
 export type Rect = { x: number; y: number; w: number; h: number };
 
 /** One space step (`--space-4`) is what an arrow key moves or resizes a bubble by. */
@@ -29,7 +27,6 @@ export type Extent = { width: number; height: number };
 
 const FALLBACK_EXTENT: Extent = { width: 800, height: 600 };
 
-/** The laid-out Bubble layer's extent, with the initial pane extent until it mounts. */
 export const extentOf = (host: HTMLElement | undefined): Extent => {
   const box = host?.getBoundingClientRect();
 
@@ -38,7 +35,6 @@ export const extentOf = (host: HTMLElement | undefined): Extent => {
 
 const between = (low: number, high: number, value: number): number => Math.max(low, Math.min(high, value));
 
-/** `place` kept inside `extent`, never smaller than the minimum nor larger than the extent. */
 export const clamped = (place: Place, extent: Extent): Place => {
   const w = between(Math.min(MIN_WIDTH, extent.width), extent.width, place.w);
   const h = between(Math.min(MIN_HEIGHT, extent.height), extent.height, place.h);
@@ -46,7 +42,6 @@ export const clamped = (place: Place, extent: Extent): Place => {
   return { ...place, w, h, x: between(0, extent.width - w, place.x), y: between(0, extent.height - h, place.y) };
 };
 
-/** U2236: the eight places on a bubble's edge where a drag resizes it, as the sign of the edge it moves on each axis. */
 export const ZONES = [
   { name: "n", sx: 0, sy: -1, cursor: "ns-resize" },
   { name: "s", sx: 0, sy: 1, cursor: "ns-resize" },
@@ -60,7 +55,6 @@ export const ZONES = [
 
 export type Zone = (typeof ZONES)[number];
 
-/** U2236 call 1: dragging an edge by `d` moves it by `d` and the opposite edge by `-d`, so the centre stays; `clamped` keeps the result in the pane. */
 export const resizedAbout = (from: Place, zone: Pick<Zone, "sx" | "sy">, dx: number, dy: number, extent: Extent): Place => {
   const w = from.w + 2 * zone.sx * dx;
   const h = from.h + 2 * zone.sy * dy;
@@ -68,7 +62,6 @@ export const resizedAbout = (from: Place, zone: Pick<Zone, "sx" | "sy">, dx: num
   return clamped({ ...from, w, h, x: from.x + from.w / 2 - Math.max(w, 0) / 2, y: from.y + from.h / 2 - Math.max(h, 0) / 2 }, extent);
 };
 
-/** U2237, U2892b: the pane less the gap on each side, shrinking to the pane when it is smaller. */
 const fillOf = (extent: Extent): Rect => {
   const gap = Math.min(STEP, extent.width / 2, extent.height / 2);
 
@@ -81,7 +74,6 @@ export const isFilled = (place: Place, extent: Extent): boolean => {
   return place.x === fill.x && place.y === fill.y && place.w === fill.w && place.h === fill.h;
 };
 
-/** U2237: a filled bubble returns to its `restore` rectangle, else it fills the pane and keeps its rectangle as `restore`. */
 export const toggledFill = (place: Place, extent: Extent): Place => {
   if (!isFilled(place, extent)) return { ...place, ...fillOf(extent), restore: { x: place.x, y: place.y, w: place.w, h: place.h } };
 
@@ -94,7 +86,7 @@ export const toggledFill = (place: Place, extent: Extent): Place => {
 
 const INSET = 96;
 
-/** U2742b: outside breathing room is three `--space-6` steps per side, shrinking at the existing minimum. */
+/** Outside breathing room is three `--space-6` steps per side, shrinking at the existing minimum. */
 export const defaultPlace = (extent: Extent): Place => {
   const w = Math.min(extent.width, Math.max(MIN_WIDTH, extent.width - 2 * INSET));
   const h = Math.min(extent.height, Math.max(MIN_HEIGHT, extent.height - 2 * INSET));
@@ -104,7 +96,7 @@ export const defaultPlace = (extent: Extent): Place => {
 
 const placesSchema = v.record(v.string(), v.object({ x: v.number(), y: v.number(), w: v.number(), h: v.number(), min: v.boolean(), name: v.optional(v.string()), restore: v.optional(v.object({ x: v.number(), y: v.number(), w: v.number(), h: v.number() })) }));
 
-/** The places live for the Daemon's life: they survive a webview reload (U103) in this window's session storage. */
+/** The places live for the Daemon's life: they survive a webview reload in this window's session storage. */
 export const placesStorage = (path: string) => {
   const key = `roundup:bubble-places:${path}`;
 
@@ -131,20 +123,18 @@ export const placesStorage = (path: string) => {
       try {
         window.sessionStorage.removeItem(key);
       } catch {
-        // As above.
+        // Unavailable storage holds nothing to clear.
       }
     },
   };
 };
 
-/** The boxes of `elements` that take room. */
 const boxesOf = (elements: Iterable<Element>): DOMRect[] => [...elements].flatMap(element => {
   const box = element.getBoundingClientRect();
 
   return box.width > 0 && box.height > 0 ? [box] : [];
 });
 
-/** What the Bubble layer must stay clear of under `parent`, and every element whose size moves that edge: the bar and the Terminal tabs when they hold controls, else the hint line, resource strip and thread composer. Only `boxes` measures. */
 export const clearances = (parent: Element | null | undefined) => {
   const below = [...parent?.querySelectorAll(".hint-line, .resource-strip, .thread-composer") ?? []];
   const controls = [...parent?.querySelectorAll(".resource-agent, .terminal-tabs") ?? []].filter(element => element.querySelector("button, input, [role=tab]"));
@@ -166,10 +156,6 @@ export const arrived = (parent: Element | null | undefined, bar: Element | undef
   return (parent?.querySelector(".resource-agent") ?? undefined) !== bar || watched.length !== edges.length || watched.some((edge, index) => edge !== edges[index]);
 };
 
-/**
- * `prior` with the shown Terminals reconciled: one with no place gets a fresh one, and only the latest stays open,
- * unless the selection folds every bubble to its chip. `selecting` minimises a fresh place even for the latest.
- */
 export const reconciledPlaces = (
   prior: Record<string, Place>,
   shown: readonly TerminalInfo[],
@@ -184,7 +170,6 @@ export const reconciledPlaces = (
   });
 
   const next = { ...prior };
-  // Folding leaves no latest, so every shown place ends minimised.
   const latest = options.folds ? undefined : visible.at(-1)?.id ?? missing.at(-1)?.id;
 
   for (const terminal of missing) next[terminal.id] = { ...options.fresh(), min: options.selecting || terminal.id !== latest };
@@ -194,7 +179,6 @@ export const reconciledPlaces = (
   return next;
 };
 
-/** The Terminals the selection shows (engineering call 3): its own, and those of every Workstream above it. */
 export const shownFor = (terminals: readonly TerminalInfo[], nodes: readonly RailNode[], selected: string | null): TerminalInfo[] => {
   if (selected === null) return [];
 
@@ -204,13 +188,11 @@ export const shownFor = (terminals: readonly TerminalInfo[], nodes: readonly Rai
   return terminals.filter((terminal) => terminal.owner !== null && owners.has(terminal.owner) && !panes.has(terminal.id)).toSorted((a, b) => Number(a.id) - Number(b.id));
 };
 
-/** U164: a bubble's name is its program's title, else the program's own name. */
 export const nameOf = (terminal: TerminalInfo): string => terminal.title?.trim() || terminal.program;
 
-/** The window event a Switcher entry for Terminal `detail` sends: show its bubble, restoring it, and focus its emulator (U529). */
 export const REVEAL_BUBBLE = "roundup:reveal-bubble";
 
-/** U529, U7189: show a Terminal as its Switcher entry does: select its owner (the Project root when the Project owns it), then reveal its bubble. The owner has seen its status then, so it leaves the attention list. */
+/** Show a Terminal as its Switcher entry does: select its owner (the Project root when the Project owns it), then reveal its bubble. The owner has seen its status then, so it leaves the attention list. */
 export const revealTerminal = (rail: { select(id: string | null): void; dismiss(terminal: TerminalInfo): void }, project: string, terminal: TerminalInfo): void => {
   rail.dismiss(terminal);
   rail.select(terminal.owner === project ? null : terminal.owner);
@@ -219,5 +201,4 @@ export const revealTerminal = (rail: { select(id: string | null): void; dismiss(
   window.dispatchEvent(new CustomEvent(REVEAL_BUBBLE, { detail: terminal.id }));
 };
 
-/** U511: the name the user gave a Terminal wins over its default; clearing it brings the default back. */
 export const shownName = (terminal: TerminalInfo, place: Place | undefined): string => place?.name || nameOf(terminal);

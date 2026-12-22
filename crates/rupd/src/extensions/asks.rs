@@ -1,6 +1,3 @@
-//! EP19: an Ask the owner sent to an Extension's Mode, written as an `ask` frame. Only this
-//! host writes one, and only for `ask.send` on the attested App's connection.
-
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 
@@ -10,7 +7,6 @@ use contracts::extension::{By, Capability, ToExtension, Via};
 use super::node::node_id;
 use super::{Daemon, Host};
 
-/// The Daemon's Extension host as `agents` reaches it.
 pub(crate) struct Modes(pub(crate) Weak<Daemon>);
 
 #[async_trait::async_trait]
@@ -46,7 +42,6 @@ impl agents::ExtensionModes for Modes {
 }
 
 impl Host {
-    /// Each Extension's Mode node as `(Rail node id, name)`.
     pub(super) fn modes(&self) -> Vec<(String, String)> {
         self.state
             .lock()

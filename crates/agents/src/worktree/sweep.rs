@@ -1,19 +1,13 @@
-//! AF8717f: the low-disk sweep. Below the Disk floor, ended Agents' folders are saved and
-//! deleted, least recently active first, until the volume is back at the floor.
-
 use std::path::{Path, PathBuf};
 
 use super::{Git, Worktree, delete_aside};
 
-/// 20 GB free on the volume holding the Project's Agent folders.
 pub const DISK_FLOOR: u64 = 20 * 1_000_000_000;
 
-/// The volume holding the Agent folders, behind a seam so a test can fill and free it.
 pub trait Volume {
     fn free_bytes(&self) -> std::io::Result<u64>;
 }
 
-/// The file system holding `path`, read through `statvfs`.
 pub struct PathVolume(pub PathBuf);
 
 impl Volume for PathVolume {
@@ -23,19 +17,14 @@ impl Volume for PathVolume {
     }
 }
 
-/// One Agent row as the sweep sees it. Only an `ended` Agent's folder may go.
 pub struct Entry {
     pub id: String,
     pub worktree: Worktree,
-    /// Milliseconds since the Unix epoch of the Agent's last status change.
     pub last_active: i64,
     pub ended: bool,
 }
 
 impl Git {
-    /// Save and delete ended Agents' folders, least recently active first, until `volume` has
-    /// `floor` bytes free. Rows are the caller's and stay. A folder that cannot be released is
-    /// skipped and reported in the returned failures. Returns the ids whose folders went.
     pub fn sweep_low_disk(
         &self,
         project: &Path,
@@ -87,7 +76,6 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).trim().to_owned()
     }
 
-    /// Reports `base` free plus 5 GB for each folder that is gone.
     struct Fake {
         base: u64,
         folders: Vec<PathBuf>,
@@ -100,7 +88,6 @@ mod tests {
         }
     }
 
-    /// A Project with `names` Agents, each holding one commit the Base lacks.
     fn project(names: &[&str]) -> (tempfile::TempDir, Git, Vec<Worktree>) {
         let dir = tempfile::tempdir().unwrap();
         let git_ = Git::from_env();
@@ -158,7 +145,6 @@ mod tests {
             base: 12 * GB,
             folders: w.iter().map(|w| w.path.clone()).collect(),
         };
-        // Listed out of order; the order of activity decides.
         let entries = vec![
             entry("new", &w[2], 30, true),
             entry("old", &w[0], 10, true),

@@ -1,6 +1,3 @@
-//! DCL2: a Workstream's state, derived from its Door and every Agent below it, apart from the
-//! Door's own Kind.
-
 use parking_lot::Mutex;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
@@ -11,7 +8,6 @@ use contracts::{Actor, EventData, Kind};
 
 use tokio::sync::broadcast::error::RecvError;
 
-/// What one node's Status adds. A done node adds no active urgency, and `settled` is DCL6's.
 fn contribution(kind: Kind) -> Option<WorkstreamState> {
     match kind {
         Kind::NeedsYou => Some(WorkstreamState::NeedsYou),
@@ -23,7 +19,6 @@ fn contribution(kind: Kind) -> Option<WorkstreamState> {
     }
 }
 
-/// Set `workstream_state` on each Workstream of `nodes`.
 pub(crate) fn derive(nodes: &mut [RailNode], stalled: &HashSet<String>) {
     let at: HashMap<&str, usize> = nodes
         .iter()
@@ -38,7 +33,6 @@ pub(crate) fn derive(nodes: &mut [RailNode], stalled: &HashSet<String>) {
         .iter()
         .map(|node| {
             let add = node.status().and_then(|s| contribution(s.kind))?;
-            // DCL5: a working Agent with no activity is stalled, which outranks working.
             let stall = add == WorkstreamState::Working && stalled.contains(&node.id);
             Some(if stall { WorkstreamState::Stalled } else { add })
         })
@@ -58,8 +52,6 @@ pub(crate) fn derive(nodes: &mut [RailNode], stalled: &HashSet<String>) {
     }
 }
 
-/// DCL1, DCL2, DCL10, DCL5: the derived values of every row, set in the one place that computes them:
-/// each row's delivery failure, each Workstream's waiting count and stalled label, then its state.
 pub(crate) fn present(
     nodes: &mut [RailNode],
     counts: &HashMap<String, u32>,
@@ -68,7 +60,6 @@ pub(crate) fn present(
     knocks: &BTreeMap<String, String>,
 ) {
     for node in nodes.iter_mut() {
-        // DCL1, DCL1c: the cause rides the Agent's row and, through its Door, the Workstream's.
         let cause = messages.and_then(|messages| messages.failure_to_show(&node.id));
         let ended = messages::ended(node);
         let waiting = counts
@@ -85,7 +76,6 @@ pub(crate) fn present(
             if stall && let Some(status) = workstream.door.status.as_mut() {
                 status.label = agents::STALLED.into();
             }
-            // SH22: the waiting Knock's login is the reason; no other alert is raised.
             if let Some(login) = knock
                 && let Some(status) = workstream.door.status.as_mut()
             {
@@ -97,7 +87,6 @@ pub(crate) fn present(
     derive(nodes, stalled);
 }
 
-/// U6243a: what the App was last told of each row's derived values.
 pub(crate) type Told = BTreeMap<
     String,
     (
@@ -109,7 +98,6 @@ pub(crate) type Told = BTreeMap<
     ),
 >;
 
-/// U6243a: the derived values of a presented Rail.
 pub(crate) fn told_of(nodes: &[RailNode]) -> Told {
     nodes
         .iter()
@@ -130,8 +118,6 @@ pub(crate) fn told_of(nodes: &[RailNode]) -> Told {
         .collect()
 }
 
-/// U6243a: the last told values, the login of each Workstream's waiting Knock (SH22), and a recheck for the one change that sends no event: a hook that
-/// leaves a status as it was but clears a stall.
 #[derive(Default)]
 pub(crate) struct Tell {
     pub(crate) told: Mutex<Told>,
@@ -139,12 +125,8 @@ pub(crate) struct Tell {
     pub(crate) recheck: tokio::sync::Notify,
 }
 
-/// U6243a: how often a pass compares the derived values with what was told, event or none, so a
-/// stall bound that passes in silence still reaches the App (DCL4's period).
 pub(crate) const TELL_PERIOD: Duration = Duration::from_secs(30);
 
-/// U6243a: whether `data` can move a derived value (an Agent's status, background work, the queue,
-/// the backlog, the Rail's shape).
 fn moves_a_derived_value(data: &EventData) -> bool {
     matches!(
         data,
@@ -158,7 +140,6 @@ fn moves_a_derived_value(data: &EventData) -> bool {
     )
 }
 
-/// OC8734b: what the derived values were read from. Equal inputs derive the same values.
 #[derive(PartialEq)]
 pub(crate) struct Inputs {
     revisions: [u64; 2],
@@ -181,7 +162,6 @@ fn inputs(
     })
 }
 
-/// U6243a: the Rail as `rail.tree` presents it.
 async fn presented_now(
     reader: &crate::digest::Reader,
     messages: &OnceLock<Arc<messages::Messages>>,
@@ -214,9 +194,6 @@ async fn derived_now(
         .map(|nodes| told_of(&nodes))
 }
 
-/// U6243a: emit `rail.nodesChanged`, the rows that moved, when, and only when, a derived value differs from the last told one
-/// (kept in `tell`). A pass also runs each `TELL_PERIOD`, since a stall bound or a delivery
-/// failure can pass with no event. Runs until the Bus closes.
 pub(crate) async fn tell_changes(
     reader: crate::digest::Reader,
     messages: Arc<OnceLock<Arc<messages::Messages>>>,
@@ -238,7 +215,6 @@ pub(crate) async fn tell_changes(
             () = tell.recheck.notified() => {}
             received = events.recv() => match received {
                 Ok(event) if moves_a_derived_value(&event.data) => {
-                    // A burst is judged once.
                     while events.try_recv().is_ok() {}
                 }
                 Ok(_) => continue,
@@ -250,7 +226,6 @@ pub(crate) async fn tell_changes(
     }
 }
 
-/// One pass of `tell_changes`. OC8734b: with the inputs of `last` unchanged it reads nothing.
 pub(crate) async fn tell_once(
     reader: &crate::digest::Reader,
     messages: &OnceLock<Arc<messages::Messages>>,
@@ -273,7 +248,6 @@ pub(crate) async fn tell_once(
     let now = told_of(&nodes);
     let changed: Vec<RailNode> = {
         let mut told = tell.told.lock();
-        // A row that came or went is the Rail's shape, which `rail.changed` already told.
         let changed = nodes
             .iter()
             .filter(|node| {

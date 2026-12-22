@@ -5,7 +5,6 @@ import { createItemFailures } from "./itemFailures";
 describe("P3557c: a failure belongs to its item", () => {
   it("vanishes when the key leaves, stays gone when it returns, and survives unknown", () => {
     const [present, setPresent] = createSignal<readonly string[] | "unknown">(["a", "b"]);
-    // Writes come from handlers, outside the owner that built the failures.
     const { failures, dispose } = createRoot(dispose => ({ failures: createItemFailures(present), dispose }));
 
     failures.fail("a", "no space");

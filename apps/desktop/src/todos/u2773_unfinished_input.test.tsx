@@ -98,7 +98,6 @@ it.each(["failed", "unknown", "acknowledged"] as const)("u2773b_todos_detail_set
   const first = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Body" });
   await waitFor(() => expect(document.activeElement).toBe(first));
   fireEvent.input(first, { target: { value: "  A\n🧪  " } });
-  // A body saves once the typing pauses; B is typed while that save is in flight.
   await waitFor(() => expect(acknowledge).toBeTypeOf("function"), { timeout: 3000 });
   const newer = first;
 
@@ -177,7 +176,6 @@ it("u2773a_todos_blocker_choice_survives_a_failed_incoming_history_read", async 
   fireEvent.click(await screen.findByRole("option", { name: /#2/ }));
   await waitFor(() => expect(connected.drafts.list().map(draft => draft.value.blockers)).toEqual([["2"]]));
 
-  // U6249b: the read is tried 5 times before it fails.
   for (let attempt = 1; attempt <= 5; attempt++) {
     await waitFor(() => expect(rejections).toHaveLength(attempt));
     rejections[attempt - 1]?.(new RpcError(-32003, attempt === 5 ? "history unavailable" : "first history failure"));

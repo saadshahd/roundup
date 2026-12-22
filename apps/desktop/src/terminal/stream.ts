@@ -28,16 +28,15 @@ const reportAttachFailure = (failures: Failures, id: string, thrown: Error, retr
   failures.set(id, "output", appCopy.terminalOutputStopped(thrown.message), { started: true, retry });
 };
 
-/** Bytes buffered for one Terminal while its screen is fetched; past this the oldest go and the screen is fetched again. */
 const MAX_BUFFERED_BYTES = 1_048_576;
 
 /** A parse cannot be interrupted, so a chunk is sized to take about this long: a typed echo waits behind at most one. */
 const TARGET_PARSE_MS = 2;
 
 /**
- * Parse time one display frame may spend on backlog before the pump yields to it. One chunk per frame caps a
- * redraw-heavy TUI at about `chunk × fps` bytes a second; an OpenCode wheel flick sends more, so the backlog
- * grew and the screen trailed the wheel by up to 0.7 s. A chunk that takes longer than this still gets its own frame.
+ * Parse time one display frame may spend on backlog. One chunk per frame caps a redraw-heavy TUI at about
+ * `chunk × fps` bytes a second, and the screen trailed an OpenCode wheel flick by up to 0.7 s.
+ * A chunk that takes longer than this still gets its own frame.
  */
 const FRAME_PARSE_MS = 4;
 
@@ -47,39 +46,30 @@ const MAX_CHUNK_BYTES = 8192;
 
 const CONSUMED_STEP = 65_536;
 
-/** Where the subscription stands; it changes only at subscribe and release, never per chunk. */
 type Phase =
-  | { kind: "subscribing"; /** Messages that arrived before the subscription's first offset was known. */ early: OutputMessage[] }
+  | { kind: "subscribing"; early: OutputMessage[] }
   | { kind: "placed"; subscription: OutputSubscription; start: number }
   | { kind: "released" };
 
-/** One output subscription of a displayed Terminal, and the stream state that belongs to it alone. */
 export type Stream = Backlog & {
   phase: Phase;
-  /** The offset the next byte of the stream gets. */
   position: number;
-  /** The offset the emulator has been written up to; null until the first screen. */
   after: number | null;
   restoring: boolean;
   parsing: boolean;
-  /** Parse time of the chunks written since the pump last yielded to a frame. */
   spent: number;
-  /** Bytes the next chunk may hold, from how fast the last one parsed. */
   chunk: number;
   lost: boolean;
   skipBacklog: boolean;
   reported: number;
 };
 
-/** What the pump reads and writes of a displayed Terminal. */
 export type PumpHolder = {
   incarnation: string | undefined;
   emulator: Emulator;
   stream: Stream | null;
   complete: boolean;
-  /** The size the Daemon's PTY last had, as sent or as a snapshot reported; null when unknown. */
   resizeSize: Size | null;
-  /** U9272a–c: saved scroll place kept across snapshot rebuilds, and restore synchronization state. */
   scrollPlace: () => ScrollPlace | null;
   syncScroll: () => void;
   restoringScroll: boolean;
@@ -93,7 +83,6 @@ export type PumpDeps<H extends PumpHolder> = {
   handles: Handles;
   shownTo: { get(id: string): number | undefined };
   exited: (id: string) => boolean;
-  /** The Terminal's agent has had its alerts seen. */
   acknowledge: (agentId: string) => void;
   reflow: (id: string, holder: H) => void;
 };
@@ -122,7 +111,6 @@ const reportConsumed = (stream: Stream, now: boolean): void => {
   stream.phase.subscription.consumed(stream.after);
 };
 
-/** Bytes get the offsets the stream's contiguous positions give them; a gap drops what was queued and asks for a fresh snapshot. */
 export const place = (stream: Stream, message: OutputMessage): void => {
   if ("gap" in message) {
     clearBacklog(stream);
@@ -141,7 +129,6 @@ export const place = (stream: Stream, message: OutputMessage): void => {
   }
 };
 
-/** U9272a–c: rebuilds the emulator from a snapshot while preserving the user's scrolled-up viewport place. */
 const applySnapshot = <H extends PumpHolder>(
   id: string,
   holder: H,
@@ -232,9 +219,8 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
           stream.spent += took;
 
-          // R21: the Mac flood trace at f464337 spends 13 ms p95 parsed→frame.
-          // Once the frame's parse budget is spent, yield to rendering: timer-only rests
-          // can start several parses before a frame. xterm schedules the next write's
+          // The Mac flood trace spends 13 ms p95 parsed→frame, so once the frame's parse budget is spent, yield to
+          // rendering: timer-only rests can start several parses before a frame. xterm schedules the next write's
           // parse in a task, after this frame's render callbacks have run.
           if (waiting(stream) > 0 && stream.spent >= FRAME_PARSE_MS) {
             stream.spent = 0;
@@ -267,7 +253,6 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
     }
   };
 
-  /** Fetches the screen into the emulator; false when the subscription closed meanwhile. */
   const load = async (id: string, holder: H, stream: Stream): Promise<boolean> => {
     const retained = await restoreScrollback(
       connected, id, holder.incarnation, holder.emulator, holder.complete, shownTo.get(id),
@@ -361,7 +346,6 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
   };
 
   const receive = (id: string, holder: H, stream: Stream, message: OutputMessage): void => {
-    // A callback that outlives its subscription (released, replaced or disposed) reaches nothing.
     if (!isOpen(stream) || holder.stream !== stream) return;
 
     if (!("gap" in message)) holder.emulator.outputArrived?.(message);

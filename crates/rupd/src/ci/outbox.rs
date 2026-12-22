@@ -1,6 +1,3 @@
-//! HU11b: a CI run's Outbox. Each effect the Mac must learn becomes one `CiReport`; each Agent's
-//! reports are committed and pushed to `refs/roundup/runs/<run key>/<agent>` on `origin`.
-
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -13,17 +10,12 @@ use contracts::ci::{CiKind, CiPayload, CiReport};
 
 use super::{fail, ref_safe};
 
-/// Pushes come at most this far apart while reports arrive.
 pub(super) const PUSH_EVERY: Duration = Duration::from_secs(3);
 
-/// The lane an Agent's reports ride when the report names no Agent and none has spoken.
 const NO_AGENT: &str = "step";
 
 const FILE: &str = "reports.jsonl";
 
-/// Where each Agent's saved conversation goes, `<run key>/<agent>` below this. Not under
-/// `refs/roundup/runs/`: git refuses `runs/<run key>/<agent>/conversation` beside the outbox ref
-/// `runs/<run key>/<agent>`, and the listing of `runs/` reads every ref there as an outbox.
 pub(super) const CONVERSATIONS: &str = "refs/roundup/conversations/";
 
 #[derive(Default)]
@@ -37,7 +29,6 @@ struct Lane {
     bytes: Pending,
 }
 
-/// The PTY bytes read since the last chunk, with the runner's clock at the first of them.
 #[derive(Default)]
 struct Pending {
     at: u64,
@@ -53,8 +44,6 @@ impl Pending {
         self.bytes.extend_from_slice(bytes);
     }
 
-    /// HU38: ends the chunk so far and puts the gap record after it, keeping the order of the
-    /// chunks and the gap.
     fn gap(&mut self, at: u64, from: u64, resumes: u64) {
         self.seal();
         self.sealed.push(CiKind::TerminalGap { at, from, resumes });
@@ -99,7 +88,6 @@ pub(super) struct Outbox {
     last_push: Option<Instant>,
 }
 
-/// An Agent id as a ref-name part.
 fn lane_name(agent: &str) -> String {
     let name: String = agent
         .chars()
@@ -134,7 +122,6 @@ impl Outbox {
         }
     }
 
-    /// Queues one report. One naming no Agent rides the lane of the Agent that spoke last.
     pub(super) fn report(&mut self, agent: Option<&str>, kind: CiKind) {
         if let Some(agent) = agent {
             let lane = lane_name(agent);
@@ -151,8 +138,6 @@ impl Outbox {
         }
     }
 
-    /// HU16: queues PTY bytes read at `at`. Bytes naming no Agent ride the lane of the Agent that
-    /// spoke last, and wait for the first one when none has. Each push turns what waits into one chunk.
     pub(super) fn terminal(&mut self, agent: Option<&str>, at: u64, bytes: &[u8]) {
         let lane = agent.map(lane_name).or_else(|| self.last_agent.clone());
         match lane {
@@ -161,8 +146,6 @@ impl Outbox {
         }
     }
 
-    /// HU38: the Terminal's read found its offset evicted: the bytes from `from` up to `resumes`
-    /// were lost, and the next chunk starts at `resumes`.
     pub(super) fn terminal_gap(&mut self, agent: Option<&str>, at: u64, from: u64, resumes: u64) {
         let lane = agent.map(lane_name).or_else(|| self.last_agent.clone());
         match lane {
@@ -182,7 +165,6 @@ impl Outbox {
         })
     }
 
-    /// When the next push is due, or `None` with nothing waiting.
     pub(super) fn due(&self) -> Option<tokio::time::Instant> {
         if !self.waiting() {
             return None;
@@ -193,8 +175,6 @@ impl Outbox {
         Some(tokio::time::Instant::from_std(at))
     }
 
-    /// Pushes what waits. A failed push keeps its reports for the next one. Reports naming no
-    /// Agent wait for the first one to speak; `last` gives them the `step` lane instead.
     pub(super) fn push(&mut self, last: bool) -> io::Result<()> {
         self.last_push = Some(Instant::now());
         if last && self.last_agent.is_none() && !self.homeless.is_empty() {
@@ -214,9 +194,6 @@ impl Outbox {
         failed.map_or(Ok(()), Err)
     }
 
-    /// HU20a: commits `records`, the saved conversation of `agent`'s session, to the Agent's
-    /// conversation ref and queues the report that names it. The ref is pushed first, so a
-    /// report never names a conversation `origin` lacks.
     pub(super) fn save_conversation(
         &mut self,
         agent: &str,
@@ -304,7 +281,6 @@ impl Outbox {
     }
 }
 
-/// A run that resumes a step continues the ref's reports, so no Report id repeats.
 fn sync(repo: &PathBuf, refname: &str, lane: &mut Lane) -> io::Result<()> {
     let listed = git_in(repo, &["ls-remote", "origin", refname], None)?;
     if !listed.trim().is_empty() {

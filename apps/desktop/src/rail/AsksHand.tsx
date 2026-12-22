@@ -7,7 +7,6 @@ import type { RailTopology } from "../state/railTopology";
 import { openAskCount } from "../state/cardAsks";
 import { copy } from "./copy";
 
-/** A8666c: ✋ and the count of open Card asks on the row and every Agent under it; a click shows them in the Drawer (A8666d). */
 export const AsksHand = (props: { node: RailNode; topology: RailTopology }) => {
   const { drawer, project } = useConnectedProject();
   const count = () => openAskCount(props.topology, props.node);

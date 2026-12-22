@@ -2,7 +2,6 @@ import { captureFocus, focusTarget } from "../keys/focus";
 import type { RailState } from "../state/rail";
 import type { App, AppSeam, FileDrop, Unsubscribe } from "../app/seam";
 
-/** U348: how long a drag holds over a Rail row or a Project tab before it opens; policy, above a pass at drag speed and below a wait that reads as stuck. */
 export const HOLD_MS = 600;
 
 type Listener = (drop: FileDrop) => void;
@@ -11,11 +10,6 @@ const SELECTOR = { row: ".rail-row[data-id]", tab: ".project-tab[data-path]" } a
 
 const centre = (box: DOMRect) => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
 
-/**
- * U348: the drag of files over the window. It reads the App seam's `onFileDrop`, shows the drop targets, opens a row or tab hovered for HOLD_MS, and on a drop
- * selects the target and hands the drop to the pane it lands in. `forProject` returns calls whose `onFileDrop` is this router's feed,
- * so a Pane hears what the router lets through.
- */
 export const createDropTargets = (
   app: App,
   host: { rail: () => RailState | undefined; select: (path: string) => void },
@@ -53,7 +47,6 @@ export const createDropTargets = (
     return rail?.nodes.find((node) => node.id === rail.selected());
   };
 
-  /** The pane that takes a drop now: the selected Door's or live Agent's Terminal pane. */
   const receiver = (): Element | null => {
     const node = selectedNode();
     const rail = host.rail();
@@ -68,7 +61,6 @@ export const createDropTargets = (
     else host.rail()?.select(element.dataset.id ?? null);
   };
 
-  // Only the foremost painted element can accept a drop; covers must not expose rows behind them.
   const hit = (x: number, y: number) => document.elementsFromPoint(x, y)[0]?.closest<HTMLElement>(`${SELECTOR.row}, ${SELECTOR.tab}`) ?? null;
 
   const over = (drop: FileDrop) => {
@@ -108,13 +100,10 @@ export const createDropTargets = (
 
     open(target);
 
-    // U420: a tab delivers to the row it has selected, none if it has none. The selection has re-rendered the centre by the next microtask;
-    // the drop is then put where the selected Agent or Workstream takes it.
     await Promise.resolve();
 
     const box = receiver()?.getBoundingClientRect();
 
-    // U415: a tab that delivers nothing reports the drop where it fell, which no target holds, so the Pane says it could not place it.
     emit(box ? { ...drop, ...centre(box) } : drop);
   };
 

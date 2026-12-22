@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { captureDir } from "../testing/captures";
 
-// Capture-only policy observer: App tests in u3787a_undo prove the RPC contracts.
 it.skipIf(!captureDir("U5127a") && !captureDir("U5127b"))("u5127a_u5127b_failed_refresh_and_recovery_rendered", { retry: 0, timeout: 120_000 }, async () => {
   const { openLane } = await import("./laneBrowser");
   const lane = await openLane(1512, "dark", "u5127");

@@ -1,5 +1,3 @@
-//! SDK-backed import discovery and selected-source complete-record validation.
-
 use super::{Launcher, is_uuid};
 use contracts::project::ImportExclusionCause;
 use rpc::RpcError;
@@ -9,30 +7,25 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// One conversation the user may import. `revision` binds the preview to the source file facts.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ImportCandidate {
     pub source: String,
     pub title: String,
-    /// The recorded working directory, relative to the Project.
     pub cwd: PathBuf,
     pub last_activity_ms: i64,
     pub revision: String,
 }
 
-/// A conversation that is not selectable, with the reason the user reads.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ImportExclusion {
     pub source: String,
     pub cause: ImportExclusionCause,
     pub reason: String,
-    /// The source file's modified time, which names the conversation when no title is known.
     pub modified_ms: Option<i64>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ImportDiscovery {
-    /// Newest first, equal times by source identity.
     pub candidates: Vec<ImportCandidate>,
     pub excluded: Vec<ImportExclusion>,
 }
@@ -41,7 +34,6 @@ const MAX_RECORD: u64 = 8 * 1024 * 1024;
 const MAX_SNAPSHOT: usize = 512 * 1024 * 1024;
 
 impl Launcher {
-    /// Compatibility entry point; SDK listing owns all storage discovery and membership.
     pub async fn discover_recent(
         &self,
         project: &Path,
@@ -68,7 +60,6 @@ impl Launcher {
         })
     }
 
-    /// SDK membership supplies the mapped cwd; only the selected raw source is validated here.
     pub fn read_import_snapshot(
         &self,
         project: &Path,
@@ -126,8 +117,6 @@ pub(super) fn source_revision(metadata: &std::fs::Metadata) -> String {
     )
 }
 
-/// Freeze complete source records against the preview revision. SDK membership already decided
-/// the mapped cwd; historical folders and listing metadata never veto this conversion.
 fn read_snapshot(
     launcher: &Launcher,
     path: &Path,

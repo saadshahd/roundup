@@ -1,15 +1,9 @@
-//! SH14 to SH17: what a Guest connection may call. `RULES` is the only table a Guest reads; a
-//! method it lacks is METHOD_NOT_FOUND even when `policy` serves it. Every call checks the Guest's
-//! row in `GuestRoster` first, takes its Actor from the connection and sees only the shared
-//! Workstream's items.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::*;
 use contracts::event::{Event, EventData};
 
-/// A connection bound to one accepted Guest.
 #[derive(Clone)]
 pub(crate) struct Session {
     pub(crate) workstream: String,
@@ -29,12 +23,10 @@ impl Session {
     }
 }
 
-/// Fires once the Daemon refused a Guest call, so the connection loop closes the socket.
 pub(crate) fn cut_signal(conn: &Conn) -> Option<Arc<tokio::sync::Notify>> {
     conn.guest.as_ref().map(|guest| Arc::clone(&guest.cut))
 }
 
-/// The accepted Guests: (Workstream id, login) to the Tailcat node key the Guest was bound to.
 #[derive(Default)]
 pub(crate) struct GuestRoster(parking_lot::Mutex<HashMap<(String, String), String>>);
 
@@ -48,7 +40,6 @@ impl GuestRoster {
 }
 
 impl Daemon {
-    /// `share.accept` records the Guest here.
     pub(crate) fn admit_guest(&self, workstream: &str, login: &str, nodekey: &str) {
         self.guests.0.lock().insert(
             (workstream.to_owned(), login.to_ascii_lowercase()),
@@ -61,7 +52,6 @@ impl Daemon {
             .holds(&guest.workstream, &guest.login, &guest.nodekey)
     }
 
-    /// `share.remove` and `share.stop` end the Guest's row; their next call is refused.
     pub(crate) fn remove_guest(&self, workstream: &str, login: &str) {
         self.guests
             .0
@@ -69,7 +59,6 @@ impl Daemon {
             .remove(&(workstream.to_owned(), login.to_ascii_lowercase()));
     }
 
-    /// `share.join`: binds `conn` to the Guest when the Guest is a member bound to `nodekey`.
     pub(crate) fn bind_guest(
         &self,
         conn: &mut Conn,
@@ -94,7 +83,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// Answers one call of a Guest connection.
     pub(super) async fn guest_answer(
         &self,
         conn: &mut Conn,
@@ -194,8 +182,6 @@ impl Daemon {
         Ok(rpc::Reply::Value(outcome))
     }
 
-    /// D11 for a Guest: whether an Event names an item of `home`, read from the stores the Guest
-    /// subscribed through. Everything but Pad, Todo and bare Rail changes is dropped.
     pub(crate) fn guest_sees(&self, home: &str) -> impl Fn(&Event) -> bool + Send + 'static {
         let (todos, pads) = (Arc::clone(&self.todos), Arc::clone(&self.pads));
         let home = home.to_owned();
@@ -242,7 +228,6 @@ fn require_revision(params: &Value) -> Result<u64, RpcError> {
         .ok_or_else(|| RpcError::new(code::INVALID_PARAMS, "expectedRevision is required"))
 }
 
-/// The rows of `rows` whose `home` is the shared Workstream.
 fn in_home(rows: Value, home: &str) -> Value {
     match rows {
         Value::Array(rows) => Value::Array(
@@ -256,11 +241,8 @@ fn in_home(rows: Value, home: &str) -> Value {
 
 #[derive(Clone, Copy)]
 enum Revision {
-    /// A read.
     Free,
-    /// The handler checks the `expectedRevision` the call must carry.
     Handler,
-    /// The method takes no `expectedRevision`, so the router compares it.
     Checked,
 }
 

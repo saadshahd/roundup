@@ -2,7 +2,6 @@ use super::*;
 
 #[tokio::test]
 async fn c4_wire_envelope_bytes_match_before_migration() {
-    // Captured from e9485a975 through the real Daemon before migrating the contracts.
     #[derive(serde::Deserialize)]
     struct Envelope {
         request: String,
@@ -61,7 +60,6 @@ async fn b5_the_user_sets_non_agent_routes_through_daemon_dispatch() {
     }
 }
 
-// Exercise the authenticated connection through production request dispatch.
 async fn send_note_from(daemon: &Daemon, from: &str, to: &str, body: &str) -> Value {
     let (events, _) = mpsc::unbounded_channel();
     let mut conn = Conn {
@@ -124,7 +122,6 @@ async fn b2_a_user_set_non_agent_auto_route_reaches_the_inbox() {
             &json!({"id":2,"method":"message.get","params":{"id":id}}).to_string(),
         )
         .await;
-        // U6296a: the pending Message may now also carry its waiting reason.
         let mut pending_core = pending["result"].clone();
         pending_core.as_object_mut().unwrap().remove("waiting");
         let mut sent_core = sent.clone();

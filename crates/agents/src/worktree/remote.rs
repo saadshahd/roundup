@@ -1,7 +1,3 @@
-//! MC30, MC31: a Project folder on a Machine is reached through herdr-core's exec there, never
-//! through this Mac's disk. `Git` runs each command, and each file check a Worktree needs, through
-//! [`Machines`] when its Project has a Machine; with none it runs them here as before.
-
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::sync::Arc;
@@ -9,10 +5,8 @@ use std::time::{Duration, Instant};
 
 use super::{Git, canonical_path};
 
-/// A Machine's name and the program that runs commands on it.
 pub(super) type Remote = (String, Arc<dyn Machines>);
 
-/// Where a Machine's programs run: herdr-core's exec on it, answered once the program ends.
 pub trait Machines: Send + Sync {
     fn exec(
         &self,
@@ -22,17 +16,12 @@ pub trait Machines: Send + Sync {
         limit: Duration,
     ) -> Result<Output, String>;
 
-    /// MC32: the file at `path` on `machine`, read by the core's file method. Never an exec of `cat`.
     fn read_file(&self, machine: &str, path: &Path) -> std::io::Result<String>;
 
-    /// MC32: `bytes` as the file at `path` on `machine`, missing folders made, by the core's file
-    /// method. Never an exec of `tee` or a shell redirect.
     fn write_file(&self, machine: &str, path: &Path, bytes: &[u8]) -> std::io::Result<()>;
 }
 
-/// The longest one `git` command of an unbounded operation may take on a Machine.
 const GIT_LIMIT: Duration = Duration::from_secs(120);
-/// The longest the Project's `check` may take on a Machine.
 pub(super) const CHECK_LIMIT: Duration = Duration::from_secs(30 * 60);
 
 pub(crate) fn argv<const N: usize>(parts: [&str; N]) -> Vec<String> {
@@ -40,12 +29,10 @@ pub(crate) fn argv<const N: usize>(parts: [&str; N]) -> Vec<String> {
 }
 
 impl Git {
-    /// Where this Project's folder lives; `None` is this Mac.
     pub fn set_machine(&self, machine: Option<String>) {
         *self.machine.write().unwrap_or_else(|e| e.into_inner()) = machine;
     }
 
-    /// The program that runs commands on a Machine.
     pub fn set_host(&self, host: Arc<dyn Machines>) {
         *self.host.write().unwrap_or_else(|e| e.into_inner()) = Some(host);
     }
@@ -64,7 +51,6 @@ impl Git {
             .ok_or_else(|| format!("no way to reach Machine {machine}"))
     }
 
-    /// `argv` run in `cwd` where the Project's folder is: here, or on its Machine.
     pub(super) fn exec_on(
         &self,
         machine: &(String, Arc<dyn Machines>),
@@ -140,7 +126,6 @@ impl Git {
         }
     }
 
-    /// Whether `path` is a directory where the Project's folder is.
     pub(crate) fn is_dir(&self, path: &Path) -> bool {
         match self.remote() {
             Ok(Some(machine)) => self.test_on(&machine, "-d", path),
@@ -148,7 +133,6 @@ impl Git {
         }
     }
 
-    /// Whether `path` exists where the Project's folder is.
     pub(super) fn exists(&self, path: &Path) -> bool {
         match self.remote() {
             Ok(Some(machine)) => self.test_on(&machine, "-e", path),
@@ -162,8 +146,6 @@ impl Git {
             .is_ok_and(|out| out.status.success())
     }
 
-    /// `path` as git lists it: resolved here, kept as written on a Machine, where a listing
-    /// already names real paths.
     pub(super) fn listed_path(&self, path: &Path) -> PathBuf {
         match self.remote() {
             Ok(Some(_)) => path.to_owned(),
@@ -171,7 +153,6 @@ impl Git {
         }
     }
 
-    /// `path` with symlinks and `..` resolved where the Project's folder is.
     pub fn real_path(&self, path: &Path) -> std::io::Result<PathBuf> {
         let other = |message: String| std::io::Error::other(message);
         match self.remote().map_err(other)? {
@@ -198,8 +179,6 @@ impl Git {
         }
     }
 
-    /// MC32: the text of `path` where the Project's folder is: this Mac's disk, or its Machine's
-    /// file method. A missing file is `NotFound` in both.
     pub(crate) fn read_file(&self, path: &Path) -> std::io::Result<String> {
         match self.remote().map_err(std::io::Error::other)? {
             None => std::fs::read_to_string(path),
@@ -207,7 +186,6 @@ impl Git {
         }
     }
 
-    /// MC32: `bytes` as the file at `path` where the Project's folder is, missing folders made.
     pub(crate) fn write_file(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         match self.remote().map_err(std::io::Error::other)? {
             None => {
@@ -232,7 +210,6 @@ impl Machines for terminal::Terminals {
         use std::os::unix::process::ExitStatusExt;
         let handle = tokio::runtime::Handle::try_current()
             .map_err(|_| "no runtime to reach a Machine".to_owned())?;
-        // Callers are blocking threads or runtime workers; either may wait on the core.
         let ran = tokio::task::block_in_place(|| {
             handle.block_on(self.exec(machine, argv, &cwd.to_string_lossy(), limit))
         })
@@ -266,7 +243,6 @@ fn file_runtime() -> std::io::Result<tokio::runtime::Handle> {
         .map_err(|_| std::io::Error::other("no runtime to reach a Machine"))
 }
 
-/// A core's `not_found` stays `NotFound`; every other failure keeps its code in the message.
 fn io_error(err: terminal::FileError) -> std::io::Error {
     let kind = match err.code.as_str() {
         "not_found" => std::io::ErrorKind::NotFound,

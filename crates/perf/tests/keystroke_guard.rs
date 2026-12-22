@@ -1,4 +1,3 @@
-//! Scenario R12 (`scenarios/perf.md`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -10,7 +9,6 @@ use std::process::{Command, Output};
 
 const REFUSAL: &str = "refusing without ROUNDUP_ALLOW_WINDOW=1";
 
-/// `--budgets` names a real file and `--app` a missing one, so a run that is allowed stops at the App's path, never at the budgets and never opens a window.
 fn keystroke(allow: Option<&str>) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_perf-keystroke"));
 

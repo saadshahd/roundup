@@ -109,15 +109,12 @@ fn ps8_status_events_are_coalesced_per_terminal_and_the_last_is_delivered() {
     );
     assert!(statuses.changed("1", &working("b", 2.0), 10).is_empty());
     assert!(statuses.changed("1", &working("c", 3.0), 20).is_empty());
-    // Another Terminal has its own window.
     assert_eq!(statuses.changed("2", &working("z", 4.0), 30).len(), 1);
     assert_eq!(statuses.next_due(), Some(250));
     assert!(statuses.due(249).is_empty());
     assert_eq!(labels(&statuses.due(250)), [Some("c".into())]);
     assert_eq!(statuses.next_due(), None);
-    // A report that leaves the Status as it was emits nothing.
     assert!(statuses.changed("1", &working("c", 5.0), 600).is_empty());
-    // A deferred change that returns to what was sent emits nothing.
     assert_eq!(statuses.changed("1", &working("d", 6.0), 700).len(), 1);
     assert!(statuses.changed("1", &working("e", 7.0), 710).is_empty());
     assert!(statuses.changed("1", &working("d", 8.0), 720).is_empty());
@@ -130,7 +127,6 @@ fn ps8_a_removed_terminal_loses_its_status_once() {
     statuses.changed("1", &working("a", 1.0), 0);
     assert_eq!(labels(&statuses.changed("1", &[], 500)), [None]);
     assert!(statuses.changed("1", &[], 600).is_empty());
-    // A Terminal that never had a status sends nothing when removed.
     assert!(statuses.changed("9", &[], 700).is_empty());
 }
 
@@ -167,7 +163,6 @@ async fn ay12_lagged_program_status_resyncs_current_mirror_records_to_agents_and
         .unwrap();
 
     let changes = terminals.subscribe_status();
-    // Terminal 1 enters `blocked` before Terminal 2 overflows the 1024-entry broadcast channel.
     terminals.feed_status_for_test(
         &t1,
         b"\x1b]7501;state=blocked:kind=permission:app=antigravity:msg=QXBwcm92ZSBNY3BUb29sOiBwcm9iZW1jcF9wcm9iZW1jcC9wcm9iZV9waW5n\x07",

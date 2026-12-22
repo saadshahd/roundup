@@ -77,8 +77,6 @@ const press = (input: HTMLElement, init: KeyboardEventInit = {}) => {
   flush();
 };
 
-// Rule 10: u3713_leader_t_opens_a_focused_empty_field_without_changing_selection proves opening; the design critic owns help copy.
-// u3714_pending_capture_is_visible_under_selection proves the removed duplicate pending-row observer.
 describe("u3713 the leader opens the capture field", () => {
   it("u3713_leader_t_opens_a_focused_empty_field_without_changing_selection", async () => {
     const { connected } = await mount();

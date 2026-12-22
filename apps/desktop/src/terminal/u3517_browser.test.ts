@@ -271,7 +271,6 @@ for (const { state, renderer } of ["agent", "door", "shell"].flatMap(state =>
           if (metadata.fontStatus !== "loaded") throw new Error("Terminal fonts have not loaded");
 
           // Browser-native reference: one fillText per Arabic stretch, at its logical cell.
-          // This is an observer artifact, never part of the App or its renderer.
           const reference = await read<string>(`(async () => {
             const { xtermOptions } = await import('/src/terminal/emulator.ts');
             const canvas = document.createElement('canvas');
@@ -470,7 +469,7 @@ it.skipIf(!groundOutput)("u4456c_changes_tree_and_diff", async () => {
     await browser("click", ".changes-icon");
     await wait("!!document.querySelector('.changes-side .changes-tree [data-row]')");
     await groundCapture(base, "changes-fixture", "system", "changes-tree");
-    // The view opens on the Overview and reads no file (U7679c): choose the first module for its diff.
+    // The Overview reads no file, so a module is chosen for its diff.
     await browser("click", '.changes-side [data-row="module"]');
     await wait("!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-column-number]')");
     await groundCapture(base, "changes-fixture", "system", "diff");
@@ -667,7 +666,7 @@ it.each(["close", "minimise", "Escape"])("u4590_preparing_shell_cancels_with_%s"
   expect(await read("!!document.querySelector('[role=alert]:not([data-ui-sdk-announcer])')")).toBe(false);
 }, 60_000);
 
-// U4590's opt-in policy observer; the single startup guard above remains the CI guard.
+// Opt-in; the startup guard above is the CI guard.
 for (const renderer of ["dom", "webgl"]) for (const seed of ["agents-10", "tree-40", "bubbles"]) for (const base of process.env.U500_BASE_ROOT ? [true, false] : [false]) {
   it.skipIf(!captureDir("U4590"))(`u4590_rendered_lifecycle_${renderer}_${seed}_${base ? "base" : "head"}`, async () => {
       const scale = process.env.U4590_SCALE === "2" ? 2 : 1;

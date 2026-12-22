@@ -4,7 +4,6 @@ import { Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { KeyChip } from "./KeyChip";
 
-/** U2541d: the one layout of a key beside its label; the chip never leaves its label's line. */
 export const KeyHint = (props: { keys: KeyText; children: JSX.Element; chipAfter?: boolean; bare?: boolean; class?: string; labelClass?: string }) => {
   const label = () => <span class={`key-hint-label ${props.labelClass ?? ""}`}>{props.children}</span>;
 

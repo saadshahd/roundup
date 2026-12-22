@@ -124,10 +124,14 @@ pub fn play_lines(screen: &dyn Screen, printed: &[String]) -> Vec<PlayLineMatch>
             .get(at)
             .map_or(viewport_y, |line| line.0.max(viewport_y));
         let last = logical.get(up_to).map_or(0, |line| line.1);
+        let column = logical.get(at).map_or(0, |line| {
+            line.2.chars().take_while(|c| c.is_whitespace()).count()
+        });
 
         if last >= viewport_y && last >= top {
             found.push(PlayLineMatch {
                 row: top - viewport_y,
+                column,
                 span: last.min(end.saturating_sub(1)).saturating_sub(top) + 1,
                 command,
             });
@@ -304,6 +308,13 @@ mod tests {
                 (1, 1, "ls".to_owned()),
                 (2, 1, "ls".to_owned())
             ]
+        );
+        assert_eq!(
+            play_lines(&screen, &["ls".to_owned()])
+                .iter()
+                .map(|found| found.column)
+                .collect::<Vec<_>>(),
+            vec![0, 4, 0]
         );
     }
 

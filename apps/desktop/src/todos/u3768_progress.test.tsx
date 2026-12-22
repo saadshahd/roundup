@@ -69,7 +69,6 @@ describe("u3773 the last open Todo finishes in place", () => {
     expect(document.querySelector('.shelf-groups [data-todo="1"]')).not.toBeNull();
     expect(screen.getByRole("checkbox", { name: "Reopen todo 1", checked: true })).toBe(tick);
 
-    // Progress emits its transform transition end; the row's strike ends after the bar.
     fireEvent.transitionEnd(document.querySelector(".app-progress-fill")!, { propertyName: "transform" });
     expect(document.querySelector('.shelf-groups [data-todo="1"]')).not.toBeNull();
     fireEvent.animationEnd(document.querySelector('[data-todo="1"] .todo-strike')!);

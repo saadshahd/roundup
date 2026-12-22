@@ -117,7 +117,6 @@ describe("u9635a one mapping turns an Agent colour into a Pad tone and the ink o
     for (const tone of tones("dark")) {
       const drawn = rgb(drawnByDarkCanvas(canvasColour(must(tone), "dark")));
 
-      // A tone the canvas filter cannot reach is drawn as its nearest, no darker or lighter than a step.
       expect(Math.abs(contrast(drawn, [0, 0, 0]) - contrast(rgb(must(tone)), [0, 0, 0]))).toBeLessThan(2);
       expect(contrast(rgb(inkOn(drawn)), drawn)).toBeGreaterThanOrEqual(4.5);
     }

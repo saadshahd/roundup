@@ -185,3 +185,59 @@ async fn rs9995b_the_next_tool_call_reaches_the_rebound_daemon() {
     }
     assert!(project.socket.exists());
 }
+
+#[tokio::test]
+async fn m11683_a_daemon_back_within_the_wait_answers_the_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let daemon = answering_daemon(&socket);
+    let shim = spawn_shim(&socket, "a1").await;
+    daemon.abort();
+    let _ = daemon.await;
+    let again = socket.clone();
+    let revived = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        Some(answering_daemon(&again))
+    });
+
+    let result = shim.call("todo_list", json!({})).await;
+
+    assert_eq!(result.is_error, Some(false));
+    assert!(!socket.with_file_name("pending-calls.json").exists());
+    let _daemon = revived.await.unwrap();
+}
+
+#[tokio::test]
+async fn m11683_a_daemon_still_gone_after_the_wait_fails_and_holds_one_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let daemon = answering_daemon(&socket);
+    let shim = spawn_shim(&socket, "a1").await;
+    daemon.abort();
+    let _ = daemon.await;
+
+    let started = tokio::time::Instant::now();
+    let result = shim.call("todo_list", json!({})).await;
+
+    assert_eq!(result.is_error, Some(true));
+    assert!(error_text(&result).contains("not sent"));
+    assert!(started.elapsed() >= Duration::from_secs(3));
+    assert!(started.elapsed() < Duration::from_secs(13));
+    let bytes = std::fs::read(socket.with_file_name("pending-calls.json")).unwrap();
+    let calls: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(calls.len(), 1);
+}
+
+#[tokio::test]
+async fn m11683_a_request_lost_after_sending_is_not_resent() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    dropping_daemon(&socket);
+    let shim = spawn_shim(&socket, "a1").await;
+
+    let started = tokio::time::Instant::now();
+    let result = shim.call("todo_list", json!({})).await;
+
+    assert!(error_text(&result).contains("may have been applied"));
+    assert!(started.elapsed() < Duration::from_secs(3));
+}

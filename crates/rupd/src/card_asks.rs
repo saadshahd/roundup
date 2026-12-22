@@ -1,5 +1,3 @@
-//! A8666b: the one timer that reads the Issues and PRs the Card asks of every Agent name.
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,7 +9,6 @@ use tokio::sync::Notify;
 
 pub(crate) const EVERY: Duration = Duration::from_secs(600);
 
-/// What the timer reads from, and tells, of the Agents' Card asks.
 pub(crate) trait Asks: Send + Sync {
     fn open_numbers(&self) -> Vec<u32>;
     fn keep(&self, reads: BTreeMap<u32, bool>);
@@ -32,8 +29,6 @@ impl Asks for agents::Agents {
     }
 }
 
-/// Whether `number` of the Project's repository finished: an Issue closed as completed, or a PR
-/// merged. `None` when the read failed.
 async fn finished(project: &std::path::Path, number: u32) -> Option<bool> {
     let text = number.to_string();
     match crate::github::issue_in(project, &text).await {
@@ -62,7 +57,6 @@ async fn finished(project: &std::path::Path, number: u32) -> Option<bool> {
     }
 }
 
-/// A round: each number once; a failed read keeps the last answer in `kept`.
 async fn round(asks: &dyn Asks, project: &std::path::Path, kept: &mut BTreeMap<u32, bool>) {
     let _busy = rpc::busy::pass("card_asks");
     for number in asks.open_numbers() {
@@ -73,8 +67,6 @@ async fn round(asks: &dyn Asks, project: &std::path::Path, kept: &mut BTreeMap<u
     asks.keep(kept.clone());
 }
 
-/// Runs until the Daemon is gone: a round when a list changes, then one each `every` (`EVERY`) while an open
-/// ask names a number; with none it waits for a change and runs no `gh`.
 pub(crate) async fn watch(asks: Arc<dyn Asks>, project: PathBuf, every: Duration) {
     let changed = asks.changed();
     let mut kept = BTreeMap::new();
@@ -143,7 +135,6 @@ mod tests {
             .collect()
     }
 
-    /// Waits until the timer has told `count` rounds.
     async fn rounds(asks: &Fake, count: usize) {
         let told = async {
             while asks.kept.lock().len() < count {

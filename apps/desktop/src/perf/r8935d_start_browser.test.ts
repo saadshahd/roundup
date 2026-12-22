@@ -19,7 +19,7 @@ const REPO = join(process.cwd(), "../..");
 
 const git = (...args: string[]) => execFileSync("git", args, { cwd: REPO, encoding: "utf8" }).trim();
 
-/** The merge-base's commit: CI's `BASE` (the main-side parent of the tested merge), else where this branch left origin/main. */
+/** CI's `BASE` is the main-side parent of the tested merge. */
 const baseCommit = () => git("rev-parse", "--verify", `${process.env["BASE"] || git("merge-base", "origin/main", "HEAD")}^{commit}`);
 
 /** Builds the harness page of the app in `app` into `dist` as the shipped App is built: vitest's NODE_ENV=test would make Vite bundle the libraries' development builds, Solid's console diagnostics among them. */

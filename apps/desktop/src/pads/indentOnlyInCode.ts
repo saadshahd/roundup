@@ -3,7 +3,6 @@ import { indentConfig, indentPlugin } from "@milkdown/kit/plugin/indent";
 import { codeBlockSchema } from "@milkdown/kit/preset/commonmark";
 import { $shortcut } from "@milkdown/kit/utils";
 
-/** Tab inserts the configured indent at the end of the selection when it starts in a code block; elsewhere it is not this key's. */
 const codeIndent = $shortcut((ctx) => ({
   Tab: (state, dispatch) => {
     const { $from, to } = state.selection;

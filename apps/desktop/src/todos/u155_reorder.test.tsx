@@ -106,14 +106,12 @@ for (const unchangedEvent of [false, true]) {
     const focused = rows()[0]!;
     focused.focus();
     fireEvent.keyDown(focused, { key: "ArrowDown", altKey: true });
-    // The post-acknowledgement read is the authoritative boundary even when T11 emits nothing.
     await waitFor(() => expect(read).toBe(true));
     await mounted.todos.reload();
     expect(order()).toEqual([1, 2, 3]);
     expect(document.activeElement).toBe(focused);
     expect(notices("alert")).toEqual([]);
     mounted.store.todos = [initial[2]!, initial[0]!, initial[1]!];
-    // A push patches one row in place; an order the Daemon changed reaches the App by a list read (RE8934f's resync).
     await mounted.todos.reload();
     await waitFor(() => expect(order()).toEqual([3, 1, 2]));
     expect(document.activeElement).toBe(focused);

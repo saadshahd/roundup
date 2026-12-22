@@ -8,7 +8,6 @@ import ChevronsUp from "@lucide/solid/icons/chevrons-up";
 import Equal from "@lucide/solid/icons/equal";
 import Bot from "@lucide/solid/icons/bot";
 import Workflow from "@lucide/solid/icons/workflow";
-// Lucide names this glyph letter-text but ships its types and module only as text-initial.
 import LetterText from "@lucide/solid/icons/text-initial";
 import Network from "@lucide/solid/icons/network";
 import LayoutDashboard from "@lucide/solid/icons/layout-dashboard";

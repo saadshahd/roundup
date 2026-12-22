@@ -147,7 +147,6 @@ it("u460_readback_waits_for_a_newer_event_read_before_retry", async () => {
   app.emit({ actor: USER, name: "todo.updated", data: todo(2) });
   old.resolve([todo(1), todo(2)]);
   await waitFor(() => expect(app.calls.some(call => call.method === "todo.get")).toBe(true));
-  // Observe that no retry is offered while the newer read is pending.
   await new Promise((resolve) => setTimeout(resolve, 40));
   expect(screen.getByRole("button", { name: "Delete 2" }).getAttribute("aria-disabled")).toBe("true");
   fresh.resolve(todo(2));
@@ -204,7 +203,7 @@ it("u460_refresh_shows_only_after_a_failed_readback", async () => {
 const actions = ["deleted", "removed-event", "refused", "dismissed", "readback-unrelated"] as const;
 
 for (const owner of ["todos", "pads"] as const) {
-  // Rule 10: the pads run of readback-unrelated proves its then-clause for both owners, BulkDelete being owner-blind; a Todos push no longer reloads the list, so the Todos run has no unrelated read to show.
+  // The pads run of readback-unrelated proves it for both owners, BulkDelete being owner-blind; a Todos push does not reload the list, so the Todos run has no unrelated read to show.
   it.each(owner === "todos" ? actions.filter(action => action !== "readback-unrelated") : actions)(`p3557c_failure_lifetime_shelf_${owner}_%s`, async action => {
     const fixture = owner === "todos"
       ? await mountTodos([todo(1, { title: "same" }), todo(2, { title: "same" }), todo(3)])
@@ -245,7 +244,7 @@ for (const owner of ["todos", "pads"] as const) {
 
       row("first").focus();
       fireEvent.keyDown(row("first"), { key: "d", code: "KeyD" });
-      // The Todos list shows its own failure as a card with its Retry too (U7314f), and a card behind the newest is hidden from the tree while the stack is folded; the newest is the readback of the deletion.
+      // The Todos list shows its own failure as a card with its Retry too, and a card behind the newest is hidden from the tree while the stack is folded; the newest is the readback of the deletion.
       const deletion = () => within(screen.getByRole("region", { name: "Updates" }));
       const readbackActions = () => within(deletion().getAllByRole("alert", { hidden: true }).find(alert => alert.textContent?.includes(readbackError.message))!.closest<HTMLElement>(".message-body")!).getAllByRole("button", { hidden: true });
       await waitFor(() => expect(readbackActions()).toHaveLength(3), { timeout: 5000 });

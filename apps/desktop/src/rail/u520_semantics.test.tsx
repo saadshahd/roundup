@@ -23,13 +23,11 @@ describe("u520 the Rail's accessibility tree", () => {
     await mountRail(tree());
 
     expect(screen.getAllByRole("tree")).toHaveLength(1);
-    // ui-sdk names the tree with aria-label; the query throws unless the tree is named "Rail".
     screen.getByRole("tree", { name: "Rail" });
 
     const levels = Object.fromEntries(["outer", "inner", "leaf", "door", "child"].map((name) => [name, itemOf(name).getAttribute("aria-level")]));
 
     expect(levels).toEqual({ outer: "2", inner: "3", leaf: "4", door: "2", child: "3" });
-    // A fold is a branch's own attribute; a leaf carries none.
     expect(["outer", "inner", "door"].map((name) => itemOf(name).getAttribute("aria-expanded"))).toEqual(["true", "true", "true"]);
     expect(["leaf", "child"].map((name) => itemOf(name).hasAttribute("aria-expanded"))).toEqual([false, false]);
 
@@ -58,7 +56,6 @@ it("u5645a_reconciled_structure_updates_once_and_view_changes_do_not_rebuild", a
   const { connected, rail, app, setNow } = await mountRail(tree());
   const sourceArray = rail.nodes;
   const inner = rail.nodes.find(node => node.id === "inner");
-  // A second projection shares the connected Rail state's canonical topology.
   const initial = construction.mock.calls.length;
   const [unfolded, setUnfolded] = createSignal<ReadonlySet<string | null>>(new Set());
   const { projection, dispose } = createRoot(dispose => ({ projection: createRailTree(connected, unfolded, () => undefined), dispose }));
@@ -87,7 +84,6 @@ it("u5645a_reconciled_structure_updates_once_and_view_changes_do_not_rebuild", a
     await rail.refresh();
     expect(rail.nodes).toBe(sourceArray);
     expect(rail.nodes.find(node => node.id === "inner")).toBe(inner);
-    // Both projections and selection share one build for the reconciled revision.
     expect(construction.mock.calls.length).toBe(before + 1);
     projection.rows(); projection.items(); projection.treeRows();
     expect(construction.mock.calls.length).toBe(before + 1);

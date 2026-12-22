@@ -22,7 +22,6 @@ describe("u529 ⌘K switches to an Agent or Terminal by name", () => {
     await waitFor(() => expect(field()).not.toBeNull());
 
     await waitFor(() => expect(document.activeElement).toBe(field()));
-    // error, then needs-you, then Rail order; the Terminal last with its Workstream's name.
     expect(rows()).toEqual(["Cy", "Bob", "lead", "Ann", "ops", "Dee", "build shell ops"]);
 
     type("AN");
@@ -120,7 +119,6 @@ it("u2773a_queries_controlled_input_restores_without_execution", async () => {
   expect([...view.container.querySelectorAll('[role="option"]')].map((row) => row.getAttribute("data-value"))).toEqual(["dee"]);
   expect(document.activeElement).toBe(origin);
 
-  // Explicit reopening remounts the field; the owner restores selection through the fresh native ref.
   const previous = input;
   setOpen(false);
   flush();
@@ -165,7 +163,6 @@ it("u2773a_queries_restores_exact_work", async () => {
   expect(connected.rail.selected()).toBe("ann");
   expect(app.calls.length).toBe(calls);
 
-  // The query reaches storage before the App starts again.
   await waitFor(() => expect(localStorage.getItem("roundup:drafts:/p")).toContain("東京"));
   cleanup();
   const reopened = await mountSwitcher("ann");
@@ -215,7 +212,6 @@ it.each(["write", "read", "invalid"])("u2773e_recovery_actions_keep_surface_draf
   dialog.getByRole("button", { name: "Try again" }).focus();
   fireEvent.click(document.activeElement!);
   await waitFor(() => expect(dialog.queryByRole("alert")).toBeNull());
-  // The retry writes the record after the failure line leaves.
   await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).drafts.at(-1)?.value.query).toBe(exact));
   expect(field()!.value).toBe(exact);
   expect(document.activeElement).toBe(field());
@@ -232,9 +228,6 @@ it.each(["write", "read", "invalid"])("u2773e_recovery_actions_keep_surface_draf
   await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).drafts).toEqual([]));
   expect(app.calls.filter(call => call.method !== "search.find").length).toBe(calls);
 });
-
-// The U2773a Project/reload observers run in testing/u375_real_daemon.test.tsx,
-// whose Daemon launches use the existing N7 inventory and cleanup contract.
 
 it("u2773e_unreadable_query_offers_only_retry_until_there_is_text", async () => {
   localStorage.setItem("roundup:drafts:/p", "{broken");

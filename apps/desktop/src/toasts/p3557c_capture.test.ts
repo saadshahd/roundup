@@ -55,7 +55,6 @@ it("p3557c_rendered_failure_clears_with_its_deleted_todo", async () => {
   expect(JSON.parse(await browser("eval", "!!document.querySelector('[role=alert]:not([data-ui-sdk-announcer])')"))).toBe(false);
 }, 60_000);
 
-// U411's rendered observer is design policy: capture real notices without asserting layout.
 it.skipIf(!captureDir("U411")).each(["needs-you", "error", "todo", "extension"])("u411_long_notice_rows: %s", async (kind) => {
     await browser("open", `${server.resolvedUrls.local[0]}harness.html?seed=tree-40`);
     await browser("wait", "[role=tree]");

@@ -1,11 +1,7 @@
-//! U7210b, FB12 (`scenarios/send-feedback.md`): the App's versions for Send feedback…. The App
-//! reads no screen: no capture, so macOS asks for no Screen Recording grant.
-
 use rpc::RpcError;
 use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
-/// What the App reads from the machine. It holds no environment value: a report never carries one.
 pub(crate) trait Host {
     fn macos_version(&self) -> String;
 }
@@ -17,8 +13,6 @@ pub(crate) struct AppFacts {
     pub macos: String,
 }
 
-/// FB12: `version` is the one the bundle was built with (`tauri.conf.json`'s, overlaid by the release
-/// tag), as About and Updates show it, never the workspace crate's `0.0.0`.
 pub(crate) fn facts(version: &str, host: &dyn Host) -> AppFacts {
     AppFacts {
         version: version.into(),
@@ -42,7 +36,6 @@ impl Host for Machine {
     }
 }
 
-/// The App's facts for the dialog's versions line.
 #[tauri::command]
 pub(crate) async fn feedback_facts<R: Runtime>(app: AppHandle<R>) -> Result<AppFacts, RpcError> {
     let version = app.package_info().version.to_string();

@@ -6,7 +6,6 @@ import { copy } from "./copy";
 
 type Scope = { kind: "overview" } | { kind: "workstream" | "agent"; id: string; name: string };
 
-/** U2744a: selection is the only source of Shelf scope; no choice survives it. */
 export const shelfScope = (connected: ConnectedProject) => {
   const selected = createMemo<Scope>(() => {
     const node = connected.rail.nodes.find(node => node.id === connected.rail.selected());
@@ -25,14 +24,12 @@ export const shelfScope = (connected: ConnectedProject) => {
 
       return scope.kind === "overview" ? null : resolvedWorkstream(connected.rail.nodes, scope.id);
     },
-    /** U3734: an Agent's view holds what it made and, given `owner`, what it owns. */
     includes: (home: string | null, maker: Actor, owner?: Actor | null) => {
       const scope = selected();
       const is = (actor: Actor | null | undefined) => scope.kind === "agent" && actor?.kind === "agent" && actor.id === scope.id;
 
       return scope.kind === "overview" || (scope.kind === "workstream" ? home === scope.id : is(maker) || is(owner));
     },
-    /** U3733, U3735: the Actor of the Agent selected in the Rail, else null. */
     agent: (): Actor | null => {
       const scope = selected();
 
@@ -41,7 +38,6 @@ export const shelfScope = (connected: ConnectedProject) => {
   };
 };
 
-/** U3717: who can own a Todo, in the order the Shelf groups them: Me, each Agent on the Rail in Rail order, Unassigned (`actor` null). */
 export type Owner = { id: string; name: string; actor: Actor | null };
 
 const USER_OWNER: Actor = { kind: "user", id: "you", parent: null };
@@ -61,7 +57,6 @@ export const sameOwner = (a: Actor | null, b: Actor | null) => a === null || b =
 
 export type OwnerGroup<T> = Owner & { items: T[]; children?: OwnerGroup<T>[] };
 
-/** U3717: every owner of the Rail with the items it owns once each; an owner that left the Rail reads as Unassigned. Empty groups are kept: the caller decides when they show. */
 export const ownerGroups = <T,>(connected: ConnectedProject, items: readonly T[], ownerOf: (item: T) => Actor | null): OwnerGroup<T>[] => {
   const empty = (): T[] => [];
   const groups = ownersOnRail(connected).map(owner => ({ ...owner, items: empty() }));

@@ -1,4 +1,3 @@
-//! A8048: the one model call that guesses the owner's next Ask.
 use crate::placement::{Guess, GuessRequest};
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -37,7 +36,6 @@ impl Call {
         self
     }
 
-    /// Keep the originating Project's settings when the call runs in an empty folder.
     #[must_use]
     pub fn in_project(mut self, project: &std::path::Path) -> Self {
         self.project = Some(project.to_owned());

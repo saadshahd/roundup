@@ -42,7 +42,6 @@ afterEach(() => {
 
 const MADE = { name: "made one" };
 
-/** The App on a fake Daemon. A creating call answers at once with the row `made`, which `rail.tree` shows only after `reveal`. */
 const mount = async (
   options: { empty?: boolean; plain?: boolean; todos?: true } = {},
 ) => {
@@ -177,7 +176,6 @@ const asks = async () => {
   bar.focus();
 };
 
-/** What the user does between the add and the row's appearance. None is a pick, so none cancels the selection or moves focus. */
 const interventions = {
   press: () => {
     fireEvent.pointerDown(
@@ -185,7 +183,6 @@ const interventions = {
     );
   },
   ask: asks,
-  /** Only a path a menu started has one: the menu closing hands focus back to its trigger. */
   menu: () => waitFor(() => expect(screen.queryByRole("menu")).toBeNull()),
 };
 
@@ -193,7 +190,6 @@ type Add = {
   creates: string;
   menu?: true;
   todos?: true;
-  /** The page this path opens covers the Ask bar. */
   noAsk?: true;
   empty?: boolean;
   plain?: boolean;
@@ -301,7 +297,6 @@ const shownPane = () =>
     ).not.toBeNull(),
   );
 
-/** U7916a, U7916b: after `intervene`, the row the add made is selected once it appears, its pane shows, the add ran once and focus stays where `intervene` left it. */
 const selectsAfter = async (
   path: Add,
   intervention: keyof typeof interventions,
@@ -319,7 +314,6 @@ const selectsAfter = async (
   await settled();
   expect(m.calls(path.creates)).toHaveLength(1);
 
-  // The menu a footer pick closes hands focus to its trigger, and arrival focus (U3756) then goes to the new row; no press or focus change is there to keep it.
   if (keepsFocus && intervention !== "menu")
     expect(document.activeElement).toBe(focused);
 };
@@ -442,7 +436,6 @@ const named = (paths: Readonly<Record<string, Add>>) =>
 
 const USER_PICK = "other";
 
-/** U7916c: the user picks `other` after the add and before the new row appears. */
 it.each(named({ ...aPaths, ...bPaths }))(
   "u7916c_a_newer_pick_wins_and_an_agents_start_never_selects: a pick after $name",
   async ({ path }) => {
@@ -450,7 +443,6 @@ it.each(named({ ...aPaths, ...bPaths }))(
     await path.run(m);
     await waitFor(() => expect(m.calls(path.creates)).toHaveLength(1));
 
-    // An empty Rail has no other row yet: one arrives as the Daemon's own change.
     if (!m.shown(USER_PICK)) await m.appear(workstream(USER_PICK));
     const row = required(m.shown(USER_PICK));
     fireEvent.pointerDown(row);
@@ -465,7 +457,6 @@ it.each(named({ ...aPaths, ...bPaths }))(
 
 const AGENT: Actor = { kind: "agent", id: "keep", parent: null };
 
-/** What the Daemon shows when an Agent starts a row: a `rail.changed` it caused, and the row. */
 const started = {
   agent_spawn: () => agent("started", "idle", "starting"),
   rail_createWorkstream: () => workstream("started"),
