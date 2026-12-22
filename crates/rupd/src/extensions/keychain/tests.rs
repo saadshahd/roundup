@@ -111,9 +111,9 @@ fn xm21_a_value_too_long_is_refused_and_the_kept_one_stays() {
 }
 
 #[test]
-fn xm22_the_note_is_read_apart_from_the_value_and_replaced_with_it() {
+fn xm25_the_note_is_read_apart_from_the_value_and_replaced_with_it() {
     let _quiet = SecKeychain::disable_user_interaction().unwrap();
-    let kept = Throwaway::new("xm22-note");
+    let kept = Throwaway::new("xm25-note");
     let store = Keychain::at(kept.0.clone());
     assert_eq!(store.note(ACCOUNT), None);
     store.set(ACCOUNT, VALUE, "X-Org,X-Team").unwrap();

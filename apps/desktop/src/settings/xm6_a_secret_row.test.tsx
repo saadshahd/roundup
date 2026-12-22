@@ -8,7 +8,7 @@ import { ExtensionPage } from "./ExtensionPage";
 
 afterEach(cleanup);
 
-it("xm22_a_missing_key_shows_add_key_and_a_saved_one_reads_back_only_as_set", async () => {
+it("xm25_a_missing_key_shows_add_key_and_a_saved_one_reads_back_only_as_set", async () => {
   const mounted = await mountRail([]);
   let state = "not set";
 

@@ -95,7 +95,7 @@ async fn judge(fx: &Fx) -> Value {
 }
 
 #[tokio::test]
-async fn xm22_a_start_an_update_and_the_settings_page_read_no_secret() {
+async fn xm25_a_start_an_update_and_the_settings_page_read_no_secret() {
     let fx = with(|root| keyed(root, "1.0.0")).await;
     started(&fx).await;
     save(&fx, "key", "test-key", None);
@@ -114,7 +114,7 @@ async fn xm22_a_start_an_update_and_the_settings_page_read_no_secret() {
 }
 
 #[tokio::test]
-async fn xm22_the_feature_reads_the_secret_it_asks_for_when_it_runs() {
+async fn xm25_the_feature_reads_the_secret_it_asks_for_when_it_runs() {
     let fx = with(|root| keyed(root, "1.0.0")).await;
     started(&fx).await;
     let got = judge(&fx).await;
