@@ -205,6 +205,8 @@ async fn a4899a_an_unacknowledged_steer_releases_input_without_replay() {
     .unwrap();
     waited.await.unwrap();
     tokio::time::advance(w.shared.steer_bound).await;
+    assert_eq!(input.recv().await.unwrap(), b"\r");
+    tokio::time::advance(w.shared.receipt_bound).await;
     assert!(matches!(
         earlier.await.unwrap(),
         Err(PromptError::NotAccepted { .. })

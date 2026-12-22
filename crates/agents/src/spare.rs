@@ -194,9 +194,9 @@ impl Shared {
         if self.spare_settings().count == 0 || !self.git.keeps_spares() {
             return None;
         }
+        let idle = self.idle_spares();
         let mut busy = self.spares.busy();
-        let spare = self
-            .idle_spares()
+        let spare = idle
             .into_iter()
             .find(|path| marker(path).is_file() && !busy.contains(path))?;
         busy.insert(spare.clone());
@@ -250,6 +250,7 @@ impl Shared {
     }
 
     /// Refresh the idle Spare Worktrees, then make ready ones until `count` idle exist.
+    #[async_recursion::async_recursion]
     pub(crate) async fn keep_spares(&self) {
         let kept = self
             .read_git(|git, project| git.keeps_spares() && git.head(project).is_ok())

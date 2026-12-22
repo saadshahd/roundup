@@ -145,7 +145,7 @@ export const copy = {
   prBad: "Enter a pull request number, 1 or more.",
   prRetry: sharedCopy.retry,
   prReread: sharedCopy.retry,
-  prReading: "Reading…",
+  prReading: sharedCopy.reading,
   prState: {
     merged: "Merged, marked done",
     open: "Still open",

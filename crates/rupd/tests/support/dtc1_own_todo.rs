@@ -57,6 +57,7 @@ async fn dtc1_a_door_that_creates_its_own_todo_gets_no_next_turn() {
 #[tokio::test]
 async fn dtc1_a_user_assigned_todo_is_still_handed_to_the_door() {
     let mut run = Run::start().await;
+    std::fs::write(run.dir.path().join("order-submit"), "accept").unwrap();
     run.spawn().await;
     let own = json!({"kind":"agent","id":run.child});
     let id = door_creates(&run, own.clone()).await;
