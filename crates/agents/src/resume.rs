@@ -333,6 +333,7 @@ impl Agents {
                 _ => None,
             }
         };
+        self.shared.run_later();
         if let Some(terminal) = stop_terminal {
             self.shared.stop_and_confirm(&terminal).await?;
             if let Some(Slot::Resuming { old: Some(old), .. }) = self.shared.runs().slot_mut(id) {

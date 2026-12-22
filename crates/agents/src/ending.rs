@@ -404,6 +404,7 @@ impl Shared {
         } else {
             None
         };
+        self.run_later();
         // RS8854: taken after `runs` is released, as the rail's lock comes first.
         if let Some((attempt, end)) = stopped {
             self.rail()

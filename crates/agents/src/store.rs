@@ -194,6 +194,7 @@ impl Agents {
                 events: events::State {
                     observed: Default::default(),
                     foreign_starts: Default::default(),
+                    later: Default::default(),
                     table_reads: Default::default(),
                     retry_ends: Default::default(),
                     channel_deadline: channel_deadline_from_env(),
@@ -746,6 +747,7 @@ pub(super) mod tests {
             events: events::State {
                 observed: Default::default(),
                 foreign_starts: Default::default(),
+                    later: Default::default(),
                 table_reads: Default::default(),
                 retry_ends: Default::default(),
                 channel_deadline: crate::CHANNEL_DEADLINE,
@@ -867,6 +869,7 @@ pub(super) mod tests {
             events: events::State {
                 observed: Default::default(),
                 foreign_starts: Default::default(),
+                    later: Default::default(),
                 table_reads: Default::default(),
                 retry_ends: Default::default(),
                 channel_deadline: crate::CHANNEL_DEADLINE,
@@ -980,6 +983,7 @@ pub(super) mod tests {
             events: events::State {
                 observed: Default::default(),
                 foreign_starts: Default::default(),
+                    later: Default::default(),
                 table_reads: Default::default(),
                 retry_ends: Default::default(),
                 channel_deadline: crate::CHANNEL_DEADLINE,

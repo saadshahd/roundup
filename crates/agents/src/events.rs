@@ -31,7 +31,56 @@ impl Observation {
     }
 }
 
+pub(super) type Job = Box<dyn FnOnce(&Shared) -> Result<(), RpcError> + Send>;
+
+/// What `apply_with` leaves for after the `rail` and `runs` guards drop: one batch per Signal, in
+/// the order the guards admitted them, each run in its own order and stopped at its first failure.
+#[derive(Default)]
+pub(super) struct Later {
+    queue: Mutex<std::collections::VecDeque<Vec<Job>>>,
+    turn: Mutex<()>,
+    /// Owner records are read, changed and replaced whole, so two writers never interleave.
+    pub(super) owners: Mutex<()>,
+    #[cfg(test)]
+    pub(super) owner_write: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+}
+
+/// Runs the queued effects when the guards its holder declared after it are gone.
+pub(super) struct AfterGuards<'a>(pub(super) &'a Shared);
+
+impl Drop for AfterGuards<'_> {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            self.0.run_later();
+        }
+    }
+}
+
+impl Shared {
+    pub(super) fn run_later(&self) {
+        let later = &self.events.later;
+        let _turn = later.turn.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            let batch = later
+                .queue
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .pop_front();
+            let Some(batch) = batch else {
+                return;
+            };
+            for job in batch {
+                if let Err(err) = job(self) {
+                    log::warn!("agents: an effect left after the guards failed: {err}");
+                    break;
+                }
+            }
+        }
+    }
+}
+
 pub(super) struct State {
+    pub(super) later: Later,
     /// Wake lifecycle observers even when an acknowledgement leaves Status unchanged.
     pub(super) observed: Arc<tokio::sync::Notify>,
     /// A8473e: Agents whose `SessionStart` arrived for an Attempt other than the one waiting.
@@ -385,6 +434,7 @@ impl Shared {
         };
         // Taken before `runs`, as every other path does, so a rename and a prompt cannot deadlock.
         // U3566c: any Observation may end a turn, and the finish count is saved with its Status.
+        let _after = AfterGuards(self);
         let mut rail = Some(self.rail());
         let (prompt, tick_at) = {
             let mut runs = self.runs();
@@ -512,6 +562,41 @@ impl Shared {
     #[allow(clippy::too_many_arguments)]
     fn apply_with(
         &self,
+        rail: Option<&mut rail::Rail>,
+        run: &mut Run,
+        agent_facts: &mut agent::Facts,
+        id: &str,
+        actor: &Actor,
+        observation: Observation,
+        first_prompt: Option<Option<String>>,
+        tool_git: ToolGit,
+    ) -> Result<Applied, RpcError> {
+        let mut later = Vec::new();
+        let applied = self.fold_into(
+            rail,
+            run,
+            agent_facts,
+            id,
+            actor,
+            observation,
+            first_prompt,
+            tool_git,
+            &mut later,
+        );
+        if !later.is_empty() {
+            self.events
+                .later
+                .queue
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push_back(later);
+        }
+        applied
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn fold_into(
+        &self,
         mut rail: Option<&mut rail::Rail>,
         run: &mut Run,
         agent_facts: &mut agent::Facts,
@@ -520,6 +605,7 @@ impl Shared {
         observation: Observation,
         first_prompt: Option<Option<String>>,
         tool_git: ToolGit,
+        later: &mut Vec<Job>,
     ) -> Result<Applied, RpcError> {
         // The caller holds `runs`: a woken observer reads the completed fold after unlock.
         self.events.observed.notify_waiters();
@@ -534,13 +620,16 @@ impl Shared {
             run.note_prompt_seen();
         }
         if facts.starts_input(run) {
-            self.save_input_started(id, run.attempt())?;
+            let (id, attempt) = (id.to_owned(), run.attempt().to_owned());
+            later.push(Box::new(move |shared| {
+                shared.save_input_started(&id, &attempt)
+            }));
             run.start_input();
         }
         // The payload is borrowed here, before `decide` consumes it, so no Signal is copied.
         if let Observation::Signal(payload) = &observation {
             self.announce_tool_call(agent_facts, actor, id, run.cwd(), payload, tool_git);
-            self.advise_permission(&mut agent_facts.prompts, id, payload);
+            later.extend(self.advise_permission(&mut agent_facts.prompts, id, payload));
         }
         let before_compactions = run.view().compactions;
         let before_quiet = if run.ended() {
@@ -550,7 +639,7 @@ impl Shared {
         };
         let now = (self.clock)();
         for effect in fold::decide(run, id, observation, &facts, now, first_prompt) {
-            self.perform(rail.as_deref_mut(), run, agent_facts, id, actor, effect)?;
+            self.perform(rail.as_deref_mut(), run, agent_facts, id, actor, effect, later)?;
         }
         if run.view().compactions != before_compactions {
             self.rail_view
@@ -607,7 +696,9 @@ impl Shared {
         }
     }
 
-    /// Do one `Effect` of `fold::decide` under the locks `apply` holds.
+    /// Do one `Effect` of `fold::decide` under the locks `apply` holds, leaving in `later` what
+    /// need not wait there.
+    #[allow(clippy::too_many_arguments)]
     fn perform(
         &self,
         rail: Option<&mut rail::Rail>,
@@ -616,6 +707,7 @@ impl Shared {
         id: &str,
         actor: &Actor,
         effect: fold::Effect,
+        later: &mut Vec<Job>,
     ) -> Result<(), RpcError> {
         use fold::Effect;
         match effect {
@@ -679,7 +771,10 @@ impl Shared {
                 }
             }
             Effect::SaveBackground(background) => {
-                self.save_background(id, run.attempt(), background)?;
+                let (id, attempt) = (id.to_owned(), run.attempt().to_owned());
+                later.push(Box::new(move |shared| {
+                    shared.save_background(&id, &attempt, background)
+                }));
             }
             Effect::SaveFinished(finished) => {
                 if let Some(rail) = rail
@@ -688,7 +783,17 @@ impl Shared {
                     rail.set_finished(id, finished)?;
                 }
             }
-            Effect::Publish(status) => self.publish_status(run, agent_facts, id, actor, status)?,
+            Effect::Publish(status) => {
+                let (owned, attempt, kept) =
+                    (id.to_owned(), run.attempt().to_owned(), status.clone());
+                later.push(Box::new(move |shared| {
+                    if let Err(err) = shared.save_status(&owned, &attempt, &kept) {
+                        log::warn!("agents: could not keep {owned}'s Status: {err}");
+                    }
+                    Ok(())
+                }));
+                self.announce_status(run, agent_facts, id, actor, status)?;
+            }
             Effect::Name(name) => {
                 if let Some(rail) = rail {
                     self.name_from_prompt(rail, run, id, actor, name)?;
@@ -696,7 +801,7 @@ impl Shared {
             }
             Effect::Title => {
                 if let Some(rail) = rail {
-                    self.name_from_title(rail, run, id, actor)?;
+                    self.name_from_title(rail, run, id, actor, later)?;
                 }
             }
             Effect::Judge(stop) => {
@@ -720,6 +825,17 @@ impl Shared {
         if let Err(err) = self.save_status(id, run.attempt(), &status) {
             log::warn!("agents: could not keep {id}'s Status: {err}");
         }
+        self.announce_status(run, agent_facts, id, actor, status)
+    }
+
+    fn announce_status(
+        &self,
+        run: &mut Run,
+        agent_facts: &mut agent::Facts,
+        id: &str,
+        actor: &Actor,
+        status: Status,
+    ) -> Result<(), RpcError> {
         // U6248b: the raw Status moves the resume table before it is announced.
         let resume_moved = resume_wait::fold(&mut agent_facts.resume, &status, (self.clock)());
         let status =
@@ -732,13 +848,15 @@ impl Shared {
         Ok(())
     }
 
-    /// A9: Claude Code's first `ai-title` renames the row Automatic naming named, once.
+    /// A9: Claude Code's first `ai-title` renames the row Automatic naming named, once. The
+    /// transcript is read after the guards drop; the rename takes them again.
     fn name_from_title(
         &self,
         rail: &mut rail::Rail,
         run: &mut Run,
         id: &str,
         actor: &Actor,
+        later: &mut Vec<Job>,
     ) -> Result<(), RpcError> {
         if !self.wiring.naming()?.automatic_renaming
             || rail.user_named(crate::rail::agent_id(id)?)?
@@ -749,13 +867,31 @@ impl Shared {
         let Some((conversation, cwd)) = rail.conversation(crate::rail::agent_id(id)?)? else {
             return Ok(());
         };
-        let launcher = &self.rail_view.launcher;
-        if let Some(title) = launcher.first_title(std::path::Path::new(&cwd), &conversation) {
+        let (id, attempt, actor) = (id.to_owned(), run.attempt().to_owned(), actor.clone());
+        later.push(Box::new(move |shared| {
+            let launcher = &shared.rail_view.launcher;
+            let Some(title) = launcher.first_title(std::path::Path::new(&cwd), &conversation)
+            else {
+                return Ok(());
+            };
+            let mut rail = shared.rail();
+            let mut runs = shared.runs();
+            let Some(Agent {
+                slot: Slot::Running(run),
+                ..
+            }) = runs.agent_mut(&id)
+            else {
+                return Ok(());
+            };
+            if run.attempt() != attempt || !run.title_pending() {
+                return Ok(());
+            }
             run.set_title_pending(false);
             if let Some(name) = name::from_title(&title) {
-                self.rename_automatically(rail, id, actor, name)?;
+                shared.rename_automatically(&mut rail, &id, &actor, name)?;
             }
-        }
+            Ok(())
+        }));
         Ok(())
     }
 

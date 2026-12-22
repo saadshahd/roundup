@@ -190,6 +190,8 @@ impl Shared {
                         Ok((removal, out))
                     }
                     Err(err) => {
+                        drop(runs);
+                        drop(rail);
                         undo.restore(&git.bounded(), &project)?;
                         Err(err.into())
                     }
