@@ -41,6 +41,8 @@ it.each(["Engine", "Model"])("u3756d_settings_picker_escape_returns_focus_%s", a
   await browser("set", "viewport", "1512", "950");
   await browser("set", "media", "dark");
   await browser("open", url("/harness.html?seed=tree-40"));
+  await read(`localStorage.setItem("roundup:app-settings", JSON.stringify({ engine: "chosen-engine" }))`);
+  await browser("open", url("/harness.html?seed=tree-40"));
   await wait("!!window.__fake && !!document.querySelector('.rail-row')");
   await browser("press", "Meta+Comma");
   await wait("!!document.querySelector('.settings-view')");
