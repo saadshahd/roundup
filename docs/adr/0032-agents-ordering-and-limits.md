@@ -319,6 +319,13 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - A Door's clear check reads stored records and the Worktree's git state only, and starts or stops nothing (SCL8673a).
 - A clear stops only finished Agents, keeps their removal for `rail.restore`, and leaves a landed Worktree on disk with its record (SCL8673b).
 
+### Skills and plugin bundle
+
+- The Skills list never offers `model`, `effort`, `compact` or `clear`, under a plugin prefix or not, because each changes the Agent's model, effort or context (P9).
+- Claude Code's `installed_plugins.json` holds one object per plugin in version 1 and a list of them in version 2.
+- The moo.md plugins ship inside the binary, byte for byte, for Claude Code and agy: reading them needs no network or user configuration, and every asset is verified against the pinned archive before delivery.
+- A Machine cannot read this Mac's disk, so it is sent the plugin files as bytes.
+
 ## Why
 
 Comments are banned (T9440a), and these reasons must outlive them. The code carries no pointer to this record.

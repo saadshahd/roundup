@@ -1,13 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#![allow(dead_code)]
-#[path = "e2e/daemon.rs"]
-mod daemon;
-
+use crate::common;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 use std::sync::Arc;
@@ -174,9 +165,6 @@ async fn cl4_an_unknown_command_exits_2_with_the_help() {
     assert!(stderr(&out).contains("User: yes"));
     assert!(stdout(&out).is_empty());
 }
-
-#[path = "common/served.rs"]
-mod common;
 
 #[tokio::test]
 async fn cl2706a_outside_callers_read_current_rail_names() {

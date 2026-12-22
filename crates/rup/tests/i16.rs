@@ -1,22 +1,9 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
+use crate::{output, stand_in};
 use std::process::Output;
 
 use rupd::test_support::request_of;
 use serde_json::{Value, json};
 
-#[path = "common/served.rs"]
-#[allow(dead_code)]
-mod common;
-#[path = "common/output.rs"]
-mod output;
-#[path = "common/stand_in.rs"]
-mod stand_in;
 use output::{code, err, out};
 use stand_in::{Run, on, stand_in};
 

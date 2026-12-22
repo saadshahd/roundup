@@ -1,20 +1,10 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
+use crate::common;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::process::Command;
-
-#[path = "common/served.rs"]
-#[allow(dead_code)]
-mod common;
 
 struct Projects {
     socket: PathBuf,
