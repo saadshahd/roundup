@@ -366,7 +366,17 @@ app-bundle channel="source" n="":
     printf '[]\n' > target/app-bundle-inputs/extensions/index.json
     cd apps/desktop/src-tauri
     npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri build --ci --target "$triple" --features custom-protocol,gpu-terminal --bundles app --no-sign --runner ../../../tools/sidecar/cargo-runner.sh --config tauri.bundle.conf.json ${overlay[@]+"${overlay[@]}"}
-    # `--no-sign` skips the update archive's signature too, so the archive is signed on its own.
+    if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -n "${APP_BUNDLE_UPDATER:-}" ]; then
+        if ! command -v libdeflate-gzip >/dev/null; then
+            [ -n "${CI:-}" ] || { echo "app-bundle packs the update with libdeflate: brew install libdeflate" >&2; exit 2; }
+            brew install --quiet libdeflate
+        fi
+        for archive in ../../../target/"$triple"/release/bundle/macos/*.app.tar.gz; do
+            gunzip "$archive"
+            libdeflate-gzip -12 "${archive%.gz}"
+        done
+    fi
+    # `--no-sign` skips the update archive's signature too, so the archive is signed on its own. It is signed after libdeflate repacks it; the updater reads only gzip.
     if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
         for archive in ../../../target/"$triple"/release/bundle/macos/*.app.tar.gz; do
             npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri signer sign "$archive"
