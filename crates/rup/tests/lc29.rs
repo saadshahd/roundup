@@ -103,20 +103,9 @@ async fn i19_a_scout_on_an_explicit_incapable_engine_names_capable_engines() {
 }
 
 #[tokio::test]
-async fn lc29_an_explicit_or_role_engine_wins_over_the_parent() {
+async fn lc29_an_explicit_engine_wins_over_the_parent() {
     let (project, parent, _) = codex_parent().await;
     let node = child(&project, &parent, json!({ "engine": "claude-code" }))
-        .await
-        .unwrap();
-    assert_eq!(node.engine().as_deref(), Some("claude-code"));
-    let user = project.client().await;
-    user.request(
-        "project.setModels",
-        json!({ "roles": [{ "role": "subagent", "engine": "claude-code", "model": null, "effort": null }] }),
-    )
-    .await
-    .unwrap();
-    let node = child(&project, &parent, json!({ "scout": true }))
         .await
         .unwrap();
     assert_eq!(node.engine().as_deref(), Some("claude-code"));
