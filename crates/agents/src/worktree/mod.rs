@@ -523,9 +523,7 @@ impl Git {
         }
         let after = self.renewed();
         if branch.is_some() && !plan.keeps_branch() {
-            after
-                .run(project, &["update-ref", "-d", &branch_ref, &plan.commit])
-                .map_err(failed)?;
+            after.delete_branch(project, &branch_ref, &plan.commit)?;
             after.forget_made(project, &plan.worktree)?;
         }
         after.finish(project, plan)
