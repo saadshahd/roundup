@@ -92,7 +92,7 @@ const GAP = 4;
 
 const PAD = 16;
 
-export const inlineFor = (width: number, total: number): number => {
+const inlineFor = (width: number, total: number): number => {
   const slots = Math.floor((width - PAD + GAP) / (SLOT + GAP)) - 1;
 
   return total <= Math.min(SHOWN, slots) ? total : Math.max(0, Math.min(SHOWN, slots - 1));
@@ -149,3 +149,7 @@ export const LinksView = (props: { spec: Spec; env: Env; shown?: number }) => {
 
   return <JSONUIProvider registry={registry}><Renderer spec={cut(props.spec, props.shown ?? SHOWN)} registry={registry} /></JSONUIProvider>;
 };
+
+export const Links = (props: { set: LinkSet | undefined; made: readonly MadeItem[]; width: number; env: Env }) => (
+  <LinksView spec={specOf(props.set, props.made)} env={props.env} shown={inlineFor(props.width, (props.set?.entries.length ?? 0) + props.made.length + 2)} />
+);

@@ -885,41 +885,6 @@ async fn af4_send_without_an_issue_runs_one_issue_create() {
     assert_eq!(argv(&s).len(), 1, "no Issue is read without a number");
 }
 
-async fn send_note(s: &Setup, from: &str, to: &str) -> Value {
-    fail(
-        s,
-        agent_actor(from),
-        "message.send",
-        json!({"to": to, "kind": "note", "body": "hello"}),
-    )
-    .await
-}
-
-#[tokio::test]
-async fn af18_a_message_to_a_removed_agent_records_no_call() {
-    let s = setup(&gh_of("2.103.3"));
-    let sender = mode(&s).await;
-    let gone = mode(&s).await;
-    call(&s.daemon, "rail.remove", json!({"id": gone})).await;
-    let reply = send_note(&s, &sender, &gone).await;
-    assert_eq!(reply["error"]["code"], json!(-32001), "{reply}");
-    assert!(drafts(&s).await.is_empty());
-    assert_eq!(count(&s, &sender).await, 0);
-}
-
-#[tokio::test]
-async fn af18_a_message_to_an_agent_never_held_and_other_failures_still_record() {
-    let s = setup(&gh_of("2.103.3"));
-    let sender = mode(&s).await;
-    let reply = send_note(&s, &sender, "9999").await;
-    assert_eq!(reply["error"]["code"], json!(-32001), "{reply}");
-    assert_eq!(drafts(&s).await.len(), 1);
-    let other = missing_agent(&s, &sender, "zz").await;
-    assert!(other.get("error").is_some());
-    assert_eq!(drafts(&s).await.len(), 2);
-    assert_eq!(count(&s, &sender).await, 2);
-}
-
 #[test]
 fn af17_a_signal_refused_while_the_run_stops_records_no_call() {
     use crate::route::policy::refused_while_stopping as skipped;
@@ -997,3 +962,6 @@ fn af19_other_signal_refusals_and_other_methods_still_record() {
 
 #[path = "feedback_live_signal_tests.rs"]
 mod live_signal;
+
+#[path = "feedback_removed_name_tests.rs"]
+mod removed_name;

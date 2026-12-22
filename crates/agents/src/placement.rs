@@ -276,7 +276,7 @@ impl Request {
                 done: None,
                 limits: vec![],
             }
-            .validate_explicit()?;
+            .validate()?;
             if self.projects.len() > 1 {
                 return Err("no project for a new workstream".into());
             }
@@ -427,7 +427,7 @@ fn parse_parts(mut parts: Vec<AskPart>, request: &Request) -> Result<Vec<AskPart
                     done: None,
                     limits: vec![],
                 }
-                .validate_explicit()?;
+                .validate()?;
             }
             Destination::Extension { extension } => {
                 if !request.modes.iter().any(|mode| &mode.id == extension) {
