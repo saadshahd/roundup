@@ -8,28 +8,12 @@ useBrowserStorage(window.localStorage);
 
 beforeEach(() => useBrowserStorage(window.localStorage));
 
-const idle = new Set<number>();
-
-window.requestIdleCallback ??= run => {
-  const id = window.setTimeout(() => {
-    idle.delete(id);
-    run({ didTimeout: false, timeRemaining: () => 0 });
-  }, 200);
-
-  idle.add(id);
-
-  return id;
-};
-
-const dropIdle = () => {
-  for (const id of idle) window.clearTimeout(id);
-  idle.clear();
-};
+const later = window.setTimeout.bind(window);
 
 afterAll(async () => {
-  dropIdle();
   await vi.dynamicImportSettled();
-  dropIdle();
+  await new Promise(resolve => later(resolve, 200));
+  await vi.dynamicImportSettled();
 });
 
 // A lazily mounted tab (Todos, Progress) on a CPU-starved shard outlasts the 1000 ms default of `waitFor` and `findBy`; the 15 s test timeout decides instead.
