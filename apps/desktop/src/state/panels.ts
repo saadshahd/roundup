@@ -6,10 +6,8 @@ import type { AppSeam } from "../app/seam";
 
 const NODE_PREFIX = "ext:";
 
-/** EP12: the folder an Extension's node is keyed by. */
 export const dirOf = (nodeId: string): string => nodeId.startsWith(NODE_PREFIX) ? nodeId.slice(NODE_PREFIX.length) : nodeId;
 
-/** The ids of a panel's waits, in the order the panel lists them. */
 export const waitsOf = (panel: Panel): string[] => {
   const walk = (id: string, seen: Set<string>): string[] => {
     const element = panel.elements[id];
@@ -25,7 +23,6 @@ export const waitsOf = (panel: Panel): string[] => {
   return walk(panel.root, new Set());
 };
 
-/** EP8: each Extension's current panel as the App last read it, and which of its waits the owner chose. A panel that goes away stays: the last one is drawn while its node is down. */
 export const createPanels = (app: Pick<AppSeam, "rpc">, events: Pick<Events, "subscribe">) => {
   const [panels, setPanels] = createSignal<Readonly<Record<string, CurrentPanel>>>({});
   const [picked, setPicked] = createSignal<Readonly<Record<string, string>>>({});
@@ -44,7 +41,6 @@ export const createPanels = (app: Pick<AppSeam, "rpc">, events: Pick<Events, "su
 
       if (fallback !== undefined && picked()[dir] !== fallback) setPicked(all => ({ ...all, [dir]: fallback }));
     } catch {
-      // The panel already drawn stays; the next `panel.changed` reads again.
     }
   };
 
@@ -77,12 +73,10 @@ export const createPanels = (app: Pick<AppSeam, "rpc">, events: Pick<Events, "su
     current: (dir: string): CurrentPanel | undefined => panels()[dir],
     read,
     chosen,
-    /** EP20: the newest press of an ask button; the Ask bar opens on it. Each press is a new value, and it applies once: `spendAsk` clears it. */
     asking,
     askOn: (mode: string, item: string) => { setAsking({ mode, item }); },
     spendAsk: () => { setAsking(null); },
     choose: (dir: string, id: string) => { setPicked(all => ({ ...all, [dir]: id })); },
-    /** ↑ and ↓: App state only; nothing is sent to the Extension. */
     move: (dir: string, step: 1 | -1) => {
       const panel = panels()[dir]?.panel;
       const at = chosen(dir);

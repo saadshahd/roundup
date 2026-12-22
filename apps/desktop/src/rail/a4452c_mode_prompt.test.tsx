@@ -132,7 +132,6 @@ it("a4452c_restart_saves_first_and_retries_the_same_session_identity", async () 
   fireEvent.click(within(dialog).getByRole("button", { name: "Restart" }));
   expect(railCallsTo(m.app, "agent.restartMode")).toEqual([]);
   finishSave();
-  // The dialog's own line is the failure the user retries from; the page behind it is out of reach.
   await waitFor(() => notice("alert", dialog));
   expect(order).toEqual(["save", "restart"]);
   const first = railCallsTo(m.app, "agent.restartMode")[0];

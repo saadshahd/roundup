@@ -22,7 +22,6 @@ const mountRail = async (...args: Parameters<typeof mountFixture>) => {
   return mounted;
 };
 
-/** The enabled items of the last menu that U56 and U7191a name. */
 const labels = () => (shown.shownMenus.at(-1)?.items ?? []).filter((item) => item.enabled && ["Stop", "Restart", "Remove"].includes(item.label)).map((item) => item.label);
 
 const resumeIcon = (name: string) => within(rowOf(name)).queryByRole("button", { name: copy.restart });
@@ -101,7 +100,6 @@ describe("u68 resume from the Rail menu", () => {
 
     app.handlers["agent.resume"] = () => new Promise<RailNode>((resolve) => { finish = resolve; });
     resumeRow("a");
-    // U5991a: the row already shows running, so a second activation has no Resume to choose.
     await waitFor(() => expect(resumeIcon("a")).toBeNull());
 
     expect(railCallsTo(app, "agent.resume")).toEqual([{ id: "a", mode: "normal" }]);

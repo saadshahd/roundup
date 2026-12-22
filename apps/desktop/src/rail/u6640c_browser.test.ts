@@ -21,7 +21,6 @@ run("u6640c_a_tooltip_box_clears_the_row_below_its_target", async () => {
   await page.load("/harness.html?seed=tree-40", 1512, 950);
   await page.until(`() => Boolean(window.__fake) && document.querySelectorAll('.rail-row').length > 1`);
 
-  // U7413a: a universal icon (Collapse, Stop) shows no name tooltip; Play keeps its name.
   const icon = 'button[data-button="icon"]:has(svg.lucide-play)';
 
   const at = await page.call<{ x: number; y: number }>(`() => {
@@ -33,7 +32,6 @@ run("u6640c_a_tooltip_box_clears_the_row_below_its_target", async () => {
     return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
   }`);
 
-  // U7488b: a row's actions reveal on hover, so the pointer rests on the row before Play is measured.
   await page.hover(at.x, at.y);
 
   const target = await page.call<{ x: number; y: number }>(`() => {

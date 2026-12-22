@@ -39,7 +39,6 @@ it("u6119_rail_rendered", async () => {
     return true;
   })()`);
 
-  // Nothing is selected on the children, so a finish elsewhere would be unseen.
   await lane.browser("click", "[data-id=\"u6119-top\"]");
 
   for (let index = 0; index < 10; index += 1) await finish(`u6119-child-${index}`);
