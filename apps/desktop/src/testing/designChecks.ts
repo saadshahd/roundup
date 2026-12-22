@@ -9,7 +9,6 @@ const visible = (el: Element) => !el.closest('[hidden], [aria-hidden=true]') && 
 
 const nameOf = (el: Element) => `${el.tagName.toLowerCase()}.${el.classList[0] ?? ""}`;
 
-/** The transition is read from the rule text, since a var() shorthand reads empty. */
 const scaleOnly = (transition: string) => transition === "none" || /^scale(?:\s[^,]*)?$/.test(transition.trim());
 
 const instantBesidesScale = (style: CSSStyleDeclaration) => {
@@ -56,7 +55,6 @@ export function rowCueCheck(doc: Document, rules: CSSStyleRule[]) {
     const forbidden = ["outline", "outline-width", "outline-offset", "box-shadow", "font-weight", "font-size", "line-height", "transform", "translate", "border", "border-width", "border-radius", "margin", "padding", "opacity", "width", "height", "gap", "filter"]
       .find(property => {
         const value = rule.style.getPropertyValue(property);
-        // Dnd's geometry follows the pointer; authored state decoration still has to pass.
         const gesture = ["transform", "translate", "width", "height"].includes(property) && value.includes("var(--dnd-");
 
         return value && !gesture && !["none", "0", "0px", "1", "unset", "inherit", "revert"].includes(value);
@@ -96,7 +94,6 @@ export function tabStateCheck(doc: Document, rules: CSSStyleRule[]) {
 
         if (!value) continue;
 
-        // The flat tab's selected borders are balanced by two spacers on every other tab (flat-tab.styles.css), so its footprint holds.
         if (property.startsWith("border") && tab.matches("[data-flat-tab]")) continue;
         const restRule = rules.filter(other => !stateTest.test(other.selectorText) && matches(tab, other.selectorText) && other.style.getPropertyValue(property)).pop();
         const rest = restRule?.style.getPropertyValue(property) ?? "";

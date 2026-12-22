@@ -12,7 +12,6 @@ type Turn = {
   cwd: string | null;
   command: string | null;
   gutter: HTMLButtonElement | null;
-  /** What the gutter last wrote, so a pass over the same view writes nothing. */
   drawn: { top: string; height: string; label: string } | null;
 };
 
@@ -40,7 +39,6 @@ const firstReaching = (count: number, endOf: (index: number) => number, top: num
   return low;
 };
 
-/** A gutter strip; its click must not move the keyboard out of the Terminal. */
 const newStrip = (choose: (shift: boolean) => void): HTMLButtonElement => {
   const strip = document.createElement("button");
 
@@ -61,7 +59,6 @@ const paint = (strip: HTMLElement, last: Turn["drawn"], next: NonNullable<Turn["
   if (last?.height !== next.height) strip.style.height = next.height;
 };
 
-/** Turns are xterm markers, so scrollback, resize and reflow move them. */
 export const attachTurns = (terminal: Terminal, select: (first: number, last: number) => void) => {
   const turns: Turn[] = [];
   let cwd: string | null = null;
@@ -98,13 +95,8 @@ export const attachTurns = (terminal: Terminal, select: (first: number, last: nu
   };
 
   let strips: HTMLElement | null = null;
-  /** The Turns whose gutter the last pass drew, the only ones a later pass can need to take down. */
   let shown = new Set<Turn>();
 
-  /**
-   * The gutter: one strip per Turn, on each visible slice of its rows and left of the cell grid, so it covers no glyph,
-   * `cols` stays what it is without it, and a Turn taller than the screen keeps a strip on every visible row.
-   */
   const drawGutters = () => {
     const screen = terminal.element?.querySelector<HTMLElement>(".xterm-screen");
 
@@ -121,8 +113,6 @@ export const attachTurns = (terminal: Terminal, select: (first: number, last: nu
     const top = buffer.viewportY;
     const bottom = top + terminal.rows - 1;
 
-    // Turns are in buffer order and do not overlap, so the pass starts at the first Turn that reaches the view
-    // and stops past it; its cost is the Turns in view, not all the Turns.
     const low = firstReaching(turns.length, (index) => lastRow(turns[index]!), top);
 
     const visible = new Set<Turn>();
@@ -140,7 +130,6 @@ export const attachTurns = (terminal: Terminal, select: (first: number, last: nu
 
       const command = rowAt(buffer, turn.start.line)?.translateToString(true).trim();
 
-      // Percentages of the strips' own height, which is the screen's: no layout read.
       const next = {
         top: `${100 * (first - top) / terminal.rows}%`,
         height: `${100 * (last - first + 1) / terminal.rows}%`,
@@ -200,7 +189,6 @@ export const attachTurns = (terminal: Terminal, select: (first: number, last: nu
     if (kind === "A") {
       const previous = open();
 
-      // A prompt printed while a command is "running" ends it without an exit code.
       if (previous) {
         previous.end = line;
         previous.endColumn = terminal.buffer.active.cursorX;
@@ -246,9 +234,6 @@ export const attachTurns = (terminal: Terminal, select: (first: number, last: nu
 
       return true;
     }),
-    // Flood scroll events fire per line. Reading layout and writing gutter
-    // styles there forces layout during parsing; onRender covers output, scroll
-    // and resize together, once the viewport has reached its final frame state.
     terminal.onRender(drawGutters),
   );
 
