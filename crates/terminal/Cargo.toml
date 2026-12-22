@@ -5,6 +5,7 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+async-recursion.workspace = true
 log = "0.4"
 async-trait.workspace = true
 getrandom = "0.3"

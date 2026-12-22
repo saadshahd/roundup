@@ -26,6 +26,19 @@ fn o19_the_order_property_names_both_caps() {
 }
 
 #[test]
+fn o22_the_order_property_says_a_long_ask_is_shown_cut() {
+    for text in [
+        description::<LaunchParams>(),
+        description::<CreateWorkstreamParams>(),
+        description::<SetOrderParams>(),
+        description::<HandoffParams>(),
+    ] {
+        assert!(text.contains("shown cut"), "{text}");
+        assert!(!text.contains("refused"), "{text}");
+    }
+}
+
+#[test]
 fn o20_the_schema_says_a_long_title_is_cut() {
     let descriptions = [
         description::<LaunchParams>(),

@@ -7,7 +7,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/rupd/src/drain.rs` | 30 s repair; 1 s for a minute after an item (and after start); 100 ms while a worker runs; 2 s retry | filesystem event in the queue folder |
 | `crates/rupd/src/phone/mod.rs` | 2 s view, 500 ms recheck, while a phone is paired | not yet: `rail.changed` (#8881) |
 | `crates/rupd/src/ci.rs` | 500 ms while a CI step runs | not yet: the step's output change, repair 5 s |
-| `crates/rupd/src/main.rs` | 5 s sweep of the helper registry | none: a helper's death has no event |
+| `crates/rupd/src/start.rs` | 5 s sweep of the helper registry | none: a helper's death has no event |
 | `crates/rupd/src/connection.rs` | 5 s check that the socket file exists | none: a removed socket file has no event to the listener |
 | `crates/rupd/src/idle_end.rs` | 15 s idle end; 5 s Resource push while an Agent works | AgentStatus working wakes the 5 s push; none for idle end (reads memory only) |
 | `crates/rupd/src/load.rs` | 5 s read of the 1-minute load average; the process table only while the Mac is busy (RE10700) | none: load average has no event |

@@ -12,6 +12,7 @@ import { mountNavigation } from "../testing/navigationFixture";
 import { openProjectPage, projectMenu } from "../testing/menuProbe";
 import { info } from "../testing/nodes";
 import { copy } from "./copy";
+import { RpcError } from "../app/seam";
 import { AskBar } from "../ask/AskBar";
 import { ConnectedProjectContext } from "../state/connectedProject";
 import { ToastHost } from "../testing/toastHost";
@@ -160,6 +161,31 @@ it("u3770c_a_failed_call_keeps_the_row_open_with_the_error", async () => {
   await toasts().findByRole("alert");
 
   expect(within(panel()).getByRole("button", { name: "Retry" }).hasAttribute("disabled")).toBe(false);
+  expect(within(panel()).getByText("gamma").closest("button")!.getAttribute("aria-expanded")).toBe("true");
+});
+
+it("u11619b_an_inbox_retry_of_a_removed_agent_drops_the_row", async () => {
+  const m = await mountInbox();
+  const before = names(panel()).length;
+  m.app.handlers["agent.resume"] = () => { m.app.handlers["rail.tree"] = () => NODES.filter(node => node.id !== "c"); throw new RpcError(-32001, "no agent c"); };
+
+  fireEvent.click(within(panel()).getByText("gamma").closest("button")!);
+  fireEvent.click(await within(panel()).findByRole("button", { name: "Retry" }));
+
+  await waitFor(() => expect(names(panel()).length).toBe(before - 1));
+  expect(names(panel())).not.toContain("c");
+  expect(document.querySelector("[role='region'][aria-label='Updates'] [role='alert']")).toBeNull();
+  expect(panel().querySelector("[aria-expanded='true']")).toBeNull();
+});
+
+it("u11619b_an_inbox_retry_of_a_live_agent_keeps_its_failure", async () => {
+  const m = await mountInbox();
+  m.app.handlers["agent.resume"] = () => { throw new RpcError(-32000, "cannot resume"); };
+
+  fireEvent.click(within(panel()).getByText("gamma").closest("button")!);
+  fireEvent.click(await within(panel()).findByRole("button", { name: "Retry" }));
+  await toasts().findByRole("alert");
+
   expect(within(panel()).getByText("gamma").closest("button")!.getAttribute("aria-expanded")).toBe("true");
 });
 

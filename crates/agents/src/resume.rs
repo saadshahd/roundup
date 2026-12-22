@@ -380,12 +380,13 @@ impl Agents {
 
     /// Every step of a resume after the slot is reserved. A step's failure is returned as
     /// `Ended::Failed` and rolled back once by the caller.
-    async fn resume_steps(
+    #[async_recursion::async_recursion]
+    async fn resume_steps<'a: 'async_recursion>(
         &self,
         ctx: &Ctx,
         id: &str,
         reserved: &mut Reserved,
-        resumption: Resumption<'_>,
+        resumption: Resumption<'a>,
     ) -> Ended {
         let Resumption {
             ack_bound,
