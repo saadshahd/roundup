@@ -1,5 +1,5 @@
 import type { RailNode } from "@contracts/agent/RailNode";
-import { railCommand } from "../rail/railCommands";
+import { isNotFound, railCommand } from "../rail/railCommands";
 import type { ConnectedProject } from "../state/connectedProject";
 import type { Tally } from "../state/continuation";
 
@@ -35,5 +35,9 @@ export const resumeEndedOutside = async ({
     (outcome) => outcome.kind === "applied",
   ).length;
 
-  return { resumed, failed: outcomes.length - resumed };
+  const gone = outcomes.filter(
+    (outcome) => outcome.kind !== "applied" && isNotFound(outcome.error),
+  ).length;
+
+  return { resumed, failed: outcomes.length - resumed - gone };
 };

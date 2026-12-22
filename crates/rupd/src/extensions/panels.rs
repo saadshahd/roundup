@@ -182,6 +182,7 @@ impl Host {
                 description: None,
                 off: false,
                 toggles: agents::claude_code::Toggles::default(),
+                bundled: false,
             },
         );
     }

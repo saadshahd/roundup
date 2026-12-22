@@ -190,6 +190,7 @@ impl Host {
         print: String,
         manifest: Option<&manifest::Manifest>,
     ) {
+        let bundled = self.ships(folder);
         let mut state = self.state.lock();
         let loaded = state.loaded.entry(folder.into()).or_insert_with(|| Loaded {
             fingerprint: String::new(),
@@ -204,7 +205,9 @@ impl Host {
             description: None,
             off: false,
             toggles: agents::claude_code::Toggles::default(),
+            bundled,
         });
+        loaded.bundled = bundled;
         loaded.fingerprint = print;
         if let Some(manifest) = manifest {
             loaded.name.clone_from(&manifest.name);

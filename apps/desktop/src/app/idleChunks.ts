@@ -36,9 +36,11 @@ export const lazyOnIdle = <P extends Record<string, any>>(key: string, load: () 
   };
 };
 
+export const whenIdle = (run: () => void): void => void ("requestIdleCallback" in window ? requestIdleCallback(run) : setTimeout(run, 200));
+
 /** R8935b: after the first paint, when the webview goes idle, loads every registered chunk once; a later call loads none. */
-export const loadChunksOnIdle = (whenIdle: (run: () => void) => void = run => "requestIdleCallback" in window ? requestIdleCallback(run) : setTimeout(run, 200)): void =>
-  whenIdle(() => {
+export const loadChunksOnIdle = (idle: (run: () => void) => void = whenIdle): void =>
+  idle(() => {
     idled = true;
 
     for (const chunk of chunks.values()) void start(chunk);
