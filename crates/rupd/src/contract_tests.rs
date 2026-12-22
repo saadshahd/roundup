@@ -787,3 +787,38 @@ async fn u5740b_removed_methods_are_unknown() {
         0
     );
 }
+
+#[tokio::test]
+async fn cr1_a_name_resolves_to_its_one_continuation() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = tests::daemon_in(dir.path());
+    let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
+    db.execute_batch("INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Continues Once',0),(2,'agent','Continues Continues Twice',1),(3,'agent','Twice',2),(4,'agent','Continues Twice',3);").unwrap();
+    let sent = send_note_from(&daemon, "user", "Once", "stop").await;
+    assert!(sent.to_string().contains('1'), "{sent}");
+    let exact = send_note_from(&daemon, "user", "Twice", "stop").await;
+    assert!(exact.to_string().contains('3'), "{exact}");
+    let result = tests::ask(
+        &daemon,
+        &json!({"id":1,"method":"message.send","params":{"to":"name:Once","kind":"note","body":"stop"}}).to_string(),
+    )
+    .await;
+    assert_eq!(result["error"]["code"], code::NOT_FOUND, "{result}");
+}
+
+#[tokio::test]
+async fn cr2_two_continuations_of_a_name_conflict_and_no_match_is_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = tests::daemon_in(dir.path());
+    let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
+    db.execute_batch("INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Continues Once',0),(2,'agent','Continues Continues Once',1),(3,'agent','Other',2);").unwrap();
+    for (to, expected) in [("Once", code::CONFLICT), ("Missing", code::NOT_FOUND)] {
+        let result = tests::ask(
+            &daemon,
+            &json!({"id":1,"method":"message.send","params":{"to":to,"kind":"note","body":"stop"}})
+                .to_string(),
+        )
+        .await;
+        assert_eq!(result["error"]["code"], expected, "{result}");
+    }
+}

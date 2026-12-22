@@ -46,10 +46,25 @@ fn select(
         }
     }
     let name = explicit.unwrap_or(text);
-    let matches: Vec<_> = nodes
+    let mut matches: Vec<_> = nodes
         .iter()
         .filter(|n| accepts(n) && n.name == name)
         .collect();
+    if matches.is_empty() && explicit.is_none() {
+        matches = nodes
+            .iter()
+            .filter(|n| {
+                let mut rest = n.name.as_str();
+                while let Some(tail) = rest.strip_prefix("Continues ") {
+                    rest = tail;
+                    if accepts(n) && rest == name {
+                        return true;
+                    }
+                }
+                false
+            })
+            .collect();
+    }
     match matches.as_slice() {
         [node] => Ok(node.id.clone()),
         [] => {
