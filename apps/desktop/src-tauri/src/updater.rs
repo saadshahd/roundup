@@ -178,9 +178,11 @@ pub(crate) async fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), String
     };
     let report = Report::new(app);
     let install = async {
-        put(app, update, &report)
+        let installed = put(app, update, &report)
             .await
-            .map_err(|why| why.to_string())
+            .map_err(|why| why.to_string())?;
+        crate::symbols::keep(app, &installed).await;
+        Ok(())
     };
     leave_and_restart(app, install).await
 }
@@ -215,7 +217,9 @@ pub(crate) async fn install_version<R: Runtime>(
     let install = async {
         download(&update, &report)
             .await
-            .map_err(|error| Failure::of_install(&error).to_string())
+            .map_err(|error| Failure::of_install(&error).to_string())?;
+        crate::symbols::keep(app, &update.download_url).await;
+        Ok(())
     };
     leave_and_restart(app, install).await
 }
@@ -242,9 +246,9 @@ async fn put<R: Runtime>(
     app: &AppHandle<R>,
     update: Update,
     report: &Report<'_, R>,
-) -> Result<(), Failure> {
+) -> Result<tauri::Url, Failure> {
     let Err(error) = download(&update, report).await else {
-        return Ok(());
+        return Ok(update.download_url);
     };
     if !gone(&error) {
         return Err(Failure::of_install(&error));
@@ -255,7 +259,8 @@ async fn put<R: Runtime>(
         .ok_or(Failure::Replaced)?;
     download(&newer, report)
         .await
-        .map_err(|error| Failure::of_install(&error))
+        .map_err(|error| Failure::of_install(&error))?;
+    Ok(newer.download_url)
 }
 
 async fn download<R: Runtime>(update: &Update, report: &Report<'_, R>) -> Result<(), Error> {
@@ -272,7 +277,7 @@ async fn fail<R: Runtime>(app: &AppHandle<R>, why: String) -> String {
 }
 
 /// Runs `leave` only once `install` has succeeded.
-async fn install_then_leave(
+pub(crate) async fn install_then_leave(
     install: impl Future<Output = Result<(), String>>,
     leave: impl Future<Output = Result<(), String>>,
 ) -> Result<(), String> {

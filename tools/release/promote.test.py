@@ -496,6 +496,17 @@ class Symbolize(unittest.TestCase):
             ],
         )
 
+    def test_ds11670b_symbolize_reads_the_kept_file(self):
+        body = b"dwarf"
+        kept = self.root / "symbols" / f"{UUID}.dSYM.tar.gz"
+        with tarfile.open(kept, "w:gz") as tar:
+            info = tarfile.TarInfo("rupd.dSYM/Contents/Resources/DWARF/rupd")
+            info.size = len(body)
+            tar.addfile(info, io.BytesIO(body))
+        result = self.run_helper(self.sample(UUID))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("fn_0x100001010 (in rupd)", result.stdout)
+
     def test_cb8787e_symbolize_prints_demangled_v0_names(self):
         mangled = "_RNvCs1234_5rupd4main"
         atos = self.root / "atos"
