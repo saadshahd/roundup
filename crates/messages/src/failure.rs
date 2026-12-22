@@ -151,6 +151,32 @@ pub(crate) fn wrote(inner: &Inner, agent: &str) {
     failures.written.insert(agent.to_owned());
 }
 
+pub(crate) fn unconfirm(inner: &Inner, agent: &str, at: store::Binding, id: u32) -> bool {
+    let held = has_receipt_record(inner, agent, at, id);
+    if held {
+        hold(inner, &[id], Some(UNCONFIRMED));
+        record(inner, agent, UNCONFIRMED);
+    }
+    held
+}
+
+pub(crate) fn restore(
+    inner: &Inner,
+    store: &store::Store,
+    agent: &str,
+    at: store::Binding,
+    id: u32,
+    restored: &mut crate::runtime::IdSet,
+) -> Result<bool, Error> {
+    if lock(&inner.inbox_written).contains_key(&id) || !store.written_in_live(agent, id, at)? {
+        return Ok(false);
+    }
+    restored.insert(id);
+    lock(&inner.inbox_written).insert(id, at.0);
+    wrote(inner, agent);
+    Ok(true)
+}
+
 pub(crate) fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
     inner
         .inbox
