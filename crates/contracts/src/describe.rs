@@ -61,18 +61,14 @@ fn first_sentence(text: &str) -> &str {
     }
 }
 
-fn declared_methods() -> Vec<Declared> {
-    let mut all = crate::declarations::declared();
-    all.sort_by_key(|d| d.name);
-    all
-}
-
 pub fn list() -> MethodList {
-    let methods = declared_methods()
+    let mut all = crate::declarations::metadata();
+    all.sort_by_key(|m| m.name);
+    let methods = all
         .iter()
-        .map(|d| MethodSummary {
-            name: d.name.to_string(),
-            summary: first_sentence(d.description).to_string(),
+        .map(|m| MethodSummary {
+            name: m.name.to_string(),
+            summary: first_sentence(m.description).to_string(),
         })
         .collect();
     MethodList { methods }
@@ -133,30 +129,33 @@ pub const EVENT_NAMES: &[&str] = &[
     "config.problem",
 ];
 
-pub fn describe(method: &str) -> Result<MethodDescription, Option<String>> {
-    let all = declared_methods();
-    let Some(d) = all.iter().find(|d| d.name == method) else {
-        let closest = all
-            .iter()
-            .map(|d| (strsim::levenshtein(method, d.name), d.name))
-            .min()
-            .map(|(_, name)| name.to_string());
-        return Err(closest);
-    };
-    let description = d.description;
-    let (params, result) = ((d.params)(), (d.result)());
-    let example = MethodExample {
-        params: example_of(&params),
-        result: example_of(&result),
-    };
-    Ok(MethodDescription {
-        name: d.name.to_string(),
-        summary: first_sentence(description).to_string(),
-        description: description.to_string(),
-        params,
-        result,
-        example,
-    })
+pub fn closest(method: &str) -> Option<&'static str> {
+    crate::declarations::metadata()
+        .iter()
+        .map(|m| (strsim::levenshtein(method, m.name), m.name))
+        .min()
+        .map(|(_, name)| name)
+}
+
+pub fn describe_all() -> Vec<MethodDescription> {
+    crate::declarations::declared()
+        .iter()
+        .map(|d| {
+            let (params, result) = ((d.params)(), (d.result)());
+            let example = MethodExample {
+                params: example_of(&params),
+                result: example_of(&result),
+            };
+            MethodDescription {
+                name: d.name.to_string(),
+                summary: first_sentence(d.description).to_string(),
+                description: d.description.to_string(),
+                params,
+                result,
+                example,
+            }
+        })
+        .collect()
 }
 
 pub fn example_of(schema: &Value) -> Value {
