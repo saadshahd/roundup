@@ -1,4 +1,3 @@
-//! The Rail's nodes by id, for the walks that climb to a Workstream.
 use std::collections::HashMap;
 
 use contracts::agent::{NodeKind, RailNode};
@@ -18,8 +17,6 @@ impl<'a> RailIndex<'a> {
         self.by_id.get(id).copied()
     }
 
-    /// The nearest Workstream at or above `id`. A Group on the way is climbed past, as is any
-    /// other node that is not a Workstream.
     pub(crate) fn workstream_of(&self, id: &str) -> Option<&'a RailNode> {
         let start = self.get(id)?;
         std::iter::once(start)

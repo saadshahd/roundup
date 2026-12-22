@@ -10,7 +10,6 @@ const sheets = Object.fromEntries(
 
 const SHARED = "scrollbar.css";
 
-// A scrollbar declaration: a standard property or a WebKit pseudo-element rule.
 const declarations = (css: string): string[] =>
   [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(scrollbar-(?:width|color|gutter)\s*:[^;}]+|::-webkit-scrollbar[\w-]*[^{]*\{[^}]*\})/g)].map((m) => (m[1] ?? "").trim());
 

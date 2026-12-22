@@ -40,7 +40,6 @@ const PATH = "/data/pictures/1/3a1d5e8afcad516c567606a3b7beea9930aa5ef8c64d9b563
 
 type Drawn = { options: IDecorationOptions; line: number; paint: (element: HTMLElement) => void; dispose: ReturnType<typeof vi.fn>; element?: HTMLElement };
 
-/** An emulator whose xterm records each decoration it is asked to draw, and when it is let go. */
 const open = () => {
   const created = vi.spyOn(xtermModule, "Terminal");
   const emulator = createXtermEmulators(undefined, () => ({ activate() {}, dispose() {}, onContextLoss() { return { dispose() {} }; } }))("t-a");

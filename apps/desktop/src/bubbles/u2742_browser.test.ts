@@ -81,7 +81,6 @@ it("u2742c_round_trips_type_only_into_the_focused_terminal", async () => {
 
 it("u2742c_targets_stay_eligible_in_the_current_project", async () => {
   await start();
-  // A focused tab takes precedence over the newest-started fallback (103).
   await read(`document.querySelector('button.terminal-tab[data-bubble="101"]').focus()`);
   await key();
   await wait(focused("101"));
@@ -89,7 +88,6 @@ it("u2742c_targets_stay_eligible_in_the_current_project", async () => {
   await wait(`!!document.activeElement?.closest('.pane-screen')`);
   await key();
   await wait(focused("101"));
-  // Removing the last-used target leaves the newest eligible Terminal as fallback.
   await read(`window.__fake.app.rpc('terminal.close', {id:'101'})`);
   await wait(`!document.querySelector('button.terminal-tab[data-bubble="101"]')`);
   await read(`document.querySelector('.pane-screen textarea').focus()`);
@@ -122,7 +120,6 @@ it("u2742d_switch_respects_repeat_modifiers_and_focus_ownership", async () => {
   await browser("press", "Escape");
   await wait(`window.__fake.app.calls.some(c => c.method === 'terminal.write' && c.params.id === '103' && atob(c.params.data) === '\\x1b')`);
 
-  // Requested navigation and the window title still receive an outside press.
   for (const target of [".traffic-lights", ".project-tab[data-selected] .tab-name-button"]) {
 
     await read(`(() => {

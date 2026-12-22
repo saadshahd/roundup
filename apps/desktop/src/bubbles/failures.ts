@@ -8,7 +8,7 @@ export type BubbleFailure = { message: string; terminal: BubbleTerminal | null }
 const keyOf = (terminal: BubbleTerminal): string => `${terminal.id}:${terminal.incarnation}`;
 
 /**
- * P3557c: the one failure the Bubbles show. A Terminal's is keyed `${id}:${incarnation}` and leaves with it,
+ * The one failure the Bubbles show. A Terminal's is keyed `${id}:${incarnation}` and leaves with it,
  * except while the Daemon has exited (`present` answers `"unknown"`); one with no Terminal stays until dismissed.
  */
 export const createBubbleFailure = (present: Accessor<readonly BubbleTerminal[] | "unknown">) => {

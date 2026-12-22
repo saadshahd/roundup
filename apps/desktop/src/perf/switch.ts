@@ -5,7 +5,7 @@ type Watch = { kind: "open" | "switch"; at: number; done: () => boolean; timer: 
 
 type SwitchEntry = { value: string; outcome: "pending" | "sample" | "dropped" };
 
-/** Names the string `scenarios/perf.md` K1/SP1 look for in a normal bundle. */
+/** A normal bundle must not contain this string. */
 export const SWITCH_PROBE = "roundup-switch-probe";
 
 declare global {
@@ -14,12 +14,8 @@ declare global {
   }
 }
 
-/**
- * SP2, SP3: times the Switcher's opening chord to the first DOM in which its field is focused over a non-empty list, and `⏎` on an
- * Agent or Terminal entry to the first DOM holding the target's own content. It only reads the DOM, so a Door or Group entry,
- * which brings no Terminal of its own, ends as a dropped sample. `start` must run before the App mounts: the key registry's listener
- * stops the chord's `K`, and a listener added to the window after it never hears it.
- */
+/** `start` must run before the App mounts: the key registry's listener stops the chord's `K`, and a window listener added after it never hears it.
+ * It only reads the DOM, so a Door or Group entry, which brings no Terminal of its own, ends as a dropped sample. */
 export const createSwitchProbe = (
   now: () => number,
   root: Document = document,
@@ -90,7 +86,6 @@ export const createSwitchProbe = (
   };
 
   const onKey = (event: KeyboardEvent): void => {
-    // Either opening chord starts the clock: the leader `⌘K` and its `K` (U529), on the `K`, or the registry's `switcher.open` press.
     const leader = armed;
 
     armed = event.code === "KeyK" && (event.metaKey || event.ctrlKey);
@@ -120,7 +115,6 @@ export const createSwitchProbe = (
 
   const observer = new MutationObserver(check);
 
-  /** Starts observing; the returned function stops it. */
   const start = (): (() => void) => {
     root.defaultView?.addEventListener("keydown", onKey, true);
     root.addEventListener("focusin", check);
@@ -135,9 +129,7 @@ export const createSwitchProbe = (
 
   return {
     start,
-    /** Milliseconds of each finished sample, in order. */
     samples: () => ({ open: [...opens], switch: [...switches] }),
-    /** Samples that never reached the DOM within the patience, or were replaced. */
     dropped: () => ({ ...dropped }),
     shown,
     log: () => log.map((entry) => ({ ...entry })),

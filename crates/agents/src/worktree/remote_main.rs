@@ -1,6 +1,5 @@
-//! U7693: whether the remote's main has moved, and fetching it. Both calls talk to the network, so
-//! neither holds the runner's lock (`Git::hold`) while it waits: a read of the same Project's
-//! files answers meanwhile.
+//! Network calls hold no runner lock (`Git::hold`) while they wait, so reads of the same
+//! Project answer meanwhile.
 
 use std::io::Read;
 use std::os::unix::process::CommandExt;
@@ -19,12 +18,8 @@ use super::remote::argv;
 const READ_LIMIT: Duration = Duration::from_secs(5);
 const FETCH_LIMIT: Duration = Duration::from_secs(60);
 
-/// Never a prompt: git asks nothing on a terminal and ssh runs in batch mode, on top of the
-/// owner's own ssh command (`GIT_SSH_COMMAND`, else `core.sshCommand`, else `ssh`).
 const NEVER_PROMPT: &str = r#"GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-$(git config --get core.sshCommand || echo ssh)} -o BatchMode=yes" exec git "$@""#;
 
-/// The remote's default branch as the repository last fetched it: its name and the commit id
-/// `refs/remotes/origin/<name>` holds. `None` with no `origin` or no `origin/HEAD`.
 struct Fetched {
     name: String,
     id: String,
@@ -47,8 +42,6 @@ impl Git {
         Some(Fetched { name, id })
     }
 
-    /// One `ls-remote` of the default branch against the ref the repository holds; nothing is
-    /// fetched, written or counted.
     pub fn remote_main(&self, repo: &Path) -> Result<RemoteMain, RpcError> {
         let Some(local) = self.fetched_main(repo) else {
             return Ok(RemoteMain::None);
@@ -67,8 +60,6 @@ impl Git {
         })
     }
 
-    /// Fetch the default branch into `refs/remotes/origin/<it>` alone, and count the commits
-    /// that brought onto it. No pull, merge or rebase: the folder is untouched.
     pub fn fetch_remote_main(&self, repo: &Path) -> Result<FetchedMain, RpcError> {
         let Some(before) = self.fetched_main(repo) else {
             return Err(unreachable("the repository has no remote main to fetch"));
@@ -104,8 +95,6 @@ impl Git {
         Ok(FetchedMain { commits })
     }
 
-    /// `git <args>` in `repo`, here or on the Project's Machine, never prompting and ended after
-    /// `limit`. Stdout on success; git's stderr in full on failure.
     pub(super) fn network(
         &self,
         repo: &Path,

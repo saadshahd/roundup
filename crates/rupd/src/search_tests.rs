@@ -1,4 +1,3 @@
-//! C7707a to C7707c, C7707e: `search.find` through the production router over the Project database.
 use super::*;
 
 async fn call_as(daemon: &Daemon, actor: Actor, params: Value) -> Result<Value, RpcError> {
@@ -132,7 +131,6 @@ async fn c7707b_words_match_as_case_and_accent_blind_prefixes_in_one_item() {
         ids(&find(&daemon, "tok").await, "message"),
         ["1", "2"].map(String::from)
     );
-    // every word must match in the same item: `renew` is in a Message, `rotation` in a Pad
     assert!(
         find(&daemon, "renew rotation").await["hits"]
             .as_array()

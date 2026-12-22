@@ -4,12 +4,9 @@ pub(crate) fn failure(id: &Value, err: &RpcError) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": err })
 }
 
-/// One line for the socket writer: a `Value`, or a frame already written as JSON text.
 pub(crate) enum Frame {
     Value(Value),
     Json(String),
-    /// TF8931a: a Terminal's bytes, the header and the chunk the Terminal already holds, written
-    /// as they are.
     Output([u8; rpc::output_frame::HEAD], Arc<[u8]>),
     Shared(bytes::Bytes),
     Answer(Value, tokio::sync::oneshot::Sender<()>),
@@ -22,7 +19,6 @@ impl From<Value> for Frame {
 }
 
 impl Frame {
-    /// The frame as the client reads it.
     pub(crate) fn into_value(self) -> serde_json::Result<Value> {
         match self {
             Self::Value(value) | Self::Answer(value, _) => Ok(value),
@@ -48,9 +44,6 @@ impl Frame {
     }
 }
 
-/// Start the Daemon's watchers once and accept connections until the listener fails. A watcher
-/// that ends first fails the serve: a panicked watcher would otherwise vanish. An Extension host
-/// starts after the socket is bound and never delays it (UA1).
 pub async fn serve(
     listener: UnixListener,
     daemon: Arc<Daemon>,
@@ -73,7 +66,6 @@ pub async fn serve(
     if let Ok(addr) = listener.local_addr()
         && let Some(socket) = addr.as_pathname()
     {
-        // MC26: the Machines' bridges relay into the socket this Daemon serves.
         daemon.start_bridges(socket);
         tokio::spawn(keep_bound(
             socket.to_path_buf(),
@@ -112,8 +104,6 @@ pub async fn keep_bound(path: std::path::PathBuf, daemon: Arc<Daemon>, every: st
     }
 }
 
-/// Accept connections on a further socket (A12a) until the listener fails; `serve` runs the
-/// watchers.
 pub async fn accept(listener: UnixListener, daemon: Arc<Daemon>) -> io::Result<()> {
     loop {
         let (stream, _) = listener.accept().await?;
@@ -153,7 +143,6 @@ pub(crate) async fn handle(stream: UnixStream, daemon: Arc<Daemon>) -> io::Resul
     let mut ordinary = tokio::task::JoinSet::new();
     let mut greeted = false;
     let read_result = loop {
-        // SH15: a refused Guest call ends the connection.
         let cut = async {
             match crate::route::guest::cut_signal(&conn) {
                 Some(cut) => cut.notified().await,
@@ -169,7 +158,6 @@ pub(crate) async fn handle(stream: UnixStream, daemon: Arc<Daemon>) -> io::Resul
             () = cut => break Ok(()),
         };
         let request = serde_json::from_str::<Value>(&line).ok();
-        // SH13: `rup share-pipe` opens with the peer's node key, once.
         if !greeted {
             greeted = true;
             if let Some(key) = request
@@ -182,7 +170,6 @@ pub(crate) async fn handle(stream: UnixStream, daemon: Arc<Daemon>) -> io::Resul
                 continue;
             }
         }
-        // The App's answer to a relayed action call (NA6): a reply line, not a request.
         if let Some(answer) = request.as_ref().filter(|line| {
             line.get("method").is_none()
                 && (line.get("result").is_some() || line.get("error").is_some())
@@ -194,7 +181,6 @@ pub(crate) async fn handle(stream: UnixStream, daemon: Arc<Daemon>) -> io::Resul
             .as_ref()
             .and_then(|request| request["method"].as_str())
             .and_then(crate::route::policy::policy);
-        // Actor and subscription changes must commit before the next wire request is read.
         if row.is_some_and(|row| row.settles) {
             if let Some(reply) = daemon.dispatch(&mut conn, &line, None).await {
                 let _ = frames.send(reply);
@@ -240,7 +226,6 @@ pub(crate) async fn handle(stream: UnixStream, daemon: Arc<Daemon>) -> io::Resul
             if let Some(reply) = reply {
                 let _ = request_conn.events.send(reply);
             }
-            // H7200b: a handoff's caller ends only after its reply is queued.
             daemon.finish_handoff(&request_conn.actor.id).await;
         });
         while let Some(joined) = ordinary.try_join_next() {
@@ -248,7 +233,6 @@ pub(crate) async fn handle(stream: UnixStream, daemon: Arc<Daemon>) -> io::Resul
         }
     };
     daemon.actions.closed(&frames);
-    // Accepted calls survive a write-side half-close and can still send their replies.
     while let Some(joined) = ordinary.join_next().await {
         joined.map_err(io::Error::other)?;
     }
@@ -276,7 +260,6 @@ pub(super) async fn write_frames(
                 Some(frame) => frame,
                 None => break,
             },
-            // Behind replies, so a flood of selected output cannot starve them.
             Some(frame) = selected_output.recv() => frame,
         };
         write_frame(&mut write, frame).await?;

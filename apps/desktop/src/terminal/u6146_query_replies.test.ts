@@ -40,7 +40,7 @@ it.each([
   // The emulator reports no cell size and obeys no Kitty keyboard flags, so it does not claim either.
   ["csi_16_t", `${ESC}[16t`],
   ["kitty_keyboard", `${ESC}[?u`],
-  // The emulator draws no pictures, so it answers no Kitty graphics query, whatever its medium (U5984a).
+  // The emulator draws no pictures, so it answers no Kitty graphics query, whatever its medium.
   ["kitty_graphics", `${ESC}_Gi=1,s=1,v=1,a=q,t=d,f=24;AAAA${ESC}\\`],
 ])("u6146_%s_reply_matches_the_emulator", async (_name, query) => {
   expect(await asked(query)).toEqual([]);

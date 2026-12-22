@@ -1,10 +1,3 @@
-//! X14: the Terminal output a connection selected with `terminal.output`.
-//!
-//! Each selection has its own task and its own bounded path to the socket writer, so a connection
-//! that reads slowly sees a gap in that Terminal's bytes and slows nothing else. A connection that
-//! asked for `binary` gets each byte chunk as one frame of header and the chunk the Terminal holds
-//! (TF8931a); every other connection keeps the JSON notification.
-
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -19,18 +12,14 @@ use terminal::{Output, OutputStream};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-/// Output frames waiting for the socket writer; past this a Terminal's stream is told it lagged.
 pub(crate) const PENDING_FRAMES: usize = 64;
 
-/// A connection's output selections; each writes through its own bounded queue into `Pending`.
 #[derive(Clone)]
 pub(crate) struct Port {
     queues: mpsc::UnboundedSender<mpsc::Receiver<Frame>>,
     selected: Arc<Selected>,
 }
 
-/// The queues of a connection's selections, served one frame each in turn so a flood's queued
-/// frames never hold another Terminal's echo (TE9112b).
 pub(crate) struct Pending {
     join: mpsc::UnboundedReceiver<mpsc::Receiver<Frame>>,
     queues: Vec<mpsc::Receiver<Frame>>,
@@ -84,8 +73,6 @@ impl Pending {
 #[derive(Default)]
 struct Selected {
     tasks: Mutex<HashMap<String, JoinHandle<()>>>,
-    /// The next handle a binary selection of this connection takes; a frame carries it, never the
-    /// Terminal's string id.
     next_handle: AtomicU32,
 }
 
@@ -113,8 +100,6 @@ impl Port {
         )
     }
 
-    /// Deliver `stream` as this connection's selection of Terminal `id`, replacing an earlier one.
-    /// With `binary`, bytes go as frames and the answer is the handle they carry.
     pub(crate) fn select(&self, id: &str, stream: OutputStream, binary: bool) -> Option<u32> {
         self.select_with(id, Stream::Terminal(stream), binary)
     }
@@ -140,7 +125,6 @@ impl Port {
         (handle, frames)
     }
 
-    /// Release the selection of Terminal `id`; none selected is not an error.
     pub(crate) fn release(&self, id: &str) {
         if let Some(task) = self.selected.tasks.lock().remove(id) {
             task.abort();
@@ -148,7 +132,6 @@ impl Port {
     }
 }
 
-// The in-memory variant observes forwarding/cancellation without starting a PTY.
 enum Stream {
     Terminal(OutputStream),
     #[cfg(any(test, feature = "test-support"))]
@@ -187,9 +170,6 @@ async fn forward(id: String, handle: Option<u32>, mut stream: Stream, frames: mp
     }
 }
 
-/// TF8931d, TF8931e: serves in-memory Terminal output on `socket` as a connection that selected each
-/// Terminal with `binary` is served; the Terminals take the handles 0, 1, … in order. Ends once
-/// every stream ended and every frame is written.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) async fn serve_memory(
     socket: tokio::net::UnixStream,
@@ -639,7 +619,6 @@ mod tests {
     async fn tl8932a_the_daemon_keeps_no_second_log() {
         use contracts::terminal::{CatchUp, CatchUpParams};
 
-        // `Port` is its sender and its selections: no byte buffer to hold a second log.
         let Port {
             queues: _,
             selected,

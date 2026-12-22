@@ -55,6 +55,26 @@ class Soak(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(lines[-1], "most CPU: git 400")
 
+    def test_rl11661f_a_daemon_that_misses_three_pings_in_a_row_fails_the_soak(self):
+        now = [0.0]
+
+        def sleep(seconds):
+            now[0] += seconds
+
+        replies = {
+            "/steady": lambda at: True,
+            "/slow": lambda at: at % 15 == 0,
+            "/hung": lambda at: at < 30,
+        }
+        silent = soak.silent_daemons(
+            {1: "/steady", 2: "/slow", 3: "/hung"},
+            60,
+            answers=lambda path: replies[path](now[0]),
+            clock=lambda: now[0],
+            sleep=sleep,
+        )
+        self.assertEqual(silent, [3])
+
 
 if __name__ == "__main__":
     unittest.main()

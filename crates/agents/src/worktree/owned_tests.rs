@@ -1,4 +1,3 @@
-//! CWL1a, CWL1b against a real `git`: which groups `agent.ownedChanges` lists.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::{Path, PathBuf};
