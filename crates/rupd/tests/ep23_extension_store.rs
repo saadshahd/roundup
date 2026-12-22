@@ -4,14 +4,12 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+#[path = "support/attested.rs"]
+mod attested;
 
-use rpc::Client;
+use attested::Attested;
 use serde_json::{Value, json};
-use std::io::Read;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::time::Duration;
 
 fn module(prefix: &str) -> String {
@@ -38,39 +36,15 @@ export function register(on) {{
 }
 
 struct Fx {
-    daemon: rupd_harness::Rupd,
-    bin: PathBuf,
+    daemon: Attested,
     base: PathBuf,
     _root: tempfile::TempDir,
-}
-
-fn spawn(bin: &std::path::Path, base: &std::path::Path) -> rupd_harness::Rupd {
-    let mut daemon = rupd_harness::start(bin, &base.join("proj"), true, |cmd| {
-        cmd.env("HOME", base.join("home"))
-            .env("ROUNDUP_RUP_BIN", bin.with_file_name("rup"))
-            .env("ROUNDUP_SIDECAR_DIR", base.join("unused-sidecar"))
-            .env("CLAUDE_CONFIG_DIR", base.join("config"))
-            .env("ROUNDUP_DATA_DIR", base.join("data"))
-            .arg("--notify-bound")
-            .stdout(Stdio::piped());
-    });
-    let mut line = [0u8; 76];
-    daemon
-        .child
-        .stdout
-        .as_mut()
-        .unwrap()
-        .read_exact(&mut line)
-        .unwrap();
-    daemon
 }
 
 impl Fx {
     async fn start(folders: &[(&str, &str)]) -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
-        std::fs::create_dir_all(base.join("proj")).unwrap();
-        std::fs::create_dir_all(base.join("data")).unwrap();
         let fx_folders = base.join("home/.roundup/extensions");
         for (folder, prefix) in folders {
             let ext = fx_folders.join(folder);
@@ -83,11 +57,8 @@ impl Fx {
             .unwrap();
             std::fs::write(ext.join("index.mjs"), module(prefix)).unwrap();
         }
-        let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
-        let daemon = spawn(&bin, &base);
         Self {
-            daemon,
-            bin,
+            daemon: Attested::start(&base, "proj", |_| {}),
             base,
             _root: root,
         }
@@ -98,15 +69,13 @@ impl Fx {
     }
 
     fn restart(&mut self) {
-        self.daemon.leave_survivors();
-        let _ = self.daemon.child.kill();
-        let _ = self.daemon.child.wait();
-        self.daemon = spawn(&self.bin, &self.base);
+        self.daemon.kill();
+        self.daemon = Attested::start(&self.base, "proj", |_| {});
     }
 
     fn project_db(&self) -> PathBuf {
         let mut found = Vec::new();
-        let mut pending = vec![self.base.join("data")];
+        let mut pending = vec![self.base.join("data-proj")];
         while let Some(dir) = pending.pop() {
             for entry in std::fs::read_dir(dir).unwrap() {
                 let path = entry.unwrap().path();
@@ -130,19 +99,9 @@ impl Fx {
     }
 
     async fn run(&self, folder: &str, action: &str) -> Value {
-        let user = Client::connect(&self.daemon.socket).await.unwrap();
         let before = self.lines(folder).len();
+        self.daemon.run(action).await;
         let mut tick = tokio::time::interval(Duration::from_millis(50));
-        for _ in 0..400 {
-            if user
-                .request("action.run", json!({"name": action}))
-                .await
-                .is_ok()
-            {
-                break;
-            }
-            tick.tick().await;
-        }
         for _ in 0..400 {
             let lines = self.lines(folder);
             if lines.len() > before {

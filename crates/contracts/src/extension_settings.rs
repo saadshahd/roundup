@@ -74,6 +74,42 @@ pub struct SettingsRead {
     pub dir: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(
+    description = "XM24: what the Daemon read in a `decide` answer: a stop or a screen `asks` or `reports`, a\npermission prompt gets `approve` or `hold`, and `unsure` leaves the question to the rules."
+)]
+pub enum DecideVerdict {
+    Asks,
+    Reports,
+    Approve,
+    Hold,
+    Unsure,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(tag = "state", rename_all = "lowercase")]
+#[schemars(
+    description = "XM24: how the last `decide` question went since the Extension's process started. `point` is\nthe label of the point's own switch; `at` is milliseconds since the Unix epoch."
+)]
+pub enum LastAnswer {
+    #[default]
+    Unasked,
+    Answered {
+        #[specta(type = specta_typescript::Number)]
+        at: i64,
+        point: String,
+        verdict: DecideVerdict,
+        ms: u32,
+    },
+    Failed {
+        #[specta(type = specta_typescript::Number)]
+        at: i64,
+        point: String,
+        cause: String,
+    },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(description = "HU9: an Extension's on or off in this Project, and its settings there.")]
 pub struct ExtensionSettings {
@@ -87,6 +123,12 @@ pub struct ExtensionSettings {
         description = "EP5: what its manifest asks that the Mac's record does not yet grant."
     )]
     pub waiting: Vec<Capability>,
+    #[schemars(
+        description = "XM24: only for an Extension that is on and granted `decide`; absent otherwise."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub last_answer: Option<LastAnswer>,
     pub settings: Vec<SettingValue>,
 }
 
