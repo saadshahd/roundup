@@ -1,4 +1,4 @@
-import { appSettings } from "./preferences";
+import { appSettings, saveAppSettings } from "./preferences";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { AppSettings } from "./AppSettings";
@@ -37,6 +37,8 @@ it("a7505c_settings_shows_no_error_without_a_project", async () => {
 });
 
 it("u11215d_engine_and_model_show_with_no_project", async () => {
+  // U11246g: the Model picker shows only once an Engine is chosen.
+  await saveAppSettings({ engine: "chosen-engine" });
   await open(null);
 
   expect(await screen.findByRole("button", { name: /^Engine/ })).toBeTruthy();
