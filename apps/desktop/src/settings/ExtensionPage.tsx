@@ -1,6 +1,5 @@
-import { createEffect, createSignal, For, Show, onCleanup, onSettled, untrack } from "solid-js";
-import { logFailure } from "../app/log";
-import { Tabs } from "../ui/Tabs";
+import { createEffect, createSignal, For, onCleanup, Show, untrack } from "solid-js";
+import { Tabs, useTabsContext } from "../ui/Tabs";
 import type { JSX } from "@solidjs/web";
 import type { SettingValue } from "@contracts/extension_settings/SettingValue";
 import type { Capability } from "@contracts/extension/Capability";
@@ -12,49 +11,11 @@ import { Switch } from "../ui/Switch";
 import { Select } from "../ui/Select";
 import { createMessageToast } from "../ink/messageToast";
 import { failureOf } from "../app/failureOf";
+import { CONFLICT_CODE, NOT_FOUND_CODE, RpcError } from "../app/seam";
 import type { ConnectedProject } from "../state/connectedProject";
-import { AllExtensions } from "./AllExtensions";
+import { AllExtensions, type ExtensionRows } from "./AllExtensions";
 
 type ExtensionEntry = { dir: string; name: string };
-
-/** HU10, JR22: each Extension in this Project with a switch; `extension.settings` refuses the others. */
-export const createExtensionEntries = (connection: () => ConnectedProject | undefined) => {
-  const [entries, setEntries] = createSignal<ExtensionEntry[]>([]);
-
-  createEffect(connection, open => {
-    setEntries([]);
-
-    if (!open) return;
-
-    let stale = false;
-
-    void (async () => {
-      const found: ExtensionEntry[] = [];
-
-      try {
-        for (const { dir, name } of await open.app.rpc("extension.capabilities", null)) {
-          const read = await open.app.rpc("extension.settings", { dir }).catch((error: Error) => {
-            logFailure("extension.settings", error);
-
-            return null;
-          });
-
-          if (read) found.push({ dir, name });
-        }
-      } catch (error) {
-        logFailure("extension.capabilities", error);
-
-        return;
-      }
-
-      if (!stale) setEntries(found);
-    })();
-
-    return () => { stale = true; };
-  });
-
-  return entries;
-};
 
 const wholeNumber = (text: string): number | null => /^\d+$/.test(text.trim()) && Number(text) >= 1 ? Number(text) : null;
 
@@ -101,11 +62,12 @@ const HeadersRow = (props: { label: string; names: string[]; save: (header: stri
   </div>;
 };
 
-/** HU10: the page of one Extension, drawn from what it declares, for the Project it is about. Each change is one `extension.setSetting`, and a refusal shows on its row with the Daemon's reason. */
-export const ExtensionPage = (props: { connection: ConnectedProject; dir: string; name: string }) => {
+/** HU10: the page of one Extension, or why it has no settings to draw. It reads again each time it is `selected`. Drawn from what it declares, for the Project it is about. Each change is one `extension.setSetting`, and a refusal shows on its row with the Daemon's reason. */
+export const ExtensionPage = (props: { connection: ConnectedProject; dir: string; name: string; selected?: boolean }) => {
   // One page per Extension and Project: the Show and For that mount it key on both.
   const { app, events } = untrack(() => props.connection);
   const dir = untrack(() => props.dir);
+  const [absent, setAbsent] = createSignal<string | null>(copy.extensionLoading);
   const [on, setOn] = createSignal(false);
   const [settings, setSettings] = createSignal<SettingValue[]>([]);
   const [description, setDescription] = createSignal<string | null>(null);
@@ -115,8 +77,21 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
   const refuse = (key: string, reason: string | null) => setRefused(all => ({ ...all, [key]: reason }));
 
   const read = async () => {
-    const found = await app.rpc("extension.settings", { dir });
+    const found = await app.rpc("extension.settings", { dir }).catch((failure: Error) => {
+      const code = failure instanceof RpcError ? failure.code : null;
 
+      if (code === NOT_FOUND_CODE) return void setAbsent(copy.extensionNotLoaded);
+
+      if (code === CONFLICT_CODE) return void setAbsent(copy.extensionNoSettings);
+
+      setAbsent(copy.extensionUnread);
+
+      throw failure;
+    });
+
+    if (!found) return;
+
+    setAbsent(null);
     setOn(found.on);
     setSettings(found.settings);
     setDescription(found.description ?? null);
@@ -124,7 +99,9 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
     setLastAnswer(found.last_answer ?? null);
   };
 
-  onSettled(() => void failureOf(read));
+  createEffect(() => props.selected !== false, selected => {
+    if (selected) void failureOf(read).then(reason => refuse("", reason));
+  });
   onCleanup(events.subscribe(event => { if (event.name === "extension.answered") void failureOf(read); }));
 
   const turn = async (next: boolean) => {
@@ -191,6 +168,7 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
   };
 
   return <SettingsGroup name={props.name}>
+    <Show when={absent() === null} fallback={<Row refused={refused()[""]}><p class="extension-description">{absent()}</p></Row>}>
     <Row refused={refused()[""] ?? refused()["approve"]}>
       <div class="extension-head">
         <Switch checked={on()} onCheckedChange={checked => void turn(checked)}>{props.name}</Switch>
@@ -205,6 +183,7 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
       </Show>
     </Row>
     <For each={settings()} keyed={false}>{setting => <Show when={applies(setting())}><Row refused={refused()[setting().name]}>{control(setting())}</Row></Show>}</For>
+    </Show>
   </SettingsGroup>;
 };
 
@@ -212,20 +191,22 @@ const ALL = "extensions:all";
 
 const tabOf = (dir: string) => `extension:${dir}`;
 
-/** HU10: the Extensions category of the Settings list, after General: one item per Extension with a switch. */
+/** HU10: the Extensions category of the Settings list, one item per Extension that All extensions lists. */
 export const ExtensionTabs = (props: { entries: ExtensionEntry[] }) => (
   <>
     <div class="settings-category" aria-hidden="true">{copy.categoryExtensions(props.entries.length)}</div>
     <Tabs.Trigger value={ALL}>{copy.allExtensions}</Tabs.Trigger>
-    <For each={props.entries}>{entry => <Tabs.Trigger value={tabOf(entry.dir)}>{entry.name}</Tabs.Trigger>}</For>
+    <For each={props.entries} keyed={entry => entry.dir}>{entry => <Tabs.Trigger value={tabOf(entry().dir)}>{entry().name}</Tabs.Trigger>}</For>
   </>
 );
 
-export const ExtensionContents = (props: { entries: ExtensionEntry[]; connection: ConnectedProject | undefined }) => (
-  <>
-  <Tabs.Content value={ALL}><Show when={props.connection} keyed>{open => <AllExtensions connection={open} />}</Show></Tabs.Content>
-  <For each={props.entries}>{entry => <Tabs.Content value={tabOf(entry.dir)}>
-    <Show when={props.connection} keyed>{open => <ExtensionPage connection={open} dir={entry.dir} name={entry.name} />}</Show>
-  </Tabs.Content>}</For>
-  </>
-);
+export const ExtensionContents = (props: { extensions: ExtensionRows; connection: ConnectedProject | undefined }) => {
+  const tabs = useTabsContext();
+
+  return <>
+    <Tabs.Content value={ALL}><Show when={props.connection} keyed>{open => <AllExtensions connection={open} extensions={props.extensions} />}</Show></Tabs.Content>
+    <For each={props.extensions.entries()} keyed={entry => entry.dir}>{entry => <Tabs.Content value={tabOf(entry().dir)}>
+      <Show when={props.connection} keyed>{open => <ExtensionPage connection={open} dir={entry().dir} name={entry().name} selected={tabs().value === tabOf(entry().dir)} />}</Show>
+    </Tabs.Content>}</For>
+  </>;
+};
