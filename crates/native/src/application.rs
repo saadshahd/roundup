@@ -1,4 +1,3 @@
-//! AppKit notifications preserve native hide transitions even when JavaScript is suspended.
 use block2::RcBlock;
 use objc2::{
     MainThreadMarker, msg_send,
@@ -31,7 +30,6 @@ thread_local! {
     static FULLSCREEN_OBSERVERS: RefCell<Observers<3>> = const { RefCell::new(Observers([None, None, None])) };
 }
 
-/// Register hide/unhide observation on Tauri's main thread; replacement unregisters the old callbacks.
 pub fn watch<R: Runtime>(
     window: WebviewWindow<R>,
     observed: impl Fn(&WebviewWindow<R>, &str, bool) + Send + Sync + 'static,
@@ -89,10 +87,6 @@ fn watch_on_main<R: Runtime>(
     }
 }
 
-/// Preserve the normal position across fullscreen and observe its completed transitions.
-/// Register before requesting
-/// fullscreen; Tauri's is_fullscreen also reports the in-progress target, not completion.
-/// Replacement unregisters the previous window's callbacks on the main thread.
 pub fn watch_fullscreen<R: Runtime>(
     window: tauri::Window<R>,
     observed: impl Fn(bool) + Send + Sync + 'static,
@@ -145,8 +139,6 @@ pub fn watch_fullscreen<R: Runtime>(
                             .take();
                         let window = window.clone();
                         let observed = observed.clone();
-                        // Notification/delegate order is unspecified. Defer past both before
-                        // queueing the position after Tao's asynchronous titlebar-style restore.
                         let restore = RcBlock::new(move || {
                             if let Some(position) = position
                                 && let Err(error) = window.set_position(position)
@@ -189,7 +181,6 @@ pub fn watch_fullscreen<R: Runtime>(
     })
 }
 
-/// FA5980c: sets the Dock and ⌘-Tab icon from PNG bytes; the live App never calls it.
 pub fn set_application_icon(png: &[u8]) {
     let Some(_main) = MainThreadMarker::new() else {
         return;

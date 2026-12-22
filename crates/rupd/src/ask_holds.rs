@@ -7,8 +7,6 @@ use contracts::message::{Message, MessageKind};
 use contracts::{ActorKind, EventData, Kind, Weight};
 use tokio::sync::broadcast::error::RecvError;
 
-use crate::wake::is_agent;
-
 #[derive(Default)]
 pub(crate) struct Fold {
     log: Vec<Message>,
@@ -79,7 +77,7 @@ fn decide(nodes: &[RailNode], open: &[Message]) -> BTreeMap<String, Hold> {
     }
     let mut relayers: Vec<(String, String)> = Vec::new();
     let mut user_asks = Vec::new();
-    for node in nodes.iter().filter(|node| is_agent(node)) {
+    for node in nodes.iter().filter(|node| node.is_agent()) {
         let Some(status) = node.status() else {
             continue;
         };
@@ -114,11 +112,11 @@ fn decide(nodes: &[RailNode], open: &[Message]) -> BTreeMap<String, Hold> {
     let mut holds = holders(&asks, |name| match by_wire(name) {
         Some(node)
             if node.kind() == NodeKind::Workstream
-                && (!is_agent(node) || node.terminal_id().is_none() || messages::ended(node)) =>
+                && (!node.is_agent() || node.terminal_id().is_none() || messages::ended(node)) =>
         {
             Reach::Stopped("Door".into())
         }
-        Some(node) if is_agent(node) => Reach::Reachable,
+        Some(node) if node.is_agent() => Reach::Reachable,
         _ => Reach::Unreachable("gone".into()),
     });
     for (parent, _) in relayers {

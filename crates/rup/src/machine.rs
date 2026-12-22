@@ -1,9 +1,3 @@
-//! MC21, MC22, MC23: `rup` on a machine. `ROUNDUP_MACHINE` set marks it. A report is one line in the
-//! Spool, fsynced, and the call returns; `rup relay` serves the Mac's bridge on `relay_socket`, replays
-//! the Spool on each connect and deletes a line only on the bridge's `{"ack": id}`. A live call goes
-//! through `live_socket`, which relays rupd's JSON-RPC lines framed as `{"c": n, "d": line}`; with no
-//! bridge it fails at once as `away`. Nothing here opens a network port.
-
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
@@ -16,13 +10,10 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::mpsc;
 
-/// What a live call returns when no bridge is up.
 pub const AWAY: &str = r#"{"error":"away"}"#;
 
-/// MC22: the tools whose call is spooled and returns `{queued, id}`.
 pub const WAITS: [&str; 1] = ["message_send"];
 
-/// MC22: the tools that need rupd's answer, so they fail with `away` when no bridge is up.
 pub const FAIL_LOUD: [&str; 35] = [
     "message_get",
     "message_list",
@@ -61,12 +52,10 @@ pub const FAIL_LOUD: [&str; 35] = [
     "agent_digest",
 ];
 
-/// Whether this `rup` runs on a machine, where the Mac may be away.
 pub fn active() -> bool {
     std::env::var_os("ROUNDUP_MACHINE").is_some_and(|v| !v.is_empty())
 }
 
-/// Whether tool `name` is offered to a machine's Agent.
 pub fn offers(name: &str) -> bool {
     WAITS.contains(&name) || FAIL_LOUD.contains(&name)
 }
@@ -80,19 +69,16 @@ fn home_file(var: &str, name: &str) -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::other(format!("neither {var} nor HOME is set")))
 }
 
-/// The socket the bridge dials: `$RUPQ_RELAY_SOCK`, else `~/rupq-relay.sock`.
 pub fn relay_socket() -> io::Result<PathBuf> {
     home_file("RUPQ_RELAY_SOCK", "rupq-relay.sock")
 }
 
-/// The socket a live call dials: `$RUPQ_LIVE_SOCK`, else `~/rupq.sock`.
 pub fn live_socket() -> io::Result<PathBuf> {
     home_file("RUPQ_LIVE_SOCK", "rupq.sock")
 }
 
 pub use rpc::spool::{locked, pending, remove};
 
-/// SP8684c: where this `rup` queues: the machine's one queue, else its Daemon's own.
 pub fn queue() -> io::Result<PathBuf> {
     let root = crate::seq::root()?;
     if active() {
@@ -101,11 +87,8 @@ pub fn queue() -> io::Result<PathBuf> {
     Ok(rpc::spool::queue(&root, &rpc::socket_path()?))
 }
 
-/// MC21: number the report, append `{id, method, params}` to the Spool and fsync. Returns the id.
 pub fn spool(agent: &str, method: &str, params: impl FnOnce(&str) -> Value) -> io::Result<String> {
     let queue = queue()?;
-    // Numbering and queueing under one lock keep the Spool in seq order: the Daemon's Mark drops
-    // a report numbered below one it already applied.
     let _lock = locked(&queue)?;
     let id = crate::seq::next(agent)?;
     let line = json!({ "id": id, "method": method, "params": params(&id) });
@@ -113,7 +96,6 @@ pub fn spool(agent: &str, method: &str, params: impl FnOnce(&str) -> Value) -> i
     Ok(id)
 }
 
-/// The bridge's side of the relay: lines out, and the live connections waiting for a reply.
 #[derive(Default)]
 struct Link {
     bridge: Option<mpsc::UnboundedSender<String>>,
@@ -128,7 +110,6 @@ fn lock(link: &Shared) -> std::sync::MutexGuard<'_, Link> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// `rup relay`: serve the bridge and the live calls until killed.
 pub async fn relay() -> Result<(), String> {
     let root = queue().map_err(|e| e.to_string())?;
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
@@ -149,7 +130,6 @@ pub async fn relay() -> Result<(), String> {
         tokio::select! {
             accepted = bridge_socket.accept() => {
                 let (stream, _) = accepted.map_err(|e| e.to_string())?;
-                // A new bridge replaces the old: dropping its sender ends that connection's task.
                 tokio::spawn(serve_bridge(stream, root.clone(), Arc::clone(&link)));
             }
             _ = watch.tick() => {
@@ -210,7 +190,6 @@ async fn serve_bridge(stream: UnixStream, root: PathBuf, link: Shared) {
     }
 }
 
-/// MC23: send the next report in Spool order, holding back an unacked Agent's later ones.
 async fn send_next(
     write: &mut tokio::net::unix::OwnedWriteHalf,
     root: &Path,
@@ -242,7 +221,6 @@ async fn serve_live(stream: UnixStream, link: Shared) {
     let (reply_tx, mut replies) = mpsc::unbounded_channel::<String>();
     let (n, bridge) = {
         let mut state = lock(&link);
-        // No bridge: the connection closes at once, and the caller reads that as away.
         let Some(bridge) = state.bridge.clone() else {
             return;
         };
@@ -269,9 +247,6 @@ async fn serve_live(stream: UnixStream, link: Shared) {
     lock(&link).live.remove(&n);
 }
 
-/// MC22: a client of the live socket, or `None` for away: no relay, no bridge, or no answer to identify.
-/// A connection starts as `you` and `daemon.identify` refuses any other user claim (EP2), so a
-/// user with another id is refused here, before a call, and only a non-user identifies (EP22).
 pub(crate) async fn identify(
     client: &rpc::Client,
     actor: &contracts::Actor,
