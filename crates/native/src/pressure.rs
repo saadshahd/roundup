@@ -1,18 +1,12 @@
-//! AMG9: the Mac's memory-pressure level changes, from a dispatch source. Builds without `app`, so
-//! the Daemon reads it with no tauri.
-
 use block2::RcBlock;
 use dispatch2::{
     _dispatch_source_type_memorypressure, DispatchObject, DispatchQueue, DispatchRetained,
     DispatchSource, dispatch_source_memorypressure_flags_t, dispatch_source_type_t,
 };
 
-/// Calls its handler at each change of the memory-pressure level until dropped.
 pub struct Pressure(DispatchRetained<DispatchSource>);
 
 impl Pressure {
-    /// `changed` runs on a dispatch queue of its own, one call at a time, at each change to normal,
-    /// warning or critical.
     pub fn watch(changed: impl Fn() + Send + Sync + 'static) -> Self {
         let queue = DispatchQueue::new("roundup.memory-pressure", None);
         let mask = dispatch_source_memorypressure_flags_t::DISPATCH_MEMORYPRESSURE_NORMAL.0

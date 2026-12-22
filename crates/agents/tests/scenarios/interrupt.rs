@@ -197,6 +197,47 @@ async fn h4702a_a_question_kind_change_acknowledges_without_a_title_change() {
 }
 
 #[tokio::test]
+async fn h11892_approving_a_question_leaves_a_running_tool_call_running() {
+    let (f, id) = working(IGNORES, Duration::from_secs(30)).await;
+    signal(&f, &id, "PreToolUse").await;
+    let attempt = f.attempt(&id).await;
+    let ask = json!({
+        "hook_event_name": "PermissionRequest",
+        "tool_name": "AskUserQuestion",
+        "tool_input": {"questions": [{"question": "which?"}]},
+    });
+    f.call(
+        "agent.signal",
+        json!({"id": id, "attempt": attempt, "payload": ask}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
+
+    let answered = json!({"hook_event_name": "PostToolUse", "tool_name": "AskUserQuestion", "tool_use_id": "question"});
+    f.call(
+        "agent.signal",
+        json!({"id": id, "attempt": attempt, "payload": answered}),
+    )
+    .await
+    .unwrap();
+
+    let tree = f.tree().await;
+    assert_ne!(status_of(&tree, &id).kind, Kind::NeedsYou);
+    let call = tree
+        .iter()
+        .find(|n| n.id == id)
+        .unwrap()
+        .tool_call()
+        .cloned();
+    assert_eq!(
+        call.unwrap().state,
+        contracts::agent::ToolCallState::Running
+    );
+    assert!(read(&typed(&f)).is_empty());
+}
+
+#[tokio::test]
 async fn h4702a_an_unobserved_question_outcome_remains_uncertain() {
     let (f, id) = asking(BOUND).await;
     let err = interrupt(&f, &id).await.unwrap().unwrap_err();

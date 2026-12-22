@@ -13,7 +13,6 @@ const library: Library = { kinds: { docs: Kind.parse(JSON.parse(read("defaults/k
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-/** A temp Project on `main` with a Worktree on `hum/1`. */
 const project = () => {
 	const dir = mkdtempSync(join(tmpdir(), "hu86-"));
 	const root = join(dir, "project");

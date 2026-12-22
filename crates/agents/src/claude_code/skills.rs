@@ -1,5 +1,3 @@
-//! A31: the Skills a Door can call, read from the vendor's folders at each call and kept nowhere.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,14 +6,10 @@ use crate::plugins::front_matter;
 use contracts::agent::Skill;
 use serde_json::Value;
 
-/// P9: commands roundup must never offer, for they change the Agent's model, effort or context.
 pub const BANNED: [&str; 4] = ["model", "effort", "compact", "clear"];
 
-/// A31: longest description, in characters, the `…` included.
 const DESCRIPTION_CUT: usize = 160;
 
-/// The Skills of an Agent working in `cwd` inside the Project `root`, for the user whose home
-/// folder is `home`, sorted by name. Anything unreadable is skipped.
 pub fn skills(home: &Path, cwd: &Path, root: &Path) -> Vec<Skill> {
     found(home, cwd, root)
         .into_values()
@@ -23,8 +17,6 @@ pub fn skills(home: &Path, cwd: &Path, root: &Path) -> Vec<Skill> {
         .collect()
 }
 
-/// RS2: the body of the Skill `name` (the file without its front matter), read from the folders
-/// [`skills`] lists. `None` when no such Skill is listed or its file cannot be read.
 pub fn skill_body(home: &Path, cwd: &Path, root: &Path, name: &str) -> Option<String> {
     let (_, file) = found(home, cwd, root).remove(name)?;
     let text = fs::read_to_string(file).ok()?;
@@ -72,8 +64,6 @@ fn found(home: &Path, cwd: &Path, root: &Path) -> BTreeMap<String, (Skill, PathB
     found
 }
 
-/// `cwd` and each parent up to `root`, the farthest first. A `cwd` outside `root` is followed by
-/// `root` itself.
 fn project_folders(cwd: &Path, root: &Path) -> Vec<PathBuf> {
     let mut folders: Vec<PathBuf> = if cwd.starts_with(root) {
         cwd.ancestors()
@@ -91,7 +81,6 @@ fn banned(name: &str) -> bool {
     BANNED.contains(&name.rsplit(':').next().unwrap_or(name))
 }
 
-/// `<folder>/<dir>/SKILL.md` for each `dir`, in name order.
 fn in_folder(folder: &Path, plugin: Option<&str>) -> Vec<(Skill, PathBuf)> {
     let mut dirs: Vec<PathBuf> = fs::read_dir(folder)
         .into_iter()
@@ -109,7 +98,6 @@ fn in_folder(folder: &Path, plugin: Option<&str>) -> Vec<(Skill, PathBuf)> {
         .collect()
 }
 
-/// `<folder>/*.md`, each named by its stem.
 fn commands(folder: &Path) -> Vec<(Skill, PathBuf)> {
     let mut files: Vec<PathBuf> = fs::read_dir(folder)
         .into_iter()
@@ -148,7 +136,6 @@ fn skill(file: &Path, fallback: &str, plugin: Option<&str>) -> Option<(Skill, Pa
     Some((Skill { name, description }, file.to_path_buf()))
 }
 
-/// One line of single spaces, at most [`DESCRIPTION_CUT`] characters.
 fn cut(text: &str) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if line.chars().count() <= DESCRIPTION_CUT {
@@ -160,8 +147,6 @@ fn cut(text: &str) -> String {
     head
 }
 
-/// Each plugin `installed_plugins.json` lists, by name and install path. Version 1 holds one
-/// object per plugin, version 2 a list of them.
 fn plugins(vendor: &Path) -> Vec<(String, PathBuf)> {
     let Ok(text) = fs::read_to_string(vendor.join("plugins/installed_plugins.json")) else {
         return Vec::new();

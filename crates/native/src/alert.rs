@@ -1,4 +1,3 @@
-//! AppKit owns the default, destructive and Escape buttons of removal consent.
 use objc2::{
     MainThreadMarker, msg_send,
     rc::Retained,
@@ -8,7 +7,6 @@ use objc2::{
 use objc2_foundation::NSString;
 use tauri::{AppHandle, Runtime};
 
-/// Dispatch to AppKit's main thread; the callback runs after its single modal alert closes.
 pub fn removal_alert<R: Runtime>(
     app: &AppHandle<R>,
     title: String,
@@ -17,7 +15,6 @@ pub fn removal_alert<R: Runtime>(
     answer: impl FnOnce(&'static str) + Send + 'static,
 ) -> tauri::Result<()> {
     app.run_on_main_thread(move || {
-        // Without a native alert the removal is refused, as Cancel would.
         let (Some(_main), Some(class)) = (MainThreadMarker::new(), AnyClass::get(c"NSAlert"))
         else {
             log::warn!(target: "roundup::shell", "native removal alert unavailable");
@@ -55,8 +52,6 @@ pub fn removal_alert<R: Runtime>(
     })
 }
 
-/// A two-button question; `suppress` is the label of AppKit's suppression checkbox (`showsSuppressionButton`), unticked.
-/// The callback gets whether the first button was pressed and whether the checkbox was ticked.
 pub fn question_alert<R: Runtime>(
     app: &AppHandle<R>,
     title: String,
