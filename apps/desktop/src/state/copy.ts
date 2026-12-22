@@ -27,7 +27,7 @@ export const copy = {
   moveDidNotApply: "The move did not apply; the row stayed where it was. Move it again.",
   keep: sharedCopy.keep,
   newWorkstreamTitle: sharedCopy.newWorkstreamTitle,
-  worktreeReadUnavailable: sharedCopy.worktreeReadUnavailable,
+  worktreeReadUnavailable: "Worktree state is unavailable.",
   askNoAcknowledgement: "not found yet",
   importDefaultPrompt: "Find active and recent Claude Code conversations in this Project",
   importAgentName: sharedCopy.importAgentName,
