@@ -15,19 +15,12 @@ import type { Owner } from "../shelf/scope";
 
 const NEW_WORKSTREAM = "new-workstream";
 
-/**
- * U3720, U3736: the one list of owners a row's `o` key or `Assign` word opens, over the Shelf below the row. The shared Menu owns arrow keys, Escape and outside dismissal.
- * `target` is the row it is open for; `close` runs after every dismissal so the caller returns focus to that row.
- */
 export const OwnerPicker = <Id extends number | string>(props: {
   target: Accessor<{ id: Id; anchor: HTMLElement; focus?: ReturnType<typeof captureFocus> } | null>;
   offers: Accessor<readonly Owner[]>;
-  /** The list's accessible name for the row it is open for. */
   label: (id: Id | undefined) => string;
-  /** U6236b: the live row of a Todo whose element a re-render replaced. */
   replacement?: () => HTMLElement | null | undefined;
   choose: (id: Id, owner: Actor | null) => void;
-  /** U3743: `New Workstream…` for the target Todo, after the picker has closed. */
   newWorkstream?: (id: Id) => void;
   close: () => void;
 }) => {
@@ -70,7 +63,6 @@ export const OwnerPicker = <Id extends number | string>(props: {
   );
 };
 
-/** U2539b: the retained Todo selection is captured before the owner filter takes focus. */
 export const OwnerCommand = (props: {
   active: Accessor<boolean>;
   selected: () => number | undefined;
@@ -94,7 +86,6 @@ export const OwnerCommand = (props: {
   const ownerHighlight = () => ownerMatches().some(owner => owner.id === ownerPicked()) ? ownerPicked() : ownerMatches()[0]?.id ?? null;
   const assignable = (id: number | undefined) => props.active() && id !== undefined && props.todos.byId().get(id)?.done === false && eligible(id).length > 0;
 
-  // U4453b: an unavailable assignment yields to the Rail's Ask action.
   registerKeys({ kind: "leader" }, [{ action: LEADER["leader.assign"], when: () => assignable(props.selected()), capture: () => {
     const id = props.selected();
 

@@ -10,7 +10,6 @@ afterEach(() => {
 
 const LONG = "a-pad-with-a-very-long-name-here-ok";
 
-/** jsdom has no layout: a box 100 wide holds text `width` wide. */
 const layout = (width: number) => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(100);
   vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(width);

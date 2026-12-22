@@ -4,23 +4,16 @@ import type { PadRow } from "@contracts/pad/PadRow";
 import { sharedPerProject } from "../state/connectedProject";
 import type { ConnectedProject } from "../state/connectedProject";
 
-/** The Project's Pads as `pad.list` last answered them. */
 export type PadList = {
   pads: Accessor<readonly PadRow[]>;
-  /** True once the newest `pad.list` has answered, so U38's empty line never flashes before it. */
   loaded: Accessor<boolean>;
-  /** The message of the newest `pad.list` if it failed, until a later one succeeds. */
   failure: Accessor<string | null>;
-  /** `landing` receives the one update that draws a changed order, and runs it however it likes (U8132d); a reply that keeps the order draws at once. */
   reload: (landing?: Landing) => Promise<void>;
-  /** Joins the current read without issuing another RPC. */
   settled: () => Promise<void>;
 };
 
-/** Takes the update that draws the new order and resolves when its movement ends. */
 export type Landing = (update: () => Promise<void>) => Promise<void>;
 
-/** Whether the Pads both lists hold stand in another order. */
 const reordered = (before: readonly PadRow[], after: readonly PadRow[]) => {
   const kept = new Set(after.map(pad => pad.incarnation));
   const known = new Set(before.map(pad => pad.incarnation));
@@ -31,7 +24,6 @@ const reordered = (before: readonly PadRow[], after: readonly PadRow[]) => {
 };
 
 const createPadList = (connected: ConnectedProject): PadList => {
-  // Each reply is reconciled by `incarnation`, so a read that changes one row leaves every other row untouched.
   const [shelf, setShelf] = createStore<PadRow[]>([]);
 
   // A reconcile keeps the array, so the signal, not the store, tells an observer of the whole list that a reply landed.
@@ -41,7 +33,6 @@ const createPadList = (connected: ConnectedProject): PadList => {
   let landing: Landing | undefined;
   const waiting: (() => void)[] = [];
 
-  // A superseded read never answers, so `reading` ends only when the newest read has.
   const answered = () => {
     reading = false;
 
@@ -106,7 +97,6 @@ const createPadList = (connected: ConnectedProject): PadList => {
 
   const named = new Set<string>();
 
-  // RE8934a: a push reads the one row it names. A Pad the list does not hold, another creation under the name, or a failed read leaves the order to the Daemon: one `pad.list`.
   const patch = (name: string) => {
     if (named.has(name)) return;
 
@@ -143,7 +133,6 @@ const createPadList = (connected: ConnectedProject): PadList => {
     void patched.finally(() => patching.delete(patched));
   };
 
-  // An Event arrives outside every owner, so `reload` runs untracked.
   onCleanup(
     connected.events.subscribe((event) => {
       if (event.name === "pad.deleted") {
@@ -156,5 +145,4 @@ const createPadList = (connected: ConnectedProject): PadList => {
   return { pads: () => rows() ?? [], loaded: () => rows() !== undefined, failure, reload, settled };
 };
 
-/** One `pad.list`, patched by one `pad.get` per `pad.changed` and by removing the row on `pad.deleted`, serves the Shelf and every Rail row (U58, U18); it logs no Touch. The fetch and the subscription end with the last reader. */
 export const usePadList = sharedPerProject(createPadList);

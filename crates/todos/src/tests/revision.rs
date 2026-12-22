@@ -1,4 +1,3 @@
-//! SH4: a Todo carries a Revision, and a stale guarded write is CONFLICT.
 use super::*;
 
 fn revision(todo: &Value) -> u64 {

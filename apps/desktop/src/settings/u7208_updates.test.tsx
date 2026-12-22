@@ -15,7 +15,6 @@ import { AppSettings } from "./AppSettings";
 import { copy } from "./copy";
 import { ToastHost } from "../testing/toastHost";
 
-/** U7314e: an update failure shows in the App's Toast region, not in its row. */
 const toasts = () => within(screen.getByRole("region", { name: "Updates" }));
 
 beforeEach(() => {
@@ -30,7 +29,6 @@ const BOTH_READY: UpdateFacts = {
   core: { version: "0.1.21", ready: "0.1.22" },
 };
 
-/** Settings on a fake App that holds `facts`; the App opens it as the application menu does. */
 const mount = async (facts: UpdateFacts, page?: "updates") => {
   const app = createFakeApp();
 
@@ -159,7 +157,6 @@ it("u7208b_a_pending_install_shows_updating_and_its_progress_and_ignores_a_secon
   const mb = 1_000_000;
 
   app.emitUpdateProgress({ downloaded: 12 * mb, total: 40 * mb, stage: "downloading" });
-  // U7208b: the row counts megabytes come and megabytes in all, never a percent.
   const line = await screen.findByLabelText(copy.updateDownloading(12 * mb, 40 * mb));
 
   expect(line.getAttribute("aria-label")?.match(/\d+/g)?.map(Number)).toEqual([12, 40]);

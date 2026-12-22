@@ -1,4 +1,4 @@
-// U135: jsdom never evaluates a media query, so a test applies one by unwrapping the `@media` blocks whose conditions are all among the features it turns on and dropping the rest: the cascade then answers as it would in a browser with those settings.
+// jsdom never evaluates a media query, so a test applies one by unwrapping the `@media` blocks whose features it turns on and dropping the rest.
 export type Setting = "dark" | "more-contrast" | "reduced-transparency" | "reduced-motion";
 
 const FEATURE: Record<Setting, string> = {
@@ -10,7 +10,6 @@ const FEATURE: Record<Setting, string> = {
 
 const conditionsOf = (prelude: string): string[] => [...prelude.matchAll(/\(([^)]+)\)/g)].map((one) => one[1]!.trim());
 
-/** `css` as the browser would see it with `settings` on; any other `@media` block (a width query) is kept as written. */
 export const underSettings = (css: string, settings: Setting[]): string => {
   const on = new Set(settings.map((setting) => FEATURE[setting]));
   const settingConditions = new Set(Object.values(FEATURE));

@@ -1,4 +1,3 @@
-//! U5232e to U5232g (`scenarios/ui-state-alerts.md`): what `stateAlert` asks of the system, against a fake notifier.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -18,9 +17,7 @@ use tauri::test::{mock_builder, mock_context, noop_assets};
 #[derive(Default)]
 struct Fake {
     refuse: Option<String>,
-    /// The permission request ends unanswered, as at the 60 s timeout.
     unanswered: bool,
-    /// Answers a held request once set; before that the request stays open.
     held: Option<Mutex<Option<Result<(), String>>>>,
     denied: bool,
     calls: Mutex<Vec<String>>,
@@ -61,7 +58,6 @@ fn request(alert: bool, sound: bool) -> serde_json::Value {
 }
 
 fn raise(fake: &Arc<Fake>, alert: bool, sound: bool) -> Result<(), rpc::RpcError> {
-    // `Alerts` is the command's state; the command forwards the request unchanged.
     Alerts::new(Box::new(Shared(fake.clone())))
         .raise(&serde_json::from_value(request(alert, sound)).unwrap())
 }

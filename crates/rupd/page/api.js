@@ -1,12 +1,9 @@
-// PH5: every call the page makes to the Mac; a failure is shown, never swallowed.
-
 const SLOW_MS = 5000;
 
 const START_MS = 30000;
 
 const SIGNED_OUT = "On your Mac, open roundup › Settings › Phone, choose Add a phone, then scan the new code.";
 
-/** What the user was doing, in words, for the banner that says why it failed. */
 function action(path, body) {
   if (path === "/api/key") return `${body.name} didn't reach the Agent`;
 
@@ -52,7 +49,6 @@ export function createApi({ fetch, model, show, hide, signedOut, sent }) {
     }
   }
 
-  /** A 401 ends the session: the page says so; any other failure shows its cause. */
   function fail(error) {
     if (error.status === 401) {
       model.signedOut();

@@ -1,7 +1,7 @@
 import type { Terminal } from "@xterm/xterm";
 
 /**
- * U7640a: xterm's WebGL renderer blends the selection over a cell that has its own background and keeps that background
+ * xterm's WebGL renderer blends the selection over a cell that has its own background and keeps that background
  * under an inverse cell. A top-layer decoration wins over the selection, so each visible selected run is repainted with
  * the theme's selection colours and every selected cell reads the same in both renderers. Returns the cleanup that stops it.
  */

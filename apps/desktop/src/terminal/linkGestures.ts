@@ -28,7 +28,7 @@ const lineEnd = (terminal: Terminal, y: number) => {
   return end;
 };
 
-/** U365: own link gestures before mouse reports, retaining xterm's native selection elsewhere. */
+/** Own link gestures before mouse reports, retaining xterm's native selection elsewhere. */
 export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (printed: Printed) => void) => {
   // SAFETY: pinned xterm 6.1 keeps per-cell OSC 8 state on `_core`; it registers its own OSC 8 link provider while constructing, which this module replaces.
   const terminal = plain as Terminal & { _core: Core };
@@ -76,7 +76,6 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
   };
 
   const refresh = () => {
-    // U6283a: with no pointer over the Terminal and nothing shown, a frame has nothing to detect or draw.
     if (!pointer && shown === "") return;
 
     const link = linkAt(pointer && cellAt(pointer));
@@ -193,7 +192,6 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
 
   const lose = () => { pointer = null; pressed = null; cancel(); refresh(); };
 
-  // One root owns this attach's listeners.
   const stopListeners = createRoot(dispose => {
     makeEventListener(host, "mousedown", down, true);
     makeEventListener(host, "mousemove", move, true);
@@ -209,7 +207,7 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
     return dispose;
   });
 
-  // U6283a: a scroll always ends in a render, so one pass per frame after xterm draws covers both.
+  // A scroll always ends in a render, so one pass per frame after xterm draws covers both.
   const rendered = terminal.onRender(refresh);
 
   return () => {

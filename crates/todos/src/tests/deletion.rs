@@ -1,4 +1,3 @@
-// T4902 retires T29 duration setup; all non-duration scenario proofs below remain.
 use super::*;
 
 #[tokio::test]
@@ -60,13 +59,11 @@ async fn u3787a_undo_restores_original_graph() {
         h.call("todo.restore", json!({"operation":operation}))
             .await
             .unwrap();
-        // Unknown-outcome replay must remain a readback even after the next undo.
         assert_eq!(
             h.call("todo.redo", redo).await.unwrap()["state"],
             "restored"
         );
     }
-    // The dependent's blocker Changes (T6) move its `updated_at` (T30); everything else returns.
     let mut restored = h.call("todo.list", Value::Null).await.unwrap();
     restored[1]["updated_at"] = before[1]["updated_at"].clone();
     restored[1]["revision"] = before[1]["revision"].clone();
@@ -128,7 +125,6 @@ async fn u3787a_replay_reconciles_only_the_successful_chosen_subset() {
         3
     );
     let before = h.call("todo.list", Value::Null).await.unwrap();
-    // Clear done uses the captured successful set, never today's done Todos.
     h.call("todo.complete", json!({"id":3})).await.unwrap();
     let arrival = h.call("todo.get", json!({"id":3})).await.unwrap();
     let restoration = h
@@ -221,7 +217,6 @@ async fn u3787a_restore_collision_keeps_the_operation_retryable() {
     h.call("todo.delete", json!({"operation":"collision", "ids":[1]}))
         .await
         .unwrap();
-    // An external identity collision is the input this acceptance clause explicitly names.
     let db = storage::connect(dir.path()).unwrap();
     db.execute(
         "INSERT INTO todos(id,title,body,created_at) VALUES(1,'collision','',0)",
@@ -360,8 +355,6 @@ async fn u3787a_failed_delete_rolls_back_retention_with_the_entire_bulk() {
             .is_null()
     );
     db.execute_batch("DROP TRIGGER refuse_delete;").unwrap();
-    // Reopen before retry: rollback must leave neither source consumption nor a
-    // redo receipt, and retained authority must survive losing the connection.
     drop(h);
     let h = Harness::new(dir.path());
     h.call("todo.redo", redo).await.unwrap();
@@ -505,8 +498,6 @@ async fn u3787a_redo_refuses_replaced_creation_and_retries_after_authoritative_r
     h.call("todo.delete", json!({"operation":"later","ids":[1]}))
         .await
         .unwrap();
-    // An external replacement copies all visible fields and timestamps, but cannot
-    // acquire the retained creation Change. This is the named incarnation probe.
     let db = storage::connect(dir.path()).unwrap();
     db.execute("INSERT INTO todos(id,title,body,done,created_at,creator,home,pos,owner,updated_at,priority,revision) SELECT id,title,body,done,created_at,creator,home,pos,owner,updated_at,priority,?1 FROM deleted_todos WHERE operation='later'", [original["revision"].as_i64().unwrap()]).unwrap();
     let restoration = h

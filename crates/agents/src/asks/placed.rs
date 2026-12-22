@@ -1,6 +1,5 @@
 use super::*;
 
-/// Check already-placed parts before storing them: together they are the Ask's words, in order.
 pub(super) fn placed_parts(
     shared: &Intake,
     text: &str,

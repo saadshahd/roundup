@@ -6,7 +6,6 @@ import { gzipSync } from 'node:zlib';
 import { JSDOM } from 'jsdom';
 import * as v from 'valibot';
 
-/** R3800: inspect emitted bytes and Vite's graph, never parse compiled JavaScript. */
 export function checkStartup(directory, configPath) {
   try {
     const root = resolve(directory);
@@ -29,7 +28,6 @@ export function checkStartup(directory, configPath) {
       if (!file || isAbsolute(file) || relative(root, resolve(root, file)).startsWith('..')) fail(`invalid artifact path: ${file}`);
       const path = resolve(root, file);
 
-      // A production artifact is a regular file; no link can borrow bytes outside this build.
       for (let parent = path; parent !== root; parent = resolve(parent, '..')) {
         if (lstatSync(parent).isSymbolicLink()) fail(`${path}: symlink`);
       }
@@ -79,7 +77,6 @@ export function checkStartup(directory, configPath) {
 
     if (entries.length !== 1) fail(`index.html: unresolved entry ${entry}`);
 
-    // Validate every graph record, including dynamic-only chunks, so incomplete metadata cannot pass.
     for (const [key, chunk] of Object.entries(manifest)) {
       for (const field of ['imports', 'dynamicImports']) {
         const edges = chunk[field] ?? [];

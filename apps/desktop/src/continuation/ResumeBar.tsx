@@ -21,13 +21,6 @@ const lineOf = ({ resumed, failed }: Tally): string => {
   return resumed > 0 ? copy.resumedAgents(resumed) : copy.nothingToResume;
 };
 
-/**
- * U7211a to U7211c: the one slim line in the Terminal's top inset (Pane's `over`). It says so when the shown Project's
- * selected Agent has unfinished work the user has not dismissed, with Resume and Dismiss, and stays empty and hidden otherwise; showing it
- * resizes nothing (U3807, U4590) and lies within the inset, off every row (LH12). It never resumes by itself. `⌘K U` and the command
- * list resume every Agent's, while one has some, and every Agent an outside signal ended, in every open Project (U8825a), and a Toast says how many resumed. A failed resume, or a failed read of
- * unfinished work, shows as a Toast with its retry and Dismiss (U7314g); the line is only the notice and holds no failure.
- */
 export const ResumeBar = (props: { notify: ToastQueue["notify"]; active: () => boolean; projects: () => readonly ConnectedProject[] }) => {
   const { rail, continuation: work, project } = useConnectedProject();
   const id = () => rail.selected() ?? "";
@@ -53,7 +46,6 @@ export const ResumeBar = (props: { notify: ToastQueue["notify"]; active: () => b
 
   const report = (tally: Tally) => props.notify({ key: `resume:${project.path}`, item: `resume:${project.path}`, project: project.path, selected: false, kind: tally.failed > 0 ? "error" : "done", name: copy.title, line: lineOf(tally), open: () => null });
 
-  /** U8825a: the U7211d work and every Agent an outside signal ended, in every open Project. */
   const everyProject = async (): Promise<Tally> => sum(await Promise.all(props.projects().flatMap(connected => [connected.continuation.resumeAll(), resumeEndedOutside(connected)])));
 
   const endedOutsideAny = createMemo(() => props.projects().some(connected => endedOutside(connected.rail.nodes).length > 0));

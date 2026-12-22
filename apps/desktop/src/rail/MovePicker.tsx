@@ -64,7 +64,6 @@ export const createMove = ({ app, rail, daemonExit }: Pick<ConnectedProject, "ap
       const lift = rail.draw(tree => movedTo(tree, params.id, { parent: params.parent, index: params.index }));
       const result = await applying(() => app.rpc("rail.move", params));
 
-      // U3800d: the kept move and the lifted pending change are one redraw, not two.
       if (result.kind === "applied") rail.keepApplied(params.id, { parent: params.parent, index: params.index });
       lift();
 
@@ -85,7 +84,6 @@ export const createMove = ({ app, rail, daemonExit }: Pick<ConnectedProject, "ap
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       rail.commandFailure.show(plainFailure(error), params.id, "rail", () => { void move(params); });
-      // U5991a: the drawn move remounted the Row; the refusal returns focus to the Row that stays in its Home.
       focus?.(() => rowElement(params.id)?.focus({ preventScroll: true }));
     }
   };

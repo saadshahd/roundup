@@ -59,7 +59,6 @@ run("u461 and u462 isolated rendered observers", () => {
   }, 60_000);
 
   it("u461a_real_daemon_user_and_agent_reopen extends u462_real_daemon_history_and_reads", async () => {
-    // E10: the Door's Claude is the pinned one, its model aimock serving this file's turns.
     real = await startRealDaemon({}, true, undefined, join(process.cwd(), "src/testing/fixtures/u461_door_todos.json"));
     await promisify(execFile)("python3", ["src/todos/u461_browser.test.py", "reopen-real", real.base, ...output], { timeout: 180_000, maxBuffer: 2 * 1024 * 1024 });
     await real.restart();
@@ -124,7 +123,6 @@ describe.skipIf(!captureDir("U461b"))("u461b browser environment", () => {
 describe("u3789a connected browser rows", () => {
   let real: StartedDaemon;
 
-  // Compiling and warming the isolated App must not consume the interaction test's 60 s.
   beforeAll(async () => { real = await startRealDaemon({}, true); }, 120_000);
   afterAll(async () => { await real?.stop(); });
 
@@ -187,7 +185,6 @@ describe("u3789a connected browser rows", () => {
 
         await evaluate("document.querySelector('.shelf [data-shelf-group=unassigned] .shelf-group-control[aria-expanded=false]')?.click()");
         const row = kind === "todo" ? `.todos-tab [data-todo="${todo.id}"] .todo-row-button` : '.pads-tab [data-pad="row pad"] .pad-name';
-        // A Pad lists in a closed fold when the fresh profile counts it read or the Daemon made it internal (U7499a).
         await until(`(() => { document.querySelectorAll('.pads-count-line[aria-expanded=false]').forEach(fold => fold.click()); return !!document.querySelector('${row}'); })()`);
         await evaluate("window.__rowCalls.length = 0");
         await browser("click", row);

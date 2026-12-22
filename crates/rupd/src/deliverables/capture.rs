@@ -1,4 +1,3 @@
-//! Reading a publication's source: the Pad text, the External URL or a file inside its root.
 use super::{DeliverableError, MAX_BYTES, observe, open_directory, store};
 use contracts::deliverable::*;
 use rusqlite::Connection;
@@ -35,14 +34,12 @@ pub(super) fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-/// What a publish call captured: its target, the bytes to retain and the file's identity.
 pub(super) struct Captured {
     pub target: PublishedTarget,
     pub bytes: Option<Vec<u8>>,
     pub file_source: Option<String>,
 }
 
-/// Where a maker's File targets resolve: its Worktree, or the Project root.
 pub(super) struct Root<'a> {
     pub path: &'a Path,
     pub worktree: bool,
@@ -131,8 +128,6 @@ fn open_source(root: &Path, path: &str) -> Result<std::fs::File> {
             .try_into()
             .map_err(DeliverableError::internal)?,
     );
-    // Resolve components through directory handles with NOFOLLOW. This also prevents an
-    // in-root symlink from entering another maker's .roundup Worktree via an innocent alias.
     let parent = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
     let mut directory = dir.into_std_file();
     for part in parent.components() {
@@ -167,7 +162,6 @@ fn capture(root: &Path, path: &str, worktree: bool) -> Result<(Vec<u8>, FileSour
             "source is not a readable regular file within 32 MiB".into(),
         ));
     }
-    // One allocation: read_to_end from an empty Vec regrows by copying up to 32 MiB.
     let mut bytes = Vec::with_capacity(before.len() as usize + 1);
     file.by_ref()
         .take(MAX_BYTES as u64 + 1)
@@ -222,15 +216,12 @@ fn birth(meta: &std::fs::Metadata) -> Result<String> {
 impl FileSource {
     pub(super) fn allowed(&self, db: &Connection, maker: &str) -> Result<bool> {
         if !self.root.exists() && self.worktree {
-            // A removed maker's unregistered Worktree is cleanup, not a source denial.
             return Ok(!agents::registered_in(
                 db,
                 maker,
                 &self.root.to_string_lossy(),
             )?);
         }
-        // Opening the source, without reading its contents, also enforces ACLs. Mode bits
-        // alone would incorrectly keep retained access after an ACL denied this reader.
         let Ok(file) = open_source(&self.root, &self.path) else {
             return Ok(false);
         };

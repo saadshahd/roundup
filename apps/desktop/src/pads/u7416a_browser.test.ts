@@ -9,7 +9,6 @@ const flow = "flowchart LR\n  A[Plan] --> B[Build]\n  B --> C[Ship]";
 
 const sequence = "sequenceDiagram\n  Agent->>Daemon: write\n  Daemon->>App: changed";
 
-/** Opens a Pad holding a Mermaid Drawing in the real converter and returns the elements the canvas holds once the user's first gesture stores them. */
 const drawn = async (source: string) => {
   await browser("set", "viewport", "1280", "800");
   await browser("open", url("/harness.html?seed=tree-40"));
@@ -23,10 +22,8 @@ const drawn = async (source: string) => {
   await browser("press", "Enter");
   await editWalk(browser);
   await wait("Boolean(document.querySelector('.visual-drawing .excalidraw canvas'))");
-  // Loading stores nothing: the Pad still holds the Mermaid source.
   expect(await read<string>("window.__fake.app.rpc('pad.read', { name: 'pad-3' }).then(pad => pad.text)")).toContain(source);
   await browser("click", ".visual-drawing-edit");
-  // The first edit stores the full scene: select everything and nudge it.
   await browser("click", ".visual-drawing .excalidraw canvas.interactive");
   await browser("press", "Control+a");
   await browser("press", "ArrowRight");

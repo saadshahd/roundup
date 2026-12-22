@@ -310,7 +310,6 @@ impl Setup {
         }
     }
 
-    /// The launch folder of the one Agent launched.
     pub(super) fn dir(&self) -> PathBuf {
         let mut found = self
             .temp
@@ -673,8 +672,6 @@ fn ay7_permission_and_ask_question_prompts_set_needs_you_and_clear_on_answer() {
     );
     assert_eq!(finished, 0);
 
-    // A late PreInvocation draining from the Spool after a permission prompt arrived keeps
-    // `needs-you` open until agy emits `state=working`.
     let mut adapter = fold();
     let prompt = osc_observation(
         "7501;state=blocked:kind=permission:app=antigravity:msg=QXBwcm92ZSBCYXNoOiBlY2hvIHByb2JlLWJ5cGFzcy1vaw==",
@@ -703,8 +700,6 @@ fn ay7_routine_work_startup_auth_flash_and_unreadable_labels_never_raise_needs_y
     );
     assert_eq!(finished, 1);
 
-    // Startup's transient `state=blocked:kind=auth` must not raise needs-you, while the real
-    // ask_question prompt during the turn still does.
     let (with_flash, finished) = replay(include_str!("recorded/startup_auth_flash.json"));
     assert_eq!(
         with_flash,
@@ -717,8 +712,6 @@ fn ay7_routine_work_startup_auth_flash_and_unreadable_labels_never_raise_needs_y
     );
     assert_eq!(finished, 1);
 
-    // NY4: a non-empty unreadable `needs-you` label leaves the Status as it was (empty/blank
-    // `msg` gets a readable fallback label under AY12).
     let mut adapter = fold();
     signal(&mut adapter, recorded("PreInvocation"));
     for bad in ["{}", "[]", "..."] {
@@ -783,8 +776,6 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
     let home = setup.root.path().canonicalize().unwrap().join("home");
     let gemini = home.join(".gemini");
     let user_plugins = gemini.join("config/plugins");
-    // User installs: hope (enabled by default), hold (enabled via config.json),
-    // hunch (disabled via config.json), sound (disabled via manifest).
     for (dir_name, manifest) in [
         ("hope", json!({"name": "hope", "version": "99.0.0"})),
         (
@@ -816,7 +807,6 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
     let gemini_before = tree_bytes(&gemini);
     let cwd_before = tree_bytes(&setup.cwd);
 
-    // Without HOME: all five bundled plugins materialize with pinned versions and hooks.
     launch_with(setup.var(), &setup.request()).unwrap();
     let dir = setup.dir();
     for &(name, version) in &crate::plugins::PLUGINS {
@@ -836,7 +826,6 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
             .is_file()
     );
 
-    // With HOME: enabled user installs (hope, hold) win; disabled ones (hunch, sound) and the rest stay bundled.
     let path_env = setup.rup.parent().unwrap().to_owned();
     let temp_env = setup.temp.clone();
     let home_env = home.clone();
@@ -865,13 +854,11 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
             .is_file()
     );
 
-    // Discard removes the launch folder and leaves ~/.gemini and cwd byte-identical.
     launch::discard_with(&var_with_home, &setup.data, "7").unwrap();
     assert!(!dir.exists());
     assert_eq!(tree_bytes(&gemini), gemini_before);
     assert_eq!(tree_bytes(&setup.cwd), cwd_before);
 
-    // When all seven plugins are user-enabled and MCP is off, no plugins.json is written.
     for name in ["craft", "design"] {
         let dir = user_plugins.join(name).join(".antigravity-plugin");
         std::fs::create_dir_all(&dir).unwrap();

@@ -8,7 +8,6 @@ import type { MarkdownNode, NodeSchema, ParserState } from "@milkdown/kit/transf
 import { $prose, $remark } from "@milkdown/kit/utils";
 import type { CrepeBuilder } from "@milkdown/crepe/builder";
 
-/** P9640b: the pixels a whole table draws at before its container stretches it; a share is a column's part of this. */
 const basis = 720;
 
 const minimum = 72;
@@ -21,7 +20,6 @@ const delimiterCell = /^(\s*)(:?)-+(:?)(\s*)$/;
 
 const pipes = (line: string) => [...line.matchAll(/(?<!\\)\|/g)].map((match) => match.index);
 
-/** P9640b: each column's share of the width, from the dash counts of the delimiter row of `table`'s source; null when the counts are equal, or when every row's pipes sit under the delimiter's, which is how a table nobody resized is padded. */
 export const delimiterShares = (table: string): number[] | null => {
   const lines = table.split("\n").map((line) => line.replace(/\r$/, ""));
   const row = lines[1] ?? "";
@@ -36,7 +34,6 @@ export const delimiterShares = (table: string): number[] | null => {
   return dashes.map((count) => count / total);
 };
 
-/** P9640b: dash counts, three at least, that follow the shares. */
 export const dashesOfShares = (shares: number[]): number[] => shares.map((share) => Math.max(3, Math.round(share * dashTotal)));
 
 const sharesOf = (widths: number[]) => {
@@ -45,7 +42,6 @@ const sharesOf = (widths: number[]) => {
   return widths.map((width) => width / total);
 };
 
-/** The column widths in pixels a table's header row holds, null when any column has none. */
 export const columnWidths = (table: DocumentNode): number[] | null => {
   const widths: number[] = [];
 
@@ -54,7 +50,6 @@ export const columnWidths = (table: DocumentNode): number[] | null => {
   return widths.length > 1 && widths.every((width) => width > 0) ? widths : null;
 };
 
-/** P9640b: `text` with its delimiter row drawn from the table's widths; the same text when it has none or the row already follows them. */
 export const withWidths = (text: string, table: DocumentNode): string => {
   const widths = columnWidths(table);
 
@@ -82,7 +77,6 @@ export const withWidths = (text: string, table: DocumentNode): string => {
   return match[1] + rewritten + text.slice(match[0].length);
 };
 
-/** P9640b: the delimiter row of a pipe table is its second line; its dash counts become each cell's width. */
 const tableWidthsRemark = $remark("pad-table-widths", () => () => (tree, file) => {
   const source = String(file);
 
@@ -184,7 +178,6 @@ interface Drag {
   startX: number;
 }
 
-/** P9640a: the pixels the column left of the edge may move by, so neither it nor its right neighbour falls under the minimum. */
 const moveOf = (drag: Drag, offset: number) => {
   const left = drag.widths[drag.column] ?? 0;
   const right = drag.widths[drag.column + 1] ?? 0;
@@ -192,7 +185,6 @@ const moveOf = (drag: Drag, offset: number) => {
   return Math.min(Math.max(offset, minimum - left), right - minimum);
 };
 
-/** P9640a: `drag.widths` with the edge moved by `move`, the right neighbour giving what the left one takes. */
 const movedWidths = (drag: Drag, move: number) => drag.widths.map((width, i) => i === drag.column ? width + move : i === drag.column + 1 ? width - move : width);
 
 const dragOf = (view: EditorView, startX: number): Drag | null => {
@@ -224,7 +216,6 @@ const preview = (view: EditorView, drag: Drag, move: number) => {
   table.style.minWidth = "";
 };
 
-/** P9640a: after a drag every column of the table holds a width, a column with none taking its drawn width; P9640b: the colgroup follows the widths. */
 const columns = () => {
   let current: EditorView | undefined;
   let drag: Drag | null = null;

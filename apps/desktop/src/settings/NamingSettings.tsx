@@ -10,7 +10,6 @@ import { dismissable } from "../ink/recovery";
 import { createMessageToast } from "../ink/messageToast";
 import { createSavedSetting } from "./savedSetting";
 
-/** Global naming preferences use the existing RPC seam even before a Project is open. */
 export const NamingSettings = (props: { app: App }) => {
   const calls = props.app.forProject("");
   const drafts = draftStorage("naming-settings");

@@ -1,4 +1,3 @@
-//! NR10: required checks read through a fake `gh api` that serves recorded JSON with ETags.
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -8,10 +7,6 @@ use crate::github_fold::GithubFold;
 
 pub(crate) const HEAD: &str = "1111111111111111111111111111111111111111";
 
-/// A fake `gh` answering `gh api --include [-H If-None-Match: …] <endpoint>` from files in its
-/// folder: `pull.json` (none: no open PR), `runs.json`, `status.json` and `rules.json`. Each body's
-/// ETag is its checksum, so an unchanged body answers `304`. `fail` holds an exit code to fail with
-/// and `sleep` stalls it; `calls` logs each endpoint and whether it carried an ETag.
 pub(crate) struct Gh {
     pub(crate) dir: tempfile::TempDir,
 }
@@ -62,7 +57,6 @@ printf 'HTTP/2.0 200 OK\nEtag: %s\n\n%s' "$tag" "$body"
         std::fs::write(self.dir.path().join(name), body).unwrap();
     }
 
-    /// The branch's open PR at `url` on `head`, with auto-merge `armed` or not.
     pub(crate) fn pull(&self, url: &str, head: &str, armed: bool) {
         let number = url.rsplit('/').next().unwrap();
         let auto = if armed {
@@ -78,7 +72,6 @@ printf 'HTTP/2.0 200 OK\nEtag: %s\n\n%s' "$tag" "$body"
         );
     }
 
-    /// Check runs by name and conclusion; `pending` is a run still in progress.
     pub(crate) fn runs(&self, runs: &[(&str, &str)]) {
         let runs: Vec<String> = runs
             .iter()
@@ -118,7 +111,6 @@ printf 'HTTP/2.0 200 OK\nEtag: %s\n\n%s' "$tag" "$body"
         self.dir.path().join("gh")
     }
 
-    /// The endpoints asked so far, each with ` etag` when it carried one.
     pub(crate) fn calls(&self) -> Vec<String> {
         std::fs::read_to_string(self.dir.path().join("calls"))
             .unwrap_or_default()
@@ -178,7 +170,6 @@ fn nr10_pending_failed_and_empty_are_distinct() {
     };
     assert_eq!(facts.head, HEAD);
     assert!(facts.checks.is_empty());
-    // A required check no run reports yet is pending, never a pass.
     let Evidence::Pending(_) = Gh::new(URL, HEAD, &[("check", "success")], REQUIRED).read() else {
         panic!("an unreported required check read as concluded");
     };
@@ -238,8 +229,6 @@ fn nr10_timeout_is_not_passing() {
     assert!(started.elapsed() < Duration::from_secs(5));
 }
 
-/// The checks are those of the head the PR names: a head that moves between reads cannot pair an
-/// old head with new checks.
 #[test]
 fn nr10_checks_are_read_for_the_pr_head() {
     let gh = Gh::new(URL, HEAD, PASS, REQUIRED);

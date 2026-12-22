@@ -5,7 +5,6 @@ const [table = ""] = Object.values(
   import.meta.glob<string>("../../../../docs/design-system.md", { query: "?raw", import: "default", eager: true }),
 );
 
-// The Tokens of the "Starting values" table, read from it so a Token added there fails here until tokens.css defines it.
 const TOKENS = table
   .split("\n")
   .filter((row) => row.startsWith("| `--"))
@@ -27,7 +26,6 @@ describe("u130 tokens", () => {
   });
 
   it("u130_main_and_the_harness_import_tokens_css_before_styles_css", () => {
-    // U7283a: both entries import the one list, `sheets.ts`, which holds the order.
     const entries = import.meta.glob<string>(["../sheets.ts"], { query: "?raw", import: "default", eager: true });
 
     const positions = Object.values(entries).map((code) => [code.search(/import "\.{1,2}\/tokens\.css"/), code.search(/import "\.{1,2}\/styles\.css"/)]);
@@ -39,7 +37,6 @@ describe("u130 tokens", () => {
   it("u130_every_token_has_a_dark_value", () => {
     const css = Object.values(import.meta.glob<string>("../tokens.css", { query: "?raw", import: "default", eager: true }))[0] ?? "";
     const dark = /@media \(prefers-color-scheme: dark\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
-    // A Token whose table cell reads the same in both columns is defined once, in the light block.
     const differing = rows.filter((row) => row.split("|")[3]?.trim() !== "same").flatMap((row) => row.split("|")[1]?.match(/--[\w-]+/g) ?? []);
 
     expect(differing).toEqual(expect.arrayContaining(["--ground", "--elevation-contact", "--elevation-ambient", "--elevation-ring"]));

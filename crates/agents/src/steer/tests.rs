@@ -59,7 +59,7 @@ async fn a2703a_interrupt_write_failure_uses_rail_name() {
     if let Some(crate::Slot::Running(run)) = watched.shared.runs().slot_mut("7013") {
         run.set_terminal_id(terminal.id.clone());
     }
-    let error = watched.shared.interrupt("7013").await.unwrap_err();
+    let error = watched.shared.interrupt("7013", false).await.unwrap_err();
     assert_eq!(error.code, rpc::code::UNKNOWN_OUTCOME);
     assert!(
         error.message.contains("sad") && !error.message.contains("7013"),
@@ -116,7 +116,7 @@ async fn a2703a_errors_use_rail_names() {
             }
             _ => {}
         }
-        let error = shared.interrupt("7013").await.unwrap_err();
+        let error = shared.interrupt("7013", false).await.unwrap_err();
         assert!(
             error.message.contains("sad") && !error.message.contains("7013"),
             "{case}: {error}"
@@ -124,7 +124,7 @@ async fn a2703a_errors_use_rail_names() {
         drop(receiver);
     }
     let watched = Watched::named();
-    let error = watched.shared.interrupt("8013").await.unwrap_err();
+    let error = watched.shared.interrupt("8013", false).await.unwrap_err();
     assert!(
         error.message.contains("an Agent that is gone") && !error.message.contains("8013"),
         "{error}"

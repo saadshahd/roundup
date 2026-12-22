@@ -32,7 +32,6 @@ it("u3787f_deep_link_preserves_identity_and_authority_refuses_without_opening_a_
 
   render(() => <App app={app} reducedMotion={() => true} clock={() => 0} prepareIdle={open => open.showView("workstreams")} />);
   await waitFor(() => expect(receive).toBeDefined());
-  // U6249c3: a recent Project that is not open is offered, not refused with text alone.
   app.recentProjects = async () => ["/gone/unavailable"];
   receive?.({ kind: "link", url: `roundup://pad/notes?project=${await keyOfPath("/gone/unavailable")}` });
   await screen.findByRole("button", { name: "Open unavailable" });
