@@ -1,6 +1,5 @@
-import { createEffect, createSignal, For, Show, onCleanup, onSettled, untrack } from "solid-js";
-import { logFailure } from "../app/log";
-import { Tabs } from "../ui/Tabs";
+import { createEffect, createSignal, For, onCleanup, Show, untrack } from "solid-js";
+import { Tabs, useTabsContext } from "../ui/Tabs";
 import type { JSX } from "@solidjs/web";
 import type { SettingValue } from "@contracts/extension_settings/SettingValue";
 import type { Capability } from "@contracts/extension/Capability";
@@ -100,7 +99,9 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
     setLastAnswer(found.last_answer ?? null);
   };
 
-  onSettled(() => void failureOf(read));
+  createEffect(() => props.selected !== false, selected => {
+    if (selected) void failureOf(read).then(reason => refuse("", reason));
+  });
   onCleanup(events.subscribe(event => { if (event.name === "extension.answered") void failureOf(read); }));
 
   const turn = async (next: boolean) => {
