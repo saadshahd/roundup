@@ -246,7 +246,12 @@ impl Git {
     /// HEAD. It is kept per checkout, HEAD commit and reference commit, all read on every call,
     /// so a moved HEAD or remote main always computes a new one.
     pub(super) fn comparison_base(&self, dir: &Path) -> Result<String, RpcError> {
+        self.head_and_base(dir).map(|(_, base)| base)
+    }
+
+    pub(super) fn head_and_base(&self, dir: &Path) -> Result<(String, String), RpcError> {
         let (reference, ids) = self.base_inputs(dir)?;
+        let head = ids.lines().next().unwrap_or_default().to_owned();
         let key = (dir.to_path_buf(), ids);
         if let Some(base) = self
             .bases
@@ -254,10 +259,10 @@ impl Git {
             .ok()
             .and_then(|bases| bases.get(&key).cloned())
         {
-            return Ok(base);
+            return Ok((head, base));
         }
         let base = self
-            .run(dir, &["merge-base", &reference, "HEAD"])
+            .run(dir, &["merge-base", &reference, &head])
             .map_err(failed)?;
         if let Ok(mut bases) = self.bases.lock() {
             if bases.len() >= 64 {
@@ -265,7 +270,7 @@ impl Git {
             }
             bases.insert(key, base.clone());
         }
-        Ok(base)
+        Ok((head, base))
     }
 
     /// `run`'s stdout, whole: the records of a `-z` read end in a NUL, which a trim would not touch
