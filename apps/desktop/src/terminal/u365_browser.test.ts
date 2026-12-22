@@ -48,7 +48,6 @@ it("u365_drag_selects_without_opening", async () => {
 it("u365_double_click_selects_without_opening", async () => {
   await load(); await output("\x1b[2J\x1b[H/abs/path/a.ts");
   const p = await point();
-  // agent-browser dblclick sends a native two-click sequence.
   await browser("mouse", "move", String(p.x), String(p.y));
   await browser("dblclick", ".pane-screen .xterm-rows > div:first-child span:first-child");
   await settled();
@@ -285,7 +284,6 @@ it.skipIf(!captureDir("U365")).each(process.env.U500_BASE_ROOT ? [true, false] :
     await browser("focus", ".target-link[href='https://example.com']");
     await wait("document.activeElement?.getAttribute('href') === 'https://example.com'");
     await capture("U505", mode + "-focused-url");
-    // Long Ask text is truncated; Tab focus still reaches its clipped links.
     await browser("focus", ".target-link:last-of-type");
     await browser("press", "Enter");
     await wait("document.querySelector('[role=alert]')?.textContent.includes('missing-directory')");

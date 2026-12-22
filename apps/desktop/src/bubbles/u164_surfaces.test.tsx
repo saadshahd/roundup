@@ -13,7 +13,6 @@ it("z3788c_only_the_current_bubble_owner_refits_after_remount", async () => {
     observe(target: Element) { this.targets.add(target); }
     unobserve(target: Element) { this.targets.delete(target); }
     disconnect() { this.targets.clear(); }
-    // Bubble refitting needs only notification, not jsdom's absent layout.
     notify() { if (this.targets.size) this.callback([], this); }
   });
 
@@ -38,7 +37,6 @@ it("z3788c_only_the_current_bubble_owner_refits_after_remount", async () => {
   old.notify();
   current.notify();
   current.notify();
-  // Bubble coalesces observer notifications through refitNextFrame.
   await new Promise(requestAnimationFrame);
   expect([first.emulators.made.get("2"), previous.fits, next.fits]).toEqual([previous, fits, before + 1]);
 });

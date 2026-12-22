@@ -20,14 +20,12 @@ const COLOURS_WITHOUT_TOKEN = new Set(["--light", "--lightest"]);
 
 const COLOUR_KEYWORDS_ALLOWED = new Set(["transparent", "inherit", "initial", "unset", "none", "currentcolor"]);
 
-// A time written as digits, or as a template placeholder with a unit (`${ms}ms`, which `inlineStyleCss` writes as `⟨expr⟩ms`), which no scan can read.
 const DURATION = /\b\d*\.?\d+m?s\b|⟩m?s\b/;
 
 const FONT_LENGTH = /\b\d*\.?\d+(?:px|em|rem|pt|%)/;
 
 const withoutVars = (value: string): string => value.replace(/var\(--[\w-]+\)/g, " ").trim();
 
-// A CSS-wide keyword hands the property to another rule, so it holds no look of its own.
 const HANDED_BACK = new Set(["inherit", "initial", "unset", "revert"]);
 
 const isLiteral = (property: string, value: string): boolean => {
@@ -56,7 +54,6 @@ const isLiteral = (property: string, value: string): boolean => {
   return false;
 };
 
-// `[;}]` or the end ends a declaration, so the last one in a rule needs no `;`. A custom property is a definition, so it is flagged only when it holds a colour function, a time or an easing.
 const DECLARATION = /(?:^|[\s;{])(-{0,2}[a-z][\w-]*)\s*:\s*([^;{}]+)(?=[;}]|$)/gi;
 
 export function lookLiterals(css: string): string[] {
@@ -67,10 +64,8 @@ export function lookLiterals(css: string): string[] {
   );
 }
 
-// A value ends at a comma or newline outside a string, except before a line starting with `?` or `:`, so a ternary or a template literal stays whole.
 const INLINE_PAIR = /"?([a-zA-Z][\w-]*)"?\s*:\s*((?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|\n\s*(?=[?:])|[^,\n"'`])+)/g;
 
-/** Written as CSS so `lookLiterals` reads inline styles with the same rule. */
 export function inlineStyleCss(source: string): string {
   const bodies = [...source.matchAll(/style=\{\{([\s\S]*?)\}\}/g), ...source.matchAll(/:\s*JSX\.CSSProperties\s*=\s*\{([^}]*)\}/g)].map((match) => match[1] ?? "");
 

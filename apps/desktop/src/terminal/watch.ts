@@ -10,7 +10,6 @@ import { isDoor } from "../state/doorNode";
 type Watch = { open: boolean; subscription: OutputSubscription | null };
 
 export type Watches = {
-  /** Subscribing is a read, so it retries like one; `null` once nobody wants the subscription. */
   subscribe(id: string, listener: (message: OutputMessage) => void, wanted: () => boolean): Promise<OutputSubscription | null>;
   stop(id: string): Promise<void>;
   watching(id: string): boolean;
@@ -61,7 +60,6 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
     }
   };
 
-  /** The first try is made at once and counts as the read's first attempt, so a subscription that works is placed with no extra wait. */
   const subscribe: Watches["subscribe"] = (id, listener, wanted) => {
     if (!wanted() || refusedForNoId("terminal.output", id)) return Promise.resolve(null);
 
@@ -76,7 +74,6 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
     }));
   };
 
-  /** Bytes the watch missed between the stream's release and its own start (`offset` past `shownTo`) count as unseen too. */
   const start = (id: string): void => {
     const watch: Watch = { open: true, subscription: null };
     const seen = shownTo.get(id);
@@ -107,7 +104,6 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
       } catch (thrown) {
         if (!(thrown instanceof Error)) throw thrown;
 
-        // The watch only learns that bytes came: nothing here is the user's to act on.
         if (watch.open) console.warn(appCopy.terminalOutputNotWatched(thrown.message));
       }
     })();

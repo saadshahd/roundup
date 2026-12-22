@@ -52,18 +52,15 @@
   --form-on-ink: var(--ground);
   --form-thumb: #ffffff;
   --transparent: transparent;
-  /* The diff follows the App's theme through color-scheme; a note drawn under its lines reads these, the notes bar reads the App's. */
   --diff-text: light-dark(#1f2328, #e8e8e8);
   --diff-grey: light-dark(#59636e, #9a9a9a);
   --diff-ground: light-dark(#f6f8fa, #1a1a1a);
   --diff-code-ground: light-dark(#ffffff, var(--ground));
   --diff-accent: light-dark(#b23300, #fc6a3e);
-  /* The accent at 55% for the bar and 6% for the tint, written as rgba because D5 reads a computed wash only in that form. */
   --note-bar-width: 2px;
   --note-bar-layer: linear-gradient(light-dark(rgba(178, 51, 0, 0.55), rgba(252, 106, 62, 0.55)), light-dark(rgba(178, 51, 0, 0.55), rgba(252, 106, 62, 0.55)));
   --note-bar-focused-layer: linear-gradient(var(--diff-accent), var(--diff-accent));
   --note-tint-layer: linear-gradient(light-dark(rgba(178, 51, 0, 0.06), rgba(252, 106, 62, 0.08)), light-dark(rgba(178, 51, 0, 0.06), rgba(252, 106, 62, 0.08)));
-  /* A leading mark is measured over one full wash: the bar, then the diff's ground. */
   --note-surface: var(--note-bar-layer) left top / var(--note-bar-width) 100% no-repeat, linear-gradient(var(--diff-ground), var(--diff-ground)) left top / auto no-repeat;
   --note-surface-focused: var(--note-bar-focused-layer) left top / var(--note-bar-width) 100% no-repeat, linear-gradient(var(--diff-ground), var(--diff-ground)) left top / auto no-repeat;
   --ground: var(--gray-1);
@@ -74,7 +71,6 @@
   --selected-hover: rgba(178, 51, 0, 0.10);
   --blur-bubble-backdrop: 12px;
   --scrim: rgba(0, 0, 0, 0.4);
-  /* The one order of floating surfaces, lowest first. */
   --layer-drawer: 2;
   --layer-popover: 3;
   --layer-dialog: 8;
@@ -83,7 +79,6 @@
   --layer-toast: 11;
   --text: var(--gray-12);
   --grey: var(--gray-11);
-  /* Disabled neutral tones sit between Radix gray 10 and 11 and keep 4.5:1. */
   --disabled: #707070;
   --press-opacity: 0.9;
   --accent: #b23300;
@@ -116,11 +111,9 @@
   --shelf-width: 320px;
   --rail-strip-width: 56px;
   --centre-min-width: 388px;
-  /* Title geometry, including empty leading slots; not a space step. */
   --row-text-inset: 44px;
   --row-inset: var(--space-1);
   --flat-tab-edge: 1px;
-  /* Typed zero lengths remain valid in max(), gradients and fallbacks. */
   --length-zero: 0px;
   --hairline-width: 1px;
   --stroke-width: 2px;
@@ -223,7 +216,6 @@
   --text-pad-subheading: 20px;
   --text-pad-heading: 24px;
   --line: 24px;
-  /* One modular Pad scale; interface and Todo roles stay independent. */
   --pad-type-ratio: 1.125;
   --pad-text-base: 15px;
   --pad-text-body: calc(var(--pad-text-base) * var(--interface-scale));
@@ -231,7 +223,6 @@
   --pad-text-h4: calc(var(--pad-text-body) * var(--pad-type-ratio));
   --pad-text-h3: calc(var(--pad-text-h4) * var(--pad-type-ratio));
   --pad-text-h2: calc(var(--pad-text-h3) * var(--pad-type-ratio));
-  /* The first-level heading lands on whole pixels, the same 24 px as a title at the default scale. */
   --pad-text-h1: round(calc(var(--pad-text-h2) * var(--pad-type-ratio)), 1px);
   --pad-rhythm-base: 4px;
   --pad-rhythm: calc(var(--pad-rhythm-base) * var(--interface-scale));
@@ -345,12 +336,10 @@
   }
 }
 
-/* Native buttons and shadow-root controls dim their pressed ink. */
 button, diffs-container {
   --ink-pressed: color-mix(in srgb, var(--text) 75%, transparent);
 }
 
-/* Explicit choices use the same Token columns regardless of the host scheme. */
 :is(:root, .settings-appearance-preview)[data-mode="light"] {
   --surface: #ffffff;
   --terminal-background: #ffffff;
@@ -478,7 +467,6 @@ button, diffs-container {
   }
 }
 
-/* Color-scheme follows the App's Mode, so ui-sdk's light-dark() values do too. */
 :root[data-mode="light"] { color-scheme: light; }
 :root[data-mode="dark"] { color-scheme: dark; }
 
@@ -510,8 +498,6 @@ button, diffs-container {
   font-display: block;
 }
 
-/* Fira Code ships upright faces; xterm/browser synthesize italic at both weights. */
-
 .shelf-scroll::before,
 .shelf-scroll::after {
   box-shadow: var(--shadow-scroll)
@@ -534,7 +520,6 @@ button, diffs-container {
 [data-flat-tab] {
   box-shadow: none
 }
-/* ui-sdk's toast card and resize handle carry their own shadow; the stack and the edge are flat. */
 .app-toast[data-slot="toast"],
 .resize-edge,
 .board-body :is(.Island, .zoom-actions, .undo-redo-buttons, .main-menu-trigger, button) {
@@ -545,12 +530,10 @@ button, diffs-container {
   box-shadow: none
 }
 
-/* Resolve on the scene container so local grounds do not inherit a root-resolved mix. */
 .empty-state-ground {
   --doodle-ground: color-mix(in srgb, var(--ground) 95%, light-dark(#000000, #ffffff));
 }
 
-/* The Rail and the Shelf sit on --rail-ground; inside them --sunken follows it, so their rows, footer, fields and tree read on the region's own ground. */
 :is(.rail, .shelf) {
   --sunken: var(--rail-ground);
 }
@@ -567,14 +550,10 @@ button, diffs-container {
   box-shadow: var(--elevation);
 }
 
-/* Vendor defaults have no owned duration; application durations are generated
-   from every duration/delay Token by the CSS build. */
 @media (prefers-reduced-motion: reduce) {
   :root { --duration-vendor: 0s; }
 }
 
-/* Floating labels and disabled controls keep a distinct dark fill;
-   Light retains its sunken fill. Root aliases prevent a local self-reference. */
 .app-tooltip,
 [data-slot="field"] :is([data-slot="input"], [data-slot="textarea"]):disabled,
 .app-dialog-form textarea:disabled,
@@ -592,8 +571,6 @@ button, diffs-container {
   --ground: light-dark(var(--root-ground), var(--surface));
 }
 
-/* Paint above descendants so opaque Terminal pixels cannot hide the rule.
-   Shelf tabs belong to its existing owner even though the shared bar hosts them. */
 .pane {
   position: relative;
 }
@@ -611,7 +588,6 @@ button, diffs-container {
   outline-offset: calc(-1 * var(--hairline-width));
 }
 
-/* The Drawer scrolls, so its own outline (not a child of its scrolled content) stays on the panel edges. */
 .drawer:focus-within {
   outline: var(--hairline-width) solid var(--accent);
   outline-offset: calc(-1 * var(--hairline-width));
@@ -621,12 +597,10 @@ button, diffs-container {
   outline: none;
 }
 
-/* Keep region paint below portalled tooltips without moving resize anchors. */
 .columns {
   isolation: isolate;
 }
 
-/* Keep nested resize edges anchored to columns rather than the clipped Rail. */
 .columns:has(> .rail:focus-within)::after {
   right: auto;
   width: var(--rail-width);
