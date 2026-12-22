@@ -5,11 +5,6 @@ use crate::route::policy::policy;
 use contracts::agent::{NodeKind, RailNode};
 use contracts::{Inputs, agent_inputs};
 
-fn is_agent(node: &RailNode) -> bool {
-    node.kind() == NodeKind::Agent
-        || (node.kind() == NodeKind::Workstream && node.attempt().is_some())
-}
-
 fn select(
     nodes: &[RailNode],
     actor: &Actor,
@@ -20,7 +15,7 @@ fn select(
     let (label, accepts): (&str, fn(&RailNode) -> bool) = match kind {
         NodeKind::Group => ("Group", |node| node.kind() == NodeKind::Group),
         NodeKind::Extension => ("Extension", |node| node.kind() == NodeKind::Extension),
-        NodeKind::Agent => ("Agent", is_agent),
+        NodeKind::Agent => ("Agent", RailNode::is_agent),
         NodeKind::Workstream => ("Workstream", |node| node.kind() == NodeKind::Workstream),
     };
     let explicit = text.strip_prefix("name:");

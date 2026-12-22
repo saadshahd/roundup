@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use contracts::agent::{DigestEntry, NodeKind, RailNode, WakeParams, Woken};
+use contracts::agent::{DigestEntry, RailNode, WakeParams, Woken};
 use contracts::{Actor, ActorKind, Event, EventData, Kind};
 use rpc::{Bus, RpcError, code};
 use tokio::sync::broadcast::error::RecvError;
@@ -65,18 +65,10 @@ pub struct Waker {
     pub ctx: Arc<rpc::Ctx>,
 }
 
-pub(crate) fn is_agent(node: &RailNode) -> bool {
-    match node.kind() {
-        NodeKind::Group | NodeKind::Extension => false,
-        NodeKind::Agent => true,
-        NodeKind::Workstream => node.attempt().is_some(),
-    }
-}
-
 fn kind_of(nodes: &[RailNode], id: &str) -> Option<Kind> {
     nodes
         .iter()
-        .find(|node| node.id == id && is_agent(node))
+        .find(|node| node.id == id && node.is_agent())
         .and_then(|node| node.status().map(|status| status.kind))
 }
 
@@ -97,14 +89,14 @@ fn finished_of(
 fn label_of(nodes: &[RailNode], id: &str) -> Option<String> {
     nodes
         .iter()
-        .find(|node| node.id == id && is_agent(node))
+        .find(|node| node.id == id && node.is_agent())
         .and_then(|node| node.status().map(|status| status.label.clone()))
 }
 
 fn minutes_in_kind(nodes: &[RailNode], id: &str, now: i64) -> u64 {
     let Some(since) = nodes
         .iter()
-        .find(|node| node.id == id && is_agent(node))
+        .find(|node| node.id == id && node.is_agent())
         .and_then(|node| node.status().map(|status| status.since))
     else {
         return 0;
@@ -419,7 +411,7 @@ impl Waker {
                 .filter(|owner| {
                     nodes
                         .iter()
-                        .any(|node| node.id == owner.id && is_agent(node))
+                        .any(|node| node.id == owner.id && node.is_agent())
                 });
             let fired = match agent {
                 None => self.todos.fire_kill_for_user(&self.ctx, &kill),
@@ -541,7 +533,11 @@ impl Waker {
         let told_by_wake = fired
             .iter()
             .any(|f| f.waiter == parent && f.ids.contains(&status.id));
-        if told_by_wake || !nodes.iter().any(|node| node.id == parent && is_agent(node)) {
+        if told_by_wake
+            || !nodes
+                .iter()
+                .any(|node| node.id == parent && node.is_agent())
+        {
             return;
         }
         let Ok(state) = self.reader.load_state().await else {
@@ -577,7 +573,7 @@ impl Waker {
     pub async fn run(self, mut events: rpc::Live) {
         if let Ok(nodes) = self.reader.rail().await {
             let mut gate = self.gate.lock().await;
-            for node in nodes.iter().filter(|node| is_agent(node)) {
+            for node in nodes.iter().filter(|node| node.is_agent()) {
                 if let Some(status) = &node.status() {
                     gate.kinds.insert(node.id.clone(), status.kind);
                 }

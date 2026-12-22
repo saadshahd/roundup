@@ -21,20 +21,11 @@ fn start_agy_with_order(shared: &crate::Shared, prompt: &str) -> (String, Ordina
         let node = rail
             .insert_agent(crate::rail::NewAgent {
                 name: "agy-child",
-                parent: None,
                 work: Some(&Order::work(prompt)),
-                start_attribution: None,
                 visibility: RailVisibility::Shown,
-                spawn_prompt: None,
-                spawner: None,
                 role: Some(SpawnRole::Job),
                 engine: Some("agy"),
-                model: None,
-                effort: None,
-                route_reason: None,
-                mode_prompt: None,
-                pin: None,
-                machine: None,
+                ..Default::default()
             })
             .unwrap();
         let agent = crate::rail::agent_id(&node.id).unwrap();
