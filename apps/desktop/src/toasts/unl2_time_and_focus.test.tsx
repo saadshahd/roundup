@@ -25,7 +25,6 @@ const found = <T,>(value: T | null | undefined): T => {
 
 const cards = () => [...document.querySelectorAll<HTMLElement>(".app-toast")];
 
-/** The user's place: a field outside the notice line, focused before anything happens. */
 const typing = () => {
   const field = document.body.appendChild(document.createElement("textarea"));
 
@@ -38,7 +37,6 @@ const NOTICE_MS = 5000;
 
 const FAILURE_MS = 10_000;
 
-/** The exit animation's room. */
 const EXIT_MS = 400;
 
 type Path = { time: number; raise: (mounted: Mounted) => void | Promise<void> };
@@ -100,7 +98,6 @@ it("unl2a_steady_events_never_keep_the_summary", async () => {
   await settle();
   expect(summary()).toBe(true);
 
-  // One Agent keeps changing, sooner than a notice's time.
   for (let second = 0; second < 10; second += 2) {
     app.emit(status("h", second % 4 === 0 ? "error" : "needs-you"));
     await vi.advanceTimersByTimeAsync(2000);
@@ -132,7 +129,6 @@ it("unl2b_a_press_on_a_toast_or_plus_n_leaves_focus_where_it_was", async () => {
 
   const front = found(cards()[0]);
 
-  // A browser moves focus on a mousedown unless the page prevents it.
   for (const pressed of [front, within(front).getByRole("alert"), within(front).getByRole("button", { name: "Dismiss" }), screen.getByRole("button", { name: "Show 1 more" })]) {
     const press = createEvent.mouseDown(pressed);
 

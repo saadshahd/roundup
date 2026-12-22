@@ -7,7 +7,7 @@ import { createCut } from "./Tip";
 import { Tip } from "../ui/Tip";
 import "./failureLine.css";
 
-export const ErrorLine = (props: { message: string; content?: JSX.Element; notice?: boolean | undefined; details?: string | null | undefined; /** A Toast's region announces its card, so the line stays silent there. */ live?: "off" | undefined }) => {
+export const ErrorLine = (props: { message: string; content?: JSX.Element; notice?: boolean | undefined; details?: string | null | undefined; live?: "off" | undefined }) => {
   const [ref, cut] = createCut(() => props.message);
 
   return (

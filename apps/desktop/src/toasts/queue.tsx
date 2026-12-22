@@ -231,7 +231,7 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
 
   const shown = createMemo(() => Math.min(published().length, MOST_SHOWN));
 
-  /** Shows the newest two Entries and, past three, one summary card standing for the rest. The summary is the oldest card, so it rests last. */
+  /** Shows the newest two Entries and, past three, one summary card standing for the rest. The summary is the oldest card, so it rests last; its count changes in place, since showing it again would restart its time (UNL2a). */
   function sync() {
     runWithOwner(owner, placeCards);
   }
@@ -244,7 +244,6 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
     const summarised = hidden > 0 && displayed.has(MORE);
     const staying = new Set(hidden > 0 && !summarised ? [] : [...cards.map((entry) => entry.id), ...(summarised ? [MORE] : [])]);
 
-    // A card the summary now stands for goes here, or the shared Toast evicts the summary to keep its limit.
     for (const id of displayed) {
       if (staying.has(id)) continue;
 
@@ -252,7 +251,6 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
       toast.remove(id);
     }
 
-    // The count changes in place: showing the summary again would restart its time, so steady events would keep it for ever.
     setOverflow(hidden);
 
     if (hidden > 0 && !summarised) {
