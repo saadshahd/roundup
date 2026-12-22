@@ -25,6 +25,8 @@ pub struct Observers {
     pub(crate) terminal_exit_gate: Option<PathBuf>,
     pub(crate) terminal_input_gate: Option<PathBuf>,
     pub(crate) prompt_effect_gate: Option<PathBuf>,
+    pub(crate) rail_gate: Option<PathBuf>,
+    pub(crate) hang_bound: Option<std::time::Duration>,
     pub(crate) hot_cpu: Option<f64>,
     pub(crate) digest_observer: Option<PathBuf>,
     /// AMG2: bytes Agents may hold, from `RUPD_MEMORY_BUDGET`; half the machine's RAM when unset.
@@ -82,6 +84,11 @@ impl Observers {
             terminal_exit_gate: path("RUPD_TERMINAL_EXIT_GATE"),
             terminal_input_gate: path("RUPD_TERMINAL_INPUT_GATE"),
             prompt_effect_gate: path("RUPD_PROMPT_EFFECT_GATE"),
+            rail_gate: path("RUPD_RAIL_GATE"),
+            hang_bound: std::env::var("RUPD_HANG_BOUND_MS")
+                .ok()
+                .and_then(|millis| millis.parse().ok())
+                .map(std::time::Duration::from_millis),
             hot_cpu: std::env::var("RUPD_HOT_CPU")
                 .ok()
                 .and_then(|percent| percent.parse().ok()),
@@ -289,6 +296,19 @@ pub(crate) fn overview_read_observer(observers: &Observers) -> impl Fn() + Send 
             !gate.is_file()
         });
     }
+}
+
+pub(crate) fn hold_rail_at_gate(gate: PathBuf, agents: Arc<agents::Agents>) {
+    let bound = std::time::Duration::from_secs(30);
+    std::thread::spawn(move || {
+        if wait_for_gate(gate_dir(&gate), bound, || gate.is_file()) != Ok(true) {
+            return;
+        }
+        agents.with_rail_held(|| {
+            let _ = std::fs::write(gate.with_extension("arrived"), "");
+            let _ = wait_for_gate(gate_dir(&gate), bound, || !gate.is_file());
+        });
+    });
 }
 
 /// B6's isolated exit observer keeps a Terminal's exit unconfirmed while its gate file exists.
