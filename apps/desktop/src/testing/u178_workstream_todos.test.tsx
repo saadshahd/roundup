@@ -64,7 +64,6 @@ it("u2773c_todos_external_change_keeps_original", async () => {
   const original = todo(1, { title: "conflict target", body: "original base" });
   const { connected, app, store } = await mount(original);
   const field = await openBody(original.id, "original base");
-  // The body saves as it is typed, so the Daemon already refuses the first save.
   app.handlers["todo.update"] = () => { throw new RpcError(-32003, "Todo changed since editing began"); };
 
   fireEvent.input(field, { target: { value: "  my edit\n🧪  " } });

@@ -99,7 +99,6 @@ export const mountRegistryLayers = (reverse: boolean, nested: boolean, editors =
     {reverse && <Top />}
     {nested ? <main><section aria-label="Drawer region"><Drawer /></section></main> : <section aria-label="Drawer region"><Drawer /></section>}
     {!reverse && <Top />}
-    {/* ui-sdk renders a popup beside its trigger unless it is given a container: the menu mounts here so the top layer is no DOM descendant of the Drawer below it. */}
     <div ref={setLayers} data-registry-layers />
   </div>, { container: document.body });
 };

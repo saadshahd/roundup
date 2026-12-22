@@ -77,7 +77,6 @@ const launches: TimedAction[] = [
 ];
 
 it("u6000a_key_to_starting_stays_under_the_frame_budget", async () => {
-  // The first mount warms the module graph and the document; it is not a sample.
   await framesLate(launches[0]!);
   const samples: number[] = [];
 

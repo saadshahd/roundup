@@ -17,7 +17,6 @@ type Core = { _core: { _bufferService: { buffer: { x: number } }; _inputHandler:
 
 const hasCore = (terminal: Terminal): terminal is Terminal & Core => "_core" in terminal;
 
-/** The Kitty spec moves the cursor past a placement unless `C=1`: right of its last column, on its last row. */
 const advance = (terminal: Terminal, cols: number, rows: number) => {
   // SAFETY: pinned xterm 6.1 keeps the cursor on `_core._bufferService.buffer` and moves a line through `_core._inputHandler.lineFeed`.
   if (!hasCore(terminal)) return;
@@ -31,10 +30,6 @@ const advance = (terminal: Terminal, cols: number, rows: number) => {
 
 type Blobs = { acquire: (path: string, owner: string) => Promise<string | null>; release: (owner: string) => void; retain: (live: ReadonlySet<string>) => void };
 
-/**
- * WebKit keeps the decoded bitmap of an `asset:` image in its memory cache after the element is gone.
- * A picture is read once per path into a blob URL that is revoked when its last element leaves the viewport, so nothing outlives the view.
- */
 const blobStore = (): Blobs => {
   const byPath = new Map<string, { url: Promise<string | null>; owners: Set<string> }>();
   const pathOf = new Map<string, string>();
@@ -108,10 +103,6 @@ const pictureElement = (slice: Slice, blobs: Blobs): HTMLImageElement => {
   return image;
 };
 
-/**
- * xterm hides a decoration while the alternate buffer is active and stops placing it, and a fullscreen program such as Claude Code draws there.
- * `showInAlternate` shows the cells in the alternate buffer's viewport at the size xterm would give them; the normal buffer stays xterm's.
- */
 const showInAlternate = (terminal: Terminal, element: HTMLElement, marker: IMarker, cells: { x: number; width: number; height: number }, cellSize: () => { width: number; height: number }) => {
   const buffer = terminal.buffer.active;
   const line = marker.line - buffer.viewportY;
@@ -127,7 +118,6 @@ const showInAlternate = (terminal: Terminal, element: HTMLElement, marker: IMark
   element.style.height = `${cells.height * cellHeight}px`;
 };
 
-/** One layout read of the screen's size serves every slice drawn in the same task. */
 const cellSizer = (terminal: Terminal) => {
   let measured: { width: number; height: number } | null = null;
 
@@ -145,7 +135,6 @@ const cellSizer = (terminal: Terminal) => {
 
 type Mark = { id: string; row: number | undefined; col: number | undefined };
 
-/** The glyph of a placeholder paints up to two cells right of its own: how many of the two cells after a run are blank, and so covered with the picture's decoration (program text there stays). */
 const spillCells = (terminal: Terminal, run: Run): number => {
   const text = rowAt(terminal.buffer.active, run.line);
   let blank = 0;
@@ -218,7 +207,6 @@ const runsOnLine = (terminal: Terminal, line: number, cell: IBufferCell, runs: R
   }
 };
 
-/** A run is consecutive placeholder cells with one image id (the foreground colour) whose column diacritics count up on one row diacritic. */
 const runsIn = (terminal: Terminal, from: number, to: number): Run[] => {
   const cell = terminal.buffer.active.getNullCell();
   const runs: Run[] = [];
@@ -260,7 +248,6 @@ const extentReach = (terminal: Terminal) => {
   };
 };
 
-/** A replay writes in every frame: after BUSY_FRAMES of them in a row the viewport is reconciled once per STREAM_MS, and a picture draws only once its slice stayed in view across two of those reconciles, since pictures that scroll past within one would be drawn and released unseen. */
 const streamScheduler = (reconcile: (streaming: boolean) => void) => {
   let frame: number | null = null;
   let timer = false;
@@ -495,7 +482,6 @@ export const attachPictures = (terminal: Terminal) => {
   const listeners = [terminal.onWriteParsed(scheduler.written), terminal.onScroll(schedule), terminal.onResize(schedule)];
 
   return {
-    /** A snapshot lists the pictures its screen still references; the placeholder cells find them again. */
     setKnown: (pictures: Record<string, string> | null | undefined) => {
       forget(() => false);
       known = new Map(Object.entries(pictures ?? {}).map(([id, path]) => [id, { path }]));

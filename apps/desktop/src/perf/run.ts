@@ -13,17 +13,14 @@ import { runSwitchWorkload } from "./switch_run";
 
 const KEYS = 1000;
 
-/** The Terminal's program prints this once its tty is raw (`crates/perf`), so no key is typed into a line-edited tty. */
 export const READY = "ready";
 
 export const SETUP_BOUND_MS = 10_000;
 
-/** The whole of typing, warm-up included: 1100 keys take about 70 s, so this leaves room under the runner's 240 s for a slow machine, and a run that drops every key still reports. */
 export const TYPING_BOUND_MS = 150_000;
 
 const FRAMES = 60;
 
-/** A report holds every hop, so it is a few KiB; one write that large into a tty under the stream is the likeliest to be cut short. */
 const WRITE_CHUNK = 4096;
 
 export const writeInChunks = async (bytes: Uint8Array, write: (chunk: Uint8Array) => Promise<void>): Promise<void> => {
@@ -34,7 +31,6 @@ export const PROBE_STARTED = "roundup-keystroke-probe started";
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Settles with `work`, or rejects naming `step` once `ms` pass: a setup call that never answers must still end in a report line, with its cause. */
 export const bounded = <T>(work: Promise<T>, ms: number, step: string): Promise<T> =>
   Promise.race([work, sleep(ms).then(() => Promise.reject(new Error(`${step} did not finish within ${ms} ms`)))]);
 
@@ -80,7 +76,6 @@ export const appears = <T>(find: () => T | null, what: string): Promise<T> =>
     }, SETUP_BOUND_MS);
   });
 
-/** About 8.3 or 16.7 ms at full rate, far more when throttled behind other windows. */
 export const frameMs = (step: string): Promise<number> =>
   new Promise((resolve, reject) => {
     let first = 0;
@@ -111,7 +106,6 @@ export const frameMs = (step: string): Promise<number> =>
     requestAnimationFrame(tick);
   });
 
-/** The smallest step `performance.now()` takes, which is 1 ms in WKWebView. */
 export const timerResolutionMs = (): number => {
   let smallest = Infinity;
 
@@ -143,7 +137,6 @@ type PerfReport =
 
 export const INPUT = "textarea.xterm-helper-textarea, .gpu-terminal-sentinel";
 
-/** The native surface takes the synthetic keydown alone (`attachNativeSurfaceInput`); xterm follows the browser's cancellation rule: it can send the key on keydown, so forcing keypress would write the same identity twice. */
 export const press = (target: HTMLElement) => {
   if (!(target instanceof HTMLTextAreaElement)) {
     target.dispatchEvent(new KeyboardEvent("keydown", { key: "a", code: "KeyA", keyCode: 65, bubbles: true, cancelable: true }));
@@ -182,14 +175,12 @@ export const reportTerminal = <E extends Pick<Emulator, "write">>(create: (id: s
       if (id === expected && target === null) { target = id; announce(); }
     },
     target: () => target,
-    /** Typing goes into the same Terminal as the report; an Agent can already have an xterm input earlier in the document. */
     input: () => [...document.querySelectorAll<HTMLElement>(".bubble[data-bubble]")]
       .find((bubble) => bubble.dataset.bubble === target)
       ?.querySelector<HTMLElement>(INPUT) ?? null,
     createEmulator: (id: string): E => {
       const emulator = create(id);
       const decoder = new TextDecoder();
-      // A PTY may split READY anywhere; retain its preceding newline without buffering an unbounded output line.
       let tail = "\n";
 
       return {
@@ -217,8 +208,6 @@ export const reportTerminal = <E extends Pick<Emulator, "write">>(create: (id: s
 
 const readyTerminal = async (app: Pick<AppSeam, "rpc">, terminal: ReturnType<typeof reportTerminal>, id: string): Promise<void> => {
   terminal.select(id);
-  // Read the retained log, not the screen snapshot: READY may already have scrolled off the grid.
-  // Keep this decoder separate from xterm's live decoder so overlapping bytes cannot splice a false line.
   let reading = true;
 
   const retained = async () => {
@@ -240,7 +229,6 @@ const readyTerminal = async (app: Pick<AppSeam, "rpc">, terminal: ReturnType<typ
 
       tail = text.slice(-(READY.length + 2));
 
-      // A folded bubble may not parse live output yet; keep checking the log until readiness or the outer bound.
       if (read.next <= after || !read.truncated) await sleep(50);
       after = read.next;
     }
@@ -267,7 +255,6 @@ export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnT
   }
 
   await appears(() => document.querySelector('[role="treeitem"][aria-selected="true"]'), "the new Workstream's selected row");
-  // Agent focus folds a shell bubble and pauses its parsing; open the shell only after that input exists.
   await appears(
     () => [...document.querySelectorAll(INPUT)].find((input) => !input.closest(".bubble[data-bubble]")) ?? null,
     "the new Workstream's Agent input",
@@ -282,7 +269,6 @@ export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnT
 
     await appears(() => fresh()[0]?.querySelector<HTMLElement>(INPUT) ?? null, "the shell Terminal's input");
 
-    // A Terminal still opening wears a placeholder key, and its bubble is replaced when `terminal.open` answers: only a listed id is one the Daemon accepts.
     const listed = async () => {
       const ids = new Set((await app.rpc("terminal.list", null)).map((terminal) => terminal.id));
 
@@ -304,10 +290,8 @@ export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnT
   return input;
 };
 
-/** Snapshots count raw bytes without draining a never-ending log. */
 type FloodEvidence = { id: string; command: string; opened: boolean; samples: { at_ms: number; bytes: number; state: "visible" | "folded" }[]; bytes: number; bytes_per_second: number; interval_ms: number };
 
-/** A producer is silent only when a full window passes with no new bytes; two samples a few ms apart prove nothing. */
 const SILENCE_WINDOW_MS = 500;
 
 export const startFlood = async (app: Pick<AppSeam, "rpc">, input: HTMLElement, retain: (evidence: FloodEvidence) => void = () => {}) => {
@@ -377,7 +361,6 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
     await writeInChunks(new TextEncoder().encode(line), async (data) => void (await bounded(app.rpc("terminal.write", { id, data: toBase64(data) }), SETUP_BOUND_MS, "the keystroke report write")));
   };
 
-  /** A second shell Terminal, so a Terminal step always has one other than the last picked. */
   const seedSwitcher = async (shell: string) => {
     await bounded(prepareFixture(app, cwd, shell), SETUP_BOUND_MS * 3, "the tree-40 fixture setup");
 
@@ -425,13 +408,11 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
     let frame: number | undefined;
 
     const textarea = await terminalReady(app, terminal, workload === "flood" ? async (input) => {
-      // A live yes can starve drawing; sample the display period before load so it cannot block typing.
       frame = await frameMs("the display frames before flood");
       flood = await startFlood(app, input, (evidence) => { floodEvidence = evidence; });
       await flood.sample();
     } : undefined);
 
-    // A window drawn at no rate gives no animation frame: the run must say so rather than wait for one.
     frame ??= await frameMs("the display frames");
     const timerResolution = timerResolutionMs();
     const id = terminal.target();
@@ -457,7 +438,6 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
     await flood?.sample();
     const measured = await exchange();
     const keystroke = recorder.report(measured.samples, exchanges, timerResolution, WARMUP_KEYS);
-    // A flood build keeps its one question, so only the idle build runs the Switcher loops.
     const switcher = workload === "idle" ? await switchReport(id) : {};
 
     await report({
@@ -483,7 +463,6 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
         let id = terminal.target();
 
         if (id === null) {
-          // Setup can fail before a Bubble exists. A run-owned Project shell reports that step without starting an Agent.
           id = (await bounded(app.rpc("terminal.open", { workstream: null }), SETUP_BOUND_MS, "the diagnostic Terminal open")).terminal_id;
           await readyTerminal(app, terminal, id);
         }
