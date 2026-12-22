@@ -1,6 +1,10 @@
 import type { Kind } from "@contracts/Kind";
 import { clockTime, copy as sharedCopy, wordsOf } from "../sharedCopy";
 import type { Capability } from "@contracts/extension/Capability";
+import type { DecideVerdict } from "@contracts/extension_settings/DecideVerdict";
+import type { LastAnswer } from "@contracts/extension_settings/LastAnswer";
+
+const VERDICTS: Record<DecideVerdict, string> = { asks: "the Agent asks you something", reports: "the Agent asks nothing", approve: "allow", hold: "left for you", unsure: "not sure" };
 
 const dayAndTime = (at: number) => new Date(at * 1000).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", numberingSystem: "latn" });
 
@@ -56,7 +60,6 @@ export const copy = {
   add: "Add machine",
   machineOnline: "Online",
   machineOffline: "Offline",
-  machineRemove: sharedCopy.remove,
   removeNamed: (name: string) => `Remove ${name}`,
   machineRemoveQuestion: (name: string) => ({ title: sharedCopy.removeQuestion(name), message: "roundup forgets this Machine. Its Agents show offline and nothing of roundup is deleted. Add it again to use it.", okLabel: sharedCopy.remove, cancelLabel: sharedCopy.keep }),
   machineUpdateLabel: (name: string) => `Update ${name}`,
@@ -352,6 +355,17 @@ export const copy = {
   extensionOff: "Turned off",
   extensionShadowed: "Not used",
   extensionFacts: (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · "),
+  lastAnswer: (last: LastAnswer) => {
+    if (last.state === "unasked") return "No answer yet";
+
+    const at = new Date(last.at);
+    const today = at.toDateString() === new Date().toDateString();
+    const when = today ? clockTime.format(at) : `${at.toLocaleDateString("en-GB", { month: "short", day: "numeric" })}, ${clockTime.format(at)}`;
+
+    return last.state === "answered"
+      ? copy.extensionFacts(`Last answer ${when}`, last.point, VERDICTS[last.verdict], `${(last.ms / 1000).toFixed(1)} s`)
+      : copy.extensionFacts(`Last error ${when}`, last.point, last.cause);
+  },
   addTitle: (name: string) => `Add ${name}?`,
   addMessage: (source: string, version: string | null | undefined, asks: string) => `It comes from ${source}${version ? `, version ${version}` : ""}.\n${asks ? `It asks to: ${asks}.` : "It asks for no capability."}`,
   updateTitle: (name: string) => `Update ${name}?`,
