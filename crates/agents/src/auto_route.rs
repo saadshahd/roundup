@@ -344,7 +344,12 @@ mod tests {
             cand("first", Tier::Subscription, 80.0, 2.0, 1.0, 8),
             cand("last", Tier::Subscription, 80.0, 2.0, 1.0, 8),
         ];
-        assert_eq!(auto_route(WorkClass::JobBuild, &ord(), &pool).unwrap().index, 0);
+        assert_eq!(
+            auto_route(WorkClass::JobBuild, &ord(), &pool)
+                .unwrap()
+                .index,
+            0
+        );
     }
 
     #[test]

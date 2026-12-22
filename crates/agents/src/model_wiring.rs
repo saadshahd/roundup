@@ -78,7 +78,13 @@ impl Agents {
             .any(|(id, _)| *id == routed.engine);
         let (model, effort) = if class == auto_route::WorkClass::Door {
             (model, effort)
-        } else if builder && on_claude_code {
+        } else if builder
+            && on_claude_code
+            && !history.exhausted.contains_key(&(
+                routed.engine.clone(),
+                models::default_for(models::Work::Builder).0.to_owned(),
+            ))
+        {
             let (default_model, default_effort) = models::default_for(models::Work::Builder);
             (
                 model.or_else(|| Some(default_model.to_owned())),
@@ -88,7 +94,15 @@ impl Agents {
             (model.or(routed.model), effort.or(routed.effort))
         };
         let mut pair = self.choose(Role::Agent, Some(routed.engine), model, effort)?;
-        pair.route_reason = routed.route_reason;
+        pair.route_reason = routed.route_reason.map(|reason| {
+            let why = reason.split_once(": ").map_or("", |(_, why)| why);
+            format!(
+                "{} {} {}: {why}",
+                pair.engine,
+                pair.model.as_deref().unwrap_or_default(),
+                pair.effort.as_deref().unwrap_or_default()
+            )
+        });
         Ok(pair)
     }
 
