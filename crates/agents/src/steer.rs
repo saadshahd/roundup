@@ -159,8 +159,8 @@ impl Shared {
 impl Shared {
     /// A26b: a Claude Code Agent whose `roundup` MCP server is on takes its first prompt once that
     /// server has reported its Channel, so a first turn never finds a `roundup` tool missing. The
-    /// wait ends at the connection, or at `first_prompt_bound`, or when the Channel is `missing`;
-    /// an Attempt that already reported adds no wait.
+    /// wait ends at the connection, `first_prompt_bound`, a `missing` Channel, or (TS14) `idle`
+    /// with a listening inbox, which can come later than `idle`.
     async fn wait_for_channel(&self, id: &str, attempt: &str) {
         let mcp = self
             .rail()
@@ -179,17 +179,22 @@ impl Shared {
         let ready = async {
             loop {
                 let observed = self.events.observed.notified();
-                let pending = {
+                let idle = {
                     let runs = self.runs();
-                    runs.agent(id).is_some_and(|agent| {
-                        agent.slot.attempt() == attempt
-                            && channel_in(Some(agent)) == Some(Channel::Pending)
-                            && !matches!(&agent.slot, Slot::Running(run)
+                    runs.agent(id)
+                        .filter(|agent| {
+                            agent.slot.attempt() == attempt
+                                && channel_in(Some(agent)) == Some(Channel::Pending)
+                        })
+                        .map(|agent| {
+                            matches!(&agent.slot, Slot::Running(run)
                                 if run.view().status.as_ref().is_some_and(|s| s.kind == Kind::Idle))
-                    })
+                        })
                 };
-                if !pending {
-                    return;
+                match idle {
+                    None => return,
+                    Some(true) if self.wiring.inbox_listening(id.to_owned()).await => return,
+                    Some(_) => {}
                 }
                 observed.await;
             }
