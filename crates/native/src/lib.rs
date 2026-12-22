@@ -1,4 +1,3 @@
-//! Native integration owns Objective-C objects and thread obligations; callers supply only safe handles.
 #[cfg(all(feature = "app", target_vendor = "apple"))]
 mod error;
 #[cfg(all(feature = "app", target_vendor = "apple"))]
@@ -17,7 +16,6 @@ mod capture;
 #[cfg(all(feature = "app", target_vendor = "apple"))]
 pub use capture::{CapturePanel, CapturePanelState, register_capture};
 
-// WKPreferences requires the process main thread, so these actual-WebKit proofs use a main-thread harness.
 #[cfg(test)]
 fn main() {
     #[cfg(all(feature = "app", target_vendor = "apple"))]
@@ -43,7 +41,6 @@ mod transparency;
 #[cfg(all(feature = "app", target_vendor = "apple"))]
 pub use transparency::watch_transparency;
 
-/// External error messages may carry window titles, paths or user text.
 #[cfg(all(feature = "app", target_vendor = "apple"))]
 fn diagnostic(operation: &'static str, error: &tauri::Error) {
     let cause = match error {

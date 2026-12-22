@@ -6,7 +6,6 @@ import { Kind } from "../src/schema.ts";
 
 const feature = Kind.parse(JSON.parse(readFileSync(new URL("../defaults/kinds/feature.json", import.meta.url), "utf8")));
 
-/** `feature` cut to the loop under test: checking, fixing and a final reviewing step. */
 const loop = Kind.parse({
 	...feature,
 	machine: {

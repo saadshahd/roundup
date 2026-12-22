@@ -110,8 +110,32 @@ fn model_flag(launch: &Value) -> Option<String> {
     argv[at + 1].as_str().map(str::to_owned)
 }
 
-#[tokio::test]
-async fn cc2_a_failed_check_moves_a_builder_to_opus_once() {
+async fn spawn_from_door(run: &Run, extra: Value) -> Value {
+    let door = run
+        .user
+        .request(
+            "rail.createWorkstream",
+            json!({"name":"team","parent":null}),
+        )
+        .await
+        .unwrap();
+    let caller = Client::connect(&run.daemon.socket).await.unwrap();
+    caller
+        .request(
+            "daemon.identify",
+            json!({"actor":{"kind":"agent","id":door["id"]}}),
+        )
+        .await
+        .unwrap();
+    let mut params = json!({"name":"builder","cwd":run.dir.path(),"role":"job"});
+    params
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    caller.request("agent.spawn", params).await.unwrap()
+}
+
+async fn failed_check_moves_to_opus_once(spawn_engine: Option<&str>) {
     let run = Run::start_with(forge).await;
     run.user
         .request("project.setWorktrees", json!({"on": true, "check": null}))
@@ -133,13 +157,11 @@ async fn cc2_a_failed_check_moves_a_builder_to_opus_once() {
         )
         .await
         .unwrap();
-    let node = caller
-        .request(
-            "agent.spawn",
-            json!({"name":"builder","cwd":run.dir.path(),"role":"job","engine":"claude-code"}),
-        )
-        .await
-        .unwrap();
+    let mut params = json!({"name":"builder","cwd":run.dir.path(),"role":"job"});
+    if let Some(engine) = spawn_engine {
+        params["engine"] = json!(engine);
+    }
+    let node = caller.request("agent.spawn", params).await.unwrap();
     let id = node["id"].as_str().unwrap().to_owned();
     tokio::time::timeout(BOUND, async {
         while model_of(&run, &id).await.as_deref() != Some("opus") {
@@ -171,4 +193,49 @@ async fn cc2_a_failed_check_moves_a_builder_to_opus_once() {
         assert_eq!(argv[at + 1], "medium");
     }
     assert_eq!(model_of(&run, &id).await.as_deref(), Some("opus"));
+}
+
+#[tokio::test]
+async fn cc2_a_failed_check_moves_a_builder_to_opus_once() {
+    failed_check_moves_to_opus_once(Some("claude-code")).await;
+}
+
+#[tokio::test]
+async fn ar11_a_builder_routed_on_automatic_moves_to_opus_once_when_a_check_fails() {
+    failed_check_moves_to_opus_once(None).await;
+}
+
+#[tokio::test]
+async fn ar11_a_builder_routed_on_automatic_starts_on_sonnet() {
+    let run = Run::start_with(forge).await;
+    let node = spawn_from_door(&run, json!({})).await;
+    let id = node["id"].as_str().unwrap();
+    assert_eq!(model_of(&run, id).await.as_deref(), Some("sonnet"));
+}
+
+#[tokio::test]
+async fn ar11_a_door_routed_on_automatic_is_not_started_on_haiku() {
+    let run = Run::start_with(forge).await;
+    let door = run
+        .user
+        .request(
+            "rail.createWorkstream",
+            json!({"name":"team","parent":null}),
+        )
+        .await
+        .unwrap();
+    let id = door["id"].as_str().unwrap();
+    run.user
+        .request("rail.startDoor", json!({"id":id}))
+        .await
+        .unwrap();
+    assert_eq!(model_of(&run, id).await, None);
+}
+
+#[tokio::test]
+async fn ar11_a_start_naming_a_model_is_not_overridden_by_the_default() {
+    let run = Run::start_with(forge).await;
+    let node = spawn_from_door(&run, json!({"model":"opus"})).await;
+    let id = node["id"].as_str().unwrap();
+    assert_eq!(model_of(&run, id).await.as_deref(), Some("opus"));
 }

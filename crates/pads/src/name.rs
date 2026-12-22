@@ -1,5 +1,3 @@
-//! Pad names become file names, so they must not be able to escape the pads directory.
-
 use crate::Error;
 
 pub fn validate(name: &str) -> Result<(), Error> {

@@ -1,24 +1,6 @@
-use crate::daemon::{self, aimock, rail_tree};
+use crate::daemon::{self, rail_tree};
 
-use serde_json::{Value, json};
-
-pub async fn as_door(project: &daemon::Project, door: &str) -> rpc::Client {
-    let actor = project.client().await;
-    actor
-        .request(
-            "daemon.identify",
-            contracts::IdentifyParams {
-                actor: contracts::Actor {
-                    kind: contracts::ActorKind::Agent,
-                    id: door.to_owned(),
-                    parent: None,
-                },
-            },
-        )
-        .await
-        .unwrap();
-    actor
-}
+use serde_json::Value;
 
 pub async fn child_of(client: &rpc::Client, parent: &str) -> String {
     rail_tree(client)
@@ -28,27 +10,6 @@ pub async fn child_of(client: &rpc::Client, parent: &str) -> String {
         .unwrap()
         .base
         .id
-}
-
-pub async fn workstream(client: &rpc::Client, name: &str) -> String {
-    client
-        .request(
-            "rail.createWorkstream",
-            json!({"name": name, "parent": null}),
-        )
-        .await
-        .unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned()
-}
-
-pub fn requests_holding(model: &aimock::Model, needle: &str) -> usize {
-    model
-        .journal()
-        .iter()
-        .filter(|entry| user_texts(entry).iter().any(|text| text.contains(needle)))
-        .count()
 }
 
 pub fn user_texts(entry: &Value) -> Vec<String> {
@@ -66,24 +27,6 @@ pub fn user_texts(entry: &Value) -> Vec<String> {
             None => message["content"].as_str().unwrap_or_default().to_owned(),
         })
         .collect()
-}
-
-pub async fn started_door(client: &rpc::Client) -> String {
-    let door = client
-        .request(
-            "rail.createWorkstream",
-            json!({"name": "team", "parent": null}),
-        )
-        .await
-        .unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    client
-        .request("rail.startDoor", json!({"id": door}))
-        .await
-        .unwrap();
-    door
 }
 
 pub fn conversation_entries(project: &daemon::Project) -> Vec<Value> {
