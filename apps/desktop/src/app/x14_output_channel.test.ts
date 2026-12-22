@@ -6,7 +6,6 @@ import { createTauriApp } from "./tauri";
 
 afterEach(clearMocks);
 
-/** A Tauri host that records the output commands and keeps the channels it was given. */
 const host = (offset = 7) => {
   const channels: Channel<ArrayBuffer | { gap: { from: number; to: number } }>[] = [];
   const stopped: unknown[] = [];

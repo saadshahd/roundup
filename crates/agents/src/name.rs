@@ -1,24 +1,15 @@
-//! The Rail name an Agent takes from its first prompt.
-
-/// What an Agent is called until its first prompt names it.
 pub const UNNAMED: &str = "New Agent";
 
 use crate::claude_code::{CONTEXT_START, LEAD_IN};
 
-/// What a Workstream is called until its Door's first prompt names it (U6545b); `New Workstream` is
-/// the stem stored Workstreams still carry.
 const WORKSTREAM_STEMS: [&str; 2] = ["Workstream", "New Workstream"];
 
 const FILLER: [&str; 11] = [
     "a", "an", "the", "to", "of", "in", "on", "for", "and", "please", "i",
 ];
 
-/// U6380a: the longest a Rail name may be.
 pub const MAX_CHARS: usize = 42;
 
-/// A29: a leading `LEAD_IN` is not part of `prompt`.
-/// The first three words of `prompt` that are not filler, each capitalised and joined by a space
-/// (U6380a). `None` when no word is left.
 pub fn from_prompt(prompt: &str) -> Option<String> {
     let prompt = prompt.strip_prefix(LEAD_IN).unwrap_or(prompt);
     let prompt = prompt
@@ -36,8 +27,6 @@ pub fn from_prompt(prompt: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_owned())
 }
 
-/// U6380a: `text` without the tokens that are not task words: one starting with `/` or `@`, one
-/// holding `://`, and an `[Image #N]` placeholder.
 fn task_text(text: &str) -> String {
     let mut plain = String::with_capacity(text.len());
     let mut rest = text;
@@ -61,8 +50,6 @@ fn task_text(text: &str) -> String {
         .join(" ")
 }
 
-/// A9: the Rail name Claude Code's own session title gives: each word's first letter upper-cased
-/// and the rest kept, cut to 42 characters. `None` when the title holds no word.
 pub fn from_title(title: &str) -> Option<String> {
     let joined: String = title
         .split_whitespace()
@@ -76,8 +63,6 @@ pub fn from_title(title: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_owned())
 }
 
-/// U6380b: whether `name` is a Workstream's placeholder, `Workstream` or `Workstream 2`…, or the
-/// older `New Workstream` or `New Workstream 2`…
 pub fn is_workstream_placeholder(name: &str) -> bool {
     WORKSTREAM_STEMS.iter().any(|stem| {
         name.strip_prefix(stem).is_some_and(|rest| {
@@ -96,8 +81,6 @@ fn capitalise(word: &str) -> String {
     })
 }
 
-/// A27: `text` without its tags. A `<` followed by a letter, `/` or `!` opens a tag that ends at the
-/// next `>`, or at the end of `text`; any other `<` is text.
 fn strip_tags(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -105,7 +88,6 @@ fn strip_tags(text: &str) -> String {
         out.push_str(&rest[..at]);
         let after = &rest[at + 1..];
         if after.starts_with(|c: char| c.is_alphabetic() || c == '/' || c == '!') {
-            // A tag is replaced by a space so the words around it stay apart.
             out.push(' ');
             rest = after.find('>').map_or("", |end| &after[end + 1..]);
         } else {
@@ -117,13 +99,11 @@ fn strip_tags(text: &str) -> String {
     out
 }
 
-/// U9532a: the refusal for a name over `MAX_CHARS`, counting the trimmed name; one source for spawn, Mode and rename.
 pub fn too_long(name: &str) -> Option<String> {
     let n = name.trim().chars().count();
     (n > MAX_CHARS).then(|| format!("name is {n} characters; at most {MAX_CHARS} are allowed"))
 }
 
-/// A28: the name a spawning Agent gave its child, trimmed; `Err` says why it is not a name.
 pub fn given(name: &str) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
@@ -137,8 +117,6 @@ pub fn given(name: &str) -> Result<String, String> {
     }
 }
 
-/// U176: the first of `name`, `name 2`, `name 3`, … that is not in `taken`. `name` is cut so the
-/// whole stays within 42 characters.
 pub fn unique<'a>(name: &str, taken: impl IntoIterator<Item = &'a str>) -> String {
     let taken: Vec<&str> = taken.into_iter().collect();
     if !taken.contains(&name) {

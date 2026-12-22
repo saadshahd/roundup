@@ -21,10 +21,8 @@ const RowIcon = (props: { name: "rotate-cw" | "pause" | "play" | "more"; label: 
   </IconButton>
 );
 
-/** U7488a: one fixed slot per action; an absent action leaves its slot in place and empty, so every action sits at one x on every row. */
 const Slot = (props: { name: "restart" | "run" | "more"; children?: JSX.Element }) => <span class="action-slot" data-slot={props.name}>{props.children}</span>;
 
-/** U426/U7488a/b: restart, play or stop, and more, each in its slot; the shared reveal (rowButton.styles.css) shows them on hover, focus and selection without moving them. */
 export const RowIcons = (props: { actions: RowActions; children?: JSX.Element }) => {
   const own = () => props.actions.kind === "workstream" || props.actions.kind === "agent" ? props.actions : undefined;
 

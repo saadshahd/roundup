@@ -1,6 +1,3 @@
-//! `Git::state` still reads where `git2` cannot open the repository (reftable) or the
-//! Project is on a Machine.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -183,7 +180,6 @@ impl Fold {
         self.reads
     }
 
-    /// Also reads a rename's other side, so git2 pairs it again.
     fn read_path(&mut self, repo: &Repository, path: &Path) -> Result<(), git2::Error> {
         let Ok(relative) = path
             .strip_prefix(&self.root)
@@ -588,7 +584,6 @@ pub(super) fn integrated(
     if merged.has_conflicts() {
         return Ok(false);
     }
-    // Compared in memory: the fold writes no object.
     let changed = repo.diff_tree_to_index(Some(&ours.tree()?), Some(&merged), None)?;
     Ok(changed.deltas().len() == 0)
 }
@@ -639,7 +634,6 @@ fn unlanded_commits(
     })
 }
 
-/// None for a merge, which git never matches by patch.
 pub(super) fn patch_id(repo: &Repository, oid: Oid) -> Result<Option<Oid>, git2::Error> {
     let mut options = DiffOptions::new();
     options.show_binary(true);

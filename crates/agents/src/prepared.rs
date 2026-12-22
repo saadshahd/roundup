@@ -1,7 +1,3 @@
-//! G2542: prepared directories. Assignment reserves an enrolled directory in the Rail before
-//! its branch changes, switches it without force, then waits for the Project's readiness
-//! command; a failure leaves the directory unavailable until `project.prepareDirectory` passes.
-
 use std::process::Stdio;
 
 use contracts::project::Prepared;
@@ -9,13 +5,10 @@ use contracts::project::Prepared;
 use super::*;
 use crate::worktree_wiring::real_paths;
 
-/// A cold `setup` command may take minutes; it still ends.
 const SETUP_TIMEOUT: Duration = Duration::from_secs(3600);
 const TAIL_LINES: usize = 20;
 const TAIL_BYTES: usize = 16 * 1024;
 
-/// Ends a command's whole process group on drop: on timeout, on cancellation, and after exit so a
-/// hook's stray descendants do not outlive the phase.
 pub(crate) struct Group(pub(crate) rustix::process::Pid);
 
 impl Drop for Group {
@@ -24,7 +17,6 @@ impl Drop for Group {
     }
 }
 
-/// The last `TAIL_LINES` lines of `text`, at most `TAIL_BYTES` bytes.
 fn tail(text: &[u8]) -> String {
     let text = String::from_utf8_lossy(text);
     let lines: Vec<&str> = text.lines().collect();
@@ -42,8 +34,6 @@ fn tail(text: &[u8]) -> String {
         .collect()
 }
 
-/// Run `command` with `sh -c` in `dir`. The error names the phase, path, exit status when there
-/// is one, and the tail of the combined output.
 async fn run_command(
     phase: &str,
     dir: &Path,
@@ -109,7 +99,6 @@ fn invalid(message: impl Into<String>) -> RpcError {
 }
 
 impl Agents {
-    /// Whether Agents start in enrolled directories: `worktrees` on and a directory enrolled.
     pub(super) fn prepared_mode(&self) -> Result<Option<Prepared>, RpcError> {
         let rail = self.shared.rail();
         if !rail.get_worktrees()?.on {
@@ -119,8 +108,6 @@ impl Agents {
         Ok((!prepared.enrolled.is_empty()).then_some(prepared))
     }
 
-    /// `project.setPrepared`: enrolment is explicit local configuration, validated here and nowhere
-    /// discovered. A directory in use stays enrolled until its Agent is gone.
     pub(super) async fn set_prepared(&self, prepared: Prepared) -> Result<(), RpcError> {
         if prepared.readiness.as_deref() == Some("") || prepared.setup.as_deref() == Some("") {
             return Err(invalid("readiness and setup must not be empty"));
@@ -197,8 +184,6 @@ impl Agents {
         Ok(())
     }
 
-    /// `project.prepareDirectory`: run the Project's `setup`, then its readiness command, in an
-    /// enrolled directory no Agent holds; success makes it available again.
     pub(super) async fn prepare_directory(&self, path: &str) -> Result<(), RpcError> {
         let config = self.shared.rail().get_prepared()?;
         let canonical = Path::new(path)
@@ -250,9 +235,6 @@ impl Agents {
         }
     }
 
-    /// G2542a, G2542c: give node `id` exclusive use of one enrolled directory and wait for its
-    /// readiness command; returns `cwd` mapped into it, like `provision_worktree`. No directory
-    /// available is an error that changes no files; nothing falls back to another checkout.
     pub(super) async fn assign_prepared(
         &self,
         id: &str,
@@ -286,7 +268,6 @@ impl Agents {
                 reasons.push(format!("{dir}: preparing"));
                 continue;
             }
-            // The reservation is durable before any git command touches the directory.
             if !self
                 .shared
                 .rail()
@@ -358,8 +339,6 @@ impl Agents {
         )))
     }
 
-    /// Park the directory and drop the reservation; when parking is refused (edits), the
-    /// reservation stays and the directory stays unavailable until reconciled.
     async fn undo_prepared(&self, id: &str, plan: &worktree::Provision) {
         let (git, project) = self
             .shared

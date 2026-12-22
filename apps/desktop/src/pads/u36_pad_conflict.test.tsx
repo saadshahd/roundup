@@ -18,7 +18,6 @@ import { notice, notices } from "../testing/notices";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-/** The user owns `release-checklist`, edits it to a dirty draft, then another Actor's `pad.changed` arrives. */
 const openConflict = async () => {
   const { app, state, calls } = await openShelf([
     padOf("release-checklist", USER, "mine"),
@@ -41,12 +40,8 @@ const openConflict = async () => {
 };
 
 describe("u36 a pad edit never overwrites another actor's change", () => {
-  // The first test pays the cold import and first render of the Shelf and Drawer (about 0.7 s warm, 5 s on a loaded runner); the rest take about 0.1 s.
   vi.setConfig({ testTimeout: 30_000 });
 
-  // Rule 10: u36_typing_more_while_the_line_shows_keeps_the_line_and_blur_sends_no_write
-  // also proves the initial notice; the appearance-only test remains retired to the rendered observer.
-  // Rule 10: u36_typing_more_while_the_line_shows_keeps_the_line_and_blur_sends_no_write also proves dirty blur preserves work without a write.
   it("u36_typing_more_while_the_line_shows_keeps_the_line_and_blur_sends_no_write", async () => {
     const { calls, field, state } = await openConflict();
 
@@ -556,9 +551,6 @@ describe("u36 a pad edit never overwrites another actor's change", () => {
     // pendingActor: it proves the subscribe filter at PadDrawer.tsx:58 keys on event.name,
     // not just the coincidence that data.name matches the Pad's name.
 
-    // JSON.parse returns `any`, so `impostor` carries no asserted type here; the contract's
-    // `rail.changed` variant has no `data`, and a cast would force a shape the type checker
-    // has already proven wrong.
     const impostor = JSON.parse(
       JSON.stringify({
         actor: USER,
@@ -732,7 +724,6 @@ it("u2773e_recovery_actions_keep_surface_draft", async () => {
   expect(JSON.parse(localStorage.getItem("roundup:drafts:/p")!).drafts.at(-1).value.source).toBe("recoverable é 🪁");
   expect(app.calls.filter(call => call.method === "pad.write")).toHaveLength(before);
 
-  // A later retention failure exposes selected discard at the owning editor.
   const failedAgain = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
     if (key === "roundup:drafts:/p") throw new Error("disk full");
     write.call(this, key, value);

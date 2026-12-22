@@ -2,8 +2,6 @@ use super::*;
 
 #[tokio::test]
 async fn u2875c_unpublished_resources_are_reconciled_at_every_durable_step() {
-    // The first three node/source writes share a SQLite transaction (Rail test below).
-    // These are every durable resource step after that transaction.
     for mode in 0..3 {
         for boundary in 0..14 {
             if mode == 0 && matches!(boundary, 1..=4 | 10 | 13) {
@@ -339,7 +337,6 @@ async fn u2875c_recovery_refusal_keeps_user_work_hidden_and_blocks_reuse() {
                         .message
                         .contains("complete records")
                 );
-                // The file remains with its exact changed bytes, as the Adapter observer asserts.
                 agents
                     .launcher
                     .assert_retained_for_test(&made.path, &id, b"changed by user");

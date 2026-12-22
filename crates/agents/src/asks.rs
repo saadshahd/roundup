@@ -1,4 +1,3 @@
-//! A40–A42: durable intake and user-authorized Steers, separate from Message delivery.
 use crate::*;
 use contracts::ask::{
     Ask, AskPart as Part, PickParams, PlaceParams, PlacedPart, Placement as Place, SendParams,
@@ -22,7 +21,6 @@ use store::Store;
 pub struct Asks {
     shared: Arc<Intake>,
 }
-/// A9543a: how long a routed part may stay `queued` for a Door that never idles.
 const QUEUED_BOUND: Duration = Duration::from_secs(300);
 type StoreHook = Box<dyn FnOnce(Asks) + Send>;
 struct Intake {
@@ -32,27 +30,20 @@ struct Intake {
     store: Mutex<Store>,
     agents: Arc<Agents>,
     placement: Arc<dyn Placement>,
-    /// A8048: the next-Ask guess call, and the answer of the one in flight.
     guess: Arc<dyn Guess>,
     guessing: Mutex<Option<tokio::sync::watch::Receiver<Option<Option<String>>>>>,
     bus: Bus,
-    /// Serialize call results in send order; delivery has one independent worker per Door.
     placing: Mutex<bool>,
     recovered: AtomicBool,
     doors: Mutex<HashSet<String>>,
-    /// A9543a: when each routed part first read `queued` on this Daemon, for the 5-minute bound.
     queued_since: Mutex<HashMap<(String, usize), tokio::time::Instant>>,
-    /// U6271a: the Project the owner fixed for an Ask whose Placement call is still pending.
     fixed: Mutex<HashMap<String, String>>,
-    /// U8045c: the open Projects an Ask's tokens are read against, for an Ask whose Placement is still pending.
     scopes: Mutex<HashMap<String, tokens::Scope>>,
-    /// EP19: the Asks whose `ask.send` came on an attested connection, until each is placed.
     attested: Mutex<HashSet<String>>,
     extensions: ExtensionSlot,
 }
 
 impl Agents {
-    /// A39: use the same Adapter program as Door launches.
     pub fn placement_call(&self) -> impl Placement + use<> {
         self.launcher
             .placement()
@@ -91,7 +82,6 @@ impl Asks {
         })
     }
 
-    /// U8047f test seam: runs once between a placed part's `placing` check and its store write.
     #[doc(hidden)]
     pub fn before_store(&self, hook: impl FnOnce(Asks) + Send + 'static) {
         if let Ok(mut slot) = self.shared.before_store.lock() {
@@ -99,7 +89,6 @@ impl Asks {
         }
     }
 
-    /// EP19: where the Daemon binds the Extension host Asks to a Mode are delivered through.
     pub fn extension_slot(&self) -> ExtensionSlot {
         self.shared.extensions.clone()
     }
@@ -225,7 +214,6 @@ impl Intake {
             .strip_prefix('@')
             .filter(|_| captured.is_none() && marked.is_none())
             .and_then(|rest| {
-                // Names may contain spaces. Match the longest supplied name before its separator.
                 let max_prefix = rail
                     .iter()
                     .map(|node| node.name.chars().count() * 4)
@@ -294,7 +282,6 @@ impl Intake {
                 destination,
             }]
         } else {
-            // Discard newer sends, including sends whose placement is still pending.
             let earlier = self
                 .store()?
                 .recent(Some(&ask.id), 5)
@@ -356,7 +343,6 @@ impl Intake {
         Ok(self.store()?.replace(id, parts)?)
     }
 
-    /// U8047b: the owner dropped the part while its Placement call was in flight; its answer is ignored.
     fn stopped(&self, id: &str) -> Result<bool, RpcError> {
         Ok(self
             .store()?
@@ -366,7 +352,6 @@ impl Intake {
             .any(|part| part.state == State::Dropped))
     }
 
-    /// Start delivery of every queued part of a stored Ask.
     fn dispatch(self: &Arc<Self>, ctx: &Ctx, id: &str, parts: Vec<Part>) -> Result<(), RpcError> {
         for (ord, part) in parts.into_iter().enumerate() {
             match part.placement {
@@ -389,9 +374,7 @@ impl Intake {
         });
     }
 
-    /// A42, A4452d: type the part's words byte for byte into the new Door once it takes input.
     async fn type_part(&self, workstream: &str, attempt: &str, text: &str) -> Result<(), RpcError> {
-        // A7498a: bytes written with no receipt leave the part `typed`; only nothing written fails.
         let wrote = Arc::new(std::sync::atomic::AtomicBool::new(false));
         loop {
             let observed = self.agents.shared.events.observed.notified();
@@ -465,7 +448,6 @@ impl Intake {
             Place::New { project, .. } => project.clone(),
             _ => None,
         };
-        // Claim before creating a Workstream; a crash may lose an effect, never duplicate it.
         part.state = State::Placing;
         if !self.store()?.update(id, ord, &part, State::Queued)? {
             return Ok(());
@@ -517,7 +499,6 @@ impl Intake {
                             .await
                         {
                             Ok(FirstSteerCompletion::Submitted) => {
-                                // A4452d: the Order went to the inbox; the user's words are typed.
                                 self.type_part(&workstream, &attempt, &part.text).await
                             }
                             _ => Err(RpcError::not_accepted("prompt not accepted")),
@@ -657,7 +638,6 @@ impl Asks {
         }
     }
 
-    /// U6271a: one Placement call across the supplied Projects; stores nothing, types nothing.
     async fn ask_place(
         &self,
         _ctx: &Ctx,
@@ -694,7 +674,6 @@ impl Asks {
                 parts: ask.parts.into_iter().filter_map(earlier_part).collect(),
             })
             .collect();
-        // The owner of each Workstream, for a `routed` part the call left without a Project.
         let owners: Vec<(String, String)> = projects
             .iter()
             .flat_map(|each| {

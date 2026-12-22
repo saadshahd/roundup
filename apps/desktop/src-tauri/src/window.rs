@@ -1,5 +1,3 @@
-//! U449–U451: window operations use the invoking native window, never a webview-selected label.
-
 use crate::Unpoisoned;
 use rpc::{RpcError, code};
 use std::sync::Mutex;
@@ -46,7 +44,6 @@ fn zoom_window<R: Runtime>(window: Window<R>) -> Result<(), RpcError> {
     result.map_err(|error| RpcError::new(code::INTERNAL, error.to_string()))
 }
 
-/// The browser reset location belongs to the invoking webview, not the plugin JSON store.
 #[tauri::command]
 async fn webview_data_path<R: Runtime>(webview: tauri::Webview<R>) -> Result<String, String> {
     #[cfg(target_os = "macos")]

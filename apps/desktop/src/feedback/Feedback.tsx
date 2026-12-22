@@ -9,7 +9,6 @@ import { BusyButton } from "../ui/BusyButton";
 import { createFeedbackSession } from "./session";
 import "./styles.css";
 
-/** The Send feedback… dialog (U7210b); `session.ts` holds what it asks and sends. */
 export const Feedback = (props: { notify: ToastQueue["notify"] }) => {
   const session = createFeedbackSession(props);
   let form: HTMLFormElement | undefined;

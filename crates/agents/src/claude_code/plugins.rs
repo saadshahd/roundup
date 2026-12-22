@@ -1,5 +1,3 @@
-//! Reads no network or user configuration; keep the bundle alive as long as its Agent.
-
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -111,7 +109,6 @@ impl Plugins {
         bundle::validate_tree(self.storage.path(), &self.source.assets).map_err(Into::into)
     }
 
-    /// Run outside the cold Agent-start path; a changed executable needs a new probe.
     pub async fn runtime(&self, executable: &Path) -> Result<Runtime, Error> {
         self.validate()?;
         let probe = tempfile::Builder::new().prefix("q11-runtime-").tempdir_in(
@@ -120,8 +117,6 @@ impl Plugins {
                 .parent()
                 .ok_or_else(|| Error::Integrity("data directory".into()))?,
         )?;
-        // Claude imports relative modules only inside the plugin root; probing copies keeps the
-        // pinned folders clean.
         for asset in self
             .source
             .assets
@@ -192,7 +187,6 @@ impl Runtime {
         plugins.validate()?;
         let mut command = rpc::busy::async_command(&self.executable);
         command.env("CLAUDE_CODE_ENABLE_FUNCTION_HOOKS", "1");
-        // Directory-development mode writes into plugin roots, failing the next inventory check.
         command.env("CLAUDE_CODE_PLUGIN_DIR_WATCH", "0");
         for path in plugins.directories() {
             command.arg("--plugin-dir").arg(path);

@@ -44,7 +44,7 @@ export const setupMockIpc = (override?: (cmd: string, args: InvokeArgs | undefin
     }
 
     if (cmd === "plugin:gpu-terminal|gpu_terminal_play_lines") {
-      return [{ row: 1, span: 1, command: "just check" }];
+      return [{ row: 1, column: 2, span: 1, command: "just check" }];
     }
 
     if (cmd === "plugin:gpu-terminal|gpu_terminal_scroll_place") {

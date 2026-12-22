@@ -35,7 +35,6 @@ describe("s11 the App says when the Daemon is not the one it was built with", ()
   });
 
   it("a38_the_app_derives_the_fingerprint_rust_computes", () => {
-    // The literal `a38_fingerprint_is_pinned_for_the_app_to_derive` pins in `crates/contracts`, whatever the order given.
     expect(contractFingerprint({ "b.two": "0123456789abcdef", "a.one": "fedcba9876543210" })).toBe("0595958c4791a090");
   });
 

@@ -12,7 +12,6 @@ afterAll(async () => {
   await lane?.close();
 }, 60_000);
 
-/** U7208a: both versions ready, then a failed install, on the rendered Updates page. */
 it.skipIf(!captureDir("U7208a"))(
   "u7208a_rendered_updates_page",
   async () => {

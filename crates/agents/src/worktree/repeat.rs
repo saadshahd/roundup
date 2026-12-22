@@ -24,7 +24,6 @@ struct Line {
 struct File {
     path: String,
     lines: Vec<Line>,
-    /// 1-based inclusive.
     changed: Vec<(u32, u32)>,
 }
 
@@ -81,7 +80,6 @@ impl Git {
             .collect();
         paths.sort_unstable();
         paths.dedup();
-        // Changed files first, so a stop at the bound still scans what the user changed.
         paths.sort_by_key(|path| !changed.contains_key(*path));
 
         let started = Instant::now();

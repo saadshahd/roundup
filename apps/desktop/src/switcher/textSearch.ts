@@ -3,21 +3,16 @@ import type { Found } from "@contracts/search/Found";
 import type { SearchHit } from "@contracts/search/SearchHit";
 import type { ProjectCalls } from "../app/seam";
 
-/** U7707a: a query shorter than this, trimmed, makes no call. */
 export const MIN_QUERY = 2;
 
-/** U7707d: the most hits the group shows. */
 export const SHOWN_HITS = 20;
 
-/** U7707c: how long a reply may take before the group says `Searching`. */
 const QUIET_MS = 150;
 
 export const foundValue = (hit: SearchHit): string => `found:${hit.kind}:${hit.id}`;
 
-/** The reply to the query asked under `key`: the query and the retry that asked it. */
 type Answer = { key: string } & ({ found: Found } | { cause: string });
 
-/** U7707a, U7707c: the Daemon's text matches for the Switcher's query, asked once per query while the Switcher is open. A reply for an older query is dropped, never shown, even when it arrives last. Nothing here waits on the Daemon: the caller reads `hits` and the states as they change. */
 export const createTextSearch = (app: Pick<ProjectCalls, "rpc">, query: () => string | null) => {
   const trimmed = createMemo(() => query()?.trim() ?? "");
   const asking = () => [...trimmed()].length >= MIN_QUERY;
@@ -42,7 +37,6 @@ export const createTextSearch = (app: Pick<ProjectCalls, "rpc">, query: () => st
     return () => { clearTimeout(timer); };
   });
 
-  /** The reply for the query now typed, when it has come in. */
   const current = (): Answer | null => {
     const reply = answer();
 

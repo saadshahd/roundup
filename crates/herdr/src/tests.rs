@@ -141,7 +141,6 @@ async fn closed_conn() -> Conn {
         .await
         .unwrap();
     core.await.unwrap();
-    // A waiter fails once the reader has cleared `pending`, so `closed` is set after it.
     if let Ok(rx) = conn.register() {
         assert!(rx.await.is_err());
     }
@@ -165,7 +164,6 @@ async fn mc48_a_call_registered_after_the_clear_is_closed() {
     assert!(matches!(conn.register(), Err(Error::Closed)));
 }
 
-/// A conn over a fake core that answers hello, then runs `script` on its write side.
 async fn core_conn<F, Fut>(script: F) -> (Conn, tokio::task::JoinHandle<()>)
 where
     F: FnOnce(tokio::io::DuplexStream, tokio::io::DuplexStream) -> Fut + Send + 'static,
@@ -174,7 +172,6 @@ where
     core_conn_sized(1 << 20, script).await
 }
 
-/// [`core_conn`] over pipes that hold `pipe` bytes each way.
 async fn core_conn_sized<F, Fut>(pipe: usize, script: F) -> (Conn, tokio::task::JoinHandle<()>)
 where
     F: FnOnce(tokio::io::DuplexStream, tokio::io::DuplexStream) -> Fut + Send + 'static,
@@ -220,7 +217,6 @@ async fn mc17_orphans_freed_on_connection_drop() {
         w.write_all(&frame(5, DATA, b"a")).await.unwrap();
         w.write_all(&frame(6, DATA, b"b")).await.unwrap();
         w.flush().await.unwrap();
-        // Hold the pipe open until the test has looked, then drop it.
         tokio::time::sleep(Duration::from_millis(500)).await;
     })
     .await;
@@ -238,7 +234,6 @@ async fn mc27_a_closed_unclaimed_channel_is_freed_on_connection_drop() {
         tokio::time::sleep(Duration::from_millis(500)).await;
     })
     .await;
-    // The CLOSE is kept with the frame, a frame of no bytes.
     assert_eq!(unclaimed_settles(&conn, |h| h == (2, 1)).await, (2, 1));
     core.await.unwrap();
     assert_eq!(unclaimed_settles(&conn, |h| h.0 == 0).await, (0, 0));
@@ -314,7 +309,6 @@ async fn mc17_attach_after_first_paint_gets_frames_in_order() {
     assert_eq!(streams(&conn.channels).unclaimed(), (0, 0));
 }
 
-/// The `Conn::over` answer to a core whose `hello` names `version`.
 async fn hello_from(version: &str) -> crate::Result<Conn> {
     let (mac_r, mut core_w) = duplex(1 << 16);
     let (core_r, mac_w) = duplex(1 << 16);
@@ -329,7 +323,6 @@ async fn hello_from(version: &str) -> crate::Result<Conn> {
             .write_all(format!("{hello}\n").as_bytes())
             .await
             .unwrap();
-        // Hold the pipe open until the client is done with it.
         let _ = r.read_line(&mut line).await;
     });
     Conn::over(mac_r, mac_w, Duration::from_secs(5)).await

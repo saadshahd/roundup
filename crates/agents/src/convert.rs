@@ -2,9 +2,6 @@ use super::*;
 use contracts::agent::{CreateModeParams, ModePromptParams, Order, ResumeMode, SaveAsModeParams};
 
 impl Agents {
-    /// A5214a: the root Agent `id` becomes a Workstream in place, its conversation the Door's. A
-    /// live Agent restarts once on that conversation so it launches with the Door's Brief and
-    /// tools; an exited one converts without a launch. A refusal leaves the node as it was.
     pub(super) async fn make_workstream(&self, ctx: &Ctx, id: &str) -> Result<RailNode, RpcError> {
         if ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden("an Extension may not convert an Agent"));
@@ -52,8 +49,6 @@ impl Agents {
         self.shared.node(id)
     }
 
-    /// A5214b: a root Agent Mode holding Agent `id`'s first prompt and saved setup.
-    /// The Agent is not touched.
     pub(super) async fn save_as_mode(
         &self,
         ctx: &Ctx,
@@ -90,7 +85,6 @@ impl Agents {
                 spawn_prompt: None,
                 spawner: None,
                 role: None,
-                // U3802: the Mode parks the Agent's Engine with its Model and Effort.
                 engine: agent.engine().as_deref(),
                 model: agent.model().as_deref(),
                 effort: agent.effort().as_deref(),
@@ -182,7 +176,6 @@ impl Agents {
         }
         let mut rail = self.shared.rail();
         let node = rail.node(crate::rail::agent_id(&id)?)?;
-        // A7494c: a nested Mode's prompt can be cleared, never set on a Subagent.
         if node.kind() != NodeKind::Agent
             || (node.parent.is_some() && (prompt.is_some() || node.mode_prompt().is_none()))
         {

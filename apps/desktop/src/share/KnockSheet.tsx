@@ -12,7 +12,6 @@ type Waiting = Knock & { login: string; words: string[] };
 
 const isWaiting = (knock: Knock): knock is Waiting => knock.state === "waiting" && knock.login !== null && knock.words !== null;
 
-/** SH21: the one answer form roundup draws. Accept and Deny are the only senders of `share.accept` and `share.deny`; the sheet shows a Knock only while it is `waiting`. */
 export const KnockSheet = (props: { workstream: string; name: string; onClose: () => void; finalFocus: () => HTMLElement | null }) => {
   const { app } = useConnectedProject();
   const [open, setOpen] = createSignal(true);

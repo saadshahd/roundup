@@ -8,7 +8,6 @@ import { mountTodos, todo as makeTodo, todoCallsTo as callsTo, todoEvent } from 
 
 afterEach(cleanup);
 
-// T must have no name-prefix match so these observers enter triage (U3787c).
 const todo: typeof makeTodo = (id, over) => makeTodo(id, { title: `item ${id}`, ...over });
 
 const by = (id: string) => ({ kind: "agent" as const, id, parent: null });
@@ -301,7 +300,6 @@ it("u3474b_done_keeps_the_regrouped_nested_row_ready", async () => {
     nextKey("x");
     await waitFor(() => expect(store.todos.find(todo => todo.id === id)?.done).toBe(true));
     await waitFor(() => expect(document.activeElement).toBe(row(next)));
-    // OpenRow releases the finishing row on the strike's animationend; jsdom has no CSS clock.
     const strike = document.querySelector(`[data-todo="${id}"] .todo-strike`);
 
     if (strike) fireEvent.animationEnd(strike);
@@ -319,7 +317,6 @@ it("u3474e_a_finishing_row_stays_in_order_until_it_ends", async () => {
   nextKey("x");
   await waitFor(() => expect(store.todos.find(item => item.id === 1)?.done).toBe(true));
   await waitFor(() => expect(document.activeElement).toBe(row(2)));
-  // U3770: the finishing row keeps its place in the open list until its strike ends.
   const ids = () => [...document.querySelectorAll("[data-todo]")].map(each => each.getAttribute("data-todo")).slice(0, 3);
   const strike = document.querySelector(`[data-todo="1"] .todo-strike`);
 
@@ -346,7 +343,6 @@ const cancelPicker = async (entry: string, dismissal: string) => {
 
   if (dismissal === "Escape") nextKey("Escape");
   else {
-    // jsdom has no PointerEvent constructor; MouseEvent keeps the button the layer checks. The layer consumes an outside press and swallows the click that completes it.
     fireEvent(document.body, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
     fireEvent(document.body, new MouseEvent("pointerup", { bubbles: true, button: 0 }));
     fireEvent.click(document.body);

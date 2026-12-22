@@ -13,7 +13,6 @@ const REFUSED = "daemon said no";
 
 const refuse = () => { throw new RpcError(-32003, REFUSED); };
 
-/** Row `a` fails to remove; the Rail's line is the failure. */
 const failedRemove = async (pane = false) => {
   let tree = [agent("a", "idle", "x"), agent("b", "idle", "x", { order: 1 })];
   const mounted = await mountRail(tree, [], undefined, undefined, pane ? { pane: fakeEmulators().factory } : {});

@@ -1,30 +1,22 @@
-//! EP19: an Ask to an Extension's Mode, and the attestation of the call that sent it.
 use super::*;
 
 tokio::task_local! {
     static ATTESTED: bool;
 }
 
-/// EP19: runs `ask.send` knowing whether its connection is the attested App's.
 pub async fn with_attestation<F: std::future::Future>(attested: bool, call: F) -> F::Output {
     ATTESTED.scope(attested, call).await
 }
 
-/// EP19: what the Daemon's Extension host offers an Ask.
 #[async_trait]
 pub trait ExtensionModes: Send + Sync {
-    /// Each loaded Extension's Mode as `(Rail node id, name)`.
     fn modes(&self) -> Vec<(String, String)>;
-    /// Writes the `ask` frame to the Extension of Mode `mode`; the cause when it cannot.
     async fn deliver(&self, mode: &str, text: &str, item: Option<&str>) -> Result<(), String>;
-    /// HU7: answers Todo `todo`'s open question from Extension `mode` with `text`; `Ok(false)` when
-    /// that Extension has none open there.
     async fn answer_open(&self, _mode: &str, _todo: &str, _text: &str) -> Result<bool, String> {
         Ok(false)
     }
 }
 
-/// Where the Daemon binds its Extension host once it can serve one.
 #[derive(Clone, Default)]
 pub struct ExtensionSlot(pub(super) Arc<std::sync::OnceLock<Arc<dyn ExtensionModes>>>);
 
@@ -35,7 +27,6 @@ impl ExtensionSlot {
 }
 
 impl Intake {
-    /// Remembers that the `ask.send` now running came on the attested App's connection.
     pub(super) fn note_attestation(&self, id: &str) -> Result<(), RpcError> {
         if ATTESTED.try_with(|attested| *attested).unwrap_or(false) {
             lock(&self.attested, "attested Asks")?.insert(id.to_owned());
@@ -43,7 +34,6 @@ impl Intake {
         Ok(())
     }
 
-    /// The part for `ask` when its one `@` token names an Extension's Mode, delivered now.
     pub(super) async fn ask_to_extension(
         &self,
         ask: &Ask,
@@ -60,7 +50,6 @@ impl Intake {
         Ok(Some(self.send_to_mode(host.as_ref(), mode, attested).await))
     }
 
-    /// A part Placement placed on an Extension: its token and item cut as for a lone `@<name>`, then delivered.
     pub(super) async fn deliver_placed(
         &self,
         part: Part,

@@ -51,7 +51,6 @@ describe("u2 first run", () => {
     app.projects = () => Promise.reject(new RpcError(-32603, "app is not ready"));
     renderApp(app);
 
-    // The ink line is a tooltip trigger, and ui-sdk keeps its hidden tooltip content in the page: the text query names the line.
     expect((await screen.findByText("app is not ready", { selector: ".ink" })).className).toBe("ink");
   });
 
@@ -98,7 +97,6 @@ describe("u2 first run", () => {
 
     app.emit({ actor: { kind: "user", id: "you", parent: null }, name: "rail.changed" });
 
-    // U7314a: the failed refetch shows as a toast; its text and class stay as U80 says.
     expect((await screen.findByText("daemon is gone", { selector: ".app-toasts .ink" })).className).toBe("ink");
   });
 

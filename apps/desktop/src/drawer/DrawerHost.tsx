@@ -25,11 +25,6 @@ export const DrawerMaximisedContext = createContext<Accessor<boolean>>(() => fal
 
 export const DrawerExpandContext = createContext<((host: HTMLElement | undefined) => void) | null>(null);
 
-/**
- * An overlay: absolutely positioned over the Shelf, at the window's right edge. The centre narrows by the
- * Drawer's width with the same transition (U430), so the Drawer covers none of it.
- */
-// The focus() and the focus handlers it runs cost about 16 ms and re-dirty the window; they wait for the frame after the content's first layout, so the open's own frame stays clean (R9119a).
 const focusCloseWhenPainted = (host: HTMLElement | undefined, isOpen: () => boolean) => {
   let pending = true;
   let watch: MutationObserver | undefined;
@@ -67,7 +62,6 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
   const [mounted, setMounted] = createSignal<DrawerContent | null>(null);
   const [panel, setPanel] = createSignal<HTMLElement>();
   const frame = createShelfFrame(() => props.drawer.surface()?.project ?? null, props.reducedMotion, undefined, undefined, () => props.drawer.surface()?.kind ?? "drawer", fillsCentre);
-  // U7638a: a Todo or a Pad takes the main area at once, in place of the Terminal, with no slide and no size to toggle.
   const mainArea = createMemo(() => fillsCentre(props.drawer.surface()?.kind));
   const shownMaximised = createMemo(() => mainArea() || frame.maximised());
   const maximiseSlide = createMaximiseSlide(panel, () => props.drawer.content() !== null && !props.reducedMotion() && !mainArea());
@@ -83,7 +77,6 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
 
   const size = () => ({ maximised: shownMaximised(), toggle: toggleMaximise });
 
-  // U7638a: the window records that the item covers the Terminal; styles.css hides `.centre` on it (hidden, never unmounted, so the program keeps running and no resize is sent).
   createEffect(() => [panel(), mainArea() && props.drawer.content() !== null] as const, ([element, covered]) => {
     const window = element?.closest<HTMLElement>(".window");
 
@@ -112,7 +105,6 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
   let savedRegion: HTMLElement | null = null;
   let openFocus = idle;
 
-  // U40: opening takes the keyboard; closing gives it back to whatever kept it, unless focus left the Drawer on its own.
   createEffect(isOpen, (open, wasOpen) => {
     const host = untrack(panel);
 
@@ -133,7 +125,6 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
       savedRegion = null;
 
       if (stayedInDrawer && untrack(() => connected?.rail.selected()) === openingSelection) captureFocus()(() => {
-        // U7158: a Terminal running in the centre takes the keyboard back; the return to the row holds when none runs.
         if (focusCentre() || !toRefocus?.isConnected) return;
 
         if (regionDestination && !toRefocus.hasAttribute("tabindex")) toRefocus.tabIndex = -1;
@@ -142,12 +133,10 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
     }
   });
 
-  // U64: a different chosen row dismisses the Drawer; its Terminal owns focus after readiness.
   createEffect(() => connected?.rail.selected(), (id, previous) => {
     if (id != null && id !== previous) props.drawer.close(isFocusFromKeyboard() ? "key" : "pointer");
   }, { defer: true });
 
-  // U430: the centre moves for as long as the slide runs; with no motion there is no slide.
   const lifetime = createSlideLifetime(() => [panel()]);
 
   createEffect(() => lifetime.sliding(), sliding => { setDrawerSliding(sliding); });
@@ -166,14 +155,12 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
 
       if (previous === undefined) return;
 
-      // U3010b: a preference change alone settles; turning reduced motion off replays no slide.
       const preferenceOnly = previous[0] === content && previous[1] === source;
 
       lifetime.retarget(content !== null, !reduced && !preferenceOnly);
 
       if (!reduced) return;
 
-      // Flush the settled layout before restoring the Shelf's own transition policy.
       queueMicrotask(() => {
         if (current !== revision || !panel()?.isConnected) return;
         void panel()!.offsetWidth;
@@ -182,7 +169,6 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
     },
   );
 
-  // U3721b: the centre takes the Drawer's width once, when its slide ends; a width never interpolates.
   const reserve = createMemo<boolean>(prev => mainArea() ? false : lifetime.sliding() ? (prev ?? untrack(isOpen)) : isOpen());
 
   onCleanup(() => { revision++; cancelAnimationFrame(settleFrame ?? 0); });
@@ -225,7 +211,6 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
         const host = event.currentTarget;
         const x = event.clientX - host.getBoundingClientRect().left;
 
-        // Only the visible border dismisses; a missed content press in the padding keeps its work open.
         if (event.button !== 0 || event.target !== host || x < 0 || x >= parseFloat(getComputedStyle(host).borderLeftWidth)) return;
 
         event.preventDefault();

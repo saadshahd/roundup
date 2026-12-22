@@ -1,5 +1,3 @@
-//! R16: which measured machine class this run is on, so a baseline is compared only with values measured on that class.
-
 use std::collections::BTreeMap;
 
 use crate::Error;
@@ -8,7 +6,6 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-/// The five Linux baseline metrics every class must hold before its baselines count as measured.
 pub const LINUX_METRICS: [&str; 5] = [
     "ping_p95_ms",
     "rail_tree_40_p95_ms",
@@ -17,7 +14,6 @@ pub const LINUX_METRICS: [&str; 5] = [
     "write_to_output_p95_ms",
 ];
 
-/// What a class is called in `budgets.json`'s `baseline` maps, and its exact identity.
 const BUILDERS: [(&str, &str); 5] = [
     ("linux-9v45", "AMD EPYC 9V45 96-Core Processor"),
     ("linux-7763", "AMD EPYC 7763 64-Core Processor"),
@@ -31,7 +27,6 @@ const BUILDERS: [(&str, &str); 5] = [
 
 pub const BOXD: &str = "linux-boxd";
 
-/// The machine facts R16 records; a field the host did not give is `None`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Machine {
     pub distro_id: Option<String>,
@@ -45,7 +40,6 @@ pub struct Machine {
     pub shell: Option<String>,
 }
 
-/// The class a run selected and the provenance of its baseline.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Class {
     pub key: String,
@@ -53,7 +47,6 @@ pub struct Class {
     pub machine: Machine,
 }
 
-/// `classes.json`: class key to the provenance of its baseline. A class absent here, or with an empty provenance, has no measured baseline.
 pub type Provenance = BTreeMap<String, String>;
 
 pub fn read_provenance(path: &Path) -> Result<Provenance, Box<dyn std::error::Error>> {
@@ -79,7 +72,6 @@ fn labelled(text: &str, label: &str) -> Option<String> {
     })
 }
 
-/// Parses the outputs of `/etc/os-release`, `LC_ALL=C lscpu`, `/sys/devices/system/cpu/online` and `/proc/self/status`.
 pub fn parse(
     os_release: &str,
     lscpu: &str,
@@ -100,7 +92,6 @@ pub fn parse(
     }
 }
 
-/// Reads this host (Linux only); a source that cannot be read leaves its fields absent, which `classify` rejects.
 pub fn read() -> Machine {
     let file = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
     let lscpu = std::process::Command::new("lscpu")
@@ -135,7 +126,6 @@ fn builder_key(machine: &Machine) -> Result<Option<&'static str>, Error> {
         .find_map(|(key, exact)| (*exact == model).then_some(*key)))
 }
 
-/// Which class the machine is: a Builder by exact identity, or the boxd VM by its two CPUs. Anything else is an error naming the mismatch.
 pub fn classify(machine: &Machine) -> Result<&'static str, Error> {
     let distro = require(&machine.distro_id, "ID in /etc/os-release")?;
     let version = require(&machine.version_id, "VERSION_ID in /etc/os-release")?;
@@ -175,7 +165,6 @@ pub fn classify(machine: &Machine) -> Result<&'static str, Error> {
     })))
 }
 
-/// Selects the class for `machine` and checks its baseline is measured: a provenance, and a `baseline` entry under its key for every Linux metric in `has_baseline`.
 pub fn select(
     machine: &Machine,
     provenance: &Provenance,
@@ -204,7 +193,6 @@ pub fn select(
     })
 }
 
-/// Stored calibration takes precedence; supported Builders without it compare a same-job pair.
 #[derive(Debug)]
 pub enum Comparison {
     Stored(Class),

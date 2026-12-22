@@ -1,7 +1,3 @@
-//! MC30, MC31: a program run to its end where a core is, through the core's own `machine.exec`:
-//! its stdout, stderr and exit code, in one reply, so a program that ends before a reader could
-//! attach loses nothing.
-
 use std::time::Duration;
 
 use base64::Engine;
@@ -11,24 +7,17 @@ use serde_json::{Value, json};
 use crate::conn::Conn;
 use crate::error::{Error, Result};
 
-/// The longest run `machine.exec` allows, in seconds.
 const MAX_SECONDS: f64 = 600.0;
-/// How long past the run's own limit the reply may take to arrive.
 const REPLY_GRACE: Duration = Duration::from_secs(5);
 
-/// How a program run through [`Conn::exec`] ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Exec {
-    /// `None` when a signal ended the program.
     pub code: Option<i32>,
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
 }
 
 impl Conn {
-    /// Run `argv` in `cwd` on this core's machine and wait for it to end, for at most `limit`.
-    /// A program or folder the core cannot start is the core's own `spawn_failed`; output the core
-    /// cut short is an error, never a partial answer.
     pub async fn exec(&self, argv: &[String], cwd: &str, limit: Duration) -> Result<Exec> {
         let seconds = limit.as_secs_f64().min(MAX_SECONDS);
         let call = self.listed_call(

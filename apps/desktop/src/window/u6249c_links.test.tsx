@@ -8,14 +8,12 @@ import { TargetText } from "../terminal/TargetText";
 import { ConnectedProjectContext, type ConnectedProject } from "../state/connectedProject";
 import { RpcError, type NativeOpen } from "../app/seam";
 import { keyOfPath } from "./linkRoute";
-// The App loads this module on mount and a link click does nothing until it has; loaded here, the click never waits on its first transform.
 import "./nativeOpen";
 
 afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.restoreAllMocks(); });
 
 const KEY = "project-0000000000000000";
 
-/** A Project "/project" whose surface shows `text` through the one TargetText every Ask row, Inbox row and Bubble uses. */
 const mountSurface = async (text: string, kind: "agent" | "workstream" = "agent") => {
   const app = createFakeApp();
   app.add("/project");
@@ -89,7 +87,6 @@ it("u6249c_link_failure_has_one_surface", async () => {
 });
 
 it("u6249c_project_key_matches_the_daemons", async () => {
-  // `printf '%s' /Users/x/closed | shasum -a 256` starts 9c99096382081341; the Daemon builds its Project key the same way.
   expect(await keyOfPath("/Users/x/closed")).toBe("closed-9c99096382081341");
 });
 

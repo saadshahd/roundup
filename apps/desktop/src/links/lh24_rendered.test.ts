@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import { openLane } from "../todos/laneBrowser";
 
-// LH24 Observer: on `agents-10` at 1512x950 in dark, a header with links and made items of both kinds and a `+N` count.
 it("lh24_header_with_made_items_shows_all_three_kinds_and_a_count", async () => {
   const page = await openLane(1512, "dark", "lh24", false, "agents-10");
   const { evaluate, until, capture } = page;
