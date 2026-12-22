@@ -1,5 +1,3 @@
-/// Where an Agent's name stands: not yet settled, settled, or named by Automatic naming with
-/// Claude Code's first session title still free to rename it once (A9).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Naming {
     Open,
