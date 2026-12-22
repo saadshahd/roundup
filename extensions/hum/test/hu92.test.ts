@@ -17,7 +17,6 @@ const library = { kinds: { docs: Kind.parse(kind) }, roles: {} };
 const textsOf = (panel: Panel | undefined) => Object.values(panel?.elements ?? {}).flatMap((element) => (element.kind === "heading" || element.kind === "text" ? [element.text] : []));
 
 
-/** roundup's record: the Todos hum owns, which are done, and the store. */
 const world = (ids: number[]) => {
 	const done = new Set<number>();
 	const store = new Map<number, Saved | undefined>();

@@ -111,7 +111,6 @@ it.each(["agent", "user", "bubble"] as const)("u5515d_terminal_input_survives_re
   const selected = await read<string>("window.__emu.selection()");
   expect(selected).toContain(" ");
   await rightAt({ x: at.x + 30, y: at.y });
-  // Headless Chromium opens no OS menu: the next key follows the completed gesture.
   await batch(
     ["press", "Meta+c"],
     ["wait", "--fn", "window.__fake.app.clipboardWrites.length === 1"]
@@ -149,7 +148,6 @@ it.each(["agent", "user", "bubble"] as const)("u5515d_terminal_input_survives_re
     input.dispatchEvent(new KeyboardEvent('keyup', {bubbles:true,composed:true,key:'Process',keyCode:229}));
   })()`],
     ["wait", "--fn", "new TextDecoder().decode(new Uint8Array(window.__input)) === 'a日本語'"],
-    // Chromium on Linux reserves Ctrl+V for the program; its native paste chord is Ctrl+Shift+V.
     ["clipboard", "write", "pasted text"],
     ["press", "Control+Shift+V"],
     ["wait", "--fn", "new TextDecoder().decode(new Uint8Array(window.__input)).includes('pasted text')"]

@@ -55,7 +55,6 @@ it.each(cases)("u3789a_return_activates_once_%s", async kind => {
 });
 
 it.each(["todo-shelf", "pad-shelf", "workstream", "agent"] as const)("u3789a_rename_never_opens_%s", async kind => {
-  // The rename and its cleanup need only the target row and its ancestors.
   const { app, row } = await target(kind, kind === "agent" ? ["backend", "auth", "tokens"] : ["payments"]);
   const start = app.calls.length;
   fireEvent.click(row);
@@ -74,7 +73,6 @@ it.each(["todo-shelf", "pad-shelf", "workstream", "agent"] as const)("u3789a_ren
   fireEvent.input(field, { target: { value: "renamed row" } });
   flush();
 
-  // The row editor loads the original History version without acknowledging a read.
   if (kind.startsWith("todo")) await waitFor(() => expect(rpcCalls(app, "todo.getHistory")).toHaveLength(1));
   fireEvent.keyDown(field, { key: "Enter" });
   const method = kind.startsWith("todo") ? "todo.update" : kind === "pad-shelf" ? "pad.rename" : "rail.rename";
@@ -100,7 +98,6 @@ it.each(["todo-shelf", "pad-shelf"] as const)("u3789a_rename_never_opens_escape_
   fireEvent.keyDown(row, { key: "F2" });
   const field = await screen.findByRole<HTMLInputElement>("textbox", { name: copy.name });
   const identity = row.closest("[data-todo], [data-incarnation]");
-  // Solid 2 rewrites an input's `value` on each spread update: typing waits for the field's load to land.
   await waitFor(() => expect(field.getAttribute("aria-busy")).toBe("false"));
   const text = "  unfinished 日本語 🌱  ";
   fireEvent.input(field, { target: { value: text } });
@@ -113,7 +110,6 @@ it.each(["todo-shelf", "pad-shelf"] as const)("u3789a_rename_never_opens_escape_
 });
 
 it.each(["todo-shelf", "pad-shelf"] as const)("u3789a_rename_never_opens_reload_keeps_original_identity_%s", async kind => {
-  // CI exceeded 15 s remounting two full trees; draft identity needs only its item's Home.
   const controls = await target(kind, ["payments"]);
   controls.row.focus();
   fireEvent.keyDown(controls.row, {key:"F2", code:"F2"});

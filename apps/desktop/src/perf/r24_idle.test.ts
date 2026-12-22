@@ -80,7 +80,6 @@ it("r24_checkpoint_exposes_delivery_still_pending_and_failed_acknowledgements", 
   const evidence = createIdleEvidence(document, window, () => 0, () => new Promise<void>((_resolve, reject) => { refuse = reject; }));
 
   expect(evidence.checkpoint()).toEqual({ seq: 1, pending: 1, error: null });
-  // The producer chains sends on a microtask so event snapshots precede asynchronous IPC.
   await Promise.resolve();
   refuse(new Error("ack lost"));
   await expect(evidence.flush()).rejects.toThrow("ack lost");

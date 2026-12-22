@@ -146,7 +146,6 @@ impl Git {
             .is_ok_and(|out| out.status.success())
     }
 
-    /// A Machine's listing already names real paths.
     pub(super) fn listed_path(&self, path: &Path) -> PathBuf {
         match self.remote() {
             Ok(Some(_)) => path.to_owned(),
@@ -211,7 +210,6 @@ impl Machines for terminal::Terminals {
         use std::os::unix::process::ExitStatusExt;
         let handle = tokio::runtime::Handle::try_current()
             .map_err(|_| "no runtime to reach a Machine".to_owned())?;
-        // Callers are blocking threads or runtime workers; either may wait on the core.
         let ran = tokio::task::block_in_place(|| {
             handle.block_on(self.exec(machine, argv, &cwd.to_string_lossy(), limit))
         })

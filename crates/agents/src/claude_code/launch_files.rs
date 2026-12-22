@@ -15,10 +15,8 @@ pub(super) fn read_kept(path: &Path) -> Result<Option<Vec<u8>>, RpcError> {
     }
 }
 
-/// Claude Code's `proper-lockfile` default; a live holder refreshes every 5 s.
 const STALE: Duration = Duration::from_secs(10);
 
-/// The `<config>.lock` directory Claude Code holds while it saves its config.
 pub(super) struct ConfigLock {
     path: PathBuf,
 }
@@ -70,14 +68,12 @@ impl Drop for ConfigLock {
     }
 }
 
-/// `proper-lockfile` sets future mtimes, which are not stale.
 fn is_stale(lock: &Path) -> bool {
     std::fs::metadata(lock)
         .and_then(|meta| meta.modified())
         .is_ok_and(|modified| modified.elapsed().is_ok_and(|age| age > STALE))
 }
 
-/// Follows symlinks (a dotfiles manager's), so a link stays a link.
 pub(super) fn landing(path: &Path) -> std::io::Result<PathBuf> {
     match path.canonicalize() {
         Err(err) if err.kind() == ErrorKind::NotFound => match std::fs::read_link(path) {
@@ -91,14 +87,12 @@ pub(super) fn landing(path: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
-/// Claude Code refuses a messaging socket in a folder others can reach.
 pub(super) fn socket_folder() -> std::io::Result<tempfile::TempDir> {
     let folder = tempfile::Builder::new().prefix("rup-").tempdir()?;
     std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(0o700))?;
     Ok(folder)
 }
 
-/// Claude Code's precedence: unlike JSON Merge Patch, null is a value and lists concatenate.
 pub(super) fn merge_settings(base: &mut Value, next: Value) {
     match (base, next) {
         (Value::Object(base), Value::Object(next)) => {

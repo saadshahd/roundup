@@ -18,33 +18,22 @@ use crate::output_frame::{self, Chunk, Incoming};
 
 mod frame;
 
-/// X14: what a connection that selected a Terminal with `terminal.output` is pushed.
 #[derive(Clone, Debug)]
 pub enum OutputFrame {
-    /// Bytes the Terminal's program wrote.
     Bytes(OutputEvent),
-    /// The Daemon dropped bytes `from..to` for this connection; recover with `terminal.snapshot`.
     Gap(OutputGap),
 }
 
-/// TF8931a: what a connection that asked for `binary` output is pushed, in the order it arrived.
 #[derive(Debug)]
 pub enum BinaryFrame {
-    /// Bytes the Terminal's program wrote.
     Bytes(Chunk),
-    /// The Daemon dropped bytes `from..to` for this connection; recover with `terminal.snapshot`.
     Gap(OutputGap),
 }
 
-/// TF8931c: frames the reader holds for a consumer; past it the reader waits, and so does the
-/// Daemon behind the socket.
 const BINARY_FRAMES: usize = 64;
 
 type Waiter = oneshot::Sender<Result<Value, RpcError>>;
 
-/// `pending` and `closed` share one lock: `reserve` and `mark_closed` each hold it across their
-/// whole read-decide-write step, so a request can never land between the Client deciding the
-/// connection is open and `read_loop` actually clearing `pending`.
 #[derive(Default)]
 struct Shared {
     pending: HashMap<u64, Waiter>,
@@ -55,7 +44,6 @@ struct Shared {
 
 type State = Arc<Mutex<Shared>>;
 
-/// A persistent connection: concurrent requests, plus pushed events after `events.subscribe`.
 pub struct Client {
     writer: tokio::sync::Mutex<OwnedWriteHalf>,
     state: State,
@@ -70,7 +58,6 @@ impl Client {
         Ok(Self::from_stream(UnixStream::connect(socket).await?))
     }
 
-    /// A Client over a connection already made.
     pub fn from_stream(stream: UnixStream) -> Self {
         let (read, writer) = stream.into_split();
         let state = State::default();
@@ -92,13 +79,10 @@ impl Client {
         }
     }
 
-    /// The requests the Daemon sends this connection (the App's actions, NA6): whole request lines.
-    /// Returns `None` if already taken.
     pub fn take_requests(&mut self) -> Option<mpsc::UnboundedReceiver<Value>> {
         self.requests.take()
     }
 
-    /// Writes `line`, an answer to a request the Daemon sent, as it is.
     pub async fn reply(&self, line: &Value) -> Result<(), RpcError> {
         self.writer
             .lock()
@@ -108,19 +92,6 @@ impl Client {
             .map_err(|err| RpcError::internal(format!("the answer was not sent: {err}")))
     }
 
-    /// Receive the Terminal output this connection selects with `terminal.output`.
-    ///
-    /// Call once, before sending `terminal.output`; output pushed before this call is dropped.
-    /// Returns `None` if already taken or the connection closed. Retains at most 64 frames
-    /// (an item bound, not a byte/RSS bound).
-    ///
-    /// Saturation evicts the oldest frames and reports Tokio's `RecvError::Lagged`.
-    /// On lag, callers must recover by snapshot, reconciling the Terminal's byte offsets
-    /// rather than concatenating discontinuous output. Replies and events continue
-    /// independently and are never evicted.
-    ///
-    /// Dropping the receiver releases retained output; future output is discarded.
-    /// Drop the Client to release its socket and, at the Daemon, every selection it made.
     pub fn take_output(&mut self) -> Option<broadcast::Receiver<OutputFrame>> {
         let mut state = self.state.lock().ok()?;
         if state.closed || state.output.is_some() || state.binary.is_some() {
@@ -131,13 +102,6 @@ impl Client {
         Some(receiver)
     }
 
-    /// TF8931a: receive the Terminal output this connection selects with `terminal.output` and
-    /// `binary` set: each frame's bytes arrive as the one buffer they were read into.
-    ///
-    /// Call once, before sending `terminal.output`; instead of `take_output`, which keeps the JSON
-    /// subscription. The channel holds 64 frames; past that the reader waits, so a Client that
-    /// reads slowly holds back the Daemon's writes to this connection, never other connections.
-    /// Returns `None` if either intake was already taken or the connection closed.
     pub fn take_binary_output(&mut self) -> Option<mpsc::Receiver<BinaryFrame>> {
         let mut state = self.state.lock().ok()?;
         if state.closed || state.output.is_some() || state.binary.is_some() {
@@ -177,7 +141,6 @@ impl Client {
         }
     }
 
-    /// The next pushed event; `None` once the connection closes.
     pub async fn next_event(&mut self) -> Option<Event> {
         self.events.recv().await
     }
@@ -192,10 +155,6 @@ impl Drop for Client {
     }
 }
 
-/// Reserves `id` in `pending` unless `mark_closed` already ran. Holding the lock across the
-/// check and the insert is what makes the two mutually exclusive with `mark_closed`'s own
-/// lock-parked clear: a reservation always either completes before the clear (and is woken by
-/// it, below) or is refused, never both.
 fn reserve(state: &State, id: u64, tx: Waiter) -> Result<(), RpcError> {
     let mut state = state.lock().map_err(RpcError::internal)?;
     if state.closed {
@@ -207,9 +166,6 @@ fn reserve(state: &State, id: u64, tx: Waiter) -> Result<(), RpcError> {
     Ok(())
 }
 
-/// Marks the connection closed and drops every still-pending sender, under the same lock
-/// `reserve` checks. A dropped sender resolves its `request` as `UNKNOWN_OUTCOME` instead of
-/// leaving it waiting on a reply `read_loop` has already stopped listening for.
 fn mark_closed(state: &State) {
     if let Ok(mut state) = state.lock() {
         state.closed = true;
@@ -240,7 +196,6 @@ async fn read_loop(
                 {
                     break;
                 }
-                // R21: parsing a ready socket's flood must not monopolize the App runtime.
                 tokio::task::yield_now().await;
                 continue;
             }
@@ -288,7 +243,6 @@ async fn read_loop(
                     log::warn!("rpc: dropped output that does not match the contract: {err}")
                 }
             }
-            // R21: parsing a ready socket's flood must not monopolize the App runtime.
             tokio::task::yield_now().await;
             continue;
         }

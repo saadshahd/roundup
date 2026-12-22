@@ -48,7 +48,6 @@ fn u2875c_each_reservation_write_rolls_back_without_a_partial_rail_entry() {
         rail.db.execute_batch(failure).unwrap();
         assert!(rail.reserve_closed("failed", "hidden").is_err());
         assert!(rail.tree().unwrap().is_empty());
-        // A reopen refuses a schema that differs from the migrations'.
         rail.db.execute_batch("DROP TRIGGER fail").unwrap();
         drop(rail);
         let mut rail = Rail::open(&dir.path().join("agents.db")).unwrap();
@@ -83,7 +82,6 @@ fn u2875c_final_commit_failure_keeps_both_nodes_unpublished() {
         rail.has_conversation(crate::rail::agent_id(&agent).unwrap())
             .is_err()
     );
-    // A reopen refuses a schema that differs from the migrations'.
     rail.db
         .execute_batch("DROP TRIGGER fail; DROP TABLE commit_guard;")
         .unwrap();
@@ -293,7 +291,6 @@ fn a6_removing_a_node_closes_the_gap_among_its_siblings() {
     assert_eq!(rest, [("a", 0), ("c", 1)]);
 }
 
-/// The trigger rejects only the delete, so a move committed before it would survive.
 #[test]
 fn a16_a_groups_delete_failing_after_a_successful_move_rolls_both_back() {
     let (_dir, mut rail) = rail();

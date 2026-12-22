@@ -47,7 +47,6 @@ impl Rail {
             .ok_or_else(|| StoreError::invalid("Rail row is not among its siblings"))?;
         let children = siblings(&nodes, Some(id));
         ids.splice(at..=at, children);
-        // Reparent first: deleting while a child's row points at `id` fails its foreign key.
         place(&tx, parent, &ids)?;
         tx.execute("DELETE FROM nodes WHERE id = ?", params![id])?;
         Ok(tx.commit()?)
@@ -161,7 +160,6 @@ impl Rail {
             surviving_children(&nodes, parent, &selected, &mut children);
             place(db, parent, &children)?;
         }
-        // Reparenting detached every survivor, so selected children go before their ancestors.
         fn delete_selected(
             db: &Connection,
             nodes: &[RailNode],
@@ -288,7 +286,6 @@ impl Rail {
                 }
             }
         }
-        // The changeset holds every trigger's effect; replaying triggers would repeat them.
         let config = rusqlite::config::DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER;
         let enabled = db.db_config(config)?;
         db.set_db_config(config, false)?;
@@ -341,7 +338,6 @@ impl Rail {
                             })
                 })
                 .collect();
-            // Later siblings go first: they anchor the earlier ones.
             reconnect.sort_by_key(|node| std::cmp::Reverse(node.order));
             for node in reconnect {
                 affected.push(node.parent.clone());

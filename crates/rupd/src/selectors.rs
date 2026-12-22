@@ -5,11 +5,6 @@ use crate::route::policy::policy;
 use contracts::agent::{NodeKind, RailNode};
 use contracts::{Inputs, agent_inputs};
 
-fn is_agent(node: &RailNode) -> bool {
-    node.kind() == NodeKind::Agent
-        || (node.kind() == NodeKind::Workstream && node.attempt().is_some())
-}
-
 fn select(
     nodes: &[RailNode],
     actor: &Actor,
@@ -20,7 +15,7 @@ fn select(
     let (label, accepts): (&str, fn(&RailNode) -> bool) = match kind {
         NodeKind::Group => ("Group", |node| node.kind() == NodeKind::Group),
         NodeKind::Extension => ("Extension", |node| node.kind() == NodeKind::Extension),
-        NodeKind::Agent => ("Agent", is_agent),
+        NodeKind::Agent => ("Agent", RailNode::is_agent),
         NodeKind::Workstream => ("Workstream", |node| node.kind() == NodeKind::Workstream),
     };
     let explicit = text.strip_prefix("name:");
@@ -299,13 +294,33 @@ impl Daemon {
         if inputs == Inputs::Clear
             && let Some(Value::Array(agents)) = params.get_mut("agents")
         {
-            for agent in agents.iter_mut() {
-                if let Err(error) = string(&nodes, actor, last_id, agent, false)
-                    && error.code != code::NOT_FOUND
-                {
-                    return Err(error);
+            let mut resolved: Vec<Value> = Vec::new();
+            for mut agent in std::mem::take(agents) {
+                let parts = match string(&nodes, actor, last_id, &mut agent, false) {
+                    Ok(()) => vec![agent],
+                    Err(error) if error.code != code::NOT_FOUND => return Err(error),
+                    Err(_) => match agent.as_str() {
+                        Some(text) if text.contains(',') => text
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|part| !part.is_empty())
+                            .map(|part| Value::String(part.to_owned()))
+                            .collect(),
+                        _ => vec![agent],
+                    },
+                };
+                for mut part in parts {
+                    if let Err(error) = string(&nodes, actor, last_id, &mut part, false)
+                        && error.code != code::NOT_FOUND
+                    {
+                        return Err(error);
+                    }
+                    if !resolved.contains(&part) {
+                        resolved.push(part);
+                    }
                 }
             }
+            *agents = resolved;
         }
         if inputs == Inputs::Rewind
             && let Some(Value::Array(turns)) = params.get_mut("turns")

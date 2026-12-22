@@ -1,4 +1,3 @@
-//! R3696c: the migrated fresh image a first start copies, and the in-memory databases built from it.
 use std::path::Path;
 
 use rusqlite::Connection;
@@ -41,21 +40,16 @@ fn reidentified() -> std::io::Result<Vec<u8>> {
     Ok(image)
 }
 
-/// A Project without `project.db` starts from the migrated image: a first start skips replaying every migration.
 pub(crate) fn seed_fresh(path: &Path) -> std::io::Result<bool> {
     if path.exists() {
         return Ok(false);
     }
     let staging = path.with_extension("db.new");
-    // A crashed earlier start may have left a log that would replay onto this image.
     for leftover in ["db.new-wal", "db.new-shm"] {
         let _ = std::fs::remove_file(path.with_extension(leftover));
     }
     std::fs::write(&staging, reidentified()?)?;
-    // One sync makes the image durable before it is linked. Plain `fsync`, as SQLite issues:
-    // `File::sync_all` is `F_FULLFSYNC` on macOS, several ms of the Daemon's cold start.
     rustix::fs::fsync(std::fs::File::open(&staging)?)?;
-    // A racing opener or an existing file wins; the normal path checks its current schema.
     let linked = std::fs::hard_link(&staging, path);
     std::fs::remove_file(&staging)?;
     match linked {
@@ -65,12 +59,10 @@ pub(crate) fn seed_fresh(path: &Path) -> std::io::Result<bool> {
     }
 }
 
-/// N22: a private in-memory database holding the real Project schema, for a store with no directory.
 pub fn memory() -> rusqlite::Result<Connection> {
     image(false)
 }
 
-/// N5420a: current-version input compares against the unchanged fresh image.
 pub(crate) fn reference() -> rusqlite::Result<Connection> {
     image(true)
 }
