@@ -1,9 +1,14 @@
 {
   "name": "jira",
-  "description": "Shows the sprint as a board and the backlog as a list, read through your own twg sign-in.",
+  "description": "Shows the sprint as a board and the backlog as a list, read from your Jira site with your own API token.",
   "module": "dist/index.js",
   "permissions": ["agents", "store"],
   "uses": ["panel", "service", "agents.place"],
   "commands": [],
-  "settings": []
+  "settings": [
+    { "name": "site", "label": "Jira site, such as acme.atlassian.net", "type": "text", "default": "" },
+    { "name": "email", "label": "Email you sign in to Jira with", "type": "text", "default": "" },
+    { "name": "projectKey", "label": "Project key, the letters before a ticket's number", "type": "text", "default": "" },
+    { "name": "apiToken", "label": "API token", "type": "secret", "default": "" }
+  ]
 }

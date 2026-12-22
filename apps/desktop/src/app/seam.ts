@@ -386,6 +386,10 @@ export type App = {
 /** What a region of an open Project calls: the App's choosers and badge, and its own Project's Daemon. */
 export type AppSeam = App & ProjectCalls;
 
+export const NOT_FOUND_CODE = -32001;
+
+export const CONFLICT_CODE = -32003;
+
 export const INTERNAL_CODE = -32603;
 
 /** Unknown or malformed optional data cannot authorize Event recovery; keep the error identity. */

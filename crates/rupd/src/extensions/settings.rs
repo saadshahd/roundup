@@ -36,7 +36,7 @@ impl Host {
         daemon: &Daemon,
         dir: &str,
     ) -> Result<BTreeMap<String, Value>, RpcError> {
-        let (_, saved) = daemon.agents.extension_state(dir)?;
+        let (_, saved) = self.state_of(daemon, dir)?;
         Ok(match self.state.lock().loaded.get(dir) {
             Some(loaded) => over_defaults(&loaded.settings, saved),
             None => saved,
@@ -45,7 +45,10 @@ impl Host {
 
     /// Whether this Project turned on the Extension in `dir`; off until it does.
     pub(super) fn is_on(daemon: &Daemon, dir: &str) -> bool {
-        daemon.agents.extension_state(dir).is_ok_and(|(on, _)| on)
+        daemon
+            .extensions
+            .state_of(daemon, dir)
+            .is_ok_and(|(on, _)| on)
     }
 
     /// An Extension with settings, or one that ships with roundup (JR22), runs only in a Project
@@ -80,7 +83,7 @@ impl Host {
         daemon: &Daemon,
         manifest: &manifest::Manifest,
     ) -> Result<Value, RpcError> {
-        let (_, saved) = daemon.agents.extension_state(&manifest.dir)?;
+        let (_, saved) = self.state_of(daemon, &manifest.dir)?;
         let set = over_defaults(&manifest.settings, saved);
         let values: Map<String, Value> = manifest
             .settings
@@ -175,7 +178,7 @@ impl Host {
         dir: &str,
     ) -> Result<ExtensionSettings, RpcError> {
         let declared = self.declared_settings(dir)?;
-        let (on, saved) = daemon.agents.extension_state(dir)?;
+        let (on, saved) = self.state_of(daemon, dir)?;
         let set = over_defaults(&declared, saved);
         let name = self
             .state
@@ -270,9 +273,7 @@ impl Host {
                 format!("setting \"{}\" {cause}", p.name),
             )
         })?;
-        daemon
-            .agents
-            .set_extension_setting(&p.dir, &p.name, &p.value)?;
+        self.keep_setting(daemon, &p.dir, &p.name, &p.value)?;
         self.publish(daemon);
         Ok(())
     }
@@ -294,7 +295,7 @@ impl Host {
         if p.on {
             self.approve_asked(&p.dir)?;
         }
-        daemon.agents.set_extension_on(&p.dir, p.on)?;
+        self.keep_on(&daemon, &p.dir, p.on)?;
         Ok(self.rescan(daemon, &p.dir))
     }
 

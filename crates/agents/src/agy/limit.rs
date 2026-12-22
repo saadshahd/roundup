@@ -7,7 +7,7 @@ pub(crate) const GEMINI: &str = "Gemini Models";
 pub(crate) const CLAUDE_AND_GPT: &str = "Claude and GPT models";
 
 pub(crate) fn read_limits(now: i64, bound: Duration) -> Result<Groups, String> {
-    let bin = super::launch::bin(|name| std::env::var_os(name));
+    let bin = super::launch::BIN.chosen();
     let output = run(&bin, &["usage", "--json"], "", never, bound)?;
     parse_usage(&output, now)
 }

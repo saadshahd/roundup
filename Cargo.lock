@@ -38,7 +38,6 @@ dependencies = [
  "fs-more",
  "getrandom 0.3.4",
  "git2",
- "hashlink",
  "imagesize",
  "jiff 1.1.0",
  "jsonc-parser",
@@ -3459,7 +3458,6 @@ version = "0.0.0"
 dependencies = [
  "agents",
  "allocation-counter",
- "async-recursion",
  "async-trait",
  "backon",
  "contracts",
