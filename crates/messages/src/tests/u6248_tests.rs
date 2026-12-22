@@ -31,13 +31,21 @@ fn open(dir: &std::path::Path) -> (Messages, Arc<Gated>, Arc<AtomicI64>) {
 }
 
 fn open_on(dir: &std::path::Path, bus: Bus) -> (Messages, Arc<Gated>, Arc<AtomicI64>) {
+    open_attempt(dir, bus, (1, 1))
+}
+
+fn open_attempt(
+    dir: &std::path::Path,
+    bus: Bus,
+    (attempt, generation): (i64, i64),
+) -> (Messages, Arc<Gated>, Arc<AtomicI64>) {
     let rail = Arc::new(BatchRail::default());
     let mut node = live("m");
     node.door_mut().unwrap().status = Some(Status {
         kind: Kind::Idle,
         ..node.status().cloned().expect("live node has a Status")
     });
-    lock(&rail.nodes).push(node);
+    lock(&rail.nodes).push(crate::tests::node::at(node, &attempt.to_string(), "2"));
     let now = Arc::new(AtomicI64::new(100_000));
     let clock = now.clone();
     let env = Env {
@@ -52,7 +60,7 @@ fn open_on(dir: &std::path::Path, bus: Bus) -> (Messages, Arc<Gated>, Arc<Atomic
         .set_generation(
             "m",
             crate::store::ReceiverState {
-                attempt: 1,
+                attempt: generation,
                 revision: 2,
                 closed_revision: -1,
                 closed: false,
@@ -161,4 +169,59 @@ async fn u177_a_message_waits_for_the_channel_event_then_is_written() {
         }
     }
     assert_eq!(writes(&inbox), vec![vec![note.id]]);
+}
+
+#[tokio::test]
+async fn eo2a_a_note_in_flight_in_a_running_attempt_is_not_written_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let (messages, inbox, _) = open(dir.path());
+    inbox.input_started.store(true, Ordering::SeqCst);
+    let note = pending(&messages, &Actor::daemon(), "from daemon");
+    crate::delivery::deliver_pending(&messages.inner, "m").await;
+    assert_eq!(writes(&inbox), vec![vec![note.id]]);
+    drop(messages);
+
+    let (messages, inbox, now) = open(dir.path());
+    inbox.input_started.store(true, Ordering::SeqCst);
+    let inner = &messages.inner;
+    let start = now.load(Ordering::SeqCst);
+    while now.load(Ordering::SeqCst) - start < 40 * 60_000 {
+        now.fetch_add(1_000, Ordering::SeqCst);
+        failure::sweep(inner).await;
+        crate::delivery::deliver_pending(inner, "m").await;
+    }
+    messages.retry_delivery("m").await;
+    assert!(writes(&inbox).is_empty());
+    assert_eq!(
+        messages.delivery_failure("m").as_deref(),
+        Some(failure::UNCONFIRMED)
+    );
+    messages.confirm_inbox("m", &[note.id]);
+    assert_eq!(messages.delivery_failure("m"), None);
+    let delivered = lock(&inner.store).get(note.id).unwrap().unwrap();
+    assert_eq!(delivered.status, MessageStatus::Delivered);
+}
+
+#[tokio::test]
+async fn eo2b_a_note_whose_attempt_ended_is_written_once_to_the_next_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let (messages, inbox, _) = open(dir.path());
+    inbox.input_started.store(true, Ordering::SeqCst);
+    let note = pending(&messages, &Actor::daemon(), "from daemon");
+    crate::delivery::deliver_pending(&messages.inner, "m").await;
+    assert_eq!(writes(&inbox), vec![vec![note.id]]);
+    drop(messages);
+
+    let (messages, inbox, _) = open_attempt(dir.path(), Bus::new(), (2, 1));
+    inbox.input_started.store(true, Ordering::SeqCst);
+    crate::observe_rail_nodes(&messages.inner).await.unwrap();
+    crate::delivery::deliver_pending(&messages.inner, "m").await;
+    assert_eq!(writes(&inbox), vec![vec![note.id]]);
+    drop(messages);
+
+    let (messages, inbox, _) = open_attempt(dir.path(), Bus::new(), (2, 2));
+    inbox.input_started.store(true, Ordering::SeqCst);
+    crate::delivery::deliver_pending(&messages.inner, "m").await;
+    assert!(writes(&inbox).is_empty());
+    assert!(lock(&messages.inner.store).in_flight(note.id).unwrap());
 }

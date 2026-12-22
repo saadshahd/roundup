@@ -17,6 +17,7 @@ pub(crate) struct Batch<'a> {
     pub names: HashMap<String, String>,
     pub previous: Option<String>,
     pub rewrite: crate::runtime::IdSet,
+    pub restored: crate::runtime::IdSet,
     pub quiet: bool,
     pub snapshot: Option<String>,
     pub render: Box<dyn Fn(&Entry) -> Rendered + 'a>,
@@ -112,7 +113,7 @@ pub(crate) fn plan(batch: &Batch) -> Plan {
             && !batch.rewrite.contains(&entry.id)
         {
             repeats.push(entry.id);
-        } else if !batch.quiet {
+        } else if !batch.quiet && !batch.restored.contains(&entry.id) {
             previous = Some(content);
             said.push(entry);
         }
@@ -180,6 +181,7 @@ mod tests {
             names: HashMap::new(),
             previous: None,
             rewrite: crate::runtime::IdSet::default(),
+            restored: crate::runtime::IdSet::default(),
             quiet: false,
             snapshot: None,
             render: Box::new(render),

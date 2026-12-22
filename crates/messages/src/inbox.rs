@@ -114,6 +114,7 @@ async fn load<'a>(
 ) -> Result<Result<(Batch<'a>, String), Plan>, Error> {
     let asked: Vec<u32> = notes.iter().map(|m| m.id).collect();
     let mut rewrite = crate::runtime::IdSet::default();
+    let mut restored = crate::runtime::IdSet::default();
     let notes = {
         let store = lock(&inner.store);
         let mut keep = Vec::with_capacity(notes.len());
@@ -129,6 +130,13 @@ async fn load<'a>(
                 if failure::has_receipt_record(inner, agent, at, m.id) {
                     failure::hold(inner, &[m.id], Some(failure::UNCONFIRMED));
                     failure::record(inner, agent, failure::UNCONFIRMED);
+                    continue;
+                }
+                if written.is_none() && store.written_in_live(agent, m.id, at)? {
+                    restored.insert(m.id);
+                    lock(&inner.inbox_written).insert(m.id, at.0);
+                    failure::wrote(inner, agent);
+                    keep.push(m);
                     continue;
                 }
             }
@@ -232,6 +240,7 @@ async fn load<'a>(
         names,
         previous,
         rewrite,
+        restored,
         quiet,
         snapshot,
         render: Box::new(move |entry| inbox.content(agent, entry)),

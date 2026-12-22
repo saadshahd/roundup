@@ -588,6 +588,13 @@ impl Store {
             .map_err(Error::internal)
     }
 
+    pub(crate) fn written_in_live(&self, agent: &str, id: u32, at: Binding) -> Result<bool, Error> {
+        let live = self
+            .generation(agent)?
+            .is_some_and(|state| state.attempt == at.0 && !state.closed);
+        Ok(live && self.bound(id)?.0 == at.0)
+    }
+
     pub(crate) fn clear_flights_to(&self, to: &str) -> Result<(), Error> {
         self.db
             .execute(
