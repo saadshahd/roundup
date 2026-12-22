@@ -246,6 +246,9 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Mark done (`markDone`) | — | — |
 | Waiting record (`WaitingRecord`) | why waiting | — |
 | Weight (`Weight`: `quick`, `deep`) | Quick, Deep | — |
+| Set-aside item (`set-aside`, `Hand`) | — | — |
+
+**Set-aside item.** A Spool item that was in hand when two Daemons died, moved with its bytes unchanged to the queue's `set-aside` folder (`scenarios/spool-in-hand.md`). The Daemon logs it and puts a `needs-you` note on its Agent's row; no pass reads it as owed or deletes it, and the owner may replay the file by hand.
 
 **Mark done.** The owner clears a `needs-you` Status from the attention lists by choice (`scenarios/mark-done.md`): the same dismissal as U5151c, keyed by Agent id, Attempt and Status revision, so the Agent's next `needs-you` shows again. It sends nothing to the Agent.
 
