@@ -45,4 +45,3 @@ Each line is a choice that the code cannot explain by itself.
 - Typed input, resizes and calls go ahead of the credit that a flood's frames return.
 - The App's xterm holds the cell size, so a zero `cell` makes a program fall back to cell mouse reports.
 - Frames for a channel nobody has opened yet are kept, since the first paint can beat the attach reply, `CLOSE` included.
-- A file is read and written through herdr-core's file methods, never by `cat` or `tee`, except a binary picture.
