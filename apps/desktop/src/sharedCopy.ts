@@ -1,5 +1,4 @@
 import type { Capability } from "@contracts/extension/Capability";
-import type { WorktreeCiState } from "@contracts/agent/WorktreeCiState";
 
 
 
@@ -18,8 +17,6 @@ export const clockTime = new Intl.DateTimeFormat("en-GB", {
 });
 
 export const staleSuffix = ", stale";
-
-const noCi = "No CI";
 
 export const draftSurfaceLabels = new Map(Object.entries({ "mode-create": word.newMode, "opening-prompt": word.firstPrompt, "row-name": word.name, rail: "Project item", agent: word.agent, workstream: word.workstream, terminal: word.terminal, orders: "Order", pads: word.pad, todos: word.todo, thread: "Thread", brief: "Brief", notes: "Notes", steer: "Steer", ask: word.ask, header: "Project name", bubbles: "Terminal name", changes: "Agent notes", terminal_selection: "Terminal selection", queries: "Search" }));
 
@@ -62,7 +59,6 @@ export const copy = {
   dottedAfter: (value: string) => ` · ${value}`,
   move: "Move",
   comment: "Comment",
-  editAction: "Edit",
   bold: "Bold",
   italic: "Italic",
   quote: "Quote",
@@ -222,14 +218,7 @@ export const copy = {
   doorStoppedBecause: (name: string, reason: string) => `${name} stopped. ${reason}`,
   doorStartResumes: "Start picks up the same conversation.",
   doorStartFresh: "Start begins a new conversation.",
-  worktreeCiText: (state: WorktreeCiState, stale: boolean, label = false) => {
-    const values = { passed: "Passed", failed, running, "no-ci": noCi, conflicts: "Conflicts", error: word.error, unknown: "Unknown" };
-    const labels = { passed: "CI passed", failed: "CI failed", running: "CI running", "no-ci": noCi, conflicts: "CI conflicts", error: "CI error", unknown: "CI unknown" };
-
-    return `${(label ? labels : values)[state]}${stale ? staleSuffix : ""}`;
-  },
   worktreePrText: (number: number, stale: boolean) => `#${number}${stale ? staleSuffix : ""}`,
-  worktreeReadUnavailable: "Worktree state is unavailable.",
   shelfLabel: word.bench,
   askBarLabel: word.ask,
   terminal: word.terminal,
@@ -242,7 +231,6 @@ export const copy = {
   updates: "Updates",
   updateName: (program: string, version: string) => `${program} ${version}`,
   newMode: word.newMode,
-  ci: "CI",
   questionMark: "?",
   triage: "Triage",
   auto: "Auto",
