@@ -62,14 +62,9 @@ async fn na11693a_a_prompt_to_a_respawned_starting_agent_is_queued() {
             "agent.prompt",
             json!({"id":run.child,"text":"while starting"}),
         )
-        .await;
-    match reply {
-        Ok(reply) => assert!(
-            reply["waiting"] == true || reply.get("waiting").is_none_or(|w| w.is_null()),
-            "{reply}"
-        ),
-        Err(error) => panic!("{error:?}"),
-    }
+        .await
+        .unwrap();
+    assert_eq!(reply["waiting"], true, "{reply}");
     run.finish().await;
 }
 
@@ -87,6 +82,10 @@ async fn na11693b_a_refused_prompt_carries_the_last_terminal_lines() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, rpc::code::NOT_ACCEPTED, "{refused:?}");
+    assert!(
+        refused.message.contains("the text was typed"),
+        "{refused:?}"
+    );
     let (_, lines) = refused
         .message
         .split_once("last Terminal lines:\n")
