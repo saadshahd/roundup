@@ -172,3 +172,18 @@ async fn cc2_a_failed_check_moves_a_builder_to_opus_once() {
     }
     assert_eq!(model_of(&run, &id).await.as_deref(), Some("opus"));
 }
+
+#[tokio::test]
+async fn ar11_a_builder_routed_on_automatic_starts_on_sonnet() {
+    let run = Run::start_with(forge).await;
+    let node = run
+        .user
+        .request(
+            "agent.spawn",
+            json!({"name":"builder","cwd":run.dir.path(),"role":"job"}),
+        )
+        .await
+        .unwrap();
+    let id = node["id"].as_str().unwrap();
+    assert_eq!(model_of(&run, id).await.as_deref(), Some("sonnet"));
+}
