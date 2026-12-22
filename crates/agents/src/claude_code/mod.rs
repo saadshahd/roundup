@@ -832,6 +832,15 @@ impl ClaudeCode {
             Observation::Processes { root, table } => {
                 self.observe_processes(root, table.as_deref())
             }
+            Observation::Signal(payload)
+                if self.pre_question
+                    && matches!(
+                        payload["hook_event_name"].as_str(),
+                        Some("SessionStart" | "SessionEnd" | "Stop")
+                    ) =>
+            {
+                None
+            }
             Observation::Signal(payload) => {
                 let answered = self.end_pre_question();
                 self.lapsed_start = false;

@@ -117,3 +117,71 @@ async fn ts22_a_directory_mention_is_not_a_question() {
         (Kind::Working, "starting")
     );
 }
+
+#[tokio::test]
+async fn tw1_no_other_event_ends_an_open_trust_prompt() {
+    let answered = tempfile::tempdir().unwrap().keep().join("answered");
+    let now = Arc::new(AtomicI64::new(0));
+    let (f, id, _) = spawned(&answering(&answered), Arc::clone(&now)).await;
+    let tree = f.until(|t| status_of(t, &id).kind == Kind::NeedsYou).await;
+    let held = status_of(&tree, &id).clone();
+
+    let attempt = f.attempt(&id).await;
+    for payload in [
+        serde_json::json!({"hook_event_name":"SessionStart","source":"startup"}),
+        serde_json::json!({"hook_event_name":"Stop"}),
+    ] {
+        f.call(
+            "agent.signal",
+            serde_json::json!({"id": id, "attempt": attempt, "payload": payload}),
+        )
+        .await
+        .unwrap();
+    }
+    now.store(120_000, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+
+    let after = status_of(&f.tree().await, &id).clone();
+    assert_eq!(
+        (after.kind, after.label, after.since),
+        (held.kind, held.label, held.since)
+    );
+}
+
+#[tokio::test]
+async fn tw3_a_stopped_child_keeps_stopped_past_the_receipt_bound() {
+    let answered = tempfile::tempdir().unwrap().keep().join("answered");
+    let now = Arc::new(AtomicI64::new(0));
+    let (f, id, _) = spawned(&answering(&answered), Arc::clone(&now)).await;
+    f.until(|t| status_of(t, &id).kind == Kind::NeedsYou).await;
+
+    f.call("agent.stop", serde_json::json!({"id": id}))
+        .await
+        .unwrap();
+    now.store(120_000, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+
+    let status = status_of(&f.tree().await, &id).clone();
+    assert_eq!(
+        (status.kind, status.label.as_str()),
+        (Kind::Done, "stopped")
+    );
+    assert!(!f.agents.undelivered_prompts().contains_key(&id));
+    assert!(f.inbox().is_empty());
+}
+
+#[tokio::test]
+async fn tw3_an_unstopped_silent_child_still_reports_no_receipt() {
+    let answered = tempfile::tempdir().unwrap().keep().join("answered");
+    let now = Arc::new(AtomicI64::new(0));
+    let (f, id, _) = spawned(&answering(&answered), Arc::clone(&now)).await;
+    f.until(|t| status_of(t, &id).kind == Kind::NeedsYou).await;
+    std::fs::write(&answered, "").unwrap();
+    f.until(|t| status_of(t, &id).kind == Kind::Working).await;
+
+    now.store(120_000, Ordering::SeqCst);
+    until_holds("the receipt cause is recorded", || {
+        f.agents.undelivered_prompts().contains_key(&id)
+    })
+    .await;
+}

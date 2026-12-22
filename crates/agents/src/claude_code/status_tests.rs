@@ -169,7 +169,11 @@ fn u9571f_a_question_drawn_after_the_silent_lapse_is_needs_you_then_idle() {
     .map(String::from)
     .to_vec();
     assert_eq!(a.at(2, Observation::Screen(question)), Some(Kind::NeedsYou));
-    assert_eq!(a.at(3, Observation::Screen(vec![])), Some(Kind::Idle));
+    assert_eq!(a.at(3, Observation::Screen(vec![])), Some(Kind::NeedsYou));
+    assert_eq!(
+        a.at(4, Observation::Screen(vec!["│ ❯ │".into()])),
+        Some(Kind::Idle)
+    );
 }
 
 #[test]
