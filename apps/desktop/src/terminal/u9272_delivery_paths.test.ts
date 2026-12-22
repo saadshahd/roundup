@@ -163,7 +163,6 @@ const writtenBytes = (app: FakeApp): string[] =>
     .filter((call): call is { method: "terminal.write"; params: { id: string; data: string } } => call.method === "terminal.write")
     .map(call => new TextDecoder().decode(fromBase64(call.params.data)));
 
-/** Renderer addon that swaps xterm's renderer through `setRenderer`, then reports measured canvas layout via `onRequestRedraw` just like `WebglRenderer`. */
 const makeSwappingWebgl = () => {
   let applyLayout = () => {};
 
@@ -430,7 +429,6 @@ beforeEach(() => {
     removeListener() {},
   }));
 
-  // Provide deterministic 8x16 cell metrics so xterm's CharSizeService, RenderService and Viewport run with real scroll dimensions.
   vi.stubGlobal("OffscreenCanvas", class {
     getContext() {
       return {
@@ -550,7 +548,6 @@ describe("U9272 Terminal delivery paths", () => {
       flush();
       expect(subject.screens.isAtBottom(TERMINAL_ID)).toBe(false);
 
-      // Build > 1 MiB of coloured lines that stay under xterm's 10,000-line scrollback cap, followed by the alt-screen cycle.
       const overflowPayload = `${Array.from({ length: 1_200 }, (_, i) => `\x1b[33mblk-${String(i).padStart(4, "0")}-${"x".repeat(900)}\x1b[0m\r\n`).join("")}${tail}`;
 
       expect(new TextEncoder().encode(overflowPayload).length).toBeGreaterThan(1_048_576);
@@ -564,7 +561,6 @@ describe("U9272 Terminal delivery paths", () => {
         subject.push(overflowPayload.slice(offset, offset + 262_144));
       }
 
-      // Let xterm finish parsing the first chunk so the pump waits on the stopped animation frame.
       await new Promise<void>(resolve => subject.terminal().write("", resolve));
 
       framesPaused = false;
@@ -631,14 +627,12 @@ describe("U9272 Terminal delivery paths", () => {
       await reference.settleWrites();
       await subject.settleWrites();
 
-      // Swap the renderer via setSize, flush the resize's queued viewport sync, then deliver canvas layout and run one frame.
       subject.setFitSize(targetSize);
       subject.screens.emulatorFor(TERMINAL_ID).setSize(targetSize);
       flushFrames(1);
       webgl.applyCanvasLayout();
       flushFrames(1);
 
-      // The scrollbar range must already hold after one frame, before any scroll corrects a stale viewport.
       expect(readScrollRange(subject)).toEqual(readScrollRange(reference));
 
       reference.terminal().scrollToLine(5);
@@ -669,7 +663,6 @@ describe("U9272 Terminal delivery paths", () => {
 
       if (!subjectObserver) throw new Error("xterm did not register an IntersectionObserver on subject");
 
-      // Pause xterm's RenderService as an off-screen screen, apply setSize, flush while paused, then intersect and run one frame.
       subject.setFitSize(targetSize);
       subjectObserver.notify(false);
       subject.screens.emulatorFor(TERMINAL_ID).setSize(targetSize);
@@ -677,7 +670,6 @@ describe("U9272 Terminal delivery paths", () => {
       subjectObserver.notify(true);
       flushFrames(1);
 
-      // The scrollbar range must already hold after one frame, before any scroll corrects a stale viewport.
       expect(readScrollRange(subject)).toEqual(readScrollRange(reference));
 
       reference.terminal().scrollToLine(5);

@@ -30,9 +30,7 @@ p {
   isolation: isolate;
   --slide-duration: var(--duration-drawer);
   --shelf-span: var(--shelf-width);
-  /* Wider than the Shelf by a step; the centre ends where it begins, and it never covers the Rail. */
   --drawer-span: max(var(--drawer-min-width), calc(var(--shelf-span) + var(--space-5)));
-  /* The owner set the window bar to 38 px. */
   --header-height: var(--window-header-height);
   position: relative;
   display: grid;
@@ -43,7 +41,6 @@ p {
   overflow: clip;
 }
 
-/* The Drawer and Help cannot cover the bar, even during a slide. The layer takes no pointer itself. */
 .overlay {
   position: absolute;
   inset: var(--header-height) 0 0;
@@ -59,7 +56,6 @@ p {
   z-index: var(--layer-dialog);
 }
 
-/* A closing Dialog keeps its own `pointer-events: none` (Dialog.css). */
 .overlay .app-dialog:not([data-closed]) {
   pointer-events: auto;
 }
@@ -110,7 +106,6 @@ p {
   overflow: clip;
 }
 
-/* The Rail's content in one box, so a collapsed Rail can hide it whole while it stays mounted and keeps its keys. */
 .rail-body {
   display: flex;
   flex: 1;
@@ -124,7 +119,6 @@ p {
   overflow: visible;
 }
 
-/* The resize edge stays above a resting strip; only a peek rises over the centre. */
 .rail[data-peek] {
   z-index: var(--layer-drawer);
 }
@@ -147,7 +141,6 @@ p {
 
 .rail[data-slide="fade"] { --rail-slide-duration: var(--duration-reduced); }
 
-/* A key fold settles in the cut frame; without this the strip would fall back to the drawer duration. */
 .rail[data-slide="none"] .rail-body { transition: none; }
 
 .rail[data-slide="fade"][data-collapsed] .rail-body {
@@ -191,14 +184,12 @@ p {
   overscroll-behavior: contain;
 }
 
-/* The Resize edge. Its hit area is 8 px centred on the hairline and takes pointer, not layout; hover or focus shows one accent bar over the line. */
 .resize-edge {
   position: absolute;
   top: 0;
   bottom: 0;
   z-index: 1;
   width: var(--space-2);
-  /* ui-sdk paints its resize handle as a bar with a focus ring; the edge draws only the accent bar below (no shadow: tokens.css). */
   background: none;
   cursor: ew-resize;
   touch-action: none;
@@ -224,7 +215,6 @@ p {
   left: calc(var(--rail-width) - var(--space-1) - var(--hairline-width));
 }
 
-/* The Rail's toggle trails the WORKSTREAMS header, and sits at the top of the strip; both ride the sliding Rail, so the button has no position or transition of its own. */
 .rail-strip-head {
   display: flex;
   flex: none;
@@ -235,7 +225,6 @@ p {
   padding-top: var(--space-2);
 }
 
-/* The Shelf's leading hairline is drawn here, so it slides with the Shelf: the slot is the Shelf's own width and transform. */
 .shelf-edge-slot {
   position: absolute;
   top: var(--header-height);
@@ -262,7 +251,6 @@ p {
   left: 0;
 }
 
-/* The hit area lies on the Shelf's side of the hairline, so it never covers the centre's scroll thumb at the centre's trailing edge. */
 .shelf-edge::before {
   left: calc(-1 * var(--hairline-width));
 }
@@ -316,7 +304,6 @@ p {
   background-color: var(--sunken);
 }
 
-/* A column keeps its own stacking context, so xterm's layers (z-index 5 to 10) cannot paint over the Drawer, which floats above the columns. */
 .centre {
   background-color: var(--ground);
   isolation: isolate;
@@ -344,7 +331,6 @@ p {
   display: flex;
   flex-direction: column;
   width: var(--drawer-span);
-  /* The close word sits in the top-right corner (top 8px, 24px high), so the content starts below it: 32px of top padding. */
   padding-top: var(--space-6);
   padding-right: var(--space-4);
   padding-bottom: var(--space-4);
@@ -358,7 +344,6 @@ p {
   border-left-color: var(--hairline);
 }
 
-/* A filled Todo or Pad covers the centre pane only: right of the Rail, left of a shown right side. A maximised Shelf keeps its whole pane, so the item covers it. */
 .window {
   --fill-rail: var(--rail-width);
   --fill-reserve: 0rem;
@@ -371,7 +356,6 @@ p {
   width: calc(100% - var(--fill-rail) - var(--fill-reserve));
 }
 
-/* The centre widens at the start of a close and narrows when an open slide ends; `data-shelf-reserved` lags `data-shelf-shown` by the slide. */
 .window[data-shelf-mode="reserved"][data-shelf-reserved="true"] .columns {
   width: calc(100% - var(--shelf-span));
 }
@@ -386,7 +370,6 @@ p {
   pointer-events: none;
 }
 
-/* Dim the whole window while keeping the existing outside-click target. */
 .shelf-scrim::before {
   content: "";
   position: fixed;
@@ -404,11 +387,9 @@ p {
   transition: opacity var(--slide-duration) var(--easing-out);
 }
 
-/* A Todo or a Pad takes the main area at once: the Terminal is hidden, not unmounted, so its program runs on and its size never changes; closed, the panel is gone with no exit. */
 .drawer[data-fill="true"][data-open="false"] { display: none; }
 .window[data-main-area] .centre { visibility: hidden; }
 
-/* The columns end where the Drawer begins, taking that width once when its slide ends; a width never interpolates. */
 .window[data-shelf-mode]:has(.drawer[data-reserve="true"]:not([data-fill="true"])) .columns,
 .window[data-shelf-mode][data-shelf-maximised="true"]:has(.drawer[data-reserve="true"]) .columns {
   width: calc(100% - var(--drawer-span));
@@ -418,20 +399,16 @@ p {
   display: none;
 }
 
-/* DrawerHost keeps content mounted through closing; restoring the floor sooner jumps beneath the slide. */
 .window[data-rail="open"]:has(.drawer[data-mounted="true"]) .columns {
   grid-template-columns: var(--rail-width) minmax(0, 1fr);
 }
 
-/* The Shelf lies wholly under an open Drawer, so once the slide ends it leaves the tab order; closing shows it at once. A Pad or Board in the centre covers a maximised Shelf the same way. */
 .window:has(.drawer[data-open="true"]:not([data-fill="true"])) .shelf,
 .window[data-shelf-maximised="true"]:has(.drawer[data-open="true"], .pad-centre[data-open="true"], .board-centre[data-open="true"]) .shelf {
   visibility: hidden;
   transition: transform var(--slide-duration) var(--easing-out), visibility var(--slide-duration) linear;
 }
 
-/* The whole layout settles with a key-driven Drawer, including interrupted slides.
-   The short settling marker covers only the Drawer action; later Shelf actions keep their own motion. */
 .window:has(.drawer[data-settling="true"]) :is(.columns, .shelf, .shelf-scrim) {
   transition: none;
 }
@@ -479,7 +456,6 @@ p {
   position: relative;
 }
 
-/* Each resource group must fit the centre or flex-end clips its start. */
 .resource-strip .resource-agent {
   min-width: 0;
   max-width: 100%;
@@ -492,7 +468,6 @@ pre {
   font-family: var(--font-mono);
 }
 
-/* The one fill and ink for code and fenced blocks on the Markdown surfaces only (.reading, .pad-body, .markdown); --key-chip-fill differs from --ground in both Modes. */
 :is(.reading, .pad-body, .markdown) {
   --code-fill: var(--key-chip-fill);
 }
@@ -502,13 +477,11 @@ pre {
   color: var(--text);
 }
 
-/* A code inside a fenced pre inherits no second fill. */
 :is(.reading, .pad-body, .markdown) pre:not(.pad-changes-part, .call-text) {
   --code-fill: none;
   background: var(--key-chip-fill);
 }
 
-/* Content must remain copyable even when its editor is read-only. */
 input,
 textarea,
 [contenteditable="true"],
@@ -530,13 +503,11 @@ code {
 
 .choose-project { padding-inline: var(--space-4); }
 
-/* Keep the columns and Rail at their normal positions behind the expanded Drawer. */
 .window:has(.drawer[data-open="true"][data-maximised="true"]:not([data-fill="true"])) .shelf,
 .window[data-shelf-maximised="true"]:has(.drawer[data-open="true"][data-maximised="true"]) .shelf { content-visibility: hidden; }
 .window:has(.drawer[data-open="true"][data-maximised="true"]:not([data-fill="true"])) .shelf-edge-slot,
 .window[data-shelf-maximised="true"]:has(.drawer[data-open="true"][data-maximised="true"]) .shelf-edge-slot { visibility: hidden; }
 
-/* The first frame after the hold cuts once and only the sidebars slide, on the live page; the transition's own cross-fade would repaint the centre. */
 ::view-transition-group(root),
 ::view-transition-old(root),
 ::view-transition-new(root) {

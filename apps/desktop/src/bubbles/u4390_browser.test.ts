@@ -113,7 +113,6 @@ it("u4390_rendered_root_open_first_listing_close_and_dense_failure", async () =>
     window.__fake.app.handlers['terminal.list'] = () => [race.project, race.opened];
     race.first([race.project, race.opened]);
   })()`);
-  // The New Terminal control re-enables only after openTerminal joins its Rail refresh.
   await until("!document.querySelector('.terminal-new').disabled");
 
   if (!baseline) {

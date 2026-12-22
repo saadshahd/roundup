@@ -4,13 +4,11 @@ import { batch, load, placement, setViewport } from "./u514Browser";
 
 beforeAll(setViewport);
 
-// Claude Code's fullscreen modes, then SGR-Pixels (`DECSET 1016`), which it sets once herdr-core answers `CSI 16 t` with its own 10×20 cell.
 const PIXEL_MOUSE =
   "\x1b[?1049h\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[?1016h\x1b[2J\x1b[H";
 
 const SGR_PREFIX = "\x1b[<";
 
-// The program's reading of a pixel report: Claude Code 2.1.323 divides by the cell herdr-core gave it and counts from 1.
 const CORE_CELL = { width: 10, height: 20 };
 
 const cellOf = (data: string) => {
@@ -22,7 +20,6 @@ const cellOf = (data: string) => {
 
   const [, button, x, y, final] = fields;
 
-  // Plain motion (button 35) only hovers; presses, drags and releases pick and select.
   return button === "35"
     ? []
     : [
