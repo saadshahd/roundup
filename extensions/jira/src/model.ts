@@ -4,7 +4,13 @@ export type Filter = "mine" | "all";
 
 export type Lane = "todo" | "progress" | "review";
 
-export const laneOf = (ticket: Ticket): Lane | "done" => {
+export const LANES: readonly { readonly id: Lane; readonly title: string }[] = [
+	{ id: "todo", title: "To do" },
+	{ id: "progress", title: "In progress" },
+	{ id: "review", title: "In review" },
+];
+
+export const laneOf = (ticket: Pick<Ticket, "status" | "category">): Lane | "done" => {
 	if (ticket.category === "done") return "done";
 
 	if (ticket.category === "new") return "todo";

@@ -1,5 +1,5 @@
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
-import { type Filter, laneOf } from "./model.ts";
+import { type Filter, LANES, laneOf } from "./model.ts";
 import { branchOf, nameOf, sendMessage, startPrompt } from "./menu.ts";
 import { type Linked, lineOf, panelOf, type View } from "./panel.ts";
 import type { Jira, Read, Reply, Ticket } from "./rest.ts";
@@ -139,6 +139,14 @@ export const createBoard = (host: Host) => {
 			await draw();
 		},
 		move: async (key: string, status: string): Promise<void> => changed(host.jira.move(key, status)),
+		drop: async (card: string, column: string): Promise<void> => {
+			const ticket = ticketOf(card.replace(/^card-/, ""));
+			const lane = LANES.find((each) => each.id === column);
+
+			if (ticket === undefined || lane === undefined || laneOf(ticket) === lane.id) return;
+
+			await changed(host.jira.move(ticket.key, { lane: lane.id }));
+		},
 		add: async (keys: readonly string[]): Promise<void> => {
 			const reply = await host.jira.add(keys);
 

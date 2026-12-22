@@ -20,7 +20,7 @@ type Settings = { readonly site: string; readonly email: string; readonly projec
 
 type Hello = { readonly granted: readonly string[] };
 
-type Click = { readonly action: string; readonly args: { readonly key?: string; readonly keys?: readonly string[]; readonly status?: string; readonly agent?: string; readonly filter?: Filter }; readonly inputs?: unknown };
+type Click = { readonly action: string; readonly args: { readonly key?: string; readonly card?: string; readonly column?: string; readonly keys?: readonly string[]; readonly status?: string; readonly agent?: string; readonly filter?: Filter }; readonly inputs?: unknown };
 
 type On = {
 	show(panel: Panel): Promise<void>;
@@ -56,6 +56,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		if (frame.action === "jira.filter" && frame.args.filter !== undefined) await board.filter(frame.args.filter);
 		else if (frame.action === "jira.tick" && frame.args.key !== undefined) await board.tick(frame.args.key);
 		else if (frame.action === "jira.move" && frame.args.key !== undefined && frame.args.status !== undefined) await board.move(frame.args.key, frame.args.status);
+		else if (frame.action === "jira.drop" && frame.args.card !== undefined && frame.args.column !== undefined) await board.drop(frame.args.card, frame.args.column);
 		else if (frame.action === "jira.add" && frame.args.keys !== undefined) await board.add(frame.args.keys);
 		else if (frame.action === "jira.start" && frame.args.key !== undefined) await board.start(frame.args.key, Inputs.parse(frame.inputs));
 		else if (frame.action === "jira.send" && frame.args.key !== undefined && frame.args.agent !== undefined) await board.send(frame.args.key, frame.args.agent, Inputs.parse(frame.inputs));

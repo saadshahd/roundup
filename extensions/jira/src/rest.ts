@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LANES, type Lane, laneOf } from "./model.ts";
 
 export type Ticket = {
 	readonly key: string;
@@ -32,7 +33,7 @@ export type Read = { readonly sprint: Sprint | null; readonly backlog: readonly 
 
 export type Jira = {
 	readonly read: () => Promise<Reply<Read>>;
-	readonly move: (key: string, status: string) => Promise<Reply<null>>;
+	readonly move: (key: string, to: string | { readonly lane: Lane }) => Promise<Reply<null>>;
 	readonly add: (keys: readonly string[]) => Promise<Reply<null>>;
 };
 
@@ -87,9 +88,11 @@ const BoardPage = Page.extend({ values: z.array(Board) }).transform(({ values, .
 
 const IssuePage = Page.extend({ issues: z.array(Issue) }).transform(({ issues, ...page }) => ({ ...page, items: issues }));
 
-const Transitions = z.object({ transitions: z.array(z.object({ id: z.string(), name: z.string(), to: z.object({ name: z.string() }) })) });
+const Transitions = z.object({ transitions: z.array(z.object({ id: z.string(), name: z.string(), to: z.object({ name: z.string(), statusCategory: z.object({ key: z.string() }).optional() }) })) });
 
 const SprintPage = z.object({ values: z.array(ActiveSprint) });
+
+const categoryOf = (key: string | undefined): Ticket["category"] => (key === "new" || key === "done" ? key : "indeterminate");
 
 const hostOf = (site: string): string => site.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
 
@@ -271,7 +274,7 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 		return { ok: true, value: { sprint: sprint.value, backlog: backlog.value, owner } };
 	};
 
-	const move = async (key: string, status: string): Promise<Reply<null>> => {
+	const move = async (key: string, to: string | { readonly lane: Lane }): Promise<Reply<null>> => {
 		const opened = await given();
 
 		if (!opened.ok) return opened;
@@ -281,7 +284,12 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 
 		if (!options.ok) return options;
 
-		const wanted = options.value.transitions.find((transition) => transition.to.name === status) ?? options.value.transitions.find((transition) => transition.name === status);
+		const status = typeof to === "string" ? to : (LANES.find((lane) => lane.id === to.lane)?.title ?? to.lane);
+
+		const wanted =
+			typeof to === "string"
+				? (options.value.transitions.find((transition) => transition.to.name === status) ?? options.value.transitions.find((transition) => transition.name === status))
+				: options.value.transitions.find((transition) => laneOf({ status: transition.to.name, category: categoryOf(transition.to.statusCategory?.key) }) === to.lane);
 
 		if (wanted === undefined) return failed("failed", `${key} cannot move to ${status}; it can move to ${[...new Set(options.value.transitions.map((transition) => transition.to.name))].join(", ")}`);
 
