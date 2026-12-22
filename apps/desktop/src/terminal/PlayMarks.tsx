@@ -26,13 +26,7 @@ const rowsOrigin = (host: HTMLElement) => {
   return { element: host.querySelector<HTMLElement>(".xterm-screen") ?? host, padTop: 0, padLeft: 0 };
 };
 
-/**
- * U7889: a ▶ at the start of each screen line of an Agent's Terminal that equals a shell command the Agent printed (U7889a); it shows
- * while the pointer is over the line or the button has focus. A click runs the command in a shell the Agent owns (U7889b, c)
- * and shows that shell's Bubble (U7889d). Nothing is typed into the Agent's own Terminal.
- */
 export const PlayMarks = (props: { connected: ConnectedProject; agent: string; emulator: Emulator; host: HTMLElement; viewRows: () => ViewRows | null }) => {
-  // The parent keys this component by Agent and Terminal, so these props never change while it lives.
   const { connected, agent, emulator, host } = untrack(() => props);
   const { app, rail, events } = connected;
   const [printed, setPrinted] = createSignal<readonly string[]>([]);
@@ -58,7 +52,6 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
     setLines(emulator.playLines?.(commands ?? untrack(printed)) ?? []);
   };
 
-  // OC8788e: one ask when the marks first show; after it the Daemon sends each change, so a frame asks nothing.
   let told = false;
 
   const ask = async (): Promise<void> => {
@@ -75,7 +68,6 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
         setReadAt(read_at);
       }
     } catch {
-      // The record may not exist yet: no ▶ shows until it does.
     }
 
     refresh(next);
@@ -95,7 +87,6 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
     });
   });
 
-  // The marks sit beside the host, so the pointer moving onto a ▶ stays inside `region` and keeps it shown.
   const region = host.parentElement ?? host;
 
   makeEventListener(region, "mousemove", (move) => {
@@ -142,7 +133,6 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
 
 const covers = (at: number | null, row: number, span: number): boolean => at !== null && at >= row && at < row + span;
 
-/** U7889: shows the marks of the selected Agent's Terminal; they live and die with that selection, not with each refreshed row. */
 export const PlayMarksHost = (props: { connected: ConnectedProject; selected: () => RailNode | null; screens: Screens; screen: () => HTMLElement | undefined }) => {
   const key = createMemo(() => {
     const node = props.selected();

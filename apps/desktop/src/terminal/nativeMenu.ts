@@ -2,16 +2,12 @@ import { makeEventListener } from "@solid-primitives/event-listener";
 import type { Terminal } from "@xterm/xterm";
 
 export const attachNativeMenu = (terminal: Terminal, root: HTMLElement): void => {
-  // xterm's native-menu handler selects its editable input. WebKit needs a DOM
-  // range in non-editable text to offer Look Up and Services without Cut/Font.
   const menuText = document.createElement("span");
 
   menuText.className = "terminal-menu-text";
   menuText.setAttribute("aria-hidden", "true");
   root.append(menuText);
 
-  // xterm's reporting handler sends a right press even when its selection service
-  // preserves the selection. Stop that press before it can reach the program.
   makeEventListener(root, "mousedown", (event) => {
     if (event.button !== 2 || terminal.modes.mouseTrackingMode === "none") return;
 

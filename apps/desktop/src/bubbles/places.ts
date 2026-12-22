@@ -10,15 +10,12 @@ export type Place = { x: number; y: number; w: number; h: number; min: boolean; 
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
-/** One space step (`--space-4`) is what an arrow key moves or resizes a bubble by. */
 export const STEP = 16;
 
-/** A bubble's padding (`--space-3`), and its header row and gap (`--space-5`, `--space-2`), in px. */
 const PADDING = 12;
 
 const HEADER = 24 + 8;
 
-/** A bubble keeps extent for 24 columns by 6 rows of the default text, its chrome included. */
 export const MIN_WIDTH = 24 * 8 + 2 * PADDING;
 
 export const MIN_HEIGHT = 6 * 17 + 2 * PADDING + HEADER;
@@ -86,7 +83,6 @@ export const toggledFill = (place: Place, extent: Extent): Place => {
 
 const INSET = 96;
 
-/** Outside breathing room is three `--space-6` steps per side, shrinking at the existing minimum. */
 export const defaultPlace = (extent: Extent): Place => {
   const w = Math.min(extent.width, Math.max(MIN_WIDTH, extent.width - 2 * INSET));
   const h = Math.min(extent.height, Math.max(MIN_HEIGHT, extent.height - 2 * INSET));
@@ -96,7 +92,6 @@ export const defaultPlace = (extent: Extent): Place => {
 
 const placesSchema = v.record(v.string(), v.object({ x: v.number(), y: v.number(), w: v.number(), h: v.number(), min: v.boolean(), name: v.optional(v.string()), restore: v.optional(v.object({ x: v.number(), y: v.number(), w: v.number(), h: v.number() })) }));
 
-/** The places live for the Daemon's life: they survive a webview reload in this window's session storage. */
 export const placesStorage = (path: string) => {
   const key = `roundup:bubble-places:${path}`;
 
@@ -122,9 +117,7 @@ export const placesStorage = (path: string) => {
     clear: (): void => {
       try {
         window.sessionStorage.removeItem(key);
-      } catch {
-        // Unavailable storage holds nothing to clear.
-      }
+      } catch {}
     },
   };
 };
@@ -149,7 +142,6 @@ export const clearances = (parent: Element | null | undefined) => {
   };
 };
 
-/** Whether `parent` holds a bar other than `bar`, or watched edges other than `edges`: only then must the layer measure again. Never measures. */
 export const arrived = (parent: Element | null | undefined, bar: Element | undefined, edges: readonly Element[]): boolean => {
   const { watched } = clearances(parent);
 
@@ -192,11 +184,9 @@ export const nameOf = (terminal: TerminalInfo): string => terminal.title?.trim()
 
 export const REVEAL_BUBBLE = "roundup:reveal-bubble";
 
-/** Show a Terminal as its Switcher entry does: select its owner (the Project root when the Project owns it), then reveal its bubble. The owner has seen its status then, so it leaves the attention list. */
 export const revealTerminal = (rail: { select(id: string | null): void; dismiss(terminal: TerminalInfo): void }, project: string, terminal: TerminalInfo): void => {
   rail.dismiss(terminal);
   rail.select(terminal.owner === project ? null : terminal.owner);
-  // The Bubble is listed once the selection settles; the reveal reads that list.
   flush();
   window.dispatchEvent(new CustomEvent(REVEAL_BUBBLE, { detail: terminal.id }));
 };

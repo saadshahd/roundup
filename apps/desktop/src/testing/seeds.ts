@@ -68,7 +68,6 @@ export type Controls = {
   setStatus(id: string, kind: Kind, label: string): void;
   writeOutput(terminalId: string, text: string): void;
   actAs(actor: Actor): void;
-  /** The App's own polls, such as `machine.list`, never take the failure. */
   failNext(code: number, message: string, method: RpcMethodName): void;
   refusal(code: number, message: string): Error;
 };
@@ -124,7 +123,6 @@ const nestedTree = (now: number): RailNode[] => [
   ...cyclingAgents(now, 31, (index) => (index % 3 === 0 ? "payments" : null)),
 ];
 
-/** The Shelf shows what a running Agent owns, so every other seeded Todo belongs to `tokens`, and the user's Pads to the running Door `payments`. */
 const RUNNING: Actor = { kind: "agent", id: "tokens", parent: null };
 
 const todosAt = (now: number): Todo[] =>
@@ -182,7 +180,6 @@ const installDaemon = (app: FakeApp, tree: RailNode[], now: number, withShelf: b
 
   const send = (data: EventData) => app.emit({ actor: USER, ...data });
 
-  // A real Daemon sends its Event in a task of its own, so the App's redraw for it never shares the write's task.
   const changed = <T,>(value: T): T => {
     setTimeout(() => send({ name: "rail.changed" }), 0);
 
@@ -356,7 +353,6 @@ const installDaemon = (app: FakeApp, tree: RailNode[], now: number, withShelf: b
   };
 
   app.handlers["rail.move"] = async ({ id, parent, index }) => {
-    // A real Daemon answers a move in a later task than the drop that sent it.
     await new Promise(resolve => setTimeout(resolve, 0));
     const moved = find(id);
 
@@ -614,7 +610,6 @@ export const seedApp = (name: SeedName, now: number): Controls => {
   const controls = installDaemon(app, nodes, now, name === "tree-40" || name === "selection" || name === "conflict" || name === "import-candidates", name === "bubbles", name === "import-candidates");
   app.opened.project = name.startsWith("first-run") ? null : PROJECT;
 
-  // An empty read record keeps the fake Daemon's Pads unread, above the folds; a Project with no record counts them read.
   padReadStorage(PROJECT.path).write({});
 
   if (name === "menu-bar-10") {

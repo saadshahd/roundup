@@ -1,4 +1,3 @@
-/** Kitty's `rowcolumn-diacritics.txt` (297 code points, from kovidgoyal/kitty gen/): the n-th names row or column n of a U+10EEEE placeholder cell. */
 const CODE_POINTS = [
   773, 781, 782, 784, 786, 829, 830, 831, 838, 842, 843, 844, 848, 849, 850, 855,
   859, 867, 868, 869, 870, 871, 872, 873, 874, 875, 876, 877, 878, 879, 1155, 1156,

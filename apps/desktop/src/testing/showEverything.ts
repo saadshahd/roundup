@@ -2,7 +2,6 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import type { ConnectedProject } from "../state/connectedProject";
 import { SCOPE_ROW, workstream } from "./nodes";
 
-/** A spare Workstream lets selection-lifetime tests reach nothing selected. */
 export const withScopeRow = (nodes: readonly RailNode[]): RailNode[] => [...nodes, workstream(SCOPE_ROW, { name: "scope", order: 999 })];
 
 export const showEverything = async (connected: ConnectedProject): Promise<void> => {

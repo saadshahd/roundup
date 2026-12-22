@@ -96,7 +96,6 @@ const trackFocus = (holder: { focused: boolean; emulator: Emulator }, host: HTML
   return () => { holder.focused = false; stopClipboard(); stopFocus?.(); };
 };
 
-// An emulator is made from an effect's apply, which has no owner of its own: it belongs to whoever created the screens.
 const newView = (): View => {
   const [atBottom, setAtBottom] = createSignal(true, { ownedWrite: true });
   const [rows, setRows] = createSignal<ViewRows | null>(null, { ownedWrite: true });
@@ -166,7 +165,6 @@ const bindScroll = (holder: Holder, view: View): void => {
   };
 
   emulator.onScroll(() => {
-    // Keeps the saved scroll place across snapshot rebuilds and fresh emulators until restore finishes.
     if (holder.restoringScroll || (!holder.complete && view.scroll !== null)) return;
 
     holder.syncScroll();
@@ -216,7 +214,6 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
   const holders = new IndexMap<Holder>(handles);
   const shownTo = new IndexMap<number>(handles);
-  /** Scroll state outlives an emulator, so reading it never makes one. */
   const views = new IndexMap<View>(handles);
   let shows = 0, fontSize: number | null = null;
   const failures = createFailures();
@@ -226,7 +223,6 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
   const { exited, present } = createRailFlags(rail, railHandles, holders);
 
-  // The watches plan from their first run, so `exited` stands before them.
   const watches = createWatches({ connected, exited, streaming: (id) => !!holders.get(id)?.stream, shownTo, disposed: () => disposed });
 
   const resize = (id: string, size: Size, changedOnly = true): void => {
@@ -236,12 +232,10 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
     if (holder) holder.shownSize = size;
 
-    // Only a size sent to the Daemon is recorded as the PTY's; one that landed while it was down is sent after it returns.
     if (exited(id) || daemonExit() !== null || readOnlyIn(rail.nodes, id)) return;
 
     if (holder) holder.resizeSize = size;
 
-    // A refused size was never delivered; the next host notification can retry it without hiding its failure.
     void attempt(id, app.rpc("terminal.resize", { id, ...size }), false).then((delivered) => { if (!delivered && holder?.resizeSize === size) holder.resizeSize = null; });
   };
 
@@ -250,7 +244,6 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
     if (holder.resizeSize?.cols === holder.shownSize.cols && holder.resizeSize.rows === holder.shownSize.rows) return;
 
-    // `resize` compares with the size the PTY holds, which a restore or snapshot may have left narrower than the fit.
     resize(id, holder.emulator.fit());
   };
 

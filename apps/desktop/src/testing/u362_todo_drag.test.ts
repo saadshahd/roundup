@@ -72,14 +72,12 @@ run('u137 compound selected ground', () => {
       expect(checks.D10?.status).toBe('fail');
       expect(checks.D10?.value).toEqual(expect.objectContaining({failing: expect.arrayContaining(['D5'])}));
 
-      // WCAG: #707070 on RGB(229.5,229.5,229.5). The leading mark is outside the label.
       expect(checks.D5?.value).toEqual({text: expect.closeTo(3.949511, 5)});
     }, 30_000);
   }
 });
 
 run('u362 rendered Todo drag', () => {
-  // The drop target and calls do not change with scheme; the wash reads its own Token.
   for (const scheme of ['light'] as const) {
     it(`u362_a_drop_moves_to_the_workstream ${scheme}`, async () => {
       await page.scheme(scheme);
@@ -138,7 +136,6 @@ run('u362 rendered move failure', () => {
     it(`u362_a_failed_move_stays_visible_on_the_densest_seed ${scheme}`, async () => {
       await page.scheme(scheme);
       await setup(true);
-      // Seed the full list while closed, then mount it once; 200 acknowledged creates need no intermediate layout.
       await page.call(`() => document.querySelector('#shelf-tab-todos').click()`);
       await page.until(`() => Boolean(document.querySelector('.shelf[hidden]')) && !document.querySelector('.shelf .todo-row')`);
       await page.call(`() => document.querySelector('[aria-label="Todo fixture"] button').click()`);
