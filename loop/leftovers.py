@@ -13,6 +13,7 @@ import sys
 RUN = re.compile(r'(?:^|\s)NEXTEST_RUN_ID=(\S+)')
 HOME = re.compile(r'(?:^|\s)HOME=/tmp/rh(\S+)')
 TEST = re.compile(r'(?:^|\s)NEXTEST_TEST_NAME=(\S+)')
+CORE_FILE = re.compile(r'(?:/private)?(/tmp/rh[^/]+)/\.local/state/herdr-core/')
 ASSIGNMENT = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=')
 
 
@@ -20,7 +21,24 @@ def table():
     out = subprocess.run(['ps', 'axeww', '-o', 'pid=,command='], capture_output=True, text=True)
     if not out.stdout:
         sys.exit(f'ps failed ({out.returncode}): {out.stderr.strip()}')
-    return out.stdout.splitlines()
+    homes = core_homes() if sys.platform == 'darwin' else {}
+    return [f'{line} {homes.get(line.split()[0], "")}' for line in out.stdout.splitlines()]
+
+
+def core_homes():
+    """macOS starts a core server through launchd without its HOME, so read the files it holds."""
+    out = subprocess.run(
+        ['lsof', '-w', '-nP', '-c', 'herdr-core', '-a', '-d', '0-9', '-Fpn'], capture_output=True, text=True
+    )
+    if out.returncode and out.stderr:
+        sys.exit(f'lsof failed ({out.returncode}): {out.stderr.strip()}')
+    homes, pid = {}, ''
+    for line in out.stdout.splitlines():
+        if line.startswith('p'):
+            pid = line[1:]
+        elif match := CORE_FILE.match(line[1:]):
+            homes[pid] = f'HOME={match.group(1)}'
+    return homes
 
 
 def of_run(rest, run_id):

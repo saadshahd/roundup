@@ -226,8 +226,53 @@ fn tp11049a_the_cleanup_spares_the_test_its_ancestors_and_other_homes() {
         40 1 herdr-core hold HOME=/tmp/rhA PATH=/bin\n\
         50 1 herdr-core hold HOME=/tmp/rhAB\n\
         60 1 herdr-core hold OLDHOME=/tmp/rhA\n";
-    let held = rupd_harness::isolate::held_by(table, Path::new("/tmp/rhA"), 30);
-    assert_eq!(held, ["40"]);
+    let held = rupd_harness::isolate::held_by(table, &["60".into()], Path::new("/tmp/rhA"), 30);
+    assert_eq!(held, ["40", "60"]);
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn tp11049a_the_cleanup_ends_a_core_server_that_shows_no_home() {
+    if std::env::vars_os().any(|(name, _)| name == "TP11049A_STAND_IN") {
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    let folder = tempfile::tempdir_in("/tmp").unwrap();
+    let program = folder.path().join("herdr-core");
+    std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+    let homes = ["rhA", "rhAB"].map(|name| folder.path().join(name));
+    let mut servers = homes.clone().map(|home| {
+        let state = home.join(".local/state/herdr-core/t1");
+        std::fs::create_dir_all(&state).unwrap();
+        let log = std::fs::File::create(state.join("core.log")).unwrap();
+        Command::new(&program)
+            .args([
+                "--exact",
+                "tp11049a_the_cleanup_ends_a_core_server_that_shows_no_home",
+            ])
+            .env_clear()
+            .env("TP11049A_STAND_IN", "1")
+            .stdout(std::process::Stdio::null())
+            .stdin(std::process::Stdio::piped())
+            .stderr(log)
+            .spawn()
+            .unwrap()
+    });
+    let home = rupd_harness::isolate::ScratchHome::new(&homes[0]).unwrap();
+    std::fs::remove_dir_all(&homes[0]).unwrap();
+    let ended = std::thread::scope(|scope| {
+        let cleanup =
+            scope.spawn(|| rupd_harness::isolate::end_cores(&home, None, "/usr/bin:/bin".as_ref()));
+        wait_until("the server outlived the cleanup", || {
+            servers[0].try_wait().unwrap().is_some()
+        });
+        cleanup.join().unwrap()
+    });
+    let spared = servers[1].try_wait().unwrap().is_none();
+    servers[1].kill().unwrap();
+    servers[1].wait().unwrap();
+    ended.unwrap();
+    assert!(spared, "the cleanup ended another HOME's server");
 }
 
 #[test]

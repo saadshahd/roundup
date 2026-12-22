@@ -28,7 +28,11 @@ impl SharedHome {
         LEFT_RUNNING
             .with_borrow_mut(|left| left.remove(project))
             .unwrap_or_else(|| {
-                let run = std::env::var("NEXTEST_RUN_ID").unwrap_or_default();
+                let run = std::env::vars_os()
+                    .find_map(|(name, value)| {
+                        (name == "NEXTEST_RUN_ID").then(|| value.to_string_lossy().into_owned())
+                    })
+                    .unwrap_or_default();
                 Arc::new(Self {
                     folder: tempfile::Builder::new()
                         .prefix(&format!("rh{}", run.get(..8).unwrap_or_default()))

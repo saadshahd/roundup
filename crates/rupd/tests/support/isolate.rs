@@ -30,11 +30,14 @@ pub fn isolate(
     );
 }
 
-pub struct ScratchHome(PathBuf);
+pub struct ScratchHome {
+    home: PathBuf,
+    resolved: PathBuf,
+}
 
 impl ScratchHome {
     pub fn new(home: &Path) -> io::Result<Self> {
-        Self::outside(&real_homes(std::env::var_os("HOME"))?, home)
+        Self::outside(&real_homes(std::env::home_dir())?, home)
     }
 
     pub fn outside(real: &[PathBuf], home: &Path) -> io::Result<Self> {
@@ -56,11 +59,14 @@ impl ScratchHome {
                 home.display()
             )));
         }
-        Ok(Self(home.to_owned()))
+        Ok(Self {
+            home: home.to_owned(),
+            resolved,
+        })
     }
 
     pub fn path(&self) -> &Path {
-        &self.0
+        &self.home
     }
 }
 
@@ -69,9 +75,8 @@ pub fn end_cores(
     core: Option<&Path>,
     path: &std::ffi::OsStr,
 ) -> io::Result<()> {
-    let home = home.path();
     if let Some(core) = core {
-        stop_sessions(home, core, path);
+        stop_sessions(home.path(), core, path);
     }
     let started = Instant::now();
     loop {
@@ -82,7 +87,7 @@ pub fn end_cores(
         if started.elapsed() > END_BOUND {
             return Err(io::Error::other(format!(
                 "still running under {}: {held:?}",
-                home.display()
+                home.path().display()
             )));
         }
         Command::new("kill")
@@ -94,12 +99,47 @@ pub fn end_cores(
     }
 }
 
-fn running_under(home: &Path) -> io::Result<Vec<String>> {
+fn running_under(home: &ScratchHome) -> io::Result<Vec<String>> {
     let table = output(Command::new("ps").args(["axeww", "-o", "pid=,ppid=,command="]))?;
-    Ok(held_by(&table, home, std::process::id()))
+    let servers = if cfg!(target_os = "macos") {
+        servers_under(&open_core_files()?, &home.resolved)
+    } else {
+        Vec::new()
+    };
+    Ok(held_by(&table, &servers, home.path(), std::process::id()))
 }
 
-pub fn held_by(table: &str, home: &Path, own: u32) -> Vec<String> {
+fn open_core_files() -> io::Result<String> {
+    let out = Command::new("lsof")
+        .args(["-w", "-nP", "-c", "herdr-core", "-a", "-d", "0-9", "-Fpn"])
+        .output()?;
+    if out.status.success() || out.stderr.is_empty() {
+        return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
+    }
+    Err(io::Error::other(format!(
+        "lsof failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    )))
+}
+
+pub fn servers_under(open_files: &str, home: &Path) -> Vec<String> {
+    let state = home.join(".local/state/herdr-core");
+    let mut servers = Vec::new();
+    let mut pid = "";
+    for line in open_files.lines() {
+        if let Some(next) = line.strip_prefix('p') {
+            pid = next;
+        } else if let Some(file) = line.strip_prefix('n')
+            && Path::new(file).starts_with(&state)
+            && !servers.iter().any(|known| known == pid)
+        {
+            servers.push(pid.to_owned());
+        }
+    }
+    servers
+}
+
+pub fn held_by(table: &str, servers: &[String], home: &Path, own: u32) -> Vec<String> {
     let rows: Vec<(&str, &str, &str)> = table
         .lines()
         .filter_map(|line| {
@@ -119,7 +159,10 @@ pub fn held_by(table: &str, home: &Path, own: u32) -> Vec<String> {
     let wanted = format!("HOME={}", home.display());
     rows.iter()
         .filter(|(pid, ..)| !spared.contains(pid))
-        .filter(|(.., command)| command.split_whitespace().any(|word| word == wanted))
+        .filter(|(pid, _, command)| {
+            servers.iter().any(|server| server == pid)
+                || command.split_whitespace().any(|word| word == wanted)
+        })
         .map(|(pid, ..)| (*pid).to_owned())
         .collect()
 }
@@ -135,10 +178,9 @@ fn output(command: &mut Command) -> io::Result<String> {
     )))
 }
 
-pub fn real_homes(home: Option<std::ffi::OsString>) -> io::Result<Vec<PathBuf>> {
+pub fn real_homes(home: Option<PathBuf>) -> io::Result<Vec<PathBuf>> {
     let account = output(Command::new("sh").args(["-c", "eval echo \"~$(id -un)\""]))?;
     Ok(home
-        .map(PathBuf::from)
         .into_iter()
         .chain([PathBuf::from(account.trim_end())])
         .collect())
