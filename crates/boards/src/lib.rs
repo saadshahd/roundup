@@ -8,8 +8,8 @@ use store::Store;
 
 use async_trait::async_trait;
 use contracts::board::{
-    Board, BoardItem, BoardOp, EditParams, EditResult, LibraryItems, LibraryParams, Presence,
-    PresenceParams, PresentActor, ReadParams,
+    Board, BoardItem, BoardOp, BoardReadParams, EditParams, EditResult, LibraryItems,
+    LibraryParams, Presence, PresenceParams, PresentActor, ReadParams,
 };
 use contracts::{Actor, ActorKind, EventData, Verb};
 use provenance::now_ms;
@@ -99,10 +99,16 @@ impl Boards {
             .map_err(|_| RpcError::internal("board store poisoned"))
     }
 
-    async fn read(&self, _ctx: &Ctx, p: ReadParams) -> Result<Board, RpcError> {
+    async fn read(&self, _ctx: &Ctx, p: BoardReadParams) -> Result<Board, RpcError> {
+        let home = p.home.ok_or_else(|| {
+            RpcError::new(
+                rpc::code::INVALID_PARAMS,
+                "`home` names the Workstream whose Board to read; only an Agent under a Workstream may leave it out",
+            )
+        })?;
         let store = self.store()?;
-        let items = store.items(&p.home).map_err(RpcError::internal)?;
-        let revision = store.revision(&p.home).map_err(RpcError::internal)?;
+        let items = store.items(&home).map_err(RpcError::internal)?;
+        let revision = store.revision(&home).map_err(RpcError::internal)?;
         Ok(Board { items, revision })
     }
 

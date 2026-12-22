@@ -135,3 +135,9 @@ Source: on 2026-12-22 `agent.interrupt` of Agent 900 while its `Bash` call had r
 - No byte reaches the Terminal for that Steer (H16). The same test asserts the Terminal byte recorder stays empty.
 
 Source: found by the review of PR #11712, whose scenario does not name this case. Work order: [#11972](https://github.com/saadshahd/roundup/issues/11972). Policy: no new RPC, error code or contract change; the test only asserts the existing message. Gates: P9.
+
+**H11961 approving a `needs-you` Agent leaves its running tool call `Running`.** Refines H11892 and H4702a. Given a `needs-you` Agent with a `Running` `Bash` call and no Interrupt pending (this Daemon wrote no `ESC` and holds no interrupt mark), when the user approves its question so the observed dismissal moves it to `working` or `idle`, then:
+
+- The Agent's tool call stays `Running` on the Rail, and nothing is written to the Terminal. Test: `h11892_approving_a_question_leaves_a_running_tool_call_running` in `crates/agents/tests/scenarios/interrupt.rs`, a fake `claude` with a `Running` `Bash` call and a native question, approved, asserting the call's state is `Running` after the dismissal and no input written.
+
+Source: the review of PR #11923, whose guard on `Effect::AckInterrupt` (a `needs-you` dismissal leaves a running call alone) had no scenario naming it. Work order: [#11961](https://github.com/saadshahd/roundup/issues/11961). Policy: no new RPC, Status kind, error code or contract change. Gates: P3, P4.
