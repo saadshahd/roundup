@@ -1,4 +1,3 @@
-//! T20 to T23: a Todo's comment thread, which is no Change to the Todo.
 use contracts::todo::{Comment, CommentParams, TodoId, UnreadComment};
 use contracts::{EventData, Verb};
 use rpc::Ctx;
@@ -6,18 +5,14 @@ use rpc::Ctx;
 use super::{Todos, item};
 use crate::error::Error;
 
-/// T21: the longest line an Agent's comment shows.
 const MAX_AGENT_COMMENT: usize = 280;
 
-/// T21: the most bytes an Agent's closing `For Agents` fold may hold, its tags included.
 const MAX_AGENT_COMMENT_FOLD: usize = 4096;
 
 const FOLD_OPEN: &str = "<details><summary>For Agents</summary>";
 
 const FOLD_CLOSE: &str = "</details>";
 
-/// T21: one line of at most 280 characters, then at most one closed `For Agents` fold, last,
-/// its tags on their own lines.
 fn agent_comment_fits(body: &str) -> bool {
     let (line, rest) = body.split_once('\n').unwrap_or((body, ""));
     let fold = rest.trim_start_matches('\n');
@@ -36,7 +31,6 @@ fn agent_comment_fits(body: &str) -> bool {
 }
 
 impl Todos {
-    /// T20, T21: the author is the calling Actor. An Agent's comment is one short line and may end in one closed `For Agents` fold.
     pub(crate) async fn comment(&self, ctx: &Ctx, p: CommentParams) -> Result<Comment, Error> {
         let body = p.body.trim();
         let invalid = |why: &str| Error::InvalidParams(why.into());
@@ -70,7 +64,6 @@ impl Todos {
         self.store()?.unread()
     }
 
-    /// T23: marks read, logs no Touch, and emits only when something changed.
     pub(crate) async fn mark_comments_read(&self, ctx: &Ctx, p: TodoId) -> Result<(), Error> {
         if self.store()?.mark_comments_read(p.id)? {
             ctx.emit(EventData::TodoCommentsRead(p));

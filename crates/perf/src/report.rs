@@ -1,4 +1,3 @@
-/// Sends the benchmark's report lines to stderr as written, so its output stays byte for byte.
 pub fn init() {
     let _ = fern::Dispatch::new()
         .format(|out, message, _| out.finish(format_args!("{message}")))

@@ -1,4 +1,3 @@
-//! R24: recorded evidence is separate from native acquisition.
 mod journal;
 mod samples;
 use crate::Error;
@@ -57,7 +56,6 @@ pub struct Measured {
     pub parent: Option<u32>,
     pub name: String,
     pub role: String,
-    /// Platform responsibility lookup, not a parent guess. None is unknown.
     pub responsible: Option<u32>,
 }
 
@@ -67,7 +65,6 @@ fn role(name: &str) -> Option<&'static str> {
         .find(|r| name.starts_with(&format!("com.apple.WebKit.{r}")))
 }
 
-/// A complete inventory includes unrelated WebKit helpers with resolved ownership.
 pub fn membership(inventory: &[Measured], app: u32, daemon: u32) -> Result<Vec<Measured>, Error> {
     let mut seen = BTreeSet::new();
     let mut included = Vec::new();
@@ -367,7 +364,6 @@ impl Report {
     }
 }
 
-/// Initial/final authoritative snapshots plus every streamed Status transition.
 pub fn activity(
     count: usize,
     statuses: &[contracts::common::Kind],

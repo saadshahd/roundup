@@ -1,4 +1,3 @@
-//! Scenario U8892e (`scenarios/terminal-emulator-release.md`): the verdict on a fixture `footprint` output.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use perf::footprint::{drive_guard, judge};
