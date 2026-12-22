@@ -15,12 +15,10 @@ const tree = (files: Record<string, string>) => {
   return root;
 };
 
-// Built from parts: a literal import of either module in this file would send this file to the project that starts them.
 const importing = (name: string, path: string) => `import { ${name} } from "${path}";`;
 
 const helpers = { "src/testing/chromePage.ts": "export const openPage = 1;", "src/testing/appServer.ts": "export const appServer = 1;" };
 
-// T7187a: a file that reaches Chrome or the App server, however deep, runs in the project that starts them; no other file does.
 test("t7187a_a_test_reaches_chrome_or_the_app_server_through_its_imports", () => {
   const root = tree({
     ...helpers,

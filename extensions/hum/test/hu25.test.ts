@@ -64,7 +64,6 @@ describe("HU25", () => {
 
 		await runs.ended("agent-1", "done");
 
-		// the checks run in the job, and `bug-gone` runs no Agent (HU65): with no repro check reported it asks
 		expect(spawns.map((s) => s.prompt.split("\n")[0])).toEqual(["BUILD"]);
 		expect(spawns.every((s) => s.worktree.branch === "hum/7")).toBe(true);
 		expect(starts).toEqual([]);

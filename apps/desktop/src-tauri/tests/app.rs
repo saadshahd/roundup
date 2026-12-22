@@ -1,5 +1,3 @@
-//! Scenarios S1 to S5, S8 and S10 (`scenarios/app.md`, `scenarios/project-tabs.md`). A fake `rupd` is a state script; the real Daemon runs
-//! in-process on a socket the script links to the one the App chose.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::panic, clippy::indexing_slicing)]
 #![allow(clippy::disallowed_methods)]
@@ -25,10 +23,8 @@ use tauri::{App, Listener, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuil
 use tempfile::TempDir;
 use tokio::net::UnixListener;
 
-/// The secret the fake Daemons' bound line carries and the in-process Daemons expect (EP1).
 const BOUND_SECRET: &str = "abababababababababababababababababababababababababababababababab";
 
-/// The line a Daemon prints on its stdout once it is bound, and its first half; shell text for fake Daemons.
 macro_rules! bound {
     () => {
         "printf 'rupd-bound abababababababababababababababababababababababababababababababab\\n'"
@@ -40,16 +36,12 @@ macro_rules! partial_bound {
     };
 }
 
-/// Every wait in these tests is bounded by this; nothing sleeps for a fixed time.
 const WAIT: Duration = Duration::from_secs(10);
 
 const BURST: usize = 50;
 
-/// Mirrors `config::SOCKET_PATH_LIMIT` (`apps/desktop/src-tauri/src/config.rs`): the scenario-visible
-/// 104-byte limit S1 and S5 both name.
 const SOCKET_PATH_LIMIT: usize = 104;
 
-/// The `"{run}-"` prefix `Config::socket_for_run` adds for the first reopen.
 const REOPEN_PREFIX_LEN: usize = "1-".len();
 
 struct Fixture {
@@ -59,17 +51,10 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// `body` is the fake `rupd`. `{link}` in it becomes a command that points the App's socket
-    /// at the real Daemon; `{dir}` is the fixture's directory; `read go < '{dir}/go'` waits for `release`.
     fn new(body: &str) -> Self {
         Self::in_dir(body, tempfile::tempdir().unwrap())
     }
 
-    /// Like `new`, but the fixture's directory is padded so the first (`run` 0) socket path is
-    /// exactly `socket_len` bytes, so a reopen's `{run}-` prefix passes the 104-byte limit.
-    /// The padding is however much the real temp dir still leaves under `socket_len`, so this
-    /// crosses the limit by construction instead of assuming `TMPDIR` is short: a `TMPDIR` long
-    /// enough to already exceed `socket_len` fails loud here, not with a subtraction underflow.
     fn with_socket_len(body: &str, socket_len: usize) -> Self {
         let socket_name_len = format!("/roundup-{}.sock", std::process::id()).len();
         let parent = std::env::temp_dir();
@@ -122,8 +107,6 @@ impl Fixture {
         }
     }
 
-    /// Lets a fake `rupd` that is blocked on `read go < '{dir}/go'` continue. Opening a fifo for
-    /// writing blocks until a reader opens it, so a fake that died first would hang the test.
     fn release(&self) {
         let go = self.dir.path().join("go");
         let (done, written) = mpsc::channel();
@@ -142,14 +125,12 @@ impl Fixture {
         std::fs::read_to_string(self.dir.path().join(name)).unwrap_or_default()
     }
 
-    /// Another Project folder beside the first.
     fn second_project(&self, name: &str) -> PathBuf {
         let path = self.dir.path().join(name);
         std::fs::create_dir(&path).unwrap();
         path
     }
 
-    /// A real Daemon for the Project folder `name`, on the socket `TWO_DAEMONS` links to.
     fn serve_real_daemon_named(&self, name: &str) {
         let socket = self.dir.path().join(format!("real-{name}.sock"));
         self.serve_daemon(&format!(".roundup-{name}"), socket);
@@ -173,7 +154,6 @@ fn app(config: Config, folder: Option<PathBuf>) -> (App<MockRuntime>, WebviewWin
     app_in(mock_context(noop_assets()), config, folder)
 }
 
-/// `app` on `context`.
 fn app_in(
     context: tauri::Context<MockRuntime>,
     config: Config,
@@ -188,8 +168,6 @@ fn app_in(
     (app, webview)
 }
 
-/// On Linux, Tauri creates each webview's data folder in the App's local data folder, which the real
-/// context names `dev.roundup.app.source`; every App folder resolves to the fixture's data folder instead (N8).
 fn real_context_app(config: Config) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
     let mut context = desktop::context();
     context.config_mut().app.app_directories_override = Some(AppDirectoriesOverride::Root(
@@ -220,7 +198,6 @@ fn event_channel() -> (Channel<contracts::Event>, mpsc::Receiver<Value>) {
     (channel, received)
 }
 
-/// The `pong` of a `daemon.ping` answer; its `contract` is A38's.
 fn pong(reply: Result<Value, Value>) -> Result<Value, Value> {
     reply.map(|answer| answer["pong"].clone())
 }
@@ -271,8 +248,6 @@ fn daemon_exited(app: &App<MockRuntime>) -> mpsc::Receiver<Value> {
 
 const SERVE_AND_WAIT: &str = "{link}\nexec cat";
 
-/// A fake `rupd` for several Projects: each links its socket to `real-<folder name>.sock` and
-/// records what it was started with.
 const TWO_DAEMONS: &str = "printf '%s\\n' \"$@\" >> '{dir}/args'\nprintf '%s\\n' \"$RUPD_SOCKET\" >> '{dir}/sockets'\nln -s \"{dir}/real-$(basename \"$1\").sock\" \"$RUPD_SOCKET\"\nprintf 'rupd-bound abababababababababababababababababababababababababababababababab\\n'\nexec cat";
 
 #[test]
@@ -377,7 +352,6 @@ fn s1_started_as_roundup_project_opens_that_project() {
     fx.serve_real_daemon();
 
     let (mut app, webview) = app(fx.config.clone(), Some(fx.project.clone()));
-    // Tauri runs the setup hook when the event loop starts; the folder opens after it returns (S1b).
     #[allow(deprecated)]
     app.run_iteration(|_, _| {});
 
@@ -420,8 +394,6 @@ fn project_json(path: &Path, name: &str, running: bool) -> Value {
     json!({ "name": name, "path": path.display().to_string(), "running": running })
 }
 
-/// D9 uses the built Daemon under the App's production RPC path. Only this child's PATH and
-/// Claude configuration change; the test process and the user's configuration stay untouched.
 fn worktree_git_fixture(command: &str) -> Fixture {
     let daemon = std::env::current_exe()
         .unwrap()
@@ -460,8 +432,6 @@ fn worktree_git_fixture(command: &str) -> Fixture {
     let fake = fx.dir.path().join("fake-claude");
     std::fs::write(&fake, format!("#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile [ -d '{}' ]; do sleep 0.1; done\n", fx.dir.path().display())).unwrap();
     std::fs::set_permissions(fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-    // WF8928: git2 folds a files-backed repository in process with no `git` child; a reftable one,
-    // which libgit2 cannot open, still reads through `git`, and that read keeps the App's bound.
     for args in [
         vec!["init", "-q", "-b", "main", "--ref-format=reftable"],
         vec!["config", "user.email", "roundup@example.com"],
@@ -477,7 +447,6 @@ fn worktree_git_fixture(command: &str) -> Fixture {
                 .success()
         );
     }
-    // G2d: no Spare Worktree, so the call under test adds its own Worktree through the wrapper.
     let settings =
         rupd::data::project_data(fx.config.data_dir.as_deref().unwrap(), &fx.project).unwrap();
     std::fs::create_dir_all(&settings).unwrap();
@@ -642,7 +611,6 @@ fn d1_pending_worktree_git_ends_with_its_attached_daemon() {
     });
 }
 
-/// X14: a program writes NUL, ESC, invalid UTF-8 and a multibyte character split across writes.
 const RAW_BYTES: &[u8] = b"a\0b\x1b[31m\xff\xfe\xe2\x82\xac!";
 
 #[test]
@@ -662,7 +630,6 @@ fn x14_desktop_output_channel_uses_raw_bodies() {
     )
     .unwrap();
     let id = spawned["id"].as_str().unwrap().to_owned();
-    // The program has switched the tty to raw before the App selects its output.
     eventually("the program is ready", || {
         invoke(
             &webview,
@@ -709,7 +676,6 @@ fn x14_desktop_output_channel_uses_raw_bodies() {
     assert_eq!(bytes, RAW_BYTES);
     assert!(bodies >= 2, "the character was split between bodies");
 
-    // The release is this Terminal's own: no further body arrives after it.
     invoke(
         &webview,
         "terminal_output_stop",
@@ -782,6 +748,7 @@ mod project_task;
 mod projects;
 #[path = "app/reopen.rs"]
 mod reopen;
+mod silent_daemon;
 #[path = "app/start.rs"]
 mod start;
 mod update_exit;

@@ -1,6 +1,3 @@
-//! `state_alert`: the macOS banner and sound the webview asks for when an Agent's Kind becomes a state the owner turned on
-//! (`scenarios/ui-state-alerts.md` U5232e to U5232g). The App raises nothing of its own.
-
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -8,7 +5,6 @@ use rpc::{RpcError, code};
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
-/// The event the webview hears when the owner clicks a banner.
 pub const CLICKED: &str = "state-alert-clicked";
 
 #[derive(Debug, Deserialize)]
@@ -20,11 +16,8 @@ pub struct Request {
     sound: bool,
 }
 
-/// What the system is asked to do; the plugin answers it in the App and a fake answers it in tests.
 pub trait Notifier: Send + Sync {
-    /// `Err` carries the cause of a refusal; `None` is a request the owner has not answered yet.
     fn permission(&self) -> Option<Result<(), String>>;
-    /// The native authorization state read: `true` when the owner denied roundup's notifications in System Settings, whatever `permission` answered.
     fn denied(&self) -> bool;
     fn banner(&self, agent: &str, title: &str, body: &str) -> Result<(), String>;
     fn sound(&self);
@@ -32,13 +25,10 @@ pub trait Notifier: Send + Sync {
 
 pub struct Alerts {
     notifier: Box<dyn Notifier>,
-    /// The answer of the permission request; a grant or refusal is kept, an unanswered request is asked again on the next alert.
     permission: Mutex<Option<Result<(), String>>>,
-    /// How long an alert waits for an open prompt before it ends as a timeout refusal.
     wait: Duration,
 }
 
-/// How often an alert reads the owner's pending answer.
 const POLL: Duration = Duration::from_millis(100);
 
 impl Alerts {
@@ -50,7 +40,6 @@ impl Alerts {
         }
     }
 
-    /// Alerts that end an unanswered prompt after `wait` instead of 60 s.
     pub fn with_wait(notifier: Box<dyn Notifier>, wait: Duration) -> Self {
         Self {
             wait,
@@ -81,8 +70,6 @@ impl Alerts {
             .permission
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        // The lock stays taken across the wait, so a second alert waits for the same answer and then raises its own banner.
-        // An unanswered prompt ends as a refusal naming the timeout; it is not kept, so the next alert asks again.
         let deadline = Instant::now() + self.wait;
         while cached.is_none() {
             *cached = self.notifier.permission();
@@ -109,11 +96,9 @@ impl Alerts {
     }
 }
 
-/// The system banner. macOS sends it through `mac-notification-sys`, reads the permission from `UNUserNotificationCenter` and plays the sound with `NSSound`; the App ships on macOS only.
 pub struct Plugin<R: Runtime>(pub AppHandle<R>);
 
 impl<R: Runtime> Notifier for Plugin<R> {
-    /// Asks macOS once (it prompts the owner the first time) and returns the refusal as the cause. A dev build has no bundle, so there is no center to ask.
     fn permission(&self) -> Option<Result<(), String>> {
         #[cfg(target_os = "macos")]
         if is_bundled() {
@@ -183,7 +168,6 @@ fn is_bundled() -> bool {
     std::env::current_exe().is_ok_and(|exe| exe.to_string_lossy().contains(".app/Contents/"))
 }
 
-/// Sends banners as roundup from the `.app` bundle; a dev build names Finder itself, or the library opens a `use_default` dialog.
 #[cfg(target_os = "macos")]
 fn bundle(identifier: &str) {
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -199,7 +183,6 @@ fn bundle(identifier: &str) {
     });
 }
 
-/// Reports a click on a banner: the window comes to the front and the webview hears whose banner it was.
 pub fn clicked<R: Runtime>(app: &AppHandle<R>, agent: &str) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();

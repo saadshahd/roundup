@@ -44,7 +44,6 @@ const mount = async (setup: Setup = {}) => {
 
   const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
 
-  // The Terminal's box is the Pane's `.pane-screen`; the header is its sibling and takes no part in its layout.
   render(() => <ConnectedProjectContext value={connected}><div class="pane-body"><div class="pane-screen" /><LinksHeader active={() => true} /></div></ConnectedProjectContext>);
   await connected.rail.settled();
   connected.rail.select("a");
@@ -95,7 +94,6 @@ it("lh6_the_terminal_keeps_a_fixed_top_inset_the_header_lies_over", async () => 
   app.emit(event({ name: "agent.links", data: { id: "a", set: setOf(3) } }));
   await waitFor(() => expect(names()).toContain("asked 2"));
   expect(inset()).toBe(before);
-  // The inset itself is a Token in the Pane's sheet, as tall as the header's gap, 24 px icon and gap (lh12_ reads its size).
   expect(terminalSheet).toMatch(/--terminal-inset: var\(--space-6\)/);
   expect(document.querySelector(".pane-screen")?.contains(document.querySelector(".links-header"))).toBe(false);
 });

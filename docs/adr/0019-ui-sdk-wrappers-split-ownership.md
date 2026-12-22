@@ -29,3 +29,7 @@ Library behaviour stays the library's, so an upgrade changes it in one place. Th
 ## Notes
 
 Combobox delays its Command value until settled, to dodge an endless recursion in ui-sdk 0.1.0-beta.5; Issue 9864 removes that.
+
+`PadRichEditor` captures the mounted text once, because a ternary prop read after setup creates a memo, which Solid 2 refuses.
+
+A Rail row takes focus before ui-sdk's tree focuses it on a press, so that later move does not void the Terminal focus permission.

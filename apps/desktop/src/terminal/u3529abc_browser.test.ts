@@ -8,7 +8,6 @@ import { batch, doubleAt, drag, editor, editorKinds, load, optionDrag, placement
 
 beforeAll(setViewport);
 
-// U2680a and U3529b share one Bubble: real pointer selection, then the mode/byte journal.
 it.each(["bubble"] as const)("u3529b_terminal_gestures_match_plain_xterm_%s", async where => {
   const selector = await placement(where);
 
@@ -145,7 +144,6 @@ it.skipIf(!/U3529|U5515|U5549/.test(process.env.ROUNDUP_CAPTURES ?? ""))("u3529c
 
     mkdirSync(videoDirectory, { recursive: true });
     await browser("record", "start", join(videoDirectory, `${seed}-interaction.webm`), url(`${option && !base ? "/src/terminal/u514.html?app&mac&view=workstreams&items=1&tabs=1&" : "/harness.html?"}seed=${seed.replace("-user", "")}&renderer=dom`, base));
-    // agent-browser 0.27 retargets its input stream on navigation, not when recording creates a tab.
     await browser("open", await read<string>("location.href"));
     await browser("set", "viewport", "1512", "950");
     await browser("set", "media", "dark");

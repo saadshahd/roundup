@@ -1,5 +1,3 @@
-//! The App's entry points: the Tauri context, run events and `run`.
-
 use tauri::{AppHandle, Manager, RunEvent, Runtime};
 
 #[cfg(feature = "idle-perf")]
@@ -13,14 +11,10 @@ const LOGIN_SHELL_VARS: [&str; 4] = [
     "OPENAI_API_KEY",
 ];
 
-/// The Tauri context built from `tauri.conf.json` and `capabilities/`; tests build it on the mock
-/// runtime to check what the webview is allowed to call. Defined once because embedding it twice
-/// in one test binary is a duplicate-symbol linker warning.
 pub fn context<R: Runtime>() -> tauri::Context<R> {
     tauri::generate_context!()
 }
 
-/// Dispatch the native menu event through the same path used by the App builder.
 pub fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::menu::MenuEvent) {
     crate::menu::app_chosen(app, event);
     #[cfg(target_os = "macos")]
@@ -29,6 +23,9 @@ pub fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::menu::Me
 
 pub fn handle_run_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
     if matches!(event, RunEvent::Exit) {
+        for window in app.webview_windows().into_values() {
+            let _ = window.hide();
+        }
         app.state::<AppState>().close();
     }
     #[cfg(target_os = "macos")]
@@ -69,8 +66,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     let context = crate::context();
     let channel = Channel::of(&context.config().identifier);
-    // CH7077d: from Finder, take the login shell's PATH (`claude`, `herdr-core`) and model keys
-    // (ED12) before any thread starts, as it sets the environment.
     if channel.installed()
         && let Err(error) = fix_path_env::fix_vars(&LOGIN_SHELL_VARS)
     {

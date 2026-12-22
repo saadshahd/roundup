@@ -77,7 +77,6 @@ it("r21_backlogged_output_yields_to_each_display_frame", async () => {
       write(bytes);
 
       if (!bytes.length) return done?.();
-      // Each chunk takes 6 ms to parse.
       setTimeout(() => done?.(), 6);
     } };
   }));
@@ -86,7 +85,6 @@ it("r21_backlogged_output_yields_to_each_display_frame", async () => {
     screens.show("t-flood", document.body.appendChild(document.createElement("div")));
     await subscribed(app, "t-flood");
     await vi.waitFor(() => expect(app.calls.filter(call => call.method === "terminal.snapshot")).toHaveLength(1));
-    // Start just after a frame so both six-ms intervals precede the next one.
     await vi.advanceTimersToNextFrame();
     app.emitOutput("t-flood", "one");
     app.emitOutput("t-flood", "two");
@@ -96,7 +94,6 @@ it("r21_backlogged_output_yields_to_each_display_frame", async () => {
     expect(chunks()).toEqual(["one"]);
     await vi.advanceTimersByTimeAsync(6);
     expect(chunks()).toEqual(["one"]);
-    // Timer turns before the next display frame must not restart the flood.
     await vi.advanceTimersByTimeAsync(6);
     expect(chunks()).toEqual(["one"]);
     await vi.advanceTimersToNextFrame();
@@ -122,7 +119,6 @@ it("r21_backlogged_output_shares_a_display_frame_among_fast_chunks_up_to_the_par
       write(bytes);
 
       if (!bytes.length) return done?.();
-      // Each chunk takes 1 ms to parse.
       setTimeout(() => done?.(), 1);
     } };
   }));
@@ -138,7 +134,6 @@ it("r21_backlogged_output_shares_a_display_frame_among_fast_chunks_up_to_the_par
     const chunks = () => made.get("t-flood")!.written.length;
 
     await vi.advanceTimersByTimeAsync(4);
-    // A wheel flick on a redraw-heavy TUI sends more than one chunk a frame drains; the screen trailed it by up to 0.7 s.
     expect(chunks()).toBe(4);
     await vi.advanceTimersByTimeAsync(4);
     expect(chunks()).toBe(4);
@@ -165,7 +160,6 @@ it("r21_flood_chunks_shrink_to_a_parse_the_echo_can_wait_behind", async () => {
       write(bytes);
 
       if (!bytes.length) return done?.();
-      // Parsing runs at 1000 bytes per ms.
       setTimeout(() => done?.(), bytes.length / 1000);
     } };
   }));
@@ -176,7 +170,6 @@ it("r21_flood_chunks_shrink_to_a_parse_the_echo_can_wait_behind", async () => {
     await vi.waitFor(() => expect(app.calls.filter(call => call.method === "terminal.snapshot")).toHaveLength(1));
     app.emitOutput("t-flood", "x".repeat(8192));
 
-    // Cross event boundaries, including a partially consumed event, in later chunks.
     for (let offset = 8192; offset < 20_000; offset += 1024) {
       app.emitOutput("t-flood", "x".repeat(Math.min(1024, 20_000 - offset)));
     }
@@ -214,8 +207,6 @@ it("r21_flood_gutters_draw_once_per_frame_without_losing_turn_selection", async 
     const output = Array.from({ length: 200 }, (_, i) => `flood ${i}\r\n`).join("");
 
     await write(output);
-    // xterm's render event, rather than each scrolled row or parse callback, owns the gutter's
-    // writes; U6283a: the gutter sizes itself in percentages, so no frame reads layout.
     vi.advanceTimersToNextFrame();
     expect(reads).not.toHaveBeenCalled();
     host.querySelector<HTMLButtonElement>(".turn-gutter")!.click();

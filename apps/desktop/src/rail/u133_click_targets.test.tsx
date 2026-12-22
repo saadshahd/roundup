@@ -8,7 +8,6 @@ import appCss from "../styles.css?inline";
 import buttonsCss from "../buttons.css?inline";
 import "./styles.css";
 
-// main.tsx loads these two; the test mounts the App without it.
 const shell = (() => {
   const sheet = document.createElement("style");
   sheet.textContent = `${tokenCss}\n${appCss}\n${buttonsCss}`;
@@ -30,11 +29,8 @@ const mount = async (seed: "tree-40" | "daemon-exits") => {
   return controls;
 };
 
-// The Pad centre publishes this control only after pad.read answers.
-// A document-wide role query scans unrelated buttons while those reads are pending.
 const exportButton = () => found(() => document.querySelector<HTMLButtonElement>('.pad-centre[data-open="true"] button[aria-label="Export .md"]'));
 
-/** Waits for `look` to find an element; a role query would walk the whole accessibility tree, which costs far more than the clause under test. */
 const found = <T extends Element>(look: () => T | null | undefined): Promise<T> =>
   waitFor(() => {
     const element = look();

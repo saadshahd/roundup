@@ -1,7 +1,6 @@
 import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { rowTopology, type NestedRow } from "./todoView";
 
-/** Range aggregates replace #5644's 1,999,000 retained descendant references. */
 export const groupFacts = (topology: ReturnType<typeof rowTopology>) => {
   const { rows, end } = topology;
   const done = [0];
@@ -19,6 +18,55 @@ export const groupFacts = (topology: ReturnType<typeof rowTopology>) => {
   });
 
   return groups;
+};
+
+type Groups = ReturnType<typeof groupFacts>;
+
+type Group = NonNullable<ReturnType<Groups["get"]>>;
+
+const holding = (rows: readonly NestedRow[], matches: (row: NestedRow) => boolean) => {
+  const counts = [0];
+  rows.forEach(row => counts.push(counts.at(-1)! + Number(matches(row))));
+
+  return ({ start, end }: Group) => counts[end]! !== counts[start]!;
+};
+
+const advanced = (groups: Groups, listed: Groups, changed: (group: Group) => boolean) => [...groups].flatMap(([id, members]) => {
+  const previous = listed.get(id);
+
+  if (!previous || !changed(members) || previous.done * members.total === members.done * previous.total) return [];
+
+  return [{ id, flipped: (previous.done === previous.total) !== (members.done === members.total) }];
+});
+
+const successorsOf = (topology: ReturnType<typeof rowTopology>, groups: Groups, groupOf: (id: number) => string, closed: ReadonlySet<number>, revealed: ReadonlySet<number>, wasBlocked: ReadonlyMap<number, boolean>) => {
+  const { rows, index } = topology;
+  const visibleOwners = new Set([...revealed].map(groupOf));
+  const lastByOwner = new Map<string, number>();
+
+  for (const id of closed) {
+    const owner = groupOf(id);
+    const at = index.get(id)!;
+
+    if (visibleOwners.has(owner)) lastByOwner.set(owner, Math.max(lastByOwner.get(owner) ?? -1, at));
+  }
+
+  const successors: number[] = [];
+  rows.forEach((row, at) => {
+    const owner = groupOf(row.todo.id);
+    const last = lastByOwner.get(owner);
+
+    if (last === undefined || at <= last) return;
+    const group = groups.get(row.todo.id);
+    const first = group?.first == null ? undefined : rows[group.first];
+
+    if (group && first && wasBlocked.get(first.todo.id) === true && !first.todo.blocked && group.done !== group.total) {
+      successors.push(row.todo.id);
+      lastByOwner.delete(owner);
+    }
+  });
+
+  return successors;
 };
 
 type Accepted = { rows: readonly NestedRow[]; done: Map<number, boolean>; blocked: Map<number, boolean> };
@@ -44,7 +92,6 @@ const shownAt = (bits: Uint32Array, at: number) => at < 0 || ((bits[at >>> 5] ??
 
 const show = (bits: Uint32Array, at: number) => void (bits[at >>> 5] = (bits[at >>> 5] ?? 0) | (1 << (at & 31)));
 
-/** U3809/U3811: disclosure belongs to this Project/scope; accepted descendant facts choose automatic folds, CSS completion releases them. */
 export const createDependencyGroups = (input: {
   project: object;
   key: Accessor<string>;
@@ -143,31 +190,25 @@ export const createDependencyGroups = (input: {
     const playing = new Set(bars());
     const changedTitles = new Set([...strikes()].filter(id => groups().has(id)));
 
-    const changed = [0];
-    const previouslyOpen = [0];
-    rows.forEach(row => {
+    const changed = holding(rows, row => {
       const previous = was.done.get(row.todo.id);
-      changed.push(changed.at(-1)! + Number(previous !== undefined && previous !== row.todo.done && visible(row.todo.id)));
-      previouslyOpen.push(previouslyOpen.at(-1)! + Number(previous === false));
+
+      return previous !== undefined && previous !== row.todo.done && visible(row.todo.id);
     });
 
-    for (const [id, members] of groups()) {
-      const previous = listedGroups().get(id);
-      const oldDone = previous?.done ?? 0;
-      const newDone = members.done;
-      const hasChange = changed[members.end]! !== changed[members.start]!;
+    const openBefore = holding(rows, row => was.done.get(row.todo.id) === false);
 
-      if (hasChange && previous && oldDone * members.total !== newDone * previous.total && !input.reduced() && input.shown(id) && visible(id)) {
-        playing.add(id);
+    for (const { id, flipped } of advanced(groups(), listedGroups(), changed)) {
+      if (input.reduced() || !input.shown(id) || !visible(id)) continue;
+      playing.add(id);
 
-        if ((oldDone === previous.total) !== (newDone === members.total)) changedTitles.add(id);
-      }
+      if (flipped) changedTitles.add(id);
     }
 
     setBars(playing);
     setStrikes(changedTitles);
 
-    const closed = [...groups()].filter(([id, members]) => complete(id) && previouslyOpen[members.end]! !== previouslyOpen[members.start]!);
+    const closed = [...groups()].filter(([id, members]) => complete(id) && openBefore(members));
     const shown = closed.filter(([id]) => input.shown(id) && untrack(() => expanded(id) && visible(id)));
 
     if (!closed.length) {
@@ -177,7 +218,6 @@ export const createDependencyGroups = (input: {
       return;
     }
 
-    // Preserve the currently expanded group through the final child's visible effects.
     for (const [id] of shown) setExpanded(id, true);
 
     const shownIds = new Set(shown.map(([id]) => id));
@@ -187,30 +227,7 @@ export const createDependencyGroups = (input: {
     const history = pending();
     const baseline = history.close.length > 0 ? history.blocked : was.blocked;
     const retained = history.close.filter(id => groups().has(id));
-    const visibleOwners = new Set([...retained, ...shown.map(([id]) => id)].map(input.group));
-    const lastByOwner = new Map<string, number>();
-
-    for (const id of new Set([...retained, ...closed.map(([id]) => id)])) {
-      const owner = input.group(id);
-      const at = topology().index.get(id)!;
-
-      if (visibleOwners.has(owner)) lastByOwner.set(owner, Math.max(lastByOwner.get(owner) ?? -1, at));
-    }
-
-    const successors: number[] = [];
-    rows.forEach((row, at) => {
-      const owner = input.group(row.todo.id);
-      const last = lastByOwner.get(owner);
-
-      if (last === undefined || at <= last) return;
-      const firstAt = groups().get(row.todo.id)?.first;
-      const first = firstAt == null ? undefined : rows[firstAt];
-
-      if (first && baseline.get(first.todo.id) === true && !first.todo.blocked && !complete(row.todo.id)) {
-        successors.push(row.todo.id);
-        lastByOwner.delete(owner);
-      }
-    });
+    const successors = successorsOf(topology(), groups(), id => input.group(id), new Set([...retained, ...closed.map(([id]) => id)]), new Set([...retained, ...shown.map(([id]) => id)]), baseline);
 
     setPending({ close: [...new Set([...pending().close.filter(id => groups().has(id)), ...shown.map(([id]) => id)])], open: successors, blocked: baseline });
     setListedGroups(groups());
@@ -222,7 +239,6 @@ export const createDependencyGroups = (input: {
     if (!request?.close.length) return;
     const closing = request.close.filter(complete);
     const hidden = new Set<number>();
-    // Union the closing ranges in preorder, so nested completions visit each row once.
     const ranges = closing.map(id => groups().get(id)!).toSorted((a, b) => a.start - b.start);
     let end = 0;
 

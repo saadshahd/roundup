@@ -19,7 +19,6 @@ import { RpcError } from "../app/seam";
 import { leaderArmed, endLeader } from "./registry";
 import { storageIdle } from "../state/storage";
 
-// A save queued as the test ends lands after a clear that does not wait for it, and the next test starts with it.
 afterEach(async () => { cleanup(); endLeader(); await storageIdle(); localStorage.clear(); sessionStorage.clear(); });
 
 const renderLeaderHints = (connected: ConnectedProject) => render(() => {
@@ -120,7 +119,6 @@ it.each(["key", "pointer"] as const)("u4690b_leader_clicks_and_keys_share_one_wa
   expect(leaderArmed()).toBe(false);
 });
 
-// These cases use the production App owners and the existing fake Daemon seam.
 const press = (code: string, init: KeyboardEventInit = {}) => {
   fireEvent.keyDown(document.activeElement ?? document.body, {
     key: code === "Slash" ? "/" : code.startsWith("Key") ? code.slice(3).toLowerCase() : code,
@@ -139,7 +137,6 @@ const activate = async (keys: string, source: "key" | "pointer", leader = false)
   await waitFor(() => expect(document.querySelector<HTMLButtonElement>(selector)?.disabled).toBe(false));
 
   if (source === "pointer") {
-    // The hint line follows focus a microtask after it moves, and Solid 2 draws that write at `flush`; draw it now, or the press replaces the button under the click.
     flush();
     const button = document.querySelector<HTMLButtonElement>(selector)!;
     fireEvent.pointerDown(button);
@@ -200,7 +197,6 @@ it.each(["P", "C", "B", "T", "I"].flatMap(keys => (["key", "pointer"] as const).
 
 it.each([true, false].flatMap(accepted => (["key", "pointer"] as const).map(source => ({ accepted, source }))))(
   "u4690_each_hint_runs_its_key_action_once: Remove $source accepted=$accepted", async ({ accepted, source }) => {
-    // AF8717a: an Agent's removal asks nothing; a Workstream with a running Terminal still asks.
     const { app, connected } = await mountSwitcher("ops");
     renderLeaderHints(connected);
     const row = document.querySelector<HTMLElement>('.rail-row[data-id="ops"]')!;
@@ -237,7 +233,6 @@ it.each(["M", "D", "E", "Esc", "O"].flatMap(keys => (["key", "pointer"] as const
     const seeded = seedApp("tree-40", 0);
 
     const tree = seeded.app.handlers["rail.tree"]!;
-    // Shelf actions need their rows and one assignable Agent, not forty independent Rail rows.
     seeded.app.handlers["rail.tree"] = async params => (await tree(params)).filter(node => node.id === "backend" || node.id === "migrate");
 
     if (keys === "M") seeded.app.handlers["todo.list"] = () => [todo(1)];

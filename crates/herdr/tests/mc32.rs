@@ -1,5 +1,3 @@
-//! MC32: files are read and written through herdr-core's file methods, against a fake core that
-//! lists the methods `schema/herdr-core-0.1.21.json` advertises and answers with its recorded errors.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -26,7 +24,6 @@ fn frame(payload: &Value) -> Vec<u8> {
     v
 }
 
-/// The error object the schema records for `method` with error `kind`.
 fn recorded(method: &str, kind: &str) -> Value {
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
     schema["methods"][method]["samples"]
@@ -41,7 +38,6 @@ fn recorded(method: &str, kind: &str) -> Value {
         .unwrap()
 }
 
-/// A core listing `methods`, holding `files`, and recording every method it is called with.
 fn fake_core(
     methods: Vec<String>,
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
@@ -163,7 +159,6 @@ async fn mc32_read_and_write_use_file_methods() {
         c.conn.file_read("/w/a.txt", None).await.unwrap(),
         "alpha\nBETA\ngamma\n"
     );
-    // Only file methods reached the core: no terminal.run, so no exec.
     let seen = c.seen.lock().unwrap().clone();
     assert!(seen.iter().all(|m| m.starts_with("file.")), "{seen:?}");
     assert_eq!(seen.len(), 4);
@@ -209,6 +204,5 @@ async fn mc32_no_file_method_is_coded_error() {
     let err = c.conn.file_read("/w/a.txt", None).await.unwrap_err();
     assert!(matches!(err, Error::NoMethod(ref m) if m == "file.read"));
     assert_eq!(err.code(), "core_no_method");
-    // The core was never called: no file call, and no exec as a stand-in.
     assert!(c.seen.lock().unwrap().is_empty());
 }

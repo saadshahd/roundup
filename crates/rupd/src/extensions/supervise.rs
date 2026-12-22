@@ -1,7 +1,3 @@
-//! EP14, EP15: rupd keeps a `service` Extension running. It starts when the Project opens, comes
-//! back after an exit the owner did not ask for, and stays stopped after the owner's Stop until
-//! the owner's Start, also across a Daemon restart.
-
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -20,7 +16,6 @@ use crate::Daemon;
 
 const FIRST_WAIT: Duration = Duration::from_secs(1);
 const MAX_WAIT: Duration = Duration::from_secs(30);
-/// An Extension that ran this long counts as healthy: its next exit is a first one again.
 const HEALTHY: Duration = Duration::from_secs(60);
 
 pub(crate) fn waits() -> ExponentialBackoff {
@@ -32,8 +27,6 @@ pub(crate) fn waits() -> ExponentialBackoff {
         .build()
 }
 
-/// The wait after an exit that came `ran` after the last start: a healthy run starts the waits
-/// over.
 pub(crate) fn next_wait(backoff: &mut ExponentialBackoff, ran: Duration) -> Duration {
     if ran >= HEALTHY {
         *backoff = waits();
@@ -41,18 +34,11 @@ pub(crate) fn next_wait(backoff: &mut ExponentialBackoff, ran: Duration) -> Dura
     backoff.next().unwrap_or(MAX_WAIT)
 }
 
-/// Where a supervised Extension is in its life.
 pub(super) enum Phase {
     Starting,
     Running,
-    Waiting {
-        until: Instant,
-        code: Option<i32>,
-    },
-    Refused {
-        cause: String,
-    },
-    /// The owner stopped it.
+    Waiting { until: Instant, code: Option<i32> },
+    Refused { cause: String },
     UserStopped,
 }
 
@@ -60,7 +46,6 @@ pub(super) struct Supervision {
     pub(super) phase: Phase,
     backoff: ExponentialBackoff,
     started: Instant,
-    /// The one timer that will start it again.
     timer: Option<JoinHandle<()>>,
 }
 
@@ -86,7 +71,6 @@ impl Supervision {
         self.started = Instant::now();
     }
 
-    /// The wait after an exit now: a child that ran `HEALTHY` starts the waits over.
     pub(super) fn exit_wait(&mut self) -> Duration {
         let ran = if matches!(self.phase, Phase::Running) {
             self.started.elapsed()
@@ -110,7 +94,6 @@ impl Drop for Supervision {
 }
 
 impl Phase {
-    /// EP14: the state and the line the node shows.
     pub(super) fn read(&self) -> (ExtensionState, String) {
         let seconds = |until: &Instant| {
             until
@@ -135,8 +118,6 @@ impl Phase {
     }
 }
 
-/// EP15: the folders the owner stopped, kept beside the Extensions folder, never inside it. One
-/// file for the Mac, read at each check and changed under a lock, as EP5's record is.
 pub(super) struct Holds {
     path: Option<PathBuf>,
     kept: parking_lot::Mutex<BTreeSet<String>>,
@@ -180,7 +161,6 @@ impl Host {
         loaded.granted.contains(&Capability::Service)
     }
 
-    /// The Extension's start is under way; a timer still waiting is dropped.
     pub(super) fn begin(&self, folder: &str) {
         let mut state = self.state.lock();
         let supervision = state
@@ -197,7 +177,6 @@ impl Host {
         }
     }
 
-    /// The owner's Stop is on: nothing starts it until the owner's Start.
     pub(super) fn hold(&self, folder: &str) {
         let mut state = self.state.lock();
         let supervision = state
@@ -208,7 +187,6 @@ impl Host {
         supervision.phase = Phase::UserStopped;
     }
 
-    /// The child ended and the owner did not ask: wait, then start it again.
     pub(super) fn after_exit(&self, daemon: &Arc<Daemon>, folder: &str, code: Option<i32>) {
         self.wait_for_timer(daemon, folder, |wait| Phase::Waiting {
             until: Instant::now() + wait,
@@ -216,7 +194,6 @@ impl Host {
         });
     }
 
-    /// A start that failed with `cause` is tried again after the same waits.
     pub(super) fn refuse(&self, daemon: &Arc<Daemon>, folder: &str, cause: String) {
         self.wait_for_timer(daemon, folder, |_| Phase::Refused { cause });
     }
@@ -244,7 +221,6 @@ impl Host {
         }));
     }
 
-    /// The timer ran out: start the Extension again, unless something else already has.
     async fn revive(&self, daemon: &Arc<Daemon>, folder: &str) {
         let _one = self.scanning.lock().await;
         {
@@ -258,14 +234,11 @@ impl Host {
             ) {
                 return;
             }
-            // This task is the timer: let go of it without stopping it.
             drop(supervision.timer.take());
         }
         self.reload(daemon, folder).await;
     }
 
-    /// Loads `folder` again from what is on disk now. Boxed, because `load` starts the timer that
-    /// calls this and answers the calls of an Extension that may call it.
     fn reload<'a>(
         &'a self,
         daemon: &'a Arc<Daemon>,
@@ -303,7 +276,6 @@ impl Host {
             .map_err(RpcError::internal)
     }
 
-    /// The live child of `folder`, whose actions and panel leave with it.
     pub(super) fn take_live(&self, daemon: &Daemon, folder: &str) -> Option<Arc<super::Child>> {
         let child = {
             let mut state = self.state.lock();
@@ -319,8 +291,6 @@ impl Host {
         child
     }
 
-    /// EP15: the owner's Stop. The Extension is told to stop and killed after five seconds, and
-    /// nothing starts it again until `start_stopped`.
     pub(crate) async fn stop_stopped(&self, folder: &str) -> Result<(), RpcError> {
         self.service_folder(folder)?;
         let daemon = self.daemon()?;
@@ -333,7 +303,6 @@ impl Host {
         Ok(())
     }
 
-    /// EP15: the owner's Start of a stopped Extension.
     pub(crate) async fn start_stopped(&self, folder: &str) -> Result<(), RpcError> {
         self.service_folder(folder)?;
         if !self.holds.holds(folder) {
@@ -342,7 +311,6 @@ impl Host {
         self.restart(folder).await
     }
 
-    /// EP14: the owner's Restart: a stop and a start at once, with the waits begun again.
     pub(crate) async fn restart(&self, folder: &str) -> Result<(), RpcError> {
         self.service_folder(folder)?;
         let daemon = self.daemon()?;

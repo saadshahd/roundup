@@ -25,7 +25,6 @@ const startChoices = (): readonly { value: Start; label: string }[] => [{ value:
 
 const startChoiceOf = (start: Start, todo: number | null): StartChoice => start === "afterTodo" ? { kind: start, todo: todo! } : { kind: start };
 
-/** The trigger shows the Todo chosen, or a prompt; it opens the shared filterable Combobox anchored under it, and Esc closes only the list. */
 const WaitFor = (props: { todos: readonly { id: number; title: string }[]; value: string; onPick: (value: string) => void }) => {
   const [open, setOpen] = createSignal(false);
   const [query, setQuery] = createSignal("");
@@ -60,7 +59,6 @@ const WaitFor = (props: { todos: readonly { id: number; title: string }[]; value
   </Popover.Root>;
 };
 
-/** U3743: the dialog the owner picker's `New Workstream…` opens for Todo `target`. `Create` is the one `todo.startWorkstream` call; `done` runs after it with the Workstream made, or with `null` for Esc or `Close`, which call nothing. Esc or `Close` call nothing. */
 export const NewWorkstream = (props: { target: Accessor<number | null>; done: (id: number, made: RailNode | null, focus?: ReturnType<typeof captureFocus>) => void; returnTo: (id: number) => HTMLElement | null }) => {
   const connected = useConnectedProject();
   const todos = useTodoList();
@@ -101,7 +99,6 @@ export const NewWorkstream = (props: { target: Accessor<number | null>; done: (i
 
       setPending(false);
 
-      // An unknown outcome disables Create without busy: a second submit could start a second Workstream.
       if (outcome.kind === "pending") return setUnconfirmed(unknownOutcomeLine(outcome.error));
 
       if (outcome.kind === "refused") return setFailure(plainFailure(outcome.error));

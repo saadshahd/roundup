@@ -5,7 +5,6 @@ import type { App } from "../app/seam";
 import { appSettings } from "../settings/preferences";
 import { mayRaise, type ProjectAlerts } from "../state/projectAlerts";
 
-/** U10, U182, U5232c, U6220d: the Dock badge counts the Agents whose Kind has `Dock badge` on (by default `needs-you`) in every open Project that is not narrowed past that Kind, and is cleared at zero. `onFailure` gets the message of a failed call. No UI of its own. */
 export const createDockBadge = (props: { app: Pick<App, "setDockBadge">; rails: Accessor<readonly { alerts: ProjectAlerts; nodes: readonly Partial<Pick<RailNode, "status" | "alert_level">>[] }[]>; onFailure: (message: string) => void }) => {
   const count = createMemo(() => {
     const chosen = appSettings().stateAlerts;

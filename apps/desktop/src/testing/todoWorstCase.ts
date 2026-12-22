@@ -1,6 +1,5 @@
 import type { Controls } from "./seeds";
 
-/** U363: a harness-only switch that replaces the Todo fixture through the same calls as the user. */
 export const mountTodoWorstCase = (controls: Controls) => {
   const group = document.createElement("div");
   group.setAttribute("aria-label", "Todo fixture");
@@ -60,6 +59,5 @@ export const mountTodoWorstCase = (controls: Controls) => {
   };
 
   group.append(button, count);
-  // Kept outside the App so the harness fixture controls cannot change its row geometry.
   document.body.append(group);
 };

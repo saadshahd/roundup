@@ -54,7 +54,6 @@ it("u2773b_an_older_reply_never_consumes_a_newer_revision", () => {
   expect(step({ kind: "clean" }, { kind: "applied", version: 0, current: false })).toEqual({ kind: "clean" });
 });
 
-// P7547b: the model's records, whose absent fields hold a default; `Actor` is "agent" for any one, as in padSave.tla.
 type SaveRecord = { byMe: boolean; due: string; kind: string; over: string; version: number };
 
 type ModelEvent = { actor: string; byMe: boolean; current: boolean; due: string; kind: string; mine: boolean; version: number };
@@ -63,7 +62,6 @@ const actorOf = (actor: string): Actor | "unknown" => actor === "unknown" ? "unk
 
 const nameOf = (actor: Actor | "unknown" | undefined) => actor === undefined ? "none" : actor === "unknown" ? "unknown" : "agent";
 
-// Keys in the order TLC's dump writes them (sorted), so one `JSON.stringify` names a record.
 const recordOf = (save: Save): SaveRecord => ({
   byMe: save.kind === "deleted" ? save.byMe : false,
   due: "due" in save ? save.due ?? "none" : "none",
@@ -93,7 +91,6 @@ const ev = (kind: string, rest: Partial<ModelEvent> = {}): ModelEvent => ({ acto
 
 type World = { save: Save; flight: { on: boolean; v: number; lands: boolean }; ver: number; writes: number; stale: boolean };
 
-/** The model's Daemon and other Agents: a write lands or is refused or lost, and one outside edit comes (bound: MaxExternal 1, MaxWrites 2, padSave.cfg). */
 const moves = (world: World): [ModelEvent, (next: Save) => World][] => {
   const { save, flight, ver, writes, stale } = world;
   const keep = (next: Save): World => ({ ...world, save: next });

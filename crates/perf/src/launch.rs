@@ -1,5 +1,4 @@
-//! Wait for run-owned executables before removing their data, including an App's Daemon.
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use sysinfo::{
@@ -22,12 +21,12 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        isolate::end_cores(
-            self.home.path(),
-            Path::new("herdr-core"),
-            &std::env::var_os("PATH").unwrap_or_default(),
-            false,
-        );
+        let search = std::env::var_os("PATH").unwrap_or_default();
+        let ended = isolate::ScratchHome::new(self.home.path())
+            .and_then(|home| isolate::end_cores(&home, Some(Path::new("herdr-core")), &search));
+        if let Err(err) = ended {
+            let _ = writeln!(io::stderr(), "{err}");
+        }
     }
 }
 
@@ -63,7 +62,8 @@ pub(crate) async fn finish<T>(
     let search = std::env::var_os("PATH").unwrap_or_default();
     let homes = std::fs::read_dir(&path).into_iter().flatten().flatten();
     for home in std::iter::once(path.clone()).chain(homes.map(|entry| entry.path())) {
-        isolate::end_cores(&home, Path::new("herdr-core"), &search, false);
+        let home = isolate::ScratchHome::new(&home)?;
+        isolate::end_cores(&home, Some(Path::new("herdr-core")), &search)?;
     }
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -97,7 +97,6 @@ async fn stop(child: &mut Child, app: bool, dir: &std::path::Path) -> io::Result
             }
             let deadline = Instant::now() + Duration::from_secs(10);
             loop {
-                // sysinfo on macOS reads the BSD process status only on insertion.
                 system = System::new();
                 system.refresh_processes(ProcessesToUpdate::Some(&[root]), true);
                 if system.process(root).is_none_or(|p| {
@@ -113,7 +112,6 @@ async fn stop(child: &mut Child, app: bool, dir: &std::path::Path) -> io::Result
                 }
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
-            // A stopped App cannot launch another Daemon between enumeration and termination.
             system.refresh_processes(ProcessesToUpdate::All, true);
             let mut owners = vec![root];
             let mut cursor = 0;
@@ -127,7 +125,6 @@ async fn stop(child: &mut Child, app: bool, dir: &std::path::Path) -> io::Result
                 cursor += 1;
             }
         }
-        // Even if the App already exited, its orphaned Daemon still carries this run's data override.
         system.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,

@@ -10,11 +10,8 @@ import * as v from "valibot";
 import { rpcFailureSchema } from "../app/seam.ts";
 import type { Plugin } from "vite";
 
-/** What the dev server serves of one running `rupd` (U144). */
 export type RealDaemon = {
-  /** The Project path the Daemon serves. */
   project: string;
-  /** The Daemon's socket, as `rpc::socket_path` resolves it. */
   socket: string;
 };
 
@@ -28,16 +25,13 @@ const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** `rpc::socket_path`: `RUPD_SOCKET` if set, else `~/.roundup/rupd.sock`. */
 const socketPath = (env: NodeJS.ProcessEnv): string => env.RUPD_SOCKET ?? join(env.HOME ?? homedir(), ".roundup/rupd.sock");
 
-/** `just harness-real` names its Project in the environment; no name, no Daemon routes. */
 export const realDaemonFromEnv = (env: NodeJS.ProcessEnv): RealDaemon | null =>
   env.ROUNDUP_REAL_PROJECT
     ? { project: env.ROUNDUP_REAL_PROJECT, socket: socketPath(env) }
     : null;
 
-/** Newline-delimited JSON lines from a socket, until it closes. */
 const lines = (socket: Socket, onLine: (line: string) => void, onEnd: () => void): void => {
   let pending = "";
 
@@ -75,7 +69,6 @@ const paramsSchema = v.nullable(v.record(v.string(), v.unknown()));
 
 const failure = (message: string): Outcome => ({ error: { code: INTERNAL, message } });
 
-/** One request on its own connection, so a call never waits behind another and one call's hang-up ends only that call. */
 const call = (daemon: RealDaemon, method: string, params: Params): Promise<Outcome> =>
   new Promise((resolve) => {
     const socket = connect(daemon.socket);
@@ -124,7 +117,6 @@ const json = (response: ServerResponse, status: number, body: Outcome | { error:
   response.end(JSON.stringify(body));
 };
 
-/** Streams `{ready}`, one `{event}` per Daemon Event, then `{exited}` when the socket closes. */
 const stream = (daemon: RealDaemon, response: ServerResponse, params: SubscribeParams | null) => {
   const socket = connect(daemon.socket);
   const send = (frame: { event: unknown } | { ready: true; head: number } | { exited: null } | { error: v.InferOutput<typeof rpcFailureSchema> }) => response.write(`${JSON.stringify(frame)}\n`);
@@ -152,9 +144,7 @@ const stream = (daemon: RealDaemon, response: ServerResponse, params: SubscribeP
           subscribed = true;
           send({ ready: true, head });
         }
-      } catch {
-        // A line that is not JSON is dropped, as the Rust client drops it.
-      }
+      } catch {}
     },
     () => {
       send({ exited: null });
@@ -169,11 +159,6 @@ const startedSchema = v.object({ offset: v.pipe(v.number(), v.safeInteger(), v.m
 
 const outputSchema = v.object({ id: v.string(), data: v.string(), offset: v.pipe(v.number(), v.safeInteger(), v.minValue(0)) });
 
-/** One Terminal's selected output (X14) as one binary response over one dedicated Unix socket: the Daemon's
- * `terminal.output` subscription answers with the first offset, then pushes `terminal.output` and `terminal.gap`.
- * The response starts once the Daemon has answered; `X-Output-After` is that offset and the body is the raw bytes.
- * Each request owns its connection; pipeline backpressure cannot hold an RPC.
- * See realDaemonOutput.md for bounds and the browser recovery contract. */
 const output = (daemon: RealDaemon, response: ServerResponse, terminal: string) => {
   const socket = connect(daemon.socket);
   const timer = setTimeout(() => socket.destroy(new Error(`output subscription did not answer within ${RPC_BOUND_MS} ms`)), RPC_BOUND_MS);
@@ -185,8 +170,6 @@ const output = (daemon: RealDaemon, response: ServerResponse, terminal: string) 
 
   socket.once("close", () => clearTimeout(timer));
 
-  // A generator yields only when downstream requests bytes. No event callback
-  // keeps writing after response.write() has signalled backpressure.
   pipeline(socket, async function* (source: AsyncIterable<Buffer>) {
     let pending = Buffer.alloc(0);
 
@@ -206,7 +189,6 @@ const output = (daemon: RealDaemon, response: ServerResponse, terminal: string) 
         if (frame.id === 1) {
           clearTimeout(timer);
 
-          // The Terminal is unknown or exited: nothing is streamed, and the status says why.
           if (frame.error) return void json(response, frame.error.code === NOT_FOUND ? 404 : 502, { error: frame.error });
 
           next = v.parse(startedSchema, frame.result).offset;
@@ -246,13 +228,10 @@ const output = (daemon: RealDaemon, response: ServerResponse, terminal: string) 
 
     if (pending.length) throw new Error("incomplete output envelope");
   }, response, () => {
-    // pipeline destroys both ends on failure, making fetch's reader reject.
-    // No clean EOF or later selection can hide a dropped or malformed frame.
     socket.destroy();
   });
 };
 
-/** The Daemon routes of U144: loopback requests only, and only JSON `POST`s, which a web page on another origin cannot send without a preflight. */
 const serve = (daemon: RealDaemon, request: IncomingMessage, response: ServerResponse, path: string) => {
   const host = (request.headers.host ?? "").replace(/:\d+$/, "");
 
@@ -309,14 +288,10 @@ const serve = (daemon: RealDaemon, request: IncomingMessage, response: ServerRes
   json(response, 404, { error: "no such route" });
 };
 
-/** Serves one running `rupd` to the harness page (U144); a development tool, so it has no place in `vite build`. */
 export const realDaemon = (daemon: RealDaemon): Plugin => ({
   name: "roundup-real-daemon",
   apply: "serve",
   configureServer(server) {
-    // Node closes an idle keep-alive socket after 5 s. A POST the client writes onto that socket in the same moment gets
-    // ECONNRESET, and fetch does not retry a POST. A test worker whose loop stalls for seconds hits that moment, so the
-    // relay never reaps an idle connection; the client still closes its own.
     if (server.httpServer && "keepAliveTimeout" in server.httpServer) server.httpServer.keepAliveTimeout = 0;
 
     server.middlewares.use(ROUTE, (request, response) => serve(daemon, request, response, (request.url ?? "/").slice(1).split("?")[0] ?? ""));

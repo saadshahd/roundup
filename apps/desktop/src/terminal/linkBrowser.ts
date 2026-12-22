@@ -1,7 +1,6 @@
 import { browser, read, url, wait } from "../ui/tabsBrowser";
 import { LINK_CLICK_MS } from "./linkGestures";
 
-/** U365, AL3: a browser test's way to a mounted real emulator and a pointer over its cells. */
 export const load = async (kind = "agent") => {
   const seed = kind === "agent" ? "agents-10" : "selection";
   const row = kind === "agent" ? "agent-3" : "payments";
@@ -39,5 +38,4 @@ export const move = async (col = 2, row = 0) => {
 
 export const click = async () => { await browser("mouse", "down"); await browser("mouse", "up"); };
 
-// An observation window bounds absence after the application's click-disambiguation timer.
 export const settled = () => read(`new Promise(resolve => setTimeout(resolve, ${LINK_CLICK_MS + 50}))`);

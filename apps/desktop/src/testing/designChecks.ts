@@ -9,17 +9,14 @@ const visible = (el: Element) => !el.closest('[hidden], [aria-hidden=true]') && 
 
 const nameOf = (el: Element) => `${el.tagName.toLowerCase()}.${el.classList[0] ?? ""}`;
 
-/** Press feedback times scale only: the pressed rule's transition (read from its text, since a var() shorthand reads empty) is none, or one scale entry, so every other property stays instant. */
 const scaleOnly = (transition: string) => transition === "none" || /^scale(?:\s[^,]*)?$/.test(transition.trim());
 
-/** A rule that sets no transition leaves the cascade's: every property but scale has zero duration. */
 const instantBesidesScale = (style: CSSStyleDeclaration) => {
   const durations = style.transitionDuration.split(",").map(value => parseFloat(value));
 
   return style.transitionProperty.split(",").every((property, at) => property.trim() === "scale" || durations[at % durations.length] === 0);
 };
 
-/** U133: inspect the instant Token recipe without dispatching input or changing the page. */
 export function pressCheck(doc: Document, rules: CSSStyleRule[]) {
   const view = doc.defaultView!;
 
@@ -42,7 +39,6 @@ export function pressCheck(doc: Document, rules: CSSStyleRule[]) {
   return result({ controls: controls.length, feedback: "instant Token recipe; frame readings in paired observer" });
 }
 
-/** U133: state selectors may add one wash or ink cue, never shape or a second cue. */
 export function rowCueCheck(doc: Document, rules: CSSStyleRule[]) {
   const rows = [...doc.querySelectorAll('.rail-row, .shelf-row')];
   const state = /\[data-(?:selected|lifted|dnd-dragging)(?:="true")?\]|:focus-visible|:has\(:focus-visible\)/g;
@@ -59,7 +55,6 @@ export function rowCueCheck(doc: Document, rules: CSSStyleRule[]) {
     const forbidden = ["outline", "outline-width", "outline-offset", "box-shadow", "font-weight", "font-size", "line-height", "transform", "translate", "border", "border-width", "border-radius", "margin", "padding", "opacity", "width", "height", "gap", "filter"]
       .find(property => {
         const value = rule.style.getPropertyValue(property);
-        // Dnd's geometry follows the pointer; authored state decoration still has to pass.
         const gesture = ["transform", "translate", "width", "height"].includes(property) && value.includes("var(--dnd-");
 
         return value && !gesture && !["none", "0", "0px", "1", "unset", "inherit", "revert"].includes(value);
@@ -75,7 +70,6 @@ export function rowCueCheck(doc: Document, rules: CSSStyleRule[]) {
   return result({ rows: rows.length, cue: "one selected wash; Kind ink retained" });
 }
 
-/** U6387b: a state selector that matches a tab sets no size, spacing or font property that differs from the tab's rest state. */
 export function tabStateCheck(doc: Document, rules: CSSStyleRule[]) {
   const tabs = [...doc.querySelectorAll('.project-tab, .terminal-tab-pair, [data-flat-tab], .settings-sections .app-tabs-trigger')];
   const stateTest = /\[data-(?:selected|open)(?:="true")?\]|:hover|:focus-visible|:focus-within|:focus/;
@@ -100,7 +94,6 @@ export function tabStateCheck(doc: Document, rules: CSSStyleRule[]) {
 
         if (!value) continue;
 
-        // The flat tab's selected borders are balanced by two spacers on every other tab (flat-tab.styles.css), so its footprint holds.
         if (property.startsWith("border") && tab.matches("[data-flat-tab]")) continue;
         const restRule = rules.filter(other => !stateTest.test(other.selectorText) && matches(tab, other.selectorText) && other.style.getPropertyValue(property)).pop();
         const rest = restRule?.style.getPropertyValue(property) ?? "";
@@ -113,7 +106,6 @@ export function tabStateCheck(doc: Document, rules: CSSStyleRule[]) {
   return result({ rows: tabs.length, cue: "a tab's box and name hold at rest, open, hover and focus" });
 }
 
-/** U131 horizontal inset; U86 delegates optical x-height centring to the critic. */
 export function rowAlignmentCheck(doc: Document) {
   const view = doc.defaultView!;
   const names = [...doc.querySelectorAll('.rail-row .name, .rail-fold-name, .shelf-row .shelf-title, .terminal-tab-name')].filter(el => !el.closest('[hidden], [aria-hidden=true]'));

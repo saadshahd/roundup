@@ -4,7 +4,9 @@ Status: Accepted
 
 ## Decision
 
-herdr-core is roundup's one machine layer, and the one terminal host on every machine, this Mac included. `rupd` and the Doors stay on this Mac. The Mac dials in with one ssh bridge per machine, because boxd's ssh refuses `ssh -R`: a queue on the machine holds reports until the bridge drains it, so while the Mac sleeps remote Agents keep running and their reports wait for wake. boxd supplies machines as ssh names; roundup never calls boxd's API. roundup keeps no machine table: it reads `machine.list` and adds through `machine.add`.
+herdr-core is roundup's one machine layer, and the one terminal host on every machine, this Mac included. `rupd` and the Doors stay on this Mac. The Mac dials in with one ssh bridge per machine, because boxd's ssh refuses `ssh -R`: a queue on the machine holds reports until the bridge drains it, so while the Mac sleeps remote Agents keep running and their reports wait for wake. boxd supplies machines as ssh names; roundup never calls boxd's API. roundup keeps no machine table: it reads `machine.list` and adds through `machine.add`. A Project folder on a Machine is reached only through herdr-core there, never through this Mac's disk, and its files are read and written by the core's file methods, never by an exec of `cat`, `tee` or a shell redirect.
+
+A launch on a Machine checks its working directory, finds `claude` and reads the user's settings there, and writes each launch file there through herdr-core's file methods, so the argv names no path of this Mac.
 
 ## Considered
 

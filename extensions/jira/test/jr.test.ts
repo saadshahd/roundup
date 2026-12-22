@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBoard, type Host } from "../src/board.ts";
 import { register } from "../src/index.ts";
+import type { MenuItem } from "../../../packages/contracts/generated/extension_board/MenuItem";
 import { panelOf } from "../src/panel.ts";
 import { type Access, createJira, type Jira, type Send } from "../src/rest.ts";
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
@@ -117,7 +118,10 @@ const textOf = (panel: Panel): string[] => Object.values(panel.elements).flatMap
 
 type Kept = { filter: "mine" | "all" | null; links: Record<string, string> };
 
-const memory = (kept: Kept = { filter: null, links: {} }, writes: unknown[] = []): Pick<Host, "filter" | "setFilter" | "links" | "setLinks"> => ({
+const memory = (kept: Kept = { filter: null, links: {} }, writes: unknown[] = []): Pick<Host, "filter" | "setFilter" | "links" | "setLinks" | "spawn" | "send" | "open"> => ({
+	spawn: async () => ({ id: "new" }),
+	send: async () => undefined,
+	open: async () => undefined,
 	filter: async () => kept.filter,
 	setFilter: async (filter) => void ((kept.filter = filter), writes.push(filter)),
 	links: async () => kept.links,
@@ -175,7 +179,7 @@ describe("JR1", () => {
 		const send = serve();
 		const secret = vi.fn(async () => ACCESS.apiToken);
 		const { apiToken: _, ...settings } = ACCESS;
-		const $: Dollar = { settings: { get: async () => settings, secret }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] } };
+		const $: Dollar = { settings: { get: async () => settings, secret }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }) }, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
 		const hooks: Selected[] = [];
 		const on = (_event: string, _spec: { name: string } | Selected | ((dollar: Dollar, frame: { action: string; args: object }) => Promise<void>), hook?: Selected) => (hook === undefined ? {} : { hooks: hooks.push(hook) });
 
@@ -246,8 +250,17 @@ describe("JR23", () => {
 
 		expect(Object.values(panel.elements).filter((element) => element.kind === "card")).toHaveLength(58);
 		expect(Object.keys(panel.elements).length).toBeLessThanOrEqual(500);
-		expect(rows).toBeGreaterThan(50);
+		expect(rows).toBeGreaterThan(20);
 		expect(textOf(panel)).toContain(`${370 - rows} more in Jira`);
+	});
+
+	it("jr23_ten_agents_still_fit_a_panel", async () => {
+		const read = await readOf({ sprints: [{ ...SPRINT, tickets: tickets(58, "A") }], backlog: tickets(370, "B") });
+		const agents = Array.from({ length: 10 }, (_, index) => ({ id: `ag${index}`, name: `Agent ${index}`, state: "waiting", branch: `b-${index}` }));
+		const panel = panelOf({ read, filter: "all", linked: {}, ticked: new Set(), agents });
+
+		expect(Object.values(panel.elements).filter((element) => element.kind === "card")).toHaveLength(58);
+		expect(Object.keys(panel.elements).length).toBeLessThanOrEqual(500);
 	});
 
 	it("jr23_a_long_summary_is_cut_to_what_a_panel_holds", async () => {
@@ -504,6 +517,7 @@ describe("JR9", () => {
 		const read = await readOf();
 
 		const jira: Jira = {
+			...jiraOf(serve()),
 			read: async () => {
 				const name = `Sprint ${7 + reads++}`;
 
@@ -526,5 +540,296 @@ describe("JR9", () => {
 
 		expect(reads).toBe(2);
 		expect(textOf(last(shown)).join()).toContain("Sprint 8");
+	});
+});
+
+const writing = (fail: string | null = null): Send & { calls: string[] } => {
+	const base = serve();
+	const calls: string[] = [];
+	const statuses = ["Doing", "To Do", "Code Review", "Verify", "Done"];
+
+	const send: Send = async (to, init) => {
+		const url = new URL(to);
+		const move = /^\/rest\/api\/3\/issue\/([^/]+)\/transitions$/.exec(url.pathname);
+
+		if (move !== null && init.method !== "POST") return Response.json({ transitions: statuses.map((status) => ({ id: `t-${status}`, name: `Go ${status}`, to: { name: status } })) });
+
+		const call = move !== null ? `move ${move[1]} ${String(JSON.parse(String(init.body)).transition.id).slice(2)}` : url.pathname === "/rest/agile/1.0/sprint/48/issue" && init.method === "POST" ? `add ${JSON.parse(String(init.body)).issues.join(",")}` : null;
+
+		if (call === null) return base(to, init);
+
+		calls.push(call);
+
+		return call.includes(fail ?? "\0") ? Response.json({ errorMessages: ["boom: no such transition"] }, { status: 400 }) : new Response(null, { status: 204 });
+	};
+
+	return Object.assign(send, { calls });
+};
+
+const flat = (items: readonly MenuItem[] | null | undefined): MenuItem[] => (items ?? []).flatMap((item) => (item.kind === "submenu" ? [item, ...flat(item.items)] : [item]));
+
+const menuOf = (panel: Panel, id: string): MenuItem[] => {
+	const found = panel.elements[id];
+
+	if (found === undefined || (found.kind !== "card" && found.kind !== "wait-row")) throw new Error(`${id} has no menu`);
+
+	return found.menu ?? [];
+};
+
+const labels = (items: readonly MenuItem[]): string[] => items.map((item) => (item.kind === "separator" ? "-" : item.label));
+
+const actionOf = (items: readonly MenuItem[], label: string) => {
+	const found = flat(items).find((item) => item.kind === "action" && item.label === label);
+
+	if (found === undefined || found.kind !== "action") throw new Error(`no ${label}`);
+
+	return found.action;
+};
+
+const driven = (exec: Send, over: Partial<Host> = {}) => {
+	const shown: Panel[] = [];
+	const spawned: { name: string; branch: string; prompt: string }[] = [];
+	const sent: { agent: string; body: string }[] = [];
+	const opened: string[] = [];
+	const store: Kept = { filter: "all", links: {} };
+
+	const board = createBoard({
+		jira: jiraOf(exec),
+		show: async (panel) => void shown.push(panel),
+		agents: async () => [{ id: "ag1", name: "Ada", state: "waiting", branch: "a-9-x" }],
+		...memory(store),
+		spawn: async (params) => (spawned.push(params), { id: "ag1" }),
+		send: async (agent, body) => void sent.push({ agent, body }),
+		open: async (url) => void opened.push(url),
+		...over,
+	});
+
+	return { board, shown, spawned, sent, opened, store };
+};
+
+describe("JR10", () => {
+	it("jr10_choosing_a_status_moves_the_ticket", async () => {
+		const exec = writing();
+		const { board, shown } = driven(exec);
+
+		await board.select(true);
+		await board.move("A-1", "Doing");
+
+		expect(exec.calls).toContain("move A-1 Doing");
+		expect(shown).toHaveLength(2);
+	});
+
+	it("jr10_a_failed_move_leaves_the_card", async () => {
+		const { board, shown } = driven(writing("move"));
+
+		await board.select(true);
+		await board.move("A-1", "Doing");
+
+		const panel = last(shown);
+
+		expect(columnOf(panel, "A-1")).toBe("To do");
+		expect(textOf(panel)).toContain("Jira could not be read: boom: no such transition");
+	});
+});
+
+describe("JR11", () => {
+	it("jr11_a_move_with_no_transition_names_the_options", async () => {
+		const reply = await jiraOf(writing()).move("A-1", "Nowhere");
+
+		expect(reply).toEqual({ ok: false, failure: { kind: "failed", line: "A-1 cannot move to Nowhere; it can move to Doing, To Do, Code Review, Verify, Done" } });
+	});
+
+	it("jr11_move_to_lists_the_allowed_statuses", async () => {
+		const items = menuOf(await panelFor({}, "all"), "card-A-2");
+		const moves = flat(items).find((item) => item.kind === "submenu" && item.label === "Move to");
+
+		expect(moves?.kind === "submenu" ? labels(moves.items) : []).toEqual(["To Do", "Code Review", "Verify", "Done"]);
+	});
+
+	it("jr11_move_to_reads_no_transitions_until_the_move", async () => {
+		const send = serve();
+		const read = await jiraOf(send).read();
+
+		if (!read.ok) throw new Error(JSON.stringify(read.failure));
+
+		menuOf(panelOf({ read: read.value, filter: "all", linked: {}, ticked: new Set() }), "card-A-2");
+
+		expect(send.calls.filter(({ url }) => url.pathname.endsWith("/transitions"))).toEqual([]);
+
+		const exec = writing();
+
+		await jiraOf(exec).move("B-1", "Doing");
+
+		expect(exec.calls).toEqual(["move B-1 Doing"]);
+	});
+
+	it("jr11_move_to_moves_the_ticket", async () => {
+		const panel = await panelFor();
+		const action = actionOf(menuOf(panel, "row-B-1"), "Doing");
+
+		expect(action).toMatchObject({ name: "jira.move", args: { key: "B-1", status: "Doing" } });
+
+		const exec = writing();
+		const { board } = driven(exec);
+
+		await board.select(true);
+		await board.move("B-1", "Doing");
+
+		expect(exec.calls).toContain("move B-1 Doing");
+	});
+});
+
+describe("JR12", () => {
+	it("jr12_ticked_rows_join_the_sprint", async () => {
+		const exec = writing();
+		const { board, shown } = driven(exec);
+
+		await board.select(true);
+		await board.tick("B-1");
+		await board.tick("B-2");
+
+		const button = el(last(shown), "add-ticked", "button");
+
+		expect(button.action.args).toEqual({ keys: ["B-1", "B-2"] });
+
+		await board.add(["B-1", "B-2"]);
+
+		expect(exec.calls.filter((call) => call.startsWith("add"))).toEqual(["add B-1,B-2"]);
+		expect(last(shown).elements["add-ticked"]).toBeUndefined();
+	});
+
+	it("jr12_the_menu_adds_one_row", async () => {
+		expect(actionOf(menuOf(await panelFor(), "row-B-2"), "Add to sprint")).toMatchObject({ name: "jira.add", args: { keys: ["B-2"] } });
+	});
+
+	it("jr12_no_active_sprint_offers_no_add_to_sprint", async () => {
+		const read = await readOf({ sprints: [] });
+		const panel = panelOf({ read, filter: "all", linked: {}, ticked: new Set(["B-1"]) });
+
+		expect(labels(menuOf(panel, "row-B-1"))).not.toContain("Add to sprint");
+		expect(panel.elements["add-ticked"]).toBeUndefined();
+	});
+
+	it("jr12_a_board_card_has_no_add_to_sprint", async () => {
+		expect(labels(menuOf(await panelFor(), "card-A-1"))).not.toContain("Add to sprint");
+	});
+});
+
+describe("JR13", () => {
+	const panelWith = async (): Promise<Panel> => {
+		return panelOf({ read: await readOf(), filter: "all", linked: {}, ticked: new Set(), agents: [{ id: "ag1", name: "Ada", state: "waiting", branch: "a-9-x" }] });
+	};
+
+	it("jr13_the_menu_holds_the_five_entries_in_order", async () => {
+		const panel = await panelWith();
+
+		expect(labels(menuOf(panel, "row-B-1"))).toEqual(["Start an Agent to deliver", "Send to an Agent", "Move to", "Add to sprint", "Open in Jira"]);
+		expect(labels(menuOf(panel, "card-A-1"))).toEqual(["Start an Agent to deliver", "Send to an Agent", "Move to", "Open in Jira"]);
+	});
+
+	it("jr13_send_to_lists_this_projects_live_agents_with_state", async () => {
+		const send = menuOf(await panelWith(), "card-A-1").find((item) => item.kind === "submenu" && item.label === "Send to an Agent");
+
+		expect(send?.kind === "submenu" ? labels(send.items) : []).toEqual(["Ada · waiting"]);
+	});
+
+	it("jr13_enter_starts_an_agent", async () => {
+		const first = menuOf(await panelWith(), "card-A-1")[0];
+
+		expect(first?.kind === "action" ? first.action.sheet : undefined).toBe("start-A-1");
+	});
+
+	it("jr13_open_in_jira_writes_nothing", async () => {
+		const exec = writing();
+		const { board, opened } = driven(exec);
+
+		await board.select(true);
+
+		const before = exec.calls.length;
+
+		await board.open("A-1");
+
+		expect(opened).toEqual(["https://acme.atlassian.net/browse/A-1"]);
+		expect(exec.calls).toHaveLength(before);
+	});
+});
+
+describe("JR14", () => {
+	it("jr14_the_start_sheet_is_filled", async () => {
+		const panel = await panelFor({ sprints: [{ ...SPRINT, tickets: [raw("A-1", "To Do", "new", { summary: "Fix the login flow now please" })] }] }, "all");
+		const sheet = el(panel, "start-A-1", "sheet");
+		const values = sheet.fields.map((id) => el(panel, id, "input").value);
+
+		expect(values[0]).toBe("A-1 Fix the login flow");
+		expect(values[1]).toBe("a-1-fix-the-login-flow-now-please");
+		expect(values[2]).toContain("A-1");
+			});
+
+	it("jr14_nothing_starts_until_send", async () => {
+		const { board, spawned } = driven(writing());
+
+		await board.select(true);
+
+		expect(spawned).toEqual([]);
+	});
+
+	it("jr14_send_starts_the_agent_with_the_edited_values", async () => {
+		const { board, spawned, store } = driven(writing());
+
+		await board.select(true);
+		await board.start("A-2", { name: "Mine", branch: "mine-1", prompt: "go" });
+
+		expect(spawned).toEqual([{ name: "Mine", branch: "mine-1", prompt: "go" }]);
+		expect(store.links).toEqual({ "A-2": "ag1" });
+	});
+});
+
+describe("JR15", () => {
+	it("jr15_the_send_sheet_is_filled", async () => {
+		const panel = panelOf({ read: await readOf(), filter: "all", linked: {}, ticked: new Set(), agents: [{ id: "ag1", name: "Ada", state: "waiting", branch: "a-9-x" }] });
+		const sheet = el(panel, "send-A-1-ag1", "sheet");
+
+		expect(sheet.fields.map((id) => el(panel, id, "input").value)).toEqual(["Ada", "a-9-x", expect.stringContaining("A-1")]);
+	});
+
+	it("jr15_nothing_is_sent_until_send", async () => {
+		const { board, sent } = driven(writing());
+
+		await board.select(true);
+
+		expect(sent).toEqual([]);
+	});
+
+	it("jr15_send_delivers_the_edited_message", async () => {
+		const { board, sent, store } = driven(writing());
+
+		await board.select(true);
+		await board.send("A-2", "ag1", { message: "hello" });
+
+		expect(sent).toEqual([{ agent: "ag1", body: "hello" }]);
+		expect(store.links).toEqual({ "A-2": "ag1" });
+	});
+
+	it("jr15_sending_moves_todo_to_in_progress", async () => {
+		const exec = writing();
+		const { board } = driven(exec);
+
+		await board.select(true);
+		await board.send("A-1", "ag1", {});
+		await board.start("B-1", {});
+
+		expect(exec.calls).toContain("move A-1 Doing");
+		expect(exec.calls).toContain("move B-1 Doing");
+	});
+
+	it("jr15_sending_leaves_other_statuses", async () => {
+		const exec = writing();
+		const { board } = driven(exec);
+
+		await board.select(true);
+		await board.send("A-2", "ag1", {});
+		await board.start("A-3", {});
+
+		expect(exec.calls.filter((call) => call.startsWith("move"))).toEqual([]);
 	});
 });

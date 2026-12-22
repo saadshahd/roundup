@@ -7,12 +7,10 @@ import { copy } from "./copy";
 import { captureEvery, leaderArmed, modalOpen, questionPending } from "./registry";
 import type { CapturedAction } from "./registry";
 
-/** NA5: one row of the list. */
 export type ActionRow = { name: string; label: string; keys: string; args: readonly ActionArg[]; available: boolean; cause: string | undefined };
 
 export type RefusalCode = "unknown-action" | "unknown-argument" | "missing-argument" | "invalid-argument" | "repeated-argument" | "unavailable";
 
-/** NA3: `awaiting` means the action opened a confirm, a prompt or the leader's wait for the user to finish. A refusal runs nothing and says what to do next. */
 export type ActionResult = { status: "done" } | { status: "awaiting" } | { status: "refused"; code: RefusalCode; message: string };
 
 const refuse = (code: RefusalCode, message: string): ActionResult => ({ status: "refused", code, message });
@@ -38,7 +36,6 @@ const causeOf = (row: (typeof ACTION_ROWS)[number]) => modalOpen() ? copy.action
 
 const bindingsOf = (name: string, focus: Element | null): CapturedAction[] => captureEvery(focus).filter(row => row.name === name);
 
-/** NA5: each named action once, in Help's order, with its keys as Help shows them now, and whether a key would run it for `focus`. */
 export const listActions = (focus: Element | null = document.activeElement): ActionRow[] => {
   const open = modalOpen();
 
@@ -53,7 +50,6 @@ export const listActions = (focus: Element | null = document.activeElement): Act
   });
 };
 
-/** NA3, NA4: run `name` with its `key=value` pairs once, through the owner a key would reach; refuse a call a key could not make. No key event is dispatched. */
 export const runAction = (name: string, pairs: readonly (readonly [string, string])[] = [], focus: Element | null = document.activeElement): ActionResult => {
   const row = ACTION_ROWS.find(each => each.name === name);
 
@@ -98,7 +94,6 @@ export const runAction = (name: string, pairs: readonly (readonly [string, strin
   return { status: modalOpen() || leaderArmed() ? "awaiting" : "done" };
 };
 
-/** The Daemon's relayed `action.list` and `action.run` (NA6, NA7) as the answer line the Daemon reads: a result, or an error whose message is the refusal's text. An unavailable action is CONFLICT, any other refusal INVALID_PARAMS. */
 type ActionAnswer = { result: object } | { error: { code: number; message: string } };
 
 const answerList = (focus: Element | null = document.activeElement): ActionAnswer => ({ result: listActions(focus).map(({ cause, ...row }) => cause === undefined ? row : { ...row, cause }) });
@@ -110,13 +105,11 @@ const answerRun = async (run: RunParams, focus: Element | null = document.active
 
   if (result.status === "awaiting") return { result };
 
-  // A confirm opens a tick after its key runs, so `awaiting` is read once that has passed (NA10).
   await new Promise(resolve => setTimeout(resolve, 0));
 
   return { result: { status: modalOpen() || leaderArmed() || questionPending() ? "awaiting" : "done" } };
 };
 
-/** NA6: registers this window with the Daemon and answers each relayed `action.list` and `action.run` through `answerList` and `answerRun`. */
 export const serveActions = async (calls: Pick<ProjectCalls, "serveActions">): Promise<void> => {
   await calls.serveActions?.(async ({ id, method, params }) => {
     const answer: ActionAnswer = method === "action.list" ? answerList()

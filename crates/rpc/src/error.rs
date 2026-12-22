@@ -1,34 +1,23 @@
 use serde::{Deserialize, Serialize};
 
-/// JSON-RPC 2.0 error codes, plus roundup's own in the server-defined range.
 pub mod code {
     pub const PARSE_ERROR: i64 = -32700;
     pub const METHOD_NOT_FOUND: i64 = -32601;
     pub const INVALID_PARAMS: i64 = -32602;
     pub const INTERNAL: i64 = -32603;
     pub const NOT_FOUND: i64 = -32001;
-    /// The caller is not allowed to do this (for example, rewriting a Pad it does not own).
     pub const FORBIDDEN: i64 = -32002;
-    /// The request is well-formed but conflicts with current state (for example, a blocker cycle).
     pub const CONFLICT: i64 = -32003;
-    /// The connection closed after the request line was written but before a reply arrived: the
-    /// Daemon may or may not have run the call.
     pub const UNKNOWN_OUTCOME: i64 = -32004;
-    /// The Agent is not `idle`, so a Steer would land in the middle of its turn (H11).
     pub const BUSY: i64 = -32005;
-    /// A Steer was written and its `UserPromptSubmit` Signal never came (H11).
     pub const NOT_ACCEPTED: i64 = -32006;
-    /// The Agent has no turn to Interrupt (H13).
     pub const NOT_RUNNING: i64 = -32007;
-    /// An Interrupt was written and the title never changed (H13).
     pub const NOT_ACKED: i64 = -32008;
-    /// `events.subscribe` asked to resume from an Event number the log no longer keeps (D11).
     pub const EVENTS_EXPIRED: i64 = -32009;
-    /// A pending `inbox` note was asked for by hand while the Agent's Claude inbox is still unusable (B51).
     pub const INBOX_UNAVAILABLE: i64 = -32010;
-    /// The roundup App is not open, so no named action can be listed or run (NA6).
     pub const APP_CLOSED: i64 = -32011;
     pub const NOT_SENT: i64 = -32012;
+    pub const DAEMON_STUCK: i64 = -32013;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
@@ -44,7 +33,6 @@ pub struct RpcError {
     pub data: Option<contracts::RpcErrorData>,
 }
 
-// Optional error data from a newer or malformed peer cannot erase its code and diagnostics.
 fn parse_data<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<contracts::RpcErrorData>, D::Error> {
@@ -72,7 +60,6 @@ impl RpcError {
         Self::new(code::NOT_FOUND, format!("not found: {what}"))
     }
 
-    /// NOT_FOUND for an object another Project owns, marked so a caller asking every Project can skip it.
     pub fn other_project(message: impl Into<String>) -> Self {
         Self {
             data: Some(contracts::RpcErrorData::OtherProject),
@@ -101,7 +88,6 @@ impl RpcError {
         }
     }
 
-    /// `removable`: the Daemon authorizes the caller's removal action for the blocking item.
     pub fn undo_identity(id: impl Into<String>, name: impl Into<String>, removable: bool) -> Self {
         let name = name.into();
         let next = if removable {
@@ -138,7 +124,6 @@ impl RpcError {
         Self::new(code::NOT_ACCEPTED, message)
     }
 
-    /// For failures that are the Daemon's fault, never the caller's.
     pub fn internal(err: impl std::fmt::Display) -> Self {
         Self::new(code::INTERNAL, err.to_string())
     }
@@ -147,7 +132,6 @@ impl RpcError {
         Self::new(code::NOT_SENT, message)
     }
 
-    /// The connection dropped before the reply: the call may have run.
     pub fn unknown_outcome(message: impl Into<String>) -> Self {
         Self::new(code::UNKNOWN_OUTCOME, message)
     }

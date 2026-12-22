@@ -1,4 +1,3 @@
-//! M5159b: the Door asks each child's provider to rewind through the provider's own feature.
 use contracts::ActorKind;
 use contracts::agent::{NodeKind, RailNode};
 use contracts::workstream::{Rewind, RewindAgent, RewindParams, RewindState};
@@ -7,7 +6,6 @@ use rpc::{RpcError, code};
 use crate::{Conn, Daemon};
 use agents::rewind::Outcome;
 
-/// Whether `node` sits below Workstream `door`, direct or nested, without leaving it.
 pub(crate) fn belongs(nodes: &[RailNode], node: &RailNode, door: &str) -> bool {
     node.ancestors(nodes)
         .find(|above| above.id == door || above.kind() == NodeKind::Workstream)

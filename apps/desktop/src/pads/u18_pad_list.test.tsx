@@ -68,10 +68,8 @@ describe("u18 list and ownership", () => {
 
     await screen.findByText("added");
   });
-  // Rule 10: u20_an_older_pad_get_reply_that_arrives_late_never_wins proves a late older reply never wins.
 });
 
-// PA5 retired U3736's Home groups; the Home name a row shows (PA6) still follows the Rail and a move.
 it("pa6_a_pad_row_names_its_current_workstream", async () => {
   const { app, connected, state } = await openShelf([{ ...padOf("notes", AGENT), home: "w1" }]);
   const [original, renamed, destination] = ["Original", "Renamed", "Destination"];

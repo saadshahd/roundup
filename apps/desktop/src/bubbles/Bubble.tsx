@@ -19,7 +19,6 @@ import type { Place, Extent, Zone } from "./places";
 
 const ESCAPE = "Escape".split(" ");
 
-/** U2236 call 2: `--space-2` strips centred on the edges, `--space-4` squares over the corners. */
 const EDGE = 8;
 
 const CORNER = 16;
@@ -62,7 +61,6 @@ export const Bubble = (props: {
   screens: Screens;
   name: string;
   place: Place;
-  /** False until the Bubbles layer has stored this Terminal's first place; `place` is the default meanwhile. */
   placed: boolean;
   origin: { left: number; top: number };
   extent(): Extent;
@@ -78,7 +76,6 @@ export const Bubble = (props: {
 
   const place = () => props.place;
   const retry = () => props.screens.retry(id());
-  // U7314b: a Bubble's failure shows as a toast, so the Bubble keeps its size and place.
   createMessageToast({ started: true, get message() { return props.screens.failure(id()); }, dismiss: () => props.screens.dismiss(id()), get recover() { return retry() ? { run: () => retry()?.() } : undefined; } });
   const dropOver = createFileDrop(useConnectedProject(), () => props.screens, () => props.preparing ? null : id(), () => body);
 
@@ -99,7 +96,6 @@ export const Bubble = (props: {
     props.screens.hide(id());
   });
 
-  // A Terminal is viewed while its Bubble is open; a folded or closed one gathers unseen output. The default place is open, so a Bubble not yet placed is not viewed: its stored place may fold it.
   createEffect(() => props.preparing || !props.placed ? null : { id: id(), open: !place().min }, viewing => { if (viewing) untrack(() => props.screens.viewing(viewing.id, viewing.open)); });
 
   const mount = () => {
@@ -115,7 +111,6 @@ export const Bubble = (props: {
     };
   };
 
-  // A bubble that was folded is fitted again when it comes back.
   createEffect(createMemo(() => place().min), (folded) => { if (!folded) refitNextFrame(); }, { defer: true });
 
   const [listen, clearListeners] = makeEventListenerStack(window);
@@ -127,7 +122,6 @@ export const Bubble = (props: {
   registerKeys({ kind: "app" }, [{ chords: ESCAPE, when: () => props.preparing || restoreResize !== undefined, run: () => { if (props.preparing) void props.close(id()); else restoreResize?.(); } }]);
   onCleanup(() => restoreResize?.());
 
-  // Move and resize share settlement; listeners exist before capture can cause an early blur.
   const drag = (start: PointerEvent, change: (from: Place, dx: number, dy: number) => Place) => {
     if (start.button !== 0 || restoreResize) return;
 
@@ -183,18 +177,14 @@ export const Bubble = (props: {
 
     try {
       if (!settled && target instanceof Element) target.setPointerCapture?.(start.pointerId);
-    } catch {
-      // Window listeners still follow a pointer when capture is unavailable.
-    }
+    } catch {}
   };
 
-  /** U2236, U3010i: a move or resize writes once per frame and cancellation restores its original place. */
   const resize = (start: PointerEvent, zone: Zone) => drag(start,
     (from, dx, dy) => resizedAbout(from, zone, dx, dy, props.extent()));
 
   let header: HTMLElement | undefined;
 
-  // Arrows on the focused header move the bubble, Shift arrows resize it; the registry matches the exact modifiers.
   registerKeys({ kind: "region", element: () => header }, [{
     chords: [...ARROWS.keys(), ...[...ARROWS.keys()].map((key) => `${SHIFT}${key}`)],
     when: (press) => press.target === header,
@@ -208,7 +198,6 @@ export const Bubble = (props: {
 
   let panel: HTMLElement | undefined;
 
-  // The browser top layer orders by the last `showPopover`, so a restored bubble is the topmost layer and no z-index ranks it (U2307b).
   createEffect(() => !place().min, open => {
     if (!panel?.showPopover) return;
 
@@ -216,7 +205,6 @@ export const Bubble = (props: {
     else if (!open && panel.matches(":popover-open")) panel.hidePopover();
   });
 
-  /** U2307a: a primary press outside the bubble minimises it; its own tab or chip toggles it, and the press still reaches its target. */
   const dismissed = (press: Event): void => {
     const target = press.target;
 

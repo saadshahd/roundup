@@ -218,6 +218,22 @@ async fn ta11685_a_gone_terminal_id_says_to_read_the_rail_again() {
 }
 
 #[tokio::test]
+async fn ta11986_id_zero_is_answered_like_any_unknown_id() {
+    let w = World::start().await;
+    let m = w.workstream("w1").await;
+    w.agent_clear_of_terminals(&w.user, &m).await;
+    let terminals = w.terminal_ids().await;
+    for method in TOOLS {
+        let zero = failure(&w.user, method, "0").await;
+        let unused = failure(&w.user, method, "99999").await;
+        assert!(zero.contains("-32001"), "{method}: {zero}");
+        assert!(zero.contains("read rail.tree again"), "{method}: {zero}");
+        assert_eq!(zero, unused.replace("99999", "0"), "{method}");
+        assert_eq!(w.terminal_ids().await, terminals, "{method}");
+    }
+}
+
+#[tokio::test]
 async fn ta11456a_an_agent_id_names_that_agents_terminal() {
     let w = World::start().await;
     let m = w.workstream("w1").await;

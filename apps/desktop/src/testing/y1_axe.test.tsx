@@ -6,7 +6,6 @@ import { fakeEmulators } from "../terminal/paneHarness";
 import { seedApp } from "./seeds";
 import type { SeedName } from "./seeds";
 
-// The shared canvas stub lets xterm open; axe reads a working canvas as measurable colour, so these tests see jsdom's own null context.
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 });
@@ -17,8 +16,6 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-// jsdom has no layout, so axe cannot measure colour there and answers `incomplete` for the grey line: these tests prove it is never a pass.
-// The `violation` for the grey line, the `incomplete` for text over an image and the seeds' contrast are the real-browser run of `window.__axe()` in the PR.
 describe("y1 axe-core runs on the harness page", () => {
   it("y1_a_grey_line_on_white_is_reported_as_color_contrast_and_never_a_pass", async () => {
     document.body.innerHTML = `<main><p id="low" style="color:#aaa;background:#fff">hard to read</p></main>`;
@@ -52,7 +49,6 @@ describe("y1 axe-core runs on the harness page", () => {
     render(() => <App app={controls.app} reducedMotion={() => false} clock={Date.now} createEmulator={fakeEmulators().factory} />);
     await screen.findByRole("region", { name: "Rail" });
 
-    // The Rail's rows load after the region mounts; axe must see them.
     if (seed !== "first-run") await waitFor(() => expect(document.querySelector("[role=treeitem]")).not.toBeNull());
 
     return (await runAxe()).violations.filter((found) => found.rule !== "color-contrast");

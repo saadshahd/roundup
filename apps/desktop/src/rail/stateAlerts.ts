@@ -5,11 +5,9 @@ import { appSettings } from "../settings/preferences";
 import { mayRaise, type ProjectAlerts } from "../state/projectAlerts";
 import { stateLabel } from "./copy";
 
-/** U5232d: per Agent, at most one alert and one sound in this many milliseconds. */
 const WINDOW_MS = 5000;
 
 export type StateAlerts = {
-  /** U5232c: an Agent's Kind just changed (`after` is the Kind it left; a turn's end, U9216, is `idle` after `working`, and takes Done's choices). Calls `stateAlert` as the owner chose and answers whether the Toast of `needs-you` and `error` sounds its chime, which that Toast alone plays. */
   changed(agent: { key: string; id: string; name: string; kind: Kind; after?: Kind | undefined; selected: boolean; level?: AlertLevel; project?: ProjectAlerts }): { chime: boolean };
 };
 
@@ -19,14 +17,35 @@ const choiceOf = (level: AlertLevel, kind: Kind): { alert: boolean; sound: boole
 const raises = (level: AlertLevel, project: ProjectAlerts, kind: Kind, ended: boolean): boolean =>
   level !== "quiet" && mayRaise(project, kind) && (kind !== "idle" || level === "all" || ended);
 
-/** The Alert and Sound choices of U5232. `onFailure` gets the cause of a refused call, or null after one that worked. */
+const reach = (level: AlertLevel, kind: Kind, front: boolean, selected: boolean) => {
+  const choice = choiceOf(level, kind);
+  const alert = choice.alert && !front;
+  const sound = choice.sound;
+
+  return (!alert && !sound) || (front && selected) ? null : { alert, sound };
+};
+
+const onceWithin = (window: number, now: () => number) => {
+  const last = new Map<string, number>();
+
+  return (key: string): boolean => {
+    const at = now();
+    const before = last.get(key);
+
+    if (before !== undefined && at - before < window) return false;
+    last.set(key, at);
+
+    return true;
+  };
+};
+
 export const createStateAlerts = (
   send: (alert: StateAlert) => Promise<void>,
   inFront: () => boolean,
   onFailure: (message: string | null) => void,
   now: () => number = Date.now,
 ): StateAlerts => {
-  const last = new Map<string, number>();
+  const admits = onceWithin(WINDOW_MS, now);
 
   return {
     changed: ({ key, id, name, kind, after, selected, level = "default", project = "all" }) => {
@@ -36,22 +55,11 @@ export const createStateAlerts = (
 
       if (!raises(level, project, kind, ended)) return none;
 
-      const front = inFront();
-      const choice = choiceOf(level, shown);
-      const alert = choice.alert && !front;
-      const sound = choice.sound;
+      const reached = reach(level, shown, inFront(), selected);
 
-      if (!alert && !sound) return none;
+      if (!reached || !admits(key)) return none;
 
-      if (front && selected) return none;
-
-      const at = now();
-      const before = last.get(key);
-
-      if (before !== undefined && at - before < WINDOW_MS) return none;
-
-      last.set(key, at);
-
+      const { alert, sound } = reached;
       const toast = kind === "needs-you" || kind === "error";
 
       if (alert || (sound && !toast)) {

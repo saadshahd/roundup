@@ -16,7 +16,6 @@ import { appSettings } from "../settings/preferences";
 import { endLeader } from "../keys/registry";
 import { openAsk } from "../ask/askFixture";
 
-// A save queued as the test ends lands after a clear that does not wait for it, and the next test starts with it.
 afterEach(async () => { cleanup(); endLeader(); await storageIdle(); localStorage.clear(); sessionStorage.clear(); });
 
 const press = (options: { repeat?: boolean } = {}) => {
@@ -73,7 +72,6 @@ const open = async (first = false, nodes = [
     const show = emulator.show;
     emulator.show = (host, focus) => {
       const size = show(host, focus);
-      // A leaked key must reach the real Pane onInput -> terminal.write boundary.
       host.firstElementChild!.addEventListener("keydown", () => emulators.made.get(id)!.type(new TextEncoder().encode("\n")));
 
       return size;
@@ -90,7 +88,6 @@ const open = async (first = false, nodes = [
 
 const destination = async (id = "need") => waitFor(() => expect(document.activeElement?.getAttribute("data-terminal")).toBe(`t-${id}`));
 
-/** The `notes` Pad's row in the Pads tab; the tab lists no other Pad until its count line opens the search (PA6). */
 const notesRow = async () => {
   showShelfTab("Pads");
 
@@ -127,7 +124,6 @@ it.each(["rail", "centre", "shelf", "triage", "pad", "drawer", "watch", "door", 
   if (place === "watch" || place === "door") {
     connected().rail.select(place); await destination(place);
     target = document.activeElement instanceof HTMLElement ? document.activeElement : document.body;
-    // Verify the input seam is connected before checking that the shortcut stops it.
     key("KeyX");
     await waitFor(() => expect(daemon.calls.some(call => call.method === "terminal.write")).toBe(true));
     daemon.calls.length = 0;
@@ -212,7 +208,6 @@ it.each(["help", "switcher", "capture", "recording"])("nj2_modal_layers_block_th
     window.dispatchEvent(new Event("open-app-settings"));
     const settings = within(await screen.findByRole("region", { name: "Settings" }));
     fireEvent.click(settings.getByRole("tab", { name: "Shortcuts" }));
-    // A role query computes each name from computed styles, which cost the first Settings render seconds on a loaded runner; the caption's text finds the same button.
     fireEvent.click((await settings.findByText(/^Quick add Todo/)).closest(".settings-field")!.querySelector("button")!);
   }
 

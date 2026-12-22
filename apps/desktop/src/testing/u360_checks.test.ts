@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runChecks } from "./checks";
 
-/** U360: D12 to D14 on fixture pages whose boxes are stubbed (`data-box="left,top,width,height"`), since jsdom has no layout. */
-
 const box = (left: number, top: number, width: number, height: number) => `${left},${top},${width},${height}`;
 
 const list = (name: string, count: number, top: number) => {

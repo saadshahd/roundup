@@ -5,12 +5,10 @@ import type { ConnectedProject } from "../state/connectedProject";
 import type { ShelfFrame } from "./frame";
 import { openSelectedRow } from "./openItem";
 
-/** U3721a: the four sizes `⌘K B` steps through. */
 const BenchSize = { Closed: 0, List: 1, Item: 2, Full: 3 } as const;
 
 type BenchSize = (typeof BenchSize)[keyof typeof BenchSize];
 
-/** U3721a: closed → list → list with the open item → full → closed; the cycle skips full in overlay mode (U371) and the list steps straight to full with no selected row. */
 export const createBenchRotation = (props: {
   frame: ShelfFrame;
   connection?: () => ConnectedProject | Error | undefined;
@@ -45,7 +43,6 @@ export const createBenchRotation = (props: {
 
   const step = (open: DrawerState | undefined) => {
     if (openSelectedRow()) {
-      // The drawer's size is read as the opened row left it.
       flush();
 
       if (!overlay() && open?.size()?.maximised) open.size()?.toggle("key");

@@ -9,13 +9,11 @@ import { notices } from "../testing/notices";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-/** `selectOutput` of the fake App refuses its next `refusals` calls, and the test can count the calls. */
 const refuseOutput = (app: Awaited<ReturnType<typeof mountPane>>["app"], refusals: number) => {
   let calls = 0;
   let current: RpcError | null = null;
   let thrown = false;
 
-  // The fake reads the property to test it and again to throw it: one subscribe call is one test plus, when refused, one throw.
   const read = (): RpcError | null => {
     if (thrown) {
       thrown = false;

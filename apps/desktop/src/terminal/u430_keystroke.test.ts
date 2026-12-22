@@ -48,7 +48,6 @@ it("u430_a_keystroke_during_a_slide_sends_no_resize", async () => {
 
   for (const set of [setResizeDragging, setDrawerSliding, setShelfSliding]) {
     set(true);
-    // The slide began before the key: the Terminal reads it as moving.
     flush();
     cols += 5;
     real.input("x", true);

@@ -21,10 +21,8 @@ const Block = v.object({
 
 export type Statechart = v.InferOutput<typeof Block>;
 
-/** One distinct step: the first of the steps that share a `from`, `to` and `label`. */
 type Move = { key: string; from: string; to: string; label: string };
 
-/** The steps between one pair of states, drawn as one line with a label row each. */
 type Line = { key: string; from: string; to: string; moves: Move[] };
 
 type Rect = Point & Size;
@@ -35,11 +33,8 @@ export type MachineConfig = { id: string; initial: string; states: Record<string
 
 export type StepActor = { start(): void; send(event: { type: string }): void; stop(): void; getSnapshot(): { value: unknown } };
 
-/** The calls the Pad makes of XState, of the layout library (elkjs) and of the viewport library (`@xyflow/system`). */
 export type StatechartApi = {
-  /** A machine whose states each list the events they take and the state each leads to; the call returns what makes a running actor of it. */
   createMachine(config: MachineConfig): () => StepActor;
-  /** Places each box (`[id, size]`), routes each line and centres its label where it is clear of boxes and other lines; `moves` are `[key, from, to, label size]`. */
   layout: LayoutGraph;
   XYPanZoom: typeof XYPanZoom;
   getViewportForBounds: typeof getViewportForBounds;
@@ -64,11 +59,9 @@ const ZOOM = { min: 0.1, max: 2, aim: 1.25, button: 1.25 };
 
 type LayoutFailure = Error | string | undefined;
 
-/** The first line of a layout failure's message, empty when it has none. */
 const firstCauseLine = (failure: LayoutFailure) =>
   (failure instanceof Error ? failure.message : (failure ?? "")).split("\n")[0]?.trim() ?? "";
 
-/** The block's object, or the first failure in words. */
 export const readStatechart = (text: string): { chart: Statechart } | { cause: string } => {
   let json: unknown;
 
@@ -118,7 +111,6 @@ const linesOf = (moves: Move[]) => {
   return lines;
 };
 
-/** The moves of the shortest way from `from` to `to`; the first in the block's order among equals. Undefined when `to` cannot be reached. */
 const wayTo = (moves: Move[], from: string, to: string) => {
   const reached = new Map<string, Move[]>([[from, []]]);
   const queue = [from];
@@ -158,7 +150,6 @@ const button = (label: string, onClick: () => void) => {
   return node;
 };
 
-/** A glyph button named for assistive tech by `name`. */
 const glyph = (text: string, name: string, onClick: () => void) => {
   const node = button(text, onClick);
 
@@ -167,7 +158,6 @@ const glyph = (text: string, name: string, onClick: () => void) => {
   return node;
 };
 
-/** A control that cannot act stays focusable and says why as its title; its click does nothing. */
 const setDisabled = (node: HTMLElement, off: boolean, reason = "") => {
   if (off) node.setAttribute("aria-disabled", "true");
   else node.removeAttribute("aria-disabled");
@@ -186,7 +176,6 @@ const svgNode = <Tag extends keyof SVGElementTagNameMap>(tag: Tag, attributes: R
   return node;
 };
 
-/** A glyph button drawn as an icon. */
 const iconGlyph = (icon: SVGElement, name: string, onClick: () => void) => {
   const node = glyph("", name, onClick);
 
@@ -195,7 +184,6 @@ const iconGlyph = (icon: SVGElement, name: string, onClick: () => void) => {
   return node;
 };
 
-/** SC15: lucide `scan`, the fit control's icon. */
 const scanIcon = () => {
   const icon = svgNode("svg", { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "1.75", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
 
@@ -212,7 +200,6 @@ const arrowhead = (id: string, className: string) => {
   return marker;
 };
 
-/** A spline's points (start, two controls per segment, end) as a path; any other count of points as straight segments. */
 const pathOf = (route: Point[]) => {
   const [first, ...rest] = route;
 
@@ -225,7 +212,6 @@ const pathOf = (route: Point[]) => {
   return `M${text(first)}${Array.from({ length: rest.length / 3 }, (_, at) => `C${rest.slice(at * 3, at * 3 + 3).map(text).join(",")}`).join("")}`;
 };
 
-/** The four actions of the viewer a surface may draw itself: the Changes view draws Details as an icon button named by its words. */
 export type Control = "details";
 
 export type Controls = (control: Control, label: string, run: () => void) => HTMLButtonElement;
@@ -238,7 +224,6 @@ type RuleBlock = Statechart["rules"][number];
 
 type Replay = { way: Move[]; rule: string | undefined; step: number; playing: boolean };
 
-/** The nodes the viewer repaints from the machine's state and the replay. */
 type View = {
   stateOf: Map<string, StateBlock>;
   lines: Line[];
@@ -323,7 +308,6 @@ const paintDetails = (view: View, at: string, opened: boolean) => {
   view.details.replaceChildren(element("p", "statechart-state-label", here?.label ?? ""), values, element("p", "statechart-stopped", view.stopped));
 };
 
-/** A rule's card; a broken rule gets the button that replays a way to a state that breaks it, disabled with its reason when none is reachable. */
 const ruleCard = (rule: RuleBlock, reachable: boolean, play: () => void) => {
   const card = element("div", `statechart-rule is-${rule.verdict}`);
 
@@ -367,7 +351,6 @@ const stateButton = (state: StateBlock, broken: string[], play: () => void) => {
   return node;
 };
 
-/** A line label's row for one step, with the badge that carries its number in a replay. */
 const rowOf = (move: Move) => {
   const number = element("b", "statechart-number");
   const row = element("span", "statechart-row");
@@ -377,7 +360,6 @@ const rowOf = (move: Move) => {
   return { row, number };
 };
 
-/** Each state's and each line label's size, read from the DOM where the styles apply, before the layout places them. */
 const measure = (host: HTMLElement, chart: Statechart, lines: Line[]) => {
   const probe = element("div", "statechart-probe");
   const nodes = chart.states.map((state) => [state.id, element("div", "statechart-state", state.label)] as const);
@@ -437,7 +419,6 @@ const startPanZoom = (api: StatechartApi, pane: HTMLElement, fit: Viewport, plac
 
 type Camera = { panZoom: PanZoomInstance; rects: Map<string, Rect>; fit: Viewport; size: Size };
 
-/** What laying the chart out needs of the mounted block. */
 type Stage = {
   api: StatechartApi;
   host: HTMLElement;
@@ -450,7 +431,6 @@ type Stage = {
   setCamera: (camera: Camera) => void;
 };
 
-/** VF1: the block grows into the full-window layer and leaves it; the camera refits to the room it has and returns to where it was. */
 const fullScreenResize = (api: StatechartApi, frame: HTMLElement, cameraOf: () => Camera | undefined) => {
   let inline: { viewport: Viewport; fit: Viewport; size: Size; height: string } | undefined;
 
@@ -485,7 +465,6 @@ const machineOf = (chart: Statechart, moves: Move[]): MachineConfig => ({
   states: Object.fromEntries(chart.states.map((state) => [state.id, { on: Object.fromEntries(moves.flatMap((move) => (move.from === state.id ? [[move.key, move.to]] : []))) }])),
 });
 
-/** The question SC12 puts in the Ask bar: why the replayed way ends where it does. */
 const askOf = (chart: Statechart, view: View, ruleName: Map<string, string>, replay: Replay | undefined) => {
   const way = replay?.way ?? [];
   const end = way.at(-1)?.to ?? chart.start;
@@ -620,7 +599,6 @@ const layOut = (stage: Stage) => {
   });
 };
 
-/** SC1 to SC5, SC12: the block as a chart in a viewport, its states buttons that replay the way to them, run by an XState machine. */
 export const mountStatechart = (api: StatechartApi, draw: Controls = wordControls, ask?: BlockSend): VisualMount => (host, { text }) => {
   host.classList.add("visual-statechart");
   const read = readStatechart(text);

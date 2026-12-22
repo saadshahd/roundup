@@ -14,8 +14,6 @@ import rowCss from "../todos/rowButton.styles.css?inline";
 import stripCss from "../header/strip.styles.css?inline";
 import shelfCss from "./styles.css?inline";
 
-/** The then-clauses of U368, U370 and U371 that `u373_frame.test.tsx` names but does not assert, each read on the rendered tree. */
-
 let sheet: HTMLStyleElement | undefined;
 
 afterEach(() => {
@@ -28,7 +26,6 @@ afterAll(() => {
   localStorage.clear();
 });
 
-// Every test reads and toggles state `shared` puts back, so they share one mounted App.
 let live: Awaited<ReturnType<typeof mountApp>> | undefined;
 
 const shared = async () => {
@@ -150,7 +147,6 @@ describe("u370 the chord and esc", () => {
   });
 });
 
-/** U3721a: `B` rotates, so closing an open Bench takes the presses until it is hidden. */
 const closeByChord = (init: KeyboardEventInit = {}, target: Element | Document = document.body) => {
   for (let press = 0; press < 4 && !shelf().hidden; press++) chord(init, target);
 };

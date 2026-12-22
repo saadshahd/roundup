@@ -40,7 +40,6 @@ const mount = async (settings: Setting[]) => {
   tokens.dataset.viteDevId = "/src/tokens.css";
   tokens.textContent = underSettings(tokenCss, settings);
   sheet = document.head.appendChild(document.createElement("style"));
-  // jsdom leaves duration references unresolved; use the existing resolver on the shipped Tokens.
   const resolved = getComputedStyle(document.documentElement);
   const values = new Map([...tokensOf(tokenSource).keys()].map(name => [name, resolved.getPropertyValue(`--${name}`).trim()]));
   sheet.textContent = underSettings([appCss, inkCss, padsCss, railCss, terminalCss, rowButtonCss, stripCss, bubblesCss].join("\n"), settings)

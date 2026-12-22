@@ -10,7 +10,6 @@ pub(crate) const CLOSE: u8 = 2;
 pub(crate) const RESIZE: u8 = 3;
 pub(crate) const FACTS: u8 = 5;
 
-/// The longest frame payload read; a longer header is a corrupt or hostile stream.
 pub(crate) const MAX_FRAME: usize = 16 << 20;
 
 pub(crate) type Frame = SmallVec<[u8; 64]>;
@@ -35,8 +34,6 @@ pub(crate) fn credit_frame(channel: u32, len: u32) -> [u8; CREDIT_FRAME] {
     f
 }
 
-/// Reads one frame's header and fills `payload` with its bytes. `payload` keeps its capacity from
-/// frame to frame and is never zeroed: the bytes are read straight into its spare capacity.
 pub(crate) async fn read_frame<R: AsyncRead + Unpin>(
     r: &mut R,
     payload: &mut BytesMut,

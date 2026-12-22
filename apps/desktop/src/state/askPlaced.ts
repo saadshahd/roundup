@@ -1,7 +1,6 @@
 import type { Ask } from "@contracts/ask/Ask";
 import type { AskPart } from "@contracts/ask/AskPart";
 
-/** U8047d: each part that was `placing` and now is not and was not dropped; `listen` returns the call that stops listening. */
 export const createPlacedWatch = <Entry>(entryOf: (ask: Ask) => Entry) => {
   const states = new Map<string, readonly AskPart["state"][]>();
   const listeners = new Set<(end: { entry: Entry; index: number }) => void>();

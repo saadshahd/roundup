@@ -282,7 +282,6 @@ describe("ai7152d the Fork sheet offers only free colours", () => {
     await user.clear(field);
     await user.type(field, "fresh{Enter}");
     await waitFor(() => expect(forkRename).toHaveBeenCalledWith("/h/forks/old", "fresh"));
-    // A change reloads the list, which draws its rows again.
     await waitFor(() => expect(forkList).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByLabelText(forkCopy.renameField("old"))).toBeNull());
     const row = within(await screen.findByRole("listitem"));

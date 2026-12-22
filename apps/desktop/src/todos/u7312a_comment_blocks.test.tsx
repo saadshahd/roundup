@@ -30,7 +30,6 @@ const open = async () => {
   await within(panel()).findByRole("region", { name: "Activity" });
 };
 
-// Q10: each of these must stay text, in the fold's label and in its body.
 const unsafe = '<script>window.u7312a = 1</script> <img src=x onerror="window.u7312a = 1"> [go](javascript:alert(1))';
 
 const body = ["**Shipped** the fix.", "", "| Lane | Time |", "|---|---|", "| web | 4 min |", "", `<details><summary>For Agents ${unsafe}</summary>`, "", `Run \`just check\` first. ${unsafe}`, "", "</details>"].join("\n");
@@ -39,7 +38,6 @@ it("u7312a_an_agent_comment_renders_markdown_and_a_closed_fold", async () => {
   const m = await mountTodos([todo(1)], true, [agent("a", "idle", "Idle", { name: "builder" })]);
   m.store.comments?.set(1, [line(1, AGENT, body), line(2, USER_ACTOR, "**mine** <b>raw</b>")]);
   await open();
-  // The Drawer holds the only thread, so the rows are found by their ids.
   await waitFor(() => expect(document.querySelector("[data-comment='1'] strong")).not.toBeNull());
 
   const theirs = one(document, "[data-comment='1']");
@@ -52,7 +50,6 @@ it("u7312a_an_agent_comment_renders_markdown_and_a_closed_fold", async () => {
   expect(theirs.querySelector("script, img, [onerror], a")).toBeNull();
   expect("u7312a" in window).toBe(false);
 
-  // The user's own comment stays as typed.
   const mine = one(document, "[data-comment='2']");
   expect(mine.querySelector("strong, b")).toBeNull();
   expect(mine.textContent).toMatch(/\*\*mine\*\* <b>raw<\/b>/);

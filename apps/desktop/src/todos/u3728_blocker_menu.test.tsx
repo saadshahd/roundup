@@ -25,7 +25,6 @@ const rows = () => screen.queryAllByRole("option").map((option) => option.textCo
 
 it("u3728_blocker_menu_filters_picks_and_escapes", async () => {
   const { app, button } = await openMenu();
-  // The menu's rows live only in its floating surface, never as rows of the Drawer itself.
   expect(within(panel()).queryAllByRole("option").filter(option => option.closest("[popover]") === null)).toEqual([]);
   const input = screen.getByRole("combobox");
   input.focus();
@@ -48,7 +47,6 @@ it("u3728_blocker_menu_filters_picks_and_escapes", async () => {
 });
 
 it("u3515c_blockers_exclude_self_existing_and_transitive_cycles", async () => {
-  // 2 waits on 1 (a cycle if 1 waited on 2); 3 waits on 2 (a longer cycle); 4 is already a blocker of 1; 5 is free.
   await openMenu([todo(4), todo(1, { blockers: [4], blocked: true }), todo(2, { blockers: [1], blocked: true }), todo(3, { blockers: [2], blocked: true }), todo(5, { title: "free" })], 1);
   expect(rows()).toEqual(["todo 4#4", "free#5"]);
 });
@@ -73,7 +71,6 @@ it.each([80, 160, 2000])("u5644c_both_menus_bound_graph_work chain %i", count =>
   expect(choices.offeredBlockers).toEqual([]);
   expect(choices.offeredBlocking.map(item => item.id)).toEqual(all.slice(2).map(item => item.id));
   expect(sourceReads).toBeLessThanOrEqual(2 * (count + count - 1));
-  // The selected root is expanded once in each direction; every other chain vertex once.
   expect(work.vertex).toBeLessThanOrEqual(count + 1);
   expect(work.edge).toBeLessThanOrEqual(count - 1);
   expect(work.candidate).toBeLessThanOrEqual(8 * (count + count - 1));
@@ -164,7 +161,6 @@ it("u5644c_both_menus_bound_graph_work across opening filtering selection and re
 
   flush();
 
-  // One build reads three source blocker lists; one direct-edge set reads the selection.
   expect(sourceReads).toBe(4);
 
   const open = async (direction: "Blocked by" | "Blocking") => {
@@ -201,7 +197,6 @@ it("u5644c_both_menus_bound_graph_work across opening filtering selection and re
   const updated = await open("Blocked by");
   expect(rows()).toEqual([]);
   await close(updated);
-  // Replacement builds once; changing selection only reads that selection's direct edges.
   expect(sourceReads).toBe(10);
   const reverse = await open("Blocking");
   expect(rows()).toEqual(["todo 1#1", "todo 3#3"]);

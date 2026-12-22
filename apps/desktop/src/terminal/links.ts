@@ -4,7 +4,6 @@ import { logFailure } from "../app/log";
 import { RpcError } from "../app/seam";
 import type { OpenTarget } from "../app/seam";
 
-/** A printed web link, or a path as printed: absolute or relative, with the line (and ignored column) it was printed with. */
 export type Printed = { kind: "url"; url: string } | { kind: "path"; path: string; line: number | null };
 
 export type Found = { start: number; end: number; printed: Printed };
@@ -29,12 +28,10 @@ type Parse = typeof import("tldts").parse;
 
 let parseHost: Parse | null = null;
 
-/** The public suffix list is a separate chunk (entry budget R3800): a bare domain is a link once it has loaded. */
 export const suffixesLoaded: Promise<void> = new Promise<void>(whenIdle).then(() => import("tldts")).then((module) => {
   parseHost = module.parse;
 });
 
-/** U365b: `https://` plus a printed token whose host has two or more labels and ends in an ICANN public suffix (bundled list, no lookup); null otherwise. */
 export const bareDomainUrl = (token: string): string | null => {
   if (/^[/.~]|@|:/.test(token)) return null;
 
@@ -72,7 +69,6 @@ const pathAt = (token: string): Printed | null => {
   return { kind: "path", path, line: parts?.[2] ? Number(parts[2]) : null };
 };
 
-/** U365: every web link and path in `text`, by character range; a token that is neither is no link. */
 export const findTargets = (text: string, objectLinks = false): Found[] => {
   const found: Found[] = [];
 
@@ -117,7 +113,6 @@ export const findTargets = (text: string, objectLinks = false): Found[] => {
   return found;
 };
 
-/** The absolute path a printed path means: a relative one is joined to `base` (the Agent's Worktree, or the Project folder), `.` and `..` folded. */
 export const absolutePath = (path: string, base: string): string => {
   if (path === "~" || path.startsWith("~/")) return path;
 
@@ -131,14 +126,12 @@ export const absolutePath = (path: string, base: string): string => {
   return `/${parts.join("/")}`;
 };
 
-/** U6249c4: the absolute paths a printed path may mean, most likely first: against each of `bases`, then the home folder for a relative one. */
 const homesOf = (path: string, bases: readonly string[]): string[] => {
   const relative = !path.startsWith("/") && !path.startsWith("~");
 
   return [...new Set([...bases.map((base) => absolutePath(path, base)), ...(relative ? [`~/${path}`] : [])])];
 };
 
-/** U8004b: the App's own refusal is plain; any other cause (platform internals) goes to the App log, and the notice names the link and one step. */
 const openFailure = (thrown: Error, printed: Printed): string => {
   if (thrown instanceof RpcError && thrown.code === REFUSED) return thrown.message;
 
@@ -155,10 +148,6 @@ const resolveBareDomainUrl = async (path: string, line: number | null): Promise<
   return bareDomainUrl(path);
 };
 
-/**
- * U365b, U6249c4: opens a printed target through `openTarget`. A path is asked for against `bases` in order (the first is where it was printed: the Agent's Worktree or the Project folder), then the home folder; a bare domain that is missing opens as `https://` once, after the first miss.
- * Returns the failure line, or null: a path that exists nowhere is logged, not shown.
- */
 export const openPrinted = async (
   openTarget: (target: OpenTarget) => Promise<void>,
   printed: Printed,
