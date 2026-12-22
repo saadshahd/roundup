@@ -283,10 +283,11 @@ app-release project:
     cargo build --release -p desktop --features custom-protocol
     cargo run --release -p desktop --features custom-protocol -- "$path"
 
-# CI: the web dist that `tauri::generate_context!` embeds, so every cargo build of `desktop` finds it.
+# CI: the web dist that `tauri::generate_context!` embeds whole, minus the build reports only the budgets read, so every cargo build of `desktop` finds it.
 app-bundle-web:
     CI=true pnpm install --frozen-lockfile
     pnpm -r --if-present build
+    rm -r apps/desktop/dist/.vite
 
 # CI: the one cargo build of everything the App bundle compiles, run by C9b, `app-bundle` and tauri's runner: a different `-p` list changes cargo feature unification, so every dependency rebuilds.
 app-bundle-cargo targets="--bins":
