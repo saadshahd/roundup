@@ -57,7 +57,6 @@ pub struct Rail {
     card_changed: std::sync::Arc<tokio::sync::Notify>,
     pr_needs: std::collections::BTreeMap<String, (contracts::agent::PrNeed, u32)>,
     former_names: std::collections::BTreeMap<String, String>,
-    given_names: std::collections::BTreeSet<String>,
 }
 
 pub(super) struct ClosedPreparation {
@@ -93,7 +92,6 @@ impl Rail {
             card_changed: Default::default(),
             pr_needs: Default::default(),
             former_names: Default::default(),
-            given_names: Default::default(),
         })
     }
 
@@ -587,7 +585,7 @@ impl Rail {
             "UPDATE nodes SET name = ? WHERE id = ?",
             params![name, node.id],
         )?;
-        self.given_names.insert(name.to_owned());
+        give(&self.db, name)?;
         if node.name != name {
             self.former_names.insert(node.name.clone(), node.id.clone());
         }
@@ -595,16 +593,19 @@ impl Rail {
     }
 
     pub(crate) fn remember_names(&mut self) -> Result<(), StoreError> {
-        let names = load(&self.db)?.into_iter().map(|node| node.name.clone());
-        self.given_names.extend(names);
+        self.db.execute(
+            "INSERT OR IGNORE INTO given_names(name) SELECT name FROM nodes",
+            [],
+        )?;
         Ok(())
     }
 
     pub fn once_named(&self, name: &str) -> Result<bool, StoreError> {
-        Ok(
-            self.given_names.contains(name)
-                && !load(&self.db)?.iter().any(|node| node.name == name),
-        )
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM given_names WHERE name = ?1) AND NOT EXISTS(SELECT 1 FROM nodes WHERE name = ?1)",
+            params![name],
+            |row| row.get(0),
+        )?)
     }
 
     pub fn former_holder(&self, name: &str) -> Option<RailNode> {
@@ -839,6 +840,11 @@ fn kind_name(kind: NodeKind) -> &'static str {
         NodeKind::Agent => "agent",
         NodeKind::Extension => "extension",
     }
+}
+
+fn give(db: &Connection, name: &str) -> rusqlite::Result<()> {
+    db.execute("INSERT OR IGNORE INTO given_names(name) VALUES (?)", params![name])?;
+    Ok(())
 }
 
 fn load(db: &Connection) -> Result<Vec<RailNode>, StoreError> {

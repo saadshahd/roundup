@@ -281,7 +281,7 @@ pub(crate) async fn drafts(s: &Setup) -> Vec<Value> {
         .clone()
 }
 
-fn reopened(s: &mut Setup) {
+pub(crate) fn reopened(s: &mut Setup) {
     let fresh = Daemon::open_project(s._project.path(), s._data.path())
         .unwrap()
         .0;
