@@ -1,6 +1,3 @@
-//! The two OpenSSH formats a knock reads: an `ssh-ed25519` public key line and an SSHSIG signature
-//! (PROTOCOL.sshsig). Only ed25519 is read; any other key type is no match.
-
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use ring::digest::{SHA256, SHA512, digest};
@@ -11,7 +8,6 @@ const MAGIC: &[u8] = b"SSHSIG";
 const BEGIN: &str = "-----BEGIN SSH SIGNATURE-----";
 const END: &str = "-----END SSH SIGNATURE-----";
 
-/// An ed25519 public key: its 32 bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ed25519Key(Vec<u8>);
 
@@ -54,7 +50,6 @@ impl Ed25519Key {
         r.0.is_empty().then_some(key)
     }
 
-    /// `ssh-ed25519 <base64> [comment]`, as GitHub lists a key.
     pub fn from_openssh(line: &str) -> Option<Self> {
         let mut parts = line.split_whitespace();
         (parts.next()?.as_bytes() == KEY_TYPE).then_some(())?;
@@ -72,7 +67,6 @@ impl Ed25519Key {
         out
     }
 
-    /// `SHA256:<base64>`, the form `ssh-keygen -l` prints.
     pub fn fingerprint(&self) -> String {
         format!(
             "SHA256:{}",
@@ -129,7 +123,6 @@ impl Sshsig {
     }
 }
 
-/// An SSHSIG over `message` by an ed25519 seed, as `ssh-keygen -Y sign` writes it.
 #[cfg(test)]
 pub fn sign(seed: &[u8; 32], namespace: &str, message: &[u8]) -> (Ed25519Key, String) {
     use ring::signature::{Ed25519KeyPair, KeyPair};

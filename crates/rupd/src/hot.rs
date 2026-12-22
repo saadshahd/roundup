@@ -1,6 +1,3 @@
-//! HD8493d: a Daemon that stays hot writes one stack sample of its threads to its data folder,
-//! to be symbolized later with the symbol file `just promote` keeps for its build.
-
 use std::collections::VecDeque;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -22,8 +19,6 @@ const COOLDOWN: Duration = Duration::from_secs(30 * 60);
 const READ_EVERY: Duration = Duration::from_secs(5);
 const SAMPLE_FOR: Duration = Duration::from_secs(3);
 
-/// What the readings so far say: since when the CPU has stayed above the threshold, the readings
-/// of the last five minutes, and when the last sample was taken.
 #[derive(Default)]
 pub(crate) struct Heat {
     hot_since: Option<Instant>,
@@ -33,8 +28,6 @@ pub(crate) struct Heat {
 }
 
 impl Heat {
-    /// Feed one reading; true when a sample is due now: the CPU stayed above the threshold for
-    /// `HOT_WINDOW`, or its five-minute average passes it. A due sample starts the cool-down.
     pub(crate) fn observe(&mut self, now: Instant, cpu_percent: f64) -> bool {
         let averaged = self.average_is_hot(now, cpu_percent);
         if cpu_percent <= HOT_PERCENT {
@@ -54,8 +47,6 @@ impl Heat {
         due
     }
 
-    /// Each reading covers the time since the one before it; the average is over the last
-    /// `AVERAGE_WINDOW`, and only once the readings span it.
     fn average_is_hot(&mut self, now: Instant, cpu_percent: f64) -> bool {
         let first = *self.first_reading.get_or_insert(now);
         self.readings.push_back((now, cpu_percent));
@@ -79,7 +70,6 @@ impl Heat {
     }
 }
 
-/// One reading, one decision, at most one file. A capture that fails writes none.
 #[cfg(test)]
 pub(crate) fn tick(
     heat: &mut Heat,
@@ -114,7 +104,6 @@ fn write_sample(
     }
 }
 
-/// The build UUID and load address of the running executable: the first image dyld or the loader lists.
 pub(crate) fn running_image() -> (String, usize) {
     use findshlibs::{SharedLibrary, SharedLibraryId, TargetSharedLibrary};
     let mut image = ("unknown".to_owned(), 0);
@@ -134,7 +123,6 @@ pub(crate) fn running_image() -> (String, usize) {
     image
 }
 
-/// The form `dwarfdump --uuid` prints.
 fn uuid_text(bytes: &[u8; 16]) -> String {
     let hex: String = bytes.iter().map(|b| format!("{b:02X}")).collect();
     format!(
@@ -147,8 +135,6 @@ fn uuid_text(bytes: &[u8; 16]) -> String {
     )
 }
 
-/// The raw sample file: line one names the build, line two the load address, then one line per
-/// distinct stack, `thread <name> <count> <address>...`, innermost frame first.
 pub(crate) fn render(uuid: &str, load: usize, stacks: &[(String, isize, Vec<usize>)]) -> String {
     let mut text = format!("uuid {uuid}\nload 0x{load:x}\n");
     for (thread, count, frames) in stacks {
@@ -161,7 +147,6 @@ pub(crate) fn render(uuid: &str, load: usize, stacks: &[(String, isize, Vec<usiz
     text
 }
 
-/// Sample the process's on-CPU threads for `SAMPLE_FOR`, addresses only: nothing is resolved here.
 fn capture_stacks() -> io::Result<String> {
     let guard = pprof::ProfilerGuardBuilder::default()
         .frequency(100)
@@ -198,7 +183,6 @@ fn capture_stacks() -> io::Result<String> {
     Ok(render(&uuid, load, &stacks))
 }
 
-/// CPU seconds this process has used.
 fn cpu_seconds() -> f64 {
     let used = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
     used.tv_sec as f64 + used.tv_nsec as f64 / 1e9
@@ -213,7 +197,6 @@ pub(crate) fn publish(reading_dir: &Path, percent: f64) {
     }
 }
 
-/// Read the process's CPU every `READ_EVERY` and write a sample when `Heat` says so.
 pub(crate) async fn watch(dir: PathBuf, reading_dir: PathBuf) {
     let mut heat = Heat::default();
     let mut timer = tokio::time::interval(READ_EVERY);
@@ -232,7 +215,6 @@ pub(crate) async fn watch(dir: PathBuf, reading_dir: PathBuf) {
         }
         let stamp = u64::try_from(time::OffsetDateTime::now_utc().unix_timestamp()).unwrap_or(0);
         let dir = dir.clone();
-        // The capture waits out its sampling window, so it leaves the runtime's threads alone.
         if tokio::task::spawn_blocking(move || write_sample(&dir, stamp, capture_stacks))
             .await
             .is_err()

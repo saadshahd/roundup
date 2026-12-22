@@ -1,5 +1,3 @@
-//! Daemon handlers selected by the contract declarations: each takes the connection and the
-//! decoded params, and returns the declared result.
 use crate::{Conn, Daemon};
 use contracts::ActorKind;
 use rpc::RpcError;
@@ -108,7 +106,6 @@ impl Daemon {
         let share = Arc::clone(self.the_share()?);
         let relay = crate::data::read_relay(&self.naming.lock()).map_err(RpcError::internal)?;
         let workstream = params.workstream;
-        // The child spawn and its address read block.
         tokio::task::spawn_blocking(move || {
             share.set_relay(&relay);
             share.start(&workstream)
@@ -134,7 +131,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// SH22: a waiting Knock is its Workstream's Door `needs-you`; the Rail rows re-derive when it moves.
     pub(crate) fn tell_knocks(&self, share: &crate::share::Share) {
         *self.rail_told.knocks.lock() = share.waiting();
         self.rail_told.recheck.notify_one();
@@ -186,7 +182,6 @@ impl Daemon {
     ) -> Result<contracts::share::Knock, RpcError> {
         let peer = Self::peer_nodekey(conn)?;
         let share = Arc::clone(self.the_share()?);
-        // The GitHub key read blocks.
         let knock = tokio::task::spawn_blocking({
             let share = Arc::clone(&share);
             move || share.prove(&peer, &params)
@@ -398,7 +393,6 @@ impl Daemon {
             .map_err(RpcError::internal)
     }
 
-    /// FK5977: fork the data folder; the copy runs off the connection's task.
     pub(super) async fn data_fork(
         &self,
         conn: &mut Conn,
@@ -420,7 +414,6 @@ impl Daemon {
             .map_err(RpcError::internal)?
     }
 
-    /// U5239e: write the overrides as `{ "<action name>": "<press>" }`.
     pub(super) async fn shortcuts_export(
         &self,
         conn: &mut Conn,
@@ -455,8 +448,6 @@ impl Daemon {
         waker.ask(&conn.actor, params).await
     }
 
-    /// A8646a, A8646b: the parent's verdicts on a child's report against its pin, then one note
-    /// to the child on the Message route for each `drifted` fact.
     pub(super) async fn agent_check_report(
         &self,
         conn: &mut Conn,
@@ -485,7 +476,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// DCL1a: one delivery pass for the Agent, now.
     pub(super) async fn message_retry_delivery(
         &self,
         conn: &mut Conn,
@@ -587,7 +577,6 @@ fn user_reporting(conn: &Conn) -> Result<(), RpcError> {
     Ok(())
 }
 
-/// Only `workstream.queue` is open to an Agent.
 fn user_queue(conn: &Conn) -> Result<(), RpcError> {
     if conn.actor.kind != ActorKind::User {
         return Err(RpcError::forbidden(
