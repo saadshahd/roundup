@@ -63,6 +63,14 @@ async fn na11639a_a_prompt_to_a_reattached_idle_agent_is_accepted() {
         1,
         "typed once"
     );
+    let tree = run.user.request("rail.tree", ()).await.unwrap();
+    assert!(
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .any(|node| node["id"] == run.child && node["status"]["kind"] == "working"),
+        "UserPromptSubmit was not received: {tree}"
+    );
     run.finish().await;
 }
 #[tokio::test]
