@@ -73,6 +73,32 @@ impl Host {
         Ok(Value::Object(values))
     }
 
+    pub(super) fn settings_secret(
+        &self,
+        manifest: &manifest::Manifest,
+        params: &Value,
+    ) -> Result<Value, RpcError> {
+        let name = params.get("name").and_then(Value::as_str);
+        let decl = manifest
+            .settings
+            .iter()
+            .find(|decl| Some(decl.name.as_str()) == name && secrets::kept(decl.kind))
+            .ok_or_else(|| {
+                RpcError::new(
+                    code::INVALID_PARAMS,
+                    format!(
+                        "$.settings.secret needs the name of a secret setting {} declares",
+                        manifest.name
+                    ),
+                )
+            })?;
+        let account = secrets::account(&manifest.name, &decl.name);
+        Ok(match decl.kind {
+            SettingKind::Headers => secrets::headers(self.secrets.as_ref(), &account).into(),
+            _ => self.secrets.get(&account).into(),
+        })
+    }
+
     /// HU73: `$.settings.set({ name, value })` changes a setting this Extension declares, in its own
     /// folder only; no other Extension's setting and no roundup setting is reachable from it.
     pub(super) fn settings_set(
@@ -159,17 +185,15 @@ impl Host {
         let account = secrets::account(extension, &decl.name);
         match decl.kind {
             SettingKind::Secret => {
-                return Value::from(if self.secrets.has(&account) {
-                    "set"
-                } else {
-                    "not set"
+                return Value::from(match self.secrets.note(&account) {
+                    Some(_) => "set",
+                    None => "not set",
                 });
             }
             SettingKind::Headers => {
-                let names = secrets::headers(self.secrets.as_ref(), &account);
-                return names
+                return secrets::header_names(self.secrets.as_ref(), &account)
                     .into_iter()
-                    .map(|(name, _)| (name, Value::from("set")))
+                    .map(|name| (name, Value::from("set")))
                     .collect();
             }
             _ => {}
