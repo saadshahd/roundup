@@ -31,10 +31,8 @@ patchedDependencies:
   "@xterm/addon-fit@0.12.0-beta.334": patches/@xterm__addon-fit@0.12.0-beta.334.patch
   "@ui-sdk/core@0.1.0-beta.20": patches/@ui-sdk__core@0.1.0-beta.20.patch
 
-# WL11651a: every Worktree's node_modules links to one copy of each package in pnpm's store.
 enableGlobalVirtualStore: true
 
-# pnpm 10's behaviour: installs do not look up each package's release date.
 minimumReleaseAge: 0
 
 allowBuilds:
@@ -44,8 +42,17 @@ allowBuilds:
   "esbuild": false
   "lefthook": false
 
-# WL11651a: these import a package they do not declare, which a shared copy cannot find by hoisting.
 packageExtensions:
   "tunnel-rat@0.1.2":
     peerDependencies:
       react: "*"
+  # Their .d.ts files import types they do not declare, which fails the desktop typecheck.
+  "@lucide/solid":
+    peerDependencies:
+      "@solidjs/web": "*"
+  "@excalidraw/excalidraw":
+    peerDependencies:
+      "@types/react": "*"
+  "@pierre/diffs":
+    peerDependencies:
+      "@types/react": "*"

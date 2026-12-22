@@ -4,15 +4,14 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+#[path = "support/attested.rs"]
+mod attested;
 
+use attested::Attested;
 use rpc::Client;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::Duration;
 
 fn fixtures() -> PathBuf {
@@ -66,8 +65,7 @@ fn manifest_name(folder: &Path) -> String {
 }
 
 struct Fx {
-    daemon: rupd_harness::Rupd,
-    secret: String,
+    daemon: Attested,
     _root: tempfile::TempDir,
 }
 
@@ -75,12 +73,7 @@ impl Fx {
     async fn start(folder: &Path, ext: &str) -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
-        let project = base.join("proj");
-        let home = base.join("home");
-        let extensions = home.join(".roundup/extensions");
-        std::fs::create_dir_all(&project).unwrap();
-        std::fs::create_dir_all(base.join("data")).unwrap();
-        let target = extensions.join(ext);
+        let target = base.join("home/.roundup/extensions").join(ext);
         let mut listed = Vec::new();
         files(folder, folder, &mut listed);
         for (relative, path) in listed {
@@ -88,44 +81,11 @@ impl Fx {
             std::fs::create_dir_all(to.parent().unwrap()).unwrap();
             std::fs::copy(path, to).unwrap();
         }
-        let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
-        let mut daemon = rupd_harness::start(&bin, &project, true, |cmd| {
-            cmd.env("HOME", &home)
-                .env("ROUNDUP_RUP_BIN", bin.with_file_name("rup"))
-                .env("ROUNDUP_SIDECAR_DIR", base.join("unused-sidecar"))
-                .env("CLAUDE_CONFIG_DIR", base.join("config"))
-                .env("ROUNDUP_DATA_DIR", base.join("data"))
-                .arg("--notify-bound")
-                .stdout(Stdio::piped());
-        });
-        let mut line = [0u8; 76];
-        daemon
-            .child
-            .stdout
-            .as_mut()
-            .unwrap()
-            .read_exact(&mut line)
-            .unwrap();
-        let secret = std::str::from_utf8(&line)
-            .unwrap()
-            .strip_prefix("rupd-bound ")
-            .and_then(|rest| rest.strip_suffix('\n'))
-            .unwrap()
-            .to_owned();
+        let daemon = Attested::start(&base, "proj", |_| {});
         Self {
             daemon,
-            secret,
             _root: root,
         }
-    }
-
-    async fn attested(&self) -> Client {
-        let client = Client::connect(&self.daemon.socket).await.unwrap();
-        client
-            .request("app.attest", json!({ "secret": self.secret }))
-            .await
-            .unwrap();
-        client
     }
 
     async fn panel_after(&self, client: &Client, ext: &str, after: Option<&str>) -> Value {
@@ -154,24 +114,11 @@ fn text_of(read: &Value, id: &str) -> String {
 async fn run_echo(folder: &Path) {
     let name = manifest_name(folder);
     let fx = Fx::start(folder, "echo").await;
-    let app = fx.attested().await;
-    let mut tick = tokio::time::interval(Duration::from_millis(25));
-    for _ in 0..600 {
-        let listed = app
-            .request("extension.capabilities", Value::Null)
-            .await
-            .unwrap();
-        if listed[0]["waiting"] == json!(["panel"]) {
-            break;
-        }
-        tick.tick().await;
-    }
-    app.request(
-        "extension.approve",
-        json!({"dir": "echo", "name": name, "uses": ["panel"]}),
-    )
-    .await
-    .unwrap();
+    fx.daemon
+        .capabilities("echo", |row| row["waiting"] == json!(["panel"]))
+        .await;
+    fx.daemon.approve("echo", &name, &["panel"]).await.unwrap();
+    let app = fx.daemon.app().await;
     let first = fx.panel_after(&app, "echo", None).await;
     assert_eq!(text_of(&first, "count"), "Pressed 0 times");
     app.request(
@@ -188,24 +135,14 @@ async fn run_echo(folder: &Path) {
 async fn run_catalogue(folder: &Path) {
     let name = manifest_name(folder);
     let fx = Fx::start(folder, "catalogue").await;
-    let app = fx.attested().await;
-    let mut tick = tokio::time::interval(Duration::from_millis(25));
-    for _ in 0..600 {
-        let listed = app
-            .request("extension.capabilities", Value::Null)
-            .await
-            .unwrap();
-        if listed[0]["waiting"] == json!(["panel"]) {
-            break;
-        }
-        tick.tick().await;
-    }
-    app.request(
-        "extension.approve",
-        json!({"dir": "catalogue", "name": name, "uses": ["panel"]}),
-    )
-    .await
-    .unwrap();
+    fx.daemon
+        .capabilities("catalogue", |row| row["waiting"] == json!(["panel"]))
+        .await;
+    fx.daemon
+        .approve("catalogue", &name, &["panel"])
+        .await
+        .unwrap();
+    let app = fx.daemon.app().await;
     let first = fx.panel_after(&app, "catalogue", None).await;
     let mut kinds: Vec<_> = first["panel"]["elements"]
         .as_object()
@@ -272,7 +209,7 @@ async fn ep11_echo() {
 async fn run_second(folder: &Path) {
     let name = manifest_name(folder);
     let fx = Fx::start(folder, "second").await;
-    let app = fx.attested().await;
+    let app = fx.daemon.app().await;
     let mut tick = tokio::time::interval(Duration::from_millis(25));
     for _ in 0..600 {
         let listed = app

@@ -45,7 +45,7 @@ impl Host {
         uses.sort();
         uses.dedup();
         {
-            let mut state = self.state.lock();
+            let state = self.state.lock();
             let shown = state.loaded.get(&p.dir).filter(|loaded| {
                 loaded.name == p.name
                     && (loaded.uses == uses
@@ -68,12 +68,9 @@ impl Host {
             self.approvals
                 .record(&p.dir, &p.name, &asked)
                 .map_err(RpcError::internal)?;
-            if let Some(loaded) = state.loaded.get_mut(&p.dir) {
-                loaded.fingerprint.clear();
-            }
         }
-        if let Some(daemon) = self.daemon.lock().upgrade() {
-            tokio::spawn(async move { daemon.extensions.scan(&daemon).await });
+        if let Ok(daemon) = self.daemon() {
+            self.rescan(daemon, &p.dir);
         }
         Ok(())
     }

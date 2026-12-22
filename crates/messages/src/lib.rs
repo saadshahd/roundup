@@ -18,6 +18,7 @@ mod rail;
 mod receiver_view;
 mod removal;
 pub mod restart;
+mod resync;
 mod retirement;
 mod routes;
 mod runtime;
@@ -45,7 +46,7 @@ use contracts::{Actor, ActorKind, EventData, Kind, Verb};
 #[cfg(test)]
 use delivery::on_status;
 use delivery::{
-    Ending, Pick, accept_receiver, accept_reservation, binding, deliver_pending as nudge,
+    Ending, Pick, accept_receiver, accept_reservation, binding, deliver_pending as nudge, emit_all,
     reconcile, start_listener,
 };
 pub use delivery::{closes, ended};
@@ -55,6 +56,7 @@ use flight::confirm_ids;
 pub use note_inbox::NoteInbox;
 use rail::{load_rail_nodes, observe_rail_nodes};
 use receiver_view::{gone_drops, idle_batch};
+use resync::resync;
 use rpc::{Bus, Ctx, Module, OpenError, RpcError, code};
 use runtime::{Inner, guarded, lock, log_failure, trip};
 use send::MAX_BODY_BYTES;

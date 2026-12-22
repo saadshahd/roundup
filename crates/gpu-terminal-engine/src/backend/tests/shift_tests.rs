@@ -128,3 +128,32 @@ fn gn4_plain_click_starts_new_selection() {
     );
     assert_eq!(selected_text(&mut backend), "");
 }
+
+fn click_then_multi_click_then_shift_click(count: isize) -> String {
+    let mut backend = backend();
+    backend.write(b"ab cd ef gh");
+    let px = backend.padding_px[0] as f32;
+    let y = backend.padding_px[1] as f32 + 1.0;
+    backend.begin_selection(cell_x(&backend, px, 9), y, 1, 0);
+    backend.end_selection();
+    backend.begin_selection(cell_x(&backend, px, 3), y, count, 0);
+    backend.end_selection();
+    backend.begin_selection(
+        cell_x(&backend, px, 6),
+        y,
+        1,
+        ghostty_vt::GHOSTTY_MODS_SHIFT,
+    );
+    backend.end_selection();
+    selected_text(&mut backend)
+}
+
+#[test]
+fn gn5_shift_click_after_double_click_extends_from_word() {
+    assert_eq!(click_then_multi_click_then_shift_click(2), "cd e");
+}
+
+#[test]
+fn gn5_shift_click_after_triple_click_extends_from_line() {
+    assert_eq!(click_then_multi_click_then_shift_click(3), "cd e");
+}
