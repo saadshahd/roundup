@@ -340,6 +340,13 @@ export const copy = {
   numberHint: "A whole number, 1 or more.",
   capRefusal: "Enter a whole number, 1 or more.",
   allExtensions: "All extensions",
+  extensionLoading: "Loading…",
+  /** @prose */
+  extensionNotLoaded: "This extension is not loaded yet. Open this page again in a moment.",
+  /** @prose */
+  extensionNoSettings: "No settings.",
+  /** @prose */
+  extensionUnread: "Its settings could not be read.",
   availableExtensions: "Available",
   addSource: "Extension source",
   addExtension: "Add extension",

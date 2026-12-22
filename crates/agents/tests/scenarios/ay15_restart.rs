@@ -29,13 +29,13 @@ async fn ay15_a_mode_restart_on_agy_accepts_a_family_level_model() {
     let bound = std::time::Duration::from_secs(1);
     let err = f
         .agents
-        .restart_mode(&ctx, &refused, bound)
+        .restart_mode(&ctx, &refused, "review the diff", bound)
         .await
         .unwrap_err();
     assert_eq!(err.code, rpc::code::INVALID_PARAMS);
     let err = f
         .agents
-        .restart_mode(&ctx, &accepted, bound)
+        .restart_mode(&ctx, &accepted, "review the diff", bound)
         .await
         .unwrap_err();
     assert_ne!(err.code, rpc::code::INVALID_PARAMS, "{}", err.message);
