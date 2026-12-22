@@ -177,6 +177,8 @@ pub struct ClaudeCode {
     interrupted: bool,
     /// The last title was a ✳.
     star_showing: bool,
+    /// The last title was a ◐/◑: a ✳ now means the vendor stopped working.
+    spinning: bool,
     /// TS1: between `PreCompact` and `PostCompact` the vendor shows a star with the turn running.
     compacting: bool,
     /// DCL3: work still running after the foreground turn.
@@ -231,6 +233,7 @@ impl ClaudeCode {
             spun_at: None,
             interrupted: false,
             star_showing: false,
+            spinning: false,
             compacting: false,
             background: Box::default(),
             compactions: 0,
@@ -359,6 +362,7 @@ impl ClaudeCode {
         let mut esc = false;
         let interrupted = self.interrupted;
         self.star_showing = first == '✳';
+        let was_spinning = std::mem::replace(&mut self.spinning, matches!(first, '◐' | '◑'));
         if first == '✳' {
             self.spinner_at = None;
             esc = std::mem::take(&mut self.interrupted)
@@ -384,7 +388,13 @@ impl ClaudeCode {
             '✳' if kind == Some(Kind::Working) && (self.compacting || (self.delivered && !esc)) => {
                 None
             }
-            '✳' if kind == Some(Kind::Working) && !self.open_tools.is_empty() && !interrupted => {
+            // SW11629b: an open tool run holds `working`, unless this star ends a spinner (A2: an
+            // Esc kills the tool and sends no hook).
+            '✳' if kind == Some(Kind::Working)
+                && !self.open_tools.is_empty()
+                && !was_spinning
+                && !interrupted =>
+            {
                 None
             }
             '✳' if kind == Some(Kind::Working) && self.after_pre_tool_use && !interrupted => {
@@ -392,9 +402,15 @@ impl ClaudeCode {
                 self.star_parked_since.get_or_insert(now);
                 None
             }
-            '✳' if kind == Some(Kind::Working) => self.settle(Kind::Idle, "idle".into()),
+            '✳' if kind == Some(Kind::Working) => self.settle_star(),
             _ => None,
         }
+    }
+
+    /// A star read as idle ends the turn, and with it any tool run that sent no end.
+    fn settle_star(&mut self) -> Option<Status> {
+        self.open_tools.clear();
+        self.settle(Kind::Idle, "idle".into())
     }
 
     /// TS1: only a Stop, an Interrupt or a session start ends the turn: a title is no evidence
@@ -406,7 +422,17 @@ impl ClaudeCode {
     /// A parked star that no `PermissionRequest` followed was a plain idle, and so is a spinner
     /// title that nothing followed for `SPINNER_HOLD`.
     fn tick(&mut self) -> Option<Status> {
-        if self.waiting.is_some() || !self.open_tools.is_empty() {
+        if self.waiting.is_some() {
+            return None;
+        }
+        if self
+            .star_parked_since
+            .is_some_and(|since| (self.clock)() - since >= STAR_HOLD)
+        {
+            self.star_parked_since = None;
+            return self.settle_star();
+        }
+        if !self.open_tools.is_empty() {
             return None;
         }
         if self
@@ -414,13 +440,6 @@ impl ClaudeCode {
             .is_some_and(|at| (self.clock)() - at >= SPINNER_HOLD)
         {
             self.spinner_at = None;
-            return self.settle(Kind::Idle, "idle".into());
-        }
-        if self
-            .star_parked_since
-            .is_some_and(|since| (self.clock)() - since >= STAR_HOLD)
-        {
-            self.star_parked_since = None;
             return self.settle(Kind::Idle, "idle".into());
         }
         let stalled = self
