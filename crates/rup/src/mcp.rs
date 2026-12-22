@@ -193,6 +193,28 @@ fn with_arguments(tool: &Tool) -> Tool {
     tool
 }
 
+fn with_naming(method: &str, tool: &mut Tool) {
+    let properties = tool.input_schema.get("properties");
+    let takes_owner = tool
+        .input_schema
+        .get("$defs")
+        .is_some_and(|defs| defs.get("Owner").is_some());
+    let names_agent = takes_owner
+        || contracts::agent_inputs(method)
+            .params()
+            .iter()
+            .filter_map(|name| properties.and_then(|all| all.get(name)))
+            .any(|param| param["type"] != "integer");
+    let mut description = tool.description.as_deref().unwrap_or_default().to_owned();
+    if names_agent {
+        description.push_str(" Agent references accept `me` (you), an exact case-sensitive Rail name, `name:<Rail name>` for collisions, or a canonical id.");
+    }
+    if takes_owner {
+        description.push_str(" Owner fields also accept explicit Actors; omitted/null Todo owners remain Unassigned.");
+    }
+    tool.description = Some(description.into());
+}
+
 fn offered<P: JsonSchema>(method: &'static str, description: &'static str) -> Offered {
     offer(method, description, schema_of::<P>(), Input::Arguments)
 }
@@ -225,13 +247,7 @@ fn offer(
 ) -> Offered {
     Offered {
         method,
-        tool: Tool::new(
-            tool_name(method),
-            format!(
-                "{description} Agent references accept `me` (you), an exact case-sensitive Rail name, `name:<Rail name>` for collisions, or a canonical id. Owner fields also accept explicit Actors; omitted/null Todo owners remain Unassigned."
-            ),
-            schema,
-        ),
+        tool: Tool::new(tool_name(method), description, schema),
         input,
         audience: Audience::Agent,
         delivery: if matches!(
@@ -370,6 +386,7 @@ macro_rules! declared_tools {
 fn offered_tools() -> Vec<Offered> {
     let mut list: Vec<Offered> = contracts::all_methods!(declared_tools);
     for offer in &mut list {
+        with_naming(offer.method, &mut offer.tool);
         if TERMINAL_ID_METHODS.contains(&offer.method) {
             let mut schema = (*offer.tool.input_schema).clone();
             if let Some(Value::Object(id)) = schema
@@ -872,3 +889,5 @@ mod tests;
 
 #[cfg(test)]
 mod c4_policy;
+#[cfg(test)]
+mod naming_tests;
