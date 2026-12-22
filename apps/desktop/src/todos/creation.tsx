@@ -12,7 +12,6 @@ import { createDraftField } from "../state/draftField";
 import { copy } from "./copy";
 import { creationSchema, sentFailure } from "./EditableText";
 
-/** The Todo creation form of the Todos tab: its draft, its submission and the field that edits it. */
 export const createTodoCreation = (inputs: {
   homeExists: (home: string | null) => boolean;
   typing: Accessor<boolean>;
@@ -42,7 +41,6 @@ export const createTodoCreation = (inputs: {
 
   let creationRow: HTMLDivElement | undefined;
 
-  // While the field is open the failure names the action; beside a closed field the shelf's own line shows it.
   createMessageToast({
     started: true,
     get message() { return typing() && createFailure(); },
@@ -70,23 +68,19 @@ export const createTodoCreation = (inputs: {
     draft().keep({ title: field.value, home: creationHome(), owner: creationOwner() }, caret);
   };
 
-  // EntryRow clears after capturing this revision, so another Enter cannot submit it twice.
   const create = async (title: string) => {
     setCreateFailure(null);
-    // Keep the owner captured when the scope-line field opened, even if selection changed.
     const owner: Actor | null = creationOwner() === null ? null : { kind: "agent", id: creationOwner()!, parent: null };
     const home = creationHome();
     const kept = draft();
 
     if (!homeExists(home)) return;
     const field = document.querySelector<HTMLInputElement>(".todos-tab .entry-field");
-    // Enter is the user's Save: a recovered title goes out only on it.
     kept.save();
     const sent = await kept.send(() => applying(() => connected.app.rpc("todo.create", owner === null ? { title, body: null, blockers: null } : { title, body: null, blockers: null, owner })));
 
     if (sent.kind === "skipped") return;
 
-    // Creation is acknowledged before placement: a failed move must never invite duplicate creation.
     if (sent.kind === "applied") {
       setFiled(count => count + 1);
       const made = sent.result.id;
@@ -99,7 +93,6 @@ export const createTodoCreation = (inputs: {
     setCreateFailure(sentFailure(sent));
     const restored = kept.value();
 
-    // EntryRow clears on submit; an untouched field takes back the text the field still follows.
     if (field?.isConnected && field.value === "" && draft() === kept && restored.success) field.value = restored.output.title;
   };
 

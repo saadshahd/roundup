@@ -1,6 +1,5 @@
 import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 
-/** U3770: diff refetched completion states, retaining each visible finishing row's place until its CSS strike ends. Scope changes and first loads settle without playing. */
 export const createFinishMotion = (input: {
   loaded: Accessor<boolean>;
   key: Accessor<string>;
@@ -62,14 +61,12 @@ export const createFinishMotion = (input: {
   return { order, row: (id: number) => rows().has(id), bar, settle, rowEnded, barEnded: () => setBar(false) };
 };
 
-/** U3811: retarget a changing count from its visible pose during a completion burst. */
 export const createCountMotion = (value: Accessor<string>, playing: Accessor<boolean>) => {
   let count: HTMLElement | undefined;
 
   createEffect(createMemo(value), () => {
     if (!untrack(playing) || !count) return;
 
-    // Keep a burst's newest text moving from the visible pose, rather than replaying the roll's hidden start.
     const style = getComputedStyle(count);
     const pose = { opacity: style.opacity, transform: style.transform };
 

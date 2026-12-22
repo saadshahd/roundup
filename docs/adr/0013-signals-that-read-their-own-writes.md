@@ -17,3 +17,5 @@ With rc.21 of the reactive library, a read after a write returns the old value u
 ## Notes
 
 Remove the wrapper when a release of the library reads its own writes.
+
+The send guard in `pads/unsentNotes.ts` is synchronous, because a signal write is not read back until the next flush.

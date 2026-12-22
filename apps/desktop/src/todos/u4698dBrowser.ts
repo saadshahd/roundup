@@ -12,14 +12,12 @@ const openDocumentOn = ({ browser, evaluate, settle, rig }: ReturnType<typeof sh
   await browser("open", `${rig.server.resolvedUrls.local[0]}harness.html?view=workstreams&items=1&seed=tree-40`);
   await browser("wait", ".shelf-tabs");
 
-  // Screenshots during recording restore its starting viewport. Size that context first.
   await browser("set", "viewport", String(width), String(height));
 
   if (output && recording) {
     mkdirSync(output, { recursive: true });
     await browser("record", "start", join(output, `todo-${width}.webm`));
     await browser("wait", ".shelf-tabs");
-    // Recording starts a fresh browser context; restore the requested media there.
     await browser("set", "media", "dark");
   }
 
@@ -52,7 +50,6 @@ const openDocumentOn = ({ browser, evaluate, settle, rig }: ReturnType<typeof sh
   await browser("wait", ".todo-header");
 };
 
-/** The App's Todo document on the Bench's browser rig. Each test file calls it once at its top level, as it registers the file's hooks. */
 export const documentBrowser = () => {
   const shelf = shelfBrowser(`
   localStorage.clear();

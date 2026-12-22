@@ -62,7 +62,6 @@ const widthsOf = (view: EditorView) => {
   return widths;
 };
 
-/** Sets one column's width in the document, as a finished drag does; the drag itself is P9640a's browser test. */
 const setColumnWidth = (view: EditorView, column: number, width: number) => {
   const tr = view.state.tr;
   view.state.doc.descendants((node, pos) => {

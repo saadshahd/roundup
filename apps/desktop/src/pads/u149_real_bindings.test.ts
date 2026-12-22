@@ -13,9 +13,7 @@ const Stored = v.array(v.looseObject({ type: v.string(), startBinding: Binding, 
 
 describe("u149 a stored Drawing keeps its bindings through the real module", () => {
   it("u149_a_stored_arrow_keeps_both_bindings_after_a_reload", async () => {
-    // jsdom has no 2d context; Excalidraw probes it for `filter` when it loads.
     HTMLCanvasElement.prototype.getContext = () => Object.assign(Object.create(null), { filter: "none", font: "", measureText: (text: string) => ({ width: text.length * 8, actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 2 }) });
-    // Nor fonts: text sizing registers font faces that nothing here draws.
     Object.assign(globalThis, { FontFace: class { load = async () => this; } });
     Object.assign(document, { fonts: { add: () => undefined, has: () => true, load: async () => [], ready: Promise.resolve() } });
     const canvas = await import("@excalidraw/excalidraw");

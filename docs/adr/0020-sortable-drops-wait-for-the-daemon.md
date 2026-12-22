@@ -29,3 +29,5 @@ The Daemon refuses some moves (a nest that makes a cycle, a release outside the 
 ## Notes
 
 The rules live in `apps/desktop/src/ui/sortable.tsx`, `reorderMotion.ts` and `treeDrop.ts`.
+
+In the Todo list, reordering retained DOM nodes can drop native focus without mounting a new button, and cancelling the library's drop animation strands the row mid-drop.
