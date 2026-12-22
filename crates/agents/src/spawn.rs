@@ -265,6 +265,7 @@ impl Agents {
             .map(name::given)
             .transpose()
             .map_err(|reason| RpcError::new(code::INVALID_PARAMS, reason))?;
+        self.shared.wiring.note_start(&pair.engine, self.now())?;
         Ok(SpawnRequest {
             by_user_named: given.is_some()
                 && ctx.actor.kind == ActorKind::User
@@ -364,6 +365,7 @@ impl Agents {
         }
         let size = self.terminal_size(params.cols, params.rows)?;
         models::check_engine(params.engine.as_deref())?;
+        self.check_on(params.engine.as_deref())?;
         models::check_permissions(&ctx.actor, params.permission_mode)?;
         if let Some(settings) = &params.launch.settings {
             // ST4: the Daemon refuses any caller but the user and the program before this; an

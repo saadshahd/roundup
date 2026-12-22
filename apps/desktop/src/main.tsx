@@ -4,18 +4,15 @@ import { StorageRecovery } from "./window/StorageRecovery";
 import { createRoot } from "solid-js";
 import { render } from "@solidjs/web";
 import { App } from "./App";
-import { loadChunksOnIdle } from "./app/idleChunks";
+import { loadChunksOnIdle, whenIdle } from "./app/idleChunks";
 import { createReducedMotion } from "./app/reducedMotion";
 import { createTauriApp, followMaterial } from "./app/tauri";
-import { trackScrollbars } from "./scrollHover";
 import { routeWebLinks } from "./app/webLinks";
 import { setLinkOpener } from "./pads/boxLines";
 import { boxLinkOpener } from "./terminal/boxLink";
 import { applyForkColour } from "./app/forkColour";
 import { appLog, logFailure } from "./app/log";
 import { copy } from "./app/copy";
-
-trackScrollbars(document);
 
 const root = document.getElementById("root");
 
@@ -92,3 +89,8 @@ if (capturing && tauri.capture) {
 void keystrokes?.start();
 
 loadChunksOnIdle();
+
+whenIdle(() => void import("./scrollHover").then(({ trackScrollbars }) => trackScrollbars(document)).catch(error => {
+  document.documentElement.setAttribute("data-scrollbars", "");
+  logFailure(copy.scrollbarsLoadLog, error);
+}));

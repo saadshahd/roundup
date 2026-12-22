@@ -3,7 +3,15 @@ use super::*;
 #[async_trait]
 impl Module for Agents {
     fn namespaces(&self) -> &'static [&'static str] {
-        &["agent", "rail", "project", "import", "models", "workstream"]
+        &[
+            "agent",
+            "rail",
+            "project",
+            "import",
+            "models",
+            "workstream",
+            "engines",
+        ]
     }
 
     fn revision(&self) -> Option<u64> {
@@ -868,6 +876,13 @@ impl Agents {
             ctx.touch(contracts::Verb::Wrote, "project:models")?;
             Ok(())
         }
+    }
+
+    async fn engines_status(
+        &self,
+        _ctx: &Ctx,
+    ) -> Result<contracts::engines::EnginesStatus, RpcError> {
+        self.engines_view()
     }
 
     async fn models_list(&self, _ctx: &Ctx) -> Result<contracts::project::ModelList, RpcError> {

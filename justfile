@@ -358,11 +358,12 @@ app-bundle channel="source" n="":
     if [ -z "${APP_BUNDLE_BUILT:-}" ] || [ ! -x target/app-bundle-inputs/sidecar/node ]; then
         tools/sidecar/bundle.sh target/app-bundle-inputs/sidecar
     fi
-    # HU29: hum's built module has its dependencies inlined by esbuild, so these files are all it needs.
+    # HU29: each built module has its dependencies inlined by esbuild, so these files are all it needs.
     rm -rf target/app-bundle-inputs/extensions
-    mkdir -p target/app-bundle-inputs/extensions/hum target/app-bundle-inputs/extensions/really
+    mkdir -p target/app-bundle-inputs/extensions/hum target/app-bundle-inputs/extensions/really target/app-bundle-inputs/extensions/jira
     cp -R extensions/hum/dist extensions/hum/defaults extensions/hum/rup-extension.json extensions/hum/package.json target/app-bundle-inputs/extensions/hum/
     cp -R extensions/really/dist extensions/really/rup-extension.json extensions/really/package.json target/app-bundle-inputs/extensions/really/
+    cp -R extensions/jira/dist extensions/jira/rup-extension.json extensions/jira/package.json target/app-bundle-inputs/extensions/jira/
     printf '[]\n' > target/app-bundle-inputs/extensions/index.json
     cd apps/desktop/src-tauri
     npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri build --ci --target "$triple" --features custom-protocol,gpu-terminal --bundles app --no-sign --runner ../../../tools/sidecar/cargo-runner.sh --config tauri.bundle.conf.json ${overlay[@]+"${overlay[@]}"}
@@ -452,7 +453,7 @@ app-bundle-check bundle:
                        cwd=sidecar, check=True)
         print(json.dumps({"executables": str(binaries), "sidecar": "SDK import passed"}), flush=True)
         # HU29, XM2, XM13: each Extension comes built in its own folder and loads with the bundled node.
-        shipped = {"hum": ["defaults/hum.json"], "really": []}
+        shipped = {"hum": ["defaults/hum.json"], "jira": [], "really": []}
         for ext, extra in shipped.items():
             folder = binaries / "extensions" / ext
             for name in ["rup-extension.json", "package.json", "dist/index.js", *extra]:
@@ -467,7 +468,7 @@ app-bundle-check bundle:
                             str(folder / "dist/index.js")], check=True)
             print(json.dumps({ext: "loads with the bundled node"}), flush=True)
         listed = json.loads((binaries / "extensions/index.json").read_text())
-        if not isinstance(listed, list) or any(row["name"] in ("hum", "really") or row["source"] == "bundled" for row in listed):
+        if not isinstance(listed, list) or any(row["name"] in shipped or row["source"] == "bundled" for row in listed):
             raise SystemExit(f"index.json lists a bundled Extension: {listed}")
         print(json.dumps({"really": "loads with the bundled node", "index": listed}), flush=True)
         environment = os.environ.copy()

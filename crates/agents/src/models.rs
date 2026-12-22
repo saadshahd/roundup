@@ -320,13 +320,6 @@ pub fn check_listed(
     Ok(())
 }
 
-pub fn role_is_auto(project: &ProjectModels, role: Role) -> bool {
-    project
-        .roles
-        .iter()
-        .any(|entry| entry.role == role.id() && entry.engine.as_deref() == Some(AUTO))
-}
-
 /// `project.setModels`: every role is a known Role once, and every id is one the Role's Engine
 /// lists.
 pub fn check_settings(settings: &ProjectModels) -> Result<(), RpcError> {
@@ -500,7 +493,7 @@ mod tests {
     }
 
     #[test]
-    fn ar1_a_role_saves_auto_and_routes_only_while_it_is_auto() {
+    fn ar1_a_role_may_save_auto_with_no_model() {
         let on = |engine: &str, model: Option<&str>| ProjectModels {
             roles: vec![RoleModels {
                 role: "door".into(),
@@ -514,9 +507,6 @@ mod tests {
             check_settings(&on(AUTO, Some("opus"))).unwrap_err().code,
             code::INVALID_PARAMS
         );
-        assert!(role_is_auto(&on(AUTO, None), Role::Door));
-        assert!(!role_is_auto(&on(AUTO, None), Role::Agent));
-        assert!(!role_is_auto(&on("claude-code", None), Role::Door));
     }
 
     #[test]

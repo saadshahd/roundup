@@ -3596,6 +3596,7 @@ dependencies = [
  "dispatch2",
  "gpu-renderer",
  "gpu-terminal-host",
+ "libc",
  "log",
  "muda",
  "objc2",
@@ -6013,7 +6014,6 @@ version = "0.0.0"
 dependencies = [
  "contracts",
  "getrandom 0.3.4",
- "memchr",
  "rusqlite",
  "rusqlite_migration",
  "rustix",
