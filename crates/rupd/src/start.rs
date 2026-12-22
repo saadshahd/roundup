@@ -53,7 +53,8 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
         .first()
         .map_or_else(std::env::current_dir, |dir| Ok(PathBuf::from(dir)))?;
     let data = crate::data::data_dir()?;
-    let _project_lock = match crate::data::lock_project(&data, &project, LOCK_WAIT) {
+    let path = rpc::socket_path()?;
+    let _project_lock = match crate::data::lock_project(&data, &project, &path, LOCK_WAIT) {
         Ok(lock) => lock,
         Err(err) => {
             let _ = writeln!(io::stderr(), "rupd: refusing to start: {err}");
@@ -135,7 +136,6 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
         }
     }
 
-    let path = rpc::socket_path()?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
