@@ -1,16 +1,38 @@
 import { useBrowserStorage } from "../state/storage";
 import { configure, fireEvent } from "@solidjs/testing-library";
 import { flush } from "solid-js";
-import { afterEach, beforeEach } from "vitest";
-import { settled } from "../changes/chunks";
+import { afterAll, beforeEach, vi } from "vitest";
 import { isFocusFromKeyboard } from "@ui-sdk/core";
 
 useBrowserStorage(window.localStorage);
 
 beforeEach(() => useBrowserStorage(window.localStorage));
 
-// Opening the Worktree panel starts two lazy chunks; one landing after jsdom is gone fails the lane with an Unhandled Error.
-afterEach(settled);
+// jsdom has no idle callbacks, so the App's idle work waits on a timer that can fire after jsdom is gone. A page that closes drops its idle work, and so does the end of a test file.
+const idle = new Set<number>();
+
+window.requestIdleCallback ??= run => {
+  const id = window.setTimeout(() => {
+    idle.delete(id);
+    run({ didTimeout: false, timeRemaining: () => 0 });
+  }, 200);
+
+  idle.add(id);
+
+  return id;
+};
+
+const dropIdle = () => {
+  for (const id of idle) window.clearTimeout(id);
+  idle.clear();
+};
+
+// An import that lands after its file ends fails the lane with an Unhandled Error, though every test passed. Loading a module can queue more idle work, so it is dropped again.
+afterAll(async () => {
+  dropIdle();
+  await vi.dynamicImportSettled();
+  dropIdle();
+});
 
 // A lazily mounted tab (Todos, Progress) on a CPU-starved shard outlasts the 1000 ms default of `waitFor` and `findBy`; the 15 s test timeout decides instead.
 configure({
