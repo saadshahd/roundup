@@ -48,6 +48,7 @@ mod ho34_questions;
 mod ia8643c_hot_methods;
 mod ih11660b_set_aside_note;
 mod na11545b_unreceipted_resend;
+mod na11639a_prompt_after_restart;
 mod na11693_prompt_after_respawn;
 mod oap1_one_ask_one_pull;
 mod order_base_changes;
