@@ -1,5 +1,3 @@
-//! MC72: the method `machine.remove` sends is one the checked-in schema lists.
-
 use serde_json::Value;
 
 const SCHEMA: &str = include_str!("../schema/herdr-core-0.1.21.json");

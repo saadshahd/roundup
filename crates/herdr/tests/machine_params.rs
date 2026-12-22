@@ -1,5 +1,3 @@
-//! MC72: a build with the `test-support` feature refuses, unsent, a request the pinned schema does
-//! not allow, so no fake core can take a param the real core rejects.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -13,8 +11,6 @@ use herdr::{Conn, Error};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, duplex};
 
-/// A core that answers every request with `{}` and records each one it receives, so only the
-/// client's own check can refuse a request.
 async fn core() -> (Conn, Arc<Mutex<Vec<Value>>>) {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&seen);
@@ -57,12 +53,9 @@ async fn core() -> (Conn, Arc<Mutex<Vec<Value>>>) {
 async fn mc72_a_request_the_pinned_schema_does_not_allow_is_refused_unsent() {
     let (conn, seen) = core().await;
     for (method, params) in [
-        // What roundup sent before: no `machine`, and a key the schema lacks.
         ("machine.rm", json!({"name": "box"})),
         ("machine.rm", json!({"machine": "box", "extra": 1})),
-        // No `target` and no `via`.
         ("machine.add", json!({"name": "box"})),
-        // A method the schema holds no params for.
         ("machine.nope", json!({})),
     ] {
         match conn.call(method, params.clone()).await {
@@ -74,7 +67,6 @@ async fn mc72_a_request_the_pinned_schema_does_not_allow_is_refused_unsent() {
             other => panic!("{method} {params}: {other:?}"),
         }
     }
-    // Only the request the schema allows reaches the core.
     conn.machine_rm("box").await.unwrap();
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 1);

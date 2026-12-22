@@ -1,4 +1,3 @@
-//! R24 native acquisition. Linux never authorizes or opens this window.
 use clap::Parser;
 use perf::{
     app::{self, Workload},
@@ -17,7 +16,6 @@ struct Args {
 #[tokio::main]
 async fn main() -> ExitCode {
     perf::report::init();
-    // No parsing of files, builds, commands or window interaction before these guards.
     if let Err(e) = idle::guard(
         std::env::var("ROUNDUP_ALLOW_WINDOW").ok().as_deref(),
         std::env::consts::OS,
@@ -35,7 +33,6 @@ async fn main() -> ExitCode {
 }
 async fn run(args: Args) -> std::io::Result<u8> {
     let root = args.out.with_extension("evidence");
-    // Exclusive directory prevents overwriting earlier failures/repeats.
     if let Some(parent) = root.parent() {
         std::fs::create_dir_all(parent)?;
     }
