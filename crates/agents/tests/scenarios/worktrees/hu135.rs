@@ -70,7 +70,7 @@ async fn hu135_a_spawn_cut_off_after_its_worktree_still_starts_its_terminal() {
                 std::fs::remove_file(&broken).unwrap();
                 return;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            tokio::task::yield_now().await;
         }
     };
     let (node, ()) = tokio::join!(spawn_named(&f, &caller, "audit-2"), freed);
