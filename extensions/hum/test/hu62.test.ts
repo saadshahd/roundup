@@ -37,7 +37,6 @@ const fakeHost = () => {
 	return { host, spawns, asks };
 };
 
-/** A feature Todo whose step Agent works the `planning` state (the `talks` guard fails on the runner, so `opening` goes to `planning`). */
 const planning = async () => {
 	const fake = fakeHost();
 	const runs = createRuns(fake.host, library);

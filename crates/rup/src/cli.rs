@@ -1,6 +1,3 @@
-//! I1–I7: every tool `rup mcp` offers is also a command, `rup <noun> <verb>`, built at run time from
-//! the same list (`mcp::tools`): arguments and flags from its input schema, help from its description.
-
 use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
@@ -29,7 +26,6 @@ pub use help::help_text;
 use help::{example, first_sentence, help, usage_error};
 use schema::{Field, Kind, bool_arg, bool_flag, fields_of, kebab};
 
-/// One command of the tree.
 struct Spec {
     noun: String,
     verb: String,
@@ -39,7 +35,6 @@ struct Spec {
 }
 
 impl Spec {
-    /// I9: a top-level command with no verb (`rup events`) that prints what the Daemon pushes.
     fn is_stream(&self) -> bool {
         self.offered.delivery == Delivery::Stream
     }
@@ -52,18 +47,15 @@ impl Spec {
         self.offered.delivery == Delivery::WaitsForUser
     }
 
-    /// The last word of the verb: `add` of `ref add`.
     fn leaf(&self) -> &str {
         self.verb.rsplit(' ').next().unwrap_or_default()
     }
 
-    /// The word between noun and verb, when the verb has one.
     fn group(&self) -> Option<&str> {
         self.verb.split_once(' ').map(|(group, _)| group)
     }
 }
 
-/// I6: `terminal write <id> "text"` types text and Enter; `--base64` sends raw bytes.
 fn terminal_write_fields(mut fields: Vec<Field>) -> Vec<Field> {
     fields.retain(|field| field.name != "data");
     let at = fields.iter().take_while(|field| field.positional).count();
@@ -136,7 +128,6 @@ fn specs(door: bool) -> Vec<Spec> {
                 });
             }
             if offer.method == "agent.wake" {
-                // B45: `rup agent wake <id>... [--any]` names the Agents without a flag.
                 for field in fields.iter_mut().filter(|field| field.name == "ids") {
                     field.positional = true;
                     field.required = true;
@@ -170,7 +161,6 @@ fn specs(door: bool) -> Vec<Spec> {
                 );
             }
             if offer.method == "terminal.read" {
-                // `rup terminal read 3 --after 120`: a read without it returns what is new since your last read (X16).
                 for field in fields.iter_mut().filter(|field| field.name == "after") {
                     field.positional = false;
                     field.required = false;
@@ -193,7 +183,6 @@ fn specs(door: bool) -> Vec<Spec> {
                     },
                 );
             }
-            // T28: `rup todo ref add|remove <id> <url>`, the one command with a group between noun and verb.
             let verb = match offer.method {
                 "todo.addRef" => "ref add".to_owned(),
                 "todo.removeRef" => "ref remove".to_owned(),
@@ -276,7 +265,6 @@ fn arg_for(field: &Field) -> Arg {
                 arg
             }
         }
-        // A repeated text flag is often an argv (`--command sh --command -c`), so its values may start with `-`.
         (Kind::Array(item), false) => arg
             .long(flag)
             .action(ArgAction::Append)
@@ -305,7 +293,6 @@ fn verb_command(spec: &Spec) -> Command {
     command
 }
 
-/// CL4: what `rup help` prints.
 const WHO_MAY_RUN: &str = "\
 rup drives rupd, the roundup Daemon, from a shell or an MCP client.
 
@@ -403,13 +390,11 @@ fn tree(specs: &[Spec]) -> Command {
     root
 }
 
-/// A noun of `rup`, or a mistyping of one, which then gets clap's suggestion rather than an Extension's lookup.
 fn near_noun(root: &clap::Command, word: &str) -> bool {
     root.get_subcommands()
         .any(|noun| strsim::levenshtein(word, noun.get_name()) <= 2)
 }
 
-/// Exit codes of I4.
 const DONE: u8 = 0;
 const FAILED: u8 = 1;
 const BAD_USAGE: u8 = 2;
@@ -492,9 +477,7 @@ fn bad_usage(why: &str) -> ExitCode {
     ExitCode::from(BAD_USAGE)
 }
 
-/// Why a call did not return a result.
 enum Failure {
-    /// A Door-only command run by an Agent: bad usage, not a failure of the Daemon.
     Usage(String),
     Rpc(RpcError),
     Gone(String),
@@ -520,7 +503,6 @@ fn code_name(code: i64) -> &'static str {
     }
 }
 
-/// I3: one line on what went wrong, one on what to do next.
 fn fail(spec: &Spec, failure: &Failure) -> ExitCode {
     match failure {
         Failure::Usage(why) => return bad_usage(why),
@@ -570,7 +552,6 @@ async fn connect_holding(
     call: Option<(&str, &JsonObject)>,
 ) -> Result<rpc::Client, Failure> {
     if crate::machine::active() {
-        // MC22: on a machine every call is live through the bridge, or away.
         return crate::machine::live_client(actor)
             .await
             .ok_or_else(|| Failure::Gone(crate::machine::AWAY.to_owned()));
@@ -700,7 +681,6 @@ async fn call(spec: &Spec, leaf: &ArgMatches, matches: &ArgMatches) -> ExitCode 
             id,
             parent: None,
         },
-        // I11: reading what the Daemon serves touches nothing, so it needs no Agent.
         ("api.list" | "api.describe", None) => Actor::user(),
         (_, None) => {
             return bad_usage("no Agent id: run it in an Agent's shell, or pass --agent <id>");
@@ -710,7 +690,6 @@ async fn call(spec: &Spec, leaf: &ArgMatches, matches: &ArgMatches) -> ExitCode 
     let owner_ref = arguments.get("owner").is_some_and(Value::is_string);
     match invoke(spec, &actor, arguments, json).await {
         Ok((params, result)) => {
-            // I11: `-q` shapes the printing, so it is not a param.
             let params = if spec.offered.method == "api.list" && bool_flag(leaf, "quiet") {
                 serde_json::json!({ "quiet": true })
             } else {
@@ -736,7 +715,6 @@ fn line(item: &Value) -> String {
     }
 }
 
-/// I3, I7: the text the MCP tool returns, or the plain forms of reading a Terminal.
 fn print_result(method: &str, params: &Value, result: &Value, json: bool) {
     if json {
         println!("{result}");

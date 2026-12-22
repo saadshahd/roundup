@@ -6,14 +6,6 @@ use contracts::todo::Todo;
 use contracts::{Actor, ActorKind, Kind};
 use rpc::RpcError;
 
-fn is_agent(node: &RailNode) -> bool {
-    match node.kind() {
-        NodeKind::Group | NodeKind::Extension => false,
-        NodeKind::Agent => true,
-        NodeKind::Workstream => node.attempt().is_some(),
-    }
-}
-
 pub(crate) fn compose_as(
     caller: Option<&str>,
     nodes: &[RailNode],
@@ -34,7 +26,7 @@ pub(crate) fn compose_as(
 pub(crate) fn compose(nodes: &[RailNode], todos: &[Todo], id: &str) -> Result<Context, RpcError> {
     let node = nodes
         .iter()
-        .find(|node| node.id == id && is_agent(node))
+        .find(|node| node.id == id && node.is_agent())
         .ok_or_else(|| RpcError::not_found("an Agent that is gone"))?;
     let status = |node: &RailNode| {
         node.status()
@@ -52,12 +44,12 @@ pub(crate) fn compose(nodes: &[RailNode], todos: &[Todo], id: &str) -> Result<Co
         {
             Actor::user().id
         }
-        Some(parent) if is_agent(parent) => parent.id.clone(),
+        Some(parent) if parent.is_agent() => parent.id.clone(),
         _ => Actor::user().id,
     };
     let peers = nodes
         .iter()
-        .filter(|peer| peer.parent == node.parent && peer.id != node.id && is_agent(peer))
+        .filter(|peer| peer.parent == node.parent && peer.id != node.id && peer.is_agent())
         .map(|peer| {
             Ok(ContextPeer {
                 id: peer.id.clone(),
@@ -93,7 +85,7 @@ pub(crate) fn compose(nodes: &[RailNode], todos: &[Todo], id: &str) -> Result<Co
         parent: parent.map(|parent| ContextParent {
             id: parent.id.clone(),
             name: parent.name.clone(),
-            node: if is_agent(parent) {
+            node: if parent.is_agent() {
                 ParentNode::Agent
             } else {
                 ParentNode::Group
