@@ -13,6 +13,8 @@ Items that still call `tokio::task::spawn_blocking` or `std::thread::spawn` unde
 - `apps/desktop/src-tauri/src/fork.rs` `start`
 - `apps/desktop/src-tauri/src/navigation.rs` `plugin`
 - `apps/desktop/src-tauri/tests/alert.rs` `raise_two_during_the_prompt`
+- `apps/desktop/src-tauri/tests/capture_panel/mod.rs` `u3787f_panel_does_not_activate_main_window`
+- `apps/desktop/src-tauri/tests/s2297a.rs` `u3787f_native_integration_keeps_safe_callers`
 - `apps/desktop/src-tauri/tests/saved_window/mod.rs` `observe`
 - `apps/desktop/src-tauri/tests/store_durability/mod.rs` `traced_save`
 - `crates/agents/src/adoption.rs` `adopt`
