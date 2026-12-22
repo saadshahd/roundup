@@ -5,7 +5,6 @@ beforeAll(() => vi.stubEnv("TZ", "America/New_York"));
 
 afterAll(() => vi.unstubAllEnvs());
 
-// Use local constructors to exercise the App local calendar date.
 const changed = new Date(2026, 8, 12, 12).getTime();
 
 it.each([

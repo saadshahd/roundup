@@ -7,7 +7,6 @@ import { openPadsSearch } from "../testing/padsSearch";
 
 export const setViewport = async () => { await browser("set", "viewport", "1512", "950"); };
 
-// Batched without changing session, inputs or readiness bounds: one at a time these commands spent 330091 ms in CI.
 export const batch = (...commands: string[][]) => browser("batch", "--bail", ...commands.map(command => command.map(arg => "'" + arg.replaceAll("'", "'\\''") + "'").join(" ")));
 
 export const load = async (query = "") => {
@@ -67,12 +66,10 @@ export const drag = async (from: { x: number; y: number }, to: { x: number; y: n
   );
 };
 
-// agent-browser's input stream supports a click count at a text coordinate, including WebGL cells.
 export const doubleAt = async (at: { x: number; y: number }) => {
   // SAFETY: this isolated agent-browser returns its documented stream status with a numeric port.
   const status = JSON.parse(await browser("stream", "status")) as { data: { port: number } };
   await browser("eval", "window.__doubleClicked = false; document.addEventListener('dblclick', () => { window.__doubleClicked = true; }, { once: true, capture: true })");
-  // Node's WebSocket avoids jsdom's browser-origin policy on this local agent-browser stream.
   await promisify(execFile)(process.execPath, ["--input-type=module", "-e", `
     const socket = new WebSocket('ws://127.0.0.1:' + process.argv[1]);
     socket.onerror = () => process.exit(1);
@@ -139,7 +136,6 @@ export const editor = async (kind: typeof editorKinds[number] | "pad-source" | "
       ["wait", "--fn", "!!document.querySelector('.changes-icon')"],
       ["click", ".changes-icon"],
       ["wait", "--fn", "!!document.querySelector('.changes-view .changes-body')"],
-      // The Overview reads no file, so a module is chosen for its diff.
       ["wait", "--fn", "!!document.querySelector('.changes-side [data-row=\"module\"]')"],
       ["click", ".changes-side [data-row=\"module\"]"],
       ["wait", "--fn", "!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-line]')"]
@@ -196,7 +192,6 @@ export const rightAt = async (at: { x: number; y: number }) => {
   );
 };
 
-// agent-browser's mouse CLI omits pressed modifiers; its input stream carries them.
 export const optionDrag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
   // SAFETY: the isolated browser exposes its documented numeric stream port.
   const status = JSON.parse(await browser("stream", "status")) as { data: { port: number } };
