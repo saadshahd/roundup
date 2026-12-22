@@ -24,7 +24,6 @@ import { agent, event, info, workstream } from "./nodes";
 import { ToastHost } from "./toastHost";
 import { field, mountSwitcher, openSwitcher, switcherKey, typeQuery } from "../switcher/switcherFixture";
 
-/** Each test file registers this as its afterEach hook: Vitest hooks are per file. */
 export const tearDownActionTest = (): void => { Object.defineProperty(questionProbe, "shown", { configurable: true, writable: true, value: null }); cleanup(); vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); };
 
 type Pending = { resolve: () => void; reject: (error: Error) => void };
@@ -50,7 +49,6 @@ type Row = {
   params: SpawnParams | OpenParams | { name: string; parent: null } | { id: string; operation?: string } | undefined;
   hold: (app: FakeApp, entered: () => void) => Pending;
   confirms: boolean;
-  /** The row that leaves the Rail while the reply is pending. A failed Remove is shown only while its own row stays, so that row is never this one. */
   removes: string;
 };
 
@@ -196,7 +194,6 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
   } : undefined;
 
   const [daemonExit, setDaemonExit] = createSignal<{ code: number | null } | null>(null);
-  // The accessor is handed over unread: connectProject reads it in its own tracked scopes.
   const mounted = row.owner !== "Rail" ? await mountApp(native, row === WORKSTREAM_ROW, !["dismiss", "cancel", "stale-selection", "removed-target", "unavailable"].includes(outcome)) : await mountSwitcher(row.selected, undefined, undefined, untrack(() => daemonExit));
   const { app, connected } = mounted;
 
@@ -545,7 +542,6 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
       const retry = document.querySelector(".rail-command-notice")!.querySelector("button");
       expect(retry).not.toBeNull();
       expect(connected.rail.commandFailure.message()).toContain("New Agent");
-      // guarded's finally releases the add action only after it publishes the failure.
       await waitFor(() => expect(document.querySelector('.rail-actions button[aria-label="Create"]')?.getAttribute("aria-disabled")).toBeNull());
       const recovery = connected.rail.commandFailure.retry();
 
@@ -570,12 +566,10 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
       }
 
       await waitFor(() => expect(ofMethod()).toHaveLength(2));
-      // App recovery remounts its Pane; a standalone Rail retry remains hostless.
       expect(ofMethod().map(call => call.params)).toEqual([visibleParams, row.owner === "App" ? visibleParams : row.params]);
       await waitFor(() => expect(connected.rail.commandFailure.message()).toBeNull());
 
       if (submitted) {
-        // The field settles the retried revision a few microtasks after railCommand clears the line.
         await waitFor(() => expect(connected.drafts.list().some(entry => entry.revision === submitted.revision)).toBe(false));
         expect(connected.drafts.list()).toContainEqual(newer);
       }
@@ -608,7 +602,6 @@ export const reviewChangesSurviveSurfaceClose = async ({ how, outcome }: (typeof
   app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/first", checkout: "/first", branch: "reviewed", base: "main", files: [{ path: "a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
   await connected.rail.refresh();
   connected.rail.select("reviewed");
-  // The Rail icon shows once the shared owned read has answered, which is what offers the action.
   await waitFor(() => expect(document.querySelector(".changes-icon")).not.toBeNull());
   rowOf("reviewed").focus();
   const captures = vi.spyOn(registry, "captureActions");
@@ -650,7 +643,6 @@ export const reviewChangesSurviveSurfaceClose = async ({ how, outcome }: (typeof
   activate(option, how);
   await waitFor(() => expect(field()).toBeNull());
   await waitFor(() => expect(connected.hasView("changes")).toBe(true));
-  // The first file opens by itself, so its one comparison is read; no Tree or Branch listing is.
   expect(refs().filter(call => call.method === "agent.changedFiles")).toEqual([]);
   expect(app.calls.slice(before).filter(call => ["terminal.write", "agent.prompt"].includes(call.method))).toEqual([]);
 };

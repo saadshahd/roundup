@@ -5,7 +5,6 @@ import { coreFailureText } from "../coreFailure";
 
 type FailureEntry = { message: string; order: number; retry: (() => void) | null };
 
-/** `output` is the subscription's own failure: a later successful call does not clear it, only a new subscription does. */
 type TerminalFailures = { snapshot: FailureEntry | null; live: FailureEntry | null; output: FailureEntry | null; clipboard: FailureEntry | null; link: FailureEntry | null };
 
 export type FailureKind = keyof TerminalFailures;
@@ -21,7 +20,6 @@ const newestFailure = (state: TerminalFailures | undefined): FailureEntry | null
   );
 };
 
-/** `started`: a key, click, drag or paste the user made, a Retry they pressed included; anything the App or a program starts on its own is not. */
 export type FailureOrigin = { started: boolean; retry?: (() => void) | null };
 
 export type Failures = {
@@ -61,8 +59,6 @@ export const createFailures = (): Failures => {
 
       const next = new Map(current);
 
-      // One Terminal scope per Project: replacing a kind also replaces its owned Terminal.
-      // Acknowledgments still clear only their original id and operation.
       if (message !== null) for (const [otherId, other] of next) {
         const replaced = { ...other };
         const sameKind = kind === "live" || kind === "link" ? ["live", "link"] as const : [kind];

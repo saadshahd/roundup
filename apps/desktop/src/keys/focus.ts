@@ -1,9 +1,5 @@
 import { onCleanup } from "solid-js";
 
-/** Appearance focus belongs to its requesting action, never to a later reply or mount.
- * Focus choices invalidate it permanently, including a trip away and back to the same element.
- * `choose` invalidates older requests before an asynchronous destination has an element to focus.
- */
 const revisions = new WeakMap<Document, { value: number; pending: Map<AbortController, ((target: EventTarget | null) => boolean) | undefined>; moving: boolean; native: HTMLElement | null }>();
 
 export const captureFocus = (choose = false): ((move: () => void) => boolean) & { signal: (contains?: (target: EventTarget | null) => boolean) => AbortSignal; target: (destination: () => HTMLElement | null | undefined) => HTMLElement } => {
@@ -33,7 +29,6 @@ export const captureFocus = (choose = false): ((move: () => void) => boolean) & 
 
     // listener-owner: the revision outlives whichever component first asked for focus, so no owner removes this.
     document.addEventListener("focusin", invalidate, true);
-    // ui-sdk dismisses an outside press from a window capture listener, which runs before any document one: a close that queues focus captures its permission after the press has invalidated the older ones only if this listener sits there too.
     // listener-owner: as above, the revision outlives whichever component first asked for focus.
     window.addEventListener("pointerdown", invalidate, true);
   }
@@ -64,8 +59,6 @@ export const captureFocus = (choose = false): ((move: () => void) => boolean) & 
     return true;
   };
 
-  // Library focus callbacks cannot all be cancelled directly. Their owner can dismiss the stale
-  // appearance through its normal library control before that callback finds a connected input.
   return Object.assign(focus, {
     target: (destination: () => HTMLElement | null | undefined) => {
       let target = document.activeElement instanceof HTMLElement ? document.activeElement : document.body;
@@ -152,7 +145,6 @@ export const historyRegion = (focus: Element | null): string => {
   return region?.dataset.historyRegion ?? "";
 };
 
-/** Call right after closing the Drawer, which can happen before the deletion event drops the row. */
 export const keepRegionFocus = async (refresh: () => Promise<void>, row: string) => {
   const region = document.activeElement?.closest<HTMLElement>("[data-history-region]");
   const survivor = captureFocus();
