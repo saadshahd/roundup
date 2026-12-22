@@ -676,3 +676,27 @@ async fn sw11629b_such_an_agent_does_not_let_a_workstream_settle() {
     run.pass().await;
     assert_eq!(run.notes("[settled]").await.len(), 1);
 }
+
+#[tokio::test]
+async fn sw11629c_a_reported_job_is_still_cleared_and_stopped() {
+    let run = Run::start().await;
+    let job = run.job().await;
+    run.stop(&job).await;
+    run.report_without_output(&job).await;
+    let result = as_door(
+        &run.daemon,
+        &run.door,
+        "workstream.clear_finished",
+        json!({"id": run.door, "agents": [job]}),
+    )
+    .await;
+    assert_eq!(result["cleared"][0]["id"], json!(job), "{result}");
+    assert_eq!(result["refused"], json!([]), "{result}");
+    let tree = call(&run.daemon, "rail.tree", Value::Null).await;
+    assert!(
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .all(|n| n["id"] != json!(job))
+    );
+}
