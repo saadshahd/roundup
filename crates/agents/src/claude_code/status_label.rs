@@ -18,6 +18,7 @@ pub(super) fn hook_status(payload: &Value) -> Option<(Kind, String)> {
         "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure"
         | "ElicitationResult" => Some((Kind::Working, "working".into())),
         "PermissionRequest" => Some((Kind::NeedsYou, permission_label(payload))),
+        "SpoolSetAside" => Some((Kind::NeedsYou, text("label").unwrap_or_default())),
         "Elicitation" => Some((Kind::NeedsYou, elicitation_label(payload))),
         "StopFailure" => Some((Kind::Error, failure_label(payload["error"].as_str()))),
         "SessionEnd" => Some((Kind::Done, session_end_label(text("reason").as_deref()))),

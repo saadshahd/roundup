@@ -334,6 +334,20 @@ pub(crate) async fn apply(line: &Value, socket: &Path) -> Option<Result<(), rpc:
     })
 }
 
+pub(crate) async fn note_set_aside(line: &Value, id: &str, socket: &Path) {
+    let agent = id.rsplit_once(':').map_or("", |(agent, _)| agent);
+    let attempt = line
+        .pointer("/params/attempt")
+        .cloned()
+        .unwrap_or_else(|| json!("1"));
+    let label = format!(
+        "Report {id} was set aside; this Agent may be waiting. Replay its file in the Spool's set-aside folder by hand"
+    );
+    let params = json!({"id": agent, "attempt": attempt,
+        "payload": {"hook_event_name": "SpoolSetAside", "label": label}});
+    let _ = call_as(agent, json!("agent.signal"), params, socket).await;
+}
+
 /// A8551, SP8684k: whether no later try can apply `agent`'s lines. The Rail has listed nodes and
 /// holds none for `agent`, or its node's Status is `done`: the Run has ended, and a resume starts a
 /// new Attempt that ignores this one's lines. A Rail with no node yet, or no answer, is still

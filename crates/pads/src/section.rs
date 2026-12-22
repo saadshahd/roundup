@@ -1,15 +1,11 @@
-//! P15: where text lands under a Markdown heading.
-
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
 struct Heading {
     level: usize,
     title: String,
-    /// Byte offset of the heading's line.
     line: usize,
 }
 
-/// ATX headings in order. The parser skips fenced code; a Setext heading or one inside a quote or list is no heading here.
 fn headings(text: &str) -> Vec<Heading> {
     let mut found = Vec::new();
     let mut open: Option<Heading> = None;
@@ -39,28 +35,23 @@ fn headings(text: &str) -> Vec<Heading> {
     found
 }
 
-/// Lowercased, with runs of whitespace as one space.
 fn normalize(title: &str) -> String {
     caseless::default_case_fold_str(&title.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
-/// The heading as an agent would write it, without its `#` marks.
 pub fn wanted(heading: &str) -> String {
     normalize(heading.trim_start_matches('#'))
 }
 
-/// A section as LK4 reads it: the heading as the Pad writes it and the text under it.
 pub struct Found {
     pub heading: String,
     pub text: String,
 }
 
-/// `text[range]` for offsets `headings` produced, which sit on character boundaries.
 fn slice(text: &str, range: std::ops::Range<usize>) -> &str {
     text.get(range).unwrap_or_default()
 }
 
-/// Where the section of heading `at` ends: the next heading of the same or a higher level.
 fn end_of(all: &[Heading], at: usize, text: &str) -> usize {
     let level = all.get(at).map_or(0, |h| h.level);
     all.iter()
@@ -69,7 +60,6 @@ fn end_of(all: &[Heading], at: usize, text: &str) -> usize {
         .map_or(text.len(), |h| h.line)
 }
 
-/// The first section whose heading is `wanted`, ending at the next heading of the same or a higher level.
 pub fn find(text: &str, wanted: &str) -> Option<Found> {
     let all = headings(text);
     let (at, this) = all
@@ -89,7 +79,6 @@ pub fn find(text: &str, wanted: &str) -> Option<Found> {
     })
 }
 
-/// `text` with `add` on new lines after the last non-blank line of the first section whose heading is `wanted`, or the headings of `text` as `"## Plan"` when none match.
 pub fn insert(text: &str, wanted: &str, add: &str) -> Result<String, Vec<String>> {
     let all = headings(text);
     let Some(at) = all.iter().position(|h| normalize(&h.title) == wanted) else {

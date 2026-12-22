@@ -1,4 +1,3 @@
-//! N5088a, N5420a: the open every standalone store shares, and the schema comparison the Project's open uses too.
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -7,7 +6,6 @@ use rusqlite_migration::{M, Migrations};
 
 const ADVICE: &str = "This database came from a newer or branch build. Use the build that wrote it, or reset this disposable pre-release database after closing roundup.";
 
-/// Build fresh input once; existing stores must already have the current version and shape.
 pub fn migrate(
     db: &mut Connection,
     path: &Path,
@@ -51,14 +49,12 @@ pub fn migrate(
     })
 }
 
-/// The refusal text, without the path the caller prefixes.
 pub fn divergence(difference: &str, stored: i64, known: usize) -> String {
     format!(
         "database schema differs from the one this build's migrations build: {difference}; database version {stored}; this build supports through {known}. {ADVICE}"
     )
 }
 
-/// What `type name` maps to in `sqlite_schema`, internal tables excluded.
 fn objects(db: &Connection) -> rusqlite::Result<BTreeMap<(String, String), String>> {
     db.prepare(
         "SELECT type, name, coalesce(sql, '') FROM sqlite_schema WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'",
@@ -73,8 +69,6 @@ fn columns(db: &Connection, table: &str) -> rusqlite::Result<Vec<(String, String
         .collect()
 }
 
-/// MG2: the first table, column (with its declared type) or index of `previous` that `db` lacks or
-/// retypes, or `None` when `db` holds all of them and anything more.
 pub fn missing(db: &Connection, previous: &Connection) -> rusqlite::Result<Option<String>> {
     let (have, want) = (objects(db)?, objects(previous)?);
     for (name, kind) in want.keys() {
@@ -102,7 +96,6 @@ pub fn missing(db: &Connection, previous: &Connection) -> rusqlite::Result<Optio
     Ok(None)
 }
 
-/// The first object (by name, then type) that `db` and `reference` hold differently, or `None`.
 pub fn difference(db: &Connection, reference: &Connection) -> rusqlite::Result<Option<String>> {
     let (have, want) = (objects(db)?, objects(reference)?);
     let mut keys: Vec<_> = have.keys().chain(want.keys()).collect();
