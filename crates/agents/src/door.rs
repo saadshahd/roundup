@@ -316,6 +316,7 @@ impl Agents {
     }
 
     /// `first` requests a fresh conversation, replacing the saved order as its first prompt.
+    #[async_recursion::async_recursion]
     pub(super) async fn start_with_role(
         &self,
         ctx: &Ctx,

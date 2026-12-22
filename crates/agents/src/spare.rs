@@ -250,6 +250,7 @@ impl Shared {
     }
 
     /// Refresh the idle Spare Worktrees, then make ready ones until `count` idle exist.
+    #[async_recursion::async_recursion]
     pub(crate) async fn keep_spares(&self) {
         let kept = self
             .read_git(|git, project| git.keeps_spares() && git.head(project).is_ok())
