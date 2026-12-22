@@ -8,6 +8,8 @@
 mod child_run;
 #[path = "support/door_terminals.rs"]
 mod door_terminals;
+#[path = "support/mode_engines.rs"]
+mod mode_engines;
 #[path = "support/mode_prompt.rs"]
 mod mode_prompt;
 #[path = "support/rupd_harness.rs"]
