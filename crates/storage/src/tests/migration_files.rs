@@ -1,6 +1,5 @@
 use super::*;
 
-/// Compiles `build.rs` and runs it over the crate copy in `root`; returns the added list.
 fn generated(root: &Path) -> Vec<String> {
     use std::process::Command;
     let out = root.join("out");
@@ -40,7 +39,6 @@ fn generated(root: &Path) -> Vec<String> {
 fn crate_copy(root: &Path) {
     let src = Path::new(env!("CARGO_MANIFEST_DIR"));
     std::fs::create_dir_all(root.join("crate")).unwrap();
-    // The probe has no dependencies: cut the fresh image, which needs rusqlite.
     let build = std::fs::read_to_string(src.join("build.rs")).unwrap();
     let listing: String = build
         .split("// IMAGE-BEGIN")
@@ -81,7 +79,6 @@ fn add(root: &Path, name: &str) {
     assert!(git(root, &["commit", "-m", name]).status.success());
 }
 
-/// N21: two branches each add one migration file; the merge is clean and both run, `a` first.
 #[test]
 fn n21_two_migrations_added_on_two_branches_merge_cleanly() {
     let dir = tempfile::tempdir().unwrap();
@@ -109,7 +106,6 @@ fn n21_two_migrations_added_on_two_branches_merge_cleanly() {
     assert_eq!(generated(root), ["0011-a.sql", "0011-b.sql"]);
 }
 
-/// N21: files added out of order run after the head in name order, and a bad name fails the build.
 #[test]
 fn n21_a_migration_file_runs_after_the_head_in_name_order() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,6 +1,3 @@
-//! `rup mcp <agent-id>`: Todos, Pads and Messages as MCP tools for one Agent, over stdio.
-//! Every call reaches the Daemon on its own connection identified as that Agent, so it is a Touch by that Agent.
-
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -20,14 +17,11 @@ use rpc::RpcError;
 use schemars::JsonSchema;
 use serde_json::Value;
 
-/// A Todo or Pad call is a few SQLite statements; past this the Daemon is wedged, and a hung tool call would hang the Agent's turn.
 pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(crate) const RECONNECT_WAIT: Duration = Duration::from_secs(3);
 const RECONNECT_STEP: Duration = Duration::from_millis(250);
 
-/// `ttlMs` and `cacheScope` are required by the client's `tools/list` schema (M4). The tool set is fixed for
-/// the life of this process, so the reply is `public` and fresh for an hour.
 #[macro_use]
 mod agent_tools;
 pub(crate) mod display;
@@ -40,41 +34,28 @@ use agent_tools::{
 
 const TOOLS_TTL_MS: u64 = 3_600_000;
 
-/// What a tool's input is, and how the shim fills it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Input {
-    /// The tool takes no input and the params are null.
     None,
-    /// E4: the params are `{id}` with the shim's own Agent id, and the tool takes no input.
     OwnId,
-    /// The params are the tool's arguments.
     Arguments,
-    /// The params are the tool's arguments and `id`, the shim's own Agent id, which the tool's schema lacks.
     ArgumentsWithOwnId,
-    /// X16: the params carry `reader`, the shim's own Agent id, and the tool's schema lacks it.
     ArgumentsWithOwnReader,
 }
 
-/// Who is offered a tool.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Audience {
     Agent,
-    /// B20, A32, M10: only a Door is offered it.
     DoorOnly,
 }
 
-/// How a call to a tool ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Delivery {
-    /// One answer within `CALL_TIMEOUT`.
     Answer,
-    /// H14: the call waits for the user, so no `CALL_TIMEOUT` applies and its result is the answer's text.
     WaitsForUser,
-    /// I9: the call answers once and then pushes Events, so `rup` has it as a command and `rup mcp` does not offer it.
     Stream,
 }
 
-/// One entry of the one tool list: `rup mcp` offers it as a tool and `rup` as a command (I1).
 pub(crate) struct Offered {
     pub(crate) method: &'static str,
     pub(crate) tool: Tool,
@@ -84,7 +65,6 @@ pub(crate) struct Offered {
 }
 
 impl Offered {
-    /// The params of a call by Agent `agent` with the tool's `arguments`.
     pub(crate) fn params(&self, agent: &str, arguments: Option<JsonObject>) -> Value {
         let own = |key: &str, mut arguments: JsonObject| {
             arguments.insert(key.into(), agent.into());
@@ -119,12 +99,9 @@ impl Offered {
     }
 }
 
-/// The Daemon cannot be spoken to; the call fails with a tool error and the next call connects afresh (M5179).
 #[derive(Debug)]
 enum Gone {
-    /// Nothing was sent; the second field is the next step's line, when the cause is known.
     Unreachable(String, Option<&'static str>),
-    /// MC22: on a machine with no bridge up.
     Away,
 }
 
@@ -137,13 +114,10 @@ impl std::fmt::Display for Gone {
     }
 }
 
-/// P9a, T6a: a deletion's retry key is the caller's; one the caller gave none is made here, so a
-/// replay after an unknown reply is possible. The Daemon makes none.
 fn with_key(arguments: &mut JsonObject) {
     if arguments.get("operation").is_none_or(Value::is_null) {
         let mut bytes = [0u8; 16];
         if getrandom::fill(&mut bytes).is_err() {
-            // Without getrandom, the standard library's per-process random hasher seeds a key.
             use std::hash::{BuildHasher, Hasher};
             let state = std::collections::hash_map::RandomState::new();
             for (at, half) in bytes.chunks_mut(8).enumerate() {
@@ -157,12 +131,10 @@ fn with_key(arguments: &mut JsonObject) {
     }
 }
 
-/// The JSON Schema of `P`, which a params struct makes an object.
 fn schema_of<P: JsonSchema>() -> JsonObject {
     schemars::schema_for!(P).ensure_object().clone()
 }
 
-/// M9570: the tool with its description ending in the schema's property names, for a client that lists no schemas.
 fn with_arguments(tool: &Tool) -> Tool {
     let mut tool = tool.clone();
     let Some(properties) = tool
@@ -228,8 +200,6 @@ fn offered_without_params(method: &'static str, description: &'static str) -> Of
     offer(method, description, schema, Input::None)
 }
 
-/// The tool for a method: its name with `.` as `_`. The `github.` methods read `github_pr_get`
-/// (their camelCase parts split on `_`), the names B5168e lists.
 fn tool_name(method: &str) -> String {
     let mut name = String::new();
     for ch in method.replace('.', "_").chars() {
@@ -265,18 +235,14 @@ fn offer(
     }
 }
 
-/// M16: the tools a Door is not offered, since each starts a Terminal.
 pub(crate) const DOOR_WITHOUT: [&str; 3] = ["agent_run", "terminal_spawn", "terminal_open"];
 
-/// M16: what `rup mcp` offers a Door: the Door-only tools, and no tool that starts a Terminal.
-/// Leaving a name out of the list is also its enforcement: a call to it is an unknown tool, and reaches no Daemon.
 pub(crate) fn door_tools() -> Vec<Offered> {
     let mut list = tools(true);
     list.retain(|offer| !DOOR_WITHOUT.contains(&&*offer.tool.name));
     list
 }
 
-/// B53: a Door asks the App to show a Terminal in its Reach; nothing is read and nothing starts.
 fn terminal_show() -> Offered {
     Offered {
         ..offered::<terminal::TerminalId>(
@@ -286,7 +252,6 @@ fn terminal_show() -> Offered {
     }
 }
 
-/// X11: `agent.run` takes `{id, command, cwd?}`; the shim fills `id`, so a Run is always the caller's own.
 fn agent_run() -> Offered {
     with_own_id::<agent::RunParams>(
         "agent.run",
@@ -298,7 +263,6 @@ fn agent_run() -> Offered {
     )
 }
 
-/// X16: `terminal.read` returns what is new since the caller's last read; the shim fills `reader`.
 fn terminal_read() -> Offered {
     let mut schema = schema_of::<terminal::ReadParams>();
     if let Some(Value::Object(properties)) = schema.get_mut("properties") {
@@ -319,7 +283,6 @@ fn terminal_read() -> Offered {
     }
 }
 
-/// A tool for `method` whose params carry the caller's own `id`, which the shim fills: the tool's schema lacks it.
 fn with_own_id<P: JsonSchema>(
     method: &'static str,
     name: &'static str,
@@ -338,7 +301,6 @@ fn with_own_id<P: JsonSchema>(
     }
 }
 
-/// I9: `events.subscribe`, the one stream of the list.
 fn events_stream() -> Offered {
     Offered {
         delivery: Delivery::Stream,
@@ -349,8 +311,6 @@ fn events_stream() -> Offered {
     }
 }
 
-/// I1: the one list both `rup mcp` and `rup` read: M5's tools, and the Door-only ones (marked) when `door`.
-/// The streams are in `commands`, not here: an MCP call returns once (I9).
 pub(crate) fn tools(door: bool) -> Vec<Offered> {
     commands(door)
         .into_iter()
@@ -358,14 +318,12 @@ pub(crate) fn tools(door: bool) -> Vec<Offered> {
         .collect()
 }
 
-/// I1, I9: every entry of the one list, the streams included.
 pub(crate) fn commands(door: bool) -> Vec<Offered> {
     let mut list = offered_tools();
     list.retain(|offer| door || offer.audience == Audience::Agent);
     list
 }
 
-/// M5: one tool for each method of its first list; the methods left out are in its second, with their reasons (`scenarios/mcp.md`).
 macro_rules! push_tool {
     ($list:ident, $wire:literal, none($reason:expr)) => {};
     ($list:ident, $wire:literal, all($($tool:tt)*)) => { push_tool!(@offer $list, $wire, Audience::Agent, $($tool)*); };
@@ -427,12 +385,10 @@ fn explain_missing_terminal_id(method: &str, mut error: RpcError) -> RpcError {
     error
 }
 
-/// `value`'s member `key`, or null when `value` has none.
 fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
     value.get(key).unwrap_or(&Value::Null)
 }
 
-/// Sets member `key` of `value`, which is an object, or null and so becomes one.
 fn set_key(value: &mut Value, key: &str, to: Value) {
     if value.is_null() {
         *value = Value::Object(JsonObject::new());
@@ -442,7 +398,6 @@ fn set_key(value: &mut Value, key: &str, to: Value) {
     }
 }
 
-/// M17: only declared unit replies become acknowledgements; nullable data stays JSON.
 pub(crate) fn success_text(method: &str, params: &Value, result: Value) -> String {
     let unit = contracts::methods::METHODS
         .iter()
@@ -498,7 +453,6 @@ pub(crate) fn success_text(method: &str, params: &Value, result: Value) -> Strin
     }
 }
 
-/// B20: whether Agent `id` is a Door, a Workstream's Door, which the Rail shows as a Workstream node with its own id.
 pub(crate) async fn is_door(client: &rpc::Client, id: &str) -> Result<bool, String> {
     let tree = client.request("rail.tree", Value::Null);
     match tokio::time::timeout(CALL_TIMEOUT, tree).await {
@@ -524,7 +478,6 @@ struct Shim {
     channel: Option<std::sync::Arc<Channel>>,
 }
 
-/// The start connection, kept open until the first `tools/list` has been answered (A26c).
 struct Channel {
     id: String,
     start: rpc::Client,
@@ -533,9 +486,6 @@ struct Channel {
 }
 
 impl Channel {
-    /// E6, A26c: tell the Daemon this Agent's `rup mcp` is up, once, on the start connection (after its
-    /// `daemon.identify`), after the first `tools/list` and before any tool call. A refusal or silence is
-    /// one line on stderr: the tools still work, and the Daemon's Channel says `missing` on its own.
     async fn report(&self) {
         self.reported
             .get_or_init(|| async {
@@ -611,7 +561,6 @@ impl Shim {
             .await
     }
 
-    /// B20: whether this Agent is a Door. A Daemon that cannot say leaves the tool out, and says so.
     async fn is_door(&self, start: &rpc::Client) -> bool {
         match is_door(start, &self.actor.id).await {
             Ok(door) => door,
@@ -651,7 +600,6 @@ impl Shim {
     ) -> Result<Result<String, RpcError>, Gone> {
         let params = offer.params(&self.actor.id, arguments);
         if machine::active() && machine::WAITS.contains(&&*offer.tool.name) {
-            // MC22: the call waits in the Spool and the Agent gets its id at once.
             return Ok(
                 match machine::spool(&self.actor.id, offer.method, |_| {
                     agents::claude_code::cut::params(params.clone())
@@ -687,7 +635,6 @@ impl Shim {
             Err(error) => return Ok(Err(error)),
         };
         let known = self.children_named(&client, offer.method, &params).await;
-        // M5159a: a silent Daemon fails this call alone; the shim stays up for the next one.
         let sent = match todo_page::request_params(offer.method, &params) {
             Ok(sent) => sent,
             Err(error) => return Ok(Err(error)),
@@ -728,8 +675,6 @@ impl Shim {
 }
 
 impl ServerHandler for Shim {
-    // Negotiate the SDK's supported 2025 revision rather than advertising a newer era it
-    // does not implement.
     fn supported_protocol_versions(
         &self,
     ) -> std::borrow::Cow<'static, [rmcp::model::ProtocolVersion]> {
@@ -753,12 +698,9 @@ impl ServerHandler for Shim {
                 .listed
                 .swap(true, std::sync::atomic::Ordering::SeqCst)
         {
-            // Spawned, so the reply below is written while the report goes out.
             let channel = channel.clone();
             tokio::spawn(async move { channel.report().await });
         }
-        // Every tool is always in the one page handed out with no cursor; a cursor asks for
-        // whatever comes after that page, which is nothing.
         let tools = match request.and_then(|r| r.cursor) {
             Some(_) => Vec::new(),
             None => self
@@ -805,14 +747,12 @@ impl ServerHandler for Shim {
             Ok(Err(err)) => {
                 let mut body = serde_json::to_string(&err)
                     .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
-                // M5179: the request went out and no answer came.
                 if err.code == rpc::code::UNKNOWN_OUTCOME && !err.message.contains("; started: ") {
                     body = format!("{}: {body}; the call may have been applied", request.name);
                 }
                 Ok(CallToolResult::error(vec![ContentBlock::text(body)]).into())
             }
             Err(gone) => {
-                // MC22: the away answer is exactly `{"error":"away"}`.
                 let body = match gone {
                     Gone::Unreachable(_, cause) => {
                         let line = cause.map_or(String::new(), |cause| format!("\n{cause}"));
@@ -831,7 +771,6 @@ pub async fn run(actor: Actor) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("rup: {why}");
-            // Returning would block in runtime shutdown on the pending stdin read until the client closes the pipe.
             std::process::exit(1)
         }
     }
@@ -846,8 +785,6 @@ async fn serve(actor: Actor) -> Result<(), String> {
         channel: None,
     };
     if machine::active() {
-        // MC22: the Mac may be away at start; the Channel report waits and only the machine's tools are offered.
-        // The Door's `agent_digest` is on the list: a machine cannot ask whether its Agent is a Door.
         shim.tools = tools(true);
         shim.tools.retain(|offer| machine::offers(&offer.tool.name));
         let id = shim.actor.id.clone();
@@ -875,7 +812,6 @@ async fn serve(actor: Actor) -> Result<(), String> {
             }
         }
     }
-    // CL2: an Ext Actor has no Channel to report.
     if shim.actor.kind == ActorKind::Agent {
         shim.channel = Some(std::sync::Arc::new(Channel {
             id: shim.actor.id.clone(),

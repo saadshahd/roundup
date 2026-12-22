@@ -634,6 +634,7 @@ impl ClaudeCode {
                 .as_ref()
                 .is_some_and(|s| s.kind == Kind::Working)
             && !self.after_pre_tool_use
+            && self.open_tools.is_empty()
             && !self.background.holds())
         .then_some(self.active_at)
     }

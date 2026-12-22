@@ -1,5 +1,3 @@
-//! N16–N17, N22: the one Project schema, its migration sequence and fresh image in `project.db`;
-//! older per-store databases are never read.
 mod codec;
 mod image;
 pub mod ledger;

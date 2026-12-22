@@ -1,4 +1,3 @@
-//! SP8684c: each Project and App has its own Spool, and removal is O(1).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::path::Path;
@@ -9,7 +8,6 @@ use rpc::spool;
 fn sp8684c_a_daemon_sees_only_its_own_spool() {
     let root = tempfile::tempdir().unwrap();
     let daemons = ["/p1/rupd.sock", "/p2/rupd.sock", "/app1.sock", "/app2.sock"];
-    // The same Agent id in every Project: a line must never apply to another Project's Agent.
     for socket in daemons {
         let queue = spool::queue(root.path(), Path::new(socket));
         spool::append(
@@ -44,7 +42,6 @@ fn sp8684c_removing_an_item_writes_no_other_item() {
 
     spool::remove(queue.path(), "a1:1").unwrap();
 
-    // Removal unlinks one file: no other item is rewritten, however many are left.
     assert_eq!(spool::pending(queue.path()).unwrap().len(), 199);
     assert_eq!((stamp("a1:2"), stamp("a1:200")), (first, last));
     assert!(!queue.path().join("a1:1").exists());
