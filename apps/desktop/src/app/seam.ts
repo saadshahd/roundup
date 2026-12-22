@@ -21,6 +21,7 @@ const daemonExitSchema = v.object({
   /** Omitted only after automatic recovery is exhausted. */
   recovery: v.optional(v.picklist(["waiting", "connecting"])),
   cause: v.optional(v.string()),
+  reason: v.optional(v.picklist(["not-responding", "stuck"])),
 });
 
 /** The `daemon-exited` event, which names the Project whose Daemon ended (S8). */
@@ -144,6 +145,7 @@ export const SEAM_COMMANDS = [
   "open_project",
   "canonical_project_path",
   "close_project",
+  "stop_stuck_daemon",
   "exit_for_update",
   "updates",
   "install_update",
@@ -298,6 +300,7 @@ export type App = {
   canonicalProjectPath(path: string): Promise<string>;
   /** Ends the Project's Daemon and its Agents and Terminals. */
   closeProject(path: string): Promise<void>;
+  stopStuckDaemon(path: string): Promise<void>;
   /** Stores `name` for the Project; an empty name returns it to its folder's name (S10). */
   /** With a captured authoritative name `base`, atomically refuse CONFLICT if it changed; omission authorizes an unconditional rename. */
   renameProject(path: string, name: string, base?: string): Promise<Project>;
@@ -419,7 +422,9 @@ export class RpcError extends Error {
   }
 }
 
-const refusals = new Set([-32700, -32601, -32602, -32001, -32002, -32003, -32005, -32007, -32009, -32010, -32011, -32012]);
+export const DAEMON_STUCK = -32013;
+
+const refusals = new Set([-32700, -32601, -32602, -32001, -32002, -32003, -32005, -32007, -32009, -32010, -32011, -32012, DAEMON_STUCK]);
 
 /** Only a typed refusal proves a remote mutation failed; all other throws preserve uncertainty. */
 // U3791b: this is the foreign-throw ingestion seam; even primitives must retain uncertainty.

@@ -16,7 +16,7 @@ import { useConnectedProject } from "../state/connectedProject";
 import { createReply } from "../state/read";
 import { createItemFailures } from "../ink/itemFailures";
 import { resumeOutcome } from "./resumeOutcome";
-import { createRowCollection, rowKey } from "../ui/RowCollection";
+import { createMountedRows, rowKey } from "../ui/RowCollection";
 import { CopyButton } from "../ui/CopyButton";
 import { InboxRow } from "./InboxRow";
 import { rollUp } from "./rollUp";
@@ -73,7 +73,6 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
   const [busy, setBusy] = createSignal<ReadonlySet<string>>(new Set());
   // P3557c: a row's failure leaves with its Agent or Terminal.
   const failures = createItemFailures<string>(() => [...rail.nodes.map((node) => `a:${node.id}`), ...rail.terminals().map((terminal) => `a:terminal:${terminal.id}`)]);
-  const heads = new Map<string, HTMLElement>();
   let alive = true;
   let live = false;
   let seen = new Set<string>();
@@ -116,15 +115,11 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
   const toggle = (key: string) => setOpenKey((current) => current === key ? null : key);
 
   // One collection follows the mounted section order; actions and disclosure bodies never join it.
-  const content = createRowCollection(() => groups().flatMap(group => [
+  const content = createMountedRows(() => groups().flatMap(group => [
     ...group.node ? [{ value: `a:${group.node.id}`, label: group.node.name }] : [],
     ...group.terminal ? [{ value: `a:${group.id}`, label: nameOf(group.terminal) }] : [],
     ...group.threads.map(thread => ({ value: threadKey(thread), label: copy.inboxRow(authorName(thread.latest.author), thread.title) })),
-  ]).concat(userTodos().map(row => ({ value: `t:${row.id}`, label: row.title }))).filter(row => {
-    const head = heads.get(row.value);
-
-    return head && !head.closest("[hidden], [inert], [disabled], [aria-disabled=true]");
-  }), {
+  ]).concat(userTodos().map(row => ({ value: `t:${row.id}`, label: row.title }))), {
     onActivate: key => {
       const agent = byKey().get(key);
       const comment = threads().find(thread => threadKey(thread) === key);
@@ -144,11 +139,6 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
 
     return [row.label, agent?.terminal ? statusText(agent.terminal.status!) : agent?.node?.status?.label ?? (comment && threadLine(comment))].filter(Boolean).join("\n");
   }).join("\n\n");
-
-  const head = (key: string, element: HTMLElement) => {
-    heads.set(key, element);
-    content.register(element, key);
-  };
 
   const flag = (key: string, on: boolean) => setBusy((current) => {
     const next = new Set(current);
@@ -197,7 +187,7 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     },
     busy: (row) => busy().has(row.key),
     failure: (row) => failures.failure(row.key) ?? null,
-    dismiss: (row) => { fail(row.key, null); heads.get(row.key)?.focus(); },
+    dismiss: (row) => { fail(row.key, null); content.focus(row.key); },
   };
 
   // The Drawer must not close while a row still owns selection or disclosure.
@@ -214,23 +204,23 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
 
       setOpenKey(null);
 
-      if (key !== null) heads.get(key)?.focus();
+      if (key !== null) content.focus(key);
     },
   }]);
 
   const agentRow = (id: string, rolled = false) => <Show when={byKey().get("a:" + id)}>{(row) => {
     const key = untrack(row).key;
-    onCleanup(() => heads.delete(key));
+    const head = content.track(key);
 
-    return <InboxRow rolled={rolled} row={row()} open={openKey() === row().key} toggle={() => toggle(row().key)} actions={actions} selected={content.selection.isSelected(row().key)} head={(element) => head(key, element)} />;
+    return <InboxRow rolled={rolled} row={row()} open={openKey() === row().key} toggle={() => toggle(row().key)} actions={actions} selected={content.selection.isSelected(row().key)} head={head} />;
   }}</Show>;
 
   const commentRow = (thread: CommentThread) => {
     const key = threadKey(thread);
-    onCleanup(() => heads.delete(key));
+    const head = content.track(key);
 
     return <li class="inbox-item"><button type="button" data-button="quiet" class="inbox-row inbox-comment" data-comment={thread.latest.id} data-overview-item={key}
-      ref={element => head(key, element)} data-selected={String(content.selection.isSelected(key))}
+      ref={head} data-selected={String(content.selection.isSelected(key))}
       onClick={event => drawer.open(() => <TodoHost id={thread.todo} />, activationSource(event), { kind: "todo", project: project.path })}>
       <KindGlyph kind="needs-you" /><span class="inbox-row-name">{copy.inboxRow(authorName(thread.latest.author), thread.title)}</span>
       <span class="inbox-row-line">{threadLine(thread)}</span>
@@ -238,10 +228,10 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
   };
 
   const userTodoRow = (row: TodoRow) => {
-    onCleanup(() => heads.delete(`t:${row.id}`));
+    const head = content.track(`t:${row.id}`);
 
     return <li class="inbox-item"><button type="button" data-button="quiet" class="inbox-row inbox-comment" data-todo={row.id} data-overview-item={`t:${row.id}`}
-      ref={element => head(`t:${row.id}`, element)} data-selected={String(content.selection.isSelected(`t:${row.id}`))}
+      ref={head} data-selected={String(content.selection.isSelected(`t:${row.id}`))}
       onClick={event => drawer.open(() => <TodoHost id={row.id} />, activationSource(event), { kind: "todo", project: project.path })}>
       <KindGlyph kind="needs-you" /><span class="inbox-row-name">{row.title}</span>
     </button></li>;

@@ -248,6 +248,54 @@ mod tests {
         );
     }
 
+    fn load_event(id: usize) -> EventData {
+        EventData::AgentResourcesChanged(contracts::project::ResourcesChangedEvent {
+            id: id.to_string(),
+            load: None,
+        })
+    }
+
+    #[tokio::test]
+    async fn dl11566a_resources_changed_is_sent_and_not_saved() {
+        let dir = project();
+        let bus = open(dir.path());
+        let mut live = bus.subscribe();
+        bus.emit(Actor::user(), EventData::RailChanged);
+        for id in 0..1_000 {
+            bus.emit(Actor::daemon(), load_event(id));
+        }
+        bus.emit(Actor::user(), EventData::RailChanged);
+
+        let mut ids = Vec::new();
+        let mut numbered = Vec::new();
+        for _ in 0..1_002 {
+            let event = live.try_recv().unwrap();
+            match event.data {
+                EventData::AgentResourcesChanged(load) => ids.push(load.id),
+                _ => numbered.push(event.seq),
+            }
+        }
+        assert_eq!(ids, (0..1_000).map(|id| id.to_string()).collect::<Vec<_>>());
+        assert_eq!(numbered, [Some(1), Some(2)]);
+        let log = SqliteLog::open(dir.path()).unwrap();
+        assert_eq!(log.bounds().unwrap(), (1, 2));
+        assert_eq!(log.read(0, 10_000).unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn dl11566a_other_events_are_still_saved_and_numbered() {
+        let dir = project();
+        let bus = open(dir.path());
+        bus.emit(Actor::user(), EventData::DeliverableChanged);
+        bus.emit(Actor::daemon(), load_event(1));
+        bus.emit(Actor::user(), EventData::RailChanged);
+        let saved = SqliteLog::open(dir.path()).unwrap().read(0, 10).unwrap();
+        assert_eq!(
+            saved.iter().map(|(seq, _)| *seq).collect::<Vec<_>>(),
+            [1, 2]
+        );
+    }
+
     #[test]
     fn d10_numbers_never_repeat_across_a_reopen() {
         let dir = project();

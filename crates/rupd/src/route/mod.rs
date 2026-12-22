@@ -199,6 +199,7 @@ impl Daemon {
                     Entry::Rail => self.rail_reply().await,
                     Entry::Ping => {
                         // Every guard in `route_inner` passes a ping.
+                        self.agents.wait_unlocked();
                         Ok(rpc::Reply::Json(builtin::ping_json(self)))
                     }
                     Entry::Routed => {
