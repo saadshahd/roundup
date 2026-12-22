@@ -119,9 +119,9 @@ export const Todos = () => {
   const finishing = createFinishMotion({
     loaded: () => todos.isLoaded() && active(),
     key: () => connected.rail.selected() ?? "overview",
-    done: createMemo(() => new Set(inScope().filter((todo) => todo.done).map((todo) => todo.id))),
+    done: () => new Set(inScope().filter((todo) => todo.done).map((todo) => todo.id)),
     reduced: connected.reducedMotion,
-    open: createMemo(() => open().map(todo => todo.id)),
+    open: () => open().map(todo => todo.id),
     shown: (id, wasDone) => {
       if (wasDone && !memberIds().has(id)) return dependency.visible(id) && unfolded();
       const todo = inScope().find(todo => todo.id === id);
