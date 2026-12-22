@@ -1,14 +1,10 @@
-//! H7200: a builder Job takes its caller's place on the Rail, and the caller ends once it runs.
-
 use super::*;
 use crate::context_fit;
 use contracts::agent::Order;
 
-/// Where the builder stands: under `parent`, ahead of the caller's row `before`.
 pub(super) struct Takes {
     pub parent: Option<String>,
     pub before: Option<String>,
-    /// PU2: the first prompt's `Details`, and the Role the picked-up Agent keeps.
     pub fresh: Option<Fresh>,
     pub inherits: Option<String>,
 }
@@ -21,8 +17,6 @@ pub(super) struct Fresh {
 pub type Started<'a> = &'a (dyn Fn(&RailNode, &str) + Send + Sync);
 
 impl Agents {
-    /// H7200a: start a Job for `order` whose first prompt names Pad `pad`, in the place of Agent
-    /// `ctx.actor`. A Mode (A4452c) stays, so its builder starts as its own root Agent.
     pub async fn start_handoff(
         &self,
         ctx: &Ctx,
@@ -74,8 +68,6 @@ impl Agents {
         self.spawn_in(ctx, params, Some(&takes)).await
     }
 
-    /// H7200b: end the Agent that handed off, once its builder runs and it has its reply. Its row
-    /// goes with it (A32).
     pub async fn end_caller(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
         self.shared.retire(actor, id).await
     }
@@ -157,7 +149,6 @@ fn fit_note(text: &str, room: usize) -> String {
     format!("{}{unread_text}{questions_text}", tail(note, room))
 }
 
-/// PU2: the most of a pickup note the first prompt carries.
 pub const NOTE_MAX: usize = 32 * 1024;
 
 pub const NO_NOTE: &str = "The earlier Agent left no note";
@@ -170,7 +161,6 @@ pub fn note_cut(pad: &str) -> String {
     format!("\n\n(The note is cut here; read Pad `{pad}` with `pad_read` for the rest.)")
 }
 
-/// PU1, PU5: the one message that asks Agent `id` for its pickup note.
 pub fn note_ask(id: &str) -> String {
     format!(
         "Write your pickup note now: create or rewrite Pad `note-{id}`, in your Workstream, and no \
@@ -181,10 +171,8 @@ pub fn note_ask(id: &str) -> String {
     )
 }
 
-/// PU6: the most of a saved conversation's text Haiku reads; the newest is kept.
 const CONVERSATION_MAX: usize = 200 * 1024;
 
-/// PU6: the user and assistant text of a conversation's records, one turn a block, newest last.
 fn conversation_text(records: &[u8]) -> String {
     let mut turns = Vec::new();
     for line in records.split(|b| *b == b'\n') {
@@ -217,7 +205,6 @@ fn conversation_text(records: &[u8]) -> String {
     all.get(start..).unwrap_or_default().to_owned()
 }
 
-/// PU6: the note's text, every decision `working`: the model cannot know what the owner decided.
 fn note_text(parts: &crate::claude_code::NoteParts) -> String {
     let list = |items: Vec<String>| match items.is_empty() {
         true => "none".to_owned(),
@@ -244,8 +231,6 @@ fn note_text(parts: &crate::claude_code::NoteParts) -> String {
 }
 
 impl Agents {
-    /// PU6: the pickup note of exited Agent `id`, written by Haiku from its saved conversation.
-    /// A missing conversation, a failed call or an empty answer is an error and changes nothing.
     pub async fn note_from_conversation(&self, id: &str) -> Result<String, RpcError> {
         self.pickable(id)?;
         let Some((_, records)) = self.saved_conversation(id)? else {
@@ -268,12 +253,10 @@ impl Agents {
         Ok(note_text(&parts))
     }
 
-    /// PU3: the time on the injected clock, in milliseconds.
     pub fn now(&self) -> i64 {
         (self.shared.clock)()
     }
 
-    /// PU3: `id` is an Agent, not a Door, whose process runs.
     pub fn live_agent(&self, id: &str) -> bool {
         !self.is_door(id)
             && self
@@ -291,13 +274,11 @@ impl Agents {
         matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
     }
 
-    /// CC6: show Agent `id` on the Rail in Kind `error` with `reason`.
     pub fn show_error(&self, id: &str, reason: &str) {
         self.shared
             .show_ci_status(id, contracts::Kind::Error, reason);
     }
 
-    /// PU2: `id` is an exited Agent that is not a Door.
     pub fn pickable(&self, id: &str) -> Result<RailNode, RpcError> {
         let node = self.shared.node(id)?;
         if self.is_door(id) || node.kind() != NodeKind::Agent {
@@ -313,8 +294,6 @@ impl Agents {
         Ok(node)
     }
 
-    /// PU2: start one Agent afresh from exited Agent `id`'s Work order, Role, Model, Effort and
-    /// `note`, in its place; `id` is retired only once the new Agent runs.
     pub async fn start_pickup(
         &self,
         ctx: &Ctx,

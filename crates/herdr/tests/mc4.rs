@@ -1,5 +1,3 @@
-//! MC4: an unreachable machine layer fails loud, against a fake core replaying the spike's
-//! recorded frames (`spikes/herdr-core-client/raw/q1.txt`: hello, error shape, refusal).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -25,7 +23,6 @@ fn frame(payload: &Value) -> Vec<u8> {
     v
 }
 
-/// A core that answers hello with `hello_line`, then serves framed requests from `answer`.
 fn fake_core(
     hello_line: &'static str,
     answer: fn(&Value) -> Option<Vec<Value>>,
@@ -104,18 +101,15 @@ async fn mc4_machine_list_returns_recorded_list_and_typed_errors() {
 
 #[tokio::test]
 async fn mc4_missing_refused_silent_return_coded_error() {
-    // Refused: the core rejects generation 1.
     let (r, w) = fake_core(REFUSED, |_| None);
     let refused = Conn::over(r, w, T).await.err().unwrap();
     assert!(matches!(&refused, Error::Refused(e) if e.kind == "unsupported_generation"));
 
-    // Closed: the pipe ends before any answer.
     let (r, core_w) = duplex(64);
     drop(core_w);
     let closed = Conn::over(r, tokio::io::sink(), T).await.err().unwrap();
     assert!(matches!(closed, Error::Closed));
 
-    // Silent: the core reads hello and never answers.
     let (_core_w, r) = duplex(64);
     let (_core_r, w) = duplex(64);
     let silent = Conn::over(r, w, Duration::from_millis(50))
@@ -124,13 +118,11 @@ async fn mc4_missing_refused_silent_return_coded_error() {
         .unwrap();
     assert!(matches!(silent, Error::TimedOut));
 
-    // Missing: no program, and a shell that cannot find herdr-core (exit 127).
     let none = Conn::spawn(tokio::process::Command::new("/nonexistent/herdr-core"), T)
         .await
         .err()
         .unwrap();
     assert!(matches!(none, Error::Missing));
-    // Many at once, so some shells exit before hello is written and break the pipe: still Missing.
     let mut shells = tokio::task::JoinSet::new();
     for _ in 0..50 {
         shells.spawn(async {
@@ -163,7 +155,6 @@ async fn mc4_missing_refused_silent_return_coded_error() {
 
 #[tokio::test]
 async fn mc4_connect_entry_points_fail_typed_without_a_core() {
-    // A program no PATH holds stands for the missing core; no test connects to the user's own.
     let mut cmd = tokio::process::Command::new("herdr-core-absent-for-test");
     cmd.arg("connect");
     assert!(matches!(

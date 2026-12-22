@@ -68,7 +68,6 @@ describe("u178 this one lists every open Todo of the Workstream", () => {
   it("u178_the_control_is_named_by_what_it_holds", async () => {
     await mount(TREE, [todo(2, { home: "w1", creator: by("a1") }), todo(3, { home: "w1", creator: by("a2") })], [padOf("n")]);
 
-    // U7488c: the count is not visible, so its name reads it.
     for (const row of ["a1", "a2"]) {
       const button = await waitFor(() => within(document.querySelector(`.rail-row[data-id="${row}"]`)!).getByRole("button", { name: "0/1 Todos" }));
 
@@ -81,8 +80,6 @@ describe("u178 this one lists every open Todo of the Workstream", () => {
 
 });
 
-// Instrument reads of the real shared list only in the Rail-only mount. No Shelf/Drawer scan
-// is charged to this pass, and the production counter (not a test double) consumes every item.
 const observeVisits = () => {
   let visits = 0;
   const original = todoList.useTodoList;

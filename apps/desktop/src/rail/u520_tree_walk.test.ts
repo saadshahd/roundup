@@ -12,16 +12,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { chromePath, openPage } from "../testing/chromePage";
 import type { ChromePage } from "../testing/chromePage";
 
-/** U520: the Rail's keyboard walk is the ui-sdk Tree's in headless Chromium; `tree-40` is Workstream → Workstream → Agent with a sibling after the first. */
-
 const found = chromePath();
 
 const run = found || process.env["CI"] ? describe : describe.skip;
 
 let page: ChromePage;
 
-// CI 41644930161 spent 34,282 ms here; only the first walk uses the Shelf.
-// Captures retain the complete frame for the design observer.
 const walkHarness = `/harness.html?view=workstreams&seed=tree-40${process.env["ROUNDUP_CAPTURES"] ? "&items=1&tabs=1" : ""}`;
 
 const focused = (): Promise<string | null> =>
@@ -57,7 +53,6 @@ const CODES = { ArrowDown: "ArrowDown", ArrowUp: "ArrowUp", ArrowLeft: "ArrowLef
 
 const press = (key: keyof typeof CODES): Promise<void> => page.press(key, CODES[key]);
 
-// Both walks reload the harness per test; one isolated browser/server serves the file.
 afterAll(async () => { await page?.close(); });
 
 run("u520 the Rail is a tree", () => {
@@ -73,11 +68,9 @@ run("u520 the Rail is a tree", () => {
     await page.load("/harness.html?view=workstreams&items=1&tabs=1&seed=tree-40", 1280, 800);
     await page.until(`() => document.querySelector('[role=tree] [data-id="backend"]') !== null`);
 
-    // Close the Shelf so its bar-to-panel Tab path does not precede the Rail.
     await page.call(`() => document.querySelector('#shelf-tab-todos').click()`);
     await page.until(`() => document.querySelector('.shelf')?.hidden === true`);
 
-    // U4547a adds heading Tab stops; enter the first data row after its heading.
     for (let tabs = 0; tabs < 20 && !(await page.call<boolean>(`() => document.activeElement?.matches('[role=tree] [role=treeitem]:not(.section-head)') === true`)); tabs += 1) await page.press("Tab", "Tab");
 
     await at("backend");
@@ -85,17 +78,14 @@ run("u520 the Rail is a tree", () => {
     await at("auth");
     await press("ArrowDown");
     await at("tokens");
-    // Left on a leaf moves to its parent, which stays open.
     await press("ArrowLeft");
     await at("auth");
     await folded("auth", "true");
-    // Left on an open branch folds it, then moves to its parent.
     await press("ArrowLeft");
     await folded("auth", "false");
     await at("auth");
     await press("ArrowLeft");
     await at("backend");
-    // Right on an open branch moves to its first child; on a folded branch opens it, then enters it.
     await press("ArrowRight");
     await at("auth");
     await press("ArrowRight");
@@ -110,7 +100,6 @@ run("u520 the Rail is a tree", () => {
     await press("Home");
     await page.until(`() => document.activeElement?.matches('.section-head') === true`);
     expect(await page.call<boolean>(`() => document.activeElement === document.querySelector('.rail-tree .section-head')`)).toBe(true);
-    // U7158: a letter finds no row; focus stays on the heading after two frames.
     await press("m");
     expect(await page.call<boolean>(`() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(document.activeElement?.matches('.section-head') === true))))`)).toBe(true);
   });
@@ -121,7 +110,6 @@ run("u520 the Rail is a tree", () => {
 
     const rows = await page.call<string[]>(`() => [...document.querySelectorAll('[role=treeitem][data-id]')].map((row) => row.getAttribute('data-id'))`);
 
-    // The idle branch is a row; its hidden children are absent from the walk.
     expect(await page.call<number>(`() => document.querySelectorAll('.rail-fold').length`)).toBeGreaterThan(0);
     expect(rows).not.toContain("docs");
     expect(rows).toContain("fold:auth");
@@ -132,7 +120,6 @@ run("u520 the Rail is a tree", () => {
 run("u5483 folded children", () => {
   beforeAll(async () => {
     if (found && !page) page = await openPage(found);
-    // Group isolation requires clearing saved Shelf/fold choices before the next fresh tab.
     else if (page) await page.call("() => { localStorage.clear(); sessionStorage.clear(); }");
   }, 90_000);
   it("u5483b_keyboard_walk_enters_only_open_children", async () => {
@@ -202,7 +189,6 @@ run("u5483 folded children", () => {
 
 });
 
-// Exercise the same owner/projection Rail mounts. Solid 2's store copies each source record and reads its getters twice, so the boundary's parent reads are counted on the records the topology receives.
 it("u5645a_one_topology_serves_rows_and_collection_at_40_and_400", async () => {
   const build = topology.railTopology;
   let parents = 0;

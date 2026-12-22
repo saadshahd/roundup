@@ -1,4 +1,3 @@
-//! Scenario IP7168c (`scenarios/idle-power.md`): the idle window of `just perf`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

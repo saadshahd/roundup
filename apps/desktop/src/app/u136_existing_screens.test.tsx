@@ -53,8 +53,6 @@ const mount = async (seed: SeedName, settings: Setting[], controls: Controls = s
 
   render(() => <App app={controls.app} reducedMotion={() => false} clock={Date.now} />);
 
-  // App.tsx renders the chooser after projects.loaded(), and the Rail only
-  // after connectProject has awaited rail.settled(). Reopen publishes the exit.
   const ready = () => seed === "first-run"
     ? screen.queryByRole("button", { name: "Choose Project…" }) !== null
     : screen.queryByRole("tree") !== null
@@ -104,7 +102,6 @@ describe("u136 the existing screens", () => {
     try {
       await vi.advanceTimersByTimeAsync(0);
       await requested;
-      // The former observer completed at 50 ms even while the exit was delayed.
       await vi.advanceTimersByTimeAsync(50);
       expect(observed).toBe(false);
       release();

@@ -121,7 +121,6 @@ describe.each(kinds.filter((kind) => kind.language !== "mermaid"))("vf3 the whee
     // listener-owner: the target goes with the Pad that `cleanup` unmounts.
     target.addEventListener("wheel", heard);
 
-    // The embed's own listener cancels what it hears, as Excalidraw's and the panner's do; an event nobody cancels scrolls the Pad.
     return { heard, scrolls: (ctrlKey = false) => target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 40, ctrlKey })) };
   };
 
@@ -172,7 +171,6 @@ describe("vf2 the full-screen tests do not depend on each other", () => {
     for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) fireEvent(backdrop, new MouseEvent(type, { bubbles: true, button: 0 }));
     fireEvent.click(document.body);
     await waitFor(() => expect(first.layer()).toBeNull());
-    // openShelf waits for exactly its own Pad rows, so the first shelf leaves before the second opens.
     cleanup();
 
     const { app, control, layer } = await open(kind);

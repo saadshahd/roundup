@@ -36,7 +36,6 @@ const applyRow = (shown: RailNode, row: RailNode) => {
   applyStatus(shown, row);
 };
 
-/** RT8881b: the rows a `rail.nodesChanged` carries replace their derived values; a Door's status comes by its own events, and an unconfirmed rename or move stands until the Daemon answers it. */
 export const applyDerived = (tree: RailNode[], rows: RailNode[]) => {
   for (const row of rows) {
     const shown = tree.find(node => node.id === row.id);

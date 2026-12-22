@@ -3,7 +3,6 @@ import { documentBrowser, title } from "./u4698dBrowser";
 
 const { browser, evaluate, openDocument } = documentBrowser();
 
-// A long reason makes a card tall, the case where a Toast stack reaches furthest over a Drawer.
 const diskFull = " The Daemon refused the write because its disk is full, so free space first and retry once more before you close this Todo or switch to another one.";
 
 it("u7310d_toast_leaves_the_drawer_head_clickable", { retry: 0, timeout: 150_000 }, async () => {
@@ -18,7 +17,6 @@ it("u7310d_toast_leaves_the_drawer_head_clickable", { retry: 0, timeout: 150_000
   await browser("press", "Escape");
   await browser("wait", ".todo-detail-title p");
 
-  // The failure stays up while the pointer works the Drawer's head, then its Activity and comment block at the end of the scroll, in the main area.
   const field = ".drawer .todo-comment-field";
   const history = ".drawer .todo-history-line";
   const expanded = () => evaluate<string>(`document.querySelector('${history}').getAttribute('aria-expanded')`);

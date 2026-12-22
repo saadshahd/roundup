@@ -240,7 +240,6 @@ it.each([false, true])("u4277a_sections_work_by_pointer_and_keyboard_project_%s"
   const visiblePanel = () => view.querySelector('[role="tabpanel"]:not([hidden])');
   const tabs = new Map(within(view).getAllByRole("tab").map(tab => [tab.getAttribute("data-value"), tab]));
 
-  // U7887a: a selected Project adds its Project page after Agents.
   const pages = project ? ["Agents", "Engines", "Alerts", "Project", "Appearance", "Terminal", "Editor", "Pads", "Shortcuts"] : ["Agents", "Engines", "Alerts", "Appearance", "Terminal", "Editor", "Pads", "Shortcuts"];
 
   const categories = [...view.querySelectorAll(".settings-category")].map(heading => heading.textContent ?? "");

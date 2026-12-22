@@ -60,7 +60,6 @@ it("u3787f_current_save_failure_rendered_retry", async () => {
         const first = await lane.evaluate<string>("document.querySelector('.rail-row[data-id]').dataset.id");
         await lane.browser("click", `.rail-row[data-id="${first}"]`);
         await lane.until("!!document.querySelector('.rail-command-notice [role=alert]')");
-        // The Rail command failure shows once.
         expect(await lane.evaluate<number>("[...document.querySelectorAll('.rail-command-notice [role=alert]')].filter(el => el.textContent.includes(window.__failureCause)).length")).toBe(1);
         await lane.evaluate("window.__restoreStorage()");
         await lane.evaluate("window.__select(null)");
@@ -73,7 +72,6 @@ it("u3787f_current_save_failure_rendered_retry", async () => {
         await lane.browser("click", "#shelf-tab-pads");
         await lane.until("(async () => (await import('/src/state/storage.ts')).storageProblems().length >= 2)()");
         await lane.until("!!document.querySelector('.app-toast .message-actions [data-button]')");
-        // U8909b: the toast names what is unsaved; the cause goes to the App log.
         expect(await lane.evaluate<boolean>("document.querySelector('.app-toast [role=alert]').getAttribute('aria-label').includes('settings')")).toBe(true);
         expect(await lane.evaluate<number>("[...document.querySelectorAll('[role=alert]')].filter(el => el.textContent.includes(window.__failureCause)).length")).toBe(0);
         expect(await lane.evaluate<number>("document.querySelectorAll('.app-toast .message-actions button').length")).toBe(3);

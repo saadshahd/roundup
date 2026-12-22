@@ -12,15 +12,12 @@ afterEach(() => {
 
 const blocked = () => todo(5, { title: "session store", body: "Move the cache.", blocked: true, blockers: [4] });
 
-/** Fresh objects per test: the list state reconciles into the objects it is given. */
 const shelf = () => [todo(4, { title: "migrate users" }), blocked(), todo(10, { title: "session tests", blocked: true, blockers: [5] }), todo(7), todo(11, { title: "release notes" })];
 
 stubDialogLayout();
 
 const drawer = () => screen.getByRole("complementary", { name: "Drawer" });
 
-// A regex like /#4/ matches both a blocked Todo's own row ("#4 migrate users") and its
-// blocker's "#4" link; the row is the candidate that is not that light "word" link.
 const rowButton = async (title: RegExp): Promise<HTMLElement> => {
   const row = (await screen.findAllByRole("button", { name: title })).find((candidate) => candidate.className !== "word");
 
@@ -257,7 +254,6 @@ describe("u17 Todo detail", () => {
     fireEvent.click(within(drawer()).getByRole("button", { name: /^Blocked by/ }));
     fireEvent.click(await screen.findByRole("option", { name: /#7/ }));
     await waitFor(() => expect(callsTo(app, "todo.setBlockers")).toHaveLength(1));
-    // The reply, not the event, is what hides #7; the call is recorded a microtask before it lands.
     await new Promise((settle) => setTimeout(settle, 0));
 
     fireEvent.click(within(drawer()).getByRole("button", { name: /^Blocked by/ }));

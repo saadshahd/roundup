@@ -2,8 +2,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { chromePath, openPage } from "../testing/chromePage";
 import type { ChromePage } from "../testing/chromePage";
 
-/** U6228 in a real Chromium: collapse paths, persistence and the Terminal's resizes are read from the rendered App. */
-
 const found = chromePath();
 
 const run = found || process.env["CI"] ? describe : describe.skip;
@@ -37,7 +35,6 @@ const saved = () => page.call<{ rail: number; collapsed?: boolean }>(`() => JSON
 
 const collapsed = () => page.call<boolean>(`() => document.querySelector('.rail').dataset.collapsed === 'true'`);
 
-// The Terminal refits a frame after a slide ends (250 ms), so wait for the count to hold still across longer than a slide.
 const quiet = async () => {
   let last = -1;
 

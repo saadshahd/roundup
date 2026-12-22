@@ -90,6 +90,11 @@ async fn hw11669b_a_held_daemon_ends_and_frees_the_project_when_stdin_closes() {
     drop(held.daemon.stdin.take());
 
     ended(&mut held);
-    rupd::data::lock_project(&held.data, held.project.path(), END_BOUND)
-        .expect("the ended Daemon still holds the Project");
+    rupd::data::lock_project(
+        &held.data,
+        held.project.path(),
+        &held.daemon.socket,
+        END_BOUND,
+    )
+    .expect("the ended Daemon still holds the Project");
 }

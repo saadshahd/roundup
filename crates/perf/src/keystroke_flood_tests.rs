@@ -77,7 +77,6 @@ async fn r20_unending_unrelated_output_cannot_evict_or_starve_the_report() {
                 rounds += 1;
                 serde_json::json!([{"id":"flood"},{"id":"measured"}])
             } else if call["params"]["id"] == "flood" {
-                // Continuous output exceeds the buffer cap; one eviction is unrelated to the report.
                 let from = if rounds == 15 {
                     1_500_000
                 } else {

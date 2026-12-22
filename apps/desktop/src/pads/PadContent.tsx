@@ -46,7 +46,6 @@ import "./styles.css";
 
 const PadRichEditor = lazyOnIdle("pad.editor", () => import("./PadRichEditor").then(module => module.default));
 
-/** The field only keeps and sends; this surface parses its own draft. */
 const stored = v.record(v.string(), v.union([v.string(), v.number(), v.boolean(), v.null(), v.array(v.string())]));
 
 const padDraft = v.pipe(
@@ -68,15 +67,12 @@ const conflictText = (actor: Actor | "unknown" | null, nameOf: (actor: Actor) =>
 const restoredSave = (changed: boolean, retained: boolean): Save =>
   changed ? { kind: "conflict", actor: "unknown", version: 0 } : retained ? { kind: "paused" } : { kind: "clean" };
 
-/** Markdown can normalize live spaces and empty paragraphs; the editor's exact native draft is retained until acknowledgement, whenever its text cannot be mapped to source or no longer equals the one loaded. */
 const nativeSnapshot = (editor: PadEditorHandle | undefined, text: string | null) =>
   editor && (text === null || !editor.unchanged()) ? editor.snapshot() : null;
 
-/** The caret a Pad edit retains: the editor's, else the recovered draft's, else none. */
 const caretOf = (editor: PadEditorHandle | undefined, recovered: { selection: ReturnType<PadEditorHandle["selection"]> | null } | undefined) =>
   editor?.selection() ?? recovered?.selection ?? null;
 
-/** What a Pad edit retains: its source over the base it began from, and the editor's native document when it has one. */
 const draftOf = (original: { name: string; base: string; revision: number }, source: string, snapshot: ReturnType<PadEditorHandle["snapshot"]> | null) => {
   const value = { originalName: original.name, source, base: original.base, baseRevision: original.revision };
 
@@ -87,7 +83,6 @@ const sameContent = (left: Pad, right: Pad) =>
   left.revision === right.revision &&
   left.text === right.text;
 
-/** PW11: only the editor mounted at open restores a draft, a selection or a heading; the editor loads lazily, so text adopted before it was ready must still reach it. */
 const adoptEditor = (
   ready: PadEditorHandle,
   from: { first: boolean; heading: string | undefined; editing: boolean; text: string; draft: { document?: string | undefined; editorCaret?: boolean | undefined } | undefined; recovered: { selection?: Parameters<PadEditorHandle["restoreSelection"]>[0] | null | undefined } | undefined | false },
@@ -111,24 +106,19 @@ const PadBody = (props: {
   initialFocus: ReturnType<typeof captureFocus>;
   initial: Pad;
   pads: Accessor<readonly PadRow[]>;
-  /** T27: a Todo's section link opens the Pad scrolled to this heading. */
   heading?: string | undefined;
   onLateFailure: (message: string) => void;
   onFailureCleared?: (() => void) | undefined;
-  /** Successful pad.write reply for the captured original incarnation, even after closure; never an event echo or read recovery. */
   onAcknowledged?: ((incarnation: Pad["incarnation"], saved: Pad) => void) | undefined;
-  /** `reopen`: the Pad took this name from its own title (U7641a); a surface keyed by name reopens on it. */
   surface: Surface; above?: JSX.Element; below?: JSX.Element;
 }) => {
   const connected = useConnectedProject();
   const list = usePadList();
   const maximised = useContext(DrawerMaximisedContext), changes = usePadChanges(list, props.initial, () => props.pads(), message => actionFailure.show(message));
   const [width, setWidth] = createSignal(untrack(() => appSettings().padWidth));
-  // The body opens on the Pad as it is now, read once.
   const { name, ...opened } = untrack(() => ({ name: props.initial.name, incarnation: props.initial.incarnation, text: props.initial.text, revision: props.initial.revision }));
   const destination = { surface: "pads", object: opened.incarnation, recipient: null };
   const ownDrafts = () => connected.drafts.list().filter(draft => draft.destination.surface === destination.surface && draft.destination.object === destination.object);
-  // The body reopens the draft it opened with, read once.
   const retained = untrack(() => ownDrafts().at(-1));
 
   const parsed = retained ? v.safeParse(padDraft, retained.value) : null;
@@ -152,7 +142,6 @@ const PadBody = (props: {
   const changed = recovered && (base !== opened.text || sourceRevision !== opened.revision);
   const cycle = createSave(restoredSave(Boolean(changed), Boolean(retained)));
   const deleted = () => cycle.save().kind === "deleted";
-  // A recovered draft awaits Resume even beside a conflict.
   const awaitingResume = () => cycle.save().kind === "paused" || field.recovered();
   const resumeBlocked = () => deleted() || invalid();
 
@@ -182,14 +171,12 @@ const PadBody = (props: {
   });
 
   let editor: PadEditorHandle | undefined;
-  // U7705a: the selected text, as the editor gives it; a note reads it when asked for.
   const [selected, setSelected] = createSignal("");
   let pendingActor: Actor | null = null;
   let closed = false;
   let finalDraft: string | null | undefined;
   const saveAfterPause = debounce(() => void save(), SAVE_PAUSE_MS);
 
-  /** `typing`: the user is editing, which a change handler knows before `editing` shows it. */
   const capture = (typing = editing()) => {
     if (closed || invalid() || (recovered && !editor)) return;
     const text = currentDraft();
@@ -201,7 +188,6 @@ const PadBody = (props: {
     field.keep(draftOf({ name, base: originalBase, revision: originalRevision }, text ?? snapshot!.text, snapshot), caretOf(editor, recovered));
   };
 
-  /** Moves the source and its dirty/clean baseline together so a resolved change cannot remain a conflict. */
   const settle = (next: Pad) => {
     saveAfterPause.clear();
     cycle.send({ kind: "settled" });
@@ -254,7 +240,6 @@ const PadBody = (props: {
 
       if (current.revision === pad().revision) return;
 
-      // A list row carries no text, so a Revision this Drawer has not seen is read.
       void connected.app.rpc("pad.read", { name, touch: false }).then(full => {
         if (closed || sameContent(full, pad())) return;
 
@@ -280,7 +265,6 @@ const PadBody = (props: {
     if (!deleted() && message) props.onLateFailure(message);
   });
 
-  /** A call that fails after the Drawer closed has no ✕ line to land on, so it goes to the Shelf's. */
   const act = async (work: () => Promise<void>) => {
     const message = await failureOf(work);
 
@@ -290,7 +274,6 @@ const PadBody = (props: {
     else actionFailure.show(message);
   };
 
-  /** A refusal keeps the draft; only another edit or blur retries it. */
   const refuse = async (thrown: Error) => {
     cycle.send({ kind: outcomeOf(thrown) === "unknown" ? "unknown" : "refused" });
 
@@ -305,7 +288,6 @@ const PadBody = (props: {
     if (failure) throw new Error(failure);
   };
 
-  /** `mine`: the user chose Keep mine, so the write replaces whatever the Pad now holds. `save`: the cycle the caller just moved, which `cycle.save` shows only once that settles. */
   const write = (mine = false, save = cycle.save()) =>
     act(async () => {
       const resolveConflict = mine || (save.kind === "dirty" && save.due === "keep-mine");
@@ -359,19 +341,15 @@ const PadBody = (props: {
       actionFailure.clear();
       props.onFailureCleared?.();
 
-      // A newer explicit choice owns its baseline; an older reply cannot undo it.
       if (before.kind === "sending" && before.version === version) adopt(next);
       else if (before.kind === "sending") {
-        // An external change during the write still needs an explicit choice.
         sourceRevision = next.revision;
         setOrigin(next.text);
       }
 
-      // The cycle, the origin and the shown text the reply just moved are read below, by this and by the next `write`.
       commitWrites();
       props.onAcknowledged?.(destination.object, next);
 
-      // A write asked for in flight goes out now; with none due, `write` sends nothing.
       void write();
     });
 
@@ -380,7 +358,6 @@ const PadBody = (props: {
     await write(false, cycle.send({ kind: "due", due: "autosave" }));
   };
 
-  // PW11, PW13: a Pad with text and no kept draft opens as its walk; a new, empty or kept-draft Pad opens in Edit. PW12: Done shows the walk only once the editor's text is saved.
   const { reading, walkAt, edit, done, finish, editFocus, mount } = createPadReading({
     kept: () => Boolean(recovered) || invalid(), text: opened.text, name, origin, initialFocus: props.initialFocus, editor: () => editor, act,
     save, saved: () => cycle.save().kind === "clean" && actionFailure.message() === null, release: () => { editor = undefined; },
@@ -480,7 +457,6 @@ const PadBody = (props: {
     return discarded;
   };
 
-  // U7310d: the Pad's failures and conflicts show as toasts.
   createMessageToast({ started: true,
     get message() { return actionFailure.message() ?? note.message(); }, dismiss: () => { if (actionFailure.message()) { actionFailure.clear(); props.onFailureCleared?.(); } else note.dismiss(); },
     get recover() { return retentionProblem() ? { run: () => connected.drafts.retry(), label: copy.storageRetry } : undefined; },
@@ -529,14 +505,12 @@ const PadBody = (props: {
   );
 };
 
-/** Body of a Pad's Drawer: the Pad is read once, as the user's Touch. */
 export const PadDrawer = (props: {
   name: string;
   heading?: string | undefined;
   pads: Accessor<readonly PadRow[]>;
   onLateFailure: (message: string) => void;
   onFailureCleared?: (() => void) | undefined;
-  /** Successful pad.write reply for the captured original incarnation, even after closure; never an event echo or read recovery. */
   onAcknowledged?: ((incarnation: Pad["incarnation"], saved: Pad) => void) | undefined;
   above?: JSX.Element; below?: JSX.Element;
   surface?: Surface;
@@ -547,7 +521,6 @@ export const PadDrawer = (props: {
   const surface = untrack(() => props.surface) ?? {
     close: (source: ActivationSource) => connected.drawer.close(source), reopen: (name: string) => connected.drawer.open(() => <PadDrawer name={name} pads={props.pads} onLateFailure={props.onLateFailure} onFailureCleared={props.onFailureCleared} onAcknowledged={props.onAcknowledged} />, "key", { kind: "pad", project: connected.project.path }) };
 
-  // U7499b: the Pad is read when the Drawer opens on it and when it leaves it, and it keeps its place on the Pads tab meanwhile.
   const padRead = usePadRead();
   const list = usePadList();
   const seen = () => untrack(() => list.pads().find(pad => pad.name === props.name));
@@ -580,7 +553,6 @@ export const PadDrawer = (props: {
           onLateFailure={props.onLateFailure}
           onFailureCleared={props.onFailureCleared}
           onAcknowledged={(incarnation, saved) => {
-            // U7499b: a save is the user's own write, so it counts as read.
             padRead.record(saved);
             props.onAcknowledged?.(incarnation, saved);
           }}
@@ -591,7 +563,6 @@ export const PadDrawer = (props: {
   );
 };
 
-/** The Pad's Drawer over the shared list; a late failure is the caller's to show. */
 export const PadHost = (props: { name: string; heading?: string | undefined; onLateFailure?: (message: string) => void }) => (
   <PadDrawer name={props.name} heading={props.heading} pads={usePadList().pads} onLateFailure={props.onLateFailure ?? (() => {})} />
 );

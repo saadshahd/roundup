@@ -16,7 +16,6 @@ async fn owned_by_hum(h: &Harness) -> u32 {
     h.call("todo.assign", json!({"id": id, "owner": owner_of(&hum())}))
         .await
         .unwrap();
-    // The `owned` notice is HU4's; these tests read only the notices HU5 adds.
     h.todos.take_notices();
     id
 }

@@ -1,4 +1,3 @@
-//! U3799: probe the built application's native menu and its event, without a webview.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -72,6 +71,5 @@ fn u7208f_the_update_item_emits_open_app_settings_with_updates() {
     for id in ["install-update", "app-settings"] {
         handle_menu_event(app.handle(), &MenuEvent { id: id.into() });
     }
-    // Choosing Update available installs nothing and names the page; Settings… names none.
     assert_eq!(*payloads.lock().unwrap(), ["\"updates\"", "null"]);
 }

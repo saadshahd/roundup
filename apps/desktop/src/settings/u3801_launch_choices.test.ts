@@ -4,7 +4,6 @@ import { connectProject } from "../state/connectedProject";
 import { createFakeApp } from "../testing/fakeApp";
 import { saveAppSettings } from "./preferences";
 
-// These cross the same connected App seam that every user launch control calls.
 afterEach(() => localStorage.clear());
 
 const connect = async (path = "/p", resume = false) => {

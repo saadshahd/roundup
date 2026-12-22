@@ -1,19 +1,14 @@
-//! The main window never leaves the App (`scenarios/pads.md` U6451a): a navigation to anything but the App's own page is refused, and a web or mail address goes to the default browser.
-
 use tauri::{Runtime, Url, plugin::TauriPlugin};
 
 use crate::open;
 
-/// What the guard does with a navigation to `url`.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Verdict {
     Allow,
     Refuse,
-    /// Refuse, and hand the address to the default browser.
     Open(String),
 }
 
-/// The App's own pages: the bundled origin (`tauri://`, `tauri.localhost`, `about:blank`) and the dev server.
 fn own_page(url: &Url, dev_port: u16) -> bool {
     match url.scheme() {
         "tauri" | "about" => true,
@@ -26,7 +21,6 @@ fn own_page(url: &Url, dev_port: u16) -> bool {
     }
 }
 
-/// The dev server's port when no `ROUNDUP_DEV_PORT` sets one (`apps/desktop/vite.config.ts`).
 pub(crate) const DEFAULT_DEV_PORT: u16 = 5173;
 
 pub(crate) fn check(url: &Url, dev_port: u16) -> Verdict {
@@ -46,7 +40,6 @@ pub(crate) fn plugin<R: Runtime>(dev_port: u16) -> TauriPlugin<R> {
                 Verdict::Allow => return true,
                 Verdict::Refuse => {}
                 Verdict::Open(address) => {
-                    // LaunchServices waits on the system; the event loop must not.
                     std::thread::spawn(move || {
                         let opened = open::check(open::Target::Url { url: address })
                             .and_then(|launch| open::launch(&launch, None));

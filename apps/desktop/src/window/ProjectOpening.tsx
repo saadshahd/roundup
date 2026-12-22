@@ -14,7 +14,6 @@ type Confirmation =
   | { kind: "opening"; request: ProjectRequest }
   | { kind: "failure"; request: ProjectRequest; message: string; unknown: boolean; dismiss: () => void };
 
-/** One FIFO of request-bound decisions, owned by the App rather than the selected Project. */
 type TodoRequest = Extract<ProjectRequest, { method: "project.todoUpdate" | "project.todoAssign" }>;
 
 const isTodoRequest = (request: ProjectRequest): request is TodoRequest =>
@@ -27,7 +26,6 @@ const finish = async (projects: ProjectsState, forProject: (path: string) => App
   if (!target || signal.aborted) return lost();
   const calls = withAppSettings(forProject(target.path), () => false);
 
-  // A refused Todo change answers the Agent with the target's own error; the Project opened, so no dialog.
   const call = () => request.method === "project.todoUpdate"
     ? applied(() => calls.rpc("todo.update", { id: request.params.id, title: request.params.title, body: request.params.body }))
     : applied(() => calls.rpc("todo.assign", { id: request.params.id, owner: request.params.owner }));
@@ -46,7 +44,6 @@ const finish = async (projects: ProjectsState, forProject: (path: string) => App
 export const createProjectOpening = (projects: ProjectsState, forProject: (path: string) => AppSeam) => {
   const [pending, setPending] = createSignal<Confirmation[]>([]);
 
-  // MC36: the Project's own Daemon records the Machine before the open is answered.
   const recordMachine = async (request: ProjectRequest, path: string, known: boolean) => {
     if (request.method !== "project.open" || request.params.machine === undefined) return;
 
@@ -82,7 +79,6 @@ export const createProjectOpening = (projects: ProjectsState, forProject: (path:
   const failed = (request: ProjectRequest, error: Error, created: { path: string; id: string; stage: "start" } | undefined, signal: AbortSignal): ActionReply => {
     const answered = (failure: { code: number; message: string }): ActionReply => ({ jsonrpc: "2.0", id: request.id, error: failure });
 
-    // U7498b: a launch after the row exists that may have happened is unknown, never failed.
     if (created && request.method === "project.start" && outcomeOf(error) === "unknown") {
       showFailure(request, copy.projectStartUnknown(request.params.name), true, signal);
 
@@ -155,7 +151,6 @@ export const createProjectOpening = (projects: ProjectsState, forProject: (path:
         }[kind]();
 
         created = { path: opened.path, id: node.id, stage: "start" };
-        // A Workstream starts its Door; a Mode Agent starts once with its saved prompt; a new Agent is already running.
         const launch = { agent: null, workstream: () => calls.rpc("rail.startDoor", { id: node.id, prompt }), mode: () => calls.rpc("agent.restartMode", { id: node.id, request: `project-start:${id}` }) }[kind];
 
         if (launch) {
@@ -189,7 +184,6 @@ export const ProjectOpening = (props: { opening: ReturnType<typeof createProject
     const pending = props.opening.pending();
     const focused = document.activeElement;
 
-    // A failed open replaces consent before Ark can return focus; keep its connected background target.
     return pending && focused instanceof HTMLElement && focused !== document.body && !focused.closest('[role="dialog"]') ? focused : null;
   }, focused => { if (focused) returnFocus = focused; });
 
@@ -220,7 +214,6 @@ export const ProjectOpening = (props: { opening: ReturnType<typeof createProject
         </Dialog.Description>
         <footer class="app-dialog-actions" ref={element => { footer = element; }}>
           <Show when={confirmation()} keyed fallback={<Show when={failure()}><button type="button" data-button="quiet" onClick={() => failure()?.dismiss()}>{copy.close}</button></Show>}>{confirmation => {
-            // Each request gets its own buttons, so a press cannot decide the next one. The keyboard keeps its place: focus on a choice moves to the same choice of the next request.
             const focused = footer && document.activeElement instanceof HTMLElement ? Array.prototype.indexOf.call(footer.children, document.activeElement) : -1;
             const keep = (index: number) => (button: HTMLButtonElement) => { if (focused === index) queueFocus(() => button.focus()); };
 
