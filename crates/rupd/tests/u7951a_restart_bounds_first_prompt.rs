@@ -10,8 +10,11 @@ mod rupd_harness;
 #[path = "support/child_run.rs"]
 mod child_run;
 
+#[path = "support/in_process.rs"]
+mod in_process;
+
 use base64::{Engine, engine::general_purpose::STANDARD};
-use std::os::unix::fs::PermissionsExt;
+use in_process::Served;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -19,50 +22,14 @@ use std::time::Duration;
 
 use rpc::Client;
 use serde_json::{Value, json};
-use tokio::net::UnixListener;
 
-struct Run {
-    client: Client,
-    server: tokio::task::JoinHandle<std::io::Result<()>>,
-    daemon: Arc<rupd::Daemon>,
-}
-
-async fn start(project: &Path, clock: &Arc<AtomicI64>) -> Run {
-    let fake = project.join("fake-claude");
-    std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile read line; do printf '%s\\n' \"$line\" >> typed.log; done\n").unwrap();
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let rup = project.join("rup");
-    std::fs::write(&rup, "").unwrap();
-    let launcher = agents::claude_code::Launcher::new(
-        fake.to_str().unwrap(),
-        project.join("claude.json"),
-        rup,
-        None,
-    );
+async fn start(project: &Path, clock: &Arc<AtomicI64>) -> Served {
     let clock = Arc::clone(clock);
-    let (daemon, watchers) = rupd::test_support::daemon_with_clock(
-        project,
-        &project.join("data"),
-        launcher,
-        move || clock.load(Ordering::SeqCst),
-    );
-    let daemon = Arc::new(daemon);
-    let socket = project.join(format!("rupd-{}.sock", std::process::id()));
-    let _ = std::fs::remove_file(&socket);
-    let server = tokio::spawn(rupd::serve(
-        UnixListener::bind(&socket).unwrap(),
-        Arc::clone(&daemon),
-        watchers,
-    ));
-    let client = Client::connect(&socket).await.unwrap();
-    Run {
-        client,
-        server,
-        daemon,
-    }
+    let claude = "while read line; do printf '%s\\n' \"$line\" >> typed.log; done\n";
+    Served::start(project, claude, move || clock.load(Ordering::SeqCst)).await
 }
 
-async fn first_delivery(run: &Run, child: &str) -> Value {
+async fn first_delivery(run: &Served, child: &str) -> Value {
     let instructions = run
         .client
         .request("agent.instructions", json!({"id":child}))
@@ -173,7 +140,7 @@ async fn signal(client: &Client, node: &Value, payload: Value) {
         .unwrap();
 }
 
-async fn until_silent_idle(run: &Run, clock: &AtomicI64, node: &Value) {
+async fn until_silent_idle(run: &Served, clock: &AtomicI64, node: &Value) {
     clock.fetch_add(61_000, Ordering::SeqCst);
     until("the silent child idle", || async {
         (status(&run.client, node).await["kind"] == "idle").then_some(())

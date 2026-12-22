@@ -4,14 +4,15 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-use std::os::unix::fs::PermissionsExt;
+#[path = "support/in_process.rs"]
+mod in_process;
+
+use in_process::{HOLDS_ITS_TERMINAL, Served, launcher};
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
 use rpc::Client;
 use serde_json::{Value, json};
-use tokio::net::UnixListener;
 
 const BOUND: Duration = Duration::from_secs(10);
 
@@ -27,13 +28,11 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 struct Run {
-    user: Client,
+    served: Served,
     door_client: Client,
     door: String,
     key: String,
     dir: tempfile::TempDir,
-    server: tokio::task::JoinHandle<std::io::Result<()>>,
-    daemon: Arc<rupd::Daemon>,
 }
 
 impl Run {
@@ -48,94 +47,46 @@ impl Run {
         git(project, &["init", "-q", "-b", "main"]);
         git(project, &["add", "-A"]);
         git(project, &["commit", "-q", "-m", "seed"]);
-        let fake = project.join("fake-claude");
-        std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile read line; do :; done\n").unwrap();
-        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let rup = project.join("rup");
-        std::fs::write(&rup, "").unwrap();
-        let launcher = agents::claude_code::Launcher::new(
-            fake.to_str().unwrap(),
-            project.join("claude.json"),
-            rup,
-            None,
-        );
+        let launcher = launcher(project, HOLDS_ITS_TERMINAL);
         let data = project.join("data");
-        let (daemon, watchers) = match fault {
+        let opened = match fault {
             Some(op) => {
                 rupd::test_support::daemon_with_messages_fault(project, &data, launcher, || 1, op)
             }
             None => rupd::test_support::daemon_with_clock(project, &data, launcher, || 1),
         };
-        let daemon = Arc::new(daemon);
-        let socket = project.join("rupd.sock");
-        let server = tokio::spawn(rupd::serve(
-            UnixListener::bind(&socket).unwrap(),
-            Arc::clone(&daemon),
-            watchers,
-        ));
-        let user = Client::connect(&socket).await.unwrap();
-        user.request("project.setWorktrees", json!({"on": true, "check": null}))
-            .await
-            .unwrap();
-        let key = user.request("daemon.ping", Value::Null).await.unwrap()["projectKey"]
+        let served = Served::serve(project, opened).await;
+        served
+            .call("project.setWorktrees", json!({"on": true, "check": null}))
+            .await;
+        let key = served.call("daemon.ping", Value::Null).await["projectKey"]
             .as_str()
             .unwrap()
             .to_owned();
-        let door = user
-            .request("rail.createWorkstream", json!({"name": "Ship"}))
-            .await
-            .unwrap()["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        user.request("rail.startDoor", json!({"id": door}))
-            .await
-            .unwrap();
-        let door_client = Client::connect(&socket).await.unwrap();
-        door_client
-            .request(
-                "daemon.identify",
-                json!({"actor": {"kind": "agent", "id": door, "parent": null}}),
-            )
-            .await
-            .unwrap();
+        let door = served.workstream("Ship").await;
+        served.call("rail.startDoor", json!({"id": door})).await;
+        let door_client = served.as_agent(&door).await;
         let run = Self {
-            user,
+            served,
             door_client,
             door: door.clone(),
             key,
             dir,
-            server,
-            daemon,
         };
         run.turn(&door).await;
         run
     }
 
     async fn call(&self, method: &str, params: Value) -> Value {
-        self.user
-            .request(method, params)
-            .await
-            .unwrap_or_else(|err| panic!("{method}: {err}"))
+        self.served.call(method, params).await
     }
 
     async fn node(&self, id: &str) -> Value {
-        let tree = self.call("rail.tree", Value::Null).await;
-        tree.as_array()
-            .unwrap()
-            .iter()
-            .find(|n| n["id"] == id)
-            .cloned()
-            .unwrap_or(Value::Null)
+        self.served.node(id).await.unwrap_or(Value::Null)
     }
 
     async fn signal(&self, id: &str, payload: Value) {
-        let attempt = self.node(id).await["attempt"].clone();
-        self.call(
-            "agent.signal",
-            json!({"id": id, "attempt": attempt, "payload": payload}),
-        )
-        .await;
+        self.served.signal(id, payload).await;
     }
 
     async fn turn(&self, id: &str) {
@@ -264,8 +215,7 @@ impl Run {
     }
 
     async fn finish(self) {
-        self.server.abort();
-        self.daemon.stop_terminals().await.unwrap();
+        self.served.stop().await;
     }
 }
 
@@ -729,16 +679,7 @@ async fn pa16_another_workstreams_door_is_refused_the_restore() {
         .unwrap()
         .to_owned();
     run.call("rail.startDoor", json!({"id": other})).await;
-    let other_client = Client::connect(&run.dir.path().join("rupd.sock"))
-        .await
-        .unwrap();
-    other_client
-        .request(
-            "daemon.identify",
-            json!({"actor": {"kind": "agent", "id": other, "parent": null}}),
-        )
-        .await
-        .unwrap();
+    let other_client = run.served.as_agent(&other).await;
     let refused = other_client
         .request(
             "pad.restore",
