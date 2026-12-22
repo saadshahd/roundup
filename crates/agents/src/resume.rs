@@ -8,6 +8,9 @@ mod ack_timeout;
 mod extras;
 mod opencode_store;
 
+const APP_QUIT_LINE: &str =
+    "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.";
+
 /// How one A22 resume runs: how long it waits for the ack and what it continues.
 pub(super) struct Resumption<'a> {
     pub ack_bound: Duration,
@@ -215,6 +218,13 @@ impl Agents {
             Some(Slot::Running(run)) => Some(Box::new(run)),
             _ => None,
         };
+        let prompt = match old.as_ref().and_then(|run| run.ended_by()) {
+            Some(contracts::agent::EndedBy::AppQuit) => Some(match prompt {
+                Some(prompt) => format!("{APP_QUIT_LINE}\n\n{prompt}"),
+                None => APP_QUIT_LINE.to_owned(),
+            }),
+            _ => prompt.clone(),
+        };
         let (done_tx, done_rx) = oneshot::channel();
         runs.put(
             id,
@@ -226,7 +236,7 @@ impl Agents {
                 conversation_id: conversation_id.clone(),
                 fork: *fork,
                 cwd: saved_cwd.clone(),
-                prompt: prompt.clone(),
+                prompt,
                 starred: false,
                 terminal_id: None,
                 parked: VecDeque::new(),

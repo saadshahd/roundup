@@ -55,6 +55,7 @@ mod r8883;
 mod ra_call_paths;
 mod rail;
 mod rail_later;
+mod raq;
 mod rb8811;
 mod rd10550d;
 mod remove;
