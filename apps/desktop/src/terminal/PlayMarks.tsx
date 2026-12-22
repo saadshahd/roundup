@@ -8,7 +8,7 @@ import type { ConnectedProject } from "../state/connectedProject";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { doorTerminalId } from "../state/doorNode";
 import type { Screens } from "./screens";
-import type { Emulator } from "./emulator";
+import type { Emulator, ViewRows } from "./emulator";
 import type { PlayLine } from "./playLines";
 import { railAge } from "../shelf/Age";
 import { useDisplayNow } from "../state/clock";
@@ -31,7 +31,7 @@ const rowsOrigin = (host: HTMLElement) => {
  * while the pointer is over the line or the button has focus. A click runs the command in a shell the Agent owns (U7889b, c)
  * and shows that shell's Bubble (U7889d). Nothing is typed into the Agent's own Terminal.
  */
-export const PlayMarks = (props: { connected: ConnectedProject; agent: string; emulator: Emulator; host: HTMLElement; cell: () => { height: number; width: number } }) => {
+export const PlayMarks = (props: { connected: ConnectedProject; agent: string; emulator: Emulator; host: HTMLElement; viewRows: () => ViewRows | null }) => {
   // The parent keys this component by Agent and Terminal, so these props never change while it lives.
   const { connected, agent, emulator, host } = untrack(() => props);
   const { app, rail, events } = connected;
@@ -99,7 +99,7 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
   const region = host.parentElement ?? host;
 
   makeEventListener(region, "mousemove", (move) => {
-    const { height } = props.cell();
+    const height = props.viewRows()?.height ?? 0;
     const rows = rowsOrigin(host);
 
     setOrigin(rows);
@@ -125,7 +125,7 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
   };
 
   return (
-    <div class="play-marks" style={{ "--play-row-height": `${props.cell().height}px`, "--play-cell-width": `${props.cell().width}px`, "--play-top": `${origin().padTop}px`, "--play-left": `${origin().padLeft}px` }}>
+    <div class="play-marks" style={{ "--play-row-height": `${props.viewRows()?.height ?? 0}px`, "--play-cell-width": `${props.viewRows()?.cellWidth ?? 0}px`, "--play-top": `${origin().padTop}px`, "--play-left": `${origin().padLeft}px` }}>
       <For each={lines()}>{(line) => (
         <PlayMark
           name={copy.runPrinted(line.command)}
@@ -157,9 +157,7 @@ export const PlayMarksHost = (props: { connected: ConnectedProject; selected: ()
         const [agent = "", terminal = ""] = pair.split("\n");
         const host = untrack(props.screen);
 
-        return host ? <PlayMarks connected={props.connected} agent={agent} emulator={props.screens.emulatorFor(terminal)} host={host} cell={() => { const rows = props.screens.rows(terminal);
-
- return { height: rows?.height ?? 0, width: rows?.cellWidth ?? 0 }; }} /> : null;
+        return host ? <PlayMarks connected={props.connected} agent={agent} emulator={props.screens.emulatorFor(terminal)} host={host} viewRows={() => props.screens.rows(terminal)} /> : null;
       }}
     </Show>
   );
