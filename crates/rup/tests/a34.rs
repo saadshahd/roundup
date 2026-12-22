@@ -1,12 +1,5 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-#![allow(clippy::panic, clippy::indexing_slicing)]
-#![allow(dead_code)]
-#[path = "e2e/daemon.rs"]
-mod daemon;
-#[path = "e2e/removal.rs"]
-mod removal;
-#[path = "a34/shutdown.rs"]
 mod shutdown;
+use crate::{daemon, removal};
 use contracts::agent::RailNode;
 use daemon::start;
 use removal::{agent_in, pad_in, pads, todo_in, todos, workstream};

@@ -7,9 +7,10 @@ async fn a39_the_placement_call_is_one_slim_request() {
         command
             .args([
                 "--exact",
-                "a39_the_placement_call_is_one_slim_request",
+                "door_actions::placement_and_removal::a39_the_placement_call_is_one_slim_request",
                 "--nocapture",
             ])
+            .env_remove("ENABLE_TOOL_SEARCH")
             .env("ROUNDUP_A39_OBSERVER_CHILD", "1");
         for name in agents::claude_code::MARKERS {
             command.env(name, "must-be-stripped");
@@ -20,6 +21,11 @@ async fn a39_the_placement_call_is_one_slim_request() {
             "{}\n{}",
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("test result: ok. 1 passed"),
+            "the restarted process ran no test: {}",
+            String::from_utf8_lossy(&output.stdout)
         );
         return;
     }

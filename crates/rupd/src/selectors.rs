@@ -299,13 +299,33 @@ impl Daemon {
         if inputs == Inputs::Clear
             && let Some(Value::Array(agents)) = params.get_mut("agents")
         {
-            for agent in agents.iter_mut() {
-                if let Err(error) = string(&nodes, actor, last_id, agent, false)
-                    && error.code != code::NOT_FOUND
-                {
-                    return Err(error);
+            let mut resolved: Vec<Value> = Vec::new();
+            for mut agent in std::mem::take(agents) {
+                let parts = match string(&nodes, actor, last_id, &mut agent, false) {
+                    Ok(()) => vec![agent],
+                    Err(error) if error.code != code::NOT_FOUND => return Err(error),
+                    Err(_) => match agent.as_str() {
+                        Some(text) if text.contains(',') => text
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|part| !part.is_empty())
+                            .map(|part| Value::String(part.to_owned()))
+                            .collect(),
+                        _ => vec![agent],
+                    },
+                };
+                for mut part in parts {
+                    if let Err(error) = string(&nodes, actor, last_id, &mut part, false)
+                        && error.code != code::NOT_FOUND
+                    {
+                        return Err(error);
+                    }
+                    if !resolved.contains(&part) {
+                        resolved.push(part);
+                    }
                 }
             }
+            *agents = resolved;
         }
         if inputs == Inputs::Rewind
             && let Some(Value::Array(turns)) = params.get_mut("turns")

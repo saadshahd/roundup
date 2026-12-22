@@ -42,11 +42,15 @@ const sameNode = (a: ProjectNode, b: ProjectNode): boolean => {
   return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key]);
 };
 
+type FoldRow = Extract<RailRow, { kind: "fold" }>;
+
+const sameFold = (a: FoldRow, b: FoldRow): boolean => a.depth === b.depth && a.parent === b.parent && a.group === b.group && a.status === b.status && a.count === b.count && a.open === b.open && a.trail === b.trail;
+
 const sameRow = (a: RailRow, b: RailRow): boolean => {
   if (a.kind === "node" && b.kind === "node") return sameNode(a.node, b.node) && a.depth === b.depth && a.children === b.children && a.trail === b.trail
     && (a.collapsed === null ? b.collapsed === null : b.collapsed !== null && sameList(a.collapsed.agents, b.collapsed.agents));
 
-  return a.kind === "fold" && b.kind === "fold" && a.depth === b.depth && a.parent === b.parent && a.group === b.group && a.status === b.status && a.count === b.count && a.open === b.open && a.trail === b.trail;
+  return a.kind === "fold" && b.kind === "fold" && sameFold(a, b);
 };
 
 const cancelTranslates = (row: HTMLElement) => {

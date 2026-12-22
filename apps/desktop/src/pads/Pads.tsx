@@ -45,6 +45,7 @@ import { usePadList } from "./padList";
 import { PadClearedLines } from "./PadClearedLines";
 import { usePadRead } from "./padRead";
 import { createRowReveal } from "../ui/rowReveal";
+import { selectionOf } from "../state/storage";
 
 const NameRecovery = (props: { app: Pick<App, "writeClipboardText">; text: string; failure: Failure; label: string; discard: () => void }) => <>
   <CopyButton app={props.app} text={props.text} onSuccess={() => props.failure.clear()} onFailure={error => props.failure.show(copy.copyDraftFailure(String(error)))}>{props.label}</CopyButton>
@@ -108,7 +109,7 @@ export const Pads = () => {
 
   const capture = (text = name()) => {
     if (invalid()) return;
-    const caret = input ? { start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0, direction: input.selectionDirection ?? "none" } : null;
+    const caret = input ? selectionOf(input) : null;
     draft.keep({ name: text, home }, caret);
   };
 

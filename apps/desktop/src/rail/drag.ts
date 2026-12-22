@@ -1,4 +1,5 @@
 import { createEffect, createSignal } from "solid-js";
+import { makeEventListener } from "@solid-primitives/event-listener";
 import type { ConnectedProject } from "../state/connectedProject";
 import { ROW } from "./rows";
 
@@ -53,20 +54,15 @@ export const createRailDrag = (rail: ConnectedProject["rail"], container: () => 
       openRow(id);
     };
 
-    window.addEventListener("pointerdown", press, { capture: true });
-    window.addEventListener("pointermove", follow, { capture: true });
-    window.addEventListener("pointerup", release, { capture: true });
-    window.addEventListener("keydown", clear, { capture: true });
-    // listener-owner: this effect's cleanup removes it with the window listeners when the tree element changes.
-    tree.addEventListener("keydown", enter, { capture: true });
+    const stops = [
+      makeEventListener(window, "pointerdown", press, { capture: true }),
+      makeEventListener(window, "pointermove", follow, { capture: true }),
+      makeEventListener(window, "pointerup", release, { capture: true }),
+      makeEventListener(window, "keydown", clear, { capture: true }),
+      makeEventListener(tree, "keydown", enter, { capture: true }),
+    ];
 
-    return () => {
-      window.removeEventListener("pointerdown", press, { capture: true });
-      window.removeEventListener("pointermove", follow, { capture: true });
-      window.removeEventListener("pointerup", release, { capture: true });
-      window.removeEventListener("keydown", clear, { capture: true });
-      tree.removeEventListener("keydown", enter, { capture: true });
-    };
+    return () => stops.forEach(stop => stop());
   });
 
   return { railStep, pointerOutside };
