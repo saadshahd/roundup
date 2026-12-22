@@ -494,11 +494,14 @@ async fn project(extensions: &Path) -> Fx {
     let root = tempfile::tempdir().unwrap();
     let data = root.path().join("data");
     let (mut daemon, watchers) = Daemon::open(&data).unwrap();
-    daemon.extensions = crate::extensions::Host::for_test(
+    let mut host = crate::extensions::Host::for_test(
         extensions.to_path_buf(),
         "node",
         Duration::from_secs(10),
     );
+    let secrets = Arc::new(crate::extensions::secrets::Memory::default());
+    host.secrets = Arc::clone(&secrets) as _;
+    daemon.extensions = host;
     let daemon = Arc::new(daemon);
     let (events, _) = daemon.subscribe();
     let socket = root.path().join("ext.sock");
@@ -511,6 +514,7 @@ async fn project(extensions: &Path) -> Fx {
         root,
         socket,
         daemon,
+        secrets,
         events,
     }
 }
