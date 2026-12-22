@@ -19,9 +19,11 @@ fn u4593_only_tools_that_take_an_agent_or_owner_say_how_to_name_one() {
         ("todo.create", true, true),
         ("todo.list", true, true),
         ("project.todoAssign", true, true),
+        // Its `id` is the Agent whose report is accepted.
+        ("message.acceptResult", true, false),
         // An `id` that names a Todo or a Message, and a self id the shim fills.
         ("todo.get", false, false),
-        ("message.acceptResult", false, false),
+        ("message.get", false, false),
         ("agent.context", false, false),
         ("terminal.read", false, false),
         ("pad.read", false, false),
