@@ -2,8 +2,6 @@ use contracts::action::{ActionArg, ActionRow, ArgType, RunParams};
 use rpc::{RpcError, code};
 use serde_json::{Map, Value, json};
 
-/// The rows an Extension's `register` declared, with a cause for each declaration that is not one
-/// (UA3's `pattern`, a malformed argument).
 pub(super) fn declared_rows(actions: &[Value]) -> (Vec<ActionRow>, Vec<String>) {
     let mut rows: Vec<ActionRow> = Vec::new();
     let mut causes = Vec::new();
@@ -42,7 +40,6 @@ pub(super) fn declared_rows(actions: &[Value]) -> (Vec<ActionRow>, Vec<String>) 
     (rows, causes)
 }
 
-/// NA1's pattern: `noun.verb`, each lowercase words joined by `-`.
 fn valid_name(name: &str) -> bool {
     let word = |part: &str| {
         !part.is_empty()
@@ -54,7 +51,6 @@ fn valid_name(name: &str) -> bool {
         .is_some_and(|(noun, verb)| word(noun) && word(verb))
 }
 
-/// NA3: the arguments the hook sees, typed, or `INVALID_PARAMS` naming the one that is wrong.
 pub(super) fn check_args(row: &ActionRow, run: &RunParams) -> Result<Map<String, Value>, RpcError> {
     let invalid = |message: String| RpcError::new(code::INVALID_PARAMS, message);
     let mut args = Map::new();

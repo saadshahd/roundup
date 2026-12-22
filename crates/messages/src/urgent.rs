@@ -50,6 +50,15 @@ impl Messages {
         for message in taken {
             ctx.emit(EventData::MessageDelivered(message.into()));
         }
+        if !lines.is_empty()
+            && self
+                .inner
+                .inbox
+                .get()
+                .is_some_and(|inbox| inbox.take_door_interrupt(&p.id))
+        {
+            lines.insert(0, agents::DOOR_INTERRUPT_LINE.to_owned());
+        }
         Ok(contracts::message::Urgent {
             text: lines.join("\n"),
         })
