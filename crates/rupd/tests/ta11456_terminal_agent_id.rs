@@ -201,6 +201,23 @@ async fn ta11456a_an_unknown_terminal_id_says_it_is_not_a_terminal() {
 }
 
 #[tokio::test]
+async fn ta11685_a_gone_terminal_id_says_to_read_the_rail_again() {
+    let w = World::start().await;
+    for method in TOOLS {
+        let message = failure(&w.user, method, "99999").await;
+        assert!(message.contains("-32001"), "{method}: {message}");
+        assert!(
+            message.contains("may have ended and been removed since rail.tree was read"),
+            "{method}: {message}"
+        );
+        assert!(
+            message.contains("read rail.tree again"),
+            "{method}: {message}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn ta11456a_an_agent_id_names_that_agents_terminal() {
     let w = World::start().await;
     let m = w.workstream("w1").await;
@@ -212,6 +229,10 @@ async fn ta11456a_an_agent_id_names_that_agents_terminal() {
         let message = failure(&w.user, method, &agent).await;
         assert!(message.contains("rail.tree"), "{method}: {message}");
         assert!(message.contains("-32001"), "{method}: {message}");
+        assert!(
+            !message.contains("read rail.tree again"),
+            "{method}: {message}"
+        );
         assert!(
             message.contains(&format!("terminal {agent};")),
             "{method}: {message}"
