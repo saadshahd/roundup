@@ -2,7 +2,7 @@
 use super::*;
 
 #[tokio::test(start_paused = true)]
-async fn dl11566c_a_held_worktree_is_listed_once_until_its_watch_reports_a_change() {
+async fn dl11566c_a_watched_worktree_is_listed_once_until_its_watch_reports_a_change() {
     let fixture = Fixture::new(1, no_pull(), false).await;
     let id = &fixture.ids[0];
     let kept = fixture
