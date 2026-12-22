@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use crate::machine;
+use backon::{ConstantBuilder, Retryable};
 use contracts::bubble_rule;
 use contracts::{Actor, ActorKind, agent, terminal, workstream};
 use rmcp::model::{
@@ -581,15 +582,16 @@ impl Shim {
     }
 
     async fn connect_waiting(&self) -> Result<rpc::Client, Gone> {
-        let until = tokio::time::Instant::now() + RECONNECT_WAIT;
-        loop {
-            match self.connect().await {
-                Err(Gone::Unreachable(_, _)) if tokio::time::Instant::now() < until => {
-                    tokio::time::sleep(RECONNECT_STEP).await;
-                }
-                done => return done,
-            }
-        }
+        (|| self.connect())
+            .retry(
+                ConstantBuilder::default()
+                    .with_delay(RECONNECT_STEP)
+                    .with_max_times(
+                        (RECONNECT_WAIT.as_millis() / RECONNECT_STEP.as_millis()) as usize,
+                    ),
+            )
+            .when(|gone| matches!(gone, Gone::Unreachable(_, _)))
+            .await
     }
 
     /// B20: whether this Agent is a Door. A Daemon that cannot say leaves the tool out, and says so.
