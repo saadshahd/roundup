@@ -1,4 +1,3 @@
-/** Renderer monotonic milliseconds, separate from native receipt time. */
 export type IdleEvidence = {
   seq: number;
   at_ms: number;
