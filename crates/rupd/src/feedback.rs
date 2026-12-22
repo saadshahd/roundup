@@ -165,7 +165,7 @@ impl Daemon {
         Self::agent_only(conn, "feedback.draft")?;
         if !self.automatic_reports() {
             return Err(RpcError::new(
-                code::INVALID_PARAMS,
+                code::CONFLICT,
                 "Automatic reports are off in Settings; draft nothing",
             ));
         }
