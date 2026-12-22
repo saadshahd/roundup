@@ -66,7 +66,7 @@ it("u11246b_the_top_line_names_the_pick_and_its_why", async () => {
   page.getByText("91% of its month left, used slower than the month passes.");
 });
 
-it("u11246b_every_plan_out_names_the_free_models", async () => {
+it("u11246b_every_other_engine_out_names_opencode", async () => {
   const { page } = await mount(() => status({ pick: { engine: "opencode", label: "OpenCode free models", why: "Every plan engine is out." } }));
   await page.findByText("New Agents start on OpenCode free models.");
 });
@@ -181,11 +181,12 @@ it("u11246f_the_sections_start_folded_and_open_by_keyboard", async () => {
   }
 });
 
-it("u11246f_how_roundup_picks_lists_the_four_rules", async () => {
+it("u11246f_how_roundup_picks_lists_the_four_rules_and_the_order", async () => {
   const { page } = await mount(() => status());
   fireEvent.click(await page.findByRole("button", { name: "How roundup picks" }));
 
   for (const rule of ["Your order", "Out means skip", "OpenCode last", "Off means never"]) expect(await page.findByText(rule)).toBeTruthy();
+  page.getByText(copy.enginesRuleMostLine);
 });
 
 it("u11246f_last_7_days_lists_sessions_per_engine", async () => {

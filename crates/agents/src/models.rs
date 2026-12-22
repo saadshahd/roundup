@@ -190,14 +190,12 @@ pub(crate) fn auto_candidates(
 }
 
 pub(crate) fn default_order() -> Vec<String> {
-    [
-        claude_code::engines()[0].0,
-        codex::engine().0,
-        agy::engine().0,
-        opencode::engine().0,
-    ]
-    .map(str::to_owned)
-    .to_vec()
+    claude_code::engines()
+        .iter()
+        .map(|engine| engine.0)
+        .chain([codex::engine().0, agy::engine().0, opencode::engine().0])
+        .map(str::to_owned)
+        .collect()
 }
 
 pub(crate) fn ordered(kept: &[String]) -> Vec<String> {
@@ -572,43 +570,6 @@ mod tests {
             )
             .is_err()
         );
-    }
-
-    #[test]
-    fn ar8_an_engine_with_no_reading_routes_after_every_engine_with_one() {
-        let cc = claude_code::engines()[0].0;
-        let cx = codex::engine().0;
-        let reader: crate::limits::Reader = std::sync::Arc::new(|_| Err("down".into()));
-        let limits = crate::limits::Limits::new(vec![(cc, reader.clone()), (cx, reader)]);
-        let read = auto_route::Reading::from_windows(
-            &[auto_route::Window {
-                used_pct: 70.0,
-                resets_at: i64::MAX,
-                window_secs: 604_800,
-            }],
-            0,
-            3.0,
-        );
-        limits.settle(cc, Ok(vec![(String::new(), read)]), 1);
-        let both = |id: &str| id == cc || id == cx;
-        let routed = route_auto(
-            auto_route::WorkClass::Fix,
-            &default_order(),
-            both,
-            &History::default(),
-            &limits,
-        )
-        .unwrap();
-        assert_eq!(routed.engine, cc);
-        let only_unread = route_auto(
-            auto_route::WorkClass::Fix,
-            &default_order(),
-            |id| id == cx,
-            &History::default(),
-            &limits,
-        )
-        .unwrap();
-        assert_eq!(only_unread.engine, cx);
     }
 
     #[test]
