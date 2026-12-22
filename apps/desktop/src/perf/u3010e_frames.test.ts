@@ -6,7 +6,6 @@ const WINDOWS = { warmup: 100, sample: 600, idle: 300 };
 
 const describing = { workload: "glyphs", engine: "chromium", timerResolutionMs: 0.1, userAgent: "test" } as const;
 
-/** A frame clock the test steps: each `step` delivers one frame at the given timestamp. */
 const clock = (hidden = () => false) => {
   let next: ((at: number) => void) | null = null;
   let wall: (() => void) | null = null;
@@ -16,7 +15,6 @@ const clock = (hidden = () => false) => {
     frame: (callback) => void (next = callback),
     hidden,
     now: () => now,
-    // The rendering update of a frame costs 3 ms on this clock.
     afterUpdate: (callback) => {
       now += 3;
       callback();

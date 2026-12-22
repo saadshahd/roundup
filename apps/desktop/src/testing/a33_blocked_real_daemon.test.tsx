@@ -9,8 +9,6 @@ import { rowStatusLabel } from "./rowTip";
 
 afterEach(cleanup);
 
-// The real creator/Stop-hook join and Todo mutations remain in rup's
-// a33_completing_the_blocker_reads_idle; this observes the App consuming Status.
 it("a33_the_row_reads_blocked_with_its_waits_on_line_then_idle_when_the_blocker_completes", async () => {
   const app = createFakeApp();
 

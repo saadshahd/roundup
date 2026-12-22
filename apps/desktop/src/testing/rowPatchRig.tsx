@@ -15,7 +15,6 @@ export const padRow = (name: string, over: Partial<Pad> = {}): Pad => ({ incarna
 
 export const todoRow = (id: number, over: Partial<Todo> = {}): Todo => ({ id, title: `todo ${id}`, body: "", done: false, revision: 1, blockers: [], blocked: false, created_at: 0, updated_at: 0, creator: USER, home: null, owner: null, refs: [], priority: null, pr: null, ...over });
 
-/** The Pad and Todo lists over a fake Daemon whose stores a test changes before it sends the push; `count` is the calls of a method so far. */
 export const openLists = async (pads: Pad[], todos: Todo[]) => {
   const app = createFakeApp();
   const padStore: PadStore = { pads, history: [] };
