@@ -7,7 +7,7 @@ import { createRoot, createEffect, getOwner, onCleanup, runWithOwner, type Owner
 import { terminalType, followAppAppearance } from "../settings/preferences";
 import { DEFAULT_FONT_SIZE } from "./fontSize";
 import { attachLinkGestures } from "./linkGestures";
-import { terminalTokens, loadDefaultFaces, loadEffectiveFont, remeasure } from "./fonts";
+import { terminalTokens, loadDefaultFaces, loadEffectiveFont, remeasureOnceIfFallback, remeasure } from "./fonts";
 import { attachNativeMenu } from "./nativeMenu";
 import { paintSelection } from "./selectionPaint";
 import { arabicRuns, atlasTrimmer, leaveWebgl, loadWebgl, releaseWebgl } from "./renderer";
@@ -580,11 +580,12 @@ export const createXtermEmulators = (
       fontsReady = true;
 
       if (element.parentElement && !disposed) {
-        prepareFontChange();
-        remeasure(terminal);
+        remeasureFallback();
         size();
       }
     }) : undefined;
+
+    let remeasureFallback = () => {};
 
     let fontChanged = false;
     let fontViewport: IMarker | null = null;
@@ -800,6 +801,7 @@ export const createXtermEmulators = (
 
     const open = () => {
       if (!opened) {
+        remeasureFallback = remeasureOnceIfFallback(terminal, prepareFontChange);
         terminal.open(element);
         const { element: terminalElement } = terminal;
 
@@ -867,10 +869,7 @@ export const createXtermEmulators = (
       if (document.fonts) {
         await effectiveFont();
 
-        if (!disposed) {
-          prepareFontChange();
-          remeasure(terminal);
-        }
+        if (!disposed) remeasureFallback();
       }
 
       signal?.throwIfAborted();
