@@ -235,8 +235,6 @@ pub(crate) fn files(
         .collect())
 }
 
-/// The `key: value` pairs between a leading `---` line and the next one. `None` when the block
-/// never closes or a line in it is neither a pair nor a continuation. No block gives no pairs.
 pub(crate) fn front_matter(text: &str) -> Option<BTreeMap<String, String>> {
     let mut lines = text.lines();
     let mut fields = BTreeMap::new();

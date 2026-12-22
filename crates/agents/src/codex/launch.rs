@@ -1,10 +1,9 @@
 //! CA2, A9254b: what an Agent's Codex is started with: `--cd <cwd>`, `-c` overrides for the Model,
 //! the Effort, the Brief, the `roundup` MCP server and the hooks, and the opening prompt as the
 //! final positional. The hooks are `UserPromptSubmit` for naming, with its trust, and the pinned
-//! moo.md plugins' own; CA9 lists those plugins' skills after the Brief. CA6: no other flag, since
-//! a Codex release may lack it. The user's login stays in the vendor's own home: nothing is set or
-//! copied there, and the only reads there are whether a moo plugin is installed and the configured
-//! Model (CA7).
+//! moo.md plugins' own. CA6: no other flag, since a Codex release may lack it. The user's login stays
+//! in the vendor's own home: nothing is set or copied there, and the only reads there are whether a
+//! moo plugin is installed and the configured Model (CA7).
 
 use crate::Role;
 use crate::brief;
@@ -240,8 +239,6 @@ pub(super) fn launch_with(
     Ok((argv, env))
 }
 
-/// What the moo plugins roundup brings add to a launch: hook groups by event, the environment
-/// those hooks read, and the skill list (empty when it brings none).
 #[derive(Default)]
 struct Moo {
     hooks: BTreeMap<String, Vec<Value>>,
@@ -282,8 +279,7 @@ fn unpack_moo(
             ));
         }
     }
-    // An earlier launch may have left a plugin since installed, or an older pin's files, and the
-    // unpacked tree must hold exactly the selection.
+    // An earlier launch's files must go: the unpacked tree holds exactly this selection.
     discard_dir(&moo).map_err(RpcError::internal)?;
     materialize_selected(&moo, MANIFEST, &bundled).map_err(RpcError::internal)?;
     let exports = |name: &str| {
@@ -329,9 +325,7 @@ fn unpack_moo(
     })
 }
 
-/// CA9: the skills of the plugins `names` unpacked under `root`, for the model to read by path:
-/// Codex lists a skill itself only from its own home. The wording follows Codex's own skill list,
-/// so a skill here and an installed one are used alike.
+/// CA9: Codex lists a skill itself only from its own home, so the model reads these by path.
 pub(super) fn skill_list(root: &Path, names: &[&str]) -> Result<String, RpcError> {
     let mut list = format!(
         "## Skills\n\nA skill is a set of local instructions to follow that is stored in a `SKILL.md` \
@@ -346,7 +340,6 @@ pub(super) fn skill_list(root: &Path, names: &[&str]) -> Result<String, RpcError
             .map(|entry| entry.map(|entry| entry.path()))
             .collect::<std::io::Result<_>>()
             .map_err(RpcError::internal)?;
-        // A `skills/` folder also holds code the skills share, which is no skill.
         skills.retain(|entry| entry.join("SKILL.md").is_file());
         skills.sort();
         for skill in skills {
@@ -354,7 +347,6 @@ pub(super) fn skill_list(root: &Path, names: &[&str]) -> Result<String, RpcError
                 std::fs::read_to_string(skill.join("SKILL.md")).map_err(RpcError::internal)?;
             let broken = || RpcError::internal(format!("{} has no description", skill.display()));
             let fields = front_matter(&text).ok_or_else(broken)?;
-            // A skill only the user may call is not the model's to pick.
             if fields
                 .get("disable-model-invocation")
                 .is_some_and(|value| value.eq_ignore_ascii_case("true"))

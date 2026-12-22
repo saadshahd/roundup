@@ -693,7 +693,6 @@ fn ca2_a_moo_plugin_installed_in_codex_gets_no_hook_from_roundup() {
     assert!(!hooks["UserPromptSubmit"].contains("hope"));
 }
 
-/// The `developer_instructions` value of an argv.
 fn instructions(argv: &[String]) -> String {
     let value = argv
         .iter()
