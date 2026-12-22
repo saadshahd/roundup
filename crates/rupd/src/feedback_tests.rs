@@ -869,6 +869,19 @@ async fn af25_a_call_naming_a_removed_agent_records_no_call() {
 }
 
 #[tokio::test]
+async fn af24_a_removed_agents_name_stays_given_after_restart() {
+    let mut s = setup(&gh_of("2.103.3"));
+    let sender = mode(&s).await;
+    let gone = named_mode(&s, "Fix Report Dialog").await;
+    call(&s.daemon, "rail.remove", json!({"id": gone})).await;
+    reopened(&mut s);
+    let reply = send_note(&s, &sender, "Fix Report Dialog").await;
+    assert_eq!(reply["error"]["code"], code::NOT_FOUND, "{reply}");
+    assert!(drafts(&s).await.is_empty());
+    assert_eq!(count(&s, &sender).await, 0);
+}
+
+#[tokio::test]
 async fn af25_a_call_naming_an_agent_never_given_still_records() {
     let s = setup(&gh_of("2.103.3"));
     let sender = mode(&s).await;
@@ -884,6 +897,19 @@ async fn af25_a_call_naming_an_agent_never_given_still_records() {
     }
     assert!(!drafts(&s).await.is_empty());
     assert!(count(&s, &sender).await > 0);
+}
+
+#[tokio::test]
+async fn af24_a_name_never_given_still_records_after_restart() {
+    let mut s = setup(&gh_of("2.103.3"));
+    let sender = mode(&s).await;
+    let gone = named_mode(&s, "Fix Report Dialog").await;
+    call(&s.daemon, "rail.remove", json!({"id": gone})).await;
+    reopened(&mut s);
+    let reply = send_note(&s, &sender, "Never Given").await;
+    assert_eq!(reply["error"]["code"], code::NOT_FOUND, "{reply}");
+    assert_eq!(drafts(&s).await.len(), 1);
+    assert_eq!(count(&s, &sender).await, 1);
 }
 
 #[path = "feedback_send_tests.rs"]

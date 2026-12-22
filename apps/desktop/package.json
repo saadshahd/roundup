@@ -51,6 +51,7 @@
     "@xterm/xterm": "6.1.0-beta.338",
     "@xyflow/system": "1.0.1",
     "d3-hierarchy": "3.1.2",
+    "dequal": "2.0.3",
     "diff": "^9.0.0",
     "elkjs": "0.9.3",
     "flatted": "3.4.4",

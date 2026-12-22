@@ -7,7 +7,6 @@ import { hostIn } from "./dollar.ts";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-/** A temp Project on `main`, with a Worktree on `hum/1` that holds a change; the test's own cwd is no Project. */
 const project = () => {
 	const dir = mkdtempSync(join(tmpdir(), "hu87-"));
 	const root = join(dir, "project");
