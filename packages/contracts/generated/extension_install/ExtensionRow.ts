@@ -9,4 +9,5 @@ export type ExtensionRow = {
 	on: boolean,
 	value?: string | null,
 	chosen: boolean,
+	appWide: boolean,
 };

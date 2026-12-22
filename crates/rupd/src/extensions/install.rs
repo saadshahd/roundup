@@ -265,6 +265,7 @@ impl Host {
                 source: ExtensionSource::Installed,
                 version: manifest.version,
                 value: manifest.value,
+                app_wide: manifest.app_wide,
             },
             scan,
         ))
@@ -303,6 +304,7 @@ impl Host {
                 source: ExtensionSource::Installed,
                 version: manifest.version,
                 value: manifest.value,
+                app_wide: manifest.app_wide,
             },
             scan,
         ))
