@@ -8,6 +8,8 @@ use super::{Reads, integrated, patch_id, shape};
 
 const CAP: usize = 20_000;
 const NONE: &str = "-";
+pub(super) const SCHEMA: &str =
+    include_str!("../../../storage/migrations/project/0111-git-facts.sql");
 
 struct Table {
     db: Connection,
@@ -35,7 +37,10 @@ impl crate::worktree::Git {
 impl Commits {
     pub(crate) fn in_memory(cap: usize) -> Self {
         Self {
-            table: Mutex::new(Connection::open_in_memory().ok().and_then(Table::open)),
+            table: Mutex::new(Connection::open_in_memory().ok().and_then(|db| {
+                db.execute_batch(SCHEMA).ok()?;
+                Table::open(db)
+            })),
             cap,
         }
     }
@@ -129,15 +134,7 @@ impl Commits {
 impl Table {
     fn open(db: Connection) -> Option<Self> {
         db.busy_timeout(std::time::Duration::from_secs(5)).ok()?;
-        db.execute_batch(
-            "PRAGMA synchronous = OFF;
-             CREATE TABLE IF NOT EXISTS git_facts (
-                 kind TEXT NOT NULL, a TEXT NOT NULL, b TEXT NOT NULL, value TEXT NOT NULL,
-                 used INTEGER NOT NULL, PRIMARY KEY (kind, a, b)
-             ) WITHOUT ROWID;
-             CREATE INDEX IF NOT EXISTS git_facts_used ON git_facts (used);",
-        )
-        .ok()?;
+        db.execute_batch("PRAGMA synchronous = OFF;").ok()?;
         let (rows, clock) = db
             .query_row(
                 "SELECT count(*), coalesce(max(used), 0) FROM git_facts",

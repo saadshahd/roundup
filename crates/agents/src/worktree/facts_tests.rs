@@ -4,7 +4,7 @@ use std::path::Path;
 
 use git2::{Oid, Repository};
 
-use super::Commits;
+use super::{Commits, SCHEMA};
 use crate::worktree::Git;
 use crate::worktree::fold::tests::{commit_file, repository, worktree};
 use crate::worktree::fold::{Changes, Reads};
@@ -53,6 +53,10 @@ fn gf11663a_a_fold_after_restart_reads_no_patch_id() {
         .unwrap();
     fixture.repo.set_head("refs/heads/agent").unwrap();
     let db = root.join("agents.db");
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(SCHEMA)
+        .unwrap();
 
     let first = Git::with_path("");
     first.keep_facts(&db);
@@ -120,6 +124,10 @@ fn gf11663c_a_changed_tip_or_target_id_is_a_new_fact() {
     let fixture = landed(dir.path());
     let (repo, init) = (&fixture.repo, fixture.init);
     let db = dir.path().join("facts.db");
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(SCHEMA)
+        .unwrap();
     let commits = Commits::default();
     commits.store(&db);
 
