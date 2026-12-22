@@ -1,4 +1,3 @@
-//! A3308: the persisted Auto choice, changed only by the user.
 use super::*;
 use contracts::workstream::AutoParams;
 

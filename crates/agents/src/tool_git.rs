@@ -1,5 +1,3 @@
-//! OSW1, OSW2, U8041a, SCW2: the git a tool-call Signal reads, taken before `runs` and `rail` are locked.
-
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -7,10 +5,8 @@ use super::*;
 use crate::agent;
 use crate::hooks::Shell;
 
-/// What `Shared::read_tool_git` found for one tool-call Signal.
 #[derive(Default)]
 pub(super) struct ToolGit {
-    /// The checkout and HEAD of a written file no recorded start covers.
     pub(super) start: Option<(std::path::PathBuf, String)>,
     pub(super) shell: ShellRead,
 }
@@ -24,9 +20,6 @@ pub(super) enum ShellRead {
 }
 
 impl Shared {
-    /// The git reads a tool-call Signal needs, taken while neither `runs` nor `rail` is locked, so a slow
-    /// repository never stalls a Terminal write (the write's caller is found under `runs`). Recorded
-    /// edits, starts and other Agents' writes (SCW2) are read under `runs` for a moment, git after.
     pub(super) fn read_tool_git(&self, id: &str, payload: &serde_json::Value) -> ToolGit {
         let writes = crate::hooks::writes(payload);
         if writes.paths.is_empty() && writes.shell.is_none() {
@@ -81,9 +74,6 @@ impl Shared {
         ToolGit { start, shell }
     }
 
-    /// OSW1, OSW2, SCW2: the checkouts a shell call lists when it starts, and the files it owns when
-    /// it ends less other Agents' writes meanwhile, as `read_tool_git` read them. The HEAD each
-    /// checkout stood at is the Agent's start there (U8041a), recorded before the call can commit.
     pub(super) fn own_shell_call(agent_facts: &mut agent::Facts, read: ShellRead) {
         match read {
             ShellRead::Nothing => {}
@@ -103,8 +93,6 @@ impl Shared {
         }
     }
 
-    /// OSW5: a shell listing read for a Signal that is then not applied (an earlier Attempt, a
-    /// stopping Agent) is still the Agent's, so the call's files are owned, never dropped.
     pub(super) fn keep_shell_read(
         runs: &mut crate::rail_view::RunsGuard<'_>,
         id: &str,

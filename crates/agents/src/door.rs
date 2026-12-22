@@ -1,7 +1,6 @@
 use super::*;
 
 impl Shared {
-    /// F5: scan Door `id`, whose program's arguments hold `marker`, from the next tick on.
     pub(super) fn scan_door(self: &Arc<Self>, id: &str, marker: String) -> Result<(), RpcError> {
         self.scan
             .doors
@@ -51,7 +50,6 @@ impl Shared {
         doors.keys().any(may_start) || runs.iter().any(|(_, agent)| !agent.facts.strays.is_empty())
     }
 
-    /// F5: read the process table once if a Door runs, and announce each Door whose strays changed.
     pub(super) async fn scan_once(&self) {
         let live: Vec<(String, String)> = {
             let runs = self.runs();
@@ -123,13 +121,10 @@ pub(super) enum First {
 }
 
 impl Agents {
-    /// A4452c: type the reserved user text only into the matching fresh, idle Mode Agent.
-    /// The coordinator persists its Typing fence before calling; never retry this effect.
     pub async fn mode_prompt(&self, id: &str, attempt: &str, text: &str) -> Result<(), RpcError> {
         if self.adapter_of(id)?.delivers_prompt() {
             return Ok(());
         }
-        // A7498a: only this wait ends as a known failure; nothing is typed until it is over.
         let ready = async {
             loop {
                 let observed = self.shared.events.observed.notified();
@@ -194,14 +189,10 @@ impl Agents {
         self.shared.first_prompt_bound
     }
 
-    /// Stop the program before a fresh Mode Agent run.
     pub async fn stop_before_restart(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
         self.shared.stop(actor, id).await
     }
 
-    /// A4452c: start a fresh Mode Agent run on `prompt` and await its start within `bound`.
-    /// A4665: a failed start is retryable only after no launched program remains;
-    /// unconfirmed cleanup returns UNKNOWN_OUTCOME to keep the coordinator's fence.
     pub async fn restart_mode(
         &self,
         ctx: &Ctx,
@@ -211,7 +202,6 @@ impl Agents {
     ) -> Result<RailNode, RpcError> {
         let id = params.id.as_str();
         let parked = self.shared.node(id)?;
-        // A7494c: a nested Mode restarts as a root Mode does.
         let under_root = parked.parent.as_deref().is_none_or(|parent| {
             self.shared
                 .node(parent)
@@ -236,14 +226,10 @@ impl Agents {
             permission_mode: params
                 .permission_mode
                 .or_else(|| self.launcher.selected_permission_mode(id)),
-            // U3802: the Engine the call names; a start naming none keeps the one the Mode
-            // parked, in `start_with_role`.
             engine: params.engine.clone(),
             cols: None,
             rows: None,
         };
-        // A failed launch can have crossed the program boundary before its Rail attachment
-        // failed. Only an authoritative Terminal snapshot can rule out that orphan.
         let before = self.shared.terminals.list().await;
         let node = match self
             .start_with_role(
@@ -316,9 +302,6 @@ impl Agents {
         })
     }
 
-    /// A7: start a Workstream's Door. A23: a Door with A21 data resumes that conversation exactly as
-    /// `resume` does (so a saved conversation that cannot resume fails and never starts fresh);
-    /// any other Door, its first start included, starts fresh.
     pub(super) async fn start_door(
         &self,
         ctx: &Ctx,
@@ -334,7 +317,6 @@ impl Agents {
             .await
     }
 
-    /// Any `first` but `Saved` starts a fresh conversation in place of the saved order.
     #[async_recursion::async_recursion]
     pub(super) async fn start_with_role(
         &self,
@@ -370,12 +352,8 @@ impl Agents {
             rail.has_conversation(crate::rail::agent_id(id)?)?
         };
         let own = model.is_some() || effort.is_some();
-        // A5214b: a Mode Agent starts on the Model its Mode parked.
         let named_engine = engine;
         let parked = self.shared.rail().node(crate::rail::agent_id(id)?)?;
-        // U3802: a fresh start runs the Engine the call names, else the one the node parked;
-        // a saved conversation resumes on the Engine it parked, a call naming another refused
-        // below.
         let resumes = saved && matches!(first, First::Saved);
         let engine = if resumes {
             parked.engine()
@@ -389,13 +367,10 @@ impl Agents {
         };
         let pair = self.choose(role, engine, model, effort)?;
         if resumes {
-            // A36: a resume takes the pair the Door parked; one the call names replaces it.
             if own {
                 let current = models::current();
                 let parked_engine = parked.engine();
                 let parked_engine = parked_engine.as_deref().unwrap_or(&current);
-                // U3802: a saved conversation is its Engine's; a resume naming another Engine is
-                // refused rather than restarted on a fresh one.
                 if let Some(named) = named_engine.as_deref()
                     && named != parked_engine
                 {
@@ -421,7 +396,6 @@ impl Agents {
             First::Reserved(_) if !carried => Some(String::new()),
             First::Prompt(text) | First::Reserved(text) => Some(text),
         };
-        // LP8753a: a program the core lists live for this node is its run; none starts beside it.
         if self.attach_live(id).await {
             ctx.emit(EventData::RailChanged);
             return self.shared.node(id);
@@ -475,7 +449,6 @@ impl Agents {
             );
             attempt
         };
-        // U6000e: the starting row is published before the launch steps.
         ctx.emit(EventData::RailChanged);
         let project = self.project_dir().to_owned();
         if let Err(err) = self
@@ -512,15 +485,10 @@ impl Agents {
     }
 }
 
-/// F5: what the scan of the Doors' process trees keeps.
 pub(super) struct Scan {
-    /// How long between two reads of the process table.
     pub(super) interval: Duration,
-    /// The scan loop starts with the first Door and ends with the Daemon.
     pub(super) started: AtomicBool,
-    /// Each started Door's marker: the path its program's arguments hold.
     pub(super) doors: Mutex<HashMap<String, String>>,
-    /// DS9740a: the one snapshot every reader of the process table shares.
     pub(super) table: ps_table::PsTable,
 }
 
@@ -535,7 +503,6 @@ impl Scan {
     }
 }
 
-/// F5: `ROUNDUP_SCAN_MS` when it is a positive whole number of milliseconds, else `SCAN_INTERVAL`.
 pub(super) fn scan_interval_from_env() -> Duration {
     match std::env::var("ROUNDUP_SCAN_MS") {
         Ok(ms) => match ms.parse::<u64>() {

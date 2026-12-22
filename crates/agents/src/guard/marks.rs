@@ -1,33 +1,19 @@
-//! AMG1, AMG5, AMG6, AMG8, AMG10, AMG12: whose a process is. Its marker names the Agent (AMG1)
-//! when it also holds one of this Daemon's sockets (AMG6), or its Project data folder and a dead
-//! socket (AMG12); the Daemon's descendants are nobody's (AMG5); a helper left at init is a leftover
-//! (AMG8); a hidden parent of an Agent's process is that Agent's (AMG10).
-
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use super::Reading;
 
-/// The environment variable the launch command sets to the Agent's id.
 const MARK: &str = "ROUNDUP_AGENT=";
-/// The environment variable Agent programs inherit from the Daemon that started them (AMG6).
 const SOCKET: &str = "RUPD_SOCKET=";
 pub const PROJECT_DATA: &str = "ROUNDUP_PROJECT_DATA";
-/// AMG8: a helper younger than this may still be starting.
-const HELPER_AGE: u64 = 60;
+const HELPER_AGE_SECS: u64 = 60;
 
-/// What a process's environment says of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mark {
-    /// It holds this Agent's marker and one of this Daemon's sockets.
     Agent(String),
-    /// It holds a marker and another Daemon's socket, so it is that Daemon's (AMG8).
     Other,
-    /// It holds no marker, or no socket.
     Nobody,
-    /// The system shows no environment: macOS hides the environment of its own programs, such as
-    /// `/bin/sh` and `/bin/sleep`.
     Hidden,
 }
 
@@ -36,9 +22,7 @@ enum Seen {
     Left(String),
 }
 
-/// AMG1: each process's marker, read from its environment once per pid and start time.
 pub struct Marks {
-    /// AMG6: this Daemon's sockets; only a process holding one is this Daemon's Agent's.
     sockets: Vec<OsString>,
     project: OsString,
     answers: fn(&Path) -> bool,
@@ -55,7 +39,6 @@ impl Marks {
         }
     }
 
-    /// The mark of `pid`; `read` fetches its environment and runs only the first time.
     pub fn mark(
         &mut self,
         pid: u32,
@@ -84,15 +67,11 @@ impl Marks {
         self.seen.contains_key(&(pid, start))
     }
 
-    /// Forget processes that no longer run.
     pub fn keep(&mut self, live: &HashSet<(u32, u64)>) {
         self.seen.retain(|key, _| live.contains(key));
     }
 }
 
-/// AMG6: the Agent id in an environment of `KEY=value` entries, when the environment also holds
-/// one of `sockets`, the Daemon's own `RUPD_SOCKET`s. A marker with another Daemon's socket is
-/// that Daemon's; with no socket, or no marker, nobody's; an empty environment is hidden.
 pub fn marker(environ: &[OsString], sockets: &[OsString]) -> Mark {
     if environ.is_empty() {
         return Mark::Hidden;
@@ -124,28 +103,21 @@ fn value_of<'a>(environ: &'a [OsString], key: &str) -> Option<&'a str> {
         .find_map(|entry| entry.to_str()?.strip_prefix(key))
 }
 
-/// One process of the machine's list, before any marker is read.
 pub struct Proc {
     pub pid: u32,
     pub parent: Option<u32>,
     pub start: u64,
     pub name: String,
     pub memory: u64,
-    /// The program the process runs, when the machine says.
     pub exe: Option<PathBuf>,
-    /// The command line's arguments after the program.
     pub args: Vec<String>,
-    /// Seconds the process has run.
     pub age: u64,
 }
 
-/// AMG8: the pids of leftover helpers among `procs`: parent pid 1, run over a minute, and a
-/// `herdr-core --hc-launchd` server, a `dns-sd` or a Chrome for Testing. `mark` is asked only for
-/// those; one marked with another Daemon's socket is that Daemon's.
 pub fn leftover_helpers(procs: &[Proc], own: u32, mut mark: impl FnMut(&Proc) -> Mark) -> Vec<u32> {
     procs
         .iter()
-        .filter(|p| p.pid != own && p.parent == Some(1) && p.age > HELPER_AGE)
+        .filter(|p| p.pid != own && p.parent == Some(1) && p.age > HELPER_AGE_SECS)
         .filter(|p| is_helper(p) && mark(p) != Mark::Other)
         .map(|p| p.pid)
         .collect()
@@ -160,14 +132,6 @@ fn is_helper(p: &Proc) -> bool {
         })
 }
 
-/// AMG5: the Agents' processes among `procs`. A Daemon an Agent started inherits the Agent's
-/// marker, so `own` and every process descended from it is unmarked, whatever its environment.
-/// AMG6: a process running `claude_exe`, the program the Daemon launches, is never ended, whatever
-/// its name (Claude Code runs as `versions/<version>`).
-/// AMG10: a hidden process is an Agent's when it is the parent, or a hidden parent's parent, of
-/// that Agent's process, and its own line of hidden parents ends at the init process or at that
-/// Agent's process.
-/// AMG11: the readings and the leftover helpers of one process list; a helper is in no reading.
 pub fn read_and_helpers(
     procs: &[Proc],
     own: u32,
@@ -190,7 +154,6 @@ pub fn read(
 ) -> Vec<Reading> {
     let parents: HashMap<u32, Option<u32>> = procs.iter().map(|p| (p.pid, p.parent)).collect();
     let in_daemon = |mut pid: u32| {
-        // The step bound keeps a cyclic parent table from looping.
         for _ in 0..=parents.len() {
             if pid == own {
                 return true;
