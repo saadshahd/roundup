@@ -141,7 +141,7 @@ struct Loaded {
 
 impl Loaded {
     fn switch(&self) -> bool {
-        self.bundled || !self.settings.is_empty()
+        true
     }
 }
 

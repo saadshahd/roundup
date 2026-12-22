@@ -358,8 +358,6 @@ export const copy = {
   removeExtension: sharedCopy.remove,
   resetExtension: "Reset extension",
   extensionSource: { bundled: "Bundled", installed: "Installed" },
-  extensionOn: "On",
-  extensionOff: "Turned off",
   extensionShadowed: "Not used",
   extensionFacts: (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · "),
   lastAnswer: (last: LastAnswer) => {
