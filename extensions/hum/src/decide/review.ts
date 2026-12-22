@@ -1,18 +1,14 @@
 import type { HumConfig } from "../schema.ts";
 import { DATA_RULE, fenced } from "./prose.ts";
 
-/** What a prompt quotes of an item: plain text, whatever its id's source. */
 export type ItemText = { readonly id: string; readonly title: string; readonly body: string };
 
-/** A file a review run reads beside the diff: its path in the repo, and its bytes as the base branch holds them. */
 export type ReadFile = { readonly path: string; readonly bytes: Uint8Array };
 
-/** A file's text as far as `room` bytes reach, with no character split. */
 const textWithin = (bytes: Uint8Array, room: number): string => new TextDecoder().decode(bytes.subarray(0, room), { stream: true });
 
 type Capped = { readonly shown: readonly { readonly path: string; readonly text: string }[]; readonly cut: readonly string[]; readonly room: number };
 
-/** The files' text in order until `maxBytes` of them are read, and the paths the cap cut short or left out. */
 const withinCap = (files: readonly ReadFile[], maxBytes: number): Capped =>
 	files.reduce<Capped>(
 		({ shown, cut, room }, { path, bytes }) => ({
@@ -23,7 +19,6 @@ const withinCap = (files: readonly ReadFile[], maxBytes: number): Capped =>
 		{ shown: [], cut: [], room: maxBytes },
 	);
 
-/** The part of a review prompt that quotes the files the review reads and names what the byte cap cut; none when no file is named. */
 const filesSection = (files: readonly ReadFile[], maxBytes: number): string[] => {
 	if (files.length === 0) return [];
 
@@ -38,9 +33,5 @@ const filesSection = (files: readonly ReadFile[], maxBytes: number): string[] =>
 	];
 };
 
-/**
- * What a fresh review run reads: the item as the owner asked it, the files the repo and the item name for its review,
- * and the change's diff. It takes no thread, so the author's plan, questions and answers never reach the reviewer.
- */
 export const reviewInput = (item: ItemText, diff: string, { diffLimit, reviewReads }: Pick<HumConfig, "diffLimit" | "reviewReads">, files: readonly ReadFile[]): string =>
 	[`# Item ${item.id}: ${item.title}`, DATA_RULE, fenced("item", item.body.trim()), ...filesSection(files, reviewReads.maxBytes), `## The change`, fenced("diff", diff.slice(0, diffLimit))].join("\n\n");

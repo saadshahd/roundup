@@ -15,7 +15,6 @@ export type Held = {
 
 type Path = { visits?: Record<string, number> | undefined; taken?: [string, string][] | undefined; entered?: string | undefined };
 
-/** HU117: the run enters `states` one after the other from `from`: each is counted, each arrow taken is kept once, and the last state is `entered`; `queued` is counted at the first. */
 export const enter = (run: Path, from: string, states: readonly string[]): void => {
 	const visits = (run.visits ??= {});
 	const taken = (run.taken ??= []);

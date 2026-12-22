@@ -119,26 +119,37 @@ export const treeRows = (list: readonly TodoRow[]): NestedRow[] => {
 
 export type DropPlan = { blockers?: number[]; before?: number | null };
 
+const movedWith = (rows: readonly NestedRow[], id: number) => {
+  const moving = new Set([id]);
+
+  for (const row of rows) if (row.parent !== null && moving.has(row.parent)) moving.add(row.todo.id);
+
+  return moving;
+};
+
+const mayNest = (own: NestedRow, parent: number, moving: ReadonlySet<number>, all: readonly TodoRow[]) =>
+  !moving.has(parent) && (parent === own.parent || offeredAsBlockers({ ...own.todo, blockers: [] }, all).some(todo => todo.id === parent));
+
+const blockersUnder = (own: NestedRow, parent: number | null, level: number) => {
+  const others = own.todo.blockers.filter((blocker) => blocker !== parent && (level > own.level || blocker !== own.parent));
+
+  return parent === null ? others : [parent, ...others];
+};
+
 export const planDrop = (rows: readonly NestedRow[], flat: readonly TodoRow[], all: readonly TodoRow[], id: number, parent: number | null, index: number): DropPlan => {
   const own = rows.find((row) => row.todo.id === id);
 
   if (!own) return {};
 
-  const moving = new Set([id]);
+  const moving = movedWith(rows, id);
 
-  for (const row of rows) if (row.parent !== null && moving.has(row.parent)) moving.add(row.todo.id);
-
-  if (parent !== null && (moving.has(parent) || !offeredAsBlockers({ ...own.todo, blockers: [] }, all).some(todo => todo.id === parent) && parent !== own.parent)) return {};
+  if (parent !== null && !mayNest(own, parent, moving, all)) return {};
 
   const remaining = rows.filter((row) => !moving.has(row.todo.id));
   const level = parent === null ? 1 : (remaining.find((row) => row.todo.id === parent)?.level ?? 0) + 1;
   const plan: DropPlan = {};
 
-  if (parent !== own.parent) {
-    const others = own.todo.blockers.filter((blocker) => blocker !== parent && (level > own.level || blocker !== own.parent));
-
-    plan.blockers = parent === null ? others : [parent, ...others];
-  }
+  if (parent !== own.parent) plan.blockers = blockersUnder(own, parent, level);
 
   const siblings = remaining.filter((row) => row.parent === parent);
   const anchor = siblings.at(-1) ?? remaining.find((row) => row.todo.id === parent);

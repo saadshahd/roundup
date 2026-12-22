@@ -151,32 +151,36 @@ type Restore<T> =
   | { status: "restored"; value: T }
   | { status: "failed"; cause: "unreadable" | "invalid" };
 
+const readStored = (key: string): Restore<unknown> => {
+  if (browser) {
+    let bytes: string | null;
+
+    try { bytes = browser.getItem(key); } catch { bytes = browser.getItem(key); }
+
+    if (bytes === null) return { status: "missing" };
+
+    try { return { status: "restored", value: JSON.parse(bytes) }; } catch { return { status: "failed", cause: "invalid" }; }
+  }
+
+  if (!restored.has(key)) return { status: "missing" };
+  const record = v.safeParse(recordSchema, restored.get(key));
+
+  if (!record.success) return { status: "failed", cause: "invalid" };
+
+  if ("removed" in record.output) return { status: "missing" };
+
+  return { status: "restored", value: structuredClone(record.output.value) };
+};
+
 export const storedValue = <T>(key: string, schema: v.GenericSchema<unknown, T>, onRetained?: () => void) => {
   const restore = (): Restore<T> => {
     if (!initialized) return { status: "failed", cause: "unreadable" };
 
     try {
-      let value: unknown;
+      const read = readStored(key);
 
-      if (browser) {
-        let bytes: string | null;
-
-        try { bytes = browser.getItem(key); } catch { bytes = browser.getItem(key); }
-
-        if (bytes === null) return { status: "missing" };
-
-        try { value = JSON.parse(bytes); } catch { return { status: "failed", cause: "invalid" }; }
-      } else {
-        if (!restored.has(key)) return { status: "missing" };
-        const record = v.safeParse(recordSchema, restored.get(key));
-
-        if (!record.success) return { status: "failed", cause: "invalid" };
-
-        if ("removed" in record.output) return { status: "missing" };
-        value = structuredClone(record.output.value);
-      }
-
-      const parsed = v.safeParse(schema, value);
+      if (read.status !== "restored") return read;
+      const parsed = v.safeParse(schema, read.value);
 
       return parsed.success ? { status: "restored", value: parsed.output } : { status: "failed", cause: "invalid" };
     } catch {
@@ -388,6 +392,9 @@ const unparsable = (drafts: readonly Draft[], parsers: ReadonlyMap<string, v.Gen
 
   return schema !== undefined && !v.safeParse(schema, draft.value).success;
 });
+
+export const selectionOf = (field: HTMLInputElement | HTMLTextAreaElement) =>
+  ({ start: field.selectionStart ?? 0, end: field.selectionEnd ?? 0, direction: field.selectionDirection ?? "none" });
 
 const retiredSurfaces: ReadonlySet<string> = new Set(["rail-clear", "orders", "terminal_selection"]);
 

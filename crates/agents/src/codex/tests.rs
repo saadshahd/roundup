@@ -466,8 +466,8 @@ fn ca2_the_bin_comes_from_the_roundup_override() {
     let fx = fixture();
     let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
     assert_eq!(argv[0], fx.bin.to_string_lossy());
-    assert_eq!(super::launch::bin(|_| None), "codex");
-    assert_eq!(super::launch::bin(|_| Some(OsString::new())), "codex");
+    assert_eq!(super::launch::BIN.named(|_| None), "codex");
+    assert_eq!(super::launch::BIN.named(|_| Some(OsString::new())), "codex");
 }
 
 #[test]
@@ -561,8 +561,6 @@ fn a9254b_launch_wires_user_prompt_submit_hook_and_attempt() {
     )));
 }
 
-/// Vendor fact, codex-cli 0.177.3: `hooks/list` gave this `currentHash` to a `-c` hook running
-/// `/opt/roundup/rup signal "$ROUNDUP_AGENT_ID"; echo '{}'` with a 5 s timeout.
 #[test]
 fn a9254b_the_trusted_hash_is_the_one_codex_computes() {
     let command =
@@ -628,7 +626,6 @@ fn root_text(fx: &Fixture) -> String {
         .into_owned()
 }
 
-/// The `-c hooks.<event>=` values of an argv, by event (`hooks.state`, the trust, is no event).
 fn hook_settings(argv: &[String]) -> BTreeMap<&str, &str> {
     argv.iter()
         .filter_map(|arg| arg.strip_prefix("hooks.")?.split_once('='))
@@ -658,7 +655,6 @@ fn ca2_a_start_without_moo_installed_carries_moos_hooks_once_and_discard_removes
             "UserPromptSubmit"
         ]
     );
-    // roundup's naming hook first, then the moo plugins' own: one `-c` per event.
     let prompt = hooks["UserPromptSubmit"];
     assert!(prompt.find(" signal ").unwrap() < prompt.find("hooks/codex/run.sh").unwrap());
     let root = fx.data.join("agents/7.codex/moo");

@@ -1,24 +1,10 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "e2e/daemon.rs"]
-#[allow(dead_code)]
-mod daemon;
+use crate::{daemon, doors, waiting};
 use daemon::aimock;
 
 use base64::Engine;
 
 use serde_json::{Value, json};
 
-#[path = "common/doors.rs"]
-#[allow(dead_code)]
-mod doors;
-#[path = "common/waiting.rs"]
-#[allow(dead_code)]
-mod waiting;
 use doors::conversation_entries;
 use waiting::{turn_done, until, until_async};
 

@@ -7,7 +7,6 @@ type Frame = { readonly id: number; readonly event: string } | { readonly event:
 type Hook = (dollar: Dollar, frame: Frame) => Promise<void>;
 
 
-/** Registers hum against a fake `$` whose spawns are kept, and returns the frames it can be given. */
 const hum = (todosAtOnce = 2) => {
 	const hooks: Record<string, Hook> = {};
 	const spawns: { todo?: number }[] = [];
@@ -49,7 +48,6 @@ describe("HU24c", () => {
 		await send("todo", { id: 1, event: "owned" });
 		await send("agent", { event: "ended", agent: "agent-1", result: "done" });
 
-		// the step after the repro is `confirming`, which runs the repro's check and starts no Agent (HU65)
 		expect(spawns.map((s) => s.todo)).toEqual([1]);
 	});
 
