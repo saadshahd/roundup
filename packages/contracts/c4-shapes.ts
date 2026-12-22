@@ -306,6 +306,7 @@ type BeforeSelectors = { [K in keyof Before]: K extends SelectorInputs ? WithOwn
       : K extends "todo/UpdateParams" ? Before[K] & { pr?: number | null; expectedRevision?: number | null }
       : K extends "todo/TodoRow" ? Before[K] & { revision: number }
       : K extends "terminal/SpawnParams" ? Before[K] & { unset: string[] }
+      : K extends "agent/SpawnParams" ? Omit<Before[K], "cwd"> & { cwd?: string }
       : Before[K] };
 
 type SelectorMethods = "todo.assign";
@@ -317,6 +318,7 @@ type BeforeMethodSelectors = { [K in keyof BeforeRpcMethods]: K extends Selector
   : K extends "todo.complete" | "todo.reopen" ? { params: BeforeRpcMethods[K]["params"] & { expectedRevision?: number | null }; result: BeforeRpcMethods[K]["result"] }
   : K extends "rail.startDoor" ? { params: BeforeRpcMethods[K]["params"] & { prompt?: string }; result: BeforeRpcMethods[K]["result"] }
   : K extends "terminal.spawn" ? { params: BeforeRpcMethods[K]["params"] & { unset: string[] }; result: BeforeRpcMethods[K]["result"] }
+  : K extends "agent.spawn" ? { params: Omit<BeforeRpcMethods[K]["params"], "cwd"> & { cwd?: string }; result: BeforeRpcMethods[K]["result"] }
   : K extends "project.setWorktrees" ? { params: Omit<BeforeRpcMethods[K]["params"], "on"> & { on: boolean | null; project: string | null }; result: BeforeRpcMethods[K]["result"] }
   : K extends "todo.list" ? { params: import("./generated/todo/ListParams").ListParams | null; result: import("./generated/todo/TodoRow").TodoRow[] }
   : K extends "pad.list" ? { params: BeforeRpcMethods[K]["params"]; result: import("./generated/pad/PadRow").PadRow[] }
