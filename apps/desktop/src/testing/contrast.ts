@@ -1,4 +1,3 @@
-// Read App-owned declarations: compiled CSS prepends Radix roots and media blocks.
 import tokenStyles from "../tokens.css?inline";
 import appStyles from "../styles.css?inline";
 import railStyles from "../rail/styles.css?inline";
@@ -38,7 +37,6 @@ const relativeLuminance = ({ r, g, b }: Rgb): number =>
 
 export const contrastRatio = (a: string, b: string): number => contrastRgb(parseHex(a), parseHex(b));
 
-/** WCAG contrast on composited channels, preserving fractional channels until luminance. */
 export const contrastRgb = (a: Rgb, b: Rgb): number => {
   const lumA = relativeLuminance(a);
   const lumB = relativeLuminance(b);
@@ -53,7 +51,6 @@ export const blendBlackOver = (hex: string, alpha: number): string => {
   return `#${mix(r)}${mix(g)}${mix(b)}`;
 };
 
-/** `filter: grayscale(1)` desaturates by luma (CSS Filter Effects, `grayscale`). */
 export const grayscale = (hex: string): string => {
   const { r, g, b } = parseHex(hex);
   const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -66,7 +63,6 @@ const FILTER_FUNCTION = /([\w-]+)\(([^)]+)\)/g;
 
 const clampChannel = (channel: number): number => Math.min(255, Math.max(0, channel));
 
-/** Reading the real declaration, instead of reimplementing one function by hand, catches a filter a test never named. */
 export const applyFilter = (hex: string, filter: string): string => {
   let { r, g, b } = parseHex(hex);
 
@@ -129,7 +125,6 @@ const BUTTON_HOOKS: ReadonlyMap<string, string> = new Map(
   [...(/\bbutton\s*\{([^}]*)\}/.exec(buttonStyles)?.[1] ?? "").matchAll(/--(button-[\w-]+):\s*([^;]+);/g)].map((hook) => [hook[1]!, hook[2]!.trim()]),
 );
 
-/** Resolves a computed-style value that may still read as `var(--name)`: jsdom does not substitute custom properties, so tests must. */
 export const resolveToken = (value: string, tokens: ReadonlyMap<string, string>): string => {
   const reference = /^var\(--([\w-]+)\)$/.exec(value.trim());
 

@@ -93,7 +93,6 @@ it("u2742c_targets_stay_eligible_in_the_current_project", async () => {
   await read(`document.querySelector('.pane-screen textarea').focus()`);
   await key();
   await wait(focused("103"));
-  // The dense sibling has eight private Terminals; none is eligible from runner.
   expect(await read(`([...document.querySelectorAll('.terminal-tab')].map(e => e.dataset.bubble))`)).toEqual(["102", "103"]);
   await read(`window.__fake.app.exitDaemon({code:1})`);
   await wait(`document.body.textContent.includes(${JSON.stringify(appCopy.daemonExit("exited 1"))})`);
@@ -106,7 +105,6 @@ it("u2742d_switch_respects_repeat_modifiers_and_focus_ownership", async () => {
   await start();
   await key();
   await wait(focused("103"));
-  // Repeats may arrive after focus moved; they must not switch it back or reach xterm.
   await read(`(() => {
     const press = init => document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'b',code:'KeyB',metaKey:true,bubbles:true,cancelable:true,...init}));
     window.__repeatTaken = !press({repeat:true});
@@ -138,7 +136,6 @@ it("u2742d_switch_respects_repeat_modifiers_and_focus_ownership", async () => {
     await wait(focused("103"));
   }
 
-  // The real tab rename field owns ⌘B; it must never be mistaken for a Terminal tab.
   await read(`document.querySelector('.terminal-tab[data-bubble="103"] .terminal-tab-name').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
   await wait(`!!document.querySelector('.terminal-tab-editor input')`);
   await key();

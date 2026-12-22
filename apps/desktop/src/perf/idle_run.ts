@@ -4,7 +4,6 @@ import { createXtermEmulators } from "../terminal/emulator";
 import { createIdleEvidence } from "./idle";
 import type { IdleEvidence } from "./idle";
 
-/** The parent prepares the isolated Project and selection. */
 export const createIdleRun = (send: ((record: IdleEvidence) => Promise<void>) | undefined, now: () => number = () => performance.now()) => {
   if (!send) throw new Error("R24 native evidence sink is unavailable");
 
