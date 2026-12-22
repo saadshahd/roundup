@@ -9,7 +9,8 @@ import { fixesSinceAnswer, modelOf, movesKind, PROOF_MARK, promptOf, reads, sett
 import { partsOf } from "./split.ts";
 import { recalled } from "./proof.ts";
 import { panelOf, type Wait } from "./panel.ts";
-import { brief, rowsOf, UNPUSHED } from "./rows.ts";
+import { brief, rowsOf } from "./rows.ts";
+import { createLanding } from "./landing.ts";
 import { type Change, type Moment, placeChange } from "./decide/risk.ts";
 import { HumConfig as Config, type Kind, type Level } from "./schema.ts";
 import type { Proof, ReproFiles, Run, Saved } from "./saved.ts";
@@ -146,76 +147,6 @@ export const createRuns = (host: Host, library: Library) => {
 		run.failure = tailOf(ran.out, shipped.failureTail);
 
 		return advance(id, run, nextStep(run.kind, run.state, "error", reads(run)));
-	};
-
-	/** HU66: a landing is done once the base is on the remote; until then the row says so and asks. */
-	const pushed = async (id: number, run: Run, state: string, base: string): Promise<void> => {
-		try {
-			await host.pushBase?.(base);
-		} catch {
-			run.unpushed = true;
-
-			return park(id, run, "stuck", `The change landed on ${base} here, and ${base} is not on the remote. Push again, or stop?`, ["Push again", "Stop"], undefined, UNPUSHED);
-		}
-
-		run.unpushed = undefined;
-
-		return advance(id, run, nextStep(run.kind, state, "merged", reads(run)));
-	};
-
-	/** HU66: the change lands through roundup's Landing, or through a pull request where the base requires one. */
-	const merge = async (id: number, run: Run, state: string): Promise<void> => {
-		run.state = state;
-		await persist(id);
-
-		const stuck = (why: string, brief: string) => park(id, run, "stuck", `${why} Run again, or stop?`, ["Run again", "Stop"], undefined, brief);
-		const branch = run.branch ?? branchOf(id);
-
-		if (run.approved !== undefined && (await host.patchId?.(branch)) !== run.approved) {
-			const review = Object.keys(run.kind.machine.states).find((name) => interactionOf(run.kind, name)?.choices?.some((choice) => choice.event.type === "owner-approved"));
-
-			run.approved = undefined;
-
-			if (review !== undefined) return advance(id, run, review);
-		}
-
-		if (run.last === undefined || host.land === undefined || host.base === undefined) return stuck("The step left no Worktree to land.", "landing refused: the step left no Worktree");
-
-		const base = await host.base();
-
-		if (host.requiresPr !== undefined && (await host.requiresPr(base))) {
-			if (host.push === undefined || host.linkPr === undefined) return stuck(`${base} needs a pull request, and this Mac cannot open one.`, `landing refused: ${base} needs a pull request`);
-
-			const todo = await host.todo(id);
-
-			await host.push(branch);
-
-			const { number, missingLabels = [] } = await host.openPr({ branch, base, title: todo.title, body: todo.body, todo: id });
-
-			await host.armAutoMerge(number);
-			await host.linkPr(id, number);
-
-			return park(id, run, "stuck", `Pull request #${number} is open and merges itself once ${base}'s checks pass; roundup completes the Todo then.${missingLabels.length > 0 ? ` It lacks the label ${missingLabels.join(", ")}, which the repository does not have.` : ""} Run again, or stop?`, ["Run again", "Stop"], undefined, `pull request #${number} is open, waiting for its checks`);
-		}
-
-		const landing = await host.land(run.last);
-
-		if ("merged" in landing) return pushed(id, run, state, base);
-
-		const [code = "", ...detail] = landing.refused.split(": ");
-		const said = detail.join(": ");
-
-		if (code === "landing_conflict") return stuck(`The change no longer rebases on ${base}; these files conflict: ${said}.`, `landing refused: the change no longer rebases on ${base}`);
-
-		const fixing = Object.entries(run.kind.machine.states).find(([, node]) => node.invoke?.src === "fix")?.[0];
-
-		if (code === "check_failed" && fixing !== undefined) {
-			run.failure = tailOf(said, shipped.failureTail);
-
-			return advance(id, run, fixing);
-		}
-
-		return stuck(landing.refused, `landing refused: ${brief(said || landing.refused)}`);
 	};
 
 	/** HU65: `shows-bug` and `bug-gone` run the repro's own check, never an Agent. */
@@ -481,6 +412,13 @@ export const createRuns = (host: Host, library: Library) => {
 		return finish(id);
 	};
 
+	const landing = createLanding(host, {
+		branchOf: (id, run) => run.branch ?? branchOf(id),
+		persist,
+		advance: (...move) => advance(...move),
+		stick: (id, run, text, again, why) => park(id, run, "stuck", text, [again, "Stop"], undefined, why),
+	});
+
 	const stop = async (id: number): Promise<void> => {
 		parked.delete(id);
 		await persist(id);
@@ -554,7 +492,7 @@ export const createRuns = (host: Host, library: Library) => {
 		}
 
 		if (run.kind.machine.states[next]?.invoke === undefined) {
-			if (run.talks && run.kind.machine.states[next]?.on?.merged !== undefined && host.land !== undefined) return merge(id, run, next);
+			if (run.talks && run.kind.machine.states[next]?.on?.merged !== undefined && host.land !== undefined) return landing.merge(id, run, next);
 
 			return end(id, run, next);
 		}
@@ -873,6 +811,8 @@ export const createRuns = (host: Host, library: Library) => {
 				return redraw();
 			}
 
+			const asked = open.get(id);
+
 			await close(id);
 
 			if (run === undefined) {
@@ -893,21 +833,28 @@ export const createRuns = (host: Host, library: Library) => {
 			if (run.held !== undefined) {
 				const held = run.held;
 				const picked = answer.choice ?? answer.text ?? "";
-				const again = run.unpushed === true ? "Push again" : held === "stuck" ? "Run again" : "Continue";
+				const choices = asked?.choices ?? ["Run again", "Stop"];
 
 				if (picked === "Stop") return stop(id);
 
-				const restart = picked === "Restart" && held === "stuck";
-
-				if (picked !== again && !restart) return ask(id, run, run.unpushed === true ? "Push again, or stop?" : held === "stuck" ? "Run again, or stop?" : runCapAsk((await host.settings()).runCap).question, run.unpushed === true ? ["Push again", "Stop"] : held === "stuck" ? ["Run again", "Stop"] : [...runCapAsk(0).choices]);
+				if (!choices.includes(picked)) return ask(id, run, asked?.text || `${choices.join(", or ").toLowerCase()}?`, choices, asked?.cap);
 
 				run.held = undefined;
 
+				const retry = landing.retryOf(id, run, picked);
+
+				if (retry !== undefined) {
+					run.log.push("answered");
+					answered.set(id, { run, go: retry });
+					front(id);
+					await redraw();
+
+					return settle();
+				}
+
 				parked.delete(id);
 
-				if (run.unpushed === true && host.base !== undefined) return pushed(id, run, run.state, await host.base());
-
-				if (restart) {
+				if (picked === "Restart") {
 					continuing.set(id, run);
 					front(id);
 

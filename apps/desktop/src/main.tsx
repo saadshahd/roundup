@@ -3,7 +3,6 @@ import "./sheets";
 import { StorageRecovery } from "./window/StorageRecovery";
 import { createRoot } from "solid-js";
 import { render } from "@solidjs/web";
-import { CapturePanel } from "./todos/CapturePanel";
 import { App } from "./App";
 import { loadChunksOnIdle } from "./app/idleChunks";
 import { createReducedMotion } from "./app/reducedMotion";
@@ -82,7 +81,9 @@ routeWebLinks(document, tauri);
 setLinkOpener(boxLinkOpener((target) => tauri.openTarget(target)));
 
 // The panel never initializes storage, opens Projects or mounts another App.
-if (new URLSearchParams(location.search).has("capture") && tauri.capture) {
+if (capturing && tauri.capture) {
+  const { CapturePanel } = await import("./todos/CapturePanel");
+
   render(() => <CapturePanel port={tauri.capture!} />, root);
 } else render(() => <StorageRecovery>
   <App guest={guest} app={app} reducedMotion={reducedMotion} clock={Date.now} createEmulator={idle?.createEmulator ?? keystrokes?.createEmulator} observeTerminal={idle?.selected} prepareIdle={idle?.prepare} />

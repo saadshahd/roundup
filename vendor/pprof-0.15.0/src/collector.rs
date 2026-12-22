@@ -11,7 +11,9 @@ use crate::frames::UnresolvedFrames;
 use aligned_vec::AVec;
 use tempfile::NamedTempFile;
 
-pub const BUCKETS: usize = 1 << 12;
+/// Upstream's 4096 take 80 MB at each start, and malloc keeps the pages. 256 take 5 MB and hold up
+/// to 1024 stacks; the rest go to the temporary file and are merged in the report.
+pub const BUCKETS: usize = 1 << 8;
 pub const BUCKETS_ASSOCIATIVITY: usize = 4;
 pub const BUFFER_LENGTH: usize = (1 << 18) / std::mem::size_of::<Entry<UnresolvedFrames>>();
 
