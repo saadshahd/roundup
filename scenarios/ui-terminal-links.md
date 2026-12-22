@@ -1,6 +1,6 @@
 # UI: opening links and paths from a Terminal (U365)
 
-Module: `apps/desktop` (the webview). Ids: U365, U365b, U365c, U365d.
+Module: `apps/desktop` (the webview). Ids: U365, U365b, U365c, U365d, U365e, U365f, U365g, U365h, U365i.
 
 **U365 a plain click on a web link or file path in a Terminal opens it.** Owner amendment #5582 replaces Cmd+click with an unmodified primary click. Applies to every Agent, Door and shell Terminal, including Bubbles. Reuse the existing `findTargets`, path resolution and `openTarget` App seam; no new RPC, App seam command, Token or domain term is specified (policy). Ask-row and Overview Message acceptance extends U505 (`scenarios/ask-bar.md`) below. Acceptance only; this specification claims no implementation. Given a Terminal that printed `https://example.com`, `/abs/path/a.ts` and `src/a.ts:42`, then:
 
@@ -105,5 +105,13 @@ Regression Checks on main: U365's Check 5 (`u365_links_open_in_mouse_reporting_m
 Observer: the Vitest and real-emulator tests above with the fake App call log; behaviour and call counts only (AGENTS.md rule 10). Rendered observer (policy): the U365 densest seed extended with an OSC 8 link scrolled away, a cursor-jump link and a two-column table at 1512×950 in dark, checking that no underline shows on an empty row or across a border; moves D6 only if the look changes. OpenCode's own colours, selection and `4:5` underline stay untouched (P4). The phone Terminal's `linkHandler` is out of scope. This specification-only PR requires no capture; the user reports what they meet on the Mac.
 
 Regression Checks on main: U365's Check 5, U365c's `u365c_a_wrapped_roundup_link_never_reaches_the_browser` and U365d's `u365d_links_open_in_mouse_reporting_osc8`.
+
+**U365i no row walk outlasts the screen.** Applies to every Agent, Door and shell Terminal, including Bubbles. Source: the owner, 2026-12-21, after selecting text in an agy Agent's Terminal froze the App until a restart. xterm's `getLine` returns the first row again past the end of a full buffer, and the alternate screen is always full, so a walk that waits for a missing or unwrapped row never ends. Given a full alternate screen, or a normal buffer at its scrollback limit, whose every row belongs to one wrapped line, one box or one OSC 8 link, then:
+
+- **A link lookup ends.** One lookup, which each pointer move of a selection drag makes, reads at most 64 rows each way of a wrapped line or OSC 8 link and 8 of a box (policy; the GPU Terminal's limits), whatever the buffer holds. Asserted by counting row reads in `u365i_a_lookup_ends_when_%s` and `u365i_an_osc8_link_on_every_row_ends` in `apps/desktop/src/terminal/u365_full_buffer.test.ts`.
+- **Printed commands are found and the search ends.** Asserted in `u365i_printed_commands_end_on_a_full_screen`, same file.
+- **No raw read returns.** App code reads a Terminal row only through `rowAt`, `wrapStart` and `wrapEnd` of `apps/desktop/src/terminal/rows.ts`. Asserted by the lint rule `no-raw-row-read`, whose cases run in `packages/lint/anti-slop/rules/u6416-state-holders.test.mjs`.
+
+Observer: the Vitest and lint tests above; call counts only (AGENTS.md rule 10). The look does not change.
 
 **openTarget**: The existing App seam command (`open_target`) that opens a web link in the browser, or an absolute path in its default app (a folder in Finder), when the user clicks a recognised target in a Terminal, Ask row or Overview Message; a missing path is `NOT_FOUND`, a scheme but http and https is `FORBIDDEN` (U365).

@@ -192,7 +192,7 @@ async fn try_resync(inner: &Arc<Inner>) -> Result<bool, Error> {
     let known = {
         let store = lock(&inner.store);
         store
-            .receivers()?
+            .unsettled_receivers()?
             .into_iter()
             .map(|id| store.generation(&id).map(|generation| (id, generation)))
             .collect::<Result<Vec<_>, _>>()?

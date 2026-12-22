@@ -26,6 +26,12 @@ const loadStyles = (styles: string[], size: number, family: string): Promise<Fon
 export const loadDefaultFaces = (): Promise<void> =>
   loadStyles(["normal 400", "normal 700", "italic 400", "italic 700"], DEFAULT_FONT_SIZE, terminalTokens.family).then(() => undefined);
 
+const stylesOf = ({ fontWeight, fontWeightBold }: Terminal["options"]): string[] =>
+  [`normal ${fontWeight}`, `normal ${fontWeightBold}`, `italic ${fontWeight}`, `italic ${fontWeightBold}`];
+
+const effectiveFontLoaded = ({ options }: Pick<Terminal, "options">): boolean =>
+  !document.fonts || stylesOf(options).every(style => document.fonts.check(`${style} ${options.fontSize ?? DEFAULT_FONT_SIZE}px ${options.fontFamily ?? terminalTokens.family}`));
+
 /** Loads the faces `terminal` now asks for, again while its size or family changes underneath the wait. */
 export const loadEffectiveFont = async (terminal: Pick<Terminal, "options">, stopped: () => boolean): Promise<void> => {
   if (!document.fonts) return;
@@ -38,7 +44,7 @@ export const loadEffectiveFont = async (terminal: Pick<Terminal, "options">, sto
 
     fontSize = options.fontSize ?? DEFAULT_FONT_SIZE;
     fontFamily = options.fontFamily ?? terminalTokens.family;
-    await loadStyles([`normal ${options.fontWeight}`, `normal ${options.fontWeightBold}`, `italic ${options.fontWeight}`, `italic ${options.fontWeightBold}`], fontSize, fontFamily);
+    await loadStyles(stylesOf(options), fontSize, fontFamily);
     await document.fonts.ready;
   } while (!stopped() && (fontSize !== terminal.options.fontSize || fontFamily !== terminal.options.fontFamily));
 };
@@ -48,4 +54,16 @@ export const remeasure = (terminal: Pick<Terminal, "options" | "clearTextureAtla
   terminal.options.fontFamily = terminalTokens.mono;
   terminal.options.fontFamily = family;
   terminal.clearTextureAtlas();
+};
+
+export const remeasureOnceIfFallback = (terminal: Terminal, prepare: () => void): (() => void) => {
+  let fallback = !effectiveFontLoaded(terminal);
+
+  return () => {
+    if (!fallback) return;
+
+    fallback = false;
+    prepare();
+    remeasure(terminal);
+  };
 };

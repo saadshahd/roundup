@@ -35,3 +35,4 @@ Each toggle on costs one model call per question it asks. really keeps each answ
 2. Copy `rup-extension.json` and `dist/` to `~/.roundup/extensions/really/`.
 3. Save the model's key in Settings. roundup opened from Finder takes only `PATH` from your login shell, so a key you export there does not reach it.
 4. Approve its `decide` use and turn it on.
+5. Let an Agent stop with a question. The really page in Settings then shows the last answer's time, point, verdict and latency, or the last error and its cause.
