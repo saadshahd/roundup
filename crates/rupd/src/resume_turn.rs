@@ -1,7 +1,3 @@
-//! U6248b: the Daemon owns the schedule on which a turn Claude Code gave up on is resumed. The
-//! table lives in `agents`; this task sleeps to the next due time, sends each due Agent the
-//! resume Message through the ordinary delivery path, and wakes again on any Rail change.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,7 +6,6 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::digest::Reader;
 
-/// Runs until the Bus closes.
 pub async fn resume_turns(reader: Reader, agents: Arc<agents::Agents>, mut events: rpc::Live) {
     loop {
         let busy = rpc::busy::pass("resume_turn");

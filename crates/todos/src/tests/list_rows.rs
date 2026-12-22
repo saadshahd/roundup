@@ -1,4 +1,3 @@
-//! RE8934b: a list carries titles and flags, never text.
 use super::*;
 
 #[tokio::test]

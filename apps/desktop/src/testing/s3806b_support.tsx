@@ -24,12 +24,10 @@ import { agent, event, info, workstream } from "./nodes";
 import { ToastHost } from "./toastHost";
 import { field, mountSwitcher, openSwitcher, switcherKey, typeQuery } from "../switcher/switcherFixture";
 
-/** Each test file registers this as its afterEach hook: Vitest hooks are per file. */
 export const tearDownActionTest = (): void => { Object.defineProperty(questionProbe, "shown", { configurable: true, writable: true, value: null }); cleanup(); vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); };
 
 type Pending = { resolve: () => void; reject: (error: Error) => void };
 
-/** One call the fake Daemon has received and not yet answered. */
 const pending = <T,>(entered: () => void, value: T) => {
   const reply = Promise.withResolvers<T>();
 
@@ -49,14 +47,11 @@ type Row = {
   origin: string;
   method: string;
   params: SpawnParams | OpenParams | { name: string; parent: null } | { id: string; operation?: string } | undefined;
-  /** Installs the pending handler for this row's method; `entered` runs as the call arrives. */
   hold: (app: FakeApp, entered: () => void) => Pending;
   confirms: boolean;
-  /** The row that leaves the Rail while the reply is pending. A failed Remove is shown only while its own row stays (P3557c), so that row is never this one. */
   removes: string;
 };
 
-/** The scoped Rail Switcher actions that reach `rpc`, with the opening Project's object and the arguments its activation captures. */
 const ROWS: Row[] = [
   { owner: "Rail", label: "New Agent", selected: "ops", origin: '[data-id="ops"][role="treeitem"]', method: "agent.spawn", confirms: false, removes: "bob",
     params: { cwd: "/p", prompt: null, parent: null, model: null, effort: null },
@@ -76,7 +71,6 @@ const ROWS: Row[] = [
       return gate;
     } },
   { owner: "Rail", label: "Remove", selected: "ann", origin: '[data-id="ann"][role="treeitem"]', method: "rail.remove", confirms: false, removes: "bob",
-    // AF8717a: an Agent's removal asks nothing; U5991a's call carries its Undo operation.
     params: { id: "ann", operation: expect.any(String) },
     hold: (app, entered) => {
       const { handler, gate } = pending(entered, null);
@@ -99,7 +93,6 @@ const activate = (row: HTMLElement, how: "enter" | "pointer"): void => {
   flush();
 };
 
-// App owns the surviving notice; the real Rail captures each original spawn contract.
 const APP_ROWS: Row[] = ROWS.flatMap(row => row.method === "agent.spawn" ? [{ ...row, owner: "App", params: { cwd: path("first"), prompt: row.label === "New Agent" ? null : "A\ne\u0301 🧭", parent: null, model: null, effort: null } }] : []);
 
 const BUBBLE_ROWS: Row[] = [
@@ -188,7 +181,6 @@ export const appTodoWorkstreamCases = casesOf([CAPTURE_ROW, WORKSTREAM_ROW]);
 
 export const bubbleCases = casesOf(BUBBLE_ROWS);
 
-/** One action of a Switcher, paused at its reply while the surface closes and its owner unmounts; `outcome` says how the reply and the surface end. */
 export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof cases)[number]) => {
   const trace: string[] = [];
   const nativeCalls: undefined[] = [];
@@ -202,7 +194,6 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
   } : undefined;
 
   const [daemonExit, setDaemonExit] = createSignal<{ code: number | null } | null>(null);
-  // The accessor is handed over unread: connectProject reads it in its own tracked scopes.
   const mounted = row.owner !== "Rail" ? await mountApp(native, row === WORKSTREAM_ROW, !["dismiss", "cancel", "stale-selection", "removed-target", "unavailable"].includes(outcome)) : await mountSwitcher(row.selected, undefined, undefined, untrack(() => daemonExit));
   const { app, connected } = mounted;
 
@@ -247,7 +238,6 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
   const ofMethod = () => native ? nativeCalls.map(() => ({ params: undefined })) : app.calls.slice(before).filter((call) => call.method === row.method);
 
   if (outcome === "dismiss") {
-    // Closing the surface alone starts no call and asks nothing.
     switcherKey("Escape", {}, field()!);
     await waitFor(() => expect(field()).toBeNull());
     expect(app.calls.slice(before)).toEqual([]);
@@ -276,7 +266,6 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
     return;
   }
 
-  // Observe the real captured action without substituting its registration/caller.
   const action = captures.mock.results.flatMap(result => result.type === "return" ? result.value : []).findLast(action => action.value === option.dataset.value)!;
   const run = action.run;
   vi.spyOn(action, "run").mockImplementation(() => {
@@ -300,7 +289,6 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
     switcherKey("Escape", {}, prompt);
   }
 
-  // Confirmation starts while the Switcher is mounted; its later answer survives owner removal.
   if (row.confirms) {
     await questionDialog();
     expect(trace).toEqual(["invoke:open", "question:open"]);
@@ -341,7 +329,6 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
     fireEvent.click(tab("second"));
     await waitFor(() => row === WORKSTREAM_ROW ? expect(origin.isConnected).toBe(false) : expect(document.querySelector(row.origin)).toBeNull());
   } else {
-    // Changing the tree and selection must not retarget the pending action.
     const tree = app.handlers["rail.tree"]!;
     // SAFETY: the fake Daemon's rail.tree handler answers a RailNode[].
     app.handlers["rail.tree"] = (params) => [...(tree(params) as RailNode[]).filter((node) => node.id !== row.removes), agent("keep", "idle", "idle", { order: 9 })];
@@ -374,7 +361,6 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
       fireEvent.click(screen.getByRole("button", { name: "Open first" }));
       await waitFor(() => expect(document.querySelector(row.origin)).not.toBeNull());
       expect(ofMethod()).toHaveLength(1);
-      // New facts must not change the name captured by the empty-Rail activation.
       app.handlers["rail.tree"] = () => [workstream("elsewhere", { name: "Workstream" })];
       await connected.rail.refresh();
       connected.rail.select("elsewhere");
@@ -515,7 +501,6 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
 
     await Promise.resolve();
 
-    // U7916: a plain New Agent is selected once the tree shows it, whichever way the Switcher closed; a prompt whose newer draft waits selects nothing.
     if (row.owner === "App" && row.label === "New Agent") await waitFor(() => expect(connected.rail.selected()).toBe("created"));
     else expect(connected.rail.selected()).toBe(row.owner === "App" ? "ops" : "keep");
 
@@ -526,7 +511,6 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
       expect(connected.drafts.list()).toContainEqual(newer);
     }
   } else {
-    // U7498c: a spawn with no answer reads as unconfirmed, with no Retry; only a typed refusal shows the Daemon's message.
     const unconfirmedSpawn = outcome === "unknown" && row.method === "agent.spawn";
     const shown = unconfirmedSpawn ? appCopy.rpcFailure(0) : `${row.label} rejected by the Daemon`;
     reply.reject(outcome === "unknown" ? new Error(`${row.label} rejected by the Daemon`) : new RpcError(row.method === "agent.spawn" || row.label === "Remove" ? -32003 : -32000, `${row.label} rejected by the Daemon`));
@@ -558,8 +542,6 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
       const retry = document.querySelector(".rail-command-notice")!.querySelector("button");
       expect(retry).not.toBeNull();
       expect(connected.rail.commandFailure.message()).toContain("New Agent");
-      // Removing the rendering owner must not discard the connection's recovery.
-      // guarded's finally releases the add action after publishing the failure.
       await waitFor(() => expect(document.querySelector('.rail-actions button[aria-label="Create"]')?.getAttribute("aria-disabled")).toBeNull());
       const recovery = connected.rail.commandFailure.retry();
 
@@ -584,12 +566,10 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
       }
 
       await waitFor(() => expect(ofMethod()).toHaveLength(2));
-      // App recovery remounts its Pane; a standalone Rail retry remains hostless.
       expect(ofMethod().map(call => call.params)).toEqual([visibleParams, row.owner === "App" ? visibleParams : row.params]);
       await waitFor(() => expect(connected.rail.commandFailure.message()).toBeNull());
 
       if (submitted) {
-        // The field settles the retried revision a few microtasks after railCommand clears the line.
         await waitFor(() => expect(connected.drafts.list().some(entry => entry.revision === submitted.revision)).toBe(false));
         expect(connected.drafts.list()).toContainEqual(newer);
       }
@@ -609,12 +589,10 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
     await waitFor(() => expect(document.querySelector(row.origin)).not.toBeNull());
   }
 
-  // The query the user typed comes back exactly.
   openSwitcher();
   await waitFor(() => expect(field()?.value).toBe(query));
 };
 
-/** U7671a: the Switcher's Review changes opens the Changes view; the activation starts no Tree or Branch read and writes nothing (U7672c). */
 export const reviewCases = (["pointer", "enter"] as const).flatMap(how => (["open", "dismiss", "stale-selection"] as const).map(outcome => ({ how, outcome })));
 
 export const reviewChangesSurviveSurfaceClose = async ({ how, outcome }: (typeof reviewCases)[number]) => {
@@ -624,7 +602,6 @@ export const reviewChangesSurviveSurfaceClose = async ({ how, outcome }: (typeof
   app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/first", checkout: "/first", branch: "reviewed", base: "main", files: [{ path: "a.ts", status: "modified", line: 1, counts: null, blob: null }] }] });
   await connected.rail.refresh();
   connected.rail.select("reviewed");
-  // The Rail icon shows once the shared owned read has answered, which is what offers the action.
   await waitFor(() => expect(document.querySelector(".changes-icon")).not.toBeNull());
   rowOf("reviewed").focus();
   const captures = vi.spyOn(registry, "captureActions");
@@ -666,7 +643,6 @@ export const reviewChangesSurviveSurfaceClose = async ({ how, outcome }: (typeof
   activate(option, how);
   await waitFor(() => expect(field()).toBeNull());
   await waitFor(() => expect(connected.hasView("changes")).toBe(true));
-  // U7674a: the first file opens by itself, so its one comparison is read; no Tree or Branch listing is.
   expect(refs().filter(call => call.method === "agent.changedFiles")).toEqual([]);
   expect(app.calls.slice(before).filter(call => ["terminal.write", "agent.prompt"].includes(call.method))).toEqual([]);
 };

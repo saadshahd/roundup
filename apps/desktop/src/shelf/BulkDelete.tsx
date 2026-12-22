@@ -10,13 +10,12 @@ import { createMessageToast } from "../ink/messageToast";
 import { registerKeys } from "../keys/registry";
 import { strandedFocus } from "../keys/stranded";
 
-export const ShelfActions = createContext<{ mount: Accessor<HTMLDivElement | undefined>; open: Accessor<boolean>; /** U3730: the scope line, where the tab's one add control sits. */ scope: Accessor<HTMLElement | undefined> } | null>(null);
+export const ShelfActions = createContext<{ mount: Accessor<HTMLDivElement | undefined>; open: Accessor<boolean>; scope: Accessor<HTMLElement | undefined> } | null>(null);
 
 type Target<Id> = { id: Id; label: string };
 
 type Pending<Id> = { targets: readonly Target<Id>[]; done: boolean; instant: boolean };
 
-/** The first row of a Shelf region, else the region itself made focusable. */
 const entryOf = (region: HTMLElement): HTMLElement => {
   const firstRow = region.querySelector<HTMLElement>(".todo-row-button, .pad-name");
 
@@ -27,7 +26,6 @@ const entryOf = (region: HTMLElement): HTMLElement => {
   return region;
 };
 
-/** U3787a: dispatch the frozen set immediately; retain failed rows after readback. U8696: Clear done's rows leave at the click and come back only if the Daemon refuses them. */
 export const createBulkDelete = <Id,>(props: {
   app: Pick<App, "ask">;
   selected: Accessor<readonly Id[]>;
@@ -39,19 +37,16 @@ export const createBulkDelete = <Id,>(props: {
   clear: () => void;
   cancelSelection: () => void;
   afterRemoval?: () => () => HTMLElement | null;
-  /** U6455a: the row holding focus, selected alone after a full success. */
   focused?: () => Id | undefined;
   remove: (ids: readonly Id[]) => Promise<readonly { id: Id; message: string }[]>;
   blocked: Accessor<boolean>;
   reload: () => Promise<string | null>;
   reveal?: () => void;
-  /** Clear done: its rows leave at once (`hide`) and return (`unhide`) only if refused. */
   hide?: (ids: readonly Id[]) => void;
   unhide?: (ids: readonly Id[]) => void;
 }) => {
   const host = useContext(ShelfActions);
   const [question, setQuestion] = createSignal<Pending<Id> | null>(null);
-  // P3557c: a failure shows while its row is a target and a selection or question is open.
   const failures = createItemFailures<Id>(() => props.selected().length > 0 || question() !== null ? props.targets().map(target => target.id) : []);
 
   const failed = () => props.targets().flatMap(target => {
@@ -100,7 +95,6 @@ export const createBulkDelete = <Id,>(props: {
     begin(done ? props.done?.() ?? [] : props.targets().filter((target) => focused === undefined ? props.selected().includes(target.id) : target.id === focused), done, done);
   };
 
-  /** The opener while it lives, else a Shelf control that does: a deleted row's button is gone. */
   const focusAfter = (): HTMLElement | null => {
     const next = nextFocus();
 
@@ -135,7 +129,6 @@ export const createBulkDelete = <Id,>(props: {
 
     const refused = result.filter(item => targets.some(target => target.id === item.id));
 
-    // A lost response can follow a committed delete; readback precedes retry.
     readback = async () => {
       const message = await props.reload();
 

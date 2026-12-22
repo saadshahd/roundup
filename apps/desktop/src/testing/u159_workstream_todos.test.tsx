@@ -106,7 +106,6 @@ it("u2744a_pads_remain_project_wide_across_rail_selections", async () => {
   }
 });
 
-// The Todo placement clauses moved to U3717: u3717_todos_group_by_owner_once_each and u3717_group_order_is_me_agents_unassigned.
 it("u2744a_shelf_scope_overview_groups_every_item_once", async () => {
   await mount();
   await waitFor(() => expect(ids()).toEqual([1, 2, 5, 3, 4, 6, 7, 8, 9, 10, 12]));
@@ -119,7 +118,6 @@ it("u2744a_shelf_scope_overview_groups_every_item_once", async () => {
   expect(new Set(names()).size).toBe(12);
 });
 
-// The Todo folding clause is proved by u3717_unassigned_starts_folded; this keeps the shared disclosure keys.
 it("u2744a_shelf_scope_unassigned_starts_folded", async () => {
   const { connected } = await mount();
   await waitFor(() => expect(disclosure("unassigned")).toBeTruthy());
@@ -139,7 +137,6 @@ it("u2744a_shelf_scope_unassigned_starts_folded", async () => {
   expect(within(rowOf(2)).getByRole("button", { name: /^(?:Idle|Blocked|Done) #2 / })).toBeTruthy();
 });
 
-// The Todo scope clause moved to u3717_scope_still_selects_by_home_and_maker; this keeps the counts.
 it("u2744a_shelf_scope_counts_follow_the_scope", async () => {
   const { connected } = await mount();
   await waitFor(() => expect([count("Todos"), count("Pads")]).toEqual(["11", "12"]));

@@ -35,11 +35,9 @@ const NONE: UpdateFacts = {
   core: { version: "0.1.22", ready: null },
 };
 
-/** What a Toast says of one ready version. */
 const said = (program: string, version: string) =>
   `${copy.updateName(program, version)} ${copy.updateReady}`;
 
-/** One launch: the facts `app` holds raise Toasts; `shown` collects each time a card shows Settings on Updates. */
 const launch = (app = createFakeApp(), got: (updates: ReturnType<typeof createUpdates>) => void = () => {}) => {
   const notified: Candidate[] = [];
   const shown: string[] = [];

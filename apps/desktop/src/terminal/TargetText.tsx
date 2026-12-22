@@ -4,7 +4,6 @@ import { copy } from "./copy";
 import { findTargets, openPrinted, type Printed } from "./links";
 import "./styles.css";
 
-/** U365: shared recognised ranges in read-only Ask and Message text. */
 export const TargetText = (props: { text: string; base: string; objectLinks?: boolean}) => {
   const { app, project } = useConnectedProject();
 
@@ -23,7 +22,6 @@ export const TargetText = (props: { text: string; base: string; objectLinks?: bo
     return pieces;
   });
 
-  // U6249c4: a printed path that cannot open is logged by `openPrinted`; the Terminal's own line is the one surface that shows a failure.
   const open = async (printed: Printed) => {
     const failure = await openPrinted((target) => app.openTarget(target), printed, [props.base, project.path]);
 

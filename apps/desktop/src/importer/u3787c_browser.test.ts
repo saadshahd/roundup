@@ -55,7 +55,6 @@ it.each(["tree-40", "tabs-8", "conflict"])("u3787c_Import_production_menu_naviga
     await lane.browser("press", "ArrowDown");
     expect(await lane.evaluate("document.activeElement.dataset.collectionValue")).toBe("source-4");
     await lane.browser("press", "Home");
-    // U7158: a letter finds no row; with no Terminal running it moves no focus.
     await lane.browser("press", "終");
     expect(await lane.evaluate("document.activeElement.dataset.collectionValue")).toBe("source-0");
     await lane.browser("press", "Meta+a");
@@ -63,7 +62,6 @@ it.each(["tree-40", "tabs-8", "conflict"])("u3787c_Import_production_menu_naviga
     expect(await lane.evaluate(`${daemon}.calls`)).toEqual([]);
     expect(await lane.evaluate("document.querySelector('.todo-drawer') === null")).toBe(true);
     await lane.browser("fill", ".import-prompt", "  exact é 🧭 instructions  ");
-    // Native text selection uses the host browser's chord; the list above owns ⌘A itself.
     await lane.browser("press", process.platform === "darwin" ? "Meta+a" : "Control+a");
     expect(await lane.evaluate("(() => {const field=document.querySelector('.import-prompt');return field.value.slice(field.selectionStart,field.selectionEnd);})()")).toBe("  exact é 🧭 instructions  ");
     expect(await lane.evaluate(`${daemon}.calls`)).toEqual([]);

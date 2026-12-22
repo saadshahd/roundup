@@ -16,7 +16,6 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-/** U6119c: output marks only the tab of a Terminal whose owner is no Workstream child, so these tests own a top-level Agent. */
 const TOP_LEVEL = [workstream("w"), agent("a", "working", "busy"), agent("b", "working", "busy", { parent: "w", order: 1 }), workstream("other", { order: 1 })];
 
 const bubble = (id: string): HTMLElement => document.querySelector<HTMLElement>(`.bubble[data-bubble="${id}"]`)!;
@@ -191,7 +190,6 @@ describe("u164 a bubble floats over the centre pane", () => {
 
     const tab = (id: string) => document.querySelector<HTMLElement>(`.terminal-tab[data-bubble="${id}"]`)!;
 
-    // The stream is placed before its screen is asked for; output printed earlier would be read as part of the screen.
     await waitFor(() => expect(bubbleCalls(mounted.app, "terminal.snapshot").length).toBeGreaterThan(0));
     mounted.app.emitOutput("1", "building");
     await waitFor(() => expect(tab("1").querySelector("[data-state]")).not.toBeNull());
@@ -314,7 +312,6 @@ describe("u164 a bubble floats over the centre pane", () => {
     mounted.setExit({ code: 1 });
     await waitFor(() => expect(window.sessionStorage.getItem("roundup:bubble-places:/p")).toBeNull());
     mounted.emulators.made.get("1")!.type(new TextEncoder().encode("x"));
-    // paneHarness.type calls screens.ts onInput synchronously; Daemon exit returns before flush.
     expect(bubbleCalls(mounted.app, "terminal.write")).toEqual([]);
   });
 

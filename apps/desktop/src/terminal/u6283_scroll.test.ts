@@ -27,7 +27,6 @@ it("u6283a_scroll_does_no_own_work", async () => {
   const renders = vi.fn();
 
   terminal.onRender(renders);
-  // The first render after output fits and sets the flags once; scrolling then changes neither.
   terminal.refresh(0, terminal.rows - 1);
   await vi.waitFor(() => expect(renders).toHaveBeenCalled());
   proposed.mockClear();
@@ -79,7 +78,6 @@ it("u6283a_view_work_once_per_frame", async () => {
   await vi.waitFor(() => expect(renders).toHaveBeenCalled());
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   expect(renders.mock.calls.length).toBeLessThanOrEqual(2);
-  // The view is the same, so the pass writes and fits nothing.
   expect(flags).not.toHaveBeenCalled();
   expect(proposed).not.toHaveBeenCalled();
   emulator.dispose();
@@ -103,7 +101,6 @@ it("u6283a_shown_scrollbar_gets_no_new_timer", async () => {
 
   expect(timers).toHaveBeenCalledTimes(1);
   expect(write).toHaveBeenCalledTimes(1);
-  // The bar stays shown while scrolling continues, then hides after the idle delay.
   expect(element.hasAttribute("data-scroll-active")).toBe(true);
   vi.advanceTimersByTime(1000);
   expect(element.hasAttribute("data-scroll-active")).toBe(false);
@@ -137,10 +134,8 @@ it("u6283a_terminal_mutations_place_no_bar", async () => {
 
 const OSC = (body: string) => `\x1b]${body}\x07`;
 
-/** One command with 12 rows of output, taller than the 10-row screen, so the view always sits inside the last Turn. */
 const longTurn = () => OSC("133;A") + "$ " + OSC("133;B") + "cmd\r\n" + OSC("133;C") + Array.from({ length: 12 }, (_, row) => `row ${row}\r\n`).join("") + OSC("133;D;0");
 
-/** The per-frame handler calls of one render over a Terminal holding `turns` Turns. */
 const frameCalls = async (turns: number) => {
   const { emulator, terminal, host } = await shown();
   let reads = 0;
@@ -152,7 +147,6 @@ const frameCalls = async (turns: number) => {
 
     if (!marker) return marker;
 
-    // A marker whose `line` reads are counted.
     let value = marker.line;
 
     Object.defineProperty(marker, "line", { get: () => {
@@ -193,7 +187,6 @@ it("u6283e_frame_cost_does_not_grow_with_turns", async () => {
   const many = await frameCalls(200);
 
   expect(many.turns).toBe(200);
-  // Text rows are read for the Turns in view only, and Turns are found by search, not by walking all of them.
   expect(many.lines).toBe(few.lines);
   expect(many.reads).toBeLessThanOrEqual(few.reads + 2 * Math.ceil(Math.log2(200)) + 6);
 }, 30_000);

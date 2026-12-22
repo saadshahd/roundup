@@ -1,5 +1,3 @@
-//! EP17: the time from `panel.click` sent on the attested connection to `panel.changed` for the
-//! Extension's next render, against the echo fixture on a `rupd` started as the App starts it.
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -14,7 +12,6 @@ use crate::measure::{ask, field, first_ping, ms};
 const WITHIN: Duration = Duration::from_secs(10);
 const ECHO: &str = "ep11_echo";
 const DIR: &str = "echo";
-/// `rupd-bound <secret>\n`, the line `--notify-bound` writes once the Daemon listens.
 const BOUND_LINE: usize = 76;
 
 pub const CLICKS: usize = 200;
@@ -44,7 +41,6 @@ async fn within<T>(what: &str, future: impl Future<Output = io::Result<T>>) -> i
         .map_err(|_| io::Error::other(format!("timed out: {what}")))?
 }
 
-/// The render `panel.read` holds for the Extension once it is not `after`.
 async fn render_after(client: &Client, after: Option<&str>) -> io::Result<String> {
     within("the Extension's first panel", async {
         let mut tick = tokio::time::interval(Duration::from_millis(5));
@@ -80,7 +76,6 @@ fn daemon_command(
     Ok((command, scratch))
 }
 
-/// Milliseconds of each click after the first `discarded`, over `clicks` clicks.
 pub async fn click_latencies(rupd: &Path, clicks: usize, discarded: usize) -> io::Result<Vec<f64>> {
     let dir = tempfile::tempdir()?;
     let base = dir.path().canonicalize()?;

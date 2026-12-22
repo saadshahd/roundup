@@ -8,7 +8,6 @@ import "./styles.css";
 
 const ProjectMap = lazyOnIdle("map.project", () => import("./ProjectMap").then(module => module.ProjectMap));
 
-/** The map's chord and its place in the centre: ⇧⌘G clears the Rail pick and opens it. The map itself loads on idle, outside the entry. */
 export const MapView = () => {
   const { rail, daemonExit, showView, hasView } = useConnectedProject();
 

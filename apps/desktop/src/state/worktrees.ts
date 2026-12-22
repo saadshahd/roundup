@@ -13,7 +13,6 @@ type Read = { failure: null; state: WorktreeState } | { failure: string };
 
 type Entry = { identity: Worktree; read: Accessor<Read | undefined>; loading: () => boolean; refresh: () => Promise<Read>; apply: (state: WorktreeState) => void };
 
-/** One visible Project owner; neither consumer can retain an entry across a recorded identity change. OC8788b: the Daemon holds each state and sends it as an `agent.worktreeState` event; the App asks once on first sight and never on a timer. */
 export const createWorktreeState = (app: AppSeam, rail: RailState, events: Events, daemonExit: Accessor<DaemonExit | null>) => {
   const entries = new Map<string, Entry>();
   const [revision, changed] = createSignal(0, { ownedWrite: true });
@@ -48,7 +47,6 @@ export const createWorktreeState = (app: AppSeam, rail: RailState, events: Event
     load();
 
     return { identity, read, loading: () => loading, apply: state => setRead({ failure: null, state }), refresh: () => {
-      // Keep the request outcome available to its caller even after the entry is dropped.
       if (!loading) load();
 
       return latest;
@@ -62,7 +60,6 @@ export const createWorktreeState = (app: AppSeam, rail: RailState, events: Event
 
   return {
     read: (id: string): Read | undefined => current(id)?.read(),
-    /** U7371b: the Worktree is in main and holds nothing else; no Worktree or no collected state is never finished. */
     finished: (id: string): boolean => {
       const read = current(id)?.read();
 
@@ -75,10 +72,7 @@ export const createWorktreeState = (app: AppSeam, rail: RailState, events: Event
 
       return entry.refresh();
     },
-    /** Called once by the connected Project's rendered owner. */
     watch: (visible: Accessor<boolean>) => {
-      // U5643c: Rail ownership changes independently of the coarse polling clock.
-      // Only these fields are tracked; name/Status changes leave resources alone.
       createEffect(() => visible() && !daemonExit() ? rail.nodes.flatMap(node => {
         const worktree = isDoor(node) ? node.worktree : null;
 

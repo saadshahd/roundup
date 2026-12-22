@@ -30,7 +30,6 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
   const recent = createMemo<Awaited<ReturnType<typeof readRecent>> | undefined>(readRecent, { loadingValue: undefined });
   const opencode = createMemo<Awaited<ReturnType<typeof readOpencode>> | undefined>(readOpencode, { loadingValue: undefined });
 
-  // U52d: a failed read counts as not found for its row only.
   const [checks, setChecks] = createSignal<{ claude: { path: string; version: string } | null; core: string | null; gh: boolean | null } | undefined>();
   const [running, setRunning] = createSignal(false);
   const [copyFailure, setCopyFailure] = createSignal<string | null>(null);

@@ -1,4 +1,3 @@
-//! C6493a, C6493b: `dispatch_methods!` decodes once, calls the typed handler, encodes once.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

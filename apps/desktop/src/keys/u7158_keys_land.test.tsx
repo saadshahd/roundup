@@ -10,7 +10,6 @@ import { leaderKey } from "./leaderFixture";
 
 afterEach(() => { endLeader(); document.querySelectorAll("[data-fixture]").forEach(each => each.remove()); });
 
-/** alpha works (a live Terminal), beta waits for the user, harbor has no Door. */
 const mount = () => mountApp(app => {
   app.handlers["rail.tree"] = () => [
     agent("a", "working", "editing", { name: "alpha", order: 0 }),
@@ -33,7 +32,6 @@ const row = (id: string): HTMLElement => {
   return found;
 };
 
-/** Where the keyboard is: the Terminal's id, or the focused element's tag and class. */
 const at = (): string => {
   const focus = document.activeElement;
 
@@ -42,7 +40,6 @@ const at = (): string => {
 
 const inCentre = () => at().startsWith("t-");
 
-/** Where each typed character's `keypress` was delivered: the browser sends it to the element focus holds once `keydown` has run. */
 const typed = async (keys: string): Promise<string[]> => {
   const reached: string[] = [];
 
@@ -145,7 +142,6 @@ describe("u7158 a stray key goes to the centre", () => {
     await userEvent.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(row("b"));
 
-    // The focused row's Tooltip is open and takes the first Escape: Escape closes only the newest layer. The next reaches the row.
     fireEvent.keyDown(row("b"), { key: "Escape", code: "Escape" });
 
     for (const key of ["Escape", "Tab"]) expect(fireEvent.keyDown(row("b"), { key, code: key })).toBe(true);
@@ -205,7 +201,6 @@ describe("u7158 a stray key goes to the centre", () => {
     await waitFor(() => expect(row("w").hasAttribute("data-selected")).toBe(true));
     row("b").focus();
 
-    // "a" would find the row "alpha" were a letter still type-to-find.
     expect((await typed("a")).filter(each => each.startsWith("t-"))).toEqual([]);
     expect(document.activeElement).toBe(row("b"));
     expect(rpcCalls(app, "terminal.write")).toEqual([]);

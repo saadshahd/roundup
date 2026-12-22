@@ -48,7 +48,6 @@ it.skipIf(!captureDir("U4277c")).each(["tree-40", "tabs-8"].flatMap(seed =>
   try {
     for (const filled of [false, true]) {
         await lane.evaluate("localStorage.clear()");
-        // Recording creates the page; navigate that page directly before installing fixtures.
         const captureSeed = seed === "tabs-8" ? seed : filled || view === "resources" ? seed : "empty-project";
 
         await lane.browser("record", "start", join(dir, `${view}-${filled ? "filled" : "empty"}.webm`), `${origin}/harness.html?view=workstreams&seed=${captureSeed}`);
@@ -116,9 +115,7 @@ it.skipIf(!captureDir("U4277c")).each(["tree-40", "tabs-8"].flatMap(seed =>
         })()`);
         await lane.resetCalls();
 
-        // U4274b/c: Rail and Terminal navigation are primary; their visibility commands were retired.
         if (view === "ask-history") {
-          // U6244: the Ask list lives in the Ask bar; open it with ⌘/.
           await lane.browser("press", "Meta+/");
         } else if (view !== "workstreams" && view !== "terminal-tabs") await command(view === "import-work" ? view : `view:${view}`);
         const selector = {"ask-history":".ask-bar",made:".ask-bar",resources:".resource-inspection",workstreams:".rail","terminal-tabs":".terminal-tabs","import-work":".import-panel"}[view];

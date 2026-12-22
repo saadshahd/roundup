@@ -10,7 +10,6 @@ afterEach(cleanup);
 const exited = () =>
   agent("old", "done", "finished", { terminal_id: null, can_resume: true });
 
-/** Row `id`, or with `null` any row, shows the `starting` Status. */
 const starting =
   (id: string | null): TimedAction["shown"] =>
   ({ rail }) =>
@@ -78,7 +77,6 @@ const launches: TimedAction[] = [
 ];
 
 it("u6000a_key_to_starting_stays_under_the_frame_budget", async () => {
-  // The first mount warms the module graph and the document; it is not a sample.
   await framesLate(launches[0]!);
   const samples: number[] = [];
 
@@ -91,7 +89,6 @@ it("u6000a_key_to_starting_stays_under_the_frame_budget", async () => {
   ).toBeLessThanOrEqual(MAX_FRAMES_LATE);
 }, 60_000);
 
-/** The selected row, the one the center view shows, is a starting one. */
 const centerOnStarting: TimedAction["shown"] = ({ rail }) =>
   expect(
     doorOf(rail.nodes.find((node) => node.id === rail.selected()))?.status?.label,

@@ -37,12 +37,10 @@ it("r20_hop_report_accounts_for_the_echo_round_trip", async () => {
 
   screens.show("t-a", host);
   await subscribed(app, "t-a");
-  // Finish the empty snapshot before observation; it must never count as echo evidence.
   await new Promise<void>(resolve => emulator.write(new Uint8Array(), resolve));
 
   const output = async (bytes: Uint8Array) => {
     app.emitBytes("t-a", bytes);
-    // xterm's callback after the empty write also acknowledges all earlier queued output.
     await new Promise<void>(resolve => emulator.write(new Uint8Array(), resolve));
   };
 
@@ -60,7 +58,6 @@ it("r20_hop_report_accounts_for_the_echo_round_trip", async () => {
     return null;
   };
 
-  // One older write holds the production queue, so this key cannot encode until its reply.
   emulator.paste("hold");
   void recorder.probe.keydown();
   at = 2;
@@ -101,7 +98,6 @@ it("r20_hop_report_accounts_for_the_echo_round_trip", async () => {
     echo_read_to_event: { n: 1, p50: 1, p95: 1 }, echo_event_to_parsed: { n: 1, p50: 0, p95: 0 },
     parsed_to_frame: { n: 1, p50: 5, p95: 5 },
   } });
-  // A dropped identity's late echo cannot finish the following key, even though both visibly type a.
   void recorder.probe.keydown();
   at = 24;
   emulator.paste("a");

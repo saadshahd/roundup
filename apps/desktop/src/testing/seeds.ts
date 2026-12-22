@@ -62,19 +62,13 @@ const contextBarAgents = (now: number): RailNode[] => {
 
 const PROJECT: Project = { name: "harness", path: "/Users/you/harness" };
 
-/** What the page can do to the Daemon the App is talking to. */
 export type Controls = {
   app: FakeApp;
   emit(event: DaemonEvent): void;
-  /** Replaces one node's Status and sends `agent.status`, as the Daemon does when an Adapter decides a new Kind. */
   setStatus(id: string, kind: Kind, label: string): void;
-  /** The Terminal prints `text`: its bytes reach that Terminal's output subscription only, if it has one. */
   writeOutput(terminalId: string, text: string): void;
-  /** Makes the Todos and Pads created from now on belong to `actor`, as when that Agent made them; the user until called. */
   actAs(actor: Actor): void;
-  /** Makes the next `rpc` call of `method` reject with `code` and `message`; the App's own polls, such as `machine.list` on its tick, never take it. Throws at once when `method` is no Daemon method, as a typo in a page-evaluated call would otherwise never fire. */
   failNext(code: number, message: string, method: RpcMethodName): void;
-  /** The error a Daemon refusal throws, for a handler that must refuse one method. */
   refusal(code: number, message: string): Error;
 };
 
@@ -98,7 +92,6 @@ const cyclingAgents = (now: number, count: number, parentOf: (index: number) => 
     });
   });
 
-/** Workstreams nested two deep, a Door with children and long names; 38 nodes in all. */
 const nestedTree = (now: number): RailNode[] => [
   workstream("backend", { name: "backend" }),
   workstream("auth", { name: "auth-refactor", parent: "backend" }),
@@ -130,7 +123,6 @@ const nestedTree = (now: number): RailNode[] => [
   ...cyclingAgents(now, 31, (index) => (index % 3 === 0 ? "payments" : null)),
 ];
 
-/** U347: the Shelf shows what a running Agent owns, so every other seeded Todo belongs to `tokens`, and the user's Pads to the running Door `payments`. */
 const RUNNING: Actor = { kind: "agent", id: "tokens", parent: null };
 
 const todosAt = (now: number): Todo[] =>
@@ -173,7 +165,6 @@ const exitCodeOf = (target: RailNode): number | null => {
   return target.status?.kind === "done" ? 0 : null;
 };
 
-/** Installs a Daemon that keeps the Rail, Todos and Pads in memory and sends the Events a real one sends after the same write. */
 const installDaemon = (app: FakeApp, tree: RailNode[], now: number, withShelf: boolean, withBubbles = false, withImports = false): Controls => {
   const nodes = structuredClone(tree).map((other) =>
     other.kind === "agent" ? { ...other, can_save_as_mode: true, can_make_workstream: other.parent === null && other.can_resume } : other,
@@ -189,7 +180,6 @@ const installDaemon = (app: FakeApp, tree: RailNode[], now: number, withShelf: b
 
   const send = (data: EventData) => app.emit({ actor: USER, ...data });
 
-  // A real Daemon sends its Event in a task of its own, so the App's redraw for it never shares the write's task.
   const changed = <T,>(value: T): T => {
     setTimeout(() => send({ name: "rail.changed" }), 0);
 
@@ -301,7 +291,6 @@ const installDaemon = (app: FakeApp, tree: RailNode[], now: number, withShelf: b
   app.handlers["agent.spawn"] = ({ parent }) =>
     append(parent, (id, order) => agent(id, "working", "starting", { name: "agent", parent, order, status: statusAt(Date.now(), "working", "starting", 0) }));
 
-  // A26: a Workstream sits at the root or under a Group, as the Daemon's check_parent holds.
   const refuseNesting = (parent: string | null) => {
     if (parent !== null && find(parent).kind !== "group") throw new RpcError(CONFLICT, `Workstreams never nest: a Workstream cannot sit under ${parent}`);
   };
@@ -357,7 +346,6 @@ const installDaemon = (app: FakeApp, tree: RailNode[], now: number, withShelf: b
 
     const starter = target.parent === null ? undefined : find(target.parent);
 
-    // A7494c: a Mode sits at the root or directly under its root starter.
     if (target.kind !== "agent" || !target.mode_prompt?.trim() || (starter !== undefined && (starter.kind !== "agent" || starter.parent !== null))) throw new RpcError(CONFLICT, "only a Mode Agent at the root or under its root starter can be restarted");
     const attempt = String(BigInt(target.attempt ?? "0") + 1n);
 
@@ -365,7 +353,6 @@ const installDaemon = (app: FakeApp, tree: RailNode[], now: number, withShelf: b
   };
 
   app.handlers["rail.move"] = async ({ id, parent, index }) => {
-    // A real Daemon answers a move in a later task than the drop that sent it.
     await new Promise(resolve => setTimeout(resolve, 0));
     const moved = find(id);
 
@@ -451,7 +438,6 @@ const installDaemon = (app: FakeApp, tree: RailNode[], now: number, withShelf: b
     return changed(null);
   };
 
-  // D8: a fixed result, as the Daemon would sample it, for every running node.
   app.handlers["project.resources"] = ({ id }) => {
     const index = nodes.filter((node): node is DoorNode => isDoor(node) && !!node.status && node.status.kind !== "done").findIndex((node) => node.id === id);
     const node = nodes.find((candidate) => candidate.id === id);
@@ -516,7 +502,6 @@ const installDaemon = (app: FakeApp, tree: RailNode[], now: number, withShelf: b
   };
 
   if (withBubbles) {
-    // U164's observer: an Agent with one running and one exited Run, a Workstream's Terminal, and the densest case, eight Runs.
     owned.set("101", { owner: "runner", title: "cargo test" });
     owned.set("102", { owner: "runner", title: "tail -f build.log" });
     exits.set("102", 0);
@@ -569,7 +554,6 @@ const installDaemon = (app: FakeApp, tree: RailNode[], now: number, withShelf: b
   };
 };
 
-/** Runs `action` once the App has subscribed and its first reads have settled. */
 const afterFirstLoad = (app: FakeApp, action: () => void) => {
   const subscribe = app.subscribe;
   app.subscribe = async (listener, params) => {
@@ -580,7 +564,6 @@ const afterFirstLoad = (app: FakeApp, action: () => void) => {
   };
 };
 
-/** A fake App on a Daemon holding the named seed; `now` is the clock the Statuses are measured from. */
 export const seedApp = (name: SeedName, now: number): Controls => {
   const app = createFakeApp();
 
@@ -627,7 +610,6 @@ export const seedApp = (name: SeedName, now: number): Controls => {
   const controls = installDaemon(app, nodes, now, name === "tree-40" || name === "selection" || name === "conflict" || name === "import-candidates", name === "bubbles", name === "import-candidates");
   app.opened.project = name.startsWith("first-run") ? null : PROJECT;
 
-  // U7499b: an empty read record, so the seed's Pads are unread and list above the folds; only a Project with no record counts them read.
   padReadStorage(PROJECT.path).write({});
 
   if (name === "menu-bar-10") {
@@ -643,7 +625,6 @@ export const seedApp = (name: SeedName, now: number): Controls => {
   }
 
   if (name === "tabs-8") {
-    // U184's observer: eight Projects, a needs-you Agent in the second and an error in the eighth.
     const marked = new Map<number, Kind>([[2, "needs-you"], [8, "error"]]);
 
     for (let index = 2; index <= 8; index += 1) {
@@ -656,7 +637,6 @@ export const seedApp = (name: SeedName, now: number): Controls => {
   }
 
   if (name === "note-queue") {
-    // U3780's observer: the densest queue, a long multi-line note, an unbreakable word, non-Latin text and a pending note from another Agent.
     const from = { kind: "user", id: "user", parent: null } as const;
     const base = { to: "agent-4", kind: "note", replyTo: null, reason: null, status: "pending" } as const;
 
@@ -681,7 +661,6 @@ export const seedApp = (name: SeedName, now: number): Controls => {
   }
 
   if (name === "resources") {
-    // U408's observer: the densest case, 999.9 GB, 1600% and 12.3 TB, for the Agent with a Worktree.
     const dense = { memory_bytes: 999.9e9, cpu_percent: 1600, disk_bytes: 12.3e12 };
 
     app.handlers["project.resources"] = ({ id }) => id === "worktree-agent" ? { id, ...dense } : { id, memory_bytes: 5e6, cpu_percent: 0, disk_bytes: null };
@@ -690,7 +669,6 @@ export const seedApp = (name: SeedName, now: number): Controls => {
   if (name === "daemon-exits") afterFirstLoad(app, () => app.exitDaemon({ code: 1 }));
 
   if (name === "conflict") {
-    // U26: the next call after the App has loaded fails, whatever its method, and the one after succeeds.
     const rpc = app.rpc;
     let armed = false;
 

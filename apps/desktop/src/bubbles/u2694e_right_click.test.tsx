@@ -1,6 +1,5 @@
 import { flush } from "solid-js";
 import { questionDialog, answerQuestion } from "../shelf/bulkQuestionHarness";
-// U2694f/g exercise the mounted App: row-only fixtures miss the menu's activation and Bubble restoration.
 import { RequestedApp as App } from "../testing/requestedApp";
 import { seedApp } from "../testing/seeds";
 import type { SeedName } from "../testing/seeds";
@@ -13,7 +12,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mountBubbles } from "./bubblesFixture";
 import { openFoldedRail } from "../testing/showEverything";
 
-// jsdom lays nothing out; the Rail rows' reveal Tooltip checks that the pointer that opens it lies in its row.
 beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -40,7 +38,6 @@ const fire = (type: string, target: Element | Window, x: number, y: number, butt
   return event;
 };
 
-/** The press and the `contextmenu` as macOS orders them (both on the button going down), then a move and the release. */
 const rightPress = (tab: Element, moveTo: number) => {
   fire("pointerdown", tab, 10, 10, 2);
   const menu = fire("contextmenu", tab, 10, 10, 2);
@@ -121,7 +118,6 @@ it.each(["Send", "Copy link", "Rename", "Close"])("u4322b_bubble_choice_uses_its
 });
 
 const mountApp = async (seed: SeedName = "tree-40", rail = false) => {
-  // Rail cases supply their whole tree and Terminal list below; no seeded Shelf is used.
   const controls = seedApp(rail ? "empty-project" : seed, 0);
 
   if (rail) {
@@ -316,7 +312,6 @@ it("u2694g_keyboard_disclosure_works_when_ctrl_click_has_no_compatibility_click"
   flush();
   fireEvent.keyUp(disclosure, { key: " " });
   flush();
-  // The browser synthesises this click for Space, without another pointerdown.
   fireEvent.click(disclosure, { detail: 0 });
   flush();
   expect(row("w").closest('[role="treeitem"]')?.getAttribute("aria-expanded")).toBe("false");

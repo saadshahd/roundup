@@ -23,7 +23,6 @@ for (const path of ["ask", "switcher", "rail-name", "todo-title"]) {
 
     if (path === "switcher") await read(`window.releaseFrames()`);
 
-    // The owner's microtasks and the chooser machine's focus frame have completed before reading focus.
     expect(await read(`document.activeElement === window.newerFocus`)).toBe(true);
   }, 90_000);
 }
@@ -61,7 +60,6 @@ const holdFrames = async () => read(`(() => {
   });
 })()`);
 
-// U3756b reworded (accepted change 25): a Select is no appearance path; its list takes focus on opening and gives it back to the trigger as ui-sdk's Select does.
 it.each(["initial", "return"])("u3756b_a_select_list_takes_and_returns_focus_%s", async phase => {
   await browser("open", url("/harness.html?seed=tree-40&renderer=dom"));
   await wait(`!!window.__fake && !!document.querySelector('.rail-row')`);

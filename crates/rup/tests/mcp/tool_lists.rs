@@ -3,6 +3,7 @@ pub const NO_TOOL: &[&str] = &[
     "ask_removal",
     "ask_question",
     "close_project",
+    "stop_stuck_daemon",
     "exit_for_update",
     "updates",
     "install_update",

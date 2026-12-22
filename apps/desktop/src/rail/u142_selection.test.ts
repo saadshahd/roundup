@@ -15,7 +15,6 @@ beforeAll(async () => {
   if (found) browser = await openPage(found);
 }, 90_000);
 
-// The Rail's width and collapse persist per Project; a drag that grabbed its Edge must not carry over.
 afterEach(async () => { await browser?.call("() => localStorage.clear()"); });
 
 afterAll(async () => { await browser?.close(); });
@@ -75,7 +74,6 @@ run("u142 the Rail selects rows, not browser text", () => {
   for (const size of SIZES) {
     const at = `${size.width}x${size.height}`;
 
-    /** Each attempt: where the press lands and where it is released. */
     const attempts: [string, () => Promise<[Point, Point]>][] = [
       ["within a name, left to right", async () => [await pointOf(".rail-row .name", { dx: 1 }), await pointOf(".rail-row .name", { fx: 1, dx: -1 })]],
       ["from the gap right of a name across the rows below", async () => [await pointOf(".rail-row", { fx: 1, dx: -3 }), await pointOf(".rail-row", { dx: 2, nth: 3 })]],
@@ -94,7 +92,6 @@ run("u142 the Rail selects rows, not browser text", () => {
     it(`u142_${at}_dragging_in_the_rename_input_selects_its_text_and_moves_no_row`, async () => {
       await load(size);
       await editName(2);
-      // A selection drag must start from a caret: dragging an existing selection moves text on macOS.
       const caret = await pointOf(".rail-row input", { dx: 2 });
 
       await browser.click(caret.x, caret.y);

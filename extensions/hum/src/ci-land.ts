@@ -3,10 +3,8 @@ import { writeFile } from "node:fs/promises";
 import * as z from "zod";
 import { type Change, cloneTools, type LandReport, landFromRunner, type Runner } from "./land.ts";
 
-/** What `gh` printed and whether it succeeded. */
 type Gh = (args: readonly string[]) => Promise<{ readonly ok: boolean; readonly out: string }>;
 
-/** One `CiKind` line (`landed`, `ready` or `question`); the runner's outbox adds the hold and the report id when it queues the line (HU11b). */
 export type LandLine =
 	| { readonly type: "landed" }
 	| { readonly type: "ready"; readonly branch: string; readonly base: string; readonly title: string; readonly body: string }
@@ -31,18 +29,12 @@ const parsed = <T>(schema: z.ZodType<T>, text: string): T | undefined => {
 	}
 };
 
-/** An App installation token is `ghs_…` and differs from the workflow's own `GITHUB_TOKEN`, which starts no checks. */
 const startsChecks = (env: NodeJS.ProcessEnv): boolean => {
 	const token = env.GH_TOKEN ?? "";
 
 	return token.startsWith("ghs_") && token !== env.GITHUB_TOKEN;
 };
 
-/**
- * The runner for the clone at `cwd`: the base's rules, the token's powers and the pull request calls all
- * read through `gh api` and `gh pr`, and the repository is `repo` (`owner/name`). The token merges
- * alone when it is an admin, or can push and the base asks for no approving review.
- */
 export const ghRunner = async (run: Gh, env: NodeJS.ProcessEnv, cwd: string, repo: string, base: string): Promise<Runner> => {
 	const rules = parsed(Rules, (await run(["api", `repos/${repo}/rules/branches/${base}`])).out) ?? [];
 	const power = parsed(Repository, (await run(["api", `repos/${repo}`])).out)?.permissions;
@@ -68,7 +60,6 @@ export const ghRunner = async (run: Gh, env: NodeJS.ProcessEnv, cwd: string, rep
 	};
 };
 
-/** The outbox report for what landing ended with; `opened` writes none, since auto-merge lands it (HU39). */
 export const reportOf = (report: LandReport): LandLine | undefined => {
 	switch (report.type) {
 		case "landed":
@@ -84,7 +75,6 @@ export const reportOf = (report: LandReport): LandLine | undefined => {
 	}
 };
 
-/** Ends a CI step: a step with no change calls nothing; otherwise the report lines for the outbox, as JSON, one per line. */
 export const landStep = async (runner: Runner | undefined, change: Change | undefined): Promise<readonly string[]> => {
 	if (runner === undefined || change === undefined) return [];
 
@@ -93,7 +83,6 @@ export const landStep = async (runner: Runner | undefined, change: Change | unde
 	return line === undefined ? [] : [JSON.stringify(line)];
 };
 
-/** What the runner's `ci.land` action is given: the clone, the repository, the base, the step's summary and the Project's check command, and the file its report lines go to. */
 export const LandArgs = z.object({
 	cwd: z.string(),
 	repo: z.string(),
@@ -105,7 +94,6 @@ export const LandArgs = z.object({
 	out: z.string(),
 });
 
-/** HU39: lands the step's change with the real `gh` and writes its report lines to `args.out`, which the runner's outbox reads. */
 export const landOnRunner = async (args: z.infer<typeof LandArgs>, env: NodeJS.ProcessEnv = process.env): Promise<void> => {
 	const lines = await (async () => {
 		try {

@@ -41,7 +41,6 @@ it("u389_viewer_state_is_the_same_in_every_project", async () => {
   }
 
   fireEvent.click(pick(".rail-tree .section-head"));
-  // U3721a: the Bench steps list, full, closed.
   leaderKey("KeyB");
   leaderKey("KeyB");
   await waitFor(() => expect(shelf().hidden).toBe(true));
@@ -52,7 +51,6 @@ it("u389_viewer_state_is_the_same_in_every_project", async () => {
   expect(inA.vars).not.toContain("320px");
   expect(inA.heads).toContain("false");
 
-  // Every change made in A has landed before the switch is watched.
   await waitFor(() => {
     const stored = JSON.parse(localStorage.getItem("roundup:viewer") ?? "{}");
 
@@ -68,6 +66,5 @@ it("u389_viewer_state_is_the_same_in_every_project", async () => {
   fireEvent.click(tab("a"));
   await waitFor(() => expect(tab("a").getAttribute("aria-selected")).toBe("true"));
   expect(layout()).toEqual(inA);
-  // The switch itself keeps its own record (the selected Project tab); none of the layout families is written.
   expect(writes.mock.calls.map(([key]) => key).filter(key => /^roundup:(viewer|widths|shelf|app-settings)/.test(key))).toEqual([]);
 });

@@ -1,10 +1,5 @@
 import type { Terminal } from "@xterm/xterm";
 
-/**
- * U7640a: xterm's WebGL renderer blends the selection over a cell that has its own background and keeps that background
- * under an inverse cell. A top-layer decoration wins over the selection, so each visible selected run is repainted with
- * the theme's selection colours and every selected cell reads the same in both renderers. Returns the cleanup that stops it.
- */
 export const paintSelection = (terminal: Terminal): (() => void) => {
   let painted: { dispose(): void }[] = [];
 
@@ -37,7 +32,6 @@ export const paintSelection = (terminal: Terminal): (() => void) => {
       const decoration = terminal.registerDecoration({ marker, x: from, width: to - from, layer: "top", backgroundColor: background, foregroundColor: foreground });
 
       if (decoration) painted.push(decoration);
-      // A decoration disposes its marker with it; one that failed to register must not keep the marker.
       else marker.dispose();
     }
   };

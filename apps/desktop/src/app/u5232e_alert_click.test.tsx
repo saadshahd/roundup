@@ -6,7 +6,6 @@ import { agent } from "../testing/nodes";
 import { openTabs, rowSelected, tab } from "../header/stripFixture";
 import { notices } from "../testing/notices";
 
-// The Rail saves its selection through a write queue: let it land before the storage is cleared, or the next test opens on this one's selection.
 afterEach(async () => { cleanup(); await new Promise(resolve => setTimeout(resolve)); localStorage.clear(); });
 
 const started = async () => {

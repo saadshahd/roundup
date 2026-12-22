@@ -35,6 +35,8 @@ pub trait Wiring: Send + Sync {
     async fn coordinate(&self, from: Actor, id: String, text: String)
     -> Result<Delivery, RpcError>;
 
+    async fn inbox_listening(&self, id: String) -> bool;
+
     async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError>;
 
     fn engines_off(&self) -> Result<Vec<String>, RpcError>;
@@ -123,6 +125,10 @@ impl Wiring for Quiet {
             }
             None => Delivery::Refused,
         })
+    }
+
+    async fn inbox_listening(&self, _: String) -> bool {
+        true
     }
 
     async fn hand_over_todos(&self, _: Actor, from: String, to: String) -> Result<(), RpcError> {

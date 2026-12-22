@@ -1,5 +1,3 @@
-//! A3308: ordinary Messages ask the Door to assign unassigned Todos. The retained Message
-//! and Todo owner history together identify a firing, including after a Daemon restart.
 use super::*;
 use crate::field::Field;
 use crate::route::policy::{Serial, policy};
@@ -13,7 +11,6 @@ pub(crate) struct Auto {
 }
 
 impl Auto {
-    /// Tell the Door of each change that may leave a Todo unassigned, until the Bus closes.
     pub(crate) fn watch(
         &self,
         mut events: rpc::Live,
@@ -47,8 +44,6 @@ impl Auto {
 }
 
 impl Daemon {
-    /// Serialize Todo edits and the Auto switch with notice admission. The Bus watcher also
-    /// covers internal Home/owner repairs and queued Door starts, which bypass the router.
     pub(crate) async fn route(
         &self,
         conn: &mut Conn,
@@ -71,8 +66,6 @@ impl Daemon {
         };
         let result = self.route_inner(conn, method, params).await;
         if row.observes && result.is_ok() {
-            // Terminal starts and stops may await an external program. They must leave
-            // unrelated Todo edits free; only their subsequent notice pass needs this lock.
             let _notice = if _guard.is_none() {
                 Some(self.auto.gate.lock().await)
             } else {
@@ -84,7 +77,6 @@ impl Daemon {
     }
 }
 
-/// A9430: an open unassigned Todo, except one only the user settles.
 fn auto_takes(todo: &TodoRow) -> bool {
     !todo.done && todo.owner.is_none() && todo.handling != Some(Handling::User)
 }
@@ -102,8 +94,6 @@ pub(super) async fn tell(
     reader: &digest::Reader,
     todos: Option<&todos::Todos>,
 ) -> Result<(), RpcError> {
-    // RT8881b: only an open unowned Todo with a Door can be told, so an event that leaves none
-    // must not read the whole Rail.
     if let Some(todos) = todos
         && !todos.any_unassigned_homed()?
     {
@@ -137,8 +127,6 @@ pub(super) async fn tell(
         return Ok(());
     }
     let todos = todos?;
-    // Read retained sends as the Daemon: only its own Messages are visible. This includes
-    // Dropped Messages; neither state authorizes sending the same firing twice.
     let sent: Vec<Message> = reader
         .call("message", "message.list", json!({}), Actor::daemon())
         .await?;
@@ -152,8 +140,6 @@ pub(super) async fn tell(
                 .map(|door| (todo, door))
         })
         .collect();
-    // EC5637d bounds history extraction to once per row for a multi-candidate pass.
-    // split_once preserves the exact newline protocol (including rejecting bare keys / CRLF).
     let daemon = Actor::daemon();
     fn first_line(message: &Message) -> Option<&str> {
         #[cfg(test)]

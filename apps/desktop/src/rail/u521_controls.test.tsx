@@ -8,7 +8,6 @@ import { createFakeApp } from "../testing/fakeApp";
 import { agent, door, workstream } from "../testing/nodes";
 import { mountRail, railCallsTo, rowOf, settled } from "./railFixture";
 
-// U7650a: each name opens twice here (hover, then focus), so every name shows.
 beforeEach(async () => { await saveAppSettings({ iconNames: "always" }); });
 
 afterEach(() => {
@@ -39,7 +38,6 @@ it("u521_icon_controls_show_their_names", { timeout: 60_000 }, async () => {
     expect(name).not.toBe("");
     expect(button.getAttribute("title") ?? "").toBe("");
 
-    // U7413a: a universal icon (more actions, expand, collapse) shows no name.
     if ([copy.rowActions, copy.expand, copy.collapse].some(universal => universal === name)) {
       fireEvent.pointerEnter(button, { pointerType: "mouse" });
       await new Promise(done => setTimeout(done, 300));
@@ -48,10 +46,8 @@ it("u521_icon_controls_show_their_names", { timeout: 60_000 }, async () => {
       continue;
     }
 
-    // Hover and keyboard focus each open the name, independently of the other.
     fireEvent.pointerEnter(button, { pointerType: "mouse" });
     await waitFor(() => expect(tips().some((tip) => tip.startsWith(name))).toBe(true));
-    // ui-sdk keeps a tooltip open while the pointer leaves toward it, so a leave carries where the pointer went: away from it.
     fireEvent.pointerLeave(button, { pointerType: "mouse", clientX: 400, clientY: 400 });
     await waitFor(() => expect(tips().some((tip) => tip.startsWith(name))).toBe(false));
 
@@ -73,12 +69,10 @@ it("u521_shortcuts_follow_focus", async () => {
   fireEvent.click(within(rowOf("g")).getByRole("button", { name: "Expand" }));
   await waitFor(() => rowOf("a"));
 
-  // Rail focus: the registry selects the Rail's ⌘N.
   rowOf("a").focus();
   fireEvent.keyDown(rowOf("a"), { key: "n", metaKey: true });
   await waitFor(() => expect(railCallsTo(app, "agent.spawn")).toHaveLength(1));
 
-  // An open Help suppresses the underlying action.
   fireEvent.keyDown(rowOf("a"), { key: "?", shiftKey: true });
   await waitFor(() => expect(document.querySelector(".help")).not.toBeNull());
   fireEvent.keyDown(document.querySelector(".help")!, { key: "n", metaKey: true });
@@ -101,7 +95,6 @@ it("u521_shortcuts_leave_no_stale_callback", async () => {
 });
 
 it("u521_copy_preserves_content", async () => {
-  // Names and returned errors stay verbatim; the labels come from the catalogue.
   const odd = "«ünï/cødé» a b";
   await mountRail([workstream("w", { name: odd })]);
 

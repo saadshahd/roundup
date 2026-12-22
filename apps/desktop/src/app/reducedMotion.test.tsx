@@ -7,7 +7,6 @@ import type { MediaQuery } from "./reducedMotion";
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
 
-/** A `matchMedia` that reports `matches` for the reduced-motion query only. */
 const matchMediaWith = (matches: boolean) => (query: string): MediaQuery => ({
   matches: query === REDUCE && matches,
   addEventListener: () => {},
@@ -38,7 +37,6 @@ describe("u5 reduced motion", () => {
       removeEventListener: (_type, listener) => { listeners.delete(listener); },
     };
 
-    // The change arrives from the platform, outside any owner; Solid 2 applies it at the flush.
     const { reduced, dispose } = createRoot((dispose) => ({ reduced: createReducedMotion(() => query), dispose }));
     notify({ matches: true });
     flush();

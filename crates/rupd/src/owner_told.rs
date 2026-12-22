@@ -1,7 +1,3 @@
-//! T18: an Agent that owns a Todo hears, as one `note` from the Daemon when it is `idle`, that the
-//! Todo was assigned to it, taken from it, re-nested or unblocked. Changes wait here in memory
-//! while the Agent has any other Kind, and go out through `message.send` like any note.
-
 use provenance::now_ms;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -15,7 +11,6 @@ use crate::digest::Reader;
 
 const MAX_LINES: usize = 20;
 const MAX_TITLE: usize = 80;
-/// The events of one Daemon call arrive together; this long a gap ends the call's batch.
 const SETTLE: Duration = Duration::from_millis(40);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,7 +19,6 @@ enum Change {
     Taken,
     Blocked(Vec<u32>),
     Unblocked,
-    /// T22: a comment by the user, flattened to one line.
     Commented(String),
 }
 
@@ -44,20 +38,15 @@ impl Change {
     }
 }
 
-/// The Todos as last seen, and the changes each owner Agent has not yet been told.
 #[derive(Default)]
 pub struct Told {
     todos: HashMap<u32, Notice>,
     pending: HashMap<String, Vec<(u32, Change)>>,
-    /// The newest comment of each Todo already read, so a comment is told once.
     comments_seen: HashMap<u32, u32>,
-    /// When the Daemon started, in ms: a Todo's first read tells only the comments made since.
     started: i64,
-    /// T25: the Agents whose Status became `idle` since the last hand-off round.
     idled: Vec<String>,
 }
 
-/// Only fields read by the notification fold; body and references never enter its history.
 struct Notice {
     owner: Option<Actor>,
     blockers: Vec<u32>,
@@ -84,7 +73,6 @@ impl From<&Todo> for Notice {
     }
 }
 
-/// The Agent an owner names; Me and Unassigned name none.
 fn agent(owner: &Option<Actor>) -> Option<&str> {
     owner
         .as_ref()
@@ -106,7 +94,6 @@ impl Told {
         }
     }
 
-    /// T4597: each fresh user reply tells its current owner and earlier Agent authors once.
     pub fn commented(&mut self, id: u32, thread: &[Comment]) {
         let seen = self.comments_seen.get(&id).copied();
         let owner = self.todos.get(&id).and_then(|todo| agent(&todo.owner));
@@ -145,14 +132,12 @@ impl Told {
             return;
         }
         let list = self.pending.entry(to.to_owned()).or_default();
-        // A list that became empty already says it is unblocked.
         if change == Change::Unblocked && list.last() == Some(&(id, Change::Blocked(Vec::new()))) {
             return;
         }
         list.push((id, change));
     }
 
-    /// Reads one Event: what it changes for an owner Agent waits to be told.
     pub fn record(&mut self, event: &Event) {
         match &event.data {
             EventData::TodoRestored(todo) => {
@@ -205,12 +190,10 @@ impl Told {
         self.pending.keys().cloned().collect()
     }
 
-    /// Forgets what waits for `agent`, which can no longer be told.
     pub fn drop_agent(&mut self, agent: &str) {
         self.pending.remove(agent);
     }
 
-    /// The one Message for `agent`: every change since its last, a line per Todo.
     pub fn take(&mut self, agent: &str) -> Option<String> {
         let changes = self.pending.remove(agent)?;
         let mut order: Vec<u32> = Vec::new();
@@ -249,10 +232,6 @@ impl Told {
     }
 }
 
-use crate::wake::is_agent;
-
-/// Sends each idle Agent its waiting changes; an Agent that is gone or has no Terminal program
-/// is dropped, never retried.
 async fn flush(told: &mut Told, reader: &Reader) {
     if told.waiting().is_empty() {
         return;
@@ -262,7 +241,7 @@ async fn flush(told: &mut Told, reader: &Reader) {
     };
     let by_id: HashMap<&str, &RailNode> = nodes
         .iter()
-        .filter(|n| is_agent(n))
+        .filter(|n| n.is_agent())
         .map(|n| (n.id.as_str(), n))
         .collect();
     for id in told.waiting() {
@@ -295,8 +274,6 @@ async fn flush(told: &mut Told, reader: &Reader) {
     }
 }
 
-/// T25: each Agent whose Status became `idle` and still is gets one Message for its next owned
-/// Todo. `todo.hand` writes the hand-off Change first; without it nothing is sent.
 async fn hand_off(told: &mut Told, reader: &Reader) {
     let idled = std::mem::take(&mut told.idled);
     if idled.is_empty() {
@@ -308,7 +285,7 @@ async fn hand_off(told: &mut Told, reader: &Reader) {
     for id in idled {
         let ready = nodes.iter().any(|n| {
             n.id == id
-                && is_agent(n)
+                && n.is_agent()
                 && n.terminal_id().is_some()
                 && n.status().is_some_and(|s| s.kind == Kind::Idle)
         });
@@ -342,7 +319,6 @@ async fn hand_off(told: &mut Told, reader: &Reader) {
     }
 }
 
-/// `record`, but a comment's text is read from the thread, since its event carries only the Todo.
 async fn read(told: &mut Told, reader: &Reader, event: &Event) {
     let EventData::TodoCommented(todo) = &event.data else {
         return told.record(event);
@@ -361,7 +337,6 @@ async fn read(told: &mut Told, reader: &Reader, event: &Event) {
     }
 }
 
-/// Runs until the Bus closes.
 pub async fn tell_owners(reader: Reader, mut events: rpc::Subscription) {
     let todos: Vec<TodoRow> = match reader
         .call(
@@ -374,7 +349,6 @@ pub async fn tell_owners(reader: Reader, mut events: rpc::Subscription) {
     {
         Ok(todos) => todos,
         Err(err) => {
-            // A Daemon without a todo module starts with none, as before.
             log::warn!("owner told: initial todo.list failed: {err}");
             Vec::new()
         }
@@ -382,7 +356,6 @@ pub async fn tell_owners(reader: Reader, mut events: rpc::Subscription) {
     let mut told = Told::new(todos);
     while let Some(event) = events.next().await {
         read(&mut told, &reader, &event).await;
-        // The rest of one call's events join this batch.
         while let Ok(Some(more)) = tokio::time::timeout(SETTLE, events.next()).await {
             read(&mut told, &reader, &more).await;
         }
@@ -510,7 +483,6 @@ mod tests {
             todo(1, "Ship now", a.clone(), vec![4]),
         ));
         assert!(told.waiting().is_empty());
-        // Handing a Todo from `b` to `c` tells both, each its own change.
         let mut told = told_with(vec![todo(2, "Dig", Some(agent_actor("b")), vec![])]);
         told.record(&updated(
             agent_actor("a"),
@@ -557,7 +529,6 @@ mod tests {
             format!("- {}: assigned to you (rup todo get 1)", "x".repeat(80))
         );
         assert_eq!(body.lines().last().unwrap(), "[+2 more]");
-        // A list that became empty is told once.
         let mut told = told_with(vec![todo(1, "Ship", a.clone(), vec![2])]);
         told.record(&updated(Actor::user(), todo(1, "Ship", a.clone(), vec![])));
         told.record(&Event {
@@ -673,7 +644,6 @@ mod tests {
 
     #[tokio::test]
     async fn t18_busy_agent_waits_and_removed_agent_drops() {
-        // Any Kind but idle keeps the changes waiting until the turn ends.
         let (stub, reader) = rig(vec![node("a", "working", true)]);
         let mut told = assigned();
         flush(&mut told, &reader).await;
@@ -681,7 +651,6 @@ mod tests {
         *stub.nodes.lock() = vec![node("a", "idle", true)];
         flush(&mut told, &reader).await;
         assert_eq!(stub.sent.lock().len(), 1);
-        // A removed Agent, and one with no Terminal program, are dropped and never retried.
         for nodes in [vec![], vec![node("a", "idle", false)]] {
             *stub.nodes.lock() = nodes;
             let mut told = assigned();
@@ -831,7 +800,6 @@ mod tests {
             told.commented(id, &[comment(1, Actor::user(), "x")]);
         }
         assert!(told.waiting().is_empty());
-        // A comment by another Agent on `b`'s Todo tells `b` nothing; the user's tells `b` only.
         told.commented(4, &[comment(1, agent_actor("a"), "x")]);
         assert!(told.waiting().is_empty());
     }

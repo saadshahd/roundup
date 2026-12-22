@@ -17,7 +17,6 @@ afterEach(async () => {
 });
 
 it("u3805_open_drawings_receive_the_app_theme_without_replacing_their_editor", async () => {
-  // CanvasApi is the foreign seam; the production mount and React root own updates and editor identity.
   const themes: string[] = [];
 
   const canvas: CanvasApi = {

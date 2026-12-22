@@ -1,4 +1,3 @@
-//! S12 (`scenarios/app.md`): the App carries roundup's rendered icon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

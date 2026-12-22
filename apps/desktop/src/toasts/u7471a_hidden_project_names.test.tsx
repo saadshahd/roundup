@@ -30,7 +30,6 @@ it("u7471a_a_hidden_project_failure_names_its_project", () => {
   expect(alerts()).toHaveLength(1);
   screen.getByRole("alert", { name: /^notes-app · Terminal stopped: exit 1$/ });
 
-  // Switching keeps the showing toast's text.
   setShown("notes-app");
   flush();
   screen.getByRole("alert", { name: /^notes-app · Terminal stopped: exit 1$/ });
@@ -38,7 +37,6 @@ it("u7471a_a_hidden_project_failure_names_its_project", () => {
   flush();
   expect(alerts()).toHaveLength(0);
 
-  // notes-app is shown now: its failure carries no name.
   setHiddenFailure("Terminal stopped: exit 3");
   flush();
   expect(alerts()).toHaveLength(1);

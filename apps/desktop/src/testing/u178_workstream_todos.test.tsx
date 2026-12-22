@@ -22,7 +22,6 @@ const mount = async (original: ReturnType<typeof todo>) => {
   const app = createFakeApp();
   const store: TodoStore = { todos: [original], changes: new Map(), reads: new Map() };
   Object.assign(app.handlers, todoHandlers(store, data => app.emit(event(data))));
-  // The captured history is input to the App; storage concurrency belongs to the Rust module tests.
   store.changes!.set(original.id, [{ seq: 1, before: null, after: {
     title: original.title, body: original.body, done: false, blockers: [], owner: null, priority: null,
   }, actor: original.creator, changed_at: 0 }]);
@@ -65,7 +64,6 @@ it("u2773c_todos_external_change_keeps_original", async () => {
   const original = todo(1, { title: "conflict target", body: "original base" });
   const { connected, app, store } = await mount(original);
   const field = await openBody(original.id, "original base");
-  // The body saves as it is typed (U7641a), so the Daemon already refuses the first save.
   app.handlers["todo.update"] = () => { throw new RpcError(-32003, "Todo changed since editing began"); };
 
   fireEvent.input(field, { target: { value: "  my edit\n🧪  " } });

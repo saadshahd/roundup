@@ -136,6 +136,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Prepared directory | same | — |
 | Spare Worktree (a roundup Worktree on no Agent's branch, kept in the data folder beside the Agent folders and made ready by the Project's `spare.json` `prepare`; `agent.spawn {worktree: {branch}}` takes one) | same | — |
 | Clear refusal `dirty_worktree` (`ClearRefusal`: a Door-stopped child whose Worktree holds an uncommitted change and no adopter) | none (the Door names it to the user in its summary) | — |
+| Clear refusal `worktree_unchecked` (`ClearRefusal`: a stopped or finished child whose Worktree's Git check failed, so nothing was removed for it) | none (the Door names it to the user in its summary) | — |
 | Worktree state | none (the Rail's change count shows it; the App names no state of a folder) | — |
 | Saved work (`refs/roundup/saved/<agent id>`: the commits the Base lacks and one commit of the staged, unstaged and untracked-not-ignored files, kept when an Agent's Worktree is deleted; `rail.restore` and `agent.resume` bring it back) | none | — |
 | Disk floor (20 GB free on the volume holding the Project's Agent folders, below which ended Agents' Worktrees are saved and deleted, least recently active first) | none | — |
@@ -247,6 +248,9 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Mark done (`markDone`) | — | — |
 | Waiting record (`WaitingRecord`) | why waiting | — |
 | Weight (`Weight`: `quick`, `deep`) | Quick, Deep | — |
+| Set-aside item (`set-aside`, `Hand`) | — | — |
+
+**Set-aside item.** A Spool item that was in hand when two Daemons died, moved with its bytes unchanged to the queue's `set-aside` folder (`scenarios/spool-in-hand.md`). The Daemon logs it and puts a `needs-you` note on its Agent's row; no pass reads it as owed or deletes it, and the owner may replay the file by hand.
 
 **Mark done.** The owner clears a `needs-you` Status from the attention lists by choice (`scenarios/mark-done.md`): the same dismissal as U5151c, keyed by Agent id, Attempt and Status revision, so the Agent's next `needs-you` shows again. It sends nothing to the Agent.
 
@@ -560,6 +564,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Bounded text (`Text`, `OperationKey`) | same | — |
 | Idle evidence (`record_idle_evidence`, `recordIdleEvidence`, `IdleEvidence`) | same | — |
 | Daemon recovery (`DaemonExited.recovery`, `DaemonExit.recovery`) | same | — |
+| Lock holder (`LockHolder`, `rupd::data::lock_holder`, `stop_stuck_daemon`, `stopStuckDaemon`, `DAEMON_STUCK`, `DaemonExit.reason`: the process `rupd.lock` names, and the App's word for one that does not answer) | Daemon not responding, Stop the stuck Daemon and open | — |
 | Native integration (`native`, `Preferences`, `Missing`) | same | — |
 | Todo deletion (`DeleteParams`, `Deletion`, `DeletionParams`, `DeletionState`, `todo.deletion`, `todo.restore`, `todo.restored`, `deleteTodos`, `Todos::delete_in`, `Todos::restore_with`) | same | — |
 | RPC error data (`RpcErrorData`) | same | — |

@@ -1,9 +1,3 @@
-//! PS7, PS8: a Terminal's program status records folded into one Status, and published.
-//!
-//! `fold` rolls the records up; `Statuses` keeps each Terminal's Status for `rail.tree` and
-//! decides, on an injected clock, when a change leaves as a `terminal.status` event. Nothing a
-//! record holds is logged or written anywhere else.
-
 use parking_lot::Mutex;
 use provenance::now_ms;
 use std::collections::BTreeMap;
@@ -13,9 +7,7 @@ use contracts::terminal::TerminalStatusEvent;
 use contracts::{EventData, Kind, Status};
 use terminal::{ProgramState, Record};
 
-/// PS8.3: the least time between two `terminal.status` events of one Terminal.
 const WINDOW_MS: i64 = 250;
-/// PS7.3: the longest label, `…` included.
 const LABEL_MAX: usize = 200;
 
 fn kind_of(state: ProgramState) -> Kind {
@@ -28,7 +20,6 @@ fn kind_of(state: ProgramState) -> Kind {
     }
 }
 
-/// PS7.2: lower is more urgent.
 fn urgency(kind: Kind) -> u8 {
     match kind {
         Kind::Error => 0,
@@ -62,8 +53,6 @@ fn winner(records: &[Arc<Record>]) -> Option<&Arc<Record>> {
     })
 }
 
-/// PS7: the Terminal's Status, or `None` for a Terminal with no record. `previous` keeps `since`
-/// while the rolled-up Kind stays as it was.
 pub(crate) fn fold(records: &[Arc<Record>], previous: Option<&Status>, now: i64) -> Option<Status> {
     let winner = winner(records)?;
     let kind = kind_of(winner.state);
@@ -82,13 +71,10 @@ pub(crate) fn fold(records: &[Arc<Record>], previous: Option<&Status>, now: i64)
 #[derive(Default)]
 struct Slot {
     status: Option<Status>,
-    /// When the last event for this Terminal left; `None` before the first.
     sent_at: Option<i64>,
-    /// What the last event said, so a change back to it sends nothing.
     sent: Option<Status>,
 }
 
-/// Each Terminal's current program status and what of it has been announced.
 #[derive(Default)]
 pub(crate) struct Statuses {
     slots: Mutex<BTreeMap<String, Slot>>,
@@ -99,8 +85,6 @@ impl Statuses {
         self.slots.lock()
     }
 
-    /// A Terminal's records are now `records` (empty once it is removed). Returns the events to
-    /// send at `now` (ms): the first at once, a later one only after the window.
     pub(crate) fn changed(
         &self,
         terminal: &str,
@@ -113,14 +97,12 @@ impl Statuses {
         Self::release(terminal, slot, now).into_iter().collect()
     }
 
-    /// PS8.1: the Terminal's Status now, whether or not its event has left yet.
     pub(crate) fn current(&self, terminal: &str) -> Option<Status> {
         self.slots()
             .get(terminal)
             .and_then(|slot| slot.status.clone())
     }
 
-    /// PS8.3: the events whose window ended by `now`.
     pub(crate) fn due(&self, now: i64) -> Vec<EventData> {
         let mut slots = self.slots();
         let out = slots
@@ -135,7 +117,6 @@ impl Statuses {
         out
     }
 
-    /// When the next deferred event may leave, if one is deferred.
     pub(crate) fn next_due(&self) -> Option<i64> {
         self.slots()
             .values()
@@ -144,8 +125,6 @@ impl Statuses {
             .min()
     }
 
-    /// Terminals whose current rolled-up Status is non-empty, so a lag resync can clear any
-    /// Terminal removed while the broadcast receiver was behind.
     fn tracked_terminals(&self) -> Vec<String> {
         self.slots()
             .iter()
@@ -192,8 +171,6 @@ impl Statuses {
         }
     }
 
-    /// AY12: rebuild every Terminal's rolled-up status from `terminals`' live mirrors after
-    /// broadcast lag, and clear any previously tracked Terminal that has since been removed.
     fn resync(
         &self,
         terminals: &terminal::Terminals,
@@ -223,7 +200,6 @@ impl Statuses {
         }
     }
 
-    /// Publish every Terminal's changes to the Bus until the stream closes.
     pub(crate) async fn run(
         self: Arc<Self>,
         mut changes: tokio::sync::broadcast::Receiver<Arc<terminal::Change>>,
@@ -249,8 +225,6 @@ impl Statuses {
                         );
                     }
                     Err(RecvError::Lagged(_)) => {
-                        // Resubscribe before snapshotting mirrors so stale buffered updates are
-                        // skipped while every change after the snapshot still arrives in order.
                         changes = changes.resubscribe();
                         self.resync(&terminals, &agents, &bus, now_ms().max(0));
                     }

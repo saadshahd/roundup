@@ -2,7 +2,6 @@ import type { ConnectedProject } from "../state/connectedProject";
 import { railCommand } from "../rail/railCommands";
 import { copy } from "./copy";
 
-/** PU10: the Project tab's Call it a day or Pick up, sent for the whole Project; a failure shows on that Project's Rail. */
 export const dayCall = (open: ConnectedProject | undefined, call: "callItADay" | "pickUp") => {
   if (!open) return;
 

@@ -1,4 +1,3 @@
-//! U5501: one committed choice for the current scope, with no future inheritance.
 use super::*;
 use contracts::agent::AlertLevel;
 
@@ -13,7 +12,7 @@ impl Rail {
         let target = find(&nodes, id)?;
         let stored = serde_json::to_string(&level)?;
         for node in &nodes {
-            if (node.kind() == NodeKind::Agent || node.attempt().is_some())
+            if node.is_agent()
                 && (AgentId::parse(&node.id) == Some(id)
                     || (target.kind() == NodeKind::Workstream
                         && is_within(&nodes, &node.id, &id.to_string())))

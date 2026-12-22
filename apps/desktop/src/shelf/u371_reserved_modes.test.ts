@@ -25,7 +25,6 @@ const capture = async (name: string) => {
 
 const captureViewport = async () => {
   if (!captureDir("U2892")) return;
-  // Expose the overlay at the acceptance viewport despite the normal wide-window reserved mode.
   await evaluate(`document.querySelector('.window').style.setProperty('--centre-min-width', String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--space-6')) * 25) + 'px')`);
   await browser("set", "media", "dark");
   await browser("set", "viewport", "1512", "950");
@@ -57,7 +56,6 @@ it("u371_resizing_preserves_the_selection", async () => {
   await settle();
   expect(await evaluate("document.querySelector('.window').dataset.shelfMode")).toBe("reserved");
   expect(await read()).toEqual(before);
-  // Rail resizing crosses the same floor without replacing the Terminal.
   await press("shelf", "ArrowLeft");
   await settle();
   await press("rail", "ArrowLeft");

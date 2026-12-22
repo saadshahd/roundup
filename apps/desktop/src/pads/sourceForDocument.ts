@@ -3,8 +3,6 @@ import { parserCtx, remarkCtx, schemaCtx, serializerCtx } from "@milkdown/kit/co
 import type { Node as DocumentNode } from "@milkdown/kit/prose/model";
 import { ParserState } from "@milkdown/kit/transformer";
 import type { MarkdownNode } from "@milkdown/kit/transformer";
-// Reuse: jsdiff 9.0.0 (the npm latest, modified 2026-04-13) aligns block arrays with an identity-aware comparator. Milkdown's
-// prosemirror-changeset 2.4.4 diffs document steps, not arrays under a caller comparator, and remark offers no diff.
 import { diffArrays } from "diff";
 import { withWidths } from "./tableWidths";
 
@@ -19,7 +17,6 @@ const comparable = (node: DocumentNode): DocumentNode => {
   return node.type.create(attrs, content, node.marks);
 };
 
-/** P9640b: kept blocks whose table was resized take the new delimiter row; the text before the first such block is carried over from `cursor`. */
 const resizeKept = (source: string, blocks: { from: number; to: number }[], nodes: DocumentNode[], cursor: number) => {
   let text = "";
 
@@ -53,7 +50,6 @@ const children = (doc: DocumentNode, caretNodes: WeakSet<DocumentNode>) => {
   const nodes: DocumentNode[] = [];
   doc.forEach((node) => nodes.push(node));
 
-  // Only Crepe-created caret targets lack source; an authored empty paragraph must survive.
   if (nodes.at(-1) && caretNodes.has(nodes.at(-1)!) && nodes.at(-1)!.content.size === 0) nodes.pop();
 
   return nodes;
@@ -63,7 +59,66 @@ const emptyParagraph = (node: DocumentNode) => node.type.name === "paragraph" &&
 
 type Block = { node: DocumentNode; from: number; to: number };
 
-/** Reconcile editor blocks against their own baseline; null refuses a source mapping we cannot prove. */
+const sameNodes = (left: DocumentNode[], right: DocumentNode[]) => left.length === right.length && left.every((node, i) => equal(node, right[i]!));
+
+const sourceBlocks = (tree: MarkdownNode, schema: ParserState["schema"]): Block[] | null => {
+  const blocks: Block[] = [];
+  let previousEnd = 0;
+
+  for (const child of tree.children ?? []) {
+    const parser = new ParserState(schema);
+    parser.next({ ...tree, children: [child] });
+    const parsed = parser.toDoc();
+    const from = child.position?.start.offset;
+    const to = child.position?.end.offset;
+
+    if (!parsed || parsed.childCount === 0) continue;
+
+    if (parsed.childCount !== 1 || from === undefined || to === undefined || from < previousEnd) return null;
+
+    blocks.push({ node: parsed.child(0), from, to });
+    previousEnd = to;
+  }
+
+  return blocks;
+};
+
+const asWritten = (node: DocumentNode, reparsed: DocumentNode | null | undefined, test: (written: DocumentNode) => boolean) =>
+  test(node) || (reparsed?.childCount === 1 && test(reparsed.child(0)));
+
+const alignBlocks = (nodes: DocumentNode[], blocks: Block[], reparse: (node: DocumentNode) => DocumentNode | null | undefined, previousEnd: number, blankSource: boolean): Block[] | null => {
+  let sourceIndex = 0;
+  const aligned: Block[] = [];
+
+  for (const node of nodes) {
+    const block = blocks[sourceIndex];
+    const normalized = !block || !equal(block.node, node) ? reparse(node) : null;
+
+    if (block && asWritten(node, normalized, written => equal(block.node, written))) {
+      aligned.push(block);
+      sourceIndex++;
+    } else if (asWritten(node, normalized, emptyParagraph) && (blocks.length > 0 || blankSource)) {
+      const position = block?.from ?? previousEnd;
+      aligned.push({ node, from: position, to: position });
+    } else return null;
+  }
+
+  return sourceIndex === blocks.length ? aligned : null;
+};
+
+const readsBack = (markdown: string, nodes: DocumentNode[], parse: (markdown: string) => DocumentNode | null | undefined, serialize: (nodes: DocumentNode[]) => string, caretNodes: WeakSet<DocumentNode>) => {
+  const written = (doc: DocumentNode) => children(doc, caretNodes).filter(node => !emptyParagraph(node));
+  const reparsed = parse(markdown);
+
+  if (!reparsed) return false;
+  const reconciled = written(reparsed);
+
+  if (sameNodes(reconciled, nodes.filter(node => !emptyParagraph(node)))) return true;
+  const supported = parse(serialize(nodes));
+
+  return !!supported && sameNodes(reconciled, written(supported));
+};
+
 export const sourceForDocument = (
   originalSource: string,
   originalDocument: DocumentNode,
@@ -83,25 +138,10 @@ export const sourceForDocument = (
   const serialize = (nodes: DocumentNode[]) => ctx.get(serializerCtx)(schema.topNodeType.create(null, [...nodes, schema.nodes.paragraph!.create()]))
     .replace(/\n$/, "").replace(/\n/g, newline);
 
-  const blocks: Block[] = [];
-  let previousEnd = 0;
+  const blocks = sourceBlocks(tree, schema);
 
-  for (const child of tree.children ?? []) {
-    const parser = new ParserState(schema);
-    parser.next({ ...tree, children: [child] });
-    const parsed = parser.toDoc();
-    const from = child.position?.start.offset;
-    const to = child.position?.end.offset;
-
-    // Definitions and unsupported opaque nodes have no document block. Their bytes stay in the gaps.
-    if (!parsed || parsed.childCount === 0) continue;
-
-    if (parsed.childCount !== 1 || from === undefined || to === undefined || from < previousEnd) return null;
-
-    blocks.push({ node: parsed.child(0), from, to });
-    previousEnd = to;
-  }
-
+  if (!blocks) return null;
+  const previousEnd = blocks.at(-1)?.to ?? 0;
   const before = children(originalDocument, caretNodes);
   const after = children(currentDocument, caretNodes);
 
@@ -113,30 +153,11 @@ export const sourceForDocument = (
     }
   }
 
-  // Empty editor paragraphs have no remark node, including after an acknowledged save.
-  // Give them a zero-width source range at the next block, without consuming authored gaps.
-  let sourceIndex = 0;
-  const aligned: Block[] = [];
+  const aligned = alignBlocks(before, blocks, node => ctx.get(parserCtx)(serialize([node])), previousEnd, !originalSource.trim());
 
-  for (const node of before) {
-    const block = blocks[sourceIndex];
-
-    // An acknowledged editor baseline can retain spaces that Markdown normalizes on load.
-    const normalized = !block || !equal(block.node, node) ? ctx.get(parserCtx)(serialize([node])) : null;
-
-    if (block && (equal(block.node, node) || (normalized?.childCount === 1 && equal(block.node, normalized.child(0))))) {
-      aligned.push(block);
-      sourceIndex++;
-    } else if ((emptyParagraph(node) || (normalized?.childCount === 1 && emptyParagraph(normalized.child(0)))) && (blocks.length > 0 || !originalSource.trim())) {
-      const position = block?.from ?? previousEnd;
-      aligned.push({ node, from: position, to: position });
-    } else return null;
-  }
-
-  if (sourceIndex !== blocks.length) return null;
+  if (!aligned) return null;
   blocks.splice(0, blocks.length, ...aligned);
 
-  // Keep identity when ProseMirror retains a node: equal repeated paragraphs can have different authored bytes.
   const retained = new Set(after.filter((node) => before.includes(node)));
 
   const changes = diffArrays(before, after, {
@@ -210,7 +231,6 @@ export const sourceForDocument = (
       } else if (addition?.count === deleted) {
         result += addition.value.map((node, offset) => addedText([node]) + (gaps[offset] ?? "")).join("");
       } else {
-        // An unmatched structural edit cannot relocate opaque syntax on the user's behalf.
         if (opaque) return null;
         result += text;
       }
@@ -240,17 +260,6 @@ export const sourceForDocument = (
   if (ambiguousMove) return null;
 
   result += originalSource.slice(cursor);
-  const reparsed = ctx.get(parserCtx)(result);
 
-  if (!reparsed) return null;
-  const reconciled = children(reparsed, caretNodes).filter(node => !emptyParagraph(node));
-  const exact = after.filter(node => !emptyParagraph(node));
-
-  if (reconciled.length === exact.length && reconciled.every((node, i) => equal(node, exact[i]!))) return result;
-  const supported = ctx.get(parserCtx)(serialize(after));
-
-  if (!supported) return null;
-  const represented = children(supported, caretNodes).filter(node => !emptyParagraph(node));
-
-  return reconciled.length === represented.length && reconciled.every((node, i) => equal(node, represented[i]!)) ? result : null;
+  return readsBack(result, after, markdown => ctx.get(parserCtx)(markdown), serialize, caretNodes) ? result : null;
 };

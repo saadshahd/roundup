@@ -1,5 +1,3 @@
-//! Whether a keystroke report was built for the workload the runner asked for (X14's flood evidence).
-
 use std::io;
 
 use perf::webview::failure;

@@ -27,7 +27,7 @@ const mount = async (answer: () => EnginesStatus, setup?: (app: ReturnType<typeo
   const app = createFakeApp();
   app.handlers["engines.status"] = answer;
   setup?.(app);
-  render(() => <ToastHost><AppSettings app={app} project={() => null} /></ToastHost>);
+  render(() => <ToastHost><AppSettings app={app} project={() => "/p"} /></ToastHost>);
   await Promise.resolve();
   window.dispatchEvent(new Event("open-app-settings"));
   await screen.findByLabelText("Settings", { selector: "section" });
@@ -41,7 +41,7 @@ const callsTo = (app: ReturnType<typeof createFakeApp>, method: string) => app.c
 it("u11246a_engines_is_found_by_search_and_by_its_link", async () => {
   const app = createFakeApp();
   app.handlers["engines.status"] = () => status();
-  render(() => <ToastHost><AppSettings app={app} project={() => null} /></ToastHost>);
+  render(() => <ToastHost><AppSettings app={app} project={() => "/p"} /></ToastHost>);
   await Promise.resolve();
   window.dispatchEvent(new Event("open-app-settings"));
   const view = await screen.findByLabelText("Settings", { selector: "section" });

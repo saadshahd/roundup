@@ -183,7 +183,13 @@ pub(crate) fn auto_route(
                     && engine.is_none_or(|engine| &c.engine == engine)
                     && eligible(class, c)
             })
-            .max_by(|(_, a), (_, b)| score(a).total_cmp(&score(b)));
+            .reduce(|best, next| {
+                if score(next.1).total_cmp(&score(best.1)).is_gt() {
+                    next
+                } else {
+                    best
+                }
+            });
         if let Some((index, c)) = best {
             let why = match c.tier {
                 Tier::Free => "every plan is out, so a free model",
@@ -330,6 +336,15 @@ mod tests {
             .index,
             1
         );
+    }
+
+    #[test]
+    fn ar11_equal_scores_do_not_pick_the_last_listed_model() {
+        let pool = [
+            cand("first", Tier::Subscription, 80.0, 2.0, 1.0, 8),
+            cand("last", Tier::Subscription, 80.0, 2.0, 1.0, 8),
+        ];
+        assert_eq!(auto_route(WorkClass::JobBuild, &ord(), &pool).unwrap().index, 0);
     }
 
     #[test]

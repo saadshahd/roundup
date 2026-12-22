@@ -1,6 +1,3 @@
-//! HU19: a CI Agent's pushed branch read as Changes. The branch is fetched from `origin` into a
-//! ref roundup owns and read from there; no Worktree, no checkout, no file of the Project changes.
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -13,7 +10,6 @@ use super::{failed, invalid};
 const FETCH_LIMIT: Duration = Duration::from_secs(60);
 
 impl Git {
-    /// The branch's changes against its merge base with the default branch.
     pub fn ci_branch_group(
         &self,
         project: &Path,
@@ -30,7 +26,6 @@ impl Git {
         })
     }
 
-    /// One file of the branch against the same merge base.
     pub fn compare_ci_file(
         &self,
         project: &Path,
@@ -48,9 +43,6 @@ impl Git {
         )
     }
 
-    /// HU33: `branch` fetched from `origin` as the Project's own branch of that name, and the
-    /// conversation `conversation` (`<run key>/<agent>`) saved on origin: its session id and the
-    /// file's records.
     pub fn fetch_ci_continue(
         &self,
         project: &Path,
@@ -99,8 +91,6 @@ impl Git {
         Ok((session.to_owned(), shown.stdout))
     }
 
-    /// Fetch `branch` into `refs/roundup/changes/<agent>`: that ref, its merge base with the
-    /// default branch, and the default branch's name.
     fn fetch_ci_branch(
         &self,
         project: &Path,

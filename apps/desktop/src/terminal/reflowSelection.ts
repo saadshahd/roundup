@@ -6,15 +6,9 @@ const rowWidth = (terminal: Terminal, row: number, cols: number): number => {
   const last = rowAt(buffer, row)?.getCell(cols - 1);
   const next = rowAt(buffer, row + 1);
 
-  // xterm pads the last cell when a wide glyph wraps; that padding is not a selected character.
   return next?.isWrapped && next.getCell(0)?.getWidth() === 2 && last?.getCode() === 0 ? cols - 1 : cols;
 };
 
-/**
- * xterm clears selection on resize. Its markers follow reflow, so retain endpoints in their
- * logical lines rather than anchoring them to physical rows that a new column count replaces.
- * Call before the resize with the column count it replaces; the returned function reselects after it and frees the markers.
- */
 export const keepSelection = (terminal: Terminal, previousCols: number): (() => void) => {
   const endpoint = (x: number, y: number) => {
     const buffer = terminal.buffer.active;

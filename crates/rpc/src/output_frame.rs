@@ -1,19 +1,9 @@
-//! TF8931a: a Terminal's bytes as one binary frame on the Daemon's socket.
-//!
-//! A frame is `MARK`, a big-endian `u32` length of everything after it, a `u32` Terminal handle, a
-//! `u64` offset and the bytes. A JSON line never starts with `MARK`, so a reader tells the two apart
-//! by the first byte.
-
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt};
 
-/// The first byte of a binary frame.
 pub const MARK: u8 = 0;
-/// Bytes before the payload: `MARK`, the length, the handle and the offset.
 pub const HEAD: usize = 17;
-/// The longest payload read; a longer length is a corrupt or hostile stream.
 pub const MAX_BYTES: usize = 16 << 20;
 
-/// The header of a frame carrying `len` bytes of Terminal `handle` from `offset`.
 pub fn head(handle: u32, offset: u64, len: usize) -> [u8; HEAD] {
     let mut head = [MARK; HEAD];
     head[1..5].copy_from_slice(&((len + 12) as u32).to_be_bytes());
@@ -22,7 +12,6 @@ pub fn head(handle: u32, offset: u64, len: usize) -> [u8; HEAD] {
     head
 }
 
-/// A Terminal's bytes as the client reads them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chunk {
     pub handle: u32,
@@ -30,16 +19,12 @@ pub struct Chunk {
     pub bytes: Vec<u8>,
 }
 
-/// What the next thing on the socket was.
 pub(crate) enum Incoming {
     Closed,
-    /// A JSON line, now in the caller's `line` buffer.
     Line,
     Output(Chunk),
 }
 
-/// Reads the next line into `line` (cleared first, capacity kept) or the next binary frame, whose
-/// bytes are read straight into one new buffer.
 pub(crate) async fn read<R: AsyncBufRead + Unpin>(
     reader: &mut R,
     line: &mut Vec<u8>,

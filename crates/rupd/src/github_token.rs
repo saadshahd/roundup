@@ -1,6 +1,3 @@
-//! HU97, HU98: `github.prCreate` opens a PR with the token of the GitHub App the Project's settings
-//! name, and sets the labels the repository has.
-
 use rpc::{RpcError, code};
 use serde::Deserialize;
 
@@ -15,7 +12,6 @@ struct Named {
     name: String,
 }
 
-/// The value the Daemon's environment holds under a secret's name.
 #[expect(
     clippy::disallowed_methods,
     reason = "the setting names the variable that holds the secret; the Daemon never stores the value"
@@ -28,7 +24,6 @@ fn secret(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|value| !value.is_empty())
 }
 
-/// An error with `token` left out of its text.
 pub(crate) fn hide(mut err: RpcError, token: &str) -> RpcError {
     err.message = err.message.replace(token, "***");
     err
@@ -66,7 +61,6 @@ fn jwt(client_id: &str, key: &str) -> Result<String, String> {
 }
 
 impl Daemon {
-    /// The App's installation token when both settings name a secret, else `None`: the owner's `gh`.
     pub(crate) async fn pr_token(&self, conn: &Conn) -> Result<Option<String>, RpcError> {
         let Some(dir) = conn.actor.id.strip_prefix("ext:") else {
             return Ok(None);
@@ -126,7 +120,6 @@ impl Daemon {
         Ok(Some(token))
     }
 
-    /// HU98: the labels the repository has among `wanted`, and the ones it lacks.
     pub(crate) async fn split_labels(
         &self,
         token: Option<&str>,

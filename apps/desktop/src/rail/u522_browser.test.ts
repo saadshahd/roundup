@@ -39,7 +39,6 @@ const mouse = (action: "move" | "down" | "up", x = pointer.x, y = pointer.y) => 
   return page.pointer(action, pointer.x, pointer.y);
 };
 
-/** Presses `id`'s row, then moves below `to`, offset `shift` pixels from the press. */
 const dragBelow = async (id: string, to: string, shift = 0) => {
   const from = await box(id);
   const target = await box(to);
@@ -137,7 +136,6 @@ it.each(["backend", "auth", "tokens"])("u3515c_rail_nesting_excludes_self_descen
   await load();
   await page.resize(1512, 950);
   await page.scheme("dark");
-  // backend contains auth, which contains tokens. None is a destination for backend.
   await dragBelow("backend", target, 40);
   await mouse("up");
   await wait("!document.querySelector('[data-dnd-placeholder]')");
@@ -152,7 +150,6 @@ it("u3515c_rail_nesting_moves_beyond_descendants", async () => {
 
   expect(destination).toBeGreaterThan(0);
   await dragBelow("backend", "agent-31", -20);
-  // A positive index can still be inside backend's descendants, where dropping is a no-op.
   await wait(`Number(document.querySelector('.rail-sortable').dataset.sortableIndex) >= ${destination}`);
   await mouse("up");
   await settle(1);

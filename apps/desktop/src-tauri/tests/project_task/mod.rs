@@ -1,7 +1,5 @@
-//! S6505a: one task per open Project owns its Daemon, through the native App seam.
 use super::*;
 
-/// The first start runs until `go`, then exits; every later start stays up. Each start is counted.
 const EXIT_ONCE: &str = "echo x >> '{dir}/starts'\n\
      {link}\n\
      if [ \"$(wc -l < '{dir}/starts')\" -eq 1 ]; then read go < '{dir}/go'; exit 0; fi\n\
@@ -34,7 +32,6 @@ fn s6505a_a_reopen_retires_the_delayed_retry() {
 
     invoke(&webview, "open_project", path_arg(&fx.project)).unwrap();
 
-    // Long enough for the retired retry to have started a Daemon had it survived.
     std::thread::sleep(Duration::from_millis(1500));
     assert_eq!(fx.file("starts").lines().count(), 2);
 }
@@ -133,7 +130,6 @@ fn s6505a_an_unconfirmed_project_stops_every_leave() {
             .unwrap()
             .contains("silent-project")
     );
-    // The confirmed Project was not left either: its Daemon runs and its stdin is open.
     assert!(exited.recv_timeout(Duration::from_millis(300)).is_err());
     assert!(!fx.dir.path().join("stdin-closed-my-project").exists());
     assert!(!fx.dir.path().join("stdin-closed-silent-project").exists());

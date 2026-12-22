@@ -58,7 +58,6 @@ const fixture = async (offset = 0, failure?: { code: number; message: string; da
         subscribeParams.push(frame.params);
       }
 
-      // The Daemon answers a Terminal subscription with the offset of its first byte; an unknown Terminal is NOT_FOUND.
       const answer = failure ? { error: failure } : frame.method === "terminal.output"
         ? frame.params.id === "missing" ? { error: { code: -32001, message: "not found: terminal missing" } } : { result: { offset } }
         : { result: frame.method === "events.subscribe" ? { head } : "control-reply" };
@@ -168,7 +167,6 @@ it("x14_harness_output_relay_selects_exact_bytes", async () => {
     const second = await real.select("B");
     const received = Promise.all([buffer(first.response), buffer(second.response)]);
 
-    // Each socket is one selection: the relay preserves arbitrary binary chunks.
     first.socket.write(output("A", [0, 27, 255, 226], 0));
     second.socket.write(output("B", [66, 0], 0));
     first.socket.end(output("A", [130, 172, 128], 4));
@@ -191,8 +189,6 @@ it("x14_harness_output_relay_is_bounded_without_blocking_control", async () => {
     let pendingWrite = false;
     const socketClosed = new Promise<void>((resolve) => socket.once("close", resolve));
 
-    // Respect socket backpressure. A completed write is the send barrier; a
-    // pending write after HTTP saturation proves the dedicated connection holds.
     const flood = (async () => {
       for (; sent < 4096 && !socket.destroyed; sent++) {
         const written = socket.write(output("A", bytes, sent * bytes.length));
@@ -210,8 +206,6 @@ it("x14_harness_output_relay_is_bounded_without_blocking_control", async () => {
     expect(sent).toBeLessThan(4096);
     expect(real.responses[0]!.writableLength).toBeLessThanOrEqual(real.responses[0]!.writableHighWaterMark + 196_608);
     const before = sent;
-    // A reply barrier proves control works while output is stalled, rather than
-    // measuring elapsed time or assuming a particular kernel socket capacity.
     const rpc = await bound(fetch(`${real.base}/__daemon/rpc`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ method: "daemon.ping" }) }));
     expect(await rpc.json()).toEqual({ result: "control-reply" });
     expect(sent - before).toBeLessThan(32);
@@ -221,8 +215,6 @@ it("x14_harness_output_relay_is_bounded_without_blocking_control", async () => {
     await bound(socketClosed);
     await bound(flood);
 
-    // Recovery is explicit: discontinuous bytes fail the body before a second
-    // payload can be joined to it. A fresh selection supplies a new after.
     const selected = await real.select("gap");
     const chunks: Buffer[] = [];
     selected.response.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -270,7 +262,6 @@ it("x14_harness_output_relay_cancellation_is_isolated", async () => {
     const replacement = await real.select("A");
     const replacementBytes: Buffer[] = [];
     replacement.response.on("data", (chunk: Buffer) => replacementBytes.push(chunk));
-    // A fixture-owned old socket cannot send late data into the replacement.
     first.socket.write(output("A", [88], 0));
     replacement.socket.write(output("A", [78], 0));
     other.socket.write(output("B", [66], 0));

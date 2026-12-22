@@ -5,11 +5,6 @@ import { captureDir } from "../testing/captures";
 import { chromePath, openPage } from "../testing/chromePage";
 import type { ChromePage } from "../testing/chromePage";
 
-/**
- * U3010c's rendered observer: the Shelf's Unassigned Todos on `tree-40`, dark 1512×950. A pointer reorder (third row above first), two rapid
- * keyboard swaps and the same swap under reduced motion are sampled each frame; raw row tops go to `captureDir("U3010c")` for the design
- * critic (docs/motion.md). Quarter speed is `Animation.playbackRate`, so times stay animation milliseconds.
- */
 const art = captureDir("U3010c");
 
 const found = chromePath();
@@ -82,7 +77,6 @@ const save = (name: string, data: { before: string[]; mark?: number; frames: Fra
   writeFileSync(join(art!, "head", `${name}.json`), JSON.stringify(data));
 };
 
-/** The moved rows' slide: it starts at the old place, leaves it and ends within 1 px by 200 ms (ease-out is inside 1 px of its end before the full 150); rows that did not change place stay within 1 px. */
 const checkSlide = (run: Frame[], moved: string[]) => {
   const first = run[0]!.tops;
   const final = run.at(-1)!.tops;
@@ -190,7 +184,6 @@ rendered("u3010c_reduced_motion_toggled_mid_slide_settles_by_the_next_frame", as
   const final = run.at(-1)!.tops;
   const settled = run.findIndex((frame, at) => at >= mark && Object.keys(final).every((id) => Math.abs(frame.tops[id]! - final[id]!) < 1));
 
-  // Quarter speed would take ~600 ms of wall time to finish; settling within three frames of the toggle is the switch, not the slide.
   expect(settled).toBeGreaterThan(-1);
   expect(settled - mark).toBeLessThanOrEqual(3);
   save("reduced-toggled-mid-slide", { before, mark, frames: run });
@@ -212,7 +205,6 @@ rendered("u3010c_refused_move_leaves_the_rows_where_they_were", async () => {
 
   expect(await ids()).toEqual(before);
   expect(await reorders()).toEqual([]);
-  // The failure text opens a line under its row, so rows below it move down; no row changes place or slides.
   const order = (frame: Frame) => Object.keys(frame.tops).sort((x, y) => frame.tops[x]! - frame.tops[y]!);
 
   for (const frame of run) expect(order(frame)).toEqual(before);
@@ -250,7 +242,6 @@ rendered("u3010c_inserting_a_row_leaves_the_rows_above_it_in_place", async () =>
 
   expect(after.filter((id) => before.includes(id))).toEqual(before);
   save("insertion", { before, frames: run });
-  // An appended row moves no row above it: each existing row stays within 1 px of where it began.
 
   for (const id of before) expect(Math.max(...run.map((frame) => Math.abs(frame.tops[id]! - run[0]!.tops[id]!)))).toBeLessThanOrEqual(1);
 }, 60_000);

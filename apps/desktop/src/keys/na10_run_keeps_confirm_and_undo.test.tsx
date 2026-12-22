@@ -6,7 +6,6 @@ import { mountRail, railCallsTo, rowOf } from "../rail/railFixture";
 import type { ProjectCalls } from "../app/seam";
 import { serveActions } from "./actions";
 
-/** The Daemon's relayed `action.run`, through the handler the App registered with `action.serve`. */
 const answerRun = async (run: { name: string; args: { key: string; value: string }[] }) => {
   let answer: Parameters<NonNullable<ProjectCalls["serveActions"]>>[0] | undefined;
   await serveActions({ serveActions: async handler => { answer = handler; } });
@@ -20,7 +19,6 @@ afterEach(cleanup);
 
 const CMD_BACKSPACE = { key: "Backspace", code: "Backspace", metaKey: true, shiftKey: true };
 
-/** AF8717a: an Agent's removal asks nothing, so the row that confirms is a Workstream whose running child stays. */
 const mount = async () => {
   const mounted = await mountRail([workstream("a"), agent("child", "working", "busy", { parent: "a" }), agent("b", "idle", "x", { order: 1 })]);
   mounted.app.handlers["rail.remove"] = () => null;

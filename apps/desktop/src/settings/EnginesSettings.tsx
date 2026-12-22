@@ -35,8 +35,8 @@ const Body = (props: { row: EngineRow }) => (
   </Show>
 );
 
-export const EnginesSettings = (props: { app: App }) => {
-  const calls = () => untrack(() => props.app.forProject(""));
+export const EnginesSettings = (props: { app: App; project: string }) => {
+  const calls = () => untrack(() => props.app.forProject(props.project));
   const [status, setStatus] = createSignal<EnginesStatus | null>(null);
   const [failure, setFailure] = createSignal<string | null>(null);
   const [reading, setReading] = createSignal(false);

@@ -44,7 +44,6 @@ describe("u389 the Rail's width is the user's", () => {
   });
 
   it("u389_a_bad_stored_width_means_the_default", () => {
-    // JSON.stringify(NaN) is null; 1e400 exercises a parsed non-finite number.
     for (const rail of ['"wide"', "null", "1e400"]) {
       localStorage.setItem("roundup:viewer", `{"rail":${rail},"shelf":320}`);
       const { result, cleanup: dispose } = renderHook(() => createWidths(() => "/Users/you/harness"));

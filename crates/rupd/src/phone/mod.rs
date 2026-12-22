@@ -1,5 +1,3 @@
-//! PH1 to PH7, PH10: the phone server, which answers a phone on the local network over HTTPS only.
-
 mod access;
 mod authority;
 mod desk;
@@ -28,12 +26,9 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// The port a phone is pointed at: none shows in the address.
 const PORT: u16 = 443;
-/// The port used, and shown, when 443 is taken.
 const FALLBACK_PORT: u16 = 7443;
 
-/// Ends its task when dropped.
 pub(crate) struct Aborting(pub(crate) tokio::task::JoinHandle<()>);
 
 impl Drop for Aborting {
@@ -42,20 +37,16 @@ impl Drop for Aborting {
     }
 }
 
-/// Starts what tells the hub of list changes, for as long as the server is on.
 pub(crate) type Feed = Arc<dyn Fn(Arc<Hub>) -> Aborting + Send + Sync>;
 
-/// PH1: the switch, and the server it keeps open while on.
 pub(crate) struct Phone {
     parts: Parts,
     flags: Arc<Flags>,
     serving: Arc<parking_lot::Mutex<Option<Serving>>>,
     watch: parking_lot::Mutex<Option<Aborting>>,
-    /// PH12: lists this Daemon for the one that serves the port, until it drops.
     peers: Option<Arc<Peers>>,
 }
 
-/// What a Daemon needs to serve the port, kept apart so the watcher can take the port over.
 #[derive(Clone)]
 struct Parts {
     dir: PathBuf,
@@ -66,11 +57,9 @@ struct Parts {
     desk: Arc<Desk>,
     feed: Feed,
     socket: Option<PathBuf>,
-    /// Whether the server answers to its name over Bonjour: only the Daemon's does.
     publish: bool,
 }
 
-/// PH12: the port this Daemon serves, and the lock that keeps the other Daemons of the Mac from it.
 struct Serving {
     _server: serve::Server,
     _bonjour: Option<Aborting>,
@@ -78,13 +67,10 @@ struct Serving {
     _lock: std::fs::File,
 }
 
-/// PH15: how often a phone's view is checked against the flags of other Daemons.
 const RECHECK: std::time::Duration = std::time::Duration::from_millis(500);
-/// PH12: how often a Daemon that does not serve the port looks again.
 const WATCH: std::time::Duration = std::time::Duration::from_secs(2);
 
 impl Phone {
-    /// Nothing is opened here: `start` does that when the switch is on.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn with_access(
         dir: &Path,
@@ -115,8 +101,6 @@ impl Phone {
         }
     }
 
-    /// The server the Daemon runs: its Terminals' output and its bus's Status events, and its
-    /// Project's Rail for the page.
     pub(crate) fn of_daemon(
         dir: &Path,
         hidden_file: &Path,
@@ -156,7 +140,6 @@ impl Phone {
         let hidden: desk::Hidden = {
             let flags = Arc::clone(&flags);
             let rail = Arc::clone(&live.rail);
-            // A Rail that cannot be read hides everything, since no parent is known.
             Arc::new(move |id| {
                 !flags.is_empty() && rail.tree().map_or(true, |tree| flags.covers(&tree, id))
             })
@@ -185,8 +168,6 @@ impl Phone {
         phone
     }
 
-    /// PH12: the socket of the Daemon that serves the port, when it is another Daemon: the
-    /// sessions and Sign in codes are its, so Settings › Phone of every Project asks it.
     pub(crate) fn elsewhere(&self) -> Option<PathBuf> {
         if self.serving.lock().is_some() || !self.enabled() {
             return None;
@@ -207,7 +188,6 @@ impl Phone {
         self.switch_file().exists()
     }
 
-    /// PH1: listens when the switch was kept on; opens no port otherwise.
     pub(crate) async fn start(&self) -> io::Result<()> {
         if self.enabled() {
             self.listen().await?;
@@ -215,15 +195,12 @@ impl Phone {
         Ok(())
     }
 
-    /// PH1, PH12: the switch on is kept in `dir`, which every Daemon of the Mac shares, so a
-    /// restart listens again and every Project reads it on.
     pub(crate) async fn turn_on(&self) -> io::Result<()> {
         std::fs::create_dir_all(&self.parts.dir)?;
         self.listen().await?;
         std::fs::write(self.switch_file(), b"")
     }
 
-    /// PH1: closes the port and signs every phone out.
     pub(crate) fn turn_off(&self) -> io::Result<()> {
         match std::fs::remove_file(self.switch_file()) {
             Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
@@ -235,8 +212,6 @@ impl Phone {
         Ok(())
     }
 
-    /// PH12: serves the port, or stands by for the Daemon that does, and takes it over when that
-    /// Daemon stops or the switch is turned off elsewhere.
     async fn listen(&self) -> io::Result<()> {
         if self.serving.lock().is_none() {
             let serving = acquire(&self.parts).await?;
@@ -274,7 +249,6 @@ impl Phone {
         Ok(())
     }
 
-    /// Where the server listens now, when the switch is on: this Daemon's, or the one that serves.
     pub(crate) fn address(&self) -> Option<SocketAddr> {
         if let Some(serving) = self.serving.lock().as_ref() {
             return Some(serving._server.address());
@@ -293,8 +267,6 @@ impl Phone {
         &self.parts.access
     }
 
-    /// PH2: Add a phone: opens the download window and issues the one code. Its address is
-    /// the steps page; a phone that trusts the certificate goes on to sign in by itself.
     pub(crate) fn add(&self) -> io::Result<contracts::phone::PhoneAdd> {
         let port = self
             .address()
@@ -334,7 +306,6 @@ impl Phone {
         })
     }
 
-    /// The port plain HTTP answers on besides the HTTPS one.
     fn plain_port(&self) -> Option<u16> {
         if let Some(serving) = self.serving.lock().as_ref() {
             return serving._server.plain_port();
@@ -346,7 +317,6 @@ impl Phone {
             .ok()
     }
 
-    /// PH2, PH8: Sign out and Disconnect phone name a phone that is signed in.
     pub(crate) async fn disconnect(&self, id: u32) -> bool {
         if !self
             .parts
@@ -361,7 +331,6 @@ impl Phone {
         true
     }
 
-    /// PH4: the App resizes a Terminal; a phone that is its latest viewer keeps its size.
     pub(crate) async fn app_resized(
         &self,
         terminal: &str,
@@ -371,12 +340,10 @@ impl Phone {
         self.parts.desk.app_resized(terminal, cols, rows).await
     }
 
-    /// PH4: the Mac types into a Terminal; the App's size returns at once.
     pub(crate) async fn app_typed(&self, terminal: &str) {
         self.parts.desk.app_typed(terminal).await;
     }
 
-    /// PH8: each phone with an Agent's Terminal open.
     pub(crate) fn looking(&self) -> Vec<contracts::phone::PhoneLook> {
         let phones = self.parts.access.phones();
         self.parts
@@ -398,8 +365,6 @@ impl Phone {
         self.flags.list()
     }
 
-    /// PH9: the node and every node under it are hidden, or shown again; a phone viewing one is
-    /// disconnected at once.
     pub(crate) async fn set_hidden(&self, node: &str, on: bool) -> io::Result<()> {
         self.flags.set(node, on)?;
         self.parts.desk.end_hidden().await;
@@ -407,14 +372,11 @@ impl Phone {
         Ok(())
     }
 
-    /// PH2: the SHA-256 fingerprint Settings › Phone shows.
     pub(crate) fn fingerprint(&self) -> io::Result<String> {
         Ok(Authority::open(&self.parts.dir)?.fingerprint())
     }
 }
 
-/// PH12: takes the Mac's one phone port. `None` when another Daemon holds it; an error when
-/// another process does, naming that process (PH13).
 async fn acquire(parts: &Parts) -> io::Result<Option<Serving>> {
     std::fs::create_dir_all(&parts.dir)?;
     let lock = std::fs::File::create(parts.dir.join("server.lock"))?;
@@ -488,7 +450,6 @@ async fn acquire(parts: &Parts) -> io::Result<Option<Serving>> {
     }))
 }
 
-/// PH13: a port another process holds is reported with that process's name.
 fn in_use(err: io::Error, port: u16) -> io::Error {
     if err.kind() != io::ErrorKind::AddrInUse {
         return err;
@@ -510,12 +471,10 @@ fn holder_of(port: u16) -> Option<String> {
         .find_map(|line| line.strip_prefix('c').map(str::to_owned))
 }
 
-/// A signed-in phone, as Settings › Phone lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignedIn {
     pub id: u32,
     pub label: String,
-    /// The Agent whose Terminal it has open.
     pub open: Option<contracts::phone::PhoneOpen>,
     pub last_seen: std::time::Duration,
 }
@@ -542,8 +501,6 @@ impl crate::Daemon {
         })
     }
 
-    /// PH12: the call, made on the Daemon that serves the port when this one does not; `None`
-    /// when this Daemon answers it, or the serving one cannot be reached.
     pub(crate) async fn relay<T: serde::de::DeserializeOwned>(
         &self,
         method: &str,
@@ -555,12 +512,10 @@ impl crate::Daemon {
         Some(reply.and_then(|value| serde_json::from_value(value).map_err(rpc::RpcError::internal)))
     }
 
-    /// PH1: listens when the owner kept the switch on; with it off, opens no port and starts no task.
     pub async fn start_phone(&self) -> io::Result<()> {
         self.phone().start().await
     }
 
-    /// PH1: Settings › Phone's switch.
     pub async fn set_phone_access(&self, on: bool) -> io::Result<()> {
         if on {
             self.phone().turn_on().await
@@ -569,32 +524,26 @@ impl crate::Daemon {
         }
     }
 
-    /// PH2: Add a phone opens; the certificate may be downloaded for 2 minutes.
     pub fn open_phone_download(&self) {
         self.phone().access().open_download();
     }
 
-    /// PH2: a one-time code for the Sign in QR code, good for 2 minutes.
     pub fn phone_sign_in_code(&self) -> String {
         self.phone().access().issue_code()
     }
 
-    /// PH2: the certificate's SHA-256 fingerprint.
     pub fn phone_fingerprint(&self) -> io::Result<String> {
         self.phone().fingerprint()
     }
 
-    /// PH2: where the phone server listens, when it is on.
     pub fn phone_address(&self) -> Option<SocketAddr> {
         self.phone().address()
     }
 
-    /// PH2: every signed-in phone.
     pub fn signed_in_phones(&self) -> Vec<SignedIn> {
         self.phone().access().phones()
     }
 
-    /// PH2: ends that phone's session only.
     pub fn sign_out_phone(&self, id: u32) -> bool {
         self.phone().access().sign_out(id)
     }

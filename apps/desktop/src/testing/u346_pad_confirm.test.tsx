@@ -6,7 +6,6 @@ import { openPad, openShelf, waitForReload } from "../pads/padsFixture";
 import { RpcError } from "../app/seam";
 import { openPadsSearch } from "./padsSearch";
 
-// jsdom has no layout, so the editor's scroll-to-selection asks a Range for rects it cannot give.
 Range.prototype.getClientRects ??= () => document.body.getClientRects();
 
 Range.prototype.getBoundingClientRect ??= () => document.body.getBoundingClientRect();
@@ -18,7 +17,6 @@ it("p2544d_stale_write_without_event_keeps_draft", async () => {
   const intervening = { ...pad, text: "original remote intervening", revision: 3 };
   app.handlers["pad.list"] = () => [pad];
   app.handlers["pad.read"] = () => pad;
-  // Replies are supplied facts. Rust's p2544d_write_revision_guard owns atomic storage refusal.
   app.handlers["pad.write"] = () => { throw new RpcError(-32003, "pad notes is at revision 2"); };
 
   const calls = app.calls;
@@ -26,7 +24,6 @@ it("p2544d_stale_write_without_event_keeps_draft", async () => {
   try {
     const field = await openPad("notes");
 
-    // No pad.changed Event precedes either stale reply.
     app.handlers["pad.list"] = () => [remote];
     app.handlers["pad.read"] = () => remote;
     fireEvent.input(field, { target: { value: "my draft" } });
@@ -50,7 +47,6 @@ it("p2544d_stale_write_without_event_keeps_draft", async () => {
       name: "notes", text: "my draft", expectedRevision: 2, expectedIncarnation: pad.incarnation,
     });
     expect(field.value).toBe("my draft");
-    // Observation window: PadDrawer.tsx debounces autosave at 500 ms; a conflict must suppress it.
     await new Promise((done) => setTimeout(done, 550));
     expect(calls.filter((call) => call.method === "pad.write")).toHaveLength(2);
     fireEvent.click(screen.getByText("Use theirs"));
@@ -65,7 +61,6 @@ it("p2544d_stale_write_without_event_keeps_draft", async () => {
       { method: "pad.write", params: { name: "notes", text: "my draft", expectedRevision: 2, expectedIncarnation: pad.incarnation } },
       { method: "pad.write", params: { name: "notes", text: "after choice", expectedRevision: 3, expectedIncarnation: pad.incarnation } },
     ]));
-    // A list row carries no text: the open and each changed Revision (remote, intervening) are each one read.
     expect(calls.filter((call) => call.method === "pad.read")).toHaveLength(3);
   } finally {
     cleanup();
@@ -113,8 +108,6 @@ it("p2544e_reopen_saved_agent_work", async () => {
     ]);
     expect(await app.rpc("pad.read", { name: "agent-work" })).toMatchObject({ text: visualSource });
 
-    // Mount once on the existing seam so editing and reopening use the same App.
-    // The fixture owns the real Daemon's shutdown/restart; native close is accepted here.
     await browser("open", `${real.base}/__daemon/open`);
     await evaluate(`(async () => {
       const source = await (await fetch('/src/App.tsx')).text();
@@ -142,15 +135,11 @@ it("p2544e_reopen_saved_agent_work", async () => {
       await browser("wait", `.rail-row[data-id='${home.id}']`);
 
       if (await evaluate("document.querySelector('#shelf-tab-pads').getAttribute('aria-expanded')") !== "true") await browser("click", "#shelf-tab-pads");
-      // The agent's Pad lists once the search opens (PA6).
       await browser("wait", "--fn", `(() => { ${openPadsSearch}; return !!document.querySelector('[data-shelf-row] .pad-name'); })()`);
       await browser("click", "[data-shelf-row] .pad-name");
       await browser("press", "Enter");
       await editWalk(browser);
       await browser("wait", ".ProseMirror[role=textbox]");
-      // DrawerHost and styles.css's Shelf transitions finish independently before the next pointer input.
-      // Readiness comes after the lazy editor mounts, so its layout participates in the settled frame.
-      // Overlay thumbs follow a ScrollTimeline; only the wall-clock transitions finish at rest.
       await evaluate(`(async () => {
         await Promise.all(document.getAnimations()
           .filter(animation => animation.timeline === document.timeline && animation.effect.getComputedTiming().iterations !== Infinity)
@@ -180,7 +169,6 @@ it("p2544e_reopen_saved_agent_work", async () => {
     await browser("wait", "--fn", "document.querySelector('.pad-name')?.textContent === 'reviewed-work'");
     const destination = await app.rpc("rail.createWorkstream", { name: "Reviewed", parent: null });
     await app.rpc("pad.move", { name: currentName, home: destination.id });
-    // The moved Pad names its new Workstream under its name (PA6).
     await browser("wait", "--fn", `document.querySelector('[data-pad="reviewed-work"] .pads-row-meta')?.textContent === "Reviewed"`);
     await browser("wait", `[data-path='${real.dir}']`);
     await browser("click", `[data-path='${real.dir}'] button[aria-label^='Close ']`);
