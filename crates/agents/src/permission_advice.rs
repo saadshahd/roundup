@@ -2,6 +2,7 @@ use std::sync::PoisonError;
 use std::time::Duration;
 
 use contracts::decide::{Answer, Question};
+use contracts::extension::DecideVerdict;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::watch;
@@ -94,21 +95,41 @@ fn step(
     }
 }
 
+fn yes_no(answers: &[Answer]) -> Result<(f64, f64), String> {
+    match answers {
+        [
+            Answer::YesNo {
+                yes, confidence, ..
+            },
+        ] => Ok((*yes, *confidence)),
+        _ => Err("the answer does not fit the question".into()),
+    }
+}
+
+fn weigh((yes, confidence): (f64, f64)) -> DecideVerdict {
+    match (yes >= 0.5, confidence >= SURE) {
+        (_, false) => DecideVerdict::Unsure,
+        (true, true) => DecideVerdict::Approve,
+        (false, true) => DecideVerdict::Hold,
+    }
+}
+
+pub(crate) fn advice(answers: &[Answer]) -> Result<DecideVerdict, String> {
+    yes_no(answers).map(weigh)
+}
+
 fn verdict(answers: &[Answer]) -> String {
-    let [
-        Answer::YesNo {
-            yes, confidence, ..
+    yes_no(answers).map_or_else(
+        |cause| format!("error: {cause}"),
+        |(yes, confidence)| {
+            let word = match weigh((yes, confidence)) {
+                DecideVerdict::Approve => "approve",
+                DecideVerdict::Hold => "hold",
+                _ => "unsure",
+            };
+            format!("{word} yes={yes} confidence={confidence}")
         },
-    ] = answers
-    else {
-        return "error: the answer does not fit the question".into();
-    };
-    let word = match (*yes >= 0.5, *confidence >= SURE) {
-        (_, false) => "unsure",
-        (true, true) => "approve",
-        (false, true) => "hold",
-    };
-    format!("{word} yes={yes} confidence={confidence}")
+    )
 }
 
 fn approves(said: Option<&str>) -> bool {
