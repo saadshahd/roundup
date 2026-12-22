@@ -1,3 +1,4 @@
+import { dequal } from "dequal";
 import { plainFailure } from "../app/refusalCopy";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, reconcile, untrack, type Accessor } from "solid-js";
 import { blockerGraph } from "./todoView";
@@ -31,8 +32,6 @@ const valueOf = (list: readonly TodoRow[], id: number, change: TodoChange): Valu
 
   return todo === undefined ? undefined : change.kind === "reorder" ? list.map(each => each.id) : change.kind === "home" ? todo.home : todo.owner;
 };
-
-const same = (left: Value, right: Value): boolean => JSON.stringify(left) === JSON.stringify(right);
 
 export type TodosState = {
   project: string;
@@ -138,7 +137,7 @@ export const createTodosState = (app: AppSeam, events: Events, project: string):
     const change = asked()[id];
     const value = change && valueOf(shelf(), id, change);
 
-    return change && value !== undefined && same(value, change.base) ? change : null;
+    return change && value !== undefined && dequal(value, change.base) ? change : null;
   };
 
   const contradicted = new Set<(id: number, message: string) => void>();
@@ -150,10 +149,10 @@ export const createTodosState = (app: AppSeam, events: Events, project: string):
     for (const [key, change] of Object.entries(asked())) {
       const value = valueOf(shelf(), Number(key), change);
 
-      if (value === undefined || same(value, change.base)) continue;
+      if (value === undefined || dequal(value, change.base)) continue;
       settledIds.push(Number(key));
 
-      if (!same(value, change.asked)) contradictedIds.push(Number(key));
+      if (!dequal(value, change.asked)) contradictedIds.push(Number(key));
     }
 
     return { settledIds, contradictedIds };
@@ -244,7 +243,7 @@ export const createTodosState = (app: AppSeam, events: Events, project: string):
     const claimed = new Set<number>();
 
     return shown().filter(({ todo, known }) => {
-      const arrived = shelf().find(each => !known.has(each.id) && !claimed.has(each.id) && each.title === todo.title && same(each.owner, todo.owner));
+      const arrived = shelf().find(each => !known.has(each.id) && !claimed.has(each.id) && each.title === todo.title && dequal(each.owner, todo.owner));
 
       if (arrived) claimed.add(arrived.id);
 

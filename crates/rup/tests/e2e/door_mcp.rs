@@ -7,7 +7,7 @@ use contracts::{Actor, ActorKind, EventData};
 use serde_json::json;
 
 use super::daemon::{self, Project};
-use crate::{HOLD_PLAIN, REDUCE, actor, client_as, start_door};
+use super::{HOLD_PLAIN, REDUCE, actor, client_as, start_door};
 
 #[tokio::test]
 async fn b24_a_door_reads_its_brief_then_creates_and_updates_a_todo_over_mcp() {

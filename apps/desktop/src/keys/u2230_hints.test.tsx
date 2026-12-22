@@ -53,7 +53,6 @@ const focusableEmulator = (): EmulatorFactory => () => {
 };
 
 const open = async () => {
-  // Shelf loads Todos lazily; shortcut assertions must not race its module fetch.
   await import("../todos/Todos");
   const app = createFakeApp();
   let listed = [info("1", { owner: "w", title: "zsh" })];
@@ -153,7 +152,6 @@ const press = (target: Element, presses: string): boolean => {
 
 describe("u2230 shortcut hints", () => {
   it.each(([["rail", toRail], ["agent", toPane], ["bubble", toBubble], ["pad", () => toPlace("pad")], ["drawer", () => toPlace("drawer")]] as const).flatMap(([place, go]) => hintsFor(place).map(hint => [place, hint.keys, go, hint] as const)))("u2230_every_hint_names_a_bound_chord_in_%s: %s", async (place, _keys, go, hint) => {
-    // Each press changes what has focus (the Rail, the next Agent), so each starts on a fresh App.
     cleanup();
     endLeader();
     const app = await open();
@@ -173,7 +171,6 @@ describe("u2230 shortcut hints", () => {
   });
 
   it.each(([["rail", toRail], ["agent", toPane], ["bubble", toBubble], ["pad", () => toPlace("pad")]] as const).flatMap(([place, go]) => hintsFor(place).map(hint => [place, hint.keys, go, hint] as const)))("u4690_each_hint_runs_its_key_action_once_in_%s: %s", async (place, _keys, go, hint) => {
-    // Each press changes what has focus (the Rail, the next Agent), so each starts on a fresh App.
     cleanup();
     endLeader();
     const app = await open();
@@ -234,7 +231,6 @@ it.each(["Triage", "Todos tab", "Maximise"])("u3474d_shown_shortcuts_run_from_th
 
   if (target !== "Maximise") {
     const control = await screen.findByLabelText("Triage", { selector: "button" });
-    // The tabs publish focus changes before the next paint. Observe the settled mode.
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     expect(control.getAttribute("aria-pressed")).toBe("true");
     fireEvent.keyDown(document.activeElement!, { key: "Escape", code: "Escape" });
@@ -290,7 +286,6 @@ it.each(["terminal", "pads", "contenteditable", "dialog", "menu"])("u3474a_keeps
 
   const toggle = document.querySelector("[data-triage-toggle]");
 
-  // The Shelf unmounts a tab it leaves, so a Pads owner leaves no Triage toggle to be on.
   if (owner === "pads") expect(toggle).toBeNull();
   else expect(toggle?.getAttribute("aria-pressed")).toBe("false");
   disposeLayer();

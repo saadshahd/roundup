@@ -18,12 +18,10 @@ test("t_l89_web_shards_hold_every_file_once_and_stay_balanced", () => {
     const fairShare = time(files) / count;
     const longestFile = Math.max(...files.map((file) => durations[file] ?? 0));
 
-    // The longest file sets a floor no split can lower; the rest of the files add no more than a tenth over a fair share.
     expect(Math.max(...times)).toBeLessThanOrEqual(Math.max(fairShare * 1.1, longestFile));
   }
 });
 
-// A file without a measured duration weighs the median, so most files must have one.
 test("ci8181a_every_web_test_file_but_a_few_has_a_measured_duration", () => {
   const unmeasured = files.filter((file) => durations[file] === undefined);
 
@@ -46,7 +44,6 @@ test("t_l89_web_shards_balance_serial_files_after_parallel_work", () => {
   const serial = new Set(["heavy-a", "heavy-b"]);
   const shards = assignShards(Object.keys(measured), measured, 2, serial);
 
-  // Each heavy file occupies its worker alone, after App work. Putting both on one shard takes over 370 seconds; one each takes 240.
   for (const shard of shards) {
     const parallel = shard.flatMap(file => serial.has(file) ? [] : weights.get(file) ?? 0);
     const seconds = shardTime(parallel, shard.flatMap(file => serial.has(file) ? weights.get(file) ?? 0 : []));
@@ -60,12 +57,9 @@ test("ci7295a_web_runs_get_the_fewest_shards_within_the_time_budget", () => {
   const serial = new Set(["heavy-a"]);
   const apps = ["app-a", "app-b", "app-c"];
 
-  // Three 100 s files on one shard take max(100, 306 / 2) = 153 s; two on a shard take max(100, 204 / 2) = 102 s.
   expect(shardCount(apps, measured, 160, 9)).toBe(1);
   expect(shardCount(apps, measured, 110, 9)).toBe(2);
-  // The serial file adds its whole 92 s to the shard it joins: only a fourth shard holds it within 100 s.
   expect(shardCount(Object.keys(measured), measured, 100, 9, serial)).toBe(4);
-  // A budget below the slowest file rises to that file's own time, 100 s, which only one file a shard keeps.
   expect(shardCount(apps, measured, 50, 9)).toBe(3);
   expect(shardCount(apps, measured, 100, 1)).toBe(1);
 });

@@ -1,12 +1,7 @@
 import { hostOf, type register } from "../src/index.ts";
 
-/** hum's handle, the `$` an Extension is given. */
 export type Dollar = Parameters<typeof register>[2];
 
-/**
- * A `$` whose every call answers empty. A test overrides only the calls it watches, so a call added to `$`
- * changes this one fake, never each test that builds its own.
- */
 export const fakeDollar = (over: Partial<Dollar> = {}): Dollar => ({
 	todos: { list: async () => [], get: async ({ id }) => ({ id, title: "", body: "", refs: [] }), comments: async () => [], ask: async () => ({}), answer: async () => ({}), complete: async () => ({}), comment: async () => ({}), assign: async () => ({}), create: async () => ({ id: 0 }), update: async () => ({}) },
 	daemon: { ping: async () => ({ project: "/project" }) },
@@ -23,7 +18,6 @@ export const fakeDollar = (over: Partial<Dollar> = {}): Dollar => ({
 	...over,
 });
 
-/** hum's `Host` over a `$` whose `daemon.ping` names `project`, as `register` builds it. */
 export const hostIn = (project: string, over: Dollar = fakeDollar({ daemon: { ping: async () => ({ project }) } })) =>
 	// SAFETY: hostOf reads only `show` from `on`, which these tests never call.
 	hostOf(Object.assign(() => ({}), { show: async () => undefined }) as never, over);

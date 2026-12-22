@@ -24,7 +24,6 @@ const project = () => {
 	return { root, worktree: join(dir, "wt") };
 };
 
-/** A world whose `commit` is `commit` and that notes each call in order. */
 const world = (commit: Host["commit"], asked: string[] = []) => {
 	const calls: string[] = [];
 
