@@ -69,6 +69,15 @@ fn require_kind(value: &Value) -> Result<(), RpcError> {
     }
 }
 
+fn require_body(value: &Value) -> Result<(), RpcError> {
+    match value.as_object() {
+        Some(fields) if !fields.contains_key("body") => Err(RpcError::from(Error::invalid_params(
+            "missing field `body`; the Message's words go in `body`, not `text` or `message`",
+        ))),
+        _ => Ok(()),
+    }
+}
+
 #[async_trait]
 impl Module for Messages {
     fn namespaces(&self) -> &'static [&'static str] {
@@ -100,6 +109,7 @@ impl Messages {
         trip(&self.inner, method)?;
         if method == "message.send" {
             require_kind(&value)?;
+            require_body(&value)?;
         }
         contracts::messages_methods!(rpc::dispatch_methods, Messages, self, ctx, method, value)
     }

@@ -176,13 +176,6 @@ impl Stream {
         ev
     }
 
-    /// [`Stream::next`] for a thread that is not on the runtime.
-    pub fn blocking_next(&mut self) -> Option<Ev> {
-        let ev = self.rx.blocking_recv();
-        self.consumed(ev.as_ref());
-        ev
-    }
-
     /// TF8931c: the credit for a Data frame returns once the viewer has taken it.
     fn consumed(&self, ev: Option<&Ev>) {
         if let Some(Ev::Data(d)) = ev {
