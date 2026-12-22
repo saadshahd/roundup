@@ -272,7 +272,9 @@ impl Host {
         })?;
         daemon
             .agents
-            .set_extension_setting(&p.dir, &p.name, &p.value)
+            .set_extension_setting(&p.dir, &p.name, &p.value)?;
+        self.publish(daemon);
+        Ok(())
     }
 
     pub(crate) fn save_setting(

@@ -4,56 +4,18 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+#[path = "support/attested.rs"]
+mod attested;
 
-use rpc::Client;
+use attested::{Attested, fake_claude};
 use serde_json::{Value, json};
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 struct Fx {
-    daemon: Option<rupd_harness::Rupd>,
-    secret: String,
-    project: PathBuf,
-    home: PathBuf,
+    daemon: Option<Attested>,
     base: PathBuf,
     _root: tempfile::TempDir,
-}
-
-fn spawn_daemon(base: &Path, project: &Path, home: &Path) -> (rupd_harness::Rupd, String) {
-    let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
-    let mut daemon = rupd_harness::start(&bin, project, true, |cmd| {
-        cmd.env("HOME", home)
-            .env("ROUNDUP_RUP_BIN", bin.with_file_name("rup"))
-            .env(
-                "ROUNDUP_CLAUDE_BIN",
-                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../rup/tests/e2e/fake_claude.py"),
-            )
-            .env("ROUNDUP_SIDECAR_DIR", base.join("unused-sidecar"))
-            .env("CLAUDE_CONFIG_DIR", base.join("config"))
-            .env("ROUNDUP_DATA_DIR", base.join("data"))
-            .env("FAKE_CLAUDE_LAUNCH_LOG", base.join("launches"))
-            .arg("--notify-bound")
-            .stdout(Stdio::piped());
-    });
-    let mut line = [0u8; 76];
-    daemon
-        .child
-        .stdout
-        .as_mut()
-        .unwrap()
-        .read_exact(&mut line)
-        .unwrap();
-    let secret = std::str::from_utf8(&line)
-        .unwrap()
-        .strip_prefix("rupd-bound ")
-        .and_then(|rest| rest.strip_suffix('\n'))
-        .unwrap()
-        .to_owned();
-    (daemon, secret)
 }
 
 fn write_ext(extensions: &Path, uses: &[&str]) {
@@ -83,36 +45,30 @@ impl Fx {
     async fn start(uses: &[&str], files: &[(&str, &str)]) -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
-        let project = base.join("proj");
-        let home = base.join("home");
-        let extensions = home.join(".roundup/extensions");
-        std::fs::create_dir_all(&project).unwrap();
-        std::fs::create_dir_all(&extensions).unwrap();
-        std::fs::create_dir_all(base.join("data")).unwrap();
+        let extensions = base.join("home/.roundup/extensions");
         write_ext(&extensions, uses);
         for (name, text) in files {
             std::fs::write(extensions.join("svc").join(name), text).unwrap();
         }
-        let (daemon, secret) = spawn_daemon(&base, &project, &home);
-        Self {
-            daemon: Some(daemon),
-            secret,
-            project,
-            home,
+        let mut fx = Self {
+            daemon: None,
             base,
             _root: root,
-        }
+        };
+        fx.restart_daemon();
+        fx
     }
 
     fn restart_daemon(&mut self) {
         drop(self.daemon.take());
-        let (daemon, secret) = spawn_daemon(&self.base, &self.project, &self.home);
-        self.daemon = Some(daemon);
-        self.secret = secret;
+        let base = &self.base;
+        self.daemon = Some(Attested::start(base, "proj", |command| {
+            fake_claude(command, base)
+        }));
     }
 
     fn file(&self, name: &str) -> PathBuf {
-        self.home.join(".roundup/extensions/svc").join(name)
+        self.base.join("home/.roundup/extensions/svc").join(name)
     }
 
     fn starts(&self) -> usize {
@@ -150,29 +106,13 @@ impl Fx {
         panic!("{what} never held; node: {:?}", self.node().await);
     }
 
-    async fn user(&self) -> Client {
-        Client::connect(&self.daemon.as_ref().unwrap().socket)
-            .await
-            .unwrap()
-    }
-
-    async fn attested(&self) -> Client {
-        let client = self.user().await;
-        client
-            .request("app.attest", json!({ "secret": self.secret }))
-            .await
-            .unwrap();
-        client
+    fn daemon(&self) -> &Attested {
+        self.daemon.as_ref().unwrap()
     }
 
     async fn node(&self) -> Option<Value> {
-        let tree = self.user().await.request("rail.tree", Value::Null).await;
-        tree.unwrap()
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|node| node["id"] == "ext:svc")
-            .cloned()
+        let tree = self.daemon().tree().await;
+        tree.into_iter().find(|node| node["id"] == "ext:svc")
     }
 
     async fn reads(&self, line: &str) {
@@ -191,7 +131,8 @@ impl Fx {
     }
 
     async fn supervise(&self, method: &str) -> Result<Value, rpc::RpcError> {
-        self.attested()
+        self.daemon()
+            .app()
             .await
             .request(method, json!({ "dir": "svc" }))
             .await
@@ -215,7 +156,7 @@ async fn ep14_a_killed_service_restarts_after_1_s_then_2_s() {
 #[tokio::test]
 async fn ep14_the_node_health_reads_each_state_and_raises_no_alert() {
     let fx = Fx::start(&["service"], &[("exit-code", "7")]).await;
-    let mut events = fx.user().await;
+    let mut events = fx.daemon().user().await;
     events.request("events.subscribe", json!({})).await.unwrap();
     fx.until("its first start", |fx| fx.starts() >= 1).await;
     fx.reads("Restarting in 1 s, exited (7)").await;
@@ -261,6 +202,7 @@ async fn ep14_restart_stop_and_start_are_forbidden_unattested() {
     fx.reads("Running").await;
     for method in ["extension.restart", "extension.stop", "extension.start"] {
         let refused = fx
+            .daemon()
             .user()
             .await
             .request(method, json!({ "dir": "svc" }))

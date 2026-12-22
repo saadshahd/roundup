@@ -14,7 +14,7 @@ overrides:
   fast-uri@<3.1.9: ^3.1.9
   undici@<8.12.2: ^8.12.2
 
-packageExtensionsChecksum: sha256-dqLMGvrtABU2t67xBB1AcZZ7o6kN0CD1uu46MfiKDl0=
+packageExtensionsChecksum: sha256-vsWwocH1TNX9ofrLXjeP2hnqmQsMaZDvFHaJ115+5fk=
 
 patchedDependencies:
   '@anthropic-ai/claude-agent-sdk@0.3.309': 092f43f6269c0b264c5510feba7a5c1701a56ce018d4864c79bccfe2e990d863
@@ -132,7 +132,7 @@ importers:
         version: 1.2.5
       '@lucide/solid':
         specifier: 1.73.0
-        version: 1.73.0(solid-js@2.0.0)
+        version: 1.73.0(@solidjs/web@2.0.0(solid-js@2.0.0))(solid-js@2.0.0)
       '@milkdown/crepe':
         specifier: ^7.22.2
         version: 7.22.2(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(supports-color@10.2.2)(typescript@7.0.2)
@@ -141,7 +141,7 @@ importers:
         version: 7.22.2(@codemirror/language@6.12.4)(@codemirror/state@6.7.6)(@codemirror/view@6.43.13)(supports-color@10.2.2)(typescript@7.0.2)
       '@pierre/diffs':
         specifier: ^1.6.1
-        version: 1.6.1(patch_hash=08279593687b3188e69b1d40f5b8be72c42f4f91ac4034f7cc7e03aca2c0c974)(@shikijs/themes@4.5.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 1.6.1(patch_hash=08279593687b3188e69b1d40f5b8be72c42f4f91ac4034f7cc7e03aca2c0c974)(@shikijs/themes@4.5.0)(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@pierre/highlights':
         specifier: 0.2.0
         version: 0.2.0
@@ -1414,6 +1414,7 @@ packages:
   '@excalidraw/excalidraw@0.18.1':
     resolution: {integrity: sha512-6i5Gt7IDTOH//qa0Z315Ly5iVRhjWpu2whrlQFqkuwrkKUWgRsMk0P5qdE7bpyDpai7jeLeWYkyj1eVAfni1lw==}
     peerDependencies:
+      '@types/react': '*'
       react: ^17.0.2 || ^18.2.0 || ^19.0.0
       react-dom: ^17.0.2 || ^18.2.0 || ^19.0.0
 
@@ -1619,6 +1620,7 @@ packages:
   '@lucide/solid@1.73.0':
     resolution: {integrity: sha512-y/vwcf9YX0gV3+Kiv0/bURyzGqFPKoZe9dfUT5gJMbkuz2hLUcIq1YxV2/p6h3TgfablaBNUEsKd+VsyMxBgrA==}
     peerDependencies:
+      '@solidjs/web': '*'
       solid-js: ^2.0.0-rc.0
 
   '@marijn/find-cluster-break@1.0.4':
@@ -1933,6 +1935,7 @@ packages:
   '@pierre/diffs@1.6.1':
     resolution: {integrity: sha512-XTfLW4bFETyosZfFNUoyRh1zPE4tmAijOoxdHx4X805tlaq/7/fuQXIiJSm21+jLkDo8vn5elQ+2O4YtMTKM0Q==}
     peerDependencies:
+      '@types/react': '*'
       react: ^18.3.1 || ^19.0.0
       react-dom: ^18.3.1 || ^19.0.0
     peerDependenciesMeta:
@@ -8000,6 +8003,7 @@ snapshots:
       '@excalidraw/random-username': 1.1.0
       '@radix-ui/react-popover': 1.1.6(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@radix-ui/react-tabs': 1.0.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@types/react': 19.3.0
       browser-fs-access: 0.29.1
       canvas-roundrect-polyfill: 0.0.1
       clsx: 1.1.1
@@ -8028,7 +8032,6 @@ snapshots:
       sass: 1.51.0
       tunnel-rat: 0.1.2(@types/react@19.3.0)(react@19.3.0)
     transitivePeerDependencies:
-      - '@types/react'
       - '@types/react-dom'
       - immer
 
@@ -8251,8 +8254,9 @@ snapshots:
       '@lezer/highlight': 1.2.5
       '@lezer/lr': 1.4.10
 
-  '@lucide/solid@1.73.0(solid-js@2.0.0)':
+  '@lucide/solid@1.73.0(@solidjs/web@2.0.0(solid-js@2.0.0))(solid-js@2.0.0)':
     dependencies:
+      '@solidjs/web': 2.0.0(solid-js@2.0.0)
       solid-js: 2.0.0
 
   '@marijn/find-cluster-break@1.0.4': {}
@@ -8699,11 +8703,12 @@ snapshots:
 
   '@oxlint/plugins@1.86.0': {}
 
-  '@pierre/diffs@1.6.1(patch_hash=08279593687b3188e69b1d40f5b8be72c42f4f91ac4034f7cc7e03aca2c0c974)(@shikijs/themes@4.5.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@pierre/diffs@1.6.1(patch_hash=08279593687b3188e69b1d40f5b8be72c42f4f91ac4034f7cc7e03aca2c0c974)(@shikijs/themes@4.5.0)(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@pierre/highlights': 0.2.0
       '@pierre/theme': 2.0.0
       '@pierre/theming': 1.0.2(@pierre/theme@2.0.0)(@shikijs/themes@4.5.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(shiki@4.5.0)
+      '@types/react': 19.3.0
       diff: 9.0.0
       hast-util-to-html: 9.0.5
       lru_map: 0.4.1
