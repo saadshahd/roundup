@@ -3,7 +3,6 @@ import { plainFailure } from "../app/refusalCopy";
 import { createMessageToast } from "../ink/messageToast";
 import { copy } from "./copy";
 
-/** A setting the Daemon keeps: read once, saved one write at a time, a failure told in a toast. `value` is null until the read answers. */
 export const createSavedSetting = <T extends NonNullable<unknown>>(read: () => Promise<T>, { retry }: { retry: boolean }) => {
   const [failure, setFailure] = createSignal<string | null>(null);
   const [saving, setSaving] = createSignal(false);
@@ -22,7 +21,6 @@ export const createSavedSetting = <T extends NonNullable<unknown>>(read: () => P
     get recover() { return retry && value() === null ? { run: () => refresh(value), label: copy.storageRetry } : undefined; },
   });
 
-  /** `done` runs in the same turn that shows `next`, so a button's busy state ends with the write. */
   const save = async (next: T, write: () => Promise<void>, done?: () => void) => {
     if (saving()) return;
 

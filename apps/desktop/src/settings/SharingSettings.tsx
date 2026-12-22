@@ -9,7 +9,6 @@ import { createSavedSetting } from "./savedSetting";
 export const SharingSettings = (props: { app: App; project: () => string | null }) => {
   const calls = () => props.app.forProject(props.project() ?? "");
   const [typed, setTyped] = createSignal<string | null>(null);
-  // oxlint-disable-next-line solid/reactivity -- the helper reads inside its tracked async signal
   const saved = createSavedSetting(async () => (await calls().rpc("share.relay", null)).relay, { retry: false });
 
   const save = () => {

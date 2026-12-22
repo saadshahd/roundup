@@ -6,7 +6,6 @@ import { createSavedSetting } from "./savedSetting";
 
 export const ReportingSettings = (props: { app: App }) => {
   const calls = () => props.app.forProject("");
-  // oxlint-disable-next-line solid/reactivity -- the helper reads inside its tracked async signal
   const settings = createSavedSetting(() => calls().rpc("daemon.getReporting", null), { retry: true });
 
   const save = (automaticReports: boolean) => {

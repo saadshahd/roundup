@@ -50,7 +50,6 @@ export const probeRemovalQuestion = (question: RemovalQuestion): Promise<Removal
   };
 });
 
-/** The host's menu commands, as every test seam delivers them: window events. */
 export const hostCommandSeam: Pick<AppSeam, "selectProjectMenu" | "onProjectPage" | "forkBranch" | "forkColour" | "forkMake" | "forkList" | "forkRename" | "forkRecolour" | "onForkSheet" | "onFeedback" | "onDockReopen" | "onAppSettings"> = {
   selectProjectMenu: async (path, items) => { projectMenu.path = path; projectMenu.items = items ?? []; },
   onProjectPage: (listener) => {

@@ -384,7 +384,6 @@ export const useConnectedProject = (): ConnectedProject => {
   return connected;
 };
 
-/** One value per Project, made for its first reader and disposed with its last. */
 export function sharedPerProject<T>(make: (connected: ConnectedProject) => T): () => T {
   const shared = new WeakMap<ConnectedProject, { value: T; users: number; dispose: () => void }>();
 

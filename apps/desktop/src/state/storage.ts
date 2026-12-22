@@ -333,11 +333,9 @@ export const storedValue = <T>(key: string, schema: v.GenericSchema<unknown, T>,
   };
 };
 
-/** A stored value shown as written at once. The stored record is the truth again once every write has landed; a refused write keeps what was written. */
 export const keptValue = <T extends object>(key: string, schema: v.GenericSchema<unknown, T>) => {
   const storage = storedValue(key, schema);
 
-  // A reopened store is the truth again.
   const [written, setWritten] = createSignal<{ value: T } | null>(() => {
     storageOpened();
 

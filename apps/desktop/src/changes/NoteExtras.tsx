@@ -60,7 +60,6 @@ export const LabelRow = (props: { fields: Range & Extras; comparison: FileCompar
 
 export const ReplacementField = (props: { value: string | null; edit: (value: string) => void }) => <Show when={props.value !== null}><label class="note-field">{copy.replacement}<textarea class="note-input field-inline" rows={Math.min(12, Math.max(2, (props.value ?? "").split("\n").length))} spellcheck="false" autocorrect="off" autocapitalize="off" value={props.value ?? ""} maxlength={20000} onInput={event => props.edit(event.currentTarget.value)} /></label></Show>;
 
-/** ⌘↵ saves a note form and Escape leaves it. */
 export const noteFormKeys = (save: () => Promise<void>, leave: () => void) => ({
   onKeyDown: (event: KeyboardEvent) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void save(); }
