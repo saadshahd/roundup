@@ -9,7 +9,6 @@ const library: Library = { kinds: { fix }, roles: { repro: "REPRO", build: "BUIL
 
 const REPRO = { commit: "abc", files: { "t.test.ts": "h1" } };
 
-/** One Todo's comments outlive each `createRuns`, as roundup's do a daemon restart. */
 const world = (blobs: Record<string, string> = REPRO.files, seeded: string[] = []) => {
 	const comments: { author: string; body: string }[] = seeded.map((body) => ({ author: "hum", body }));
 	const asks: { text: string; choices: readonly string[] }[] = [];
