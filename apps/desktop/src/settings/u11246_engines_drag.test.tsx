@@ -20,7 +20,7 @@ it("u11246h_a_drag_move_calls_engines_set_order_once", async () => {
   const root = vi.spyOn(Sortable, "Root");
   const app = createFakeApp();
   app.handlers["engines.status"] = ordered;
-  render(() => <ToastHost><AppSettings app={app} project={() => null} /></ToastHost>);
+  render(() => <ToastHost><AppSettings app={app} project={() => "/p"} /></ToastHost>);
   await Promise.resolve();
   window.dispatchEvent(new Event("open-app-settings"));
   await screen.findByLabelText("Settings", { selector: "section" });
