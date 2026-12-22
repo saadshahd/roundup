@@ -987,3 +987,14 @@ fn pd11239d_no_agent_tool_requires_project_unless_allowed() {
         .collect();
     assert!(requiring.is_empty(), "{requiring:?}");
 }
+
+#[test]
+fn bd4_the_shim_marks_board_read_home_optional() {
+    let offered = tools(false)
+        .into_iter()
+        .find(|o| o.tool.name == "board_read");
+    let schema = &offered.expect("board_read").tool.input_schema;
+    let required = schema.get("required").and_then(|r| r.as_array());
+    assert!(!required.is_some_and(|r| r.iter().any(|name| name == "home")));
+    assert!(schema["properties"].get("home").is_some());
+}

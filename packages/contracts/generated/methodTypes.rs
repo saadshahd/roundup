@@ -118,7 +118,7 @@
     Method { name: "pad.restore", params: "pad_DeletionId", result: "pad_Deletion" },
     Method { name: "pad.export", params: "pad_ExportParams", result: "null" },
     Method { name: "pad.setStorage", params: "pad_SetStorageParams", result: "null" },
-    Method { name: "board.read", params: "board_ReadParams", result: "board_Board" },
+    Method { name: "board.read", params: "board_BoardReadParams", result: "board_Board" },
     Method { name: "board.edit", params: "board_EditParams", result: "board_EditResult" },
     Method { name: "board.presence", params: "board_PresenceParams", result: "null" },
     Method { name: "board.readPresence", params: "board_ReadParams", result: "board_Presence" },

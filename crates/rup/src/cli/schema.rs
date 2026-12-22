@@ -239,11 +239,21 @@ pub(super) fn fields_of(schema: &JsonObject) -> Vec<Field> {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            let (sample, object) = match kind {
+            let (sample, object) = match &kind {
                 Kind::Json => (
                     Some(sample_of(node, &root, name).to_string()),
                     is_object(node, &root),
                 ),
+                Kind::Array(item) if **item == Kind::Json => {
+                    let items = resolve(node, &root).get("items");
+                    match items.filter(|items| is_object(items, &root)) {
+                        Some(items) => (
+                            Some(Value::Array(vec![sample_of(items, &root, name)]).to_string()),
+                            false,
+                        ),
+                        None => (None, false),
+                    }
+                }
                 _ => (None, false),
             };
             Field {
