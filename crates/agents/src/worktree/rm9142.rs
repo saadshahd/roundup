@@ -71,6 +71,51 @@ fn rm9142d_a_daemon_start_deletes_what_a_stopped_delete_left() {
     assert!(kept.exists());
 }
 
+fn filled_folders(dir: &Path, count: usize) -> Vec<std::path::PathBuf> {
+    (0..count)
+        .map(|folder| {
+            let path = dir.join(format!("large-{folder}"));
+            std::fs::create_dir(&path).unwrap();
+            for n in 0..200 {
+                std::fs::write(path.join(n.to_string()), "").unwrap();
+            }
+            path
+        })
+        .collect()
+}
+
+#[test]
+fn rm9142e_queued_folder_deletes_run_one_at_a_time_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let large = filled_folders(dir.path(), 1).remove(0);
+    let small = dir.path().join("small");
+    std::fs::create_dir(&small).unwrap();
+
+    delete_aside_later(large.clone());
+    delete_aside_later(small.clone());
+    while small.exists() {
+        std::thread::park_timeout(std::time::Duration::from_millis(5));
+    }
+
+    assert!(!large.exists());
+}
+
+#[test]
+fn rm9142e_a_waiting_delete_does_not_wait_for_the_queued_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let large = filled_folders(dir.path(), 10);
+    let small = dir.path().join("small");
+    std::fs::create_dir(&small).unwrap();
+
+    for folder in &large {
+        delete_aside_later(folder.clone());
+    }
+    delete_aside(&small).unwrap();
+
+    assert!(!small.exists());
+    assert!(large[9].exists());
+}
+
 #[test]
 fn rb10138a_a_moved_branch_tip_restores_the_folder() {
     let tools = tempfile::tempdir().unwrap();

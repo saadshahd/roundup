@@ -10,6 +10,7 @@ export const SETTINGS_PAGES = {
   editor: copy.settingsEditor,
   shortcuts: copy.settingsShortcuts,
   appearance: copy.settingsAppearance,
+  engines: copy.settingsEngines,
   alerts: copy.settingsAlerts,
   pads: copy.settingsPads,
   machines: copy.settingsMachines,

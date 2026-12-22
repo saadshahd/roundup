@@ -1,10 +1,14 @@
 import { expect, it, vi } from "vitest";
 import { trackScrollbars } from "./scrollHover";
+import { loadScrollbars } from "./app/idleChunks";
+import { appLog } from "./app/log";
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 it("u3800g_scroll_hover_marks_new_areas", async () => {
   trackScrollbars(document);
+  expect(document.documentElement.hasAttribute("data-scrollbars")).toBe(true);
+
   const area = document.body.appendChild(document.createElement("div"));
 
   area.style.overflowY = "auto";
@@ -72,4 +76,30 @@ it("u8893a_a_change_beside_a_tracked_area_places_it_again", async () => {
   await frame();
 
   expect(reads(area)).toBeGreaterThan(0);
+});
+
+it("u11705a_a_failed_scroll_bar_load_sets_data_scrollbars_and_logs", async () => {
+  document.documentElement.removeAttribute("data-scrollbars");
+  const write = vi.spyOn(appLog, "write").mockImplementation(() => undefined);
+
+  loadScrollbars((run) => run(), () => Promise.reject(new Error("chunk gone")));
+  await Promise.resolve();
+  await Promise.resolve();
+
+  expect(document.documentElement.hasAttribute("data-scrollbars")).toBe(true);
+  expect(write).toHaveBeenCalledTimes(1);
+  write.mockRestore();
+});
+
+it("u11705a_a_loaded_scroll_bar_library_logs_nothing", async () => {
+  document.documentElement.removeAttribute("data-scrollbars");
+  const write = vi.spyOn(appLog, "write").mockImplementation(() => undefined);
+
+  loadScrollbars((run) => run(), () => Promise.resolve({ trackScrollbars: () => undefined }));
+  await Promise.resolve();
+  await Promise.resolve();
+
+  expect(document.documentElement.hasAttribute("data-scrollbars")).toBe(false);
+  expect(write).not.toHaveBeenCalled();
+  write.mockRestore();
 });

@@ -7,6 +7,7 @@ import { noRawAnchorBoxRule } from "./rules/no-raw-anchor-box.ts";
 import { requireCanvasFollowPlaceRule } from "./rules/require-canvas-follow-place.ts";
 import { requireFieldFrameRule } from "./rules/require-field-frame.ts";
 import { noRawListenerRule } from "./rules/no-raw-listener.ts";
+import { noRawRowReadRule } from "./rules/no-raw-row-read.ts";
 import { noDocumentQueryRule } from "./rules/no-document-query.ts";
 import { noTooltipBypassRule } from "./rules/no-tooltip-bypass.ts";
 import { eslintCompatPlugin } from "@oxlint/plugins";
@@ -49,6 +50,7 @@ const antiSlopPlugin = eslintCompatPlugin({
         "no-new-web-assertions": noNewWebAssertionsRule,
         "no-tooltip-bypass": noTooltipBypassRule,
         "no-raw-listener": noRawListenerRule,
+        "no-raw-row-read": noRawRowReadRule,
         "no-document-query": noDocumentQueryRule,
         "require-field-frame": requireFieldFrameRule,
         "no-raw-anchor-box": noRawAnchorBoxRule,

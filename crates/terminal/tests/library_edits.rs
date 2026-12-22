@@ -131,7 +131,7 @@ fn x14_library_observes_screen_edits_for_source_offsets() {
 
     assert!(!parser.screen_mut().set_cell_source(9, 0, Some(8)));
     assert!(!parser.screen_mut().set_row_source(9, Some(8)));
-    let before = parser.screen().cell(0, 0).unwrap().clone();
+    let before = *parser.screen().cell(0, 0).unwrap();
     for source in [None, Some(0), Some(u64::MAX)] {
         assert!(parser.screen_mut().set_cell_source(0, 0, source));
         let cloned = parser.clone();

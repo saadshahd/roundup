@@ -16,6 +16,11 @@ impl Host {
         }
     }
 
+    pub(super) fn ships(&self, name: &str) -> bool {
+        let root = self.bundled.as_ref();
+        root.is_some_and(|root| manifest::fingerprint(&root.join(name)).is_some())
+    }
+
     /// Each Extension folder to load, by name, with what changes when it is saved.
     pub(super) fn discover(&self) -> BTreeMap<String, (PathBuf, String)> {
         let mut folders = BTreeMap::new();

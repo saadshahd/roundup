@@ -6,7 +6,6 @@ pub const GHOSTTY_MOUSE_ACTION_RELEASE: GhosttyMouseAction = 1;
 pub const GHOSTTY_MOUSE_ACTION_MOTION: GhosttyMouseAction = 2;
 
 pub type GhosttyMouseButton = i32;
-pub const GHOSTTY_MOUSE_BUTTON_UNKNOWN: GhosttyMouseButton = 0;
 pub const GHOSTTY_MOUSE_BUTTON_LEFT: GhosttyMouseButton = 1;
 pub const GHOSTTY_MOUSE_BUTTON_RIGHT: GhosttyMouseButton = 2;
 pub const GHOSTTY_MOUSE_BUTTON_MIDDLE: GhosttyMouseButton = 3;
@@ -49,7 +48,6 @@ pub struct GhosttyMouseEncoderSize {
 }
 
 pub type GhosttyMouseEncoderOption = i32;
-pub const GHOSTTY_MOUSE_ENCODER_OPT_INVALID: GhosttyMouseEncoderOption = 0;
 pub const GHOSTTY_MOUSE_ENCODER_OPT_EVENT: GhosttyMouseEncoderOption = 1;
 pub const GHOSTTY_MOUSE_ENCODER_OPT_FORMAT: GhosttyMouseEncoderOption = 2;
 pub const GHOSTTY_MOUSE_ENCODER_OPT_SIZE: GhosttyMouseEncoderOption = 3;
@@ -96,7 +94,6 @@ unsafe extern "C" {
         encoder: GhosttyMouseEncoder,
         terminal: GhosttyTerminal,
     ) -> GhosttyResult;
-    pub fn ghostty_mouse_encoder_reset(encoder: GhosttyMouseEncoder) -> GhosttyResult;
     pub fn ghostty_mouse_encoder_encode(
         encoder: GhosttyMouseEncoder,
         event: GhosttyMouseEvent,

@@ -1,11 +1,16 @@
-use contracts::agent::{ASK_CAP, Order};
+use contracts::agent::Order;
 
 #[test]
-fn o18_the_schema_names_the_ask_and_title_caps() {
+fn o22_the_schema_has_no_ask_maxlength_and_says_it_is_shown_cut() {
     let schema = serde_json::to_value(schemars::schema_for!(Order)).unwrap();
     let work = &schema["oneOf"][0]["properties"];
-    assert_eq!(work["ask"]["maxLength"], ASK_CAP);
-    assert!(work["ask"]["description"].as_str().unwrap().contains("200"));
+    assert!(work["ask"].get("maxLength").is_none());
+    assert!(
+        work["ask"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("shown cut")
+    );
     assert!(
         work["title"]["description"]
             .as_str()

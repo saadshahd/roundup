@@ -316,6 +316,7 @@ impl Agents {
     }
 
     /// `first` requests a fresh conversation, replacing the saved order as its first prompt.
+    #[async_recursion::async_recursion]
     pub(super) async fn start_with_role(
         &self,
         ctx: &Ctx,
@@ -336,6 +337,7 @@ impl Agents {
     ) -> Result<RailNode, RpcError> {
         let size = self.terminal_size(cols, rows)?;
         models::check_engine(engine.as_deref())?;
+        self.check_on(engine.as_deref())?;
         models::check_permissions(&ctx.actor, permission_mode)?;
         let _lifecycle = self.shared.door_lifecycle.read().await;
         let id = id.as_str();
@@ -433,6 +435,7 @@ impl Agents {
                 pair.route_reason.as_deref(),
             )?;
             let attempt = rail.allocate_attempt(crate::rail::agent_id(id)?)?;
+            self.shared.wiring.note_start(&pair.engine, self.now())?;
             self.shared.events.observed.notify_waiters();
             runs.put(
                 id,

@@ -7,7 +7,8 @@ desktop (workspace forbid)
 ```
 
 This is the sole repository-owned unsafe integration crate. The App's modules build behind the
-default `app` feature; `pressure` (AMG9's memory-pressure source) builds without it, so the Daemon
+default `app` feature; `pressure` (AMG9's memory-pressure source) and `background` (RM9142e's
+thread priority) build without it, so the Daemon
 depends on `native` with `default-features = false` and pulls in no tauri. Other workspace crates
 inherit `unsafe_code = "forbid"`. No pointer, untyped Objective-C receiver or native
 object constructor with caller-supplied storage is public. `Preferences` retains

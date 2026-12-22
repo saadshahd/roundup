@@ -73,6 +73,18 @@ fn plugins(src: &Sources<'_>) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
+fn plugin_skills(src: &Sources<'_>) -> Vec<(String, PathBuf)> {
+    plugins(src)
+        .into_iter()
+        .flat_map(|(key, install)| {
+            let plugin = key.split('@').next().unwrap_or(&key).to_owned();
+            skill_folders(&install.join("skills"))
+                .into_iter()
+                .map(move |(skill, _)| (format!("{plugin}:{skill}"), install.clone()))
+        })
+        .collect()
+}
+
 fn servers(src: &Sources<'_>) -> Map<String, Value> {
     let mut found = Map::new();
     let config = read_json(src.claude_json);
@@ -105,7 +117,13 @@ pub fn available(src: &Sources<'_>) -> Extras {
         names
     };
     Extras {
-        skills: named(skills(src).into_iter().map(|(name, _)| name).collect()),
+        skills: named(
+            skills(src)
+                .into_iter()
+                .chain(plugin_skills(src))
+                .map(|(name, _)| name)
+                .collect(),
+        ),
         plugins: named(plugins(src).into_iter().map(|(key, _)| key).collect()),
         mcp: named(
             servers(src)
@@ -128,6 +146,11 @@ pub fn resolve(src: &Sources<'_>, extras: &Extras) -> Result<Delivery, RpcError>
     } else {
         skills(src)
     };
+    let known_plugin_skills = if extras.skills.iter().any(|name| name.contains(':')) {
+        plugin_skills(src)
+    } else {
+        Vec::new()
+    };
     let known_plugins = if extras.plugins.is_empty() {
         Vec::new()
     } else {
@@ -139,9 +162,16 @@ pub fn resolve(src: &Sources<'_>, extras: &Extras) -> Result<Delivery, RpcError>
         servers(src)
     };
     for name in &extras.skills {
-        match known_skills.iter().find(|(known, _)| known == name) {
-            Some(found) => delivery.skills.push(found.clone()),
-            None => unknown.push(format!("skill {name}")),
+        if let Some(found) = known_skills.iter().find(|(known, _)| known == name) {
+            delivery.skills.push(found.clone());
+        } else if let Some((_, install)) =
+            known_plugin_skills.iter().find(|(known, _)| known == name)
+        {
+            if !delivery.plugins.contains(install) {
+                delivery.plugins.push(install.clone());
+            }
+        } else {
+            unknown.push(format!("skill {name}"));
         }
     }
     for name in &extras.plugins {
@@ -149,7 +179,11 @@ pub fn resolve(src: &Sources<'_>, extras: &Extras) -> Result<Delivery, RpcError>
             .iter()
             .find(|(key, _)| key == name || key.split('@').next() == Some(name));
         match found {
-            Some((_, path)) => delivery.plugins.push(path.clone()),
+            Some((_, path)) => {
+                if !delivery.plugins.contains(path) {
+                    delivery.plugins.push(path.clone());
+                }
+            }
             None => unknown.push(format!("plugin {name}")),
         }
     }

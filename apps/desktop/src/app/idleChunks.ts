@@ -1,4 +1,6 @@
 import { lazy, untrack, type Component } from "solid-js";
+import { logFailure } from "./log";
+import { copy } from "./copy";
 
 type Chunk = { load: () => Promise<Component<any>>; component: Component<any> | null; started: Promise<void> | null; imports: number };
 
@@ -36,9 +38,11 @@ export const lazyOnIdle = <P extends Record<string, any>>(key: string, load: () 
   };
 };
 
+export const whenIdle = (run: () => void): void => void ("requestIdleCallback" in window ? requestIdleCallback(run) : setTimeout(run, 200));
+
 /** R8935b: after the first paint, when the webview goes idle, loads every registered chunk once; a later call loads none. */
-export const loadChunksOnIdle = (whenIdle: (run: () => void) => void = run => "requestIdleCallback" in window ? requestIdleCallback(run) : setTimeout(run, 200)): void =>
-  whenIdle(() => {
+export const loadChunksOnIdle = (idle: (run: () => void) => void = whenIdle): void =>
+  idle(() => {
     idled = true;
 
     for (const chunk of chunks.values()) void start(chunk);
@@ -46,3 +50,9 @@ export const loadChunksOnIdle = (whenIdle: (run: () => void) => void = run => "r
 
 /** How many times each registered chunk has been imported. */
 export const chunkImports = (): Record<string, number> => Object.fromEntries([...chunks].map(([key, chunk]) => [key, chunk.imports]));
+
+export const loadScrollbars = (idle: (run: () => void) => void = whenIdle, load: () => Promise<{ trackScrollbars: (root: Document) => void }> = () => import("../scrollHover")): void =>
+  idle(() => void load().then(({ trackScrollbars }) => trackScrollbars(document)).catch(error => {
+    document.documentElement.setAttribute("data-scrollbars", "");
+    logFailure(copy.scrollbarsLoadLog, error);
+  }));
