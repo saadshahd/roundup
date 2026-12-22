@@ -59,6 +59,7 @@ mod rb8811;
 mod rd10550d;
 mod remove;
 pub(crate) mod resume;
+mod resume_worktree_budget;
 mod rm9142;
 mod rn9318;
 mod rq1;
