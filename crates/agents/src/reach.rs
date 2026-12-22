@@ -66,7 +66,6 @@ impl Shared {
         )))
     }
 
-    /// AP9: `FORBIDDEN` when Agent `actor` acts on its own primary Terminal other than to read it.
     pub(crate) fn guard_terminal_own(&self, actor: &Actor, terminal: &str) -> Result<(), RpcError> {
         if actor.kind != contracts::ActorKind::Agent {
             return Ok(());

@@ -101,7 +101,6 @@ impl Daemon {
         }
     }
 
-    /// AP9: `FORBIDDEN` when an Agent acts on its own Terminal other than to read it.
     pub(crate) fn guard_own_terminal(&self, actor: &Actor, params: &Value) -> Result<(), RpcError> {
         match params["id"].as_str() {
             Some(id) => self.agents.guard_terminal_own(actor, id),
