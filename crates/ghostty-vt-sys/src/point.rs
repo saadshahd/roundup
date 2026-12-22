@@ -37,7 +37,6 @@ pub struct GhosttyGridRef {
 }
 
 use crate::screen::*;
-use crate::style::*;
 use crate::types::*;
 
 unsafe extern "C" {
@@ -60,10 +59,6 @@ unsafe extern "C" {
         buf: *mut u8,
         buf_len: usize,
         out_written: *mut usize,
-    ) -> GhosttyResult;
-    pub fn ghostty_grid_ref_style(
-        ref_: *const GhosttyGridRef,
-        out_style: *mut GhosttyStyle,
     ) -> GhosttyResult;
     pub fn ghostty_tracked_grid_ref_free(ref_: GhosttyTrackedGridRef);
     pub safe fn ghostty_tracked_grid_ref_has_value(ref_: GhosttyTrackedGridRef) -> bool;
