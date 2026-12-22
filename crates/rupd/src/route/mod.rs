@@ -386,18 +386,20 @@ impl Daemon {
                 {
                     self.agents.guard_terminal_close(id)?;
                 }
-                self.guard_terminal_read(&conn.actor, row.gate == Gate::ChildRead, &params)
-                    .await?;
+                self.guard_terminal_read(&conn.actor, &params).await?;
+                if row.gate == Gate::Terminal {
+                    self.guard_own_terminal(&conn.actor, &params)?;
+                }
             }
             Gate::Show => {
-                self.guard_terminal(&conn.actor, false, &params, true)
-                    .await?;
+                self.guard_terminal_read(&conn.actor, &params).await?;
+                self.guard_own_terminal(&conn.actor, &params)?;
             }
             Gate::Open => self.guard_terminal_open(&conn.actor, &params)?,
             Gate::RouteSet => self.guard_route_set(&conn.actor, &params)?,
             Gate::TerminalResize => {
-                self.guard_terminal_read(&conn.actor, false, &params)
-                    .await?;
+                self.guard_terminal_read(&conn.actor, &params).await?;
+                self.guard_own_terminal(&conn.actor, &params)?;
                 if conn.actor.kind == ActorKind::User
                     && let Some(phone) = self.phone.get()
                 {
@@ -409,8 +411,8 @@ impl Daemon {
                 }
             }
             Gate::TerminalWrite => {
-                self.guard_terminal_read(&conn.actor, false, &params)
-                    .await?;
+                self.guard_terminal_read(&conn.actor, &params).await?;
+                self.guard_own_terminal(&conn.actor, &params)?;
                 let write: contracts::terminal::WriteParams = rpc::params(params)?;
                 if conn.actor.kind == ActorKind::User
                     && let Some(phone) = self.phone.get()

@@ -79,25 +79,12 @@ impl Daemon {
         Ok(())
     }
 
-    /// M13: `NOT_FOUND` for an unknown Terminal, then `FORBIDDEN` when an Agent may not read it.
-    /// A malformed id is left to the Terminal's own `INVALID_PARAMS`. Returns the authorized
-    /// Terminal's owner.
+    /// M13: `NOT_FOUND` for an unknown Terminal. A malformed id is left to the Terminal's own
+    /// `INVALID_PARAMS`. Returns the Terminal's owner.
     pub(crate) async fn guard_terminal_read(
         &self,
         actor: &Actor,
-        child_read: bool,
         params: &Value,
-    ) -> Result<Option<String>, RpcError> {
-        self.guard_terminal(actor, child_read, params, false).await
-    }
-
-    /// `guard_terminal_read`, or with `show` B53's wider rule for a Show request.
-    pub(crate) async fn guard_terminal(
-        &self,
-        actor: &Actor,
-        child_read: bool,
-        params: &Value,
-        show: bool,
     ) -> Result<Option<String>, RpcError> {
         if actor.kind != ActorKind::Agent {
             return Ok(None);
@@ -106,18 +93,19 @@ impl Daemon {
             return Ok(None);
         };
         match self.terminals.owner(id) {
-            Some(owner) if show => self
-                .agents
-                .guard_terminal_show(actor, id, owner.as_deref())
-                .map(|()| owner),
-            Some(owner) => self
-                .agents
-                .guard_terminal_read(actor, id, owner.as_deref(), child_read)
-                .map(|()| owner),
+            Some(owner) => Ok(owner),
             None if id.parse::<u64>().is_ok_and(|n| n.to_string() == id) => {
                 Err(RpcError::not_found(format!("terminal {id}")))
             }
             None => Ok(None),
+        }
+    }
+
+    /// AP9: `FORBIDDEN` when an Agent acts on its own Terminal other than to read it.
+    pub(crate) fn guard_own_terminal(&self, actor: &Actor, params: &Value) -> Result<(), RpcError> {
+        match params["id"].as_str() {
+            Some(id) => self.agents.guard_terminal_own(actor, id),
+            None => Ok(()),
         }
     }
 
@@ -132,7 +120,7 @@ impl Daemon {
             .output
             .as_ref()
             .ok_or_else(|| RpcError::internal("this call cannot receive Terminal output"))?;
-        self.guard_terminal_read(&conn.actor, false, &serde_json::json!({ "id": id }))
+        self.guard_terminal_read(&conn.actor, &serde_json::json!({ "id": id }))
             .await?;
         let stream = self.terminals.subscribe_output(id)?;
         let offset = stream.start();
@@ -150,7 +138,7 @@ impl Daemon {
             .output
             .as_ref()
             .ok_or_else(|| RpcError::internal("this call cannot receive Terminal output"))?;
-        self.guard_terminal_read(&conn.actor, false, &serde_json::json!(p))
+        self.guard_terminal_read(&conn.actor, &serde_json::json!(p))
             .await?;
         port.release(&p.id);
         Ok(())
@@ -164,10 +152,6 @@ impl Daemon {
     ) -> Result<(), RpcError> {
         let params: contracts::terminal::OpenParams = rpc::params(params.clone())?;
         match params.workstream.as_deref() {
-            Some(workstream) if actor.kind == ActorKind::Agent => {
-                self.agents
-                    .guard_terminal_read(actor, workstream, Some(workstream), false)
-            }
             None if !matches!(actor.kind, ActorKind::User | ActorKind::Agent) => Err(
                 RpcError::forbidden("only the user or an Agent may open a Project-owned Terminal"),
             ),

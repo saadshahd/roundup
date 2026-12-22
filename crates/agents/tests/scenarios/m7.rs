@@ -146,9 +146,7 @@ async fn ap4_an_agent_acts_outside_its_former_reach() {
             .find(|n| n.base.id == w.child)
             .and_then(|n| n.terminal_id())
             .unwrap();
-    let write =
-        w.f.agents
-            .guard_terminal_read(&agent(&w.child), &pane, None, false);
+    let write = w.f.agents.guard_terminal_own(&agent(&w.child), &pane);
     assert_eq!(code_of(write.map(|()| Value::Null)), code::FORBIDDEN);
 }
 

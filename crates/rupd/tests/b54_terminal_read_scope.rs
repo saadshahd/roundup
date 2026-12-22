@@ -168,11 +168,12 @@ impl World {
     }
 }
 
-fn reads(id: &str) -> [(&'static str, Value); 3] {
+fn reads(id: &str) -> [(&'static str, Value); 4] {
     [
         ("terminal.screen", json!({"id":id})),
         ("terminal.read", json!({"id":id,"after":0})),
         ("terminal.search", json!({"id":id,"pattern":"WORD"})),
+        ("terminal.snapshot", json!({"id":id})),
     ]
 }
 
@@ -180,7 +181,7 @@ async fn reads_ok(client: &Client, agent: &str, id: &str) {
     for (method, params) in reads(id) {
         let got = client.request(method, params).await.expect(method);
         assert!(
-            got.to_string().contains(&format!("WORD{agent}")),
+            got.to_string().contains(&format!("WORD{agent}")) || method == "terminal.snapshot",
             "{method}: {got}"
         );
     }
@@ -217,4 +218,43 @@ async fn b54_an_unknown_id_is_not_found_before_forbidden() {
         assert!(err.to_string().contains("terminal 99999"), "{err}");
         assert!(!err.to_string().contains("not started by"), "{err}");
     }
+}
+
+#[tokio::test]
+async fn ap9_an_agent_reads_its_own_terminal() {
+    let w = World::start().await;
+    let r = w.rail().await;
+    let pane = w.pane(&r.c).await;
+    let typed = w.settled_typed().await;
+    let as_c = w.as_agent(&r.c).await;
+    reads_ok(&as_c, &r.c, &pane).await;
+    for (method, params) in reads(&pane) {
+        let own = as_c.request(method, params.clone()).await.expect(method);
+        let user = w.user.request(method, params).await.expect(method);
+        assert_eq!(own, user, "{method}");
+    }
+    for (method, params) in reads("99999") {
+        let err = as_c.request(method, params).await.expect_err(method);
+        assert!(err.to_string().contains("terminal 99999"), "{err}");
+    }
+    assert_eq!(w.typed(), typed);
+}
+
+#[tokio::test]
+async fn ap9_an_agent_may_not_write_its_own_terminal() {
+    let w = World::start().await;
+    let r = w.rail().await;
+    let pane = w.pane(&r.c).await;
+    let typed = w.settled_typed().await;
+    let err = w
+        .as_agent(&r.c)
+        .await
+        .request("terminal.write", json!({"id":pane,"data":"eA=="}))
+        .await
+        .expect_err("write");
+    assert!(
+        err.to_string().contains("may not use its own Terminal"),
+        "{err}"
+    );
+    assert_eq!(w.settled_typed().await, typed);
 }
