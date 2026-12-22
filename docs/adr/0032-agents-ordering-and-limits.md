@@ -314,6 +314,11 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - `gh` remotes in SCP syntax are not URLs, a signalled `gh` is never passing, and its descendants die with the group so the reader ends.
 - Process snapshot and background times are Unix milliseconds, PR read times Unix seconds, repeat ranges are 1-based inclusive, and call ranges 0-based.
 
+### Clearing finished work
+
+- A Door's clear check reads stored records and the Worktree's git state only, and starts or stops nothing (SCL8673a).
+- A clear stops only finished Agents, keeps their removal for `rail.restore`, and leaves a landed Worktree on disk with its record (SCL8673b).
+
 ## Why
 
 Comments are banned (T9440a), and these reasons must outlive them. The code carries no pointer to this record.
