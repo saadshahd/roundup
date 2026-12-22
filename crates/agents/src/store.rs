@@ -68,8 +68,8 @@ impl Agents {
         } else {
             "agents.db"
         });
-        git.keep_facts(&db);
         let mut rail = rail::Rail::open(&db)?;
+        git.keep_facts(&db);
         let enrolled = rail.get_prepared()?.enrolled;
         git.set_enrolled(&enrolled.iter().map(PathBuf::from).collect::<Vec<_>>());
         git.set_host(Arc::clone(&terminals) as Arc<dyn worktree::Machines>);
