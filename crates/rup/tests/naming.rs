@@ -1,16 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[allow(dead_code)]
-#[path = "e2e/daemon.rs"]
-mod daemon;
-
-#[path = "common/waiting.rs"]
-#[allow(dead_code)]
-mod waiting;
+use crate::{daemon, waiting};
 use contracts::agent::RailNode;
 use rmcp::ServiceExt;
 use serde_json::{Value, json};

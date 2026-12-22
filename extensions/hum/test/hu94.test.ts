@@ -6,7 +6,6 @@ type Frame = { readonly id: number; readonly event: string; readonly answer?: st
 
 type Hook = (dollar: Dollar, frame: Frame) => Promise<void>;
 
-/** hum registered against a fake `$`: the frames roundup writes to it go in as roundup writes them, `answer` a string. */
 const hum = () => {
 	const hooks: Record<string, Hook> = {};
 	const asks: string[] = [];

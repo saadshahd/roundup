@@ -9,7 +9,6 @@ const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.ur
 
 const library: Library = { kinds: { fix: Kind.parse(JSON.parse(read("defaults/kinds/fix.json"))) }, roles: { repro: "REPRO ROLE" } };
 
-/** A fake host: `$` answers from memory, and the spawns and asks it was given are kept. */
 const fakeHost = (todosAtOnce = 2, body = "Kind: fix") => {
 	const spawns: StepSpawn[] = [];
 	const asks: { id: number; text: string; choices: readonly string[] }[] = [];

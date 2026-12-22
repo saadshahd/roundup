@@ -11,6 +11,7 @@ import { useConnectedProject, useCreation } from "../state/connectedProject";
 import { createDraftField } from "../state/draftField";
 import { copy } from "./copy";
 import { creationSchema, sentFailure } from "./EditableText";
+import { selectionOf } from "../state/storage";
 
 export const createTodoCreation = (inputs: {
   homeExists: (home: string | null) => boolean;
@@ -55,7 +56,7 @@ export const createTodoCreation = (inputs: {
   }]);
 
   const retainCreation = (field: HTMLInputElement) => {
-    const caret = { start: field.selectionStart ?? 0, end: field.selectionEnd ?? 0, direction: field.selectionDirection ?? "none" };
+    const caret = selectionOf(field);
     const kept = draft().value();
 
     if (kept.success && kept.output.title === field.value) {

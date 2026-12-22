@@ -14,8 +14,7 @@ import { createSavedFailure } from "./EditableText";
 
 const ids = (list: number[]) => [...list].sort((a, b) => a - b).map((id) => `#${id}`).join(", ");
 
-const lines = (change: Change, agentName: (id: string) => string, now: number): string[] => {
-  const { before, after } = change;
+const contentLines = ({ before, after }: Change): string[] => {
   const text: string[] = [];
 
   if (!before) text.push(copy.changeCreated(after.title));
@@ -25,18 +24,31 @@ const lines = (change: Change, agentName: (id: string) => string, now: number): 
 
   if (before && before.done !== after.done) text.push(after.done ? copy.changeDone : copy.changeReopened);
 
+  return text;
+};
+
+const blockerLines = ({ before, after }: Change): string[] => {
   const added = after.blockers.filter((id) => !before?.blockers.includes(id));
   const removed = before?.blockers.filter((id) => !after.blockers.includes(id)) ?? [];
+  const text: string[] = [];
 
   if (added.length) text.push(copy.changeWaitsOn(ids(added)));
 
   if (removed.length) text.push(copy.changeStoppedWaitingOn(ids(removed)));
 
+  return text;
+};
+
+const ownerLines = ({ before, after }: Change, agentName: (id: string) => string): string[] => {
   const ownerId = (owner: Change["after"]["owner"]) => (owner ? `${owner.kind}:${owner.id}` : null);
 
-  if (ownerId(before?.owner ?? null) !== ownerId(after.owner) && (before || after.owner)) {
-    text.push(after.owner ? copy.changeAssigned(after.owner.kind === "agent" ? agentName(after.owner.id) : copy.me) : copy.changeUnassigned);
-  }
+  if (ownerId(before?.owner ?? null) === ownerId(after.owner) || (!before && !after.owner)) return [];
+
+  return [after.owner ? copy.changeAssigned(after.owner.kind === "agent" ? agentName(after.owner.id) : copy.me) : copy.changeUnassigned];
+};
+
+const lines = (change: Change, agentName: (id: string) => string, now: number): string[] => {
+  const text = [...contentLines(change), ...blockerLines(change), ...ownerLines(change, agentName)];
 
   if (change.handed) text.push(copy.changeHandedTo(agentName(change.handed.id)));
 
