@@ -336,7 +336,6 @@ export function captureTests(selection: string | undefined) {
 
   const ids = selection.split(",").map((part) => part.trim());
 
-  // Shared observers gate on a lead id or write each member's directory, so requesting one member activates the whole group.
   const groups = [
     ["U365", "U505"],
     ["U4708", "U4908"],

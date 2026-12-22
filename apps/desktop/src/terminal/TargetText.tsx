@@ -22,7 +22,6 @@ export const TargetText = (props: { text: string; base: string; objectLinks?: bo
     return pieces;
   });
 
-  // A printed path that cannot open is logged by `openPrinted`; the Terminal's own line is the one surface that shows a failure.
   const open = async (printed: Printed) => {
     const failure = await openPrinted((target) => app.openTarget(target), printed, [props.base, project.path]);
 

@@ -14,7 +14,6 @@ const refuseOutput = (app: Awaited<ReturnType<typeof mountPane>>["app"], refusal
   let current: RpcError | null = null;
   let thrown = false;
 
-  // The fake reads the property to test it and again to throw it: one subscribe call is one test plus, when refused, one throw.
   const read = (): RpcError | null => {
     if (thrown) {
       thrown = false;

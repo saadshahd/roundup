@@ -27,7 +27,6 @@ export const samePlaces = (a: Record<string, Place>, b: Record<string, Place>): 
 };
 
 export const createBubblesModel = (store: ReturnType<typeof placesStorage>, writable: () => boolean, rail?: { revealTerminal?: ((id: string) => void) | undefined }) => {
-  // Reads lag writes until the next flush. `latest` is what the last write set, so a handler that writes and reads in one turn (a Pull's frame, then the focus that ends it) builds on it.
   let latest = store.read();
   const [shownPlaces, showPlaces] = createSignal<Record<string, Place>>(latest, { ownedWrite: true });
 
@@ -61,7 +60,6 @@ export const createBubblesModel = (store: ReturnType<typeof placesStorage>, writ
     setPlaces(store.read());
   };
 
-  // An opening is begun, reserved and finished in one turn, each step reading the last. These two hold what the steps wrote; `opening` and `reserved` show it once the change settles.
   let began: Opening = IDLE;
   let kept: Record<string, string | null> = {};
   const [opening, setOpening] = createSignal<Opening>(IDLE);
@@ -113,7 +111,6 @@ export const createBubblesModel = (store: ReturnType<typeof placesStorage>, writ
     hold({ ...kept, [key]: id });
   };
 
-  /** The reservations at one read: the keys still preparing, and the key that reserved each listed Terminal, so a keyed `<For>` never remounts a bubble when its Terminal is listed. */
   const reservations = createMemo(() => {
     const entries = Object.entries(reserved());
     const keyOf = new Map<string, string>();

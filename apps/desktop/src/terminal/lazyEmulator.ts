@@ -6,7 +6,6 @@ import type { Emulator, EmulatorFactory, Size } from "./emulator";
 
 type Loader = () => Promise<EmulatorFactory>;
 
-/** Loads on the first Terminal, so xterm stays out of the entry chunk until one mounts. */
 export const lazyEmulators = (load: Loader): EmulatorFactory => {
   let factory: Promise<EmulatorFactory> | undefined;
   const hosts = new WeakMap<HTMLElement, symbol>();
@@ -20,7 +19,6 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
     let size: Size = { cols: 80, rows: 24 };
     const queue: ((emulator: Emulator) => void)[] = [];
 
-    // Calls made before the load run on the real emulator in their order, so replay and input keep the order they arrived in.
     const run = (call: (emulator: Emulator) => void) => {
       if (real) call(real);
       else queue.push(call);

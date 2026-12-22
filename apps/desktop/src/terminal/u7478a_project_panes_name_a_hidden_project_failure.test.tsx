@@ -42,13 +42,11 @@ it("u7478a_project_panes_name_a_hidden_project_failure", async () => {
   render(() => <ToastHost><Panes /></ToastHost>);
   flush();
 
-  // Each Project is shown once, so both keep their Pane; notes-app is shown again.
   setActive("/meta");
   flush();
   setActive("/notes");
   flush();
 
-  // A failed Rail read is the Pane's notice (`createProjectPanes` passes `rail.failure`), so the Pane view itself raises the toast.
   const fail = async (project: typeof notes, message: string) => {
     project.app.handlers["rail.tree"] = () => {
       throw new RpcError(-32603, message);

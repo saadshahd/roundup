@@ -2,7 +2,6 @@ import { labels, copy as sharedCopy, type CopyValue } from "../sharedCopy";
 
 export const storageCopy = {
   saveRetry: "Retry saving",
-  // U8909b: names what is unsaved and what to do; the cause goes to the App log, never here.
   /** @prose */
   failure: (problems: readonly { key: string }[]) => {
     const work = [...new Set(problems.map(problem => labels.get(problem.key.split(":")[1] ?? "") ?? "your changes"))];
@@ -63,12 +62,9 @@ export const copy = {
   clipboardLog: (verb: string) => `${verb} failed`,
 } as const;
 
-/** G16: what a coded Daemon refusal says. */
 export const refusalWords = {
   generic: "That did not work. Retry it.",
-  /** AF8717g: every code about an Agent's folder, as what happened to the Agent. */
   folder: "This Agent could not be set up. Retry it.",
-  /** AF8717k: an adopted Agent's work is gone; only Remove helps. */
   gone: "This Agent's work is no longer here. Remove it.",
   unreachable: "The remote did not answer. Retry when it does.",
   fileMissing: "This file is no longer here.",

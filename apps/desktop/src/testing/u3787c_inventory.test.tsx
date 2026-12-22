@@ -135,7 +135,6 @@ it.each(renames.flatMap(kind => (kind === "Todo" || kind === "Pad" ? ["F2", "nat
   else fireEvent.keyDown(row, { key: "F2" });
   const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Name" });
   const text = "  e\u0301 🧭 日本語  ";
-  // The opened field's own effects land before a keystroke, as a browser's microtask lands them.
   flush();
   fireEvent.input(field, { target: { value: text } });
   flush();

@@ -5,7 +5,6 @@ import { railEffective } from "../resize/widths";
 
 const found = chromePath();
 
-// A missing browser skips only off CI: on CI the claim must be checked, never silently dropped.
 const run = found || process.env["CI"] ? describe : describe.skip;
 
 let page: ChromePage;
@@ -16,7 +15,6 @@ beforeAll(async () => {
   page = await openPage(found);
 }, 90_000);
 
-// Widths persist per Project: a test that drags must not leave its width for the next.
 afterEach(async () => {
   await page.call(`() => localStorage.clear()`);
 });
@@ -30,7 +28,6 @@ const load = async (width: number, height: number) => {
   await page.until(`() => Boolean(document.querySelector(".rail-actions button"))`);
 };
 
-// Real pointer input: the Splitter's resizable group ignores synthetic events that carry no active pointer. The drag moves the edge by `to - from`.
 const dragEdge = async (label: string, panel: string, from: number, to: number): Promise<number> => {
   const at = await page.call<{ x: number; y: number }>(`() => { const r = document.querySelector('[aria-label="${label}"]').getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: 200 }; }`);
 
@@ -61,7 +58,6 @@ run("u389 the Rail Edge drag", () => {
     await railDrag(target, beyond);
     expect((await stored()).rail).toBe(railEffective(beyond));
 
-    // A drag below the minimum collapses the Rail to its strip, so the lower clamp is the collapse.
     await railDrag(railEffective(beyond), 10);
     expect((await stored()).collapsed).toBe(true);
   });

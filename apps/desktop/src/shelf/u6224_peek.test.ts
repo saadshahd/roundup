@@ -6,7 +6,6 @@ import { peekBench } from "./u6224Browser";
 
 const { browser, evaluate, settle, calls, saved, pause, toEdge, toCentre, waitFor, closedBenchOverATerminal } = peekBench();
 
-/** Records whether the Bench ever peeked: a peek that already slid back must still fail the test. */
 const watchPeeks = () => evaluate<boolean>(`(() => {
   window.__peeked = false;
   new MutationObserver(() => { if (document.querySelector('.window').dataset.shelf === 'peek') window.__peeked = true; })
@@ -40,7 +39,6 @@ it("u6224_a_rest_at_the_edge_peeks_the_bench_in", async () => {
 it("u6224_a_fast_pass_peeks_nothing", async () => {
   await closedBenchOverATerminal();
   await watchPeeks();
-  // One eval keeps the pass inside the dwell: a process per mouse move would not.
   await evaluate(`(async () => {
     const move = x => document.elementFromPoint(x, 400).dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: x, clientY: 400 }));
     move(document.documentElement.clientWidth - 1);
