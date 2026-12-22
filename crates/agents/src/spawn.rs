@@ -152,7 +152,7 @@ impl Agents {
             prompt: None,
         };
         let mut started = self.run_agent(launch(), None, true).await.map(drop);
-        if started.is_err() && self.shared.worktree_of(&id)?.is_some() {
+        if started.is_err() && request.branch.is_some() && self.shared.worktree_of(&id)?.is_some() {
             tokio::time::sleep(START_RETRY).await;
             started = self.run_agent(launch(), None, true).await.map(drop);
         }
