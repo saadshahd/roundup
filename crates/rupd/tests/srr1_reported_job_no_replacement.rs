@@ -4,70 +4,33 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
+#[path = "support/in_process.rs"]
+mod in_process;
+
+use in_process::{KEEPS_WHAT_IT_IS_TOLD, Served};
 use std::os::unix::fs::PermissionsExt;
-use std::sync::Arc;
 
 use rpc::Client;
 use serde_json::{Value, json};
-use tokio::net::UnixListener;
 
 struct Run {
-    client: Client,
-    daemon: Arc<rupd::Daemon>,
+    served: Served,
     dir: tempfile::TempDir,
     spawner: Client,
     door: String,
-    _server: tokio::task::JoinHandle<()>,
 }
 
 impl Run {
     async fn start() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let project = dir.path();
-        let fake = project.join("fake-claude");
-        let script = "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\ncat >> \"$(dirname \"$0\")/asked\"\n";
-        std::fs::write(&fake, script).unwrap();
-        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let rup = project.join("rup");
-        std::fs::write(&rup, "").unwrap();
-        let launcher = agents::claude_code::Launcher::new(
-            fake.to_str().unwrap(),
-            project.join("claude.json"),
-            rup,
-            None,
-        );
-        let (daemon, watchers) =
-            rupd::test_support::daemon_with_clock(project, &project.join("data"), launcher, || 1);
-        let daemon = Arc::new(daemon);
-        let socket = project.join("rupd.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        let served = Arc::clone(&daemon);
-        let server = tokio::spawn(async move {
-            let _ = rupd::serve(listener, served, watchers).await;
-        });
-        let client = Client::connect(&socket).await.unwrap();
-        let door = client
-            .request("rail.createWorkstream", json!({"name":"Ship"}))
-            .await
-            .unwrap()["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let spawner = Client::connect(&socket).await.unwrap();
-        spawner
-            .request(
-                "daemon.identify",
-                json!({"actor":{"kind":"agent","id":door,"parent":null}}),
-            )
-            .await
-            .unwrap();
+        let served = Served::start(dir.path(), KEEPS_WHAT_IT_IS_TOLD, || 1).await;
+        let door = served.workstream("Ship").await;
+        let spawner = served.as_agent(&door).await;
         Self {
-            client,
-            daemon,
+            served,
             dir,
             spawner,
             door,
-            _server: server,
         }
     }
 
@@ -87,32 +50,19 @@ impl Run {
         )
     }
 
-    async fn exhaust(&self, id: &str, attempt: &str) {
+    async fn exhaust(&self, id: &str) {
         for payload in [
             json!({"hook_event_name":"UserPromptSubmit"}),
             json!({"hook_event_name":"StopFailure","error":"rate_limit","resets_at":4_102_444_800_000_i64}),
         ] {
-            self.client
-                .request(
-                    "agent.signal",
-                    json!({"id":id,"attempt":attempt,"payload":payload}),
-                )
-                .await
-                .unwrap();
+            self.served.signal(id, payload).await;
         }
     }
 
     async fn agents(&self) -> Vec<Value> {
-        self.client
-            .request("rail.tree", Value::Null)
-            .await
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|n| n["kind"] == "agent")
-            .cloned()
-            .collect()
+        let mut tree = self.served.tree().await;
+        tree.retain(|node| node["kind"] == "agent");
+        tree
     }
 }
 
@@ -144,10 +94,10 @@ async fn srr1_a_reported_job_ended_by_the_quota_guard_starts_no_replacement() {
     }
     let run = Run::start().await;
     let (reported, attempt) = run.job("done").await;
-    let (silent, silent_attempt) = run.job("stopped").await;
-    rupd::test_support::record_report(&run.daemon, &reported, &attempt);
-    run.exhaust(&reported, &attempt).await;
-    run.exhaust(&silent, &silent_attempt).await;
+    let (silent, _) = run.job("stopped").await;
+    rupd::test_support::record_report(&run.served.daemon, &reported, &attempt);
+    run.exhaust(&reported).await;
+    run.exhaust(&silent).await;
     tokio::time::timeout(std::time::Duration::from_secs(20), async {
         while run.agents().await.iter().any(|n| n["id"] == silent) {
             tokio::task::yield_now().await;
