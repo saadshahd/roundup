@@ -23,7 +23,8 @@ async fn c4_one_declaration_reaches_every_surface() {
     let metadata = contracts::methods::metadata().into_iter().find(|m| m.name == "project.contractProbe");
     if removed {
         assert!(metadata.is_none());
-        assert!(contracts::describe::describe("project.contractProbe").is_err());
+        let described = direct.request("api.describe", json!({"method":"project.contractProbe"})).await;
+        assert_eq!(described.unwrap_err().code, rpc::code::METHOD_NOT_FOUND);
     } else {
         let described = direct.request("api.describe", json!({"method":"project.contractProbe"})).await.unwrap();
         assert_eq!(described["description"], "A harmless contract fixture.");
