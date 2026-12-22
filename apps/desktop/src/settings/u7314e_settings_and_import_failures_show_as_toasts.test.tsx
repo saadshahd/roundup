@@ -24,7 +24,6 @@ afterEach(() => {
 
 const toasts = () => screen.getByRole("region", { name: "Updates" });
 
-/** The reserved lines the screen itself holds, empty or not: a failure has no place in it. */
 const reservedLines = () =>
   [...document.querySelectorAll(".message-body")].filter(
     (line) => !line.closest(".app-toasts"),
@@ -51,7 +50,6 @@ it("u7314e_settings_and_import_failures_show_as_toasts: Settings", async () => {
   window.dispatchEvent(new Event("open-app-settings"));
   await screen.findByRole("textbox", { name: "Naming guide" });
   const content = screen.getByRole("tabpanel");
-  // The deferred controls load after the page; its own loading line is #7407's, so the elements are read once it is gone.
   await waitFor(() => expect(reservedLines()).toEqual([]));
   const before = elements(content);
 

@@ -9,7 +9,6 @@ import { notices } from "../testing/notices";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-/** `selectOutput` of the fake App refuses its next `refusals` calls, and the test can count the calls. */
 const refuseOutput = (app: Awaited<ReturnType<typeof mountPane>>["app"], refusals: number) => {
   let calls = 0;
   let current: RpcError | null = null;

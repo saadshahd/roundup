@@ -42,7 +42,7 @@ export type ScrollPlace = { line: number; anchor: string };
 export type ScrollRange = { visibleRows: number; totalRows: number };
 
 /** U7211a: the view's row grid as the emulator last drew it: one row's height in CSS px, the row count, and the cursor's row in the view, or null while the view is scrolled away from it. */
-export type ViewRows = { height: number; count: number; cursor: number | null };
+export type ViewRows = { height: number; cellWidth: number; count: number; cursor: number | null };
 
 /** An attached, fitted destination owned by one launch until it binds or is disposed. */
 export type TerminalPreparation = {
@@ -367,19 +367,21 @@ const createFitMemo = () => {
 /** U7211a: calls `listener` after each drawn frame that changed the view's row grid. */
 const reportRows = (terminal: Terminal, listener: (rows: ViewRows) => void): void => {
   let lastHeight = 0;
+  let lastWidth = 0;
   let lastCount = -1;
   let lastCursor: number | null = null;
 
   terminal.onRender(() => {
     const buffer = terminal.buffer.active;
     // SAFETY: pinned xterm 6.1 keeps its measured cell on `_core._renderService.dimensions`; before the first measure the height is 0 and nothing is reported.
-    const height = (terminal as RenderRows)._core._renderService?.dimensions.css.cell.height ?? 0;
+    const { height, width: cellWidth } = (terminal as RenderRows)._core._renderService?.dimensions.css.cell ?? { height: 0, width: 0 };
     const cursor = buffer.baseY + buffer.cursorY - buffer.viewportY;
-    const rows: ViewRows = { height, count: terminal.rows, cursor: cursor >= 0 && cursor < terminal.rows ? cursor : null };
+    const rows: ViewRows = { height, cellWidth, count: terminal.rows, cursor: cursor >= 0 && cursor < terminal.rows ? cursor : null };
 
-    if (height === 0 || (height === lastHeight && rows.count === lastCount && rows.cursor === lastCursor)) return;
+    if (height === 0 || (height === lastHeight && cellWidth === lastWidth && rows.count === lastCount && rows.cursor === lastCursor)) return;
 
     lastHeight = height;
+    lastWidth = cellWidth;
     lastCount = rows.count;
     lastCursor = rows.cursor;
     listener(rows);

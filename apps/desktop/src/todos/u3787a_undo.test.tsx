@@ -37,7 +37,6 @@ const mount = async (done = false, other = false) => {
 
   for (const path of other ? ["/a", "/b"] : ["/a"]) {
     app.add(path);
-    // U7499b: an empty read record, so the fake Daemon's Pads are unread and list above the folds.
     padReadStorage(path).write({});
     const daemon = app.of(path);
     Object.assign(daemon.handlers, padHandlers({ pads: [padOf("first", AGENT, "original"), padOf("second", USER, "other")], history: [] }, data => daemon.emit({ actor: USER, ...data })));
@@ -104,7 +103,6 @@ it.each(["key", "menu"])("u3787a_delete_has_no_question_and_freezes_targets_u378
   await waitFor(() => expect(app.of("/a").calls.filter(c => c.method === "todo.restore")).toEqual([{ method: "todo.restore", params: { operation } }]));
 });
 
-// The deletion receipt is authoritative; its event still drives the production list reader.
 const failedDeletionRefresh = async () => {
   const mounted = await mount(false, true);
   const daemon = mounted.app.of("/a");
@@ -209,7 +207,6 @@ it("u3787a_undo_stays_with_its_project", async () => {
     await waitFor(() => expect([connections.get(path)!.drawer.content()]).toEqual([null]));
   }
 
-  // Only the active Project offers feedback; selecting A restores its own action.
   fireEvent.click(document.querySelector<HTMLElement>('.project-tab[data-path="/a"] [role="tab"]')!);
   await waitFor(() => expect(projectMenu.path).toBe("/a"));
   pressUndo();
@@ -220,7 +217,6 @@ it("u3787a_undo_stays_with_its_project", async () => {
   undoKey();
   await waitFor(() => expect(app.of("/b").calls.filter(call => call.method === "todo.restore").length).toBe(1));
 
-  // Closing the original tab consumes no receipt.
   fireEvent.pointerEnter(document.querySelector<HTMLElement>('.project-tab[data-path="/a"] [role="tab"]')!.parentElement!);
   fireEvent.click(document.querySelector<HTMLElement>('.project-tab[data-path="/a"] .tab-close')!);
   await waitFor(() => expect(app.closed).toContain("/a"));
@@ -245,7 +241,6 @@ it("u3787a_editor_and_terminal_keep_undo", async () => {
   const { app, remove, connections } = await mount();
   await remove("/a");
   await acknowledged();
-  // The Drawer hands the receipt to the focus it returns to once it closes.
   await waitFor(() => expect([connections.get("/a")!.drawer.content()]).toEqual([null]));
   await new Promise<void>(resolve => queueMicrotask(resolve));
 
@@ -394,7 +389,6 @@ const showPads = async (name?: string) => {
     showPadsSearch();
   });
 
-  // A Pad read in its Drawer lists once the Drawer leaves it.
   if (name) expect((await findPadRow(name)).closest(".pads-tab")).not.toBeNull();
 };
 
@@ -599,7 +593,6 @@ const deletions = (daemon: FakeApp): DeleteParams[] => daemon.calls.filter(call 
 
 const draftBytes = "  未送信 é 🧭\n keep trailing spaces  ";
 
-/** U7310d: a drawer message shows in the App's Toast region, which is not the undo line's own Check deletion. */
 const toastRecovery = () => within(screen.getByRole("region", { name: "Updates" })).getByRole("button", { name: "Check deletion" });
 
 const openSeventh = async (connections: Map<string, ConnectedProject>) => {

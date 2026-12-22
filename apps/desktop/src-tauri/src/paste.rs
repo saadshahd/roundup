@@ -1,5 +1,3 @@
-//! `save_pasted_image`: saves the image a `⌘V` found on the clipboard as a file whose path the Terminal pastes (`scenarios/ui-terminal-paste.md` U418).
-
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -8,10 +6,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rpc::RpcError;
 
-/// Policy: about five 4K screenshots, above any screenshot and below a clipboard holding a video frame buffer.
 pub const LIMIT: usize = 20 * 1024 * 1024;
 
-/// Policy: far past any Agent turn that reads the path.
 const KEEP: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 const FOLDER: &str = "roundup-pasted";
@@ -26,7 +22,6 @@ fn extension(media_type: &str) -> Option<&'static str> {
     }
 }
 
-/// Deletes the files of `folder` last modified over seven days before `now`, and nothing else.
 fn prune(folder: &Path, now: SystemTime) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
@@ -45,7 +40,6 @@ fn prune(folder: &Path, now: SystemTime) {
     }
 }
 
-/// Writes `bytes` to a new file in `<cache>/roundup-pasted` and returns its absolute path.
 pub fn save(
     cache: &Path,
     media_type: &str,
@@ -103,7 +97,6 @@ pub fn save(
     Ok(path)
 }
 
-/// `save` in the OS cache directory, as the clock stands.
 pub fn save_in_cache(media_type: &str, bytes: &[u8]) -> Result<PathBuf, RpcError> {
     let cache = dirs::cache_dir()
         .ok_or_else(|| RpcError::new(rpc::code::INTERNAL, "this Mac has no cache folder"))?;
@@ -116,7 +109,6 @@ pub fn save_in_cache(media_type: &str, bytes: &[u8]) -> Result<PathBuf, RpcError
     )
 }
 
-/// The media type a dropped file's extension names, case-insensitively.
 fn dropped_type(path: &Path) -> Option<&'static str> {
     match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
         "png" => Some("image/png"),
@@ -132,7 +124,6 @@ pub fn is_image(path: &Path) -> bool {
     dropped_type(path).is_some()
 }
 
-/// Copies the image file a drop named into `<cache>/roundup-pasted` and returns the copy's absolute path (`scenarios/ui-terminal-paste.md` U7659a).
 pub fn save_dropped(cache: &Path, path: &Path, now: SystemTime) -> Result<PathBuf, RpcError> {
     let media_type = dropped_type(path).ok_or_else(|| {
         RpcError::forbidden(format!(
@@ -153,7 +144,6 @@ pub fn save_dropped(cache: &Path, path: &Path, now: SystemTime) -> Result<PathBu
             path.display()
         )));
     }
-    // Refuse before reading, so a huge file never sits in memory.
     if meta.len() > LIMIT as u64 {
         return Err(RpcError::forbidden(format!(
             "the image is {} MiB, over the {} MiB a drop can copy",
@@ -165,7 +155,6 @@ pub fn save_dropped(cache: &Path, path: &Path, now: SystemTime) -> Result<PathBu
     save(cache, media_type, &fs::read(path).map_err(io)?, now)
 }
 
-/// `save_dropped` in the OS cache directory, as the clock stands.
 pub fn save_dropped_in_cache(path: &Path) -> Result<PathBuf, RpcError> {
     let cache = dirs::cache_dir()
         .ok_or_else(|| RpcError::new(rpc::code::INTERNAL, "this Mac has no cache folder"))?;

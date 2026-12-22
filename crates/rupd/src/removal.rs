@@ -1,5 +1,3 @@
-//! A34: one coordinated removal, including deferred publication and Provenance.
-
 use std::sync::Arc;
 
 use contracts::{Actor, agent::RemoveScope};
@@ -9,7 +7,6 @@ use serde_json::Value;
 
 use crate::Daemon;
 
-/// The deletion a retained operation holds; a receipt without one is a store fault.
 pub(super) fn retained(
     removal: &contracts::agent::Removal,
 ) -> Result<&contracts::agent::Deletion, RpcError> {
@@ -28,7 +25,6 @@ impl Daemon {
         self.remove_selection_ending(actor, p, true).await
     }
 
-    /// `ends` false retains Agents whose stop and delete already ran, and runs neither again.
     pub(super) async fn remove_selection_ending(
         &self,
         actor: &Actor,
@@ -141,7 +137,6 @@ impl Daemon {
             return rpc::reply(&removal);
         }
         let mut result = Removal::default();
-        // Ancestors first: their default cascades may already remove explicit descendants.
         fn depth(tree: &[contracts::agent::RailNode], id: &str) -> usize {
             tree.iter()
                 .find(|n| n.id == id)
@@ -240,7 +235,6 @@ impl Daemon {
             } else {
                 (pads::RemovalFiles::default(), Vec::new())
             };
-            // Every participant's write record rolls back with the Project graph.
             removal_touch(db, &caller, &home, None, removal)?;
             before("before_commit");
             Ok((files, events))
@@ -278,7 +272,6 @@ impl Daemon {
         .await
     }
 
-    /// `rail.deletion`: the retained removal of an operation, or nothing.
     pub(super) async fn rail_deletion(
         &self,
         conn: &mut crate::Conn,
@@ -287,7 +280,6 @@ impl Daemon {
         self.rail_removal(&conn.actor, p, false).await
     }
 
-    /// `rail.restore`: undo a retained removal.
     pub(super) async fn rail_restore(
         &self,
         conn: &mut crate::Conn,
@@ -401,8 +393,6 @@ impl Daemon {
                 if matches!(existing,EventData::TodoUpdated(_)) {*existing=event;}
             } else {events.push(event);}
         }
-        // Home, ownership and blocker participants announce one final committed value,
-        // in A34's Todo order, before the existing Pad events.
         events.sort_by_key(|e| match e {
             EventData::TodoUpdated(t) | EventData::TodoRestored(t) => (0, t.id),
             EventData::TodoDeleted(t) | EventData::TodoUnblocked(t) => (0, t.id),
@@ -782,8 +772,6 @@ mod tests {
             .unwrap()["id"]
             .clone();
         let db = rusqlite::Connection::open(first.path().join("project.db")).unwrap();
-        // The kill dependency is the external Terminal seam. Give the real removal a Door to
-        // stop; entry is acknowledged inside KillsTerminals, before its future can complete.
         db.execute(
             "UPDATE nodes SET terminal_id='door-stop-gate' WHERE id=?",
             [removed.as_str().unwrap()],
@@ -809,8 +797,6 @@ mod tests {
             call(&b, "todo.list", Value::Null).await.unwrap()
         })
         .await;
-        // Always drain the accepted removal, including when a restored exclusion makes the
-        // completion bound fail. Release cannot turn the earlier timeout into a success.
         stop.release.add_permits(1);
         tokio::time::timeout(Duration::from_secs(5), removing)
             .await

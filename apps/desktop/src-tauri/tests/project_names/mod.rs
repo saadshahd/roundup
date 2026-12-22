@@ -1,4 +1,3 @@
-//! Project-name persistence, validation and captured-write conflicts through the App seam.
 use super::*;
 use std::sync::Mutex;
 

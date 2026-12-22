@@ -10,7 +10,6 @@ import { leaderKey } from "./leaderFixture";
 
 afterEach(() => { endLeader(); document.querySelectorAll("[data-fixture]").forEach(each => each.remove()); });
 
-/** alpha works (a live Terminal), beta waits for the user, harbor has no Door. */
 const mount = () => mountApp(app => {
   app.handlers["rail.tree"] = () => [
     agent("a", "working", "editing", { name: "alpha", order: 0 }),
@@ -33,7 +32,6 @@ const row = (id: string): HTMLElement => {
   return found;
 };
 
-/** Where the keyboard is: the Terminal's id, or the focused element's tag and class. */
 const at = (): string => {
   const focus = document.activeElement;
 

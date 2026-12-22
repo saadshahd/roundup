@@ -1,4 +1,3 @@
-//! R16 same-job comparison, through the production selection and judgment seams.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -165,7 +164,6 @@ async fn r16_uncalibrated_builder_uses_same_job_pair() {
     );
     assert!(result.passed && result.clean);
     assert_eq!(result.invocations.len(), 4);
-    // Invocation medians, not pooled raw samples: the second base invocation is larger.
     let mut result = result;
     for (i, value) in [(0, 0.1), (2, 0.3)] {
         metric(&mut result.invocations[i].report, "hook_loop_ms", value);
@@ -259,7 +257,6 @@ async fn r16_calibrated_class_keeps_stored_baseline() {
             .misses
             .is_empty()
     );
-    // The same 0.1 head passes a 0.1 pair; stored selection must never request those builds.
     assert!(
         pair(&self::budgets(), report(0.1), report(0.1))
             .await
@@ -322,7 +319,6 @@ async fn r16_paired_load_skips_are_loud() {
         } else {
             "head hook_loop_ms not compared"
         }));
-        // Every metric but memory skips: `r16_paired_memory_is_compared_at_any_load`.
         assert!(text.contains(&format!("skipped {} regression tests", budgets().len() - 1)));
         assert!(text.contains("above 2"));
         let json = serde_json::to_value(&result).unwrap();

@@ -782,6 +782,7 @@ mod project_task;
 mod projects;
 #[path = "app/reopen.rs"]
 mod reopen;
+mod silent_daemon;
 #[path = "app/start.rs"]
 mod start;
 mod update_exit;

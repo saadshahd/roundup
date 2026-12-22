@@ -173,6 +173,9 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
     closeProject: async () => {
       throw new RpcError(-32003, "the served Daemon cannot be closed");
     },
+    stopStuckDaemon: async () => {
+      throw new RpcError(-32003, "the served Daemon cannot be stopped");
+    },
     renameProject: (path, name, base) =>
       reach(async () => {
         const { project } = await open;

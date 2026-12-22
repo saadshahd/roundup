@@ -18,7 +18,6 @@ import { settled } from "../rail/railFixture";
 import { copy } from "./copy";
 import { saveAppSettings } from "../settings/preferences";
 
-// Actual App openings, rather than a fixture containing representative fields.
 const inventory = ["Project rename", "Agent rename", "Workstream rename", "Todo rename", "Pad rename", "Capture", "Import prompt", "Font family", "Switcher query", "Ask prompt", "Spawn prompt", "Mode prompt", "New Todo", "New Pad", "Todo title", "Todo body", "Todo comment", "Terminal rename", "New Workstream", "Project query", "Engine query", "Model query", "Owner query", "Blocker query", "Wait-for query", "Change note"] as const;
 
 afterEach(() => { cleanup(); localStorage.clear(); });
@@ -26,7 +25,7 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => {
   const app = createFakeApp();
   app.add(path("p"));
-  // U7499b: an empty read record, so the fake Daemon's Pads are unread and list above the folds.
+  // An empty read record keeps the fake Daemon's Pads unread, above the folds; a Project with no record counts them read.
   padReadStorage(path("p")).write({});
 
   if (opening === "Project query") app.add(path("other"));
@@ -43,7 +42,7 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
 
   if (opening === "Model query") await saveAppSettings({ engine: "chosen-engine" });
 
-  // U4687a retains a text editor only for a family draft restored before App construction.
+  // A text editor is retained only for a family draft restored before the App is constructed.
   if (opening === "Font family") {
     const { draftStorage } = await import("../state/storage");
     await draftStorage("app-settings").edit({ surface: "settings", object: "fontFamily", recipient: null }, { text: "recovered family", saved: "" }, null, "ordinary").retained;
@@ -220,7 +219,7 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
   fireEvent.blur(field);
   await settled();
 
-  // Some rename holders close on blur; their exact recoverable draft remains owned by P11.
+  // Some rename holders close on blur.
   if (field.isConnected) expect(field.value).toBe(text);
   expect(daemon.calls.filter(call => call.method === "terminal.write")).toEqual([]);
 });

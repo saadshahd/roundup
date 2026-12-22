@@ -7,7 +7,6 @@ import { copy } from "./copy";
 import { BusyButton } from "../ui/BusyButton";
 import "./capture.styles.css";
 
-/** Presentation only. Edits and deliberate actions return to the original Capture owner. */
 export const CapturePanel = (props: { port: CapturePort }) => {
   const [state, setState] = createSignal<CaptureState>();
   const published = dismissable(() => state()?.failure);

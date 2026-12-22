@@ -10,7 +10,6 @@ use tokio::sync::Notify;
 use crate::tests::*;
 use crate::{Observation, Shared, StopModel, stop_asks};
 
-/// A model that answers `answer` once `gate` opens (at once when there is none), counting its calls.
 struct Model {
     answer: Result<Option<String>, String>,
     gate: Option<Arc<Notify>>,
@@ -74,7 +73,6 @@ impl Fixture {
             .unwrap();
     }
 
-    /// A turn that ends with `text`.
     pub(crate) fn turn(&self, text: &str) {
         self.signal(json!({"hook_event_name":"UserPromptSubmit"}));
         self.signal(json!({"hook_event_name":"Stop","last_assistant_message":text}));
@@ -84,7 +82,6 @@ impl Fixture {
         serde_json::to_value(self.shared.node(&self.id).unwrap()).unwrap()["status"].clone()
     }
 
-    /// Let spawned work run until the model was called `n` times, then until it has finished.
     pub(crate) async fn settle(&self, n: usize) {
         while self.calls.load(Ordering::SeqCst) < n {
             tokio::task::yield_now().await;
@@ -94,7 +91,6 @@ impl Fixture {
         }
     }
 
-    /// Wait for the Agent's Status to be `kind`; every fold wakes the wait, so no clock polls.
     pub(crate) async fn until(&self, kind: &str) {
         let observed = &self.shared.events.observed;
         let reached = async {

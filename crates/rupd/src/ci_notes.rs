@@ -1,8 +1,3 @@
-//! HU32: a note to a running CI Agent. The Mac pushes it to `refs/roundup/notes/<run key>/<n>`
-//! (the run's inbox ref `refs/roundup/inbox/<run key>` is a ref itself, so git cannot hold a ref
-//! below it), and the runner reads the notes it has not given yet when the Agent's turn ends.
-//! A note rides in a ref only: no Issue comment, workflow input or log carries it.
-
 use std::collections::BTreeSet;
 use std::future::Future;
 use std::io;
@@ -18,7 +13,6 @@ use crate::github_send::commit_tree;
 const NOTES: &str = "refs/roundup/notes";
 const FILE: &str = "note.txt";
 
-/// Notes are numbered by the time they are pushed, and never twice the same number.
 fn next_number() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(0);
     let now = u64::try_from(provenance::now_ms()).unwrap_or(0);
@@ -26,7 +20,6 @@ fn next_number() -> u64 {
     LAST.fetch_add(1, Ordering::SeqCst) + 1
 }
 
-/// Pushes `body` to `origin` as the next note of run `run_key`.
 pub async fn push(dir: &Path, run_key: &str, body: &str) -> Result<(), RpcError> {
     if !ref_safe(run_key) {
         return Err(RpcError::internal("the run key is not a ref-safe name"));
@@ -61,7 +54,6 @@ fn git_out(dir: &Path, args: &[&str]) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&done.stdout).into_owned())
 }
 
-/// The refs and texts of the notes of `run_key` not in `delivered` yet, oldest first.
 fn fresh(
     dir: &Path,
     run_key: &str,
@@ -87,8 +79,6 @@ fn fresh(
     Ok(notes)
 }
 
-/// Gives each note of the run that has not been given to `give`, once, reading `origin` of the
-/// checkout in `dir`. Returns how many it gave.
 pub async fn deliver<F, Fut>(
     dir: &Path,
     run_key: &str,
@@ -112,8 +102,6 @@ where
 }
 
 impl crate::Daemon {
-    /// The run `message.send` `params` write to when `to` is a CI Agent, which takes a note only
-    /// with the Project's switch on; `None` when `to` is any other Actor.
     pub(crate) fn ci_note_run(
         &self,
         params: &serde_json::Value,

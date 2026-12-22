@@ -3,7 +3,6 @@ import type { ConnectedProject } from "../state/connectedProject";
 import { CHORDS } from "./chords";
 import { armLeader, endLeader, leaderArmed, modalOpen, registerKeys } from "./registry";
 
-/** U2239, U2240: `⌘K` waits for one key; while it waits HintLine lists the available keys without taking focus or pointer events. A pointer press, a modal layer opening or leaving the Project ends the wait. */
 export const createLeader = ({ daemonExit }: Pick<ConnectedProject, "daemonExit">) => {
   registerKeys({ kind: "app" }, [{
     action: CHORDS["leader.open"],

@@ -71,7 +71,6 @@ describe("u9 actions", () => {
 
     chord("n");
     await waitFor(() => expect(railCallsTo(mounted.app, "agent.spawn")).toHaveLength(1));
-    // The call is sent while the row it drew still shows; the draw lifts when the Daemon answers and the tree is read back.
     await waitFor(() => expect(rowNames()).toEqual(["g"]));
 
     expect([rowNames(), mounted.rail.selected()]).toEqual([["g"], null]);
@@ -227,7 +226,6 @@ it("u62_failed_start_retries_the_same_workstream_and_leaves_its_terminal_unfocus
   const live = door("actual", "working", "starting");
   tree.splice(0, 1, live);
   finish!(live);
-  // U467: the started Door's own Terminal fills the centre.
   await waitFor(() => expect(document.querySelector(".pane-screen")?.hasAttribute("hidden")).toBe(false));
   expect(railCallsTo(mounted.app, "rail.createWorkstream")).toHaveLength(1);
   expect(railCallsTo(mounted.app, "rail.startDoor")).toEqual([{ id: "actual", cols: 100, rows: 30 }, { id: "actual", cols: 100, rows: 30 }]);

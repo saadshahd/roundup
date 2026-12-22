@@ -1,4 +1,3 @@
-//! HU5: the Todo's holder asks the user on the Todo's thread, and the user's answer returns the Todo.
 use contracts::extension::TodoEvent;
 use contracts::todo::{AnswerParams, AskParams, Comment, Fact, MAX_FACTS, Question, TodoId};
 use contracts::{Actor, ActorKind, EventData, Verb};
@@ -9,7 +8,6 @@ use super::{Todos, item};
 use crate::error::Error;
 use crate::store::{Store, creator_json, parse_creator};
 
-/// What the Daemon tells an Extension after a call: `holder` hears `event` about `todo`'s `hold`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notice {
     pub holder: Actor,
@@ -20,7 +18,6 @@ pub struct Notice {
     pub ready: Option<contracts::extension::ReadyChange>,
 }
 
-/// The open question of a Todo and who asked it.
 pub(crate) struct Open {
     pub(crate) asker: Actor,
     pub(crate) hold: u64,
@@ -28,7 +25,6 @@ pub(crate) struct Open {
 }
 
 impl Store {
-    /// The Todo's open question, if any.
     pub(crate) fn open_question(&self, todo: u32) -> Result<Option<Open>, Error> {
         let row = self
             .db
@@ -54,7 +50,6 @@ impl Store {
         .transpose()
     }
 
-    /// QuestionMeansYou: any owner change closes the Todo's question.
     pub(crate) fn close_question(&self, todo: u32) -> Result<(), Error> {
         self.db.execute(
             "UPDATE todo_question SET open = 0 WHERE todo = ?1 AND open = 1",
@@ -85,7 +80,6 @@ impl Store {
         Ok(())
     }
 
-    /// The comments with the question each one posted.
     pub(crate) fn with_questions(&self, comments: Vec<Comment>) -> Result<Vec<Comment>, Error> {
         comments
             .into_iter()
@@ -118,7 +112,6 @@ impl Store {
 }
 
 impl Todos {
-    /// HU5: only the Extension that holds the Todo asks. The comment is posted, the user becomes the owner and the lease ends.
     pub(crate) async fn ask(&self, ctx: &Ctx, p: AskParams) -> Result<Comment, Error> {
         let text = p.text.trim();
         let invalid = |why: &str| Error::InvalidParams(why.into());
@@ -166,7 +159,6 @@ impl Todos {
         last_comment(&store, p.id)
     }
 
-    /// HU5: the user's `todo.answer`.
     pub(crate) async fn answer(&self, ctx: &Ctx, p: AnswerParams) -> Result<Comment, Error> {
         if ctx.actor.kind != ActorKind::User
             && ctx.actor != Actor::daemon()
@@ -202,7 +194,6 @@ impl Todos {
             .ok_or_else(|| Error::Conflict(format!("todo {id} has no open question")))
     }
 
-    /// Posts `text` as the user's answer and returns the Todo to the asking Extension on a new hold.
     pub(super) fn close_with(&self, ctx: &Ctx, id: u32, text: &str) -> Result<Comment, Error> {
         if text.is_empty() {
             return Err(Error::InvalidParams("an answer needs a text".into()));
@@ -227,12 +218,10 @@ impl Todos {
         last_comment(&store, id)
     }
 
-    /// Whether the Todo has an open question.
     pub(super) fn is_asked(&self, id: u32) -> Result<bool, Error> {
         Ok(self.store()?.open_question(id)?.is_some())
     }
 
-    /// HU4: the notices the calls since the last drain owe Extensions.
     pub fn take_notices(&self) -> Vec<Notice> {
         self.notices
             .lock()

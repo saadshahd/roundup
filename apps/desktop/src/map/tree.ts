@@ -3,12 +3,9 @@ import type { ProjectMap } from "@contracts/project/ProjectMap";
 import { copy } from "./copy";
 import { FILE_KINDS, type FileKind, kindOf } from "./fileKind";
 
-/** One tile's subject: a folder or a file of a level, or the "+N smaller" tile holding the rest. */
 export type Item = {
   kind: "folder" | "file" | "smaller" | "filekind";
-  /** What a crumb reads; for a folded folder the inner folder's name. */
   name: string;
-  /** What the tile reads; for a folded folder `apps/desktop`. */
   label: string;
   path: string;
   lines: number;
@@ -17,7 +14,6 @@ export type Item = {
   children: Item[];
 };
 
-/** What sizes the tiles: a count of lines or of files. */
 export type Metric = "lines" | "files";
 
 export type Tile = { item: Item; x: number; y: number; width: number; height: number };
@@ -30,7 +26,6 @@ const MAX_TILES = 90;
 
 const folderOf = (path: string, description: string | null): Item => ({ kind: "folder", name: path.split("/").pop() ?? "", label: path.split("/").pop() ?? "", path, lines: 0, files: 0, description, children: [] });
 
-/** The Project's folder tree over `files`, as `project.map` lists them unless a lens keeps only some. */
 export const treeOf = ({ directories }: ProjectMap, files: ProjectMap["files"]): Item => {
   const descriptions = new Map(directories.map(directory => [directory.path, directory.description]));
   const root = folderOf("", descriptions.get("") ?? null);
@@ -68,7 +63,6 @@ export const treeOf = ({ directories }: ProjectMap, files: ProjectMap["files"]):
 
 const foldings = new WeakMap<Item, Item>();
 
-/** A folder holding one folder and nothing else folds into it; the same item always folds into the same object, so a tile keeps its element when a level is sized again. */
 const folded = (item: Item): Item => {
   const known = foldings.get(item);
 
@@ -92,10 +86,8 @@ const fold = (item: Item): Item => {
   return at === item ? item : { ...at, label };
 };
 
-/** The items of a level holding `children`, largest first by `metric`. */
 export const itemsOf = (children: readonly Item[], metric: Metric): Item[] => children.map(folded).sort((a, b) => b[metric] - a[metric] || a.label.localeCompare(b.label));
 
-/** One tile per file kind that holds a file; each opens to the folder tree pruned to that kind's files. */
 export const kindsOf = (map: ProjectMap): Item[] => {
   const groups = new Map<FileKind, ProjectMap["files"]>();
 
@@ -134,14 +126,12 @@ const smallerOf = (items: readonly Item[]): Item => ({
   lines: items.reduce((sum, item) => sum + item.lines, 0), files: items.reduce((sum, item) => sum + item.files, 0), description: null, children: [...items],
 });
 
-/** Lays a level out; tiles too small to read, and those past the 90th, gather in one "+N smaller" tile and the level is laid out once more. */
 export const layoutOf = (items: readonly Item[], width: number, height: number, metric: Metric): Tile[] => {
   if (items.length === 0 || width <= 0 || height <= 0) return [];
 
   const first = place(items, width, height, metric);
   let kept = first.filter((tile, at) => at < MAX_TILES && tile.width >= MIN_WIDTH && tile.height >= MIN_HEIGHT).map(tile => tile.item);
 
-  // A level whose every tile is small stays whole, so opening "+N smaller" never shows itself again.
   if (kept.length === 0) kept = items.slice(0, MAX_TILES);
 
   if (kept.length === items.length) return first;
@@ -149,5 +139,4 @@ export const layoutOf = (items: readonly Item[], width: number, height: number, 
   return place([...kept, smallerOf(items.filter(item => !kept.includes(item)))], width, height, metric);
 };
 
-/** PM4a: the folder tiles of a level with no description. A folded tile counts once, by its last folder; "+N smaller" and file tiles count none. */
 export const bareDirsOf = (tiles: readonly Tile[]): string[] => tiles.flatMap(({ item }) => item.kind === "folder" && item.description === null ? [item.path] : []);

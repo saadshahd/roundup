@@ -49,7 +49,7 @@ it("ip7168d_a_hidden_panes_terminal_parses_output_and_draws_nothing_until_shown"
   await write("\x1b[2J\x1b[HSHOWNMARK7168");
   await wait(drawn("SHOWNMARK7168"));
 
-  // The same state the App gives a Project that is not selected (U7155a).
+  // The same state the App gives a Project that is not selected.
   await read(
     "document.querySelector('.pane-host').setAttribute('data-inactive', '')",
   );
@@ -64,7 +64,6 @@ it("ip7168d_a_hidden_panes_terminal_parses_output_and_draws_nothing_until_shown"
   ).toContain("HIDDENMARK7168");
   expect(await read<boolean>(drawn("HIDDENMARK7168"))).toBe(false);
 
-  // Shown by the attribute alone: the draw lands in the same task, before any frame.
   expect(
     await read<boolean>(`(async () => {
       document.querySelector('.pane-host').removeAttribute('data-inactive');
