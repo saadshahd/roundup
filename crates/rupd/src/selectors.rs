@@ -1,8 +1,9 @@
 //! Canonicalize Agent and Workstream inputs before authority checks and effects.
 use super::*;
 use crate::field::Field;
-use crate::route::policy::{Inputs, policy};
+use crate::route::policy::policy;
 use contracts::agent::{NodeKind, RailNode};
+use contracts::{Inputs, agent_inputs};
 
 fn is_agent(node: &RailNode) -> bool {
     node.kind() == NodeKind::Agent
@@ -145,9 +146,8 @@ impl Daemon {
         method: &str,
         mut params: Value,
     ) -> Result<Value, RpcError> {
-        let inputs = policy(method)
-            .ok_or_else(|| RpcError::method_not_found(method))?
-            .inputs;
+        policy(method).ok_or_else(|| RpcError::method_not_found(method))?;
+        let inputs = agent_inputs(method);
         if inputs == Inputs::StartDoor
             && let Some(id) = params.field("id").as_str()
         {
@@ -179,42 +179,35 @@ impl Daemon {
             return Ok(params);
         }
         // Only declared reference fields are interpreted; ids of other objects and prose are untouched.
-        let mut fields: Vec<(&str, bool)> = Vec::new();
-        match inputs {
-            Inputs::Spawn if actor.kind == ActorKind::Agent => {
-                if let Some(parent) = params.get_mut("parent") {
-                    *parent = json!(actor.id);
-                }
-            }
-            Inputs::Spawn => fields.push(("parent", false)),
-            Inputs::Move => {
-                fields.push(("id", false));
-                fields.push(("parent", false));
-            }
-            Inputs::Id | Inputs::Remove => fields.push(("id", false)),
-            Inputs::Hand => fields.push(("agent", false)),
-            Inputs::To => fields.push(("to", true)),
-            Inputs::RouteSet => {
-                // Reserved sender identities keep their meaning even when an Agent shares the name.
-                if !params
-                    .field("from")
-                    .as_str()
-                    .is_some_and(|from| from == Actor::daemon().id || from.starts_with("ext:"))
-                {
-                    fields.push(("from", true));
-                }
-                fields.push(("to", true));
-            }
-            Inputs::Maker => fields.push(("maker", true)),
-            Inputs::Provenance
-                if params.field("actor_id").as_str() != Some(Actor::daemon().id.as_str()) =>
-            {
-                fields.push(("actor_id", true))
-            }
-            Inputs::Reader if params.field("after").is_null() => fields.push(("reader", false)),
-            Inputs::Agent => fields.push(("agent", false)),
-            _ => {}
+        let spawned_by_agent = inputs == Inputs::Spawn && actor.kind == ActorKind::Agent;
+        if spawned_by_agent && let Some(parent) = params.get_mut("parent") {
+            *parent = json!(actor.id);
         }
+        let may_name_non_agent = matches!(
+            inputs,
+            Inputs::To | Inputs::RouteSet | Inputs::Maker | Inputs::Provenance
+        );
+        let fields: Vec<(&str, bool)> = match inputs {
+            Inputs::Owner | Inputs::Wake | Inputs::Rewind | Inputs::Clear => Vec::new(),
+            Inputs::Spawn if spawned_by_agent => Vec::new(),
+            Inputs::Reader if !params.field("after").is_null() => Vec::new(),
+            _ => inputs
+                .params()
+                .iter()
+                .filter(|&&field| match (inputs, field) {
+                    // Reserved sender identities keep their meaning even when an Agent shares the name.
+                    (Inputs::RouteSet, "from") => !params
+                        .field("from")
+                        .as_str()
+                        .is_some_and(|from| from == Actor::daemon().id || from.starts_with("ext:")),
+                    (Inputs::Provenance, _) => {
+                        params.field(field).as_str() != Some(Actor::daemon().id.as_str())
+                    }
+                    _ => true,
+                })
+                .map(|&field| (field, may_name_non_agent))
+                .collect(),
+        };
         let has_owner = inputs == Inputs::Owner;
         let has_list = matches!(inputs, Inputs::Wake | Inputs::Rewind | Inputs::Clear);
         if !has_owner
