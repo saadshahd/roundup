@@ -55,7 +55,7 @@ const split = (text: string) => {
 
 const classes = (text: string) => [...text.matchAll(/(?<![\w-])\.(-?[a-zA-Z_][\w-]*)/g)].map(found => found[1] ?? "");
 
-/** A selector without its dead alternatives, or null when it can never match. :is() and :where() lose only their dead arguments; :not() and :has() stay whole, since a dead class there is still a valid selector. */
+/** :not() and :has() stay whole: a dead class there is still a valid selector. */
 const prune = (selector: string): string | null => {
   let out = "";
   let from = 0;
@@ -88,7 +88,7 @@ const prune = (selector: string): string | null => {
   return classes(outside).every(live) ? rest : null;
 };
 
-/** R9119a: a rule whose selector needs a class no source file names can never match, yet every open's style recalculation tests it. Only the production build drops them, since dev HMR adds classes after the sheet loads. */
+/** A rule needing a class no source file names never matches, yet every style recalculation tests it. Only the production build drops them, since dev HMR adds classes after the sheet loads. */
 export const setCommand = (command: string) => { production = command === "build"; };
 
 export const deadClassRules = () => ({

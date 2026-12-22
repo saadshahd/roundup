@@ -1,11 +1,7 @@
-/** U421: the right-button Pull as one tagged union. Kinds exclude each other; `step` is the only transition. */
-
 export type Point = { x: number; y: number };
 
-/** No Pull runs. The flags act after `up`: the release and the `contextmenu` of a Pull that just ended are swallowed once. */
 export type Idle = { kind: "idle"; swallowMenu: boolean; swallowUp: boolean };
 
-/** The right button is down and has not yet moved `PULL_DISTANCE`. */
 export type Pressed = { kind: "pressed"; press: Point; pointer: Point; selection: string | null; target: EventTarget | null; pointerId: number | undefined };
 
 /** A Pull runs. `pointer`, `id`, `frame` and `openedId` are mutable fields: a move writes `pointer` and allocates no union. */
@@ -24,7 +20,6 @@ export type PullEvent =
 
 export const idle = (swallowMenu = false, swallowUp = false): Idle => ({ kind: "idle", swallowMenu, swallowUp });
 
-/** A Pull ending, by release or cancel, leaves its menu and release to be swallowed once. */
 const ended = (pull: Pull): Idle => (pull.kind === "pulling" ? idle(true, true) : idle());
 
 export const step = (pull: Pull, event: PullEvent): Pull => {

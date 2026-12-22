@@ -58,7 +58,6 @@ const fixture = async (offset = 0, failure?: { code: number; message: string; da
         subscribeParams.push(frame.params);
       }
 
-      // The Daemon answers a Terminal subscription with the offset of its first byte; an unknown Terminal is NOT_FOUND.
       const answer = failure ? { error: failure } : frame.method === "terminal.output"
         ? frame.params.id === "missing" ? { error: { code: -32001, message: "not found: terminal missing" } } : { result: { offset } }
         : { result: frame.method === "events.subscribe" ? { head } : "control-reply" };
@@ -168,7 +167,6 @@ it("x14_harness_output_relay_selects_exact_bytes", async () => {
     const second = await real.select("B");
     const received = Promise.all([buffer(first.response), buffer(second.response)]);
 
-    // Each socket is one selection: the relay preserves arbitrary binary chunks.
     first.socket.write(output("A", [0, 27, 255, 226], 0));
     second.socket.write(output("B", [66, 0], 0));
     first.socket.end(output("A", [130, 172, 128], 4));
@@ -221,8 +219,6 @@ it("x14_harness_output_relay_is_bounded_without_blocking_control", async () => {
     await bound(socketClosed);
     await bound(flood);
 
-    // Recovery is explicit: discontinuous bytes fail the body before a second
-    // payload can be joined to it. A fresh selection supplies a new after.
     const selected = await real.select("gap");
     const chunks: Buffer[] = [];
     selected.response.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -270,7 +266,6 @@ it("x14_harness_output_relay_cancellation_is_isolated", async () => {
     const replacement = await real.select("A");
     const replacementBytes: Buffer[] = [];
     replacement.response.on("data", (chunk: Buffer) => replacementBytes.push(chunk));
-    // A fixture-owned old socket cannot send late data into the replacement.
     first.socket.write(output("A", [88], 0));
     replacement.socket.write(output("A", [78], 0));
     other.socket.write(output("B", [66], 0));

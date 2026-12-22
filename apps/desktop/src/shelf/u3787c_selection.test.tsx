@@ -10,7 +10,6 @@ import { USER } from "../testing/nodes";
 import { fakeEmulators } from "../terminal/paneHarness";
 import { showEverythingInApp } from "../testing/showEverything";
 
-// Mounted inventory: Project → Work items tab → Unassigned disclosure → row.
 const inventory = [
   { tab: "Todos", selector: ".todo-row-button" },
   { tab: "Pads", selector: ".pad-name" },
@@ -31,7 +30,7 @@ const mount = async (entry: typeof inventory[number]) => {
   await screen.findByLabelText("Rail", { selector: '[role="tree"]' });
   await showEverythingInApp(/backend/, entry.tab);
 
-  // The Todos list sits in a disclosure; the Pads list is flat once its search is open (PA5).
+  // The Todos list sits in a disclosure; the Pads list is flat once its search is open.
   if (entry.tab === "Todos") {
     const group = await waitFor(() => {
       const row = document.querySelector<HTMLElement>('.todos-tab [data-shelf-group="unassigned"] .shelf-group-control');
