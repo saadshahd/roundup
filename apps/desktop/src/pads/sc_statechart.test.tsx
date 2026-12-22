@@ -380,7 +380,6 @@ describe("sc statechart block", () => {
 
  return api; } });
     await openShelf([padOf("note", AGENT, `intro\n\n\`\`\`statechart\n${JSON.stringify(chart)}\n\`\`\`\n`)]);
-    // PW11: the walk draws the block too; the clause counts the editor's own load.
     await openWalk("note");
     await waitFor(() => expect(requested).toBeGreaterThan(0));
     requested = 0;

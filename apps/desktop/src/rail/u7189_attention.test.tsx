@@ -8,7 +8,6 @@ import { appSettings, saveAppSettings } from "../settings/preferences";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
 
-// U7259: an error counts only while its Dock badge switch is on.
 const errorBadgeOn = () => saveAppSettings({ stateAlerts: { ...appSettings().stateAlerts, error: { ...appSettings().stateAlerts.error, badge: true } } });
 
 beforeEach(() => { vi.spyOn(document, "hasFocus").mockReturnValue(true); });
@@ -17,7 +16,6 @@ const blocked = { kind: "needs-you", label: "Allow?", since: 5, finished: "0" } 
 
 const failed = { ...blocked, kind: "error", label: "exit 1" } as const;
 
-/** The rows the menu bar lists as Waiting: the entries whose disc is `needs-you` or `error`. */
 const waiting = (app: FakeApp) => app.menuBar?.entries.flatMap(entry => entry.action && (entry.state === "needs-you" || entry.state === "error") ? [entry.action] : []) ?? [];
 
 const listing = async (app: FakeApp, project: string, terminals: () => ReturnType<typeof info>[]) => {
@@ -42,11 +40,9 @@ it("u7189a_the_dock_count_equals_the_menu_bars_waiting_rows", async () => {
   await listing(app, "api", () => [info("free", { title: "npm run dev --port 5199", status: blocked }), info("ended", { owner: "stopped", running: false, exit_code: 1, status: failed }), info("busy", { status: { ...blocked, kind: "working" } })]);
   await listing(app, "web", () => [info("t-pane", { owner: "pane", status: blocked })]);
 
-  // Four in api (two Agents, a free Terminal, a stopped Agent's ended Terminal) and one in web; a Quiet or unstarted node, an Agent's own pane and a working Terminal count nowhere.
   await waitFor(() => expect(waiting(app)).toHaveLength(5));
   expect(app.badges.at(-1)).toBe(5);
   expect(waiting(app).flatMap(action => action.kind === "terminal" ? [action.terminal] : []).toSorted()).toEqual(["ended", "free"]);
-  // A Terminal's row names it as the Bubble does, not with an Agent's name rewritten into a sentence.
   expect(app.menuBar?.entries.find(entry => entry.action?.kind === "terminal" && entry.action.terminal === "free")?.label).toBe("npm run dev --port 5199");
 });
 
@@ -66,7 +62,6 @@ it("u7189b_opening_a_waiting_terminal_clears_it_until_its_status_changes", async
   expect(waiting(app)).toEqual([]);
   expect(tab("api").getAttribute("aria-selected")).toBe("true");
 
-  // A new status is news again; the same status, listed again, is not.
   await listing(app, "api", () => listed);
   expect(app.badges.at(-1)).toBe(0);
   listed = [info("free", { status: { ...blocked, since: 9 } })];

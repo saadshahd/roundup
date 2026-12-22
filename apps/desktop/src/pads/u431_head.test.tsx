@@ -6,8 +6,6 @@ import { USER } from "./owner";
 afterEach(cleanup);
 
 describe("u431 the Drawer's head", () => {
-  // U21’s chooser/export tests and u150_confirming_calls_pad_delete_once_closes_with_no_deleted_line
-  // retain the document-action proof formerly repeated here (rule 10).
   it("u431_toolbar_is_one_row_with_titles", async () => {
     await openShelf([padOf("auth-notes", USER, "x")]);
     await openPad("auth-notes");
@@ -20,9 +18,7 @@ describe("u431 the Drawer's head", () => {
       return found;
     });
 
-    // The one-row layout itself is measured in the real-browser harness: the observe.sh of U431.
     for (const button of buttons.filter(button => !button.title)) {
-      // The tooltip opens on a keyboard focus, so a key press comes first.
       fireEvent.keyDown(document, { key: "Tab" });
       button.focus();
       const tooltip = await screen.findByRole("tooltip", { name: button.getAttribute("aria-label")! });
@@ -30,6 +26,5 @@ describe("u431 the Drawer's head", () => {
       button.blur();
       await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
     }
-    // Titles may also teach the registered chord; U431 requires an action title, not exact label equality.
   });
 });

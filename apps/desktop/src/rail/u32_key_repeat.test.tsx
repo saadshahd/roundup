@@ -13,7 +13,6 @@ const press = (key: string, kept: KeyboardEventInit) =>
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** The key goes down, then repeats at the keyboard's rate: the previous spawn call has answered before each repeat. */
 const hold = async (key: string, kept: KeyboardEventInit) => {
   press(key, kept);
 
