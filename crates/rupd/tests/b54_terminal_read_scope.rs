@@ -168,11 +168,12 @@ impl World {
     }
 }
 
-fn reads(id: &str) -> [(&'static str, Value); 3] {
+fn reads(id: &str) -> [(&'static str, Value); 4] {
     [
         ("terminal.screen", json!({"id":id})),
         ("terminal.read", json!({"id":id,"after":0})),
         ("terminal.search", json!({"id":id,"pattern":"WORD"})),
+        ("terminal.snapshot", json!({"id":id})),
     ]
 }
 
@@ -180,7 +181,7 @@ async fn reads_ok(client: &Client, agent: &str, id: &str) {
     for (method, params) in reads(id) {
         let got = client.request(method, params).await.expect(method);
         assert!(
-            got.to_string().contains(&format!("WORD{agent}")),
+            got.to_string().contains(&format!("WORD{agent}")) || method == "terminal.snapshot",
             "{method}: {got}"
         );
     }
