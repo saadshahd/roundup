@@ -43,8 +43,8 @@ impl Unread {
             .to_string();
         let slot = Arc::clone(self.0.lock().entry(key).or_default());
         {
-            let mut held = slot.lock().await;
-            let answer = match held.take().filter(Kept::is_fresh) {
+            let mut unread = slot.lock().await;
+            let answer = match unread.take().filter(Kept::is_fresh) {
                 Some(kept) => Some(kept.answer),
                 None => run.await.and_then(|frame| frame.into_value().ok()),
             };
@@ -56,7 +56,7 @@ impl Unread {
                 let sent = replies.send(Frame::Answer(answer.clone(), told)).is_ok();
                 let was_read = sent && read.await.is_ok();
                 if !was_read && answer.get("result").is_some() {
-                    *held = Some(Kept {
+                    *unread = Some(Kept {
                         answer,
                         at: Instant::now(),
                     });
@@ -68,7 +68,7 @@ impl Unread {
             Arc::strong_count(slot) > 1
                 || slot
                     .try_lock()
-                    .is_ok_and(|held| held.as_ref().is_some_and(Kept::is_fresh))
+                    .is_ok_and(|unread| unread.as_ref().is_some_and(Kept::is_fresh))
         });
     }
 }
