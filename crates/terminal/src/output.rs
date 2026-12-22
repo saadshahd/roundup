@@ -14,7 +14,7 @@ pub(crate) const REPLY_LINES: usize = 200;
 const MATCH_CHARS: usize = 400;
 const MATCHES: usize = 50;
 const MATCH_OVERHEAD: usize = 32;
-const PATTERN_BYTES: usize = 64 * 1024;
+const PATTERN_BYTES: usize = 1024 * 1024;
 const ROWS: u16 = 32;
 const COLS: u16 = 200;
 
@@ -491,8 +491,12 @@ pub(crate) fn search(window: &Window, pattern: &str, cap: usize) -> Result<Searc
     let regex = RegexBuilder::new(pattern)
         .size_limit(PATTERN_BYTES)
         .build()
-        .map_err(|err| {
-            Error::InvalidParams(format!("pattern is not a usable regular expression: {err}"))
+        .map_err(|err| match err {
+            regex::Error::CompiledTooBig(_) => Error::InvalidParams(
+                "pattern is too large once compiled; use fewer or smaller repeats, or (?-u)\\W for ASCII"
+                    .to_owned(),
+            ),
+            err => Error::InvalidParams(format!("pattern is not a usable regular expression: {err}")),
         })?;
     let mut matches = Vec::new();
     let mut used = 0;
@@ -553,6 +557,44 @@ pub(crate) fn screen(cols: u16, rows: u16, offset: u64, shown: Vec<String>, cap:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn search_log(lines: &[&str]) -> Log {
+        let mut log = Log::default();
+        for line in lines {
+            log.push(format!("{line}\r\n").as_bytes());
+        }
+        log
+    }
+
+    #[test]
+    fn ts11928a_a_short_pattern_with_bounded_unicode_repeats_searches() {
+        let log = search_log(&["picked B", "B", "other"]);
+        let found = search(
+            &log.from(0).unwrap(),
+            r"picked B|^\W{0,4}B\W{0,3}$",
+            REPLY_BYTES,
+        )
+        .unwrap();
+        assert_eq!(found.matches.len(), 2);
+    }
+
+    #[test]
+    fn ts11928b_an_oversized_pattern_is_refused_as_too_large_with_a_way_to_shrink_it() {
+        let log = search_log(&["B"]);
+        let window = log.from(0).unwrap();
+        let Err(Error::InvalidParams(message)) =
+            search(&window, r"(\W{0,1000}){0,1000}", REPLY_BYTES)
+        else {
+            panic!("expected InvalidParams");
+        };
+        assert!(message.contains("too large once compiled"), "{message}");
+        assert!(message.contains("(?-u)"), "{message}");
+        assert!(!message.contains("not a usable"), "{message}");
+        let Err(Error::InvalidParams(syntax)) = search(&window, "(", REPLY_BYTES) else {
+            panic!("expected InvalidParams");
+        };
+        assert!(syntax.starts_with("pattern is not a usable regular expression"));
+    }
 
     #[test]
     fn x5639a_ring_storage_grows_only_when_output_arrives() {

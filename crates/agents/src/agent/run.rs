@@ -8,6 +8,7 @@ use rpc::{Bus, RpcError};
 use serde_json::Value;
 use tokio::sync::{oneshot, watch};
 
+use super::states::{DoorInterrupt, Naming, Resume, SideChannel};
 use crate::models::Adapter;
 use crate::{AgentAdapter, Observation, View};
 use crate::{Clock, FirstSteerCompletion, SteerWait};
@@ -357,22 +358,6 @@ impl Fold {
     }
 }
 
-/// Where an Agent's name stands: not yet settled, settled, or named by Automatic naming with
-/// Claude Code's first session title still free to rename it once (A9).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Naming {
-    Open,
-    TitlePending,
-    Settled,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Resume {
-    Fresh,
-    Cold,
-    Seen,
-}
-
 /// An Agent's program and what is left to tell it.
 pub(crate) struct Run {
     launch: Launch,
@@ -394,6 +379,7 @@ pub(crate) struct Run {
     steer: Option<SteerWait>,
     /// H13: the Interrupt written and awaiting the title that acknowledges it.
     interrupt: Option<oneshot::Sender<()>>,
+    door_interrupt: DoorInterrupt,
     /// The first prompt has been submitted, or a `rail.rename` came first: either way the name
     /// is settled and no prompt renames the node.
     named: Naming,
@@ -407,12 +393,6 @@ pub(crate) struct Run {
     /// to `agents.db` alongside the conversation id the first Signal to name one carries.
     cwd: String,
     side_channel: SideChannel,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SideChannel {
-    Open,
-    Tripped,
 }
 
 impl Run {
@@ -445,6 +425,7 @@ impl Run {
             starred: false,
             steer: None,
             interrupt: None,
+            door_interrupt: DoorInterrupt::Absent,
             named: if named { Naming::Settled } else { Naming::Open },
             terminal_id,
             end_hint: None,
@@ -870,6 +851,18 @@ impl Run {
         self.interrupt
             .as_ref()
             .is_some_and(|waiting| !waiting.is_closed())
+    }
+
+    pub(crate) fn set_door_interrupted(&mut self, on: bool) {
+        self.door_interrupt = if on {
+            DoorInterrupt::Pending
+        } else {
+            DoorInterrupt::Absent
+        };
+    }
+
+    pub(crate) fn door_interrupted(&self) -> bool {
+        self.door_interrupt == DoorInterrupt::Pending
     }
 
     pub(crate) fn take_interrupt(&mut self) -> Option<oneshot::Sender<()>> {

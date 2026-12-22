@@ -59,6 +59,21 @@ fn git_dirs(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     Some((git, common))
 }
 
+pub(super) fn checkout_of(start: &Path) -> Option<PathBuf> {
+    let start = std::fs::canonicalize(start).ok()?;
+    start
+        .ancestors()
+        .find(|dir| git_dirs(dir).is_some_and(|(git, _)| git.join("HEAD").is_file()))
+        .map(Path::to_path_buf)
+}
+
+pub(super) fn main_checkout(top: &Path) -> Option<PathBuf> {
+    let common = std::fs::canonicalize(git_dirs(top)?.1).ok()?;
+    (common.file_name()? == ".git")
+        .then(|| common.parent().map(Path::to_path_buf))
+        .flatten()
+}
+
 /// The stamp of the reads a judgment of `dir` makes, none when the folders are not git's to read.
 fn stamp_of(dir: &Path, names: &[&str]) -> Option<Vec<Option<(SystemTime, u64)>>> {
     let (git, common) = git_dirs(dir)?;

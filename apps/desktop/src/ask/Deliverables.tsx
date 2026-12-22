@@ -1,7 +1,7 @@
 import { plainFailure } from "../app/refusalCopy";
 import { createEventListener } from "@solid-primitives/event-listener";
 import { createEffect, createMemo, createProjection, createSignal, For, onCleanup, Show } from "solid-js";
-import { createRowCollection, rowKey } from "../ui/RowCollection";
+import { createMountedRows, rowKey } from "../ui/RowCollection";
 import { copy } from "./copy";
 import { openDeliverable } from "./openDeliverable";
 import { Icon } from "../ink/Icon";
@@ -79,31 +79,13 @@ export const Deliverables = (props: { state: ReturnType<typeof createDeliverable
     }
   };
 
-  const heads = new Map<string, HTMLElement>();
-
-  const content = createRowCollection(() => records().filter(record => {
-    const head = heads.get(record.id);
-
-    return head && !head.closest("[hidden], [inert], [disabled], [aria-disabled=true]");
-  }).map(record => ({ value: record.id, label: record.title })), {
+  const content = createMountedRows(() => records().map(record => ({ value: record.id, label: record.title })), {
     onActivate: id => {
       const record = records().find(record => record.id === id);
 
       if (record) void open(record);
     },
   });
-
-  const track = (id: string) => {
-    let current: HTMLElement | undefined;
-
-    onCleanup(() => { if (current && heads.get(id) === current) heads.delete(id); });
-
-    return (element: HTMLElement) => {
-      current = element;
-      heads.set(id, element);
-      content.register(element, id);
-    };
-  };
 
   // U7314b: the list's failure and each row's failure show as toasts, so no row moves.
   createMessageToast({ started: true, get message() { return line.message(); }, dismiss: line.dismiss, recover: { run: () => props.state.reload() } });
@@ -161,7 +143,7 @@ export const Deliverables = (props: { state: ReturnType<typeof createDeliverable
       <Show when={!props.state.loading() && props.state.failure() === null && records().length === 0}><p class="overview-quiet">{copy.deliverablesEmpty}</p></Show>
       <ul class="made-list"><For each={records()}>{record => <li class="made-row" data-deliverable={record.id} data-overview-item={record.id} data-selected={String(content.selection.isEmpty() ? selected() === record.id : content.selection.isSelected(record.id))}
         onContextMenu={event => openOnRelease(event, (x, y) => openMenu(record, x, y))}>
-        <Tip kind="changing" disabled={failure(record.id) !== null} text={copy.openDeliverable(record.title)}>{trigger => <button {...trigger({ ref: track(record.id), onClick: () => { void open(record); } })} type="button" data-button="quiet" class="made-open" data-row-selected={String(content.selection.isSelected(record.id))} aria-current={selected() === record.id ? "true" : undefined}
+        <Tip kind="changing" disabled={failure(record.id) !== null} text={copy.openDeliverable(record.title)}>{trigger => <button {...trigger({ ref: content.track(record.id), onClick: () => { void open(record); } })} type="button" data-button="quiet" class="made-open" data-row-selected={String(content.selection.isSelected(record.id))} aria-current={selected() === record.id ? "true" : undefined}
           aria-label={copy.openDeliverable(record.title)} aria-describedby={`made-details-${record.id} made-time-${record.id}`} aria-disabled={pending() !== null ? "true" : "false"}>
           <span class="made-content">
             <span class="made-title">{copied().get(record.id)?.copied() ? copy.copied : record.title}</span>
