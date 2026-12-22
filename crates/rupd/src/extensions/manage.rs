@@ -1,8 +1,9 @@
 use std::path::Path;
 
-use contracts::extension::SettingKind;
+use contracts::extension::{LastAnswer, SettingKind};
 use contracts::extension_install::{ExtensionRow, ExtensionSource, RemoveParams, SetSecretParams};
 use rpc::{RpcError, code};
+use tokio::task::JoinHandle;
 
 use super::{Host, Loaded, manifest, secrets};
 use crate::Daemon;
@@ -52,7 +53,8 @@ impl Host {
         rows
     }
 
-    pub(crate) fn set_secret(&self, p: &SetSecretParams) -> Result<(), RpcError> {
+    pub(crate) fn set_secret(&self, p: &SetSecretParams) -> Result<JoinHandle<()>, RpcError> {
+        let daemon = self.daemon()?;
         let (name, declared) = self.declared_in(&p.dir)?;
         let kind = declared
             .iter()
@@ -96,10 +98,11 @@ impl Host {
         } else {
             self.secrets.set(&account, &kept, &note)
         }
-        .map_err(RpcError::internal)
+        .map_err(RpcError::internal)?;
+        Ok(self.rescan(daemon, &p.dir))
     }
 
-    pub(crate) fn remove(&self, p: &RemoveParams) -> Result<tokio::task::JoinHandle<()>, RpcError> {
+    pub(crate) fn remove(&self, p: &RemoveParams) -> Result<JoinHandle<()>, RpcError> {
         let daemon = self.daemon()?;
         let mut parts = Path::new(&p.dir).components();
         if !(matches!(parts.next(), Some(std::path::Component::Normal(_)))
@@ -142,12 +145,7 @@ impl Host {
                 .map_err(RpcError::internal)?;
         }
         daemon.agents.set_extension_on(&p.dir, false)?;
-        if let Some(loaded) = self.state.lock().loaded.get_mut(&p.dir) {
-            loaded.fingerprint.clear();
-        }
-        Ok(tokio::spawn(async move {
-            daemon.extensions.scan(&daemon).await;
-        }))
+        Ok(self.rescan(daemon, &p.dir))
     }
 
     fn declared_in(
@@ -182,8 +180,10 @@ impl Host {
             shown: None,
             health: None,
             settings: Vec::new(),
+            last_answer: LastAnswer::default(),
             description: None,
             off: false,
+            toggles: agents::claude_code::Toggles::default(),
             bundled,
         });
         loaded.bundled = bundled;

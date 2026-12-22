@@ -1,23 +1,21 @@
-import type { IBufferLine, IBufferRange, ILink, ILinkProvider, Terminal } from "@xterm/xterm";
+import type { IBufferRange, ILink, ILinkProvider, Terminal } from "@xterm/xterm";
 import { findTargets } from "./links";
 import type { Printed } from "./links";
+import { rowAt, wrapEnd, wrapStart } from "./rows";
 
 type Cell = { y: number; x: number; width: number };
 
 /** One logical line: the rows a long line wrapped over, as text, with the cell each character came from. */
 const logicalLine = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): { text: string; cells: Cell[] } | null => {
   const buffer = terminal.buffer.active;
-  let first = y;
-
-  while (buffer.getLine(first - 1)?.isWrapped && first > 1) first--;
-
+  const last = wrapEnd(buffer, y - 1) + 1;
   let text = "";
   const cells: Cell[] = [];
 
-  for (let row = first; ; row++) {
-    const line: IBufferLine | undefined = buffer.getLine(row - 1);
+  for (let row = wrapStart(buffer, y - 1) + 1; row <= last; row++) {
+    const line = rowAt(buffer, row - 1);
 
-    if (!line || (row > first && !line.isWrapped)) break;
+    if (!line) break;
 
     for (let x = 0; x < terminal.cols; x++) {
       const cell = line.getCell(x);
@@ -39,7 +37,7 @@ const logicalLine = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): { 
 type Row = { y: number; cells: Cell[]; text: string };
 
 const boxRow = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): Row | null => {
-  const line = terminal.buffer.active.getLine(y - 1);
+  const line = rowAt(terminal.buffer.active, y - 1);
 
   if (!line) return null;
 
@@ -62,6 +60,8 @@ const boxRow = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): Row | n
   return { y, cells: kept.map(({ cell }) => cell), text: match[1] };
 };
 
+const BOX_ROWS = 8;
+
 const OPEN_ADDRESS = /roundup:\/\/\S*$/i;
 
 const boxedLine = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): { text: string; cells: Cell[] } | null => {
@@ -69,12 +69,16 @@ const boxedLine = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): { te
 
   let first = y;
 
-  while (boxRow(terminal, first - 1)) first--;
+  while (first > y - BOX_ROWS && boxRow(terminal, first - 1)) first--;
 
   let text = "";
   const cells: Cell[] = [];
 
-  for (let row = first, current = boxRow(terminal, row); current; current = boxRow(terminal, ++row)) {
+  for (let row = first; row <= y + BOX_ROWS; row++) {
+    const current = boxRow(terminal, row);
+
+    if (!current) break;
+
     const last = cells.at(-1);
 
     if (last && !OPEN_ADDRESS.test(text)) {

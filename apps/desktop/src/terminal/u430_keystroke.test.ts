@@ -19,7 +19,7 @@ const hasCore = (term: xterm.Terminal): term is xterm.Terminal & Core => "_core"
 
 it("u430_a_keystroke_during_a_slide_sends_no_resize", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
-  Object.defineProperty(document, "fonts", { configurable: true, value: { load: () => Promise.resolve() } });
+  Object.defineProperty(document, "fonts", { configurable: true, value: { load: () => Promise.resolve(), check: () => false } });
   const spy = vi.spyOn(xterm, "Terminal");
   const factory = createXtermEmulators(undefined, () => ({ activate() {}, dispose() {}, onContextLoss() { return { dispose() {} }; } }));
   const emulator = factory("t-a");

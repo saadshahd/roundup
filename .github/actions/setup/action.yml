@@ -274,6 +274,9 @@ runs:
         key: ${{ steps.vendored.outputs.key }}
     - uses: taiki-e/install-action@just
       if: runner.environment != 'self-hosted'
+    - if: inputs.node != 'false'
+      shell: bash
+      run: echo pnpm_config_enable_global_virtual_store=false >>"$GITHUB_ENV"
     - if: inputs.node != 'false' && (runner.environment == 'self-hosted' || steps.node-modules.outputs.cache-hit != 'true')
       shell: bash
       run: pnpm install --frozen-lockfile

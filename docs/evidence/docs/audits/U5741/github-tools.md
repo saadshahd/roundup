@@ -4,7 +4,7 @@ Audited main: `f7471659e2d3669818163a538cdfc2a7dc20b946`. Five independent publi
 
 ## Entry points and authority
 
-[catalogues/github-source.json](catalogues/github-source.json) retains current isolated Daemon descriptions, both actual stdio MCP role replies and schemas, successful CLI leaf help, two live read results, installed `gh` help, exact source archives, direction and replay. Source archives use JSON → zlib → base64 with decoded SHA-256. The runtime uses a disposable data directory and an unstarted Workstream for the production Door lookup; no vendor Agent starts. The non-Door lookup uses an unknown id, not a live Subagent session.
+[catalogues/github-source.json](https://github.com/saadshahd/roundup/blob/89e1b64bcb5122f5cbadd99fb7a32c79061854e6/docs/evidence/docs/audits/U5741/catalogues/github-source.json) retains current isolated Daemon descriptions, both actual stdio MCP role replies and schemas, successful CLI leaf help, two live read results, installed `gh` help, exact source archives, direction and replay. Source archives use JSON → zlib → base64 with decoded SHA-256. The runtime uses a disposable data directory and an unstarted Workstream for the production Door lookup; no vendor Agent starts. The non-Door lookup uses an unknown id, not a live Subagent session.
 
 | Decision | Independently usable action | RPC | Exact CLI | Door MCP |
 | --- | --- | --- | --- | --- |

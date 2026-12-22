@@ -103,11 +103,19 @@ impl Daemon {
 
         let mut clear_agents = Vec::new();
         for wanted in agents.iter().filter(|w| seen.insert(w.to_string())) {
-            let node = nodes
+            let Some(node) = nodes
                 .iter()
                 .find(|n| n.id == *wanted)
                 .or_else(|| nodes.iter().find(|n| n.name == *wanted))
-                .ok_or_else(|| RpcError::not_found(wanted))?;
+            else {
+                refused.push(item(
+                    ClearKind::Agent,
+                    wanted,
+                    wanted,
+                    Some(ClearRefusal::NotInWorkstream),
+                ));
+                continue;
+            };
             let named = |reason| item(ClearKind::Agent, &node.id, &node.name, reason);
             if node.kind() != NodeKind::Agent || !belongs(&nodes, node, &door.id) {
                 refused.push(named(Some(ClearRefusal::NotInWorkstream)));
