@@ -178,7 +178,7 @@ describe("NativeEmulator contract and events", () => {
     await waitFor(() => expect(emulator.selection()).toBe("$ ls\nout"));
 
     emulator.playLines?.(["just check"]);
-    await waitFor(() => expect(emulator.playLines?.(["just check"])).toEqual([{ row: 1, span: 1, command: "just check" }]));
+    await waitFor(() => expect(emulator.playLines?.(["just check"])).toEqual([{ row: 1, column: 2, span: 1, command: "just check" }]));
 
     emulator.setPictures?.({ p1: "/tmp/pic.png" });
     await settle();
@@ -217,7 +217,7 @@ describe("NativeEmulator contract and events", () => {
     expect(inputs).toEqual([[new Uint8Array([120]), true]]);
     expect(links).toEqual([{ kind: "url", url: "https://example.com" }]);
     expect(frames).toBeGreaterThanOrEqual(2);
-    expect(rowsEvents).toEqual([{ height: 18, count: 30, cursor: 5 }]);
+    expect(rowsEvents).toEqual([{ height: 18, cellWidth: 8, count: 30, cursor: 5 }]);
     expect(scrolls).toBe(1);
     expect(emulator.isAtBottom()).toBe(false);
     expect(emulator.scrollPlace?.()).toEqual({ line: 12, anchor: "cmd" });
