@@ -53,6 +53,12 @@ fn c4_declarations_preserve_mcp_policy() {
                     .unwrap()
                     .remove("urgent");
             }
+            if offer.method == "events.subscribe" {
+                row["tool"]["inputSchema"]["properties"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("names");
+            }
             if matches!(offer.method, "todo.create" | "todo.update") {
                 row["tool"]["inputSchema"]["properties"]
                     .as_object_mut()
