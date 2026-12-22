@@ -26,6 +26,12 @@ pub(crate) fn frozen(f: Fixture, bound: Duration) -> Fixture {
     f
 }
 
+fn names_id(message: &str, id: &str) -> bool {
+    message
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|token| token == id)
+}
+
 pub(crate) async fn signal(f: &Fixture, id: &str, event: &str) {
     let payload = json!({"hook_event_name": event, "prompt": "typed by the user"});
     let attempt = f.attempt(id).await;
@@ -144,10 +150,7 @@ async fn h11_a_lost_submit_is_not_accepted_and_nothing_is_sent_again() {
 
     assert_eq!(err.code, code::NOT_ACCEPTED);
     assert!(
-        err.message
-            .lines()
-            .next()
-            .is_some_and(|line| line.contains("sad") && !line.contains(&id)),
+        err.message.contains("sad") && !names_id(&err.message, &id),
         "{}",
         err.message
     );
@@ -784,8 +787,11 @@ async fn h11_a_slash_command_ignores_acceptance_before_its_write_or_from_another
     f.call("agent.signal", json!({"id":node.id,"attempt":attempt.to_string(),"payload":{"hook_event_name":"SessionStart"}})).await.unwrap();
     let error = call.await.unwrap().unwrap_err();
     assert_eq!(error.code, code::NOT_ACCEPTED);
-    let sentence = error.message.lines().next().unwrap_or_default();
-    assert!(sentence.contains("did not accept the prompt") && !sentence.contains(&node.id));
+    assert!(
+        error.message.contains("did not accept the prompt") && !names_id(&error.message, &node.id),
+        "{}",
+        error.message
+    );
     assert_eq!(read(&typed(&f)), bytes);
 }
 
