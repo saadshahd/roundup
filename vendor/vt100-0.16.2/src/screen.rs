@@ -474,7 +474,7 @@ impl Screen {
                 let mut contents = vec![];
                 row.write_contents_diff(
                     &mut contents,
-                    prev_row,
+                    &prev_row,
                     start,
                     width,
                     i,
@@ -704,7 +704,7 @@ impl Screen {
     pub fn row_wrapped(&self, row: u16) -> bool {
         self.grid()
             .visible_row(row)
-            .is_some_and(crate::row::Row::wrapped)
+            .is_some_and(|row| row.wrapped())
     }
 
     /// Returns whether the alternate screen is currently in use.

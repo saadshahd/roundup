@@ -8,7 +8,7 @@ import { ExtensionPage } from "./ExtensionPage";
 
 afterEach(cleanup);
 
-it("xm6_a_secret_reads_back_only_as_set_or_not_set", async () => {
+it("xm25_a_missing_key_shows_add_key_and_a_saved_one_reads_back_only_as_set", async () => {
   const mounted = await mountRail([]);
   let state = "not set";
 
@@ -25,10 +25,17 @@ it("xm6_a_secret_reads_back_only_as_set_or_not_set", async () => {
   expect(field.type).toBe("password");
   expect(screen.getByText(copy.secretNotSet)).toBeTruthy();
 
+  const add = screen.getByRole("button", { name: copy.secretAdd });
+
+  fireEvent.click(add);
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  expect(railCallsTo(mounted.app, "extension.setSecret")).toEqual([]);
+
   fireEvent.input(field, { target: { value: "sk-hunter2" } });
-  fireEvent.click(screen.getByRole("button", { name: copy.secretSave }));
+  fireEvent.click(add);
 
   await waitFor(() => expect(screen.getByText(copy.secretSet)).toBeTruthy());
+  expect(screen.queryByRole("button", { name: copy.secretAdd })).toBeNull();
   expect(railCallsTo(mounted.app, "extension.setSecret")).toEqual([{ dir: "really", name: "key", value: "sk-hunter2" }]);
   await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("Decision-model key").value).toBe(""));
 });

@@ -116,6 +116,33 @@ async fn b11446_the_send_schema_makes_kind_optional() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn b11635_a_reply_without_a_kind_is_a_note_over_the_mcp_transport() {
+    let fx = b53_fixture().await;
+    let shim = spawn_shim(&fx.served.socket(), &fx.door).await;
+    let asked = fx
+        .user
+        .request(
+            "message.send",
+            json!({"to": fx.child, "kind": "question", "body": "q"}),
+        )
+        .await
+        .unwrap();
+
+    let sent = shim
+        .call(
+            "message_send",
+            json!({"to": "user", "body": "a", "replyTo": asked["id"]}),
+        )
+        .await;
+
+    assert_eq!(sent.is_error, Some(false), "{sent:?}");
+    let listed = fx.user.request("message.list", json!({})).await.unwrap();
+    let last = listed.as_array().unwrap().last().unwrap();
+    assert_eq!(last["kind"], "note");
+    assert_eq!(last["replyTo"], asked["id"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn b53_a_show_request_opens_the_terminal_and_reads_nothing() {
     let fx = b53_fixture().await;
     let mut events = rpc::Client::connect(&fx.served.socket()).await.unwrap();
