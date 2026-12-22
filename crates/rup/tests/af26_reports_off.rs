@@ -51,31 +51,36 @@ async fn af26_reports_off_prints_the_reason_then_the_settings_hint() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
     stand_in(&socket);
-    for args in [
-        &["feedback", "draft", "probe"][..],
-        &["feedback", "draft", "probe", "--json"][..],
-    ] {
+    let hint =
+        "turn on Automatic reports in Settings, or open an Issue by hand with `gh issue create`";
+    let message = "Automatic reports are off in Settings; draft nothing";
+    for json_form in [false, true] {
         let socket = socket.clone();
-        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
         let output = tokio::task::spawn_blocking(move || {
-            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            let mut args = vec!["feedback", "draft", "probe"];
+            if json_form {
+                args.push("--json");
+            }
             rup(&socket, &args)
         })
         .await
         .unwrap();
         assert_eq!(output.status.code(), Some(1));
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let mut lines = stderr.lines();
-        assert_eq!(
-            lines.next(),
-            Some("rup: Automatic reports are off in Settings; draft nothing (CONFLICT)")
-        );
-        assert_eq!(
-            lines.next(),
-            Some(
-                "turn on Automatic reports in Settings, or open an Issue by hand with `gh issue create`"
-            )
-        );
+        if json_form {
+            let line: serde_json::Value =
+                serde_json::from_str(stderr.lines().next().unwrap()).unwrap();
+            assert_eq!(line["error"]["code"], "CONFLICT");
+            assert_eq!(line["error"]["message"], message);
+            assert_eq!(line["error"]["hint"], hint);
+        } else {
+            let mut lines = stderr.lines();
+            assert_eq!(
+                lines.next(),
+                Some(format!("rup: {message} (CONFLICT)").as_str())
+            );
+            assert_eq!(lines.next(), Some(hint));
+        }
         assert!(!stderr.contains("rup help feedback draft"));
     }
 }
