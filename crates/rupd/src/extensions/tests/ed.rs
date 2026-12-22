@@ -234,6 +234,57 @@ async fn ed3_a_switch_flip_takes_effect_without_a_restart() {
     assert!(ask(&fx, Point::StopJudge, "asks?").await.is_ok());
 }
 
+async fn permission_prompt(daemon: std::sync::Arc<crate::Daemon>) -> Value {
+    let signal = json!({"jsonrpc": "2.0", "id": 1, "method": "agent.signal", "params": {
+        "id": "1", "attempt": "1", "payload": {
+            "hook_event_name": "PermissionRequest", "tool_name": "Bash",
+            "tool_input": {"command": "ls"}}}});
+    crate::tests::ask(&daemon, &signal.to_string()).await
+}
+
+fn child(root: &Path) {
+    std::fs::create_dir_all(root.join("data")).unwrap();
+    storage::connect(&root.join("data"))
+        .unwrap()
+        .execute(
+            "INSERT INTO nodes(id,kind,name,parent,ord) VALUES(1,'agent','Child',NULL,0)",
+            [],
+        )
+        .unwrap();
+}
+
+#[tokio::test]
+async fn ed3_a_restarted_extension_is_asked_while_its_switch_is_on() {
+    let fx = with(|root| {
+        dec(root);
+        let path = extensions(root).join("dec/rup-extension.json");
+        let mut manifest: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        manifest["uses"] = json!(["decide", "service"]);
+        std::fs::write(path, manifest.to_string()).unwrap();
+        child(root);
+    })
+    .await;
+    fx.daemon.agents.start_for_test("1", None).unwrap();
+    running(&fx).await;
+    live(&fx).await;
+    switch(&fx, "permissionAdvice", true);
+    fx.daemon.extensions.restart("dec").await.unwrap();
+    live(&fx).await;
+    permission_prompt(std::sync::Arc::clone(&fx.daemon)).await;
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
+    for _ in 0..100 {
+        if frames(&fx)
+            .iter()
+            .any(|frame| frame["point"] == "permissionAdvice")
+        {
+            return;
+        }
+        tick.tick().await;
+    }
+    panic!("the restarted dec was never asked");
+}
+
 #[test]
 fn pva1_a_permission_prompt_answers_while_an_extension_decides() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -243,27 +294,14 @@ fn pva1_a_permission_prompt_answers_while_an_extension_decides() {
     let answered = runtime.block_on(async {
         let fx = with(|root| {
             dec(root);
-            std::fs::create_dir_all(root.join("data")).unwrap();
-            storage::connect(&root.join("data"))
-                .unwrap()
-                .execute(
-                    "INSERT INTO nodes(id,kind,name,parent,ord) VALUES(1,'agent','Child',NULL,0)",
-                    [],
-                )
-                .unwrap();
+            child(root);
         })
         .await;
         fx.daemon.agents.start_for_test("1", None).unwrap();
         running(&fx).await;
         live(&fx).await;
         switch(&fx, "permissionAdvice", true);
-        let daemon = std::sync::Arc::clone(&fx.daemon);
-        let signal = json!({"jsonrpc": "2.0", "id": 1, "method": "agent.signal", "params": {
-            "id": "1", "attempt": "1", "payload": {
-                "hook_event_name": "PermissionRequest", "tool_name": "Bash",
-                "tool_input": {"command": "ls"}}}});
-        let reply =
-            tokio::spawn(async move { crate::tests::ask(&daemon, &signal.to_string()).await });
+        let reply = tokio::spawn(permission_prompt(std::sync::Arc::clone(&fx.daemon)));
         let reply = tokio::time::timeout(Duration::from_secs(5), reply).await;
         std::mem::forget(fx);
         reply

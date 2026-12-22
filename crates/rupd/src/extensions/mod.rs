@@ -409,6 +409,7 @@ impl Host {
         self.tell_unheard(&folder_name, &child).await;
         self.problems_of_declaring(daemon, &name, causes);
         self.reconcile(daemon, true);
+        self.publish(daemon);
         if service {
             self.running(&folder_name);
             daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
