@@ -1,4 +1,3 @@
-// U7283a: first, so the list loads before any component imports its own sheet.
 import "./sheets";
 import { StorageRecovery } from "./window/StorageRecovery";
 import { createRoot } from "solid-js";
@@ -20,12 +19,10 @@ if (!root) throw new Error("index.html has no #root element");
 
 const tauri = createTauriApp();
 
-// Native preferences must open before any ordinary App surface or editor mounts; the Fork colour needs no other step, so both start together.
 const capturing = new URLSearchParams(location.search).has("capture");
 
 await Promise.all([
   capturing ? undefined : tauri.projects(),
-  // U6044a: the root wears the Fork colour before the first view mounts.
   applyForkColour(tauri, document.documentElement),
 ]);
 
@@ -35,7 +32,6 @@ if (!capturing) {
 
 const reducedMotion = createRoot(() => createReducedMotion((query) => window.matchMedia(query)));
 
-// Build-time branches exclude each workload from normal bundles; idle never imports the typing/frame drivers.
 const idle = import.meta.env.VITE_ROUNDUP_IDLE_PERF ? (await import("./perf/idle_run")).createIdleRun(tauri.recordIdleEvidence) : null;
 
 const keystrokes = !import.meta.env.VITE_ROUNDUP_IDLE_PERF && import.meta.env.VITE_ROUNDUP_PERF
@@ -58,7 +54,6 @@ const keystrokes = !import.meta.env.VITE_ROUNDUP_IDLE_PERF && import.meta.env.VI
     })
   : null;
 
-// Opt-in at build time (SP1): the Switcher and switch marks exist only in a perf build and are read from `window`.
 if (!import.meta.env.VITE_ROUNDUP_IDLE_PERF && import.meta.env.VITE_ROUNDUP_PERF) {
   const { createSwitchProbe, SWITCH_PROBE } = await import("./perf/switch");
   const probe = createSwitchProbe(() => performance.now());
@@ -77,7 +72,6 @@ routeWebLinks(document, tauri);
 
 setLinkOpener(boxLinkOpener((target) => tauri.openTarget(target)));
 
-// The panel never initializes storage, opens Projects or mounts another App.
 if (capturing && tauri.capture) {
   const { CapturePanel } = await import("./todos/CapturePanel");
 

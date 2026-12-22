@@ -1,4 +1,3 @@
-//! FB10: the stamp follows a commit when the branch ref is packed (`scenarios/feedback-facts.md`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

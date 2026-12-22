@@ -8,37 +8,31 @@ import type { ConnectedProject } from "../state/connectedProject";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { doorTerminalId } from "../state/doorNode";
 import type { Screens } from "./screens";
-import type { Emulator } from "./emulator";
+import type { Emulator, ViewRows } from "./emulator";
 import type { PlayLine } from "./playLines";
 import { railAge } from "../shelf/Age";
 import { useDisplayNow } from "../state/clock";
 import { copy } from "./copy";
-import { ENGINE_PADDING_Y_CSS } from "./nativeSurfaceGeometry";
+import { ENGINE_PADDING_X_CSS, ENGINE_PADDING_Y_CSS } from "./nativeSurfaceGeometry";
 
 const sameLines = (a: readonly PlayLine[], b: readonly PlayLine[]): boolean =>
-  a.length === b.length && a.every((line, at) => line.row === b[at]?.row && line.span === b[at]?.span && line.command === b[at]?.command);
+  a.length === b.length && a.every((line, at) => line.row === b[at]?.row && line.column === b[at]?.column && line.span === b[at]?.span && line.command === b[at]?.command);
 
 const rowsOrigin = (host: HTMLElement) => {
   const gpuSurface = host.querySelector<HTMLElement>(".gpu-terminal-surface");
 
-  if (gpuSurface) return { element: gpuSurface, padTop: ENGINE_PADDING_Y_CSS / 2 };
+  if (gpuSurface) return { element: gpuSurface, padTop: ENGINE_PADDING_Y_CSS / 2, padLeft: ENGINE_PADDING_X_CSS / 2 };
 
-  return { element: host.querySelector<HTMLElement>(".xterm-screen") ?? host, padTop: 0 };
+  return { element: host.querySelector<HTMLElement>(".xterm-screen") ?? host, padTop: 0, padLeft: 0 };
 };
 
-/**
- * U7889: a ▶ beside each screen line of an Agent's Terminal that equals a shell command the Agent printed (U7889a); it shows
- * while the pointer is over the line or the button has focus. A click runs the command in a shell the Agent owns (U7889b, c)
- * and shows that shell's Bubble (U7889d). Nothing is typed into the Agent's own Terminal.
- */
-export const PlayMarks = (props: { connected: ConnectedProject; agent: string; emulator: Emulator; host: HTMLElement; rowHeight: () => number }) => {
-  // The parent keys this component by Agent and Terminal, so these props never change while it lives.
+export const PlayMarks = (props: { connected: ConnectedProject; agent: string; emulator: Emulator; host: HTMLElement; viewRows: () => ViewRows | null }) => {
   const { connected, agent, emulator, host } = untrack(() => props);
   const { app, rail, events } = connected;
   const [printed, setPrinted] = createSignal<readonly string[]>([]);
   const [lines, setLines] = createSignal<PlayLine[]>([], { equals: sameLines });
   const [hover, setHover] = createSignal<number | null>(null, { ownedWrite: true });
-  const [offset, setOffset] = createSignal(rowsOrigin(host).padTop, { ownedWrite: true });
+  const [origin, setOrigin] = createSignal(rowsOrigin(host), { ownedWrite: true, equals: (a, b) => a.element === b.element });
   const [readAt, setReadAt] = createSignal<number | undefined>();
   const now = useDisplayNow(() => readAt() !== undefined);
 
@@ -54,11 +48,10 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
   const refresh = (commands?: readonly string[]): void => {
     if (!active) return;
 
-    setOffset(rowsOrigin(host).padTop);
+    setOrigin(rowsOrigin(host));
     setLines(emulator.playLines?.(commands ?? untrack(printed)) ?? []);
   };
 
-  // OC8788e: one ask when the marks first show; after it the Daemon sends each change, so a frame asks nothing.
   let told = false;
 
   const ask = async (): Promise<void> => {
@@ -75,7 +68,6 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
         setReadAt(read_at);
       }
     } catch {
-      // The record may not exist yet: no ▶ shows until it does.
     }
 
     refresh(next);
@@ -95,15 +87,14 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
     });
   });
 
-  // The marks sit beside the host, so the pointer moving onto a ▶ stays inside `region` and keeps it shown.
   const region = host.parentElement ?? host;
 
   makeEventListener(region, "mousemove", (move) => {
-    const height = props.rowHeight();
-    const origin = rowsOrigin(host);
+    const height = props.viewRows()?.height ?? 0;
+    const rows = rowsOrigin(host);
 
-    setOffset(origin.padTop);
-    setHover(height > 0 ? Math.floor((move.clientY - origin.element.getBoundingClientRect().top - origin.padTop) / height) : null);
+    setOrigin(rows);
+    setHover(height > 0 ? Math.floor((move.clientY - rows.element.getBoundingClientRect().top - rows.padTop) / height) : null);
   });
   makeEventListener(region, "mouseleave", () => setHover(null));
   onCleanup(() => {
@@ -125,13 +116,13 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
   };
 
   return (
-    <div class="play-marks" style={{ "--play-row-height": `${props.rowHeight()}px`, "--play-offset": `${offset()}px` }}>
+    <div class="play-marks" style={{ "--play-row-height": `${props.viewRows()?.height ?? 0}px`, "--play-cell-width": `${props.viewRows()?.cellWidth ?? 0}px`, "--play-top": `${origin().padTop}px`, "--play-left": `${origin().padLeft}px` }}>
       <For each={lines()}>{(line) => (
         <PlayMark
           name={copy.runPrinted(line.command)}
           age={age()}
           row={line.row}
-          span={line.span}
+          column={line.column}
           shown={covers(hover(), line.row, line.span)}
           run={() => void run(line.command)}
         />
@@ -142,7 +133,6 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
 
 const covers = (at: number | null, row: number, span: number): boolean => at !== null && at >= row && at < row + span;
 
-/** U7889: shows the marks of the selected Agent's Terminal; they live and die with that selection, not with each refreshed row. */
 export const PlayMarksHost = (props: { connected: ConnectedProject; selected: () => RailNode | null; screens: Screens; screen: () => HTMLElement | undefined }) => {
   const key = createMemo(() => {
     const node = props.selected();
@@ -157,7 +147,7 @@ export const PlayMarksHost = (props: { connected: ConnectedProject; selected: ()
         const [agent = "", terminal = ""] = pair.split("\n");
         const host = untrack(props.screen);
 
-        return host ? <PlayMarks connected={props.connected} agent={agent} emulator={props.screens.emulatorFor(terminal)} host={host} rowHeight={() => props.screens.rows(terminal)?.height ?? 0} /> : null;
+        return host ? <PlayMarks connected={props.connected} agent={agent} emulator={props.screens.emulatorFor(terminal)} host={host} viewRows={() => props.screens.rows(terminal)} /> : null;
       }}
     </Show>
   );

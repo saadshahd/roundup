@@ -2,7 +2,6 @@ import { join, resolve } from "node:path";
 
 const root = () => resolve(process.cwd(), "../..", "artifacts/ux");
 
-/** L105: the directory a capture test writes `<id>`'s PNGs and checks to, or null when this run does not name `<id>`. Creates nothing. */
 export function captureDir(id: string): string | null {
   const named = (process.env.ROUNDUP_CAPTURES ?? "")
     .split(",")
@@ -28,8 +27,6 @@ export function captureDir(id: string): string | null {
   return join(root(), target);
 }
 
-// Named observers, including ids passed through capture helpers. Vitest owns discovery
-// and scheduling; this table only names the existing observer files.
 const observerTable = {
   "src/rail/u5690_rendered.test.ts": [
     "U5690a",
@@ -332,7 +329,6 @@ export const observers = Object.fromEntries(
   ]),
 );
 
-/** U4590: fail closed before App setup when any requested capture has no observer. */
 export function captureTests(selection: string | undefined) {
   if (selection === undefined) return undefined;
 
@@ -340,8 +336,6 @@ export function captureTests(selection: string | undefined) {
 
   const ids = selection.split(",").map((part) => part.trim());
 
-  // Shared observers gate on a lead id or write each member's directory. Activate
-  // the complete group so an individually requested member cannot silently skip.
   const groups = [
     ["U365", "U505"],
     ["U4708", "U4908"],

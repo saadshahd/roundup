@@ -10,7 +10,6 @@ const load = async (seed: string, base = false, renderer = "dom", scale = 1) => 
   if (seed === "tree-40" && !process.env.ROUNDUP_CAPTURES) seed = "selection";
   await browser("set", "viewport", "1512", "950", String(scale));
   await browser("set", "media", "dark");
-  // Only the opt-in visual observers use the Shelf; terminal behavior needs the Rail and tabs.
   await browser("open", url(`/harness.html?rest=1&tabs=1&seed=${seed}&renderer=${renderer}${process.env.ROUNDUP_CAPTURES ? "&view=workstreams&items=1" : ""}`, base));
   await wait("!!window.__fake && !!document.querySelector('.rail-row')");
 };
@@ -104,7 +103,6 @@ it("u3517b_loaded_metrics_drive_terminal_resize", async () => {
   expect(await sent()).toEqual({ id: "t-agent-3", ...await read<object>("window.__terminals.get('t-agent-3').fit()") });
 }, 60_000);
 
-// U3517b's band, read at the ratios Linux CI (1) and the owner's Retina display (2) draw at.
 it.each([1, 2])("u3517b_default_row_pitch_is_solos_at_ratio_%i", async scale => {
   await load("agents-10", false, "dom", scale);
   await select("agent-3", "t-agent-3");
@@ -114,7 +112,6 @@ it.each([1, 2])("u3517b_default_row_pitch_is_solos_at_ratio_%i", async scale => 
     return document.querySelector('.pane .xterm-screen').getBoundingClientRect().height / rows;
   })()`);
 
-  // U3517b explicitly commissions this one pitch band guard (#6222).
   // oxlint-disable-next-line anti-slop/no-new-web-assertions
   expect(pitch).toBeGreaterThanOrEqual(18);
   // oxlint-disable-next-line anti-slop/no-new-web-assertions
@@ -178,7 +175,6 @@ for (const { state, renderer } of ["agent", "door", "shell"].flatMap(state =>
     for (const base of process.env.U500_BASE_ROOT ? [true, false] : [false]) {
       const seed = state === "agent" ? "agents-10" : "tree-40";
 
-      // Reset preferences on the target origin before mounting its App.
       await browser("open", url("/src/ui/u498.html", base));
       await read("localStorage.clear(); sessionStorage.clear()");
       await load(seed, base, renderer, arabic ? 1 : 2);
@@ -270,8 +266,6 @@ for (const { state, renderer } of ["agent", "door", "shell"].flatMap(state =>
 
           if (metadata.fontStatus !== "loaded") throw new Error("Terminal fonts have not loaded");
 
-          // Browser-native reference: one fillText per Arabic stretch, at its logical cell.
-          // This is an observer artifact, never part of the App or its renderer.
           const reference = await read<string>(`(async () => {
             const { xtermOptions } = await import('/src/terminal/emulator.ts');
             const canvas = document.createElement('canvas');
@@ -470,7 +464,6 @@ it.skipIf(!groundOutput)("u4456c_changes_tree_and_diff", async () => {
     await browser("click", ".changes-icon");
     await wait("!!document.querySelector('.changes-side .changes-tree [data-row]')");
     await groundCapture(base, "changes-fixture", "system", "changes-tree");
-    // The view opens on the Overview and reads no file (U7679c): choose the first module for its diff.
     await browser("click", '.changes-side [data-row="module"]');
     await wait("!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-column-number]')");
     await groundCapture(base, "changes-fixture", "system", "diff");
@@ -519,12 +512,10 @@ for (const state of ["agent", "door", "shell"]) for (const renderer of ["webgl",
         // screens.ts drains this short chunk synchronously into xterm; its empty write acknowledges parsing.
         return new Promise(resolve => window.__terminals.get('${id}').write(new Uint8Array(), resolve));
       })()`);
-      // emulator.ts onRender follows xterm's queued parser callback; the queued animation frame drains its paint.
       await read("new Promise(resolve => requestAnimationFrame(resolve))");
     };
 
     const capture = async (step: string, text: string) => {
-      // Reference uses the same browser text engine, face, weight and size, independent of xterm's joined cells.
       const metrics = await read(`(async () => {
         const {xtermOptions} = await import('/src/terminal/emulator.ts');
         let reference = document.getElementById('arabic-reference');
@@ -599,7 +590,6 @@ it("u4590_visible_shell_waits_for_destination_fonts_before_launch", async () => 
   await wait("window.__fake.app.calls.some(call => call.method === 'terminal.open')");
 
   if (captures) {
-    // Capture the pending receipt without spending the font-readiness deadline on a screenshot.
     mkdirSync(captures, { recursive: true });
     await browser("screenshot", join(captures, "shell-preparing.png"));
     writeFileSync(join(captures, "shell-preparing.checks.json"), JSON.stringify(await read("window.__checks()"), null, 2));
@@ -667,12 +657,9 @@ it.each(["close", "minimise", "Escape"])("u4590_preparing_shell_cancels_with_%s"
   expect(await read("!!document.querySelector('[role=alert]:not([data-ui-sdk-announcer])')")).toBe(false);
 }, 60_000);
 
-// U4590's opt-in policy observer; the single startup guard above remains the CI guard.
 for (const renderer of ["dom", "webgl"]) for (const seed of ["agents-10", "tree-40", "bubbles"]) for (const base of process.env.U500_BASE_ROOT ? [true, false] : [false]) {
   it.skipIf(!captureDir("U4590"))(`u4590_rendered_lifecycle_${renderer}_${seed}_${base ? "base" : "head"}`, async () => {
       const scale = process.env.U4590_SCALE === "2" ? 2 : 1;
-      // Chromium's device-pixel ResizeObserver uses the physical scale even with an emulated DPR.
-      // Match both at launch so xterm's canvas and viewport use the same device pixels.
       await browser("close");
       await browser("--args", `--force-device-scale-factor=${scale}`, "open", url("/src/ui/u498.html", base));
       await read("localStorage.clear(); sessionStorage.clear()");
@@ -689,7 +676,6 @@ for (const renderer of ["dom", "webgl"]) for (const seed of ["agents-10", "tree-
         await read(`(async () => { await window.__terminals.get('${id}').ready; await document.fonts.ready;
           window.__drawer = await import('/src/drawer/sliding.ts'); window.__shelf = await import('/src/shelf/sliding.ts'); })()`);
         await wait("!window.__drawer.drawerSliding() && !window.__shelf.shelfSliding()");
-        // Pane and Bubble schedule their completed-layout refit on the next render frame.
         await read("new Promise(resolve => requestAnimationFrame(resolve))");
         await read(`(() => {
           const emulator = window.__terminals.get('${id}');
@@ -701,7 +687,6 @@ for (const renderer of ["dom", "webgl"]) for (const seed of ["agents-10", "tree-
         await wait(`window.__terminals.get('${id}').serialize().data.includes(${JSON.stringify(marker)})`);
 
         if (renderer === "dom") await wait(`[...document.querySelectorAll('.xterm-rows')].some(rows => rows.checkVisibility() && rows.textContent.includes(${JSON.stringify(marker)}))`);
-        // emulator.ts schedules xterm painting after the subscription's parse callback.
         await read("new Promise(resolve => requestAnimationFrame(resolve))");
 
         const pixels = await read(`new Promise(resolve => {
@@ -821,12 +806,10 @@ for (const renderer of ["dom", "webgl"]) for (const seed of ["agents-10", "tree-
 }
 
 it("u4818_webgl_scale2_paints_output_after_resize", async () => {
-  // Chromium's device-pixel ResizeObserver uses the physical scale even with an emulated DPR.
   await browser("close");
   await browser("--args", "--force-device-scale-factor=2", "open", url("/src/ui/u498.html"));
   await read("localStorage.clear(); sessionStorage.clear()");
   await load("agents-10", false, "webgl", 2);
-  // Keep the drawing buffer so the canvas's pixels can be read after xterm's frame.
   await read(`(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function(type, options) {
@@ -841,7 +824,6 @@ it("u4818_webgl_scale2_paints_output_after_resize", async () => {
   })()`);
   await wait("window.__terminals.get('t-agent-3').serialize().data.includes('U4818 marker')");
 
-  // Rows 1 to 4, the marker row and the bottom key bar must each hold painted pixels.
   const painted = await read<number[]>(`new Promise(resolve => requestAnimationFrame(() => {
     const canvas = document.querySelector('.pane-screen .xterm-screen canvas:not(.xterm-link-layer)');
     const rows = window.__terminals.get('t-agent-3').serialize().rows;

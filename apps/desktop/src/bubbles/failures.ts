@@ -7,10 +7,6 @@ export type BubbleFailure = { message: string; terminal: BubbleTerminal | null }
 
 const keyOf = (terminal: BubbleTerminal): string => `${terminal.id}:${terminal.incarnation}`;
 
-/**
- * P3557c: the one failure the Bubbles show. A Terminal's is keyed `${id}:${incarnation}` and leaves with it,
- * except while the Daemon has exited (`present` answers `"unknown"`); one with no Terminal stays until dismissed.
- */
 export const createBubbleFailure = (present: Accessor<readonly BubbleTerminal[] | "unknown">) => {
   const failures = createItemFailures<string>(() => {
     const terminals = present();
@@ -21,7 +17,6 @@ export const createBubbleFailure = (present: Accessor<readonly BubbleTerminal[] 
   const [general, setGeneral] = createSignal<string | null>(null);
   const [failed, setFailed] = createSignal<BubbleTerminal | null>(null);
 
-  // One object per failure: close.tsx hands a failure over by identity.
   const failure = createMemo((): BubbleFailure | null => {
     const message = general();
 

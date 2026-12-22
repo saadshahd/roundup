@@ -72,14 +72,12 @@ run('u137 compound selected ground', () => {
       expect(checks.D10?.status).toBe('fail');
       expect(checks.D10?.value).toEqual(expect.objectContaining({failing: expect.arrayContaining(['D5'])}));
 
-      // WCAG: #707070 on RGB(229.5,229.5,229.5). The leading mark is outside the label.
       expect(checks.D5?.value).toEqual({text: expect.closeTo(3.949511, 5)});
     }, 30_000);
   }
 });
 
 run('u362 rendered Todo drag', () => {
-  // The drop target and calls do not change with scheme; the wash reads its own Token.
   for (const scheme of ['light'] as const) {
     it(`u362_a_drop_moves_to_the_workstream ${scheme}`, async () => {
       await page.scheme(scheme);
@@ -112,20 +110,17 @@ run('u362 rendered Todo drag that moves nothing', () => {
     const elsewhere = await point('.shelf-head');
     const calls = () => page.call<string[]>(`() => window.__fake.app.calls.filter(c => c.method === 'todo.move' || c.method === 'todo.reorder').map(c => c.method)`);
 
-    // Escape over a Home.
     await page.pointer('down', from.x, from.y);
     await page.pointer('move', home.x, home.y);
     expect(await page.call(`() => Boolean(document.querySelector('[data-todo-drop]'))`)).toBe(true);
     await page.press('Escape', 'Escape');
     await page.pointer('up', home.x, home.y);
     expect(await page.call(`() => document.querySelector('[data-todo-drop]')`)).toBeNull();
-    // Over a Home, then back out of the Rail and released there.
     await page.pointer('down', from.x, from.y);
     await page.pointer('move', home.x, home.y);
     await page.pointer('move', elsewhere.x + 10, elsewhere.y);
     expect(await page.call(`() => document.querySelector('[data-todo-drop]')`)).toBeNull();
     await page.pointer('up', elsewhere.x + 10, elsewhere.y);
-    // An Agent row is no Home.
     const agent = await point('.rail-row:not([data-branch])');
     await page.pointer('down', from.x, from.y);
     await page.pointer('move', agent.x, agent.y);
@@ -141,7 +136,6 @@ run('u362 rendered move failure', () => {
     it(`u362_a_failed_move_stays_visible_on_the_densest_seed ${scheme}`, async () => {
       await page.scheme(scheme);
       await setup(true);
-      // Seed the full list while closed, then mount it once; 200 acknowledged creates need no intermediate layout.
       await page.call(`() => document.querySelector('#shelf-tab-todos').click()`);
       await page.until(`() => Boolean(document.querySelector('.shelf[hidden]')) && !document.querySelector('.shelf .todo-row')`);
       await page.call(`() => document.querySelector('[aria-label="Todo fixture"] button').click()`);

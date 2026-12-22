@@ -3,7 +3,6 @@ use objc2::msg_send;
 use std::cell::Cell;
 
 pub(crate) fn u5503_native_dock_menu_dispatches_the_chosen_action() {
-    // This constructs Tao's actual application delegate, not an NSObject stand-in.
     fn runtime<R: tauri::Runtime>() -> R {
         R::new(Default::default()).unwrap()
     }
@@ -18,8 +17,6 @@ pub(crate) fn u5503_native_dock_menu_dispatches_the_chosen_action() {
             class
                 .instance_methods()
                 .iter()
-                // Categories can leave multiple methods for one selector. Snapshot
-                // each method and the active lookup separately: they may differ already.
                 .map(|method| {
                     (
                         class,
@@ -42,7 +39,6 @@ pub(crate) fn u5503_native_dock_menu_dispatches_the_chosen_action() {
     ] {
         assert!(class.instance_method(selector).is_some());
     }
-    // Tao stores its runtime state behind this ivar. Preserve that exact allocation.
     let aux = class.instance_variable(c"auxState").unwrap();
     let state = unsafe { *aux.load::<*mut std::ffi::c_void>(object) };
     app.setDelegate(None);
@@ -104,7 +100,6 @@ pub(crate) fn u5503_native_dock_menu_dispatches_the_chosen_action() {
     }
     assert_eq!(state, unsafe { *aux.load::<*mut std::ffi::c_void>(object) });
     let before = openings.get();
-    // Both opening and selection cross the native selectors AppKit uses.
     let native: Retained<NSMenu> = unsafe { msg_send![object, applicationDockMenu: &*app] };
     assert_eq!(openings.get(), before + 1);
     assert_eq!(native.numberOfItems(), 4);
@@ -118,8 +113,6 @@ pub(crate) fn u5503_native_dock_menu_dispatches_the_chosen_action() {
         assert!(muda::MenuEvent::receiver().try_recv().is_err());
     }
     native.performActionForItemAtIndex(0);
-    // AppKit disables pointer/keyboard activation; a forced programmatic action
-    // may still emit muda's event, but it must never resolve to a supplied action.
     if let Ok(event) = muda::MenuEvent::receiver().try_recv() {
         assert_eq!(menu.chosen(event.id.as_ref()), None);
     }
@@ -127,7 +120,6 @@ pub(crate) fn u5503_native_dock_menu_dispatches_the_chosen_action() {
     closed.set(true);
     let replacement: Retained<NSMenu> = unsafe { msg_send![object, applicationDockMenu: &*app] };
     assert_eq!(replacement.numberOfItems(), 1);
-    // Even a retained old native target cannot select a closed Project.
     native.performActionForItemAtIndex(1);
     let stale = muda::MenuEvent::receiver().try_recv().unwrap();
     assert_eq!(menu.chosen(stale.id.as_ref()), None);

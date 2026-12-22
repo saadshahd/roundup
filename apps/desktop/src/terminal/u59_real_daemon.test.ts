@@ -90,7 +90,6 @@ run("u59 on the real Daemon", () => {
   }, 180_000);
 });
 
-// U4590's real-Daemon policy observation, opt-in alongside the rendered capture matrix.
 it.runIf(process.env.ROUNDUP_CAPTURES?.split(',').includes('U4590'))("u4590_restored_terminal_keeps_its_program_and_paints_later_output", async () => {
   const { mkdtemp, readFile, writeFile, mkdir, rm } = await import("node:fs/promises");
   const { join } = await import("node:path");
@@ -118,7 +117,6 @@ it.runIf(process.env.ROUNDUP_CAPTURES?.split(',').includes('U4590'))("u4590_rest
     const before = await app.rpc("terminal.snapshot", { id });
     const pid = /pid=(\d+)/.exec(Buffer.from(before.data, "base64").toString())![1];
     const incarnation = (await app.rpc("terminal.list", null)).find(t => t.id === id)!.incarnation;
-    // Reload reconstructs the App and uses the normal subscription/snapshot restoration path.
     await browser("reload");
     await wait(`window.__terminals?.has('${id}') && !!document.querySelector('.bubble:not([hidden]) .xterm-rows')`);
     await wait(`document.querySelector('.bubble:not([hidden]) .xterm-rows').textContent.includes('pid=${pid}')`);

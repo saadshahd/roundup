@@ -1,12 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "common/served.rs"]
-mod common;
-
+use crate::common;
 use contracts::{Actor, ActorKind, IdentifyParams};
 use rpc::Client;
 use serde_json::{Value, json};

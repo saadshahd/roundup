@@ -45,14 +45,13 @@ import { usePadList } from "./padList";
 import { PadClearedLines } from "./PadClearedLines";
 import { usePadRead } from "./padRead";
 import { createRowReveal } from "../ui/rowReveal";
+import { selectionOf } from "../state/storage";
 
-/** The Pad name a retention failure keeps: Copy it, or discard it. */
 const NameRecovery = (props: { app: Pick<App, "writeClipboardText">; text: string; failure: Failure; label: string; discard: () => void }) => <>
   <CopyButton app={props.app} text={props.text} onSuccess={() => props.failure.clear()} onFailure={error => props.failure.show(copy.copyDraftFailure(String(error)))}>{props.label}</CopyButton>
   <button data-button="quiet" type="button" onClick={() => props.discard()}>{copy.discardRevision}</button>
 </>;
 
-/** The failure of one action on one Pad. It shows while that Pad is listed: a late reply for a deleted source never brings its error back. */
 const createPadFailure = (pads: () => readonly PadRow[]) => {
   const [itemFailure, setItemFailure] = createSignal<{ incarnation: string; message: string; action: string } | null>(null, { ownedWrite: true });
 
@@ -81,7 +80,6 @@ const createPadFailure = (pads: () => readonly PadRow[]) => {
   return { itemFailure, setItemFailure, reportItemFailure, itemLabel };
 };
 
-/** The Shelf's `pads` list; `pad.list` logs no Touch, so refetching it on every `pad.changed` leaves no trace in Provenance. One fetch serves the list and any open Drawer. */
 export const Pads = () => {
   const connected = useConnectedProject();
   const shelf = useContext(ShelfActions);
@@ -111,7 +109,7 @@ export const Pads = () => {
 
   const capture = (text = name()) => {
     if (invalid()) return;
-    const caret = input ? { start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0, direction: input.selectionDirection ?? "none" } : null;
+    const caret = input ? selectionOf(input) : null;
     draft.keep({ name: text, home }, caret);
   };
 
@@ -138,7 +136,7 @@ export const Pads = () => {
       draft.save();
 
       const sent = await draft.send(() => applying(async () => {
-        await applied(() => connected.app.rpc("pad.create", { name: target, text: null })); padRead.created(target); // U7499b: the user's own Pad is read at its creation.
+        await applied(() => connected.app.rpc("pad.create", { name: target, text: null })); padRead.created(target);
 
         if (targetHome !== null) {
           action = copy.moveItem(target);
@@ -148,7 +146,6 @@ export const Pads = () => {
 
       try {
         if (sent.kind === "unknown") failure.show(copy.draftStatus.unknown);
-        // Only the submitted revision is consumed; text typed since stays.
         else if (sent.kind === "applied" && name().trim() === target) setName("");
         else if (sent.kind === "refused") throw new Error(copy.failed(action, plainFailure(sent.error)));
       } finally {
@@ -309,7 +306,6 @@ const ForYou = (props: { needing: Accessor<readonly PadRow[]>; homeName: (pad: P
   </section>
 );
 
-/** The query and the matches among the Pads that need nothing; the field and rows show only while searching. */
 const createPadSearch = (others: Accessor<readonly PadRow[]>, homeName: (pad: PadRow) => string, nodes: Accessor<readonly RailNode[]>) => {
   const [searching, setSearching] = createSignal(false);
   const [query, setQuery] = createSignal("");
@@ -371,7 +367,6 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
   const copied = createCopyFeedback();
   const useList = usePadList();
   const [editing, setEditing] = createSignal(false);
-  // U5172a: a rename that got no reply shows the asked name, marked busy, until the Daemon's Event or a re-read changes the name.
   const [asked, setAsked] = createSignal<string | null>(null);
 
   createEffect(() => pad.name, () => { setAsked(null); }, { defer: true });
@@ -394,7 +389,6 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
 
     if (result.kind === "pending") setAsked(text);
 
-    // The renamed row slides to its new place in one projection (U8132d).
     await useList.reload(update => slideRow({ scope: frame()?.closest("section") ?? document.body, rows: "[data-incarnation]", moved: frame, update, reduced: reduced?.() === true }));
   };
 
@@ -404,7 +398,6 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
 
   const open = (source: "key" | "pointer") => props.open(pad, source);
 
-  // U5240b: the Switcher opens a Pad through its Rail row, as a click then Enter on it does. U3721a: the focused or first selected row answers `⌘K B`.
   onCleanup(registerOpener("pad", name => {
     if (name !== pad.name) return false;
     props.selection.replace([pad.incarnation]);

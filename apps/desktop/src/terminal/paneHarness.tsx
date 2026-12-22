@@ -19,7 +19,6 @@ import type { Printed } from "./links";
 type FakeEmulator = Emulator & {
   written: Uint8Array[];
   host: HTMLElement | null;
-  /** What `show` and `fit` answer. */
   size: Size;
   crop: Size;
   fits: number;
@@ -29,21 +28,15 @@ type FakeEmulator = Emulator & {
   type(bytes: Uint8Array): void;
   selectedText: string;
   select(text: string): void;
-  /** Simulates a Cmd+click on a link or path the Terminal printed. */
   clickLink(printed: Printed): void;
   pasted: string[];
   scrollsToBottom: number;
-  /** Every Find step the pane asked for, and whether the fake reports a match. */
   finds: [string, boolean][];
   matches: boolean;
-  /** Simulates the user scrolling the view, as a wheel or drag would. */
   scroll(atBottom: boolean): void;
-  /** Simulates a drawn frame with this row grid. */
   draw(rows: ViewRows): void;
-  /** U7889a: the text of each view row; `frame()` then reports a drawn frame. */
   screenLines: string[];
   frame(): void;
-  /** U8004a: the program in the Terminal writes `text` to the clipboard through OSC 52. */
   programCopy(text: string): Promise<void>;
 };
 
@@ -108,7 +101,7 @@ export const fakeEmulators = () => {
       turns: () => [],
       screenLines: [],
       programCopy: async (text) => { await copy?.(text); },
-      playLines: (printed) => emulator.screenLines.flatMap((text, row) => printed.includes(text.trim()) ? [{ row, span: 1, command: text.trim() }] : []),
+      playLines: (printed) => emulator.screenLines.flatMap((text, row) => printed.includes(text.trim()) ? [{ row, column: text.search(/\S/), span: 1, command: text.trim() }] : []),
       onFrame: (next) => { frameListener = next; },
       frame: () => frameListener(),
       selectTurn: () => {},
@@ -168,7 +161,6 @@ export const fakeEmulators = () => {
   return { factory, made };
 };
 
-/** Resolves once the Terminal's output subscription is installed, so what it prints next reaches the pane. */
 export const subscribed = (app: FakeApp, id: string): Promise<void> =>
   vi.waitFor(() => expect(app.outputSubscriptions.some((subscription) => subscription.id === id && !subscription.released)).toBe(true));
 
@@ -180,7 +172,6 @@ type Mounted = {
   screens: () => Screens;
 };
 
-/** A ConnectedProject whose Rail holds `tree` and whose Daemon lists `terminals`, with no Pane rendered. */
 export const connectFakeProject = async (
   tree: RailNode[],
   terminals: TerminalInfo[] = [],
@@ -196,7 +187,6 @@ export const connectFakeProject = async (
   app.handlers["terminal.resize"] = () => null;
   app.handlers["terminal.snapshot"] = () => ({ cols: 100, rows: 30, after: 0, data: "" });
 
-  // This fixture retains no raw log; only an unchanged cut can replay without a test-supplied log.
   app.handlers["terminal.catchUp"] = ({ id, incarnation, after }) => {
     const end = app.outputPositions.get(id) ?? 0;
 
@@ -212,7 +202,6 @@ export const connectFakeProject = async (
   return { app, connected };
 };
 
-/** A Pane inside an open Project whose Rail holds `tree` and whose Daemon lists `terminals`. */
 export const mountPane = async (
   tree: RailNode[],
   terminals: TerminalInfo[] = [],
@@ -236,7 +225,6 @@ export const mountPane = async (
   return { app, connected, emulators: made, container, screens: () => screens! };
 };
 
-/** A Rail above a Pane in one open Project, so a spawn's new row can be watched handing focus to its Terminal (U33). */
 export const mountRailAndPane = async (tree: RailNode[]): Promise<Mounted> => {
   const { app, connected } = await connectFakeProject(tree);
   const { factory, made } = fakeEmulators();

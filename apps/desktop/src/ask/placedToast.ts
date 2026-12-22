@@ -6,7 +6,6 @@ import { flush, onCleanup, useContext } from "solid-js";
 import { copy } from "./copy";
 import { openPart } from "./AskRows";
 
-/** U8047d: the one card a placed part shows; only a click on it opens the Door or the choices. */
 const placedAt = (connected: ReturnType<typeof useConnectedProject>, dest: ReturnType<ReturnType<typeof useConnectedProject>["asks"]["destination"]>, part: AskEntry["parts"][number]) => {
   const id = part.placement.kind === "routed" ? part.placement.workstream : part.placement.kind === "new" ? part.placement.workstream : undefined;
   const nodes = dest && !dest.local ? dest.nodes() : connected.rail.nodes;
@@ -44,14 +43,12 @@ const showPlaced = (connected: ReturnType<typeof useConnectedProject>, queue: Me
   } });
 };
 
-/** U8047d: listens while the bar's owner lives; each ended placing shows its card. */
 export const watchPlaced = (connected: ReturnType<typeof useConnectedProject>, bar: { close: (restore: boolean) => void; open: () => void }): void => {
   const queue = useContext(ToastQueueContext);
 
   onCleanup(connected.asks.placed(end => showPlaced(connected, queue, end, bar)));
 };
 
-/** U8047a: an `@`-named Ask is not placed; the bar closes and the Door's pane takes focus. */
 export const closeOntoDoor = (connected: ReturnType<typeof useConnectedProject>, id: string, close: () => void): void => {
   close();
   connected.rail.select(id);

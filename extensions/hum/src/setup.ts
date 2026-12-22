@@ -1,7 +1,5 @@
-/** The store key whose value marks a Project hum has started its setup Agent in. */
 export const RECORD = "setup";
 
-/** HU73: what hum's setup Agent is prompted with. It names only `rup`, `git` and `gh`, no path of one Agent program. */
 export const SETUP_STEPS = `You are hum's setup Agent. Set hum up in this Project with the user, one step at a time. Do nothing the user has not agreed to.
 
 1. Ask the user where hum runs: This Mac or GitHub CI. Save the answer with \`rup hum runs-on --value "This Mac"\` or \`rup hum runs-on --value "GitHub CI"\` (the \`runsOn\` setting).
@@ -13,7 +11,6 @@ export const SETUP_STEPS = `You are hum's setup Agent. Set hum up in this Projec
 4. Ask the user which kind a Todo with no \`Kind:\` line takes: check, docs, feature, fix, hotfix, Infer (the Agent that takes the Todo picks, and writes a \`Kind:\` line), or Ask (hum asks on each Todo). Save the answer with \`rup hum default-kind --value <kind>\` (the \`defaultKind\` setting).
 5. Tell the user what is set and what is left for them.`;
 
-/** What hum calls to start its setup Agent and keep its record. */
 export type SetupHost = {
 	readonly recorded: () => Promise<boolean>;
 	readonly record: () => Promise<void>;
@@ -27,11 +24,9 @@ export const createSetup = (host: SetupHost) => {
 	};
 
 	return {
-		/** Where hum first runs in a Project: one setup Agent, and none where the record is. */
 		first: async (): Promise<void> => {
 			if (!(await host.recorded())) await start();
 		},
-		/** `rup hum setup`: again, whatever the record holds. */
 		again: start,
 	};
 };

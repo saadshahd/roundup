@@ -6,7 +6,6 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.rep
 
 const webgl = () => ({ activate() {}, dispose() {}, onContextLoss() { return { dispose() {} }; } });
 
-/** A real xterm, opened, with what it sends collected as text. */
 const open = () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
 
@@ -30,7 +29,6 @@ const open = () => {
 
     terminal.textarea?.dispatchEvent(down);
 
-    // The browser fires a keypress for Enter unless keydown was cancelled or an IME holds the key.
     if (!down.defaultPrevented && !init.isComposing) {
       terminal.textarea?.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", charCode: 13, keyCode: 13, bubbles: true, cancelable: true, ...init }));
     }

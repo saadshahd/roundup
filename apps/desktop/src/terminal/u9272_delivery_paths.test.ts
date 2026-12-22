@@ -80,7 +80,6 @@ const flushFrames = (count = 2): void => {
   }
 };
 
-/** Synthetic stream from the scenario: coloured lines scrolled into history, ESC[?1049h, alt text, ESC[?1049l, plus modes. */
 const historyChunk = (count: number, start = 0): string =>
   Array.from({ length: count }, (_, index) => {
     const line = start + index;
@@ -164,7 +163,6 @@ const writtenBytes = (app: FakeApp): string[] =>
     .filter((call): call is { method: "terminal.write"; params: { id: string; data: string } } => call.method === "terminal.write")
     .map(call => new TextDecoder().decode(fromBase64(call.params.data)));
 
-/** Renderer addon that swaps xterm's renderer through `setRenderer`, then reports measured canvas layout via `onRequestRedraw` just like `WebglRenderer`. */
 const makeSwappingWebgl = () => {
   let applyLayout = () => {};
 
@@ -268,7 +266,6 @@ type Harness = {
   dispose: () => void;
 };
 
-/** Connects one App Terminal through the real `createScreens` + `createXtermEmulators` stream path with a raw-log snapshot oracle. */
 const mountHarness = async (options?: { size?: Size; createWebgl?: () => RendererAddon; focus?: boolean }): Promise<Harness> => {
   const initialSize = options?.size ?? FINAL_SIZE;
   let fitSize = initialSize;
@@ -380,7 +377,6 @@ const expectEqualState = (
   const sub = subject.terminal();
   const ref = reference.terminal();
 
-  // Item 1: Offset & atBottom.
   expect(sub.buffer.active.viewportY).toBe(ref.buffer.active.viewportY);
 
   if (options.expectScrolledUp) {
@@ -388,7 +384,6 @@ const expectEqualState = (
     expect(reference.screens.isAtBottom(TERMINAL_ID)).toBe(false);
   }
 
-  // Item 2: Scrollbar range (visible rows and total rows).
   const subRange = readScrollRange(subject);
   const refRange = readScrollRange(reference);
 
@@ -396,7 +391,6 @@ const expectEqualState = (
   expect(subRange.totalRows).toBeGreaterThanOrEqual(subRange.visibleRows);
   expect(subRange).toEqual(refRange);
 
-  // Item 3: Wheel bytes sent to terminal.write.
   const subBefore = writtenBytes(subject.app).length;
   const refBefore = writtenBytes(reference.app).length;
 
@@ -406,19 +400,16 @@ const expectEqualState = (
 
   if (!options.checkBufferAndModes) return;
 
-  // Item 4: Cells (visible rows + every history row subject holds, counted from the bottom).
   const sharedRows = Math.min(sub.buffer.active.length, ref.buffer.active.length);
 
   expect(sharedRows).toBeGreaterThan(sub.rows);
   expect(readBufferRows(sub.buffer.active, sub.cols, sharedRows)).toEqual(readBufferRows(ref.buffer.active, ref.cols, sharedRows));
 
-  // Item 5: Active buffer and normal buffer rows.
   expect(sub.buffer.active.type).toBe(ref.buffer.active.type);
   const sharedNormal = Math.min(sub.buffer.normal.length, ref.buffer.normal.length);
 
   expect(readBufferRows(sub.buffer.normal, sub.cols, sharedNormal)).toEqual(readBufferRows(ref.buffer.normal, ref.cols, sharedNormal));
 
-  // Item 6: Modes (mouse, bracketed paste, cursor-keys ?1, cursor visibility).
   expect(readModes(sub)).toEqual(readModes(ref));
 };
 
@@ -438,7 +429,6 @@ beforeEach(() => {
     removeListener() {},
   }));
 
-  // Provide deterministic 8x16 cell metrics so xterm's CharSizeService, RenderService and Viewport run with real scroll dimensions.
   vi.stubGlobal("OffscreenCanvas", class {
     getContext() {
       return {
@@ -558,12 +548,10 @@ describe("U9272 Terminal delivery paths", () => {
       flush();
       expect(subject.screens.isAtBottom(TERMINAL_ID)).toBe(false);
 
-      // Build > 1 MiB of coloured lines that stay under xterm's 10,000-line scrollback cap, followed by the alt-screen cycle.
       const overflowPayload = `${Array.from({ length: 1_200 }, (_, i) => `\x1b[33mblk-${String(i).padStart(4, "0")}-${"x".repeat(900)}\x1b[0m\r\n`).join("")}${tail}`;
 
       expect(new TextEncoder().encode(overflowPayload).length).toBeGreaterThan(1_048_576);
 
-      // Feed reference with frames running, and push > 1 MiB to subject while animation frames are stopped.
       reference.push(overflowPayload);
       await reference.settleWrites();
 
@@ -573,7 +561,6 @@ describe("U9272 Terminal delivery paths", () => {
         subject.push(overflowPayload.slice(offset, offset + 262_144));
       }
 
-      // Let xterm finish parsing the first chunk so the pump waits on the stopped animation frame.
       await new Promise<void>(resolve => subject.terminal().write("", resolve));
 
       framesPaused = false;
@@ -640,14 +627,12 @@ describe("U9272 Terminal delivery paths", () => {
       await reference.settleWrites();
       await subject.settleWrites();
 
-      // Swap the renderer via setSize, flush the resize's queued viewport sync, then deliver canvas layout and run one frame.
       subject.setFitSize(targetSize);
       subject.screens.emulatorFor(TERMINAL_ID).setSize(targetSize);
       flushFrames(1);
       webgl.applyCanvasLayout();
       flushFrames(1);
 
-      // Item 2 must already hold after one frame, before any scroll corrects a stale viewport.
       expect(readScrollRange(subject)).toEqual(readScrollRange(reference));
 
       reference.terminal().scrollToLine(5);
@@ -678,7 +663,6 @@ describe("U9272 Terminal delivery paths", () => {
 
       if (!subjectObserver) throw new Error("xterm did not register an IntersectionObserver on subject");
 
-      // Pause xterm's RenderService as an off-screen screen, apply setSize, flush while paused, then intersect and run one frame.
       subject.setFitSize(targetSize);
       subjectObserver.notify(false);
       subject.screens.emulatorFor(TERMINAL_ID).setSize(targetSize);
@@ -686,7 +670,6 @@ describe("U9272 Terminal delivery paths", () => {
       subjectObserver.notify(true);
       flushFrames(1);
 
-      // Item 2 must already hold after one frame, before any scroll corrects a stale viewport.
       expect(readScrollRange(subject)).toEqual(readScrollRange(reference));
 
       reference.terminal().scrollToLine(5);
@@ -712,7 +695,6 @@ describe("U9272 Terminal delivery paths", () => {
       await reference.settleWrites();
       await subject.settleWrites();
 
-      // Ensure reference is focused and subject is unfocused.
       const refTextarea = reference.host.querySelector<HTMLElement>(".xterm-helper-textarea");
 
       refTextarea?.focus();
@@ -730,7 +712,6 @@ describe("U9272 Terminal delivery paths", () => {
       expect(refWrites.length).toBeGreaterThan(0);
       expect(subWrites).toEqual(refWrites);
 
-      // Typed key into the unfocused Terminal is still dropped.
       subject.terminal().input("x", true);
       expect(writtenBytes(subject.app)).toEqual(subWrites);
     } finally {

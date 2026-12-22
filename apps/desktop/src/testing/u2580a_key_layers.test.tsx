@@ -5,7 +5,6 @@ import { createDrawer } from "../drawer/drawer";
 import { DrawerHost } from "../drawer/DrawerHost";
 import { shelfBrowser } from "../shelf/u371Browser";
 
-// Observe before the registry consumes handled keys at window capture.
 const { browser, evaluate, settle, rig } = shelfBrowser(`if (location.protocol === "http:") localStorage.clear();
 if (!window.__layerWatch) {
   window.__layerWatch = true;
@@ -26,8 +25,6 @@ const load = async (reduced = false) => {
   await settle();
 };
 
-// Sample the first rAF after dispatch inside the page, rather than giving a late open a retry.
-// Native Enter/Space clicks are observed by the click listener installed before the real key.
 const activate = async (selector: string, key: "Enter" | "Space", expression = `({
   open: document.querySelector('.drawer').dataset.open === 'true',
   content: !!document.querySelector('.drawer > :not(.drawer-controls)'),
@@ -68,14 +65,11 @@ it("u2580a_key_layers_open_and_focus_in_the_next_frame", async () => {
   for (const reduced of [false]) {
     await load(reduced);
 
-    // Enter on the row opens the detail; row selection alone opens none.
     const opened = await activate('.shelf [data-todo] .todo-row-button', "Enter");
     expect(opened).toMatchObject({ open: true, content: true });
-    // R9119a: the Close control takes the keyboard after the frame that paints the open.
     await browser("wait", "--fn", "document.querySelector('.drawer .close') === document.activeElement");
     await browser("wait", "--fn", "!!document.querySelector('.todo-detail')");
     const closed = await activate('.drawer .close', "Space");
-    // U3721b: a key close slides in the key duration, so only the focus return is checked at the next frame.
     expect(closed).toMatchObject({ returned: true });
     await settle();
 
@@ -92,11 +86,9 @@ it("u2580a_key_layers_open_and_focus_in_the_next_frame", async () => {
     await leader();
     expect(await keyFrame("k", "KeyK", "!!document.querySelector('.switcher') && document.querySelector('.switcher').contains(document.activeElement)")).toBe(true);
     await browser("wait", ".switcher input");
-    // The key close is instant; ui-sdk keeps the closed Dialog's content, inert, until its next-frame animation check finds none.
     expect(await keyFrame("Escape", "Escape", "!document.querySelector('.switcher:not([inert])') && document.activeElement === window.__layerOrigin")).toBe(true);
     await settle();
     await leader();
-    // U3721b: a key size change slides in the key duration; the Bench settles after it, not by the next frame.
     await keyFrame("b", "KeyB", "true");
     await browser("wait", "--fn", "document.querySelector('.window').dataset.shelfMaximised === 'true' || document.querySelector('.shelf').hidden");
     await settle();
@@ -108,7 +100,6 @@ it("u2580a_key_layers_open_and_focus_in_the_next_frame", async () => {
     expect(await keyFrame("b", "KeyB", "!document.querySelector('.shelf').hidden && document.activeElement.matches('.shelf-tabs [role=tab]')")).toBe(true);
     await settle();
 
-    // Select the row itself: its centre can contain a quick action on hover.
     await browser("focus", '.rail-row[data-id="migrate"]');
     await browser("press", "Enter");
     await browser("wait", "--fn", `!!document.querySelector('.rail-row[data-selected]') && !!document.activeElement.closest('.pane-screen')`);
@@ -150,7 +141,6 @@ it("u2580a_key_close_and_interrupted_slide_leave_no_stale_content", async () => 
     expect(observed).toMatchObject({ returned: true });
     await settle();
 
-    // U3010b: pointer open, close, reopen, then each key ends the slide by the next frame with no exit content and U40's return.
     for (const key of ["Escape", "Enter", "Space"] as const) {
       const interrupted = await evaluate(`(async () => {
         const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
@@ -190,8 +180,7 @@ it("u2580a_key_close_and_interrupted_slide_leave_no_stale_content", async () => 
     expect(await evaluate(`(async () => {
       document.querySelector('.drawer .close').dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 1}));
       return await new Promise(resolve => requestAnimationFrame(() => resolve(!!document.querySelector('.todo-detail'))));
-    })()`)).toBe(false); // U7638a: a Todo takes the main area and leaves it with no exit slide.
-    // The returned trigger can reopen while the pointer exit is still in flight.
+    })()`)).toBe(false);
     expect(await activate('.shelf [data-todo] .todo-row-button', "Enter")).toMatchObject({ open: true, content: true });
     await browser("wait", "--fn", "document.querySelector('.drawer .close') === document.activeElement");
     await browser("wait", ".todo-detail");

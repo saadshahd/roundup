@@ -158,7 +158,6 @@ const valueOf = (panel: Panel | undefined, sheet: Sheet, name: string): string =
 
 const NUMBERED = /^(#\d+)\s+(.*)$/;
 
-/** A title that opens with `#<n> `, its number drawn quiet. */
 const numbered = (title: string): JSX.Element => {
   const split = NUMBERED.exec(title);
 
@@ -246,7 +245,6 @@ const drawRow = (element: Of<"row">, _id: string, context: Context): JSX.Element
 
 const asking = (element: Of<"button">): boolean => element.action.name === "ask" || element.action.name === "answer";
 
-/** EP20, HU7: an ask button opens the Ask bar on its item and an answer button calls `todo.answer`; neither calls `panel.click`. EP32: an action that names a sheet opens it and calls nothing. */
 const act = (action: PanelAction, id: string, context: Context, inputs?: Record<string, string>): void => {
   if (action.sheet) {
     if (!context.down) context.sheet(action.sheet);
@@ -283,7 +281,6 @@ const opens = (element: Of<"button">): boolean => element.action.open != null;
 
 const sheets = (element: Of<"button">): boolean => element.action.sheet != null;
 
-/** EP24: an `open` press runs in the App and spends no render, so only the panel being down stops it. */
 const blocked = (element: Of<"button">, context: Context): boolean => sheets(element) ? context.down : opens(element) ? false : off(context);
 
 const drawButton = (element: Of<"button">, id: string, context: Context): JSX.Element =>
@@ -453,7 +450,6 @@ const drawn = (element: Element, id: string, context: Context): JSX.Element => {
   return drawer(element, id, context);
 };
 
-/** The element id the chosen wait's action bar names as its default. */
 const defaultOf = (panel: Panel, chosen: string | undefined): string | undefined => {
   const wait = chosen === undefined ? undefined : panel.elements[chosen];
 
@@ -472,7 +468,6 @@ const defaultOf = (panel: Panel, chosen: string | undefined): string | undefined
   return undefined;
 };
 
-/** U8069: the centre of an Extension's Mode: the panel the Daemon last read for it, its waits on one side and the open wait on the other. While the node is down the last panel stays, dimmed, with its controls off. */
 const ExtensionPanel = (props: { id: string; name: string; down: boolean; health: string | null | undefined }) => {
   const { panels, app, rail, project } = useConnectedProject();
   const dir = () => dirOf(props.id);
@@ -623,7 +618,6 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
   </section>;
 };
 
-/** U8069: the panel of the selected Extension's Mode, over the centre's Terminal panes; nothing for any other selection. */
 export const ExtensionCentre = () => {
   const { rail } = useConnectedProject();
 

@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import { openLane } from "../todos/laneBrowser";
 
-// U6249 Observer: a rail.tree read that heals within its retries shows nothing; one that keeps failing shows one line with Retry.
 for (const scheme of ["dark", "light"] as const) {
   it(`u6249_rail_read_failure_is_calm_${scheme}`, async () => {
     const page = await openLane(1512, scheme, `u6249-${scheme}`);
@@ -41,7 +40,6 @@ for (const scheme of ["dark", "light"] as const) {
   }, 90_000);
 }
 
-// U6249 Observer: the Terminal top line and a Pads failure are one calm line, dismissable.
 for (const scheme of ["dark", "light"] as const) {
   it(`u6249_terminal_restore_failure_is_calm_${scheme}`, async () => {
     const page = await openLane(1512, scheme, `u6249t-${scheme}`);

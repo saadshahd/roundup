@@ -7,7 +7,6 @@ import { copy } from "./copy";
 
 const ended = (state: OpenKnock["state"]) => state === "denied" || state === "cancelled" || state === "failed";
 
-/** SH24: the Guest's wait on their own Mac; the 4 words are read aloud to the owner, who compares them. */
 export const KnockWait = (props: { knock: OpenKnock; workstream: string; onCancel: () => Promise<void> }): JSX.Element => (
   <section class="share-knock" aria-label={copy.knockTitle(props.workstream)}>
     <h2 class="share-knock-title">{copy.knockTitle(props.workstream)}</h2>

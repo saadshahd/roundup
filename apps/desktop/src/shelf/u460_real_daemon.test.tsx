@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// The historical filename is pinned by N7; this observer starts no Daemon.
 import { cleanup, fireEvent, screen } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { mountTodos, todo, todoCallsTo } from "../todos/testHarness";

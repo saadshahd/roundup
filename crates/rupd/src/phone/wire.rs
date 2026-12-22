@@ -1,5 +1,3 @@
-//! What the Daemon gives the phone server: its Terminals' output, and its Status events.
-
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -14,7 +12,6 @@ use super::hub::{Encode, Hub, Out, Source};
 use super::peers::Peers;
 use super::{Aborting, Feed};
 
-/// Server-sent events, which a phone's page reads with the platform's `EventSource`.
 pub(super) struct Frames;
 
 impl Encode for Frames {
@@ -28,7 +25,6 @@ impl Encode for Frames {
     }
 }
 
-/// The Terminals of this Daemon, then those of the other Daemons of the Mac.
 pub(super) struct Output14(pub(super) Arc<Terminals>, pub(super) Arc<Peers>);
 
 impl Source for Output14 {
@@ -46,8 +42,6 @@ impl Source for Output14 {
     }
 }
 
-/// An Agent's Status, told to the phones connected while the server is on.
-/// A node hidden from phones is never told.
 pub(super) fn status_feed(bus: Bus, hidden: Hidden) -> Feed {
     Arc::new(move |hub: Arc<Hub>| {
         let mut events = bus.subscribe();
@@ -65,7 +59,6 @@ pub(super) fn status_feed(bus: Bus, hidden: Hidden) -> Feed {
     })
 }
 
-/// The Daemon's own Rail, Terminals and Agents, which the Phone page reads and acts through.
 pub(crate) struct Live {
     pub(crate) rail: Arc<dyn agents::RailRead>,
     pub(crate) terminals: Arc<Terminals>,

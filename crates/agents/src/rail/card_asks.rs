@@ -1,9 +1,6 @@
-//! A8666a: the Card asks a row keeps.
-
 use super::*;
 
 impl Rail {
-    /// A8666a: replace `id`'s Card asks; a no-op write is skipped so `agents.db` keeps its revision.
     pub fn record_card_asks(
         &mut self,
         id: AgentId,
@@ -36,8 +33,6 @@ impl Rail {
         std::sync::Arc::clone(&self.card_changed)
     }
 
-    /// A8666b: the numbers that keep a Card ask open: named by an ask with no proof whose last
-    /// read did not finish them all.
     pub(crate) fn open_card_numbers(&self) -> Result<std::collections::BTreeSet<u32>, StoreError> {
         let mut stmt = self
             .db
@@ -56,7 +51,6 @@ impl Rail {
         Ok(numbers)
     }
 
-    /// A8666b: keep what a round read; whether any number's answer changed.
     pub(crate) fn keep_reads(&mut self, reads: std::collections::BTreeMap<u32, bool>) -> bool {
         let changed = reads != self.reads;
         self.reads = reads;

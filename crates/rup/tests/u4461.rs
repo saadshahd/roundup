@@ -1,14 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#![allow(dead_code)]
-#[path = "e2e/daemon.rs"]
-mod daemon;
-#[path = "e2e/removal.rs"]
-mod removal;
+use crate::{daemon, removal};
 use daemon::start;
 use removal::{agent_in, pad_in, pads, todo_in, todos, workstream};
 use serde_json::{Value, json};

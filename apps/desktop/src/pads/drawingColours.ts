@@ -2,17 +2,14 @@ import { tokenColour } from "../ui/tokenColour";
 
 export type DrawingTheme = "light" | "dark";
 
-/** The fill a shape draws in and the ink a label on it takes. */
 export type DrawingColour = { fill: string; ink: string; tone: boolean };
 
 type Rgb = [number, number, number];
 
-/** The parts of a scene element the mapping reads and writes. */
 export type ColourElement = { id: string; backgroundColor?: string; strokeColor?: string; containerId?: string | null };
 
 const rgbOf = (parts: number[]): Rgb => [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0];
 
-/** U7312c: the five Pad tones, as the Tokens `padTones` of the pie name them. */
 export const drawingTones = ["--pad-blue", "--pad-green", "--pad-amber", "--pad-purple", "--red"];
 
 const NAMED = new Map(Object.entries({
@@ -48,14 +45,12 @@ const luminance = ([r, g, b]: Rgb) => {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 };
 
-/** WCAG contrast ratio of two colours. */
 export const contrast = (a: Rgb, b: Rgb) => {
   const [high = 0, low = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x);
 
   return (high + 0.05) / (low + 0.05);
 };
 
-/** Hue in degrees, chroma and lightness of a colour. */
 const hsl = ([r, g, b]: Rgb) => {
   const [rn, gn, bn] = [r / 255, g / 255, b / 255] as const;
   const max = Math.max(rn, gn, bn);
@@ -90,7 +85,6 @@ const through = ([r, g, b]: Rgb): Rgb => {
   return rgbOf(FILTER.map((row) => row.reduce((sum, weight, at) => sum + weight * (flipped[at] ?? 0), 0)));
 };
 
-/** The colour to hand the dark canvas so that its filter draws `target`. */
 const beforeFilter = (target: Rgb): Rgb => {
   const [[a, b, c], [d, e, f], [g, h, i]] = FILTER;
   const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
@@ -106,14 +100,12 @@ const beforeFilter = (target: Rgb): Rgb => {
   return rgbOf(flipped.map((part) => (0.93 * 255 - part) / 0.86));
 };
 
-/** The colour the dark canvas must be given to draw `colour`; the light canvas draws it as given. */
 export const canvasColour = (colour: string, theme: DrawingTheme) => {
   const rgb = parse(colour);
 
   if (!rgb || theme === "light") return colour;
   const grey = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
 
-  // A pale tone may lie outside what the filter can draw; the nearest colour it can draw keeps the tone's lightness.
   for (let step = 0; step <= 10; step++) {
     const sent = beforeFilter(rgbOf(rgb.map((part) => part + (grey - part) * (step / 10))));
 
@@ -123,13 +115,8 @@ export const canvasColour = (colour: string, theme: DrawingTheme) => {
   return colour;
 };
 
-/** The canvas's own result for a colour handed to it, for the guard. */
 export const drawnByDarkCanvas = (colour: string) => hex(through(parse(colour) ?? [0, 0, 0]));
 
-/**
- * U9635a: the Pad tone, or the ground, an Agent's colour stands for, with the ink a label takes on it; null where the colour is no colour.
- * A hue near a tone's gives that tone; white, black and grey give the ground.
- */
 export const padDrawingColour = (agentColour: string): DrawingColour | null => {
   const rgb = parse(agentColour);
 
@@ -148,7 +135,6 @@ export const padDrawingColour = (agentColour: string): DrawingColour | null => {
   return { fill: hex(tone), ink: inkOn(tone), tone: true };
 };
 
-/** A stroke or text colour an Agent chose: the tone it stands for; a ground, black or grey one stays as written. */
 export const padDrawingStroke = (agentColour: string, theme: DrawingTheme): string | null => {
   const mapped = padDrawingColour(agentColour);
 
@@ -159,7 +145,6 @@ const split = (list: string) => list.split(/,(?![^(]*\))/);
 
 const PROPERTIES = /^(\s*)(style\s+\S+\s+|classDef\s+\S+\s+)(.+)$/;
 
-/** U9635b: Mermaid source with each `style` and `classDef` fill, stroke and text colour in Pad tones; the block's own text is not touched. */
 export const mapMermaidColours = (text: string, theme: DrawingTheme) =>
   text
     .split("\n")
@@ -193,13 +178,8 @@ export const mapMermaidColours = (text: string, theme: DrawingTheme) =>
 
 type Colours = { backgroundColor?: string; strokeColor?: string };
 
-/** What the Pad gave each element, and what the Agent wrote, by element id. */
 export type ColourRecord = Map<string, { shown: Colours; written: Colours }>;
 
-/**
- * U9635b: the elements as the canvas draws them, each Agent fill a Pad tone and each label on it its ink, ready for `theme`'s canvas.
- * Returns copies and notes each change in `record`; `unmapColours` gives the Agent's own colours back for saving.
- */
 export const mapSceneColours = <E extends ColourElement>(elements: E[], theme: DrawingTheme, record: ColourRecord): E[] => {
   const inks = new Map<string, string>();
 
@@ -210,7 +190,6 @@ export const mapSceneColours = <E extends ColourElement>(elements: E[], theme: D
 
     if (fill) {
       out.backgroundColor = canvasColour(fill.fill, theme);
-      // The ink is judged on the fill as the canvas draws it.
       inks.set(element.id, theme === "dark" ? inkOn(parse(drawnByDarkCanvas(out.backgroundColor)) ?? [0, 0, 0]) : fill.ink);
     }
 
@@ -238,7 +217,6 @@ export const mapSceneColours = <E extends ColourElement>(elements: E[], theme: D
   });
 };
 
-/** The elements with the Agent's own colour back wherever the canvas still holds the colour the Pad gave it. */
 export const unmapColours = <E extends ColourElement>(elements: readonly E[], record: ColourRecord): E[] =>
   elements.map((element) => {
     const own = record.get(element.id);

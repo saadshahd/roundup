@@ -11,7 +11,6 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 const open = async () => {
   const controls = seedApp("tree-40", 0);
   const tree = controls.app.handlers["rail.tree"]!;
-  // Scope selection needs a Workstream and its Agent; the dense seed makes disposal dominate this proof.
   controls.app.handlers["rail.tree"] = async params => (await tree(params)).filter(node => node.id === "backend" || node.id === "migrate").map(node => isDoor(node) && node.status?.kind === "needs-you" ? { ...node, status: { ...node.status, kind: "working" as const } } : node);
   render(() => <App app={controls.app} reducedMotion={() => true} clock={() => 0} createEmulator={fakeEmulators().factory} />);
   await showEverythingInApp();
@@ -27,7 +26,6 @@ const select = async (name: string) => {
 };
 
 it("u3730_the_scope_line_holds_the_name_and_one_add_button", async () => {
-  // Rule 10: visible label/order checks retire to the critic; this test retains accessible scope and unique creation.
   const { app } = await open();
 
   const expectScope = async (name: string) => {

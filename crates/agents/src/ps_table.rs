@@ -1,5 +1,3 @@
-//! DS9740a, DS9740b: one `ps` read serves every reader of the process table in a poll interval.
-
 use std::io;
 use std::time::Duration;
 
@@ -9,10 +7,8 @@ use crate::claude_code::background::POLL_MS;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 
-/// A snapshot no older than this is served to any reader; the poll of work that outlives a Stop.
 pub(crate) const MAX_AGE: Duration = Duration::from_millis(POLL_MS as u64);
 
-/// The table as one `ps` prints it, and the Unix millisecond it was read at.
 #[derive(Clone)]
 pub(crate) struct PsSnapshot {
     pub(crate) at: i64,
@@ -21,13 +17,10 @@ pub(crate) struct PsSnapshot {
 }
 
 impl PsSnapshot {
-    /// `pid ppid etime args`, which `claude_code::background::snapshot` reads.
     pub(crate) fn with_etime(&self) -> String {
         self.rows(true)
     }
 
-    /// `pid ppid comm args`, which `scan` reads. A `comm` holding a space spills into `args`
-    /// there as it did when `ps` printed only those columns.
     pub(crate) fn with_comm(&self) -> String {
         self.rows(false)
     }
@@ -63,7 +56,6 @@ impl PsSnapshot {
 }
 
 impl crate::Shared {
-    /// The Daemon's snapshot of the process table, at most `max_age` old.
     pub(crate) async fn ps_rows(&self, max_age: Duration) -> io::Result<PsSnapshot> {
         let me = self
             .me
@@ -75,16 +67,12 @@ impl crate::Shared {
     }
 }
 
-/// The snapshot the Daemon holds. The lock is kept across a read, so readers that arrive while
-/// one runs take its result instead of starting another.
 #[derive(Default)]
 pub(crate) struct PsTable {
     snapshot: Mutex<Option<PsSnapshot>>,
 }
 
 impl PsTable {
-    /// The kept snapshot when it is at most `max_age` old on `clock`, else a new read; a failed
-    /// read is the caller's error and the old snapshot is dropped, never served.
     pub(crate) fn read(
         &self,
         clock: &dyn Fn() -> i64,
@@ -112,7 +100,6 @@ impl PsTable {
     }
 }
 
-/// Every process with its age and name, as `ps` prints them on macOS and Linux.
 fn ps() -> io::Result<String> {
     let out = rpc::busy::output(
         rpc::busy::command("ps")

@@ -1,9 +1,7 @@
-//! `exit_for_update` through the native App seam.
 use super::*;
 use desktop::handle_run_event;
 use tauri::RunEvent;
 
-/// A Daemon stand-in that answers `open_project`'s attest and ping, and then goes silent.
 pub(super) fn serve_one_answer(socket: PathBuf) {
     use std::io::{BufRead, BufReader, Write};
     let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
@@ -15,7 +13,6 @@ pub(super) fn serve_one_answer(socket: PathBuf) {
             let request: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
             writeln!(writer, "{}", json!({"id": request["id"], "result": null})).unwrap();
         }
-        // Hold the connection open and unanswered until the test ends.
         for _ in lines {}
     });
 }
@@ -32,12 +29,10 @@ fn s5981a_an_unsaved_daemon_fails_the_call_and_the_app_stays_open() {
 
     assert_eq!(error["code"], code::INTERNAL);
     assert!(error["message"].as_str().unwrap().contains("my-project"));
-    // Nothing was ended: the Daemon is still running and its stdin is still open.
     assert!(exited.recv_timeout(Duration::from_millis(300)).is_err());
     assert!(!fx.dir.path().join("stdin-closed").exists());
 }
 
-/// A real `rupd` and `terminal-owner` under the App, with a fake `claude` as the Agent program.
 struct Real {
     fx: Fixture,
     app: App<MockRuntime>,
@@ -61,7 +56,7 @@ fn built(name: &str) -> PathBuf {
     bin
 }
 
-fn kill_zero(pid: u32) -> bool {
+pub(super) fn kill_zero(pid: u32) -> bool {
     Command::new("kill")
         .args(["-0", &pid.to_string()])
         .stderr(std::process::Stdio::null())
@@ -87,8 +82,6 @@ impl Real {
         let rup = built("rup");
         let fake_claude = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../../crates/rup/tests/e2e/fake_claude.py");
-        // A core that outlives the Daemon runs while the `herdr-core-persist` file stays
-        // (herdr_core.rs); `exit_for_update` leaves it alive, a quit does not.
         let persist = if persist {
             "touch '{dir}/core-tmp/herdr-core-persist'"
         } else {
@@ -121,7 +114,6 @@ impl Real {
         )
     }
 
-    /// Spawns an Agent and returns its id and the pids of its program and of the owner above it.
     fn spawn_agent(&self) -> (String, u32, u32) {
         let params = contracts::agent::SpawnParams {
             start_attribution: None,

@@ -4,22 +4,26 @@ import { copy } from "./copy";
 import { foldClosing, foldOpening } from "../plain/fold";
 import { renderMarkdown } from "../plain/renderMarkdown";
 
-/** U5561: retain each attribute-free toggle as one opaque, source-preserving block. */
+const isHtmlLine = (node: MarkdownNode, pattern: RegExp) => {
+  const html = node.type === "paragraph" && node.children?.length === 1 ? node.children[0]! : node;
+
+  return html.type === "html" && pattern.test(String(html.value));
+};
+
 export const agentDetailsRemark = $remark("pad-agent-details", () => () => (tree, file) => {
   // SAFETY: Milkdown extends mdast with custom node kinds consumed by its configured schemas.
   const nodes = tree.children as MarkdownNode[];
 
   if (!nodes) return;
   const source = String(file);
-  const html = (node: MarkdownNode) => node.type === "paragraph" && node.children?.length === 1 ? node.children[0]! : node;
 
   for (let start = 0; start < nodes.length; start++) {
     const first = nodes[start]!;
 
-    if (html(first).type !== "html" || !foldOpening.test(String(html(first).value))) continue;
+    if (!isHtmlLine(first, foldOpening)) continue;
     let end = start + 1;
 
-    while (end < nodes.length && !(html(nodes[end]!).type === "html" && foldClosing.test(String(html(nodes[end]!).value)))) end++;
+    while (end < nodes.length && !isHtmlLine(nodes[end]!, foldClosing)) end++;
     const last = nodes[end];
     const from = first.position?.start.offset;
     const to = last?.position?.end.offset;
@@ -50,7 +54,6 @@ export const agentDetailsNode = $node("pad_agent_details", () => ({
   },
 }));
 
-/** Native details owns pointer/keyboard toggling; open is presentation, never document state. */
 export const agentDetailsView = $view(agentDetailsNode, () => (node, view, getPos) => {
   let current = node;
   const dom = document.createElement("details");
@@ -80,7 +83,6 @@ export const agentDetailsView = $view(agentDetailsNode, () => (node, view, getPo
   input.readOnly = !view.editable;
   const body = (source: string) => source.replace(/^<details>\s*<summary>[^\r\n]*<\/summary>\r?\n\r?\n/, "").replace(/\r?\n\r?\n<\/details>$/, "");
   input.value = body(node.textContent);
-  // PV3: the walk shows the body as the Markdown it is; the source field is Edit's.
   const rendered = document.createElement("div");
   rendered.className = "pad-agents-body";
   const draw = (source: string) => { rendered.innerHTML = renderMarkdown(body(source)); };

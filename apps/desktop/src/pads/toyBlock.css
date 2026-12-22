@@ -1,4 +1,3 @@
-/* TY1 to TY3: one setting as controls, the consequence it causes and a button. Nothing here moves outside the block. */
 .visual-toy .toy {
   display: flex;
   flex-direction: column;

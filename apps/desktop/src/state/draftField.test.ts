@@ -44,7 +44,6 @@ it("u2773b_a_refused_send_keeps_both_revisions", async () => {
   const drafts = open("b");
   const pad = field(drafts);
   pad.keep({ text: "A" }, null);
-  // U3791b: only a typed refusal proves the write failed; any other throw leaves it unknown.
   const sending = pad.send(() => applying(() => Promise.reject(new RpcError(-32602, "no"))));
   flush();
   await vi.waitFor(() => expect(drafts.list()[0]?.status).toBe("pending"));

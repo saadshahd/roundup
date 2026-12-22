@@ -41,7 +41,6 @@ it("u9630a_a_selected_block_paints_no_fill_and_does_not_move", { retry: 0, timeo
     ...(report.ring === report.plain ? ["no cue"] : []),
   ].map(failure => `${report.selector}: ${failure}`));
 
-  // U9630a explicitly commissions this one painting guard (#9630).
   // oxlint-disable-next-line anti-slop/no-new-web-assertions
   expect(failures).toEqual([]);
 });

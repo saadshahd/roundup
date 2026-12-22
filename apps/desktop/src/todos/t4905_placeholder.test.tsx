@@ -56,7 +56,6 @@ it("t4905_pending_rows_cannot_mutate_items_drag_and_reorder", async () => {
   todos.show(pending);
   const real = [...todos.all()];
   const rows = treeRows(real);
-  // These are the existing drag planner inputs used by the connected list.
   expect(planDrop(rows, real, real, -7, null, 1)).toEqual({});
   expect(planDrop(rows, real, real, 1, -7, 1)).toEqual({});
   expect(planDrop(rows, real, real, 1, null, 1)).toEqual({ before: 3 });

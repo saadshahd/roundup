@@ -1,10 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
+use crate::common;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
@@ -13,10 +7,6 @@ use std::time::{Duration, Instant};
 use rmcp::ServiceExt;
 use rmcp::model::CallToolRequestParams;
 use serde_json::{Value, json};
-
-#[path = "common/served.rs"]
-#[allow(dead_code)]
-mod common;
 
 fn rup(dir: &Path, args: &[&str], stdin: &str) -> (Output, Duration) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_rup"));

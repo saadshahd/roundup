@@ -4,7 +4,6 @@ import type { AppSeam } from "../app/seam";
 import { USER } from "../pads/owner";
 import { isDoor } from "../state/doorNode";
 
-/** Derived from testing/seeds.ts's nestedTree, todosAt and padsAt; no random seed or wall time enters the workload description. */
 const description = {
   identity: "tree-40-native-v1",
   rail: [
@@ -17,7 +16,6 @@ const description = {
     { name: "docs", parent: "auth-refactor", kind: "agent" },
     ...Array.from({ length: 33 }, (_, index) => ({ name: `agent-${index + 1}`, parent: index % 3 === 0 ? "payments" : null, kind: "agent" })),
   ],
-  // Two groups, each with a three-level branch and a sibling for committed reorder.
   todos: Array.from({ length: 8 }, (_, index) => ({
     title: index === 2 ? "a very long todo title that goes on and on past the width of the shelf column" : `todo ${index + 1}`,
     owner: index < 4 ? "user" : "token-rotation",
@@ -40,7 +38,6 @@ export type Fixture = {
   terminal: string;
 };
 
-/** Only the isolated measurement Project is writable. Existing user items are never adopted or erased. */
 export const prepareFixture = async (app: Pick<AppSeam, "rpc">, cwd: string, terminal: string): Promise<Fixture> => {
   const [tree, todos, pads] = await Promise.all([app.rpc("rail.tree", null), app.rpc("todo.list", null), app.rpc("pad.list", null)]);
   const home = tree[0];
@@ -97,7 +94,6 @@ export const prepareFixture = async (app: Pick<AppSeam, "rpc">, cwd: string, ter
     pads: description.pads.map(pad => pad.name), working: description.working.map(name => nodes.get(name)!.id), terminal,
   };
 
-  // Read back the public seam: an acknowledged write alone does not establish the fixture.
   const [actualTree, actualTodos, actualPads, terminals] = await Promise.all([
     app.rpc("rail.tree", null), app.rpc("todo.list", null), app.rpc("pad.list", null), app.rpc("terminal.list", null),
   ]);

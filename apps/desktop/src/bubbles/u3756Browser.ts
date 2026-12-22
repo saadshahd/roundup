@@ -16,13 +16,11 @@ export const capture = async (id: string, step: string) => {
   await writeFile(join(dir, `${step}.checks.json`), JSON.stringify(await read(`window.__checks()`), null, 2));
 };
 
-// One CLI connection for the three setup commands; each still runs in order and a failed one stops the batch.
 const opened = (seed: string) => browser("batch", "--bail", "set viewport 1512 950", "set media dark", `open '${url(`/harness.html?seed=${seed}&renderer=dom`, process.env.U3756_BASELINE === "1")}'`);
 
 export const load = async (seed = "empty-project", recording?: string) => {
   await opened(seed);
 
-  // agent-browser start creates a new context and drops media emulation; restart records this dark context.
   if (recording) await browser("record", "restart", recording);
 
   await wait(`!!window.__fake && !!document.querySelector('.rail-actions [data-button="add"]')`);
@@ -92,7 +90,6 @@ export const lateUserTerminalOpen = async (listFirst: boolean, intervene: boolea
   if (intervene) await newer("drawer");
   await read(`window.finishOpen()`);
   await wait(`!!document.querySelector('.terminal-tab[data-bubble="101"]')`);
-  // The wanted effect queues Bubble focus after list reconciliation (Bubbles.tsx).
   await read(`new Promise(resolve => queueMicrotask(resolve))`);
 
   if (intervene) {
@@ -107,7 +104,6 @@ export const lateUserTerminalOpen = async (listFirst: boolean, intervene: boolea
 
 export const richPadInitialization = async (intervene: boolean) => {
   await fresh();
-  // PW13: a Pad with text opens as its walk; an empty Pad opens in Edit, where the editor's own initial focus is what this proves.
   await read(`window.__fake.app.rpc('pad.write', { name: 'pad-3', text: '' })`);
   await read(`(() => {
     const app = window.__fake.app, read = app.handlers['pad.read'];
@@ -125,7 +121,6 @@ export const richPadInitialization = async (intervene: boolean) => {
   if (intervene) await newer("bubble");
   await read(`window.finishPad()`);
   await wait(`!!document.querySelector('.pad-centre .ProseMirror[contenteditable=true]')`);
-  // Milkdown's onReady follows its create promise; the editor's toolbar is initialized before focus.
   await wait(`!!document.querySelector('.pad-centre .milkdown-toolbar') || !!document.querySelector('.pad-centre [aria-label="Pad body"]')`);
 
   if (intervene) expect(await read(`document.activeElement === window.newerFocus`)).toBe(true);

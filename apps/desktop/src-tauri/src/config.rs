@@ -5,20 +5,18 @@ use std::time::Duration;
 
 use crate::{Channel, Error};
 
-/// `sockaddr_un.sun_path` on macOS holds 104 bytes including the terminating NUL.
 const SOCKET_PATH_LIMIT: usize = 104;
 
-/// How long `open_project` waits for the Daemon to answer `daemon.ping`.
 pub const READY_BOUND: Duration = Duration::from_secs(10);
 
-/// How long one `rpc` call waits for its reply before the App reports an unknown outcome.
 pub const CALL_BOUND: Duration = Duration::from_secs(30);
 
-/// A7498a: how long `agent.restartMode` may take: the Daemon's 15 s `SessionStart` and 15 s ready waits, the 10 s
-/// receipt wait, the 60 s one after the Enter and a margin. `rup project start` waits through the App on it.
+pub const PING_BOUND: Duration = Duration::from_secs(5);
+
+pub const CLOSE_BOUND: Duration = Duration::from_secs(9);
+
 pub const RESTART_MODE_BOUND: Duration = Duration::from_secs(160);
 
-/// Everything the App reads from its environment, resolved once at startup.
 #[derive(Clone, Debug)]
 pub struct Config {
     pub rupd_bin: PathBuf,
@@ -28,25 +26,18 @@ pub struct Config {
     pub socket: PathBuf,
     pub ready_bound: Duration,
     pub call_bound: Duration,
-    /// A7498a: the bound of `agent.restartMode` alone; tests shorten it.
+    pub ping_bound: Duration,
+    pub close_bound: Duration,
     pub restart_mode_bound: Duration,
-    /// The waits before each automatic Daemon reopen (U6249b); tests shorten them.
     pub reopen_waits: [Duration; 3],
-    /// Where names and the open list are kept (S10); `None` until the App resolves its own data folder.
     pub data_dir: Option<PathBuf>,
-    /// `ROUNDUP_DEV_PORT` (S13): the Vite port `just app` gave this run; `devUrl` follows it.
     pub dev_port: Option<u16>,
-    /// CH7077: which build this is.
     pub channel: Channel,
-    /// CH7077c: why this build opens nothing, said to the user before any Daemon starts.
     pub refusal: Option<String>,
-    /// U7208d: the feed herdr-core's newest version is read from; `None` reads none.
     pub core_feed: Option<String>,
 }
 
 impl Config {
-    /// `rupd_env` is `ROUNDUP_RUPD_BIN`; without it the Daemon is the `rupd` beside `exe`.
-    /// The socket is unique to this run through `pid`.
     pub fn locate(
         rupd_env: Option<OsString>,
         exe: &Path,
@@ -66,6 +57,8 @@ impl Config {
             socket,
             ready_bound: READY_BOUND,
             call_bound: CALL_BOUND,
+            ping_bound: PING_BOUND,
+            close_bound: CLOSE_BOUND,
             restart_mode_bound: RESTART_MODE_BOUND,
             reopen_waits: crate::reopen::WAITS,
             data_dir: None,
@@ -76,16 +69,11 @@ impl Config {
         })
     }
 
-    /// The wait after the `failures`-th failure of a Daemon, or `None` once recovery is spent (U6249b).
     pub(crate) fn reopen_wait(&self, failures: u8) -> Option<Duration> {
         let index = usize::from(failures).checked_sub(1)?;
         self.reopen_waits.get(index).copied()
     }
 
-    /// The socket path for one Daemon run: `socket` unchanged for the first (`run` 0), and a
-    /// fresh path for each further run (a reopen, S5) so the old and new Daemon never share one.
-    /// A reopen whose prefixed path would break the 104-byte limit is refused here, before the
-    /// App ever asks `rupd` to bind it (S5 keeps S1's "under the 104-byte limit" exactly).
     pub(crate) fn socket_for_run(&self, run: u64) -> Result<PathBuf, Error> {
         if run == 0 {
             return Ok(self.socket.clone());
@@ -100,7 +88,6 @@ impl Config {
         Ok(path)
     }
 
-    /// `context` with this run's dev port and data folder applied.
     pub(crate) fn apply<R: tauri::Runtime>(
         &self,
         mut context: tauri::Context<R>,
@@ -115,10 +102,6 @@ impl Config {
         if let Some(dir) = &self.data_dir {
             let dir = std::path::absolute(dir)?;
             let config = context.config_mut();
-            // R20: a directory override alone leaves the macOS single-instance socket
-            // shared with the installed App, which can consume the launch and exit 0.
-            // Keep it bounded for sun_path and repeatable for this build/profile. An installed
-            // build keeps its own identifier, which no other build shares (CH7077a).
             if !self.channel.installed() {
                 let mut identity = DefaultHasher::new();
                 dir.hash(&mut identity);
@@ -142,9 +125,6 @@ impl Config {
         )
     }
 
-    /// The configuration of `channel` from the variables `var` reads. CH7077b: an installed build
-    /// ignores every variable that points at a checkout, and Dev runs on the Fork named Dev
-    /// (CH7077c). Source never opens Stable's data folder.
     fn read(
         channel: Channel,
         exe: &Path,
@@ -218,7 +198,6 @@ pub(crate) mod tests {
 
     #[test]
     fn a7498a_restart_mode_bound_covers_the_wait_and_both_receipt_windows() {
-        // The Daemon's 15 s `SessionStart` wait, `MODE_READY_BOUND`, then `STEER_BOUND` and `RECEIPT_BOUND`.
         let waits = Duration::from_secs(15)
             + agents::MODE_READY_BOUND
             + agents::STEER_BOUND
@@ -254,7 +233,6 @@ pub(crate) mod tests {
         assert_eq!(url.unwrap().as_str(), "http://localhost:5180/");
     }
 
-    // The startup observers share the existing classified Daemon launch site (N7).
     pub(crate) fn startup_config(dir: &Path, missing: bool) -> Config {
         let daemon = std::env::current_exe()
             .unwrap()
@@ -303,8 +281,6 @@ pub(crate) mod tests {
         }
         let config = Config::from_env(Channel::Source).unwrap();
         let store = crate::store::Store::new(config.data_dir);
-        // Mirrors setup's fallback: resolving the native App folder must not replace
-        // the explicit override or restore its saved Projects.
         store.use_dir(PathBuf::from(std::env::var_os(CHILD).unwrap()));
         assert!(store.open_paths().unwrap().is_empty());
         store.set_open(vec!["/tmp/bench/project".into()]).unwrap();
@@ -327,8 +303,6 @@ pub(crate) mod tests {
             let reopened = config
                 .apply(crate::context::<tauri::test::MockRuntime>())
                 .unwrap();
-            // The plugin keys its macOS singleton socket by this Tauri identifier.
-            // Reopening one profile must find itself, never another run or the installed App.
             assert_eq!(first.config().identifier, reopened.config().identifier);
             assert!(
                 identifiers.insert(first.config().identifier.clone()),
@@ -337,7 +311,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// The config of `channel` with every variable a checkout's `just app` sets pointing at it.
     fn from_checkout(channel: Channel, extra: &[(&str, &Path)]) -> Config {
         let vars: std::collections::BTreeMap<&str, OsString> = [
             ("ROUNDUP_RUPD_BIN", Path::new("/checkout/target/debug/rupd")),
@@ -406,9 +379,6 @@ pub(crate) mod tests {
         assert!(refused.refusal.is_some() && refused.data_dir.is_none());
     }
 
-    /// Mirrors `s1_a_socket_path_of_103_bytes_is_accepted_and_104_is_rejected` (`tests/app.rs`):
-    /// builds a base socket path of an exact byte length so a reopen's `{run}-` prefix can be
-    /// pushed past the limit on purpose.
     fn dir_of(socket_len: usize) -> PathBuf {
         let socket_name_len = "/roundup-1.sock".len();
         PathBuf::from(format!("/{}", "d".repeat(socket_len - socket_name_len - 1)))

@@ -15,12 +15,10 @@ const canShelfKey = (event: KeyboardEvent) => !rowTypeahead(event) && !event.rep
   && event.target instanceof Element && !event.target.closest("input, textarea, select, [contenteditable], .drawer, [role=dialog], [role=alertdialog]")
   && !layerOpen();
 
-/** U3723: both lists bind the same keys without changing their selection or pointer paths. */
 export const shelfRowKeys = <Id,>(props: {
   focused: () => Id | undefined;
   remove: (id: Id) => void;
   exportPad?: (id: Id) => void;
-  /** U6829a: the clicked row while focus is stranded on the page body, and the row's own arrow handler. */
   clicked?: () => Id | undefined;
   move?: (id: Id, event: KeyboardEvent) => void;
 }) => {
@@ -61,7 +59,6 @@ export const shelfRowKeys = <Id,>(props: {
   }));
 };
 
-/** U370: leader `S` toggles, `esc` from inside; focus goes to the open tab on opening and back to where it was on closing. */
 export const shelfKeys = (props: { frame: ShelfFrame; shelf: () => HTMLElement | null; connection?: () => ConnectedProject | Error | undefined }) => {
   let returnTo: HTMLElement | null = null;
   const tablist = () => focusTarget("shelf.tabs");
@@ -93,7 +90,6 @@ export const shelfKeys = (props: { frame: ShelfFrame; shelf: () => HTMLElement |
   const modalOpen = () => layerOpen(true);
 
   const isCloseAvailable = (target: Element, path: EventTarget[] = []) => {
-    // U6224: Escape closes a peek from anywhere, the Terminal included, unless a Drawer, dialog or menu owns the key.
     if (props.frame.peeking()) return !modalOpen();
 
     if (!props.frame.open()) return false;
@@ -102,8 +98,6 @@ export const shelfKeys = (props: { frame: ShelfFrame; shelf: () => HTMLElement |
 
     if (shelf?.getAttribute("data-triage") === "on") return false;
 
-    // A naming field can remove itself while handling Escape; its original path
-    // still belongs to the Shelf, so that same key must not close the fallback.
     const inside = (shelf !== null && (shelf.contains(target) || path.includes(shelf))) || target.closest(".shelf-tabs") !== null;
     const overlay = props.shelf()?.closest(".window")?.getAttribute("data-shelf-mode") === "overlay";
 
@@ -158,7 +152,6 @@ export const shelfKeys = (props: { frame: ShelfFrame; shelf: () => HTMLElement |
   return { toggle, moveFocus, stop, ...rotation };
 };
 
-/** The Todos list captures creation scope for its key and menu item. */
 export const todoCreationKeys = (props: {
   section: () => HTMLElement | undefined;
   active: () => boolean;

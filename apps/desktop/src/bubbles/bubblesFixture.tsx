@@ -23,7 +23,6 @@ export const TERMINALS: TerminalInfo[] = [
   info("3", { owner: "b", title: "other run" }),
 ];
 
-/** The Pane and its bubbles in one open Project whose Daemon lists `terminals`, with a fake `terminal.open` and `terminal.close`. */
 export const mountBubbles = async (selected: string | null = "a", terminals: TerminalInfo[] = TERMINALS, tree: RailNode[] = TREE, hostPresent = true, arrange?: (app: ReturnType<typeof createFakeApp>) => void, nativeEmulator?: Parameters<typeof Pane>[0]["createEmulator"]) => {
   const app = createFakeApp();
   const [hasHost, setHostPresent] = createSignal(hostPresent);
@@ -57,13 +56,11 @@ export const mountBubbles = async (selected: string | null = "a", terminals: Ter
   const emulators = fakeEmulators();
 
   if (selected !== null) {
-    // Seed restoration must not take centre focus and minimise the saved Bubbles before a test acts.
     const focus = captureFocus(true);
     focus(() => {});
     connected.rail.select(selected, undefined, focus);
   }
 
-  /** A selected Agent's Pane takes focus on show, which would minimise the Bubbles under test (U2224); these tests place focus themselves. */
   const unfocused = (id: string) => {
     const emulator = emulators.factory(id);
 
@@ -71,8 +68,6 @@ export const mountBubbles = async (selected: string | null = "a", terminals: Ter
   };
 
   const rendered = render(() => {
-    // jsdom has no layout. Give the Bubble layer its historical 800×600 test pane;
-    // scenarios supplying their own measured bar keep their own layout adapter.
     if (!vi.isMockFunction(Element.prototype.getBoundingClientRect)) {
       const original = Element.prototype.getBoundingClientRect;
 
@@ -97,7 +92,6 @@ export const mountBubbles = async (selected: string | null = "a", terminals: Ter
     );
   });
 
-  // Output emitted by a test before selectOutput attaches would be lost by the fake transport.
   await waitFor(() => {
     const bubbles = [...document.querySelectorAll<HTMLElement>(".bubble")];
 
@@ -118,7 +112,6 @@ export const bubbleChord = (key: string, init: KeyboardEventInit = {}, target: E
   return press;
 };
 
-/** In Terminal order: each bubble is its own layer in the body, so the DOM order is the order they were first shown in. */
 export const bubbleNames = (): string[] =>
   [...document.querySelectorAll<HTMLElement>(".bubble")]
     .sort((a, b) => Number(a.dataset.bubble) - Number(b.dataset.bubble))

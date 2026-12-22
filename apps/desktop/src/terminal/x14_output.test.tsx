@@ -23,7 +23,6 @@ describe("x14 the App's output subscription", () => {
     const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
     const spy = vi.spyOn(xtermModule, "Terminal");
     const real = createXtermEmulators();
-    // jsdom cannot open an xterm view; an unopened Terminal still takes `write`, which is the call under test.
     const screens = createRoot(() => createScreens(connected, (id) => ({ ...real(id), show: () => ({ cols: 80, rows: 24 }) })));
 
     screens.emulatorFor("t-a");
@@ -40,7 +39,6 @@ describe("x14 the App's output subscription", () => {
     await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
     write.mockClear();
 
-    // NUL, ESC, bytes that are not UTF-8, then the euro sign (E2 82 AC) split between two chunks.
     const chunks = [Uint8Array.of(0, 27, 91, 49, 109, 255, 254, 128), Uint8Array.of(0xe2, 0x82), Uint8Array.of(0xac)];
 
     for (const chunk of chunks) app.emitBytes("t-a", chunk);
@@ -63,7 +61,6 @@ describe("x14 the App's output subscription", () => {
     await vi.waitFor(() => expect(replies).toHaveLength(1));
     app.emitOutput("t-a", "ab");
     await vi.waitFor(() => expect(written()).toEqual(["ab"]));
-    // Bytes 2..10 were not delivered; "late-x" occupies 10..16 and the fresh screen already holds everything before 12.
     app.emitGap("t-a", 2, 10);
     app.emitOutput("t-a", "late-x");
     await vi.waitFor(() => expect(written()).toEqual(["SCREEN", "te-x"]));
@@ -142,7 +139,6 @@ describe("x14 the App's output subscription", () => {
     const { factory, made } = fakeEmulators();
     const screens = createRoot(() => createScreens(connected, factory));
 
-    // The Daemon's screen is current up to the bytes its Terminal has printed.
     app.handlers["terminal.snapshot"] = ({ id }) => snapshotOf("", app.outputPositions.get(id) ?? 0);
 
     const host = () => document.body.appendChild(document.createElement("div"));
@@ -151,7 +147,6 @@ describe("x14 the App's output subscription", () => {
     screens.show("t-b", host());
     await subscribed(app, "t-a");
     await subscribed(app, "t-b");
-    // The screens are asked for after the subscriptions; output printed before that is part of the screen, not of the stream.
     await vi.waitFor(() => expect(app.calls.filter(call => call.method === "terminal.snapshot")).toHaveLength(2));
 
     const [a, b] = app.outputSubscriptions;
@@ -164,13 +159,11 @@ describe("x14 the App's output subscription", () => {
 
     expect([a?.released, b?.released]).toEqual([true, false]);
 
-    // The old callback still exists in the transport; calling it late reaches no xterm.
     a?.listener(text("late"));
     app.emitOutput("t-b", "B2");
 
     expect([written("t-a"), written("t-b")]).toEqual([["A1"], ["B1", "B2"]]);
 
-    // Replacing the selection: the Terminal shown again has a new subscription, and the old one's late callbacks reach nothing.
     screens.show("t-a", host());
     await vi.waitFor(() => expect(app.outputSubscriptions).toHaveLength(3));
     await vi.waitFor(() => expect(app.calls.filter((call) => call.method === "terminal.catchUp")).toHaveLength(1));
@@ -195,7 +188,6 @@ describe("x14 the App's output subscription", () => {
     const { app, connected, emulators } = await mountPane(tree, terminals);
     const statusOf = (id: string) => doorOf(connected.rail.nodes.find((each) => each.id === id))?.status?.label;
 
-    // The shell echoes what is typed into it.
     app.handlers["terminal.write"] = ({ id, data }) => {
       app.emitBytes(id, fromBase64(data));
 
@@ -224,7 +216,6 @@ describe("x14 the App's output subscription", () => {
     expect([statusOf("o1"), app.outputSubscriptions.map((each) => each.id)]).toEqual(["step 250", ["t-a"]]);
     expect(others.some((other) => emulators.has(`t-${other}`))).toBe(false);
 
-    // Selecting the other Terminal: its echo arrives, the first stops receiving.
     app.handlers["rail.tree"] = () => [...tree, node("later")];
     app.emit(event({ name: "rail.changed" }));
     await vi.waitFor(() => expect(connected.rail.nodes.some((each) => each.id === "later")).toBe(true));

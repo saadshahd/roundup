@@ -7,6 +7,7 @@ import { watchApprovals } from "../extensions/approval";
 import type { Actor } from "@contracts/Actor";
 import type { Kind } from "@contracts/Kind";
 import type { TodoRow } from "@contracts/todo/TodoRow";
+import type { Event } from "@contracts/Event";
 import type { Unsubscribe } from "../app/seam";
 import type { ConnectedProject } from "../state/connectedProject";
 import type { Candidate } from "./queue";
@@ -24,21 +25,24 @@ const todoItem = (id: number) => `todo:${id}`;
 
 const padItem = (name: string) => `pad:${name}`;
 
+const dealtWith = (event: Event): string | null => {
+  if (event.name === "todo.deleted" || (event.name === "todo.updated" && event.actor.kind === "user")) return todoItem(event.data.id);
+
+  return event.name === "pad.deleted" || (event.name === "pad.changed" && event.actor.kind === "user") ? padItem(event.data.name) : null;
+};
+
 const agentItem = (id: string) => `agent:${id}`;
 
-/** U410: the Events of one open Project that make a Toast, as Candidates. `select` is how a click reaches the Agent's row, `show` the Project's tab. */
 export const watchProject = (connected: ConnectedProject, pushCandidate: (candidate: Candidate) => void, show: () => void, isActive: () => boolean, settleItem: (item: string) => void, alerts?: StateAlerts, suppress: (key: string) => void = () => {}, project: () => ProjectAlerts = () => "all", writing?: Writing, withdraw: (item: string) => void = () => {}): Unsubscribe => {
   const { rail, events, app, drawer } = connected;
   const deletedTodos = new Set<number>();
   const owned = (item: string) => JSON.stringify([connected.project.path, item]);
   const settle = (item: string) => settleItem(owned(item));
   const push = (candidate: Candidate) => pushCandidate({ ...candidate, key: owned(candidate.key), item: owned(candidate.item), project: connected.project.path });
-  // The Kind each Agent last had, so a load or a repeat makes no Toast.
   const seen = new Map<string, Kind>(untrack(() => rail.nodes.flatMap((node) => (isDoor(node) && node.status ? [[node.id, node.status.kind] as const] : []))));
 
   const approvals = watchApprovals(connected, (extension, line) => { const item = `extension:${extension}:approval`; push({ key: item, item, kind: "error", name: extension, line, selected: false, open: () => null }); }, isActive);
 
-  // U8668b: Agents whose Kind changed while the user was writing; U8668c raises each one's current state when writing ends.
   const waitingFor = new Set<string>();
 
   const stopFiltering = createRoot(dispose => {
@@ -58,7 +62,6 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
 
     createEffect(() => rail.selected(), () => { writing?.switched(); }, { defer: true });
 
-    // U8071: an alert waits for its Project's tab to be shown.
     let wasActive = untrack(isActive);
 
     createEffect(isActive, (active) => {
@@ -85,7 +88,6 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
       item: agentItem(id),
       kind,
       name,
-      // U6249d: an error toast keeps the name and glyph; its cause shows once, on the Agent's own row.
       line: kind === "error" ? "" : copy.needsYou,
       selected,
       silent: raised !== undefined && !raised.chime,
@@ -114,7 +116,6 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
       line,
       selected: isActive() && rail.selected() === actor.id,
       gone: () => !rail.nodes.some((each) => each.id === actor.id) || (item.startsWith("todo:") && deletedTodos.has(Number(item.slice(5)))),
-      // A Todo edit is no `needs-you` or `error`: a Project narrowed below `all` raises no Sound for it.
       silent: project() !== "all",
       open,
     };
@@ -148,7 +149,6 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
     return null;
   };
 
-  // MC40, MC41: a refused Config file is one Toast; the last good state stays.
   const stopConfig = events.subscribe((event) => {
     if (event.name !== "config.problem") return;
 
@@ -161,54 +161,57 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
     if (kind !== "needs-you" && kind !== "error") withdraw(owned(agentItem(id)));
   };
 
+  const holdQuiet = (id: string, name: string, status: Extract<Event, { name: "agent.status" }>["data"]["status"]) => {
+    const choice = status.kind === "idle" ? null : appSettings().stateAlerts[status.kind];
+
+    if (choice?.alert || choice?.sound || choice?.badge || status.kind === "needs-you" || status.kind === "error") {
+      connected.held.retain({ agent: id, name, kind: status.kind, line: status.label, at: Date.now() });
+    }
+  };
+
+  const statusChanged = ({ id, status }: Extract<Event, { name: "agent.status" }>["data"]) => {
+    const before = seen.get(id);
+
+    seen.set(id, status.kind);
+
+    if (before === undefined || before === status.kind) return;
+
+    withdrawUnlessRaised(id, status.kind);
+
+    const node = rail.nodes.find((each) => each.id === id);
+
+    if (node?.alert_level === "quiet") {
+      holdQuiet(id, node.name, status);
+
+      return;
+    }
+
+    if (writing?.active()) {
+      waitingFor.add(id);
+
+      return;
+    }
+
+    raise(id, status.kind, node?.name ?? id, before);
+  };
+
   const stopEvents = events.subscribe((event) => {
     if (event.name === "agent.status") {
-      const { id, status } = event.data;
-      const before = seen.get(id);
-
-      seen.set(id, status.kind);
-
-      if (before === undefined || before === status.kind) return;
-
-      withdrawUnlessRaised(id, status.kind);
-
-      const node = rail.nodes.find((each) => each.id === id);
-
-      if (node?.alert_level === "quiet") {
-        const choice = status.kind === "idle" ? null : appSettings().stateAlerts[status.kind];
-
-        if (choice?.alert || choice?.sound || choice?.badge || status.kind === "needs-you" || status.kind === "error") {
-          connected.held.retain({ agent: id, name: node.name, kind: status.kind, line: status.label, at: Date.now() });
-        }
-
-        return;
-      }
-
-      if (writing?.active()) {
-        waitingFor.add(id);
-
-        return;
-      }
-
-      raise(id, status.kind, node?.name ?? id, before);
+      statusChanged(event.data);
     } else if (event.name === "extension.problem") {
-      // UA11: one Toast per problem, whatever the Switcher shows.
       const item = `extension:${event.data.extension}:${event.data.cause}`;
 
       push({ key: item, item, kind: "error", name: event.data.extension, line: event.data.cause, selected: false, open: () => null });
-    } else if (event.name === "todo.deleted") {
-      deletedTodos.add(event.data.id);
-      settle(todoItem(event.data.id));
-    } else if (event.name === "pad.deleted") {
-      settle(padItem(event.data.name));
-    } else if (event.name === "todo.updated" && event.actor.kind === "user") {
-      settle(todoItem(event.data.id));
-    } else if (event.name === "pad.changed" && event.actor.kind === "user") {
-      settle(padItem(event.data.name));
-    } else if (event.name === "todo.updated" && event.data.creator.kind === "user") {
-      const candidate = byAgent(event.actor, todoItem(event.data.id), copy.changedTodo(cut(event.data.title)), openTodo(event.data.id));
+    } else {
+      if (event.name === "todo.deleted") deletedTodos.add(event.data.id);
+      const handled = dealtWith(event);
 
-      if (candidate) push(candidate);
+      if (handled !== null) settle(handled);
+      else if (event.name === "todo.updated" && event.data.creator.kind === "user") {
+        const candidate = byAgent(event.actor, todoItem(event.data.id), copy.changedTodo(cut(event.data.title)), openTodo(event.data.id));
+
+        if (candidate) push(candidate);
+      }
     }
   });
 

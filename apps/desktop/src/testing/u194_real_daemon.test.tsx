@@ -21,7 +21,6 @@ describe("a3564a a Door's native prompt is attended to in its own Terminal in th
     render(() => <App app={app} reducedMotion={() => false} clock={Date.now} createEmulator={emulators.factory} />);
     const rail = await screen.findByRole("region", { name: "Rail" });
 
-    // Native attention opens the requesting Terminal only through explicit Open.
     const row = await waitFor(() => {
       const found = rail.querySelector<HTMLElement>(`[data-id="${requesting.id}"]`);
 

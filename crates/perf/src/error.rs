@@ -1,6 +1,3 @@
-//! The one failure type of the perf library: what a gate, a machine class or an idle observation refuses.
-
-/// Every message reads as it did when these were strings; `From<Error> for String` keeps the binaries' own string plumbing unchanged.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Error {
     #[error("no load figures recorded")]
@@ -35,7 +32,6 @@ pub enum Error {
     Evidence(String),
 }
 
-/// A host that fits no measured class, boxed so `Error` stays small in a `Result`.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[error(
     "{distro} {version} {arch} {model:?} with online cpus {online}, {available} available, affinity {affinity} matches no measured class"

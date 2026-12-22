@@ -31,11 +31,9 @@ const mount = (seed: SeedName, railIds?: readonly string[]) => {
 
 const rail = () => screen.findByRole("region", { name: copy.rail });
 
-// U26 checks seed-to-Drawer wiring; the real editor is covered by pads/u20_pad_drawer.test.tsx.
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("../pads/PadRichEditor", () => ({ default: () => null }));
 
-// Dispose siblings together so teardown does not rerender the dense Shelf between removals.
 afterEach(() => cleanup());
 
 describe("u26 the harness seeds", () => {
@@ -82,7 +80,6 @@ describe("u26 the harness seeds", () => {
     await expect(app.rpc("rail.createWorkstream", { name: "x", parent: null })).resolves.toMatchObject({ name: "x" });
   });
 
-  // The full-tree and Drawer observers stay separate from the four-Pad seed check.
   it("u26_tree_40_lists_its_four_pads", async () => {
     mount("tree-40", ["payments", "agent-1"]);
     await showEverythingInApp(/backend/, "Pads");
@@ -95,8 +92,6 @@ describe("u26 the harness seeds", () => {
     const { app } = seedApp("tree-40", Date.now());
     render(() => <App app={app} initialShelfOpen reducedMotion={() => true} clock={Date.now} createEmulator={fakeEmulators().factory} />);
 
-    // U347: agent-1 runs, so its Pad is in the Shelf and, once the control is open, under it on the Rail.
-    // Direct identity queries keep tree-40's wiring observer within rule 10's five seconds.
     const tab = await waitFor(() => {
       const tab = document.querySelector<HTMLButtonElement>("#shelf-tab-pads");
       expect(tab).not.toBeNull();

@@ -43,7 +43,6 @@ it("u471_copy_modules_belong_to_their_surfaces", () => {
 
       if (file === "sharedCopy.ts") expect(node.importKind, node.source.value).toBe("type");
 
-      // A package module (an icon named copy) is no surface's catalogue.
       if (!node.source.value.startsWith(".")) return;
 
       if (!catalogue(target)) return;
@@ -89,30 +88,19 @@ const visit = (node: Node, ancestors: readonly Node[], read: (node: Node, ancest
   }
 };
 
-// These are executable structure or diagnostics never shown by the App, not copy exemptions.
 const STRUCTURE = new Set([
-  // The key registry layer discriminant selects an executable scope, never a label.
   "layer",
-  // U3794: tool names the Agent runtime sends and a selector for text fields are executable structure, not prose.
   "Bash", "REPL", "Edit", "MultiEdit", "Write", "NotebookEdit", "textarea, select, [contenteditable]:not([contenteditable=false]), input:not([type=radio]):not([type=checkbox]):not([type=button])",
-  // ELK layout option values, SVG path data and a class name for the statechart Pad and the panel statechart, never shown.
   "DOWN", "RIGHT", "POLYLINE", "SPLINES", "ORTHOGONAL", "NODES_AND_EDGES", "M  ", "L ", "L", "C ", "statechart-rule is- ",
-  // U3517a: a console-only font fallback diagnostic, never rendered by the App.
   "Terminal font unavailable; using the fallback face",
-  // U8069b: a console-only refusal diagnostic, never rendered by the App.
   " : missing terminal id",
-  // U2749b: a development/test invariant, never App copy.
   "Tooltip anchor excludes its opening pointer",
-  // U3309: physical key codes (including the generated Digit template) never render as copy.
   "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Digit ",
-  // U2239/U3721–U3724: registry key names and physical codes are executable structure, not prose.
   "N", "KeyN", "R", "KeyR", "D", "E", "O", "A", "X", "C", "Tab", "J K", "P", "KeyP", "KeyA", "KeyX", "KeyC", "shift+Tab", "Esc", "Escape", "Enter", "KeyD", "KeyE", "KeyO", "J", "⇧J", "K", "M", "W", "B", "T", "I", "U", "KeyI", "KeyJ", "KeyK", "KeyM", "KeyW", "KeyB", "KeyU", "KeyT", "Shift+KeyJ", "Shift", "Control", "Alt", "Meta", "CapsLock",
-  // Solid 2 and ui-sdk wiring: DOM event names, key names, ARIA token values, CSS shorthand, ui-sdk part names, an id prefix, the Rail row's class and developer invariants are never shown.
   "blur", "F2", "Home", "End", "true", "false", "treeitem", "a:", "root", "div", "side", "rest", "1 / 1 / auto / auto", "rail-row row-wash", "rail-row row-wash rail-root-divider",
   "no item parent at depth   for  ", "A Dialog's content renders inside its Root.", "A Panel's content renders inside its Root.", "Popover parts belong inside Popover.Root", "A ui-sdk primitive declares no options",
   "index.html has no #root element", "the keystroke run needs a Project open", "RpcError",
   "(prefers-reduced-motion: reduce)", "(prefers-color-scheme: dark)",
-  // U3529: display media and a recovery availability discriminant, never displayed copy.
   "(prefers-contrast: more)", "(forced-colors: active)", "unavailable",
   "input, textarea, [contenteditable]", 'input, textarea, [contenteditable="true"]',
   'input, textarea, select, [contenteditable="true"]', "select, input, button",
@@ -125,7 +113,6 @@ const STRUCTURE = new Set([
 
 const UI_ATTRIBUTES = /^(aria-label|aria-description|aria-valuetext|title|placeholder|alt|label|fallback)$/;
 
-// A value only compared (`a === "x"`, a conditional's test) picks what shows; the App never shows the value itself.
 const COMPARISONS = new Set(["===", "!==", "==", "!=", "<", "<=", ">", ">=", "in", "instanceof"]);
 
 const compared = (inner: readonly Node[], node: Node) => [...inner, node].some((each, at, path) =>
@@ -152,7 +139,6 @@ const candidates = (source: string): { line: number; text: string }[] => {
 
     if (parent?.type === "JSXAttribute" && (parent.name.type !== "JSXIdentifier" || !UI_ATTRIBUTES.test(parent.name.name))) return;
 
-    // A UI attribute's JSX value (a `fallback` element) shows only its own text and UI attributes, never its other props.
     const shown = (inner: readonly Node[]) => !inner.some((each) => each.type === "JSXAttribute" && (each.name.type !== "JSXIdentifier" || !UI_ATTRIBUTES.test(each.name.name)));
 
     visit(node.expression, [], (each, inner) => { if (each.type === "Identifier" && shown(inner) && !compared(inner, each)) used.add(each.name); });
@@ -169,11 +155,9 @@ const candidates = (source: string): { line: number; text: string }[] => {
 
     if (ancestors.some((each) => each.type === "TemplateLiteral" && /^<a href=/.test(each.quasis[0]?.value.cooked ?? ""))) return;
 
-    // Pad Markdown wrappers and the For Agents fold (U7312a) are markup delimiters; their contents remain expressions checked below.
     if (node.type === "TemplateLiteral" && /^(?:<span data-pad-color=" "> <\/span>|<mark> <\/mark>|<details data-pad-agents><summary> <\/summary> <\/details>)$/.test(node.quasis.map(part => part.value.cooked ?? "").join(" "))) return;
     const parent = ancestors.at(-1);
 
-    // FontFaceSet.load and check consume CSS font syntax, never App copy.
     const call = (parent?.type === "CallExpression" || parent?.type === "OptionalCallExpression") && (parent.callee.type === "MemberExpression" || parent.callee.type === "OptionalMemberExpression") ? parent.callee : null;
     const owner = call?.object;
 
@@ -203,7 +187,6 @@ const candidates = (source: string): { line: number; text: string }[] => {
 
     const holder = ancestors.at(-2);
 
-    // Solid splitProps key arrays select properties; their names never render as copy.
     if (parent?.type === "ArrayExpression" && holder?.type === "CallExpression" && holder.callee.type === "Identifier" && holder.callee.name === "splitProps" && holder.arguments.indexOf(parent) > 0) return;
 
     if (parent?.type === "ArrayExpression" && holder?.type === "ObjectProperty" && holder.key.type === "Identifier" && holder.key.name === "chords") return;
@@ -256,8 +239,6 @@ it("u471_no_supervisor_in_app_copy", () => {
     });
   }
 
-  // The native producers accept catalogue labels unchanged. Inspect only their
-  // authored title arguments and (id, title) entries, never ids or supplied names.
   for (const file of ["apps/desktop/src-tauri/src/menu.rs", "crates/native/src/menu.rs"]) {
     const source = readFileSync(join(ROOT, "../../..", file), "utf8").split("#[cfg(test)]")[0]!;
 
@@ -293,7 +274,6 @@ it("u471_catalogue_distinguishes_internal_fallback_props_from_app_copy", () => {
   ]);
 });
 
-// The catalogue scan above still proves every production string; these cases distinguish source markup from authored words.
 it("u471_serialized_pad_wrappers_are_structure_while_authored_text_is_copy", () => {
   expect(candidates('const colour = `<span data-pad-color="${colour}">${body}</span>`; const highlight = `<mark>${body}</mark>`;')).toEqual([]);
   expect(candidates('const text = `<mark>Read this</mark>`;')).toEqual([{ line: 1, text: "<mark>Read this</mark>" }]);

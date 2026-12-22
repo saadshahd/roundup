@@ -18,7 +18,6 @@ import { settled } from "../rail/railFixture";
 import { copy } from "./copy";
 import { saveAppSettings } from "../settings/preferences";
 
-// Actual App openings, rather than a fixture containing representative fields.
 const inventory = ["Project rename", "Agent rename", "Workstream rename", "Todo rename", "Pad rename", "Capture", "Import prompt", "Font family", "Switcher query", "Ask prompt", "Spawn prompt", "Mode prompt", "New Todo", "New Pad", "Todo title", "Todo body", "Todo comment", "Terminal rename", "New Workstream", "Project query", "Engine query", "Model query", "Owner query", "Blocker query", "Wait-for query", "Change note"] as const;
 
 afterEach(() => { cleanup(); localStorage.clear(); });
@@ -26,7 +25,6 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => {
   const app = createFakeApp();
   app.add(path("p"));
-  // U7499b: an empty read record, so the fake Daemon's Pads are unread and list above the folds.
   padReadStorage(path("p")).write({});
 
   if (opening === "Project query") app.add(path("other"));
@@ -43,7 +41,6 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
 
   if (opening === "Model query") await saveAppSettings({ engine: "chosen-engine" });
 
-  // U4687a retains a text editor only for a family draft restored before App construction.
   if (opening === "Font family") {
     const { draftStorage } = await import("../state/storage");
     await draftStorage("app-settings").edit({ surface: "settings", object: "fontFamily", recipient: null }, { text: "recovered family", saved: "" }, null, "ordinary").retained;
@@ -208,7 +205,6 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
   expect(field.getAttribute("autocapitalize")).toBe("off");
   const text = "  e\u0301 🧭 日本語 /a_b --x='yes';  ";
   field.focus();
-  // Focus lands its effects as a browser's microtask does, before the keystroke.
   flush();
   fireEvent.input(field, { target: { value: text } });
   await settled();
@@ -220,12 +216,10 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
   fireEvent.blur(field);
   await settled();
 
-  // Some rename holders close on blur; their exact recoverable draft remains owned by P11.
   if (field.isConnected) expect(field.value).toBe(text);
   expect(daemon.calls.filter(call => call.method === "terminal.write")).toEqual([]);
 });
 
-// The native panel is a second production entry point (main.tsx?capture), not an App child.
 it("u3787d_each_field_keeps_literal_input native CapturePanel request", async () => {
   const { CapturePanel } = await import("../todos/CapturePanel");
   const actions: import("../app/seam").CaptureAction[] = [];
@@ -234,7 +228,6 @@ it("u3787d_each_field_keeps_literal_input native CapturePanel request", async ()
     configure: async () => {}, show: async () => {}, dismiss: async () => {}, publish: async () => {},
     act: async action => { actions.push(action); },
     onRequested: () => () => {}, onAction: () => () => {},
-    // The native port delivers over an event the panel has already subscribed to, never inside its construction.
     onState: listener => {
       queueMicrotask(() => listener({ session: "original", sequence: 0, text: "", owner: "Me", home: "Home", recovered: [], retention: false, failure: null, mode: "dark" }));
 

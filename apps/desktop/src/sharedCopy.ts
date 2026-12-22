@@ -273,6 +273,7 @@ export const copy = {
   [-32009, "Earlier changes are unavailable. Reopen to check current work."], [-32010, "The inbox is unavailable. Check the Agent before trying again."],
   [-32011, "The roundup App is not open. Open it and try again."],
   [-32012, "The connection to roundup was lost. Reconnecting; try again in a moment."],
+  [-32013, "A stuck Daemon holds this Project. Stop it, then open the Project again."],
   ]).get(code) ?? "Completion is unconfirmed. Keep your work and check before trying again.",
 } as const;
 

@@ -1,6 +1,8 @@
 use super::*;
 use crate::steer_error::SteerError;
 
+const INBOX_READ: Duration = Duration::from_millis(250);
+
 impl Shared {
     /// A4452a: send the coordination text of `id`'s `attempt` to its Claude inbox on a task of its
     /// own, since `agent.spawn` has returned by now. Nothing is typed; a refused write settles to
@@ -128,25 +130,29 @@ impl Shared {
             .rail()
             .name_or_gone(id)
             .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
-        match self.runs().slot(id) {
+        let terminal_id = match self.runs().slot(id) {
             Some(Slot::Running(run))
                 if attempt.is_none_or(|attempt| run.attempt() == attempt)
                     && !run.ended()
-                    && !run.closing() => {}
+                    && !run.closing() =>
+            {
+                run.terminal_id().to_owned()
+            }
             _ => {
                 return Err(SteerError::Refused(PromptError::NotFound {
                     id: id.to_owned(),
                     name,
                 }));
             }
-        }
+        };
         match self.wiring.coordinate(from, id.to_owned(), text).await {
             Ok(Delivery::Sent) => Ok(()),
-            Ok(Delivery::Refused) => Err(SteerError::Refused(PromptError::NotAccepted {
-                id: id.to_owned(),
+            Ok(Delivery::Refused) => Err(SteerError::Refused(self.not_accepted(
+                id,
                 name,
-                typed: false,
-            })),
+                &terminal_id,
+                false,
+            ))),
             Err(error) => Err(SteerError::Refused(PromptError::Rail(error))),
         }
     }
@@ -155,8 +161,8 @@ impl Shared {
 impl Shared {
     /// A26b: a Claude Code Agent whose `roundup` MCP server is on takes its first prompt once that
     /// server has reported its Channel, so a first turn never finds a `roundup` tool missing. The
-    /// wait ends at the connection, or at `first_prompt_bound`, or when the Channel is `missing`;
-    /// an Attempt that already reported adds no wait.
+    /// wait ends at the connection, `first_prompt_bound`, a `missing` Channel, or (TS14) `idle`
+    /// with a listening inbox, which can come later than `idle` and sends no event of its own.
     async fn wait_for_channel(&self, id: &str, attempt: &str) {
         let mcp = self
             .rail()
@@ -175,19 +181,26 @@ impl Shared {
         let ready = async {
             loop {
                 let observed = self.events.observed.notified();
-                let pending = {
+                let idle = {
                     let runs = self.runs();
-                    runs.agent(id).is_some_and(|agent| {
-                        agent.slot.attempt() == attempt
-                            && channel_in(Some(agent)) == Some(Channel::Pending)
-                            && !matches!(&agent.slot, Slot::Running(run)
+                    runs.agent(id)
+                        .filter(|agent| {
+                            agent.slot.attempt() == attempt
+                                && channel_in(Some(agent)) == Some(Channel::Pending)
+                        })
+                        .map(|agent| {
+                            matches!(&agent.slot, Slot::Running(run)
                                 if run.view().status.as_ref().is_some_and(|s| s.kind == Kind::Idle))
-                    })
+                        })
                 };
-                if !pending {
-                    return;
+                match idle {
+                    None => return,
+                    Some(true) if self.wiring.inbox_listening(id.to_owned()).await => return,
+                    Some(true) => {
+                        let _ = tokio::time::timeout(INBOX_READ, observed).await;
+                    }
+                    Some(false) => observed.await,
                 }
-                observed.await;
             }
         };
         let _ = tokio::time::timeout(self.first_prompt_bound, ready).await;
@@ -444,6 +457,8 @@ impl Refusal {
     }
 }
 
+const REFUSAL_LINES: usize = 10;
+
 pub(super) fn door_lined(
     runs: &mut HashMap<AgentId, Agent>,
     id: &str,
@@ -497,6 +512,21 @@ pub const DOOR_INTERRUPT_LINE: &str =
     "Interrupted by a Door, not the user. This text is the go-ahead.";
 
 impl Shared {
+    fn not_accepted(&self, id: &str, name: String, terminal_id: &str, typed: bool) -> PromptError {
+        let mut screen = self.terminals.read_screen(terminal_id, None).map_or_else(
+            |err| vec![format!("(the Terminal could not be read: {err})")],
+            |screen| screen.lines,
+        );
+        screen.retain(|line| !line.trim().is_empty());
+        screen.drain(..screen.len().saturating_sub(REFUSAL_LINES));
+        PromptError::NotAccepted {
+            id: id.to_owned(),
+            name,
+            typed,
+            screen,
+        }
+    }
+
     pub(super) fn take_door_interrupt(&self, id: &str) -> bool {
         match self.runs().slot_mut(id) {
             Some(Slot::Running(run)) if run.door_interrupted() => {
@@ -595,11 +625,12 @@ impl Shared {
                     if started.is_some_and(|started| {
                         tokio::time::Instant::now() >= started + START_DOOR_ACK_BOUND
                     }) {
-                        return Err(SteerError::Refused(PromptError::NotAccepted {
-                            id: id.to_owned(),
-                            name: name.clone(),
-                            typed: false,
-                        }));
+                        return Err(SteerError::Refused(self.not_accepted(
+                            id,
+                            name.clone(),
+                            run.terminal_id(),
+                            false,
+                        )));
                     }
                     if started.is_none() || !run.starred() || kind != Kind::Idle {
                         return Err(SteerError::Refused(PromptError::Busy {
@@ -791,14 +822,12 @@ impl Shared {
             }
             (Err(err), _) => {
                 log::warn!("agents: could not write the prompt to terminal {terminal_id}: {err}");
-                let reason = PromptError::NotAccepted {
-                    typed: err.code == code::UNKNOWN_OUTCOME,
-                    id: id.to_owned(),
-                    name: self
-                        .rail()
-                        .name_or_gone(id)
-                        .map_err(|error| SteerError::Uncertain(PromptError::Rail(error.into())))?,
-                };
+                let name = self
+                    .rail()
+                    .name_or_gone(id)
+                    .map_err(|error| SteerError::Uncertain(PromptError::Rail(error.into())))?;
+                let typed = err.code == code::UNKNOWN_OUTCOME;
+                let reason = self.not_accepted(id, name, &terminal_id, typed);
                 if err.code == code::UNKNOWN_OUTCOME {
                     SteerError::Uncertain(reason)
                 } else {
@@ -832,13 +861,12 @@ impl Shared {
                         }
                         return Ok(());
                     }
-                    _ => SteerError::Uncertain(PromptError::NotAccepted {
-                        typed: true,
-                        id: id.to_owned(),
-                        name: self.rail().name_or_gone(id).map_err(|error| {
+                    _ => {
+                        let name = self.rail().name_or_gone(id).map_err(|error| {
                             SteerError::Uncertain(PromptError::Rail(error.into()))
-                        })?,
-                    }),
+                        })?;
+                        SteerError::Uncertain(self.not_accepted(id, name, &terminal_id, true))
+                    }
                 }
             }
         };

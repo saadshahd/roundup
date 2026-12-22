@@ -1,5 +1,3 @@
-// Read App-owned declarations: compiled CSS prepends Radix roots and media blocks.
-// U478’s Chromium observer checks the processed palette and scheme inheritance.
 import tokenStyles from "../tokens.css?inline";
 import appStyles from "../styles.css?inline";
 import railStyles from "../rail/styles.css?inline";
@@ -37,10 +35,8 @@ const channelLuminance = (channel: number): number => {
 const relativeLuminance = ({ r, g, b }: Rgb): number =>
   0.2126 * channelLuminance(r) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b);
 
-/** WCAG contrast ratio between two resolved hex colours, order-independent. */
 export const contrastRatio = (a: string, b: string): number => contrastRgb(parseHex(a), parseHex(b));
 
-/** WCAG contrast on composited channels, preserving fractional channels until luminance. */
 export const contrastRgb = (a: Rgb, b: Rgb): number => {
   const lumA = relativeLuminance(a);
   const lumB = relativeLuminance(b);
@@ -48,7 +44,6 @@ export const contrastRgb = (a: Rgb, b: Rgb): number => {
   return (Math.max(lumA, lumB) + 0.05) / (Math.min(lumA, lumB) + 0.05);
 };
 
-/** The selected row's band: a black wash at `alpha` over an opaque background, as `rgba(0, 0, 0, alpha)` paints it. */
 export const blendBlackOver = (hex: string, alpha: number): string => {
   const { r, g, b } = parseHex(hex);
   const mix = (channel: number) => toHex2(channel * (1 - alpha));
@@ -56,7 +51,6 @@ export const blendBlackOver = (hex: string, alpha: number): string => {
   return `#${mix(r)}${mix(g)}${mix(b)}`;
 };
 
-/** `filter: grayscale(1)` desaturates by luma, replacing every channel with the same weighted sum (CSS Filter Effects, `grayscale`). */
 export const grayscale = (hex: string): string => {
   const { r, g, b } = parseHex(hex);
   const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -69,7 +63,6 @@ const FILTER_FUNCTION = /([\w-]+)\(([^)]+)\)/g;
 
 const clampChannel = (channel: number): number => Math.min(255, Math.max(0, channel));
 
-/** Applies a `filter` declaration's functions, in the order written, to a resolved colour: the same per-channel math a browser runs on pixels (CSS Filter Effects). Reading the real declaration, instead of reimplementing one function by hand, catches a filter a test never named. */
 export const applyFilter = (hex: string, filter: string): string => {
   let { r, g, b } = parseHex(hex);
 
@@ -96,7 +89,6 @@ export const applyFilter = (hex: string, filter: string): string => {
   return `#${toHex2(clampChannel(r))}${toHex2(clampChannel(g))}${toHex2(clampChannel(b))}`;
 };
 
-/** The greyed Rail's own rule body, straight from `rail/styles.css`'s text, never a hard-coded copy. */
 const greyedRailRule = (railCss: string): string => {
   const rule = /\[aria-disabled="true"\]\s*\{([^}]*)\}/.exec(railCss)?.[1];
 
@@ -105,7 +97,6 @@ const greyedRailRule = (railCss: string): string => {
   return rule;
 };
 
-/** The `filter` declaration on the greyed Rail's own rule. */
 export const greyedRailFilter = (railCss: string): string => {
   const filter = /filter:\s*([^;]+);/.exec(greyedRailRule(railCss))?.[1];
 
@@ -114,7 +105,6 @@ export const greyedRailFilter = (railCss: string): string => {
   return filter.trim();
 };
 
-/** The `:root` custom properties straight out of a stylesheet's own text, so a test resolves tokens from the real file instead of a hard-coded copy. */
 export const tokensOf = (css: string): ReadonlyMap<string, string> => {
   const root = /:root\s*\{([^}]*)\}/.exec(css);
 
@@ -128,16 +118,13 @@ export const tokensOf = (css: string): ReadonlyMap<string, string> => {
   return tokens;
 };
 
-/** Every `:root` token across several stylesheets, later sheets winning a name both define. */
 export const tokensFrom = (...sheets: string[]): ReadonlyMap<string, string> =>
   new Map(sheets.flatMap((css) => [...tokensOf(css)]));
 
-/** The defaults of the `--button-*` hooks (buttons.css, `button { … }`): a button reads its surface and pad through them, and a component may set them. */
 const BUTTON_HOOKS: ReadonlyMap<string, string> = new Map(
   [...(/\bbutton\s*\{([^}]*)\}/.exec(buttonStyles)?.[1] ?? "").matchAll(/--(button-[\w-]+):\s*([^;]+);/g)].map((hook) => [hook[1]!, hook[2]!.trim()]),
 );
 
-/** Resolves a computed-style value that may still read as `var(--name)`: jsdom does not substitute custom properties, so tests must. */
 export const resolveToken = (value: string, tokens: ReadonlyMap<string, string>): string => {
   const reference = /^var\(--([\w-]+)\)$/.exec(value.trim());
 
@@ -151,7 +138,6 @@ export const resolveToken = (value: string, tokens: ReadonlyMap<string, string>)
   return resolveToken(resolved, tokens);
 };
 
-/** Injects the real stylesheets into jsdom, as the Drawer tests already do, so `getComputedStyle` reflects the shipped rules. */
 export const withStylesheets = async <T,>(run: () => T | Promise<T>): Promise<T> => {
   const tokens = document.head.appendChild(document.createElement("style"));
   tokens.dataset.viteDevId = "/src/tokens.css";

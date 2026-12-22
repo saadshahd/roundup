@@ -4,7 +4,6 @@ import { refusedForNoId } from "./callId";
 import { fromBase64 } from "./base64";
 import { removeStoredKeys } from "../state/storage";
 
-/** An earlier version kept a copy of each Terminal's output; the Daemon holds it, so startup removes what is left. */
 export const removeLeftoverScrollback = (): Promise<string | null> => removeStoredKeys("roundup:terminal-scrollback");
 
 const catchUp = async (connected: ConnectedProject, id: string, incarnation: string, after: number) => {
@@ -17,7 +16,6 @@ const catchUp = async (connected: ConnectedProject, id: string, incarnation: str
   });
 };
 
-/** A shown-again emulator already holds the screen up to `after`; only a contiguous answer licenses writing on from there. */
 export const restoreScrollback = async (
   connected: ConnectedProject, id: string, incarnation: string | undefined, emulator: Emulator,
   complete: boolean, after: number | undefined, current: () => boolean,

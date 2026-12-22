@@ -12,12 +12,10 @@ import { useConnectedProject } from "../state/connectedProject";
 import { usePadRead } from "./padRead";
 import type { PadList } from "./padList";
 
-/** The diff function, kept on an object so a test can count its calls. */
 export const lines = { diff: diffLines };
 
 const rows = (value: string) => value.replace(/\n$/, "").split("\n");
 
-/** U7706a: the lines that changed between the text the user read and the Pad now; unchanged lines are left out. */
 const PadChanges = (props: { before: string | null; after: string }) => {
   const parts = () => props.before === null ? [] : lines.diff(props.before, props.after).filter(part => part.added || part.removed);
 
@@ -38,7 +36,6 @@ const PadChanges = (props: { before: string | null; after: string }) => {
   );
 };
 
-/** U7706a: the action shows exactly while U7499b marks the Pad changed. */
 export const usePadChanges = (list: PadList, initial: Pick<PadRow, "incarnation" | "revision">, pads: Accessor<readonly PadRow[]>, onFailure: (message: string) => void) => {
   const padRead = usePadRead(list);
   const connected = useConnectedProject();
@@ -46,7 +43,6 @@ export const usePadChanges = (list: PadList, initial: Pick<PadRow, "incarnation"
   const [after, setAfter] = createSignal<string | null>(null);
   const [diffing, setDiffing] = createSignal(false);
 
-  // A list that still holds the Revision the Drawer opened on is behind the user's own save, not changed by another Actor.
   const changed = () => {
     const pad = pads().find(one => one.incarnation === initial.incarnation);
 
@@ -55,7 +51,6 @@ export const usePadChanges = (list: PadList, initial: Pick<PadRow, "incarnation"
 
   createEffect(changed, pad => { if (!pad) setDiffing(false); });
 
-  // A list row carries no text, so the changed Pad is read when the changes are asked for.
   createEffect(() => diffing() ? changed() : null, pad => {
     if (!pad) {
       setAfter(null);
@@ -87,7 +82,6 @@ export const PadChangesAction = (props: { changes: Changes }) => {
   );
 };
 
-/** The changes in place of the editor while asked for; the editor stays mounted so its draft survives. */
 export const PadChangesView = (props: { changes: Changes; children: JSX.Element }) => (
   <>
     <Show when={props.changes.diffing() && props.changes.changed()}>
