@@ -272,6 +272,7 @@ export const copy = {
   restart: "Restart",
   restarting: "Restarting…",
   comma: ", ",
+  andMore: (count: CopyValue) => ` and ${count} more`,
   moveTo: "Move to…",
   inlineCodeAction: "Inline code",
   rpcFailure: (code: number): string => new Map<number, string>([

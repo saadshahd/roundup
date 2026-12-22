@@ -188,7 +188,7 @@ while True:
             .user
             .call(
                 "agent.spawn",
-                json!({"name":"child","cwd":self.dir.path(),"parent":self.door}),
+                json!({"name":"child","cwd":self.dir.path(),"parent":self.door,"engine":"claude-code"}),
             )
             .await
             .unwrap();
