@@ -1,0 +1,9 @@
+# `terminal.search` takes an ordinary pattern and says what is wrong with an oversized one (TS11928)
+
+Module: `crates/terminal`. Terms: Terminal, Agent, Door (`GLOSSARY.md`). Principles served: P5 and P11 (`PRINCIPLES.md`). Policy: no RPC, contract or error-code change; a refused pattern stays `INVALID_PARAMS` (-32602), and the compiled-size limit still exists to bound memory.
+
+Acceptance for [#11928](https://github.com/saadshahd/roundup/issues/11928): an Agent called `terminal.search` with `picked B|^\W{0,4}B\W{0,3}$` (28 characters) and got `pattern is not a usable regular expression: Compiled regex exceeds size limit of 65536 bytes`. `\W` covers all of Unicode, so a few bounded repeats of it filled `PATTERN_BYTES` (64 KiB) in `crates/terminal/src/output.rs`, and the message called an ordinary pattern unusable.
+
+**TS11928a a short pattern with a few bounded repeats of `\W` searches.** Given a Terminal whose output has a line `picked B` and a line `B`, when `terminal.search` runs with `picked B|^\W{0,4}B\W{0,3}$`, then it returns both lines as matches and no error. Test: `ts11928a_a_short_pattern_with_bounded_unicode_repeats_searches` in `crates/terminal/src/output.rs`.
+
+**TS11928b a pattern built to grow without bound is still refused, and the refusal says why and how to shrink it.** Given the pattern `(\W{0,1000}){0,1000}` or another that compiles past the limit however large the limit is raised within reason, when `terminal.search` runs with it, then it answers `INVALID_PARAMS` and the message says the pattern is too large once compiled and names a way to shrink it (fewer or smaller repeats, or `(?-u)\W` for ASCII); it does not say the pattern is "not a usable regular expression". A syntax error such as `(` keeps its existing message. Test: `ts11928b_an_oversized_pattern_is_refused_as_too_large_with_a_way_to_shrink_it` in `crates/terminal/src/output.rs`.
