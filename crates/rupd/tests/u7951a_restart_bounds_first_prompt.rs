@@ -44,24 +44,8 @@ async fn u7951a_a_restart_before_session_start_still_bounds_the_first_prompt() {
     let project = dir.path();
     let clock = Arc::new(AtomicI64::new(1_000));
     let first = start(project, &clock).await;
-    let door = first
-        .client
-        .request("rail.createWorkstream", json!({"name":"Ship"}))
-        .await
-        .unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let spawner = Client::connect(&project.join(format!("rupd-{}.sock", std::process::id())))
-        .await
-        .unwrap();
-    spawner
-        .request(
-            "daemon.identify",
-            json!({"actor":{"kind":"agent","id":door,"parent":null}}),
-        )
-        .await
-        .unwrap();
+    let door = first.workstream("Ship").await;
+    let spawner = first.as_agent(&door).await;
     let child = spawner
         .request(
             "agent.spawn",
@@ -182,7 +166,7 @@ async fn u9571b_agent_prompt_reaches_a_child_that_was_silent() {
 
     let id = silent["id"].clone();
     let prompted = {
-        let socket = project.join(format!("rupd-{}.sock", std::process::id()));
+        let socket = project.join("rupd.sock");
         tokio::spawn(async move {
             let user = Client::connect(&socket).await.unwrap();
             user.request("agent.prompt", json!({"id":id,"text":"again please"}))
@@ -461,7 +445,7 @@ while True:
     })
     .await;
     let id = silent["id"].clone();
-    let socket = project.join(format!("rupd-{}.sock", std::process::id()));
+    let socket = project.join("rupd.sock");
     let prompted = tokio::spawn(async move {
         let user = Client::connect(&socket).await.unwrap();
         user.request("agent.prompt", json!({"id":id,"text":"again please"}))
