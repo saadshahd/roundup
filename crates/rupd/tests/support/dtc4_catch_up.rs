@@ -267,7 +267,7 @@ async fn dtc5_an_unsent_or_changed_summary_is_still_carried() {
         .unwrap();
     run.report_and_end(&long, &"x".repeat(900)).await;
     let seen = all(&run.started_by_rupd(before, 1).await);
-    assert!(seen.contains("ended with no finding"), "{seen}");
+    assert!(seen.contains("last: Noted."), "{seen}");
     assert!(seen.contains("[cut]"), "{seen}");
 }
 

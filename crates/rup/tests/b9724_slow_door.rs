@@ -1,11 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "common/served.rs"]
-mod common;
+use crate::common;
 use common::Served;
 use rmcp::ServiceExt;
 use rmcp::model::CallToolRequestParams;

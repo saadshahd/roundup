@@ -1,23 +1,12 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-#![allow(clippy::panic, clippy::indexing_slicing)]
-#[path = "e2e/contexts.rs"]
 mod contexts;
-#[path = "e2e/daemon.rs"]
-#[allow(dead_code)]
-mod daemon;
-#[path = "e2e/door_mcp.rs"]
 mod door_mcp;
-#[path = "e2e/identity.rs"]
 mod identity;
-#[path = "e2e/notes.rs"]
 mod notes;
-#[path = "e2e/public_discovery.rs"]
 mod public_discovery;
-#[path = "e2e/terminals.rs"]
 mod terminals;
-#[path = "e2e/wake.rs"]
 mod wake;
 
+use crate::daemon;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -325,7 +314,6 @@ async fn a33_reading(client: &rpc::Client, id: &str, kind: Kind) -> contracts::S
     }
 }
 
-#[path = "e2e/todo_waits.rs"]
 mod todo_waits;
 
 async fn x12_open_write_close(project_owned: bool) {

@@ -13,7 +13,7 @@ const REQUESTS: &str = concat!(
 );
 
 pub(crate) fn read_limits(now: i64, bound: Duration) -> Result<Groups, String> {
-    let bin = super::BIN.chosen();
+    let bin = super::launch::BIN.chosen();
     let output = run(&bin, &["app-server"], REQUESTS, answered, bound)?;
     parse_rate_limits(&output, now).map(|reading| vec![(String::new(), reading)])
 }
