@@ -455,7 +455,6 @@ impl Host {
             &module,
             manifest.granted.clone(),
             log.as_deref(),
-            &self.secret_env(manifest),
         ) {
             Ok(started) => started,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -591,6 +590,7 @@ impl Host {
             return match function {
                 "get" => self.settings_get(daemon, manifest),
                 "set" => self.settings_set(daemon, manifest, params),
+                "secret" => self.settings_secret(manifest, &params),
                 _ => Err(RpcError::method_not_found(path)),
             };
         }

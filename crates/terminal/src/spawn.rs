@@ -37,6 +37,7 @@ impl Terminals {
         }
     }
 
+    #[async_recursion::async_recursion]
     pub(super) async fn start(
         &self,
         params: SpawnParams,

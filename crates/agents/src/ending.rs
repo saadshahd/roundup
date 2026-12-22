@@ -320,6 +320,7 @@ impl Shared {
             .await
     }
 
+    #[async_recursion::async_recursion]
     pub(super) async fn end_with(
         &self,
         actor: Actor,

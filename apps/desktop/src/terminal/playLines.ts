@@ -1,4 +1,5 @@
 import type { Terminal } from "@xterm/xterm";
+import { rowAt, wrapEnd, wrapStart } from "./rows";
 
 /** U7889a: a printed command on screen: the view row it starts on, the rows it wraps over and its text. */
 export type PlayLine = { row: number; span: number; command: string };
@@ -18,23 +19,16 @@ type Logical = { first: number; last: number; text: string };
 const logicalLines = (terminal: Pick<Terminal, "buffer" | "rows">): Logical[] => {
   const buffer = terminal.buffer.active;
   const logical: Logical[] = [];
-  let first = buffer.viewportY;
-
-  while (first > 0 && buffer.getLine(first)?.isWrapped) first--;
-
+  let first = wrapStart(buffer, buffer.viewportY);
   const end = buffer.viewportY + terminal.rows;
 
   while (first < end) {
-    let last = first;
+    const last = wrapEnd(buffer, first);
     // A row that continues into the next fills the pane, so every row but the last keeps its trailing cells.
     let text = "";
 
-    for (let next = buffer.getLine(last + 1); next?.isWrapped; next = buffer.getLine(last + 1)) {
-      text += buffer.getLine(last)?.translateToString(false) ?? "";
-      last++;
-    }
+    for (let row = first; row <= last; row++) text += rowAt(buffer, row)?.translateToString(row === last) ?? "";
 
-    text += buffer.getLine(last)?.translateToString(true) ?? "";
     logical.push({ first, last, text });
     first = last + 1;
   }

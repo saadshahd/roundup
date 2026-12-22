@@ -364,6 +364,8 @@ export const copy = {
   secretSaving: sharedCopy.saving,
   secretSet: "Set",
   secretNotSet: "Not set",
+  secretAdd: "Add key",
+  secretHint: (name: string) => `roundup keeps it in the Keychain. It reads it only when ${name} runs.`,
   headerName: "Header name",
   headerValue: "Header value",
   commandWaits: "Waits for Allow",
