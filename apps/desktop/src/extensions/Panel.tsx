@@ -469,7 +469,7 @@ const defaultOf = (panel: Panel, chosen: string | undefined): string | undefined
   return undefined;
 };
 
-const ExtensionPanel = (props: { id: string; name: string; down: boolean; health: string | null | undefined }) => {
+const ExtensionPanel = (props: { id: string; name: string; down: boolean; health: string | null | undefined; failure?: string | null }) => {
   const { panels, app, rail, project } = useConnectedProject();
   const dir = () => dirOf(props.id);
   const [focused, setFocused] = createSignal(false);
@@ -611,6 +611,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
     }}
     onFocusIn={() => setFocused(true)} onFocusOut={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
     <Show when={props.down && drawing()}><p class="panel-health">{props.health}</p></Show>
+    <Show when={props.failure}>{line => <p class="panel-empty" role="alert">{line()}</p>}</Show>
     <Show when={drawing()} keyed fallback={<Show when={props.down} fallback={<p class="panel-empty">{copy.beforeShow}</p>}><EmptyState art="sitting-reading" {...{ title: copy.off(props.name, project.name) }} line={copy.turnItOn} action={<BusyButton kind="primary" busyLabel={copy.sending} onClick={() => app.rpc("extension.setOn", { dir: dir(), on: true })}>{copy.turnOn(props.name)}</BusyButton>} /></Show>}>
       {({ panel, render }) => draw(panel.root, contextOf({ panel, render }))}
     </Show>
@@ -634,23 +635,24 @@ export const ExtensionCentre = () => {
     return node?.kind === "extension" ? node : undefined;
   });
 
+  const live = createMemo(() => selected()?.state === "stopped" ? undefined : selected()?.name);
+
   const [failure, setFailure] = createSignal<string | null>(null);
   let before: string | undefined;
 
-  createEffect(() => selected()?.name, name => {
+  createEffect(live, name => {
     const left = before;
 
     before = name;
 
     setFailure(null);
 
-    if (left !== undefined && left !== name) void tellSelected(app, left, false).catch((error: Error) => setFailure(error.message));
+    if (left !== undefined && left !== name) void tellSelected(app, left, false).catch((error: Error) => setFailure(copy.selectFailed(left, error.message)));
 
-    if (name !== undefined) void tellSelected(app, name, true).catch((error: Error) => setFailure(error.message));
+    if (name !== undefined) void tellSelected(app, name, true).catch((error: Error) => setFailure(copy.selectFailed(name, error.message)));
   });
 
   return <Show when={selected()}>{node => <>
-    <Show when={failure()}>{line => <p class="panel-health">{line()}</p>}</Show>
-    <ExtensionPanel id={node().id} name={node().name} down={node().state === "stopped"} health={node().health} />
+    <ExtensionPanel id={node().id} name={node().name} down={node().state === "stopped"} health={node().health} failure={failure()} />
   </>}</Show>;
 };
