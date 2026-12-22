@@ -42,15 +42,15 @@ impl Agents {
         let branch = branch.map(str::to_owned);
         let from = base.map(str::to_owned);
         let planning = std::time::Instant::now();
-        let mut plan = tokio::task::spawn_blocking(move || match elsewhere {
+        let plan = tokio::task::spawn_blocking(move || match elsewhere {
             Some(machine) => {
                 unbounded.plan_in_clone(&plan_project, machine, &plan_id, branch.as_deref())
             }
             None => git.plan_from(&plan_project, &plan_id, branch.as_deref(), from.as_deref()),
         })
         .await
-        .map_err(RpcError::internal)??;
-        worktree::spawn_trace(id, "plan", planning);
+        .map_err(RpcError::internal)?;
+        let mut plan = worktree::spawn_stage(id, "plan", planning, plan)?;
         let spare = match plan.worktree.location {
             None => self.shared.claim_spare(),
             Some(_) => None,
