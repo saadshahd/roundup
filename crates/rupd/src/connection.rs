@@ -12,8 +12,6 @@ pub(crate) enum Frame {
     /// as they are.
     Output([u8; rpc::output_frame::HEAD], Arc<[u8]>),
     Shared(bytes::Bytes),
-    /// EO1b: a reply whose sender hears when the socket took it. A caller that hung up never
-    /// takes it, and the dropped sender says so.
     Answer(Value, tokio::sync::oneshot::Sender<()>),
 }
 

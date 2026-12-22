@@ -112,7 +112,6 @@ pub(crate) struct Policy {
     pub(crate) serial: Serial,
     /// The wire reader dispatches it before it reads the next request.
     pub(crate) settles: bool,
-    /// EO1b: the same call from a caller that never read the first answer gets that answer.
     pub(crate) once: bool,
 }
 

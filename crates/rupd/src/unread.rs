@@ -10,7 +10,6 @@ use tokio::time::Instant;
 
 use crate::connection::Frame;
 
-/// EO1b: how long an answer no caller read waits for the same call. A later one is a new call.
 pub(crate) const KEPT: Duration = Duration::from_secs(10 * 60);
 
 struct Kept {
@@ -26,8 +25,6 @@ impl Kept {
 
 type Slot = Arc<tokio::sync::Mutex<Option<Kept>>>;
 
-/// EO1b: the answers whose callers hung up before reading them. The same call from the same
-/// actor gets the kept answer instead of running again, and waits while the first still runs.
 #[derive(Default)]
 pub(crate) struct Unread(parking_lot::Mutex<HashMap<String, Slot>>);
 
