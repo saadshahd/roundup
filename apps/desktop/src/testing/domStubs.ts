@@ -1,16 +1,20 @@
 import { useBrowserStorage } from "../state/storage";
 import { configure, fireEvent } from "@solidjs/testing-library";
 import { flush } from "solid-js";
-import { afterEach, beforeEach } from "vitest";
-import { settled } from "../changes/chunks";
+import { afterAll, beforeEach, vi } from "vitest";
 import { isFocusFromKeyboard } from "@ui-sdk/core";
 
 useBrowserStorage(window.localStorage);
 
 beforeEach(() => useBrowserStorage(window.localStorage));
 
-// Opening the Worktree panel starts two lazy chunks; one landing after jsdom is gone fails the lane with an Unhandled Error.
-afterEach(settled);
+const later = window.setTimeout.bind(window);
+
+afterAll(async () => {
+  await vi.dynamicImportSettled();
+  await new Promise(resolve => later(resolve, 200));
+  await vi.dynamicImportSettled();
+});
 
 // A lazily mounted tab (Todos, Progress) on a CPU-starved shard outlasts the 1000 ms default of `waitFor` and `findBy`; the 15 s test timeout decides instead.
 configure({
