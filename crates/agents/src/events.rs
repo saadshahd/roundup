@@ -658,8 +658,8 @@ impl Shared {
             Effect::AckInterrupt => {
                 if let Some(waiting) = run.take_interrupt() {
                     let _ = waiting.send(());
-                    claude_code::toolcall::interrupt(&mut agent_facts.tool_call, (self.clock)());
                 }
+                claude_code::toolcall::interrupt(&mut agent_facts.tool_call, (self.clock)());
             }
             Effect::Exit => {
                 run.exit();
