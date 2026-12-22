@@ -423,6 +423,30 @@ async fn stub_opencode(run: &Run) {
 }
 
 #[tokio::test]
+async fn ar1_a_model_named_without_an_engine_routes_to_an_engine_that_lists_it() {
+    let run = Run::start().await;
+    stub_opencode(&run).await;
+    let door = run
+        .user
+        .request("rail.createWorkstream", json!({"name":"work"}))
+        .await
+        .unwrap();
+    run.user
+        .request(
+            "rail.startDoor",
+            json!({"id":door["id"], "model":"sonnet", "effort":"high"}),
+        )
+        .await
+        .unwrap();
+    let node = node_of(&run, &door["id"]).await;
+    assert_eq!(
+        (&node["engine"], &node["model"], &node["effort"]),
+        (&json!("claude-code"), &json!("sonnet"), &json!("high")),
+        "{node}"
+    );
+}
+
+#[tokio::test]
 async fn ar1_a_door_role_saved_on_auto_routes_a_start_naming_no_engine() {
     let run = Run::start().await;
     stub_opencode(&run).await;

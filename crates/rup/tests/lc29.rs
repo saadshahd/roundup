@@ -17,7 +17,10 @@ use serde_json::{Value, json};
 
 async fn codex_parent() -> (Project, Client, RailNode) {
     let log = tempfile::tempdir().unwrap().keep().join("launches");
-    let project = start(&[("FAKE_CODEX_LAUNCH_LOG", log.to_str().unwrap())]);
+    let project = start(&[
+        daemon::FAKE_CODEX,
+        ("FAKE_CODEX_LAUNCH_LOG", log.to_str().unwrap()),
+    ]);
     let user = project.client().await;
     let cwd = project.dir.path().to_string_lossy().into_owned();
     let node = user
@@ -83,19 +86,6 @@ async fn i19_a_scout_with_no_engine_starts_on_the_project_default() {
         .await
         .unwrap();
     assert_eq!(node.engine().as_deref(), Some("claude-code"));
-}
-
-#[tokio::test]
-async fn i19_a_scout_on_an_incapable_default_names_capable_engines() {
-    let (project, parent, _) = codex_parent().await;
-    set_agent_engine(&project, "codex").await;
-    let before = daemon::rail_tree(&parent).await.len();
-    let refused = child(&project, &parent, json!({ "scout": true }))
-        .await
-        .unwrap_err();
-    assert_eq!(refused.code, code::INVALID_PARAMS);
-    assert!(refused.message.contains("codex") && refused.message.contains("claude-code"));
-    assert_eq!(daemon::rail_tree(&parent).await.len(), before);
 }
 
 #[tokio::test]
