@@ -122,11 +122,19 @@ async fn ts22_a_directory_mention_is_not_a_question() {
 async fn tw1_no_other_event_ends_an_open_trust_prompt() {
     let answered = tempfile::tempdir().unwrap().keep().join("answered");
     let now = Arc::new(AtomicI64::new(0));
-    let script =
-        answering(&answered).replacen("while", "printf '\\033]0;✳ Working\\007'\nwhile", 1);
+    let titled = answered.with_file_name("titled");
+    let script = answering(&answered).replacen(
+        "while",
+        &format!(
+            "while [ ! -f {t} ]; do sleep 0.1; done\nprintf '\\033]0;✳ Working\\007'\nwhile",
+            t = titled.display()
+        ),
+        1,
+    );
     let (f, id, _) = spawned(&script, Arc::clone(&now)).await;
     let tree = f.until(|t| status_of(t, &id).kind == Kind::NeedsYou).await;
     let held = status_of(&tree, &id).clone();
+    std::fs::write(&titled, "").unwrap();
 
     let attempt = f.attempt(&id).await;
     f.agents.deliver_for_test(&id).unwrap();

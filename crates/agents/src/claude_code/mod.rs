@@ -835,7 +835,7 @@ impl ClaudeCode {
             Observation::Signal(payload)
                 if self.pre_question
                     && matches!(
-                        payload["hook_event_name"].as_str(),
+                        payload.get("hook_event_name").and_then(Value::as_str),
                         Some("SessionStart" | "SessionEnd" | "Stop")
                     ) =>
             {
