@@ -127,6 +127,7 @@ struct Loaded {
     health: Option<String>,
     /// HU9: the settings its manifest declares.
     settings: Vec<contracts::extension::SettingDecl>,
+    last_answer: contracts::extension::LastAnswer,
     /// HU10: the one line its manifest gives for what it does.
     description: Option<String>,
     /// HU9, JR22: it has a switch this Project has not turned on, so it runs nowhere here.
@@ -405,6 +406,7 @@ impl Host {
                     shown: None,
                     health: None,
                     settings: manifest.settings.clone(),
+                    last_answer: contracts::extension::LastAnswer::default(),
                     description: manifest.description.clone(),
                     off: false,
                     bundled,

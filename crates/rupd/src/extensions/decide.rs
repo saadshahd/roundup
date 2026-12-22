@@ -3,27 +3,19 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use agents::claude_code::{Point, Provider, Toggles};
+use contracts::Actor;
+use contracts::EventData;
 use contracts::decide::{Answer, Question};
-use contracts::extension::Capability;
+use contracts::extension::{Capability, LastAnswer};
 use serde_json::{Value, json};
 
 use super::child::Child;
-use super::{Daemon, Host};
+use super::{Daemon, Host, settings};
 
 pub(crate) struct Decides(pub(crate) Weak<Daemon>);
 
 fn flag(set: &std::collections::BTreeMap<String, Value>, name: &str) -> bool {
     set.get(name) == Some(&Value::Bool(true))
-}
-
-fn point_name(point: Point) -> &'static str {
-    match point {
-        Point::StopJudge => "stopJudge",
-        Point::Placement => "placement",
-        Point::StartScreen => "startScreen",
-        Point::ScreenAsk => "screenAsk",
-        Point::PermissionAdvice => "permissionAdvice",
-    }
 }
 
 impl Host {
@@ -35,7 +27,8 @@ impl Host {
             .filter(|(_, loaded)| loaded.granted.contains(&Capability::Decide) && !loaded.off)
             .filter_map(|(dir, loaded)| {
                 let child = loaded.live.clone()?;
-                let (_, set) = self.state_of(daemon, dir).ok()?;
+                let (_, saved) = daemon.agents.extension_state(dir).ok()?;
+                let set = settings::over_defaults(&loaded.settings, saved);
                 let toggles = Toggles {
                     stop_judge: flag(&set, "stopJudge"),
                     placement: flag(&set, "placement"),
@@ -50,6 +43,57 @@ impl Host {
                 Some((dir.clone(), loaded.name.clone(), child, toggles))
             })
             .collect()
+    }
+
+    fn keep_answer(
+        &self,
+        dir: &str,
+        child: &Arc<Child>,
+        point: Point,
+        outcome: &Result<Vec<Answer>, String>,
+        took: Duration,
+    ) {
+        let mut state = self.state.lock();
+        let Some(loaded) = state.loaded.get_mut(dir).filter(|loaded| {
+            loaded
+                .live
+                .as_ref()
+                .is_none_or(|live| Arc::ptr_eq(live, child))
+        }) else {
+            return;
+        };
+        let at = provenance::now_ms();
+        let label = loaded
+            .settings
+            .iter()
+            .find(|decl| decl.name == point.name())
+            .map_or_else(|| point.name().to_owned(), |decl| decl.label.clone());
+        let verdict = outcome
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|answers| point.verdict(answers));
+        loaded.last_answer = match verdict {
+            Ok(verdict) => LastAnswer::Answered {
+                at,
+                point: label,
+                verdict,
+                ms: u32::try_from(took.as_millis()).unwrap_or(u32::MAX),
+            },
+            Err(cause) => LastAnswer::Failed {
+                at,
+                point: label,
+                cause,
+            },
+        };
+    }
+
+    pub(super) fn last_answer(&self, dir: &str) -> Option<LastAnswer> {
+        self.state
+            .lock()
+            .loaded
+            .get(dir)
+            .filter(|loaded| loaded.granted.contains(&Capability::Decide) && !loaded.off)
+            .map(|loaded| loaded.last_answer.clone())
     }
 
     pub(super) fn problem_of(&self, daemon: &Daemon, dir: &str, cause: String) {
@@ -151,13 +195,21 @@ impl Provider for Decides {
             .into_iter()
             .find(|(_, _, _, toggles)| toggles.on_or_shadow(point))
             .ok_or("no Extension granted decide is on for this point")?;
-        let outcome = child
-            .decide(point_name(point), state, questions, bound)
-            .await;
-        if let Err(cause) = &outcome {
-            daemon.extensions.problem_of(&daemon, &dir, cause.clone());
-        }
-        outcome
+        let asked = tokio::spawn(async move {
+            let started = std::time::Instant::now();
+            let outcome = child.decide(point.name(), state, questions, bound).await;
+            daemon
+                .extensions
+                .keep_answer(&dir, &child, point, &outcome, started.elapsed());
+            daemon
+                .bus
+                .emit(Actor::daemon(), EventData::ExtensionAnswered);
+            if let Err(cause) = &outcome {
+                daemon.extensions.problem_of(&daemon, &dir, cause.clone());
+            }
+            outcome
+        });
+        asked.await.map_err(|err| err.to_string())?
     }
 
     fn toggles(&self) -> Option<Toggles> {
