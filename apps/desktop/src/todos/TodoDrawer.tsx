@@ -1,3 +1,4 @@
+import PQueue from "p-queue";
 import { applied, applying, type Applied } from "../app/pending";
 import { historyRegion } from "../keys/focus";
 import { captureFocus, keepRegionFocus } from "../keys/focus";
@@ -155,7 +156,7 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
   });
 
   const [answered, setAnswered] = createSignal<Todo | null>(null);
-  let picks: Promise<unknown> = Promise.resolve();
+  const picks = new PQueue({ concurrency: 1 });
 
   createEffect(createMemo(() => todo()?.blockers.join(",")), () => { setAnswered(null); }, { defer: true });
 
@@ -222,11 +223,7 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
 
     const pick = () => choose().finally(dispose);
 
-    picks = picks.then(pick, (bug) => {
-      reportError(bug);
-
-      return pick();
-    });
+    void picks.add(pick).catch(bug => reportError(bug));
   };
 
   const remove = () => {

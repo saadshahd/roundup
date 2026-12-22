@@ -1,3 +1,4 @@
+import { dequal } from "dequal";
 import { plainFailure } from "../app/refusalCopy";
 import { doorStatus } from "../state/doorNode";
 import "../ui/Row.css";
@@ -131,7 +132,7 @@ export const AskBar = () => {
     if (!draft || !field?.isConnected) return;
     const selection = { start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection };
 
-    if (JSON.stringify(draft.selection) !== JSON.stringify(selection)) drafts.setSelection(draft.revision, selection);
+    if (!dequal(draft.selection, selection)) drafts.setSelection(draft.revision, selection);
   };
 
   const restoreSelection = (element: HTMLTextAreaElement) => {
