@@ -78,15 +78,6 @@ impl Agents {
         }
     }
 
-    pub fn guard_terminal_show(
-        &self,
-        actor: &Actor,
-        terminal: &str,
-        owner: Option<&str>,
-    ) -> Result<(), RpcError> {
-        self.shared.guard_terminal_show(actor, terminal, owner)
-    }
-
     pub fn guard_route(&self, actor: &Actor, params: &Value) -> Result<(), RpcError> {
         self.shared.guard_route(actor, params)
     }

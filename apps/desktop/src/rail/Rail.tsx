@@ -33,7 +33,7 @@ import { createRailMenu } from "./menu/model";
 import { offered } from "./menu/entries";
 import { isMode } from "./layout";
 import { ExtensionRow } from "./ExtensionRow";
-import { ancestorsOf, descendantsOf, isWorkstream, siblingsOf } from "../state/railTopology";
+import { ancestorsOf, descendantsOf, isWorkstream, selectionAfterRemoval, siblingsOf } from "../state/railTopology";
 import { RailRowView } from "./RailRow";
 import { ownedCount } from "../changes/owned";
 import { focusedRowId, keptMarks, keyedRowIdAt, ROW, rowIdAt, strandedRow, type RowActions } from "./rows";
@@ -44,7 +44,6 @@ import { contextMenu } from "../ui/contextMenu";
 import { draftsOf } from "../state/railStorage";
 import { createRailDrag } from "./drag";
 import { makeEventListener } from "@solid-primitives/event-listener";
-import { afterElseBefore } from "../keys/survivor";
 import { RailToggle } from "./RailToggle";
 import { bandOpen, createRailTree, laterBand, laterCount, sameList, sections, setBandOpen } from "./railTree";
 import { laterEntry } from "./later";
@@ -352,12 +351,11 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const selectedNodes = () => nodeRows().flatMap(row => isSelected(row.node.id) ? [row.node] : []);
 
   const removeSelection = (chosen = selectedNodes()) => {
-    const before = nodeIds();
-    const last = Math.max(...chosen.map(node => before.indexOf(node.id)));
+    const after = selectionAfterRemoval(rail.nodes.map(node => ({ ...node })), nodeIds(), rail.selected(), chosen);
     void menu.requestRemoveSelection(chosen, () => {
       void rail.refresh().then(() => {
         const survivors = new Set(nodeIds());
-        const next = afterElseBefore(before, before[last]!, id => survivors.has(id));
+        const next = after(id => survivors.has(id));
         setSelected(next ? [next] : []);
         rail.select(next ?? null);
 
@@ -405,7 +403,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     return ids.find((id) => id === selected) ?? ids[0] ?? null;
   });
 
-  /** U358, U6171a: `⇧⌘⌫` anywhere in the window takes the row menu's `remove` for the selected row; the selection then moves to the next row, else the previous, and focus stays in the Rail. A repeat acts on nothing. */
+  /** U358, U6171a: `⇧⌘⌫` anywhere in the window takes the row menu's `remove` for the selected row; the selection then moves to the next row, else the previous, and focus stays in the Rail. A repeat acts on nothing. RSW1: a failed removal leaves another open row selected. */
   const removeSelected = (repeat: boolean) => {
     if (!repeat && selectedNodes().length > 1) {
       removeSelection();
@@ -420,7 +418,8 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     if (repeat || !node || !row) return;
 
     const ids = nodeIds();
-    const next = afterElseBefore(ids, node.id, each => each !== node.id);
+    const open = rail.selected();
+    const next = selectionAfterRemoval(rail.nodes, ids, open, [node])(each => each !== node.id);
     const go = (id: string) => { setSelected([id]); rail.select(id); focusRow(id); };
 
     menu.requestRemove(node, rail.exitOf(node), () => untrack(() => {
@@ -429,7 +428,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       go(next);
 
       // U358: a failed removal returns its row, and the selection with it unless the user moved on.
-      return () => untrack(() => { if (rail.selected() === next) go(node.id); });
+      return () => untrack(() => { if (next !== open && rail.selected() === next) go(node.id); });
     }));
   };
 

@@ -5,9 +5,8 @@
 //! `docs/evidence/crates/agents/evidence/z3802d/README.md`) or the Project is on a Machine.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 
 use contracts::agent::{ChangedStatus, WorktreeState};
 use git2::{
@@ -15,16 +14,13 @@ use git2::{
     StatusShow, Tree,
 };
 
-use hashlink::LruCache;
-
 use super::landed::JUDGED;
 use super::removal::made_record;
 use super::{Git, Worktree, canonical_path};
+use facts::Commits;
 
 /// More changed paths than this at once read the whole status, once, in place of a read each.
 const PATHS: usize = 64;
-const PATCH_IDS: usize = 4096;
-const SHAPES: usize = 16_384;
 const UPSTREAM: usize = 2048;
 
 /// One entry as `git status --porcelain -z` prints it: its index and working letters, and the path
@@ -68,6 +64,7 @@ pub(crate) struct Reads {
     pub(crate) counts: usize,
     pub(crate) patches: usize,
     pub(crate) shapes: usize,
+    pub(crate) integrated: usize,
 }
 
 /// A Worktree's status entries, ahead and behind, and which of its changes the Base's upstream
@@ -93,72 +90,6 @@ pub(crate) struct Fold {
     unread: usize,
     reads: Reads,
     commits: Arc<Commits>,
-}
-
-pub(crate) struct Commits(Mutex<Known>);
-
-struct Known {
-    shapes: LruCache<Oid, Option<u64>>,
-    patch_ids: LruCache<Oid, Option<Oid>>,
-}
-
-impl Default for Commits {
-    fn default() -> Self {
-        Self(Mutex::new(Known {
-            shapes: LruCache::new(SHAPES),
-            patch_ids: LruCache::new(PATCH_IDS),
-        }))
-    }
-}
-
-impl Commits {
-    fn shape(
-        &self,
-        repo: &Repository,
-        oid: Oid,
-        reads: &mut Reads,
-    ) -> Result<Option<u64>, git2::Error> {
-        self.known(
-            oid,
-            |known| &mut known.shapes,
-            &mut reads.shapes,
-            || shape(repo, oid),
-        )
-    }
-
-    fn patch_id(
-        &self,
-        repo: &Repository,
-        oid: Oid,
-        reads: &mut Reads,
-    ) -> Result<Option<Oid>, git2::Error> {
-        self.known(
-            oid,
-            |known| &mut known.patch_ids,
-            &mut reads.patches,
-            || patch_id(repo, oid),
-        )
-    }
-
-    fn known<T: Copy>(
-        &self,
-        oid: Oid,
-        table: fn(&mut Known) -> &mut LruCache<Oid, T>,
-        read_count: &mut usize,
-        read: impl FnOnce() -> Result<T, git2::Error>,
-    ) -> Result<T, git2::Error> {
-        if let Some(fact) = table(&mut self.lock()).get(&oid) {
-            return Ok(*fact);
-        }
-        let fact = read()?;
-        *read_count += 1;
-        table(&mut self.lock()).insert(oid, fact);
-        Ok(fact)
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Known> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
-    }
 }
 
 impl Git {
@@ -358,7 +289,8 @@ impl Fold {
         };
         self.integrated = match (self.branch, self.upstream.or(self.base)) {
             (Some(branch), Some(target)) => {
-                integrated(repo, &self.commits, &mut self.reads, branch, target)?
+                self.commits
+                    .integrated(repo, &mut self.reads, branch, target)?
             }
             _ => false,
         };
@@ -684,7 +616,7 @@ fn beyond_every_ref(repo: &Repository, branch: &str, tips: &[Oid]) -> Result<usi
 
 /// U7371b: `branch` has commits `target` lacks, and their change is already in `target`: each one's
 /// patch is there, or merging `branch` into `target` changes nothing (a squash).
-fn integrated(
+pub(super) fn integrated(
     repo: &Repository,
     commits: &Commits,
     reads: &mut Reads,
@@ -759,14 +691,14 @@ fn unlanded_commits(
 }
 
 /// A commit's patch id; none for a merge, which git never matches by patch.
-fn patch_id(repo: &Repository, oid: Oid) -> Result<Option<Oid>, git2::Error> {
+pub(super) fn patch_id(repo: &Repository, oid: Oid) -> Result<Option<Oid>, git2::Error> {
     let mut options = DiffOptions::new();
     options.show_binary(true);
     let diff = commit_diff(repo, oid, &mut options)?;
     diff.map(|diff| diff.patchid(None)).transpose()
 }
 
-fn shape(repo: &Repository, oid: Oid) -> Result<Option<u64>, git2::Error> {
+pub(super) fn shape(repo: &Repository, oid: Oid) -> Result<Option<u64>, git2::Error> {
     let commit = repo.find_commit(oid)?;
     let parent = match commit.parent_count() {
         0 => None,
@@ -781,9 +713,13 @@ fn shape(repo: &Repository, oid: Oid) -> Result<Option<u64>, git2::Error> {
         &mut Vec::new(),
         &mut paths,
     )?;
-    let mut hasher = DefaultHasher::new();
-    paths.hash(&mut hasher);
-    Ok(Some(hasher.finish()))
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for path in &paths {
+        for byte in path.iter().chain(&[0]) {
+            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    Ok(Some(hash))
 }
 
 fn changed_paths(
@@ -844,6 +780,9 @@ fn commit_diff<'repo>(
     repo.diff_tree_to_tree(parent.as_ref(), Some(&commit.tree()?), Some(options))
         .map(Some)
 }
+
+#[path = "facts.rs"]
+pub(super) mod facts;
 
 #[cfg(test)]
 #[path = "fold_tests.rs"]

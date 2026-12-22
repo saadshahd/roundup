@@ -845,7 +845,7 @@ impl Fixture {
         let params = serde_json::from_value(json!({"id": id, "request": "start"})).unwrap();
         let (restarted, _) = tokio::join!(
             self.agents
-                .restart_mode(&ctx, &params, std::time::Duration::from_secs(5)),
+                .restart_mode(&ctx, &params, "", std::time::Duration::from_secs(5)),
             async {
                 loop {
                     let started = self

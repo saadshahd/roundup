@@ -16,17 +16,14 @@ fn plan_of(engine: &str) -> &'static str {
 }
 
 fn installed(engine: &str) -> bool {
-    let (variable, name) = match models::adapter(Some(engine)) {
-        Ok(models::Adapter::ClaudeCode) => ("ROUNDUP_CLAUDE_BIN", "claude"),
-        Ok(models::Adapter::OpenCode) => ("ROUNDUP_OPENCODE_BIN", "opencode"),
-        Ok(models::Adapter::Codex) => ("ROUNDUP_CODEX_BIN", "codex"),
-        Ok(models::Adapter::Agy) => ("ROUNDUP_AGY_BIN", "agy"),
+    let bin = match models::adapter(Some(engine)) {
+        Ok(models::Adapter::ClaudeCode) => Launcher::BIN,
+        Ok(models::Adapter::OpenCode) => opencode::BIN,
+        Ok(models::Adapter::Codex) => codex::BIN,
+        Ok(models::Adapter::Agy) => agy::BIN,
         Err(_) => return false,
     };
-    let bin = std::env::var_os(variable)
-        .filter(|bin| !bin.is_empty())
-        .unwrap_or_else(|| name.into());
-    which::which(bin).is_ok()
+    which::which(bin.chosen()).is_ok()
 }
 
 fn limit_label(group: &str, window_secs: i64) -> String {

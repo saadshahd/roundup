@@ -89,6 +89,7 @@ pub struct SendParams {
     )]
     #[serde(default = "note_kind")]
     pub kind: MessageKind,
+    #[schemars(description = "The Message's words. Named `body`, not `text` or `message`.")]
     pub body: String,
     #[serde(rename = "replyTo", default)]
     pub reply_to: Option<u32>,
@@ -227,8 +228,7 @@ pub enum ConfidenceLevel {
     Low,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type, JsonSchema)]
 #[schemars(
     description = "How far to trust a result that rests on something its Agent could not check."
 )]
@@ -236,6 +236,42 @@ pub struct ResultConfidence {
     pub level: ConfidenceLevel,
     #[schemars(description = "What the result rests on that the Agent could not check.")]
     pub reason: crate::Text<1024>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename = "ResultConfidence")]
+struct ResultConfidenceShape {
+    level: ConfidenceLevel,
+    reason: crate::Text<1024>,
+}
+
+impl<'de> Deserialize<'de> for ResultConfidence {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Shape;
+        impl<'de> serde::de::Visitor<'de> for Shape {
+            type Value = ResultConfidence;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(
+                    "an object {\"level\": \"medium\" or \"low\", \"reason\": text}, with `level` and `reason`",
+                )
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let shape = ResultConfidenceShape::deserialize(
+                    serde::de::value::MapAccessDeserializer::new(map),
+                )?;
+                Ok(ResultConfidence {
+                    level: shape.level,
+                    reason: shape.reason,
+                })
+            }
+        }
+        deserializer.deserialize_map(Shape)
+    }
 }
 
 fn own_agent() -> String {
@@ -533,6 +569,17 @@ mod tests {
         ] {
             assert!(parse(json!({"confidence": confidence})).is_err(), "{why}");
         }
+    }
+
+    #[test]
+    fn u11822a_a_bare_string_confidence_is_refused_naming_level_and_reason() {
+        let error = parse(json!({"confidence": "medium"}))
+            .expect_err("a bare string is refused")
+            .to_string();
+        assert!(
+            error.contains("level") && error.contains("reason"),
+            "{error}"
+        );
     }
 
     #[test]
