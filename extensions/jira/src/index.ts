@@ -24,7 +24,7 @@ type Click = { readonly action: string; readonly args: { readonly key?: string; 
 
 type On = {
 	show(panel: Panel): Promise<void>;
-	(event: "action", spec: { name: string; label: string }, hook: (dollar: Dollar, request: { args: { readonly selected: boolean } }) => Promise<void>): object;
+	(event: "action", spec: { name: string; label: string; args?: readonly { key: string; type: "boolean"; required: boolean }[] }, hook: (dollar: Dollar, request: { args: { readonly selected: boolean } }) => Promise<void>): object;
 	(event: "click", hook: (dollar: Dollar, frame: Click) => Promise<void>): object;
 };
 
@@ -48,7 +48,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		open: async (url) => void execFile(process.platform === "darwin" ? "open" : "xdg-open", [url], () => undefined),
 	});
 
-	on("action", { name: "jira.selected", label: "Tell Jira whether its Mode is selected" }, async (_dollar, { args }) => {
+	on("action", { name: "jira.selected", label: "Tell Jira whether its Mode is selected", args: [{ key: "selected", type: "boolean", required: true }] }, async (_dollar, { args }) => {
 		await board.select(args.selected);
 	});
 

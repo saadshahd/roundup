@@ -1,5 +1,5 @@
 import "./styles.css";
-import { createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Element } from "@contracts/extension/Element";
 import type { Panel } from "@contracts/extension/Panel";
@@ -17,6 +17,7 @@ import { EmptyState } from "../ink/EmptyState";
 import { Field } from "../ui/Field";
 import type { Glyph } from "@contracts/extension/Glyph";
 import type { Shade } from "@contracts/extension/Shade";
+import type { AppSeam } from "../app/seam";
 import { copy } from "./copy";
 import { drawStatechart } from "./Statechart";
 import { PanelMenu, panelMenu } from "./PanelMenu";
@@ -618,8 +619,14 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
   </section>;
 };
 
+const tellSelected = async (app: AppSeam, name: string, selected: boolean) => {
+  const rows = await app.rpc("action.list", null);
+
+  if (rows.some(row => row.name === `${name}.selected`)) await app.rpc("action.run", { name: `${name}.selected`, args: [{ key: "selected", value: String(selected) }] });
+};
+
 export const ExtensionCentre = () => {
-  const { rail } = useConnectedProject();
+  const { rail, app } = useConnectedProject();
 
   const selected = createMemo(() => {
     const node = rail.nodes.find(each => each.id === rail.selected());
@@ -627,5 +634,23 @@ export const ExtensionCentre = () => {
     return node?.kind === "extension" ? node : undefined;
   });
 
-  return <Show when={selected()}>{node => <ExtensionPanel id={node().id} name={node().name} down={node().state === "stopped"} health={node().health} />}</Show>;
+  const [failure, setFailure] = createSignal<string | null>(null);
+  let before: string | undefined;
+
+  createEffect(() => selected()?.name, name => {
+    const left = before;
+
+    before = name;
+
+    setFailure(null);
+
+    if (left !== undefined && left !== name) void tellSelected(app, left, false).catch((error: Error) => setFailure(error.message));
+
+    if (name !== undefined) void tellSelected(app, name, true).catch((error: Error) => setFailure(error.message));
+  });
+
+  return <Show when={selected()}>{node => <>
+    <Show when={failure()}>{line => <p class="panel-health">{line()}</p>}</Show>
+    <ExtensionPanel id={node().id} name={node().name} down={node().state === "stopped"} health={node().health} />
+  </>}</Show>;
 };
