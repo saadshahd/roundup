@@ -46,7 +46,6 @@ packageExtensions:
   "tunnel-rat@0.1.2":
     peerDependencies:
       react: "*"
-  # Their .d.ts files import types they do not declare, which fails the desktop typecheck.
   "@lucide/solid":
     peerDependencies:
       "@solidjs/web": "*"
