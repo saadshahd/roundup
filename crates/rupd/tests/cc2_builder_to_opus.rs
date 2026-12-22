@@ -110,6 +110,31 @@ fn model_flag(launch: &Value) -> Option<String> {
     argv[at + 1].as_str().map(str::to_owned)
 }
 
+async fn spawn_from_door(run: &Run, extra: Value) -> Value {
+    let door = run
+        .user
+        .request(
+            "rail.createWorkstream",
+            json!({"name":"team","parent":null}),
+        )
+        .await
+        .unwrap();
+    let caller = Client::connect(&run.daemon.socket).await.unwrap();
+    caller
+        .request(
+            "daemon.identify",
+            json!({"actor":{"kind":"agent","id":door["id"]}}),
+        )
+        .await
+        .unwrap();
+    let mut params = json!({"name":"builder","cwd":run.dir.path(),"role":"job"});
+    params
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    caller.request("agent.spawn", params).await.unwrap()
+}
+
 async fn failed_check_moves_to_opus_once(spawn_engine: Option<&str>) {
     let run = Run::start_with(forge).await;
     run.user
@@ -183,14 +208,7 @@ async fn ar11_a_builder_routed_on_automatic_moves_to_opus_once_when_a_check_fail
 #[tokio::test]
 async fn ar11_a_builder_routed_on_automatic_starts_on_sonnet() {
     let run = Run::start_with(forge).await;
-    let node = run
-        .user
-        .request(
-            "agent.spawn",
-            json!({"name":"builder","cwd":run.dir.path(),"role":"job"}),
-        )
-        .await
-        .unwrap();
+    let node = spawn_from_door(&run, json!({})).await;
     let id = node["id"].as_str().unwrap();
     assert_eq!(model_of(&run, id).await.as_deref(), Some("sonnet"));
 }
@@ -217,14 +235,7 @@ async fn ar11_a_door_routed_on_automatic_is_not_started_on_haiku() {
 #[tokio::test]
 async fn ar11_a_start_naming_a_model_is_not_overridden_by_the_default() {
     let run = Run::start_with(forge).await;
-    let node = run
-        .user
-        .request(
-            "agent.spawn",
-            json!({"name":"builder","cwd":run.dir.path(),"role":"job","model":"opus"}),
-        )
-        .await
-        .unwrap();
+    let node = spawn_from_door(&run, json!({"model":"opus"})).await;
     let id = node["id"].as_str().unwrap();
     assert_eq!(model_of(&run, id).await.as_deref(), Some("opus"));
 }

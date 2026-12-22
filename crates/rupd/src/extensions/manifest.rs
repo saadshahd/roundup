@@ -37,6 +37,7 @@ pub(super) struct Manifest {
     /// HU9: the settings the manifest declares; an Extension that declares any is on only in the
     /// Projects where the owner turned it on.
     pub settings: Vec<SettingDecl>,
+    pub app_wide: bool,
     /// HU10: the one line the page shows under its switch, for what it does.
     pub description: Option<String>,
     /// HU61: the `rup <name> <command>` subcommands the manifest declares.
@@ -117,6 +118,7 @@ pub(super) fn read(path: &Path) -> Result<(std::path::PathBuf, Manifest), String
             dir: String::new(),
             granted: Vec::new(),
             settings: Vec::new(),
+            app_wide: false,
             description: None,
             commands: Vec::new(),
             version: None,
@@ -205,6 +207,7 @@ fn read_folder(folder: &Path) -> Result<Manifest, String> {
         dir: String::new(),
         granted: Vec::new(),
         settings: settings(&value, &at)?,
+        app_wide: app_wide(&value, &at)?,
         description: value
             .field("description")
             .as_str()
@@ -212,6 +215,16 @@ fn read_folder(folder: &Path) -> Result<Manifest, String> {
             .map(str::to_owned),
         commands,
     })
+}
+
+fn app_wide(manifest: &Value, at: &str) -> Result<bool, String> {
+    match manifest.get("scope").filter(|scope| !scope.is_null()) {
+        None => Ok(false),
+        Some(scope) if scope.as_str() == Some("app") => Ok(true),
+        Some(scope) => Err(format!(
+            "{at}: \"scope\" is {scope}; the only scope is \"app\""
+        )),
+    }
 }
 
 /// HU61: `commands`, absent for none; each has a name, a one-line summary and its arguments, and the

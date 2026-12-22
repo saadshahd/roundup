@@ -52,8 +52,26 @@ impl Agents {
         effort: Option<String>,
         only: impl Fn(&str) -> bool,
     ) -> Result<models::Resolved, RpcError> {
+        let lists =
+            |id: &str| models::check_listed(Some(id), model.as_deref(), effort.as_deref()).is_ok();
+        let listed = models::list()
+            .engines
+            .iter()
+            .any(|offer| only(&offer.id) && lists(&offer.id));
+        if !listed {
+            models::check_listed(
+                Some(&models::current()),
+                model.as_deref(),
+                effort.as_deref(),
+            )?;
+        }
         let history = self.shared.rail().route_history(class.name(), self.now())?;
-        let routed = models::route_auto(class, only, &history, limits::global())?;
+        let routed = models::route_auto(
+            class,
+            |id| only(id) && lists(id),
+            &history,
+            limits::global(),
+        )?;
         let on_claude_code = claude_code::engines()
             .iter()
             .any(|(id, _)| *id == routed.engine);

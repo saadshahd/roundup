@@ -6,7 +6,7 @@ mod rupd_harness;
 use rpc::{Client, RpcError};
 use serde_json::{Value, json};
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -47,11 +47,11 @@ impl Attested {
         let data = base.join(format!("data-{project}"));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::create_dir_all(&data).unwrap();
-        let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
-        Self::start_with(&bin, &folder, |command| {
+        let rup = Path::new(env!("CARGO_BIN_EXE_rupd")).with_file_name("rup");
+        Self::start_with(&folder, |command| {
             command
                 .env("HOME", base.join("home"))
-                .env("ROUNDUP_RUP_BIN", bin.with_file_name("rup"))
+                .env("ROUNDUP_RUP_BIN", rup)
                 .env("ROUNDUP_SIDECAR_DIR", base.join("unused-sidecar"))
                 .env("CLAUDE_CONFIG_DIR", base.join("config"))
                 .env("ROUNDUP_DATA_DIR", data);
@@ -59,7 +59,8 @@ impl Attested {
         })
     }
 
-    pub fn start_with(bin: &Path, project: &Path, configure: impl FnOnce(&mut Command)) -> Self {
+    pub fn start_with(project: &Path, configure: impl FnOnce(&mut Command)) -> Self {
+        let bin = Path::new(env!("CARGO_BIN_EXE_rupd"));
         let mut rupd = rupd_harness::start(bin, project, true, |command| {
             command.arg("--notify-bound").stdout(Stdio::piped());
             configure(command);
