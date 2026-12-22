@@ -74,7 +74,7 @@ const cycle = async (lane: LaneBrowser, covered: boolean, shelf: boolean) => {
 // CI5527b: four cases at three slots ran in two waves (50 s, then 39 s); four slots run them in one.
 vi.setConfig({ maxConcurrency: 4 });
 
-// One case per background state; a Pad opens in the centre (PA8), so only a Todo fills the Drawer. Each case costs ~50 s of per-key browser round trips.
+// One case per background state, each outlasting a failure Toast's 10 s, so the pointer rests on the stack to hold it (UNL2a), again after each window blur, which Tab leaving the page causes; a Pad opens in the centre (PA8), so only a Todo fills the Drawer. Each case costs ~50 s of per-key browser round trips.
 const backgrounds = ["save", "project-failure"] as const;
 
 it.concurrent.each(backgrounds)(
@@ -137,6 +137,9 @@ it.concurrent.each(backgrounds)(
 
     await lane.until(`!!document.querySelector(${JSON.stringify(target)})`);
     await lane.evaluate(`(() => {
+      const restPointer = () => document.querySelector('.app-toasts').dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+      restPointer();
+      addEventListener('blur', restPointer);
       window.__covered = { centre: document.querySelector('.centre'), button: document.querySelector(${JSON.stringify(target)}), writes: window.__writes, actions:0 };
       window.__covered.text = window.__covered.button.parentElement.textContent;
       window.__covered.button.addEventListener('click', () => window.__covered.actions++);
@@ -186,10 +189,9 @@ it.concurrent.each(backgrounds)(
     await lane.browser("focus", target);
     await lane.browser("press", "Enter");
 
-    if (background === "save") {
-      await lane.until("!document.querySelector('.app-toast [role=alert]')");
-      expect(await lane.evaluate("(async () => (await import('/src/settings/preferences.ts')).appSettings().fontFamily)()")).toBe("Original font 雪");
-    } else await lane.until(`!document.querySelector(${JSON.stringify(target)})`);
+    await lane.until(`!document.querySelector(${JSON.stringify(target)})`);
+
+    if (background === "save") expect(await lane.evaluate("(async () => (await import('/src/settings/preferences.ts')).appSettings().fontFamily)()")).toBe("Original font 雪");
   } finally {
     try { if (recording) await lane.browser("record", "stop"); }
     finally { await lane.close(); }
