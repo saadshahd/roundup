@@ -110,8 +110,7 @@ fn model_flag(launch: &Value) -> Option<String> {
     argv[at + 1].as_str().map(str::to_owned)
 }
 
-#[tokio::test]
-async fn cc2_a_failed_check_moves_a_builder_to_opus_once() {
+async fn failed_check_moves_to_opus_once(spawn_engine: Option<&str>) {
     let run = Run::start_with(forge).await;
     run.user
         .request("project.setWorktrees", json!({"on": true, "check": null}))
@@ -133,13 +132,11 @@ async fn cc2_a_failed_check_moves_a_builder_to_opus_once() {
         )
         .await
         .unwrap();
-    let node = caller
-        .request(
-            "agent.spawn",
-            json!({"name":"builder","cwd":run.dir.path(),"role":"job"}),
-        )
-        .await
-        .unwrap();
+    let mut params = json!({"name":"builder","cwd":run.dir.path(),"role":"job"});
+    if let Some(engine) = spawn_engine {
+        params["engine"] = json!(engine);
+    }
+    let node = caller.request("agent.spawn", params).await.unwrap();
     let id = node["id"].as_str().unwrap().to_owned();
     tokio::time::timeout(BOUND, async {
         while model_of(&run, &id).await.as_deref() != Some("opus") {
@@ -174,6 +171,16 @@ async fn cc2_a_failed_check_moves_a_builder_to_opus_once() {
 }
 
 #[tokio::test]
+async fn cc2_a_failed_check_moves_a_builder_to_opus_once() {
+    failed_check_moves_to_opus_once(Some("claude-code")).await;
+}
+
+#[tokio::test]
+async fn ar11_a_builder_routed_on_automatic_moves_to_opus_once_when_a_check_fails() {
+    failed_check_moves_to_opus_once(None).await;
+}
+
+#[tokio::test]
 async fn ar11_a_builder_routed_on_automatic_starts_on_sonnet() {
     let run = Run::start_with(forge).await;
     let node = run
@@ -204,7 +211,7 @@ async fn ar11_a_door_routed_on_automatic_is_not_started_on_haiku() {
         .request("rail.startDoor", json!({"id":id}))
         .await
         .unwrap();
-    assert_ne!(model_of(&run, id).await.as_deref(), Some("haiku"));
+    assert_eq!(model_of(&run, id).await, None);
 }
 
 #[tokio::test]
