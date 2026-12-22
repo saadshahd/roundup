@@ -2,7 +2,6 @@ export type Exchange = { sent: number; daemon: number; received: number };
 
 export type Calibration = { offset_ms: number; uncertainty_ms: number; resolution_ms: number; exchanges: Exchange[] };
 
-/** An empty intersection exposes clock drift rather than manufacturing precision. */
 export const calibrate = (exchanges: Exchange[], resolution: number): Calibration | { error: string } => {
   if (exchanges.length < 2 || !Number.isFinite(resolution) || resolution <= 0) return { error: "invalid clock calibration" };
   let low = -Infinity;

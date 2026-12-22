@@ -23,7 +23,6 @@ describe("u174 a File drop adds no wait of roundup's", () => {
 
     app.dropFiles({ phase: "drop", paths, x: 50, y: 50 });
 
-    // No timer advanced and no microtask awaited since the listener's call.
     const writes = callsTo(app, "terminal.write");
 
     expect(emulators.get("t-a")!.pasted).toEqual([quoted(paths)]);

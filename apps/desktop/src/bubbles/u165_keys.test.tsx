@@ -71,7 +71,6 @@ describe("u165 the keys for bubbles", () => {
 
     await mountRail(TREE);
     expect([...document.querySelectorAll("button")].map((button) => button.textContent?.trim())).not.toContain("+ terminal");
-    // A closed Tooltip keeps its words in the page, hidden; only the shown words count.
     expect(shownText(document.body)).not.toContain("terminal");
   });
 
@@ -121,7 +120,6 @@ describe("u165 the keys for bubbles", () => {
     const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     let preventedAtTarget: boolean | undefined;
 
-    // ui-sdk's layer stack prevents Escape at the document, after the terminal has had the key; the terminal's turn is the target phase.
     // listener-owner: the Bubble is removed with the mounted App at the end of the test.
     bubble("1").addEventListener("keydown", (event) => { preventedAtTarget = event.defaultPrevented; });
     bubble("1").dispatchEvent(escape);

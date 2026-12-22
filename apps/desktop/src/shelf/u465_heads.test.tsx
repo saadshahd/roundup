@@ -35,7 +35,6 @@ const mount = async () => {
   return within(await screen.findByRole("tablist", { name: "Bench" })).getAllByRole("tab");
 };
 
-// Left/Right and Home/End selection runs on real key events in u491a_browser.test.ts; Ark's selection follows focus on requestAnimationFrame, which jsdom does not order like a browser.
 it("u465_heads_keep_tab_roles_and_panel_links", async () => {
   const tabs = await mount();
 

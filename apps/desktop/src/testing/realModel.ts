@@ -10,10 +10,8 @@ const REPO = resolve(process.cwd(), "../..");
 
 const KEY = "sk-mock-key-000000000000000000000001";
 
-/** Fixtures for roundup's own one-shot calls, loaded after the test's own (`crates/rup/tests/e2e/fixtures/shared/README.md`). */
 const SHARED = ["stop_judge", "links_call", "placement", "note"];
 
-/** The Launcher strips `ANTHROPIC_BASE_URL` from a child's environment and a lean child reads none of the user's `env` setting, so only a program in front of Claude can carry the route. */
 export const routedClaude = async (dir: string, url: string) => {
   const path = join(dir, "claude-routed");
 
@@ -127,7 +125,6 @@ export const configureClaude = async (config: string, cwd: string) => {
       apiKeyHelper: `printf ${KEY}`,
     }),
   );
-  // A lean child reads no user `permissions.defaultMode`; the Project's settings pin it.
   await mkdir(join(cwd, ".claude"), { recursive: true });
   await writeFile(join(cwd, ".claude/settings.json"), JSON.stringify({ permissions: { defaultMode: "default" } }));
 
@@ -153,7 +150,6 @@ export const configureClaude = async (config: string, cwd: string) => {
 
 const REAL_CLAUDE_SLOTS = 4;
 
-/** A slot older than ten minutes belongs to a dead run. */
 export const takeSlot = async (): Promise<() => Promise<void>> => {
   for (;;) {
     for (let each = 0; each < REAL_CLAUDE_SLOTS; each += 1) {

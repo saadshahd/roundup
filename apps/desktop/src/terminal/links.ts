@@ -28,7 +28,6 @@ type Parse = typeof import("tldts").parse;
 
 let parseHost: Parse | null = null;
 
-/** The public suffix list is a separate chunk to keep the entry small: a bare domain is a link once it has loaded. */
 export const suffixesLoaded: Promise<void> = new Promise<void>(whenIdle).then(() => import("tldts")).then((module) => {
   parseHost = module.parse;
 });
@@ -133,7 +132,6 @@ const homesOf = (path: string, bases: readonly string[]): string[] => {
   return [...new Set([...bases.map((base) => absolutePath(path, base)), ...(relative ? [`~/${path}`] : [])])];
 };
 
-/** Only the App's own refusal is written for the user; any other cause may carry platform internals. */
 const openFailure = (thrown: Error, printed: Printed): string => {
   if (thrown instanceof RpcError && thrown.code === REFUSED) return thrown.message;
 

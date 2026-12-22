@@ -8,7 +8,6 @@ const { browser, evaluate, settle, openShelf } = shelfBrowser(`
 `);
 
 it("u3721_overlay_mode_has_no_maximise_button_and_m_does_nothing", async () => {
-  // This overlay-control probe needs no owners or attention rows.
   await openShelf("empty-project", 288, 360, 800, "dark");
   expect(await evaluate("document.querySelector('.shelf-controls button[aria-label=Maximise]') === null")).toBe(true);
   await evaluate(`document.querySelector('.shelf button').focus()`);
@@ -72,7 +71,6 @@ it("u4279b_maximised_shelf_excludes_covered_controls", async () => {
   expect(await evaluate("!!document.activeElement.closest('.centre')")).toBe(false);
   expect(await evaluate(actions)).toBe(calls);
   expect(await evaluate("document.querySelector('.rail [aria-selected=true]')?.getAttribute('data-id') ?? null")).toBe(selected);
-  // The scenario explicitly commissions this one viewport geometry guard.
   // oxlint-disable-next-line anti-slop/no-new-web-assertions
   expect(await evaluate(`(() => { const r = document.querySelector('[data-layout-root]').getBoundingClientRect(); return Math.abs(r.top) <= 1 && Math.abs(r.bottom - innerHeight) <= 1; })()`)).toBe(true);
 }, 90_000);

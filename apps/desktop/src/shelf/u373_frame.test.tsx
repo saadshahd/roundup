@@ -16,7 +16,6 @@ afterEach(() => {
 
 type Controls = Awaited<ReturnType<typeof mountApp>>;
 
-// The tests of the "one mounted App" group only read and toggle state `reset` puts back, so they share one mount.
 let live: Controls | undefined;
 
 const shared = async () => {
@@ -57,7 +56,6 @@ const chord = (init: KeyboardEventInit = {}, target: Element | Document = docume
   flush();
 };
 
-/** `B` rotates, so closing an open Bench takes the presses until it is hidden. */
 const closeByChord = (init: KeyboardEventInit = {}, target: Element | Document = document.body) => {
   for (let press = 0; press < 4 && !shelf().hidden; press++) chord(init, target);
 };
@@ -83,7 +81,6 @@ describe("u373 and u370 on one mounted App", () => {
   it("u373_counts_follow_the_terminal_selected_in_the_switcher", async () => {
     const { app } = await shared();
 
-    // The Switcher selects each Terminal's owner, including a Project-root Terminal.
     for (const [workstream, todoCount] of [["payments", 0], [null, 7]] as const) {
       const opened = await app.rpc("terminal.open", { workstream });
 
@@ -113,7 +110,6 @@ describe("u373 and u370 on one mounted App", () => {
     await waitFor(() => expect(counts()).toEqual([7, 4]));
     fireEvent.click(tabNamed("Pads"));
     await waitFor(() => expect(shelf().hidden).toBe(true));
-    // U2539b unmounts requested surfaces when closed; the chord reopens the retained Pads tab.
     chord();
     await waitFor(() => expect(shelf().hidden).toBe(false));
     await waitFor(() => expect(counts()).toEqual([7, 4]));
@@ -222,7 +218,6 @@ describe("u373 the Shelf has two tabs", () => {
   });
 
   it("u373_add_keeps_its_path", async () => {
-    // Add has no dependency on the forty owners used by the scope/count probes.
     await mountApp("empty-project");
     fireEvent.click(await within(shelf()).findByRole("button", { name: "Add Todo: Overview" }));
     const todoField = await screen.findByLabelText("New Todo title");
@@ -254,7 +249,6 @@ describe("u371 the Shelf selects its mode at the centre minimum", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each([[387, "overlay"], [388, "reserved"], [389, "reserved"]] as const)("u371_minimum_pane_width_selects_the_mode_%i", (available, mode) => {
-    // jsdom has no layout engine; supply the measured window and panel widths.
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480 + 560 + available);
     const style = window.getComputedStyle;
     vi.spyOn(window, "getComputedStyle").mockImplementation(element => {

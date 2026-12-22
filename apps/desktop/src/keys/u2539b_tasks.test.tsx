@@ -11,7 +11,6 @@ import { agent, info } from "../testing/nodes";
 import { openProjectPage, projectMenu } from "../testing/menuProbe";
 import { storageIdle } from "../state/storage";
 
-// A save queued as the test ends lands after a clear that does not wait for it, and the next test starts with it.
 afterEach(async () => { cleanup(); await storageIdle(); localStorage.clear(); });
 
 const key = (code: string, options: KeyboardEventInit = {}) => {
@@ -232,8 +231,6 @@ it.each(["working", "idle", "blocked", "needs-you", "error", "done"] as const)("
   const places = () => {
     const found: string[] = [];
 
-    // Each owner counts once: its label and glyph are one presentation. Aggregates
-    // are separate owners and count even when they display only a number.
     if (document.querySelector('.rail-row[data-id="a0"]')) found.push("Agent row");
 
     if (connected().rail.collapsed().has("home") && document.querySelector('.rail-row[data-id="home"]')) found.push("collapsed ancestor");

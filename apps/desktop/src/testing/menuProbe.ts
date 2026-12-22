@@ -21,11 +21,9 @@ export const openProjectPage = (command: string, path: string | null = document.
   if (path === null) return;
 
   window.dispatchEvent(new CustomEvent("open-project-page", { detail: { path, command } }));
-  // The host's command lands outside any event the App handles, so its writes settle here, as they would between two host messages.
   flush();
 };
 
-/** Native questions have no web DOM, so the harness answers at this boundary. */
 type QuestionProbe = { shown: NativeQuestion | RemovalQuestion | null; answer: ((accepted: boolean | RemovalAnswer) => void) | null; count: number };
 
 export const questionProbe: QuestionProbe = { shown: null, answer: null, count: 0 };
