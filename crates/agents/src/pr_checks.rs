@@ -396,6 +396,7 @@ fn run(gh: &Path, dir: &Path, args: &[&str], deadline: Instant) -> Result<Output
     rpc::busy::counted(&mut command, |command| wait_for(command, deadline))
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn wait_for(command: &mut Command, deadline: Instant) -> Result<Output, Gap> {
     let mut child = command.spawn().map_err(|err| match err.kind() {
         std::io::ErrorKind::NotFound => Gap::GhMissing,

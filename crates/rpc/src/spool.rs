@@ -79,6 +79,7 @@ pub fn locked(queue: &Path) -> io::Result<fs::File> {
     Ok(lock)
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub fn lock_within(file: &fs::File) -> io::Result<()> {
     let waiter = file.try_clone()?;
     let (sent, answer) = std::sync::mpsc::channel();

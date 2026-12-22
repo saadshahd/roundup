@@ -152,6 +152,7 @@ fn a8473a_signal_spools_and_exits_0_with_no_daemon() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn a8473a_signal_spools_and_exits_0_with_a_slow_daemon() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("silent.sock");
@@ -220,6 +221,7 @@ fn os_threads(pid: u32) -> usize {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn h15_rup_signal_never_runs_more_than_one_os_thread() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("silent.sock");

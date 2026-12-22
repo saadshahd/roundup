@@ -45,6 +45,7 @@ mod auto_route;
 mod ci_agent;
 pub mod claude_code;
 mod continue_ci;
+pub mod lane;
 pub use ci_agent::{CiAgent, CiStopSlot, CiStops};
 pub use rail::CiLink;
 pub(crate) mod agy;

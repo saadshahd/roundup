@@ -171,6 +171,7 @@ pub fn counted<T>(command: &mut Command, run: impl FnOnce(&mut Command) -> T) ->
     out
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn run(command: &mut Command, row: &Counter) -> io::Result<Output> {
     let mut child = command
         .stdout(Stdio::piped())

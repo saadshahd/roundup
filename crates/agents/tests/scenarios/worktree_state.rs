@@ -319,6 +319,7 @@ async fn g4_the_configured_check_keeps_its_lifetime_beyond_app_git_waits() {
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn d9_reopening_with_parked_git_preserves_unfinished_provisioning() {
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;

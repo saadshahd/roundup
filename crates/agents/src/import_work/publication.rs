@@ -2,6 +2,7 @@ use super::*;
 use crate::worktree_wiring::{real_paths, reconcile_closed};
 
 impl Agents {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn import_conversation(
         &self,
         source: &str,
@@ -56,6 +57,7 @@ impl Agents {
             .await
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn prepare_closed(
         &self,
         source: &str,

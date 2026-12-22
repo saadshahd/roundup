@@ -137,6 +137,7 @@ fn approves(said: Option<&str>) -> bool {
 }
 
 impl Shared {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) fn advise_permission(&self, open: &mut Vec<Prompt>, id: &str, payload: &Value) {
         let decider = Decider::slotted(self.decide.clone());
         let answered = step(open, payload, |tool, input| {

@@ -7,6 +7,7 @@ impl Agents {
     /// HU8: the Worktree on `branch` for `id`, whatever the Project's `worktrees` setting. A
     /// Worktree an Agent already holds on `branch` is the node's too, and comes back with no
     /// `made` value, so a failed start discards nothing that is shared.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn provision_branch(
         &self,
         id: &str,
@@ -69,6 +70,7 @@ impl Agents {
         Ok((mapped, Some(made)))
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn unpushed_note(&self, id: &str) -> Option<String> {
         let record = self.shared.worktree_of(id).ok()??;
         let (git, _) = self

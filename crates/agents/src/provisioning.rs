@@ -22,6 +22,7 @@ impl Agents {
         self.provision_on(id, cwd, None, None).await.map(Some)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn provision_on(
         &self,
         id: &str,

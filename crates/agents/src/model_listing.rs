@@ -118,6 +118,7 @@ impl Listing {
         }
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) fn discovered(
         &'static self,
         bin: fn() -> OsString,
@@ -183,6 +184,7 @@ impl Listing {
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn run_read(bin: &OsString, parse: fn(&str) -> Option<Models>) -> Result<Models, String> {
     let mut child = rpc::busy::command(bin)
         .arg("models")

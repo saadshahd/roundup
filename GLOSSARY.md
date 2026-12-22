@@ -623,3 +623,5 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Board note (a note pinned to one or more Board items, kept in the App until the Board's own Agent has it; never stored by the Daemon) | note | — |
 
 **Attested connection.** A connection to the Daemon that sent `app.attest` with the secret the Daemon wrote at its start, which only the App that started it holds (`scenarios/extension-panels.md`, EP1). A method behind `Gate::Attested` is `FORBIDDEN` on any other connection.
+
+**Lane.** One of three fixed bounds on blocking work in `agents::lane`: git reads (4 permits), folds (3) and deletes (1 worker, low priority). A job with a key already running joins it; a lane keyed by Agent id runs that Agent's jobs in order (`scenarios/blocking-lanes.md`, LN11662).

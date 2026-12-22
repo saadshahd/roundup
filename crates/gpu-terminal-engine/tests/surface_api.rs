@@ -283,6 +283,7 @@ fn gt5_gt7_session_turns_pictures_and_link_click() -> TestResult {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn gt3c_engine_calls_return_while_a_frame_draws() -> TestResult {
     let terminal = Arc::new(make_terminal(40, 8)?);
     let (held_tx, held_rx) = mpsc::channel();
