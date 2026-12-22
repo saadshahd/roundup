@@ -48,9 +48,10 @@ jobs:
   # L89: on a PR, what the diff reaches decides which lanes run; a lane the diff misses is skipped at job level and holds no runner. `main` pushes have no base, so `affected.py`
   # prints `all` and every lane runs. The runner's own cargo suffices: `affected.py` only reads the manifests and the changed test sources, and `stable` keeps rustup from fetching
   # the pinned toolchain.
+  # L121: every lane waits for `plan`, so it runs on the OVH box and waits for no hosted runner (10 min at the median on 2026-12-21, for 16 s of work).
   plan:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     outputs:
       rust: ${{ steps.plan.outputs.rust }}
       ping: ${{ steps.plan.outputs.ping }}
@@ -70,6 +71,7 @@ jobs:
           # Depth 2 holds HEAD and HEAD^1, all a PR's BASE, affected.py and the migration guard read; the `base` step
           # deepens a push run to its base. A full fetch of every branch took 1 to 47 min on 2026-10-28.
           fetch-depth: 2
+      - { if: runner.environment == 'self-hosted', uses: dtolnay/rust-toolchain@stable }
       # CI8179a: a push tests what changed since the newest green `main` commit; a replaced or red run leaves it behind.
       - id: base
         if: github.event_name == 'push'
@@ -135,9 +137,12 @@ jobs:
             echo "install=$install"
             echo "count=$([ -n "$web" ] && [ "$web" != all ] && echo true)"
           } >>"$GITHUB_OUTPUT"
-      - if: steps.plan.outputs.count
+      - if: steps.plan.outputs.count && runner.environment != 'self-hosted'
         uses: ./.github/actions/setup
         with: { rust: 'false' }
+      # Setup's self-hosted path verifies boxd's prepared image, which the OVH box is not, so `plan` installs what the count reads.
+      - { if: steps.plan.outputs.count && runner.environment == 'self-hosted', uses: pnpm/action-setup@v5 }
+      - { if: steps.plan.outputs.count && runner.environment == 'self-hosted', run: pnpm install --frozen-lockfile --filter desktop... }
       # CI7295a: the fewest shards whose measured time, heavy files counted whole, stays within BUDGET. On the 2026-12-18 40-slot
       # queue simulation, 16 web shards + 5 repacked Rust lanes cut burst slots 31 to 21; BUDGET is 16 shards' 520 s modelled (`SERIAL_WEIGHT`, CI8181a).
       - id: shards
