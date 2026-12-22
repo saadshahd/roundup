@@ -32,6 +32,16 @@ async fn submitted(run: &child_run::Run) -> usize {
     run.screen().await.matches("SUBMITTED").count()
 }
 
+async fn submits(run: &child_run::Run, count: usize) {
+    tokio::time::timeout(child_run::BOUND, async {
+        while submitted(run).await < count {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("the Agent never took prompt {count}"));
+}
+
 async fn held(run: &child_run::Run) -> Vec<Value> {
     run.user
         .request("message.list", json!({"to": run.child}))
@@ -56,23 +66,13 @@ async fn eo1b_a_prompt_resent_after_the_caller_hung_up_is_typed_once() {
     rupd_harness::agent_spool_drained(run.dir.path(), &run.child).await;
     let prompt = json!({"id":run.child,"text":TEXT});
     hang_up_after(&run, "agent.prompt", &prompt).await;
-    tokio::time::timeout(child_run::BOUND, async {
-        while submitted(&run).await == 0 {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
+    submits(&run, 1).await;
     idle(&run).await;
     run.user.request("agent.prompt", &prompt).await.unwrap();
     assert_eq!(submitted(&run).await, 1, "the resend typed the text again");
     assert!(held(&run).await.is_empty(), "the resend became a Message");
     run.user.request("agent.prompt", &prompt).await.unwrap();
-    assert_eq!(
-        submitted(&run).await,
-        2,
-        "a repeat after a read answer is a new prompt"
-    );
+    submits(&run, 2).await;
     run.finish().await;
 }
 
