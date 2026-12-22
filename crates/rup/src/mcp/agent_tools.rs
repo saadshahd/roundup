@@ -88,12 +88,19 @@ pub(super) fn message_report() -> Offered {
     )
 }
 
+fn spawn_description() -> &'static str {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TEXT.get_or_init(|| {
+        format!(
+            "Start a child Agent in a folder of this Project. Put a `title` of at most six words, the one-sentence ask (one short line; over 200 characters it is shown cut and the whole text is kept), the done condition and the limits in `order`, and the working detail in `prompt`. The whole order text, `prompt` plus `ask`, `done` and `limits` together, is capped at {cap} bytes and a longer one is refused; put detail beyond it in a Pad and name the Pad in `prompt`. A `prompt` without an `order` is refused. Name its `role`: `job` for one bounded outcome that ends with a report, `consult` for a child that answers questions and rests when idle, `mode` (a root Agent outside any Workstream only) for a Mode beneath you that keeps `prompt` as its saved first prompt, takes no `order`, and asks the user directly; a call without a role is refused. Name the child after its task. The child's Home is you.",
+            cap = agents::MAX_BODY_BYTES
+        )
+    })
+}
+
 /// F3, A26: the tool every Agent is offered; its child sits under it.
 pub(super) fn agent_spawn() -> Offered {
-    offered::<agent::SpawnParams>(
-        "agent.spawn",
-        "Start a child Agent in a folder of this Project. Put a `title` of at most six words, the one-sentence ask (one short line; over 200 characters it is shown cut and the whole text is kept), the done condition and the limits in `order`, and the working detail in `prompt`; a `prompt` without an `order` is refused. Name its `role`: `job` for one bounded outcome that ends with a report, `consult` for a child that answers questions and rests when idle, `mode` (a root Agent outside any Workstream only) for a Mode beneath you that keeps `prompt` as its saved first prompt, takes no `order`, and asks the user directly; a call without a role is refused. Name the child after its task. The child's Home is you.",
-    )
+    offered::<agent::SpawnParams>("agent.spawn", spawn_description())
 }
 
 /// LC7: the names a Door may give a child, by kind.
@@ -129,6 +136,24 @@ pub(super) fn agent_set_visibility() -> Offered {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ax11817_the_spawn_description_states_the_order_text_cap() {
+        let spawn = commands(false)
+            .into_iter()
+            .find(|offer| offer.method == "agent.spawn")
+            .expect("agent.spawn is offered");
+        let text = spawn.tool.description.as_deref().unwrap_or_default();
+        assert!(
+            text.contains(&format!("{} bytes", agents::MAX_BODY_BYTES)),
+            "{text}"
+        );
+        assert!(
+            text.contains("`prompt` plus `ask`, `done` and `limits`"),
+            "{text}"
+        );
+        assert!(text.contains("Pad"), "{text}");
+    }
 
     #[test]
     fn swb11068a_agent_spawn_offers_worktree_base() {

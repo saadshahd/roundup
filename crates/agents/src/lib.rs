@@ -609,6 +609,7 @@ mod run_view_reads;
 pub use resume_wait::RESUME_BODY;
 mod branch_worktree;
 mod context_fit;
+pub use context_fit::MAX_BODY_BYTES;
 mod first_prompt;
 mod order_retry;
 mod printed_run;
