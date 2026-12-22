@@ -302,3 +302,71 @@ async fn u11246g_a_start_naming_no_engine_routes_automatic_and_ignores_a_saved_r
     );
     assert_ne!(door["model"], "haiku", "{door}");
 }
+
+fn engines_in(status: &Value) -> Vec<String> {
+    status["engines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["engine"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+impl Run {
+    async fn set_order(&self, order: &[&str]) {
+        self.user
+            .request("engines.setOrder", json!({"order": order}))
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246h_the_default_order_puts_claude_code_first_and_opencode_last() {
+    let run = Run::start().await;
+    assert_eq!(
+        engines_in(&run.status().await),
+        ["claude-code", "codex", "agy", "opencode"]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246h_the_order_survives_a_restart_and_covers_every_project() {
+    let mut run = Run::start().await;
+    run.set_order(&["agy", "codex", "claude-code"]).await;
+    run.restart().await;
+    assert_eq!(
+        engines_in(&run.status().await),
+        ["agy", "codex", "claude-code", "opencode"]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246h_set_order_keeps_opencode_last() {
+    let run = Run::start().await;
+    run.set_order(&["opencode", "codex", "claude-code"]).await;
+    assert_eq!(
+        engines_in(&run.status().await),
+        ["codex", "claude-code", "agy", "opencode"]
+    );
+    let refused = run
+        .user
+        .request("engines.setOrder", json!({"order": ["auto", "codex"]}))
+        .await;
+    assert!(refused.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u11246h_a_start_naming_no_engine_follows_the_kept_order() {
+    let run = Run::start().await;
+    stub_opencode(&run);
+    let codex = run.dir.path().join("codex");
+    std::fs::write(&codex, "#!/bin/sh\nexec sleep 30\n").unwrap();
+    std::fs::set_permissions(&codex, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    assert_eq!(run.status().await["pick"]["engine"], "claude-code");
+    run.set_order(&["codex", "claude-code"]).await;
+    let status = run.status().await;
+    assert_eq!(status["pick"]["engine"], "codex", "{status}");
+    run.set_on("codex", false).await;
+    assert_eq!(run.status().await["pick"]["engine"], "claude-code");
+}

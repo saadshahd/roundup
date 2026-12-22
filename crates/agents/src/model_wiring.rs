@@ -52,7 +52,13 @@ impl Agents {
         only: impl Fn(&str) -> bool,
     ) -> Result<models::Resolved, RpcError> {
         let history = self.shared.rail().route_history(class.name(), self.now())?;
-        let routed = models::route_auto(class, only, &history, limits::global())?;
+        let routed = models::route_auto(
+            class,
+            &self.engine_order()?,
+            only,
+            &history,
+            limits::global(),
+        )?;
         let mut pair = self.choose(
             Role::Agent,
             Some(routed.engine),

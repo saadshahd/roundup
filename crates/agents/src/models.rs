@@ -189,14 +189,39 @@ pub(crate) fn auto_candidates(
     out
 }
 
+pub(crate) fn default_order() -> Vec<String> {
+    [
+        claude_code::engines()[0].0,
+        codex::engine().0,
+        agy::engine().0,
+        opencode::engine().0,
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
+pub(crate) fn ordered(kept: &[String]) -> Vec<String> {
+    let last = opencode::engine().0;
+    let defaults = default_order();
+    let mut order: Vec<String> = Vec::new();
+    for engine in kept.iter().chain(&defaults) {
+        if engine != last && defaults.contains(engine) && !order.contains(engine) {
+            order.push(engine.clone());
+        }
+    }
+    order.push(last.to_owned());
+    order
+}
+
 pub(crate) fn route_auto(
     class: auto_route::WorkClass,
+    order: &[String],
     only: impl Fn(&str) -> bool,
     history: &History,
     limits: &crate::limits::Limits,
 ) -> Result<Resolved, RpcError> {
     let candidates = auto_candidates(only, history, limits);
-    match auto_route::auto_route(class, &candidates) {
+    match auto_route::auto_route(class, order, &candidates) {
         Ok(routed) => {
             let pick = candidates
                 .get(routed.index)
@@ -468,6 +493,7 @@ mod tests {
     fn ar1_route_auto_returns_a_route_reason() {
         let routed = route_auto(
             auto_route::WorkClass::Fix,
+            &default_order(),
             |_| true,
             &History::default(),
             &crate::limits::Limits::new(Vec::new()),
@@ -489,6 +515,7 @@ mod tests {
         assert_ne!(current(), AUTO);
         let routed = route_auto(
             auto_route::WorkClass::Fix,
+            &default_order(),
             |_| true,
             &History::default(),
             &crate::limits::Limits::new(Vec::new()),
@@ -519,6 +546,7 @@ mod tests {
         let capable = |id: &str| claude_code::engines().iter().any(|(own, _)| *own == id);
         let routed = route_auto(
             auto_route::WorkClass::Scout,
+            &default_order(),
             capable,
             &History::default(),
             &crate::limits::Limits::new(Vec::new()),
@@ -528,6 +556,7 @@ mod tests {
         assert!(
             route_auto(
                 auto_route::WorkClass::Scout,
+                &default_order(),
                 |_| false,
                 &History::default(),
                 &crate::limits::Limits::new(Vec::new())
@@ -555,6 +584,7 @@ mod tests {
         let both = |id: &str| id == cc || id == cx;
         let routed = route_auto(
             auto_route::WorkClass::Fix,
+            &default_order(),
             both,
             &History::default(),
             &limits,
@@ -563,6 +593,7 @@ mod tests {
         assert_eq!(routed.engine, cc);
         let only_unread = route_auto(
             auto_route::WorkClass::Fix,
+            &default_order(),
             |id| id == cx,
             &History::default(),
             &limits,

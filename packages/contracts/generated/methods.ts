@@ -113,6 +113,7 @@ import type { MethodDescription as describe_MethodDescription } from "./describe
 import type { MethodList as describe_MethodList } from "./describe/MethodList";
 import type { EnginesStatus as engines_EnginesStatus } from "./engines/EnginesStatus";
 import type { SetEngineOn as engines_SetEngineOn } from "./engines/SetEngineOn";
+import type { SetEngineOrder as engines_SetEngineOrder } from "./engines/SetEngineOrder";
 import type { ApproveParams as extension_ApproveParams } from "./extension/ApproveParams";
 import type { CurrentPanel as extension_CurrentPanel } from "./extension/CurrentPanel";
 import type { ExtensionCapabilities as extension_ExtensionCapabilities } from "./extension/ExtensionCapabilities";
@@ -376,6 +377,7 @@ export type RpcMethods = {
   "project.setModels": { params: project_ProjectModels; result: null };
   "engines.status": { params: null; result: engines_EnginesStatus };
   "engines.setOn": { params: engines_SetEngineOn; result: null };
+  "engines.setOrder": { params: engines_SetEngineOrder; result: null };
   "engines.read": { params: null; result: engines_EnginesStatus };
   "models.list": { params: null; result: project_ModelList };
   "project.rename": { params: project_RenameParams; result: null };
