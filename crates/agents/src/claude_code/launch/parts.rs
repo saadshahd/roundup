@@ -1,12 +1,10 @@
-//! The pieces of a launch: trust, and PATH.
 #![deny(clippy::fn_params_excessive_bools)]
 
 use super::*;
 
 impl Launcher {
-    /// Set `hasTrustDialogAccepted` for `cwd`, under its NFC form (the key Claude Code looks up), keeping every other key. A config that cannot be
-    /// read as a JSON object is an error, never overwritten. Trust is never withdrawn: an Agent
-    /// ending says nothing about the folder, and the user may have trusted it before roundup did.
+    /// Keyed by the NFC path Claude Code looks up. An unreadable config is never overwritten, and
+    /// trust is never withdrawn.
     pub(super) fn trust(&self, cwd: &Path) -> Result<(), RpcError> {
         let _serial = TRUSTING.lock().unwrap_or_else(PoisonError::into_inner);
         let _lock = ConfigLock::take(&self.claude_json).map_err(RpcError::internal)?;
@@ -23,7 +21,6 @@ impl Launcher {
         .map_err(RpcError::internal)
     }
 
-    /// A43: the folder of `rup`, then the `PATH` this process has.
     pub(super) fn shell_path(&self) -> OsString {
         let mut path = self
             .rup
@@ -44,7 +41,6 @@ impl Launcher {
     }
 }
 
-/// `config` with `hasTrustDialogAccepted` set for `cwd`, under its NFC form.
 pub(super) fn accept_trust(mut config: Value, cwd: &Path) -> Result<Value, &'static str> {
     let projects = object(&mut config)
         .and_then(|root| object(root.entry("projects").or_insert_with(|| json!({}))))?;

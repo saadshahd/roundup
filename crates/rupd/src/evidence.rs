@@ -1,4 +1,3 @@
-//! U3078: authenticated public reports and passive exact-version source observation.
 use contracts::ActorKind;
 use contracts::agent::{InstructionDelivery, Instructions, RailNode};
 use contracts::deliverable::{PublishedTarget, Resolution, UnavailableCause};
@@ -80,12 +79,10 @@ impl Daemon {
         })
     }
 
-    /// U9569b: a Project is named by its key or by its folder path.
     pub(crate) fn names_project(&self, text: &str) -> bool {
         text == self.project_key || text == self.project.to_string_lossy()
     }
 
-    /// U9569c: a not-found Agent that is really a Message id names the Agent the Message went to.
     pub(crate) async fn agent_not_message(&self, text: &str, error: RpcError) -> RpcError {
         if error.code != rpc::code::NOT_FOUND {
             return error;
@@ -111,7 +108,6 @@ impl Daemon {
         )
     }
 
-    /// U9569d: the Deliverable a report names; a Pad or an unknown id is no output.
     pub(crate) async fn reported_output(
         &self,
         conn: &Conn,
@@ -209,7 +205,6 @@ impl Daemon {
         self.result_verify(conn, self.holder()?, p).await
     }
 
-    /// The reports of one Agent's results that wait on an external effect with no resolution yet.
     fn unresolved_reports<'a>(
         messages: &Messages,
         reports: &'a [ResultReport],
@@ -237,7 +232,6 @@ impl Daemon {
         let instructions = self.result_instructions(conn, p).await?;
         let reports = messages.result_reports(&p.id)?;
         let unresolved = Self::unresolved_reports(messages, &reports)?;
-        // A successor made by an accepted resume continues the instruction; it does not replace it.
         let continued = messages.continuation_messages(&p.id)?;
         let substantive = instructions
             .revisions
@@ -280,7 +274,6 @@ impl Daemon {
         })
     }
 
-    /// Identity flags are not authority: only the live vendor process tree can report.
     fn check_reporter(&self, conn: &Conn, p: &ReportParams) -> Result<(), RpcError> {
         let peer = conn.peer.and_then(|pid| self.agents.agent_of_peer(pid));
         if conn.actor.kind != ActorKind::Agent
@@ -294,7 +287,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// The submitted delivery a report names: one of the Agent's current Attempt, or one that answers its current Work order.
     async fn submitted_delivery(
         &self,
         instructions: &Instructions,
@@ -369,7 +361,6 @@ impl Daemon {
         Ok(report)
     }
 
-    /// The report a result call names, once the Agent's instructions and reports are read.
     async fn named_report(
         &self,
         conn: &Conn,
@@ -556,7 +547,6 @@ impl Daemon {
     }
 }
 
-/// GET only: checking an uncertain effect must never issue it again or follow a redirect to one.
 async fn read_resolution(
     source: &str,
     report: &ResultReport,
@@ -606,8 +596,6 @@ async fn read_resolution(
     }
 }
 
-/// The platform's `curl` makes the one GET: no config file, no proxy, no redirect, five seconds,
-/// success status only, at most 64 KiB of body.
 async fn fetch_receipt(url: &str) -> Result<Vec<u8>, String> {
     use tokio::io::AsyncReadExt;
     const LIMIT: usize = 65536;
@@ -644,7 +632,6 @@ async fn fetch_receipt(url: &str) -> Result<Vec<u8>, String> {
         .await;
     let oversized = body.len() > LIMIT;
     if oversized {
-        // Curl writes the status only after the body; let it finish (bounded by --max-time).
         let _ = tokio::io::copy(&mut out, &mut tokio::io::sink()).await;
     }
     let mut tail = Vec::new();
@@ -663,7 +650,6 @@ async fn fetch_receipt(url: &str) -> Result<Vec<u8>, String> {
     if oversized && code != 0 {
         return Err("the authoritative receipt exceeds 64 KiB".into());
     }
-    // curl exit 18 (partial file) and 56 (receive failure): the reply began and stopped short.
     let cut_short = status
         .as_ref()
         .is_ok_and(|s| matches!(s.code(), Some(18 | 56)));
@@ -733,7 +719,6 @@ mod tests {
     use super::fetch_receipt;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    /// Serve one raw reply, then close (or hold open when `hold`).
     async fn serve(reply: Vec<u8>, hold: bool) -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());

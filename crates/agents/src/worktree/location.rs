@@ -1,5 +1,3 @@
-//! WL8772a: where a local Project's new Worktrees and Spare Worktrees live.
-
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
@@ -29,8 +27,6 @@ impl Git {
         }
     }
 
-    /// WL8772a: `<root>/<project name>-<short hash>`, the folder of a local Project's new
-    /// Worktrees and Spare Worktrees (WL8847a); `None` with no root or for a Project on a Machine.
     pub(crate) fn worktree_parent(&self, project: &Path) -> Option<PathBuf> {
         let local = self
             .machine

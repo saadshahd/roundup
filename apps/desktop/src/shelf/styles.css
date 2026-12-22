@@ -1,4 +1,3 @@
-/* The Shelf's frame (U373, U470, U371). Colours, radii, shadows and spacing are Tokens. */
 .shelf-bar {
   display: flex;
   flex: none;
@@ -23,7 +22,6 @@
   gap: var(--space-2);
 }
 
-/* Quiet buttons: full ink when open, `--grey` otherwise; no box, border, background or underline at rest. */
 .shelf-tab {
   display: inline-flex;
   gap: var(--space-1);
@@ -66,7 +64,6 @@
   overscroll-behavior: contain;
 }
 
-/* U371: a scroll shadow on an edge only where content is clipped there. */
 .shelf-scroll::before,
 .shelf-scroll::after {
   content: "";
@@ -114,7 +111,6 @@
   padding-left: var(--space-4);
 }
 
-/* U460: selection and retry details stay below the list; Ark owns the question. */
 .shelf-bulk {
   padding: var(--space-2) var(--space-4);
   font-family: var(--font-ui);
@@ -143,13 +139,12 @@
   flex: 1;
 }
 
-/* U459: Clear done stays above U379's full-row fold hit target. */
+/* Clear done stays above the full-row fold hit target. */
 .shelf-done-line button:not(.todo-row-button) {
   position: relative;
   z-index: 1;
 }
 
-/* Ark owns selection and panel focus; keep the Shelf's flat, inset-free bar. */
 .shelf-tabs.app-tabs-list { gap: var(--space-2); }
 .shelf-tab[data-selected] { --button-surface: var(--transparent); --button-hover: var(--transparent); }
 .shelf-panel.app-tabs-content { padding: 0; }
@@ -157,10 +152,8 @@
 
 .shelf-tab[data-open="false"] { color: var(--grey); }
 
-/* U2744a: quiet scope and Rail disclosures use the existing type and space scale. */
 .shelf-bar { justify-content: flex-start; gap: var(--space-1); color: var(--text); font-size: var(--text-body); height: auto; min-height: var(--header-height); align-items: center; position: relative; padding-block: var(--space-1); line-height: var(--space-4); }
 .shelf-scope-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* U4463: progress leads; controls stay together at the trailing edge. */
 .shelf-scope-host { display: flex; flex: 1; min-width: 0; }
 .shelf-scope-action:not([hidden]) { display: flex; flex: 1; min-width: 0; justify-content: flex-end; align-items: center; gap: var(--space-1); }
 .shelf-scope-action[hidden] { display: none; }
@@ -202,7 +195,7 @@
 /* The filled item covers centre content and recovery; the Terminal bar below stays visible and reachable. */
 .window:has(.drawer[data-open="true"][data-fill="true"]) :is(.project-center-area, .bubbles, .resource-strip, .resource-inspection, .settings-view) { content-visibility: hidden; }
 
-/* U3752: the mode's keys sit after the rows, stuck to the bottom of the scroll area, so no row moves. */
+/* The mode's keys sit after the rows, stuck to the bottom of the scroll area, so no row moves. */
 .triage-hints {
   position: sticky;
   bottom: 0;
@@ -264,16 +257,14 @@
   color: var(--accent);
 }
 
-/* U3309: reserve the second line even for a Todo without body prose. */
 .todo-inset .shelf-text {
   display: grid;
   min-block-size: var(--line);
 }
 
-/* U4457: pointer focus on the requested group shares the row selection. */
 .shelf-group-control:focus { color: var(--text); }
 
-/* U4908: keep the Shelf origin ahead of generic tree padding even when tree CSS loads later. */
+/* Keep the Shelf origin ahead of generic tree padding even when tree CSS loads later. */
 .shelf-row.row-wash:is(.todo-row, .todo-inset, .pad-inset),
 .shelf-groups .shelf-group-control[data-slot="tree-item"] {
   padding-inline-start: calc(var(--row-text-inset) - var(--space-4) * 2 - var(--space-2) + var(--todo-depth, 0) * var(--tree-step));

@@ -6,7 +6,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use sysinfo::{ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 
 /// The App's identifier; its data folder is named by it.
 const IDENTIFIER: &str = "dev.roundup.app";
@@ -59,10 +61,84 @@ pub fn project_data(data: &Path, project: &Path) -> io::Result<PathBuf> {
     Ok(data.join("projects").join(format!("{name}-{hex}")))
 }
 
-pub fn lock_project(data: &Path, project: &Path, wait: Duration) -> io::Result<fs::File> {
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LockHolder {
+    pub pid: u32,
+    pub started: u64,
+    pub socket: PathBuf,
+}
+
+impl LockHolder {
+    pub fn of(pid: u32, socket: &Path) -> Option<Self> {
+        Some(Self {
+            pid,
+            started: started_at(pid)?,
+            socket: socket.to_owned(),
+        })
+    }
+
+    pub fn running(&self) -> bool {
+        started_at(self.pid) == Some(self.started)
+    }
+
+    pub fn kill(&self) -> io::Result<()> {
+        let pid = i32::try_from(self.pid)
+            .ok()
+            .and_then(rustix::process::Pid::from_raw)
+            .filter(|_| self.running());
+        match pid {
+            Some(pid) => Ok(rustix::process::kill_process(
+                pid,
+                rustix::process::Signal::KILL,
+            )?),
+            None => Ok(()),
+        }
+    }
+}
+
+fn started_at(pid: u32) -> Option<u64> {
+    let pid = sysinfo::Pid::from_u32(pid);
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    system
+        .process(pid)
+        .filter(|process| {
+            !matches!(
+                process.status(),
+                ProcessStatus::Zombie | ProcessStatus::Dead
+            )
+        })
+        .map(sysinfo::Process::start_time)
+}
+
+const LOCK_FILE: &str = "rupd.lock";
+
+pub fn lock_holder(data: &Path, project: &Path) -> Option<LockHolder> {
+    let named = fs::read(project_data(data, project).ok()?.join(LOCK_FILE)).ok()?;
+    serde_json::from_slice(&named).ok()
+}
+
+fn name_holder(lock: &fs::File, socket: &Path) -> io::Result<()> {
+    lock.set_len(0)?;
+    match LockHolder::of(std::process::id(), socket) {
+        Some(holder) => Ok(serde_json::to_writer(lock, &holder)?),
+        None => Ok(()),
+    }
+}
+
+pub fn lock_project(
+    data: &Path,
+    project: &Path,
+    socket: &Path,
+    wait: Duration,
+) -> io::Result<fs::File> {
     let dir = project_data(data, project)?;
     fs::create_dir_all(&dir)?;
-    let path = dir.join("rupd.lock");
+    let path = dir.join(LOCK_FILE);
     let file = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -75,7 +151,11 @@ pub fn lock_project(data: &Path, project: &Path, wait: Duration) -> io::Result<f
         let _ = granted.send(locked.map(|()| waiting));
     });
     match answer.recv_timeout(wait) {
-        Ok(locked) => locked.map_err(io::Error::from),
+        Ok(locked) => {
+            let lock = locked?;
+            name_holder(&lock, socket)?;
+            Ok(lock)
+        }
         Err(_) => Err(io::Error::new(
             io::ErrorKind::WouldBlock,
             format!(
@@ -344,6 +424,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rl11661e_a_process_that_only_shares_the_holders_pid_is_never_killed() {
+        let mut other = std::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .unwrap();
+        let holder = LockHolder::of(other.id(), Path::new("/none.sock")).unwrap();
+        let earlier = LockHolder {
+            started: holder.started - 1,
+            ..holder.clone()
+        };
+
+        earlier.kill().unwrap();
+
+        assert!(!earlier.running());
+        assert!(holder.running(), "another process was killed");
+        holder.kill().unwrap();
+        other.wait().unwrap();
+        assert!(!holder.running());
+    }
+
+    #[test]
     fn n1_two_paths_to_one_folder_have_one_key_and_two_folders_have_two() {
         let tmp = tempfile::tempdir().unwrap();
         let (a, b) = (tmp.path().join("a/app"), tmp.path().join("b/app"));
@@ -358,15 +459,50 @@ mod tests {
         assert!(name.starts_with("app-") && name.len() == "app-".len() + 16);
     }
 
+    fn asset_scope(config: &serde_json::Value) -> (Vec<String>, bool) {
+        let scope = &config["app"]["security"]["assetProtocol"]["scope"];
+        let (allow, literal) = match scope.as_array() {
+            Some(allow) => (allow, true),
+            None => (
+                scope["allow"].as_array().unwrap(),
+                scope["requireLiteralLeadingDot"].as_bool().unwrap_or(true),
+            ),
+        };
+        let allow = allow
+            .iter()
+            .map(|glob| glob.as_str().unwrap().to_owned())
+            .collect();
+        (allow, literal)
+    }
+
+    #[test]
+    fn pa27_a_picture_path_under_a_dot_folder_is_inside_the_asset_scope() {
+        let config: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../apps/desktop/src-tauri/tauri.conf.json"
+        ))
+        .unwrap();
+        let (allow, literal) = asset_scope(&config);
+        assert!(!literal);
+        let options = glob::MatchOptions {
+            require_literal_separator: true,
+            require_literal_leading_dot: literal,
+            ..Default::default()
+        };
+        let path = Path::new("/Users/x/.cache/f/shot.png");
+        assert!(allow.iter().any(|scope| {
+            glob::Pattern::new(scope)
+                .unwrap()
+                .matches_path_with(path, options)
+        }));
+    }
+
     #[test]
     fn u5984q_a_picture_path_the_daemon_wrote_is_inside_the_asset_scope() {
         let config: serde_json::Value = serde_json::from_str(include_str!(
             "../../../apps/desktop/src-tauri/tauri.conf.json"
         ))
         .unwrap();
-        let scopes = config["app"]["security"]["assetProtocol"]["scope"]
-            .as_array()
-            .unwrap();
+        let scopes = asset_scope(&config).0;
         let tmp = tempfile::tempdir().unwrap();
         fs::create_dir_all(tmp.path().join("work")).unwrap();
         fs::create_dir_all(tmp.path().join("real/data")).unwrap();
@@ -384,10 +520,7 @@ mod tests {
             ..Default::default()
         };
         let covered = scopes.iter().any(|scope| {
-            let scope = scope
-                .as_str()
-                .unwrap()
-                .replace("$APPDATA", &app_data.to_string_lossy());
+            let scope = scope.replace("$APPDATA", &app_data.to_string_lossy());
             glob::Pattern::new(&scope)
                 .unwrap()
                 .matches_path_with(&written, options)

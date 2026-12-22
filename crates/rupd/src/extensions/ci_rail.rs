@@ -1,6 +1,3 @@
-//! HU14: a CI Agent on the Rail. A hold's reports make its node under the Extension's Mode, and a
-//! Stop on it cancels the run and makes the user the Todo's owner.
-
 use std::sync::{Arc, Weak};
 
 use agents::{CiAgent, CiLink};
@@ -11,11 +8,9 @@ use super::node::node_id;
 use crate::Daemon;
 use crate::github_channel::{CiRail, Shown};
 
-/// The size of a CI Agent's Terminal, which the runner's Claude Code drew at.
 const CI_COLS: u16 = 120;
 const CI_ROWS: u16 = 40;
 
-/// The Daemon as the apply of CI reports shows an Agent on the Rail.
 pub(crate) struct OnRail<'a>(pub(crate) &'a Daemon);
 
 impl CiRail for OnRail<'_> {
@@ -60,7 +55,6 @@ impl CiRail for OnRail<'_> {
     }
 }
 
-/// The Daemon as `agents` reaches it to stop a CI Agent.
 pub(crate) struct Stops(pub(crate) Weak<Daemon>);
 
 #[async_trait::async_trait]

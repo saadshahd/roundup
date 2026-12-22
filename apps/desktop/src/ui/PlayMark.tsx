@@ -2,7 +2,7 @@ import { Icon } from "../ink/Icon";
 import { IconButton } from "./IconButton";
 import { Tip } from "./Tip";
 
-export const PlayMark = (props: { name: string; age?: string | undefined; row: number; span: number; shown: boolean; run: () => void }) => (
+export const PlayMark = (props: { name: string; age?: string | undefined; row: number; column: number; shown: boolean; run: () => void }) => (
   <Tip kind="changing" text={props.age ?? ""} disabled={props.age === undefined}>
     {(trigger) => (
       <IconButton
@@ -11,7 +11,7 @@ export const PlayMark = (props: { name: string; age?: string | undefined; row: n
         class="play-mark"
         aria-label={props.name}
         data-shown={props.shown ? "" : undefined}
-        style={{ "--play-row": props.row, "--play-span": props.span }}
+        style={{ "--play-row": props.row, "--play-column": props.column }}
         onMouseDown={(press) => press.preventDefault()}
         onClick={() => props.run()}
       >

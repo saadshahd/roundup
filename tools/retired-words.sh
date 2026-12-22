@@ -22,9 +22,6 @@ alert_tokens = {
         "af18_a_message_to_an_agent_never_held_and_other_failures_still_record",
         "af16_held_calls_make_one_draft_per_tool_named_for_the_tool",
     },
-    "crates/rupd/src/feedback_removed_name_tests.rs": {
-        "af18_a_message_to_an_agent_never_held_and_other_failures_still_record",
-    },
     "crates/rup/src/mcp/tests.rs": {"held"},
     "apps/desktop/src/sharedCopy.ts": {"held"},
     "apps/desktop/src/rail/RailFooter.tsx": {"held", "held-content", "held-line", "held-row"},

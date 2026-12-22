@@ -6,7 +6,7 @@ const bundled = async (): Promise<string[]> => {
     root: ".",
     configFile: "vite.config.ts",
     logLevel: "silent",
-    // CI5527i: three full dependency bundles took 43,203 ms on web 4 (run 41575179006).
+    // Three full dependency bundles took 43,203 ms on CI.
     // Probe guards live in App modules: keep their production transforms and tree-shaking,
     // but leave installed dependencies out of the chunks these assertions search.
     build: { write: false, rolldownOptions: { external: [/\/node_modules\//] } },
@@ -19,7 +19,7 @@ const bundled = async (): Promise<string[]> => {
     .flatMap((file) => (file.type === "chunk" ? [file.code] : []));
 };
 
-// Each build is slow, so the four opt-in cases (K1's probe, U3010e's recorder) share two.
+// Each build is slow, so the four opt-in cases share two.
 const once = <T,>(make: () => Promise<T>) => {
   let made: Promise<T> | undefined;
 

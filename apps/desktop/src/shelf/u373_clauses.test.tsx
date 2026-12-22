@@ -14,8 +14,6 @@ import rowCss from "../todos/rowButton.styles.css?inline";
 import stripCss from "../header/strip.styles.css?inline";
 import shelfCss from "./styles.css?inline";
 
-/** The then-clauses of U368, U370 and U371 that `u373_frame.test.tsx` names but does not assert, each read on the rendered tree. */
-
 let sheet: HTMLStyleElement | undefined;
 
 afterEach(() => {
@@ -150,7 +148,7 @@ describe("u370 the chord and esc", () => {
   });
 });
 
-/** U3721a: `B` rotates, so closing an open Bench takes the presses until it is hidden. */
+/** `B` rotates, so closing an open Bench takes the presses until it is hidden. */
 const closeByChord = (init: KeyboardEventInit = {}, target: Element | Document = document.body) => {
   for (let press = 0; press < 4 && !shelf().hidden; press++) chord(init, target);
 };

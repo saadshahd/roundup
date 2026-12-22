@@ -1,5 +1,3 @@
-//! HU26: an Extension granted `github` calls the owner's `gh` through the Daemon.
-
 use std::sync::Arc;
 
 use contracts::extension::Capability;
@@ -12,7 +10,6 @@ use super::{Host, Manifest};
 use crate::{Conn, Daemon};
 
 impl Host {
-    /// HU26, HU13: `$.ci.*` goes to `ci_call`; `$.github.prCreate`, `.branchRules` and `.prAutoMerge`, for an Extension granted `github`.
     pub(super) async fn github_call(
         &self,
         daemon: &Arc<Daemon>,
@@ -36,7 +33,6 @@ impl Host {
         Self::dispatch_as(daemon, manifest, &format!("github.{function}"), params).await
     }
 
-    /// One method of the Daemon, called as the Extension's own `ext:` Actor.
     pub(super) async fn dispatch_as(
         daemon: &Arc<Daemon>,
         manifest: &Manifest,

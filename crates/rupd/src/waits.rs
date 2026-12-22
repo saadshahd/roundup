@@ -1,6 +1,3 @@
-//! A33, RC8901h: which Agents wait on an open blocker, folded incrementally from each Todo event
-//! without re-listing Todos.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -8,25 +5,17 @@ use contracts::todo::Todo;
 use contracts::{ActorKind, EventData};
 use tokio::sync::broadcast::error::RecvError;
 
-/// For each Agent, the lowest open blocker among its own Todos that are open and `blocked`.
 #[cfg(test)]
 pub fn waits(todos: &[Todo]) -> HashMap<String, u32> {
     WaitFold::seed(todos).waits().clone()
 }
 
-/// Incremental waits projection: updated in O(degree of changed Todo) per event, never re-listing
-/// the Todo store.
 #[derive(Default)]
 pub struct WaitFold {
-    /// Open Todo ids (`!todo.done`).
     open: HashSet<u32>,
-    /// Open Agent-created Todos that list at least one blocker: `todo_id -> (creator_id, blockers)`.
     agent_todos: HashMap<u32, (String, Vec<u32>)>,
-    /// Reverse index: `blocker_id -> open Agent-created todo_ids` listing `blocker_id`.
     dependents: HashMap<u32, HashSet<u32>>,
-    /// Per Agent: `blocker_id -> count of open Agent-created Todos waiting on open blocker_id`.
     by_agent: HashMap<String, BTreeMap<u32, usize>>,
-    /// Current lowest open blocker per Agent.
     current: HashMap<String, u32>,
 }
 
@@ -43,15 +32,12 @@ impl WaitFold {
         &self.current
     }
 
-    /// Fold one event, returning `(agent_id, new_wait)` for each Agent whose lowest open blocker
-    /// changed.
     pub fn apply(&mut self, data: &EventData) -> Vec<(String, Option<u32>)> {
         match data {
             EventData::TodoCreated(todo)
             | EventData::TodoUpdated(todo)
             | EventData::TodoRestored(todo) => self.upsert(todo),
             EventData::TodoDeleted(todo) => self.remove(todo.id),
-            // Blocker completion/deletion or set_blockers already emitted its TodoUpdated/TodoDeleted.
             _ => Vec::new(),
         }
     }
@@ -196,8 +182,6 @@ impl WaitFold {
     }
 }
 
-/// Tell `agents` what its Agents wait on at start and incrementally on each Todo event. `read`
-/// lists the Todos only at startup and after a lagged receiver; live Todo events list no Todo.
 pub async fn keep<F, Fut>(mut events: rpc::Live, agents: Arc<agents::Agents>, read: F)
 where
     F: Fn() -> Fut,

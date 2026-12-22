@@ -1,8 +1,3 @@
-//! MC25: a Linux `rup` on a machine. A probe over the machine's own ssh reads `uname -m`, whether
-//! `socat` is there and which `rup` answers; a `rup` that is not the Mac's version is streamed
-//! over a second `ssh <name>` command to `~/.rupq/bin/rup`, linked onto the non-interactive PATH,
-//! and checked. Nothing but `ssh`, `sh` and `socat` is needed there.
-
 use std::future::Future;
 use std::io;
 use std::path::PathBuf;
@@ -11,10 +6,8 @@ use std::sync::Arc;
 
 use tokio::io::AsyncWriteExt;
 
-/// What `rup --version` prints on the Mac, and so on a machine that can talk to it.
 pub(crate) const VERSION: &str = concat!("rup ", env!("CARGO_PKG_VERSION"));
 
-/// What one ssh command left.
 pub(crate) struct Ran {
     pub(crate) ok: bool,
     pub(crate) stdout: String,
@@ -24,7 +17,6 @@ type Run = dyn Fn(String, String, Vec<u8>) -> Pin<Box<dyn Future<Output = io::Re
     + Send
     + Sync;
 
-/// Where the install finds ssh and the Linux binaries.
 #[derive(Clone)]
 pub(crate) struct Setup {
     run: Arc<Run>,
@@ -32,7 +24,6 @@ pub(crate) struct Setup {
 }
 
 impl Setup {
-    /// The user's own `ssh`, and the `rup-linux-<arch>` files beside this Daemon's executable.
     pub(crate) fn system() -> Self {
         let artifacts = std::env::current_exe()
             .ok()
@@ -48,7 +39,6 @@ impl Setup {
                     .kill_on_drop(true)
                     .spawn()?;
                 let mut pipe = child.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?;
-                // A command that stops reading early closes the pipe; its exit status says why.
                 let _ = pipe.write_all(&stdin).await;
                 drop(pipe);
                 let out = child.wait_with_output().await?;
@@ -60,7 +50,6 @@ impl Setup {
         })
     }
 
-    /// Whether any `rup-linux-<arch>` file sits beside this Daemon.
     pub(crate) fn has_artifacts(&self) -> bool {
         ["x86_64", "aarch64"]
             .iter()
@@ -87,7 +76,6 @@ impl Setup {
     }
 }
 
-/// A coded failure; the code is the word the message starts with.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Failure {
     pub(crate) code: &'static str,
@@ -100,7 +88,6 @@ impl Failure {
     }
 }
 
-/// What the install did.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
     Installed,
@@ -109,8 +96,6 @@ pub(crate) enum Outcome {
 
 const PROBE: &str = r#"echo "arch=$(uname -m)"; if command -v socat >/dev/null 2>&1; then echo socat=yes; else echo socat=no; fi; echo "home=$("$HOME/.rupq/bin/rup" --version 2>/dev/null)"; echo "path=$(rup --version 2>/dev/null)""#;
 
-/// Reads `rup` from stdin into place, then puts it on the PATH a non-interactive ssh gets: a link in
-/// `/usr/local/bin`, made with `sudo -n` when the user cannot write there.
 const INSTALL: &str = r#"set -e; d="$HOME/.rupq/bin"; mkdir -p "$d"; cat > "$d/rup.new"; chmod 755 "$d/rup.new"; mv -f "$d/rup.new" "$d/rup"; ln -sf "$d/rup" /usr/local/bin/rup 2>/dev/null || sudo -n ln -sf "$d/rup" /usr/local/bin/rup 2>/dev/null || true"#;
 
 fn field<'a>(probe: &'a str, key: &str) -> &'a str {
@@ -121,8 +106,6 @@ fn field<'a>(probe: &'a str, key: &str) -> &'a str {
         .trim()
 }
 
-/// Installs the Linux `rup` for `host`'s architecture unless the machine already answers with the
-/// Mac's version both at `~/.rupq/bin/rup` and on its ssh PATH.
 pub(crate) async fn install(setup: &Setup, host: &str) -> Result<Outcome, Failure> {
     let probe = setup.ssh(host, PROBE, Vec::new()).await?;
     if !probe.ok {
@@ -174,7 +157,6 @@ pub(crate) async fn install(setup: &Setup, host: &str) -> Result<Outcome, Failur
 
 #[cfg(test)]
 mod tests {
-    //! MC25 against a fake ssh that keeps a machine's files.
     use super::*;
     use parking_lot::Mutex;
 
