@@ -49,11 +49,9 @@ try:
     capture('U3799', 'settings')
     browser('find', 'role', 'tab', 'click', '--name', 'Terminal', '--exact')
     browser('wait', '--fn', '''Boolean(document.querySelector('input[aria-label="Font size"]'))''')
-    # The rejected field remains visible on the densest seed.
     evaluate('''(() => { const f=document.querySelector('input[aria-label="Font size"]'); f.value='300'; f.dispatchEvent(new Event('input',{bubbles:true})); f.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true})); })()''')
     browser('wait', '--fn', 'document.querySelector(".settings-view").textContent.includes("Choose a font size")')
     capture('U3799', 'refusal')
-    # Explicit Light is observed once while the host remains in dark mode.
     browser('find', 'role', 'tab', 'click', '--name', 'Appearance', '--exact')
     browser('wait', '--fn', 'Boolean(document.querySelector("[data-slot=segmented-control-item][aria-label=Light]"))')
     capture('U3805', 'system-dark')

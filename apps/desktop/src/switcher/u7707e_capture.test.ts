@@ -10,7 +10,6 @@ import { captureDir } from "../testing/captures";
 
 const exec = promisify(execFile);
 
-// U7707e: `just capture U7707e` writes the group's states, dark, 1512 by 950, on the densest seed; the design critic judges them.
 it("u7707e_the_group_states_are_captured_for_the_critic", async () => {
   const directory = captureDir("U7707e");
 

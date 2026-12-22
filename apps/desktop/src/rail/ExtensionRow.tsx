@@ -7,12 +7,10 @@ import { Trunks, tabStop } from "../ui/TreeView";
 import { copy } from "./copy";
 import type { NodeRow } from "./layout";
 
-/** The slots an Agent row holds before its run slot, so the Extension's mark lands in the same column. */
 const SLOTS_BEFORE = ["todos", "changes", "restart"] as const;
 
 type Extension = Extract<RailNode, { kind: "extension" }>;
 
-/** EP12, U8069: an Extension's Mode under MODES: its icon, its name, and the Blocked mark while its process is down. It selects as any Mode row does. */
 export const ExtensionRow = (props: { row: NodeRow; tabbable: boolean; onOpen: () => void; sortRef: (element: HTMLElement | undefined) => void }) => {
   let element: HTMLDivElement | undefined;
 

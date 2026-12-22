@@ -1,4 +1,3 @@
-//! WF8928a, WF8928c: the fold reads each changed path alone, and its entries equal git's own.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeMap;
@@ -18,7 +17,6 @@ fn spawn_calls() -> u64 {
         .sum()
 }
 
-/// A repository on `main` with one commit, made in process.
 pub(crate) fn repository(dir: &Path) -> Repository {
     let repo =
         Repository::init_opts(dir, RepositoryInitOptions::new().initial_head("main")).unwrap();
@@ -114,7 +112,6 @@ fn ok(dir: &Path, args: &[&str]) {
     );
 }
 
-/// The entries `git status --porcelain -z` prints, read as the fold keeps them.
 fn porcelain(dir: &Path) -> BTreeMap<String, Entry> {
     let out = git(
         dir,

@@ -1,7 +1,6 @@
 import { CHORDS } from "../keys/chords";
 import { percentile } from "./keystrokes";
 
-/** Samples of each kind thrown away first, and kept after them (`scenarios/perf.md` SP4). */
 export const SWITCH_WARMUP = 10;
 
 export const SWITCH_STEPS = 100;
@@ -17,7 +16,6 @@ type SwitchStep = { step: number; value: string; outcome: "sample" | "dropped" |
 
 export type Series = { n: number; dropped: number; p50: number; p95: number; p99: number; max: number };
 
-/** Nearest rank over what remains after the warm-up; `dropped` counts only the drops after it. */
 export const summarize = (all: number[], discard: number, dropped: number, name: "open" | "switch" = "open"): Series => {
   const sorted = all.slice(discard).sort((a, b) => a - b);
 
@@ -31,7 +29,6 @@ type Deps = {
   sleep: (ms: number) => Promise<void>;
   random: () => number;
   target?: () => EventTarget;
-  /** Resolves when `find` holds in the DOM, or after `ms`. */
   until: (find: () => boolean, ms: number) => Promise<void>;
 };
 
@@ -43,7 +40,7 @@ const items = () => [...document.querySelectorAll<HTMLElement>(".switcher .app-c
 
 const highlighted = () => document.querySelector<HTMLElement>(".switcher .app-combobox-item[data-highlighted]")?.dataset.value;
 
-/** The key registry's press for opening the Switcher, as a keydown init (`meta+shift+KeyP`), so a rebind moves the probe with it. */
+/** Read from the registry, so a rebind moves the probe with it. */
 export const openInit = (press = CHORDS["switcher.open"].presses[0] ?? ""): KeyboardEventInit => {
   const parts = press.split("+");
   const code = parts[parts.length - 1] ?? "";
@@ -59,10 +56,6 @@ const chord = (target: EventTarget) => {
 
 const kindOf = (value: string) => (value.startsWith("action:") ? "action" : value.startsWith("terminal:") ? "terminal" : "agent");
 
-/**
- * SP4: two loops, each step 150 to 250 ms after the last. The open loop presses the registry's Switcher chord then `Esc`; the switch loop opens the Switcher and presses `⏎`
- * onto an Agent and, on the next turn, onto a Terminal. The samples themselves come from the SP2 and SP3 marks of `createSwitchProbe`.
- */
 export const runSwitchWorkload = async ({ probe, sleep, random, until, target: chordTarget = () => document.body }: Deps) => {
   const pause = () => sleep(150 + random() * 100);
   const total = SWITCH_WARMUP + SWITCH_STEPS;
@@ -116,7 +109,6 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until, target: c
       key(input, { key: "Enter", code: "Enter" });
       marked.push({ step: step + 1, value, at: probe.log().length > before ? before : null });
     } else {
-      // A Project without both kinds is not the SP4 seed: a skipped step would shorten the sample unseen.
       throw new Error(`the Switcher has no ${wanted} that is not already shown to switch to at step ${step + 1}`);
     }
 

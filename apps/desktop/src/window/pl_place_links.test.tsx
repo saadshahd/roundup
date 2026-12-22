@@ -127,7 +127,6 @@ it("u7887c_a_project_settings_link_focuses_its_control", async () => {
   expect(screen.getByLabelText<HTMLTextAreaElement>("Check before landing").value).toBe("two");
   expect(m.app.calls.map(call => call.method).filter(method => /set|clear/i.test(method))).toEqual([]);
 
-  // A link naming no Project names the selected one.
   m.receive({ kind: "link", url: "roundup://settings/project#check" });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Check before landing")));
 });

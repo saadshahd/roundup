@@ -1,4 +1,3 @@
-//! Todo reads and per-Actor history acknowledgements.
 use contracts::todo::{History, ReadHistoryParams, Todo, TodoId};
 use rpc::Ctx;
 
@@ -41,7 +40,6 @@ impl Todos {
                 "read must acknowledge a fetched change".into(),
             ));
         }
-        // A delayed acknowledgement cannot move an Actor's read backwards.
         let prior = ctx.touches.todo_read(&ctx.actor, &item(p.id))?;
         let through = prior
             .and_then(|(_, revision)| revision)

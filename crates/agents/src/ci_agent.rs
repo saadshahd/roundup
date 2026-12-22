@@ -1,6 +1,3 @@
-//! HU14: a CI Agent is a Rail node with a `place` and no Terminal; a report of its run makes the
-//! node once, and each Status Kind a report names is the node's Kind, as a local Agent's is.
-
 use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
@@ -12,14 +9,11 @@ use crate::Agents;
 use crate::Shared;
 use crate::rail::CiLink;
 
-/// What the Daemon does when the user or an Agent stops a CI Agent: cancels its run and makes the
-/// user the Todo's owner (HU14).
 #[async_trait]
 pub trait CiStops: Send + Sync {
     async fn stop(&self, ctx: &Ctx, link: &CiLink) -> Result<(), RpcError>;
 }
 
-/// Where the Daemon binds its `CiStops` once it can serve one.
 #[derive(Clone, Default)]
 pub struct CiStopSlot(Arc<OnceLock<Arc<dyn CiStops>>>);
 
@@ -29,19 +23,15 @@ impl CiStopSlot {
     }
 }
 
-/// One CI Agent as a report names it: `agent` is the `<run key>/<agent>` its reports carry.
 pub struct CiAgent<'a> {
     pub agent: &'a str,
     pub hold: &'a str,
     pub todo: u32,
-    /// The folder of the Extension that holds the Todo.
     pub dir: &'a str,
     pub place: Place,
 }
 
 impl Agents {
-    /// HU14: the Rail node of `ci`, made on the first report that names it, and the Status
-    /// `status` sets on it when the report has a Kind. Returns the node and whether it is new.
     pub fn ci_agent(
         &self,
         ctx: &Ctx,
@@ -71,7 +61,6 @@ impl Agents {
 }
 
 impl Agents {
-    /// HU35: keeps the `/` list the runner reported for CI Agent `id`, which `agent.commands` reads.
     pub fn set_ci_commands(&self, id: &str, list: Vec<contracts::agent::SessionCommand>) {
         self.shared
             .ci_commands
@@ -80,7 +69,6 @@ impl Agents {
             .insert(id.to_owned(), list);
     }
 
-    /// HU17: the read-only Terminal `terminal_id` is the Terminal of CI Agent `id`'s node.
     pub fn attach_ci_terminal(
         &self,
         ctx: &Ctx,
@@ -133,7 +121,6 @@ impl Shared {
 }
 
 impl Agents {
-    /// HU41: keeps the Extension folder `dir` that CI Agent `id` sits under, for after a restart.
     pub fn set_ci_dir(&self, id: &str, dir: &str) -> Result<(), RpcError> {
         self.shared
             .rail()
@@ -143,7 +130,6 @@ impl Agents {
         Ok(())
     }
 
-    /// HU32: the link of `id` when it names a CI Agent; `None` for any other id.
     pub fn ci_link_of(&self, id: &str) -> Result<Option<CiLink>, RpcError> {
         let Ok(id) = crate::rail::agent_id(id) else {
             return Ok(None);
@@ -155,13 +141,10 @@ impl Agents {
         self.shared.decide.clone()
     }
 
-    /// Where the Daemon binds what a Stop on a CI Agent does.
     pub fn ci_stop_slot(&self) -> CiStopSlot {
         self.shared.ci_stops.clone()
     }
 
-    /// HU14: Stop on CI Agent `id`, whose node holds `link`: the Daemon cancels its run and makes
-    /// the user the Todo's owner, then the node reads `done`.
     pub(crate) async fn stop_ci(&self, ctx: &Ctx, id: &str, link: &CiLink) -> Result<(), RpcError> {
         self.shared.guard_reach(&ctx.actor, id, false)?;
         let stops = self

@@ -16,7 +16,7 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-/** U6119c: output marks only the tab of a Terminal whose owner is no Workstream child, so these tests own a top-level Agent. */
+/** Output marks only the tab of a Terminal whose owner is no Workstream child, so these tests own a top-level Agent. */
 const TOP_LEVEL = [workstream("w"), agent("a", "working", "busy"), agent("b", "working", "busy", { parent: "w", order: 1 }), workstream("other", { order: 1 })];
 
 const bubble = (id: string): HTMLElement => document.querySelector<HTMLElement>(`.bubble[data-bubble="${id}"]`)!;

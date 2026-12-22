@@ -24,7 +24,6 @@ const mouse = (action: "move" | "down" | "up", x = pointer.x, y = pointer.y) => 
   return page.pointer(action, pointer.x, pointer.y);
 };
 
-/** U7276a: the row's name is its body, where a press lifts it. */
 const handle = (id: string) => read<{ x: number; y: number }>(`(() => { const r = document.querySelector('.rail-row[data-id="${id}"] .name').getBoundingClientRect(); return { x: r.x + Math.min(8, r.width / 2), y: r.y + r.height / 2 }; })()`);
 
 type Slide = { id: string; translates: number; from: number | null; layout: number };
@@ -34,7 +33,6 @@ it("u6550d_escape_after_a_pointer_lift_slides_each_row_once", async () => {
   await page.load("/harness.html?view=workstreams&items=1&tabs=1&seed=tree-40", 1280, 800);
   await wait(`document.querySelector('[data-id="backend"]') && window.__fake`);
 
-  // backend is a Workstream holding auth and its tokens.
   const from = await handle("backend");
 
   await mouse("move", from.x, from.y);
@@ -43,13 +41,11 @@ it("u6550d_escape_after_a_pointer_lift_slides_each_row_once", async () => {
   await wait(`document.querySelector('[data-dnd-placeholder]')`);
   await mouse("move", from.x + 6, from.y + 90);
   await wait(`!document.querySelector('.rail-row[data-id="auth"]')`);
-  // The lift slides the other rows; on a loaded runner they are still sliding two frames on, so the read below would take a place a row only passes through. Wait until no row has a translate animation left.
   await wait(`[...document.querySelectorAll('.rail-row[data-id]')].every(row => row.getAnimations().every(animation => animation.playState === 'finished' || !/translate/.test(String(animation.effect?.getKeyframes().map(frame => Object.keys(frame))))))`);
   await page.until(`() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
 
   const lifted = await read<Record<string, number>>(`Object.fromEntries([...document.querySelectorAll('.rail-row[data-id]')].map(row => [row.dataset.id, row.getBoundingClientRect().top]))`);
 
-  // A slide lasts a few hundred milliseconds and the read below follows two round trips; on a loaded runner it ended before the read and counted none. The page notes each translate animation as it starts, so the count does not depend on when the read runs.
   await read<boolean>(`(() => {
     const seen = window.__slides = {};
     const note = (row, from) => { if (row.dataset?.id) (seen[row.dataset.id] ??= []).push(from); };
@@ -84,12 +80,10 @@ it("u6550d_escape_after_a_pointer_lift_slides_each_row_once", async () => {
 
   const moved = rows.filter(row => row.id !== "backend" && row.id in lifted && Math.abs(lifted[row.id]! - row.layout) >= 1);
 
-  // U6550d commissions this assertion: each row's translate animations after Escape.
   // oxlint-disable-next-line anti-slop/no-new-web-assertions
   expect(moved.length).toBeGreaterThan(0);
 
   for (const row of rows) {
-    // The lifted Workstream is the pointer's, not a row the lift moved.
     if (row.id === "backend" || !(row.id in lifted)) continue;
     const slid = Math.abs(lifted[row.id]! - row.layout) >= 1;
 
@@ -104,7 +98,6 @@ it("u6550d_escape_after_a_pointer_lift_slides_each_row_once", async () => {
   expect(await read<unknown[]>(`window.__fake.app.calls.filter(call => call.method === 'rail.move')`)).toEqual([]);
 }, 90_000);
 
-// U6550a: a press on the Workstream's body and a move hold it; its children leave the list under a count and come back on Escape or a drop in place; a row with no children carries no count.
 it("u6550a_lifted_workstream_folds_its_children", async () => {
   await page.scheme("light");
   await page.load("/harness.html?view=workstreams&items=1&tabs=1&seed=tree-40", 1280, 800);
@@ -124,7 +117,6 @@ it("u6550a_lifted_workstream_folds_its_children", async () => {
   await mouse("up");
   await wait(`document.querySelector('.rail-row[data-id="auth"]') && !document.querySelector('[data-state="lifted"]') && !document.querySelector('[data-dnd-placeholder]')`);
 
-  // A drop where the hold began puts the children back under the Door and sends no move.
   await mouse("move", from.x, from.y);
   await mouse("down");
   await mouse("move", from.x + 6, from.y + 6);
@@ -135,7 +127,6 @@ it("u6550a_lifted_workstream_folds_its_children", async () => {
   await wait(`document.querySelector('.rail-row[data-id="auth"]') && !document.querySelector('[data-state="lifted"]') && !document.querySelector('[data-dnd-placeholder]')`);
   expect(await read<unknown[]>(`window.__fake.app.calls.filter(call => call.method === 'rail.move')`)).toEqual([]);
 
-  // tokens has no children: its hold shows no count.
   const leaf = await handle("tokens");
   await mouse("move", leaf.x, leaf.y);
   await mouse("down");

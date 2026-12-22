@@ -1,10 +1,3 @@
-//! AMG1–AMG4, AMG6, AMG8–AMG10: the memory guard. A process is an Agent's when its environment holds
-//! `ROUNDUP_AGENT` and one of this Daemon's own `RUPD_SOCKET`s; when the Agents' processes together pass the budget, or the Mac's memory
-//! pressure runs critical, the largest of them is ended with SIGKILL. A stopped process keeps its
-//! memory, so nothing is stopped, and nothing is resumed or rerun afterwards. AMG8: a helper an
-//! Agent's tools left behind is ended at any size. AMG10: the same reading ends every process left
-//! by an Agent that has ended.
-
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -24,31 +17,24 @@ use reap::Reaper;
 
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
-/// The `kern.memorystatus_vm_pressure_level` at which the Mac's memory is critical.
 const CRITICAL: u8 = 4;
 
-/// One process as the guard reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reading {
     pub pid: u32,
-    /// With `pid`, names the process even after its pid is reused.
     pub start: u64,
-    /// The Agent whose marker the process carries, or `None` for an unmarked process.
     pub agent: Option<String>,
     pub memory: u64,
     pub name: String,
-    /// An Agent's own `claude` or the Daemon: never ended.
     pub protected: bool,
 }
 
-/// Why a process was ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
     Budget,
     Critical,
 }
 
-/// A process the guard ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct End {
     pub agent: String,
@@ -58,7 +44,6 @@ pub struct End {
 }
 
 impl End {
-    /// The note the Agent and its Door get: the process, its memory, the reason and the fix.
     pub fn note(&self) -> String {
         pub(super) const GB: u64 = 1 << 30;
         let size = if self.memory >= GB {
@@ -77,34 +62,26 @@ impl End {
     }
 }
 
-/// What one reading of the machine returns.
 pub struct Sample {
     pub readings: Vec<Reading>,
     pub ram: u64,
     pub level: u8,
-    /// AMG10: the Agents whose run is live, read after `readings`.
     pub live: HashSet<String>,
-    /// AMG8: the leftover helpers to end, whatever their size.
     pub helpers: Vec<u32>,
     pub idle: Verdict,
 }
 
-/// How a process is ended: `Term` sends SIGTERM, which it may catch; `Force` sends SIGKILL.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kill {
     Term,
     Force,
 }
 
-/// The machine, as the sampler reads and acts on it.
 pub trait Source: Send + 'static {
     fn sample(&mut self) -> Sample;
     fn end(&mut self, pid: u32, kill: Kill);
 }
 
-/// AMG2: the pids to end. Only Agents' processes count and only they can be returned, never a
-/// `claude`. Over `budget` it returns the largest first until the rest is at or under it; at
-/// critical `level` with nothing over it, the largest alone.
 pub fn decide(readings: &[Reading], budget: u64, level: u8) -> Vec<u32> {
     let mut big: Vec<&Reading> = readings
         .iter()
@@ -127,7 +104,6 @@ pub fn decide(readings: &[Reading], budget: u64, level: u8) -> Vec<u32> {
 }
 
 pub trait Table {
-    /// The pids whose parent is `pid`.
     fn children(&mut self, pid: u32) -> Vec<u32>;
     fn procs(&mut self, pids: &[u32]) -> Vec<Proc>;
 }
@@ -146,29 +122,20 @@ pub fn trees(table: &mut impl Table, roots: &HashSet<u32>) -> Vec<Proc> {
     found
 }
 
-/// The real machine: `sysinfo` for processes and environments, `pidrusage` for macOS footprints.
 pub struct Live {
     system: System,
     marks: Marks,
-    /// AMG6: the canonical path of the program the Daemon launches as Claude Code.
     claude_exe: Option<PathBuf>,
-    /// The pids of the Agents' `claude` programs, asked afresh at each reading.
     claudes: Box<dyn Fn() -> HashSet<u32> + Send>,
     programs: Box<dyn Fn() -> HashSet<u32> + Send>,
-    /// AMG10: the Agents whose run is live, asked afresh at each reading.
     live: Box<dyn Fn() -> HashSet<String> + Send>,
-    /// AMG10: set when an Agent ends; the next reading then also asks the init process's children.
     ended: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    /// AMG1: the pids a reading marked, kept as roots so one that reparents to init after its
-    /// parent exits stays the Agent's.
     marked: HashSet<u32>,
     at_init: HashSet<u32>,
     idle: Idle,
 }
 
 impl Live {
-    /// `sockets` are this Daemon's `RUPD_SOCKET`s; `claude_exe` the program it launches as Claude
-    /// Code; `project` its Project data folder (AMG12).
     pub fn new(
         sockets: Vec<OsString>,
         claude_exe: Option<PathBuf>,
@@ -194,14 +161,11 @@ impl Live {
 }
 
 impl Live {
-    /// AMG10: what tells the guard an Agent ended, so its next reading finds a process the Agent
-    /// left re-parented to the init process before any reading saw it.
     pub fn agent_ended(&self) -> impl Fn() + Send + Sync + 'static {
         let ended = std::sync::Arc::clone(&self.ended);
         move || ended.store(true, std::sync::atomic::Ordering::SeqCst)
     }
 
-    /// AMG10: the init process's children marked as one of this Daemon's Agents.
     fn left_at_init(&mut self, own: u32, live: &HashSet<String>) -> Vec<u32> {
         let children = self.children(1);
         self.at_init.retain(|pid| children.contains(pid));
@@ -506,8 +470,6 @@ impl Source for Live {
     }
 }
 
-/// macOS's `phys_footprint`, the figure Activity Monitor shows; elsewhere `None`, so the RSS read
-/// from `/proc` stands.
 #[cfg(target_vendor = "apple")]
 fn footprint(pid: u32) -> Option<u64> {
     use libproc::pid_rusage::{RUsageInfoV2, pidrusage};
@@ -520,7 +482,6 @@ fn footprint(_pid: u32) -> Option<u64> {
     None
 }
 
-/// `kern.memorystatus_vm_pressure_level`: 1 normal, 2 warning, 4 critical. Linux reads 1.
 #[cfg(target_vendor = "apple")]
 fn pressure() -> u8 {
     use sysctl::Sysctl;
@@ -539,8 +500,6 @@ fn pressure() -> u8 {
     1
 }
 
-/// Lock the Daemon's pages in memory so the sampler runs while the Mac thrashes. macOS has no
-/// `mlockall`, and a refusal for a low lock limit is no harm: the sampler then runs unlocked.
 #[cfg(target_os = "linux")]
 fn lock_memory() {
     use nix::sys::mman::{MlockAllFlags, mlockall};
@@ -550,8 +509,6 @@ fn lock_memory() {
 #[cfg(not(target_os = "linux"))]
 fn lock_memory() {}
 
-/// ISE8838e: how the sampler sleeps while no Agent has a program, holding no timer. A start calls
-/// `wake`; the flag keeps a wake that lands before `wait` from being lost.
 #[derive(Clone, Default)]
 pub struct Park(std::sync::Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>);
 
@@ -572,9 +529,6 @@ impl Park {
     }
 }
 
-/// `tick`, but while no Agent has a program and `busy` (an ended Agent's process was left at the
-/// last reading, AMG10) is false, the thread first parks until `park` wakes it. Each wake earns one
-/// reading, so an Agent's end is read even when its program was the last.
 pub fn parked_without_program(
     park: Park,
     has_program: impl Fn() -> bool + Send + 'static,
@@ -588,10 +542,6 @@ pub fn parked_without_program(
     }
 }
 
-/// AMG4: the sampler on its own thread. Per tick it reads once, decides, ends with SIGKILL and
-/// reports each end to `told`; it stops when `tick`, given the reaper's `busy`, returns false. `budget` is the sum Agents may
-/// hold, half the machine's RAM when `None`. `lock` pins the Daemon's memory first. AMG10: on the
-/// same reading it reaps what ended Agents left, and reports each finished Agent to `reaped`.
 pub fn spawn(
     mut source: impl Source,
     budget: Option<u64>,
@@ -624,7 +574,6 @@ pub fn spawn(
                 }
                 for pid in decide(&sample.readings, budget, sample.level) {
                     if let Some(r) = sample.readings.iter().find(|r| r.pid == pid) {
-                        // Told first, so the run names the guard before its program exits.
                         told(End {
                             agent: r.agent.clone().unwrap_or_default(),
                             name: r.name.clone(),
@@ -675,8 +624,6 @@ mod tests {
         }
     }
 
-    /// The shape of the 2026-11-07 panic logs: `n` `python3.13` processes of 1 to 22 GB, more than
-    /// twice the budget in all, with an Agent's `claude` and a user's Chrome far larger than any.
     fn panic_log(n: u32) -> Vec<Reading> {
         let mut all: Vec<Reading> = (0..n)
             .map(|i| {

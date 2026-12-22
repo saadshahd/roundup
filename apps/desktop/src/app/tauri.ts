@@ -139,6 +139,11 @@ const binaryFacts = {
   ghStatus: () => parsedCommand(v.nullable(ghStatusSchema), "gh_status", {}),
 };
 
+const endCommands = {
+  closeProject: (path: string) => command<void>("close_project", { path }),
+  stopStuckDaemon: (path: string) => command<void>("stop_stuck_daemon", { path }),
+};
+
 export const createTauriApp = (): App => {
   const answerers = new Map<string, { token: string; invalidate: () => void }>();
   // A replaced Terminal subscription cannot deliver bytes or stop its replacement.
@@ -179,9 +184,7 @@ export const createTauriApp = (): App => {
     openProject: (path) => parsedCommand(projectSchema, "open_project", { path }),
     linkRead: (path, url) => parsedCommand(v.looseObject({}), "link_read", { path, url }),
     canonicalProjectPath: path => parsedCommand(v.string(), "canonical_project_path", { path }),
-    closeProject: async (path) => {
-      await command("close_project", { path });
-    },
+    ...endCommands,
     renameProject: (path, name, base) => parsedCommand(projectSchema, "rename_project", base === undefined ? { path, name } : { path, name, base }),
     chooseProjectPath: () => guarded(() => open({ directory: true, multiple: false })),
     chooseSavePath: (suggestedName) => guarded(() => save({ defaultPath: suggestedName })),

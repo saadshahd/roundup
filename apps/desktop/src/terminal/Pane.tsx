@@ -44,7 +44,6 @@ const ChangesView = lazyOnIdle("changes.view", () => import("../changes/ChangesV
 
 type PaneNotice = { kind: "notice" | "command" | "terminal"; message: string; notice?: boolean; recovery: Recovery };
 
-/** The one failure the pane shows, with what the user can do about it: each kind states its own dismissal and retry. */
 const paneNotice = ({ given, retry, rail, screens, terminal }: {
   given: ReturnType<typeof dismissable>;
   retry: (() => void) | undefined;
@@ -73,13 +72,6 @@ const paneNotice = ({ given, retry, rail, screens, terminal }: {
   return { kind: "terminal", message: shown, recovery: { dismiss: () => screens.dismiss(terminal), recover: again ? { run: again } : undefined } };
 };
 
-/**
- * The selected row's Terminal. Every error line of the centre lives in the pane's one fixed-height slot, so the
- * screen never moves after it was fitted: `notice` (the Daemon or Rail failure) wins over the pane's own failure.
- * `createEmulator` is the edge tests replace; the App passes none, except the keystroke run (`scenarios/perf.md` K3).
- * `over` floats over the Terminal's fixed top inset (LH6, LH12), out of the layout flow, so it never resizes the Terminal (U4590).
- */
-/** U6000f: a drawn Agent Row shows its name and `Starting…`; any other Agent without a Terminal says its output was not kept. */
 const emptyOutput = (node: RailNode) => isProvisional(node) ? { art: "meditating", title: node.name, line: copy.starting } as const : { art: "sitting-reading", title: copy.noOutputKeptFromAnEarlierRun, line: copy.emptyOutputLine } as const;
 
 const focusOpenFind = (screen: HTMLElement | undefined): void => {
@@ -89,7 +81,7 @@ const focusOpenFind = (screen: HTMLElement | undefined): void => {
   input?.select();
 };
 
-/** A launch's terminal preparation hides the empty view, except for the drawn Row, which has no Terminal to wait for. */
+// A drawn Row has no Terminal to wait for, so preparation does not hide its empty view.
 const hidesEmptyOutput = (node: RailNode, preparing: boolean) => preparing && !isProvisional(node);
 
 const refitWhileShown = (shown: () => HTMLElement | undefined, refit: () => void) => {
@@ -131,6 +123,7 @@ const isPaneGpuCovered = (
   || viewOpening
   || (selected.kind === "agent" && !hidesEmptyOutput(selected, preparing) && terminalId === null && (notice === null || notice.kind === "command"));
 
+/** `over` floats over the Terminal's fixed top inset, out of the layout flow, so it never resizes the Terminal. */
 export const Pane = (props: { active?: () => boolean; notice?: string | null; retryNotice?: (() => void) | undefined; createEmulator?: EmulatorFactory | undefined; screensRef?: (screens: Screens) => void; observeTerminal?: ((id: string | null) => void) | undefined; openObject?: ((url: string, surface: string) => void) | undefined; over?: JSX.Element; /** LH6: the links header laid over the Terminal's top edge. */ header?: JSX.Element }) => {
   const connected = useConnectedProject();
   const { rail } = connected;
@@ -159,7 +152,6 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
 
   const selected = createMemo(() => rail.nodes.find((node) => node.id === rail.selected()) ?? null);
 
-  /** Why the selected Workstream's Door is not running, so a stopped, failed or still-starting Door each read differently. */
   const doorState = createMemo(() => {
     const workstream = selected();
 
@@ -171,12 +163,11 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
   createEffect(() => [terminalId(), props.observeTerminal] as const, ([id, observe]) => { observe?.(id); });
   onCleanup(() => props.observeTerminal?.(null));
 
-  /** U38: a failure that fills this region shows in its place, never beside its empty line. */
   const givenNotice = dismissable(() => props.notice);
 
   const notice = createMemo(() => paneNotice({ given: givenNotice, retry: props.retryNotice, rail, screens, terminal: terminalId() }));
 
-  // U7314b: the pane's failure shows as a toast, so the Terminal keeps its size and place.
+  // A toast, so a failure never changes the Terminal's size or place.
   createMessageToast({ started: true, get message() { return notice()?.message; }, dismiss: () => notice()?.recovery.dismiss?.(), get recover() { return notice()?.recovery.recover; }, get notice() { return notice()?.kind === "command" && notice()?.notice === true; } });
 
   const [screen, setScreen] = createSignal<HTMLDivElement>();
@@ -225,7 +216,6 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
 
     const id = terminalId();
 
-    // CF1d: a Terminal the Changes view covers keeps the size it had; it refits once after the view closes.
     if (layoutMoving() || connected.hasView("changes")) return;
 
     if (id !== null && connected.daemonExit() === null) screens.resize(id, screens.emulatorFor(id).fit(), true);
@@ -235,11 +225,9 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     pendingFrame ??= requestAnimationFrame(refit);
   };
 
-  // U389, U430, U371: an edge drag or a Drawer or Shelf slide changes the pane's width every frame; the Terminal is fitted once when it ends.
-  // CF1d: a width that changed while Changes covered the Terminal is fitted once, after the cut; an unchanged size sends nothing.
+  // A drag or a Drawer slide changes the width every frame, so the Terminal is fitted once when it ends.
   createEffect(createMemo(() => layoutMoving() || connected.hasView("changes")), (now) => { if (!now) refitNextFrame(); }, { defer: true });
 
-  // X14: the Terminal the selection leaves stops receiving output; only its subscription is released.
   createEffect(terminalId, (_id, previous) => { if (previous != null) untrack(() => screens.hide(previous)); });
 
   createEffect(() => {
@@ -273,10 +261,8 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     });
   });
 
-  // Solid settles every memo before it runs any effect, so an effect that creates the emulator would still be
-  // unrun the first time this reads `isAtBottom` for a newly selected Terminal; ensure it inside the memo instead.
-  // The id this control should return to, or null while there is nothing to show: the only guard for both "no
-  // Terminal selected" and "already at the bottom", so no two guards can disagree about one decision.
+  // Solid settles every memo before any effect, so the emulator is made inside this memo: an effect
+  // would not have run at the first `isAtBottom` read.
   const latest = createMemo(() => {
     const id = terminalId();
 
@@ -287,7 +273,6 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     return screens.isAtBottom(id) ? null : id;
   });
 
-  /** U106: the Terminal screen's own chords, run by the registry before xterm.js sees them. */
   const inScreen = (target: Element | null): boolean => {
     return target instanceof Element && screen()?.contains(target) === true
       && !(target.closest('input, textarea, [contenteditable="true"]') && !target.closest(".xterm-helper-textarea"));
@@ -302,7 +287,6 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     refitNextFrame();
   };
 
-  // Z3788a: Find belongs to the focused Terminal and keeps its query while the Pane lives.
   const [finding, setFinding] = createRestartable(terminalId, false);
   const [findQuery, setFindQuery] = createSignal("");
 
@@ -336,7 +320,6 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
 
   if (!untrack(() => props.active)) provideFocusTarget("pane.terminal", () => untrack(screen)?.querySelector<HTMLElement>("textarea, [tabindex]"));
 
-  // U162: the window's native File drop. The ring shows only while a drop would be taken.
   let body: HTMLElement | undefined;
 
   const dropOver = createFileDrop(connected, () => screens, terminalId, () => body);

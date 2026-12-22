@@ -13,7 +13,6 @@ import { copy } from "./copy";
 import { layerHoldsKeys } from "./focus";
 import { captureActions, endLeader, leaderArmed, modalOpen } from "./registry";
 
-/** Where keyboard focus sits, for the hint line: `null` anywhere that has no hints, a modal layer such as Help included (U2230a). */
 const placeAt = (focus: Element | null): HintPlace | null =>
   !focus || focus.closest(".help")
     ? null
@@ -39,7 +38,6 @@ const placeAt = (focus: Element | null): HintPlace | null =>
 
 type ShownHint = ReturnType<typeof hintsFor>[number];
 
-/** The Shelf's own hints follow its state: Restore while maximised, and Export only where `e` acts, on a Pad row. */
 const shelfHints = (
   shown: readonly ShownHint[],
   focused: Element | null,
@@ -85,7 +83,6 @@ const sameHints = (
     (hint, index) => hint.keys === b[index]?.keys && hint.label === b[index]?.label,
   );
 
-/** Hints drop from the end until the rest fit whole: one that would clip is hidden with every hint after it. */
 const fitHints = (line: HTMLElement): void => {
   const children = [...line.children].filter(
     (child): child is HTMLElement => child instanceof HTMLElement,
@@ -103,7 +100,6 @@ const fitHints = (line: HTMLElement): void => {
     for (const child of children.slice(over)) child.hidden = true;
 };
 
-/** U2230a: the quiet line of the keys that act where focus is, from the same `CHORDS` rows Help lists and the registry binds. */
 export const HintLine = () => {
   const [focus, setFocus] = createSignal<Element | null>(null);
 
@@ -146,7 +142,7 @@ export const HintLine = () => {
   createEffect(
     () => [hints(), actions()],
     () => {
-      // CF1a: fitting reads layout, so it waits for the frame instead of lengthening the task that holds a cut.
+      // Fitting reads layout, so it waits for the frame instead of lengthening the task that holds a cut.
       requestAnimationFrame(fit);
     },
   );

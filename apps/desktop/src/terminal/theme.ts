@@ -1,10 +1,9 @@
 import type { ITheme } from "@xterm/xterm";
 import "../tokens.css";
 
-/** An emulator theme that always names the two colours the Daemon reports to a program (X17). */
+/** The Daemon reports both colours to a program, so a theme always names them. */
 export type TerminalTheme = ITheme & { background: string; foreground: string };
 
-/** Read the window's resolved Tokens, including before a Terminal attaches for X17. */
 export const terminalThemeFor = (): TerminalTheme => {
   const styles = getComputedStyle(document.documentElement);
 

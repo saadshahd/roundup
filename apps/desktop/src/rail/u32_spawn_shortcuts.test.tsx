@@ -32,7 +32,6 @@ describe("u32 spawn shortcuts and pinned actions", () => {
     chord("n");
     chord("n");
 
-    // U6000d: a spawn fired while another is pending is not refused.
     await waitFor(() => expect(railCallsTo(mounted.app, "agent.spawn").length).toBe(2));
   });
 
@@ -73,7 +72,6 @@ describe("u32 spawn shortcuts and pinned actions", () => {
     expect(spawnCalls(mounted)).toEqual([]);
   });
 
-  /** ⇧⌘N is U33's spawn-with-a-prompt chord. */
   it("u32_shift_cmd_t_still_spawns_nothing", async () => {
     const mounted = await mountRail([workstream("g")]);
 

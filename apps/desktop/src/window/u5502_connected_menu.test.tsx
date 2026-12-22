@@ -9,7 +9,6 @@ import { notices } from "../testing/notices";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
-// U5959b: Ready keeps the last hour, so the Agents' fixed `since` values sit a minute before this clock.
 beforeEach(() => {
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -80,7 +79,6 @@ it.each([false, true])("u5502_open_and_more_do_not_acknowledge_results (overflow
   expect(app.menuBar).toEqual(menu);
   expect(document.querySelector('[role=treeitem][data-id="0"]')?.getAttribute("aria-selected")).toBe("true");
 
-  // A subsequent ordinary activation still acknowledges the displayed Agent.
   fireEvent.blur(window);
   fireEvent.focus(window);
   await waitFor(() => expect(actions(app).some(action => action.agent === "0")).toBe(false));

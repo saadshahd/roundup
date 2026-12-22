@@ -15,7 +15,6 @@ outputs = dict(zip(['U461', 'U462', 'U461a', 'U3728'], sys.argv[3:7]))
 def browser(*args):
     if args[0] == 'open' and len(args) > 1:
         browser('open')
-        # Each caller waits for its App state; loading unrelated assets must not decide readiness.
         return browser('eval', 'requestAnimationFrame(()=>location.assign(%s)); true' % json.dumps(args[1]))
     result = subprocess.run(['agent-browser', '--session', session, '--profile', profile.name,
                              '--args', '--no-sandbox', '--json', *args], text=True,
@@ -125,12 +124,10 @@ def fake():
         if scheme == 'dark':
             save('U462', f'history-1512-{scheme}', evaluate(reading))
         evaluate('document.querySelector(".drawer").scrollTop=0')
-        # Native Space on the shared tick box; failure preserves focus and permits retry.
         evaluate('document.querySelector(".drawer input").focus()')
         browser('press', 'Space')
         wait('document.querySelector(".drawer input").checked')
         assert evaluate('document.querySelector(".drawer").contains(document.activeElement)')
-        # Native keyboard delete: one confirmation; Escape restores the icon.
         evaluate('document.querySelector(".drawer [aria-label=\\"Delete Todo\\"]").focus()')
         browser('press', 'Enter')
         wait('!!window.__question.shown')
@@ -179,12 +176,10 @@ def real():
     wait('document.querySelector(".drawer").getAttribute("data-open")==="false"')
     send('u462-evolve-todo')
     evaluate("(async()=>{let t;do{t=await window.__u462rpc('todo.list');if(!t[0]?.done)await new Promise(requestAnimationFrame)}while(!t[0]?.done);})()")
-    # Done is reachable from the Shelf; selecting the resulting Todo follows the journey's Review stage.
     evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='1 done').click()")
     wait('Boolean(document.querySelector("[data-todo=\\"1\\"] button"))')
     evaluate('document.querySelector("[data-todo=\\"1\\"] button").click()')
     wait('Boolean(document.querySelector(".todo-comments"))')
-    # Unread changes show as a state mark on the collapsed count; opening reads them.
     wait('document.querySelectorAll("[data-change]").length>=6')
     result = evaluate(reading)
     history = evaluate("(async()=> (await window.__u462rpc('todo.getHistory',{id:1})).changes.map(c=>[c.after.title,c.after.done,c.after.blockers]))()")
@@ -223,7 +218,6 @@ def reopen_fake():
     assert evaluate('document.activeElement===document.querySelector(".drawer input")')
     evaluate('(async()=>{await document.fonts.ready;await Promise.allSettled(document.querySelector(".drawer").getAnimations({subtree:true}).filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished));})()')
     reopened = evaluate(reading)
-    # U461a keeps every passing Check, including the selected blocker line.
     for check, before in baseline_checks.items():
         if before['status'] == 'pass':
             assert reopened['checks'][check]['status'] == 'pass', reopened
@@ -240,7 +234,6 @@ def reopen_surfaces():
     if evaluate('document.querySelector("#shelf-tab-todos").getAttribute("aria-expanded")!=="true"'):
         browser('click', '#shelf-tab-todos')
     evaluate("(async()=>{window.__blockers=[];for(let n=0;n<10;n++)window.__blockers.push((await window.__fake.app.rpc('todo.create',{title:'Review '+n,body:null,blockers:null})).id);})()")
-    # Exercise the root list, Agent-filtered list and actual Rail leaves.
     for surface in ["overview", "agent", "rail"]:
         for key in ['pointer', 'Space']:
             evaluate("(async()=>{const f=window.__fake; const a=(await f.app.rpc('rail.tree',null)).find(n=>n.kind==='agent'&&n.id==='tokens'); f.actAs({kind:'agent',id:a.id,parent:null}); const t=await f.app.rpc('todo.create',{title:'Reopen '+(window.__testId??0)+' '+ 'W'.repeat(290),body:null,blockers:window.__blockers}); window.__testId=t.id; await f.app.rpc('todo.complete',{id:t.id});f.actAs({kind:'user',id:'you',parent:null});})()")
@@ -322,8 +315,6 @@ def real_reopen():
 
 
 def send(text):
-    # U467 replaced the Thread composer with the live Terminal; the public Message
-    # seam still delivers these fixture prompts to the real Door and its MCP tools.
     evaluate("(async()=>{const door=(await window.__u462rpc('rail.tree')).find(n=>n.kind==='workstream');"
              "await window.__u462rpc('message.send',{to:door.id,kind:'note',body:"
              + json.dumps(text) + ",replyTo:null});})()")
@@ -335,7 +326,6 @@ def restarted():
     evaluate(rpc_helper)
     if evaluate('document.querySelector("#shelf-tab-todos").getAttribute("aria-expanded")!=="true"'):
         browser('click', '#shelf-tab-todos')
-    # Stored Todo can be inspected after Reopening the Project even when its Workstream is not selected.
     evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='1 done')?.click()")
     wait('Boolean(document.querySelector("[data-todo=\\"1\\"] button"))')
     evaluate('document.querySelector("[data-todo=\\"1\\"] button").click()')

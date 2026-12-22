@@ -8,7 +8,6 @@ import { StateMark } from "../ink/StateMark";
 import { useConnectedProject } from "../state/connectedProject";
 import { changeFailureOf, doesClearTodoFailure, failureOf } from "../app/failureOf";
 
-/** U7708d: the Todo's pull-request link. A linked, open Todo is read once when the Drawer opens it, and what the Daemon read shows by label; a failed read shows its cause. */
 export const TodoPr = (props: { id: number; pr: number | null; done: boolean; onSaved?: () => void }) => {
   const { app, events } = useConnectedProject();
   const id = createMemo(() => props.id);
@@ -16,7 +15,6 @@ export const TodoPr = (props: { id: number; pr: number | null; done: boolean; on
   const [typed, setTyped] = createSignal("");
   const [bad, setBad] = createSignal(false);
   const [failure, setFailure] = createSignal<string | null>(null);
-  // An answer for a link the Todo no longer has is not shown.
   const shown = () => (read()?.pr === props.pr ? read() : null);
 
   const stateText = () => {
@@ -31,7 +29,6 @@ export const TodoPr = (props: { id: number; pr: number | null; done: boolean; on
     if (message !== null) setRead({ id: todo, pr, state: "unknown", cause: message });
   };
 
-  // One read per Todo and link, while the Todo is open; a merge's `todo.updated` closes the Todo without a second read.
   createEffect(() => ({ id: id(), pr: props.pr, done: untrack(() => props.done) }), ({ id: todo, pr, done }) => {
     setFailure(null);
     setBad(false);
@@ -47,14 +44,12 @@ export const TodoPr = (props: { id: number; pr: number | null; done: boolean; on
     if (event.name === "todo.prChecked" && event.data.id === props.id) setRead(event.data);
   }));
 
-  // The form or the Unlink button unmounts on a save; focus moves to its counterpart once the link changes.
   const [refocus, setRefocus] = createSignal<"field" | "unlink" | null>(null);
   let section: HTMLElement | undefined;
 
   createEffect(() => ({ pr: props.pr, target: refocus() }), ({ target }) => {
     if (target === null) return;
 
-    // Kept until the counterpart is mounted: the save can answer before the Daemon's event changes the link.
     queueMicrotask(() => {
       const next = section?.querySelector<HTMLElement>(target === "field" ? "input" : ".todo-pr-clear");
 

@@ -39,7 +39,6 @@ it("u52_empty_recents_omit_the_list_and_show_the_returned_binary", async () => {
   app.claudeBinary = async () => ({ path: "/fake/claude", version: "9.8.7" });
   render(() => <RequestedApp app={app} reducedMotion={() => true} clock={() => 0} />);
   expect(await screen.findByText(/claude 9.8.7/)).toBeTruthy();
-  // ui-sdk's Toaster keeps an empty list on the page for the toasts it will show; only a list of recent folders counts here.
   expect(screen.queryAllByRole("list").filter(list => !list.matches('[data-slot="toast-list"]'))).toEqual([]);
 });
 

@@ -1,8 +1,8 @@
 {"file":"apps/desktop/src/app/u135_schemes.test.tsx","test":"u135 schemes > u135_reduced_motion_makes_every_duration_but_the_instant_changes_0s","identity":"938a7a40cebb8716be9a2a09393f971a1b865f19a4976f39f67f83433edadec5"}
 {"file":"apps/desktop/src/window/u3791a_recovery.test.tsx","test":"u3791a_recovery_sends_no_agent_input","identity":"e44fa3f4b78aaa9e9256fb463ad6251a6a4355d77bc7615a858dca2046c6d1c2"}
 {"file":"apps/desktop/src/ask/p3557c_failure_lifetime.test.tsx","test":"p3557c_failure_lifetime_ask_bar_send_dismiss_once","identity":"8414b1dd901e6df097735762da20b28eeb6d1b9c55244db926a6bc9f94974cc0"}
-{"file":"apps/desktop/src/ask/u2749_tooltip_anchor.test.tsx","test":"u2749a_project_root_kind_owns_its_tooltip","identity":"882dd94733138b7bb538919c668ecb248658adf1350670e381039ae9ca76c9fe"}
-{"file":"apps/desktop/src/ask/u2749_tooltip_anchor.test.tsx","test":"u2749a_project_root_kind_owns_its_tooltip","identity":"a342087db8c0e19fe987ef7b84dca6f430189dcc3b825d5ec57cf83e8d0ca295"}
+{"file":"apps/desktop/src/ask/u2749_tooltip_anchor.test.tsx","test":"u2749a_project_root_kind_owns_its_tooltip","identity":"31dc272e7a8e8f6ccf3146b89c70460b735e933ad5858a344fb583abc656981d"}
+{"file":"apps/desktop/src/ask/u2749_tooltip_anchor.test.tsx","test":"u2749a_project_root_kind_owns_its_tooltip","identity":"0f729d8dbecbd9b4b854b9c4125293cd342946502664f754b4f7e27d64a37cea"}
 {"file":"apps/desktop/src/ask/u2749_tooltip_anchor.test.tsx","test":"u2749b_focus_opens_without_a_pointer","identity":"c858d9aee2b4248f19d1e350937fae9ca16dad405e975cd63ddbbb3c83efc2af"}
 {"file":"apps/desktop/src/ask/u3780_tool_call.test.tsx","test":"u3780b_a_running_call_ticks_and_a_finished_one_does_not","identity":"5818d7845ffc0d64b23da06628ca181951c732c4a25c10dc010d2d36f2fccb83"}
 {"file":"apps/desktop/src/ask/u3780_tool_call.test.tsx","test":"u3780b_a_running_call_ticks_and_a_finished_one_does_not","identity":"075be5f1eab1259b72b486485d996f5aef0f50a8eb0828690470d95afc86f333"}
@@ -31,7 +31,7 @@
 {"file":"apps/desktop/src/bubbles/u165_keys.test.tsx","test":"u165 the keys for bubbles > u165_no_plus_terminal_is_in_the_pinned_line_the_inside_line_or_any_menu","identity":"331bb79ef015c3c71097f4775406f957d86d2239c70d8fae4a9faec619aa499b"}
 {"file":"apps/desktop/src/bubbles/u3661_retry.test.tsx","test":"<helper:failTerminalTwo>","identity":"f2100c581c3209427ce4eaf7d407258dfab3d5e11469764b1f0cf7af7cf839ad"}
 {"file":"apps/desktop/src/bubbles/u3661_retry.test.tsx","test":"u3661_cancelling_another_close_keeps_the_failed_close_retry","identity":"4d31d5b655f4a8c0cde6a54cc9114aab0e51ca587e4c7a59d3e75411252c7e43"}
-{"file":"apps/desktop/src/drawer/u430_browser.test.py","test":"main","identity":"8566038366a0eff9769e5c66bf58b92378b7735719296dc956187101484716c2"}
+{"file":"apps/desktop/src/drawer/u430_browser.test.py","test":"main","identity":"41f627c3464469012e8b12a8afae8d5918eb4c47130ab5a5060d1d55c388e739"}
 {"file":"apps/desktop/src/drawer/u5_drawer.test.tsx","test":"u5 Drawer and last touch > u5_the_drawer_shows_a_light_close_word_that_closes_it","identity":"ca6376177ca6a94cad8eef107261dea9f8feb0d7c661782bc88e9e0297e48605"}
 {"file":"apps/desktop/src/drawer/u5_drawer.test.tsx","test":"u5 Drawer and last touch > u5_a_closed_drawer_unmounts_its_content_at_once_under_reduced_motion","identity":"79236b0afa63ad223cf3e9363b14ed8830937ad1671015c1c8d9d196bd885046"}
 {"file":"apps/desktop/src/header/u179_strip.test.tsx","test":"u179 the header is the strip > u179_a_tab_shows_nothing_else_until_hover","identity":"cbd91ddadab007b8305aceb4cc04f51fbb8c5143504d36df2f5fadbfd25ef79c"}
@@ -49,8 +49,8 @@
 {"file":"apps/desktop/src/header/u382_clip.test.tsx","test":"u382 a clipped tab keeps what tells it apart > u382_the_accessible_name_is_whole","identity":"7ccc74ebb5d0821ed6d9370dde65b3eee4f6ea524a3d2731af40dff5101af84f"}
 {"file":"apps/desktop/src/header/u382_clip.test.tsx","test":"u382 a clipped tab keeps what tells it apart > u382_the_accessible_name_is_whole","identity":"775435c6b714aeeea9fc48326f058cee9f1f50955077fd137330b50d89dbe554"}
 {"file":"apps/desktop/src/importer/u2875d_import_panel.test.tsx","test":"u2875d_rejected_call_keeps_period_and_selection (%s)","identity":"0935719239ac624506ecdbbed3f93f621e395a776b80ee731ab55a444986baac"}
-{"file":"apps/desktop/src/ink/u501_copy_preserves_content.test.tsx","test":"u501_copy_preserves_content","identity":"5fec525728b16beacf710490619d36b7bfcbbff2c7d65c6ef487839c760a28e5"}
-{"file":"apps/desktop/src/ink/u86_vectors.test.tsx","test":"u86_error_text_has_one_decorative_vector","identity":"f898f86eb219b6ecf6c2ca999ef0ceb55bb281c28ed194004a96bca43a2e6582"}
+{"file":"apps/desktop/src/ink/u501_copy_preserves_content.test.tsx","test":"u501_copy_preserves_content","identity":"1b22b7097d6275cf06446f88bdd014121cb382625a7a1c5837f4a2e1ab0b9f61"}
+{"file":"apps/desktop/src/ink/u86_vectors.test.tsx","test":"u86_error_text_has_one_decorative_vector","identity":"fcf8417c7ed35cdfa5d2da243deff19f55038a916d72cba5a477708b3ecfd15f"}
 {"file":"apps/desktop/src/keys/u2239_leader.test.tsx","test":"u2239 the leader takes the next key > u2239_pointer_press_project_switch_and_modal_end_the_wait","identity":"ef9109e611a0837e8643842a723a50fefc1bd955186d2a97aed2fc76dc507dc5"}
 {"file":"apps/desktop/src/keys/u3713_capture.test.tsx","test":"<helper:openField>","identity":"d93f6c4e8155eb2fd1f7c5375d00c007e5614f2ed9100b1b35585ad4a364f17f"}
 {"file":"apps/desktop/src/keys/u3713_capture.test.tsx","test":"u3714 enter files an Unassigned Todo > u3714_blank_enter_calls_nothing","identity":"1dcb4c69fc0c4856ee5a3ea6c03005c71cce722271507d37fef48a568c5ed494"}
@@ -95,7 +95,7 @@
 {"file":"apps/desktop/src/pads/u36_pad_conflict.test.tsx","test":"u36 a pad edit never overwrites another actor's change > p2544d_pending_keep_mine_cannot_clear_a_newer_conflict_use_theirs_%s","identity":"a0d23bbe2f051128d14b588812282ec19840596a3d51825e6606cb54cb98a0ef"}
 {"file":"apps/desktop/src/pads/u36_pad_conflict.test.tsx","test":"u36 a pad edit never overwrites another actor's change > u36_typing_back_to_the_original_text_clears_the_changed_by_line","identity":"8b3eb0db8e884d840d2e998207deb38acae0ec53e57de611f330114b8cc13c6a"}
 {"file":"apps/desktop/src/pads/u36_pad_conflict.test.tsx","test":"u36 a pad edit never overwrites another actor's change > u36_a_reload_with_no_tracked_actor_does_not_clear_a_showing_conflict_line","identity":"0087308dbd1da14d62224fe73b369b1c4af35f7799d7c23e2f141cdfcbc5bd72"}
-{"file":"apps/desktop/src/pads/u36_pad_conflict.test.tsx","test":"u36 a pad edit never overwrites another actor's change > u36_an_unrelated_event_sharing_the_pads_name_is_never_mistaken_for_a_pad_changed","identity":"a61e09baae7638e11d56f0d1729032becea628251b01e1dc932ce901cc22ff5d"}
+{"file":"apps/desktop/src/pads/u36_pad_conflict.test.tsx","test":"u36 a pad edit never overwrites another actor's change > u36_an_unrelated_event_sharing_the_pads_name_is_never_mistaken_for_a_pad_changed","identity":"9475689bcb67a3d9aa4c7e6f345f0eca0917c7f76aca66a0847160e6107b675a"}
 {"file":"apps/desktop/src/pads/u36_pad_conflict.test.tsx","test":"u2773b_pads_matching_source_does_not_acknowledge_an_unknown_write","identity":"3b6fe110f0dae99314bd9e004d7b92c928f89e823148ea200dcd7ae294311411"}
 {"file":"apps/desktop/src/pads/u38_empty_pads.test.tsx","test":"u38 empty Pads > u38_no_pads_yet_disappears_once_a_pad_exists","identity":"6ca2afc95e7cdac0940c18e17982a6034db16737d2327cb41731894f124f63c1"}
 {"file":"apps/desktop/src/pads/u38_empty_pads.test.tsx","test":"u38 empty Pads > u38_no_pads_yet_returns_once_the_last_pad_is_removed","identity":"d78dfb5c407c10fd0974bd3eb4df2097fc3a71f61fdb06e4e0d71b2b9c4533de"}
@@ -115,7 +115,7 @@
 {"file":"apps/desktop/src/rail/u3566_unseen.test.tsx","test":"u3566 a finish waits to be read > u3566a_only_unviewed_finishes_wait","identity":"920eedabe4eea2ff737532aac00289b697523397e9c39caae2be03a39675f7ab"}
 {"file":"apps/desktop/src/rail/u377_no_models.test.tsx","test":"u377 u378 the Rail offers no Model > u377_no_app_screen_offers_a_model","identity":"8f8d29ce43b0f9b02e8f0cfbb126869b75af7440c64300457b0795d02d0acc76"}
 {"file":"apps/desktop/src/rail/u403_chevron_row.test.tsx","test":"u403 a Workstream row leads with its chevron > u403_the_chevron_folds_and_selects_nothing","identity":"ad2345fb462d7bc918ba8b41f0f586c7b8d469e3adf92c74c8852cf47e55aae2"}
-{"file":"apps/desktop/src/rail/u521_controls.test.tsx","test":"u521_copy_preserves_content","identity":"db2db91aa5dfe9534fe8aaf01a1f6a403d2b79067c8007ab1cf38c7abbaf75d9"}
+{"file":"apps/desktop/src/rail/u521_controls.test.tsx","test":"u521_copy_preserves_content","identity":"c82d06875ae5dce9aedb5cffc81c772fa51639918e47697c5efb938c6902b67f"}
 {"file":"apps/desktop/src/settings/u3806_preferences.test.tsx","test":"u3802_a_failed_list_shows_the_message_and_keeps_the_choice","identity":"85ab15b551b2ab7e4896718f825f66be740e55b3d3f87b890f25b79ddaa5b8d2"}
 {"file":"apps/desktop/src/settings/u3806_preferences.test.tsx","test":"u3802_a_failed_list_shows_the_message_and_keeps_the_choice","identity":"867c09b7869223d7825e13b327a36098630100eedabe32959bbda83e1917ad84"}
 {"file":"apps/desktop/src/shelf/u3723_keys.test.tsx","test":"u3723_keys_are_shelf_scoped_and_leave_the_terminal_alone","identity":"41e60c2c30d5da55ecf8879c21d81514a2c2354c7952a4f2d83b16d797ce4cf3"}
@@ -153,7 +153,7 @@
 {"file":"apps/desktop/src/todos/u3708_nesting.test.tsx","test":"u3809 dependency groups retain their members > u3809_disclosure_toggles_only_its_inert_contents (u3809_closed_groups_preserve_focus_and_done_rows_are_not_duplicated)","identity":"a78121e069990afa738c34c4ce90914f93b301e688fc8cc6b9dc0b107f6621ac"}
 {"file":"apps/desktop/src/todos/u3708_nesting.test.tsx","test":"u3811 completion advances the visible dependency groups > u3811_mount_navigation_and_folded_updates_settle_without_replay","identity":"428024e7038cccae636c58d4b01edf47b4da03f221d6935bfe9ddc6b099e94d3"}
 {"file":"apps/desktop/src/todos/u3708_nesting.test.tsx","test":"u3811 completion advances the visible dependency groups > u3811_mount_navigation_and_folded_updates_settle_without_replay (leave mid-finish and return)","identity":"c1c2ab3fc74bed0a34e4b659a8bf77fc6d290a608e12e50d662771389d540bdd"}
-{"file":"apps/desktop/src/todos/u3710_browser.test.ts","test":"u3711_a_refused_drop_shows_the_cause_and_changes_nothing","identity":"77e10efe14864843ec19cd9fc6c8969be3179f5551ce5c4ce6576b46111466c9"}
+{"file":"apps/desktop/src/todos/u3710_browser.test.ts","test":"u3711_a_refused_drop_shows_the_cause_and_changes_nothing","identity":"6b60a0982e00c4036e2158adc1a15115a64f052f28afb6bb650b8bb556ffc491"}
 {"file":"apps/desktop/src/todos/u3743_new_workstream.test.tsx","test":"u3743_esc_cancels_with_no_call_and_a_refusal_keeps_the_values","identity":"d0300c74c186b3181d4610e6883aa7004f63d049dbb67ac592ea621f158828fb"}
 {"file":"apps/desktop/src/todos/u3743_new_workstream.test.tsx","test":"u3743_esc_cancels_with_no_call_and_a_refusal_keeps_the_values","identity":"a0c3b0bd208d674c868b035144618a14df06e5b3ca4794541a924abc910f0d95"}
 {"file":"apps/desktop/src/todos/u3743_new_workstream.test.tsx","test":"u3743_esc_cancels_with_no_call_and_a_refusal_keeps_the_values","identity":"ae49ae6b2566ab9d93f5880866d30f6b600e9b203a89c1d0d6b1f2ff3fb2fbdc"}
@@ -167,8 +167,8 @@
 {"file":"apps/desktop/src/todos/u3768_progress.test.tsx","test":"u3768 the Todos list shows a progress bar > u3768_the_count_follows_the_refetched_list","identity":"a8d0cb729eab5f4545049ddd25b66110a94b863d951c67980b973fe2a6132231"}
 {"file":"apps/desktop/src/todos/u3768_progress.test.tsx","test":"u3768 the Todos list shows a progress bar > u3768_an_empty_scope_shows_no_bar","identity":"1eed5a0ca8857ae3052aca36571a21ff9926538aa66ac3ef7487212d4d4c1185"}
 {"file":"apps/desktop/src/todos/u3768_progress.test.tsx","test":"u3768 the Todos list shows a progress bar > u3768_the_bar_calls_nothing_and_takes_no_focus","identity":"d4a8d30669bbde226b7eb027ad7f55d4a83f2f34128601d04e33a64eaacb9e65"}
-{"file":"apps/desktop/src/todos/u3768_progress.test.tsx","test":"u3773 the last open Todo finishes in place > u3773_the_only_open_todo_stays_while_it_finishes","identity":"fd6f3a69ca2dd3905ef66439553ad0920622c3cc729573a631e2886b495a6c5b"}
-{"file":"apps/desktop/src/todos/u3768_progress.test.tsx","test":"u3773 the last open Todo finishes in place > u3773_the_only_open_todo_stays_while_it_finishes","identity":"3adece913fe236025b1dcbac4f36eb73ef2f304cc2ccdf29625e38d79c3a91d2"}
+{"file":"apps/desktop/src/todos/u3768_progress.test.tsx","test":"u3773 the last open Todo finishes in place > u3773_the_only_open_todo_stays_while_it_finishes","identity":"3e97cf352b03b0e1d66cf6bcc0985b2b75948e57c6d2d3e9c830616685e24a45"}
+{"file":"apps/desktop/src/todos/u3768_progress.test.tsx","test":"u3773 the last open Todo finishes in place > u3773_the_only_open_todo_stays_while_it_finishes","identity":"1892aa3989215b8197aaf699f0fa1139fe0b668d720e254828650df02a90b020"}
 {"file":"apps/desktop/src/todos/u3768_progress.test.tsx","test":"u3770 a finishing Todo plays one motion > u3770_ticking_plays_the_tick_ring_strike_bar_and_count","identity":"88019ffb8a7ce795c17b910e34ad7b4a2b4ccd6fbf9b474db5ee4f8fa8946815"}
 {"file":"apps/desktop/src/todos/u3768_progress.test.tsx","test":"u3770 a finishing Todo plays one motion > u3770_ticking_plays_the_tick_ring_strike_bar_and_count","identity":"d04700bd48ec6121b97f893f822d23e9d101186dea65d7ea88ff2dfc3fdff0ad"}
 {"file":"apps/desktop/src/todos/u3768_progress.test.tsx","test":"u3770 a finishing Todo plays one motion > u3770_ticking_plays_the_tick_ring_strike_bar_and_count","identity":"f981f4531b69c446bdc347a411adaa0e7768c19e841599ccdf367145b5ad4b3e"}
@@ -193,14 +193,14 @@
 {"file":"apps/desktop/src/todos/u38_empty_todos.test.tsx","test":"u38 empty Todos > u38_no_todos_yet_returns_once_the_last_todo_is_deleted","identity":"016b6c7a726c504204833f0ea1669caf20e1c039cc12f397307085a7054ce9c3"}
 {"file":"apps/desktop/src/todos/u38_empty_todos.test.tsx","test":"u38 empty Todos > u38_a_failed_initial_todo_list_shows_its_message_not_no_todos_yet","identity":"6c8a5e7afd8126b1a26c3809cd6c6a06ffab91509b786b9c1857c5e979c350ed"}
 {"file":"apps/desktop/src/todos/u38_empty_todos.test.tsx","test":"u38 empty Todos > u38_a_failed_initial_todo_list_shows_its_message_not_no_todos_yet","identity":"6f4c30e3e711bc7559ecb509e67b9241d4be48f545689fafad714dcac032a0d8"}
-{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"f5148a6854028d6ba3f9346e0b6ade0d1e5e81269b951b06e391124a8719a5f3"}
-{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"f65fd3766672f1be2bdf3e8dd624ea3fd1129d0ba2be184c405310535af8d3af"}
-{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"cc0580da7b536f612193f3fb3af0ab74fcfd39aef898e88020aab3aae2a15572"}
-{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"1562f3c70e764479eb2a23dc8f02f27e6153a1568321e7e89160b396307de11e"}
-{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"cddf8747e1a984edbc741a9dbc0735ed38a78580728561913e9bf1d4434b2036"}
-{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_surfaces","identity":"ef3015e88ea3eef871f0cf1a9362a980191f6616ba64d772982d89373ab48ac4"}
-{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"restarted","identity":"7f85483eb02d0a68cb4f3744b7c61ed919456dac0cf20c4748c54f58743cdb43"}
-{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"restarted","identity":"4e85dae339a7e7365c2c631652feeab87923e4db46922a1a763a5672b87b9340"}
+{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"e0b2d36bf5e58c782dbae0ae591df0c694ac1a217428bec84508da0eaba3fce0"}
+{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"2c4fa7076bfc18e65f987ba663ab505b73f1e512e37647cb2a36037f03f92249"}
+{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"f132db989b027dea5a8fe5a3f295f8125a94178bb2dc23508c71c0660fe773c5"}
+{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"3f1d6a2b0b88d8e78ce44eba7b9184fe130e5595cc48dd4830354c7f81132d9e"}
+{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_fake","identity":"b72347fbdeb3bbeb27b465ea5ae6bc7386423f160006e6472dd8571a6a207aa7"}
+{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"reopen_surfaces","identity":"464013942425a964a00c98bca7f9d32fa5f590557e62015c1610f65f64d70a54"}
+{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"restarted","identity":"e0267b0057ff7a35016c0186b8a080d4e14e1d2e82a08b1d703a7d436f6e0940"}
+{"file":"apps/desktop/src/todos/u461_browser.test.py","test":"restarted","identity":"9e8f08a3ab2cb3d84d772a62add4b86abd1f48ff95f52a130e0185fe3bb29cba"}
 {"file":"apps/desktop/src/todos/u461_browser.test.py","test":"u461b_fresh_profile_uses_requested_emulation","identity":"63fd7512f670471a191f3b1853d83afb502d6c8de2b7d793d365312329e47c79"}
 {"file":"apps/desktop/src/todos/u461_browser.test.py","test":"u3728_drawer","identity":"53c32abd6c8dbc9895f5625406519ce86894083896bd2068b6106e9c845dc272"}
 {"file":"apps/desktop/src/todos/u461_browser.test.py","test":"u3728_drawer","identity":"88c1f8102b0676fdf645960ea89d4450769b43b3c3d6efc77fb23442f734e204"}

@@ -7,7 +7,6 @@ import { Combobox } from "../ui/Combobox";
 import { copy } from "./copy";
 import "./styles.css";
 
-/** The leader `P` picker: a filter field over the open Projects; choosing one selects it. */
 export const ProjectPicker = (props: { projects: Pick<ProjectsState, "tabs" | "select"> }) => {
   const [open, setOpen] = createSignal(false);
   const [query, setQuery] = createSignal("");
@@ -15,7 +14,6 @@ export const ProjectPicker = (props: { projects: Pick<ProjectsState, "tabs" | "s
   let panel: HTMLElement | undefined;
   let opener: Element | null = null;
 
-  /** Esc or a dismissal returns focus to where it was before the picker opened; choosing a Project moves focus itself. */
   const dismiss = () => {
     setOpen(false);
     returnFocus(opener);
@@ -32,7 +30,6 @@ export const ProjectPicker = (props: { projects: Pick<ProjectsState, "tabs" | "s
     <Show when={open()}><section class="switcher" ref={element => { panel = element; }}>
       <Combobox.Root items={matches()} inputValue={query()} onInput={setQuery} highlightedValue={highlighted()} onHighlightChange={setHighlight} label={copy.switchProject} placeholder={copy.switcherPlaceholder} empty={copy.noMatch} row={item => item.label} focusScope={() => panel} onDismiss={dismiss} onSelect={path => {
         setOpen(false);
-        // The switch asks for focus only when no modal layer is open: the picker must have closed before it reads that.
         flush();
         props.projects.select(path);
       }} />

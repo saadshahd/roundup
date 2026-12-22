@@ -24,11 +24,9 @@ const sections = (projectOpen: boolean) => projectOpen ? [
   { title: copy.helpScope.editor, rows: [{ ...CHORDS["terminal.switch"], what: copy.bold }, ...CHORD_ROWS.filter(row => row.inEditor)] },
 ] : [section]) : [[{ title: copy.helpScope.app, rows: CHORD_ROWS.filter(row => row.inFirstRun || row.what === copy.captureATodo || row.what === copy.settings) }]];
 
-/** U4324a: plain text and Terminal input keep `?`; every other App surface offers Help. */
 const opensFrom = (target: EventTarget | null): boolean => target instanceof Element
   && !target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .pane-screen, .xterm, .bubble-body');
 
-/** The panel `?` opens over the centre pane, one line per chord. It holds focus while open; Esc, `?` or a click outside closes it and focus returns to where it was. */
 export const Help = (props: { projectOpen?: boolean }) => {
   const [open, setOpen] = createSignal(false);
   const [labels, setLabels] = createSignal(new Map<string, string>());

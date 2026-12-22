@@ -12,32 +12,21 @@ const exec = promisify(execFile);
 
 export { agentBrowserExecutable as executable } from "../testing/chromePage";
 
-/** One headless Chromium on a fresh profile, driven by `agent-browser` on the shared U26 harness server; never the user's browser. */
 export type LaneBrowser = {
   browser: (...args: string[]) => Promise<string>;
-  /** Evaluates a constant expression in the page and returns its JSON value. */
   evaluate: <T>(script: string) => Promise<T>;
-  /** The focused control's name (its label, else its text) and, after `@`, the Todo whose row holds it. */
   focused: () => Promise<string>;
-  /** Tabs from the focused control until `name` holds focus, with real key presses only. */
   tabTo: (name: string) => Promise<void>;
-  /** Waits until the page function returns truthy. */
   until: (predicate: string) => Promise<void>;
-  /** Writes the Checks and a screenshot through the shared capture directory when enabled. */
   capture: (id: string, step: string) => Promise<void>;
-  /** Opens the Ask with `⌘/` as the user does; the press repeats until the App has registered its keys and the input answers. */
   openAsk: () => Promise<void>;
-  /** Reloads the harness, makes one Todo per title, the third blocked by the first, and shows the Todos tab. */
   seedTodos: (titles: readonly string[], blocked?: boolean, seed?: string) => Promise<void>;
-  /** The Todo ids in the order the Shelf shows them. */
   order: () => Promise<number[]>;
-  /** The `method` of every call the fake Daemon took since the last reset, with its params. */
   calls: (method?: string) => Promise<{ method: string; params: { id: number } }[]>;
   resetCalls: () => Promise<void>;
   close: () => Promise<void>;
 };
 
-/** `initialSeed: null` leaves the page blank for callers whose first action is `seedTodos`. */
 export const openLane = async (width: number, scheme: "light" | "dark", name: string, reduced = false, initialSeed: string | null = "tree-40"): Promise<LaneBrowser> => {
   const profile = mkdtempSync(join(tmpdir(), `${name}-browser-`));
   const server = await appServer();
@@ -52,7 +41,6 @@ export const openLane = async (width: number, scheme: "light" | "dark", name: st
   await browser("set", "media", scheme, ...(reduced ? ["reduced-motion"] : []));
 
   const reload = async (seed = "tree-40") => {
-    // A selected Workstream or scope outlives a reload; each test starts from tree-40 as the harness opens it.
     await browser("eval", "localStorage.clear()").catch(() => undefined);
     await browser("open", `${server.resolvedUrls!.local[0]}harness.html?view=workstreams&items=1&tabs=1&seed=${seed}`);
     await browser("wait", ".shelf-tabs");
@@ -95,7 +83,6 @@ export const openLane = async (width: number, scheme: "light" | "dark", name: st
     seedTodos: async (titles, blocked = true, seed = "tree-40") => {
       await reload(seed);
 
-      // tabs-8 installs its first fake Daemon on Project 2 before the App connects.
       if (seed === "tabs-8") {
         await until("document.querySelectorAll('.project-tab').length === 8 && !document.querySelector('.project-tab [aria-busy=true]')");
         await browser("focus", ".project-tab[data-path=\"/Users/you/project-number-2\"] [role=tab]");
@@ -104,7 +91,6 @@ export const openLane = async (width: number, scheme: "light" | "dark", name: st
       }
 
 
-      // Consume the seed's initial refusal before installing this observer's exact failing action.
       if (seed === "conflict") await evaluate("window.__fake.app.rpc('todo.list', null).catch(error => { if (error.code !== -32003) throw error; return []; })");
       await evaluate(`(async () => {
         const rpc = window.__fake.app.rpc;
@@ -119,7 +105,6 @@ export const openLane = async (width: number, scheme: "light" | "dark", name: st
         if (tab.getAttribute('aria-expanded') !== 'true') tab.click();
         return true;
       })()`);
-      // U3717: the Agent's Todos fall in Unassigned, which starts folded; the polled predicate unfolds it.
       await until("(() => { document.querySelector('.shelf [data-shelf-group=\"unassigned\"] .shelf-group-control[aria-expanded=\"false\"]')?.click(); return document.querySelectorAll('.shelf .todo-row').length >= " + titles.length + "; })()");
       await resetCalls();
     },

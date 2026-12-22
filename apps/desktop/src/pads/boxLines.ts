@@ -1,9 +1,7 @@
-/** DB1: what Mermaid's `click <id> href "<link>" "<line>"` gives a box. */
 export type Box = { link: string; line: string | null };
 
 const CLICK = /^[ \t]*click[ \t]+([^\s"]+)[ \t]+href[ \t]+"([^"]*)"(?:[ \t]+"([^"]*)")?(?:[ \t]+_(?:self|blank|parent|top))?[ \t]*$/;
 
-/** DB1: the box lines and links a block's source states, by box id. */
 export const boxesOf = (text: string): Map<string, Box> => {
   const boxes = new Map<string, Box>();
 
@@ -20,17 +18,14 @@ export const boxesOf = (text: string): Map<string, Box> => {
 export const drawnSource = (text: string) =>
   text.includes("click") ? text.split("\n").filter((row) => !CLICK.test(row.replace(/\r$/, ""))).join("\n") : text;
 
-/** Opens an address, answering the failure line to show or null; answers null instead of a function for an address that does not open. */
 export type LinkOpener = (link: string) => (() => Promise<string | null>) | null;
 
 let opener: LinkOpener = () => null;
 
-/** Where a box's link opens: the App's `openTarget`, as a link in a Terminal does (U6249c1), set by the App where both are in reach. */
 export const setLinkOpener = (next: LinkOpener) => {
   opener = next;
 };
 
-/** DB2: the one place under a drawing for the clicked box's line and link; null when the source has no `click` statement. */
 export const boxPlace = (host: HTMLElement, boxes: ReadonlyMap<string, Box>) => {
   if (boxes.size === 0) return null;
 
@@ -39,13 +34,11 @@ export const boxPlace = (host: HTMLElement, boxes: ReadonlyMap<string, Box>) => 
   place.className = "box-place";
   place.hidden = true;
   place.setAttribute("aria-live", "polite");
-  // The Pad's own click on a block opens its text; a click in the place is not that.
   // listener-owner: the place is a plain element the block removes with its host, so no owner scope exists.
   place.addEventListener("click", (event) => event.stopPropagation());
   host.append(place);
 
   return {
-    /** Shows the box's line and link and returns true; with none (no such id, or null) clears the place and returns false. */
     show: (id: string | null) => {
       const box = id === null ? undefined : boxes.get(id);
 

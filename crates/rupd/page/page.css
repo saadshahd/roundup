@@ -1,7 +1,6 @@
 :root {
   color-scheme: dark light;
   font: 16px/1.4 system-ui, sans-serif;
-  /* Values of apps/desktop/src/tokens.css, which this standalone page cannot import. */
   --text: light-dark(#202020, #eeeeee);
   --ground: light-dark(#ffffff, #1a1b1d);
   --grey: light-dark(#646464, #b4b4b4);

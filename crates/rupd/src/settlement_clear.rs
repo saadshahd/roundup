@@ -1,7 +1,3 @@
-//! SCL8673: a settled Workstream's Door names the children it thinks are finished in one call; the
-//! Daemon checks each against the rule and removes the ones that meet it as the user's own
-//! restorable removal, so `rail.restore` and `todo.restore` bring them back.
-
 use std::collections::HashSet;
 
 use contracts::agent::NodeKind;
@@ -24,7 +20,6 @@ fn item(kind: ClearKind, id: impl ToString, name: &str, reason: Option<ClearRefu
     }
 }
 
-/// The count line of the Door's summary: a kind with none is left out.
 fn summary(cleared: &[ClearItem], restore: &str) -> String {
     let counts: Vec<String> = [(ClearKind::Agent, "Agent"), (ClearKind::Todo, "Todo")]
         .into_iter()

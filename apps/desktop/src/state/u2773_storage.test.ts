@@ -180,7 +180,6 @@ it("u2773e_storage_failure_keeps_memory_for_incompatible_surface", async () => {
   expect(observations).toEqual([failure, failure]);
   expect(localStorage.getItem(key)).toBe(bytes);
   expect(drafts.list()).toEqual([independent, b]);
-  // Repair is external and explicit; retry merges its independent revision.
   const external = { ...independent, revision: "external", value: { text: "repair" } };
   localStorage.setItem(key, JSON.stringify({ version: 1, drafts: [external] }));
   expect((await drafts.retry())).toBeNull();
@@ -342,8 +341,6 @@ it("u2773b_storage_late_out_of_order_replies_keep_original_project", async () =>
   expect(draftStorage("/project/b").list()).toEqual([elsewhere]);
 });
 
-// The existing emulator edge runs inside the mounted Project context: consumers
-// observe the same public holder that surface owners will use, without a new App seam.
 it.each(["pending", "failed", "unknown"] as const)("u2773a_shared_project_restores_exact_work_across_switch_and_connection_replacement_%s", async (status) => {
   const opened = await openDraftProjects();
 
@@ -371,7 +368,6 @@ it.each(["pending", "failed", "unknown"] as const)("u2773a_shared_project_restor
     expect(replaced.drafts.list()).toEqual([newer]);
     expect(other.drafts.list()).toEqual([elsewhere]);
     const focus = document.activeElement;
-    // U6249b: a read the reopened daemon refused is still retrying in the background; the retry of the draft is the only caller counted.
     const calls = () => opened.paths.map((path) => opened.app.of(path!).calls.filter((call) => call.method !== "terminal.snapshot").length);
     const before = calls();
     write.mockRestore();
@@ -401,7 +397,6 @@ it("u2773h_shared_consumers_observe_capacity", async () => {
     createRoot((dispose) => {
       stop = dispose;
 
-      // Independent readers track the same holder, as two mounted surface owners do.
       for (const [index, owner] of [header, connected.drafts].entries()) createEffect(() => ({ records: owner.list(), problem: owner.problem() }), observed => {
         observations[index] = observed;
       });
@@ -454,7 +449,6 @@ it("u5643a_edit_copies_no_unrelated_payloads", async () => {
   const drafts = draftStorage("/hundred");
   const clone = vi.spyOn(globalThis, "structuredClone");
   const changed = drafts.edit(seed[0]!.destination, { text: "replacement 雪" }, null, "ordinary");
-  // Observe only synchronous capture/enqueue, before validation or persistence runs.
   const inputs = clone.mock.calls.map(([value]) => JSON.stringify(value)).join("\n");
   clone.mockRestore();
   const copied = seed.slice(1).filter(row => inputs.includes(row.value.text));

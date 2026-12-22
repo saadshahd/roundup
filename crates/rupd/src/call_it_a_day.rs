@@ -1,11 +1,9 @@
-//! PU3: `agent.callItADay` asks every live Agent under a scope for its pickup note, then stops it.
 use crate::*;
 use contracts::EventData;
 use contracts::agent::{CallItADayParams, CalledItADay, DayEnded, DayKept, NodeKind};
 use std::collections::HashSet;
 use std::time::Duration;
 
-/// How long, on the injected clock, an Agent has to write its note after the ask.
 pub(crate) const NOTE_WAIT_MS: i64 = 120_000;
 
 impl Daemon {
@@ -137,8 +135,6 @@ impl Day {
         }
     }
 
-    /// Asks each idle Agent now and each working one at its next Stop; stops an Agent once its
-    /// note Pad changes after the ask; keeps one that writes none within `NOTE_WAIT_MS`.
     async fn run(mut self, ids: Vec<String>, mut busy: HashSet<String>) {
         let mut due: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
         for id in &ids {

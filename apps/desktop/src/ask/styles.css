@@ -1,4 +1,3 @@
-/* U504: the home screen fills the centre; `⌘/` floats the same panel over it, opaque with Help's hairline and the App's elevation (tokens.css): without one it reads as cut into the list below (D8). */
 .ask-bar {
   display: flex;
   flex-direction: column;
@@ -8,7 +7,6 @@
   background-color: var(--ground);
 }
 
-/* Empty supporting content must not leave a flex gap beside the field (U504). */
 .ask-bar :is(.ask-compose, .overview, .ask-rows, .made):empty {
   display: none;
 }
@@ -211,7 +209,6 @@
   white-space: nowrap;
 }
 
-/* The picker's visible label would repeat its trigger; the accessible name stays. */
 .ask-choices .app-select-label {
   position: absolute;
   width: var(--hairline-width);
@@ -314,7 +311,6 @@
   position: relative;
 }
 
-/* U3780b, U3780c: the Agent's tool call line, after AffectUI's Tool Call Card (MIT, https://www.affectui.com/components/tool-call-card), under our Tokens. */
 .overview-calls {
   margin: 0;
   padding: 0 0 0 var(--space-4);
@@ -507,7 +503,6 @@
 .overview-quiet { margin: var(--space-2); color: var(--grey); }
 .ask-bar :is(.project-overview, .made):has(.empty-state) { flex: 1; min-height: 0; }
 
-/* The full-row opener must keep anchors outside its accessibility subtree. */
 .ask-line[data-linked="true"] {
   position: relative;
 }
@@ -541,7 +536,6 @@
   width: auto;
 }
 
-/* Native anchor focus scrolls the clipped cell; ellipsis must not paint over it. */
 .ask-line[data-linked="true"] .ask-text:focus-within {
   text-overflow: clip;
 }

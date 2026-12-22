@@ -3,7 +3,6 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import type { AppSeam } from "../app/seam";
 import { dirOf, type Panels } from "../state/panels";
 
-/** U8072a: each loaded Extension's Mode that the Daemon grants `asks`; the grants are read each time the bar opens. */
 export const createModeList = (connected: { app: Pick<AppSeam, "rpc">; rail: { nodes: readonly RailNode[] } }, over: Accessor<boolean>) => {
   const [granted, setGranted] = createSignal<readonly string[]>([]);
 
@@ -16,7 +15,6 @@ export const createModeList = (connected: { app: Pick<AppSeam, "rpc">; rail: { n
 
 type Selection = { start: number; end: number; direction: "none" };
 
-/** EP20: a panel's ask button puts `prefix` at the start of the bar's text, keeping a draft, and the caret after it. */
 const watchAsks = (asking: Accessor<{ mode: string; item: string } | null>, spend: () => void, bar: {
   open: () => void;
   text: () => string;
@@ -34,7 +32,6 @@ const watchAsks = (asking: Accessor<{ mode: string; item: string } | null>, spen
 
   if (!bar.text().startsWith(prefix)) bar.setText(prefix + bar.text());
 
-  // The edit and the field settle after the press's effect; the caret goes in once they have.
   queueMicrotask(() => {
     flush();
     const draft = bar.current();
@@ -51,7 +48,6 @@ const watchAsks = (asking: Accessor<{ mode: string; item: string } | null>, spen
   });
 });
 
-/** EP20: what a panel's ask button puts in the Ask bar. Each request applies once: opening the bar later never replays it. */
 export const watchPanelAsks = (panels: Pick<Panels, "asking" | "spendAsk">, bar: Parameters<typeof watchAsks>[2]): void => {
   watchAsks(panels.asking, panels.spendAsk, bar);
 };

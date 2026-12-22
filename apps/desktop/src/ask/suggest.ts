@@ -1,6 +1,5 @@
 import { createEffect, createMemo, createSignal, flush, untrack, type Accessor } from "solid-js";
 
-/** A8048, U8048a-c: the model guess for an empty field and the earlier Ask that completes the typed start. */
 export const createSuggestions = (input: {
   text: Accessor<string>;
   over: Accessor<boolean>;

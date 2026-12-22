@@ -57,7 +57,7 @@ const chord = (init: KeyboardEventInit = {}, target: Element | Document = docume
   flush();
 };
 
-/** U3721a: `B` rotates, so closing an open Bench takes the presses until it is hidden. */
+/** `B` rotates, so closing an open Bench takes the presses until it is hidden. */
 const closeByChord = (init: KeyboardEventInit = {}, target: Element | Document = document.body) => {
   for (let press = 0; press < 4 && !shelf().hidden; press++) chord(init, target);
 };

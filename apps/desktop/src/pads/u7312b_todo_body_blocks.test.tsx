@@ -10,7 +10,6 @@ Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 
 afterEach(cleanup);
 
-// The Todo body's own mount (`todos/EditableText.tsx`): `item="todo"` with its field label.
 it("u7312b_a_todo_body_renders_a_callout", async () => {
   const source = "> [!IMPORTANT]\n> Ship it\n\nAfter\n";
   let editor: PadEditorHandle | undefined;
