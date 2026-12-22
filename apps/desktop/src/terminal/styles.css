@@ -295,7 +295,7 @@
   pointer-events: none;
 }
 
-/* U7889: the ▶ beside a printed command sits at the screen's trailing edge over the line's rows, out of the flow, so it resizes nothing. */
+/* U7889: the ▶ ends where its command's text starts, in the line's indent past .pane-screen's own padding, out of the flow, so it resizes nothing. Only the pointed line's ▶ takes the pointer: each is taller than a row, so a click never runs the line beside it. */
 .play-marks {
   position: absolute;
   inset: var(--terminal-inset) 0 0;
@@ -305,20 +305,22 @@
 
 .play-mark {
   position: absolute;
-  inset-inline-end: var(--space-6);
-  inset-block-start: calc(var(--play-offset, var(--length-zero)) + var(--play-row) * var(--play-row-height));
-  block-size: calc(var(--play-span) * var(--play-row-height));
+  inset-inline-start: max(1.5rem, var(--space-2) + var(--play-left) + var(--play-column) * var(--play-cell-width));
+  inset-block-start: calc(var(--play-top) + (var(--play-row) + 0.5) * var(--play-row-height));
+  translate: -100% -50%;
+  block-size: 1.5rem;
   inline-size: 1.5rem;
   display: grid;
   place-items: center;
-  pointer-events: auto;
   opacity: 0;
   color: var(--grey);
-  background: var(--ground);
+}
+
+.play-mark[data-shown] {
+  pointer-events: auto;
 }
 
 .play-mark[data-shown],
-.play-mark:hover,
 .play-mark:focus-visible {
   opacity: 1;
 }
