@@ -37,6 +37,9 @@ impl Module for Agents {
                 "the Agents were configured after sharing",
             ));
         }
+        if method == "agent.spawn" {
+            crate::order::check_kind(&value, ctx.actor.kind == ActorKind::Agent)?;
+        }
         contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value)
     }
 }

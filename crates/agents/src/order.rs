@@ -96,6 +96,29 @@ const ROLE_NEED: &str = "a `role`: `job` for one bounded outcome that ends with 
 const ORDER_NEED: &str = "an `order` with the ask, the done condition and the limits; add it, \
      and keep the working detail in `prompt`";
 
+const KIND_NEED: &str = "`order.kind`, `work` or `clarification`, for example \
+     `{\"kind\":\"work\",\"ask\":\"…\",\"limits\":[]}`";
+
+/// SOK1: a spawn whose `order` is an object without `kind` is told to add it, with a missing `role` named in the same refusal.
+pub(crate) fn check_kind(value: &serde_json::Value, by_agent: bool) -> Result<(), RpcError> {
+    let kindless = value
+        .get("order")
+        .and_then(serde_json::Value::as_object)
+        .is_some_and(|order| !order.contains_key("kind"));
+    if !kindless {
+        return Ok(());
+    }
+    let mut needs = Vec::new();
+    if by_agent && value.get("role").is_none_or(serde_json::Value::is_null) {
+        needs.push(ROLE_NEED);
+    }
+    needs.push(KIND_NEED);
+    Err(RpcError::new(
+        code::INVALID_PARAMS,
+        format!("a spawn needs {}", needs.join("; and ")),
+    ))
+}
+
 /// DCL9, SPR1: an Agent's spawn names Job, Consult or Mode and every missing field at once.
 pub(crate) fn check_role(
     role: Option<contracts::agent::SpawnRole>,
