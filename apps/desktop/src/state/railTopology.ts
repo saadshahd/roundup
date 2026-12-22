@@ -145,6 +145,17 @@ export const rowAfterRemoval = (nodes: readonly RailNode[], order: readonly stri
   return afterElseBefore(order, gone, id => kept(id) && (id === home || ancestorsOf(tree, id).includes(home))) ?? home;
 };
 
+/** RSW1, U358: where the selection goes once the `chosen` rows of `order` leave, asked with the rows
+ * `kept`. It steps from the last chosen row of the open Workstream, else from the last chosen row. */
+export const selectionAfterRemoval = (nodes: readonly RailNode[], order: readonly string[], open: string | null, chosen: readonly RailNode[]) => (kept: (id: string) => boolean): string | undefined => {
+  const home = resolvedWorkstream(nodes, open);
+  const inHome = chosen.filter(node => resolvedWorkstream(nodes, node.parent) === home);
+  const last = Math.max(...(inHome.length ? inHome : chosen).map(node => order.indexOf(node.id)));
+  const gone = order[last] ?? "";
+
+  return rowAfterRemoval(nodes, order, open, gone, kept) ?? afterElseBefore(order, gone, kept);
+};
+
 /** Every node below `id`, each parent before its children. */
 export const descendantsOf = (source: RailSource, id: string): RailNode[] => {
   const tree = indexed(source);

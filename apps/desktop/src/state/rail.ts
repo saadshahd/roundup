@@ -18,7 +18,7 @@ import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { attemptAfter, doorAttempt, doorTerminalId, isDoor, type DoorNode } from "./doorNode";
 import { applyDerived } from "./railDerived";
 import { defaultWorkstreamName } from "./defaultName";
-import { ancestorsOf, inheritLater, isWorkstream, foldedRows, liveFlips, quietWorkstreams, savedFlips, railTopology, railOrder, rowAfterRemoval, toggledFlips, type Flips, type RailTopology } from "./railTopology";
+import { ancestorsOf, inheritLater, foldedRows, liveFlips, quietWorkstreams, savedFlips, railTopology, railOrder, rowAfterRemoval, toggledFlips, type Flips, type RailTopology } from "./railTopology";
 import type { RailSection, RailStorage, ResumptionStorage } from "./railStorage";
 import { handleEvent, type EventHandlers, type Events } from "../app/events";
 import { plainFailure } from "../app/refusalCopy";
@@ -496,8 +496,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
 
     if (id === null || id.startsWith(PROVISIONAL) || tree.some((node) => node.id === id)) return;
 
-    const shown = new Set(tree.flatMap(node => node.visibility === "internal" ? [] : [node.id]));
-    const taker = handoffTaker(before, tree, id, seenAtSelect) ?? rowAfterRemoval(before, railOrder(before).map(node => node.id), id, id, each => shown.has(each));
+    const taker = handoffTaker(before, tree, id, seenAtSelect) ?? rowAfterRemoval(before, railOrder(before).map(node => node.id), id, id, each => tree.some(node => node.id === each && node.visibility !== "internal"));
 
     if (taker !== undefined) select(taker, terminalFocus(), selectionIntent() === "open" ? "open" : undefined);
     else {
