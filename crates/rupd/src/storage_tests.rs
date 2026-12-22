@@ -371,8 +371,9 @@ async fn n16_all_stores_share_one_project_database() {
     actual.remove("report_marks");
     // SCL8775: a clear's pad count is the Daemon's own; the SCL8775 test proves it through `link.read`.
     actual.remove("clear_pads");
-    // RC8901f: the Project's index for `import.list`; the Agents store keeps its frozen head.
+    // RC8901f, RC8901l: the Project's indexes for `import.list` and a Rail change; the Agents and Messages stores keep their frozen heads.
     actual.remove("nodes_conversation");
+    actual.remove("receiver_generations_open");
     // RC8901c: the per-Door pending weight is the Project's own; RC8901c's test proves it through the Messages store.
     actual.retain(|name, _| !name.starts_with("door_waiting"));
     // TR8929d: the Workstreams the Queue counted as running are the Project's own; the Queue test proves them through `workstream.queue`.
