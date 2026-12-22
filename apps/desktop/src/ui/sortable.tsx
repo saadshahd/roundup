@@ -1,3 +1,4 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { ReducedMotionContext } from "../app/reducedMotion";
 import { clearPress } from "./pressFeedback";
 import { captureFocus } from "../keys/focus";
@@ -55,14 +56,8 @@ type RootProps<T extends ExternalTarget> = Omit<JSX.HTMLAttributes<HTMLDivElemen
   onDrag?: ((active: boolean) => void) | undefined;
 };
 
-const swallowNextClick = (): (() => void) => {
-  const swallow = (click: Event) => click.stopPropagation();
-  const forget = () => window.removeEventListener("click", swallow, { capture: true });
-
-  window.addEventListener("click", swallow, { capture: true, once: true });
-  setTimeout(forget);
-
-  return forget;
+const swallowNextClick = (): void => {
+  setTimeout(makeEventListener(window, "click", click => click.stopPropagation(), { capture: true, once: true }));
 };
 
 const stopLibrarySlides = (source: Draggable | null, tree: SortableTree | undefined) => {
@@ -185,6 +180,13 @@ const perLift = <K, T>(key: () => K, make: () => T) => {
 
     return value;
   };
+};
+
+const releasePresses = (element: Element | undefined) => {
+  if (!element) return;
+  clearPress(element);
+
+  for (const control of element.querySelectorAll("[data-pressed]")) clearPress(control);
 };
 
 const posed = <T extends { index: number; shift: number }>(rows: T[], pose: number[]) => {
@@ -474,11 +476,7 @@ const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
 
     if (feedback) feedback.dropAnimation = undefined;
 
-    if (source?.element) {
-      clearPress(source.element);
-
-      for (const control of source.element.querySelectorAll("[data-pressed]")) clearPress(control);
-    }
+    releasePresses(source?.element);
 
     previewed = null;
     refocus = null;

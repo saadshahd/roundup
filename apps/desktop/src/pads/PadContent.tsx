@@ -265,13 +265,15 @@ const PadBody = (props: {
     if (!deleted() && message) props.onLateFailure(message);
   });
 
+  const report = (message: string, source?: "source-mapping") => {
+    if (closed) props.onLateFailure(message);
+    else actionFailure.show(message, source);
+  };
+
   const act = async (work: () => Promise<void>) => {
     const message = await failureOf(work);
 
-    if (message === null) return;
-
-    if (closed) props.onLateFailure(message);
-    else actionFailure.show(message);
+    if (message !== null) report(message);
   };
 
   const refuse = async (thrown: Error) => {
@@ -300,10 +302,7 @@ const PadBody = (props: {
 
       if (text === null) {
         cycle.send({ kind: "skipped" });
-        const message = copy.padSourceMappingFailed;
-
-        if (closed) props.onLateFailure(message);
-        else actionFailure.show(message, "source-mapping");
+        report(copy.padSourceMappingFailed, "source-mapping");
 
         return;
       }
