@@ -259,7 +259,9 @@ impl Host {
                     )));
                 };
                 if !columns.iter().any(|each| each.id == column)
-                    || !columns.iter().any(|each| each.cards.iter().any(|id| id == card))
+                    || !columns
+                        .iter()
+                        .any(|each| each.cards.iter().any(|id| id == card))
                 {
                     return Err(invalid(format!(
                         "element `{}` holds no such card or column",

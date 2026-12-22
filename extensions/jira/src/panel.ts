@@ -1,6 +1,7 @@
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
-import { type Filter, LANES, laneOf, pointsUsed, shows } from "./model.ts";
+import { LANES, laneOf } from "./lane.ts";
+import { type Filter, pointsUsed, shows } from "./model.ts";
 import { type Live, menuOf } from "./menu.ts";
 import type { Access, Failure, Read, Ticket } from "./rest.ts";
 

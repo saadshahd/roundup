@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LANES, type Lane, laneOf } from "./model.ts";
+import { LANES, type Lane, laneOf } from "./lane.ts";
 
 export type Ticket = {
 	readonly key: string;
@@ -33,7 +33,8 @@ export type Read = { readonly sprint: Sprint | null; readonly backlog: readonly 
 
 export type Jira = {
 	readonly read: () => Promise<Reply<Read>>;
-	readonly move: (key: string, to: string | { readonly lane: Lane }) => Promise<Reply<null>>;
+	readonly move: (key: string, status: string) => Promise<Reply<null>>;
+	readonly moveToLane: (key: string, lane: Lane) => Promise<Reply<null>>;
 	readonly add: (keys: readonly string[]) => Promise<Reply<null>>;
 };
 
@@ -88,7 +89,11 @@ const BoardPage = Page.extend({ values: z.array(Board) }).transform(({ values, .
 
 const IssuePage = Page.extend({ issues: z.array(Issue) }).transform(({ issues, ...page }) => ({ ...page, items: issues }));
 
-const Transitions = z.object({ transitions: z.array(z.object({ id: z.string(), name: z.string(), to: z.object({ name: z.string(), statusCategory: z.object({ key: z.string() }).optional() }) })) });
+const Transition = z.object({ id: z.string(), name: z.string(), to: z.object({ name: z.string(), statusCategory: z.object({ key: z.string() }).optional() }) });
+
+type Transition = z.infer<typeof Transition>;
+
+const Transitions = z.object({ transitions: z.array(Transition) });
 
 const SprintPage = z.object({ values: z.array(ActiveSprint) });
 
@@ -274,7 +279,7 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 		return { ok: true, value: { sprint: sprint.value, backlog: backlog.value, owner } };
 	};
 
-	const move = async (key: string, to: string | { readonly lane: Lane }): Promise<Reply<null>> => {
+	const transit = async (key: string, status: string, pick: (transitions: readonly Transition[]) => Transition | undefined): Promise<Reply<null>> => {
 		const opened = await given();
 
 		if (!opened.ok) return opened;
@@ -284,17 +289,18 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 
 		if (!options.ok) return options;
 
-		const status = typeof to === "string" ? to : (LANES.find((lane) => lane.id === to.lane)?.title ?? to.lane);
-
-		const wanted =
-			typeof to === "string"
-				? (options.value.transitions.find((transition) => transition.to.name === status) ?? options.value.transitions.find((transition) => transition.name === status))
-				: options.value.transitions.find((transition) => laneOf({ status: transition.to.name, category: categoryOf(transition.to.statusCategory?.key) }) === to.lane);
+		const wanted = pick(options.value.transitions);
 
 		if (wanted === undefined) return failed("failed", `${key} cannot move to ${status}; it can move to ${[...new Set(options.value.transitions.map((transition) => transition.to.name))].join(", ")}`);
 
 		return poster(opened.value, send)(path, { transition: { id: wanted.id } });
 	};
+
+	const move = (key: string, status: string): Promise<Reply<null>> =>
+		transit(key, status, (transitions) => transitions.find((transition) => transition.to.name === status) ?? transitions.find((transition) => transition.name === status));
+
+	const moveToLane = (key: string, lane: Lane): Promise<Reply<null>> =>
+		transit(key, LANES.find((each) => each.id === lane)?.title ?? lane, (transitions) => transitions.find((transition) => laneOf({ status: transition.to.name, category: categoryOf(transition.to.statusCategory?.key) }) === lane));
 
 	const add = async (keys: readonly string[]): Promise<Reply<null>> => {
 		const opened = await given();
@@ -317,5 +323,5 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 		return poster(opened.value, send)(`/rest/agile/1.0/sprint/${sprint.id}/issue`, { issues: keys });
 	};
 
-	return { read, move, add };
+	return { read, move, moveToLane, add };
 };

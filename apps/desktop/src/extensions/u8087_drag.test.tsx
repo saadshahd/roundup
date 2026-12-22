@@ -1,8 +1,10 @@
-import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flush } from "solid-js";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { CurrentPanel } from "@contracts/extension/CurrentPanel";
+import type { MenuItem } from "@contracts/extension_board/MenuItem";
+import type { Element as PanelElement } from "@contracts/extension/Element";
 import { mountCentre } from "../testing/centreFixture";
 import { event } from "../testing/nodes";
 
@@ -12,23 +14,25 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
 const settle = async () => { await frame(); await frame(); await new Promise(resolve => setTimeout(resolve, 0)); };
 
-const shape = (render: string, options: { drop?: boolean; todo?: string[]; done?: string[] } = {}): CurrentPanel => {
+const panelAt = (render: string, options: { drop?: boolean; todo?: string[]; done?: string[] } = {}): CurrentPanel => {
   const todo = options.todo ?? ["c1", "c2"];
   const done = options.done ?? ["c3"];
-  const elements: Record<string, unknown> = {
-    root: { kind: "stack", children: ["cols"] },
-    cols: { kind: "columns", ...(options.drop === false ? {} : { drop: { name: "drop", args: { keep: "me" } } }), columns: [
-      { id: "todo", title: "Todo", glyph: null, cards: todo },
-      { id: "done", title: "Done", glyph: null, cards: done },
-    ] },
-  };
 
-  for (const id of [...todo, ...done]) {
-    elements[id] = { kind: "card", title: `Card ${id}`, slots: [], menu: id === "c1" ? [{ kind: "action", id: "open", label: "Open", action: { name: "open-card", args: {} } }] : undefined };
-  }
+  const columns = [
+    { id: "todo", title: "Todo", glyph: null, cards: todo },
+    { id: "done", title: "Done", glyph: null, cards: done },
+  ];
 
-  return { dir: "/hum", render, panel: { root: "root", elements } } as unknown as CurrentPanel;
+  const cols: PanelElement = options.drop === false ? { kind: "columns", columns } : { kind: "columns", drop: { name: "drop", args: { keep: "me" } }, columns };
+
+  const open: MenuItem = { kind: "action", id: "open", label: "Open", action: { name: "open-card", args: {} } };
+
+  const cards = Object.fromEntries([...todo, ...done].map((id): [string, PanelElement] => [id, { kind: "card", title: `Card ${id}`, slots: [], menu: id === "c1" ? [open] : null }]));
+
+  return { dir: "/hum", render, panel: { root: "root", elements: { ...cards, root: { kind: "stack", children: ["cols"] }, cols } } };
 };
+
+const holds = (column: string, id: string) => within(screen.getByRole("region", { name: column })).queryByText(`Card ${id}`) !== null;
 
 const clicks = (app: { calls: readonly { method: string; params?: unknown }[] }) => app.calls.filter(call => call.method === "panel.click");
 
@@ -45,6 +49,7 @@ const place = (element: Element) => {
 
 beforeEach(() => {
   hover = null;
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.classList.contains("panel-column")) return place(this);
     const inside = this.closest(".panel-column");
@@ -61,9 +66,9 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, "getAnimations", { configurable: true, value: () => [] });
 });
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-const mount = (current: () => CurrentPanel, answer: () => unknown = () => null) => mountCentre([extension], { select: extension.id, prepare: app => { app.handlers["panel.read"] = current; app.handlers["panel.click"] = answer; } });
+const mount = (current: () => CurrentPanel, answer: () => Promise<never> | null = () => null) => mountCentre([extension], { select: extension.id, prepare: app => { app.handlers["panel.read"] = current; app.handlers["panel.click"] = answer; } });
 
 const pointer = (type: string, target: EventTarget, x: number, y = 10) => {
   target.dispatchEvent(new PointerEvent(type, { isPrimary: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: x, clientY: y, bubbles: true, cancelable: true }));
@@ -71,12 +76,13 @@ const pointer = (type: string, target: EventTarget, x: number, y = 10) => {
 };
 
 const lift = async (id: string, over: string | null) => {
-  const card = (await screen.findByText(`Card ${id}`)).closest<HTMLElement>(".panel-card")!;
+  const card = (await screen.findByText(`Card ${id}`)).closest<HTMLElement>(".panel-card") ?? document.body;
 
   hover = null;
   pointer("pointerdown", card, 10);
   pointer("pointermove", document, 40); await settle();
   hover = over;
+
   for (const step of [1, 2, 3]) {
     pointer("pointermove", document, (over === "Done" ? 300 : over === "Todo" ? 50 : 900) + step); await settle();
     await new Promise(resolve => setTimeout(resolve, 60));
@@ -91,17 +97,17 @@ const drop = async (id: string, over: string | null) => {
 };
 
 it("u8087_no_drop_action_means_no_drag", async () => {
-  const { app } = await mount(() => shape("r1", { drop: false }));
+  const { app } = await mount(() => panelAt("r1", { drop: false }));
 
   await drop("c1", "Done");
 
   expect(clicks(app)).toHaveLength(0);
   expect(document.querySelector("[data-dnd-dragging]")).toBeNull();
-  expect(screen.getByRole("region", { name: "Todo" }).textContent).toContain("Card c1");
+  expect(holds("Todo", "c1")).toBe(true);
 });
 
 it("u8087_a_drop_on_another_column_sends_one_click", async () => {
-  const { app } = await mount(() => shape("r1"));
+  const { app } = await mount(() => panelAt("r1"));
 
   await drop("c1", "Done");
 
@@ -110,7 +116,7 @@ it("u8087_a_drop_on_another_column_sends_one_click", async () => {
 });
 
 it("u8087_a_drop_on_its_own_column_or_esc_sends_nothing", async () => {
-  const { app } = await mount(() => shape("r1"));
+  const { app } = await mount(() => panelAt("r1"));
 
   await drop("c1", "Todo");
   await drop("c2", null);
@@ -121,11 +127,11 @@ it("u8087_a_drop_on_its_own_column_or_esc_sends_nothing", async () => {
   pointer("pointerup", document, 300); await settle();
 
   expect(clicks(app)).toHaveLength(0);
-  expect(screen.getByRole("region", { name: "Todo" }).textContent).toContain("Card c1");
+  expect(holds("Todo", "c1")).toBe(true);
 });
 
 it("u8087_dragging_calls_nothing_before_the_drop", async () => {
-  const { app } = await mount(() => shape("r1"));
+  const { app } = await mount(() => panelAt("r1"));
 
   await screen.findByText("Card c1");
 
@@ -138,27 +144,27 @@ it("u8087_dragging_calls_nothing_before_the_drop", async () => {
 });
 
 it("u8087_the_card_stays_where_dropped_until_the_render_answers", async () => {
-  const { app } = await mount(() => shape("r1"), () => new Promise(() => {}));
+  const { app } = await mount(() => panelAt("r1"), () => new Promise(() => {}));
 
   await drop("c1", "Done");
 
   await waitFor(() => expect(clicks(app)).toHaveLength(1));
-  expect(screen.getByRole("region", { name: "Done" }).textContent).toContain("Card c1");
-  expect(screen.getByRole("region", { name: "Todo" }).textContent).not.toContain("Card c1");
+  expect(holds("Done", "c1")).toBe(true);
+  expect(holds("Todo", "c1")).toBe(false);
 });
 
 it("u8087_a_render_that_keeps_the_card_puts_it_back", async () => {
-  let current = shape("r1");
+  let current = panelAt("r1");
   const { app } = await mount(() => current);
 
   await drop("c1", "Done");
-  await waitFor(() => expect(screen.getByRole("region", { name: "Done" }).textContent).toContain("Card c1"));
+  await waitFor(() => expect(holds("Done", "c1")).toBe(true));
 
-  current = shape("r2");
+  current = panelAt("r2");
   app.emit(event({ name: "panel.changed", data: { dir: "/hum", render: "r2" } }));
 
-  await waitFor(() => expect(screen.getByRole("region", { name: "Todo" }).textContent).toContain("Card c1"));
-  expect(screen.getByRole("region", { name: "Done" }).textContent).not.toContain("Card c1");
+  await waitFor(() => expect(holds("Todo", "c1")).toBe(true));
+  expect(holds("Done", "c1")).toBe(false);
 });
 
 it("u8087_reduced_motion_drops_the_drag_animation", async () => {
@@ -166,7 +172,7 @@ it("u8087_reduced_motion_drops_the_drag_animation", async () => {
 
   Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-  await mount(() => shape("r1"));
+  await mount(() => panelAt("r1"));
 
   await drop("c1", "Done");
 
@@ -175,7 +181,7 @@ it("u8087_reduced_motion_drops_the_drag_animation", async () => {
 });
 
 it("u8087_the_menu_still_works_without_a_drag", async () => {
-  const { app } = await mount(() => shape("r1"));
+  const { app } = await mount(() => panelAt("r1"));
 
   fireEvent.contextMenu(await screen.findByText("Card c1"));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Open" }));
@@ -187,13 +193,13 @@ it("u8087_the_menu_still_works_without_a_drag", async () => {
 it("u8087_a_drag_over_200_cards_re_renders_no_card", async () => {
   const many = Array.from({ length: 200 }, (_, index) => `x${index}`);
 
-  await mount(() => shape("r1", { todo: many, done: [] }));
+  await mount(() => panelAt("r1", { todo: many, done: [] }));
   await screen.findByText("Card x0");
 
   const cards = [...document.querySelectorAll(".panel-card")];
   const watcher = new MutationObserver(() => {});
 
-  watcher.observe(document.querySelector(".panel-columns")!, { subtree: true, childList: true, attributes: true, characterData: true, attributeFilter: ["class", "aria-label"] });
+  watcher.observe((document.querySelector(".panel-columns") ?? document.body), { subtree: true, childList: true, attributes: true, characterData: true, attributeFilter: ["class", "aria-label"] });
   await lift("x0", "Done");
   pointer("pointermove", document, 320); await settle();
   pointer("pointermove", document, 340); await settle();

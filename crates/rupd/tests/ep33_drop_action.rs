@@ -88,18 +88,31 @@ async fn ep33_a_bad_drop_is_refused() {
     panel["elements"]["board"]["drop"]["name"] = json!("");
     let shown = fx.show(&panel).await;
     assert!(shown["render"].is_null(), "{shown}");
-    assert!(shown["refused"]["cause"].as_str().unwrap().contains("board"));
+    assert!(
+        shown["refused"]["cause"]
+            .as_str()
+            .unwrap()
+            .contains("board")
+    );
 }
 
 #[tokio::test]
 async fn ep33_a_columns_without_a_drop_is_never_pressed() {
     let fx = Fx::start().await;
     let mut panel = board_panel();
-    panel["elements"]["board"].as_object_mut().unwrap().remove("drop");
+    panel["elements"]["board"]
+        .as_object_mut()
+        .unwrap()
+        .remove("drop");
     let render = fx.render(&panel).await;
-    let error = press(&fx, render, "board", json!({"card": "c1", "column": "done"}))
-        .await
-        .unwrap_err();
+    let error = press(
+        &fx,
+        render,
+        "board",
+        json!({"card": "c1", "column": "done"}),
+    )
+    .await
+    .unwrap_err();
     assert_eq!(error.code, code::INVALID_PARAMS, "{error}");
 }
 
