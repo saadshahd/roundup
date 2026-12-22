@@ -1,6 +1,6 @@
 # A Rail change settles only the receivers with something left (OC11664)
 
-Module: `crates/messages` (`src/delivery.rs`, `src/store.rs`, a shared statement-count test helper). Ids: OC11664a–OC11664b. Work order: [#11664](https://github.com/saadshahd/roundup/issues/11664) (extends OC8721's class, `scenarios/message-sweep-cost.md`). Terms: Message, Rail, Receiver, Daemon (`GLOSSARY.md`). Principles: P10 (one idle batch). Rule 7 holds.
+Module: `crates/messages` (`src/resync.rs`, `src/store/receivers.rs`, a shared statement-count test helper). Ids: OC11664a–OC11664b. Work order: [#11664](https://github.com/saadshahd/roundup/issues/11664) (extends OC8721's class, `scenarios/message-sweep-cost.md`). Terms: Message, Rail, Receiver, Daemon (`GLOSSARY.md`). Principles: P10 (one idle batch). Rule 7 holds.
 
 Every `rail.changed` runs `try_resync`, which reads all message receivers, 831 on the owner's store of which 806 are gone, and runs 5,642 statements. The cost grows with history, not with the change. The fix selects in SQL only the receivers with something left to settle. A payload on `RailChanged` naming the changed ids would go further but is a contract change this filter does not need.
 
