@@ -55,7 +55,7 @@ it("u9870f_the_real_layout_orders_settings_centre_and_drawer", async () => {
   const drawer = found('.drawer[data-open="true"]');
   const ids = ["settings", "centre", "drawer", "pad"] as const;
 
-  for (const [id, node, press] of [["settings", centre, settings], ["centre", centre, centre], ["drawer", drawer, drawer]] as const) {
+  for (const [id, node, press] of [["settings", settings, settings], ["centre", centre, centre], ["drawer", drawer, drawer]] as const) {
     fireEvent.pointerDown(press);
     flush();
     expect(topSurface()).toBe(id);

@@ -164,6 +164,21 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rup/tests/common/waiting.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/mcp/project_open.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/xm12.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "packages/contracts/generated/ci/CiPayload.ts": {
     "cleanup": "Generated doc comment naming `rupd --ci`; it launches nothing.",
     "data": "Generated type; starts no Daemon and resolves no data directory.",
@@ -360,6 +375,11 @@
     "data": "Uses a tempdir for RUPD_SOCKET and RUPQ_DIR; no Daemon launch and no fallback data resolver.",
     "kind": "reference"
   },
+  "crates/rup/tests/actions.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "crates/rup/tests/af13_held_calls.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
@@ -381,6 +401,11 @@
     "kind": "reference"
   },
   "crates/rup/tests/cli.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/i16.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
@@ -528,6 +553,26 @@
   "crates/rpc/tests/tp11049b.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon and core; the test asserts no process is left.",
     "data": "Calls the audited support/rupd_harness.rs with a scratch data folder; no fallback data resolver.",
+    "kind": "reference"
+  },
+  "crates/agents/tests/scenarios/typed_writes.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "apps/desktop/src-tauri/src/symbols.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Names the rupd symbol-file release asset; downloads it and launches no Daemon.",
+    "kind": "reference"
+  },
+  "tools/release/check.test.py": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Names rupd symbol-file assets; runs the release scripts against a fake gh, with no Daemon launch.",
+    "kind": "reference"
+  },
+  "tools/release/feed.py": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Uploads the rupd symbol-file release asset through gh; launches no Daemon.",
     "kind": "reference"
   }
 }

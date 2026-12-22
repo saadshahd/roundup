@@ -1,6 +1,7 @@
 import type { IBufferCell, IDecoration, IMarker, Terminal } from "@xterm/xterm";
 import { pictureUrl } from "../app/tauri";
 import { DIACRITICS } from "./pictureDiacritics";
+import { rowAt } from "./rows";
 
 const PLACEHOLDER = String.fromCodePoint(0x10eeee);
 
@@ -148,7 +149,7 @@ type Mark = { id: string; row: number | undefined; col: number | undefined };
 
 /** The glyph of a placeholder paints up to two cells right of its own: how many of the two cells after a run are blank, and so covered with the picture's decoration (program text there stays). */
 const spillCells = (terminal: Terminal, run: Run): number => {
-  const text = terminal.buffer.active.getLine(run.line);
+  const text = rowAt(terminal.buffer.active, run.line);
   let blank = 0;
 
   while (blank < 2 && run.x + run.width + blank < terminal.cols && (text?.getCell(run.x + run.width + blank)?.getChars() ?? "") === "") blank += 1;
@@ -192,7 +193,7 @@ const extend = (open: Run | null, mark: Mark): Next => {
 };
 
 const runsOnLine = (terminal: Terminal, line: number, cell: IBufferCell, runs: Run[]) => {
-  const text = terminal.buffer.active.getLine(line);
+  const text = rowAt(terminal.buffer.active, line);
 
   if (!text?.translateToString().includes(PLACEHOLDER)) return;
 

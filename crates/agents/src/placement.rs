@@ -269,18 +269,14 @@ impl Request {
             .filter(|value| (0.0..=1.0).contains(value))
             .ok_or("answer holds no confidence")?;
         if confidence <= 0.2 {
-            let title = span
-                .split_whitespace()
-                .take(6)
-                .collect::<Vec<_>>()
-                .join(" ");
+            let title = crate::cut_title(span.to_string());
             Order::Work {
                 title: Some(title.clone()),
                 ask: "placement".into(),
                 done: None,
                 limits: vec![],
             }
-            .validate_explicit()?;
+            .validate()?;
             if self.projects.len() > 1 {
                 return Err("no project for a new workstream".into());
             }
@@ -352,7 +348,7 @@ pub async fn place(
     }
 }
 
-fn parse_parts(parts: Vec<AskPart>, request: &Request) -> Result<Vec<AskPart>, String> {
+fn parse_parts(mut parts: Vec<AskPart>, request: &Request) -> Result<Vec<AskPart>, String> {
     if parts.is_empty() {
         return Err("empty parts".into());
     }
@@ -399,14 +395,14 @@ fn parse_parts(parts: Vec<AskPart>, request: &Request) -> Result<Vec<AskPart>, S
             },
         }
     }
-    for part in &parts {
+    for part in &mut parts {
         let project = part.project.as_deref();
         if let Some(name) = project
             && !request.projects.iter().any(|each| each == name)
         {
             return Err("unknown project".into());
         }
-        match &part.destination {
+        match &mut part.destination {
             Destination::Routed { workstream } if !known(workstream) => {
                 return Err("unknown workstream".into());
             }
@@ -424,13 +420,14 @@ fn parse_parts(parts: Vec<AskPart>, request: &Request) -> Result<Vec<AskPart>, S
                 return Err("no project for a new workstream".into());
             }
             Destination::New { title } => {
+                *title = crate::cut_title(std::mem::take(title));
                 Order::Work {
                     title: Some(title.clone()),
                     ask: "placement".into(),
                     done: None,
                     limits: vec![],
                 }
-                .validate_explicit()?;
+                .validate()?;
             }
             Destination::Extension { extension } => {
                 if !request.modes.iter().any(|mode| &mode.id == extension) {

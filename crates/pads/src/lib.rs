@@ -9,6 +9,7 @@ pub use deletion::{restore, retain};
 mod moving;
 mod name;
 mod operations;
+pub mod pick;
 pub mod reference;
 mod rename;
 mod settle;
@@ -42,6 +43,19 @@ impl Pads {
     /// One Pad by name, as `pad.read` finds it, logging no Touch.
     pub fn get(&self, name: &str) -> Result<Option<contracts::pad::Pad>, RpcError> {
         Ok(self.store()?.get(name).map_err(Error::internal)?)
+    }
+
+    pub fn was_deleted(&self, name: &str) -> Result<bool, RpcError> {
+        let found = self
+            .store()?
+            .db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pad_deletions WHERE json_extract(record,'$.pad.name')=?1)",
+                [name],
+                |r| r.get(0),
+            )
+            .map_err(Error::internal)?;
+        Ok(found)
     }
 
     /// Every Pad, as `pad.list` replies. It logs no Touch.

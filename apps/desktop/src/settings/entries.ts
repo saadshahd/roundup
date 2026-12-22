@@ -90,12 +90,26 @@ export const settingsEntries = ({
       description: copy.modelHint,
     },
     {
+      id: "engines",
+      page: copy.settingsEngines,
+      group: copy.settingsEngines,
+      label: copy.settingsEngines,
+      description: copy.enginesDescription,
+    },
+    {
       id: "naming",
       page: copy.settingsAgents,
       group: copy.groupNaming,
       label: copy.automaticRenaming,
       description: copy.automaticRenamingHint,
       hiddenHint: true,
+    },
+    {
+      id: "reports",
+      page: copy.settingsAgents,
+      group: copy.groupReports,
+      label: copy.automaticReports,
+      description: copy.automaticReportsHint,
     },
     {
       id: "fontFamily",

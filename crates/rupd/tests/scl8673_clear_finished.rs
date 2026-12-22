@@ -251,12 +251,15 @@ impl Run {
     async fn settled_notes(&self) -> usize {
         let mut seen = self.notes("[settled]").await;
         let mut quiet = 0;
-        while quiet < 200 {
-            tokio::task::yield_now().await;
-            let now = self.notes("[settled]").await;
-            quiet = if now == seen { quiet + 1 } else { 0 };
-            seen = now;
-        }
+        rupd::test_support::within("[settled] notes to stop arriving", BOUND, async {
+            while quiet < 200 {
+                tokio::task::yield_now().await;
+                let now = self.notes("[settled]").await;
+                quiet = if now == seen { quiet + 1 } else { 0 };
+                seen = now;
+            }
+        })
+        .await;
         seen
     }
 
@@ -912,5 +915,56 @@ async fn pa18_a_failed_send_after_a_clear_of_nothing_lists_no_earlier_pads() {
     let body = run.settled_body(0).await;
     assert!(!body.contains("Cleared"), "{body}");
     assert!(!body.contains("old"), "{body}");
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scl11655a_an_unmatched_name_is_refused_and_the_finished_child_still_clears() {
+    let run = Run::start().await;
+    let finished = run.agent("Finish PR").await;
+    run.settle().await;
+
+    let result = run.clear(&["Check Really Runs", "Finish PR"], &[]).await;
+    assert_eq!(
+        reasons(&result),
+        [(
+            "Check Really Runs".to_owned(),
+            "not_in_workstream".to_owned()
+        )]
+    );
+    assert_eq!(result["refused"][0]["kind"], "agent");
+    let cleared = result["cleared"].as_array().unwrap();
+    assert_eq!(cleared.len(), 1);
+    assert_eq!(cleared[0]["id"], finished);
+    assert!(!run.rail_ids().await.contains(&finished));
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scl11655c_an_ambiguous_name_is_still_a_conflict() {
+    let run = Run::start().await;
+    run.agent("twin").await;
+    let other = run
+        .call("rail.createWorkstream", json!({"name": "Other"}))
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    run.call(
+        "agent.spawn",
+        json!({"name": "twin", "parent": other, "cwd": run.dir.path()}),
+    )
+    .await;
+    run.settle().await;
+
+    let error = run
+        .door_client
+        .request(
+            "workstream.clear_finished",
+            json!({"id": run.door, "agents": ["twin"], "todos": []}),
+        )
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("ambiguous Agent"), "{error:?}");
     run.finish().await;
 }

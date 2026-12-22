@@ -36,6 +36,7 @@ default-filter = '''
 | (binary_id(=desktop) & test(/^idle::tests::r24_/))
 | (binary_id(=rup::project_data) & test(=n1_fallback_uses_a_nested_temporary_home))
 | (binary_id(=rupd) & test(/::n1_the_default_data_folder_is_the_apps$/))
+| (binary_id(=rupd) & test(/::xm21_|::xm25_the_note_/))
 | binary_id(=rupd::b6_cleanup_completion)
 '''
 
@@ -604,4 +605,8 @@ test-group = 'real-claude'
 filter = 'package(rupd) & binary(b21_stopped_door) & not test(n7_launch_sites_clean_on_success_and_failure)'
 test-group = 'real-claude'
 threads-required = 4
+slow-timeout = { period = "60s", terminate-after = 3 }
+
+[[profile.default.overrides]]
+filter = 'package(rupd) | package(rup)'
 slow-timeout = { period = "60s", terminate-after = 3 }

@@ -1,5 +1,15 @@
-/* U3764: the settings view covers the centre only, on Tokens; the Rail and the Shelf stay beside it. */
-.settings-center .settings-view {
+/* U11217a: the settings view covers the whole window, on Tokens. */
+.cover {
+  position: absolute;
+  inset: var(--header-height) 0 0;
+  pointer-events: none;
+}
+
+.cover .settings-view {
+  pointer-events: auto;
+}
+
+:is(.cover, .centre-frame) .settings-view {
   position: absolute;
 }
 
@@ -72,7 +82,6 @@
   gap: var(--space-3);
 }
 
-.settings-center,
 .settings-center-content {
   position: relative;
   height: 100%;
@@ -138,7 +147,6 @@
 }
 
 .centre-frame { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.centre-frame .settings-center { flex: 1; height: auto; min-height: 0; }
 .settings-sections {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -329,13 +337,14 @@
 .settings-rows :is(.app-select, .settings-field, .app-segments, .app-switch, .settings-appearance-preview, .settings-preview):not(:first-child) {
   border-top: var(--hairline-width) solid var(--hairline);
 }
-/* MC70: a Machine row is its name, its state beside it and Remove at the trailing edge; a long name ends in an ellipsis before the state. */
+/* MC70: a Machine row is its name, its state beside it and Remove at the trailing edge; a long name ends in an ellipsis before the state. Every row is one icon button tall, so This computer (no Remove) matches the rest. */
 .settings-machines { list-style: none; margin: 0; padding: 0; }
 .settings-machine {
   display: grid;
   grid-template-columns: minmax(0, auto) auto minmax(var(--space-3), 1fr) auto;
+  grid-auto-rows: minmax(var(--space-5), auto);
   column-gap: var(--space-2);
-  align-items: baseline;
+  align-items: center;
   padding: var(--space-3) var(--space-4);
 }
 .settings-machine:not(:first-child) { border-top: var(--hairline-width) solid var(--hairline); }
@@ -344,15 +353,15 @@
 .settings-machine-update { grid-column: 3; justify-self: end; margin-inline-end: var(--space-3); }
 .settings-machine-remove { grid-column: 4; }
 .settings-machine .mounted-line { grid-column: 1 / -1; }
-.settings-machines-note { padding: var(--space-3) var(--space-4); }
+.settings-machines-body { display: flex; flex-direction: column; gap: var(--space-2); }
+.settings-machines-note { margin: 0; padding-inline: var(--space-4); }
 /* A long value (a URL) takes the row's full width, its label above. */
 .settings-content .settings-field.settings-field-stacked { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-1); }
 /* A picker inside a field is part of that row, not a row of its own. */
 .settings-field .app-select { padding: 0; }
 .settings-field .app-select:not(:first-child) { border-top: 0; }
 .settings-history { display: flex; gap: var(--space-1); align-items: center; }
-.settings-center { display: flex; flex-direction: column; }
-.settings-center .settings-center-content { flex: 1; height: auto; min-height: 0; }
+.centre-frame .settings-center-content { flex: 1; height: auto; min-height: 0; }
 .settings-appearance-preview { display: flex; background: var(--gray-1); color: var(--gray-12); --interface-scale: 1; --text-body: calc(var(--text-body-base) * var(--interface-scale)); font-size: var(--text-body); }
 .settings-appearance-preview[data-scale="small"] { --interface-scale: var(--scale-small); --text-body: calc(var(--text-body-base) * var(--interface-scale)); }
 .settings-appearance-preview[data-scale="large"] { --interface-scale: var(--scale-large); --text-body: calc(var(--text-body-base) * var(--interface-scale)); }
@@ -389,14 +398,18 @@
 .settings-search input::placeholder { color: var(--grey); }
 .settings-no-results { color: var(--grey); line-height: var(--line); }
 
-/* One row per state: three inline switches in aligned columns. */
+/* One row per state: three inline switches in aligned columns. The row, not each Switch, holds the inset and the hairline, so the state name is inset and each divider spans the whole row. */
 .settings-content .settings-alert-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 1fr));
   column-gap: var(--space-4);
   align-items: center;
+  box-sizing: border-box;
   width: 100%;
+  padding: var(--space-3) var(--space-4);
 }
+.settings-content .settings-alert-row:not(:first-child) { border-top: var(--hairline-width) solid var(--hairline); }
+.settings-alert-row .app-switch:not(:first-child) { padding: 0; border-top: 0; }
 
 .settings-alert-row label {
   display: flex;
@@ -418,7 +431,8 @@
 .settings-machines-page [data-button], .add-machine [data-button] { font-family: var(--font-ui); }
 .settings-machine-state { display: inline-flex; align-items: center; gap: var(--space-1); }
 .settings-machine-dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-round); background: var(--grey); }
-.settings-machine-state[data-state="online"] .settings-machine-dot { background: var(--accent); }
+.settings-machine-state[data-state="online"] .settings-machine-dot { background: var(--green); }
+.settings-machine-state[data-state="offline"] .settings-machine-dot { background: var(--amber); }
 .add-machine { width: min(28rem, 100vw - var(--space-6)); }
 .add-machine p.ink[role="alert"] { white-space: normal; overflow: visible; text-overflow: clip; }
 .add-machine .mounted-line { align-items: flex-start; white-space: normal; }
@@ -525,42 +539,90 @@
 .settings-phone-out { grid-column: 2; grid-row: 1; align-self: baseline; }
 .settings-phone-page [data-button] { font-family: var(--font-ui); }
 
-.settings-models-row {
+.settings-engines-top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 2fr));
-  align-items: center;
-  column-gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
 }
 
-.settings-models-row .app-select:not(:first-child) {
-  padding: 0;
-  border-top: 0;
+.settings-engines-pick {
+  margin: 0;
+  color: var(--text);
 }
 
-.settings-models-row .app-select {
-  padding: 0;
+.settings-engine-row {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
 }
 
-.settings-models-row:not(.settings-models-head) + .settings-models-row {
+.settings-engine-row + .settings-engine-row {
   border-top: var(--hairline-width) solid var(--hairline);
 }
 
-.settings-models-head {
-  font-size: var(--text-caption);
-  color: var(--grey);
+.settings-engine-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
 }
 
-.settings-models-row .app-select-trigger {
+.settings-engine-plan,
+.settings-engine-note,
+.settings-engine-when,
+.settings-engine-limit-name,
+.settings-engine-left,
+.settings-engines-read {
+  color: var(--grey);
+  font-size: var(--text-caption);
+  margin: 0;
+}
+
+.settings-engine-limit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
+.settings-engine-out {
+  color: var(--red);
+  font-size: var(--text-caption);
+}
+
+.settings-engines-read {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  white-space: nowrap;
+  padding: var(--space-2) var(--space-4);
 }
 
-.settings-models-role {
+.settings-engines-fold {
+  padding: var(--space-2) var(--space-4);
+}
+
+.settings-engines-rules,
+.settings-engines-sessions {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  list-style: none;
+}
+
+.settings-engines-rules dt {
   color: var(--text);
+}
+
+.settings-engines-rules dd {
+  margin: 0;
+  color: var(--grey);
+  font-size: var(--text-caption);
+}
+
+.settings-engines-sessions li {
+  display: flex;
+  justify-content: space-between;
 }
 
 .settings-alert-head {

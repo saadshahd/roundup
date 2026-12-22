@@ -368,7 +368,42 @@ macro_rules! declared_tools {
     }};
 }
 fn offered_tools() -> Vec<Offered> {
-    contracts::all_methods!(declared_tools)
+    let mut list: Vec<Offered> = contracts::all_methods!(declared_tools);
+    for offer in &mut list {
+        if TERMINAL_ID_METHODS.contains(&offer.method) {
+            let mut schema = (*offer.tool.input_schema).clone();
+            if let Some(Value::Object(id)) = schema
+                .get_mut("properties")
+                .and_then(|properties| properties.get_mut("id"))
+            {
+                id.insert("description".into(), TERMINAL_ID_HELP.into());
+            }
+            offer.tool.input_schema = std::sync::Arc::new(schema);
+        }
+    }
+    list
+}
+
+const TERMINAL_ID_METHODS: [&str; 4] = [
+    "terminal.search",
+    "terminal.read",
+    "terminal.screen",
+    "terminal.snapshot",
+];
+
+const TERMINAL_ID_HELP: &str = "A Terminal id: the `terminal_id` of the Agent's node in `rail.tree`, not an Agent id, name or reference.";
+
+fn explain_missing_terminal_id(method: &str, mut error: RpcError) -> RpcError {
+    if TERMINAL_ID_METHODS.contains(&method)
+        && error.code == rpc::code::INVALID_PARAMS
+        && error.message.contains("missing field `id`")
+    {
+        error.message = format!(
+            "{}; `id` is the `terminal_id` of the Agent's node in `rail.tree`, not an Agent name or id; pass that",
+            error.message
+        );
+    }
+    error
 }
 
 /// `value`'s member `key`, or null when `value` has none.
@@ -652,7 +687,7 @@ impl Shim {
         };
         let result = match result {
             Ok(result) => display::display_data(&client, offer.method, result).await,
-            Err(error) => Err(error),
+            Err(error) => Err(explain_missing_terminal_id(offer.method, error)),
         };
         Ok(result.map(|result| success_text(offer.method, &display, result)))
     }

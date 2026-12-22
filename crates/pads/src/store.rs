@@ -4,10 +4,10 @@ use std::path::Path;
 
 use contracts::Actor;
 use contracts::agent::RailVisibility;
-use contracts::pad::{Pad, PadNeed};
+use contracts::pad::{Pad, PadNeed, PadNeedKind};
 use rpc::OpenError;
 
-use crate::Error;
+use crate::{Error, pick};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use unicode_normalization::UnicodeNormalization;
 
@@ -105,13 +105,15 @@ pub fn set_text_in(
              FROM pads p JOIN pad_sources s ON s.pad_key = p.key WHERE p.key = ?1 AND p.text <> ?2",
             params![key(name), text],
         )?;
-        db.execute(
+        let updated = db.execute(
             "UPDATE pads SET revision = revision + (text <> ?2),
                  updated_at = CASE WHEN text = ?2 THEN updated_at ELSE ?3 END,
                  written_by = CASE WHEN text = ?2 THEN written_by ELSE ?4 END,
                  text = ?2 WHERE key = ?1",
             params![key(name), text, at, writer],
-        )
+        )?;
+        reconcile_picks(db, name)?;
+        Ok(updated)
     })();
     match changed {
         Ok(changed) => {
@@ -123,6 +125,76 @@ pub fn set_text_in(
             Err(err)
         }
     }
+}
+
+fn parse_json<T: serde::de::DeserializeOwned>(value: Option<String>) -> Option<T> {
+    value.and_then(|value| serde_json::from_str(&value).ok())
+}
+
+fn set_columns(
+    db: &Connection,
+    name: &str,
+    picks: &[pick::Stored],
+    stashed: Option<&PadNeed>,
+    need: Option<&PadNeed>,
+) -> rusqlite::Result<bool> {
+    let json = |value: Option<Result<String, serde_json::Error>>| {
+        value
+            .transpose()
+            .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))
+    };
+    let picks = json((!picks.is_empty()).then(|| serde_json::to_string(picks)))?;
+    let stashed = json(stashed.map(serde_json::to_string))?;
+    let need = json(need.map(serde_json::to_string))?;
+    let changed = db.execute(
+        "UPDATE pads SET picks = ?2, pick_need = ?3, need = ?4 WHERE key = ?1",
+        params![key(name), picks, stashed, need],
+    )?;
+    Ok(changed == 1)
+}
+
+pub fn reconcile_picks(db: &Connection, name: &str) -> rusqlite::Result<()> {
+    let row = db
+        .query_row(
+            "SELECT text, picks, pick_need, need FROM pads WHERE key = ?1",
+            [key(name)],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((text, picks, stashed, need)) = row else {
+        return Ok(());
+    };
+    let stored: Vec<pick::Stored> = parse_json(picks).unwrap_or_default();
+    let mut stashed: Option<PadNeed> = parse_json(stashed);
+    if stored.is_empty() && stashed.is_none() {
+        return Ok(());
+    }
+    let mut need: Option<PadNeed> = parse_json(need);
+    let total = pick::blocks(&text).len();
+    let kept = pick::keep(stored.clone(), &text);
+    if total > 0 && (!kept.is_empty() || stashed.is_some()) {
+        let open = total.saturating_sub(kept.len());
+        if open == 0 {
+            if need.as_ref().is_some_and(|n| n.kind == PadNeedKind::Pick) {
+                stashed = need.take();
+            }
+        } else {
+            if need.is_none() {
+                need = stashed.take();
+            }
+            if let Some(need) = need.as_mut().filter(|n| n.kind == PadNeedKind::Pick) {
+                need.why = pick::waiting(open);
+            }
+        }
+    }
+    set_columns(db, name, &kept, stashed.as_ref(), need.as_ref()).map(|_| ())
 }
 
 /// HU12b: whether Pads are stored as files, read on the caller's connection.
@@ -179,37 +251,65 @@ impl Store {
     }
 
     pub fn get(&self, name: &str) -> rusqlite::Result<Option<Pad>> {
-        self.db
+        let pad = self
+            .db
             .query_row(
                 "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.need, p.kept
                  FROM pads p JOIN pad_sources s ON s.pad_key = p.key WHERE p.key = ?1",
                 [key(name)],
                 row_to_pad,
             )
-            .optional()
+            .optional()?;
+        pad.map(|pad| {
+            let picks = self.picks(&pad.name)?.into_iter().map(Into::into).collect();
+            Ok(Pad { picks, ..pad })
+        })
+        .transpose()
+    }
+
+    pub fn picks(&self, name: &str) -> rusqlite::Result<Vec<pick::Stored>> {
+        let text: Option<String> = self
+            .db
+            .query_row(
+                "SELECT picks FROM pads WHERE key = ?1",
+                [key(name)],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+        Ok(parse_json(text).unwrap_or_default())
+    }
+
+    pub fn pick_need(&self, name: &str) -> rusqlite::Result<Option<PadNeed>> {
+        let text: Option<String> = self
+            .db
+            .query_row(
+                "SELECT pick_need FROM pads WHERE key = ?1",
+                [key(name)],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+        Ok(parse_json(text))
+    }
+
+    pub fn reconcile_picks(&self, name: &str) -> rusqlite::Result<()> {
+        reconcile_picks(&self.db, name)
+    }
+
+    pub fn set_picks(
+        &self,
+        name: &str,
+        picks: &[pick::Stored],
+        stashed: Option<&PadNeed>,
+        need: Option<&PadNeed>,
+    ) -> rusqlite::Result<bool> {
+        set_columns(&self.db, name, picks, stashed, need)
     }
 
     /// Positioned Pads first in position order, then the rest by name as Finder sorts: ignoring case, digit runs by value.
     pub fn list(&self) -> rusqlite::Result<Vec<Pad>> {
-        let mut stmt = self.db.prepare(
-            "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.position, p.need, p.kept, p.key
-             FROM pads p JOIN pad_sources s ON s.pad_key = p.key ORDER BY p.position IS NULL, p.position",
-        )?;
-        let mut rows = stmt
-            .query_map([], |row| {
-                Ok((
-                    row_to_pad(row)?,
-                    row.get::<_, Option<i64>>(8)?,
-                    row.get::<_, String>(11)?,
-                ))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        // The query puts positioned rows first; only the rest has a name order, so a positioned Pad never enters a comparison.
-        let positioned = rows.partition_point(|(_, position, _)| position.is_some());
-        rows.split_at_mut(positioned)
-            .1
-            .sort_by(|(_, _, a), (_, _, b)| alphanumeric_sort::compare_str(a, b));
-        Ok(rows.into_iter().map(|(pad, _, _)| pad).collect())
+        list_in(&self.db)
     }
 
     pub fn needing(&self) -> rusqlite::Result<Vec<Pad>> {
@@ -307,7 +407,7 @@ impl Store {
             .transpose()
             .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))?;
         let changed = self.db.execute(
-            "UPDATE pads SET need = ?2 WHERE key = ?1",
+            "UPDATE pads SET need = ?2, pick_need = NULL WHERE key = ?1",
             params![key(name), text],
         )?;
         Ok(changed == 1)
@@ -425,6 +525,7 @@ fn row_to_pad(row: &rusqlite::Row<'_>) -> rusqlite::Result<Pad> {
             .get::<_, Option<String>>("need")?
             .and_then(|text| serde_json::from_str(&text).ok()),
         kept: row.get("kept")?,
+        picks: Vec::new(),
     })
 }
 
@@ -433,6 +534,28 @@ pub(crate) fn visibility_text(visibility: RailVisibility) -> &'static str {
         RailVisibility::Shown => "shown",
         RailVisibility::Internal => "internal",
     }
+}
+
+pub fn list_in(db: &Connection) -> rusqlite::Result<Vec<Pad>> {
+    let mut stmt = db.prepare(
+        "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.position, p.need, p.kept, p.key
+         FROM pads p JOIN pad_sources s ON s.pad_key = p.key ORDER BY p.position IS NULL, p.position",
+    )?;
+    let mut rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row_to_pad(row)?,
+                row.get::<_, Option<i64>>(8)?,
+                row.get::<_, String>(11)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    // The query puts positioned rows first; only the rest has a name order, so a positioned Pad never enters a comparison.
+    let positioned = rows.partition_point(|(_, position, _)| position.is_some());
+    rows.split_at_mut(positioned)
+        .1
+        .sort_by(|(_, _, a), (_, _, b)| alphanumeric_sort::compare_str(a, b));
+    Ok(rows.into_iter().map(|(pad, _, _)| pad).collect())
 }
 
 #[cfg(test)]
@@ -460,6 +583,7 @@ mod tests {
             current: None,
             need: None,
             kept: false,
+            picks: Vec::new(),
         };
         one.insert(&pad).unwrap();
         other.delete("notes").unwrap();

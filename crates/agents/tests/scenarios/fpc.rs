@@ -78,3 +78,22 @@ async fn fpc2_a_prompt_over_8192_bytes_is_refused_before_the_row_starts() {
     assert!(err.message.contains("body must be 1 to 8192 bytes"));
     assert!(f.tree().await.is_empty());
 }
+
+#[tokio::test]
+async fn fpc5_an_accepted_order_text_is_delivered_not_refused_for_size() {
+    let f = with_context(60);
+    let parent = f.workstream("team", None).await;
+    let params = serde_json::json!({
+        "prompt": "é".repeat(3600),
+        "order": {"kind": "work", "ask": "port the parser", "done": "the parser tests pass", "limits": ["touch no CI file", "do not push"]},
+        "pin": {"facts": ["a"], "draft": null},
+    });
+    let node = crate::orders::spawn_by(&f, &parent, params).await.unwrap();
+    until_file(&f.dir.path().join("ready")).await;
+    signal(&f, &node.base.id, "SessionStart").await;
+
+    let body = &f.until_inbox(1).await[0].1;
+    assert!(body.len() <= 8192, "{}", body.len());
+    assert!(body.contains("<roundup-context>"), "{body}");
+    assert!(body.contains("message_report"), "{body}");
+}

@@ -5,7 +5,7 @@ use contracts::Kind;
 use std::time::Duration;
 
 pub async fn until<T>(bound: Duration, what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
-    tokio::time::timeout(bound, async {
+    rupd::test_support::within(what, bound, async {
         loop {
             if let Some(found) = probe() {
                 return found;
@@ -14,7 +14,6 @@ pub async fn until<T>(bound: Duration, what: &str, mut probe: impl FnMut() -> Op
         }
     })
     .await
-    .unwrap_or_else(|_| panic!("never: {what}"))
 }
 
 pub async fn idle(bound: Duration, client: &rpc::Client, id: &str) {
@@ -35,7 +34,7 @@ pub async fn until_async<T>(
     what: &str,
     mut probe: impl AsyncFnMut() -> Option<T>,
 ) -> T {
-    tokio::time::timeout(bound, async {
+    rupd::test_support::within(what, bound, async {
         loop {
             if let Some(found) = probe().await {
                 return found;
@@ -44,7 +43,6 @@ pub async fn until_async<T>(
         }
     })
     .await
-    .unwrap_or_else(|_| panic!("never: {what}"))
 }
 
 pub async fn received(bound: Duration, model: &aimock::Model, needle: &str) {

@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "solid-js";
 import PQueue from "p-queue";
 import * as v from "valibot";
-import tokens from "../tokens.css?inline";
+import tokens from "../tokens.css?type&inline";
 import { storageOpened, storageSchema, storedValue } from "../state/storage";
 import { DEFAULT_FONT_SIZE, MIN_FONT_SIZE, MAX_FONT_SIZE } from "../terminal/fontSize";
 import { fileKeys, lookColours, lookSettings } from "./configFile";
@@ -201,7 +201,7 @@ const launchDefaults = (method: string, params: Parameters<AppSeam["rpc"]>[1], s
   const own = named ?? settings.engine;
   // The saved Model is its saved Engine's; another Engine's start does not carry it.
   const savedModel = named === undefined || named === settings.engine ? settings.model : "";
-  const keepsModel = savedModel && !(params && "model" in params && params.model);
+  const keepsModel = own && savedModel && !(params && "model" in params && params.model);
 
   return Object.assign({}, own ? { engine: own } : undefined, keepsModel ? { model: savedModel } : undefined);
 };

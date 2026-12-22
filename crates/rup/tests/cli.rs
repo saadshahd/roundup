@@ -11,6 +11,7 @@ use std::process::{Output, Stdio};
 use std::time::{Duration, Instant};
 
 use rmcp::ServiceExt;
+use rupd::test_support::request_of;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
@@ -146,15 +147,6 @@ fn stand_in(
         }
     });
     requests
-}
-
-async fn request_of(requests: &mut mpsc::UnboundedReceiver<Value>, method: &str) -> Value {
-    loop {
-        let request = requests.recv().await.expect("the stand-in saw the call");
-        if request["method"] == method {
-            return request["params"].clone();
-        }
-    }
 }
 
 async fn mcp_tools(socket: &Path) -> Vec<(String, Value)> {
@@ -536,11 +528,7 @@ async fn i6_a_dash_reads_the_text_from_stdin() {
     for (args, method, field) in [
         (&["pad", "write", "notes", "-"][..], "pad.write", "text"),
         (&["pad", "append", "notes", "-"], "pad.append", "text"),
-        (
-            &["message", "send", "child", "note", "-"],
-            "message.send",
-            "body",
-        ),
+        (&["message", "send", "child", "-"], "message.send", "body"),
         (&["agent", "prompt", "child", "-"], "agent.prompt", "text"),
         (
             &[

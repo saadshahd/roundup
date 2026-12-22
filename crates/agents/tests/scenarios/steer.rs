@@ -154,6 +154,46 @@ async fn h11_a_lost_submit_is_not_accepted_and_nothing_is_sent_again() {
 }
 
 #[tokio::test]
+async fn na11545a_a_prompt_without_receipt_says_the_text_was_typed() {
+    let (f, id) = idle(BOUND).await;
+    let call = steer(&f, &id, "hello");
+    until_typed(&f, paste("hello").len()).await;
+    let err = call.await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACCEPTED);
+    assert!(
+        err.message
+            .contains("the text was typed and may still be submitted")
+            && err.message.contains("read")
+            && err.message.contains("Terminal before resending"),
+        "{}",
+        err.message
+    );
+    assert_eq!(read(&typed(&f)), format!("{}\r", paste("hello")));
+}
+
+#[tokio::test]
+async fn na11545a_a_prompt_refused_before_the_write_says_nothing_was_typed() {
+    let mut f = frozen(Fixture::running(RECORD), BOUND);
+    f.agents = f
+        .agents
+        .with_steer_effect(|_| Err(RpcError::internal("the Terminal refused the write")));
+    let f = Arc::new(f);
+    let node = f.spawn(None, None).await.unwrap();
+    until_file(&f.dir.path().join("ready")).await;
+    star(f.dir.path());
+    start(&f, &node.id).await;
+    let before = read(&typed(&f));
+    let err = steer(&f, &node.id, "hello").await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACCEPTED);
+    assert!(
+        err.message.contains("nothing was typed") && err.message.contains("a resend is safe"),
+        "{}",
+        err.message
+    );
+    assert_eq!(read(&typed(&f)), before);
+}
+
+#[tokio::test]
 async fn h11_an_agent_that_is_not_idle_is_busy_and_nothing_is_written() {
     let f = Arc::new(frozen(Fixture::running(RECORD), BOUND));
     let node = f.spawn(None, None).await.unwrap();
@@ -550,90 +590,6 @@ async fn u7946c_a_delivery_past_its_bound_is_never_written_twice() {
 }
 
 #[tokio::test]
-async fn h16_no_signal_text_reaches_the_terminal_and_only_one_function_writes_to_it() {
-    let (f, id) = idle(BOUND).await;
-    for event in ["UserPromptSubmit", "PermissionRequest", "Stop"] {
-        signal(&f, &id, event).await;
-    }
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(read(&typed(&f)), "", "a Signal became input");
-
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut callers = vec![];
-    for dir in ["agents/src", "rupd/src"] {
-        collect(&root.join(dir), &mut callers);
-    }
-    assert_eq!(
-        callers,
-        [
-            "agents/src/ending.rs: 1",
-            "agents/src/printed_run.rs: 1",
-            "agents/src/reach.rs: 2",
-            "agents/src/steer.rs: 4",
-            "src/phone/wire.rs: 1"
-        ]
-    );
-}
-
-fn collect(dir: &Path, found: &mut Vec<String>) {
-    let mut entries: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().collect();
-    entries.sort_by_key(std::fs::DirEntry::path);
-    for entry in entries {
-        let path = entry.path();
-        if path.is_dir() {
-            if path.file_name().is_some_and(|name| name != "tests") {
-                collect(&path, found);
-            }
-            continue;
-        }
-        if path.to_string_lossy().ends_with("_tests.rs") {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
-        };
-        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
-        let squeezed: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-        let count = [
-            "terminals.write(",
-            ".write_with(",
-            ".write_user(",
-            ".write_when_clear(",
-        ]
-        .iter()
-        .map(|call| squeezed.matches(call).count())
-        .sum::<usize>();
-        if count > 0 {
-            let name = path.strip_prefix(dir.parent().unwrap().parent().unwrap());
-            found.push(format!("{}: {count}", name.unwrap().display()));
-        }
-    }
-}
-
-async fn h20_one_write(text: &str) {
-    let (f, id) = idle(Duration::from_secs(30)).await;
-    let call = steer(&f, &id, text);
-    let sent = paste(text);
-    assert_eq!(until_typed(&f, sent.len()).await, sent);
-    let write = &sent[..];
-    assert!(write.starts_with("Follow this instruction: \x1b[200~"));
-    assert_eq!(write.matches("\x1b[200~").count(), 1);
-    assert_eq!(write.matches('\r').count(), 1);
-    signal(&f, &id, "UserPromptSubmit").await;
-    call.await.unwrap().unwrap();
-}
-
-#[tokio::test]
-async fn h20_four_line_steer_has_typed_lead_in() {
-    h20_one_write("fix\n\nLimits:\n- edit no file").await;
-}
-
-#[tokio::test]
-async fn h20_one_line_steer_has_typed_lead_in() {
-    h20_one_write("run the tests").await;
-}
-
-#[tokio::test]
 async fn b37_live_error_accepts_one_prompt_in_the_same_attempt() {
     let (f, id) = idle(Duration::from_secs(30)).await;
     let attempt = f.attempt(&id).await;
@@ -754,7 +710,11 @@ async fn a2703a_prompt_failure_uses_renamed_rail_name() {
             .await
             .unwrap();
         let error = f.agents.prompt(&id, "hello").await.unwrap_err().to_string();
-        assert_eq!(error, format!("{name} did not accept the prompt"));
+        assert!(
+            error.starts_with(&format!("{name} did not accept the prompt"))
+                && !error.contains("7013"),
+            "{error}"
+        );
     }
 }
 

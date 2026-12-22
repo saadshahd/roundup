@@ -11,6 +11,8 @@ caseless = "0.2"
 contracts = { path = "../contracts" }
 libc = "0.2"
 rpc = { path = "../rpc" }
+serde.workspace = true
+strsim.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
@@ -21,6 +23,7 @@ storage = { path = "../storage" }
 rusqlite.workspace = true
 unicode-normalization = "0.1"
 percent-encoding = "2"
+sha2 = "0.10"
 url = "2"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 alphanumeric-sort = "1.5.8"

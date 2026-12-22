@@ -13,6 +13,7 @@ mod placement;
 mod queue;
 mod removal;
 mod report_hint;
+pub(crate) use report_hint::hint_reserve;
 mod route;
 mod row;
 mod settings;
@@ -56,6 +57,7 @@ pub struct Rail {
     card_changed: std::sync::Arc<tokio::sync::Notify>,
     pr_needs: std::collections::BTreeMap<String, (contracts::agent::PrNeed, u32)>,
     former_names: std::collections::BTreeMap<String, String>,
+    given_names: std::collections::BTreeSet<String>,
 }
 
 pub(super) struct ClosedPreparation {
@@ -91,6 +93,7 @@ impl Rail {
             card_changed: Default::default(),
             pr_needs: Default::default(),
             former_names: Default::default(),
+            given_names: Default::default(),
         })
     }
 
@@ -584,10 +587,24 @@ impl Rail {
             "UPDATE nodes SET name = ? WHERE id = ?",
             params![name, node.id],
         )?;
+        self.given_names.insert(name.to_owned());
         if node.name != name {
             self.former_names.insert(node.name.clone(), node.id.clone());
         }
         self.node(id)
+    }
+
+    pub(crate) fn remember_names(&mut self) -> Result<(), StoreError> {
+        let names = load(&self.db)?.into_iter().map(|node| node.name.clone());
+        self.given_names.extend(names);
+        Ok(())
+    }
+
+    pub fn once_named(&self, name: &str) -> Result<bool, StoreError> {
+        Ok(
+            self.given_names.contains(name)
+                && !load(&self.db)?.iter().any(|node| node.name == name),
+        )
     }
 
     pub fn former_holder(&self, name: &str) -> Option<RailNode> {

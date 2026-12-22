@@ -25,6 +25,8 @@ pub trait Wiring: Send + Sync {
     /// Read the global naming settings.
     fn naming(&self) -> Result<Naming, RpcError>;
 
+    fn automatic_reports(&self) -> Result<bool, RpcError>;
+
     /// E3: the Context text kept by the Daemon for the first Steer, or `None` for no Context.
     /// A failed or timed-out read leaves that Steer unchanged.
     async fn context(&self, nodes: Vec<RailNode>, id: String) -> Result<Option<String>, RpcError>;
@@ -34,6 +36,14 @@ pub trait Wiring: Send + Sync {
     -> Result<Delivery, RpcError>;
 
     async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError>;
+
+    fn engines_off(&self) -> Result<Vec<String>, RpcError>;
+
+    fn set_engine_off(&self, engine: &str, off: bool) -> Result<(), RpcError>;
+
+    fn note_start(&self, engine: &str, at: i64) -> Result<(), RpcError>;
+
+    fn starts_since(&self, since: i64) -> Result<Vec<(String, u32)>, RpcError>;
 }
 
 /// The test double: renaming on, no guide, no Context, no inbox. Each part a
@@ -42,9 +52,12 @@ pub trait Wiring: Send + Sync {
 #[derive(Default)]
 pub struct Quiet {
     renaming: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    reports: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     context: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     inbox: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     todos: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
+    off: std::sync::Mutex<Vec<String>>,
+    starts: std::sync::Mutex<Vec<(String, i64)>>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -52,6 +65,12 @@ impl Quiet {
     #[must_use]
     pub fn with_renaming(mut self, read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         self.renaming = Some(Arc::new(read));
+        self
+    }
+
+    #[must_use]
+    pub fn with_reports(mut self, read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        self.reports = Some(Arc::new(read));
         self
     }
 
@@ -75,6 +94,16 @@ impl Quiet {
     }
 
     #[must_use]
+    pub fn with_off(self, engines: &[&str]) -> Self {
+        *self
+            .off
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            engines.iter().map(|id| (*id).to_owned()).collect();
+        self
+    }
+
+    #[must_use]
     pub fn shared(self) -> Arc<dyn Wiring> {
         Arc::new(self)
     }
@@ -88,6 +117,10 @@ impl Wiring for Quiet {
             automatic_renaming: self.renaming.as_ref().is_none_or(|read| read()),
             guide: None,
         })
+    }
+
+    fn automatic_reports(&self) -> Result<bool, RpcError> {
+        Ok(self.reports.as_ref().is_some_and(|read| read()))
     }
 
     async fn context(&self, _: Vec<RailNode>, _: String) -> Result<Option<String>, RpcError> {
@@ -109,5 +142,48 @@ impl Wiring for Quiet {
             todos(from, to);
         }
         Ok(())
+    }
+
+    fn engines_off(&self) -> Result<Vec<String>, RpcError> {
+        Ok(self
+            .off
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone())
+    }
+
+    fn set_engine_off(&self, engine: &str, off: bool) -> Result<(), RpcError> {
+        let mut kept = self
+            .off
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        kept.retain(|own| own != engine);
+        if off {
+            kept.push(engine.to_owned());
+        }
+        Ok(())
+    }
+
+    fn note_start(&self, engine: &str, at: i64) -> Result<(), RpcError> {
+        self.starts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((engine.to_owned(), at));
+        Ok(())
+    }
+
+    fn starts_since(&self, since: i64) -> Result<Vec<(String, u32)>, RpcError> {
+        let starts = self
+            .starts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut counts: Vec<(String, u32)> = Vec::new();
+        for (engine, _) in starts.iter().filter(|(_, at)| *at >= since) {
+            match counts.iter_mut().find(|(own, _)| own == engine) {
+                Some((_, count)) => *count += 1,
+                None => counts.push((engine.clone(), 1)),
+            }
+        }
+        Ok(counts)
     }
 }

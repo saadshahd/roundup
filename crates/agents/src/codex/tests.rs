@@ -267,6 +267,7 @@ impl Fixture {
             model: None,
             effort: None,
             mcp: false,
+            reports: true,
             role: Role::Agent,
             rup: &self.rup,
             resume: None,
@@ -325,6 +326,7 @@ fn ca2_the_launch_adds_no_flag_but_cd_and_overrides() {
         model: Some("gpt-5"),
         effort: Some("high"),
         mcp: true,
+        reports: true,
         ..fx.request()
     };
     let (argv, _) = launch_with(fx.var(), &request).unwrap();
@@ -378,6 +380,7 @@ fn ca2_mcp_on_adds_the_roundup_overrides_and_off_adds_none() {
     let fx = fixture();
     let on = Request {
         mcp: true,
+        reports: true,
         ..fx.request()
     };
     let (argv, _) = launch_with(fx.var(), &on).unwrap();
@@ -697,6 +700,7 @@ fn ca2_the_launch_adds_the_brief_to_codexs_own_instructions() {
         let request = Request {
             role,
             mcp,
+            reports: true,
             ..fx.request()
         };
         let (argv, _) = launch_with(fx.var(), &request).unwrap();
@@ -707,7 +711,7 @@ fn ca2_the_launch_adds_the_brief_to_codexs_own_instructions() {
         });
         assert_eq!(
             set.map(|text| serde_json::from_str::<String>(text).unwrap()),
-            Some(brief::text(role, mcp)),
+            Some(brief::text(role, mcp, true)),
             "{role:?}"
         );
     }

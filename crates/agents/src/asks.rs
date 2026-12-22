@@ -797,20 +797,14 @@ impl Asks {
                     part.state = State::Queued;
                 }
                 Target::New { title } => {
-                    let title = title.unwrap_or_else(|| {
-                        part.text
-                            .split_whitespace()
-                            .take(6)
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    });
+                    let title = cut_title(title.unwrap_or_else(|| part.text.clone()));
                     Order::Work {
                         title: Some(title.clone()),
                         ask: part.text.clone(),
                         done: None,
                         limits: vec![],
                     }
-                    .validate_explicit()
+                    .validate()
                     .map_err(|err| RpcError::new(code::INVALID_PARAMS, err))?;
                     part.placement = Place::New {
                         title,

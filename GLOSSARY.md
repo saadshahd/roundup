@@ -163,6 +163,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | File drop | same | — |
 | Feedback report (`feedback.send`, `feedback.check`) | Send feedback… | — |
 | Feedback draft (`feedback::draft`, `feedback.draft`, `feedback.drafts`, `feedback.draftGet`, `feedback.draftDiscard`, `feedback.draftDrop`, `feedback.draftRestore`, `feedback.draftMerge`, `feedback.failed`, `feedback.drafted`, `RailNode.feedback_drafts`: a report about a roundup failure, one per kind of failure in a Project, kept until the user sends or drops it) | Report | — |
+| Automatic reports (`ReportingSettings`, `daemon.getReporting`, `daemon.setReporting`: whether Agents draft Feedback drafts on their own; off until the user turns it on) | Automatic reports | — |
 | Window bar | same | — |
 | Project tab | same | — |
 | Tab mark | same | — |
@@ -205,6 +206,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Toy block (the fenced `toy` block of a Pad or Todo body: one setting drawn as controls with a live consequence, TY1) | toy | — |
 | Pad visibility (`Pad.visibility`, `pad.setVisibility`, `pad_setVisibility`, `SetVisibilityParams` in `contracts::pad`; the value is a `RailVisibility`) | shown, internal | — |
 | Pad need (`PadNeed`, `PadNeedKind`, `Pad.need`, `PadRow.need`, `pad.need`, `pad_need`, `NeedParams`; what an Agent wants of the user on a Pad: `pick` or `read`, with a `why`) | none ("Ask" is the Ask bar's) | `For you` is its user label |
+| Pad pick (`PadPick`, `Pad.picks`, `pad.pick`, `PadPickParams`, `PadPicked`, `PadPickDelivery`; the user's recorded choice of one option of a pick block, kept per Pad and block, PK14) | picked | — |
 | Pad kept (`Pad.kept`, `PadRow.kept`, `pad.keep`, `pad_keep`, `KeepParams`; a Pad no automatic clear removes) | none | `Keep` / `Kept` |
 | Pad spine (`pad-spine`, `padCentre.shut`, `shutDown`, `createPull` in `ui/pull.ts`; the narrow named edge of the Pad that shuts, opens and drags it, PA8b) | handle, grip | — |
 | Pad source (`PadSource`, `source`) | same | — |
@@ -422,7 +424,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Todo question (`todo.ask`, `todo.answer`, `AskParams`, `AnswerParams`, `Question`, `Fact`, `todo_question`, `Todos::take_notices`, `Notice`, `TodoEvent::Taken`, `TodoEvent::Answered`: the comment on a Todo's thread that its holder posted to ask the user, with its choices and at most four facts; it is open until the user's answer or an owner change closes it) | Question | — |
 | Extension approval (`extension.approve` behind `Gate::Attested`, `extension.capabilities`, `ExtensionCapabilities`, `ApproveParams`, `Conn::settings_granted`, `extensions::approvals`: the owner's attested grant of `panel`, `agents.place` and `agents.settings` to one Extension folder, name and set of capabilities asked) | none | — |
 | Extension supervision (`extension.restart`, `extension.stop`, `extension.start` behind `Gate::Attested`, `SupervisionParams`, `ExtensionNode.supervision`, `ExtensionState::{Starting, Restarting, Refused}`, `extensions::supervise`: rupd keeping a `service` Extension running, with the owner's Stop held across a Daemon restart) | none | — |
-| Extension setting (`extension.settings`, `extension.setSetting`, `extension.setOn` behind `Gate::Attested`, `SettingDecl`, `SettingKind`, `SettingValue`, `SettingsRead`, `ExtensionSettings`, `SetSettingParams`, `SetOnParams`, `SetOnResult`, `extension_on`, `extension_setting`, `$.settings`, `extensions::settings`: what an Extension's manifest declares in `settings`, its values and its on or off kept per Project by Extension folder; an Extension that declares settings runs only where it is on) | none | — |
+| Extension setting (`extension.settings`, `extension.setSetting`, `extension.setOn` behind `Gate::Attested`, `SettingDecl`, `SettingKind`, `SettingValue`, `SettingsRead`, `ExtensionSettings`, `LastAnswer`, `DecideVerdict`, `extension.answered`, `SetSettingParams`, `SetOnParams`, `SetOnResult`, `extension_on`, `extension_setting`, `$.settings`, `$.settings.secret`, `settings_secret`, `extensions::settings`: what an Extension's manifest declares in `settings`, its values and its on or off kept per Project by Extension folder; an Extension that declares settings, or ships with roundup, runs only where it is on; `$.settings.secret` alone reads a secret's value, when the feature that needs it runs) | none | — |
 | Extension frame (`FromExtension`, `ToExtension`, `contracts::extension::schemas`: every JSON line between rupd and an Extension, grown only by `packages/contracts/extension/history/`) | none | — |
 | User action (`UserAction`, `action.userList`, `action.userChanged`) | action | — |
 | Extension host (`crates/rupd` `src/extensions/`, `extension.problem`) | none | — |
@@ -522,7 +524,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Placement request (`placement::Request`, `EarlierAsk`) | same | — |
 | Placed part (`PlacedPart`, `PlaceParams`, `ProjectTree`, `ask.place`) | same | — |
 | Placement call (`PlacementCall`, `Agents::placement_call`) | same | — |
-| Decider (`Decider`, `Point`, `Toggles`, `Provider`: the one seam every typed model call asks; the stop judge, Placement, the start screen and the screen-ask are its decision points, each off by default with a shadow mode that writes `decide.log`) | same | — |
+| Decider (`Decider`, `Point`, `Toggles`, `Provider`: the one seam every typed model call asks; the stop judge, Placement, the start screen and the screen-ask are its decision points, each off unless its Extension's manifest says otherwise, with a shadow mode that writes `decide.log`) | same | — |
 | Decide frame (`decide`, `decided`, `Question`, `Answer`, `Capability::Decide`: ED1, ED4; rupd writes typed Choice, Score and yes/no questions to an Extension granted `decide`, which answers each with its probabilities and a `confidence`) | same | — |
 | Ask guess (`ask::guess`, `ask::Guess`, `ask.guess`, `GuessCall`, `Agents::guess_call`) | same | — |
 | Deliverable | Made | — |
@@ -540,6 +542,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Session command (`SessionCommand`, `SessionCommands`, `agent.commands`, `Observation::Commands`) | same | — |
 | Delivery retry (`message.retryDelivery`) | Retry | — |
 | Unsent Messages (`message.dropUnsent`, `UnsentNotes`) | unsent, Mark done | — |
+| Send now (`message.sendNow`, `UnsentMessage`) | Send now — I cleared it | — |
+| Resent (`Message.resent`) | Resent | — |
 | Result resolution (`ResultResolution`, `ResultOutcome`, `ResolveResultParams`, `message.resolveResult`) | same | — |
 | Progress (`Progress`, `ProgressParams`, `ResultProgress`, `message.progress`) | same | — |
 | Collapsible | same | — |

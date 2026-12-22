@@ -23,7 +23,7 @@ import { dayCall } from "./header/dayCall";
 import { BusyButton } from "./ui/BusyButton";
 import "./buttons.css";
 import "./window/RestoreHost.css";
-import { lazyOnIdle } from "./app/idleChunks";
+import { lazyOnIdle, whenIdle } from "./app/idleChunks";
 import { PadHost } from "./pads/PadDrawer";
 import { lazy, createEffect, createMemo, createRoot, createSignal, createUniqueId, For, getOwner, isDisposed, Loading, onCleanup, onSettled, runWithOwner, Show, untrack, type Accessor } from "solid-js";
 import { ChooseProject, EmptyShelf } from "./window/FirstRun";
@@ -81,7 +81,7 @@ import { Feedback } from "./feedback/Feedback";
 import { createToastQueue } from "./toasts/queue";
 import { createMessageToast, createMessageToasts, ToastQueueContext } from "./ink/messageToast";
 import { Toasts } from "./toasts/Toasts";
-import { GuestShare, type Guest } from "./share/GuestShare";
+import type { Guest } from "./share/GuestShare";
 import { plainFailure } from "./app/refusalCopy";
 import { SharingContext, sharingOf } from "./share/sharing";
 import { deletionToasts } from "./toasts/deletions";
@@ -104,6 +104,8 @@ const ForkSheet = lazy(() => import("./fork/ForkSheet").then(module => ({ defaul
 const TodoHost = lazyOnIdle("todo.host", () => import("./todos/TodoDrawer").then(module => module.TodoHost));
 
 const WalkHost = lazy(() => import("./pads/WalkHost").then(module => ({ default: module.WalkHost })));
+
+const GuestShare = lazy(() => import("./share/GuestShare").then(module => ({ default: module.GuestShare })));
 
 const RestoreHost = lazy(() => import("./window/RestoreHost").then(module => ({ default: module.RestoreHost })));
 
@@ -146,7 +148,7 @@ const RUNNING = new Set(["working", "needs-you", "blocked"]);
 
 // The fold helper loads after mount so Motion's layout projection stays out of the entry bundle (R3800).
 const documentMotion = (reducedMotion: Accessor<boolean>) => {
-  const fold = import("./ui/fold").then(({ foldMotion }) => foldMotion(document, reducedMotion));
+  const fold = new Promise<void>(whenIdle).then(() => import("./ui/fold")).then(({ foldMotion }) => foldMotion(document, reducedMotion));
 
   return () => void fold.then(stop => stop());
 };
@@ -488,6 +490,7 @@ export const App = (props: {
           <WindowBar
             app={props.app}
             onFailure={setWindowFailure}
+            covered={settingsOpen()}
             project={renamingProjects().get(projects.active() ?? "")?.name ?? activeTab()?.project.name}
             rail={railOf(projects.active() ?? "")}
             notice={<Toasts queue={toasts} />}
@@ -532,9 +535,8 @@ export const App = (props: {
             return <FloatingLine class="todo-undo" message={failure()} dismiss={undo.dismiss} action={<Show when={undo.uncertain()}><BusyButton kind="quiet" busy={undo.pending()} busyLabel={copy.retrying} onClick={() => undo.retryDelete()}>{copy.todoDeleteRetry}</BusyButton></Show>} />;
           }}</For>
           <div class="centre-frame">
-          <div class="settings-center">
           <div class={{ "settings-center-content": true, "share-guest": props.guest !== undefined }} inert={settingsOpen()} style={{ visibility: settingsOpen() ? "hidden" : "visible" }}>
-          <Show when={props.guest}>{guest => <InProject open={activeConnection()}>{open => <GuestShare app={open.app} guest={guest()} onFailure={message => setNativeFailure({ message })} />}</InProject>}</Show>
+          <Show when={props.guest}>{guest => <InProject open={activeConnection()}>{open => <Loading><GuestShare app={open.app} guest={guest()} onFailure={message => setNativeFailure({ message })} /></Loading>}</InProject>}</Show>
           <Show when={projects.tabs().length > 0} fallback={<ChooseProject app={props.app} onOpen={path => void projects.open(path)} failure={projects.failure()} onChoose={() => void projects.choose()} onRetry={projects.readFailure() ? () => void projects.reload() : undefined} />}>
             <ProjectCentre panes={panes} open={activeConnection()} failure={activeFailure()} retry={() => void projects.reopen(projects.active()!)}>
               <AskBar />
@@ -544,15 +546,15 @@ export const App = (props: {
           </Show>
           </div>
           <Show when={forkAsked()}><Loading><ForkSheet app={props.app} open={forkOpen()} sources={forkSources} onClose={() => setForkOpen(false)} /></Loading></Show>
-          <UpdatesHost app={props.app} notify={toasts.notify}><AppSettings app={props.app} project={() => projects.active()} connectionOf={connectionOf} view={settingsView} navigation={() => {
-            const open = activeConnection();
-
-            return `${projects.active()}\n${open?.rail.selected()}`;
-          }} /></UpdatesHost>
-          </div>
           </div>
           </div>
         }
+        cover={<UpdatesHost app={props.app} notify={toasts.notify}><AppSettings app={props.app} project={() => projects.active()} connectionOf={connectionOf} view={settingsView} navigation={() => {
+            const open = activeConnection();
+
+            return `${projects.active()}\n${open?.rail.selected()}`;
+          }} /></UpdatesHost>}
+        covered={settingsOpen()}
         shelfTabs={<Tabs.RootProvider value={shelfTabs} style={{ display: "contents" }} onKeyDown={shelfFocus.moveFocus}>
           <Show when={frame.rendered()}><InProject open={activeConnection()} failure={activeFailure()} failed={() => <ShelfTabs frame={frame} onToggle={shelfFocus.toggle} />}>
             {() => <ProjectShelfTabs frame={frame} onToggle={shelfFocus.toggle} />}

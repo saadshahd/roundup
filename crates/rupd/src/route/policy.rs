@@ -60,6 +60,7 @@ pub(crate) enum After {
     PadCreate,
     RailRemove,
     PadDelete,
+    PadPick,
     /// A7494a: a `mode` spawn starts the Mode it saved.
     Spawn,
     /// HU5: an Extension hears the `taken` or `answered` the call caused.
@@ -132,6 +133,21 @@ pub(crate) fn open_to_unjoined(method: &str) -> bool {
 
 pub(crate) fn closes_terminal(method: &str) -> bool {
     method == "terminal.close"
+}
+
+pub(crate) fn refused_while_stopping(method: &str, err: &rpc::RpcError) -> bool {
+    method == "agent.signal"
+        && (err.code == rpc::code::CONFLICT && err.message.ends_with(" is stopping")
+            || err.code == rpc::code::NOT_FOUND
+                && err.message.starts_with("not found: ")
+                && err.message.ends_with(" has ended"))
+}
+
+pub(crate) fn read_pad_name(method: &str, params: &serde_json::Value) -> Option<String> {
+    (method == "pad.read")
+        .then(|| params.get("name").and_then(serde_json::Value::as_str))
+        .flatten()
+        .map(str::to_owned)
 }
 
 /// The row of `method`, or `None` for a name the Daemon does not serve.
@@ -222,10 +238,12 @@ static TABLE: &[(&str, Policy)] = &[
     ("config.read", Policy { actor: Actor::Caller, ..PLAIN }),
     ("daemon.busy", PLAIN),
     ("daemon.getNaming", Policy { actor: Actor::Caller, ..PLAIN }),
+    ("daemon.getReporting", Policy { actor: Actor::Caller, ..PLAIN }),
     ("daemon.identify", Policy { settles: true, ..PLAIN }),
     ("daemon.methods", PLAIN),
     ("daemon.ping", Policy { entry: Entry::Ping, ..PLAIN }),
     ("daemon.setNaming", Policy { actor: Actor::Caller, ..PLAIN }),
+    ("daemon.setReporting", Policy { actor: Actor::Caller, ..PLAIN }),
     ("data.fork", PLAIN),
     ("deliverable.get", Policy { actor: Actor::Caller, ..PLAIN }),
     ("deliverable.list", Policy { actor: Actor::Caller, inputs: Inputs::Maker, ..PLAIN }),
@@ -233,6 +251,9 @@ static TABLE: &[(&str, Policy)] = &[
     ("deliverable.publish", Policy { actor: Actor::Caller, ..PLAIN }),
     ("deliverable.remove", Policy { actor: Actor::Caller, ..PLAIN }),
     ("deliverable.resolve", Policy { actor: Actor::Caller, ..PLAIN }),
+    ("engines.read", PLAIN),
+    ("engines.setOn", PLAIN),
+    ("engines.status", PLAIN),
     ("events.subscribe", Policy { settles: true, ..PLAIN }),
     ("extension.approve", Policy { gate: Gate::Attested, ..PLAIN }),
     ("extension.available", PLAIN),
@@ -287,6 +308,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("message.resumeWork", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
     ("message.retryDelivery", PLAIN),
     ("message.send", Policy { after: After::MessageSend, inputs: Inputs::To, ..PLAIN }),
+    ("message.sendNow", PLAIN),
     ("message.stopHandover", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.takeUrgent", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.verifyResult", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
@@ -303,6 +325,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("pad.list", PLAIN),
     ("pad.move", Policy { gate: Gate::Workstream, serial: Serial::Yes, ..PLAIN }),
     ("pad.need", Policy { serial: Serial::Yes, ..PLAIN }),
+    ("pad.pick", Policy { after: After::PadPick, serial: Serial::Yes, ..PLAIN }),
     ("pad.read", Policy { serial: Serial::Yes, ..PLAIN }),
     ("pad.redoDelete", Policy { after: After::PadDelete, serial: Serial::Yes, ..PLAIN }),
     ("pad.rename", Policy { serial: Serial::Yes, ..PLAIN }),

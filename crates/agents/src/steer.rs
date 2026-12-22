@@ -145,6 +145,7 @@ impl Shared {
             Ok(Delivery::Refused) => Err(SteerError::Refused(PromptError::NotAccepted {
                 id: id.to_owned(),
                 name,
+                typed: false,
             })),
             Err(error) => Err(SteerError::Refused(PromptError::Rail(error))),
         }
@@ -397,69 +398,6 @@ impl Agents {
         }
     }
 
-    /// H11, H13, M7: the user, or an Agent for any other node (AP4), may Steer or Interrupt; an
-    /// Extension may not.
-    pub(super) fn may_steer(&self, actor: &Actor, id: &str, verb: &str) -> Result<(), RpcError> {
-        if actor.kind == ActorKind::Ext {
-            return Err(RpcError::forbidden(format!(
-                "{} may not {verb} {}",
-                actor.id,
-                self.rail_name(id)?
-            )));
-        }
-        self.shared.guard_reach(actor, id, false)
-    }
-
-    /// M7: a missing node is NOT_FOUND; otherwise an Agent needs Reach, or its own id
-    /// when `itself` permits it. This is the same check the Agent's command dispatch uses.
-    pub fn guard_reach(&self, actor: &Actor, id: &str, itself: bool) -> Result<(), RpcError> {
-        self.shared.guard_reach(actor, id, itself)
-    }
-
-    /// M13, B54: whether `actor` may use Terminal `terminal`, whose `owner` is as `terminal.list` says;
-    /// `pane_readable` lets an ownerless pane of an Agent in its Reach through, as a read does.
-    pub fn guard_terminal_read(
-        &self,
-        actor: &Actor,
-        terminal: &str,
-        owner: Option<&str>,
-        pane_readable: bool,
-    ) -> Result<(), RpcError> {
-        self.shared
-            .guard_terminal_read(actor, terminal, owner, pane_readable)
-    }
-
-    pub fn guard_terminal_close(&self, terminal: &str) -> Result<(), RpcError> {
-        let owner = self.shared.rail().tree()?.into_iter().find(|node| {
-            node.kind() == NodeKind::Agent && node.terminal_id().as_deref() == Some(terminal)
-        });
-        match owner {
-            Some(node) => Err(RpcError::new(
-                code::INVALID_PARAMS,
-                format!(
-                    "terminal {terminal} belongs to Agent {id}; stop it with `rup agent stop {id}`",
-                    id = node.id
-                ),
-            )),
-            None => Ok(()),
-        }
-    }
-
-    /// B53: whether `actor` may ask the App to show Terminal `terminal`.
-    pub fn guard_terminal_show(
-        &self,
-        actor: &Actor,
-        terminal: &str,
-        owner: Option<&str>,
-    ) -> Result<(), RpcError> {
-        self.shared.guard_terminal_show(actor, terminal, owner)
-    }
-
-    /// M14: whether `actor` may set the Route in `params`.
-    pub fn guard_route(&self, actor: &Actor, params: &Value) -> Result<(), RpcError> {
-        self.shared.guard_route(actor, params)
-    }
-
     /// M7: log the `wrote` Touch on `rail:<id>` for a call that succeeded.
     /// A5765e: qualify a remote maker for the log without giving it target-local authority.
     pub(super) fn touch_creation(
@@ -519,6 +457,7 @@ impl Shared {
     /// Steer, which goes before any Message. `text` goes out once, as one
     /// bracketed paste and then `\r` as a write of its own, when `id` is `idle`.
     /// User slash commands also accept post-write local-command Signals (A2698a). `first` binds the initial Steer to its Attempt. Nothing is written again on any failure.
+    #[async_recursion::async_recursion]
     pub(super) async fn prompt(
         &self,
         id: &str,
@@ -587,6 +526,7 @@ impl Shared {
                         return Err(SteerError::Refused(PromptError::NotAccepted {
                             id: id.to_owned(),
                             name: name.clone(),
+                            typed: false,
                         }));
                     }
                     if started.is_none() || !run.starred() || kind != Kind::Idle {
@@ -682,7 +622,6 @@ impl Shared {
         } else {
             self.on_a_new_line_after_typing(&terminal_id, claude_code::steer_bytes(text))
         };
-        let retry_enter = record.as_ref().is_some_and(|r| r.retry_enter);
         let before = self.steer.before_steer.clone();
         let agent = id.to_owned();
         // B6: await the physical effect before starting the submit timeout. An enqueue
@@ -772,6 +711,7 @@ impl Shared {
             (Err(err), _) => {
                 log::warn!("agents: could not write the prompt to terminal {terminal_id}: {err}");
                 let reason = PromptError::NotAccepted {
+                    typed: err.code == code::UNKNOWN_OUTCOME,
                     id: id.to_owned(),
                     name: self
                         .rail()
@@ -790,10 +730,10 @@ impl Shared {
                     written(id).map_err(|error| SteerError::Uncertain(PromptError::Rail(error)))?;
                 }
                 let mut submitted = submitted;
-                // A7498a: a first prompt waits `steer_bound` for its receipt, presses Enter once,
-                // then waits `receipt_bound`; any other Steer waits `steer_bound` only.
+                // A7498a, N11547a: a prompt waits `steer_bound` for its receipt, presses Enter
+                // once, then waits `receipt_bound`.
                 let mut landed = tokio::time::timeout(self.steer_bound, &mut submitted).await;
-                if retry_enter && landed.is_err() {
+                if landed.is_err() {
                     self.press_enter_once(id, &terminal_id).await;
                     landed = tokio::time::timeout(self.receipt_bound, &mut submitted).await;
                 }
@@ -812,6 +752,7 @@ impl Shared {
                         return Ok(());
                     }
                     _ => SteerError::Uncertain(PromptError::NotAccepted {
+                        typed: true,
                         id: id.to_owned(),
                         name: self.rail().name_or_gone(id).map_err(|error| {
                             SteerError::Uncertain(PromptError::Rail(error.into()))
@@ -920,14 +861,14 @@ impl Shared {
                     )
                 }
             }
-            Ok(()) => match tokio::time::timeout(self.steer.interrupt_bound, acked).await {
-                Ok(Ok(())) => return Ok(()),
-                _ => {
-                    let name = self.rail().name_or_gone(id)?;
-                    log::warn!("agents: {id}: the title did not change after the interrupt");
-                    RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name))
+            Ok(()) => {
+                if self.await_interrupt(id, &terminal_id, acked).await {
+                    return Ok(());
                 }
-            },
+                let name = self.rail().name_or_gone(id)?;
+                log::warn!("agents: {id}: the title did not change after the interrupt");
+                RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name))
+            }
         };
         if let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
             run.take_interrupt();

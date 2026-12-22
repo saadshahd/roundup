@@ -70,7 +70,6 @@ describe("ED15 the Extension answers the permission advice question", () => {
 
   it("ed15_each_point_reaches_its_own_answer", async () => {
     vi.stubEnv("TYPESAFE_API_KEY", undefined);
-    vi.stubEnv("ROUNDUP_SECRET_APIKEY", undefined);
     let hook: Hook | undefined;
 
     register((_event, registered) => {
@@ -80,6 +79,7 @@ describe("ED15 the Extension answers the permission advice question", () => {
     const dollar: Dollar = {
       settings: {
         get: async () => ({ model: "typesafe/jev-latest" }),
+        secret: async () => undefined,
       },
     };
 

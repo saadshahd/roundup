@@ -78,6 +78,20 @@ pub(super) struct SpawnRequest {
     pin: Option<contracts::agent::Pin>,
 }
 
+fn check_pin(pin: Option<&contracts::agent::Pin>) -> Result<(), RpcError> {
+    match pin {
+        Some(pin) if pin.chars() > contracts::agent::Pin::MAX_CHARS => Err(RpcError::new(
+            code::INVALID_PARAMS,
+            format!(
+                "the pin holds {} characters; at most {} fit",
+                pin.chars(),
+                contracts::agent::Pin::MAX_CHARS
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
 impl Agents {
     /// The Project folder: `.roundup/`'s parent, where its git repository (if any) lives.
     pub fn project_dir(&self) -> &Path {
@@ -209,18 +223,8 @@ impl Agents {
         mut params: SpawnParams,
     ) -> Result<SpawnRequest, RpcError> {
         let size = self.check_spawner(ctx, &mut params)?;
-        if let Some(pin) = &params.pin
-            && pin.chars() > contracts::agent::Pin::MAX_CHARS
-        {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                format!(
-                    "the pin holds {} characters; at most {} fit",
-                    pin.chars(),
-                    contracts::agent::Pin::MAX_CHARS
-                ),
-            ));
-        }
+        self.read_relative_cwd(ctx, &mut params)?;
+        check_pin(params.pin.as_ref())?;
         let by_agent = ctx.actor.kind == ActorKind::Agent;
         let mode = params.role == Some(contracts::agent::SpawnRole::Mode);
         let lean = if mode {
@@ -228,7 +232,11 @@ impl Agents {
         } else {
             self.lean_of(&mut params, by_agent)?
         };
-        let role = order::check_role(params.role, by_agent)?;
+        let role = order::check_role(
+            params.role,
+            by_agent,
+            by_agent && !mode && params.prompt.is_some() && params.launch.order.is_none(),
+        )?;
         if mode {
             self.mode_of(ctx, &params)?;
         }
@@ -249,21 +257,7 @@ impl Agents {
             )
         };
         if let Some(order) = &order {
-            let first = order::steer(order, spawn_prompt.as_deref());
-            let pin_len = params
-                .pin
-                .as_ref()
-                .and_then(order::pin_line)
-                .map_or(0, |line| "\n\n".len() + line.len());
-            if first.len() + pin_len > crate::context_fit::MAX_BODY_BYTES {
-                return Err(RpcError::new(
-                    code::INVALID_PARAMS,
-                    format!(
-                        "body must be 1 to {} bytes",
-                        crate::context_fit::MAX_BODY_BYTES
-                    ),
-                ));
-            }
+            order::check_fits(order, spawn_prompt.as_deref(), params.pin.as_ref(), role)?;
         }
         let given = params
             .name
@@ -271,6 +265,7 @@ impl Agents {
             .map(name::given)
             .transpose()
             .map_err(|reason| RpcError::new(code::INVALID_PARAMS, reason))?;
+        self.shared.wiring.note_start(&pair.engine, self.now())?;
         Ok(SpawnRequest {
             by_user_named: given.is_some()
                 && ctx.actor.kind == ActorKind::User
@@ -370,6 +365,7 @@ impl Agents {
         }
         let size = self.terminal_size(params.cols, params.rows)?;
         models::check_engine(params.engine.as_deref())?;
+        self.check_on(params.engine.as_deref())?;
         models::check_permissions(&ctx.actor, params.permission_mode)?;
         if let Some(settings) = &params.launch.settings {
             // ST4: the Daemon refuses any caller but the user and the program before this; an
@@ -407,6 +403,56 @@ impl Agents {
             )));
         }
         Ok(size)
+    }
+
+    fn read_relative_cwd(&self, ctx: &Ctx, params: &mut SpawnParams) -> Result<(), RpcError> {
+        let given = Path::new(&params.cwd);
+        if given.is_absolute() || ctx.actor.kind != ActorKind::Agent {
+            return Ok(());
+        }
+        let base = {
+            let node = self.shared.node(&ctx.actor.id)?;
+            node.worktree()
+                .map(|worktree| worktree.path)
+                .or_else(|| match self.shared.runs().slot(&ctx.actor.id) {
+                    Some(Slot::Running(run)) => Some(run.cwd().to_owned()),
+                    _ => None,
+                })
+        }
+        .ok_or_else(|| {
+            RpcError::new(
+                code::INVALID_PARAMS,
+                format!(
+                    "cwd {} is relative and {} has no folder to read it against; pass an absolute cwd",
+                    params.cwd, ctx.actor.id
+                ),
+            )
+        })?;
+        let joined = Path::new(&base).join(given);
+        let project = self.project_dir();
+        let real = joined.canonicalize().unwrap_or_else(|_| joined.clone());
+        let real_project = project
+            .canonicalize()
+            .unwrap_or_else(|_| project.to_owned());
+        let inside = real.starts_with(&real_project)
+            || self
+                .worktree_roots()?
+                .iter()
+                .any(|root| root.canonicalize().is_ok_and(|root| real.starts_with(root)));
+        if !inside {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                format!(
+                    "cwd {} read against {} is {}, outside the project folder {}",
+                    params.cwd,
+                    base,
+                    real.display(),
+                    real_project.display()
+                ),
+            ));
+        }
+        params.cwd = real.to_string_lossy().into_owned();
+        Ok(())
     }
 
     /// SD1: the caller's own worktree, else the folder the child starts in.
@@ -646,9 +692,10 @@ impl Agents {
     /// Start Claude Code for node `id`, marked as starting, in a Terminal recorded in the Rail,
     /// then register and watch it; returns the Terminal's id. Failed cleanup keeps its Worktree
     /// ownership record so reopening can recover it without deleting unrelated work.
-    pub(super) async fn run_agent(
+    #[async_recursion::async_recursion]
+    pub(super) async fn run_agent<'a: 'async_recursion>(
         &self,
-        launch: Launch<'_>,
+        launch: Launch<'a>,
         first: Option<String>,
         startup_context: bool,
     ) -> Result<String, RpcError> {

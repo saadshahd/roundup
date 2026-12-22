@@ -41,6 +41,12 @@ fn c4_declarations_preserve_mcp_policy() {
                     "stream": offer.delivery == Delivery::Stream,
             });
             without_max_length(&mut row["tool"]["inputSchema"]);
+            if super::TERMINAL_ID_METHODS.contains(&offer.method)
+                && let Some(Value::Object(id)) =
+                    row["tool"]["inputSchema"]["properties"].get_mut("id")
+            {
+                id.remove("description");
+            }
             if offer.method == "message.send" {
                 row["tool"]["inputSchema"]["properties"]
                     .as_object_mut()
@@ -94,4 +100,30 @@ fn af8717a_the_mcp_remove_tools_take_no_worktree_field() {
     let schema = Value::Object((*offer.tool.input_schema).clone());
     assert!(schema["properties"]["worktree"].is_null());
     assert!(schema["$defs"]["WorktreeFate"].is_null());
+}
+
+#[test]
+fn ta11488_the_terminal_tools_describe_id_as_a_terminal_id() {
+    ta11504_a_missing_terminal_tool_fails_the_id_description_check();
+}
+
+#[test]
+fn ta11504_a_missing_terminal_tool_fails_the_id_description_check() {
+    let offers = commands(true);
+    for method in super::TERMINAL_ID_METHODS {
+        if method == "terminal.snapshot" {
+            continue;
+        }
+        let offer = offers
+            .iter()
+            .find(|offer| offer.method == method)
+            .unwrap_or_else(|| panic!("{method} is not offered"));
+        let described = offer.tool.input_schema["properties"]["id"]["description"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{method} has no id description"));
+        assert!(
+            described.contains("`terminal_id`") && described.contains("`rail.tree`"),
+            "{method}"
+        );
+    }
 }

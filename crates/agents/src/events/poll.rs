@@ -64,3 +64,13 @@ impl Shared {
         )
     }
 }
+
+pub(super) fn ended_run_answer(
+    name: &str,
+    observation: &Observation,
+) -> Result<Option<i64>, RpcError> {
+    match observation {
+        Observation::Signal(payload) if payload["hook_event_name"] == "SessionEnd" => Ok(None),
+        _ => Err(RpcError::not_found(format!("{name} has ended"))),
+    }
+}

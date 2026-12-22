@@ -55,6 +55,7 @@ pub(crate) struct Request<'a> {
     pub effort: Option<&'a str>,
     /// M2219: whether the `roundup` MCP server is configured.
     pub mcp: bool,
+    pub reports: bool,
     pub rup: &'a Path,
     /// The saved conversation this launch continues.
     pub resume: Option<&'a str>,
@@ -292,7 +293,7 @@ fn write_launch_files(
         &root.join("rules").join("roundup.md"),
         &format!(
             "---\ntrigger: always_on\n---\n{}{}",
-            brief::text(request.role, request.mcp),
+            brief::text(request.role, request.mcp, request.reports),
             if request.mcp { CLI_FALLBACK } else { "" }
         ),
     )

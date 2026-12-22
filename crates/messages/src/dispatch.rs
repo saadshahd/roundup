@@ -5,7 +5,7 @@ impl Messages {
         let message = self.get_or_not_found(p.id)?;
         require_readable(ctx, &message)?;
         ctx.touch(Verb::Read, &item(p.id))?;
-        Ok(failure::with_waiting(&self.inner, message))
+        failure::with_waiting(&self.inner, message)
     }
 
     pub(super) async fn list(&self, ctx: &Ctx, p: ListParams) -> Result<Vec<Message>, Error> {
@@ -24,11 +24,10 @@ impl Messages {
                 is_sender(message, &ctx.actor) || is_receiver(&ctx.actor, &message.to)
             });
         }
-        let messages: Vec<Message> = messages
+        messages
             .into_iter()
             .map(|m| failure::with_waiting(&self.inner, m))
-            .collect();
-        Ok(messages)
+            .collect()
     }
 }
 
@@ -58,12 +57,16 @@ pub(super) fn item(id: u32) -> String {
 }
 
 fn require_kind(value: &Value) -> Result<(), RpcError> {
-    if value.get("kind").is_none() {
-        return Err(RpcError::from(Error::invalid_params(
-            "kind is required and must be `note` or `question`",
-        )));
+    let refusal = |why: &str| {
+        RpcError::from(Error::invalid_params(format!(
+            "kind {why} `note` or `question`"
+        )))
+    };
+    match value.get("kind") {
+        Some(Value::String(kind)) if kind == "note" || kind == "question" => Ok(()),
+        Some(_) => Err(refusal("must be")),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 #[async_trait]

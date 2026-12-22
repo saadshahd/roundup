@@ -854,6 +854,18 @@ impl ClaudeCode {
                 }
                 None
             }
+            Observation::QuietPrompt => {
+                let working = self
+                    .status
+                    .as_ref()
+                    .is_some_and(|status| status.kind == Kind::Working);
+                if self.interrupted && working && self.ending == Ending::Running {
+                    self.interrupted = false;
+                    self.settle(Kind::Idle, "idle".into())
+                } else {
+                    None
+                }
+            }
             Observation::Finished(finished) => {
                 self.set_finished(finished);
                 None

@@ -214,10 +214,7 @@ async fn a42_an_invalid_pick_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = Harness::open(dir.path());
     let ask = h.waiting("work").await;
-    for target in [
-        json!({"kind":"workstream","id":"missing"}),
-        json!({"kind":"new","title":"one two three four five six seven"}),
-    ] {
+    for target in [json!({"kind":"workstream","id":"missing"})] {
         assert_eq!(
             h.asks
                 .call(
@@ -649,4 +646,44 @@ async fn hu7_an_unattested_ask_answers_nothing() {
     assert_eq!(part["state"], "failed", "{part}");
     assert!(host.answered.lock().unwrap().is_empty());
     assert!(host.delivered.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn o21_a_place_new_title_is_cut_to_six_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Harness::open(dir.path());
+    let ask = h
+        .asks
+        .call(
+            &h.ctx,
+            "ask.send",
+            json!({"text":"ship it","parts":[
+                {"text":"ship it","placement":{"kind":"new","title":"one two three four five six seven"}}
+            ]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        ask["parts"][0]["placement"]["title"],
+        "one two three four five six"
+    );
+}
+
+#[tokio::test]
+async fn o22_a_long_ask_is_stored_whole_in_a_placed_part() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Harness::open(dir.path());
+    let text = "x".repeat(212);
+    let ask = h
+        .asks
+        .call(
+            &h.ctx,
+            "ask.send",
+            json!({"text":text,"parts":[
+                {"text":text,"placement":{"kind":"new","title":"one two three four five six seven"}}
+            ]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ask["parts"][0]["text"], text);
 }

@@ -135,6 +135,15 @@ describe("u137 one module measures the checks", () => {
     expect(runChecks().D1.status).toBe("fail");
   });
 
+  it("u137_d3_allows_machine_health_dots_only", () => {
+    addSheet(":root { --amber: #b45309; --red: #b91c1c; --accent: #6d28d9; --green: #15803d; --selected: #eeeeee; --selected-hover: #eeeeee; } .dot, .ok { display: inline-block; width: 8px; height: 8px; } .dot { background-color: var(--amber); } .ok { background-color: var(--green); }");
+    document.body.innerHTML = '<p><span class="dot settings-machine-dot"></span><span class="ok settings-machine-dot"></span></p>';
+    expect(runChecks().D3.status).toBe("pass");
+
+    document.body.innerHTML = '<p><span class="dot"></span></p>';
+    expect(runChecks().D3.status).toBe("fail");
+  });
+
   it("u137_a_check_it_cannot_measure_fails_as_not_measurable", () => {
     document.body.innerHTML = "";
 

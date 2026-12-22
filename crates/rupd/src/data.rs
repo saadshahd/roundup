@@ -159,7 +159,7 @@ pub(crate) fn open_naming(path: &Path) -> rusqlite::Result<rusqlite::Connection>
             .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
     }
     let db = rusqlite::Connection::open(path)?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS naming (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_renaming INTEGER NOT NULL, naming_guide TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sharing (id INTEGER PRIMARY KEY CHECK(id = 1), relay TEXT NOT NULL)")?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS naming (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_renaming INTEGER NOT NULL, naming_guide TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sharing (id INTEGER PRIMARY KEY CHECK(id = 1), relay TEXT NOT NULL); CREATE TABLE IF NOT EXISTS engines_off (engine TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS engine_starts (engine TEXT NOT NULL, at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS reporting (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_reports INTEGER NOT NULL)")?;
     Ok(db)
 }
 
@@ -196,6 +196,34 @@ pub(crate) fn write_naming(
     Ok(())
 }
 
+pub(crate) fn read_reporting(
+    db: &rusqlite::Connection,
+) -> rusqlite::Result<contracts::project::ReportingSettings> {
+    use rusqlite::OptionalExtension;
+    db.query_row(
+        "SELECT automatic_reports FROM reporting WHERE id = 1",
+        [],
+        |row| {
+            Ok(contracts::project::ReportingSettings {
+                automatic_reports: row.get(0)?,
+            })
+        },
+    )
+    .optional()
+    .map(Option::unwrap_or_default)
+}
+
+pub(crate) fn write_reporting(
+    db: &rusqlite::Connection,
+    settings: &contracts::project::ReportingSettings,
+) -> rusqlite::Result<()> {
+    db.execute(
+        "INSERT INTO reporting VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET automatic_reports = excluded.automatic_reports",
+        [settings.automatic_reports],
+    )?;
+    Ok(())
+}
+
 /// SH12: the relay URL of Settings → Sharing; empty when none is saved.
 pub(crate) fn read_relay(db: &rusqlite::Connection) -> rusqlite::Result<String> {
     use rusqlite::OptionalExtension;
@@ -212,6 +240,52 @@ pub(crate) fn write_relay(db: &rusqlite::Connection, relay: &str) -> rusqlite::R
         [relay],
     )?;
     Ok(())
+}
+
+pub(crate) fn read_engines_off(db: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
+    db.prepare("SELECT engine FROM engines_off ORDER BY engine")?
+        .query_map([], |row| row.get(0))?
+        .collect()
+}
+
+pub(crate) fn write_engine_off(
+    db: &rusqlite::Connection,
+    engine: &str,
+    off: bool,
+) -> rusqlite::Result<()> {
+    if off {
+        db.execute("INSERT OR IGNORE INTO engines_off VALUES (?1)", [engine])?;
+    } else {
+        db.execute("DELETE FROM engines_off WHERE engine = ?1", [engine])?;
+    }
+    Ok(())
+}
+
+pub(crate) fn write_engine_start(
+    db: &rusqlite::Connection,
+    engine: &str,
+    at: i64,
+) -> rusqlite::Result<()> {
+    db.execute(
+        "INSERT INTO engine_starts VALUES (?1, ?2)",
+        rusqlite::params![engine, at],
+    )?;
+    db.execute(
+        "DELETE FROM engine_starts WHERE at < ?1",
+        [at - 30 * 24 * 60 * 60],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn read_engine_starts(
+    db: &rusqlite::Connection,
+    since: i64,
+) -> rusqlite::Result<Vec<(String, u32)>> {
+    db.prepare(
+        "SELECT engine, COUNT(*) FROM engine_starts WHERE at >= ?1 GROUP BY engine ORDER BY engine",
+    )?
+    .query_map([since], |row| Ok((row.get(0)?, row.get(1)?)))?
+    .collect()
 }
 
 /// Run `work` on the blocking pool with its own connection to `path`, so a database that is busy

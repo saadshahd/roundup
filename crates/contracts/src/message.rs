@@ -4,6 +4,10 @@ use specta::Type;
 
 use crate::common::Actor;
 
+fn note_kind() -> MessageKind {
+    MessageKind::Note
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum MessageKind {
@@ -66,6 +70,12 @@ pub struct Message {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub waiting: Option<String>,
+    #[schemars(
+        description = "TG16: a `pending` Message typed once more because its first typing was never confirmed (TG10)."
+    )]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub resent: bool,
     #[specta(type = specta_typescript::Number)]
     pub at: i64,
 }
@@ -74,6 +84,10 @@ pub struct Message {
 #[schemars(description = "`from` is never a parameter: it is always the calling Actor.")]
 pub struct SendParams {
     pub to: String,
+    #[schemars(
+        description = "B11446: `note` or `question`; without one the send is a `note`, with or without `replyTo`."
+    )]
+    #[serde(default = "note_kind")]
     pub kind: MessageKind,
     pub body: String,
     #[serde(rename = "replyTo", default)]

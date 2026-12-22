@@ -72,7 +72,7 @@ const AddField = (props: { input: Of<"input">; button: Of<"button">; id: string;
   };
 
   return <Field.Root class="panel-add">
-    <Field.Input type="text" value={typed()} placeholder={props.input.label} aria-label={props.input.label} disabled={props.context.down} onValueChange={setTyped} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
+    <Field.Input class="field-bare" type="text" value={typed()} placeholder={props.input.label} aria-label={props.input.label} disabled={props.context.down} onValueChange={setTyped} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
     <button type="button" class="panel-add-key" aria-label={props.button.label} aria-disabled={off(props.context) ? "true" : undefined} onClick={add}><KeyChip keys={PANEL_KEYS.act} /></button>
   </Field.Root>;
 };
@@ -329,8 +329,8 @@ const drawStepTrack = (element: Of<"step-track">, _id: string, context: Context)
   <div class="panel-steps" data-tone={shadeTone(element.tone)} data-turn={element.tone ?? undefined}>
     <ol class="panel-step-list">
       <For each={element.steps}>{(step, index) => <li class="panel-step" data-state={tickState(index(), element)}>
-        <Show when={element.actions?.[index()]?.open?.agent} fallback={step}>{agent => <button type="button" data-button="quiet" class="panel-step-open" aria-current={index() === element.at ? "step" : undefined} onClick={() => context.open(agent())}>{step}</button>}</Show>
-        <Show when={index() === element.at && element.label}> <i class="panel-turn">{element.label}</i></Show>
+        <Show when={element.actions?.[index()]?.open?.agent} fallback={<span class="panel-step-words">{step}</span>}>{agent => <button type="button" data-button="quiet" class="panel-step-open panel-step-words" aria-current={index() === element.at ? "step" : undefined} onClick={() => context.open(agent())}>{step}</button>}</Show>
+        <Show when={index() === element.at && element.label}> <i class="panel-step-words panel-turn">{element.label}</i></Show>
       </li>}</For>
     </ol>
   </div>;

@@ -3,6 +3,7 @@ use super::rupd_harness;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rpc::{Client, RpcError};
+use rupd::test_support::Call;
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -105,7 +106,9 @@ pending = b''
 while True:
     data = os.read(0, 1)
     if not data: break
-    if data == b'\x03': os._exit(0)  # Claude Code's exit key
+    if data == b'\x03':  # Claude Code's exit key
+        if os.path.isfile('exit-delay'): time.sleep(float(open('exit-delay').read()))
+        os._exit(0)
     if data == b'\x01':
         call = json.load(open('door-call.json'))
         conn = socket.socket(socket.AF_UNIX)
@@ -183,7 +186,7 @@ while True:
         assert!(self.data.path().is_dir());
         let node = self
             .user
-            .request(
+            .call(
                 "agent.spawn",
                 json!({"name":"child","cwd":self.dir.path(),"parent":self.door}),
             )
@@ -206,7 +209,7 @@ while True:
 
     pub async fn screen(&self) -> String {
         self.user
-            .request("terminal.read", json!({"id":self.terminal,"after":0}))
+            .call("terminal.read", json!({"id":self.terminal,"after":0}))
             .await
             .unwrap()["text"]
             .as_str()
@@ -215,12 +218,12 @@ while True:
     }
 
     pub async fn clear(&self) {
-        self.user.request("agent.signal", json!({"id":self.child,"attempt":self.attempt,"payload":{"hook_event_name":"PostToolUse"}})).await.unwrap();
+        self.user.call("agent.signal", json!({"id":self.child,"attempt":self.attempt,"payload":{"hook_event_name":"PostToolUse"}})).await.unwrap();
     }
 
     pub async fn write(&self, identity: Value, bytes: &[u8]) -> Result<Value, RpcError> {
         self.user
-            .request(
+            .call(
                 "terminal.write",
                 json!({"id":self.terminal,"data":STANDARD.encode(bytes),"identity":identity}),
             )
@@ -230,7 +233,7 @@ while True:
     pub async fn resumed(&mut self) {
         let node = self
             .user
-            .request("agent.resume", json!({"id":self.child}))
+            .call("agent.resume", json!({"id":self.child}))
             .await
             .unwrap();
         self.terminal = node["terminal_id"].clone();
@@ -277,14 +280,14 @@ while True:
         let before = self.screen().await.matches("BARRIER").count();
         let observer = Client::connect(&self.daemon.socket).await.unwrap();
         observer
-            .request(
+            .call(
                 "daemon.identify",
                 json!({"actor":{"kind":"agent","id":"b6-observer"}}),
             )
             .await
             .unwrap();
         observer
-            .request(
+            .call(
                 "terminal.write",
                 json!({"id":self.terminal,"data":STANDARD.encode(b"\0")}),
             )
@@ -305,7 +308,7 @@ while True:
 
     pub async fn finish(self) {
         self.user
-            .request("agent.stop", json!({"id":self.child}))
+            .call("agent.stop", json!({"id":self.child}))
             .await
             .unwrap();
     }
@@ -361,6 +364,11 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                     std::fs::read_to_string(project.join("first-prompt-bound-ms"))
                         .ok()
                         .map(|ms| ("ROUNDUP_FIRST_PROMPT_BOUND_MS", ms)),
+                )
+                .envs(
+                    std::fs::read_to_string(project.join("steer-bound-ms"))
+                        .ok()
+                        .map(|ms| ("ROUNDUP_STEER_BOUND_MS", ms)),
                 )
                 .envs(
                     std::fs::read_to_string(project.join("hot-cpu"))

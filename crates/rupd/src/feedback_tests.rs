@@ -1,3 +1,4 @@
+use super::reports_tests::turn_reports;
 use super::*;
 use crate::github::tests::{FAKE, fake_gh};
 use crate::machines::Core;
@@ -13,14 +14,14 @@ fn filed_body(text: &str) -> String {
     )
 }
 
-struct Setup {
+pub(crate) struct Setup {
     bin: tempfile::TempDir,
     _data: tempfile::TempDir,
-    daemon: Daemon,
+    pub(crate) daemon: Daemon,
     _project: tempfile::TempDir,
 }
 
-fn gh_of(version: &str) -> String {
+pub(crate) fn gh_of(version: &str) -> String {
     format!(
         r#"case "$1" in
 --version) echo "gh version {version} (2026-11-05)";;
@@ -30,12 +31,13 @@ esac"#
     )
 }
 
-fn setup(body: &str) -> Setup {
+pub(crate) fn setup(body: &str) -> Setup {
     let bin = tempfile::tempdir().unwrap();
     let project = tempfile::tempdir().unwrap();
     let data = tempfile::tempdir().unwrap();
     FAKE.with(|f| *f.borrow_mut() = Some(fake_gh(bin.path(), body)));
     let mut daemon = Daemon::open_project(project.path(), data.path()).unwrap().0;
+    turn_reports(&daemon, true);
     daemon.machine_core = Core::new(|| Box::pin(async { Err(herdr::Error::Missing) }));
     Setup {
         bin,
@@ -45,7 +47,7 @@ fn setup(body: &str) -> Setup {
     }
 }
 
-async fn call_as(
+pub(crate) async fn call_as(
     daemon: &Daemon,
     actor: Actor,
     method: &str,
@@ -65,7 +67,7 @@ async fn call_as(
     daemon.route(&mut conn, method, params).await
 }
 
-async fn call(daemon: &Daemon, method: &str, params: Value) -> Value {
+pub(crate) async fn call(daemon: &Daemon, method: &str, params: Value) -> Value {
     call_as(daemon, Actor::user(), method, params)
         .await
         .unwrap()
@@ -217,7 +219,7 @@ async fn u7210e_check_names_a_missing_gh_a_signed_out_gh_and_a_ready_one() {
     assert_eq!(missing["gh"], json!("missing"));
 }
 
-fn agent_actor(id: &str) -> Actor {
+pub(crate) fn agent_actor(id: &str) -> Actor {
     Actor {
         kind: ActorKind::Agent,
         id: id.into(),
@@ -225,7 +227,7 @@ fn agent_actor(id: &str) -> Actor {
     }
 }
 
-async fn mode(s: &Setup) -> String {
+pub(crate) async fn mode(s: &Setup) -> String {
     let node = call(
         &s.daemon,
         "agent.createMode",
@@ -235,7 +237,7 @@ async fn mode(s: &Setup) -> String {
     node["id"].as_str().unwrap().to_owned()
 }
 
-async fn count(s: &Setup, id: &str) -> u64 {
+pub(crate) async fn count(s: &Setup, id: &str) -> u64 {
     let tree = call(&s.daemon, "rail.tree", json!(null)).await;
     tree.as_array()
         .unwrap()
@@ -271,7 +273,7 @@ async fn fail(s: &Setup, agent: Actor, method: &str, params: Value) -> Value {
     }
 }
 
-async fn drafts(s: &Setup) -> Vec<Value> {
+pub(crate) async fn drafts(s: &Setup) -> Vec<Value> {
     call(&s.daemon, "feedback.drafts", json!({}))
         .await
         .as_array()
@@ -301,7 +303,7 @@ async fn save(s: &Setup, agent: &str, params: Value) -> Value {
         .unwrap()
 }
 
-async fn missing_agent(s: &Setup, agent: &str, id: &str) -> Value {
+pub(crate) async fn missing_agent(s: &Setup, agent: &str, id: &str) -> Value {
     fail(s, agent_actor(agent), "agent.dir", json!({"id": id})).await
 }
 
@@ -724,7 +726,11 @@ async fn af13_held_calls_show_as_a_draft_after_rupd_starts() {
     reopened(&mut s);
     let all = drafts(&s).await;
     assert_eq!(all.len(), 1);
-    assert_eq!(all[0]["tool"], "no Daemon");
+    assert_eq!(all[0]["tool"], "agent_get");
+    assert_eq!(
+        all[0]["text"],
+        "agent_get failed: no Daemon\n\nFirst call input: {}"
+    );
     let times: Vec<_> = all[0]["calls"]
         .as_array()
         .unwrap()
@@ -738,6 +744,34 @@ async fn af13_held_calls_show_as_a_draft_after_rupd_starts() {
         .collect();
     assert_eq!(times, [(500, "ghost".to_owned()), (1000, id.clone())]);
     assert_eq!(count(&s, &id).await, 1);
+}
+
+#[tokio::test]
+async fn af16_held_calls_make_one_draft_per_tool_named_for_the_tool() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let pending = |tool: &str, time: u64, input: &str| json!({"time": time, "agent": id, "tool": tool, "error": "no Daemon", "input": input});
+    let handed = json!({"calls": [
+        pending("agent_get", 1, "{}"),
+        pending("terminal_screen", 2, "{\"id\":1}"),
+        pending("agent_get", 3, "{\"x\":2}"),
+    ]});
+    call_as(&s.daemon, agent_actor(&id), "feedback.failed", handed)
+        .await
+        .unwrap();
+    let all = drafts(&s).await;
+    assert_eq!(all.len(), 2);
+    let of = |tool: &str| all.iter().find(|d| d["tool"] == tool).unwrap();
+    assert_eq!(of("agent_get")["calls"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        of("agent_get")["text"],
+        "agent_get failed: no Daemon\n\nFirst call input: {}"
+    );
+    assert_eq!(of("terminal_screen")["calls"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        of("terminal_screen")["text"],
+        "terminal_screen failed: no Daemon\n\nFirst call input: {\"id\":1}"
+    );
 }
 
 #[tokio::test]
@@ -850,3 +884,84 @@ async fn af4_send_without_an_issue_runs_one_issue_create() {
     assert!(comments(&s).is_empty());
     assert_eq!(argv(&s).len(), 1, "no Issue is read without a number");
 }
+
+#[test]
+fn af17_a_signal_refused_while_the_run_stops_records_no_call() {
+    use crate::route::policy::refused_while_stopping as skipped;
+    let stopping = RpcError::conflict("really-probe is stopping");
+    assert!(skipped("agent.signal", &stopping));
+}
+
+#[test]
+fn af17_other_signal_refusals_and_other_methods_still_record() {
+    use crate::route::policy::refused_while_stopping as skipped;
+    let stopping = RpcError::conflict("really-probe is stopping");
+    assert!(!skipped("agent.dir", &stopping));
+    assert!(!skipped("agent.signal", &RpcError::conflict("busy")));
+    assert!(!skipped("agent.signal", &RpcError::not_found("x")));
+    assert!(!skipped(
+        "agent.signal",
+        &RpcError::new(rpc::code::INVALID_PARAMS, "x")
+    ));
+}
+
+async fn pad_read(s: &Setup, agent: &str, name: &str) -> Value {
+    fail(s, agent_actor(agent), "pad.read", json!({"name": name})).await
+}
+
+#[tokio::test]
+async fn af20_a_read_of_a_pad_removed_with_its_workstream_records_no_call() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let ws = call(&s.daemon, "rail.createWorkstream", json!({"name": "w"})).await["id"].clone();
+    call(&s.daemon, "pad.create", json!({"name": "notes"})).await;
+    call(&s.daemon, "pad.move", json!({"name": "notes", "home": ws})).await;
+    call(
+        &s.daemon,
+        "rail.removeSelection",
+        json!({"ids": [ws], "operation": "af19-key"}),
+    )
+    .await;
+    let reply = pad_read(&s, &id, "notes").await;
+    assert_eq!(reply["error"]["code"], rpc::code::NOT_FOUND);
+    assert!(drafts(&s).await.is_empty());
+    assert_eq!(count(&s, &id).await, 0);
+}
+
+#[tokio::test]
+async fn af20_a_read_of_a_pad_never_kept_still_records() {
+    let s = setup(&gh_of("2.103.3"));
+    let id = mode(&s).await;
+    let reply = pad_read(&s, &id, "never").await;
+    assert_eq!(reply["error"]["code"], rpc::code::NOT_FOUND);
+    assert_eq!(drafts(&s).await.len(), 1);
+}
+
+#[test]
+fn af19_a_signal_for_an_ended_run_records_no_call() {
+    use crate::route::policy::refused_while_stopping as skipped;
+    let ended = RpcError::not_found("Audit Pad Statuses has ended");
+    assert!(skipped("agent.signal", &ended));
+}
+
+#[test]
+fn af19_other_signal_refusals_and_other_methods_still_record() {
+    use crate::route::policy::refused_while_stopping as skipped;
+    let ended = RpcError::not_found("Audit Pad Statuses has ended");
+    assert!(!skipped("agent.dir", &ended));
+    assert!(!skipped("agent.signal", &RpcError::not_found("Audit Pad")));
+    assert!(!skipped(
+        "agent.signal",
+        &RpcError::new(rpc::code::CONFLICT, "not found: x has ended")
+    ));
+    assert!(!skipped(
+        "agent.signal",
+        &RpcError::new(rpc::code::INVALID_PARAMS, "not found: x has ended")
+    ));
+}
+
+#[path = "feedback_live_signal_tests.rs"]
+mod live_signal;
+
+#[path = "feedback_removed_name_tests.rs"]
+mod removed_name;

@@ -34,6 +34,14 @@ const SENTINEL_KEYS = new Map(Object.entries({
 
 const SHIFT_TAB = "\x1b[Z";
 
+const SENTINEL_SHIFT_KEYS = new Map(Object.entries({
+  Enter: "\x1b\r",
+  ArrowUp: "\x1b[1;2A",
+  ArrowDown: "\x1b[1;2B",
+  ArrowRight: "\x1b[1;2C",
+  ArrowLeft: "\x1b[1;2D",
+}));
+
 const SENTINEL_ALT_KEYS = new Map(Object.entries({
   Backspace: "\x1b\x7f",
   Enter: "\x1b\r",
@@ -71,7 +79,13 @@ export const sentinelKeyBytes = (event: KeyboardEvent): string | null => {
 
   if (event.altKey) return SENTINEL_ALT_KEYS.get(event.key) ?? null;
 
-  if (event.key === "Tab" && event.shiftKey) return SHIFT_TAB;
+  if (event.shiftKey) {
+    if (event.key === "Tab") return SHIFT_TAB;
+
+    const shifted = SENTINEL_SHIFT_KEYS.get(event.key);
+
+    if (shifted) return shifted;
+  }
 
   return SENTINEL_KEYS.get(event.key) ?? null;
 };
@@ -170,6 +184,7 @@ export type NativeSurfaceInputDeps = {
   resyncOnWindowWake: () => void;
   focusTerminal: () => void;
   setNativeFocus: (focused: boolean, notifyNative: boolean) => void;
+  returnFocusToSurface: () => void;
   sendNativeMouse: (mouse: GpuMousePayload) => Promise<void> | void;
 };
 
@@ -352,7 +367,11 @@ const attachSentinelFocusListeners = (deps: NativeSurfaceInputDeps) => {
         return;
       }
 
-      if (deps.shouldReleaseNativeFocus()) return;
+      if (deps.shouldReleaseNativeFocus()) {
+        if (!holdForDeadKey()) deps.returnFocusToSurface();
+
+        return;
+      }
     }
 
     sentinelBlurredByWebview = false;

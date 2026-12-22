@@ -14,8 +14,12 @@ mod homes;
 mod keep;
 #[path = "pads/list_rows.rs"]
 mod list_rows;
+#[path = "pads/missing.rs"]
+mod missing;
 #[path = "pads/need.rs"]
 mod need;
+#[path = "pads/pick.rs"]
+mod pick;
 #[path = "pads/round_trip.rs"]
 mod round_trip;
 #[path = "pads/sections.rs"]

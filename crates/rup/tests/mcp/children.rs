@@ -10,6 +10,12 @@ async fn tree_without_drafts(user: &rpc::Client) -> Value {
 
 const DRAFT_EVENTS: u64 = 2;
 
+async fn reports_on(user: &rpc::Client) {
+    user.request("daemon.setReporting", json!({"automaticReports": true}))
+        .await
+        .unwrap();
+}
+
 async fn launched(path: &std::path::Path, count: usize) -> Vec<u8> {
     let lines = |bytes: &[u8]| {
         bytes
@@ -96,25 +102,44 @@ async fn b53_fixture_with(extra_env: &[(&str, &str)]) -> B53 {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn b53_a_send_without_a_kind_names_the_field_and_its_values() {
+async fn b11446_the_send_schema_makes_kind_optional() {
     let fx = b53_fixture().await;
     let shim = spawn_shim(&fx.served.socket(), &fx.door).await;
-    let before = fx.user.request("message.list", json!({})).await.unwrap();
 
     let sent = shim
         .call("message_send", json!({"to": fx.child, "body": "hello"}))
         .await;
 
-    let text = error_text(&sent);
-    assert!(
-        text.contains(&format!("{}", rpc::code::INVALID_PARAMS)),
-        "{text}"
-    );
-    for word in ["kind", "note", "question"] {
-        assert!(text.contains(word), "{text}");
-    }
-    let after = fx.user.request("message.list", json!({})).await.unwrap();
-    assert_eq!(before, after);
+    assert_eq!(sent.is_error, Some(false), "{sent:?}");
+    let listed = fx.user.request("message.list", json!({})).await.unwrap();
+    assert_eq!(listed.as_array().unwrap().last().unwrap()["kind"], "note");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn b11635_a_reply_without_a_kind_is_a_note_over_the_mcp_transport() {
+    let fx = b53_fixture().await;
+    let shim = spawn_shim(&fx.served.socket(), &fx.door).await;
+    let asked = fx
+        .user
+        .request(
+            "message.send",
+            json!({"to": fx.child, "kind": "question", "body": "q"}),
+        )
+        .await
+        .unwrap();
+
+    let sent = shim
+        .call(
+            "message_send",
+            json!({"to": "user", "body": "a", "replyTo": asked["id"]}),
+        )
+        .await;
+
+    assert_eq!(sent.is_error, Some(false), "{sent:?}");
+    let listed = fx.user.request("message.list", json!({})).await.unwrap();
+    let last = listed.as_array().unwrap().last().unwrap();
+    assert_eq!(last["kind"], "note");
+    assert_eq!(last["replyTo"], asked["id"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -339,6 +364,7 @@ async fn u5531a_door_tool_round_trip_and_reopen() {
 #[tokio::test(flavor = "multi_thread")]
 async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
     let fx = b53_fixture().await;
+    reports_on(&fx.user).await;
     let other = fx
         .user
         .request("rail.createWorkstream", json!({"name":"other"}))
@@ -474,6 +500,7 @@ async fn u5531a_visibility_authority_is_enforced_by_the_daemon() {
 #[tokio::test(flavor = "multi_thread")]
 async fn u5531a_spawn_visibility_is_atomic_and_defaults_shown() {
     let fx = b53_fixture().await;
+    reports_on(&fx.user).await;
     let door = client_as(&fx.served.socket(), agent(&fx.door)).await;
     for (index, (input, expected)) in [
         (Value::Null, "shown"),

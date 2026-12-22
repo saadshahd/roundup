@@ -1,8 +1,8 @@
 import Hourglass from "@lucide/solid/icons/hourglass";
-import { onCleanup, Show } from "solid-js";
+import { Loading, onCleanup, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Bubbles } from "../bubbles/Bubbles";
-import { ExtensionCentre } from "../extensions/Panel";
+import { lazyOnIdle } from "../app/idleChunks";
 import { copy } from "./copy";
 import { InProject } from "./InProject";
 import { BlockedFailure } from "../ink/MountedLine";
@@ -10,8 +10,11 @@ import { captureActions } from "../keys/registry";
 import { ProjectSettingsView } from "../rail/ProjectSettings";
 import { ResourceStrip } from "../resources/ResourceStrip";
 import type { ConnectedProject } from "../state/connectedProject";
+import "../extensions/styles.css";
 import { registerBubbleCutoutStack } from "../terminal/nativeBubbleCutout";
 import type { createProjectPanes } from "../terminal/ProjectPanes";
+
+const ExtensionCentre = lazyOnIdle("extension.centre", () => import("../extensions/Panel").then(module => module.ExtensionCentre));
 
 /** U7155a: the centre of a Project view; the kept Panes sit in `panes`, and `children` mount around them once the Project is connected. */
 export const ProjectCentre = (props: {
@@ -32,7 +35,7 @@ export const ProjectCentre = (props: {
     <div class="centre-stack" ref={(el) => { stack = el; syncCutoutRefs(); }}>
       <div class="project-center-area" ref={(el) => { area = el; syncCutoutRefs(); }}>
       <div class="project-center-content" inert={props.open?.settingsView.open()} style={{ visibility: props.open?.settingsView.open() ? "hidden" : "visible" }}>
-        <div class="pane-stack">{props.panes.view()}<InProject open={props.open}>{() => <ExtensionCentre />}</InProject></div>
+        <div class="pane-stack">{props.panes.view()}<InProject open={props.open}>{() => <Loading><ExtensionCentre /></Loading>}</InProject></div>
         <InProject open={props.open}>{() => props.children}</InProject>
       </div>
       <InProject

@@ -1,0 +1,44 @@
+[
+  {
+    "cwd": "/tmp/work",
+    "hook_event_name": "UserPromptSubmit",
+    "model": "gpt-6-luna",
+    "permission_mode": "bypassPermissions",
+    "prompt": "Reply with the single word ok. Use no tools.",
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/tmp/codex-home/sessions/2026/12/21/rollout-2026-12-21T10-00-42-00000000-0000-4000-8000-000000000001.jsonl",
+    "turn_id": "00000000-0000-4000-8000-000000000002"
+  },
+  {
+    "cwd": "/tmp/work",
+    "hook_event_name": "Stop",
+    "last_assistant_message": "ok",
+    "model": "gpt-6-luna",
+    "permission_mode": "bypassPermissions",
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "stop_hook_active": false,
+    "transcript_path": "/tmp/codex-home/sessions/2026/12/21/rollout-2026-12-21T10-00-42-00000000-0000-4000-8000-000000000001.jsonl",
+    "turn_id": "00000000-0000-4000-8000-000000000002"
+  },
+  {
+    "cwd": "/tmp/work",
+    "hook_event_name": "UserPromptSubmit",
+    "model": "gpt-6-luna",
+    "permission_mode": "bypassPermissions",
+    "prompt": "Reply with the single word mine.",
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "transcript_path": "/tmp/codex-home/sessions/2026/12/21/rollout-2026-12-21T10-00-42-00000000-0000-4000-8000-000000000001.jsonl",
+    "turn_id": "00000000-0000-4000-8000-000000000003"
+  },
+  {
+    "cwd": "/tmp/work",
+    "hook_event_name": "Stop",
+    "last_assistant_message": "mine",
+    "model": "gpt-6-luna",
+    "permission_mode": "bypassPermissions",
+    "session_id": "00000000-0000-4000-8000-000000000001",
+    "stop_hook_active": false,
+    "transcript_path": "/tmp/codex-home/sessions/2026/12/21/rollout-2026-12-21T10-00-42-00000000-0000-4000-8000-000000000001.jsonl",
+    "turn_id": "00000000-0000-4000-8000-000000000003"
+  }
+]

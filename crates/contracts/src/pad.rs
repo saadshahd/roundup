@@ -53,6 +53,60 @@ pub struct Pad {
     #[serde(default)]
     #[specta(optional, type = bool)]
     pub kept: bool,
+    #[schemars(
+        description = "PK14, PK16: the picks the user made in the Pad's `pick` blocks, one per block whose text still matches. `pad.read` of the live Revision only; empty otherwise."
+    )]
+    #[serde(default)]
+    #[specta(optional, type = Vec<PadPick>)]
+    pub picks: Vec<PadPick>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "PK14: one recorded pick. `block` names the block as `pick <n>` plus ` under “<heading>”` when a heading is above it."
+)]
+pub struct PadPick {
+    pub block: String,
+    pub letter: String,
+    pub caption: String,
+    pub who: Actor,
+    #[schemars(description = "Wall clock of the pick, in milliseconds.")]
+    #[specta(type = specta_typescript::Number)]
+    pub at: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "PK14, PK15: record the user's pick of one option of a `pick` block, tell the block's Door and the Door of the Pad's Home, and count the Pad's need down. `block` is the block's name (`pick <n>`, then ` under “<heading>”` when a heading is above it) and `body` the note to send."
+)]
+pub struct PadPickParams {
+    pub name: String,
+    pub block: String,
+    pub letter: String,
+    pub body: String,
+    #[schemars(
+        description = "PK15: Rail ids of the Doors to send to, to retry only those that failed; every Door otherwise."
+    )]
+    #[serde(default)]
+    #[specta(optional, type = Vec<String>)]
+    pub only: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "PK15: where one pick's note went.")]
+pub struct PadPickDelivery {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "PK14, PK15: the Pad after a pick, and each Door the note went to.")]
+pub struct PadPicked {
+    pub pad: Pad,
+    pub doors: Vec<PadPickDelivery>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -127,6 +181,7 @@ impl From<Pad> for PadRow {
             current: _,
             need,
             kept,
+            picks: _,
         } = pad;
         Self {
             incarnation,
@@ -145,7 +200,12 @@ impl From<Pad> for PadRow {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 pub struct KeepParams {
     pub name: String,
+    #[serde(default = "kept_by_default")]
     pub kept: bool,
+}
+
+fn kept_by_default() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -191,7 +251,7 @@ pub struct PadName {
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
-    description = "Read one Pad. The read logs a read Touch unless `touch` is `false`.\n`revision` reads an earlier retained text (P18); `NOT_FOUND` names the current Revision when none matches."
+    description = "Read one Pad. The read logs a read Touch unless `touch` is `false`.\n`revision` reads an earlier retained text (P18); `NOT_FOUND` names the current Revision when none matches.\nThe result's `picks` hold the user's recorded choices in the Pad's `pick` blocks; never ask a picked block again."
 )]
 pub struct PadReadParams {
     pub name: String,

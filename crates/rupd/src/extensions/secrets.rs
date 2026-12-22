@@ -8,12 +8,9 @@ use serde_json::Value;
 #[cfg(any(test, not(target_os = "macos")))]
 use parking_lot::Mutex;
 
-#[cfg(target_os = "macos")]
-const SERVICE: &str = "roundup.extension";
-
 pub(crate) trait SecretStore: Send + Sync {
-    fn set(&self, account: &str, value: &str) -> Result<(), String>;
-    fn has(&self, account: &str) -> bool;
+    fn set(&self, account: &str, value: &str, note: &str) -> Result<(), String>;
+    fn note(&self, account: &str) -> Option<String>;
     fn delete(&self, account: &str) -> Result<(), String>;
     fn get(&self, account: &str) -> Option<String>;
 }
@@ -33,10 +30,18 @@ pub(crate) fn headers(store: &dyn SecretStore, account: &str) -> serde_json::Map
         .unwrap_or_default()
 }
 
+pub(crate) fn header_names(store: &dyn SecretStore, account: &str) -> Vec<String> {
+    let note = store.note(account).unwrap_or_default();
+    note.split(',')
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 pub(crate) fn system() -> Arc<dyn SecretStore> {
     #[cfg(target_os = "macos")]
     {
-        Arc::new(Keychain)
+        Arc::new(super::keychain::Keychain::default())
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -46,46 +51,33 @@ pub(crate) fn system() -> Arc<dyn SecretStore> {
 
 #[cfg(any(test, not(target_os = "macos")))]
 #[derive(Default)]
-pub(crate) struct Memory(Mutex<BTreeMap<String, String>>);
+pub(crate) struct Memory {
+    kept: Mutex<BTreeMap<String, (String, String)>>,
+    #[cfg(test)]
+    pub(super) reads: Mutex<Vec<String>>,
+}
 
 #[cfg(any(test, not(target_os = "macos")))]
 impl SecretStore for Memory {
-    fn set(&self, account: &str, value: &str) -> Result<(), String> {
-        self.0.lock().insert(account.into(), value.into());
+    fn set(&self, account: &str, value: &str, note: &str) -> Result<(), String> {
+        self.kept
+            .lock()
+            .insert(account.into(), (value.into(), note.into()));
         Ok(())
     }
-    fn has(&self, account: &str) -> bool {
-        self.0.lock().contains_key(account)
+    fn note(&self, account: &str) -> Option<String> {
+        self.kept.lock().get(account).map(|(_, note)| note.clone())
     }
     fn delete(&self, account: &str) -> Result<(), String> {
-        self.0.lock().remove(account);
+        self.kept.lock().remove(account);
         Ok(())
     }
     fn get(&self, account: &str) -> Option<String> {
-        self.0.lock().get(account).cloned()
-    }
-}
-
-#[cfg(target_os = "macos")]
-struct Keychain;
-
-#[cfg(target_os = "macos")]
-impl SecretStore for Keychain {
-    fn set(&self, account: &str, value: &str) -> Result<(), String> {
-        security_framework::passwords::set_generic_password(SERVICE, account, value.as_bytes())
-            .map_err(|err| format!("the Keychain refused the secret: {err}"))
-    }
-    fn has(&self, account: &str) -> bool {
-        self.get(account).is_some()
-    }
-    fn delete(&self, account: &str) -> Result<(), String> {
-        match security_framework::passwords::delete_generic_password(SERVICE, account) {
-            Err(err) if err.code() != -25300 => Err(format!("the Keychain kept the secret: {err}")),
-            _ => Ok(()),
-        }
-    }
-    fn get(&self, account: &str) -> Option<String> {
-        let bytes = security_framework::passwords::get_generic_password(SERVICE, account).ok()?;
-        String::from_utf8(bytes).ok()
+        #[cfg(test)]
+        self.reads.lock().push(account.into());
+        self.kept
+            .lock()
+            .get(account)
+            .map(|(value, _)| value.clone())
     }
 }

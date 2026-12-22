@@ -192,7 +192,7 @@ async fn try_resync(inner: &Arc<Inner>) -> Result<bool, Error> {
     let known = {
         let store = lock(&inner.store);
         store
-            .receivers()?
+            .unsettled_receivers()?
             .into_iter()
             .map(|id| store.generation(&id).map(|generation| (id, generation)))
             .collect::<Result<Vec<_>, _>>()?
@@ -229,6 +229,7 @@ async fn try_resync(inner: &Arc<Inner>) -> Result<bool, Error> {
     Ok(true)
 }
 
+#[async_recursion::async_recursion]
 async fn on_idle(
     inner: &Arc<Inner>,
     agent: &str,
@@ -728,6 +729,10 @@ impl Messages {
         Ok(Some(node))
     }
 }
+
+#[cfg(test)]
+#[path = "delivery_na11545c_tests.rs"]
+mod na11545c_tests;
 
 #[cfg(test)]
 mod tests {

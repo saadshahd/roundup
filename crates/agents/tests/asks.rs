@@ -8,6 +8,8 @@
 mod dropped;
 #[path = "asks/guess.rs"]
 mod guess;
+#[path = "asks/pick_title.rs"]
+mod pick_title;
 #[path = "asks/placement.rs"]
 mod placement;
 #[path = "asks/queued.rs"]
@@ -818,9 +820,10 @@ async fn a2703a_failed_ask_reason_uses_rail_name() {
         let ask = f.h.send(&format!("@{name} hello")).await;
         f.read().await;
         let failed = f.changed(&mut events, &ask["id"], "failed").await;
-        assert_eq!(
-            failed["parts"][0]["reason"],
-            format!("{name} did not accept the prompt")
+        let reason = failed["parts"][0]["reason"].as_str().unwrap();
+        assert!(
+            reason.starts_with(&format!("{name} did not accept the prompt")),
+            "{reason}"
         );
     }
     f.stop().await;
@@ -876,10 +879,13 @@ async fn a41_a_real_non_acceptance_still_fails() {
     assert_eq!(f.read().await, paste("/model"));
     f.changed(&mut events, &ask["id"], "typed").await;
     let failed = f.changed(&mut events, &ask["id"], "failed").await;
-    assert_eq!(
-        failed["parts"][0]["reason"],
-        "Work did not accept the prompt".to_owned()
+    assert!(
+        failed["parts"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("Work did not accept the prompt; the text was typed"),
     );
+    assert_eq!(f.read_write().await, b"\r");
     assert!(f.bytes.try_recv().is_err());
     f.stop().await;
 }
@@ -914,9 +920,12 @@ async fn a41_a_failed_write_or_ended_door_fails_without_sent() {
         let reason = if ended {
             "the Door ended before this reached it".to_owned()
         } else {
-            "Work did not accept the prompt".to_owned()
+            "Work did not accept the prompt; the text was typed".to_owned()
         };
-        assert_eq!(failed["reason"], reason);
+        assert!(
+            failed["reason"].as_str().unwrap().starts_with(&reason),
+            "{failed}"
+        );
         assert!(f.bytes.try_recv().is_err());
         f.stop().await;
     }
