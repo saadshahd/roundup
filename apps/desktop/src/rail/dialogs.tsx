@@ -1,16 +1,21 @@
-import { lazy, Show, untrack } from "solid-js";
+import { lazyOnIdle } from "../app/idleChunks";
+import { lazy, Loading, Show, untrack } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
 import type { RailMenuModel } from "./menu/model";
 import { ModePrompt } from "./OpeningPrompt";
 import { SaveAsMode } from "./SaveAsMode";
-import { ShareSheet } from "../share/ShareSheet";
-import { KnockSheet } from "../share/KnockSheet";
-import { OpenShareLink } from "../share/OpenShareLink";
+import "../share/KnockSheet.css";
 import { armStartEngine } from "../settings/startEngine";
 
 const AdoptWorktree = lazy(() => import("./AdoptWorktree").then(module => ({ default: module.AdoptWorktree })));
 
 const CreateMode = lazy(() => import("./CreateMode").then(module => ({ default: module.CreateMode })));
+
+const ShareSheet = lazyOnIdle("share.sheet", () => import("../share/ShareSheet").then(module => module.ShareSheet));
+
+const KnockSheet = lazyOnIdle("share.knock", () => import("../share/KnockSheet").then(module => module.KnockSheet));
+
+const OpenShareLink = lazyOnIdle("share.open", () => import("../share/OpenShareLink").then(module => module.OpenShareLink));
 
 /** The one dialog the Rail has open; it is the single answer to whether one is. */
 export type RailDialog =
@@ -47,5 +52,5 @@ export const RailDialogs = (props: { dialog: () => RailDialog | null; close: () 
     }
   };
 
-  return <Show when={props.dialog()} keyed>{view}</Show>;
+  return <Loading><Show when={props.dialog()} keyed>{view}</Show></Loading>;
 };

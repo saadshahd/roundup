@@ -12,6 +12,7 @@ pub mod decide;
 mod declarations;
 pub mod deliverable;
 pub mod describe;
+pub mod engines;
 mod error;
 pub mod event;
 pub mod export;

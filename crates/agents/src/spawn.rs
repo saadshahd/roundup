@@ -265,6 +265,7 @@ impl Agents {
             .map(name::given)
             .transpose()
             .map_err(|reason| RpcError::new(code::INVALID_PARAMS, reason))?;
+        self.shared.wiring.note_start(&pair.engine, self.now())?;
         Ok(SpawnRequest {
             by_user_named: given.is_some()
                 && ctx.actor.kind == ActorKind::User
@@ -364,6 +365,7 @@ impl Agents {
         }
         let size = self.terminal_size(params.cols, params.rows)?;
         models::check_engine(params.engine.as_deref())?;
+        self.check_on(params.engine.as_deref())?;
         models::check_permissions(&ctx.actor, params.permission_mode)?;
         if let Some(settings) = &params.launch.settings {
             // ST4: the Daemon refuses any caller but the user and the program before this; an
@@ -690,9 +692,10 @@ impl Agents {
     /// Start Claude Code for node `id`, marked as starting, in a Terminal recorded in the Rail,
     /// then register and watch it; returns the Terminal's id. Failed cleanup keeps its Worktree
     /// ownership record so reopening can recover it without deleting unrelated work.
-    pub(super) async fn run_agent(
+    #[async_recursion::async_recursion]
+    pub(super) async fn run_agent<'a: 'async_recursion>(
         &self,
-        launch: Launch<'_>,
+        launch: Launch<'a>,
         first: Option<String>,
         startup_context: bool,
     ) -> Result<String, RpcError> {

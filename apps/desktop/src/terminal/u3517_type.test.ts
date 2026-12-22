@@ -15,7 +15,7 @@ it("u3517a_font_readiness_preserves_output_and_fits_once_ready", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
   let release!: () => void;
   const loading = new Promise<void>(resolve => { release = resolve; });
-  Object.defineProperty(document, "fonts", { configurable: true, value: { load: () => loading } });
+  Object.defineProperty(document, "fonts", { configurable: true, value: { load: () => loading, check: () => false } });
   const spy = vi.spyOn(xterm, "Terminal");
   const factory = createXtermEmulators(undefined, () => ({ activate() {}, dispose() {}, onContextLoss() { return { dispose() {} }; } }));
   const emulator = factory("t-a");
@@ -42,6 +42,30 @@ it("u3517a_font_readiness_preserves_output_and_fits_once_ready", async () => {
   expect(callsTo(app, "terminal.write")).toEqual([]);
   screens.dispose();
   Reflect.deleteProperty(document, "fonts");
+});
+
+it.each([
+  { face: "loaded", loaded: true, measured: 0 },
+  { face: "still loading", loaded: false, measured: 1 },
+])("u3517g_a_terminal_opened_on_a_face_measures_again_only_if_it_was_loading: $face", async ({ loaded, measured }) => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
+  Object.defineProperty(document, "fonts", { configurable: true, value: { load: () => Promise.resolve(), check: () => loaded } });
+  const spy = vi.spyOn(xterm, "Terminal");
+  const emulator = createXtermEmulators(undefined, () => ({ activate() {}, dispose() {}, onContextLoss() { return { dispose() {} }; } }))("t-a");
+  const real = spy.mock.instances[0]!;
+  vi.spyOn(real, "open").mockImplementation(() => {});
+  vi.spyOn(LigaturesAddon.prototype, "activate").mockImplementation(() => {});
+  vi.spyOn(real, "registerCharacterJoiner").mockReturnValue(0);
+  vi.spyOn(real, "focus").mockImplementation(() => {});
+  const fit = vi.spyOn(FitAddon.prototype, "fit").mockImplementation(() => real.resize(60, 25));
+  const cleared = vi.spyOn(real, "clearTextureAtlas").mockImplementation(() => {});
+
+  emulator.show(document.createElement("div"));
+  await emulator.ready;
+
+  expect(fit).toHaveBeenCalled();
+  expect(cleared).toHaveBeenCalledTimes(measured);
+  emulator.dispose();
 });
 
 it("u3517c_scheme_changes_reach_open_new_and_unattached_terminals", async () => {

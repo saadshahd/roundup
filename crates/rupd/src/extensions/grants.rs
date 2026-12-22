@@ -55,7 +55,7 @@ impl Host {
                             &loaded.name,
                             &loaded.uses,
                             &loaded.granted,
-                            !loaded.settings.is_empty(),
+                            loaded.switch(),
                         ) == uses)
             });
             let Some(shown) = shown else {
@@ -94,7 +94,7 @@ impl Host {
                     loaded.name.clone(),
                     loaded.uses.clone(),
                     loaded.granted.clone(),
-                    !loaded.settings.is_empty(),
+                    loaded.switch(),
                 )
             })
             .collect();

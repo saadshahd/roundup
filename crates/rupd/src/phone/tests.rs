@@ -620,6 +620,13 @@ async fn ph3_the_page_is_served_to_a_signed_in_phone_only() {
         .unwrap();
         assert_eq!(got.status, 200, "{path}");
         assert!(!got.body.is_empty(), "{path}");
+        if path == "/vendor/xterm.mjs" {
+            assert!(got.head.contains("content-encoding: gzip"), "{}", got.head);
+            let mut sent = Vec::new();
+            let mut gz = flate2::read::GzDecoder::new(got.body.as_slice());
+            std::io::Read::read_to_end(&mut gz, &mut sent).unwrap();
+            assert!(sent == include_bytes!("../../page/vendor/xterm.mjs"));
+        }
     }
 }
 
