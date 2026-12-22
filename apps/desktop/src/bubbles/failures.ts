@@ -7,30 +7,6 @@ export type BubbleFailure = { message: string; terminal: BubbleTerminal | null }
 
 const keyOf = (terminal: BubbleTerminal): string => `${terminal.id}:${terminal.incarnation}`;
 
-/** P3557c: a draft's copy failure leaves with the draft; the latest one shows. */
-export const createCopyFailure = (revisions: Accessor<readonly string[]>) => {
-  const failures = createItemFailures<string>(revisions);
-  const [latest, setLatest] = createSignal<string | null>(null);
-
-  const failure = (): string | undefined => {
-    const revision = latest();
-
-    return revision === null ? undefined : failures.failure(revision);
-  };
-
-  return {
-    failure,
-    fail: (revision: string, message: string): void => { failures.fail(revision, message); setLatest(revision); },
-    clear: failures.clear,
-    dismiss: (): void => {
-      const revision = latest();
-
-      if (revision !== null) failures.clear(revision);
-      setLatest(null);
-    },
-  };
-};
-
 /**
  * P3557c: the one failure the Bubbles show. A Terminal's is keyed `${id}:${incarnation}` and leaves with it,
  * except while the Daemon has exited (`present` answers `"unknown"`); one with no Terminal stays until dismissed.

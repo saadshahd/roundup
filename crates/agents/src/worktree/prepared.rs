@@ -241,8 +241,7 @@ impl Git {
             }
         }
         if branch.is_some() {
-            self.run(project, &["update-ref", "-d", &reference, &plan.commit])
-                .map_err(failed)?;
+            self.delete_branch(project, &reference, &plan.commit)?;
             self.forget_made(project, &plan.worktree)?;
         }
         self.finish(project, plan)
@@ -277,8 +276,7 @@ impl Git {
             }
         }
         if let Some(expected) = expected {
-            self.run(project, &["update-ref", "-d", &reference, expected])
-                .map_err(failed)?;
+            self.delete_branch(project, &reference, expected)?;
         }
         Ok(())
     }

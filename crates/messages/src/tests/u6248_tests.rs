@@ -88,7 +88,7 @@ async fn u6248a_waiting_messages_are_not_delivery_failures() {
 }
 
 #[tokio::test]
-async fn u6248a_redelivery_backs_off_and_shows_after_four_misses() {
+async fn eo1a_a_note_is_written_once_in_an_attempt_and_shows_after_four_waits() {
     let dir = tempfile::tempdir().unwrap();
     let (messages, inbox, now) = open(dir.path());
     inbox.input_started.store(true, Ordering::SeqCst);
@@ -96,52 +96,40 @@ async fn u6248a_redelivery_backs_off_and_shows_after_four_misses() {
     let note = pending(&messages, &Actor::daemon(), "from daemon");
     let inner = &messages.inner;
     crate::delivery::deliver_pending(inner, "m").await;
-    assert_eq!(writes(&inbox).len(), 1);
-    let mut at = Vec::new();
-    let mut shown_after = None;
     let start = now.load(Ordering::SeqCst);
-    while now.load(Ordering::SeqCst) - start < 40 * 60_000 && at.len() < 6 {
+    let mut shown = None;
+    while now.load(Ordering::SeqCst) - start < 40 * 60_000 {
         now.fetch_add(1_000, Ordering::SeqCst);
         failure::sweep(inner).await;
-        if writes(&inbox).len() > at.len() + 1 {
-            at.push(now.load(Ordering::SeqCst) - start);
-            if shown_after.is_none() && messages.delivery_failure("m").is_some() {
-                shown_after = Some(at.len());
-            }
-        }
-        if at.len() < 4 {
-            assert_eq!(messages.delivery_failure("m"), None);
+        if shown.is_none() && messages.delivery_failure("m").is_some() {
+            shown = Some(now.load(Ordering::SeqCst) - start);
         }
     }
-    assert_eq!(shown_after, Some(4));
-    assert!(writes(&inbox).iter().all(|batch| batch == &vec![note.id]));
-    let steps = [30_000, 60_000, 120_000, 240_000];
-    let mut last = 0;
-    for (wait, step) in at.iter().zip(steps) {
-        let gap = wait - last;
-        assert!((step..=2 * step + 1_000).contains(&gap), "{gap} for {step}");
-        last = *wait;
-    }
+    let shown = shown.expect("a note with no receipt shows");
+    let waits = 30_000 + 60_000 + 120_000 + 240_000;
+    assert!(
+        (waits..=2 * waits + 4_000).contains(&shown),
+        "shown after {shown} ms"
+    );
+    messages.retry_delivery("m").await;
+    assert_eq!(writes(&inbox), vec![vec![note.id]]);
     messages.confirm_inbox("m", &[note.id]);
     assert_eq!(messages.delivery_failure("m"), None);
 }
 
 #[tokio::test]
-async fn u6248a_a_receipt_after_the_second_miss_keeps_the_line_empty() {
+async fn eo1a_a_note_the_ended_attempt_never_took_is_written_to_the_next_one() {
     let dir = tempfile::tempdir().unwrap();
-    let (messages, inbox, now) = open(dir.path());
+    let (messages, inbox, _) = open(dir.path());
     inbox.input_started.store(true, Ordering::SeqCst);
     let note = pending(&messages, &Actor::daemon(), "from daemon");
     let inner = &messages.inner;
     crate::delivery::deliver_pending(inner, "m").await;
+    lock(&inner.inbox_written).insert(note.id, 0);
     for _ in 0..2 {
-        now.fetch_add(480_000, Ordering::SeqCst);
-        failure::sweep(inner).await;
-        assert_eq!(messages.delivery_failure("m"), None);
+        crate::delivery::deliver_pending(inner, "m").await;
     }
-    assert_eq!(writes(&inbox).len(), 3);
-    messages.confirm_inbox("m", &[note.id]);
-    assert_eq!(messages.delivery_failure("m"), None);
+    assert_eq!(writes(&inbox), vec![vec![note.id], vec![note.id]]);
 }
 
 #[tokio::test]

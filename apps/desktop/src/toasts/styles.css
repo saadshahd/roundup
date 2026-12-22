@@ -65,11 +65,6 @@
   overflow: visible;
 }
 
-/* P3557c: a failure has no time, so it shows no draining bar; U9657a's card has its 5 s and keeps it. */
-.app-toast-body:not([data-timed]) ~ .app-toast-bar {
-  display: none;
-}
-
 /* U9657a: the glyph, the line, Undo with its key chip and the close share one row; the line takes the rest and is cut with an ellipsis. */
 .undo-toast {
   display: flex;

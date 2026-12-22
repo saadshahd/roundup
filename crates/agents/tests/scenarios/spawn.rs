@@ -610,3 +610,18 @@ async fn until_holds_dir(f: &Fixture, want: &Path) {
     })
     .await;
 }
+
+#[tokio::test]
+async fn mi11680a_a_full_id_passes_to_the_launch_as_given() {
+    let f = Fixture::running("echo \"$@\" > \"$(dirname \"$0\")/argv\"; sleep 30");
+    let cwd = f.dir.path().to_string_lossy().into_owned();
+    f.call(
+        "agent.spawn",
+        json!({"cwd": cwd, "engine": "claude-code", "model": "claude-opus-5-6"}),
+    )
+    .await
+    .unwrap();
+
+    let argv = until_file(&f.dir.path().join("argv")).await;
+    assert!(argv.contains("--model claude-opus-5-6"), "{argv}");
+}
