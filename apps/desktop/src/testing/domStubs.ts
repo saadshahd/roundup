@@ -8,7 +8,6 @@ useBrowserStorage(window.localStorage);
 
 beforeEach(() => useBrowserStorage(window.localStorage));
 
-// jsdom has no idle callbacks, so the App's idle work waits on a timer that can fire after jsdom is gone. A page that closes drops its idle work, and so does the end of a test file.
 const idle = new Set<number>();
 
 window.requestIdleCallback ??= run => {
@@ -27,7 +26,6 @@ const dropIdle = () => {
   idle.clear();
 };
 
-// An import that lands after its file ends fails the lane with an Unhandled Error, though every test passed. Loading a module can queue more idle work, so it is dropped again.
 afterAll(async () => {
   dropIdle();
   await vi.dynamicImportSettled();
