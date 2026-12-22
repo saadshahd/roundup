@@ -1,7 +1,5 @@
-import { queueFocus } from "../keys/focus";
-import { BusyButton } from "../ui/BusyButton";
 import { copy } from "./copy";
-import { LabelGroup } from "./NoteExtras";
+import { LabelGroup, NoteActions, NoteField, noteFormKeys } from "./NoteExtras";
 import { NoteView, statusOf } from "./NoteView";
 import { itemNotes, itemOf, sameItem } from "./itemNotes";
 import { createSignal, For, onCleanup, Show, untrack } from "solid-js";
@@ -120,69 +118,20 @@ const ItemNoteForm = (props: {
       class="note-form"
       data-surface="diff"
       aria-label={copy.noteOn[props.target.kind]}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-          event.preventDefault();
-          void save();
-        } else if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          leave();
-        }
-      }}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
+      {...noteFormKeys(save, leave)}
     >
-      <label class="note-field">
-        {copy.note}
-        <textarea
-          class="note-input field-inline"
-          rows={Math.min(12, Math.max(2, fields().text.split("\n").length))}
-          spellcheck="false"
-          autocorrect="off"
-          autocapitalize="off"
-          value={fields().text}
-          maxlength={20000}
-          onInput={(event) => edit({ text: event.currentTarget.value })}
-          onSelect={() => {
-            if (written.text !== "" || restored || replacing !== undefined)
-              persist();
-          }}
-          ref={(element) => {
-            field = element;
-            queueFocus(() => {
-              if (!element.isConnected) return;
-              element.focus();
-
-              if (restored?.selection)
-                element.setSelectionRange(
-                  restored.selection.start,
-                  restored.selection.end,
-                  restored.selection.direction,
-                );
-            });
-          }}
-        />
-      </label>
+      <NoteField
+        value={fields().text}
+        input={(text) => edit({ text })}
+        select={() => {
+          if (written.text !== "" || restored || replacing !== undefined)
+            persist();
+        }}
+        attach={(element) => (field = element)}
+        selection={restored?.selection}
+      />
       <LabelGroup label={fields().label} edit={edit} />
-      <div class="diff-actions">
-        <p class="note-hint">{copy.saveHint}</p>
-        <BusyButton
-          kind="quiet"
-          type="submit"
-          disabled={!valid()}
-          busyLabel={copy.saving}
-          onClick={(event) => {
-            event.preventDefault();
-
-            return save();
-          }}
-        >
-          {copy.save}
-        </BusyButton>
-      </div>
+      <NoteActions disabled={!valid()} save={save} />
     </form>
   );
 };

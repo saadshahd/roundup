@@ -14,13 +14,22 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=build.rs");
     let xterm = "page/vendor/xterm.mjs";
     println!("cargo:rerun-if-changed={xterm}");
-    let mut gz = GzEncoder::new(Vec::new(), Compression::best());
-    gz.write_all(&fs::read(xterm)?)?;
-    fs::write(
-        PathBuf::from(env::var("OUT_DIR")?).join("xterm.mjs.gz"),
-        gz.finish()?,
-    )?;
+    pack("xterm.mjs.gz", &fs::read(xterm)?)?;
+    let mut described = Vec::new();
+    for method in contracts::describe::describe_all() {
+        write!(described, "{}\t", method.name)?;
+        serde_json::to_writer(&mut described, &method)?;
+        described.push(b'\n');
+    }
+    pack("methods.gz", &described)?;
     #[cfg(feature = "ghostty-vt")]
     libdir::emit(false, true);
     Ok(())
+}
+
+fn pack(name: &str, bytes: &[u8]) -> Result<(), Box<dyn Error>> {
+    let mut gz = GzEncoder::new(Vec::new(), Compression::best());
+    gz.write_all(bytes)?;
+    let out = PathBuf::from(env::var("OUT_DIR")?).join(name);
+    Ok(fs::write(out, gz.finish()?)?)
 }
