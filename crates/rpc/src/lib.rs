@@ -1,5 +1,3 @@
-//! Shared by the Daemon, its modules and its clients: errors, the module contract, and the client.
-
 pub mod busy;
 mod client;
 mod error;
@@ -18,10 +16,8 @@ pub use module::{
     Subscription, WithParams, json, params, reply,
 };
 
-/// Why a module could not start (a bad database, an unwritable directory).
 pub type OpenError = Box<dyn std::error::Error + Send + Sync>;
 
-/// `RUPD_SOCKET` if set, else `~/.roundup/rupd.sock`.
 pub fn socket_path() -> io::Result<PathBuf> {
     if let Some(path) = std::env::var_os("RUPD_SOCKET") {
         return Ok(path.into());

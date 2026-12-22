@@ -4,7 +4,7 @@ use contracts::ActorKind;
 use contracts::agent::RailNode;
 use contracts::message::Message;
 
-use super::{Sources, cost, is_agent};
+use super::{Sources, cost};
 
 pub(super) struct Projection<'a> {
     pub(super) message_text: Vec<&'a Message>,
@@ -28,7 +28,7 @@ impl<'a> Projection<'a> {
         let mut nodes = Vec::new();
         let mut ids = HashMap::new();
         for node in source.nodes.iter().inspect(|_| cost(0)) {
-            if is_agent(node) {
+            if node.is_agent() {
                 ids.entry(node.id.as_str()).or_insert(nodes.len());
                 nodes.push(node);
             }

@@ -95,7 +95,6 @@ describe("u3010g the frame recorder drives every workload", () => {
       removeEventListener: (_type, listener) => { listeners.delete(listener); },
     })), dispose] as const);
 
-    // The browser delivers a media change outside any owner; the update it causes settles before the next one.
     const deliver = (matches: boolean) => {
       for (const listener of listeners) listener({ matches });
       flush();
@@ -146,8 +145,6 @@ describe("u3010g the frame recorder drives every workload", () => {
     change(true);
     flush();
     expect(journal.at(-1)).toMatchObject({ previous_frame: previous, glyphs: [{ degrees: 186 }] });
-    // No frame has observed the enabled source; the old disabled frame cannot
-    // stand for the immediately preceding movement when disabling again.
     change(false);
     flush();
     expect(journal.at(-1)).not.toHaveProperty("previous_frame");
@@ -309,7 +306,6 @@ describe("u3010g the frame recorder drives every workload", () => {
     controls.halfway = async (_panel, action) => await action() && await new Promise<boolean>(resolve => { release = resolve; });
     const run = layersCycle(controls)(index);
 
-    // Time alone cannot authorize a reversal: the geometry observer owns readiness.
     await vi.advanceTimersByTimeAsync(399);
     expect(log).toHaveLength(1);
     release(true);
@@ -530,8 +526,6 @@ describe("u3010g the frame recorder drives every workload", () => {
     try {
       expect(callbacks).toHaveLength(1);
 
-      // Deliver the native input at the event seam; the existing owner's
-      // subsequent state change determines whether this phase completed.
       const event: MouseEvent = Object.create(MouseEvent.prototype, {
         isTrusted: { value: trusted }, target: { value: drawer },
         button: { value: button }, clientX: { value: x },

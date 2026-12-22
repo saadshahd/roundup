@@ -17,13 +17,35 @@ const choiceOf = (level: AlertLevel, kind: Kind): { alert: boolean; sound: boole
 const raises = (level: AlertLevel, project: ProjectAlerts, kind: Kind, ended: boolean): boolean =>
   level !== "quiet" && mayRaise(project, kind) && (kind !== "idle" || level === "all" || ended);
 
+const reach = (level: AlertLevel, kind: Kind, front: boolean, selected: boolean) => {
+  const choice = choiceOf(level, kind);
+  const alert = choice.alert && !front;
+  const sound = choice.sound;
+
+  return (!alert && !sound) || (front && selected) ? null : { alert, sound };
+};
+
+const onceWithin = (window: number, now: () => number) => {
+  const last = new Map<string, number>();
+
+  return (key: string): boolean => {
+    const at = now();
+    const before = last.get(key);
+
+    if (before !== undefined && at - before < window) return false;
+    last.set(key, at);
+
+    return true;
+  };
+};
+
 export const createStateAlerts = (
   send: (alert: StateAlert) => Promise<void>,
   inFront: () => boolean,
   onFailure: (message: string | null) => void,
   now: () => number = Date.now,
 ): StateAlerts => {
-  const last = new Map<string, number>();
+  const admits = onceWithin(WINDOW_MS, now);
 
   return {
     changed: ({ key, id, name, kind, after, selected, level = "default", project = "all" }) => {
@@ -33,22 +55,11 @@ export const createStateAlerts = (
 
       if (!raises(level, project, kind, ended)) return none;
 
-      const front = inFront();
-      const choice = choiceOf(level, shown);
-      const alert = choice.alert && !front;
-      const sound = choice.sound;
+      const reached = reach(level, shown, inFront(), selected);
 
-      if (!alert && !sound) return none;
+      if (!reached || !admits(key)) return none;
 
-      if (front && selected) return none;
-
-      const at = now();
-      const before = last.get(key);
-
-      if (before !== undefined && at - before < WINDOW_MS) return none;
-
-      last.set(key, at);
-
+      const { alert, sound } = reached;
       const toast = kind === "needs-you" || kind === "error";
 
       if (alert || (sound && !toast)) {

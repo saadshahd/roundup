@@ -15,7 +15,6 @@ const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: ENV, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
-/** A bare `origin` whose `main` moved after the branch was cut, and a clone on the branch. */
 const fixture = () => {
 	const root = mkdtempSync(join(tmpdir(), "hu27-"));
 	const origin = join(root, "origin.git");
@@ -25,7 +24,6 @@ const fixture = () => {
 	mkdirSync(origin);
 	git(origin, "init", "--bare", "-b", "main");
 	git(root, "clone", origin, clone);
-	// The runner's git rebases with the clone's own identity: a CI runner has no global one to fall back on.
 	git(clone, "config", "user.name", "t");
 	git(clone, "config", "user.email", "t@t");
 	writeFileSync(join(clone, "a.txt"), "a\n");

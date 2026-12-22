@@ -4,21 +4,26 @@ import { copy } from "./copy";
 import { foldClosing, foldOpening } from "../plain/fold";
 import { renderMarkdown } from "../plain/renderMarkdown";
 
+const isHtmlLine = (node: MarkdownNode, pattern: RegExp) => {
+  const html = node.type === "paragraph" && node.children?.length === 1 ? node.children[0]! : node;
+
+  return html.type === "html" && pattern.test(String(html.value));
+};
+
 export const agentDetailsRemark = $remark("pad-agent-details", () => () => (tree, file) => {
   // SAFETY: Milkdown extends mdast with custom node kinds consumed by its configured schemas.
   const nodes = tree.children as MarkdownNode[];
 
   if (!nodes) return;
   const source = String(file);
-  const html = (node: MarkdownNode) => node.type === "paragraph" && node.children?.length === 1 ? node.children[0]! : node;
 
   for (let start = 0; start < nodes.length; start++) {
     const first = nodes[start]!;
 
-    if (html(first).type !== "html" || !foldOpening.test(String(html(first).value))) continue;
+    if (!isHtmlLine(first, foldOpening)) continue;
     let end = start + 1;
 
-    while (end < nodes.length && !(html(nodes[end]!).type === "html" && foldClosing.test(String(html(nodes[end]!).value)))) end++;
+    while (end < nodes.length && !isHtmlLine(nodes[end]!, foldClosing)) end++;
     const last = nodes[end];
     const from = first.position?.start.offset;
     const to = last?.position?.end.offset;

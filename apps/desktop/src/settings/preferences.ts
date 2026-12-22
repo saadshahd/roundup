@@ -1,5 +1,7 @@
 import { createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "solid-js";
 import PQueue from "p-queue";
+import { makeEventListener } from "@solid-primitives/event-listener";
+import { dequal } from "dequal";
 import * as v from "valibot";
 import tokens from "../tokens.css?type&inline";
 import { storageOpened, storageSchema, storedValue } from "../state/storage";
@@ -108,7 +110,7 @@ export const terminalType = (settings = appSettings()) => ({
 const defaults = new Map(Object.entries(v.parse(schema, {})));
 
 const changedFromDefaults = (settings: Preferences): Preferences => {
-  const changed = Object.entries(v.parse(schema, settings)).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(defaults.get(key)));
+  const changed = Object.entries(v.parse(schema, settings)).filter(([key, value]) => !dequal(value, defaults.get(key)));
 
   // SAFETY: every field of the schema falls back on read, so the delta parses back to a full record.
   return Object.fromEntries(changed) as Preferences;
@@ -239,11 +241,9 @@ export const followAppAppearance = (changed: () => void): (() => void) => {
     return dispose;
   });
 
-  const follow = () => { if (appSettings().mode === "system") changed(); };
+  const unfollow = query && makeEventListener(query, "change", () => { if (appSettings().mode === "system") changed(); });
 
-  query?.addEventListener("change", follow);
-
-  return () => { dispose(); query?.removeEventListener("change", follow); };
+  return () => { dispose(); unfollow?.(); };
 };
 
 export const appIsDark = () => {

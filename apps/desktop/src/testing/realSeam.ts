@@ -19,11 +19,6 @@ const frameSchema = v.union([
   v.object({ exited: v.nullable(v.number()) }),
 ]);
 
-/**
- * The AppSeam of `harness.html?daemon=1` (U144): `rpc` and `subscribe` go to the dev server's `/__daemon/` routes,
- * which relay them to a running `rupd`; the default choosers answer `null` and the Dock badge does nothing.
- * U463 opts into first-run with a choice callback; it can only choose the configured Project or cancel.
- */
 export const createServedApp = (base: string, choice?: () => "choose" | "cancel"): AppSeam => {
   const page = typeof window === "undefined" ? undefined : window;
   let projectOpened = choice === undefined;
@@ -142,7 +137,6 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
             await release();
             fail(error instanceof RpcError ? error : new RpcError(INTERNAL_CODE, error instanceof Error ? error.message : String(error)));
           } else {
-            // A relay gap requires a fresh selection; its offset tells the listener what was skipped.
             void start();
           }
         }
@@ -217,7 +211,6 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
     setDockBadge: async () => {},
     stateAlert: async () => {},
     onStateAlertClicked: () => () => {},
-    // The isolated browser has no native window; these calls never move or rename a host window.
     setWindowTitle: async () => {},
     dragWindow: async () => {},
     zoomWindow: async () => {},
@@ -336,10 +329,8 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
   return app;
 };
 
-/** E10: the question the model fixtures answer; a spawn without a prompt types nothing (A9), so a fixture's Agent is spawned with it as its first prompt. */
 const FIXTURE_PROMPT = "What should this Agent do?";
 
-/** Spawn an Agent under `parent` whose first prompt is `FIXTURE_PROMPT`; its turns then play the fixture's entry. */
 export const spawnPrompted = (app: AppSeam, cwd: string, parent: string, name?: string) => {
   const params: SpawnParams = { cwd, prompt: FIXTURE_PROMPT, parent };
 

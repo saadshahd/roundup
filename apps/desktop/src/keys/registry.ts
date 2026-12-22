@@ -7,7 +7,6 @@ import { CHORDS, LEADER, chordsOf, defaultKeys, TEXT_FIELDS } from "./chords";
 import type { ActionValues, Chord, LeaderKey } from "./chords";
 import { matchKeybindingPress, parseKeybinding } from "tinykeys";
 
-/** A modal leaves Escape and Tab to the Dialog. */
 export type KeyScope =
   | { kind: "app" }
   | { kind: "leader" }
@@ -16,7 +15,6 @@ export type KeyScope =
 
 export type ActivationSource = "key" | "pointer";
 
-/** Native keyboard button activation has no pointer click count. */
 export const activationSource = (event: Pick<MouseEvent, "detail">): ActivationSource => event.detail === 0 ? "key" : "pointer";
 
 type Binding = { chords: readonly string[]; when?: (event: KeyboardEvent) => boolean; run: (event: KeyboardEvent) => void };
@@ -27,7 +25,6 @@ type Registration = { scope: KeyScope; actions: ActionBinding[]; bindings: { mat
 
 const registrations: Registration[] = [];
 
-/** Bumped as layers register and leave, so `modalOpen` read in an effect reruns. */
 const [layers, setLayers] = createSignal(0, { ownedWrite: true });
 
 const rootOf = (scope: KeyScope) => scope.kind === "app" || scope.kind === "leader" ? undefined : scope.element();
@@ -103,8 +100,6 @@ const topModal = (): KeyScope | undefined => {
 const excludes = (modal: KeyScope | undefined, owner: HTMLElement | undefined): boolean => modal?.kind === "layer" && (!owner || !modal.element()?.contains(owner));
 
 export const modalOutside = (owner: HTMLElement | undefined): boolean => excludes(topModal(), owner);
-
-export const modalOutsideTracked = (owner: HTMLElement | undefined): boolean => excludes(topModal(), owner);
 
 const takeLeaderKey = (event: KeyboardEvent): void => {
   if (MODIFIER_KEYS.has(event.key)) return;
@@ -313,7 +308,6 @@ export const appChordsWithoutCommand = (): ReservedChord[] => {
   return [...new Map(chords.flatMap((chord) => chord ? [[JSON.stringify(chord), chord] as const] : [])).values()];
 };
 
-/** Owners are captured before a modal moves focus. */
 const captureAll = (focus: Element | null) => {
   const rows = [...CHORD_ROWS, ...LEADER_ROWS];
 
