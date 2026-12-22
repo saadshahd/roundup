@@ -599,13 +599,6 @@ const driven = (exec: Send, over: Partial<Host> = {}) => {
 };
 
 describe("JR10", () => {
-	it("jr10_the_status_button_lists_the_allowed_statuses", async () => {
-		const items = menuOf(await panelFor({}, "all"), "card-A-2");
-		const moves = flat(items).find((item) => item.kind === "submenu" && item.label === "Move to");
-
-		expect(moves?.kind === "submenu" ? labels(moves.items) : []).toEqual(["To Do", "Code Review", "Verify", "Done"]);
-	});
-
 	it("jr10_choosing_a_status_moves_the_ticket", async () => {
 		const exec = writing();
 		const { board, shown } = driven(exec);
@@ -631,6 +624,13 @@ describe("JR10", () => {
 });
 
 describe("JR11", () => {
+	it("jr11_move_to_lists_the_allowed_statuses", async () => {
+		const items = menuOf(await panelFor({}, "all"), "card-A-2");
+		const moves = flat(items).find((item) => item.kind === "submenu" && item.label === "Move to");
+
+		expect(moves?.kind === "submenu" ? labels(moves.items) : []).toEqual(["To Do", "Code Review", "Verify", "Done"]);
+	});
+
 	it("jr11_move_to_moves_the_ticket", async () => {
 		const panel = await panelFor();
 		const action = actionOf(menuOf(panel, "row-B-1"), "Doing");

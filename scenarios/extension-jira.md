@@ -54,9 +54,9 @@ New terms (Ticket, Sprint, Backlog, Filter) enter `GLOSSARY.md` in the implement
 
 ## Moving a ticket and the sprint
 
-**JR10 the status button lists the statuses and moves the ticket.** Given a card, when its status button is clicked, or `S` is pressed on the selected card, then a menu (EP31) lists the ticket's allowed statuses (the transitions Jira gives that ticket), and choosing one moves the ticket over REST and shows the card in its new column on the next read (`jr10_the_status_button_lists_the_allowed_statuses`, `jr10_choosing_a_status_moves_the_ticket`). A failed move leaves the card where it was and shows `failed` (JR1) in the panel's one line (`jr10_a_failed_move_leaves_the_card`).
+**JR10 a card moves by the right-click menu, not a status button.** The owner, asked how a card moves (status button or right-click): "right click and drag and drop slick performant one". Given a card, then it has no status button and `S` is not bound; the ticket moves through the menu's `Move to ▸` (JR11), and choosing a status moves the ticket over REST and shows the card in its new column on the next read (`jr10_choosing_a_status_moves_the_ticket`). A failed move leaves the card where it was and shows `failed` (JR1) in the panel's one line (`jr10_a_failed_move_leaves_the_card`).
 
-**JR11 Move to is the same list in the right-click menu.** Given the menu of a card or backlog row, when `Move to ▸` opens, then it holds the statuses of JR10, and a click moves the ticket (`jr11_move_to_moves_the_ticket`).
+**JR11 Move to is the same list in the right-click menu.** Given the menu of a card or backlog row, when `Move to ▸` opens, then it holds the statuses the ticket's transitions allow, and a click moves the ticket (`jr11_move_to_lists_the_allowed_statuses`, `jr11_move_to_moves_the_ticket`).
 
 **JR12 ticked backlog rows are added to the active sprint.** Given ticked rows, when `Add to sprint` is pressed, or chosen on one row's menu, then one REST call adds the keys to the active sprint and the rows move to the board on the next read (`jr12_ticked_rows_join_the_sprint`, `jr12_the_menu_adds_one_row`). `Add to sprint` is absent from a board card's menu (`jr12_a_board_card_has_no_add_to_sprint`).
 
