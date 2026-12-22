@@ -4,23 +4,22 @@ import { createToast, ToastProvider } from "./Toast";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-it("u492_hover_focus_resume_from_time_left", async () => {
+it("u492_hover_resumes_from_time_left_and_focus_holds_nothing", async () => {
   vi.useFakeTimers();
   const toast = createToast({ limit: 3, newestFirst: true });
   render(() => <ToastProvider toast={toast} label="Updates" />);
   toast.show({ id: "agent", name: "Agent", content: "Needs you" });
   await vi.advanceTimersByTimeAsync(2000);
   const card = screen.getByRole("button", { name: "Agent Needs you" });
-  fireEvent.mouseEnter(screen.getByRole("region"));
+  fireEvent.pointerEnter(screen.getByRole("region"));
   card.focus();
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(screen.queryByText("Agent")).not.toBeNull();
-  fireEvent.mouseLeave(screen.getByRole("region"));
-  card.blur();
+  expect(screen.queryAllByRole("button")).toHaveLength(1);
+  fireEvent.pointerLeave(screen.getByRole("region"));
   await vi.advanceTimersByTimeAsync(2900);
-  expect(screen.queryByText("Agent")).not.toBeNull();
+  expect(screen.queryAllByRole("button")).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(100 + 200);
-  expect(screen.queryByText("Agent")).toBeNull();
+  expect(screen.queryAllByRole("button")).toHaveLength(0);
   expect(vi.getTimerCount()).toBe(0);
 });
 
