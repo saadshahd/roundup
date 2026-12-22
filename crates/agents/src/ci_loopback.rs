@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -68,7 +68,9 @@ fn reports(runs: &[u8], statuses: &[u8]) -> Option<BTreeMap<String, Report>> {
 }
 
 pub fn outcome(runs: &[u8], statuses: &[u8], rules: &[u8]) -> Option<Outcome> {
-    let required = pr_checks::required_names(rules)?;
+    let mut required = pr_checks::required_names(rules)?;
+    let mut seen = BTreeSet::new();
+    required.retain(|name| seen.insert(name.clone()));
     let mut reports = reports(runs, statuses)?;
     let names = if required.is_empty() {
         reports.keys().cloned().collect()
@@ -264,6 +266,17 @@ mod tests {
         assert!(text.contains("PR #7 at 0123456:"), "{text}");
         assert!(text.contains("- a: failure https://x/a/1"), "{text}");
         assert!(text.contains("- b: timed_out https://x/b/2"), "{text}");
+    }
+
+    #[test]
+    fn a10240c_a_check_two_rules_require_counts_once() {
+        let rule = r#"{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"a"}]}}"#;
+        let passed = runs(&[(1, "a", "completed", "success")]);
+        let rules = format!("[{rule},{rule}]");
+        assert_eq!(
+            outcome(&passed, NONE, rules.as_bytes()),
+            Some(Outcome::Green)
+        );
     }
 
     #[test]
