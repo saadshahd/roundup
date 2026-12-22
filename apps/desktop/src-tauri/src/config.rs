@@ -14,6 +14,10 @@ pub const READY_BOUND: Duration = Duration::from_secs(10);
 /// How long one `rpc` call waits for its reply before the App reports an unknown outcome.
 pub const CALL_BOUND: Duration = Duration::from_secs(30);
 
+pub const PING_BOUND: Duration = Duration::from_secs(5);
+
+pub const CLOSE_BOUND: Duration = Duration::from_secs(9);
+
 /// A7498a: how long `agent.restartMode` may take: the Daemon's 15 s `SessionStart` and 15 s ready waits, the 10 s
 /// receipt wait, the 60 s one after the Enter and a margin. `rup project start` waits through the App on it.
 pub const RESTART_MODE_BOUND: Duration = Duration::from_secs(160);
@@ -28,6 +32,8 @@ pub struct Config {
     pub socket: PathBuf,
     pub ready_bound: Duration,
     pub call_bound: Duration,
+    pub ping_bound: Duration,
+    pub close_bound: Duration,
     /// A7498a: the bound of `agent.restartMode` alone; tests shorten it.
     pub restart_mode_bound: Duration,
     /// The waits before each automatic Daemon reopen (U6249b); tests shorten them.
@@ -66,6 +72,8 @@ impl Config {
             socket,
             ready_bound: READY_BOUND,
             call_bound: CALL_BOUND,
+            ping_bound: PING_BOUND,
+            close_bound: CLOSE_BOUND,
             restart_mode_bound: RESTART_MODE_BOUND,
             reopen_waits: crate::reopen::WAITS,
             data_dir: None,

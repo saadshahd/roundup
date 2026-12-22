@@ -79,7 +79,6 @@ describe("u6371 a switch puts focus in the centre", () => {
     await userEvent.click(tab("web"));
     expect(document.activeElement).toBe(tab("web"));
 
-    // The close-Project question is open: a switch leaves focus where it is.
     fireEvent.click(tab("api").closest(".project-tab")!.querySelector<HTMLElement>(".tab-close")!);
     await questionDialog();
     await userEvent.click(tab("api"));

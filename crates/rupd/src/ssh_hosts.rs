@@ -1,13 +1,8 @@
-//! MC73: the concrete `Host` names of the user's ssh config, for the Add dialog to offer.
-
 use std::io::BufReader;
 use std::path::Path;
 
 use ssh2_config::{ParseRule, SshConfig};
 
-/// The concrete `Host` names in the ssh config at `config`, in file order, without a `*`, `?` or
-/// negated pattern and without a name in `taken`. A missing or unreadable file gives none. Reads
-/// only; the user's own ssh config is the user's own path (P15).
 pub fn ssh_hosts(config: &Path, taken: &[String]) -> Vec<String> {
     let Ok(file) = std::fs::File::open(config) else {
         return Vec::new();

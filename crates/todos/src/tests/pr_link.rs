@@ -1,4 +1,3 @@
-//! T7708a: a Todo links one pull request. T7708c: a merge completes it as the Daemon, once.
 use super::*;
 
 fn daemon(h: &Harness) -> Ctx {
@@ -77,7 +76,6 @@ async fn t7708a_the_link_adds_no_change_and_keeps_updated_at() {
     assert_eq!(wrote(&h), 2);
     assert_eq!(get_updated(&h).await, stamp);
     assert_eq!(changes(&h, 1).await["changes"].as_array().unwrap().len(), 1);
-    // The link it already has: nothing changes, nothing is emitted, no Touch.
     h.call("todo.update", json!({"id": 1, "pr": 9}))
         .await
         .unwrap();
@@ -236,7 +234,6 @@ async fn t7708c_a_new_merge_or_link_can_complete_again() {
             .unwrap()
             .is_some()
     );
-    // A Todo the user completed first is not completed by the merge.
     h.call("todo.reopen", json!({"id": 1})).await.unwrap();
     h.call("todo.complete", json!({"id": 1})).await.unwrap();
     assert!(

@@ -8,7 +8,6 @@ type Chart = Extract<Element, { kind: "statechart" }>;
 
 const HEIGHT = 24;
 
-/** The current state's label weight, as `.panel-chart-label[data-state="now"]` draws it. */
 const NOW = 600;
 
 const MARK = 14;
@@ -32,7 +31,6 @@ const widthOf = (text: string, font: string): number => {
   return context.measureText(text).width || text.length * 6.5;
 };
 
-/** The size a font-size Token resolves to here, in px. */
 const sizeOf = (token: string): string => {
   const probe = document.createElement("span");
 
@@ -48,7 +46,6 @@ const sizeOf = (token: string): string => {
 
 type Sized = { id: string; label: string; visits: number; mark: boolean; text: number; times: number; width: number; open: string | undefined };
 
-/** U8083: each box is its label measured at its drawn weight plus 24, with 14 for the tick of a state passed and the measured `×N` plus 4 for a repeat. */
 const sizesOf = (chart: Chart, family: string): Sized[] => {
   const label = sizeOf("--text-small");
   const count = sizeOf("--text-chart-count");
@@ -62,7 +59,6 @@ const sizesOf = (chart: Chart, family: string): Sized[] => {
   });
 };
 
-/** The last height a chart took, so the area a Todo switch or a first layout leaves empty keeps the room the chart had. */
 let kept = 0;
 
 const family = (): string => getComputedStyle(document.body).fontFamily || "sans-serif";
@@ -85,7 +81,6 @@ const layoutOf = async (chart: Chart, sized: Sized[], load: () => Promise<Layout
 
 const pathOf = (points: readonly { x: number; y: number }[]): string => points.map((point, index) => `${index === 0 ? "M" : "L"}${point.x} ${point.y}`).join(" ");
 
-/** How a state draws: the current one, one the run passed, or one it has not reached. */
 const stageOf = (id: string, mark: boolean, current: string | null | undefined): "now" | "past" | "later" => id === current ? "now" : mark ? "past" : "later";
 
 const Drawn = (props: { chart: Chart; sized: Sized[]; layout: Layout; open: (agent: string) => void }) => {
@@ -117,10 +112,8 @@ const Drawn = (props: { chart: Chart; sized: Sized[]; layout: Layout; open: (age
 
 type Shown = { chart: Chart; sized: Sized[]; layout: Layout };
 
-/** The chart last drawn under each element id, kept while the next layout is made. */
 const last = new Map<string, Shown>();
 
-/** U8083: the Todo's kind as its whole statechart, top to bottom, drawn with the one `loadLayout` and lit along the path the run took; a click on a state that has an Agent opens that Agent's view. A redraw keeps the chart last drawn under the same id until the new layout is ready, and an id never drawn shows an empty area of the height the last chart took. */
 export const drawStatechart = (id: string, chart: Chart, open: (agent: string) => void, load: () => Promise<LayoutGraph> = loadLayout): JSX.Element => {
   const laid = createMemo((): Shown | Promise<Shown> => {
     const build = (): Shown | Promise<Shown> => {
@@ -137,7 +130,6 @@ export const drawStatechart = (id: string, chart: Chart, open: (agent: string) =
       return layoutOf(chart, sized, load).then(shown);
     };
 
-    // Labels are measured once the fonts they draw in have loaded, so no label leaves its box.
     return document.fonts === undefined || document.fonts.status === "loaded" ? build() : document.fonts.ready.then(build);
   });
 

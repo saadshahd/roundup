@@ -14,7 +14,6 @@ const failed = (id: string, extra = {}) => agent(id, "error", "x", { status: { k
 it("u6249d_failure_is_dismissable_and_on_one_row", async () => {
   const { rail } = await mountRail([failed("one"), failed("two")]);
 
-  // U7205a: the reason is the glyph's name, in no line of the row; Escape on the focused row dismisses it.
   expect(rowOf("one").querySelector("[data-failure]")).toBeNull();
   expect(rowOf("two").querySelector(".row-state [role=img]")?.getAttribute("aria-label")).toContain(LABEL);
   rowOf("two").focus();

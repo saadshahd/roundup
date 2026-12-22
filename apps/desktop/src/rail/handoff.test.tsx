@@ -8,7 +8,6 @@ afterEach(cleanup);
 
 const idle = (id: string) => agent(id, "idle", "idle");
 
-/** The tree a test edits in place, as the Daemon's answers change it. */
 const changes = async (tree: RailNode[], selecting: string) => {
   const mounted = await mountRail(tree);
 

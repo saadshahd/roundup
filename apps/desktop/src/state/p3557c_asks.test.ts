@@ -43,7 +43,6 @@ describe("p3557c_failure_lifetime_ask_state", () => {
     const first = asks.partFailure("a1", 0)!;
     expect(asks.pickFailure("a1", 0)).toBe("no");
 
-    // A retry in flight keeps the failure; a failed Drop replaces it with a new identity.
     app.handlers["ask.pick"] = () => retry.promise;
     const pending = asks.pick("a1", 0, { kind: "new" });
     flush();
@@ -60,7 +59,6 @@ describe("p3557c_failure_lifetime_ask_state", () => {
     const second = asks.partFailure("a1", 0)!;
     expect(second.id).not.toBe(first.id);
 
-    // A stale dismissal with equal text does not clear the later failure; an unrelated part's success does not either.
     asks.dismiss(first);
     flush();
     expect(asks.partFailure("a1", 0)).toBe(second);

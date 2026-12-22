@@ -1,4 +1,3 @@
-//! Canonical Project identity through the native App seam.
 use super::*;
 
 #[test]
@@ -32,7 +31,6 @@ fn s8_opening_a_path_whose_daemon_runs_returns_it_and_starts_nothing() {
 fn s6123b_refused_project_first_line_holds_the_refusal() {
     let dir = tempfile::tempdir().unwrap();
     let project = dir.path().join("project");
-    // A `.roundup/agents` folder is data this rupd refuses (S5810a).
     std::fs::create_dir_all(project.join(".roundup/agents")).unwrap();
     let mut config = desktop::Config::locate(
         Some(real_rupd(dir.path()).into_os_string()),

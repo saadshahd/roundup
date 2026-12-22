@@ -1,6 +1,3 @@
-//! U3523a, U3523f: `import.list` through the real Daemon with isolated SDK storage, the real
-//! TypeScript SDK sidecar and a fake CLI.
-
 use super::*;
 use crate::import_tests::{
     import_daemon, import_fixture, import_rpc, import_source, import_tree_with_overviews,
@@ -40,8 +37,6 @@ pub(super) fn real_node() -> String {
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
 
-/// The packaged folder: the repository's `list.mjs` (its `node_modules` resolve through the real
-/// path) and a `node` that journals each start's pid before it becomes the real runtime.
 pub(super) fn package(root: &Path, runtime: &str) -> (PathBuf, PathBuf) {
     let dir = root.join("sidecar");
     std::fs::create_dir_all(&dir).unwrap();
@@ -66,7 +61,6 @@ fn uuid_for(id: &str, cwd: &Path) -> String {
     format!("{}-{n:012}", &id[..23])
 }
 
-/// A session file in the bucket Claude Code names for `bucket`, holding one record per cwd.
 pub(super) fn session(
     config: &Path,
     bucket: &Path,
@@ -75,7 +69,6 @@ pub(super) fn session(
     sidechain: bool,
 ) -> String {
     let id = format!("{number:08}-1111-4111-8111-111111111111");
-    // Deliberately historical fixture labels: the SDK, never a cwd encoder, resolves them.
     let dir = config.join("projects").join(bucket.file_name().unwrap());
     std::fs::create_dir_all(&dir).unwrap();
     let lines: Vec<String> = cwds.iter().map(|cwd| record(cwd, &id, sidechain)).collect();
@@ -209,7 +202,6 @@ async fn u3523a_vendor_results_merge_with_project_membership() {
         "U3523f: opening a Project runs no sidecar"
     );
 
-    // Already imported: the older import path brings it in first.
     let discovered = ask(
         &daemon,
         &json!({"jsonrpc":"2.0", "id":1, "method":"project.importDiscover", "params":{"period":"month"}})
@@ -283,7 +275,6 @@ async fn u3523a_vendor_results_merge_with_project_membership() {
         reasons["99999999-1111-4111-8111-111111111111"],
         "liveWithoutRecords"
     );
-    // The SDK lists no subagent-only record, so it is neither offered nor excluded by name.
     for ineligible in ["sibling", "unrelated", "subagent"] {
         assert!(
             !reasons.contains_key(&ids[ineligible]),
@@ -335,7 +326,6 @@ async fn u3523f_runtime_is_lazy_bounded_and_reaped() {
         .with_sidecar(dir)
     };
 
-    // Completed: the child ran once and is gone when the answer arrives.
     let (dir, journal) = package(root.path(), &format!("exec '{}' \"$@\"", real_node()));
     let open = daemon(&project, launcher(dir, &cli));
     assert!(!journal.exists(), "opening a Project spawns nothing");
@@ -350,7 +340,6 @@ async fn u3523f_runtime_is_lazy_bounded_and_reaped() {
     assert!(gone(started.trim()), "a completed listing reaps its child");
     drop(open);
 
-    // Cancelled: a sidecar that never answers is killed when its caller goes away.
     let hung_root = tempfile::tempdir().unwrap();
     let (dir, journal) = package(hung_root.path(), "exec sleep 600");
     let hung = daemon(&project, launcher(dir, &cli));
@@ -363,7 +352,6 @@ async fn u3523f_runtime_is_lazy_bounded_and_reaped() {
     );
     drop(hung);
 
-    // Missing runtime: the cause and recovery, never an empty list.
     let empty_root = tempfile::tempdir().unwrap();
     let missing = empty_root.path().join("sidecar");
     std::fs::create_dir(&missing).unwrap();
@@ -384,7 +372,6 @@ async fn u3523f_runtime_is_lazy_bounded_and_reaped() {
     assert!(refused.get("result").is_none());
     drop(broken);
 
-    // Missing CLI: likewise.
     let cli_root = tempfile::tempdir().unwrap();
     let (dir, _) = package(cli_root.path(), &format!("exec '{}' \"$@\"", real_node()));
     let no_cli = daemon(&project, launcher(dir, &root.path().join("no-such-claude")));
@@ -425,7 +412,6 @@ async fn u3523a_period_live_sessions_and_source_failures() {
     ];
     let old = session(&config, &project, 3, &[&project], false);
     let old_live = session(&config, &project, 4, &[&project], false);
-    // Equal times order by session id; the window is the day, so older files fall outside it.
     let hour = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
     let tenth_day = hour - std::time::Duration::from_secs(10 * 86_400);
     for id in &recent {
@@ -473,7 +459,6 @@ async fn u3523a_period_live_sessions_and_source_failures() {
     assert!(!sources.contains(&old.as_str()), "{first}");
     assert_eq!(sources.len(), 3, "{first}");
 
-    // Refresh binds to the source as it now is.
     let target = first["result"]["candidates"][0]["source"].as_str().unwrap();
     let before = first["result"]["candidates"]
         .as_array()
@@ -503,7 +488,6 @@ async fn u3523a_period_live_sessions_and_source_failures() {
     assert_ne!(before, after, "{again}");
     drop(daemon);
 
-    // A true empty result is a success, not a failure.
     let empty_project = root.path().join("empty");
     std::fs::create_dir(&empty_project).unwrap();
     let none_cli = root.path().join("claude-none");
@@ -517,7 +501,6 @@ async fn u3523a_period_live_sessions_and_source_failures() {
     assert_eq!(found["result"]["candidates"], json!([]), "{found}");
     drop(quiet);
 
-    // Each source fails on its own and names itself.
     let (dir, _) = package(
         &root.path().join("s"),
         "read line\nprintf '{\"sdk\":\"x\",\"error\":\"storage unreadable\"}\\n'\nexec cat >/dev/null",
@@ -547,7 +530,6 @@ async fn u3523a_period_live_sessions_and_source_failures() {
     assert!(refused.get("result").is_none());
     drop(cli_down);
 
-    // One active listing: a newer one replaces the running one, which is refused, not late.
     let (dir, _) = package(&root.path().join("h"), "exec sleep 600");
     let hung = self::daemon(&project, launcher(dir, &cli));
     let (replaced, waiting) = tokio::join!(
@@ -575,9 +557,6 @@ async fn u3523h_unrelated_sessions_are_not_read() {
         eligible.push(session(&config, &project, n, &[&project], false));
     }
     eligible.sort();
-    // Unrelated sessions: some in a folder that exists, some in one that is gone. Each is 1 MB
-    // and holds a later cwd inside the Project, which only a read could find: an opened session
-    // becomes an extra candidate, so exactly the ten eligible ones means none was opened.
     let elsewhere = root.path().join("elsewhere");
     std::fs::create_dir_all(&elsewhere).unwrap();
     for n in 0..3000usize {
@@ -591,8 +570,6 @@ async fn u3523h_unrelated_sessions_are_not_read() {
             .join("projects")
             .join(bucket.file_name().unwrap())
             .join(format!("{id}.jsonl"));
-        // The unterminated tail carries no metadata. Sparse padding keeps the same
-        // logical size and both cwd records without writing 3 GB before discovery.
         let file = std::fs::OpenOptions::new().write(true).open(file).unwrap();
         file.set_len(file.metadata().unwrap().len() + 1024 * 1024)
             .unwrap();
@@ -608,7 +585,6 @@ async fn u3523h_unrelated_sessions_are_not_read() {
     )
     .with_sidecar(dir);
     let daemon = daemon(&project, launcher);
-    // `import.list` is the SDK-backed listing; `project.importDiscover` answers the same period.
     for method in ["import.list", "project.importDiscover"] {
         let started = std::time::Instant::now();
         let answer = ask(
@@ -763,7 +739,6 @@ async fn u3523e_live_resume_failure_keeps_import_recoverable() {
         .unwrap();
     let params =
         json!({"agent":listing_agent,"selections":[{"source":source,"revision":pick["revision"]}]});
-    // Listing succeeds, but a missing executable makes normal resume fail before acknowledgement.
     std::fs::remove_file(&cli).unwrap();
     let reply = import_rpc(&daemon, "project.importCommit", params.clone()).await;
     let outcome = &reply["result"]["outcomes"][0];
@@ -780,10 +755,8 @@ async fn u3523e_live_resume_failure_keeps_import_recoverable() {
     assert_eq!(node["can_resume"], true, "{tree}");
     assert_eq!(std::fs::read(&original).unwrap(), bytes);
     drop(daemon);
-    // Recovery must use the retained copy even when the external conversation disappears.
     std::fs::remove_file(&original).unwrap();
     let daemon = import_daemon(&project, launcher);
-    // Replay returns the published identities and never attempts another automatic launch.
     let replay = import_rpc(&daemon, "project.importCommit", params).await;
     assert_eq!(replay["result"]["outcomes"][0]["agent"], id);
     assert!(

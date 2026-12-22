@@ -366,7 +366,6 @@ async fn t15_history_failure_leaves_no_unrecorded_mutation() {
         h.call("todo.list", json!({})).await.unwrap()[0]["priority"],
         Value::Null
     );
-    // A reopen refuses a schema that differs from the migrations' (N5420a).
     db.execute_batch("DROP TRIGGER fail_history").unwrap();
     assert_eq!(
         Harness::new(dir.path())
@@ -448,7 +447,6 @@ async fn t15_list_does_not_load_history() {
     assert!(h.call("todo.getHistory", json!({"id": 1})).await.is_err());
 }
 
-// Valid current-schema payloads; setup is separate from execution/row observation.
 fn hand_fixture() -> store::Store {
     let store = store::Store::open(&storage::fixture().unwrap().keep()).unwrap();
     store.db.execute_batch(
@@ -500,8 +498,6 @@ fn folded_hand(store: &store::Store) -> Option<u32> {
         .map(|todo| todo.id)
 }
 
-// Trace executions and returned rows, then inspect their projections through SQLite's prepare API.
-// No authorizer counts, SQL occurrence counts, mocks, or production instrumentation.
 fn observed_hand(
     store: &store::Store,
 ) -> (
@@ -556,7 +552,6 @@ fn t5642b_hand_materializes_only_the_first_eligible_todo() {
     let todo = todo.unwrap();
     assert_eq!(todo.id, expected);
     assert_eq!(bodies.len(), 1, "one returned base row; reads={reads}");
-    // Outside measurement, resolve the single returned body's identity using its bound SQL.
     let mut stmt = store.db.prepare(&bodies[0]).unwrap();
     let body_column = stmt.column_index("body").unwrap();
     let body: String = stmt.query_row([], |row| row.get(body_column)).unwrap();
@@ -619,8 +614,6 @@ fn t5642b_narrow_history_matches_actor_semantics() {
     let b = json!({"kind":"agent","id":"b","parent":null});
     let parent = json!({"kind":"agent","id":"a","parent":"parent"});
     let user = json!({"kind":"user","id":"a","parent":null});
-    // Each event is (before owner, after owner, handed). Missing owner differs from explicit null
-    // only in its encoding, as both decode to None in Values.
     let cases = [
         (
             "edit after hand",
@@ -726,7 +719,6 @@ fn t5642b_narrow_history_matches_actor_semantics() {
             };
             let before = values(before);
             let after = values(after);
-            // Different key order/whitespace must not masquerade as an owner transition.
             let after = if after["owner"] == a {
                 serde_json::to_string(&after).unwrap().replace(
                     &a.to_string(),
@@ -738,7 +730,6 @@ fn t5642b_narrow_history_matches_actor_semantics() {
             store.db.execute("INSERT INTO changes(todo,before_values,after_values,after_touch,handed) VALUES(1,?1,?2,0,?3)",
                 rusqlite::params![before.to_string(),after,handed.map(|v| v.to_string())]).unwrap();
         }
-        // A later unrelated body edit must not hide the last relevant event.
         store.db.execute("INSERT INTO changes(todo,before_values,after_values,after_touch) SELECT todo,after_values,json_set(after_values,'$.body','later body'),0 FROM changes ORDER BY seq DESC LIMIT 1", []).unwrap();
         assert_eq!(folded_hand(&store).is_some(), eligible, "fixture {name}");
         assert_eq!(

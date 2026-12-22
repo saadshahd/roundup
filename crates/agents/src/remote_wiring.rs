@@ -2,7 +2,6 @@ use super::*;
 use crate::worktree::WorktreeError;
 
 impl Agents {
-    /// The Agent's repository: its own Worktree's folder, else the Project's (U7693).
     fn repo_of(&self, id: &str) -> Result<(worktree::Git, std::path::PathBuf), RpcError> {
         Ok(match self.shared.worktree_of(id)? {
             Some(w) => {
@@ -13,7 +12,6 @@ impl Agents {
         })
     }
 
-    /// U7693a: one `ls-remote`, off the async runtime.
     pub(super) async fn remote_main(
         &self,
         id: &str,
@@ -24,7 +22,6 @@ impl Agents {
             .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?
     }
 
-    /// U7693b: fetch the remote's main alone, off the async runtime.
     pub(super) async fn fetch_remote_main(
         &self,
         id: &str,

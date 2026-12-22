@@ -1,5 +1,3 @@
-//! Every SQL statement over `deliverables` and `deliverable_files`, as `*_in(tx, …)` on the
-//! caller's transaction. No file IO and no other table's SQL lives here.
 use super::DeliverableError;
 use contracts::deliverable::{Deliverable, DeliverableId};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -14,7 +12,6 @@ pub(super) fn new_id_in(db: &Connection) -> Result<String> {
     Ok(db.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?)
 }
 
-/// The stored request, record and removed flag of this maker's publication under `key`.
 pub(super) fn previous_in(
     db: &Connection,
     maker: &str,
@@ -81,7 +78,6 @@ pub(super) fn drop_file_in(db: &Connection, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Removed publications whose retained file row is still present.
 pub(super) fn removed_with_files_in(db: &Connection) -> Result<Vec<String>> {
     let mut stmt = db.prepare(
         "SELECT id FROM deliverables WHERE removed=1 AND id IN (SELECT id FROM deliverable_files)",
@@ -156,7 +152,6 @@ pub(super) fn remove_in(db: &Connection, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// The captured file source and whether access was revoked.
 pub(super) fn file_source_in(db: &Connection, id: &str) -> Result<(String, bool)> {
     Ok(db.query_row(
         "SELECT file_source,access_revoked FROM deliverables WHERE id=?1",
@@ -181,7 +176,6 @@ pub(super) fn revoked_in(db: &Connection, id: &str) -> rusqlite::Result<bool> {
         .unwrap_or(false))
 }
 
-/// Rail removal: a removed Home leaves its publications homeless.
 pub(crate) fn clear_home_in(db: &Connection, home: &str) -> rusqlite::Result<usize> {
     db.execute(
         "UPDATE deliverables SET home=NULL,record=json_set(record,'$.home',NULL) WHERE home=? AND removed=0",
@@ -189,7 +183,6 @@ pub(crate) fn clear_home_in(db: &Connection, home: &str) -> rusqlite::Result<usi
     )
 }
 
-/// Undo of a Rail removal: the publications its retained rows name leave their Home again.
 pub(crate) fn clear_retained_homes_in(db: &Connection, operation: &str) -> rusqlite::Result<usize> {
     db.execute(
         "UPDATE deliverables SET home=NULL,record=json_set(record,'$.home',NULL) WHERE id IN (SELECT id FROM rail_removal_items WHERE operation=? AND kind='deliverable-home')",

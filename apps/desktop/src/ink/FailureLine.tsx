@@ -6,7 +6,6 @@ import { copy } from "./copy";
 import { RecoveryButtons, type Recovery } from "./recovery";
 import "./failureLine.css";
 
-/** The failure text with its cut Tip, for a cause that is not an Agent Status. */
 export const Line = (props: { label: string; class?: string | undefined }) => {
   const [ref, cut] = createCut(() => props.label);
 
@@ -17,11 +16,9 @@ export const Line = (props: { label: string; class?: string | undefined }) => {
   );
 };
 
-/** U5151a: the Adapter's cause and next action for an Agent whose last turn failed, for a surface that lists the Agent in a row it cannot hold a control in (a picker, a mention); the row shows it as a `Line`. */
 export const errorCause = (status: Status | null | undefined, dismissed: boolean | undefined) =>
   status?.kind === "error" ? (dismissed ? copy.dismissedFailure(status.label) : status.label) : null;
 
-/** U6249e: the failure notice for an Agent's last turn, which states what the user can do about it and how it goes away. */
 export const FailureLine = (props: { status: Status | null | undefined; dismissed?: boolean; class?: string } & Recovery) => (
   <Show when={errorCause(props.status, props.dismissed)}>{label => <>
     <Line label={label()} class={`${props.class ?? ""} ${props.dismissed ? "dismissed" : ""}`} />
@@ -29,6 +26,5 @@ export const FailureLine = (props: { status: Status | null | undefined; dismisse
   </>}</Show>
 );
 
-/** U5151c: the Kind an individual Agent presents; a dismissed failure no longer reads as an error. */
 export const shownKind = (status: Status | null | undefined, dismissed: boolean): Status["kind"] =>
   status?.kind === "error" && dismissed ? "idle" : status?.kind ?? "idle";

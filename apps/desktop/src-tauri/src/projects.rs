@@ -242,7 +242,9 @@ impl AppState {
                 Ok(answer) => self.finish_open(&path, OpenCause::Restore, answer).await,
                 Err(err) => Err(err),
             };
-            if let Err(err) = opened {
+            if let Err(err) = opened
+                && err.code != code::DAEMON_STUCK
+            {
                 feedback(self.report_project_failure("restore Project", &path, &err)?);
             }
         }
@@ -302,7 +304,7 @@ impl AppState {
                 Ok(project)
             }
             Err(err) => {
-                if cause == OpenCause::Restore {
+                if cause == OpenCause::Restore || err.code == code::DAEMON_STUCK {
                     self.save_open()?;
                 }
                 Err(err)
@@ -334,11 +336,14 @@ impl AppState {
     }
 
     pub async fn rpc(&self, path: &str, method: &str, params: Value) -> Result<Value, RpcError> {
-        if matches!(method, "daemon.getNaming" | "daemon.setNaming") {
+        if matches!(
+            method,
+            "daemon.getNaming" | "daemon.setNaming" | "daemon.getReporting" | "daemon.setReporting"
+        ) {
             let root = self.shared.store.dir().ok_or_else(|| {
                 RpcError::internal("App data folder is unavailable; reopen Settings to retry.")
             })?;
-            return daemon::naming_settings(root, method, params);
+            return daemon::global_settings(root, method, params);
         }
         let Access { client, run, .. } = self.access(path).await?;
         let result = self.bounded(method, client.request(method, params)).await;
@@ -584,6 +589,10 @@ impl AppState {
         self.save_open()
     }
 
+    pub async fn stop_stuck_daemon(&self, path: &Path) -> Result<(), RpcError> {
+        self.shared.stop_stuck_daemon(path).await
+    }
+
     /// Stores `name` for the open Project, trimmed; an empty name removes it (S10).
     pub fn rename_project(
         &self,
@@ -664,7 +673,7 @@ impl AppState {
         }
         drop(done);
         // Nothing is ever sent: this returns when every task dropped its sender, or at the bound.
-        let _ = ended.recv_timeout(Duration::from_secs(1));
+        let _ = ended.recv_timeout(self.shared.config.close_bound + Duration::from_secs(1));
     }
 
     fn save_open(&self) -> Result<(), RpcError> {

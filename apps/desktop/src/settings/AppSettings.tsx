@@ -55,6 +55,10 @@ const IconNames = (props: { onFailure: (failure: string | null) => void }) => (
   <SegmentGroup label={copy.iconNamesLabel} segments={[{ value: "hide", label: copy.iconNamesHide }, { value: "once", label: copy.iconNamesOnce }, { value: "always", label: copy.iconNamesAlways }]} value={appSettings().iconNames} onValueChange={choice => { if (choice === "hide" || choice === "once" || choice === "always") void chooseIconNames(choice).then(props.onFailure); }} />
 );
 
+const NeedsProject = (props: { project: string | null; children: (project: () => string) => JSX.Element }) => (
+  <Show when={props.project} fallback={<p class="settings-hint settings-machines-note">{copy.openProjectFirst}</p>}>{project => props.children(project)}</Show>
+);
+
 const GpuTerminalSwitch = (props: { onSave: (gpuTerminal: boolean) => void }) => (
   <Switch description={copy.gpuTerminalHint} showDescription checked={appSettings().gpuTerminal} onCheckedChange={gpuTerminal => { if (!gpuTerminal) clearLegacyGpuTerminalFlag(); props.onSave(gpuTerminal); }}>{copy.gpuTerminal}</Switch>
 );
@@ -299,7 +303,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
             items={[...defaults, ...((offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models ?? []).map(item => ({ value: item.id, label: item.label }))]}
             onSelect={model => save({ model, modelLabel: (offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models.find(item => item.id === model)?.label ?? "" })} /><Field.HelperText>{copy.modelHint}</Field.HelperText></Field.Root></Show>
     ),
-    engines: () => <EnginesSettings app={props.app} />, naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
+    engines: () => <NeedsProject project={props.project()}>{project => <EnginesSettings app={props.app} project={project()} />}</NeedsProject>, naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
     reports: () => <Deferred load={() => import("./ReportingSettings")} label={copy.automaticReports}>{module => <module.ReportingSettings app={props.app} />}</Deferred>,
     codeEditor: () => {
       const saved = appSettings().codeEditor, installed = editors() ?? [];
@@ -436,7 +440,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         </section>
         {controls.focusMarkers()}<IconNames onFailure={setFailure} />
       </SettingsGroup></Tabs.Content>
-      <Tabs.Content value="Machines"><Loading><MachinesSettings app={props.app} project={props.project} /></Loading></Tabs.Content><Tabs.Content value="Phone"><SettingsGroup hideHeading name={copy.settingsPhone}><Loading><PhoneSettings app={props.app} project={props.project} connectionOf={props.connectionOf} /></Loading></SettingsGroup></Tabs.Content><Tabs.Content value="Sharing"><SettingsGroup hideHeading name={copy.settingsSharing}><Loading><SharingSettings app={props.app} project={props.project} /></Loading></SettingsGroup></Tabs.Content>
+      <Tabs.Content value="Machines"><Loading><MachinesSettings app={props.app} project={props.project} /></Loading></Tabs.Content><Tabs.Content value="Phone"><SettingsGroup hideHeading name={copy.settingsPhone}><Loading><NeedsProject project={props.project()}>{project => <PhoneSettings app={props.app} project={project()} connectionOf={props.connectionOf} />}</NeedsProject></Loading></SettingsGroup></Tabs.Content><Tabs.Content value="Sharing"><SettingsGroup hideHeading name={copy.settingsSharing}><Loading><NeedsProject project={props.project()}>{project => <SharingSettings app={props.app} project={project()} />}</NeedsProject></Loading></SettingsGroup></Tabs.Content>
       <Tabs.Content value="Pads"><SettingsGroup name={copy.settingsPads}>{controls.padWidth()}</SettingsGroup></Tabs.Content><ExtensionContents extensions={extensions} connection={viewedConnection()} />
       <Tabs.Content value="Updates"><SettingsGroup name={copy.settingsUpdates} action={<BusyButton kind="icon" aria-label={copy.checkForUpdates} busyLabel={copy.checkingForUpdates} busy={updates.checking()} onClick={() => updates.check()}><Icon name="rotate-cw" /></BusyButton>}>
         <Show when={updates.facts()}>{controls.lookForUpdates()}</Show>

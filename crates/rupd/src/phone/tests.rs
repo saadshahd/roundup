@@ -148,7 +148,6 @@ fn connector(phone: &Phone) -> TlsConnector {
     TlsConnector::from(Arc::new(config))
 }
 
-/// Over TLS trusting the authority; `None` when the server ended the connection unanswered.
 async fn https(phone: &Phone, addr: SocketAddr, request: &str) -> Option<Reply> {
     let tcp = TcpStream::connect(addr).await.ok()?;
     let mut tls = connector(phone)
@@ -630,7 +629,6 @@ async fn ph3_the_page_is_served_to_a_signed_in_phone_only() {
     }
 }
 
-/// Lets the server accept what has connected before the paused clock moves.
 async fn settle() {
     for _ in 0..200 {
         tokio::task::yield_now().await;
@@ -641,7 +639,6 @@ async fn settle_in_real_time() {
     tokio::time::sleep(Duration::from_millis(200)).await;
 }
 
-/// True when the server has closed `tcp` (end of stream or reset), without the client sending.
 async fn closed(tcp: &mut TcpStream) -> bool {
     let mut byte = [0u8; 1];
     tokio::time::timeout(Duration::from_millis(50), tcp.read(&mut byte))
@@ -786,7 +783,6 @@ async fn phone_at(dir: &Path, socket: &str) -> (Phone, SocketAddr) {
     (phone, addr)
 }
 
-/// Another Project's Daemon: a socket that answers what the desk asks of it, line by line.
 struct Other {
     resized: Mutex<Vec<(String, u16, u16)>>,
 }
@@ -865,7 +861,6 @@ async fn ph12_a_daemon_listed_under_two_sockets_is_one_project_and_never_the_ser
     let names: Vec<String> = server.projects().into_iter().map(|p| p.name).collect();
     assert_eq!(names, ["Other"]);
 
-    // PH7: the Start sheet picks from the page's list, one row per Project.
     let (_, hub) = hub();
     let desk = Desk::among(
         "Home",

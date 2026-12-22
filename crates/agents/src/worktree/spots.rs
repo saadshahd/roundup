@@ -1,7 +1,3 @@
-//! C7704: the Spots tools post on files, checked as they are posted and read back against the
-//! working copy: a post names files inside the folders the Agent works in, and a read tells which
-//! of them changed since.
-
 use std::path::{Path, PathBuf};
 
 use contracts::agent::{Spot, SpotInput, SpotSource};
@@ -9,12 +5,9 @@ use rpc::RpcError;
 
 use super::{Git, invalid};
 
-/// The most Spots one post holds.
 pub const MAX_SPOTS: usize = 200;
-/// The longest message a Spot holds, in characters.
 const MAX_MESSAGE: usize = 500;
 
-/// A posted Spot: the file's canonical path and git's id of it at the post (U7673a).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlacedSpot {
     pub path: PathBuf,
@@ -25,8 +18,6 @@ pub struct PlacedSpot {
 }
 
 impl Git {
-    /// The `spots` as placed: each `path` is resolved from `base` when relative and must be a file
-    /// inside one of `roots` (canonical folders). One bad Spot refuses the whole post.
     pub fn place_spots(
         &self,
         roots: &[PathBuf],
@@ -81,8 +72,6 @@ impl Git {
             .collect()
     }
 
-    /// The posted Spots of each source that sit in `top`, with their path relative to it, sorted by
-    /// path then start. A Spot is `stale` when its file is not what it was at the post.
     pub fn read_spots<'a>(
         &self,
         top: &Path,

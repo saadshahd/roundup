@@ -50,7 +50,6 @@ it("u461_delete_failure_is_retryable", async () => {
   fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Todo" }));
   fireEvent.click(within(panel()).getByRole("button", { name: "More actions" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Todo" }));
-  // The pending Delete is disabled: choosing it again leaves the menu open, so close it as a user would before the next try.
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 
@@ -92,7 +91,6 @@ const doneSurface = async (surface: "fold" | "drawer" | "agent", input: "pointer
     const allowed = fireEvent.keyDown(box, { key: " ", code: "Space", bubbles: true });
     fireEvent.keyUp(box, { key: " ", code: "Space", bubbles: true });
 
-    // jsdom omits the native click: dispatch it only if the App allowed Space's default action.
     if (allowed) fireEvent.click(box);
   };
 
@@ -151,14 +149,12 @@ for (const { remaining, reopened, target } of [
     await waitFor(() => expect(todoCallsTo(mounted.app, "todo.reopen").map(call => call.params)).toEqual([{id:reopened}]));
     mounted.app.emit(todoEvent("todo.updated", mounted.store.todos.find(t => t.id === reopened)!));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: target })));
-    // The reopened Todo is Unassigned, a group that starts folded.
     fireEvent.click(await screen.findByText("Unassigned"));
     expect(await screen.findByRole("checkbox", { name: `Complete todo ${reopened}` })).toBeTruthy();
   });
 }
 
 it("u461a_success_refetches_surfaces_and_keeps_focus_in_the_drawer", async () => {
-  // The harness has opened the Unassigned group already; clicking it again would fold the rows away.
   const mounted = await mountTodos([todo(1, { done: true }), todo(2, { blockers: [1] }), todo(3)]);
   { const row = await screen.findByRole("button", { name: "Done #1 todo 1" }); row.focus(); fireEvent.keyDown(row, { key: "Enter", code: "Enter" }); }
 

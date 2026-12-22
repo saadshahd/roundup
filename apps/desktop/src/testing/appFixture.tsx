@@ -27,7 +27,6 @@ export const gate = <T,>(): Gate<T> => {
   return { promise, resolve, reject };
 };
 
-/** The real App over a fake Daemon holding agents alpha and beta and the Workstream "harbor" with a live Door. */
 export const mountApp = async (prepare: (app: FakeApp) => void = () => {}, clock: () => number = () => 0, reducedMotion = false, guest?: ComponentProps<typeof App>["guest"]) => {
   const app = createFakeApp();
   const emulators = fakeEmulators();
@@ -44,7 +43,7 @@ export const mountApp = async (prepare: (app: FakeApp) => void = () => {}, clock
   app.handlers["terminal.snapshot"] = () => ({ cols: 100, rows: 30, after: 0, data: "" });
   prepare(app);
 
-  // U7499b: an empty read record, so the fake Daemon's Pads are unread and list above the folds; only a Project with no record counts them read.
+  // An empty read record keeps the fake Daemon's Pads unread, above the folds; a Project with no record counts them read.
   padReadStorage("/p").write({});
 
   const drafts = createProjectDrafts();

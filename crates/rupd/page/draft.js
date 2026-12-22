@@ -1,5 +1,3 @@
-// PH7: the Start sheet keeps its prompt until it is sent.
-
 export function createDraft() {
   let prompt = "";
   let project = "";

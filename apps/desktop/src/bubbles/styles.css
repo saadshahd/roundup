@@ -1,6 +1,6 @@
 /* Keep "styles.css" in the name: vite.config.ts loads only CSS files matching it. */
 
-/* U164: the layer floats over the centre pane, so no bubble resizes it. */
+/* The layer floats over the centre pane, so no bubble resizes it. */
 .centre-stack {
   position: relative;
 }
@@ -11,7 +11,7 @@
   pointer-events: none;
 }
 
-/* U2307b: the frame is a zero-size manual popover at the pane's corner, so it sits in the browser top layer and the bubble keeps its place in the pane's own coordinates; the browser's popover box rules are reset. */
+/* The frame is a zero-size manual popover at the pane's corner, so it sits in the browser top layer and the bubble keeps its place in the pane's own coordinates; the browser's popover box rules are reset. */
 .bubble-frame {
   position: fixed;
   inset: auto;
@@ -26,7 +26,7 @@
   pointer-events: auto;
 }
 
-/* U3761: the frame sits in the top layer, whose native backdrop always spans the window, so the dim is drawn on the centre column itself, from the window bar to the top of the Terminal bar, hint line included, which stays undimmed, above every pane descendant while any Bubble is open. Pointer events pass through (U2307a). */
+/* The frame sits in the top layer, whose native backdrop always spans the window, so the dim is drawn on the centre column itself, from the window bar to the top of the Terminal bar, hint line included, which stays undimmed, above every pane descendant while any Bubble is open. Pointer events pass through. */
 .centre-stack::before {
   content: "";
   position: absolute;
@@ -41,7 +41,6 @@
   backdrop-filter: blur(var(--blur-bubble-backdrop));
 }
 
-/* The dim ends at the floating Shelf's leading edge. */
 .window[data-shelf="open"][data-shelf-mode="overlay"] .centre-stack::before {
   right: max(var(--length-zero), var(--shelf-span));
 }
@@ -70,7 +69,6 @@
   background-color: var(--terminal-background);
 }
 
-/* U3517c: the shell viewport and host inset share the Terminal canvas ground. */
 .bubble .xterm.xterm,
 .bubble .xterm-viewport.xterm-viewport.xterm-viewport,
 .bubble .xterm-scrollable-element.xterm-scrollable-element {
@@ -109,12 +107,11 @@
   clip-path: var(--gpu-bubble-cutout);
 }
 
-/* U371: an overlay Shelf floats over the pane's trailing edge, so a bubble's pane ends where the Shelf begins; a reserved Shelf is its own column and the pane is already narrower. */
+/* An overlay Shelf floats over the pane's trailing edge, so a bubble's pane ends where the Shelf begins; a reserved Shelf is its own column and the pane is already narrower. */
 .window[data-shelf="open"][data-shelf-mode="overlay"] .bubbles {
   right: max(var(--length-zero), calc(var(--shelf-span) - var(--space-4)));
 }
 
-/* U2307c: a floating Terminal bar, 32 px: left-aligned name, trailing ink-only Minimise, Maximise/Restore and Close icon controls, separated from the canvas by a hairline. */
 .bubble-header {
   flex: none;
   box-sizing: border-box;
@@ -157,7 +154,6 @@
   background: var(--terminal-background);
 }
 
-/* U2236: transparent hit areas over the shown bubble's edges and corners; nothing is drawn. */
 .bubble-zone {
   position: absolute;
   box-sizing: border-box;
@@ -165,7 +161,6 @@
   touch-action: none;
 }
 
-/* U469: every Terminal keeps a pair of separate keyboard controls in the last line. */
 .terminal-tabs-host {
   display: flex;
   container: terminal-tabs / inline-size;
@@ -214,7 +209,6 @@
   align-self: stretch;
   min-height: var(--space-5);
   column-gap: 0;
-  /* The close control keeps its edge inset; the name reserves a leading slot. */
   padding-inline: var(--space-1);
 }
 
@@ -227,7 +221,7 @@
   min-width: var(--space-5);
 }
 
-/* U131: a Terminal has no leading Kind, but reserves the same title column.
+/* A Terminal has no leading Kind, but reserves the same title column.
    The empty slot also belongs to the rename field. */
 .terminal-tab::before {
   content: "";
@@ -262,7 +256,6 @@
   text-overflow: ellipsis;
 }
 
-/* U2234, U6545a: the name's editor sits in the tab with the label's type, in the shared inline frame. */
 .terminal-tab-editor {
   display: inline-grid;
   align-items: center;
@@ -277,7 +270,7 @@
   cursor: pointer;
 }
 
-/* The field is a click target to the checks: it keeps a hover and a pressed rule that paint nothing new (U2234). */
+/* The field is a click target to the checks: it keeps a hover and a pressed rule that paint nothing new. */
 .terminal-tab-editor [data-slot="editable-input"]:hover {
   color: inherit;
 }
@@ -303,7 +296,6 @@
   }
 }
 
-/* PS10.3: the tab's tooltip shows at most two lines of the program status, shortened with `…`, above the floating bubbles. */
 .terminal-tab-tip {
   z-index: var(--layer-tooltip);
 }

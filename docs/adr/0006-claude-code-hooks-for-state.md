@@ -30,4 +30,6 @@ Silent transitions with no hook: Esc interrupt, deny or Esc on a dialog, the tru
 
 Input design: per-Agent `--settings` file with one command hook per event in `STATE_EVENTS` (`rup signal <agent-id>` for every event, `PermissionRequest` included, with a 5-second timeout; the hook only observes a request, and the user answers it in the Terminal, superseded by #3564), plus a title watcher and exit watcher. These are the `Signal`, `Title` and `Exit` Observations, plus `Stopped` when roundup stops the Agent itself (a stopped Agent is `done`, not `error`) and `Tick`, the injected clock, which resolves a star held after `PreToolUse` once `STAR_HOLD` has passed.
 
+Work that outlives a foreground `Stop` is an open background Agent (`SubagentStart` until its own `SubagentStop`) or a process at or under a tool shell; MCP servers and the `rup` calls of hooks never count. `PreCompact` is not hooked, because a compaction's start is not its completion. A reopened Daemon keeps only the background Agents and their turn, and does not take work as ended until it has read the first process snapshot.
+
 Sample size: one run per scenario, two for Esc and deny. Treat timings as indicative. Pre-trust the working directory to avoid the trust dialog.

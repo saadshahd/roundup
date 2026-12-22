@@ -1,12 +1,8 @@
-//! A9254c, SCW1: OpenCode plugin and tool-hook payloads, read once where they enter. Vendor
-//! facts: opencode 1.16.2 (2026-12-09) and 2.5.1 (2026-12-13), from real runs.
-
 use serde_json::{Value, json};
 
 use crate::hooks::{LAUNCH_MARK, Writes, heads, resumed, text};
 use crate::{Seen, Source};
 
-/// OpenCode plugin events this Adapter owns; only `chat.message` carries a user prompt.
 const EVENTS: [&str; 6] = [
     "session.error",
     "chat.message",
@@ -19,14 +15,11 @@ const BEFORE: &str = "tool.execute.before";
 const AFTER: &str = "tool.execute.after";
 const WRITERS: [&str; 3] = ["write", "edit", "patch"];
 const SHELL: &str = "shell";
-/// An event, tool or status name.
 const SHORT: usize = 64;
 const PATH: usize = 1024;
 const FILES: usize = 256;
-/// The head of the user's text; `name::from_prompt` reads its first words.
 const PROMPT: usize = 1024;
 
-/// Whether `payload` came from OpenCode's plugin rather than another Engine's hook.
 pub(crate) fn owns(payload: &Value) -> bool {
     payload.get("hook_event_name").is_none()
         && payload.get("hookEventName").is_none()
@@ -89,7 +82,6 @@ fn session_id(payload: &Value) -> Option<&str> {
         .filter(|id| is_session_id(id))
 }
 
-/// What the supervisor reads from one of OpenCode's payloads; `None` when it is not one.
 pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
     if !owns(payload) {
         return None;
@@ -139,7 +131,6 @@ pub(crate) fn writes(payload: &Value) -> Writes {
     Writes::files(named.chain(files), text(payload, "directory"))
 }
 
-/// `payload` with only the fields the Daemon reads, each cut where its reader cuts it (A8473m).
 pub(crate) fn cut(payload: &Value) -> Value {
     let mut kept = heads(
         payload,

@@ -1,5 +1,3 @@
-//! The spawn seam of a Claude Code Agent: working until it says otherwise.
-
 use super::waiting::Pending;
 use super::{ClaudeCode, Ending, Kind};
 use crate::{AgentAdapter, View};
@@ -50,8 +48,6 @@ pub(crate) fn pre_session_question(lines: &[String]) -> Option<String> {
     })
 }
 
-/// The spawn seam: the adapter of a program that has just started, working until it says
-/// otherwise, and its first view.
 pub(crate) fn starting(
     clock: impl Fn() -> i64 + Send + 'static,
 ) -> (Box<dyn AgentAdapter + Send>, View) {
@@ -60,7 +56,6 @@ pub(crate) fn starting(
     (Box::new(adapter), view)
 }
 
-/// B56: `starting`, for a program whose first prompt is typed after the session starts.
 pub(crate) fn starting_prompted(
     clock: impl Fn() -> i64 + Send + 'static,
 ) -> (Box<dyn AgentAdapter + Send>, View) {
@@ -70,7 +65,6 @@ pub(crate) fn starting_prompted(
     (Box::new(adapter), view)
 }
 
-/// PS9.2: `starting`, for an Agent whose tooling pushes no Signal.
 #[cfg(feature = "test-support")]
 pub(crate) fn hookless(
     clock: impl Fn() -> i64 + Send + 'static,
@@ -81,7 +75,6 @@ pub(crate) fn hookless(
 }
 
 impl ClaudeCode {
-    /// TS13, TS15: still `starting`, with no Signal yet; an Agent owing a first prompt included.
     pub(super) fn starting_unsignalled(&self) -> bool {
         self.hooked
             && self.ending == Ending::Running

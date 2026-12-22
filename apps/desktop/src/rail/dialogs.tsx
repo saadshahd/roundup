@@ -17,7 +17,6 @@ const KnockSheet = lazyOnIdle("share.knock", () => import("../share/KnockSheet")
 
 const OpenShareLink = lazyOnIdle("share.open", () => import("../share/OpenShareLink").then(module => module.OpenShareLink));
 
-/** The one dialog the Rail has open; it is the single answer to whether one is. */
 export type RailDialog =
   | { kind: "create-mode" }
   | { kind: "adopt-worktree" }
@@ -35,7 +34,6 @@ export const RailDialogs = (props: { dialog: () => RailDialog | null; close: () 
     switch (dialog.kind) {
       case "create-mode": return <CreateMode finalFocus={rowOf} onClose={() => { armStartEngine(null, ""); props.close(); }} onCreated={(id, request) => {
         props.close();
-        // The arriving Mode Agent must not reuse the selection permission to take focus from this row.
         const focus = rail.terminalFocus();
         queueMicrotask(() => untrack(() => focus(() => props.rowElement(id)?.focus({ preventScroll: true }))));
         void props.menu.restartMode(id, request);

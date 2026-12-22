@@ -1,4 +1,3 @@
-//! Scenario S1: starting a Daemon and the ways it fails.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::panic, clippy::indexing_slicing)]
 

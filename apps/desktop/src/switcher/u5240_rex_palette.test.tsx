@@ -231,7 +231,6 @@ it("u5240d_plain_enter_still_runs_the_command_once", async () => {
 });
 
 it("u5240e_record_mode_leaves_no_listener_behind", async () => {
-  // The Terminal holds the focus as the Switcher opens: focus moved out of an open Switcher dismisses it.
   const { textarea, reached } = terminalField();
 
   await toCommand();

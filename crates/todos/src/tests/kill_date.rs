@@ -1,5 +1,3 @@
-//! T9432a: a Todo holds an optional metric and an optional kill date. T9432b: a firing is once
-//! per date and changes no Todo field.
 use super::*;
 
 #[tokio::test]

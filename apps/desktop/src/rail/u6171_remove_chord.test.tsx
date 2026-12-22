@@ -21,7 +21,6 @@ const mount = async () => {
   return mounted;
 };
 
-/** A stand-in for the focused Terminal's input, recording what reaches it. */
 const terminalInput = () => {
   const input = document.body.appendChild(document.createElement("textarea"));
   const reached: KeyboardEvent[] = [];

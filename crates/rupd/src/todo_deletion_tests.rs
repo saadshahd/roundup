@@ -1,7 +1,5 @@
-//! U3787a observes the production router, authority guards and shared Project store.
 use super::*;
 
-/// T30: restoring a Todo's owner or blockers is a Change, so `updated_at` moves; the rest returns.
 fn without_updated_at(mut value: Value) -> Value {
     if let Some(todos) = value.as_array_mut() {
         todos.iter_mut().for_each(|todo| {

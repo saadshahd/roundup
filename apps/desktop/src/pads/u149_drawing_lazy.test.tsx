@@ -49,7 +49,6 @@ describe("u149 the canvas loads only when a Drawing is present", () => {
     paragraph.textContent = "/draw";
     getSelection()?.collapse(paragraph.firstChild, 5);
     document.dispatchEvent(new Event("selectionchange"));
-    // ProseMirror reads the typed text from its mutation observer.
     await new Promise((done) => setTimeout(done, 50));
     expect(requested).toBe(0);
     fireEvent.keyDown(field, { key: "Enter" });

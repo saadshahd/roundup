@@ -10,7 +10,6 @@ import { captureDir } from "../testing/captures";
 
 const exec = promisify(execFile);
 
-// Rail policy captures provide rendered evidence for the critic, never layout assertions.
 for (const id of ["U4896", "U4898"]) {
 it.skipIf(!captureDir(id))(`${id.toLowerCase()}_rendered_policy_capture`, async () => {
   const root = resolve("../..");

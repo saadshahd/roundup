@@ -7,7 +7,6 @@ afterEach(cleanup);
 
 describe("u5215 one map names each kind's icon", () => {
   it("u5215_menus_entries_and_help_read_the_map", () => {
-    // Menus, ⌘K entries and Help are .ts or .tsx; none may carry a kind's icon name as a literal.
     const files = (dir: string): string[] => readdirSync(dir).flatMap(name => {
       const path = join(dir, name);
 
@@ -22,8 +21,7 @@ describe("u5215 one map names each kind's icon", () => {
   });
 
   it("u5215_no_component_names_a_kinds_icon_directly", () => {
-    // Status marks and other uses of these names that are not one of the three kinds.
-    const allowed = new Set(["todos/TodoMeta.tsx", "changes/NoteBatch.tsx", "changes/DiffReader.tsx"]); // TodoMeta: the Todo owner chip, an Agent as owner (Icon name="bot"); NoteBatch: the check-message-history action, not a created kind; DiffReader: the explain-as-diagram action (U7698a), not a created kind
+    const allowed = new Set(["todos/TodoMeta.tsx", "changes/NoteBatch.tsx", "changes/DiffReader.tsx"]);
 
     const files = (dir: string): string[] => readdirSync(dir).flatMap(name => {
       const path = join(dir, name);

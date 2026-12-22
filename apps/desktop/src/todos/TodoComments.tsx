@@ -33,18 +33,14 @@ import { isSlashRow, SlashRowView } from "../ui/SlashRow";
 import { createSessionCommands, todoSession } from "../state/sessionCommands";
 import { createSlashField } from "../ask/slashField";
 
-// Rows are keyed by id so fold state, focus and fade survive an arrival.
 const byId = "id";
 
 
-/** The thread, oldest first, with a field to add to it. Opening reads it and marks it read once; a comment that arrives while it is open is read the same way. */
 export const TodoComments = (props: { id: number; onSent?: ((focus: ReturnType<typeof captureFocus>) => void) | undefined; saved?: () => number; onSaved?: () => void; onCapture?: (change: Change | undefined) => void }) => {
   const { app, events, rail, drawer, drafts, now } = useConnectedProject();
-  // Keyed by id so a refresh keeps each comment's row, fold state and focus (U3776).
   const [thread, setThread] = createStore<Comment[]>([]);
   const content = untrack(drawer.content);
   const [sendFailure, setSendFailure] = createSavedFailure(() => props.saved?.() ?? 0);
-  // The Drawer keys its body by id, so the thread's destination never changes.
   const destination = untrack(() => ({ surface: "todos", object: String(props.id), recipient: "comment" }));
   const draft = createDraftField(drafts, destination, commentSchema);
 
@@ -92,7 +88,6 @@ export const TodoComments = (props: { id: number; onSent?: ((focus: ReturnType<t
     all.sort(compare);
 
     if (!initialized && all.length > 0 && loaded() !== undefined) {
-      // Anchor the oldest exposed entry: recovery may insert entries on either side.
       cutoff = all.length > 20 ? all[all.length - 20] : undefined;
       initialized = true;
     }
@@ -103,15 +98,12 @@ export const TodoComments = (props: { id: number; onSent?: ((focus: ReturnType<t
   const older = createMemo(() => entries().filter(entry => cutoff && compare(entry, cutoff) < 0));
   const recent = createMemo(() => entries().filter(entry => !cutoff || compare(entry, cutoff) >= 0));
   const [sending, setSending] = createSignal(false);
-  // U3776: the comments shown once the Drawer has read them; later arrivals are announced once.
   const [announcement, setAnnouncement] = createSignal("");
   let shown: Set<number> | null = null;
   let field: HTMLTextAreaElement | undefined;
 
-  // The line the thread shows, never a closed fold's source; it stays until the next arrival replaces it.
   const spoken = (comment: Comment) => comment.author.kind === "agent" ? agentCommentLine(comment.body) : comment.body;
 
-  // The store follows the thread the resource holds; a comment not shown before is announced once.
   createEffect(() => loaded()?.list, list => {
     if (!list) return;
     const arrived = shown === null ? [] : list.filter(comment => !shown!.has(comment.id));
@@ -139,9 +131,7 @@ export const TodoComments = (props: { id: number; onSent?: ((focus: ReturnType<t
   const author = (comment: Comment) => comment.author.kind === "user" ? copy.me : rail.nodes.find((node) => node.id === comment.author.id)?.name ?? comment.author.id;
   const glyphOf = (comment: Comment) => comment.author.kind === "agent" ? rail.nodes.filter(isDoor).find((node) => node.id === comment.author.id) : undefined;
 
-  // HU5, HU6: while a question is open, a sent comment and a choice answer it.
   const open = () => thread.find(comment => comment.question?.open === true);
-  // HU36: while hum asks, `/` lists the commands and skills of the session this answer goes to.
   const commands = createSessionCommands({ app }, todoSession({ rail }, () => open() ? props.id : null), copy.commentCommandSource);
   const slash = createSlashField({ text, rows: () => open() ? commands() : null, field: () => field, write: (next, caret) => { draft.keep({ text: next }, { start: caret, end: caret, direction: "none" }); } });
 
@@ -174,7 +164,6 @@ export const TodoComments = (props: { id: number; onSent?: ((focus: ReturnType<t
     const id = props.id;
     const answering = open() !== undefined;
     setSending(true);
-    // Comment and Enter are the user's Save: a recovered comment goes out only on them.
     draft.save();
     const sent = await draft.send(() => applying(() => answering ? app.rpc("todo.answer", { id, text: body }) : app.rpc("todo.comment", { id, body })));
     setSending(false);
@@ -183,14 +172,12 @@ export const TodoComments = (props: { id: number; onSent?: ((focus: ReturnType<t
     const message = sent.kind === "applied" ? null : sentFailure(sent);
     setSendFailure(message);
 
-    // A rejected call keeps the typed text; the thread catches up through `todo.commented`.
     if (message === null) { props.onSaved?.(); await refetch(); props.onSent?.(focus); }
   };
 
   const [copyFailure, setCopyFailure] = createSignal<string | null>(null);
   const failCopy = (message: string | null) => { setCopyFailure(message === null ? null : copy.copyDraftFailure(message)); };
 
-  // U7310e: a comment's row opens Reply and Copy in the native menu.
   let section: HTMLElement | undefined; const holdComments = holdingPlace(scrollingParent);
 
   const commentMenu = createRowMenu(() => section, "[data-comment]", (row, x, y) => {
@@ -211,11 +198,9 @@ export const TodoComments = (props: { id: number; onSent?: ((focus: ReturnType<t
         <span class="todo-comment-actions"><CopyButton data-button="icon" class="word" app={app} text={comment.body} aria-label={copy.copy} onSuccess={() => failCopy(null)} onFailure={error => failCopy(plainFailure(error))}><Icon name="copy" /></CopyButton>
           <Show when={comment.author.kind === "agent"}><IconButton aria-label={copy.reply} onClick={() => field?.focus()}><Icon name="reply" /></IconButton></Show></span></p>
       <Show when={glyphOf(comment)}>{(node) => <Show when={!rail.dismissed(node())}><FailureLine status={node().status} dismiss={() => rail.dismiss(node())} /></Show>}</Show>
-      {/* U7312a: an Agent's comment is Markdown with a closed fold; the user's stays as typed. */}
       <Show when={comment.author.kind === "agent"} fallback={<p class="todo-comment-body">{comment.body}</p>}><Markdown class="todo-comment-body" body={comment.body} /></Show>
     </div>;
 
-  // U7310d: the thread's failures show as toasts.
   createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => dismiss(loaded()), recover: { run: () => refetch(), label: copy.commentRetry } });
   createMessageToast({ started: true, get message() { return sendFailure(); }, dismiss: () => setSendFailure(null) });
   createMessageToast({ started: true, get message() { return copyFailure(); }, dismiss: () => setCopyFailure(null) });

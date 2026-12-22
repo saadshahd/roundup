@@ -15,13 +15,9 @@ use crate::stream::{CHANNEL_QUEUE, Stream, Streams, deliver, streams};
 use crate::types::{Ev, Event, Hello, Machine};
 use crate::wire::{CLOSE, CREDIT_FRAME, DATA, Frame, RESIZE, frame, read_frame};
 
-/// The protocol generation roundup speaks and pins.
 pub const GENERATION: u64 = 1;
-/// CH7077g: the oldest herdr-core this build runs on, the version of `schema/herdr-core-*.json`.
 pub const MIN_CORE: &str = "0.1.21";
-/// What the remote shell runs for `connect_ssh`.
 const REMOTE_CONNECT: &str = "env -i PATH=\"$PATH\" HOME=\"$HOME\" USER=\"$USER\" LOGNAME=\"$LOGNAME\" SHELL=\"$SHELL\" LANG=\"${LANG:-C.UTF-8}\" herdr-core connect";
-/// Exit status of a shell that finds no `herdr-core` on its PATH.
 const NOT_FOUND_EXIT: i32 = 127;
 
 const SLOT_BITS: u32 = 20;
@@ -67,14 +63,12 @@ impl Waiting {
 
 type Pending = Arc<Mutex<Waiting>>;
 
-/// The waiting calls hold no invariant a panicking holder could break, so a poisoned lock is used as is.
 fn locked(pending: &Pending) -> std::sync::MutexGuard<'_, Waiting> {
     pending
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Whether a core of `version` is at least [`MIN_CORE`]; a pre-release counts as its release.
 fn runs_on(version: &str) -> bool {
     let triple = |v: &semver::Version| (v.major, v.minor, v.patch);
     match (
@@ -86,7 +80,6 @@ fn runs_on(version: &str) -> bool {
     }
 }
 
-/// Whether `e` says the pipe to the core is gone: it ended before any answer, or a write found it shut.
 fn pipe_gone(e: &Error) -> bool {
     match e {
         Error::Closed => true,
@@ -95,15 +88,12 @@ fn pipe_gone(e: &Error) -> bool {
     }
 }
 
-/// The JSON-RPC request for `method`. A test build refuses `params` the pinned schema does not allow
-/// (MC72), as the core would.
 fn request(id: u64, method: &str, params: Value) -> Result<Value> {
     #[cfg(feature = "test-support")]
     crate::schema::check(method, &params)?;
     Ok(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
 }
 
-/// One framed connection to a herdr-core. Requests match by id; events go to [`Conn::events`].
 pub struct Conn {
     out: mpsc::UnboundedSender<Frame>,
     credit: mpsc::UnboundedSender<[u8; CREDIT_FRAME]>,
@@ -118,40 +108,31 @@ pub struct Conn {
     machines: Mutex<Listed>,
 }
 
-/// OC8734a: the core's last Machine list as it answered, and the revision that list holds.
 #[derive(Default)]
 struct Listed {
     revision: u64,
     list: Option<Value>,
 }
 
-/// One counter for every connection, so a revision a new connection hands out never equals one an
-/// earlier connection handed out.
 static REVISIONS: AtomicU64 = AtomicU64::new(1);
 
 impl Conn {
-    /// A core on this machine: `herdr-core connect` from PATH.
     pub async fn connect_local(timeout: Duration) -> Result<Conn> {
         let mut cmd = Command::new("herdr-core");
         cmd.arg("connect");
         Self::spawn(cmd, timeout).await
     }
 
-    /// `ssh <host> herdr-core connect`, through the user's own ssh config. The core inherits the
-    /// environment of the session that starts it and gives it to every terminal, so it starts from
-    /// `env -i` with only the names a program finds itself by (MC16); the remote shell fills them in.
     pub async fn connect_ssh(host: &str, timeout: Duration) -> Result<Conn> {
         let mut cmd = Command::new("ssh");
         cmd.args(["-T", "-o", "BatchMode=yes", "--", host, REMOTE_CONNECT]);
         Self::spawn(cmd, timeout).await
     }
 
-    /// True once the pipe to the core is gone: every later call fails with `Closed`.
     pub fn is_closed(&self) -> bool {
         locked(&self.pending).closed
     }
 
-    /// Run `cmd` as the core's pipe and say hello over it.
     pub async fn spawn(mut cmd: Command, timeout: Duration) -> Result<Conn> {
         let mut child = cmd
             .stdin(Stdio::piped())
@@ -170,8 +151,6 @@ impl Conn {
                 conn._child = Some(child);
                 Ok(conn)
             }
-            // A core that exits before hello is written breaks the pipe; one that exits after it
-            // ends the reply. Which comes first is the scheduler's, so both read the exit status.
             Err(e) if pipe_gone(&e) => {
                 Err(match tokio::time::timeout(timeout, child.wait()).await {
                     Ok(Ok(s)) if s.code() == Some(NOT_FOUND_EXIT) => Error::Missing,
@@ -182,7 +161,6 @@ impl Conn {
         }
     }
 
-    /// Say hello over an open pipe and switch it to frames.
     pub async fn over<R, W>(reader: R, mut writer: W, timeout: Duration) -> Result<Conn>
     where
         R: AsyncRead + Unpin + Send + 'static,
@@ -236,7 +214,6 @@ impl Conn {
         let pending: Pending = Default::default();
         tokio::spawn(async move {
             loop {
-                // Typed input, resizes and calls go ahead of the credit a flood's frames return.
                 let written = tokio::select! {
                     biased;
                     Some(bytes) = out_rx.recv() => writer.write_all(&bytes).await,
@@ -258,7 +235,6 @@ impl Conn {
                 if channel != 0 {
                     match kind {
                         DATA => {
-                            // The credit goes back when the viewer takes the frame (TF8931c).
                             deliver(
                                 &routed,
                                 channel,
@@ -318,7 +294,6 @@ impl Conn {
                     });
                 }
             }
-            // Pipe gone: dropping the senders fails every waiter with `Closed`.
             let mut w = locked(&waiting);
             w.closed = true;
             w.clear();
@@ -345,7 +320,6 @@ impl Conn {
         })
     }
 
-    /// The event receiver; present once.
     pub fn events(&mut self) -> Option<mpsc::UnboundedReceiver<Event>> {
         self.events.take()
     }
@@ -365,7 +339,6 @@ impl Conn {
         Ok((id, rx))
     }
 
-    /// Send a request and return its `result`; the core's error object becomes [`Error::Rpc`].
     pub async fn call(&self, method: &str, params: Value) -> Result<Value> {
         self.call_claiming(method, params, None).await
     }
@@ -382,7 +355,6 @@ impl Conn {
         self.call(method, params).await
     }
 
-    /// [`Conn::call`], with `claim` made the live reader of the reply's channel by the reader task.
     async fn call_claiming(
         &self,
         method: &str,
@@ -417,8 +389,6 @@ impl Conn {
         }
     }
 
-    /// `terminal.attach` as the viewer that sets the size, with `history` lines of scrollback in the
-    /// first repaint. Returns the terminal's channel.
     pub async fn attach(
         &self,
         terminal: &str,
@@ -447,20 +417,14 @@ impl Conn {
         })
     }
 
-    /// `machine.list`: herdr-core's list, as it answers.
     pub async fn machine_list(&self) -> Result<Vec<Machine>> {
         Ok(self.machine_list_since(None).await?.1.unwrap_or_default())
     }
 
-    /// OC8734a: the revision of the Machine list: it moves when the core answers a list that
-    /// differs from its last answer and when `machine_add` or `machine_rm` succeed, and a read
-    /// that finds the same list leaves it.
     pub fn machines_revision(&self) -> u64 {
         self.machines_seen().revision
     }
 
-    /// `machine.list` with its revision; the Machines come with it unless `seen` is that revision,
-    /// so a caller that holds them reads none (OC8734b).
     pub async fn machine_list_since(
         &self,
         seen: Option<u64>,
@@ -498,14 +462,12 @@ impl Conn {
         listed.list = None;
     }
 
-    /// `machine.add` for the ssh `target`; returns the core's answer.
     pub async fn machine_add(&self, target: &str) -> Result<Value> {
         let added = self.call("machine.add", json!({"target": target})).await?;
         self.machines_written();
         Ok(added)
     }
 
-    /// `machine.rm` for a listed `machine` name: herdr-core forgets the machine.
     pub async fn machine_rm(&self, machine: &str) -> Result<Value> {
         let removed = self.call("machine.rm", json!({"machine": machine})).await?;
         self.machines_written();
@@ -513,9 +475,6 @@ impl Conn {
     }
 }
 
-/// U7029: the viewer facts herdr-core answers display queries from. A zero `cell` makes its
-/// `CSI 14 t` and `CSI 16 t` replies zero, which a program reads as "size unknown" and stays on
-/// cell mouse reports; the App's xterm, not herdr-core, holds the real cell size.
 pub fn display() -> Value {
     json!({"cell": [0, 0]})
 }

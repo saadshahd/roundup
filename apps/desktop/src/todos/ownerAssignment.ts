@@ -13,7 +13,6 @@ import { registerKeys } from "../keys/registry";
 import { CHORDS, TEXT_FIELDS } from "../keys/chords";
 import { shelfKeyScope } from "../shelf/keys";
 
-/** U3720: a hand-off unfolds its destination and restores the moved row's focus after the authoritative refetch. */
 export const createOwnerAssignment = (source: {
   connected: ConnectedProject;
   todos: TodosState;
@@ -73,7 +72,6 @@ export const createOwnerAssignment = (source: {
 
     if (message === null && advance) await advance(focus);
     else if (message === null) {
-      // U3720, U138: the destination unfolds before its row exists, so focus has a button to land on.
       setRevealed(ownersOnRail(source.connected).find(each => sameOwner(each.actor, owner))?.id ?? "unassigned");
       regroup({ id, owner, focus });
     }
@@ -82,7 +80,6 @@ export const createOwnerAssignment = (source: {
   return { revealed, arrivals: arriving, setRevealed, setRegrouped, assign };
 };
 
-/** U3309: all keys share the Shelf registry; a lift chooses a destination without changing the Todo. */
 export const createOwnerKeys = (source: {
   connected: ConnectedProject;
   todos: TodosState;
@@ -122,7 +119,6 @@ export const createOwnerKeys = (source: {
 
 };
 
-/** U3720: assignment captures the focused Todo before opening its picker. */
 export const createOwnerPicker = (source: {
   todos: TodosState;
   when: (event: KeyboardEvent) => boolean;
@@ -142,7 +138,6 @@ export const createOwnerPicker = (source: {
   }]);
 };
 
-/** The available owners, leaving out the Todo's current owner; HU6: the Extensions turned on come before Unassigned. */
 export const ownersToOffer = (connected: ConnectedProject, current: TodoRow | undefined, extensions: readonly Owner[] = []) => {
   const owners = ownersOnRail(connected).filter(owner => !current || !sameOwner(owner.actor, current.owner));
   const at = owners.findIndex(owner => owner.id === "unassigned");

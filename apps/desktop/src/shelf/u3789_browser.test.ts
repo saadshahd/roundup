@@ -88,7 +88,6 @@ const dense = async () => {
   })()`);
 };
 
-// U7276c: ⌥↓ on an owned Todo's focused row moves it one slot with one `todo.reorder`; focus stays on the row.
 it("u3800a_owned_todo_row_reorders_once", async () => {
   await load("tree-40");
   await browser("eval", `document.querySelector('.rail-row[data-id="tokens"] [data-pads-control]').click()`);
