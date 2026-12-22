@@ -87,7 +87,7 @@ it("u3791a_recovery_sends_no_agent_input", async () => {
 
 
 /** The longest the four randomised waits (250 ms doubling, at most twice each, capped at 4 s) can add up to. */
-const BACKOFF = 4 * 4000;
+const BACKOFF = 2 * (250 + 500 + 1000 + 2000);
 
 afterEach(() => { vi.useRealTimers(); });
 

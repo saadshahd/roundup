@@ -255,7 +255,7 @@ export const copy = {
   categoryProject: (name: string) => `Project · ${name}`,
   categoryLook: "Look and type",
   categoryDevices: "Other devices",
-  categoryAppExtensions: (count: number) => `Extensions · all Projects (${count})`,
+  categoryAppExtensions: (count: number) => `Extensions · everywhere (${count})`,
   categoryProjectExtensions: (project: string, count: number) => `Extensions · ${project} (${count})`,
   categoryRoundup: sharedCopy.roundup,
   settingsTerminal: sharedCopy.terminal,
