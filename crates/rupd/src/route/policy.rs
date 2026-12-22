@@ -32,6 +32,8 @@ pub(crate) enum Gate {
     Attested,
     RefTarget,
     Workstream,
+    /// BD4: `home` left out is the calling Agent's own Workstream.
+    OwnWorkstream,
     Owner,
     /// M13: a Terminal an Agent may read.
     Terminal,
@@ -209,7 +211,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("board.edit", Policy { gate: Gate::Workstream, serial: Serial::Yes, ..PLAIN }),
     ("board.library", PLAIN),
     ("board.presence", PLAIN),
-    ("board.read", Policy { gate: Gate::Workstream, serial: Serial::Yes, ..PLAIN }),
+    ("board.read", Policy { gate: Gate::OwnWorkstream, serial: Serial::Yes, ..PLAIN }),
     ("board.readLibrary", PLAIN),
     ("board.readPresence", Policy { gate: Gate::Workstream, ..PLAIN }),
     ("board.saveLibrary", PLAIN),
