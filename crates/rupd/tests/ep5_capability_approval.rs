@@ -119,28 +119,15 @@ async fn ep5_an_extension_asking_panel_is_granted_it_only_after_an_attested_appr
             "run"
         ])
     );
-    let listed = fx
-        .daemon
-        .user()
-        .await
-        .request("extension.capabilities", Value::Null)
-        .await
-        .unwrap();
-    assert_eq!(
-        listed,
-        json!([{"dir": "hum", "name": "hum", "asked": ["panel"], "granted": [], "waiting": ["panel"], "switch": false}])
-    );
+    let waiting = json!({"dir": "hum", "name": "hum", "asked": ["panel"], "granted": [], "waiting": ["panel"], "switch": false});
+    fx.daemon.capabilities("hum", |row| *row == waiting).await;
     fx.daemon.approve("hum", "hum", &["panel"]).await.unwrap();
     fx.hello_granted("hum", &["panel"]).await;
-    let listed = fx
-        .daemon
-        .user()
-        .await
-        .request("extension.capabilities", Value::Null)
-        .await
-        .unwrap();
-    assert_eq!(listed[0]["granted"], json!(["panel"]));
-    assert_eq!(listed[0]["waiting"], json!([]));
+    fx.daemon
+        .capabilities("hum", |row| {
+            row["granted"] == json!(["panel"]) && row["waiting"] == json!([])
+        })
+        .await;
 }
 
 #[tokio::test]
@@ -174,14 +161,8 @@ async fn ep5_the_approval_call_on_an_unattested_connection_is_forbidden() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, rpc::code::FORBIDDEN);
-    let listed = fx
-        .daemon
-        .user()
-        .await
-        .request("extension.capabilities", Value::Null)
-        .await
-        .unwrap();
-    assert_eq!(listed[0]["granted"], json!([]));
+    let listed = fx.daemon.capabilities("hum", |_| true).await;
+    assert_eq!(listed["granted"], json!([]));
 }
 
 #[tokio::test]
