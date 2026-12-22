@@ -37,7 +37,7 @@ fn decides(loaded: &Loaded) -> bool {
 }
 
 impl Host {
-    fn deciders(&self) -> Vec<(String, String, Arc<Child>, Toggles)> {
+    pub(super) fn deciders(&self) -> Vec<(String, String, Arc<Child>, Toggles)> {
         let state = self.state.lock();
         state
             .loaded
@@ -63,9 +63,8 @@ impl Host {
         let read: Vec<(String, Toggles)> = dirs
             .into_iter()
             .map(|(dir, declared)| {
-                let toggles = daemon
-                    .agents
-                    .extension_state(&dir)
+                let toggles = self
+                    .state_of(daemon, &dir)
                     .map(|(_, saved)| toggles_of(&settings::over_defaults(&declared, saved)))
                     .unwrap_or_default();
                 (dir, toggles)
