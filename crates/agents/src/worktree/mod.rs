@@ -123,6 +123,7 @@ pub struct Git {
     worktree_root: Option<PathBuf>,
     /// RWM1a: what each checkout's last `state_of` read answered.
     reads: Arc<reads::Reads>,
+    shell: Option<OsString>,
 }
 
 /// One worktree as git lists it: its folder, its branch's short name, and its HEAD commit.
@@ -170,6 +171,7 @@ impl Git {
             bases: Arc::default(),
             worktree_root: None,
             reads: Arc::default(),
+            shell: std::env::var_os("SHELL").filter(|s| !s.is_empty()),
         }
     }
 
