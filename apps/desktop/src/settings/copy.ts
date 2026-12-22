@@ -235,8 +235,8 @@ export const copy = {
   enginesPicks: "How roundup picks",
   enginesRuleMost: "Your order",
   /** @prose */
-  enginesRuleMostLine: "The first engine in your order that is on and has limit left starts new Agents.",
-  enginesMove: (label: string) => `Move ${label}`,
+  enginesRuleMostLine: "The first engine in your order with limit left starts new Agents.",
+  enginesMove: sharedCopy.moveItem,
   enginesMoved: (label: string, place: number, of: number) => `${label} moved to ${place} of ${of}.`,
   enginesRuleOut: "Out means skip",
   /** @prose */

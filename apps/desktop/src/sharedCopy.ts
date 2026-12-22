@@ -262,6 +262,7 @@ export const copy = {
   comma: ", ",
   andMore: (count: CopyValue) => ` and ${count} more`,
   moveTo: "Move to…",
+  moveItem: (name: CopyValue) => `Move ${name}`,
   inlineCodeAction: "Inline code",
   rpcFailure: (code: number): string => new Map<number, string>([
   [-32700, "The request could not be read. Try again."], [-32601, "This action is unavailable. Check for an update."],
