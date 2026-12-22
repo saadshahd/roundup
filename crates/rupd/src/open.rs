@@ -490,6 +490,22 @@ impl agents::Wiring for DaemonWiring {
         })
     }
 
+    fn engines_off(&self) -> Result<Vec<String>, RpcError> {
+        data::read_engines_off(&self.naming.lock()).map_err(RpcError::internal)
+    }
+
+    fn set_engine_off(&self, engine: &str, off: bool) -> Result<(), RpcError> {
+        data::write_engine_off(&self.naming.lock(), engine, off).map_err(RpcError::internal)
+    }
+
+    fn note_start(&self, engine: &str, at: i64) -> Result<(), RpcError> {
+        data::write_engine_start(&self.naming.lock(), engine, at).map_err(RpcError::internal)
+    }
+
+    fn starts_since(&self, since: i64) -> Result<Vec<(String, u32)>, RpcError> {
+        data::read_engine_starts(&self.naming.lock(), since).map_err(RpcError::internal)
+    }
+
     fn automatic_reports(&self) -> Result<bool, RpcError> {
         data::read_reporting(&self.naming.lock())
             .map(|settings| settings.automatic_reports)

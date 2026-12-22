@@ -624,13 +624,7 @@ impl Shared {
                 (step, err)
             })?;
             if let Some(aside) = aside {
-                report_undo(
-                    "delete the Worktree directory set aside",
-                    tokio::task::spawn_blocking(move || worktree::delete_aside(&aside))
-                        .await
-                        .map_err(RpcError::internal)
-                        .and_then(|r| r.map_err(RpcError::internal)),
-                );
+                worktree::delete_aside_later(aside);
             }
         }
         self.runs().forget(&end.id);

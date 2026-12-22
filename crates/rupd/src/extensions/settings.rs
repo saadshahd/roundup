@@ -23,8 +23,8 @@ impl Host {
         daemon.agents.extension_state(dir).is_ok_and(|(on, _)| on)
     }
 
-    /// An Extension with settings runs only in a Project that turned it on: when this one has
-    /// not, the Extension is remembered with its manifest, any process of it ends and it has no
+    /// An Extension with settings, or one that ships with roundup (JR22), runs only in a Project
+    /// that turned it on: when this one has not, the Extension is remembered with its manifest, any process of it ends and it has no
     /// node, action or panel here. `true` when it stays off.
     pub(super) async fn stay_off(
         &self,
@@ -33,7 +33,8 @@ impl Host {
         print: &str,
         manifest: &manifest::Manifest,
     ) -> bool {
-        if manifest.settings.is_empty() || Self::is_on(daemon, folder) {
+        let switch = !manifest.settings.is_empty() || self.ships(folder);
+        if !switch || Self::is_on(daemon, folder) {
             return false;
         }
         self.remember(folder, print.to_owned(), Some(manifest));
@@ -183,7 +184,7 @@ impl Host {
                 loaded.description.clone(),
                 loaded.name.clone(),
                 loaded.uses.clone(),
-                !loaded.settings.is_empty(),
+                loaded.switch(),
             )
         });
         known.map_or_else(Default::default, |(description, name, uses, switch)| {
@@ -273,15 +274,15 @@ impl Host {
         SetOnResult { waiting }
     }
 
-    /// The settings the loaded Extension in `dir` declares; only an Extension that declares some
-    /// has Project settings.
+    /// The settings the loaded Extension in `dir` declares; only an Extension with a switch has
+    /// Project settings.
     fn declared_settings(
         &self,
         dir: &str,
     ) -> Result<Vec<contracts::extension::SettingDecl>, RpcError> {
         match self.state.lock().loaded.get(dir) {
             None => Err(RpcError::not_found(format!("Extension {dir}"))),
-            Some(loaded) if loaded.settings.is_empty() => Err(RpcError::conflict(format!(
+            Some(loaded) if !loaded.switch() => Err(RpcError::conflict(format!(
                 "{} declares no settings",
                 loaded.name
             ))),
