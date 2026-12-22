@@ -334,8 +334,9 @@ async fn scl9919a_a_stopped_job_is_not_in_the_settlement_stop() {
         json!({"id": run.door, "agents": [job]}),
     )
     .await;
-    assert_eq!(result["cleared"][0]["id"], json!(job), "{result}");
-    assert_eq!(result["refused"], json!([]), "{result}");
+    assert_eq!(result["cleared"], json!([]), "{result}");
+    assert_eq!(result["refused"][0]["id"], json!(job), "{result}");
+    assert_eq!(result["refused"][0]["reason"], "unreported", "{result}");
 }
 
 #[tokio::test]
