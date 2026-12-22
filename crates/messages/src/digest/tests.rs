@@ -988,3 +988,13 @@ fn b5641b_end_entries_keep_the_child_summary_and_bounds() {
         assert!(serde_json::to_string(&pushes[0].entry).unwrap().len() <= 1024);
     }
 }
+
+#[test]
+fn sw11629b_a_background_task_makes_the_row_and_digest_working_and_holds_the_idle_end() {
+    let mut state = DigestState::default();
+    state.replace_rail(rail());
+    assert!(state.door_has_busy_child("m"));
+    let mut idle = state.node("a").unwrap().clone();
+    idle.status = Some(status(Kind::Idle, "idle"));
+    assert!(!idle.is_busy());
+}
