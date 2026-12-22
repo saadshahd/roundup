@@ -49,7 +49,7 @@ async fn u7951a_a_restart_before_session_start_still_bounds_the_first_prompt() {
     let child = spawner
         .request(
             "agent.spawn",
-            json!({"name":"child","parent":door,"cwd":project,"role":"job","prompt":"Do it.","order":{"kind":"work","ask":"Do it.","limits":[]}}),
+            json!({"name":"child","parent":door,"cwd":project,"engine":"claude-code","role":"job","prompt":"Do it.","order":{"kind":"work","ask":"Do it.","limits":[]}}),
         )
         .await
         .unwrap()["id"]
@@ -108,7 +108,7 @@ async fn spawn(client: &Client, cwd: &Path, name: &str, prompt: &str) -> Value {
     client
         .request(
             "agent.spawn",
-            json!({"name":name,"cwd":cwd,"prompt":prompt}),
+            json!({"name":name,"cwd":cwd,"prompt":prompt,"engine":"claude-code"}),
         )
         .await
         .unwrap()

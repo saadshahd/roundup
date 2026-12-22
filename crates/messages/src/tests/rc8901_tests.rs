@@ -173,7 +173,7 @@ async fn rc8901l_a_rail_change_costs_what_it_moved() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn rc8901l_a_removal_ends_a_restart_held_after_an_earlier_removal() {
+async fn rc8901l_a_removal_ends_a_restart_kept_after_an_earlier_removal() {
     let dir = tempfile::tempdir().unwrap();
     let (messages, _) = rail_with_removed(dir.path(), 1).await;
     lock(&messages.inner.store)

@@ -3458,7 +3458,6 @@ version = "0.0.0"
 dependencies = [
  "agents",
  "allocation-counter",
- "async-recursion",
  "async-trait",
  "backon",
  "contracts",
