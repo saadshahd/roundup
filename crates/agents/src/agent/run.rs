@@ -394,6 +394,7 @@ pub(crate) struct Run {
     steer: Option<SteerWait>,
     /// H13: the Interrupt written and awaiting the title that acknowledges it.
     interrupt: Option<oneshot::Sender<()>>,
+    door_interrupted: bool,
     /// The first prompt has been submitted, or a `rail.rename` came first: either way the name
     /// is settled and no prompt renames the node.
     named: Naming,
@@ -445,6 +446,7 @@ impl Run {
             starred: false,
             steer: None,
             interrupt: None,
+            door_interrupted: false,
             named: if named { Naming::Settled } else { Naming::Open },
             terminal_id,
             end_hint: None,
@@ -870,6 +872,14 @@ impl Run {
         self.interrupt
             .as_ref()
             .is_some_and(|waiting| !waiting.is_closed())
+    }
+
+    pub(crate) fn set_door_interrupted(&mut self, on: bool) {
+        self.door_interrupted = on;
+    }
+
+    pub(crate) fn door_interrupted(&self) -> bool {
+        self.door_interrupted
     }
 
     pub(crate) fn take_interrupt(&mut self) -> Option<oneshot::Sender<()>> {

@@ -444,25 +444,26 @@ impl Agents {
         launcher.inbox_content(id, note, yolo)
     }
 
-    /// B50: write notes to Agent `id`'s Claude inbox; a failure is the state they stay pending under,
-    /// and is the Rail fact too.
     pub fn inbox_write(
         &self,
         id: &str,
         notes: &[claude_code::inbox::Entry],
     ) -> Result<(), contracts::agent::Inbox> {
         let launcher = self.inbox_launcher(id);
-        let runs = self.shared.runs();
+        let mut runs = self.shared.runs();
         let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
         let read_to = self.shared.events.inbox.read_to(id);
-        launcher.inbox_write(id, notes, yolo).inspect_err(|state| {
-            self.shared.events.inbox.set(id, *state);
-        })?;
+        let lined = crate::steer::door_lined(&mut runs, id, notes);
+        launcher
+            .inbox_write(id, lined.as_deref().unwrap_or(notes), yolo)
+            .inspect_err(|state| {
+                self.shared.events.inbox.set(id, *state);
+                crate::steer::restore_door(&mut runs, id, lined.is_some());
+            })?;
         let attempt = matches!(runs.slot(id), Some(Slot::Running(_)))
             .then(|| runs.slot(id).map(|slot| slot.attempt().to_string()))
             .flatten();
         drop(runs);
-        // TS1: a delivered Message is the next prompt, and the vendor fires no prompt Signal for it.
         if let Some(attempt) = attempt
             && let Err(err) =
                 self.shared
@@ -470,7 +471,6 @@ impl Agents {
         {
             log::warn!("agents: could not read {id}'s Message delivery as a turn start: {err}");
         }
-        // Claude Code may have taken the entries up before they were in flight.
         self.shared.events.inbox.rescan(id, read_to);
         Ok(())
     }
