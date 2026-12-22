@@ -795,9 +795,9 @@ async fn cr1_a_name_resolves_to_its_one_continuation() {
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
     db.execute_batch("INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Continues Once',0),(2,'agent','Continues Continues Twice',1),(3,'agent','Twice',2),(4,'agent','Continues Twice',3);").unwrap();
     let sent = send_note_from(&daemon, "user", "Once", "stop").await;
-    assert!(sent.to_string().contains('1'), "{sent}");
+    assert_eq!(sent["to"], "1", "{sent}");
     let exact = send_note_from(&daemon, "user", "Twice", "stop").await;
-    assert!(exact.to_string().contains('3'), "{exact}");
+    assert_eq!(exact["to"], "3", "{exact}");
     let result = tests::ask(
         &daemon,
         &json!({"id":1,"method":"message.send","params":{"to":"name:Once","kind":"note","body":"stop"}}).to_string(),
@@ -812,13 +812,29 @@ async fn cr2_two_continuations_of_a_name_conflict_and_no_match_is_not_found() {
     let daemon = tests::daemon_in(dir.path());
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
     db.execute_batch("INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Continues Once',0),(2,'agent','Continues Continues Once',1),(3,'agent','Other',2);").unwrap();
-    for (to, expected) in [("Once", code::CONFLICT), ("Missing", code::NOT_FOUND)] {
-        let result = tests::ask(
-            &daemon,
-            &json!({"id":1,"method":"message.send","params":{"to":to,"kind":"note","body":"stop"}})
-                .to_string(),
-        )
-        .await;
-        assert_eq!(result["error"]["code"], expected, "{result}");
-    }
+    let send = |to: &'static str| {
+        json!({"id":1,"method":"message.send","params":{"to":to,"kind":"note","body":"stop"}})
+            .to_string()
+    };
+    let conflict = tests::ask(&daemon, &send("Once")).await;
+    assert_eq!(conflict["error"]["code"], code::CONFLICT, "{conflict}");
+    let text = conflict["error"]["message"].as_str().unwrap();
+    assert!(text.contains("ambiguous Agent \"Once\""), "{text}");
+    assert!(text.contains("Project root/Continues Once (1)"), "{text}");
+    assert!(
+        text.contains("Project root/Continues Continues Once (2)"),
+        "{text}"
+    );
+    let missing = tests::ask(&daemon, &send("Missing")).await;
+    assert_eq!(missing["error"]["code"], code::NOT_FOUND, "{missing}");
+    let text = missing["error"]["message"].as_str().unwrap();
+    assert!(
+        text.contains("not found: Agent \"Missing\"; available Agent Rail names:"),
+        "{text}"
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
 }
