@@ -1,6 +1,3 @@
-//! E2, E3: what an Agent is told about where it stands. The Daemon composes it here from the Rail
-//! and the Todos, which only it holds together; `agents` owns the vendor's words for the text.
-
 use contracts::agent::{
     Context, ContextAsk, ContextParent, ContextPeer, ContextSelf, ContextTodo, NodeKind,
     ParentNode, RailNode,
@@ -9,7 +6,6 @@ use contracts::todo::Todo;
 use contracts::{Actor, ActorKind, Kind};
 use rpc::RpcError;
 
-/// An Agent, or a Workstream whose Door has run: only these have a Context.
 fn is_agent(node: &RailNode) -> bool {
     match node.kind() {
         NodeKind::Group | NodeKind::Extension => false,
@@ -35,7 +31,6 @@ pub(crate) fn compose_as(
     })
 }
 
-/// E2: the Context of Agent `id`. `nodes` is `rail.tree`, in Rail order.
 pub(crate) fn compose(nodes: &[RailNode], todos: &[Todo], id: &str) -> Result<Context, RpcError> {
     let node = nodes
         .iter()
@@ -46,11 +41,9 @@ pub(crate) fn compose(nodes: &[RailNode], todos: &[Todo], id: &str) -> Result<Co
             .cloned()
             .ok_or_else(|| RpcError::internal(format!("{} has no Status", node.name)))
     };
-    // Organizational placement does not introduce a coordinator or replace the Door.
     let parent = node
         .ancestors(nodes)
         .find(|above| above.kind() != NodeKind::Group);
-    // A7494b: a nested Mode keeps its starter as Parent but asks the user.
     let ask = match parent {
         Some(_)
             if node
@@ -123,8 +116,6 @@ fn kind_word(kind: Kind) -> &'static str {
     }
 }
 
-/// E3, E9: `context` in words, the Rail name, then one line each for the parent, whom to ask, every peer and every Todo.
-/// `door` is whether the Agent to ask is a Workstream's Door; any other Agent is only its parent.
 fn words(context: &Context, door: bool) -> String {
     let mut lines = vec![format!(
         "Your Rail name is {}. Say it, never an id, when you speak of yourself or another Agent.",
@@ -170,7 +161,6 @@ fn words(context: &Context, door: bool) -> String {
     lines.join("\n")
 }
 
-/// Naming instructions belong beside the live Rail identity, never in a shared Brief file.
 pub(crate) fn naming(
     text: String,
     settings: &contracts::project::NamingSettings,
@@ -206,7 +196,6 @@ pub(crate) fn naming(
     )
 }
 
-/// E3: what `rup context` prints for `context`'s Agent, in the vendor's own shape.
 #[cfg(test)]
 pub(crate) fn brief(nodes: &[RailNode], context: &Context) -> contracts::agent::Brief {
     contracts::agent::Brief {
@@ -326,8 +315,6 @@ mod tests {
         }
     }
 
-    /// Door `m` (a Workstream with a Door) holding `a` and `b`; plain Workstream `g` holding `c`; a
-    /// sibling Door `n` beside `m`.
     fn rail() -> Vec<RailNode> {
         vec![
             node("1", NodeKind::Workstream, "m", None, true),
@@ -374,7 +361,6 @@ mod tests {
 
         assert_eq!(context.parent, None);
         assert_eq!(context.ask.to, "you");
-        // A sibling Door at the root is a peer; a plain Group and a Terminal are not.
         let peers: Vec<_> = context.peers.iter().map(|peer| peer.id.as_str()).collect();
         assert_eq!(peers, ["1", "7"]);
     }

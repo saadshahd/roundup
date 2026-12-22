@@ -1,7 +1,3 @@
-//! HU32: with the switch on, a note to a running CI Agent is pushed to the run's notes ref and
-//! reaches the Agent once when its turn ends; with it off, roundup offers no note.
-//! GitHub is a fake `gh` and a local bare `origin`: no network, no `claude`.
-
 use std::collections::BTreeSet;
 
 use contracts::Kind;

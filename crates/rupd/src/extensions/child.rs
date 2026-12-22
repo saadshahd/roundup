@@ -1,5 +1,3 @@
-//! One Extension's child process: `node` running the runner script, JSON lines over its stdio.
-
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -17,31 +15,24 @@ use tokio::process::ChildStdin;
 use tokio::sync::{Notify, mpsc, oneshot};
 
 pub(super) const RUNNER: &str = include_str!("runner.js");
-/// EP15: how long a child gets, after `stop` and a closed stdin, to end before it is killed.
 pub(super) const GRACE: std::time::Duration = std::time::Duration::from_secs(5);
-/// EP14: the most of a child's stderr kept in its log.
 const LOG_CAP: u64 = 256 * 1024;
-/// A line longer than this is not the protocol; the rest of it is dropped.
 const LINE_CAP: usize = 1 << 20;
 const EXIT_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
 
-/// What the child made of one run.
 pub(super) struct Ran {
     pub answer: Option<Value>,
     pub failure: Option<String>,
 }
 
-/// What `register` declared, or why it did not.
 pub(super) type Registered = Result<Vec<Value>, String>;
 
-/// What the child asked of the host: a `$` call to answer.
 pub(super) struct Call {
     pub id: u64,
     pub path: String,
     pub params: Value,
 }
 
-/// What the child showed: a panel to draw for Ask `ask`, or a line of its own state.
 pub(super) enum Shown {
     Panel { ask: u32, panel: Panel },
     Health { note: String },
@@ -60,17 +51,14 @@ pub(super) struct Child {
     deciding: Mutex<HashMap<String, Deciding>>,
     next: AtomicU64,
     stop: Notify,
-    /// True once the process has ended.
     gone: tokio::sync::watch::Sender<bool>,
 }
 
-/// How the process ended: the runs in flight, and its exit code (none when a signal ended it).
 pub(super) struct Ended {
     pub in_flight: usize,
     pub code: Option<i32>,
 }
 
-/// A started child: the handle, the answer of its `register`, its calls, and its end.
 pub(super) struct Started {
     pub child: std::sync::Arc<Child>,
     pub registered: oneshot::Receiver<Registered>,
@@ -134,7 +122,6 @@ impl Child {
         let driven = std::sync::Arc::clone(&child);
         tokio::spawn(async move {
             let mut registered_tx = Some(registered_tx);
-            // EP5: first on stdin, before any run or answer can be sent.
             let _ = driven
                 .send(&ToExtension::Hello {
                     offers: vec![
@@ -171,7 +158,6 @@ impl Child {
                     Err(err) => driven.refuse_malformed_show(&line, &err).await,
                 }
             }
-            // The end of its output is usually its exit; give the code a moment to arrive.
             let code = match tokio::time::timeout(EXIT_WAIT, process.wait()).await {
                 Ok(Ok(status)) => status.code(),
                 _ => {
@@ -327,9 +313,6 @@ impl Child {
         }
     }
 
-    /// EP8: a `show` whose panel is not a panel (an unknown kind, a missing field) is answered
-    /// `refused` with the cause, so its Extension is never left waiting; any other frame this
-    /// side does not know is ignored.
     async fn refuse_malformed_show(&self, line: &[u8], err: &serde_json::Error) {
         let Ok(frame) = serde_json::from_slice::<Value>(line) else {
             return;
@@ -362,7 +345,6 @@ impl Child {
         self.stdin.lock().await.write_all(&line).await
     }
 
-    /// Runs `name` in the child. `None` when the child ended before it answered.
     pub(super) async fn run(
         &self,
         name: &str,
@@ -394,7 +376,6 @@ impl Child {
         }
     }
 
-    /// Answers a `$` call of the child.
     pub(super) async fn answer(&self, id: u64, answer: Result<Value, rpc::RpcError>) {
         let message = match answer {
             Ok(result) => ToExtension::CallResult {
@@ -414,13 +395,10 @@ impl Child {
         let _ = self.send(&message).await;
     }
 
-    /// Ends the process now.
     pub(super) fn stop(&self) {
         self.stop.notify_one();
     }
 
-    /// EP15: tells the process to stop, closes its stdin, and kills it if it is still there
-    /// after `GRACE`. Returns once the process is gone.
     pub(super) async fn end(&self, reason: StopReason) {
         let _ = self.send(&ToExtension::Stop { reason }).await;
         let _ = self.stdin.lock().await.shutdown().await;
@@ -435,7 +413,6 @@ impl Child {
     }
 }
 
-/// EP14: the child's stderr, copied to `file` up to `LOG_CAP` bytes and then only drained.
 async fn keep_log(mut stderr: tokio::process::ChildStderr, mut file: Option<std::fs::File>) {
     use std::io::Write;
     use tokio::io::AsyncReadExt;
@@ -458,7 +435,6 @@ async fn keep_log(mut stderr: tokio::process::ChildStderr, mut file: Option<std:
     }
 }
 
-/// Reads one line into `line`, keeping at most `LINE_CAP` bytes of it. `false` at end of input.
 async fn read_line(
     reader: &mut BufReader<tokio::process::ChildStdout>,
     line: &mut Vec<u8>,
