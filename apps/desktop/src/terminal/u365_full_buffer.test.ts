@@ -11,10 +11,8 @@ const COLS = 10;
 
 const ALTERNATE = "\x1b[?1049h\x1b[H";
 
-/** Far above what one lookup needs, so a walk that never ends fails here instead of hanging the run. */
 const READS = 1000;
 
-/** A Terminal showing `text`, whose row reads throw past `READS`. */
 const counted = async (text: string, scrollback = 1000) => {
   const terminal = new Terminal({ cols: COLS, rows: ROWS, scrollback, allowProposedApi: true });
 
