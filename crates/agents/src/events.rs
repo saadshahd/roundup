@@ -53,6 +53,27 @@ pub(super) struct State {
     pub(super) links: crate::links::Links,
 }
 
+impl State {
+    pub(super) fn new(
+        channel_deadline: Duration,
+        stop_model: Arc<dyn crate::StopModel>,
+        links_model: Arc<dyn crate::LinksModel>,
+    ) -> Self {
+        Self {
+            later: Default::default(),
+            observed: Default::default(),
+            foreign_starts: Default::default(),
+            table_reads: Default::default(),
+            retry_ends: Default::default(),
+            channel_deadline,
+            inbox: Default::default(),
+            stop_model,
+            links_model,
+            links: Default::default(),
+        }
+    }
+}
+
 impl Drop for State {
     fn drop(&mut self) {
         // Receiver shutdown holds only the notification, so Project teardown must wake it.
