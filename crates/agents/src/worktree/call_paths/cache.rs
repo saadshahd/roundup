@@ -1,6 +1,3 @@
-//! CP6: the old side, a merge base exported once into `<cache>/call-paths/<commit>/`, written
-//! whole (a temporary sibling renamed into place) and bounded to the last four.
-
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
@@ -10,7 +7,6 @@ const KEEP: usize = 4;
 const MARKER: &str = "complete";
 
 impl Git {
-    /// The export of `commit` under `cache`, made if absent. Reads the repository only.
     pub(super) fn export_commit(
         &self,
         repo: &Path,
@@ -19,7 +15,6 @@ impl Git {
     ) -> Result<PathBuf, String> {
         let root = cache.join("call-paths");
         std::fs::create_dir_all(&root).map_err(|err| err.to_string())?;
-        // One trace runs at a time, so a temporary directory is an interrupted export.
         for entry in std::fs::read_dir(&root)
             .map_err(|err| err.to_string())?
             .flatten()
@@ -34,7 +29,6 @@ impl Git {
         }
         let entry = root.join(commit);
         if entry.join(MARKER).exists() {
-            // Touch the marker: the oldest marker is the first evicted.
             let _ = std::fs::write(entry.join(MARKER), "");
             return Ok(entry);
         }
@@ -61,7 +55,6 @@ impl Git {
         Ok(entry)
     }
 
-    /// `commit`'s tree extracted into `dest`: `git archive` into `tar`.
     pub(super) fn archive(&self, repo: &Path, commit: &str, dest: &Path) -> Result<(), String> {
         let mut archive = rpc::busy::command("git")
             .env("PATH", &self.path)
@@ -86,8 +79,6 @@ impl Git {
     }
 }
 
-/// RA2: the target directories of Rust traces, one per commit, bounded to the last four. The
-/// directories of `current` stay, and are touched so they are the newest.
 pub(super) fn prune_targets(targets: &Path, current: &[&str]) {
     for commit in current {
         let _ = std::fs::create_dir_all(targets.join(commit));
@@ -110,8 +101,6 @@ pub(super) fn prune_targets(targets: &Path, current: &[&str]) {
     }
 }
 
-/// Each `node_modules` directory of `tree` linked at its path in `export`, so the old side
-/// resolves packages through the new tree's. True when any was linked.
 pub(super) fn link_dependencies(tree: &Path, export: &Path) -> bool {
     let mut linked = false;
     let mut stack = vec![(tree.to_owned(), 0)];

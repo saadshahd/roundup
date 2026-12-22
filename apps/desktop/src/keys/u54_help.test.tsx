@@ -13,7 +13,6 @@ import { chunkImports, loadChunksOnIdle } from "../app/idleChunks";
 
 afterEach(cleanup);
 
-/** A terminal screen with a focusable field, standing in for xterm's helper textarea (as in `u41_app.test.tsx`). */
 const focusableEmulator = (): EmulatorFactory => () => {
   const field = document.createElement("textarea");
 
@@ -44,13 +43,13 @@ const focusableEmulator = (): EmulatorFactory => () => {
 
 const open = async (prompt = "") => {
   const app = createFakeApp();
-  // AF8717a: an Agent's removal asks nothing, so a probe of the remove chord would remove it; "team" runs a Terminal and asks.
+  // An Agent's removal asks nothing, so a probe of the remove chord would remove it; "team" runs a Terminal and asks.
   app.handlers["terminal.list"] = () => [info("7", { owner: "team" })];
   app.opened.project = { name: "p", path: "/p" };
   app.handlers["terminal.snapshot"] = () => ({ cols: 80, rows: 24, after: 0, data: "" });
   app.handlers["rail.tree"] = () => [
     mode("w", prompt, { name: "lead" }),
-    // U4547e: a Workstream gives the free root Agent a Move destination.
+    // A Workstream gives the free root Agent a Move destination.
     workstream("team"),
     ...["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((id) => agent(id, "idle", "x", { parent: id === "i" ? null : "w" })),
   ];
@@ -87,10 +86,9 @@ const MODS = [
   { altKey: true, shiftKey: true },
 ];
 
-// `⌘N` selects the new Agent, which ends what Forward would reopen (U5242c), so the sweep presses it last.
+// `⌘N` selects the new Agent, which ends what Forward would reopen, so the sweep presses it last.
 const CODES = [..."ABCDEFGHIJKLMOPQRSTUVWXYZ"].map((letter) => `Key${letter}`).concat([..."0123456789"].map((digit) => `Digit${digit}`), ["BracketLeft", "BracketRight", "Period", "Comma", "Backspace", "Backslash", "Slash", "KeyN"]);
 
-/** Every modified press that something in the webview binds, by `preventDefault`, from a Rail row outside any Terminal. */
 const MODAL_PRESSES = ["meta+shift+KeyF", "meta+shift+KeyM", "meta+shift+KeyP", "alt+meta+KeyT"];
 
 const boundPresses = async (from: Element, modSets: readonly KeyboardEventInit[] = MODS, codes: string[] = CODES, skip: readonly string[] = []): Promise<string[]> => {
@@ -123,7 +121,7 @@ const boundPresses = async (from: Element, modSets: readonly KeyboardEventInit[]
         // `⌥⌘T` opens the capture field, a modal layer that would take every later probe.
         document.querySelector(".capture-field")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 
-        // U3799's App view must close before the next scope probe, preserving its original focus.
+        // The App view must close before the next scope probe, preserving its original focus.
         document.querySelector('.settings-view[aria-label="Settings"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 
         // `⇧⌘M` opens the Mode dialog, a modal layer that would take every later probe.
@@ -161,8 +159,6 @@ const boundPresses = async (from: Element, modSets: readonly KeyboardEventInit[]
 };
 
 describe("u54 keyboard help", () => {
-  // U2241's rendered-list proof is u5919c_help_keeps_commands_removed_from_project;
-  // u480_u54_help_stays_in_step_with_the_chords_bound_in_the_webview and u2241_no_other_chord_is_taken_at_app_scope retain the binding boundary.
   it("u5919c_help_keeps_commands_removed_from_project", async () => {
     await open();
     rowOf("a").focus();
@@ -176,7 +172,6 @@ describe("u54 keyboard help", () => {
 
     const shown = [...panel!.querySelectorAll(".key-chips")].map(chip => chip.textContent);
 
-    // U5919c: Help keeps the full inventory, independently of Project membership.
     for (const row of CHORD_ROWS.filter(row => !row.inFirstRun && row.name !== "terminal.find")) {
       expect(shown, row.name).toContain(row.keys);
     }
@@ -221,7 +216,6 @@ describe("u54 keyboard help", () => {
     await waitFor(() => expect(document.querySelector(".pane-screen textarea")).not.toBeNull());
 
     expect(question(document.querySelector(".pane-screen textarea")!)).toBe(false);
-    // U4324b now proves body/first-run Help; U4324a supersedes the old nowhere exclusion.
     expect(help()).toBeNull();
   });
 
@@ -256,7 +250,7 @@ describe("u54 keyboard help", () => {
     await openInTeam();
 
     const listed = CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inRail && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).sort();
-    // Arrow keys are probed for `⌘` alone: the Terminal tabs bind them with other modifiers too (U2230).
+    // Arrow keys are probed for `⌘` alone: the Terminal tabs bind them with other modifiers too.
     const outsideTerminal = document.querySelector<HTMLElement>(".rail-tree")!;
     outsideTerminal.focus();
     const bound = [...new Set([...(await boundPresses(outsideTerminal, MODS, CODES, MODAL_PRESSES)), ...(await boundPresses(outsideTerminal, [{ metaKey: true }], ["ArrowUp", "ArrowDown"])), ...(await boundPresses(outsideTerminal, [{ altKey: true, metaKey: true }], ["KeyN"]))])].sort();
@@ -282,7 +276,7 @@ describe("u54 keyboard help", () => {
 
     const row = rowOf("team");
 
-    // The tree types ahead on ⌥ and a letter, which a Mac makes into another character and Help lists as no chord (U520); ⌥1 to ⌥9 bind from the Terminal's probe above.
+    // The tree types ahead on ⌥ and a letter, which a Mac makes into another character and Help lists as no chord; ⌥1 to ⌥9 bind from the Terminal's probe above.
     // ⌘A is the tree's select-all, which one selected row makes no chord either.
     const railPresses = await boundPresses(row, MODS.filter((mods) => !("altKey" in mods)), CODES.filter((code) => code !== "KeyA" && code !== "BracketRight"));
 
@@ -294,7 +288,7 @@ describe("u54 keyboard help", () => {
       railOnly.push(...(await boundPresses(row, [{ metaKey: true }], [code])));
     }
 
-    // U4547d: unmodified R binds only on a focused Mode row.
+    // Unmodified R binds only on a focused Mode row.
     const mode = rowOf("lead");
     mode.focus();
     const restart = new KeyboardEvent("keydown", { key: "r", code: "KeyR", bubbles: true, cancelable: true });
@@ -302,7 +296,7 @@ describe("u54 keyboard help", () => {
 
     if (restart.defaultPrevented) railOnly.push(pressOf(restart));
 
-    // U4547e: unmodified M binds only on a focused root Agent with a destination.
+    // Unmodified M binds only on a focused root Agent with a destination.
     const free = rowOf("i");
     free.focus();
     const move = new KeyboardEvent("keydown", { key: "m", code: "KeyM", bubbles: true, cancelable: true });

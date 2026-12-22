@@ -8,7 +8,6 @@ import { RpcError } from "../app/seam";
 import { agent } from "../testing/nodes";
 import { openTabs, path, tab, projectTablist, projectTabs } from "./stripFixture";
 
-// jsdom has no layout; Ark excludes zero-size controls from its focus targets.
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(20);
   vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1024);
@@ -155,7 +154,6 @@ describe("u184 close with a question", () => {
   });
 });
 
-/** A 100 px strip over five 60 px tabs: `c`, `d` and `e` start at or past its right edge. */
 const withLayout = async (run: () => Promise<void>) => {
   const spies = [
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(100),
@@ -242,7 +240,6 @@ describe("u184 overflow", () => {
     await withLayout(async () => {
       const list = screen.getByRole("tablist", { name: "Projects" });
 
-      // Scrolled to the end: `a` and `b` lie left of the view, and `b` carries a mark.
       Object.defineProperty(list, "scrollLeft", { configurable: true, value: 200 });
       fireEvent.scroll(list);
       flush();

@@ -28,7 +28,6 @@ import "./capture.styles.css";
 
 let optimistic = 0;
 
-/** U3713 to U3716, U3737, U3740: `⌘K T` or `⇧⌘T` opens a one-line field. `⏎` files an Unassigned Todo and closes it, `⇧⏎` files and keeps it open, Escape cancels. The row shows before the Daemon answers; a failed create puts the text back with the cause. `open` true opens it, by the native panel when the App has one; every opening and closing goes back through `onOpenChange`. */
 export const Capture = (props: { onFile: (() => void) | undefined; onNativeOpen?: (open: boolean) => void; open?: boolean; onOpenChange?: (open: boolean) => void }) => {
   const connected = useConnectedProject();
   const todos = useTodoList();
@@ -42,7 +41,6 @@ export const Capture = (props: { onFile: (() => void) | undefined; onNativeOpen?
   const { drafts } = connected;
   const destination = { surface: "capture", object: "todo-capture", recipient: null };
 
-  // A draft from before the target was kept reads as one with no captured target.
   const captureSchema = v.object({
     text: v.string(), targetCaptured: v.optional(v.boolean(), false), targetOwner: v.optional(v.nullable(v.string()), null),
     targetOwnerName: v.optional(v.nullable(v.string()), null), targetHome: v.optional(v.nullable(v.string()), null), targetHomeName: v.optional(v.nullable(v.string()), null),
@@ -55,7 +53,6 @@ export const Capture = (props: { onFile: (() => void) | undefined; onNativeOpen?
   const records = () => drafts.list().filter(each => each.destination.surface === destination.surface
     && each.destination.object === destination.object && each.destination.recipient === null);
 
-  /** The field's draft while it is still the user's to edit: never one sent and unanswered. */
   const current = () => {
     const latest = draft.draft();
 
@@ -81,7 +78,6 @@ export const Capture = (props: { onFile: (() => void) | undefined; onNativeOpen?
   };
 
   createEffect(createMemo(() => open() || nativeOpen()), editing => editing ? drafts.editor(destination) : undefined);
-  /** U3746: a Todo created whose move was refused, kept with the title it was filed under so a retry of the same text moves it instead of creating another. */
   let stranded: { title: string; id: number } | null = null;
   const [failure, setFailure] = createSignal<string | null>(null);
   const problem = dismissable(() => drafts.problem() ? copy.draftRetention(connected.project.name, copy.leaderShortCapture, drafts.problem()!.cause) : null);
@@ -89,7 +85,6 @@ export const Capture = (props: { onFile: (() => void) | undefined; onNativeOpen?
   let input: HTMLTextAreaElement | undefined;
   let panel: HTMLElement | undefined;
 
-  /** U3740: what the selection gives a new Todo, read when the line shows and when `⏎` files, so the two agree. */
   const selectedTarget = () => {
     const nodes = connected.rail.nodes;
     const node = nodes.find(each => each.id === connected.rail.selected());
@@ -162,10 +157,8 @@ export const Capture = (props: { onFile: (() => void) | undefined; onNativeOpen?
     let hide = () => {};
 
     let made = false;
-    // Enter and the button are the user's Save: a recovered capture goes out only on them.
     draft.save();
 
-    // Submitted: the row shows and the field clears before the Daemon answers.
     const submitted = () => {
       stranded = null;
       const row: TodoRow = { id: --optimistic, title, done: false, revision: 1, blockers: [], blocked: false, created_at: 0, updated_at: 0, creator: USER, home, owner, refs: [], priority: null, pr: null };
@@ -210,9 +203,7 @@ export const Capture = (props: { onFile: (() => void) | undefined; onNativeOpen?
     refuse(sent);
   };
 
-  /** A capture that did not apply says why, and Capture reopens where the user typed it. */
   const refuse = (sent: Unapplied) => {
-    // The empty next editor is disposable; a newer nonempty draft stays current.
     if (sent.kind === "refused" && outcomeOf(sent.error) === "failed" && text() === "" && current()) void draft.discard();
     setFailure(sentFailure(sent));
 
@@ -227,7 +218,6 @@ export const Capture = (props: { onFile: (() => void) | undefined; onNativeOpen?
   const nativeShow = () => {
     if (nativeOpen() || open()) return;
 
-    // A request the modal layer refuses is declined, so a controlled `open` does not stay true.
     if (modalOpen()) return void props.onOpenChange?.(false);
 
     setSession(`${identity}:${++shows}`);
@@ -239,8 +229,6 @@ export const Capture = (props: { onFile: (() => void) | undefined; onNativeOpen?
     void port?.show().then(publish).catch(error => {
       const message = `${copy.captureATodo}: ${String(error)}`;
       setFailure(message);
-      // The connection outlives this Capture. Resolve App's live registration only after
-      // the user returns to this Project and explicitly chooses recovery.
       connected.rail.commandFailure.show(message, null, "rail", () => {
         const action = captureActions(null).find(action => action.label === copy.captureATodo && action.value.startsWith("action:chord:"));
 
@@ -264,7 +252,6 @@ export const Capture = (props: { onFile: (() => void) | undefined; onNativeOpen?
   };
 
   if (port) {
-    // U6249d F6: the seam retries a subscription, and the user cannot act on its exhaustion, so the App log holds the cause.
     onCleanup(untrack(() => port.onRequested(nativeShow)));
     onCleanup(untrack(() => port.onAction(action => {
       if (!nativeOpen()) return;

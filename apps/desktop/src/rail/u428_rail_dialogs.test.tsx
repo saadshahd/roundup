@@ -36,7 +36,6 @@ it("u428_a_dialog_remount_still_returns_focus_to_the_row", async () => {
   await app.pickMenu(copy.saveAsMode);
   const field = await screen.findByRole("textbox", { name: copy.name });
 
-  // The row remounts under its Workstream while the dialog is open, so the element that opened it is gone and only `finalFocus` finds the row.
   tree[1] = agent("b", "idle", "idle", { can_save_as_mode: true, parent: "w" });
   await rail.refresh();
   fireEvent.keyDown(field, { key: "Escape" });

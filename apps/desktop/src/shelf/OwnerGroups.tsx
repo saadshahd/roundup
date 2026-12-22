@@ -26,28 +26,20 @@ const groupIds = <T,>(groups: readonly OwnerGroup<T>[]): string[] => groups.flat
 /** Nonempty owner groups use the existing tree so explicit folds survive item refetches. */
 export const OwnerGroups = <T,>(props: {
   groups: Accessor<readonly OwnerGroup<T>[]>;
-  /** A drag preserves the order of its nonempty destinations. */
   dragging: Accessor<boolean>;
   /** A list may retain finishing rows while its count already reflects the refetched state. */
   detail?: (group: OwnerGroup<T>) => JSX.Element;
   target?: Accessor<string | null>;
   mark?: (group: OwnerGroup<T>) => JSX.Element;
   count?: (group: OwnerGroup<T>) => number;
-  /** U3720: the group a reassigned Todo arrived in; it unfolds so the row can take focus. */
   reveal: Accessor<string | null>;
   arrivals?: Accessor<readonly string[]>;
-  /** A Todo filed before groups first mount starts its new group expanded. */
   unfold?: Accessor<number>;
-  /** U4457: the group a Rail Agent's Pads control asks for; it unfolds, scrolls into view and takes focus, then `onFocused` ends the request. */
   focus?: Accessor<string | null>;
-  /** A Todo request lands on the first counted item rather than its owner's header. */
   focusItem?: () => HTMLElement | null;
   onFocused?: () => void;
-  /** U3730: the group named like the scope (a selected Agent's own) shows no header, so the scope's name appears once. */
   bare?: Accessor<string | null>;
-  /** U3770: completion effects only play in expanded groups. */
   onClosedChange?: (ids: readonly string[]) => void;
-  /** The tree's accessible name; the tab names its one tree. */
   label?: string;
   children: (group: Accessor<OwnerGroup<T>>) => JSX.Element;
 }) => {
@@ -74,7 +66,7 @@ export const OwnerGroups = <T,>(props: {
 
     if (!props.dragging()) return groups;
 
-    // U3710, U3718: append newly revealed targets and hold their places even when an owner's Todos change mid-drag.
+    // Append newly revealed targets and hold their places even when an owner's Todos change mid-drag.
     const order = new Map(previous.map((group, at) => [group.id, at]));
 
     return groups.toSorted((a, b) => (order.get(a.id) ?? groups.length) - (order.get(b.id) ?? groups.length));

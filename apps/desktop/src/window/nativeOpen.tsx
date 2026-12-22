@@ -13,30 +13,22 @@ import { inProject, isPlaceLink, keyOfPath } from "./linkRoute";
 import type { ShelfTab } from "../shelf/frame";
 import { isDoor } from "../state/doorNode";
 
-/** An OS request, or a `roundup://` link clicked in a surface of the Project at `surface` (U6249c1). */
 export type OpenRequest = Extract<NativeOpen, { kind: "project" }> | { kind: "link"; url: string; surface?: string | undefined };
 
 const INVALID_PARAMS = -32602;
 
-/** Native open requests stay out of the startup entry; App loads this once mounted, under its own owner, and routes each request to the returned handler. */
 export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup, untrack }, app, projects, connectionOf, item, walk, fail, openShelf }: {
   solid: Pick<typeof Solid, "createEffect" | "createSignal" | "onCleanup" | "untrack">;
   app: App;
   projects: Pick<ProjectsState, "select" | "open" | "active">;
   connectionOf: (path: string) => ConnectedProject | undefined;
-  /** The Drawer body for a linked Pad or Todo; its Drawers stay in the entry that already holds them. */
   item: (content: LinkContent, fail: (message: string) => void) => JSX.Element;
-  /** PW2: the Drawer body of a walk link; `finish` is PW5's end of the walk. */
   walk: (content: Extract<LinkContent, { kind: "pad" }>, path: string, finish: () => void) => JSX.Element;
-  /** An `action` is the one thing the user can do about the failure; the App shows it beside a dismissal. */
   fail: (message: string | null, action?: { label: string; run: () => void }) => void;
-  /** PL1: the Bench opens at `tab`, whatever else the App shows. */
   openShelf: (tab: ShelfTab) => void;
 }) => {
-  /** PW5: where a clicked link came from, by the focus its click captured. */
   const origins = new WeakMap<object, { url: string; before: Element | null }>();
 
-  /** PW5: the Agent whose Terminal showed the clicked link: the Terminal with focus when it was clicked, as a Door's own or a child Terminal's owner. */
   const senderOf = (path: string, before: Element | null) => {
     const rail = connectionOf(path)?.rail;
     const terminal = before?.closest<HTMLElement>("[data-terminal]")?.dataset.terminal;
@@ -48,7 +40,6 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
     return owner !== undefined && owner !== path && rail.nodes.some(node => node.id === owner) ? owner : null;
   };
 
-  /** PW5: Finish focuses the sender's Terminal and tells it once; a walk with no sender, or one that is gone, returns focus where it was and tells no one. */
   const finishWalk = async (path: string, url: string, before: Element | null, name: string) => {
     const project = connectionOf(path);
     const sender = senderOf(path, before);
@@ -93,7 +84,6 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
     if (!target || !open) return;
     const content = target.content;
 
-    // Selecting another destination would remove the newer input even without moving focus.
     if ((content.kind === "agent" || content.kind === "workstream") && target.focus.signal().aborted) {
       setLinked(null);
 
@@ -113,7 +103,6 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
         ?? open.rail.terminals().find(terminal => terminal.id === content.id)?.owner;
 
       open.rail.select(owner === target.path ? null : owner ?? null);
-      // The active Project mounts its existing Bubble listener after selection.
       queueMicrotask(() => window.dispatchEvent(new CustomEvent(REVEAL_BUBBLE, { detail: content.id })));
     } else {
       openItem(open, target, content);
@@ -126,14 +115,12 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
   const queue = new PQueue({ concurrency: 1 });
   onCleanup(() => { stopped = true; });
 
-  /** U6249c3: the recent Project, not open, whose key the link names. */
   const closedProject = async (url: string) => {
     const key = URL.canParse(url) ? new URL(url).searchParams.get("project") : null;
 
     if (key === null) return undefined;
 
     for (const path of await app.recentProjects()) {
-      // The Daemon names its folder from the canonical path; a path that cannot be resolved (gone) is skipped.
       const canonical = await app.canonicalProjectPath(path).catch(() => null);
 
       if (canonical !== null && await keyOfPath(canonical) === key) return { path, name: path.split("/").findLast(Boolean) ?? path };
@@ -142,10 +129,8 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
     return undefined;
   };
 
-  // The place route loads with the first place link, so this module's own load stays what it was.
   const route = async (surface: string | undefined, url: string) => (await import("./place")).createPlaceRoute({ app, projects, connectionOf, openShelf, fail })(surface, url);
 
-  /** The failures of every running Project that answered the link; `null` when one opened it or the cause belongs in the log. */
   const readFrom = async (running: readonly { path: string }[], url: string, focus: ReturnType<typeof captureFocus>) => {
     const failures: string[] = [];
 
@@ -160,10 +145,8 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
       } catch (error) {
         if (!(error instanceof Error)) throw error;
 
-        // Only the link's own Project names its cause; every other Project answers that it is not theirs.
         if (error instanceof RpcError && error.data?.kind === "other-project") continue;
 
-        // U6249c3: the user cannot fix a link no Project can parse; the App log holds the cause.
         if (error instanceof RpcError && error.code === INVALID_PARAMS) {
           console.warn(linkCopy.notOpened(url, plainFailure(error)));
 
@@ -185,13 +168,10 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
 
       return;
     }
-    // Only link.read parses and authorizes the URL. A foreign Project cannot resolve
-    // a same-named object; unopened Projects are never discovered from filesystem names.
 
     const surface = request.surface;
     const url = surface === undefined ? request.url : await inProject(app.forProject(surface), request.url);
 
-    // The surface's own Project answers first, so a project-less link is read once, by its owner.
     const running = (await app.projects()).filter(project => project.running)
       .sort((a, b) => Number(b.path === surface) - Number(a.path === surface));
 
@@ -208,7 +188,6 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
   };
 
   const open = (request: OpenRequest, offer = true) => {
-    // PL1, PL2: a place is no object, so no Daemon reads it.
     if (request.kind === "link" && isPlaceLink(request.url)) return void route(request.surface, request.url).catch(error => fail(String(error)));
 
     const focus = captureFocus(true);
@@ -221,7 +200,6 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
   const isNativeAnchor = (anchor: HTMLAnchorElement) =>
     anchor.hasAttribute("data-native-link") || /^roundup:\/\//i.test((anchor.getAttribute("href") ?? "").trim());
 
-  // Native anchors use the same authorization and destination route as an OS link.
   const activate = (event: MouseEvent) => {
     const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-native-link], a[href]") : null;
 

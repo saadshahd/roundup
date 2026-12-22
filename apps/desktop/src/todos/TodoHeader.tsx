@@ -17,7 +17,6 @@ import { HomePicker } from "./HomePicker";
 import { homeNameOf, homesToOffer } from "./homes";
 import { copy } from "./copy";
 
-/** Header actions retain the displayed Todo's authority and use the existing owner and Home pickers. */
 export const TodoHeader = (props: {
   todo: TodoRow;
   navigation: string | null;

@@ -17,7 +17,6 @@ const padOf = (name: string): Pad => ({ incarnation: `fixture-${name}`, name, te
 
 const TREE = [agent("a1", "working", "x", { name: "auth" }), agent("a2", "working", "x", { name: "docs", order: 1 })];
 
-/** The App on one Project whose Daemon holds `pads`; the Shelf starts closed. */
 const mount = async (pads: Pad[], todos: Todo[] = [], tree = TREE) => {
   const { app } = renderTabs({ p: tree });
   const daemon = app.of(path("p"));
@@ -31,7 +30,6 @@ const control = (id: string) => document.querySelector<HTMLElement>(`[role=treei
 
 const group = (id: string) => document.querySelector<HTMLElement>(`[data-shelf-group="${id}"]`);
 
-/** A group's wrapper holds no state; its body is shown while the group is open, and a bare group has no disclosure row to ask. */
 const expanded = (root: HTMLElement | null) => root ? String(!root.querySelector(":scope > .shelf-group-body")!.hasAttribute("hidden")) : undefined;
 
 describe("u4457 the Pads control opens the Shelf", () => {

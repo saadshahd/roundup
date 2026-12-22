@@ -4,7 +4,7 @@ import { refusedForNoId } from "./callId";
 import { fromBase64 } from "./base64";
 import { removeStoredKeys } from "../state/storage";
 
-/** An earlier version kept a copy of each Terminal's output; the Daemon holds it, so startup removes what is left. */
+/** The Daemon holds each Terminal's output, so startup removes the copies left in storage. */
 export const removeLeftoverScrollback = (): Promise<string | null> => removeStoredKeys("roundup:terminal-scrollback");
 
 const catchUp = async (connected: ConnectedProject, id: string, incarnation: string, after: number) => {

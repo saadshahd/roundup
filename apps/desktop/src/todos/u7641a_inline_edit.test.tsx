@@ -101,7 +101,6 @@ it("u7641a_a_todo_body_saves_as_you_type_and_esc_restores", async () => {
   await waitFor(() => expect(field.isConnected).toBe(false));
   const sent = callsTo(app, "todo.update").length;
 
-  // Text typed inside the pause, then cancelled, comes back neither as a save nor as a recovered draft.
   fireEvent.dblClick(within(drawer()).getByText("Move the cache."));
   const again = await within(drawer()).findByRole<HTMLTextAreaElement>("textbox", { name: "Body" });
   fireEvent.input(again, { target: { value: "cancelled text" } });
@@ -111,7 +110,6 @@ it("u7641a_a_todo_body_saves_as_you_type_and_esc_restores", async () => {
   expect((await within(drawer()).findByRole<HTMLTextAreaElement>("textbox", { name: "Body" })).value).toBe("Move the cache.");
   expect(callsTo(app, "todo.update")).toHaveLength(sent);
 
-  // Leaving inside the pause saves what was typed, once, and keeps no draft.
   const leaving = within(drawer()).getByRole<HTMLTextAreaElement>("textbox", { name: "Body" });
   fireEvent.input(leaving, { target: { value: "typed, then left" } });
   fireEvent.blur(leaving);

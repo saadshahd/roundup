@@ -191,6 +191,7 @@ export type FakeApp = AppSeam & {
   clickStateAlert(agent: string): void;
   /** The first open Project (setting it makes it the only one open), or the error `open_project` fails with. */
   opened: { project: Project | null; failure: RpcError | null };
+  stoppedDaemons: string[];
   /** Opens another Project beside those open, as `open_project` does, and returns its name and path. */
   add(path: string, name?: string): Project;
   /** The fake Daemon of one open Project: `app` itself for the first, and one with its own calls, handlers, events for any other (S8). */
@@ -340,6 +341,7 @@ export const createFakeApp = (): FakeApp => {
     menuLabels: () => (app.shownMenus.at(-1)?.items ?? []).map((item) => item.label),
     saveImageFailure: null,
     savedImagePath: "/Users/me/Library/Caches/roundup-pasted/pasted-1-abcd1234.png",
+    stoppedDaemons: [],
     opened: {
       get project() {
         return open[0] ?? null;
@@ -410,6 +412,10 @@ export const createFakeApp = (): FakeApp => {
       open = open.filter((project) => project.path !== path);
       exited.delete(path);
     },
+    stopStuckDaemon: async (path) => {
+      app.stoppedDaemons.push(path);
+      app.opened.failure = null;
+    },
     renameProject: async (path, name, base) => {
       if (!open.some((project) => project.path === path)) throw new RpcError(CONFLICT, `${path} is not open`);
 
@@ -445,6 +451,7 @@ export const createFakeApp = (): FakeApp => {
         add: app.add,
         openProject: app.openProject,
         closeProject: app.closeProject,
+        stopStuckDaemon: app.stopStuckDaemon,
         renameProject: app.renameProject,
         of: app.of,
         forProject: app.forProject,

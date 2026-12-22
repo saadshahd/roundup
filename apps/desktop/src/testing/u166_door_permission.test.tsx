@@ -8,8 +8,6 @@ import { door } from "./nodes";
 
 afterEach(cleanup);
 
-// Native exchange/authorization and transcript receipt remain in
-// b50_note_inbox's a3564a_ and b50_a_note_is_delivered_when_the_transcript_records_it.
 it("u166_selecting_a_requesting_door_keeps_the_other_workstream_idle_after_reopen", async () => {
   const app = createFakeApp();
   const requesting = door("requesting", "needs-you", "native permission");

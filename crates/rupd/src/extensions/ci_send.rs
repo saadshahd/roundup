@@ -1,7 +1,3 @@
-//! HU13: `$.ci.start` and `$.ci.stop`, which an Extension granted `ci` calls to start, answer and
-//! cancel a Todo's CI run through the owner's `gh`. No RPC method, Agent tool or `rup` command
-//! reaches them, so only such an Extension starts a CI Agent.
-
 use std::sync::Arc;
 
 use contracts::Actor;
@@ -169,7 +165,6 @@ impl Host {
         })
     }
 
-    /// Sends what an earlier run of rupd saved and had not sent (NothingLost).
     pub(super) fn run_owed_ci(daemon: Arc<Daemon>) {
         tokio::spawn(async move {
             let sent = match sender(&daemon) {
@@ -182,7 +177,6 @@ impl Host {
         });
     }
 
-    /// StopEndsRuns: a `taken` change of a Todo with a CI hold stops the hold's run.
     pub(super) async fn stop_ci_of_hold(&self, daemon: &Daemon, hold: u64) {
         let stopped = async {
             let sender = sender(daemon)?;

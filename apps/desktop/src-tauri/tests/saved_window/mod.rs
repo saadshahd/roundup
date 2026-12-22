@@ -1,4 +1,3 @@
-//! U3787e: production startup and actual native geometry, on AppKit's main thread.
 use std::{
     sync::mpsc,
     time::{Duration, Instant},
@@ -59,10 +58,6 @@ fn observe(
             let sender = sender.clone();
             window.listen("window-state-restored", move |_| {
                 let window = &restored_window;
-                // This event precedes reveal. Native geometry is applied asynchronously
-                // and the OS may clamp it at reveal, so geometry is asserted after reveal.
-                // Fullscreen changes the monitor work area; retain the normal-display
-                // expectation before reveal can start that transition.
                 sender
                     .send((window.is_visible().unwrap(), expected(window)))
                     .unwrap();
@@ -81,8 +76,6 @@ fn observe(
     let (ready, startup) = mpsc::channel();
     let worker = std::thread::spawn(move || {
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            // Tauri emits Ready after setup finishes constructing the webview;
-            // the earlier restore event alone does not make it discoverable yet.
             startup.recv_timeout(Duration::from_secs(5)).unwrap();
             let (visible_before_reveal, normal_bounds) =
                 restored.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -114,8 +107,6 @@ fn observe(
     worker.join().unwrap().unwrap();
 }
 
-/// Saved 1320x700 at (40, 60), clamped as the restore clamps it to the display under test:
-/// the runner's work area may be smaller than the record, and then the window is moved to it.
 fn expected(main: &tauri::Window) -> Bounds {
     let scale = main.scale_factor().unwrap();
     let area = *main.current_monitor().unwrap().unwrap().work_area();
@@ -150,13 +141,11 @@ pub fn u3787e_restore_uses_saved_normal_bounds() {
             wait(|| {
                 let size = main.outer_size().unwrap().to_logical::<f64>(scale);
                 let position = main.outer_position().unwrap().to_logical::<f64>(scale);
-                // Tao queues resize and reposition separately; width alone can precede the move.
                 (size.width - want_w).abs() <= 1.0
                     && (position.x - want_x).abs() <= 1.0
                     && (position.y - want_y).abs() <= 1.0
             });
             let inner = main.inner_size().unwrap().to_logical::<f64>(scale);
-            // The runner's display and title bar decide the height; the saved one is only an upper bound.
             assert!(inner.height <= want_h + 1.0, "{inner:?} want {want_h}");
             assert!(inner.height >= 100.0, "{inner:?}");
             let position = main.outer_position().unwrap().to_logical::<f64>(scale);
@@ -164,7 +153,6 @@ pub fn u3787e_restore_uses_saved_normal_bounds() {
             assert!((position.y - want_y).abs() <= 1.0, "{position:?}");
             let original = main.outer_size().unwrap();
             let original_position = main.outer_position().unwrap();
-            // Actual native transitions, with native state/geometry as the completion signal.
             for fullscreen in [false, true] {
                 if fullscreen {
                     main.set_fullscreen(true).unwrap();
@@ -205,7 +193,6 @@ pub fn u3787e_restore_uses_saved_normal_bounds() {
                     !main.is_fullscreen().unwrap()
                         && !main.is_maximized().unwrap()
                         && main.outer_size().unwrap() == original
-                        // The exit animation moves the frame back after the size; the panel check below starts from the settled frame.
                         && main.outer_position().unwrap() == original_position
                 });
             }
@@ -230,7 +217,6 @@ pub fn u3787e_restore_uses_saved_normal_bounds() {
     );
 }
 
-// The read is the wait; the deadline bounds a missing native transition, with no fixed delay.
 fn wait(mut completed: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(8);
     while !completed() {
@@ -260,7 +246,6 @@ fn reachable(app: tauri::AppHandle, _: std::path::PathBuf, _: mpsc::Receiver<boo
     let main = app.get_webview_window("main").unwrap();
     let scale = main.scale_factor().unwrap();
     let area = *main.current_monitor().unwrap().unwrap().work_area();
-    // A display narrower than the 1280 minimum can only show its own width.
     let floor = 1280.0_f64.min(f64::from(area.size.width) / scale) - 1.0;
     wait(|| main.inner_size().unwrap().to_logical::<f64>(scale).width >= floor);
     let position = main.outer_position().unwrap();
@@ -329,7 +314,6 @@ fn state_reopens(fullscreen: bool) {
     );
 }
 
-// AppKit's didEnter/didExit notification is the fence between native input operations.
 fn fullscreen_transition(
     main: &tauri::WebviewWindow,
     completed: &mpsc::Receiver<bool>,

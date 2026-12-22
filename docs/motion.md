@@ -428,3 +428,5 @@ focus and unavailable-owner checks remain synchronous. No effect or duration cha
 
 The panel's current accent tick pulses to .35 opacity on `--duration-pulse` (1600 ms,
 ease-in-out, infinite) and does not animate under `prefers-reduced-motion: reduce`.
+
+A sidebar fold holds the centre at its old edge for one style pass, so it follows the Rail in, and the Terminal is fitted once, at the end.

@@ -38,7 +38,6 @@ it("u3523d_listed_candidates_require_user_confirm", async () => {
   render(() => <ToastHost><ConnectedProjectContext value={connected}><ImportPanel onClose={() => {}} /></ConnectedProjectContext></ToastHost>);
   fireEvent.click(screen.getByRole("button", { name: "Start import Agent" }));
   await waitFor(() => expect(connected.importing.listingAgent()).toBe("importer"));
-  // start() releases the controls after its draft persistence acknowledges the launch.
   await waitFor(() => expect(connected.importing.starting()).toBe(false));
   app.emit({ ...event({ name: "rail.changed" }), actor: { kind: "agent", id: "importer", parent: null } });
   fireEvent.click(await screen.findByRole("checkbox", { name: /Listed work/ }));

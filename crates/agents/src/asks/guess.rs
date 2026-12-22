@@ -1,17 +1,13 @@
-//! A8048: the next-Ask guess, one cheap call shared by whoever asks while it runs.
 use super::*;
 use placement::{Guess, GuessRequest};
 
 impl Agents {
-    /// A8048: use the same Adapter program as Door launches.
     pub fn guess_call(&self) -> impl Guess + use<> {
         self.launcher.guess().in_project(&self.shared.project_dir)
     }
 }
 
 impl Asks {
-    /// A8048: one cheap call over the five newest Asks and the Workstreams; a second request
-    /// while it runs shares its answer. A failed or empty call answers `None`, quietly.
     pub(super) async fn ask_guess(&self, _ctx: &Ctx) -> Result<contracts::ask::Guess, RpcError> {
         let shared = self.shared.clone();
         let mut answer = {

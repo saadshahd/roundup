@@ -1,6 +1,3 @@
-//! G2g: what a user waits for from `agent.spawn` to Claude Code's first Terminal frame, split into
-//! roundup's part (the `spawn_trace` stages of G2d) and Claude Code's part (`claude start`).
-
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -16,9 +13,7 @@ use tokio::process::Command;
 use crate::budget::median;
 use crate::measure::{ask, field, first_ping, ms, percentile};
 
-/// Agents started per mode.
 pub const AGENTS: usize = 10;
-/// G2g: roundup's part may not have a p95 above this, in either mode.
 pub const BUDGET_MS: f64 = 300.0;
 
 pub const MODES: [(&str, bool); 2] = [("worktrees on", true), ("worktrees off", false)];
@@ -26,7 +21,6 @@ const STAGES: [&str; 5] = ["plan", "take", "add", "branch", "exec"];
 const FIRST_FRAME_WITHIN: Duration = Duration::from_secs(60);
 const SPARE_WITHIN: Duration = Duration::from_secs(60);
 
-/// One Agent's start: its `spawn_trace` stages and the time from the exec to its first frame, in ms.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Sample {
     pub stages: BTreeMap<String, f64>,
@@ -34,13 +28,11 @@ pub struct Sample {
 }
 
 impl Sample {
-    /// roundup's part: the sum of the `spawn_trace` stages.
     pub fn roundup(&self) -> f64 {
         self.stages.values().sum()
     }
 }
 
-/// Each mode's samples, in the order the Agents started.
 pub type Run = BTreeMap<String, Vec<Sample>>;
 
 #[derive(Debug, Serialize)]
@@ -56,7 +48,6 @@ fn figure(values: Vec<f64>) -> Figure {
     }
 }
 
-/// One mode's figures: each stage, roundup's part and Claude Code's part.
 #[derive(Debug, Serialize)]
 pub struct Summary {
     pub stages: BTreeMap<String, Figure>,
@@ -83,7 +74,6 @@ pub fn summarize(samples: &[Sample]) -> Summary {
     }
 }
 
-/// One row per mode and stage, then the two parts.
 pub fn table(run: &Run) -> Vec<String> {
     let mut lines = Vec::new();
     for (mode, samples) in run {
@@ -105,7 +95,6 @@ pub fn table(run: &Run) -> Vec<String> {
     lines
 }
 
-/// The modes whose roundup part has a p95 over [`BUDGET_MS`], with that p95.
 pub fn over_budget(run: &Run) -> Vec<(String, f64)> {
     run.iter()
         .map(|(mode, samples)| (mode.clone(), summarize(samples).roundup.p95))
@@ -113,7 +102,6 @@ pub fn over_budget(run: &Run) -> Vec<(String, f64)> {
         .collect()
 }
 
-/// Add the run's parts to the report `perf` wrote at `out`, under `spawn`.
 pub fn record(out: &Path, run: &Run) -> io::Result<()> {
     let mut report: Value = match std::fs::read(out) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(io::Error::other)?,
@@ -137,8 +125,6 @@ pub fn record(out: &Path, run: &Run) -> io::Result<()> {
     std::fs::write(out, serde_json::to_vec_pretty(&report)?)
 }
 
-/// The Daemon's `spawn_trace` stages for Agent `id`, and the wall time (ns since the epoch) its
-/// exec stage was logged at.
 pub fn read_trace(log: &str, id: &str) -> io::Result<(BTreeMap<String, f64>, i128)> {
     let mark = format!("spawn_trace id={id} stage=");
     let mut stages = BTreeMap::new();
@@ -194,7 +180,6 @@ fn has_ready_spare(dir: &Path) -> bool {
     })
 }
 
-/// The Agent's first Terminal frame: the Terminal's log is no longer empty.
 async fn wait_for_first_frame(client: &Client, id: &str) -> io::Result<i128> {
     let give_up = Instant::now() + FIRST_FRAME_WITHIN;
     let mut poll = tokio::time::interval(Duration::from_millis(1));
@@ -225,8 +210,6 @@ async fn git(dir: &Path, args: &[&str]) -> io::Result<()> {
     )))
 }
 
-/// Start `agents` Agents one at a time in a fresh Daemon on a clone of `repo`, with `worktrees`
-/// as given, and time each from the `agent.spawn` call to its first Terminal frame.
 async fn one_mode(
     rupd: &Path,
     rup: &Path,
@@ -274,7 +257,6 @@ async fn one_mode(
         let mut samples = Vec::with_capacity(agents);
         for _ in 0..agents {
             if worktrees {
-                // The user starts Agents at their own pace, so each finds the Spare the last one's refill made.
                 let give_up = Instant::now() + SPARE_WITHIN;
                 let mut poll = tokio::time::interval(Duration::from_millis(50));
                 while !has_ready_spare(&data) && Instant::now() < give_up {
@@ -308,7 +290,6 @@ async fn one_mode(
     crate::launch::finish(dir, &mut child, false, result).await
 }
 
-/// G2g: `agents` Agents per mode in `repo`, with the Daemon `rupd` and the program `claude`.
 pub async fn measure(
     rupd: &Path,
     rup: &Path,
@@ -327,7 +308,6 @@ pub async fn measure(
     Ok(run)
 }
 
-/// The first `claude` on `PATH`.
 pub fn find_claude() -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)

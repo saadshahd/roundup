@@ -19,53 +19,37 @@ import { bindSurface } from "../state/surfaceStack";
 import { createCentreRide, railView } from "../rail/slide";
 import { RailToggle } from "../rail/RailToggle";
 
-/** U7156: the strip's head holds the Rail's toggle while the Rail is collapsed; the open Rail's WORKSTREAMS header holds it otherwise. */
 const StripHead = (props: { toggle: { collapsed: boolean; onToggle: () => void } | undefined }) => (
   <Show when={props.toggle}>{(toggle) => <div class="rail-strip-head"><RailToggle collapsed onToggle={toggle().onToggle} /></div>}</Show>
 );
 
-/** How the Shelf sits (U369 to U371): in the layout or not, slid in or out, and whether a change slides. */
 export type ShelfPlacement = { open: boolean; peeking?: boolean; covering?: boolean; rendered: boolean; shown: boolean; animated: boolean; keyed?: boolean; folding?: boolean; maximised?: boolean; onMaximise?: (source: ActivationSource) => void; reducedMotion?: boolean; onClose?: (source?: ActivationSource) => void; onSettle: () => void; attach?: (element: HTMLElement) => void; sliding?: boolean };
 
 const SETTLED: ShelfPlacement = { open: true, rendered: true, shown: true, animated: false, onSettle: () => {} };
 
-/** What the window reports of the Shelf: open, peeking over the centre, or closed. */
 const shelfStateOf = (placement: ShelfPlacement) => placement.open ? "open" : placement.peeking ? "peek" : "closed";
 
-/** The focused element when it sits in the Shelf outside the controls that keep their own keys, else null. */
 const shelfFocusOf = (focus: Element | null): Element | null =>
   focus?.closest(".shelf") && !focus.closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu]") ? focus : null;
 
-/** Rail left, centre right; nesting and columns are never drawn as boxes. The Shelf reserves the centre when it has room; the overlay floats over both; every region starts below the window bar. */
 export const Layout = (props: {
   header: JSX.Element;
-  /** U495 / #1997: bind the common Tabs context's getContentProps({ value: activePath })
-   * here. The panel contains the real Project regions, never the header triggers.
-   * Only the selected Project is rendered; connections and saved state stay in App.
-   * header/ consumes that context's List and Trigger without creating another Root.
-   */
   tabs?: JSX.HTMLAttributes<HTMLDivElement>;
   busy?: boolean;
   rail: JSX.Element;
-  /** U6228: the Rail's collapsed form; it shows in place of `rail` while `widths.collapsed()` holds, and `rail` stays mounted, hidden. */
   railStrip?: JSX.Element;
-  /** U6228: the collapsed Rail is slid out over the centre; it reserves no width. */
   railPeeking?: boolean;
-  /** U6228g: how the Rail slides now: a click's drawer motion, a key's, or the reduced-motion fade. */
   railSlide?: "click" | "key" | "fold" | "fade" | "none" | undefined;
-  /** U6228h: the Rail's edge handle; absent, none shows. */
   railToggle?: { collapsed: boolean; onToggle: () => void } | undefined;
   railOpen?: boolean;
   centre: JSX.Element;
   shelf: JSX.Element;
   shelfTabs?: JSX.Element;
   shelfPlacement?: ShelfPlacement;
-  /** U389, U390: the Rail's and Shelf's widths; without them the Tokens' defaults apply and no Resize edge shows. */
   widths?: Widths;
   overlay: JSX.Element;
   cover?: JSX.Element;
   covered?: boolean;
-  /** Publishes whether the Shelf floats over the centre. */
   onOverlaid?: (overlaid: boolean) => void;
 }) => {
   const [shelfFocus, setShelfFocus] = createSignal<Element | null>(null, { ownedWrite: true });
@@ -82,7 +66,6 @@ export const Layout = (props: {
   let windowElement: HTMLDivElement | undefined;
   const [centreElement, setCentreElement] = createSignal<HTMLElement>();
   const [measured, setMeasured] = createSignal<"reserved" | "overlay">("reserved");
-  // U6224: a peek covers the centre and reserves nothing, so it lays out as the overlay without its scrim.
   const mode = () => placement().covering ? "overlay" : measured();
   createEffect(createMemo(() => mode() === "overlay"), overlaid => { props.onOverlaid?.(overlaid); });
 
@@ -93,7 +76,6 @@ export const Layout = (props: {
     setMeasured(available < parseFloat(style.getPropertyValue("--centre-min-width")) ? "overlay" : "reserved");
   };
 
-  // ResizeObserver sees previews as well as committed and restored panel widths.
   onSettled(() => {
     measure();
 
@@ -107,15 +89,12 @@ export const Layout = (props: {
 
     return () => observer.disconnect();
   });
-  // CF1e: a close's hold applies in one task, and this read would force the whole page's style and layout inside it; it takes a task of its own.
   createEffect(() => props.widths?.style(), () => { if (unmountDeferred()) setTimeout(measure); else measure(); });
-  // Memos: the placement object is rebuilt when any field changes, `sliding` ending included, and that must not start a slide again.
   const shownNow = createMemo(() => placement().shown);
   const coveringNow = createMemo(() => placement().covering);
 
   createEffect(() => [shownNow(), coveringNow()], () => {
     const drawer = windowElement?.querySelector('.drawer[data-open="true"]');
-    // U8075: a Changes fold's close widens the centre at its start, so it holds no refit for the slide's end.
     setShelfSliding(untrack(() => !drawer && mode() === "reserved" && placement().animated && placement().rendered && !(placement().folding && !placement().open)));
   }, { defer: true });
   createEffect(() => placement().sliding === false, stopped => { if (stopped) setShelfSliding(false); });
@@ -125,7 +104,6 @@ export const Layout = (props: {
 
   const maximised = createMemo(() => placement().maximised === true);
 
-  // U3721b: the width before the change, read while the old size still draws.
   createEffect(() => {
     maximised();
 
@@ -138,7 +116,6 @@ export const Layout = (props: {
     maximiseSlide.start(widthBefore, untrack(() => placement().keyed === true), () => setShelfSliding(false));
   }, { defer: true });
 
-  // U3721b: the centre takes its final width once, when the slide ends, never by interpolating it.
   const reserved = createMemo<boolean>((prev = false) => placement().sliding === true ? prev && placement().shown : placement().shown);
   createEffect(() => placement().reducedMotion, reduced => { if (reduced) setShelfSliding(false); });
   onCleanup(() => setShelfSliding(false));

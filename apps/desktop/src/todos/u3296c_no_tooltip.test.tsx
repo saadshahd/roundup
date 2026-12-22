@@ -19,6 +19,5 @@ it("u3296c_selecting_a_todo_opens_no_tooltip", async () => {
   fireEvent.keyDown(second, { key: "Tab" });
   await new Promise((done) => setTimeout(done, 600));
 
-  // An icon-only button (the Drawer's Close) keeps its label Tooltip; no text Tooltip opens.
   expect(screen.queryAllByRole("tooltip").map((tip) => tip.textContent).filter((text) => text === "first" || text === "second")).toEqual([]);
 });

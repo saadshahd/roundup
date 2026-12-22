@@ -20,7 +20,6 @@ export const railStorage = (path: string): RailStorage => storedValue(`roundup:r
 
 type Drafts = ReturnType<typeof draftStorage>;
 
-/** A narrow Rail view of the connected Project’s single reactive draft holder. */
 export const draftsOf = (storage: Drafts) => {
   return {
     records: storage.list, problem: storage.problem,
@@ -42,12 +41,10 @@ export const draftsOf = (storage: Drafts) => {
 
 const dismissedSchema = storageSchema("roundup:dismissed", v.array(v.string()));
 
-/** U5151c: the failures the owner dismissed in one Project. */
 export const dismissalStorage = (path: string) => storedValue(`roundup:dismissed:${path}`, dismissedSchema);
 
 const resumedSchema = storageSchema("roundup:resumed", v.record(v.string(), v.object({ attempt: v.nullable(v.string()), since: v.number() })));
 
-/** U5483c: accepted resumption evidence survives connection replacement without changing the user's Rail layout. */
 export const resumptionStorage = (path: string) => storedValue(`roundup:resumed:${path}`, resumedSchema);
 
 export type ResumptionStorage = Pick<ReturnType<typeof resumptionStorage>, "read" | "write">;

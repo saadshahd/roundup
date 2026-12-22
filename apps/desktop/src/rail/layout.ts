@@ -8,27 +8,23 @@ import { trailWith } from "../ui/TreeView";
 
 const IDLE_FOLD_MS = 60_000;
 
-/** U403: what a folded Workstream shows at its right: the Kinds of the Agents below it, most urgent first, whose length is the Agent count. */
 export type Collapsed = { agents: readonly Kind[] };
 
 export type RailRow =
-  | { kind: "node"; key: string; depth: number; node: RailNode; collapsed: Collapsed | null; trail: number; /** Rows of its own children follow it (U402): its trunk drops from its mark. */ children: boolean }
+  | { kind: "node"; key: string; depth: number; node: RailNode; collapsed: Collapsed | null; trail: number; children: boolean }
   | { kind: "fold"; key: string; depth: number; parent: string; group: "idle" | "internal"; status: Kind; count: number; open: boolean; trail: number };
 
 export type NodeRow = Extract<RailRow, { kind: "node" }>;
 
 export type RailView = {
   collapsed: ReadonlySet<string>;
-  /** Workstreams whose idle branch the user opened. */
   unfolded: ReadonlySet<string | null>;
   now: number;
-  /** U6238a: the selected row; a closed fold never holds it. */
   selected?: string | null;
 };
 
 export { isMode };
 
-/** U403: the Kinds of the Agents below `id`, most urgent first. */
 export const agentKindsBelow = (source: RailSource, id: string, dismissed: (node: RailNode) => boolean = () => false, settled: (node: RailNode) => boolean = () => false): Kind[] =>
   byUrgency(descendantsOf(source, id).flatMap((node) => (node.kind === "agent" && node.alert_level !== "quiet" && node.status && !dismissed(node) && !settled(node) ? [node.status.kind] : [])));
 
@@ -36,7 +32,6 @@ const isFoldedAgent = (node: RailNode, view: RailView): boolean =>
   node.kind === "agent" &&
   (node.status?.kind === "done" || node.status?.kind === "idle" && view.now - node.status.since >= IDLE_FOLD_MS);
 
-/** The id of the fold branch a Workstream's child belongs to, when the Workstream folds it. */
 export const foldIdOf = (node: RailNode, parentId: string | null, view: RailView): string | null =>
   node.kind === "agent" && node.visibility === "internal" ? `internal:${parentId}` : isFoldedAgent(node, view) ? parentId : null;
 
@@ -54,7 +49,6 @@ const mostUrgent = (nodes: readonly RailNode[], members: readonly number[]): Kin
 
 export const laterHead = (tree: RailTopology, at: number): boolean => tree.deferred[at] === true && (tree.parent[at] === -1 || tree.deferred[tree.parent[at]!] !== true);
 
-/** Rows in tree order, with eligible Workstream children behind one reversible idle branch. */
 export const layoutRail = (source: RailSource, view: RailView, section?: RailSection | "later"): RailRow[] => {
   const tree = indexed(source);
 
@@ -101,8 +95,6 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
     foldGroup("idle", folded, parentId, parentId, depth, trail, false);
   };
 
-  /** The trail records which ancestor connectors continue below this row. Its output
-   * may be quadratic on a chain; ancestry searches and sibling sorting are not repeated. */
   const rowsOf = (parent: number, depth: number, trail: number): void => {
     if (tree.starts[parent + 1] === tree.starts[parent + 2]) return;
     const parentId = tree.nodes[parent]?.id ?? null;
@@ -115,7 +107,6 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
     if (parentId !== null) foldRows(parentId, depth, trail, internal, folded);
   };
 
-  /** U5940a: a collapsed row counts only the children in progress, as its expanded Workstream shows them. */
   const settledChild = (node: RailNode): boolean => {
     const parent = node.parent === null ? undefined : tree.nodes[tree.index.get(node.parent) ?? -1];
 

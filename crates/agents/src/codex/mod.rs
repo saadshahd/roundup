@@ -1,8 +1,3 @@
-//! The Codex Adapter (CA1 to CA4, A9254b): the vendor's own TUI run as a black-box PTY (P4). Its
-//! `UserPromptSubmit` hook carries the first prompt for naming only, so its Kind still comes from
-//! its Terminal's program status (PS9.2), folded as every such Adapter's is. Outside this module an
-//! id, a variable, a payload key and a config key are opaque (P8).
-
 mod hook;
 mod launch;
 mod limit;

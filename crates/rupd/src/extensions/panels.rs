@@ -1,6 +1,3 @@
-//! EP8, EP9: the panel an Extension shows. The render counter lives in `project.db`, so a render
-//! id is never minted twice; the checks of a panel and of a click are here.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -22,10 +19,8 @@ use tokio::sync::mpsc;
 use super::child::{Child, Shown as FromChild};
 use super::{Daemon, Host};
 
-/// The most elements one panel holds.
 const MAX_ELEMENTS: usize = 500;
 
-/// The render counter.
 pub(super) struct Renders(Mutex<Connection>);
 
 impl Renders {
@@ -35,20 +30,16 @@ impl Renders {
         Ok(Self(Mutex::new(db)))
     }
 
-    /// The next render id, greater than every one minted before it, whatever restarted since.
     pub(super) fn mint(&self, dir: &str) -> rusqlite::Result<u64> {
         let db = self.0.lock();
         db.execute("INSERT INTO panel_render(dir) VALUES (?1)", [dir])?;
         let id = db.last_insert_rowid();
-        // The counter is AUTOINCREMENT, so pruning the rows before this one keeps no id from
-        // returning.
         db.execute("DELETE FROM panel_render WHERE id < ?1", [id])?;
         Ok(u64::try_from(id).unwrap_or_default())
     }
 }
 
 impl Host {
-    /// EP8, EP10: the panels and `health` notes of one child, in the order it sent them.
     pub(super) async fn answer_shows(
         daemon: Arc<Daemon>,
         dir: String,
@@ -59,7 +50,6 @@ impl Host {
             match frame {
                 FromChild::Health { note } => {
                     daemon.extensions.health(&dir, &child, &note);
-                    // Only the node's note changes: told to the App's Rail read, no alert.
                     daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
                 }
                 FromChild::Problem { cause } => {
@@ -78,7 +68,6 @@ impl Host {
                     };
                     let _ = child.send(&answer).await;
                     if let Some(render) = render {
-                        // Told only the App's panel read: no Toast, badge, count or Inbox row.
                         daemon.bus.emit(
                             Actor::daemon(),
                             EventData::PanelChanged {
@@ -105,8 +94,6 @@ impl Host {
         }
     }
 
-    /// EP8: validates and stores a panel, minting its render. The grant is read now, so an
-    /// Extension not approved for `panel` is refused whatever it sends.
     fn show(&self, dir: &str, child: &Child, panel: Panel) -> Result<u64, Refused> {
         let refuse = |code: &str, cause: String| Refused {
             code: code.into(),
@@ -160,7 +147,6 @@ impl Host {
         Ok(render)
     }
 
-    /// A loaded Extension `dir` that shows `panel`, with no process behind it.
     #[cfg(test)]
     pub(crate) fn show_for_test(&self, dir: &str, panel: Panel) {
         self.state.lock().loaded.insert(
@@ -188,7 +174,6 @@ impl Host {
         );
     }
 
-    /// EP8: the panel `dir` shows now and its `health` note.
     pub(crate) fn panel(&self, dir: &str) -> CurrentPanel {
         let state = self.state.lock();
         let loaded = state.loaded.get(dir);
@@ -201,8 +186,6 @@ impl Host {
         }
     }
 
-    /// EP9: passes a press only for the render an Extension shows now, once, with the action and
-    /// arguments of the element it stored, never the App's.
     pub(crate) async fn click(&self, p: PanelClick) -> Result<(), RpcError> {
         let invalid = |message: String| RpcError::new(code::INVALID_PARAMS, message);
         let stale = || {
@@ -316,15 +299,12 @@ fn pressed<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
     }
 }
 
-/// What an Extension's panel is now: its render, the panel and whether its click was spent.
 pub(super) struct Shown {
     pub render: u64,
     pub panel: Panel,
     pub used: bool,
 }
 
-/// Why `panel` is not a panel roundup draws, or `None`. The kinds, and so plain text without
-/// markup, links or images, are the type's; these are what a type cannot say.
 pub(super) fn invalid(panel: &Panel) -> Option<String> {
     if panel.elements.len() > MAX_ELEMENTS {
         return Some(format!("a panel holds at most {MAX_ELEMENTS} elements"));
@@ -665,7 +645,6 @@ fn columns_cause(panel: &Panel, element: &Element) -> Option<String> {
     }
 }
 
-/// EP25: why a `statechart` is refused: a state or arrow past the caps, a duplicate or empty state id, an empty `open`, or a reference to no state.
 fn chart_cause(
     states: &[ChartState],
     arrows: &[ChartArrow],
@@ -717,7 +696,6 @@ fn children(element: &Element) -> &[String] {
     }
 }
 
-/// A cycle among the elements reachable from the root, as a cause.
 fn cycle(panel: &Panel) -> Option<String> {
     fn walk<'a>(
         elements: &'a BTreeMap<String, Element>,

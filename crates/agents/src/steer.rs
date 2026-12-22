@@ -128,25 +128,29 @@ impl Shared {
             .rail()
             .name_or_gone(id)
             .map_err(|error| SteerError::Refused(PromptError::Rail(error.into())))?;
-        match self.runs().slot(id) {
+        let terminal_id = match self.runs().slot(id) {
             Some(Slot::Running(run))
                 if attempt.is_none_or(|attempt| run.attempt() == attempt)
                     && !run.ended()
-                    && !run.closing() => {}
+                    && !run.closing() =>
+            {
+                run.terminal_id().to_owned()
+            }
             _ => {
                 return Err(SteerError::Refused(PromptError::NotFound {
                     id: id.to_owned(),
                     name,
                 }));
             }
-        }
+        };
         match self.wiring.coordinate(from, id.to_owned(), text).await {
             Ok(Delivery::Sent) => Ok(()),
-            Ok(Delivery::Refused) => Err(SteerError::Refused(PromptError::NotAccepted {
-                id: id.to_owned(),
+            Ok(Delivery::Refused) => Err(SteerError::Refused(self.not_accepted(
+                id,
                 name,
-                typed: false,
-            })),
+                &terminal_id,
+                false,
+            ))),
             Err(error) => Err(SteerError::Refused(PromptError::Rail(error))),
         }
     }
@@ -444,6 +448,8 @@ impl Refusal {
     }
 }
 
+const REFUSAL_LINES: usize = 10;
+
 pub(super) fn door_lined(
     runs: &mut HashMap<AgentId, Agent>,
     id: &str,
@@ -497,6 +503,21 @@ pub const DOOR_INTERRUPT_LINE: &str =
     "Interrupted by a Door, not the user. This text is the go-ahead.";
 
 impl Shared {
+    fn not_accepted(&self, id: &str, name: String, terminal_id: &str, typed: bool) -> PromptError {
+        let mut screen = self.terminals.read_screen(terminal_id, None).map_or_else(
+            |err| vec![format!("(the Terminal could not be read: {err})")],
+            |screen| screen.lines,
+        );
+        screen.retain(|line| !line.trim().is_empty());
+        screen.drain(..screen.len().saturating_sub(REFUSAL_LINES));
+        PromptError::NotAccepted {
+            id: id.to_owned(),
+            name,
+            typed,
+            screen,
+        }
+    }
+
     pub(super) fn take_door_interrupt(&self, id: &str) -> bool {
         match self.runs().slot_mut(id) {
             Some(Slot::Running(run)) if run.door_interrupted() => {
@@ -595,11 +616,12 @@ impl Shared {
                     if started.is_some_and(|started| {
                         tokio::time::Instant::now() >= started + START_DOOR_ACK_BOUND
                     }) {
-                        return Err(SteerError::Refused(PromptError::NotAccepted {
-                            id: id.to_owned(),
-                            name: name.clone(),
-                            typed: false,
-                        }));
+                        return Err(SteerError::Refused(self.not_accepted(
+                            id,
+                            name.clone(),
+                            run.terminal_id(),
+                            false,
+                        )));
                     }
                     if started.is_none() || !run.starred() || kind != Kind::Idle {
                         return Err(SteerError::Refused(PromptError::Busy {
@@ -791,14 +813,12 @@ impl Shared {
             }
             (Err(err), _) => {
                 log::warn!("agents: could not write the prompt to terminal {terminal_id}: {err}");
-                let reason = PromptError::NotAccepted {
-                    typed: err.code == code::UNKNOWN_OUTCOME,
-                    id: id.to_owned(),
-                    name: self
-                        .rail()
-                        .name_or_gone(id)
-                        .map_err(|error| SteerError::Uncertain(PromptError::Rail(error.into())))?,
-                };
+                let name = self
+                    .rail()
+                    .name_or_gone(id)
+                    .map_err(|error| SteerError::Uncertain(PromptError::Rail(error.into())))?;
+                let typed = err.code == code::UNKNOWN_OUTCOME;
+                let reason = self.not_accepted(id, name, &terminal_id, typed);
                 if err.code == code::UNKNOWN_OUTCOME {
                     SteerError::Uncertain(reason)
                 } else {
@@ -832,13 +852,12 @@ impl Shared {
                         }
                         return Ok(());
                     }
-                    _ => SteerError::Uncertain(PromptError::NotAccepted {
-                        typed: true,
-                        id: id.to_owned(),
-                        name: self.rail().name_or_gone(id).map_err(|error| {
+                    _ => {
+                        let name = self.rail().name_or_gone(id).map_err(|error| {
                             SteerError::Uncertain(PromptError::Rail(error.into()))
-                        })?,
-                    }),
+                        })?;
+                        SteerError::Uncertain(self.not_accepted(id, name, &terminal_id, true))
+                    }
                 }
             }
         };

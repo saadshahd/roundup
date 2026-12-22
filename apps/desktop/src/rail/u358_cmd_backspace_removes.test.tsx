@@ -15,7 +15,6 @@ const CMD_BACKSPACE = { key: "Backspace", code: "Backspace", metaKey: true, shif
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** A fake Daemon whose `rail.remove` takes the row out of the tree it then answers. */
 const mount = async (tree: RailNode[]) => {
   const mounted = await mountRail(tree);
   const tree0 = mounted.app.handlers["rail.tree"]!;
@@ -34,7 +33,6 @@ const mount = async (tree: RailNode[]) => {
 
 const removals = (app: FakeApp) => railCallsTo(app, "rail.remove");
 
-/** One `rail.remove` of `id`, with the `operation` U5991a's removal carries. */
 const removal = (id: string) => ({ id, operation: expect.any(String) });
 
 describe("u358 cmd backspace removes the selected Rail row", () => {
@@ -124,7 +122,6 @@ describe("u358 cmd backspace removes the selected Rail row", () => {
     expect(removals(app)).toEqual([]);
   });
 
-  /** U2694g's right-button sequence, then the native menu dismissed. */
   const contextClickAndDismiss = async (id: string) => {
     const target = rowOf(id);
     const event = (type: string, buttons: number) => target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 2, buttons, clientX: 10, clientY: 10 }));

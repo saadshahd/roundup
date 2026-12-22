@@ -3,11 +3,11 @@ import { createEventListener, makeEventListener } from "@solid-primitives/event-
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList } from "@ui-sdk/solid/command";
 import { useFieldControl } from "@ui-sdk/solid/field";
 import { Field } from "./Field";
-import { createRowCollection } from "./RowCollection";
+import { createMountedRows } from "./RowCollection";
 import { captureFocus } from "../keys/focus";
 import "./Combobox.css";
 import "./Select.css";
-import { createMemo, createSignal, createUniqueId, For, onCleanup, onSettled, untrack } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, onSettled, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Popover } from "./Popover";
 import Check from "@lucide/solid/icons/check";
@@ -123,28 +123,16 @@ const Root = (props: {
 
   makeEventListener(document, "focusin", event => { if (input && !contains(event.target, input)) dismiss?.(); });
 
-  const rows = new Map<string, HTMLDivElement>();
-
-  const content = createRowCollection(() => props.items.filter(item => {
-    const row = rows.get(item.value);
-
-    return props.contentRow?.(item) && row && !row.closest("[hidden], [inert], [aria-disabled=true]");
-  }), { onFocus: value => props.onHighlightChange(value), onActivate: value => props.onSelect(value) });
+  const content = createMountedRows(() => props.items.filter(item => props.contentRow?.(item)), { onFocus: value => props.onHighlightChange(value), onActivate: value => props.onSelect(value) });
 
   const tabStop = () => props.items.find(item => props.contentRow?.(item) && item.value === props.highlightedValue)?.value
     ?? props.items.find(item => props.contentRow?.(item))?.value;
 
   const itemRow = (item: ComboboxItem) => {
-    let row: HTMLDivElement | undefined;
-    onCleanup(() => { if (row && rows.get(item.value) === row) rows.delete(item.value); });
+    const track = content.track(item.value);
 
     return <CommandItem value={item.value} data-value={item.value} label={item.label} class="app-combobox-item"
-      ref={element => {
-        if (!props.contentRow?.(item)) return;
-        row = element;
-        rows.set(item.value, element);
-        content.register(element, item.value);
-      }} tabindex={props.contentRow?.(item) && tabStop() === item.value ? 0 : -1}
+      ref={element => { if (props.contentRow?.(item)) track(element); }} tabindex={props.contentRow?.(item) && tabStop() === item.value ? 0 : -1}
       onFocus={() => { if (props.contentRow?.(item)) props.onHighlightChange(item.value); }}
       data-row-selected={props.contentRow?.(item) && content.selection.isSelected(item.value) ? "true" : undefined}
       render={attributes => <div {...attributes} aria-selected={props.contentRow?.(item) ? String(content.selection.isSelected(item.value)) : attributes["aria-selected"]} />}>

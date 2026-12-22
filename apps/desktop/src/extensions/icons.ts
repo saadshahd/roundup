@@ -30,7 +30,6 @@ import Wrench from "@lucide/solid/icons/wrench";
 
 type Drawing = Component<{ size?: number; "aria-hidden"?: "true" }>;
 
-/** EPC8068b: roundup draws each icon of the closed list a panel names. */
 export const icons: Record<Icon, Drawing> = {
   "scan-eye": ScanEye, "list-checks": ListChecks, "file-diff": FileDiff, "message-square-text": MessageSquareText, scale: Scale,
   "square-terminal": SquareTerminal, file: File, "triangle-alert": TriangleExclamationPoint, gauge: Gauge, history: ClockArrowLeft,
@@ -40,8 +39,6 @@ export const icons: Record<Icon, Drawing> = {
   "loader-circle": LoaderCircle, clock: Clock, hourglass: Hourglass,
 };
 
-/** The icon of a `choice-row`: the run that settled it, else a plain pick. */
 export const choiceIcon = (run: Settling | null | undefined): Icon => run === "find" ? "search" : run === "spike" ? "flask-conical" : "split";
 
-/** Where a step of a `step-track` stands. */
 export const stepState = (index: number, at: number, passed: readonly number[]): "now" | "past" | "later" => index === at ? "now" : passed.includes(index) ? "past" : "later";
