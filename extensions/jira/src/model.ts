@@ -1,4 +1,4 @@
-import type { Ticket } from "./twg.ts";
+import type { Ticket } from "./rest.ts";
 
 export type Filter = "mine" | "all";
 
@@ -12,6 +12,6 @@ export const laneOf = (ticket: Ticket): Lane | "done" => {
 	return /review|verify/i.test(ticket.status) ? "review" : "progress";
 };
 
-export const shows = (ticket: Ticket, owner: string, filter: Filter): boolean => filter === "all" || ticket.assignee === null || ticket.assignee === owner;
+export const shows = (ticket: Ticket, owner: string, filter: Filter): boolean => filter === "all" || ticket.assignee === null || ticket.assignee.id === owner;
 
 export const pointsUsed = (tickets: readonly Ticket[]): number => tickets.reduce((sum, ticket) => sum + (ticket.points ?? 0), 0);

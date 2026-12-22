@@ -4,25 +4,20 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+#[path = "support/attested.rs"]
+mod attested;
 
+use attested::Attested;
 use rpc::Client;
 use serde_json::{Value, json};
-use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
 
 struct Home {
     base: PathBuf,
     _root: tempfile::TempDir,
-}
-
-struct Project {
-    daemon: rupd_harness::Rupd,
-    secret: String,
 }
 
 fn hum_manifest() -> PathBuf {
@@ -57,110 +52,18 @@ impl Home {
         Self { base, _root: root }
     }
 
-    fn project(&self, name: &str) -> Project {
+    fn project(&self, name: &str) -> Attested {
         self.project_with(name, |_| {})
     }
 
-    fn project_with(&self, name: &str, configure: impl FnOnce(&mut Command)) -> Project {
-        let project = self.base.join(name);
-        let data = self.base.join(format!("data-{name}"));
-        std::fs::create_dir_all(&project).unwrap();
-        std::fs::create_dir_all(&data).unwrap();
-        let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
-        let mut daemon = rupd_harness::start(&bin, &project, true, |cmd| {
-            cmd.env("HOME", self.base.join("home"))
-                .env(
-                    "ROUNDUP_BUNDLED_EXTENSIONS",
-                    self.base.join("bundle/extensions"),
-                )
-                .env("ROUNDUP_SIDECAR_DIR", self.base.join("unused-sidecar"))
-                .env("CLAUDE_CONFIG_DIR", self.base.join("config"))
-                .env("ROUNDUP_DATA_DIR", &data)
-                .arg("--notify-bound")
-                .stdout(Stdio::piped());
-            configure(cmd);
-        });
-        let mut line = [0u8; 76];
-        daemon
-            .child
-            .stdout
-            .as_mut()
-            .unwrap()
-            .read_exact(&mut line)
-            .unwrap();
-        let secret = std::str::from_utf8(&line)
-            .unwrap()
-            .strip_prefix("rupd-bound ")
-            .and_then(|rest| rest.strip_suffix('\n'))
-            .unwrap()
-            .to_owned();
-        Project { daemon, secret }
-    }
-}
-
-impl Project {
-    async fn user(&self) -> Client {
-        Client::connect(&self.daemon.socket).await.unwrap()
-    }
-
-    async fn attested(&self) -> Client {
-        let client = self.user().await;
-        client
-            .request("app.attest", json!({ "secret": self.secret }))
-            .await
-            .unwrap();
-        client
-    }
-
-    async fn settings(&self, dir: &str) -> Value {
-        let mut tick = tokio::time::interval(Duration::from_millis(50));
-        for _ in 0..200 {
-            tick.tick().await;
-            if let Ok(settings) = self
-                .user()
-                .await
-                .request("extension.settings", json!({ "dir": dir }))
-                .await
-            {
-                return settings;
-            }
-        }
-        panic!("{dir} was never loaded");
-    }
-
-    async fn set_on(&self, dir: &str, on: bool) -> Value {
-        self.attested()
-            .await
-            .request("extension.setOn", json!({ "dir": dir, "on": on }))
-            .await
-            .unwrap()
-    }
-
-    async fn listed_actions(&self) -> Vec<String> {
-        let rows = self
-            .user()
-            .await
-            .request("action.userList", Value::Null)
-            .await
-            .unwrap();
-        rows.as_array()
-            .unwrap()
-            .iter()
-            .map(|row| row["name"].as_str().unwrap().to_owned())
-            .collect()
-    }
-
-    async fn has_mode_node(&self, dir: &str) -> bool {
-        let tree = self
-            .user()
-            .await
-            .request("rail.tree", Value::Null)
-            .await
-            .unwrap();
-        tree.as_array()
-            .unwrap()
-            .iter()
-            .any(|node| node["id"] == format!("ext:{dir}"))
+    fn project_with(&self, name: &str, configure: impl FnOnce(&mut Command)) -> Attested {
+        Attested::start(&self.base, name, |command| {
+            command.env(
+                "ROUNDUP_BUNDLED_EXTENSIONS",
+                self.base.join("bundle/extensions"),
+            );
+            configure(command);
+        })
     }
 }
 
@@ -320,14 +223,12 @@ async fn hu95_a_real_daemon_draws_the_panel_and_one_answer_starts_the_kind() {
     std::fs::write(folder.join("README.md"), "x").unwrap();
     git(&folder, &["add", "."]);
     git(&folder, &["commit", "-q", "-m", "first"]);
-    let rup = PathBuf::from(env!("CARGO_BIN_EXE_rupd")).with_file_name("rup");
     let project = home.project_with("a", |cmd| {
-        cmd.env("ROUNDUP_CLAUDE_BIN", &claude)
-            .env("ROUNDUP_RUP_BIN", &rup);
+        cmd.env("ROUNDUP_CLAUDE_BIN", &claude);
     });
     project.settings("hum").await;
     project
-        .attested()
+        .app()
         .await
         .request(
             "extension.setSetting",
@@ -337,7 +238,7 @@ async fn hu95_a_real_daemon_draws_the_panel_and_one_answer_starts_the_kind() {
         .unwrap();
     project.set_on("hum", true).await;
     let user = project.user().await;
-    let app = project.attested().await;
+    let app = project.app().await;
     until("hum running", async || {
         project.has_mode_node("hum").await.then_some(())
     })

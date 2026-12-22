@@ -580,18 +580,22 @@ impl GhosttyBackend {
         }
         self.select_dragged = false;
         let selection = match click_count {
-            2 => self
-                .view
-                .terminal()
-                .select_word_at(PointTag::Screen, coord)
-                .ok()
-                .flatten(),
-            3 => self
-                .view
-                .terminal()
-                .select_line_at(PointTag::Screen, coord)
-                .ok()
-                .flatten(),
+            2 => {
+                self.select_origin = Some(coord);
+                self.view
+                    .terminal()
+                    .select_word_at(PointTag::Screen, coord)
+                    .ok()
+                    .flatten()
+            }
+            3 => {
+                self.select_origin = Some(coord);
+                self.view
+                    .terminal()
+                    .select_line_at(PointTag::Screen, coord)
+                    .ok()
+                    .flatten()
+            }
             _ => {
                 self.select_anchor = Some(coord);
                 self.select_origin = Some(coord);

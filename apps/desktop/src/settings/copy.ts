@@ -1,6 +1,10 @@
 import type { Kind } from "@contracts/Kind";
 import { clockTime, copy as sharedCopy, wordsOf } from "../sharedCopy";
 import type { Capability } from "@contracts/extension/Capability";
+import type { DecideVerdict } from "@contracts/extension_settings/DecideVerdict";
+import type { LastAnswer } from "@contracts/extension_settings/LastAnswer";
+
+const VERDICTS: Record<DecideVerdict, string> = { asks: "the Agent asks you something", reports: "the Agent asks nothing", approve: "allow", hold: "left for you", unsure: "not sure" };
 
 const dayAndTime = (at: number) => new Date(at * 1000).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", numberingSystem: "latn" });
 
@@ -56,7 +60,6 @@ export const copy = {
   add: "Add machine",
   machineOnline: "Online",
   machineOffline: "Offline",
-  machineRemove: sharedCopy.remove,
   removeNamed: (name: string) => `Remove ${name}`,
   machineRemoveQuestion: (name: string) => ({ title: sharedCopy.removeQuestion(name), message: "roundup forgets this Machine. Its Agents show offline and nothing of roundup is deleted. Add it again to use it.", okLabel: sharedCopy.remove, cancelLabel: sharedCopy.keep }),
   machineUpdateLabel: (name: string) => `Update ${name}`,
@@ -220,8 +223,7 @@ export const copy = {
   enginesResets: (at: number) => `resets ${dayAndTime(at)}`,
   enginesOut: "out",
   enginesBack: (at: number) => `back ${dayAndTime(at)}`,
-  enginesFree: "Free models",
-  enginesNoLimit: "no limit",
+  enginesFree: "Free models · no limit",
   enginesReading: sharedCopy.reading,
   enginesNotInstalled: "Not installed",
   enginesFailed: (at: number | null, pct: number | null) => at === null || pct === null ? "Couldn't read just now." : `Couldn't read just now. At ${clockTime.format(new Date(at * 1000))}, ${Math.round(pct)}% was left.`,
@@ -251,7 +253,8 @@ export const copy = {
   categoryProject: (name: string) => `Project · ${name}`,
   categoryLook: "Look and type",
   categoryDevices: "Other devices",
-  categoryExtensions: (count: number) => `Extensions (${count})`,
+  categoryAppExtensions: (count: number) => `Extensions · all Projects (${count})`,
+  categoryProjectExtensions: (project: string, count: number) => `Extensions · ${project} (${count})`,
   categoryRoundup: sharedCopy.roundup,
   settingsTerminal: sharedCopy.terminal,
   settingsEditor: "Editor",
@@ -338,6 +341,13 @@ export const copy = {
   numberHint: "A whole number, 1 or more.",
   capRefusal: "Enter a whole number, 1 or more.",
   allExtensions: "All extensions",
+  extensionLoading: "Loading…",
+  /** @prose */
+  extensionNotLoaded: "This extension is not loaded yet. Open this page again in a moment.",
+  /** @prose */
+  extensionNoSettings: "No settings.",
+  /** @prose */
+  extensionUnread: "Its settings could not be read.",
   availableExtensions: "Available",
   addSource: "Extension source",
   addExtension: "Add extension",
@@ -352,6 +362,17 @@ export const copy = {
   extensionOff: "Turned off",
   extensionShadowed: "Not used",
   extensionFacts: (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · "),
+  lastAnswer: (last: LastAnswer) => {
+    if (last.state === "unasked") return "No answer yet";
+
+    const at = new Date(last.at);
+    const today = at.toDateString() === new Date().toDateString();
+    const when = today ? clockTime.format(at) : `${at.toLocaleDateString("en-GB", { month: "short", day: "numeric" })}, ${clockTime.format(at)}`;
+
+    return last.state === "answered"
+      ? copy.extensionFacts(`Last answer ${when}`, last.point, VERDICTS[last.verdict], `${(last.ms / 1000).toFixed(1)} s`)
+      : copy.extensionFacts(`Last error ${when}`, last.point, last.cause);
+  },
   addTitle: (name: string) => `Add ${name}?`,
   addMessage: (source: string, version: string | null | undefined, asks: string) => `It comes from ${source}${version ? `, version ${version}` : ""}.\n${asks ? `It asks to: ${asks}.` : "It asks for no capability."}`,
   updateTitle: (name: string) => `Update ${name}?`,

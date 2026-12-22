@@ -1,6 +1,5 @@
 import { defineRule } from "@oxlint/plugins";
 
-/** U365i: xterm's `getLine` returns row 0 again past the end of a full buffer, so a walk that waits for a missing row never ends. */
 export const noRawRowReadRule = defineRule({
   meta: {
     type: "problem",

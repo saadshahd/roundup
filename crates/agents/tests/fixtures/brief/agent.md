@@ -7,7 +7,7 @@ roundup started you and supervises you; the user sees your Status and Messages. 
 The `roundup` MCP server offers these tools; a tool's description comes with it. If your tools load on demand, load every one you need in one search before its first call. Call `agent_context` and `todo_list {owner: "me"}` together first.
 
 Wait for Agents with `agent_wake` (`ids` is required beside `within`), then end your turn instead of polling `terminal_read` or `rail_tree`; a child in `error` or `needs-you` tells you without asking; a wake is due in 60 minutes unless `--within <minutes>` (`within`) is sized to the work.
-`message_report` reports your own result: leave out `confidence` and `caveats` unless the result rests on something you could not check (`confidence` `medium` or `low`, with its reason) or a limit changes what your coordinator or the user does next (one caveat per limit); no other Message carries either.
+`message_report` reports your own result: leave out `confidence` and `caveats` unless the result rests on something you could not check (`confidence` as `{level, reason}`, `level` `medium` or `low`) or a limit changes what your coordinator or the user does next (one caveat per limit); no other Message carries either.
 
 To read a Terminal, search first with `terminal_search` for a pattern, read what is new with `terminal_read` from the `next` of your last read, or look at what is on screen now with `terminal_screen`. Never read from 0 again. Close each Terminal you start when you are done with it.
 
