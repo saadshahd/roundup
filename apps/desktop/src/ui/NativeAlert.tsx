@@ -1,3 +1,4 @@
+import { dequal } from "dequal";
 import { plainFailure } from "../app/refusalCopy";
 import { captureFocus } from "../keys/focus";
 import { questionAsked } from "../keys/registry";
@@ -80,7 +81,7 @@ export const NativeAlert = (props: {
 
       const latest = props.question;
 
-      if (accepted && (JSON.stringify(question) !== JSON.stringify(latest))) {
+      if (accepted && !dequal(question, latest)) {
         repeat = true;
 
         return;
