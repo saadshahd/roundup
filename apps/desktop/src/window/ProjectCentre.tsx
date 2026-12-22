@@ -16,7 +16,6 @@ import type { createProjectPanes } from "../terminal/ProjectPanes";
 
 const ExtensionCentre = lazyOnIdle("extension.centre", () => import("../extensions/Panel").then(module => module.ExtensionCentre));
 
-/** U7155a: the centre of a Project view; the kept Panes sit in `panes`, and `children` mount around them once the Project is connected. */
 export const ProjectCentre = (props: {
   panes: ReturnType<typeof createProjectPanes>;
   open: ConnectedProject | undefined;

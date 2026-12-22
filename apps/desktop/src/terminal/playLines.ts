@@ -1,8 +1,8 @@
 import type { Terminal } from "@xterm/xterm";
 import { rowAt, wrapEnd, wrapStart } from "./rows";
 
-/** U7889a: a printed command on screen: the view row it starts on, the rows it wraps over and its text. */
-export type PlayLine = { row: number; span: number; command: string };
+/** U7889a: a printed command on screen: the view row it starts on, the column its text starts at, the rows it wraps over and its text. */
+export type PlayLine = { row: number; column: number; span: number; command: string };
 
 /** The command a screen line spells, or null when it spells none of `commands`; an indent and a leading `$ ` are not part of it. */
 const spelled = (text: string, commands: ReadonlySet<string>): string | null => {
@@ -92,7 +92,9 @@ export const playLines = (terminal: Pick<Terminal, "buffer" | "rows">, printed: 
     const top = Math.max(logical[at]?.first ?? 0, viewportY);
     const last = logical[hit.upTo]?.last ?? 0;
 
-    if (last >= viewportY) found.push({ row: top - viewportY, span: Math.min(last, end - 1) - top + 1, command: hit.command });
+    const column = (logical[at]?.text ?? "").search(/\S/);
+
+    if (last >= viewportY) found.push({ row: top - viewportY, column, span: Math.min(last, end - 1) - top + 1, command: hit.command });
 
     at = hit.upTo;
   }

@@ -8,7 +8,6 @@ import { mountKeys } from "./keysFixture";
 
 afterEach(cleanup);
 
-/** A terminal screen that is actually focusable, standing in for xterm's real helper textarea (as in `u31_rail_keyboard.test.tsx`). */
 const focusableEmulator = (): EmulatorFactory => () => {
   const field = document.createElement("textarea");
 
@@ -38,7 +37,6 @@ const focusableEmulator = (): EmulatorFactory => () => {
   };
 };
 
-/** An emulator that marks its field with the Terminal `id` it was created for, so a test can tell which Terminal the pane shows. */
 const terminalMarkerEmulator = (): EmulatorFactory => (id: string) => {
   const field = document.createElement("textarea");
 

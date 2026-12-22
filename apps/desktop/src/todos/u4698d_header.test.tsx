@@ -8,7 +8,6 @@ afterEach(cleanup);
 
 stubDialogLayout();
 
-/** The title is a plain line until the Todo's body is read, so the edit starts once the field answers. */
 const editTitle = (panel: HTMLElement, title: string) => waitFor(() => {
   fireEvent.dblClick(within(panel).getByText(title, { selector: "p" }));
 

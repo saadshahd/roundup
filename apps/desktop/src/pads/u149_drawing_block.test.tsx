@@ -15,7 +15,6 @@ let props: Props | undefined;
 let loads: unknown[] = [];
 
 const fake: CanvasApi = {
-  // The skeleton expands to full elements.
   convertToExcalidrawElements: (skeleton, options) => (loads.push(options), skeleton).map((element, index) => ({ id: String(element.id ?? `e${index}`), version: 1 })),
   exportToSvg: async () => "",
   fromMermaid: async () => [],
@@ -27,7 +26,6 @@ const fake: CanvasApi = {
   },
 };
 
-// jsdom has no matchMedia; the canvas theme follows the colour scheme.
 window.matchMedia ??= (query) => ({ matches: false, media: query, onchange: null, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false });
 
 beforeEach(() => {
@@ -53,7 +51,6 @@ const block = `\`\`\`excalidraw\n${scene}\n\`\`\`\n`;
 
 const writes = (calls: { method: string; params?: unknown }[]) => calls.filter((call) => call.method === "pad.write");
 
-/** PW11: a Pad opens as its walk, whose read-only drawing loads the scene too; the clauses that count loads count the editor's own. */
 const openEditorAfterWalk = async (name: string) => {
   await openWalk(name);
   await screen.findByTestId("canvas");
@@ -63,16 +60,12 @@ const openEditorAfterWalk = async (name: string) => {
 };
 
 describe("u149 a Drawing renders and edits in the Pad", () => {
-  // Rule 10: the fake-only render/count proof is retired; u149_a_stored_drawing_renders_in_the_open_drawer_and_reads_back_byte_exact covers opening a stored block through App/Daemon.
-  // U3789f: the user edits an Agent-owned Pad, so the read-only Drawing case is retired; the editable test below proves the canvas.
-  // U7414c: a Drawing opens clean; u7414c_edit_toggles_the_drawings_tools proves Edit shows the tools.
   it("u149_an_unchanged_drawing_keeps_its_block_byte_for_byte_and_writes_nothing", async () => {
     const source = `${block}\ntail  \n`;
     const { app, connected, state } = await openShelf([padOf("note", USER, source)]);
     const field = await openPad("note");
 
     await screen.findByTestId("canvas");
-    // The canvas reports the scene it loaded, as Excalidraw does on mount.
     current().onChange(current().initialData.elements);
     fireEvent.focusOut(field);
     connected.padCentre.close();

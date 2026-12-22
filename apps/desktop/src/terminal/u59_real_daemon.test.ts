@@ -90,7 +90,6 @@ run("u59 on the real Daemon", () => {
   }, 180_000);
 });
 
-// U4590's real-Daemon policy observation, opt-in alongside the rendered capture matrix.
 it.runIf(process.env.ROUNDUP_CAPTURES?.split(',').includes('U4590'))("u4590_restored_terminal_keeps_its_program_and_paints_later_output", async () => {
   const { mkdtemp, readFile, writeFile, mkdir, rm } = await import("node:fs/promises");
   const { join } = await import("node:path");

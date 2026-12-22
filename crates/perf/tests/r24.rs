@@ -1,4 +1,3 @@
-//! Recorded samples prove gates, never a native Mac measurement.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -306,7 +305,6 @@ fn r24_phase_protocol_rejects_incomplete_or_active_samples() {
                 row["at_us"] = 70_000_000.into();
                 row["body"]["seq"] = 2.into();
                 row["body"]["at_ms"] = 10_000.into();
-                // Receipt after the sample cannot hide a transition whose renderer time overlaps it.
                 match defect {
                     "selection" => row["body"]["terminal"] = "other".into(),
                     "renderer" => row["body"]["renderer"] = "dom".into(),
@@ -374,7 +372,6 @@ fn r24_nonuniform_delta_samples_discard_initial_accounting() {
         perf::idle::parse_top("Processes: 1 total\nPID COMMAND %CPU IDLEW\n1 roundup 0.4 1\n")
             .unwrap();
     let mut p = phases();
-    // A worked 60-second example: 20s at .4%, 40s at .1%; one wake each interval.
     p[1].intervals = (0..40)
         .map(|n| {
             let start = if n < 20 {

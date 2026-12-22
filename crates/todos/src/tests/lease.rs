@@ -137,7 +137,6 @@ async fn hu3_sleep_and_quit_do_not_count_toward_the_lease() {
                 .is_empty()
         );
     }
-    // roundup quit here for as long as it likes: only `advance` adds time.
     let h = Harness::new(dir.path());
     assert_eq!(h.todos.lease(id).unwrap().unwrap().idle_ms, 9 * MIN);
     assert!(
@@ -238,7 +237,6 @@ async fn hu3_a_lease_exists_only_while_the_extension_owns_the_open_todo() {
     assert!(h.todos.lease(created).unwrap().is_some());
 }
 
-/// HU70: a Todo created owned by an Extension tells it `owned`, as an assign does.
 #[tokio::test]
 async fn hu70_a_todo_created_owned_by_hum_hears_owned() {
     let dir = tempfile::tempdir().unwrap();
@@ -261,7 +259,6 @@ async fn hu70_a_todo_created_owned_by_hum_hears_owned() {
     assert!(h.todos.take_notices().is_empty());
 }
 
-/// HU4: the notices `todo.assign` queues, read by the host as the `todo` frame.
 #[tokio::test]
 async fn hu4_a_new_owner_hears_owned_and_the_holder_hears_taken_unless_it_made_the_change() {
     let dir = tempfile::tempdir().unwrap();

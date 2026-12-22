@@ -13,7 +13,6 @@ const rows = doc.split("\n").filter((r) => /^\| `\w+` \| \d+°/.test(r)).map(cel
   name, hue: parseInt(hue, 10), light, dark, fill, ink, band: sel.split(" / ")[0] ?? "", bandDark: selDark.split(" / ")[0] ?? "",
 }));
 
-/** Radix gray 1 and 2, the `--ground` and `--sunken` of each scheme (tokens.css `--ground: var(--gray-1)`). */
 const GROUNDS = { light: ["#fcfcfc", "#f9f9f9"], dark: ["#111111", "#191919"] } as const;
 
 const rgb = (hex: string) => ({ r: parseInt(hex.slice(1, 3), 16), g: parseInt(hex.slice(3, 5), 16), b: parseInt(hex.slice(5, 7), 16) });
@@ -40,7 +39,6 @@ describe("u130 fork colour proofs", () => {
   it("u130_fork_colour_accents_pass_d5_in_each_scheme", () => {
     expect(rows).toHaveLength(8);
 
-    // Increased contrast redefines only lines and the grey, never an accent Token, so its values are these.
     const more = [...css.matchAll(/@media \(prefers-contrast: more\)[^{]*\{([\s\S]*?)\n\}/g)].map((m) => m[1]).join("\n");
 
     expect(more).not.toMatch(/--(accent|button-accent-fill|button-key-ink|selected)\b/);
@@ -79,7 +77,6 @@ describe("u130 fork colour proofs", () => {
 
     expect([live.get("accent"), live.get("button-accent-fill"), live.get("button-key-ink")]).toEqual([orange.light, orange.fill, orange.ink]);
     expect(live.get("selected")?.replace(/\s/g, "")).toBe(orange.band.replace(/\s/g, "").replace(/\.07\)/, "0.07)"));
-    // Only the Fork section at the end of tokens.css reads the attribute, and no other stylesheet does.
     expect(css.slice(0, css.indexOf("/* U130: Fork colour accents"))).not.toContain("data-fork-colour");
     expect(others.filter(([, text]) => text.includes("data-fork-colour")).map(([path]) => path)).toEqual([]);
   });

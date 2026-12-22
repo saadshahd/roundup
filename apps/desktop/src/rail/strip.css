@@ -1,4 +1,3 @@
-/* U6228: the collapsed Rail. One column of marks on the Rail's own ground, the width of --rail-strip-width; names show only in the peek. */
 .rail-strip {
   display: flex;
   flex: 1;
@@ -50,7 +49,6 @@
   color: var(--text);
 }
 
-/* The state glyph sits at the mark's lower leading corner, the count at its upper trailing one, both inside its box. */
 .rail-mark-state {
   position: absolute;
   bottom: 0;

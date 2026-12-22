@@ -5,7 +5,6 @@ import { PROGRAMS, type Updates } from "../state/updates";
 import { copy } from "./copy";
 import type { ToastQueue } from "./queue";
 
-/** U7208e: the newest version of each program a Toast has named, so one version raises one Toast across looks and launches. */
 const schema = storageSchema(
   "roundup:updates-told",
   v.object({ roundup: v.optional(v.string()), core: v.optional(v.string()) }),
@@ -16,7 +15,6 @@ const names = {
   core: copy.herdrCore,
 } as const;
 
-/** U7208e: one Toast per ready version not yet told, whether the facts came at launch or from an hourly look; its card shows Settings on Updates. */
 export const watchUpdates = (
   updates: Updates,
   notify: ToastQueue["notify"],

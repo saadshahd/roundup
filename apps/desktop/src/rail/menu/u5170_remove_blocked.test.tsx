@@ -8,7 +8,6 @@ import type { AppSeam } from "../../app/seam";
 import { createFakeApp } from "../../testing/fakeApp";
 import { createTodoUndo } from "../../state/undo";
 
-/** A todoUndo on a stub App: `lose` makes rail.remove's acknowledgement vanish; `hold` leaves it unanswered. */
 const harness = (initial: "idle" | "lose" | "hold" | "offline") => {
   let mode = initial;
   const calls: string[] = [];
@@ -56,7 +55,6 @@ it("u5991b_a_removal_behind_a_pending_one_queues_instead_of_refusing", async () 
   expect(removes()).toBe(1);
   release();
   expect(await first).toBe(false);
-  // The first call's outcome is unknown, so the queued second one waits for it and then meets U5170a's gate.
   expect(await second).toBe(false);
   expect(removes()).toBe(1);
 });
@@ -90,7 +88,6 @@ it("u5170b_retry_or_dismiss_unblocks_remove", async () => {
 
 it.each(["todos", "pads", "undo"] as const)("u5170c_gated_actions_never_return_silently_%s", async action => {
   const { undo, calls, lose } = harness("idle");
-  // One finished Remove gives Undo something to act on; then a lost acknowledgement blocks everything.
   await undo.removeRail("done", "Done", "rail");
   lose();
   await undo.removeRail("a", "First", "rail");

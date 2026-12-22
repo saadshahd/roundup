@@ -1,5 +1,3 @@
-//! A7180b: the one model call that reads the last message of a Stop the rules could not.
-
 use crate::stop_judge::{MODEL_BOUND, StopModel, Verdict, model_input, rules};
 use async_trait::async_trait;
 use serde::Deserialize;

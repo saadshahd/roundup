@@ -31,12 +31,10 @@ it("p3557c_failure_lifetime_ask_rows", async () => {
   await waitFor(() => expect(lines()[0]).not.toBeNull());
   expect(lines()[1]).toBeNull();
 
-  // Dismissal clears exactly that part's line and nothing else.
   fireEvent.click(within(document.querySelectorAll<HTMLElement>(".ask-row")[0]!).getByRole("button", { name: "Dismiss" }));
   flush();
   await waitFor(() => expect(lines()).toEqual([null, null]));
 
-  // A later acknowledged pick of the same part clears its failure.
   fireEvent.click(document.querySelectorAll<HTMLButtonElement>(".ask-row")[0]!.querySelector<HTMLButtonElement>(".ask-choices button")!);
   flush();
   await waitFor(() => expect(lines()[0]).not.toBeNull());
@@ -75,18 +73,15 @@ it("p3557c_failure_lifetime_ask_bar_deliverables", async () => {
   await waitFor(() => expect(lines()).toHaveLength(1));
   screen.getByRole("alert", { name: /the saved version is missing/ });
 
-  // A successful action on another record leaves the first failure alone.
   open(1);
   await waitFor(() => expect(made.getAttribute("aria-busy")).toBe("false"));
   expect(lines()).toHaveLength(1);
   screen.getByRole("alert", { name: /the saved version is missing/ });
 
-  // Dismissal clears it.
   fireEvent.click(within(screen.getByRole("region", { name: "Updates" })).getByRole("button", { name: "Dismiss" }));
   flush();
   await waitFor(() => expect(lines()).toEqual([]));
 
-  // A later acknowledged open of the same record clears its failure.
   open(0);
   await waitFor(() => expect(lines()).toHaveLength(1));
   app.handlers["deliverable.resolve"] = () => ({ kind: "retained", path: "/p", sha256: "h" });
@@ -94,7 +89,6 @@ it("p3557c_failure_lifetime_ask_bar_deliverables", async () => {
   await waitFor(() => expect(lines()).toEqual([]));
   await waitFor(() => expect(made.getAttribute("aria-busy")).toBe("false"));
 
-  // Removing a record does not move its failure to the record that takes its place.
   app.handlers["deliverable.resolve"] = () => ({ kind: "unavailable", cause: "missing-revision" });
   open(0);
   await waitFor(() => expect(lines()).toHaveLength(1));

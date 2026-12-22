@@ -23,8 +23,8 @@ const QrCode = (props: { text: string; label: string }) => {
 };
 
 /** PH1, PH2: the switch, Add a phone (one code) and the signed-in phones with Sign out. */
-export const PhoneSettings = (props: { app: App; project: () => string | null; connectionOf?: ((path: string) => ConnectedProject | undefined) | undefined }) => {
-  const calls = () => props.app.forProject(props.project() ?? "");
+export const PhoneSettings = (props: { app: App; project: string; connectionOf?: ((path: string) => ConnectedProject | undefined) | undefined }) => {
+  const calls = () => props.app.forProject(props.project);
   const [failure, setFailure] = createSignal<string | null>(null);
   const [changing, setChanging] = createSignal(false);
   const [signingOut, setSigningOut] = createSignal<number | null>(null);
@@ -81,7 +81,7 @@ export const PhoneSettings = (props: { app: App; project: () => string | null; c
 
   const reload = () => refresh(phones);
 
-  createEffect(() => props.connectionOf?.(props.project() ?? "")?.events, events => events?.subscribe(event => {
+  createEffect(() => props.connectionOf?.(props.project)?.events, events => events?.subscribe(event => {
     if (event.name === "phone.changed") untrack(reload);
   }));
   onCleanup(() => clearTimeout(expiry));

@@ -61,7 +61,7 @@ fn built(name: &str) -> PathBuf {
     bin
 }
 
-fn kill_zero(pid: u32) -> bool {
+pub(super) fn kill_zero(pid: u32) -> bool {
     Command::new("kill")
         .args(["-0", &pid.to_string()])
         .stderr(std::process::Stdio::null())

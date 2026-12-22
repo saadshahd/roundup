@@ -1,5 +1,3 @@
-// PH3, PH6: what the Phone page shows, from the server's listing and its list events.
-
 export function createState() {
   const state = { listing: { projects: [], last_answer: null }, connected: true, view: "list", ended: "", answered: false, open: "", name: "" };
 
@@ -17,12 +15,10 @@ export function createState() {
       state.name = "";
       state.answered = false;
     },
-    /** PH6: the Agent the phone started has no row until it waits; its name comes with the start. */
     started(id, name) {
       state.open = id;
       state.name = name;
     },
-    /** PH6: typed text and Enter answer; the arrow keys, Tab, Esc and Ctrl-C only move within the Terminal. */
     sent(path, body) {
       if (path === "/api/write" || body.name === "Enter") state.answered = true;
     },
@@ -69,10 +65,6 @@ export function createState() {
   };
 }
 
-/**
- * PH4: output of the Terminal being opened. Its first bytes (the redraw the resize makes) can reach
- * the page before the open reply names the Terminal, so they wait here until `attach` names it.
- */
 export function createOutput(write) {
   let current = "";
   let pending = null;

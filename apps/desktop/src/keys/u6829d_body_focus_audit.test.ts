@@ -1,10 +1,9 @@
 import { expect, it } from "vitest";
 import { CHORD_ROWS, SWITCHER_KEYS } from "./chords";
 
-/** U6829a, U6829b: the rows a stranded click is tested for, in `shelf/u6829a_stranded_row_keys.test.tsx` and `rail/u6829b_stranded_rail_keys.test.tsx`. */
+/** Each has a stranded-click case in `shelf/u6829a_stranded_row_keys.test.tsx` or `rail/u6829b_stranded_rail_keys.test.tsx`. */
 const COVERED = ["todo.delete", "todo.export", "rail.rename", "rail.move", "agent.restart-mode", "rail.collapse-expand"];
 
-/** One line each: why a row bound to the Rail or Shelf needs no body-focus case. */
 const EXEMPT = {
   "settings.forward": "an App-wide chord, not bound to a row",
   "shelf.close": "bound at the App scope",
@@ -28,7 +27,7 @@ it("u6829d_every_row_bound_key_is_in_the_body_focus_table", () => {
   expect(COVERED.filter(name => !bound.includes(name))).toEqual([]);
 });
 
-/** U6829c: the Switcher's keys (`SWITCHER_KEYS`) and the Project tabs' arrows, with the case in `switcher/u6829c_switcher_keys.test.tsx` and `header/u494_keyboard.test.ts` that proves each. */
+/** `SWITCHER_KEYS` and the Project tabs' arrows are proved in `switcher/u6829c_switcher_keys.test.tsx` and `header/u494_keyboard.test.ts`. */
 const SWITCHER_AND_TABS = {
   move: "covered: switcher/u6829c_switcher_keys.test.tsx",
   choose: "covered: the same layer binding as move",

@@ -1,4 +1,3 @@
-//! Scenario R11 (`scenarios/perf.md`): what the keystroke runner accepts from the webview.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -178,8 +177,6 @@ fn r20_missing_measured_keys_cannot_be_silently_skipped() {
         assert!(failures[0].contains("sample count"), "{failures:?}");
     }
 
-    // A rendered subset is still a valid observation when the rest were dropped;
-    // it must retain a budget failure rather than turn into an observer error.
     let mut dropped = report(16.7, 1);
     dropped["n"] = json!(999);
     for name in perf::webview::HOPS {
@@ -308,19 +305,16 @@ mod switch {
         let mut short = run(10.0, 10.0);
         short["switch"] = json!({"n": 60, "dropped": 0});
         for bad in [errored, slow, no_open, no_switch, dropped, short] {
-            // An over-limit run beside it never turns exit 2 into exit 1.
             assert_eq!(judge(&[run(90.0, 10.0), bad]).0, 2);
         }
         let mut edge = run(10.0, 10.0);
         edge["switcher_open"] = json!({"n": 95, "dropped": 5});
         assert_eq!(judge(&[edge]).0, 0);
-        // The median over runs decides, not the worst run.
         assert_eq!(
             judge(&[run(70.0, 10.0), run(90.0, 10.0), run(75.0, 10.0)]).0,
             0
         );
         assert_eq!(judge(&[]).0, 2);
-        // R7: a budgeted metric the runs did not measure is an error.
         let mut budgets = budgets();
         budgets.remove("switch_p95_ms");
         assert_eq!(

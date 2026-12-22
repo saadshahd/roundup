@@ -3,7 +3,6 @@ use crate::Error;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Only the auxiliary ledger is accepted; never a derived total or peak.
 pub fn parse_footprint(raw: &str) -> Result<u64, Error> {
     let rows: Vec<_> = raw
         .lines()
@@ -38,7 +37,6 @@ pub fn parse_footprint(raw: &str) -> Result<u64, Error> {
     let value: f64 = number
         .parse()
         .map_err(|_| Error::Footprint("invalid phys_footprint number".into()))?;
-    // footprint's formatted K/M/G suffixes are binary; -f bytes avoids rounding on native runs.
     let factor = match unit {
         "B" | "bytes" => 1.0,
         "K" | "KB" | "KiB" => 1024.0,
@@ -61,7 +59,6 @@ pub struct Interval {
     pub idlew: BTreeMap<u32, u64>,
 }
 
-/// Parse one logging-mode sample, selected columns only, with PID decorations refused.
 type Counters = (BTreeMap<u32, f64>, BTreeMap<u32, u64>);
 pub fn parse_top(raw: &str) -> Result<Counters, Error> {
     let mut cpu = BTreeMap::new();
@@ -162,8 +159,6 @@ pub(super) fn summarize(
     Ok((cpu / elapsed, wakes, bytes))
 }
 
-/// Logging-mode blocks are delimited by the next Processes header. The first
-/// block has invalid since-launch counters and is never parsed as an interval.
 #[derive(Default)]
 pub struct TopSamples {
     block: String,

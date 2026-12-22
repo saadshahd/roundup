@@ -1,5 +1,3 @@
-//! HU12b: the writes a CI report makes, all on one connection under one transaction, so a
-//! coordinator can commit them together with the Pad write and the Mark that go with them.
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Mutex;
@@ -14,13 +12,11 @@ use crate::lease::Lease;
 use crate::question::Notice;
 use crate::store::{Store, item, values};
 
-/// A connection of its own to the Project database, for the apply of CI reports.
 pub struct Reports {
     store: Mutex<Store>,
     told: Mutex<Vec<Notice>>,
 }
 
-/// What a report's apply may do inside its transaction; events and Touches follow the commit.
 pub struct Writer<'a> {
     store: &'a Store,
     ctx: &'a Ctx,
@@ -30,7 +26,6 @@ pub struct Writer<'a> {
 }
 
 impl Reports {
-    /// `dir` is the Project's data folder (N1).
     pub fn open(dir: &Path) -> Result<Self, OpenError> {
         Ok(Self {
             store: Mutex::new(Store::open(dir)?),
@@ -38,7 +33,6 @@ impl Reports {
         })
     }
 
-    /// HU27: what the reports applied since the last call owe Extensions; each is owed only once its report committed.
     pub fn take_told(&self) -> Vec<Notice> {
         self.told
             .lock()
@@ -46,8 +40,6 @@ impl Reports {
             .unwrap_or_default()
     }
 
-    /// Runs `work` in one write transaction on this connection: what it writes through the
-    /// `Writer` and `Writer::db` commits together or not at all, then its events go out.
     pub fn atomically<T>(
         &self,
         ctx: &Ctx,
@@ -82,7 +74,6 @@ impl Reports {
 }
 
 impl Writer<'_> {
-    /// The transaction's connection, for the writes of other stores.
     pub fn db(&self) -> &Connection {
         &self.store.db
     }
@@ -95,17 +86,14 @@ impl Writer<'_> {
         }
     }
 
-    /// The hold the Todo's owner has now, if its owner holds one.
     pub fn lease(&self, todo: u32) -> Result<Option<Lease>, Error> {
         self.store.lease(todo)
     }
 
-    /// A report of the current hold renews its lease (HU3).
     pub fn renew(&self, todo: u32) -> Result<(), Error> {
         self.store.set_idle(todo, 0)
     }
 
-    /// The Todo's change counter: the last History Change's number, 0 for none.
     pub fn change(&self, todo: u32) -> Result<u32, Error> {
         Ok(self.db().query_row(
             "SELECT COALESCE(MAX(seq), 0) FROM changes WHERE todo = ?1",
@@ -114,7 +102,6 @@ impl Writer<'_> {
         )?)
     }
 
-    /// One History Change: the Todo's title, body and done flag.
     pub fn write(&mut self, todo: u32, title: &str, body: &str, done: bool) -> Result<(), Error> {
         let before = values(&self.store.get(todo)?);
         self.db().execute(
@@ -136,7 +123,6 @@ impl Writer<'_> {
         self.write(todo, &current.title, &current.body, true)
     }
 
-    /// The user becomes the owner, which ends the hold and closes any open question.
     pub fn hand_to_user(&mut self, todo: u32) -> Result<(), Error> {
         self.store.set_owner_in(
             todo,
@@ -149,7 +135,6 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// HU27: the lease's holder hears that a step of its hold is ready to land.
     pub fn tell_ready(&mut self, lease: &Lease, change: &contracts::extension::ReadyChange) {
         self.told.push(Notice {
             holder: lease.holder.clone(),
@@ -161,14 +146,12 @@ impl Writer<'_> {
         });
     }
 
-    /// A line on the Todo's thread by `author`.
     pub fn say(&mut self, todo: u32, author: &Actor, text: &str) -> Result<u32, Error> {
         let comment = self.store.add_comment(todo, author, text)?;
         self.commented.insert(todo);
         Ok(comment)
     }
 
-    /// HU5: the holder asks; the user becomes the owner and the question opens.
     pub fn ask(&mut self, lease: &Lease, text: &str, choices: &[String]) -> Result<(), Error> {
         self.hand_to_user(lease.todo)?;
         let comment = self.say(lease.todo, &lease.holder, text)?;

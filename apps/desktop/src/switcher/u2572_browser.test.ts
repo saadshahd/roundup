@@ -65,7 +65,6 @@ it("u2572b_a_real_action_choice_reports_creation_failure_without_writing_to_a_Te
           await browser("record", "start", join(directory, "switcher.webm"));
           await browser("wait", "--fn", "!!window.__fake && !!document.querySelector('.rail-row')");
           await browser("set", "media", "dark");
-          // Recording starts a fresh page. Keep the same long destination in both revisions.
           await read("(() => { const app=window.__fake.app; const nodes=app.handlers['rail.tree'](); app.handlers['rail.tree']=()=>nodes.map((n,i)=>i===0?{...n,name:'new destination with a long name 調査 🧭 repeated for truncation'}:n); window.__fake.emit({actor:{kind:'user',id:'you',parent:null},name:'rail.changed'}); })()");
           await browser("press", "Meta+k");
           await browser("press", "k");
@@ -112,7 +111,6 @@ it("u2572b_a_real_action_choice_reports_creation_failure_without_writing_to_a_Te
         await browser("wait", "--fn", "!document.querySelector('.switcher') && [...document.querySelectorAll('[role=alert]')].some(e=>e.textContent.includes('Terminal creation rejected'))");
         const calls = await read<{ method: string; params: unknown }[]>("window.__fake.app.calls.slice(window.__before).filter(c=>['terminal.open','terminal.write'].includes(c.method))");
 
-        // The harness rejects the next call before recording it; another creation attempt or a Terminal write would be recorded.
         expect(calls).toEqual([]);
         await capture("failure");
 

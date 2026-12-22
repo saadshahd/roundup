@@ -13,7 +13,6 @@ afterEach(() => {
   else Reflect.deleteProperty(Element.prototype, "getAnimations");
 });
 
-/** The target a Todo's picker is open for; each press of `o` makes a new one. */
 const target = (id: number) => ({ id, anchor: document.body.appendChild(document.createElement("button")) });
 
 const stateOf = (id: number) => screen.getByRole("menu", { name: `Owners for #${id}`, hidden: true }).hasAttribute("data-open") ? "open" : "closed";
@@ -26,7 +25,6 @@ it.each(["gone", "again"])("u3743b_a_target_that_ends_during_the_exit_gets_no_na
     choose={() => {}} newWorkstream={id => named.push(id)} close={() => setCurrent(null)} />);
   const offer = await screen.findByText("New Workstream…");
 
-  // The menu leaves once its animations finish: one that never finishes holds the exit as an exit that never completes does.
   Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [{ finished: new Promise(() => {}), effect: { getComputedTiming: () => ({ endTime: 2_000_000_000, localTime: 0 }) } }] });
   vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
   fireEvent.click(offer);

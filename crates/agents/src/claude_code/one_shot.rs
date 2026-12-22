@@ -1,7 +1,3 @@
-//! The one bounded `claude -p` call both one-shot seams make: A39's Placement and A7180's stop
-//! judge. It runs on the lean Haiku profile with the user's settings, no tools and no session, and
-//! reads one JSON answer back.
-
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::json;
 use std::{path::Path, process::Stdio, time::Duration};
@@ -14,11 +10,8 @@ use super::Launcher;
 
 const OUTPUT_CAP: u64 = 1024 * 1024;
 
-/// The most stderr the cause reads.
 const STDERR_CAP: u64 = 8 * 1024;
 
-/// LH16: Claude Code refuses schemars' draft 2020-12 `$schema` key before any model call, so every
-/// schema loses it here; `$defs`, `$ref` and `title` stay.
 fn accepted(schema: &str) -> String {
     match serde_json::from_str::<serde_json::Value>(schema) {
         Ok(serde_json::Value::Object(mut root)) => {
@@ -29,14 +22,11 @@ fn accepted(schema: &str) -> String {
     }
 }
 
-/// What the one-shot Claude Code prints: the answer, shaped by the call's JSON schema.
 #[derive(Deserialize)]
 struct Envelope<T> {
     structured_output: T,
 }
 
-/// A3507a/c: build without starting a program; keep the settings file until the call ends.
-/// `project` names the folder whose settings the call keeps when it runs in an empty `cwd`.
 pub(super) fn command(
     launcher: &Launcher,
     project: Option<&Path>,
@@ -102,8 +92,6 @@ pub(super) fn command(
     Ok((command, file))
 }
 
-/// Run that command in an empty folder with `input` on its stdin and read the answer. It ends
-/// within `bound`: the program is killed and reaped before the timeout is returned.
 pub(super) async fn run<T: DeserializeOwned>(
     launcher: &Launcher,
     project: Option<&Path>,
@@ -130,7 +118,6 @@ pub(super) async fn run<T: DeserializeOwned>(
     };
     let result = tokio::time::timeout(bound, async {
         let write = async move {
-            // A CLI that answers without reading its input closes the pipe; its exit says why.
             for outcome in [stdin.write_all(input).await, stdin.shutdown().await] {
                 match outcome {
                     Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => return Err(e),
@@ -173,7 +160,6 @@ pub(super) async fn run<T: DeserializeOwned>(
         Ok(Err(cause)) => cause,
         Err(_) => format!("timed out after {} seconds", bound.as_secs()),
     };
-    // kill() also waits: no unclear result can race a still-live call.
     child
         .kill()
         .await
@@ -212,7 +198,6 @@ mod tests {
         .await
     }
 
-    /// LH16: the schema reaches the CLI without `$schema`, the rest kept.
     #[tokio::test]
     async fn lh16_the_schema_reaches_the_cli_without_its_dollar_schema_key() {
         let schema = r##"{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"T","$defs":{"a":{}},"properties":{"x":{"$ref":"#/$defs/a"}}}"##;
@@ -266,7 +251,6 @@ printf '{{"structured_output":"ok"}}'"#,
             .unwrap();
     }
 
-    /// LH17: a failed exit carries the CLI's first stderr line.
     #[tokio::test]
     async fn lh17_a_failed_exit_carries_the_first_stderr_line() {
         let dir = tempfile::tempdir().unwrap();

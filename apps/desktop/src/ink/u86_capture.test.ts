@@ -10,7 +10,6 @@ import { captureDir } from "../testing/captures";
 
 const exec = promisify(execFile);
 
-// U86's optical observer records pixels for the critic; it asserts no layout.
 it.skipIf(!captureDir("U86"))("u86_capture_icon_text_pairs", { retry: 0, timeout: 480_000 }, async () => {
   const server = await appServer();
   const profile = mkdtempSync(join(tmpdir(), "u86-profile-"));

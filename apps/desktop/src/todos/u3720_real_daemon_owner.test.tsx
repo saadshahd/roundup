@@ -12,14 +12,12 @@ import { openLane, type LaneBrowser } from "./laneBrowser";
 import { editWalk } from "../pads/editWalkBrowser";
 
 const openHistory = async (lane: LaneBrowser, selector: string) => {
-  // Blurring the body editor moves the controls, so focus the disclosure before activating it.
   await lane.until(`!!document.querySelector('${selector}')`);
   await lane.browser("focus", selector);
   await lane.until(`document.activeElement?.matches('${selector}')`);
   await lane.browser("press", "Enter");
 };
 
-// A deterministic vendor child reads only delivered Auto Messages and answers through the public CLI as its Door.
 const door = `import json,os,re,subprocess,sys,time
 rup,target=sys.argv[1:];sys.stderr=open(target+'.log','w',buffering=1);ident=os.environ['ROUNDUP_AGENT'];seen=set();end=time.monotonic()+90
 def call(*args):
@@ -35,10 +33,8 @@ while time.monotonic()<end:
  time.sleep(.1)
 `;
 
-// The Editable keeps the title field mounted and hides it by visibility outside an edit.
 const titleEditing = "!!document.querySelector('.todo-detail-title textarea[aria-label=Title]')?.checkVisibility({visibilityProperty:true})";
 
-// U3311 names a real Daemon and pointer/clock observer; the fake vendor never supplies App or Todo success facts.
 it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_daemon_delegate_board", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "u3311-"));
   const target = join(scratch, "owner.json");
@@ -84,7 +80,7 @@ it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_dae
 
   try {
     const home = await app.rpc("rail.createWorkstream", { name: "Release", parent: null, order: { kind: "work", ask: "Prepare the release", limits: [] } });
-    await app.rpc("workstream.setAuto", { id: home.id, auto: false }); // A7718: these assert the Door's own turns
+    await app.rpc("workstream.setAuto", { id: home.id, auto: false });
     homeId = home.id;
     const agents: { id: string }[] = [];
 
@@ -212,7 +208,6 @@ it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_dae
     await lane.until(`window.__glides.filter(item=>item.id===${moved.id}).length===${beforeBurst + 2} && window.__glides.filter(item=>item.id===${moved.id})[${beforeBurst}].canceled`);
     expect(await lane.evaluate<boolean>("window.__glides.every(item=>item.frames.every(frame=>frame.active<=1))")).toBe(true);
     await lane.evaluate("(() => { window.__glideRate = 1; for (const row of document.querySelector('.shelf').querySelectorAll('.todo-row')) for (const animation of row.getAnimations()) animation.playbackRate = 1; })()");
-    // Motion frames above record the retarget; the layout Checks read its settled destination.
     await lane.evaluate("Promise.all([...document.querySelector('.shelf').querySelectorAll('.todo-row')].flatMap(row=>row.getAnimations()).map(animation=>animation.finished.catch(()=>{}))).then(()=>true)");
     await capture("burst-hand-off");
     await lane.browser("set", "media", "dark", "reduced-motion");
@@ -252,7 +247,6 @@ it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_dae
     await lane.until("document.activeElement !== document.body && !!document.querySelector('.todo-detail-body .ProseMirror')");
     saved.set(moved.id, { title: "Release notes revised", body: "Exact body é 🧪 次の行" }); // taste-skill-ignore: Expected Unicode draft value.
     await observe(moved.id, agents[0]!.id);
-    // U4698e: user comments join the persisted resulting work in its Activity.
     await lane.until("!!document.querySelector('.todo-comments .todo-history-line')");
     await openHistory(lane, ".todo-comments[aria-label=Activity] .todo-history-line");
     await lane.until("!!document.querySelector('.todo-comments[aria-label=Activity] [data-change]')");
@@ -292,7 +286,6 @@ it.skipIf(Boolean(captureDir("U4698e")) && !captureDir("U3311"))("u3311_real_dae
   }
 }, 180_000);
 
-// The vendor makes the work through the public CLI; the browser edits and reopens the same persisted objects.
 it("u4698e_reopen_result_from_workstream", { retry: 0, timeout: 180_000 }, async () => {
   const scratch = await mkdtemp(join(tmpdir(), "u4698e-"));
   const report = join(scratch, "made.json");
@@ -314,7 +307,7 @@ print(json.dumps({'todo':todo,'pad':pad}))
 
   try {
     const home = await app.rpc("rail.createWorkstream", { name: "Release", parent: null, order: { kind: "work", ask: "Prepare the release", limits: [] } });
-    await app.rpc("workstream.setAuto", { id: home.id, auto: false }); // A7718: these assert the Door's own turns
+    await app.rpc("workstream.setAuto", { id: home.id, auto: false });
     await app.rpc("rail.startDoor", { id: home.id });
     await expect.poll(async () => (await app.rpc("todo.list", null)).length, { timeout: 20_000 }).toBe(1);
     await expect.poll(async () => (await app.rpc("pad.list", null)).length, { timeout: 20_000 }).toBe(1);
@@ -376,7 +369,6 @@ print(json.dumps({'todo':todo,'pad':pad}))
     await expect.poll(async () => (await app.rpc("pad.read", { name: pad.name })).text).toBe("Reviewed release notes");
     await lane.browser("click", ".pad-spine");
     await lane.until("!document.querySelector('.pad-centre[data-open=true]')");
-    // The served harness refuses native Project close; unloading ends this App connection.
     await lane.browser("open", "about:blank");
     await lane.browser("open", url);
     await lane.until("document.querySelectorAll('.project-tab').length === 0 && !!document.querySelector('[aria-label=Centre] .choose-project-action')");

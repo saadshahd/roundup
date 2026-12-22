@@ -1,7 +1,3 @@
-//! U6248b: after Claude Code ends a turn on `overloaded`, `rate_limit` or `server_error`, roundup
-//! resumes the Agent after 1, 4 and 16 minutes (jittered). The table here holds each waiting
-//! Agent's step; the Daemon sends the Message when `take_due` names it.
-
 use std::time::Duration;
 
 use backon::{BackoffBuilder, ExponentialBuilder};
@@ -9,33 +5,24 @@ use contracts::{Kind, Status};
 
 use super::*;
 
-/// Resumes roundup sends before the failure shows as `error`.
 const RESUMES: usize = 3;
 
-/// The Message a resume sends, through the ordinary delivery path.
 pub const RESUME_BODY: &str =
     "Your last turn was cut off by a Claude service error. Please continue where you left off.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Resume {
-    /// The U5151b cause of the failure.
     pub(crate) cause: &'static str,
-    /// Resume Messages sent so far.
     pub(crate) sent: usize,
-    /// When the next resume is due; `None` once the third was sent, which is the exhausted state.
     pub(crate) at: Option<i64>,
-    /// A resume was sent and its turn has not started yet.
     awaiting: bool,
-    /// A turn started by a resume is running.
     running: bool,
 }
 
-/// The first wait, 1 min; `ROUNDUP_RESUME_DELAY_MS` shortens it for the real-Claude observer.
 fn first_wait() -> Duration {
     super::events::bound_from_env("ROUNDUP_RESUME_DELAY_MS", Duration::from_secs(60))
 }
 
-/// How long after `now` resume number `sent` (from 0) waits: 1, 4, 16 min, full jitter, capped.
 fn delay_ms(sent: usize, now: i64) -> i64 {
     let first = first_wait();
     ExponentialBuilder::default()
@@ -51,13 +38,11 @@ fn delay_ms(sent: usize, now: i64) -> i64 {
 }
 
 impl Resume {
-    /// What the Rail row shows: `at` while a resume waits, `None` once exhausted.
     pub(crate) fn view(&self) -> contracts::agent::ResumeWait {
         contracts::agent::ResumeWait { at: self.at }
     }
 }
 
-/// Folds one raw (adapter) Status into an Agent's `resume`; whether it changed.
 pub(crate) fn fold(entry: &mut Option<Resume>, status: &Status, now: i64) -> bool {
     match status.kind {
         Kind::Error => match claude_code::transient_cause(&status.label) {
@@ -89,7 +74,6 @@ pub(crate) fn fold(entry: &mut Option<Resume>, status: &Status, now: i64) -> boo
                 false
             }
             Some(entry) if entry.running => false,
-            // A turn nobody here asked for started: the rest of the resumes are cancelled.
             Some(_) => entry.take().is_some(),
             None => false,
         },
@@ -97,8 +81,6 @@ pub(crate) fn fold(entry: &mut Option<Resume>, status: &Status, now: i64) -> boo
     }
 }
 
-/// Marks every resume due at `now` as sent and names its Agent. A resume never fires while its
-/// turn runs.
 pub(crate) fn take_due<'a, I: ToString + 'a>(
     agents: impl Iterator<Item = (&'a I, &'a mut Option<Resume>)>,
     now: i64,
@@ -125,7 +107,6 @@ impl Shared {
 }
 
 impl Agents {
-    /// U6248b: the Agents whose next resume is due; each is sent the resume Message by the caller.
     pub fn take_due_resumes(&self) -> Vec<String> {
         let due = take_due(
             self.shared
@@ -142,8 +123,6 @@ impl Agents {
         due
     }
 
-    /// U6248b: a Message other than the resume itself reached `id`; its remaining resumes are
-    /// cancelled.
     pub fn withdraw_resume(&self, id: &str) {
         let moved = self
             .shared
@@ -157,7 +136,6 @@ impl Agents {
         }
     }
 
-    /// U6248b: how long until the earliest waiting resume is due, on the Agents' clock.
     pub fn until_next_resume(&self) -> Option<Duration> {
         let runs = self.shared.runs();
         let at = runs
@@ -171,14 +149,11 @@ impl Agents {
         ))
     }
 
-    /// U6248b, U6248c: the resume state of `id`, if it has one.
     pub fn resume_wait(&self, id: &str) -> Option<contracts::agent::ResumeWait> {
         self.shared.resume_of(id).map(|r| r.view())
     }
 }
 
-/// U6248b: an `error` Status whose resume waits reads `blocked` with its cause; an exhausted one
-/// (its third resume failed) and every other Kind keep their own.
 pub(super) fn resuming(status: &Status, resume: Option<&Resume>) -> Status {
     match (status.kind, resume) {
         (
@@ -263,13 +238,11 @@ mod tests {
             (Kind::Blocked, "Claude is overloaded")
         );
 
-        // The first resume is sent once; the next waits 4 minutes.
         assert_eq!(due(&mut table, first), ["a"]);
         assert!(due(&mut table, first).is_empty(), "one Message per step");
         let second = table["a"].as_ref().unwrap().at.expect("waiting");
         assert!((first + 4 * MIN..=first + 8 * MIN).contains(&second));
 
-        // Its turn starts and fails again: the schedule goes on.
         assert!(!fold_in(
             &mut table,
             "a",
@@ -285,7 +258,6 @@ mod tests {
         fold_in(&mut table, "a", &overloaded(), second + 1);
         assert_eq!(due(&mut table, third), ["a"]);
 
-        // After the third resume the row is exhausted: `error`, with Resume.
         assert_eq!(table["a"].as_ref().unwrap().at, None);
         assert!(due(&mut table, i64::MAX).is_empty(), "never a fourth");
         assert!(!fold_in(

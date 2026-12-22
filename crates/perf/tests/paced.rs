@@ -1,4 +1,3 @@
-//! Scenario R15 (`scenarios/perf.md`): `terminal_write_p95_ms` paces its writes.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -13,7 +12,6 @@ use std::time::Duration;
 use perf::budget::median;
 use perf::measure::paced_writes;
 
-/// The Terminal's refusal: `terminal.write` fails once this many writes sit unread.
 const CAP: usize = 16;
 
 #[tokio::test]
@@ -42,7 +40,6 @@ async fn r15_a_thousand_writes_never_leave_more_than_one_unread_and_time_only_th
 
     assert_eq!(taken.len(), 1000);
     assert_eq!(most.get(), 1);
-    // Timing the echo would add 1 ms to every write; a runner pausing one write cannot move the median.
     assert!(
         median(&taken) < 1.0,
         "a write's time includes its 1 ms echo: median {}",

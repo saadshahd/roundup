@@ -4,16 +4,13 @@ import type { SlashRow } from "../state/sessionCommands";
 
 type Item = { value: string; label: string };
 
-/** U8045a, U8045b: the token under the caret, the list it opens and the tinted runs of the text. */
 export const createTokenLists = (input: {
   text(): string;
   dismissed(): boolean;
   names(): readonly Item[];
   projects(): readonly { name: string }[];
   known(): readonly Item[];
-  /** U8072a: each loaded Extension's Mode granted `asks`. */
   modes(): readonly Item[];
-  /** HU36: where the `/` list opens in the text and the rows it offers; none when the text names no Todo's session. */
   slash?(): { from: number; rows: readonly SlashRow[] } | null;
 }) => {
   const [caret, setCaret] = createSignal(0);

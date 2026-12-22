@@ -14,7 +14,7 @@ it("k3_setup_places_no_workstream_under_a_non_group_node", async () => {
   expect(tree).toHaveLength(1);
   app.handlers["agent.signal"] = () => null;
   app.handlers["terminal.list"] = () => [info("shell")];
-  // The seeds hold no Todo, Pad or Status stores, so the readback may differ; only the Rail writes are K3's setup under test.
+  // The seeds hold no Todo, Pad or Status stores, so the readback may differ; only the Rail writes are under test.
   await prepareFixture(app, "/temporary", "shell").catch((failure: Error) => expect(failure.message).not.toContain("never nest"));
 
   expect(await app.rpc("rail.tree", null)).toHaveLength(40);

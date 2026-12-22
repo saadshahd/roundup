@@ -8,7 +8,6 @@ import { createXtermEmulators } from "../terminal/emulator";
 import type { EchoProbe, EmulatorFactory, RendererAddon } from "../terminal/emulator";
 import { createKeystrokeProbe } from "./keystrokes";
 
-/** The production observation wiring, shared by the native run and window-free proofs. */
 export const createRecorder = (now: () => number, run: string, target: () => string | null, renderer?: () => RendererAddon, gpu?: (probe: EchoProbe) => EmulatorFactory) => {
   const probe = createKeystrokeProbe(now, "a", target, run);
   let webgl: boolean | null = null;

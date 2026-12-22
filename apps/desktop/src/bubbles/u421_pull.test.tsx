@@ -8,7 +8,7 @@ import { bubbleCalls, bubbleNames, mountBubbles } from "./bubblesFixture";
 beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
-  // Pull keeps using a deliberate saved rectangle; U2742's rendered observer owns the fresh default.
+  // Pull keeps using a deliberate saved rectangle; a fresh default needs a rendered observer.
   placesStorage("/p").write({
     "1": { x: 16, y: 16, w: 600, h: 300, min: true },
     "2": { x: 32, y: 32, w: 600, h: 300, min: false },

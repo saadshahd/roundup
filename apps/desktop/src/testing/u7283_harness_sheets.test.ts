@@ -68,7 +68,6 @@ describe("U7283b D1 and D2 judge the App's own styles", () => {
     expect(runChecks().D1.status).toBe("pass");
     expect(runChecks().D2.status).toBe("pass");
 
-    // The same literals in an App sheet fail.
     sheet(".rail-row { color: #ff00ff; }");
     expect(runChecks().D1.status).toBe("fail");
     sheet(".rail-row { padding-top: 9.75px; }");

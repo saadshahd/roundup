@@ -1,18 +1,11 @@
-//! M5159b: roundup keeps no save points; a Rewind asks the Agent's provider to rewind through its
-//! own feature. A provider joins only by naming a call it documents (`scenarios/mcp.md`).
-
 use rpc::RpcError;
 
 use crate::Agents;
 
-/// The program an Agent runs on. Claude Code is the only Adapter roundup starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Provider {
     ClaudeCode,
-    /// Codex rolls back context through its app-server `thread/rollback`, which roundup's Terminal
-    /// Agents do not speak; it restores no files.
     Codex,
-    /// pi's RPC mode documents no rewind call; `/tree` and `/fork` are interactive.
     Pi,
 }
 
@@ -25,14 +18,12 @@ impl Provider {
         }
     }
 
-    /// The result for an Agent whose provider documents no native rewind call.
     fn unavailable(self) -> Option<Outcome> {
         (self != Self::ClaudeCode)
             .then(|| Outcome::Unavailable(format!("rewind unavailable for {}", self.name())))
     }
 }
 
-/// What happened to one Agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Rewound,
@@ -41,12 +32,10 @@ pub enum Outcome {
 }
 
 impl Agents {
-    /// The provider Agent `id` runs on.
     pub fn provider(&self, _id: &str) -> Provider {
         Provider::ClaudeCode
     }
 
-    /// Ask `provider` to rewind Agent `id` to `turn`.
     pub async fn rewind_native(&self, id: &str, provider: Provider, turn: &str) -> Outcome {
         if let Some(unavailable) = provider.unavailable() {
             return unavailable;

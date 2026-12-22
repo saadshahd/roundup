@@ -24,7 +24,6 @@ const bar = (card: HTMLElement) => card.querySelector<HTMLElement>(".app-toast-b
 
 const hover = (on: boolean) => fireEvent[on ? "pointerEnter" : "pointerLeave"](region());
 
-/** The stack is fanned out into a list while hovered or focused, and folded into a pile otherwise. */
 const fanned = (card: HTMLElement) => card.hasAttribute("data-expanded");
 
 const index = (card: HTMLElement) => card.style.getPropertyValue("--toast-index");
@@ -77,7 +76,6 @@ describe("u3790 every Toast has a time and shows it", () => {
 
     app.emit(status("a", "needs-you"));
     await settle();
-    // The bar spans the whole time, so a paused timer and a paused bar stand at the same share.
     expect(bar(cards(view)[0]!).style.getPropertyValue("--toast-time")).toBe("5000ms");
     expect(bar(cards(view)[0]!).style.animationPlayState).toBe("running");
     expect(bar(cards(view)[0]!).getAttribute("aria-hidden")).toBe("true");
@@ -159,7 +157,6 @@ describe("u3791 the time pauses and resumes", () => {
     app.emit(status("a", "needs-you"));
     await settle();
     hover(true);
-    // The library's own announcement timers run out within 300 ms; the card's time must not be among the rest.
     await vi.advanceTimersByTimeAsync(300);
     expect(vi.getTimerCount()).toBe(0);
     expect(bar(cards(view)[0]!).style.animationPlayState).toBe("paused");

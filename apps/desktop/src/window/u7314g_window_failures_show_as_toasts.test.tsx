@@ -10,12 +10,10 @@ afterEach(cleanup);
 
 const toasts = () => screen.getByRole("region", { name: "Updates" });
 
-/** The reserved lines the screen itself holds, empty or not: a failure has no place in it. */
 const reservedLines = () => [...document.querySelectorAll(".message-body")].filter(line => !line.closest(".app-toasts"));
 
 const elements = (root: Element) => [...root.querySelectorAll("*")];
 
-/** The first-run screen reading its recent folders; the Claude and opencode binary reads stay pending, so it shows nothing. */
 const mountFirstRun = (recentProjects: () => Promise<string[]>) => {
   const app = createFakeApp();
   app.recentProjects = recentProjects;

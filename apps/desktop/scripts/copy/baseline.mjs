@@ -19,7 +19,6 @@ export function inventory(diagnostics) {
   })).values()];
 }
 
-/** The exact inventory can shrink; invalid, new, changed and stale rows fail. */
 export function applyBaseline(diagnostics, baseline, previous) {
   const failures = [];
   const fail = (rule, identity, text) => failures.push({ file: 'copy/baseline.json', rule, identity, branch: '', fingerprint: '', text, message: `copy/baseline.json: ${identity}: ${rule}: ${text}` });

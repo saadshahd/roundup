@@ -120,7 +120,6 @@ it.each(["key", "pointer"] as const)("u4690b_leader_clicks_and_keys_share_one_wa
   expect(leaderArmed()).toBe(false);
 });
 
-// These cases use the production App owners and the existing fake Daemon seam.
 const press = (code: string, init: KeyboardEventInit = {}) => {
   fireEvent.keyDown(document.activeElement ?? document.body, {
     key: code === "Slash" ? "/" : code.startsWith("Key") ? code.slice(3).toLowerCase() : code,
@@ -200,7 +199,7 @@ it.each(["P", "C", "B", "T", "I"].flatMap(keys => (["key", "pointer"] as const).
 
 it.each([true, false].flatMap(accepted => (["key", "pointer"] as const).map(source => ({ accepted, source }))))(
   "u4690_each_hint_runs_its_key_action_once: Remove $source accepted=$accepted", async ({ accepted, source }) => {
-    // AF8717a: an Agent's removal asks nothing; a Workstream with a running Terminal still asks.
+    // An Agent's removal asks nothing; a Workstream with a running Terminal still asks.
     const { app, connected } = await mountSwitcher("ops");
     renderLeaderHints(connected);
     const row = document.querySelector<HTMLElement>('.rail-row[data-id="ops"]')!;

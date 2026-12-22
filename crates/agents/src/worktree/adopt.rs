@@ -1,6 +1,3 @@
-//! G10/G11: the user's own git worktrees an Agent may start in. Reads only: nothing here writes a
-//! ref, a file or git's worktree list.
-
 use std::path::{Path, PathBuf};
 
 use contracts::agent::Adoptable;
@@ -10,8 +7,6 @@ use super::{
     Git, Listed, MISSING_REFUSAL, Worktree, WorktreeError, canonical_path, failed, invalid,
 };
 
-/// A directory (or git's own state in it) that means a merge, rebase, cherry-pick, revert or bisect
-/// is running.
 const OPERATION_STATE: [&str; 7] = [
     "MERGE_HEAD",
     "rebase-merge",
@@ -23,8 +18,6 @@ const OPERATION_STATE: [&str; 7] = [
 ];
 
 impl Git {
-    /// G10: a row for each listed worktree but the primary checkout. `busy` holds the directories
-    /// an Agent or Terminal of this Rail works in; `recorded` those any Agent's node records.
     pub fn adoptable(
         &self,
         project: &Path,
@@ -57,8 +50,6 @@ impl Git {
             .collect()
     }
 
-    /// G10: the Worktree `agent.adopt {path, branch}` starts an Agent in, or the refusal. Changes
-    /// nothing. The Base is the Project's now, recorded once (G11).
     pub fn adopt_check(
         &self,
         project: &Path,
@@ -224,7 +215,6 @@ impl Git {
             }
     }
 
-    /// G15: the files `git diff --stat` reports against the Base, untracked ones not counted.
     fn changed_against(&self, dir: &Path, base: &str) -> u32 {
         self.run(dir, &["diff", "--numstat", base, "--"])
             .map(|stat| stat.lines().count().try_into().unwrap_or(u32::MAX))
