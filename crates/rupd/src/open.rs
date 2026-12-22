@@ -547,6 +547,13 @@ impl agents::Wiring for DaemonWiring {
             .map(|_| agents::Delivery::Sent)
     }
 
+    async fn inbox_listening(&self, id: String) -> bool {
+        match self.messages.get() {
+            Some(messages) => messages.inbox_listening(&id).await,
+            None => false,
+        }
+    }
+
     async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError> {
         let ctx = Ctx {
             actor: by,
