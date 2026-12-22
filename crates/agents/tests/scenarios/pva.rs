@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 use crate::common::{Fixture, GATED, status_of, until_file, until_holds};
 
 struct Fake {
-    toggles: Toggles,
     yes: f64,
     confidence: f64,
     delay: Duration,
@@ -51,10 +50,6 @@ impl Provider for Fake {
             .collect())
     }
 
-    fn toggles(&self) -> Option<Toggles> {
-        Some(self.toggles)
-    }
-
     fn log(&self) -> Option<std::path::PathBuf> {
         Some(self.log.clone())
     }
@@ -80,14 +75,15 @@ async fn rig(toggles: Toggles) -> Rig {
 async fn rig_with(toggles: Toggles, (yes, confidence): (f64, f64), delay: Duration) -> Rig {
     let f = Fixture::running(GATED);
     let fake = std::sync::Arc::new(Fake {
-        toggles,
         yes,
         confidence,
         delay,
         asked: Mutex::default(),
         log: f.dir.path().join("decide.log"),
     });
-    f.agents.decide_slot_for_test().bind(fake.clone());
+    let slot = f.agents.decide_slot_for_test();
+    slot.bind(fake.clone());
+    slot.publish(toggles);
     let node = f.spawn(None, None).await.unwrap();
     until_file(&f.dir.path().join("ready")).await;
     Rig {

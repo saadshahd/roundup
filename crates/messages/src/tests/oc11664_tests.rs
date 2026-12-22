@@ -22,7 +22,7 @@ fn gone(messages: &Messages, count: usize) {
 #[tokio::test]
 async fn oc11664a_a_rail_change_costs_the_same_with_a_thousand_gone_receivers() {
     let counts = statements_by_history([0, 1_000], gone, |inner| async move {
-        crate::delivery::resync(&inner).await;
+        crate::resync(&inner).await;
     })
     .await;
     assert_eq!(counts[0], counts[1]);
@@ -46,7 +46,7 @@ async fn oc11664b_a_receiver_missing_from_the_rail_is_still_ended() {
             },
         )
         .unwrap();
-    assert!(crate::delivery::resync(&messages.inner).await);
+    assert!(crate::resync(&messages.inner).await);
     let store = lock(&messages.inner.store);
     let state = store.generation("m").unwrap().unwrap();
     assert!(state.closed);

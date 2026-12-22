@@ -1,5 +1,0 @@
-[1m[92m   Compiling[0m agents v0.0.0 (/tmp/rail-1369/crates/agents)
-[1m[92m   Compiling[0m pads v0.0.0 (/tmp/rail-1369/crates/pads)
-[1m[92m   Compiling[0m todos v0.0.0 (/tmp/rail-1369/crates/todos)
-[1m[92m   Compiling[0m rupd v0.0.0 (/tmp/rail-1369/crates/rupd)
-[1m[92m    Finished[0m `release` profile [optimized] target(s) in 18.77s
