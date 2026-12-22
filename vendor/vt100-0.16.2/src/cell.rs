@@ -9,7 +9,7 @@ const HAS_SOURCE: u8 = 0b0010_0000;
 const LEN_BITS: u8 = 0b0001_1111;
 
 /// Represents a single terminal cell.
-#[derive(Clone, Debug, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub struct Cell {
     contents: [u8; CONTENT_BYTES],
     len: u8,
@@ -33,14 +33,23 @@ impl PartialEq<Self> for Cell {
     }
 }
 
+/// What a history row answers for each cell of the blank tail it dropped.
+pub(crate) static BLANK: Cell = Cell {
+    contents: [0; CONTENT_BYTES],
+    len: 0,
+    source: [0; 8],
+    attrs: crate::attrs::Attrs::DEFAULT,
+};
+
 impl Cell {
     pub(crate) fn new() -> Self {
-        Self {
-            contents: Default::default(),
-            len: 0,
-            source: [0; 8],
-            attrs: crate::attrs::Attrs::default(),
-        }
+        BLANK
+    }
+
+    pub(crate) fn is_blank(&self) -> bool {
+        use crate::attrs::{Attrs, Color::Default};
+        // Matched, not compared: this runs over a row's tail at each scroll.
+        self.len == 0 && matches!(self.attrs, Attrs { fgcolor: Default, bgcolor: Default, mode: 0 })
     }
 
     fn len(&self) -> usize {

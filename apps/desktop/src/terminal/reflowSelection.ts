@@ -1,9 +1,10 @@
 import type { Terminal } from "@xterm/xterm";
+import { rowAt } from "./rows";
 
 const rowWidth = (terminal: Terminal, row: number, cols: number): number => {
   const buffer = terminal.buffer.active;
-  const last = buffer.getLine(row)?.getCell(cols - 1);
-  const next = buffer.getLine(row + 1);
+  const last = rowAt(buffer, row)?.getCell(cols - 1);
+  const next = rowAt(buffer, row + 1);
 
   // xterm pads the last cell when a wide glyph wraps; that padding is not a selected character.
   return next?.isWrapped && next.getCell(0)?.getWidth() === 2 && last?.getCode() === 0 ? cols - 1 : cols;
@@ -19,7 +20,7 @@ export const keepSelection = (terminal: Terminal, previousCols: number): (() => 
     const buffer = terminal.buffer.active;
     let first = y;
 
-    while (first > 0 && buffer.getLine(first)?.isWrapped) first -= 1;
+    while (first > 0 && rowAt(buffer, first)?.isWrapped) first -= 1;
 
     const marker = terminal.registerMarker(first - buffer.baseY - buffer.cursorY);
 
@@ -37,7 +38,7 @@ export const keepSelection = (terminal: Terminal, previousCols: number): (() => 
   return () => {
     if (start?.marker && end?.marker && !start.marker.isDisposed && !end.marker.isDisposed) {
       const position = (line: number, offset: number) => {
-        while (terminal.buffer.active.getLine(line + 1)?.isWrapped && offset >= rowWidth(terminal, line, terminal.cols)) {
+        while (rowAt(terminal.buffer.active, line + 1)?.isWrapped && offset >= rowWidth(terminal, line, terminal.cols)) {
           offset -= rowWidth(terminal, line, terminal.cols);
           line += 1;
         }

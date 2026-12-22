@@ -33,7 +33,7 @@ fn order_property<T: JsonSchema>(
     let mut schema = generator.subschema_for::<T>();
     schema.insert(
         "description".into(),
-        format!("{lead} A Work order's `ask` is at most {ASK_CAP} characters and a longer one is refused; its `title` is at most {TITLE_CAP} words, and a longer one is cut to its first {TITLE_CAP} words.").into(),
+        format!("{lead} A Work order's `ask` should be one short line: over {ASK_CAP} characters it is shown cut, and the whole text is kept; its `title` is at most {TITLE_CAP} words, and a longer one is cut to its first {TITLE_CAP} words.").into(),
     );
     schema
 }

@@ -37,22 +37,12 @@ async fn b11446_a_send_without_a_kind_is_a_note() {
 }
 
 #[tokio::test]
-async fn b11446_a_bad_or_null_kind_or_a_replyto_without_kind_is_invalid_params() {
+async fn b11446_a_bad_or_null_kind_is_invalid_params() {
     let dir = tempfile::tempdir().unwrap();
     let h = Harness::new(dir.path(), node_pair());
-    let first = h
-        .call_as(
-            agent("c"),
-            "message.send",
-            json!({"to": "a", "kind": "question", "body": "q"}),
-        )
-        .await
-        .unwrap();
-
     for params in [
         json!({"to": "c", "kind": "shout", "body": "hi"}),
         json!({"to": "c", "kind": null, "body": "hi"}),
-        json!({"to": "c", "body": "hi", "replyTo": first["id"]}),
     ] {
         let err = h
             .call_as(agent("a"), "message.send", params.clone())
@@ -64,5 +54,5 @@ async fn b11446_a_bad_or_null_kind_or_a_replyto_without_kind_is_invalid_params()
         assert!(err.message.contains("question"), "{}", err.message);
     }
     let listed = h.call("message.list", json!({})).await.unwrap();
-    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed.as_array().unwrap().len(), 0);
 }

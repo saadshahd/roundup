@@ -1,8 +1,9 @@
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
+use rpc::busy::command;
 
 use super::secrets::SecretStore;
 
@@ -26,7 +27,7 @@ impl Keychain {
     }
 
     fn item(&self, verb: &str, account: &str, flags: &[&str]) -> Result<Option<Output>, String> {
-        let output = Command::new(TOOL)
+        let output = command(TOOL)
             .args([verb, "-s", SERVICE, "-a", account])
             .args(flags)
             .args(&self.file)
@@ -55,9 +56,9 @@ impl Keychain {
             .ok_or_else(|| format!("the Keychain item for {account} is not one roundup wrote"))
     }
 
-    fn write(&self, account: &str, value: &str) -> Result<(), String> {
+    fn write(&self, account: &str, value: &str, note: &str) -> Result<(), String> {
         let file = self.file.as_ref().map(|file| file.display().to_string());
-        if [Some(account), file.as_deref()]
+        if [Some(account), Some(note), file.as_deref()]
             .into_iter()
             .flatten()
             .any(|word| word.contains(|c: char| c.is_control() || matches!(c, '"' | '\\')))
@@ -68,7 +69,7 @@ impl Keychain {
         }
         let file = file.map(|file| format!(" \"{file}\"")).unwrap_or_default();
         let line = format!(
-            "add-generic-password -U -s {SERVICE} -a \"{account}\" -T {TOOL} -w {}{file}\n",
+            "add-generic-password -U -s {SERVICE} -a \"{account}\" -j \"{note}\" -T {TOOL} -w {}{file}\n",
             STANDARD.encode(value)
         );
         if line.len() > LINE_MAX {
@@ -76,7 +77,11 @@ impl Keychain {
                 "the secret for {account} is too long for the Keychain: keep it under 2,800 bytes"
             ));
         }
-        let mut tool = Command::new(TOOL)
+        let kept = self.item("find-generic-password", account, &[])?;
+        if kept.is_some_and(|item| comment(&item.stdout) != note) {
+            self.delete(account)?;
+        }
+        let mut tool = command(TOOL)
             .arg("-i")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -102,18 +107,30 @@ impl Keychain {
     }
 }
 
+fn comment(item: &[u8]) -> String {
+    String::from_utf8_lossy(item)
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("\"icmt\"<blob>=\"")?
+                .strip_suffix('"')
+        })
+        .unwrap_or_default()
+        .to_owned()
+}
+
 impl SecretStore for Keychain {
-    fn set(&self, account: &str, value: &str) -> Result<(), String> {
-        self.write(account, value)
+    fn set(&self, account: &str, value: &str, note: &str) -> Result<(), String> {
+        self.write(account, value, note)
     }
 
-    fn has(&self, account: &str) -> bool {
+    fn note(&self, account: &str) -> Option<String> {
         self.item("find-generic-password", account, &[])
             .unwrap_or_else(|err| {
                 log::warn!("extension secret not looked up: {err}");
                 None
             })
-            .is_some()
+            .map(|item| comment(&item.stdout))
     }
 
     fn delete(&self, account: &str) -> Result<(), String> {

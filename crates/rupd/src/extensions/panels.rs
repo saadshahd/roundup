@@ -179,8 +179,10 @@ impl Host {
                 }),
                 health: None,
                 settings: Vec::new(),
+                last_answer: contracts::extension::LastAnswer::default(),
                 description: None,
                 off: false,
+                bundled: false,
             },
         );
     }

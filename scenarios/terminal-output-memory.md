@@ -137,7 +137,18 @@ whole log or a read window is copied out, then each copy is a slice copy of the
 two halves (one allocation per copy, two for a copy that crosses the wrap), never
 a byte-by-byte iteration. Given the same ring pushing a chunk of lines that
 evicts old bytes, then advancing the checkpoint allocates nothing: a scrolled-off
-row is recycled as the next blank row. Bytes, offsets and replay stay those of
+row is copied into its history and then recycled as the next blank row. Bytes, offsets and replay stay those of
 X5639a/b. Tests: `x5639d_copies_out_of_the_ring_by_slice` and
 `x5639d_absorbing_evicted_output_allocates_nothing` in the unit tests of
 `crates/terminal/src/output.rs`.
+
+**X5639e a history row keeps no cells for its blank tail.** Given a screen of 120
+columns and 1000 history lines, when 3000 lines of 30 characters scroll through it,
+then it holds under 2 MiB, and a history row still answers a blank cell for each
+column up to the width and none past it. Given a row whose tail is erased in a
+colour, then its history row keeps that colour to the last column. Given a full
+history, when more lines scroll through it, then nothing is allocated (X5639d): the
+block of cells that empties at the front holds the next rows. Tests:
+`x5639e_history_keeps_no_cells_for_a_blank_tail` and
+`x5639e_history_keeps_a_coloured_tail` in
+`crates/terminal/tests/x5639e_history_memory.rs`.
