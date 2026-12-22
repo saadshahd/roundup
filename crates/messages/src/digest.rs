@@ -860,10 +860,7 @@ fn final_text<'a>(
     reply_of(child, from)
 }
 
-fn reply_of<'a>(
-    child: NodeRef<'_>,
-    from: &'a impl View,
-) -> Option<&'a (String, i64, i64, String)> {
+fn reply_of<'a>(child: NodeRef<'_>, from: &'a impl View) -> Option<&'a (String, i64, i64, String)> {
     let text = from.completed_of(child.id)?;
     if !text.0.starts_with(&format!("{}:", child.attempt?)) {
         return None;
@@ -923,9 +920,9 @@ mod ax11208e_tests;
 #[cfg(test)]
 mod cne1_tests;
 #[cfg(test)]
-mod ended_reply_tests;
-#[cfg(test)]
 mod dtc7_tests;
+#[cfg(test)]
+mod ended_reply_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]

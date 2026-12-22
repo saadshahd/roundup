@@ -146,6 +146,52 @@ fn dcl5_inactive_turn_stalls_but_live_background_work_does_not() {
 }
 
 #[test]
+fn dsg2_a_signal_restarts_the_ten_minute_window() {
+    let mut a = Clocked::new();
+    a.signal(0, "UserPromptSubmit");
+    assert_eq!(a.adapter.tick_at(), Some(STALL_MS));
+    a.signal(STALL_MS - 1, "PostToolUse");
+    assert_eq!(a.adapter.tick_at(), Some(2 * STALL_MS - 1));
+    a.now.store(STALL_MS, Ordering::SeqCst);
+    assert!(!a.adapter.stalled(STALL_MS));
+    a.now.store(2 * STALL_MS - 1, Ordering::SeqCst);
+    assert!(a.adapter.stalled(STALL_MS));
+}
+
+#[test]
+fn dsg2_a_note_taken_then_quiet_gives_one_stalled_note_per_ten_minutes() {
+    let mut a = Clocked::new();
+    a.signal(0, "UserPromptSubmit");
+    assert_eq!(a.at(STALL_MS, Observation::Tick), Some(Kind::Working));
+    assert_eq!(a.adapter.view().status.unwrap().label, STALLED);
+    assert_eq!(a.adapter.tick_at(), None);
+    a.at(STALL_MS + 60_000, Observation::Tick);
+    assert_eq!(a.adapter.view().status.unwrap().label, STALLED);
+    a.signal(STALL_MS + 61_000, "PostToolUse");
+    assert_eq!(a.adapter.view().status.unwrap().label, "working");
+    assert_eq!(a.adapter.tick_at(), Some(2 * STALL_MS + 61_000));
+    a.at(2 * STALL_MS + 60_000, Observation::Tick);
+    assert_eq!(a.adapter.view().status.unwrap().label, "working");
+    assert_eq!(
+        a.at(2 * STALL_MS + 61_000, Observation::Tick),
+        Some(Kind::Working)
+    );
+    assert_eq!(a.adapter.view().status.unwrap().label, STALLED);
+}
+
+#[test]
+fn dsg2_a_running_tool_call_is_not_a_stall() {
+    let mut a = Clocked::new();
+    a.signal(0, "UserPromptSubmit");
+    a.signal(1000, "PreToolUse");
+    a.now.store(5 * STALL_MS, Ordering::SeqCst);
+    assert!(!a.adapter.stalled(STALL_MS));
+    assert_eq!(a.adapter.tick_at(), None);
+    a.signal(5 * STALL_MS, "PostToolUse");
+    assert_eq!(a.adapter.tick_at(), Some(6 * STALL_MS));
+}
+
+#[test]
 fn b56_the_session_start_of_a_prompted_spawn_is_not_a_finish() {
     let mut a = Clocked::new();
     a.adapter = ClaudeCode::starting(|| 0);
