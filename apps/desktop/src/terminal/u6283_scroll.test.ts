@@ -79,7 +79,6 @@ it("u6283a_view_work_once_per_frame", async () => {
   await vi.waitFor(() => expect(renders).toHaveBeenCalled());
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   expect(renders.mock.calls.length).toBeLessThanOrEqual(2);
-  // The view is the same, so the pass writes and fits nothing.
   expect(flags).not.toHaveBeenCalled();
   expect(proposed).not.toHaveBeenCalled();
   emulator.dispose();
@@ -103,7 +102,6 @@ it("u6283a_shown_scrollbar_gets_no_new_timer", async () => {
 
   expect(timers).toHaveBeenCalledTimes(1);
   expect(write).toHaveBeenCalledTimes(1);
-  // The bar stays shown while scrolling continues, then hides after the idle delay.
   expect(element.hasAttribute("data-scroll-active")).toBe(true);
   vi.advanceTimersByTime(1000);
   expect(element.hasAttribute("data-scroll-active")).toBe(false);
@@ -140,7 +138,6 @@ const OSC = (body: string) => `\x1b]${body}\x07`;
 /** One command with 12 rows of output, taller than the 10-row screen, so the view always sits inside the last Turn. */
 const longTurn = () => OSC("133;A") + "$ " + OSC("133;B") + "cmd\r\n" + OSC("133;C") + Array.from({ length: 12 }, (_, row) => `row ${row}\r\n`).join("") + OSC("133;D;0");
 
-/** The per-frame handler calls of one render over a Terminal holding `turns` Turns. */
 const frameCalls = async (turns: number) => {
   const { emulator, terminal, host } = await shown();
   let reads = 0;
@@ -152,7 +149,6 @@ const frameCalls = async (turns: number) => {
 
     if (!marker) return marker;
 
-    // A marker whose `line` reads are counted.
     let value = marker.line;
 
     Object.defineProperty(marker, "line", { get: () => {

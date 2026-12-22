@@ -1,5 +1,3 @@
-//! LR8672a to LR8672c against a real `git`: a Project with a bare remote, its `main` behind
-//! `origin/main`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::{Path, PathBuf};
@@ -41,7 +39,6 @@ struct Fixture {
     worktree: Worktree,
 }
 
-/// `main` tracks `origin/main`; the Agent's Worktree branches from it.
 fn fixture() -> Fixture {
     let root = tempfile::tempdir().unwrap();
     let remote = root.path().join("remote.git");
@@ -93,8 +90,7 @@ fn fixture() -> Fixture {
 }
 
 impl Fixture {
-    /// `Git::state`, which the fold (WF8928) answers the same; only the fold judges `integrated`
-    /// (U7371b, amended by WF8928d).
+    /// Only the fold judges `integrated`.
     fn state(&self) -> contracts::agent::WorktreeState {
         let git = Git::from_env();
         let state = git.state(&self.project, &self.worktree).unwrap();
@@ -109,7 +105,6 @@ impl Fixture {
         state
     }
 
-    /// What the Agent's commit lands as on `origin/main`, pushed from the other folder.
     fn land(&self, how: &str) {
         let other = &self.other;
         git(other, &["pull", "-q"]);
@@ -373,7 +368,6 @@ fn git_calls(kind: &str) -> u64 {
         .sum()
 }
 
-/// (`git rev-parse`, `git hash-object`) children the closure starts.
 fn reads<T>(run: impl FnOnce() -> T) -> (T, u64, u64) {
     let (rev, hash) = (git_calls("git rev-parse"), git_calls("git hash-object"));
     let out = run();
@@ -386,7 +380,6 @@ fn reads<T>(run: impl FnOnce() -> T) -> (T, u64, u64) {
 
 const FILES: usize = 5;
 
-/// An Agent whose Worktree holds `FILES` new files, listed once.
 fn listed() -> (Fixture, Git) {
     let fx = fixture();
     git(&fx.project, &["remote", "set-head", "origin", "main"]);

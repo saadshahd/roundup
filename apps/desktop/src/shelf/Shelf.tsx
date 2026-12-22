@@ -22,7 +22,6 @@ import type { ShelfTab, ShelfFrame } from "./frame";
 import { holdPlace } from "../ui/holdPlace";
 import "./styles.css";
 
-/** An ARIA state attribute's value: `"true"` or `"false"`. */
 const ariaState = (on: boolean) => on ? "true" : "false";
 
 const Pads = lazyOnIdle("pad.list", () => import("../pads/Pads").then(module => module.Pads));
@@ -33,7 +32,6 @@ const PadsPanel = () => <Errored fallback={(_error, reset) => <BlockedFailure me
 
 const Todos = lazyOnIdle("todo.list", () => import("../todos/Todos").then(module => module.Todos));
 
-/** U373: one Tabs state connects the window bar's triggers to the Shelf's panels. */
 export const createShelfTabs = (frame: Pick<ShelfFrame, "tab" | "setTab">) => useTabs(() => ({
   value: frame.tab(),
   ids: { trigger: (tab: string) => `shelf-tab-${tab}`, content: (tab: string) => `shelf-panel-${tab}` },
@@ -46,7 +44,6 @@ export const createShelfTabs = (frame: Pick<ShelfFrame, "tab" | "setTab">) => us
 
 type ShelfTabsProps = { frame: ShelfFrame; onToggle: (source: ActivationSource) => void; counts?: Accessor<Partial<Record<ShelfTab, number>>> };
 
-/** U373: the Shelf controls stay available in the window bar even when its panel is hidden. */
 export const ShelfTabs = (props: ShelfTabsProps) => {
   let list: HTMLDivElement | undefined;
 
@@ -82,7 +79,6 @@ export const ShelfTabs = (props: ShelfTabsProps) => {
   );
 };
 
-/** U373: counts share the lists' existing per-Project readers and scope. */
 export const ProjectShelfTabs = (props: ShelfTabsProps) => {
   const connected = useConnectedProject();
   const todos = shownTodos(connected, useTodoList());
@@ -92,7 +88,6 @@ export const ProjectShelfTabs = (props: ShelfTabsProps) => {
   return <ShelfTabs {...props} counts={counts} />;
 };
 
-/** U371: a scroll shadow shows on an edge only where content is clipped there. */
 const ScrollShadow = (props: { children: JSX.Element }) => {
   const [top, setTop] = createSignal(false);
   const [bottom, setBottom] = createSignal(false);
@@ -130,7 +125,6 @@ const ScrollShadow = (props: { children: JSX.Element }) => {
   );
 };
 
-/** U373/U2744a: the open list follows Rail selection; the tabs live in the window bar. */
 export const Shelf = (props: { open: Accessor<boolean> }) => {
   const [actions, setActions] = createSignal<HTMLDivElement>();
   const [line, setLine] = createSignal<HTMLElement>();

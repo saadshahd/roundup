@@ -1,7 +1,3 @@
-//! LH19, LH20: what an Agent made for the user to read: its shown Pads and the files
-//! it published, read from the records the Pads and publications already keep (no model
-//! call), and one `agent.made` event whenever an Agent's list changes.
-
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -13,7 +9,6 @@ use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use crate::deliverables::Publications;
 use contracts::deliverable::PublishedTarget;
 
-/// An item with the place it holds in its Agent's list: Pads by creation, then files by publication.
 #[derive(Clone)]
 struct Entry {
     order: (u8, i64),
@@ -24,16 +19,12 @@ type Kept = HashMap<String, Vec<Entry>>;
 
 pub(crate) struct Made {
     bus: Bus,
-    /// Takes every event from the Bus's start, so each Pad or publication event is folded once.
     events: parking_lot::Mutex<rpc::Live>,
     pads: Arc<pads::Pads>,
     #[cfg(test)]
     full_reads: std::sync::atomic::AtomicUsize,
     publications: Arc<Publications>,
-    /// Each Agent's items as the events kept them; `None` until the first drain has read the store once.
-    /// Only `drain` writes it; `agent.made` reads it.
     kept: parking_lot::Mutex<Option<Kept>>,
-    /// Holds one `drain` at a time, so `watch` and a read never fold over each other's copy.
     draining: parking_lot::Mutex<()>,
 }
 
@@ -60,7 +51,6 @@ impl Made {
         }
     }
 
-    /// Every Agent's shown Pads in creation order, then its published files.
     fn load(&self) -> Result<Kept, RpcError> {
         #[cfg(test)]
         self.full_reads
@@ -114,8 +104,6 @@ impl Made {
         list.insert(at, entry);
     }
 
-    /// LH19: what `agent` made, after folding each Pad or publication event already emitted, so
-    /// a write that returned shows; with no event waiting it reads no Pad and no file.
     pub(crate) fn read(&self, agent: &str) -> Result<Vec<MadeItem>, RpcError> {
         self.drain()?;
         Ok(self
@@ -127,8 +115,6 @@ impl Made {
             .unwrap_or_default())
     }
 
-    /// LH20: folds each event waiting into its Agent's list; each Agent whose list it
-    /// changed is told once. The first call reads the store.
     fn drain(&self) -> Result<(), RpcError> {
         let _one = self.draining.lock();
         let mut pending = Vec::new();
@@ -175,8 +161,6 @@ impl Made {
         Ok(())
     }
 
-    /// Folds one event into the list of the one Agent it names; only a changed publication
-    /// whose record is not named rereads the publications.
     fn fold(
         &self,
         now: &mut Kept,
@@ -242,7 +226,6 @@ impl Made {
         Ok(())
     }
 
-    /// LH20: whether an event is a change to a Pad or a publication.
     fn moves(event: &Event) -> bool {
         matches!(
             event.data,
@@ -254,8 +237,6 @@ impl Made {
         )
     }
 
-    /// Runs for as long as the Bus lives: each event wakes `drain`, which folds it into the
-    /// list of the Agent it moved and tells that Agent.
     pub(crate) async fn watch(self: Arc<Self>, mut events: rpc::Live) {
         loop {
             if let Err(err) = self.drain() {

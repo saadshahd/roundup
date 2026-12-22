@@ -1,5 +1,3 @@
-//! MC30, MC31 against a fake herdr-core exec: it records each command it is asked to run on a
-//! Machine and runs it on this test's own disk, which stands for the Machine's.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::Path;
@@ -12,9 +10,7 @@ use crate::worktree::Worktree;
 #[derive(Default)]
 struct Fake {
     calls: Mutex<Vec<(String, std::path::PathBuf, Vec<String>)>>,
-    /// Commands starting with these arguments fail to start, as a Machine's exec would.
     broken: Mutex<Vec<String>>,
-    /// MC32: each file method called, as `file.read <machine> <path>` or `file.write ...`.
     files: Mutex<Vec<String>>,
 }
 
@@ -87,7 +83,6 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
-/// A repository on branch `main` with one commit, and a `Git` that reaches it on Machine `m`.
 fn folder() -> (tempfile::TempDir, std::path::PathBuf, Git, Arc<Fake>) {
     let dir = tempfile::tempdir().unwrap();
     let project = dir.path().canonicalize().unwrap();
@@ -208,7 +203,6 @@ fn mc31_remote_land_is_rebase_check_fast_forward() {
         .collect();
     assert_eq!(steps, ["rebase", "test -f b.txt", "merge"]);
 
-    // A red check ends the sequence before the fast-forward and leaves the Base as it was.
     let (_dir, project, host, fake) = folder();
     let made = start(&host, &project, "one");
     commit_in(&made);

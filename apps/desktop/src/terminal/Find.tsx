@@ -3,7 +3,6 @@ import { StatusNote } from "../ink/MountedLine";
 import { Field } from "../ui/Field";
 import { copy } from "./copy";
 
-/** Z3788a: the floating Find of the focused Terminal. Enter and Shift+Enter step through matches, Escape closes it. */
 export const Find = (props: { query: string; setQuery: (query: string) => void; find: (query: string, backwards: boolean) => boolean; close: () => void }) => {
   const [missed, setMissed] = createSignal(false);
   let input!: HTMLInputElement;

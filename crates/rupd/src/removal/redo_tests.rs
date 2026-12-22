@@ -67,7 +67,6 @@ async fn u3787a_rail_redo_preserves_arrivals_and_restores_exact_participants() {
         let restored = call(&daemon, "rail.restore", removed["deletion"].clone())
             .await
             .unwrap();
-        // A later child belongs to the live graph, never to the authorized removal set.
         db.execute(
             "INSERT INTO nodes(kind,name,parent,ord) VALUES('agent','arrival',?,9)",
             [&id],
@@ -663,7 +662,6 @@ async fn selection_arrivals(completed: bool, survivor: bool) -> SelectionArrival
                 .unwrap(),
         );
     }
-    // Cross-Home blocker edges must survive even when both endpoints lose their Home.
     call(
         &daemon,
         "todo.setBlockers",
@@ -722,7 +720,6 @@ async fn assert_arrivals(fixture: &SelectionArrivals, removed: bool) {
     let mut expected_tree = fixture.tree.clone();
     if removed {
         expected_tree.as_array_mut().unwrap().drain(..2);
-        // The surviving Workstream takes the first Rail position.
         if let Some(node) = expected_tree.as_array_mut().unwrap().first_mut() {
             node["order"] = json!(0);
         }

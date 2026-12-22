@@ -68,7 +68,7 @@ impl Shared {
 
     /// M13, B54: `FORBIDDEN` naming Terminal `terminal` when Agent `actor` may not read it: a Terminal
     /// may be read by an Agent when its `owner` is the Agent itself, the Workstream it sits in or a
-    /// node in its Reach. One with no owner is an Agent's pane: readable, for a read, only by an Agent that started it. The user and an Extension have no limit.
+    /// node in its Reach. One with no owner is an Agent's pane: a read (`pane_readable`) may name the caller's own; a write, kill or close may not (AP4, AP9). The user and an Extension have no limit.
     pub(crate) fn guard_terminal_read(
         &self,
         actor: &Actor,
@@ -76,11 +76,9 @@ impl Shared {
         owner: Option<&str>,
         pane_readable: bool,
     ) -> Result<(), RpcError> {
-        let _ = pane_readable;
-        if actor.kind != contracts::ActorKind::Agent || owner.is_some() {
+        if actor.kind != contracts::ActorKind::Agent || owner.is_some() || pane_readable {
             return Ok(());
         }
-        // AP4: an Agent's own pane stays refused.
         let own = crate::rail::agent_id(&actor.id)
             .ok()
             .and_then(|id| self.rail().node(id).ok())

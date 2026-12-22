@@ -9,7 +9,6 @@ afterEach(cleanup);
 
 const closeButton = (name: string) => document.querySelector<HTMLButtonElement>(`[aria-label="Close ${name}"]`)!;
 
-/** Terminal 2 (zsh) fails to close, so its failure line shows Retry. */
 const failTerminalTwo = async () => {
   const mounted = await mountBubbles();
   const succeed = mounted.app.handlers["terminal.close"]!;

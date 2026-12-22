@@ -1,5 +1,3 @@
-//! CP2, CP3: what one side's language server says about the changed symbols and their calls.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -12,14 +10,13 @@ use super::server::Row;
 pub(super) const OUTGOING_CAP: usize = 200;
 pub(super) const INCOMING_CAP: usize = 500;
 
-/// A symbol of a file, with the names around it.
 #[derive(Clone, Debug)]
 pub(super) struct Sym {
     pub name: String,
     pub kind: String,
     pub path: String,
     pub containers: Vec<String>,
-    /// 0-based first and last line, and the line and column of the name.
+    /// 0-based lines and column.
     pub range: (u32, u32),
     pub sel: (u32, u32),
 }
@@ -75,7 +72,6 @@ fn kind_name(number: u64) -> &'static str {
     }
 }
 
-/// One call of a function as one side reads it.
 #[derive(Clone, Debug)]
 pub(super) struct RawCall {
     pub key: String,
@@ -88,28 +84,24 @@ pub(super) struct RawCall {
 
 #[derive(Default)]
 pub(super) struct Calls {
-    /// By callee key and the call site's text.
     pub outgoing: BTreeMap<(String, String), RawCall>,
     pub incoming: BTreeMap<(String, String), RawCall>,
     pub capped: bool,
 }
 
-/// Everything one side's server told, kept after the server is gone.
 pub(super) struct SideData {
     pub root: PathBuf,
     row: &'static Row,
-    /// RA4: incoming calls are not read.
     pub outgoing_only: bool,
-    /// Old paths to new ones, so a renamed file's symbols keep one key.
+    /// Keeps a renamed file's symbols under one key.
     pub key_paths: HashMap<String, String>,
-    /// 1-based changed line ranges of this side by path on this side.
+    /// 1-based.
     pub changed: HashMap<String, Vec<(u32, u32)>>,
     pub tables: HashMap<String, Rc<Vec<Sym>>>,
     pub lines: HashMap<String, Rc<Vec<String>>>,
     pub touched: BTreeSet<String>,
     pub callable: HashMap<String, bool>,
     pub calls: HashMap<String, Calls>,
-    /// Keys of this side's symbols by key, for every table loaded.
     pub by_key: HashMap<String, Sym>,
     opened: BTreeSet<String>,
 }
@@ -144,7 +136,6 @@ impl SideData {
             .unwrap_or_else(|| rel.to_owned())
     }
 
-    /// `rel`'s source lines and symbols, asking the server once.
     pub fn table(&mut self, client: &mut Client, rel: &str) -> Result<Rc<Vec<Sym>>, Stop> {
         if let Some(table) = self.tables.get(rel) {
             return Ok(table.clone());
@@ -182,7 +173,6 @@ impl SideData {
         Ok(table)
     }
 
-    /// The innermost symbol of `rel` around the 0-based `line`, else the file's top level.
     pub fn innermost(&mut self, client: &mut Client, rel: &str, line: u32) -> Result<Sym, Stop> {
         let table = self.table(client, rel)?;
         let count = self.lines.get(rel).map_or(0, |l| l.len() as u32);
@@ -194,7 +184,6 @@ impl SideData {
             .unwrap_or(top))
     }
 
-    /// Mark the symbols the changed lines of `rel` fall in.
     pub fn touch(&mut self, client: &mut Client, rel: &str) -> Result<(), Stop> {
         for (start, end) in self.changed.get(rel).cloned().unwrap_or_default() {
             for line in start..=end {
@@ -207,7 +196,6 @@ impl SideData {
         Ok(())
     }
 
-    /// Prepare `key`'s symbol as callable and read its calls on this side.
     pub fn read_calls(&mut self, client: &mut Client, key: &str) -> Result<(), Stop> {
         if self.callable.contains_key(key) {
             return Ok(());
@@ -255,7 +243,6 @@ impl SideData {
         Ok(())
     }
 
-    /// The path of `sym`'s file on this side (the key path of a renamed file is its new one).
     fn rel_of_key(&self, sym: &Sym) -> String {
         self.key_paths
             .iter()
@@ -305,7 +292,7 @@ impl SideData {
                 range: (line, line),
                 sel: (line, col),
             });
-        // Ranges lie in the caller's file: the function itself going out, the other coming in.
+        // LSP ranges lie in the caller's file: the function itself going out, the other coming in.
         let site_rel = if outgoing { own_rel } else { &rel };
         self.table(client, site_rel)?;
         let site_text = self.lines.get(site_rel).cloned().unwrap_or_default();
@@ -345,7 +332,6 @@ impl SideData {
     }
 }
 
-/// The number at the JSON pointer `at`, 0 when absent.
 fn num(value: &Value, at: &str) -> u32 {
     value.pointer(at).and_then(Value::as_u64).unwrap_or(0) as u32
 }

@@ -1,10 +1,8 @@
-//! The launch seam: a process-free command and the production launch.
 #![deny(clippy::fn_params_excessive_bools)]
 
 use super::*;
 
 impl Launcher {
-    /// A3507a: process-free Agent launch construction, shared by starts and resumes.
     pub fn command_on(&self, request: &Request<'_>) -> Result<rpc::busy::Command, RpcError> {
         let Request { id, cwd, .. } = *request;
         let argv = self.prepare_on(request)?;
@@ -34,7 +32,7 @@ impl Launcher {
                 command.env(key, value);
             }
         }
-        // A3516g: the override beats the user's own value, from the shell as from settings.
+        // The override beats the user's own value, from the shell as from settings.
         if let Some(value) = settings
             .get("env")
             .and_then(|env| env.get(super::plan::CODE_MODE))
@@ -45,12 +43,12 @@ impl Launcher {
         for marker in super::super::MARKERS {
             command.env_remove(marker);
         }
-        // A36: the variable beats `--effort`, so a pinned Effort clears the Daemon's.
+        // The variable beats `--effort`.
         if request.facts.effort.is_some() {
             command.env_remove(super::super::models::EFFORT_VARIABLE);
         }
         command.env("ROUNDUP_AGENT", id);
-        // AMG7: the guard marks an Agent's processes by its Daemon's socket, set or default.
+        // The guard marks an Agent's processes by this socket, set or default.
         if let Ok(socket) = rpc::socket_path() {
             command.env("RUPD_SOCKET", socket);
         }
@@ -73,9 +71,7 @@ impl Launcher {
         Ok(command)
     }
 
-    /// Q11: the production launch seam. Keep this Launcher alive while its Agents run:
-    /// it owns their complete bundle. Initial launch, resume and clear use this same seam.
-    /// Probe the selected executable once; validate the pinned files before every launch.
+    /// Keep this Launcher alive while its Agents run: it owns their plugin bundle.
     pub async fn launch_on(
         &self,
         request: &Request<'_>,
@@ -127,7 +123,6 @@ impl Launcher {
             .chain(command.get_args())
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect::<Vec<_>>();
-        // Names the launch removes from the Daemon's environment, for the terminal spawn.
         let unset: Vec<String> = command
             .get_envs()
             .filter(|(_, value)| value.is_none())
@@ -146,7 +141,6 @@ impl Launcher {
             self.bundle(folders, role, bundled, &mut argv, &mut env)
                 .await?;
         }
-        // LC8: the changed Brief has applied once.
         if let Some(mut lean) = lean.filter(|lean| lean.fresh_brief && resume_given) {
             lean.fresh_brief = false;
             Self::save_lean(folders.data, &id_text, &lean)?;
@@ -154,7 +148,6 @@ impl Launcher {
         Ok((argv, env, unset))
     }
 
-    /// The bundled plugins of this Mac, which a launch here adds to its argv and environment.
     async fn bundle(
         &self,
         folders: Folders<'_>,
@@ -198,11 +191,9 @@ impl Launcher {
             .first_mut()
             .ok_or_else(|| RpcError::internal("launch argv is empty"))? =
             command.get_program().to_string_lossy().into_owned();
-        // The user's own sources decide, since the launch's settings file holds only roundup's keys.
         let settings =
             user_settings(&self.conversation_dir, folders.project).map_err(RpcError::internal)?;
         let missing_intent = self.door_lacks_intent(role, &settings, folders.project);
-        // LC5: a user's enabled install takes precedence over the bundled plugin of the same name.
         let args: Vec<_> = command.get_args().collect();
         for pair in args.chunks(2) {
             let [_, dir] = pair else {

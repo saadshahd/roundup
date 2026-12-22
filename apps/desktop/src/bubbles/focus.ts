@@ -20,7 +20,6 @@ export const focusedId = (active: Element | null = document.activeElement): stri
   return active instanceof Element ? (active.closest<HTMLElement>("[data-bubble]")?.dataset.bubble ?? null) : null;
 };
 
-/** Closing from a Bubble returns focus only while that action still owns it; a tab keeps its own focus. */
 export const closeFocused = (focus: Element | null, back: Element | null, close: (id: string) => Promise<boolean>): void => {
   const id = focusedId(focus);
 
@@ -39,7 +38,6 @@ export const closeFocused = (focus: Element | null, back: Element | null, close:
   });
 };
 
-/** Keep the focused Bubble's tab in view and remember it for the next switch. */
 export const onBubbleFocus = (event: FocusEvent, remember: (id: string) => void): void => {
   if (!(event.target instanceof Element)) return;
 

@@ -31,7 +31,6 @@ fs.promises.mkdtemp = (async (...args: Parameters<typeof realAsync>) => {
 
 syncBuiltinESMExports();
 
-/** CI5330b: removes every temporary directory (browser profile, capture, Vite cache) this test file's process made and left behind. */
 export const removeOwnTempDirs = () => {
   for (const path of made) fs.rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   made.clear();

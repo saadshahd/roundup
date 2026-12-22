@@ -1,5 +1,3 @@
-//! ISE8838a: the Daemon's clock for ending a reported idle Job's session.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -7,13 +5,11 @@ use agents::IdleWatch;
 
 use crate::Daemon;
 
-/// How often the Daemon looks for a Job whose ten idle minutes have passed.
 const PASS_EVERY: Duration = Duration::from_secs(15);
 
 const RESOURCES_EVERY: Duration = Duration::from_secs(5);
 
 impl Daemon {
-    /// One pass at the tokio clock's `now`; answers the Jobs it ended.
     pub async fn end_idle_jobs(&self, watch: &mut IdleWatch) -> Vec<String> {
         let Some(messages) = self.sender.get() else {
             return Vec::new();
@@ -38,8 +34,6 @@ impl Daemon {
         }
     }
 
-    /// RE9023, RE9260: look for moved Resource numbers every `RESOURCES_EVERY` while an Agent
-    /// works; while every Agent is idle, park on the event bus with no running timer.
     pub fn start_resource_pushes(self: &Arc<Self>) {
         let events = self.bus.subscribe();
         let check = Arc::downgrade(self);
@@ -76,7 +70,6 @@ impl Daemon {
             });
     }
 
-    /// Run a pass every `PASS_EVERY` until the Daemon ends.
     pub fn start_idle_end(self: &Arc<Self>) {
         let daemon = Arc::downgrade(self);
         tokio::spawn(async move {
@@ -101,9 +94,6 @@ fn may_change_working(data: &contracts::EventData) -> bool {
     )
 }
 
-/// RE9260: push Resource changes every `RESOURCES_EVERY` while any Agent works; while every Agent
-/// is idle, park on `events` with no running timer and read no process. `has_working` returns
-/// `None` once the Daemon is gone.
 async fn drive_resource_pushes<F, Fut>(
     mut events: rpc::Live,
     mut has_working: impl FnMut() -> Option<bool>,
@@ -232,7 +222,6 @@ mod tests {
         ));
         settle().await;
 
-        // Every Agent is idle: 60 s pass with 0 process reads and 0 pushes.
         for _ in 0..12 {
             tokio::time::advance(RESOURCES_EVERY).await;
             settle().await;
@@ -240,7 +229,6 @@ mod tests {
         assert!(table.asked().is_empty());
         assert!(pushed.lock().is_empty());
 
-        // Agent `a` starts working while `b` stays idle and pid 99 runs elsewhere.
         working.lock().push(("a".to_owned(), 10));
         bus.emit(Actor::daemon(), status_data("a", Kind::Working));
         settle().await;
@@ -249,7 +237,6 @@ mod tests {
         assert_eq!(*pushed.lock(), ["a"]);
         assert_eq!(table.asked(), HashSet::from([10, 11]));
 
-        // While `a` keeps working and its child grows, only `a`'s tree is read again.
         table.clear_asked();
         table.set(11, 10, 120, 4.0);
         tokio::time::advance(RESOURCES_EVERY).await;
@@ -257,7 +244,6 @@ mod tests {
         assert_eq!(*pushed.lock(), ["a", "a"]);
         assert_eq!(table.asked(), HashSet::from([10, 11]));
 
-        // Agent `a` returns to idle: reads stop and stay at 0 across the next 60 s.
         working.lock().clear();
         table.clear_asked();
         pushed.lock().clear();
