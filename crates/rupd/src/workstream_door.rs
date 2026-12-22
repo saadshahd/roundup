@@ -105,6 +105,7 @@ for line in sys.stdin:
         me: Default::default(),
         attest_secret: Default::default(),
         handoffs: Default::default(),
+        unread: Default::default(),
         context: Default::default(),
         reports: Default::default(),
         guests: Default::default(),

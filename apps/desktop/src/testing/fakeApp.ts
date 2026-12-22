@@ -1,13 +1,11 @@
 import { flush } from "solid-js";
-import { projectMenu } from "./menuProbe";
 import type { SubscribeParams } from "@contracts/SubscribeParams";
 import type { Event as DaemonEvent } from "@contracts/Event";
 import type { RpcMethodName, RpcMethods } from "@contracts/methods";
 import { isDoor } from "../state/doorNode";
 import { OWN_CONTRACT } from "../app/contractMatch";
-import * as v from "valibot";
-import { RpcError, appSettingsPageSchema } from "../app/seam";
-import { menuProbe, probeQuestion, probeRemovalQuestion, questionProbe } from "./menuProbe";
+import { RpcError } from "../app/seam";
+import { menuProbe, probeQuestion, probeRemovalQuestion, questionProbe, hostCommandSeam } from "./menuProbe";
 import type { ActionRequest, ActionReply, ProjectCalls, AppSeam, RemovalQuestion, RemovalAnswer, NativeOpen, NativeQuestion, DaemonExit, DaemonExited, FileDrop, MenuItem, OpenTarget, EditorChoice, UpdateFacts, EarlierVersion, UpdateProgress, OutputMessage, PastedImage, Project, StateAlert, MenuBar, MenuBarAction } from "../app/seam";
 
 const CONFLICT = -32003;
@@ -674,42 +672,7 @@ export const createFakeApp = (): FakeApp => {
 
       return () => dropListeners.delete(listener);
     },
-    selectProjectMenu: async (path, items) => { projectMenu.path = path; projectMenu.items = items ?? []; },
-    onProjectPage: (listener) => {
-      const receive = (event: Event) => { if (event instanceof CustomEvent) listener(event.detail); };
-
-      window.addEventListener("open-project-page", receive);
-
-      return () => window.removeEventListener("open-project-page", receive);
-    },
-    forkBranch: async () => "fork",
-    forkColour: async () => null,
-    forkMake: async () => {},
-    forkList: async () => [],
-    forkRename: async () => {},
-    forkRecolour: async () => {},
-    onForkSheet: (listener) => {
-      window.addEventListener("open-fork-sheet", listener);
-
-      return () => window.removeEventListener("open-fork-sheet", listener);
-    },
-    onFeedback: (listener) => {
-      window.addEventListener("open-feedback", listener);
-
-      return () => window.removeEventListener("open-feedback", listener);
-    },
-    onDockReopen: (listener) => {
-      window.addEventListener("dock-reopen", listener);
-
-      return () => window.removeEventListener("dock-reopen", listener);
-    },
-    onAppSettings: (listener) => {
-      const receive = (event: Event) => listener(v.parse(appSettingsPageSchema, event instanceof CustomEvent ? event.detail : undefined) ?? null);
-
-      window.addEventListener("open-app-settings", receive);
-
-      return () => window.removeEventListener("open-app-settings", receive);
-    },
+    ...hostCommandSeam,
     onDaemonExited: (listener) => {
       exitListeners.add(listener);
 

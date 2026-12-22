@@ -106,20 +106,6 @@ impl GpuTerminalRenderer {
         })
     }
 
-    pub fn new_for_surface(
-        target: impl Into<wgpu::SurfaceTarget<'static>>,
-        width_px: u32,
-        height_px: u32,
-        font: FontConfig,
-    ) -> Result<Self, RenderError> {
-        validate_dimensions(width_px, height_px, font.dpr)?;
-        let instance = wgpu::Instance::default();
-        let surface = instance
-            .create_surface(target)
-            .map_err(|e| RenderError::SurfaceCreation(e.to_string()))?;
-        Self::new_with_surface(instance, surface, width_px, height_px, font)
-    }
-
     pub fn new_with_surface(
         instance: wgpu::Instance,
         surface: wgpu::Surface<'static>,
