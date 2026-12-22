@@ -2,19 +2,14 @@ import { createContext, createEffect, createMemo, createSignal, createStore, use
 
 export type Clock = () => number;
 
-/** Elapsed times read in whole minutes (`elapsed`), so a coarse tick is enough. */
 export const NOW_TICK_MS = 15_000;
 
-/** `seconds` asks for the 1 s tick of a running time; the default is the coarse tick. */
 type Subscribe = (active: Accessor<boolean>, seconds?: boolean) => Accessor<number>;
 
-/** Outside the App's provider (a row mounted alone) the age is a one-off read of the wall clock that never ticks. */
 export const DisplayClockContext = createContext<Subscribe>(() => () => Date.now());
 
-/** Call inside the App's Solid owner. Demand lasts while active; disposal releases it automatically. */
 export const useDisplayNow = (active: Accessor<boolean>, seconds = false): Accessor<number> => useContext(DisplayClockContext)(active, seconds);
 
-/** One shared timer for the whole app; the injected `clock` is the only source of time. */
 export const createNow = (clock: Clock, isLive: Accessor<boolean> = () => true, visible: Accessor<boolean> = () => true): Accessor<number> & { subscribe: Subscribe } => {
   const [now, setNow] = createSignal(clock());
   const [demands, setDemands] = createSignal(0);
@@ -62,7 +57,6 @@ export const createNow = (clock: Clock, isLive: Accessor<boolean> = () => true, 
 
 export type Elapsed = { unit: "now" | "minutes" | "hours" | "days" | "weeks"; value: number } | { unit: "date"; date: string };
 
-/** Last-change time and display time are Unix milliseconds. U4709a's whole-unit boundaries, shared by every age. */
 export const elapsed = (updatedAt: number, now: number): Elapsed => {
   const seconds = Math.max(0, now - updatedAt) / 1000;
 

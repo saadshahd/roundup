@@ -1,5 +1,3 @@
-//! MC36: a Project's Machine is recorded by `project.setMachine` and read back by `project.get`, on a
-//! real Daemon whose Terminals run the test-support herdr-core, which lists the Machine.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 use super::*;
 use crate::tests::ask;

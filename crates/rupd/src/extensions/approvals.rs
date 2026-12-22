@@ -1,5 +1,3 @@
-//! EP5: what the owner approved, kept per Extension folder beside the folder, never inside it.
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -15,8 +13,6 @@ struct Approved {
     uses: Vec<Capability>,
 }
 
-/// EP5: the record is one file for the Mac, so it is read at each check and changed under a lock;
-/// with no file (a Host with no folder beside it) it is kept in memory.
 pub(super) struct Approvals {
     path: Option<PathBuf>,
     kept: Mutex<BTreeMap<String, Approved>>,
@@ -30,7 +26,6 @@ impl Approvals {
         }
     }
 
-    /// HU85: the set approved for `folder` under `name`, whatever it asks now.
     pub(super) fn approved_uses(&self, folder: &str, name: &str) -> Vec<Capability> {
         let uses = |approved: &BTreeMap<String, Approved>| {
             approved
@@ -56,8 +51,6 @@ impl Approvals {
         }
     }
 
-    /// `uses` is sorted and without repeats, as the manifest reader gives it. A failed write
-    /// grants nothing, here or in another Daemon.
     pub(super) fn record(
         &self,
         folder: &str,
@@ -84,7 +77,6 @@ impl Approvals {
     }
 }
 
-/// EP5: the capabilities asked and not yet granted, the set the App's prompt shows.
 pub(super) fn waiting(uses: &[Capability], granted: &[Capability]) -> Vec<Capability> {
     let asked = uses.iter().copied();
     asked

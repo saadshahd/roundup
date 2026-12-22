@@ -6,7 +6,6 @@ import type { Events } from "../app/events";
 import { logFailure } from "../app/log";
 import { copy } from "./copy";
 
-/** LH4: each Agent's last link set, read once on first sight and replaced by each `agent.links` event; none until it arrives. */
 export const createLinkSets = (app: AppSeam, events: Events, daemonExit: Accessor<unknown>) => {
   type Cell = [Accessor<LinkSet | undefined>, Setter<LinkSet | undefined>];
 
@@ -39,7 +38,6 @@ export const createLinkSets = (app: AppSeam, events: Events, daemonExit: Accesso
       if (!asked.has(id) && !daemonExit()) {
         asked.add(id);
 
-        // The header has no failure line: a failed read leaves the set empty, and the next event fills it.
         void app.rpc("agent.links", { id }).then(set => { if (!heard.has(id)) cell(id)[1](set); }, error => logFailure(copy.agentLinksLog, error));
       }
 

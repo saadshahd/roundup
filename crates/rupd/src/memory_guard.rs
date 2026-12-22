@@ -1,6 +1,3 @@
-//! AMG2–AMG4, AMG9, AMG10: starts the memory guard's sampler, tells the Agent and its Door of
-//! each end, and logs each ended Agent whose left processes it ended.
-
 use std::collections::HashSet;
 
 use agents::guard::{self, End, Helped, Live};
@@ -20,10 +17,6 @@ pub(crate) fn own_sockets(
 }
 
 impl Daemon {
-    /// Start the sampler on its own thread, and a task that sends each end's note. The thread
-    /// lives as long as the Daemon process. `retained` are the sockets this Daemon also answers
-    /// on for programs an earlier run started; call it after the reattach, so a retained Agent
-    /// is live before the sampler first looks (AMG10).
     pub fn start_memory_guard(&self, retained: &[std::path::PathBuf]) -> std::io::Result<()> {
         let (ends, mut ended) = tokio::sync::mpsc::unbounded_channel::<End>();
         let (counts, mut counted) = tokio::sync::mpsc::unbounded_channel::<(String, usize)>();
@@ -60,10 +53,6 @@ impl Daemon {
         );
         let agent_ended = source.agent_ended();
         agent_ended();
-        // ISE8838e: with no Agent program the sampler parks; an owned Terminal opening or an Agent's status
-        // change, which follows the program's registration, wakes it. AMG10: an Agent's end is a
-        // status change too, so the sampler reads what the Agent left even when it was the last.
-        // AMG9: the sampler reads on a change, not on a tick.
         let (notify, changes) = std::sync::mpsc::channel::<()>();
         let park = guard::Park::default();
         park.wake();
@@ -73,7 +62,6 @@ impl Daemon {
             move || !present.running_programs().is_empty(),
             guard::on_changes(changes),
         );
-        // The platform's process and pressure notices wake the guard like the events below.
         let notices = {
             let (park, notify) = (park.clone(), notify.clone());
             guard::notices(move || {
@@ -88,7 +76,6 @@ impl Daemon {
                 let changed = match events.recv().await {
                     Ok(event) => match &event.data {
                         EventData::AgentStatus(status) => {
-                            // AMG10: a status of an Agent whose run is no longer live is its end.
                             if !tracked.live_agents().contains(&status.id) {
                                 agent_ended();
                             }
@@ -97,7 +84,6 @@ impl Daemon {
                         EventData::TerminalChanged => true,
                         _ => false,
                     },
-                    // A lagged receiver may have missed an end.
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                         agent_ended();
                         true
@@ -139,7 +125,6 @@ impl Daemon {
                 }
             },
         )?;
-        // AMG4: the sampler hands the count over, so its thread writes no log.
         tokio::spawn(async move {
             while let Some((agent, n)) = counted.recv().await {
                 log::info!("memory guard: ended {n} processes left by Agent {agent}");
@@ -164,7 +149,6 @@ impl Daemon {
     }
 }
 
-/// The note to the Agent whose process ended, and to the Door it belongs to: one each.
 async fn tell(reader: &Reader, end: &End) {
     let body = end.note();
     let mut targets = vec![(end.agent.clone(), body.clone())];

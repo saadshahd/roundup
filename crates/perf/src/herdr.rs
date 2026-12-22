@@ -1,7 +1,3 @@
-//! MC11's herdr-core arm: cold start, keystroke-to-render and ten idle Terminals with the
-//! Terminals hosted by a local herdr-core, as the spike's `corebench` measured them. Prints
-//! the median of `--runs` fresh cores as JSON next to `just perf`'s PTY numbers; no budget is
-//! changed and no Terminal of roundup is switched.
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -49,7 +45,6 @@ fn frame(ch: u32, kind: u8, p: &[u8]) -> Vec<u8> {
     v
 }
 
-/// One frame: (channel, kind, payload).
 fn read_frame(r: &mut impl Read) -> Res<(u32, u8, Vec<u8>)> {
     let mut h = [0u8; 9];
     r.read_exact(&mut h).map_err(|e| e.to_string())?;
@@ -66,7 +61,6 @@ struct Conn {
 }
 
 impl Conn {
-    /// Dial the socket and say hello in framed mode (generation 1).
     fn open(socket: &Path) -> Res<Conn> {
         let mut s = UnixStream::connect(socket).map_err(|e| e.to_string())?;
         let mut r = BufReader::new(s.try_clone().map_err(|e| e.to_string())?);
@@ -105,7 +99,6 @@ impl Conn {
         self.call("terminal.run", params).map(drop)
     }
 
-    /// Attach and return the data channel.
     fn attach(&mut self, name: &str) -> Res<u32> {
         let r = self.call(
             "terminal.attach",
@@ -118,7 +111,6 @@ impl Conn {
         u32::try_from(ch).map_err(|e| e.to_string())
     }
 
-    /// Read DATA frames of `ch` until one holds `byte`.
     fn until(&mut self, ch: u32, byte: u8) -> Res<()> {
         loop {
             let (c, kind, p) = read_frame(&mut self.r)?;
@@ -128,7 +120,6 @@ impl Conn {
         }
     }
 
-    /// Drain the first paint until the stream is quiet for 300 ms.
     fn settle(&mut self) -> Res<()> {
         self.s
             .set_read_timeout(Some(Duration::from_millis(300)))
@@ -138,9 +129,6 @@ impl Conn {
     }
 }
 
-/// A scratch `HOME` for the cores of one `perf-herdr` call, removed with it. The caller's own
-/// herdr-core state and config are never read or written. It lives in `/tmp`, because the core's
-/// socket under macOS's long `TMPDIR` passes the 104-byte limit of a Unix socket path.
 struct Scratch(tempfile::TempDir);
 
 impl Scratch {
@@ -161,7 +149,6 @@ impl Scratch {
     }
 }
 
-/// The pid in a core's `server.status` answer, wherever the answer nests it.
 fn pid_of(v: &Value) -> Option<u32> {
     match v {
         Value::Object(m) => m
@@ -173,9 +160,6 @@ fn pid_of(v: &Value) -> Option<u32> {
     }
 }
 
-/// A core started from a clean environment (MC16) with a scratch `HOME`. On macOS `serve`
-/// hands the core to a launchd job and exits, so the core is known by the pid it reports, and
-/// stopped (with its holder and Terminals) on drop.
 struct Core {
     serve: Child,
     pid: Option<u32>,
@@ -198,8 +182,6 @@ impl Core {
         Ok(Core { serve, pid: None })
     }
 
-    /// Opens the core's socket, retrying on each change in its directory until it answers or 10 s pass,
-    /// and learns the core's pid from its `server.status` answer.
     fn dial(&mut self, socket: &Path) -> Res<Conn> {
         use notify::Watcher;
         let dir = socket.parent().unwrap_or(Path::new("."));
@@ -229,7 +211,6 @@ impl Core {
         Ok(conn)
     }
 
-    /// Stop the core and everything under it, and wait until none is left.
     fn stop(&mut self) {
         let _ = self.serve.kill();
         let _ = self.serve.wait();
@@ -263,7 +244,6 @@ impl Drop for Core {
     }
 }
 
-/// `root` and every process under it.
 fn process_tree(sys: &System, root: u32) -> Vec<Pid> {
     let mut tree = vec![Pid::from_u32(root)];
     let mut i = 0;
@@ -279,7 +259,6 @@ fn process_tree(sys: &System, root: u32) -> Vec<Pid> {
     tree
 }
 
-/// Resident MB of `root`'s tree (the core, its serve and hold processes, the Terminals) and of this process.
 fn rss_mb(sys: &mut System, root: u32) -> f64 {
     sys.refresh_processes(ProcessesToUpdate::All, true);
     let mut tree = process_tree(sys, root);
@@ -382,7 +361,6 @@ fn main() -> ExitCode {
         log::warn!("perf-herdr: {}: {e}", a.out.display());
         return ExitCode::from(2);
     }
-    // NaN fails: a metric that was not measured is not a pass.
     ExitCode::from(u8::from(!(cold < 300.0 && key < 16.0 && rss < 150.0)))
 }
 

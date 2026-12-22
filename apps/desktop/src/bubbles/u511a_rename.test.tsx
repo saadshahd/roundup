@@ -95,8 +95,6 @@ it("u511a_completion_preserves_expected_focus", async () => {
   expect(document.activeElement).toBe(other);
 });
 
-// Production rename openings: tab double-click and native context-menu Rename.
-// Selected-revision recovery is exercised separately below with its captured identity.
 it.each(["double-click", "native Rename"] as const)("u3787c_escape_restores_the_name_terminal_%s", async opening => {
   const mounted = await mountBubbles();
   const saved = tab("2")!.getAttribute("aria-label");

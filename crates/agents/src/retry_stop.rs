@@ -8,8 +8,6 @@ impl Shared {
             .unwrap_or_else(|e| e.into_inner())
     }
 
-    /// A8473g: a Retry that ends the way the Retry before it did stops there and shows what Claude
-    /// Code last printed, read before the rollback closes its Terminal.
     pub(super) fn stop_a_repeat(&self, id: &str, cause: String) -> String {
         let repeated =
             self.retry_ends().insert(id.to_owned(), cause.clone()) == Some(cause.clone());

@@ -29,25 +29,20 @@ import "./inbox.styles.css";
 
 const TodoHost = lazy(() => import("../todos/TodoDrawer").then(module => ({ default: module.TodoHost })));
 
-// `todo.updated` carries a finished Todo, whose comments leave Needs you, and a new title (U3742).
 const STALE = new Set(["todo.restored", "todo.commented", "todo.commentsRead", "todo.deleted", "todo.updated"]);
 
-/** The Needs you key of a Todo's comment thread: one row per Todo (U3742). */
 const threadKey = (thread: CommentThread) => `c:${thread.latest.id}`;
 
-/** Read comments before Overview chooses its initial section, including comment-only attention. */
 export const createInbox = () => {
   const { app, events, rail } = useConnectedProject();
 
   const unread = createReply(() => true, () => app.rpc("todo.unread", null));
 
-  // The Inbox shows its Agents until the first answer, and keeps the last rows through a failed read.
   const comments = (): readonly UnreadComment[] => unread.reply() ?? [];
   const failure = () => unread.error()?.message ?? null;
   const loaded = () => unread.reply() !== undefined || unread.error() !== undefined;
   const refresh = unread.refetch;
 
-  // U9430: the Todos only the user settles, in T10 order; an Agent-owned or done Todo has no entry.
   const listed = createReply(() => true, () => app.rpc("todo.list", null));
   const userTodos = (): readonly TodoRow[] => (listed.reply() ?? []).filter(row => !row.done && row.handling === "user" && (row.owner === null || row.owner.kind === "user"));
 
@@ -63,7 +58,6 @@ export const createInbox = () => {
   return { loaded, threads, userTodos, failure, refresh, groups };
 };
 
-/** U3770: grouped attention in Overview; opening a comment retains the Todo's read action. */
 export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
   const { app, drawer, rail, reducedMotion, project } = useConnectedProject();
   const state = untrack(() => props.state) ?? createInbox();
@@ -71,7 +65,6 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
   const [copyFailure, setCopyFailure] = createSignal<string | null>(null);
   const [openKey, setOpenKey] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal<ReadonlySet<string>>(new Set());
-  // P3557c: a row's failure leaves with its Agent or Terminal.
   const failures = createItemFailures<string>(() => [...rail.nodes.map((node) => `a:${node.id}`), ...rail.terminals().map((terminal) => `a:terminal:${terminal.id}`)]);
   let alive = true;
   let live = false;
@@ -108,13 +101,11 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
   const byKey = createMemo(() => new Map(model().map(each => [each.key, each])));
   const needsCount = () => model().length + threads().length + userTodos().length;
 
-  // U3742: a comment names its Agent as the Rail does, or "an Agent" once it is gone, never by its id.
   const authorName = (author: Actor) => author.kind === "agent" ? rail.nodes.find(node => node.id === author.id)?.name ?? copy.anAgent : rail.nameOf(author);
   const threadLine = (thread: CommentThread) => copy.inboxThreadLine(thread.count, agentCommentLine(thread.latest.body));
 
   const toggle = (key: string) => setOpenKey((current) => current === key ? null : key);
 
-  // One collection follows the mounted section order; actions and disclosure bodies never join it.
   const content = createMountedRows(() => groups().flatMap(group => [
     ...group.node ? [{ value: `a:${group.node.id}`, label: group.node.name }] : [],
     ...group.terminal ? [{ value: `a:${group.id}`, label: nameOf(group.terminal) }] : [],
@@ -181,7 +172,6 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
       drawer.close();
 
       if (row.terminal) {
-        // The Switcher's way to a Terminal (U529): select its owner, then reveal its bubble.
         revealTerminal(rail, project.path, row.terminal);
       } else rail.select(row.node.id);
     },
@@ -190,7 +180,6 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     dismiss: (row) => { fail(row.key, null); content.focus(row.key); },
   };
 
-  // The Drawer must not close while a row still owns selection or disclosure.
   registerKeys({ kind: "layer", element: () => root, active: () => !content.selection.isEmpty() || openKey() !== null, modal: false }, [{
     chords: ["Escape"],
     run: () => {
@@ -255,7 +244,6 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
   </section>;
 };
 
-/** U3770e keeps the existing menu/key command and requests the Overview section. */
 export const InboxKey = () => {
   const { drawer, rail, showView } = useConnectedProject();
 

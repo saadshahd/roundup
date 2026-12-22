@@ -1,9 +1,6 @@
-//! Reservation and publication of imported conversations.
 use super::*;
 
 impl Rail {
-    /// Reserve both identities in one transaction. Until publication, ordinary Rail reads and
-    /// mutations cannot address them. A second preparer must await/reconcile the first one.
     pub(crate) fn reserve_closed(
         &mut self,
         source: &str,
@@ -22,8 +19,6 @@ impl Rail {
         {
             return Err(StoreError::conflict("source already reserved or imported"));
         }
-        // Insert source and nodes in the same transaction: even interruption between writes
-        // cannot expose an untracked node or lose a reserved identity.
         tx.execute(
             "INSERT INTO nodes(kind,name,ord,work,auto) VALUES('workstream',?,0,?,1)",
             params![title, serde_json::to_string(&workstream_order())?],
@@ -62,8 +57,6 @@ impl Rail {
             .optional()?)
     }
 
-    /// U2875a: whether a roundup Agent already holds this vendor conversation, or an earlier
-    /// import of it was recorded (removal keeps the record).
     pub(crate) fn represents_source(&self, source: &str) -> Result<bool, StoreError> {
         Ok(self.db.query_row(
             "SELECT EXISTS(SELECT 1 FROM closed_sources WHERE source=?1)
@@ -86,8 +79,6 @@ impl Rail {
         Ok(())
     }
 
-    /// The only visibility transition. Continuation and Worktree readiness enter the same
-    /// commit as the source tombstone. Ownership proofs remain until post-commit release.
     pub(crate) fn publish_closed(&mut self, source: &str) -> Result<(), StoreError> {
         let tx = self.db.transaction()?;
         let (workstream, agent, published): (i64, i64, bool) = tx.query_row(

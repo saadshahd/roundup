@@ -38,7 +38,7 @@ const within = (top: string | undefined, size: string | undefined): void => {
 };
 
 it("lh12_no_overlay_on_the_terminal_intersects_a_text_row", () => {
-  // The inset is the expanded header's height: top gap, a 24 px icon, bottom gap (LH6).
+  // The inset is the expanded header's height: top gap, a 24 px icon, bottom gap.
   expect(inset).toBeGreaterThanOrEqual(px("var(--space-1)") * 2 + px("var(--space-5)"));
 
   const header = rule(links, ".links-header");
@@ -55,7 +55,6 @@ it("lh12_no_overlay_on_the_terminal_intersects_a_text_row", () => {
   within(prop(rule(terminal, ".pane .pane-latest"), "top"), "var(--space-5)");
   expect(prop(rule(terminal, ".bubble"), "--terminal-inset")).toBe("var(--space-6)");
   expect(terminal).not.toMatch(/\.terminal-find[^{]*\{[^}]*bottom:/);
-  // No overlay counts from a text row, and the Terminal's own padding is the inset.
   expect(terminal).not.toContain("--over-row");
   expect(prop(rule(terminal, ".pane .xterm"), "padding-top")).toBe("var(--terminal-inset)");
 });
@@ -102,7 +101,7 @@ it("lh14_the_open_reveal_intersects_no_text_row", async () => {
   const icon = px("var(--space-5)");
   const entries = Array.from({ length: 6 }, (_, n) => ({ kind: "asked" as const, url: `https://example.test/${n}`, tooltip: `asked ${n}` }));
 
-  // One row of icons and padding, centred on the header's row, with no margin moving it: its box spans the header's row grown by the padding, inside the inset.
+  // A margin would move the box off the header's row.
   expect(prop(popover, "margin-block-start")).toBeUndefined();
   expect(prop(popover, "margin")).toBeUndefined();
   expect(prop(popover, "flex-wrap")).toBe("nowrap");
@@ -124,7 +123,6 @@ it("lh14_the_open_reveal_intersects_no_text_row", async () => {
     return found;
   });
 
-  // Never below the header's row.
   expect(open.getAttribute("data-side")).toBe("left");
   expect(open.querySelectorAll("button").length).toBe(8);
 });

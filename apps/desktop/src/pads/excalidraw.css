@@ -1,4 +1,3 @@
-/* Overrides @excalidraw/excalidraw/index.css, which loads with the drawing. */
 .visual-drawing .excalidraw, .visual-drawing .excalidraw.theme--dark {
   --color-surface-lowest: var(--ground);
   --color-surface-low: var(--sunken);

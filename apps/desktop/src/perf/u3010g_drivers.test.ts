@@ -295,7 +295,6 @@ describe("u3010g the frame recorder drives every workload", () => {
     expect(at("escapeDrawer")).toHaveLength(15);
     expect(at("toggleShelf")).toHaveLength(45);
     expect(at("keyShelf")).toHaveLength(15);
-    // A cycle starts every two seconds, the Drawer then the Shelf: 0 s Drawer, 2 s Shelf, 4 s Drawer.
     const starts = log.filter((_, index) => index % 4 === 0);
 
     expect(starts.slice(0, 3).map(([time, action]) => [time - start, action])).toEqual([[0, "openDrawer"], [2000, "toggleShelf"], [4000, "openDrawer"]]);
@@ -385,7 +384,6 @@ describe("u3010g the frame recorder drives every workload", () => {
     expect(await run).toEqual({ performed: 30, completed: true });
     expect(journal.map(row => row.action)).toEqual(Array.from({ length: 30 }, (_, index) => ["insert", "complete", "fold", "reorder"][index % 4]));
     expect(journal.every(row => row.completed)).toBe(true);
-    // A repeat restores every original row's home, owner, body, nesting and open state.
     const actual = await app.rpc("todo.list", null);
 
     expect(actual.filter(row => fixture.todos.some(target => target.id === row.id)).toSorted((a, b) => a.id - b.id)).toEqual(initial);

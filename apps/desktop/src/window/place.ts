@@ -7,7 +7,6 @@ import type { ProjectsState } from "../state/projects";
 import { linkCopy } from "./copy";
 import { inProject } from "./linkRoute";
 
-/** The place a `roundup://shelf` or `roundup://settings` link names; `page` is the link's word, checked by the Settings page list. */
 type Place = { kind: "shelf"; tab: ShelfTab } | { kind: "settings"; page: string; control: string | null };
 
 type Parsed = { key: string | null; place: Place } | { failure: string };
@@ -20,7 +19,6 @@ const parseShelf = (link: URL, name: string, key: string | null, control: string
   return control !== null || [...link.searchParams.keys()].some(param => param !== "project") ? { failure: linkCopy.shelfLinkForm(tab) } : { key, place: { kind: "shelf", tab } };
 };
 
-/** PL1, PL2: the Project key and the place a link names, or the one line saying why it opens nothing. */
 export const parsePlace = (url: string): Parsed => {
   const link = new URL(url);
   const name = decodeURIComponent(link.pathname.replace(/^\//, ""));
@@ -33,7 +31,6 @@ export const parsePlace = (url: string): Parsed => {
   return [...link.searchParams.keys()].some(param => param !== "project") ? { failure: linkCopy.settingsLinkForm(name) } : { key, place: { kind: "settings", page: name, control } };
 };
 
-/** PL1, PL2: a click on a place link selects its open Project and moves the user there; a link that cannot say where fails in one line and changes nothing. */
 export const createPlaceRoute = ({ app, projects, connectionOf, openShelf, fail }: {
   app: App;
   projects: Pick<ProjectsState, "select" | "active">;
@@ -57,7 +54,6 @@ export const createPlaceRoute = ({ app, projects, connectionOf, openShelf, fail 
 
     if ("failure" in parsed) return fail(parsed.failure);
 
-    // U7887c: the Project page is about the named Project, or the selected one; reaching it selects nothing.
     const aboutProject = parsed.place.kind === "settings" && parsed.place.page === "project";
     const connection = await owner(parsed.key, aboutProject ? projects.active() : null);
 

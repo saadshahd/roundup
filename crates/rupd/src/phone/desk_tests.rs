@@ -11,12 +11,10 @@ use super::access::{Access, Clock};
 use super::desk::{Desk, Refusal, Seam, key_bytes};
 use super::hub::{Encode, Hub, Out, Source};
 
-/// A Rail, Terminals and a spawner that record what the desk does to them.
 #[derive(Default)]
 pub(super) struct Fake {
     pub(super) nodes: Mutex<Vec<RailNode>>,
     sizes: Mutex<HashMap<String, (u16, u16)>>,
-    /// What a Terminal's screen holds and the output offset it covers.
     pub(super) screens: Mutex<HashMap<String, (u64, Vec<u8>)>>,
     pub(super) writes: Mutex<Vec<(String, Vec<u8>)>>,
     pub(super) started: Mutex<Vec<String>>,
@@ -251,7 +249,6 @@ async fn ph4_output_the_screen_already_covers_is_not_sent_again() {
     assert_eq!(frames, [b"SCREEN".to_vec(), b"yy".to_vec(), b"zz".to_vec()]);
 }
 
-/// The Agent `id` as it is after a restart: the same node, on another Terminal.
 fn restarted(id: &str, terminal: &str) -> RailNode {
     let mut value = serde_json::to_value(node(id, "working", 2, "2")).unwrap();
     value["terminal_id"] = json!(terminal);
@@ -272,7 +269,6 @@ async fn ph4_the_view_follows_an_agent_to_its_new_terminal() {
     let told = String::from_utf8(link.frames.try_recv().unwrap().to_vec()).unwrap();
     assert!(told.starts_with("event: moved"), "{told}");
 
-    // The page opens it again; the Agent no longer waits, but the phone is looking at it.
     assert_eq!(w.desk.open(1, "a", 50, 30).await.unwrap(), "t-a2");
     w.desk.write(1, b"y").await.unwrap();
     assert_eq!(w.fake.writes.lock().last().unwrap().0, "t-a2");
@@ -297,7 +293,6 @@ async fn ph4_the_app_size_returns_within_five_seconds_of_close_lock_or_drop() {
         let link = connected(&w, 1).await;
         w.desk.open(1, "a", 50, 30).await.unwrap();
         assert_eq!(w.fake.size_of("t-a"), (50, 30));
-        // A locked phone's socket drops; the connection task then closes its view.
         if how == "drop" {
             drop(link);
         }
@@ -366,7 +361,6 @@ async fn ph4_a_phone_and_the_app_together_cause_no_resize_loop() {
     w.desk.open(1, "a", 50, 30).await.unwrap();
     assert_eq!(*w.fake.resizes.lock(), [(50, 30)], "the phone's one resize");
     w.fake.resizes.lock().clear();
-    // The App answers the phone's resize with its own, again and again.
     for _ in 0..3 {
         w.desk.app_resized("t-a", 158, 46).await.unwrap();
     }
@@ -485,7 +479,6 @@ async fn ph6_after_an_answer_mark_done_becomes_next() {
     let _link = connected(&w, 1).await;
     w.desk.open(1, "a", 50, 30).await.unwrap();
     w.desk.write(1, b"1").await.unwrap();
-    // The Agent goes on: it leaves the list, and the open view still takes keys.
     w.fake.put(node("a", "working", 3, "2"));
     assert_eq!(names(&w.desk.list(0).await.unwrap()), ["b"]);
     w.desk.write(1, b"\r").await.unwrap();

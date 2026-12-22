@@ -101,7 +101,6 @@ const toPane = async () => {
   await waitFor(() => expect(line()).toEqual(label("agent")));
 };
 
-/** U2541b: a Terminal Bubble offers existing App chords. */
 const toBubble = async () => {
   fireEvent.click(document.querySelector<HTMLElement>('.rail-row[data-id="w"]')!);
   flush();

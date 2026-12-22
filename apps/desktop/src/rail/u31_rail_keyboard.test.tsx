@@ -9,7 +9,6 @@ afterEach(cleanup);
 
 const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document, { key });
 
-/** A terminal screen that is actually focusable, standing in for xterm's real helper textarea. */
 const focusableEmulator = (): EmulatorFactory => () => {
   const field = document.createElement("textarea");
 
@@ -367,7 +366,6 @@ describe("u31 rail keyboard", () => {
     const { rail } = await mountRail([agent("a", "idle", "x"), agent("b", "idle", "x"), agent("c", "idle", "x")]);
     fireEvent.click(rowOf("b"));
     await settled();
-    // An arrow in a field elsewhere; with focus on the body it would move the clicked row (U6829b).
     const elsewhere = document.body.appendChild(document.createElement("input"));
     elsewhere.focus();
 
@@ -487,7 +485,6 @@ it("u5645c_keyboard_skips_unavailable_rows", async () => {
   press("ArrowLeft");
   await settled();
   expect(document.activeElement).toBe(rowOf("g"));
-  // U7158: a letter finds no row; the focus stays.
   press("z");
   await settled();
   expect(document.activeElement).toBe(rowOf("g"));

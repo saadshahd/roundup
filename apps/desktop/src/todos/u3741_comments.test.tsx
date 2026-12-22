@@ -77,7 +77,6 @@ it("u3741_opening_marks_unread_comments_read_once", async () => {
   await open();
   await waitFor(() => expect(todoCallsTo(m.app, "todo.markCommentsRead")).toHaveLength(1));
   expect(todoCallsTo(m.app, "todo.markCommentsRead")[0]!.params).toEqual({ id: 1 });
-  // A comment that arrives while the Drawer is open is read the same way; nothing else is.
   await m.app.rpc("todo.comment", { id: 1, body: "mine" });
   await waitFor(() => expect(todoCallsTo(m.app, "todo.markCommentsRead")).toHaveLength(1));
   m.store.comments!.set(1, [...m.store.comments!.get(1)!, line(9, AGENT, "again", false)]);

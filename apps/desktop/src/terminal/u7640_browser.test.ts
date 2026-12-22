@@ -12,7 +12,6 @@ type Cell = { bg: string; ink: string; glyph: boolean };
 
 type Painted = { rows: Cell[][]; selection: string; foreground: string; end: number };
 
-/** Each cell of the first five rows as the renderer drew it: the background it paints and the colour of its glyph. */
 const paintedCells = (selector: string, lines: string[]) => read<Painted>(`new Promise(resolve => { window.__emu.redraw(); requestAnimationFrame(() => {
   const screen = document.querySelector(${JSON.stringify(selector)});
   const { cols, rows } = window.__emu.serialize();
@@ -70,7 +69,6 @@ const render = async (where: "agent" | "door" | "bubble", renderer: "dom" | "web
   return { selector, box, painted: await paintedCells(selector, LINES), endCol: Math.floor(300 / box.cw) };
 };
 
-/** Every cell that does not paint the selection colour under its glyph, or that paints it past the drag. */
 const misses = ({ painted, endCol }: Awaited<ReturnType<typeof render>>) => {
   const full = (colour: string) => colour.replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3");
   const selection = full(painted.selection);

@@ -1,6 +1,3 @@
-//! DCL5: the facts a Door learns once about a child, from the Rail, the Todos and the Messages:
-//! the child ended with open Todos it owns and no report, or its turn stalled.
-
 use std::collections::{HashMap, HashSet};
 
 use contracts::message::Message;
@@ -12,24 +9,17 @@ use crate::digest::Reader;
 
 pub use agents::STALL_MS;
 
-/// What was already published, so each fact reaches its Door once while it holds.
 #[derive(Default)]
 pub struct Facts {
     ended: HashSet<String>,
-    /// The children whose current stall was published; leaving the stalled set re-arms it.
     stalled: HashSet<String>,
-    /// The children whose undelivered first prompt was published, by child and cause.
     undelivered: HashSet<String>,
-    /// How many finished compactions of each child were published.
     compacted: HashMap<String, u64>,
-    /// The children with a fact its Door refused, offered again at the next pass (DCL4): no event
-    /// follows a refusal, so the caller owes a retry.
     failed: HashSet<String>,
 }
 
 struct Fact {
     door: String,
-    /// The child the fact is about.
     of: String,
     child: String,
     body: String,
@@ -136,7 +126,6 @@ impl Facts {
         })
     }
 
-    /// U7946b: one fact for a child whose first prompt was not delivered, to its parent.
     fn undelivered_one(&self, state: &DigestState, child: &DigestNode) -> Option<Fact> {
         let cause = state.undelivered().get(&child.id)?;
         let parent = child.parent.as_deref()?;
@@ -174,7 +163,6 @@ impl Facts {
         })
     }
 
-    /// Re-arm published stall and compaction trackers for ids whose condition cleared.
     pub(crate) fn prune_stalled(&mut self, stalled: &HashSet<String>) {
         self.stalled.retain(|id| stalled.contains(id));
     }
@@ -184,7 +172,6 @@ impl Facts {
             .retain(|id, seen| counts.get(id).is_some_and(|count| count >= seen));
     }
 
-    /// Publish facts for every node in `state` (used at startup and after lag recovery).
     pub async fn publish_all(&mut self, reader: &Reader, state: &DigestState) {
         self.prune_stalled(state.stalled());
         self.prune_compactions(state.compactions());
@@ -193,12 +180,10 @@ impl Facts {
         self.publish_for(reader, state, &ids).await;
     }
 
-    /// The children whose fact a Door refused and that the next pass offers again.
     pub(crate) fn failed(&self) -> Vec<String> {
         self.failed.iter().cloned().collect()
     }
 
-    /// RC8901h: publish facts only for `children`, in O(children.len()).
     pub async fn publish_for(&mut self, reader: &Reader, state: &DigestState, children: &[&str]) {
         if children.is_empty() {
             return;
@@ -362,7 +347,6 @@ mod tests {
             .into_iter()
             .filter_map(|id| facts.stall_one(&state, state.node(id)?))
             .collect();
-        // The stalled Door has a row fact, not a Message to itself; only the child's reaches it.
         assert_eq!(due.len(), 1);
         assert_eq!(due[0].door, "door");
         assert!(due[0].body.contains("sub"));

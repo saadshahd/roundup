@@ -1,4 +1,3 @@
-//! CB8787: the Daemon counts the CPU it uses.
 use std::time::{Duration, Instant};
 
 fn row(name: &str) -> contracts::BusyRow {
@@ -41,13 +40,11 @@ async fn cb8787a_a_method_counts_each_stretch_on_the_thread_that_ran_it() {
 }
 
 mod scaling {
-    //! CB8787f: a periodic pass over an unchanged store costs the same at 100x the store.
     use std::sync::Arc;
 
     use crate::oc8734_tests::{Fixture, allocated, fixture_of};
     use crate::workstream_state::Tell;
 
-    /// One tick over an unchanged store: the reads it makes and the bytes it allocates.
     type Tick = fn(Arc<Fixture>) -> (usize, u64);
 
     fn digest(f: Arc<Fixture>) -> (usize, u64) {
@@ -68,7 +65,6 @@ mod scaling {
         (f.read_count() - before, bytes)
     }
 
-    /// A pass of the push clock (`push_flush` then `sweep`) of a Messages runtime over the store's Rail.
     fn clock(f: Arc<Fixture>) -> (usize, u64) {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let dir = tempfile::tempdir().unwrap();
@@ -82,7 +78,6 @@ mod scaling {
         (f.read_count() - before, bytes)
     }
 
-    /// Each pass `daemon.busy` names, with the tick that guards it.
     const GUARDED: &[(&str, Tick)] = &[
         ("push_flush", clock),
         ("push_once", digest),
@@ -90,22 +85,14 @@ mod scaling {
         ("tell_changes", tell),
     ];
 
-    /// Passes that stay unguarded, each with why; a pass absent from both lists fails.
     const UNGUARDED: &[&str] = &[
-        // A once-per-10-minutes `gh` read of external Issues and PRs, idle with no open numbered ask; GitHub has no change signal.
         "card_asks",
-        // An external poll of CI runs on a fixed interval; CI has no change signal.
         "ci_tap",
-        // External polls of GitHub, only while a hold is unfinished or a watched PR has a pending check or armed auto-merge; GitHub has no change signal here.
         "github_poll",
         "pr_watch",
-        // A timer over the in-memory lease table, whose cost follows the live leases, not the store.
         "lease_tick",
-        // A once-a-minute read of external Machines; a list revision already skips an unchanged read (OC8734b).
         "machines_list",
-        // Already sleeps until the earliest due time; no tick over an unchanged store exists to drive.
         "program_status_due",
-        // Wakes on a Bus event only and does nothing between events.
         "resume_turn",
     ];
 
@@ -161,15 +148,12 @@ mod scaling {
 }
 
 mod reads {
-    //! CB8787g: each read the App repeats on a timer or an event costs the same at 100x the store.
     use serde_json::{Value, json};
     use std::time::{Duration, Instant};
 
     use crate::auto_tests::call;
     use crate::oc8734_tests::allocated;
 
-    /// A read the App makes from an interval or a store subscription, `cb8787g_every_timed_app_read_has_a_guard`
-    /// in `apps/desktop/src` holds the same names. `grows` is what the payload grows with and by how much the store scales it: 10x the Rail rows, 100x the Todos.
     const GUARDED: &[(&str, Option<(&str, u64)>)] = &[
         ("rail.tree", Some(("one node per Rail row", 10))),
         ("terminal.list", None),
@@ -202,7 +186,6 @@ mod reads {
         ("terminal.read", None),
     ];
 
-    /// RC8901j's ten reads, each answered under 50 ms at 100x the store.
     const APP_READS: &[&str] = &[
         "action.list",
         "api.list",
@@ -216,8 +199,6 @@ mod reads {
         "terminal.read",
     ];
 
-    /// Reads left out of `GUARDED`, each with why; a read method in neither fails
-    /// `rc8901g_every_read_method_is_guarded`, and a reason starting "unmeasured" fails it too.
     const EXEMPT: &[(&str, &str)] = &[
         ("ask.list", "payload grows by design: one row per open ask"),
         (
@@ -240,15 +221,12 @@ mod reads {
         ("route.list", "payload grows by design: one row per Route"),
     ];
 
-    /// HM8660: methods the `is_read` filter does not match and `GUARDED` leaves out, each with the
-    /// `hm8660b_a_hot_read_answers_while_a_write_is_held` case that holds its 100 ms.
     const HELD: &[(&str, &str)] = &[
         ("pad.delete", "pad.delete"),
         ("message.reconcileWork", "message.reconcileWork"),
         ("agent.printedCommands", "agent.printedCommands"),
     ];
 
-    /// The methods HM8660b holds, each of which must be in `GUARDED`, `EXEMPT` or `HELD`.
     const HM8660B: &[&str] = &[
         "rail.tree",
         "agent.signal",
@@ -406,7 +384,6 @@ mod reads {
         (dir, daemon, first, signal, terminal)
     }
 
-    /// The bytes one answer allocates, per method, over a store of this size.
     async fn bytes(workstreams: usize, todos: usize) -> Vec<(u64, Duration)> {
         let (_dir, daemon, id, signal, terminal) = store(workstreams, todos).await;
         let daemon = std::sync::Arc::new(daemon);
@@ -461,7 +438,6 @@ mod reads {
         sizes
     }
 
-    /// Daemon methods a hook event triggers that `GUARDED` leaves out, each with why and the test that guards it.
     const EVENT_TRIGGERED: &[(&str, &str, &str)] = &[];
 
     #[test]

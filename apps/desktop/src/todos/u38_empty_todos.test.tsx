@@ -17,7 +17,6 @@ const render = (view: () => JSX.Element) => renderWithoutClock(() => <DisplayClo
 
 afterEach(cleanup);
 
-/** U6249b: a read is tried 5 times before its failure shows. */
 const READ_ATTEMPTS = 5;
 
 describe("u38 empty Todos", () => {

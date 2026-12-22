@@ -1,9 +1,5 @@
-//! The Rail's methods as typed functions: the Daemon calls these, and each RPC handler is a
-//! parse and a reply around the same function.
 use super::*;
 
-/// The Rail's nodes, read by whoever the Daemon asks (the fixture of the Messages reply tests
-/// stands in for the Agents there).
 pub trait RailRead: Send + Sync {
     fn tree(&self) -> Result<Vec<RailNode>, RpcError>;
 }
@@ -15,12 +11,25 @@ impl RailRead for Agents {
 }
 
 impl Agents {
-    /// `rail.tree`: every node, each parent before its children. It waits on no file (RO2).
+    pub fn wait_unlocked(&self) {
+        drop(self.shared.rail());
+        drop(self.shared.runs());
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn hold_rail(&self) -> impl Sized + '_ {
+        self.shared.rail()
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn hold_runs(&self) -> impl Sized + '_ {
+        self.shared.runs()
+    }
+
     pub fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
         self.shared.tree()
     }
 
-    /// `rail.startDoor`.
     pub async fn start_door_node(
         &self,
         ctx: &Ctx,
@@ -33,7 +42,6 @@ impl Agents {
         Ok(door)
     }
 
-    /// `rail.createWorkstream`.
     pub fn create_workstream(
         &self,
         ctx: &Ctx,
@@ -76,7 +84,6 @@ impl Agents {
         shared.node(&node.id)
     }
 
-    /// `rail.remove`: a Workstream's outcome, `None` for any other node.
     pub async fn remove_node(
         &self,
         ctx: &Ctx,

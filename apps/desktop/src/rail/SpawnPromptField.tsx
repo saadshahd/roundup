@@ -7,7 +7,6 @@ const promptOf = (text: string): string | null => {
   return trimmed === "" ? null : trimmed;
 };
 
-/** U2227: grows to its text; the CSS max-height caps it at 6 lines, then it scrolls. */
 const fit = (field: HTMLTextAreaElement) => {
   field.style.height = "auto";
   field.style.height = `${field.scrollHeight}px`;

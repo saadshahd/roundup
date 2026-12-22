@@ -12,10 +12,8 @@ type Mounted = Awaited<ReturnType<typeof mountTodos>>;
 
 const drawer = () => screen.getByRole("complementary", { name: "Drawer" });
 
-/** The Event the Daemon sends after a write: the one Todo it names is read again. */
 const refetch = ({ app, store }: Mounted, id = store.todos[0]!.id) => app.emit(todoEvent("todo.updated", { ...store.todos.find(todo => todo.id === id)! }));
 
-/** A pointer click, or the keyboard: focus the target and press it, which a browser turns into a click on a button (Enter or Space). */
 const press = (target: HTMLElement, by: "pointer" | "keyboard") => {
   if (by === "keyboard") {
     target.focus();
@@ -238,7 +236,6 @@ it.each(["dismiss", "save", "delete", "failed-delete", "unrelated"] as const)("p
     m.app.emit({ actor: USER, name: "todo.deleted", data: { id: 1 } });
     await waitFor(() => expect(document.querySelector('[data-id="1"]')).toBeNull());
     await openDrawerOf(2);
-    // The Todos list keeps its own recovery line for the deleted Todo's draft; the Drawer's failure toast ends with its Todo.
     await waitFor(() => expect(shown.isConnected).toBe(false));
     expect(within(drawer()).queryByRole("alert")).toBeNull();
   } else {
@@ -286,7 +283,6 @@ for (const owner of ["open_row", "open_row_move", "editable_text_title", "editab
       field = await within(drawer()).findByRole<HTMLTextAreaElement>("textbox", { name: fieldName });
       fireEvent.input(field, { target: { value: fieldName === "Title" ? "  e\u0301 🧪 title  " : exactDraft } });
 
-      // A title saves on Enter; a body saves as it is typed (U7641a).
       if (fieldName === "Title") fireEvent.keyDown(field, { key: "Enter" });
     } else if (owner === "todo_comments") {
       m.app.handlers["todo.comment"] = refuse;
@@ -302,11 +298,9 @@ for (const owner of ["open_row", "open_row_move", "editable_text_title", "editab
     const failure = await screen.findByRole("alert", { name: /Item unavailable; retry/ });
     const message = failure.getAttribute("aria-label")!;
 
-    // A body's save starts as it is typed: its revision settles after the alert shows.
     if (owner === "editable_text_body") await waitFor(() => expect(m.connected.drafts.list().some(draft => draft.status === "failed")).toBe(true));
     const retained = m.connected.drafts.list();
     const calls = [...m.app.calls];
-    // Same titles and unrelated deletion/saves cannot consume this item's failure or input.
     m.store.todos = m.store.todos.map(item => item.id === 2 ? { ...item, title: "todo 1" } : item).filter(item => item.id !== 3);
     m.app.emit(todoEvent("todo.updated", m.store.todos[1]!));
     m.app.emit({ actor: USER, name: "todo.deleted", data: { id: 3 } });
@@ -329,11 +323,9 @@ for (const owner of ["open_row", "open_row_move", "editable_text_title", "editab
         fireEvent.click(dismiss);
       }
 
-      // EditableText queues blur submission in a microtask; dismissal must leave that revision unsent.
       await Promise.resolve();
       expect(writes(m.app.calls)).toEqual(writes(calls));
     } else if (action === "save") {
-      // A different field on this same item acknowledges success, even before its Event arrives.
       let acknowledge!: (value: ReturnType<typeof todo>) => void;
       m.app.handlers["todo.complete"] = () => new Promise(resolve => { acknowledge = resolve; });
       fireEvent.click(within(drawer()).getByRole("checkbox", { name: "Complete todo 1" }));
@@ -341,7 +333,6 @@ for (const owner of ["open_row", "open_row_move", "editable_text_title", "editab
       expect(screen.getByRole("alert", { name: message })).toBeTruthy();
       acknowledge(todo(1));
 
-      // The row receives the acknowledged change through the existing Daemon Event.
       if (owner.startsWith("open_row")) m.app.emit(todoEvent("todo.updated", m.store.todos[0]!));
     } else {
       if (action === "failed-delete") m.app.handlers["todo.delete"] = () => Promise.reject(new RpcError(-32003, deleteRefusal));
@@ -355,7 +346,6 @@ for (const owner of ["open_row", "open_row_move", "editable_text_title", "editab
       await waitFor(() => expect(document.querySelector('[data-id="1"]')).toBeNull());
       await openDrawerOf(2);
       expect(screen.queryByRole("alert", { name: message })).toBeNull();
-      // Removal does not consume recoverable work; reintroducing this original identity restores its comment.
       m.store.todos = [todo(1, { body: "Original body" }), todo(2)];
       m.app.emit(todoEvent("todo.created", m.store.todos[0]!));
       await openDrawerOf(1);
@@ -419,7 +409,6 @@ for (const owner of ["todo_comments", "todo_history", "todo_refs"] as const) {
     fireEvent.click(within(drawer()).getByRole("checkbox", { name: "Complete todo 1" }));
     await waitFor(() => expect(callsTo(m.app, "todo.complete")).toHaveLength(1));
     expect(notices("alert")).toEqual([shown]);
-    // The events above start a read that fails the same way after its 5 attempts (U6249b); Dismiss answers the failure shown, so that read ends first.
     await waitFor(() => expect(callsTo(m.app, method).length % 5).toBe(0));
     await new Promise(resolve => setTimeout(resolve, 0));
     const before = writes(m.app.calls);

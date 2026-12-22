@@ -1,8 +1,3 @@
-//! RWM1a: `agent.worktreeState` runs git for a checkout only when something that can change its
-//! answer moved since its last read of that checkout. The Daemon sees a move in what it already
-//! has at each ask: the dates and sizes of the ref, index and log files under the checkout's git
-//! directories, and the write and Bash tool calls of the Agent working in it.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -25,7 +20,6 @@ struct Stamp {
     files: Vec<Mark>,
 }
 
-/// What each checkout's last read answered, and when it was taken.
 #[derive(Default)]
 pub(super) struct Reads {
     states: Mutex<HashMap<PathBuf, (Stamp, WorktreeState)>>,
@@ -50,7 +44,6 @@ fn mark(path: &Path) -> Mark {
     Some((meta.modified().ok()?, meta.len()))
 }
 
-/// The directory a checkout's own git files are in, from its `.git` folder or `gitdir:` file.
 fn git_dir(checkout: &Path) -> Option<PathBuf> {
     let dot = checkout.join(".git");
     if dot.is_dir() {
@@ -61,7 +54,6 @@ fn git_dir(checkout: &Path) -> Option<PathBuf> {
     Some(checkout.join(target.trim()))
 }
 
-/// The directory refs and config are in: the checkout's own when it has no `commondir` file.
 fn common_dir(git_dir: &Path) -> PathBuf {
     match std::fs::read_to_string(git_dir.join("commondir")) {
         Ok(text) => git_dir.join(text.trim()),
@@ -69,7 +61,6 @@ fn common_dir(git_dir: &Path) -> PathBuf {
     }
 }
 
-/// The ref `base` tracks, as a path under the common directory, from the repository's config.
 fn upstream_ref(config: &str, base: &str) -> Option<String> {
     let header = format!("[branch \"{base}\"]");
     let (mut inside, mut remote, mut merge) = (false, None, None);
@@ -195,13 +186,10 @@ impl Git {
         }
     }
 
-    /// An Agent's write or Bash tool call finished: its checkout may have changed.
     pub fn note_tool_call(&self, agent: &str) {
         self.reads.note_call(agent);
     }
 
-    /// RWM1a, RWM1b: `state`, but answered from the last read of this checkout when nothing that
-    /// can change it moved since. `fresh` runs git whatever moved.
     pub fn state_of(
         &self,
         project: &Path,
@@ -212,7 +200,6 @@ impl Git {
         if !matches!(self.remote(), Ok(None)) {
             return self.state(project, worktree);
         }
-        // Taken before git runs, so a move during the read shows at the next one.
         let Some(stamp) = self.reads.stamp(agent, worktree) else {
             return self.state(project, worktree);
         };
@@ -254,7 +241,6 @@ mod tests {
         assert!(ok, "git {args:?}");
     }
 
-    /// A project with a worktree on `work`, and a `git` that logs each command it runs.
     struct Fixture {
         _dir: tempfile::TempDir,
         git: Git,
@@ -325,7 +311,6 @@ mod tests {
             }
         }
 
-        /// The git commands the read runs, and its answer.
         fn read(&self, fresh: bool) -> (usize, WorktreeState) {
             let before = self.commands();
             let state = self
@@ -344,7 +329,6 @@ mod tests {
         }
     }
 
-    /// Mtimes of files git writes in one second can match; keep each step apart.
     fn tick() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }

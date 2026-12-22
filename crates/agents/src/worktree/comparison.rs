@@ -1,5 +1,3 @@
-//! Worktree comparison reads against the branch merge base, without changing files.
-
 use std::io::Read;
 use std::path::Path;
 
@@ -9,9 +7,6 @@ use rpc::{RpcError, code};
 use super::{Git, Worktree, WorktreeError, failed, invalid};
 
 impl Git {
-    /// U7672a: the files the Worktree differs in from the remote's main at its merge base with
-    /// HEAD, outside `.roundup/`, sorted by path: the working tree for `Tree`, HEAD's commit for
-    /// `Branch`. Runs no command that writes.
     pub fn changed_files(
         &self,
         worktree: &Worktree,
@@ -27,7 +22,6 @@ impl Git {
         })
     }
 
-    /// `listed_against`, each file marked `landed` (LR8672) when the remote's main holds its change.
     pub(super) fn files_against(
         &self,
         dir: &Path,
@@ -43,9 +37,6 @@ impl Git {
         Ok(files)
     }
 
-    /// The files `dir`'s working tree (or its `end` commit) differs in from `base`, outside
-    /// `.roundup/`, sorted by path, none marked `landed`: the read for a caller that ignores the
-    /// mark, which costs git children per file. A commit end lists no untracked file.
     pub(super) fn listed_against(
         &self,
         dir: &Path,
@@ -53,8 +44,6 @@ impl Git {
         end: Option<&str>,
     ) -> Result<Vec<ChangedFile>, RpcError> {
         let ends: Vec<&str> = std::iter::once(base).chain(end).collect();
-        // One run reads names, counts and hunks: git writes the raw records, then the numstat
-        // records (both NUL-delimited, one of each per changed file), then the -U0 patch.
         let out = self
             .run_raw(
                 dir,
@@ -85,7 +74,6 @@ impl Git {
             files.extend(changed_entry(letter, &mut fields));
         }
         for file in &mut files {
-            // `added\tremoved\tpath`, or an empty path and the two names for a rename.
             let row = next_field(&mut rest).unwrap_or_default();
             if row.ends_with('\t') {
                 next_field(&mut rest);
@@ -135,8 +123,6 @@ impl Git {
         Ok(files)
     }
 
-    /// U7673a, U7673b: each file's `blob`, git's id of the To side, from one process: the tree
-    /// read for a commit end, `hash-object --stdin-paths` for the working tree.
     fn fill_blobs(
         &self,
         dir: &Path,
@@ -204,7 +190,6 @@ impl Git {
         } else if end.is_some() {
             return Err(failed(String::from_utf8_lossy(&out.stderr).trim()));
         } else {
-            // U7673c: a file gone since the listing has no id; the others keep theirs.
             for file in hashed {
                 file.blob = self.hash_path(dir, &file.path);
             }
@@ -212,7 +197,6 @@ impl Git {
         Ok(())
     }
 
-    /// U7673c: the id of one working-tree path, `None` when git cannot read it.
     pub(super) fn hash_path(&self, dir: &Path, path: &str) -> Option<String> {
         let out = self
             .output(
@@ -226,8 +210,6 @@ impl Git {
             .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
     }
 
-    /// U7673c: git stores a symlink as the blob of its link text, so that text is hashed, never
-    /// the target's bytes.
     fn hash_link(&self, dir: &Path, path: &str) -> Option<String> {
         let text = std::fs::read_link(dir.join(path)).ok()?;
         let out = self
@@ -242,9 +224,6 @@ impl Git {
             .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
     }
 
-    /// U7672a, U7960a: the merge base of the remote's main (else the local default branch) with
-    /// HEAD. It is kept per checkout, HEAD commit and reference commit, all read on every call,
-    /// so a moved HEAD or remote main always computes a new one.
     pub(super) fn comparison_base(&self, dir: &Path) -> Result<String, RpcError> {
         self.head_and_base(dir).map(|(_, base)| base)
     }
@@ -273,8 +252,6 @@ impl Git {
         Ok((head, base))
     }
 
-    /// `run`'s stdout, whole: the records of a `-z` read end in a NUL, which a trim would not touch
-    /// but a path's own edge whitespace it would.
     pub(super) fn run_raw(&self, dir: &Path, args: &[&str]) -> Result<String, String> {
         let output = self.output(dir, args, None)?;
         if !output.status.success() {
@@ -283,7 +260,6 @@ impl Git {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
-    /// The reference to compare with and the commits of HEAD and of that reference.
     fn base_inputs(&self, dir: &Path) -> Result<(String, String), RpcError> {
         if let Some(kept) = self.kept_inputs(dir) {
             return Ok(kept);
@@ -310,8 +286,6 @@ impl Git {
         Ok((reference, ids))
     }
 
-    /// U2540a, U7672a: the same merge base as changed_files, paired with the exact bytes of the
-    /// working tree (`Tree`) or of HEAD's commit (`Branch`).
     pub fn compare_file(
         &self,
         dir: &Path,
@@ -321,7 +295,6 @@ impl Git {
         self.compare_file_from(dir, path, to, None)
     }
 
-    /// U8041b: `compare_file` against the commit `base` a listing named; `None` takes the merge base.
     pub(super) fn compare_file_from(
         &self,
         dir: &Path,
@@ -332,7 +305,6 @@ impl Git {
         self.compare_file_at(dir, path, to, base, "HEAD")
     }
 
-    /// `compare_file_from` with `head` as the commit the `Branch` side reads, in place of HEAD.
     pub(super) fn compare_file_at(
         &self,
         dir: &Path,
@@ -342,7 +314,6 @@ impl Git {
         head: &str,
     ) -> Result<contracts::agent::FileComparison, RpcError> {
         use contracts::agent::FileComparison;
-        // Validate and open before Git: no untracked-content sniffing may follow an escaping link.
         let current = match to {
             CompareTarget::Tree => read_worktree_file(dir, path)?,
             CompareTarget::Branch => {
@@ -383,7 +354,6 @@ impl Git {
                 old_path = file.from.unwrap_or_else(|| path.to_owned());
             }
         }
-        // Literal pathspec prevents a filename containing Git magic from selecting other blobs.
         validate_comparison_path(&old_path)?;
         let entry = self
             .run(
@@ -448,7 +418,6 @@ impl Git {
 }
 
 impl Git {
-    /// The bytes of `path` in the commit `head`; none when it has no regular file there.
     fn read_head_file(
         &self,
         dir: &Path,
@@ -477,8 +446,6 @@ impl Git {
     }
 }
 
-/// The new-side first line of the first hunk of one `git diff -U0` section; `None` for a binary
-/// file, 1 for a change with no hunk (a pure rename or mode change).
 pub(super) fn first_changed_line(section: &str) -> Option<u32> {
     if section
         .lines()
@@ -494,8 +461,6 @@ pub(super) fn first_changed_line(section: &str) -> Option<u32> {
     Some(start.parse::<u32>().ok()?.max(1))
 }
 
-/// The line count of an untracked text file, `None` for a binary one (a NUL in its first 8000
-/// bytes, git's rule) or one that cannot be read. Streams the file; nothing of it is returned.
 fn untracked_text(path: &Path) -> Option<u32> {
     let file = std::io::BufReader::new(std::fs::File::open(path).ok()?);
     let (mut lines, mut last) = (0u32, b'\n');
@@ -510,7 +475,6 @@ fn untracked_text(path: &Path) -> Option<u32> {
     Some(lines + u32::from(last != b'\n'))
 }
 
-/// One `git diff --numstat` row's counts; `None` for a binary file (`-\t-\t`).
 pub(super) fn numstat_row(row: &str) -> Option<LineCounts> {
     let mut parts = row.splitn(3, '\t');
     Some(LineCounts {
@@ -520,8 +484,6 @@ pub(super) fn numstat_row(row: &str) -> Option<LineCounts> {
 }
 
 const CONTENT_LIMIT: usize = 4 * 1024 * 1024;
-/// The runner's output budget: the most one side's bytes a read holds, which an image over
-/// `CONTENT_LIMIT` is read within so its size is exact (U7694a).
 const BUDGET: u64 = 16 * 1024 * 1024;
 
 fn validate_comparison_path(path: &str) -> Result<(), RpcError> {
@@ -581,9 +543,6 @@ pub(super) fn read_worktree_file(root: &Path, path: &str) -> Result<Option<Vec<u
     Err(invalid("unsafe_path", "missing file"))
 }
 
-/// U2540a, U7694a: what one side's bytes are. Content decides, never a name: text is UTF-8
-/// without NUL, a PNG, JPEG, GIF or WebP signature is an `Image` (its `data` left out over
-/// `CONTENT_LIMIT`), other bytes are `Binary`; any other side over the limit fails.
 pub(super) fn file_content(
     bytes: Option<Vec<u8>>,
 ) -> Result<contracts::agent::FileContent, RpcError> {
@@ -622,7 +581,6 @@ pub(super) fn file_content(
     })
 }
 
-/// The MIME type of the four formats the webview decodes, from the bytes' header.
 fn image_mime(bytes: &[u8]) -> Option<&'static str> {
     use imagesize::ImageType;
     match imagesize::image_type(bytes).ok()? {
@@ -634,20 +592,17 @@ fn image_mime(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// Both readers consume Git's same NUL-delimited name-status records.
 fn changed_name<'a>(fields: &mut impl Iterator<Item = &'a str>) -> Option<ChangedFile> {
     let letter = fields.next()?;
     changed_entry(letter, fields)
 }
 
-/// The next NUL-terminated field of `rest`, which then starts after it.
 fn next_field<'a>(rest: &mut &'a str) -> Option<&'a str> {
     let (field, tail) = rest.split_once('\0')?;
     *rest = tail;
     Some(field)
 }
 
-/// One record whose status `letter` is read: its paths follow in `fields`.
 fn changed_entry<'a>(
     letter: &str,
     fields: &mut impl Iterator<Item = &'a str>,

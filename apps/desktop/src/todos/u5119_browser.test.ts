@@ -9,13 +9,11 @@ const { browser, evaluate, settle, rig } = shelfBrowser();
 
 const output = captureDir("U5119");
 
-// The activity owns the dense data; only captures need the unrelated dense Rail.
 const seed = output ? "tree-40" : "selection";
 
 it.each([[1280, 820], [1512, 950]])("u5119_partial_activity_rendered_%sx%s", { retry: 0, timeout: 180_000 }, async (width, height) => {
   await browser("set", "viewport", String(width), String(height));
   await browser("set", "media", "dark");
-  // resize/widths.ts already defaults to 288/320; this fresh profile needs one mount and no terminal tabs.
   await browser("open", `${rig.server.resolvedUrls.local[0]}harness.html?view=workstreams&items=1&seed=${seed}`);
   await browser("wait", ".shelf-tabs");
   await settle();
@@ -27,7 +25,6 @@ it.each([[1280, 820], [1512, 950]])("u5119_partial_activity_rendered_%sx%s", { r
     await browser("record", "start", join(directory, `retry-${width}.webm`));
   }
 
-  // Recording creates a fresh browser context; reapply the requested scheme.
   await browser("set", "media", "dark");
 
   const capture = async (name: string) => {

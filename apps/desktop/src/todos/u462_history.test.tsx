@@ -1,4 +1,3 @@
-// T4902 retires T29 fixture setup; all existing non-duration proofs remain.
 import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import type { History } from "@contracts/todo/History";
@@ -17,7 +16,6 @@ const open = async (mounted: Awaited<ReturnType<typeof mountTodos>>, id = 1) => 
   await within(panel()).findByText(/^Created |^Renamed |^Assigned /);
 };
 
-/** Opening the counted disclosure exposes history; its read settles asynchronously. */
 const disclose = async (mounted: Awaited<ReturnType<typeof mountTodos>>) => {
   await waitFor(() => expect(todoCallsTo(mounted.app, "todo.readHistory").length).toBeGreaterThan(0));
 };
@@ -107,8 +105,6 @@ it("u462_live_refresh_does_not_acknowledge_changes_absent_from_opening", async (
   await waitFor(() => expect(todoCallsTo(m.app, "todo.readHistory").map(call => call.params)).toEqual([{ id: 1, through: 1 }, { id: 1, through: 2 }]));
 });
 
-
-// U4698e's integrated boundary test replaces the opt-in history fold and read tests.
 
 it("u3728_failed_read_retries_without_consuming_unread", async () => {
   const m = await mountTodos([todo(1)]);

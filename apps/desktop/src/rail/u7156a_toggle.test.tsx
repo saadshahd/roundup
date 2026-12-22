@@ -12,7 +12,6 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => statSyn
 it("u7156a_the_toggle_is_a_button_inside_the_rail_named_for_the_state", () => {
   const onToggle = vi.fn();
 
-  // A strip and a peek are both the collapsed state, so both read `Expand the Rail`; an open Rail reads `Collapse the Rail`.
   for (const [collapsed, name, expanded] of [[false, "Collapse the Rail", "true"], [true, "Expand the Rail", "false"]] as const) {
     const { container, unmount } = render(() => <RailToggle collapsed={collapsed} onToggle={onToggle} />);
     const buttons = container.querySelectorAll<HTMLButtonElement>('button[aria-label$="the Rail"]');
@@ -43,7 +42,6 @@ it("u7156b_the_icon_follows_the_state", () => {
 });
 
 it("u7156a_no_element_outside_the_sliding_rail_toggles_it_or_transitions_its_position", () => {
-  // Only the Layout (the strip) and the Rail (its WORKSTREAMS header) render the toggle, both inside the Rail section.
   const users = walk(src).filter(file => /\.tsx?$/.test(file) && !/\.test\./.test(file) && readFileSync(file, "utf8").includes("<RailToggle"));
 
   expect(users.map(file => file.slice(src.length + 1))).toEqual(["rail/Rail.tsx", "window/Layout.tsx"]);

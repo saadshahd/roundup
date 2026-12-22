@@ -1,4 +1,3 @@
-//! G2g: a release spawn is measured from the call to Claude Code's first frame (`scenarios/worktrees.md`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -66,7 +65,6 @@ fn g2g_the_spawn_run_starts_ten_agents_per_mode() {
     .unwrap();
     std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
     let out = dir.path().join("perf.json");
-    // The release Daemon runs `herdr-core` from `PATH`; the test-support core stands in for it.
     let core = dir.path().join("core");
     std::fs::create_dir(&core).unwrap();
     std::os::unix::fs::symlink(built("herdr-core-test"), core.join("herdr-core")).unwrap();
