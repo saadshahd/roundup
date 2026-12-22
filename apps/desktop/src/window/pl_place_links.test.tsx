@@ -6,6 +6,7 @@ import { OWN_CONTRACT } from "../app/contractMatch";
 import { notices } from "../testing/notices";
 import type { NativeOpen } from "../app/seam";
 import type { ConnectedProject } from "../state/connectedProject";
+import { saveAppSettings } from "../settings/preferences";
 import "./nativeOpen";
 
 afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.restoreAllMocks(); });
@@ -69,6 +70,7 @@ it("pl1_an_unknown_tab_fails_visibly_and_opens_nothing", async () => {
 });
 
 it("pl2_a_settings_link_opens_its_page_and_focuses_the_control", async () => {
+  await saveAppSettings({ engine: "chosen-engine" });
   const m = await mount();
 
   m.receive({ kind: "link", url: `roundup://settings/agents?project=${KEY}#model` });
@@ -76,6 +78,7 @@ it("pl2_a_settings_link_opens_its_page_and_focuses_the_control", async () => {
 });
 
 it("pl2_opening_a_settings_link_changes_no_setting", async () => {
+  await saveAppSettings({ engine: "chosen-engine" });
   const m = await mount();
   const before = localStorage.getItem("roundup:app-settings");
 
@@ -119,7 +122,7 @@ it("u7887c_a_project_settings_link_focuses_its_control", async () => {
   m.app.handlers["project.get"] = projectGet("two");
 
   m.receive({ kind: "link", url: `roundup://settings/project?project=${KEY}#check` });
-  await screen.findByRole("tab", { name: "Worktrees and models", selected: true });
+  await screen.findByRole("tab", { name: "Worktrees", selected: true });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Check before landing")));
   expect(screen.getByLabelText<HTMLTextAreaElement>("Check before landing").value).toBe("two");
   expect(m.app.calls.map(call => call.method).filter(method => /set|clear/i.test(method))).toEqual([]);
@@ -165,7 +168,7 @@ it("u7887a_settings_lists_a_project_page_for_the_selected_project", async () => 
   m.app.of("/second").handlers["project.get"] = projectGet("three");
 
   window.dispatchEvent(new Event("open-app-settings"));
-  fireEvent.click(await screen.findByRole("tab", { name: "Worktrees and models" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Worktrees" }));
   await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Check before landing").value).toBe("three"));
 
   fireEvent.click(projectTab("project"));

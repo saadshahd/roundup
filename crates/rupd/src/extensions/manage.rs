@@ -35,9 +35,9 @@ impl Host {
                 if dir.starts_with('.') {
                     continue;
                 }
-                let (name, version, value) = manifest::read(&folder).map_or_else(
-                    |_| (dir.clone(), None, None),
-                    |(_, m)| (m.name, m.version, m.value),
+                let (name, version, value, app_wide) = manifest::read(&folder).map_or_else(
+                    |_| (dir.clone(), None, None, false),
+                    |(_, m)| (m.name, m.version, m.value, m.app_wide),
                 );
                 rows.push(ExtensionRow {
                     on: Self::is_on(daemon, &dir),
@@ -47,6 +47,7 @@ impl Host {
                     source,
                     version,
                     value,
+                    app_wide,
                 });
             }
         }
@@ -144,7 +145,7 @@ impl Host {
                 .delete(&secrets::account(&name, &decl.name))
                 .map_err(RpcError::internal)?;
         }
-        daemon.agents.set_extension_on(&p.dir, false)?;
+        self.drop_state(&daemon, &p.dir)?;
         Ok(self.rescan(daemon, &p.dir))
     }
 
