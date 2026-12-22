@@ -36,7 +36,7 @@ for n,size in enumerate((1025,1024)):
   r=call(3+n,'message.report',req)
   if r.get('error',{}).get('code')!=-32002:break
   time.sleep(0.05)
- open(os.path.join(sys.argv[2],'report-%d'%size),'w').write(json.dumps(r))
+ o=socket.socket(socket.AF_UNIX);o.connect(sys.argv[2]);o.sendall(json.dumps(r).encode());o.close()
 time.sleep(30)
 "#;
 
@@ -44,6 +44,7 @@ struct Run {
     client: Client,
     _dir: tempfile::TempDir,
     job: String,
+    reports: UnixListener,
     _server: tokio::task::JoinHandle<()>,
 }
 
@@ -53,8 +54,9 @@ impl Run {
         let project = dir.path();
         let fake = project.join("fake-claude");
         let socket = project.join("rupd.sock");
+        let reports = UnixListener::bind(project.join("reports.sock")).unwrap();
         let script = format!(
-            "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nif [ \"$1\" = -p ]; then exit 1; fi\nexec python3 \"$(dirname \"$0\")/reporter.py\" '{}' \"$(dirname \"$0\")\"\n",
+            "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nif [ \"$1\" = -p ]; then exit 1; fi\nexec python3 \"$(dirname \"$0\")/reporter.py\" '{}' \"$(dirname \"$0\")/reports.sock\"\n",
             socket.display()
         );
         std::fs::write(project.join("reporter.py"), REPORTER).unwrap();
@@ -103,19 +105,24 @@ impl Run {
         Self {
             client,
             _dir: dir,
+            reports,
             job: node["id"].as_str().unwrap().to_owned(),
             _server: server,
         }
     }
 
-    async fn answer(&self, size: usize) -> Value {
-        let path = self._dir.path().join(format!("report-{size}"));
-        loop {
-            if let Ok(text) = std::fs::read_to_string(&path) {
-                return serde_json::from_str(&text).unwrap();
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
+    async fn answer(&self) -> Value {
+        let (stream, _) = self.reports.accept().await.unwrap();
+        let mut stream = stream.into_std().unwrap();
+        stream.set_nonblocking(false).unwrap();
+        let text = tokio::task::spawn_blocking(move || {
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut stream, &mut text).unwrap();
+            text
+        })
+        .await
+        .unwrap();
+        serde_json::from_str(&text).unwrap()
     }
 
     async fn stored(&self) -> Value {
@@ -130,13 +137,13 @@ impl Run {
 async fn rcl1_a_caveat_of_1024_bytes_is_recorded_and_1025_is_refused() {
     let run = Run::start().await;
     tokio::time::timeout(BOUND, async {
-        let refused = run.answer(1025).await;
+        let refused = run.answer().await;
         assert_eq!(refused["error"]["code"], rpc::code::INVALID_PARAMS);
         assert_eq!(
             refused["error"]["message"],
             "invalid params: caveats[0] must be at most 1024 bytes"
         );
-        let recorded = run.answer(1024).await;
+        let recorded = run.answer().await;
         assert!(recorded.get("error").is_none(), "{recorded}");
         let stored = run.stored().await.to_string();
         assert_eq!(stored.matches(&"c".repeat(1025)).count(), 0);
