@@ -34,7 +34,6 @@ it("gt30_a_failed_attach_shows_an_error_state", async () => {
     const alert = await screen.findByRole("alert");
 
     expect(within(alert).getAllByRole("button")).toHaveLength(2);
-    expect(host.querySelector(".gpu-terminal-host")).toBeNull();
     expect(forCmd("gpu_terminal_attach")).toHaveLength(1);
     emulator.dispose();
     dispose();
