@@ -18,7 +18,7 @@ import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { attemptAfter, doorAttempt, doorTerminalId, isDoor, type DoorNode } from "./doorNode";
 import { applyDerived } from "./railDerived";
 import { defaultWorkstreamName } from "./defaultName";
-import { ancestorsOf, inheritLater, isWorkstream, foldedRows, liveFlips, quietWorkstreams, savedFlips, railTopology, toggledFlips, type Flips, type RailTopology } from "./railTopology";
+import { ancestorsOf, inheritLater, isWorkstream, foldedRows, liveFlips, quietWorkstreams, savedFlips, railTopology, railOrder, rowAfterRemoval, toggledFlips, type Flips, type RailTopology } from "./railTopology";
 import type { RailSection, RailStorage, ResumptionStorage } from "./railStorage";
 import { handleEvent, type EventHandlers, type Events } from "../app/events";
 import { plainFailure } from "../app/refusalCopy";
@@ -461,7 +461,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
 
   const fetchTree = async () => {
     const tree = await app.rpc("rail.tree", null);
-    const before = model.tree.map(({ id, kind, parent }) => ({ id, kind, parent }));
+    const before = model.tree.map(node => ({ ...node }));
 
     // The asked changes as reconcileAsked left them: a store write reaches reads after its flush.
     flush(() => reconcileAsked(tree));
@@ -490,15 +490,16 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     }
   };
 
-  /** The selected row left the Rail: H7200d's taker takes the selection, else nothing is selected. */
-  const reselect = (tree: readonly RailNode[], before: readonly Pick<RailNode, "id" | "kind" | "parent">[]) => {
+  /** The selected row left the Rail: H7200d's taker takes the selection, else RSW1's row in its Workstream, else nothing is selected. */
+  const reselect = (tree: readonly RailNode[], before: readonly RailNode[]) => {
     const id = selected();
 
     if (id === null || id.startsWith(PROVISIONAL) || tree.some((node) => node.id === id)) return;
 
-    const taker = handoffTaker(before, tree, id, seenAtSelect);
+    const shown = new Set(tree.flatMap(node => node.visibility === "internal" ? [] : [node.id]));
+    const taker = handoffTaker(before, tree, id, seenAtSelect) ?? rowAfterRemoval(before, railOrder(before).map(node => node.id), id, id, each => shown.has(each));
 
-    if (taker !== null) select(taker, terminalFocus(), selectionIntent() === "open" ? "open" : undefined);
+    if (taker !== undefined) select(taker, terminalFocus(), selectionIntent() === "open" ? "open" : undefined);
     else {
       setSelected(null);
       save({ selected: null, collapsed: [...flipped().keys()] });
@@ -506,7 +507,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   };
 
   /** The first tree restores the saved selection and folds; a later one hands a selection whose row is gone to its taker, or clears it. */
-  const settleSelection = (tree: readonly RailNode[], before: readonly Pick<RailNode, "id" | "kind" | "parent">[]) => {
+  const settleSelection = (tree: readonly RailNode[], before: readonly RailNode[]) => {
     if (firstTree) {
       firstTree = false;
       const saved = storage?.read();

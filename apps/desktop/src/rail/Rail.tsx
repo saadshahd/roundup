@@ -33,7 +33,7 @@ import { createRailMenu } from "./menu/model";
 import { offered } from "./menu/entries";
 import { isMode } from "./layout";
 import { ExtensionRow } from "./ExtensionRow";
-import { ancestorsOf, descendantsOf, isWorkstream, siblingsOf } from "../state/railTopology";
+import { ancestorsOf, descendantsOf, isWorkstream, resolvedWorkstream, rowAfterRemoval, siblingsOf } from "../state/railTopology";
 import { RailRowView } from "./RailRow";
 import { ownedCount } from "../changes/owned";
 import { focusedRowId, keptMarks, keyedRowIdAt, ROW, rowIdAt, strandedRow, type RowActions } from "./rows";
@@ -353,11 +353,17 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const removeSelection = (chosen = selectedNodes()) => {
     const before = nodeIds();
-    const last = Math.max(...chosen.map(node => before.indexOf(node.id)));
+    const nodes = rail.nodes.map(node => ({ ...node }));
+    const open = rail.selected();
+    const inOpen = (node: RailNode) => resolvedWorkstream(nodes, node.parent) === resolvedWorkstream(nodes, open);
+    // RSW1: step from the last chosen row of the open Workstream, else from the last chosen row.
+    const stepped = chosen.filter(inOpen);
+    const last = Math.max(...(stepped.length ? stepped : chosen).map(node => before.indexOf(node.id)));
     void menu.requestRemoveSelection(chosen, () => {
       void rail.refresh().then(() => {
         const survivors = new Set(nodeIds());
-        const next = afterElseBefore(before, before[last]!, id => survivors.has(id));
+        const kept = (id: string) => survivors.has(id);
+        const next = rowAfterRemoval(nodes, before, open, before[last]!, kept) ?? afterElseBefore(before, before[last]!, kept);
         setSelected(next ? [next] : []);
         rail.select(next ?? null);
 
@@ -420,7 +426,9 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     if (repeat || !node || !row) return;
 
     const ids = nodeIds();
-    const next = afterElseBefore(ids, node.id, each => each !== node.id);
+    const kept = (each: string) => each !== node.id;
+    const open = rail.selected();
+    const next = rowAfterRemoval(rail.nodes, ids, open, node.id, kept) ?? afterElseBefore(ids, node.id, kept);
     const go = (id: string) => { setSelected([id]); rail.select(id); focusRow(id); };
 
     menu.requestRemove(node, rail.exitOf(node), () => untrack(() => {
@@ -429,7 +437,8 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       go(next);
 
       // U358: a failed removal returns its row, and the selection with it unless the user moved on.
-      return () => untrack(() => { if (rail.selected() === next) go(node.id); });
+      // RSW1: the open row the removal left selected stays selected when it fails.
+      return () => untrack(() => { if (next !== open && rail.selected() === next) go(node.id); });
     }));
   };
 
