@@ -561,18 +561,18 @@
     "kind": "reference"
   },
   "apps/desktop/src-tauri/src/symbols.rs": {
-    "cleanup": "Starts no executable; names the rupd symbol file only.",
-    "data": "Names rupd-<uuid>.dSYM.tar.gz files; no Daemon launch.",
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Names the rupd symbol-file release asset; downloads it and launches no Daemon.",
     "kind": "reference"
   },
   "tools/release/check.test.py": {
-    "cleanup": "Starts no executable; names the rupd symbol file only.",
-    "data": "Names rupd-<uuid>.dSYM.tar.gz files; no Daemon launch.",
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Names rupd symbol-file assets; runs the release scripts against a fake gh, with no Daemon launch.",
     "kind": "reference"
   },
   "tools/release/feed.py": {
-    "cleanup": "Starts no executable; names the rupd symbol file only.",
-    "data": "Names rupd-<uuid>.dSYM.tar.gz files; no Daemon launch.",
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Uploads the rupd symbol-file release asset through gh; launches no Daemon.",
     "kind": "reference"
   }
 }

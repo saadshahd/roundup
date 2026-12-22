@@ -4,20 +4,17 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+#[path = "support/attested.rs"]
+mod attested;
 
-use rpc::Client;
+use attested::{Attested, fake_claude};
 use serde_json::{Value, json};
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
 
 struct Fx {
-    daemon: rupd_harness::Rupd,
-    secret: String,
-    bin: PathBuf,
+    daemon: Attested,
     base: PathBuf,
     _root: tempfile::TempDir,
 }
@@ -57,45 +54,20 @@ fn write_bundle(bundle: &Path) {
     assert!(copied.success());
 }
 
-fn spawn(bin: &Path, base: &Path) -> (rupd_harness::Rupd, String) {
-    let mut daemon = rupd_harness::start(bin, &base.join("proj"), true, |cmd| {
-        cmd.env("HOME", base.join("home"))
+fn spawn(base: &Path) -> Attested {
+    Attested::start(base, "proj", |command| {
+        fake_claude(command, base);
+        command
             .env("ROUNDUP_BUNDLED_EXTENSIONS", base.join("bundle/extensions"))
-            .env("ROUNDUP_RUP_BIN", bin.with_file_name("rup"))
-            .env(
-                "ROUNDUP_CLAUDE_BIN",
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("../rup/tests/e2e/fake_claude.py"),
-            )
-            .env("FAKE_CLAUDE_LAUNCH_LOG", base.join("launches"))
-            .env_remove("GITHUB_RUN_ID")
-            .env("ROUNDUP_SIDECAR_DIR", base.join("unused-sidecar"))
-            .env("CLAUDE_CONFIG_DIR", base.join("config"))
-            .env("ROUNDUP_DATA_DIR", base.join("data"))
-            .arg("--notify-bound")
-            .stdout(Stdio::piped());
-    });
-    let mut line = [0u8; 76];
-    daemon
-        .child
-        .stdout
-        .as_mut()
-        .unwrap()
-        .read_exact(&mut line)
-        .unwrap();
-    let secret = std::str::from_utf8(&line)
-        .unwrap()
-        .strip_prefix("rupd-bound ")
-        .and_then(|rest| rest.strip_suffix('\n'))
-        .unwrap()
-        .to_owned();
-    (daemon, secret)
+            .env_remove("GITHUB_RUN_ID");
+    })
 }
 
 impl Fx {
     async fn start() -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
-        for dir in ["proj", "data", "home/.roundup/extensions"] {
+        for dir in ["proj", "home/.roundup/extensions"] {
             std::fs::create_dir_all(base.join(dir)).unwrap();
         }
         write_bundle(&base.join("bundle"));
@@ -120,60 +92,24 @@ impl Fx {
                 .unwrap();
             assert!(done.status.success(), "git {args:?}: {done:?}");
         }
-        let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
-        let (daemon, secret) = spawn(&bin, &base);
         let fx = Self {
-            daemon,
-            secret,
-            bin,
+            daemon: spawn(&base),
             base,
             _root: root,
         };
-        let app = fx.app().await;
-        let mut tick = tokio::time::interval(Duration::from_millis(50));
-        rupd::test_support::within("hum extension to turn on", Duration::from_secs(30), async {
-            loop {
-                tick.tick().await;
-                if app
-                    .request("extension.setOn", json!({"dir": "hum", "on": true}))
-                    .await
-                    .is_ok()
-                {
-                    break;
-                }
-            }
-        })
-        .await;
+        fx.daemon.set_on("hum", true).await;
         fx
     }
 
     fn restart(&mut self) {
-        self.daemon.leave_survivors();
-        let _ = self.daemon.child.kill();
-        let _ = self.daemon.child.wait();
-        let (daemon, secret) = spawn(&self.bin, &self.base);
-        self.daemon = daemon;
-        self.secret = secret;
-    }
-
-    async fn app(&self) -> Client {
-        let client = Client::connect(&self.daemon.socket).await.unwrap();
-        client
-            .request("app.attest", json!({"secret": self.secret}))
-            .await
-            .unwrap();
-        client
+        self.daemon.kill();
+        self.daemon = spawn(&self.base);
     }
 
     async fn agents(&self) -> Vec<String> {
-        let tree = Client::connect(&self.daemon.socket)
+        self.daemon
+            .tree()
             .await
-            .unwrap()
-            .request("rail.tree", Value::Null)
-            .await
-            .unwrap();
-        tree.as_array()
-            .unwrap()
             .iter()
             .filter(|node| node["kind"] == "agent")
             .map(|node| node["name"].as_str().unwrap_or_default().to_owned())
@@ -192,30 +128,14 @@ impl Fx {
             }
             tick.tick().await;
         }
-        let tree = Client::connect(&self.daemon.socket)
-            .await
-            .unwrap()
-            .request("rail.tree", Value::Null)
-            .await
-            .unwrap();
-        panic!("no Agent named {name}: {tree}");
+        panic!("no Agent named {name}: {:?}", self.daemon.tree().await);
     }
 
     async fn until_hum_runs(&self) {
         let mut tick = tokio::time::interval(Duration::from_millis(100));
         for _ in 0..300 {
-            let rows = Client::connect(&self.daemon.socket)
-                .await
-                .unwrap()
-                .request("action.userList", Value::Null)
-                .await
-                .unwrap();
-            if rows
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|row| row["name"] == "hum.setup")
-            {
+            let listed = self.daemon.listed_actions().await;
+            if listed.iter().any(|name| name == "hum.setup") {
                 return;
             }
             tick.tick().await;
@@ -245,7 +165,7 @@ async fn hu91_a_daemon_restart_starts_no_second_setup_agent() {
 async fn hu91_a_daemon_restart_restores_every_run_and_loses_no_step() {
     let mut fx = Fx::start().await;
     fx.until_agent("hum setup").await;
-    let app = fx.app().await;
+    let app = fx.daemon.app().await;
     let todo = app
         .request(
             "todo.create",
