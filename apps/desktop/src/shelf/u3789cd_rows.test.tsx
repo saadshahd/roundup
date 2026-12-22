@@ -91,7 +91,6 @@ it.each(["todo", "pad"].flatMap(kind => ["delete", "move"].map(action => ({kind,
   }
 
   const panel = () => document.querySelector(kind === "todo" ? '.todos-tab' : '.pads-tab')!;
-  // Todos keep their groups; the Pads list is flat, so a Pad is present as its own row.
   const group = kind === "pad" ? '[data-pad="only item"]' : '[data-shelf-group]';
   await waitFor(() => expect(panel().querySelectorAll(group)).toHaveLength(1));
 
@@ -160,7 +159,6 @@ it("u3789d_failed_rail_rename_keeps_retry_after_selection_changes", async () => 
   const elsewhere = document.querySelector<HTMLElement>('.rail-row[data-id="agent-4"]')!;
   fireEvent.blur(field);
   flush();
-  // A press focuses the row before its click selects it.
   elsewhere.focus();
   fireEvent.click(elsewhere);
   await waitFor(() => expect(emulators.made.get("t-agent-4")?.host?.contains(document.activeElement)).toBe(true));

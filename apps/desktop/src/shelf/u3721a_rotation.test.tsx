@@ -7,7 +7,6 @@ import { seedApp } from "../testing/seeds";
 
 afterEach(async () => {
   cleanup();
-  // The frame's last write is asynchronous; clearing first would let it land in the next test's storage.
   await new Promise(done => setTimeout(done, 100));
   localStorage.clear();
 });

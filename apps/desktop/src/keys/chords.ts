@@ -53,16 +53,13 @@ const CHORD_TABLE = {
   "attention.other-project": { name: "attention.other-project", keys: "⇧⌘J", what: copy.jumpToWhatNeedsYouInAnotherProject, presses: ["meta+shift+KeyJ"] },
   "todo.capture": { name: "todo.capture", get keys() { return shortcutLabel(appSettings().quickAdd, appSettings().quickAddKey); }, what: copy.captureATodo, get presses() { return [appSettings().quickAdd]; } },
   "terminal.switch": { name: "terminal.switch", keys: "⌘B", what: copy.switchAgentTerminal, presses: ["meta+KeyB"], inTerminals: true, hint: { label: copy.switchAgentTerminal, at: { agent: 0, bubble: 0 } } },
-  // The Rail binds the arrows itself (RAIL_KEYS), so Help names them with no press for the chord probe to compare.
   "rail.collapse-expand": { name: "rail.collapse-expand", keys: "← →", what: copy.collapseExpand, presses: [], inRail: true },
-  // A focused row of the Rail, Pads or Todos binds these itself, so Help names them with no press for the chord probe to compare.
   "row.move-up": { name: "row.move-up", keys: "⌥↑", what: copy.rowMoveUp, presses: [], inRail: true },
   "row.move-down": { name: "row.move-down", keys: "⌥↓", what: copy.rowMoveDown, presses: [], inRail: true },
   "row.nest": { name: "row.nest", keys: "⌥→", what: copy.rowNest, presses: [], inRail: true },
   "row.unnest": { name: "row.unnest", keys: "⌥←", what: copy.rowUnnest, presses: [], inRail: true },
   "rail.move": { name: "rail.move", keys: "M", what: copy.moveTo, presses: ["KeyM"], inRail: true },
   "rail.rename": { name: "rail.rename", keys: copy.renameChord, what: copy.rename, presses: [copy.renameChord], inRail: true },
-  // Help follows the logical ? through HELP_KEYS, rather than a physical US-layout chord.
   "help.open": { name: "help.open", keys: "?", what: copy.help, presses: [] },
   "agent.restart-mode": { name: "agent.restart-mode", keys: "R", what: copy.restartMode, presses: ["KeyR"], inRail: true },
   "rail.remove": { name: "rail.remove", keys: "⇧⌘⌫", what: copy.remove, presses: ["meta+shift+Backspace"], hint: { label: copy.remove, at: { rail: 2 } } },
@@ -94,7 +91,6 @@ const CHORD_TABLE = {
   "edit.redo": { name: "edit.redo", keys: "⇧⌘Z", what: copy.redoFocused, presses: ["meta+shift+KeyZ"] },
   "settings.open": { name: "settings.open", keys: "⌘,", what: copy.settings, presses: ["meta+Comma"] },
   "settings.forward": { name: "settings.forward", keys: "⌘]", what: copy.settingsForward, presses: ["meta+BracketRight"], inRail: true },
-  // Past the four hints a Shelf row shows, so the mode's own line lists them.
   "todo.triage-enter": { name: "todo.triage-enter", keys: "T", what: copy.triageEnter, presses: ["KeyT"], inShelf: true, hint: { label: copy.triageEnter, at: { shelf: 7 } } },
   "todo.triage-move": { name: "todo.triage-move", keys: "J K", what: copy.triageMove, presses: ["KeyJ", "KeyK"], args: [{ key: "direction", type: "choice", options: ["up", "down"], required: true, press: (direction: ActionValue) => direction === "down" ? "KeyJ" : "KeyK" }], inShelf: true, inTriage: true },
   "todo.triage-assign": { name: "todo.triage-assign", keys: "A", what: copy.triageAssign, presses: ["KeyA"], inShelf: true, inTriage: true },
@@ -113,21 +109,18 @@ export type ChordName = keyof typeof CHORDS;
 
 export const CHORD_ROWS: readonly Chord[] = Object.values(CHORDS);
 
-/** A tab binds these itself, so no App chord, Help row or action lists them. */
 export const TAB_CLOSE: Chord = withKeyText({ name: "tab.close", keys: "⌫ ⌦", what: copy.close, presses: "Backspace Delete".split(" ") });
 
 const DEFAULT_KEYS = new Map<string, string>();
 
 export const defaultKeys = (chord: Chord | LeaderKey): string => DEFAULT_KEYS.get(chord.name) ?? chord.keys;
 
-/** Quick add is excluded: it reads its own `quickAdd` setting. */
 export const recordable = (chord: Chord): boolean => chord.name !== "todo.capture" && DEFAULT_PRESSES.get(chord.name)?.length === 1;
 
 const DEFAULT_PRESSES = new Map(CHORD_ROWS.map((chord) => [chord.name, chord.presses]));
 
 export const defaultPress = (name: string): string | undefined => DEFAULT_PRESSES.get(name)?.[0];
 
-// Getters, so Help, hints, the key handler and `keys` all see a saved override.
 for (const chord of CHORD_ROWS) {
   if (chord.name === "todo.capture") continue;
 
@@ -152,7 +145,6 @@ for (const chord of CHORD_ROWS) {
   });
 }
 
-/** `short` fits the six leader keys on one line of the header band. */
 export type LeaderKey = { name: string; args?: readonly ActionArg[]; keys: KeyText; what: string; short: string; press: string };
 
 const LEADER_TABLE = {
@@ -200,7 +192,6 @@ export const pressOf = (press: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "metaK
 
 const MODIFIERS = Object.entries({ Control: "ctrl", Alt: "alt", Meta: "meta", Shift: "shift" });
 
-/** `key` keeps the Rail's logical letter matching, including events without a physical code. */
 export const chordsOf = (chord: Chord | undefined, match: "code" | "key" = "code"): readonly string[] =>
   (chord?.presses ?? []).map((press) =>
     press.split("+").map((part) => MODIFIERS.find(([, name]) => name === part)?.[0] ?? (match === "key" && /^Key[A-Z]$/.test(part) ? part.slice(3).toLowerCase() : part)).join("+"),

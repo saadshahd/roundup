@@ -26,7 +26,6 @@ afterAll(() => {
   localStorage.clear();
 });
 
-// Every test reads and toggles state `shared` puts back, so they share one mounted App.
 let live: Awaited<ReturnType<typeof mountApp>> | undefined;
 
 const shared = async () => {
@@ -148,7 +147,6 @@ describe("u370 the chord and esc", () => {
   });
 });
 
-/** `B` rotates, so closing an open Bench takes the presses until it is hidden. */
 const closeByChord = (init: KeyboardEventInit = {}, target: Element | Document = document.body) => {
   for (let press = 0; press < 4 && !shelf().hidden; press++) chord(init, target);
 };

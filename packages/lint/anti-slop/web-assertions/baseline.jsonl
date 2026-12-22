@@ -28,7 +28,7 @@
 {"file":"apps/desktop/src/bubbles/p3557c_failure_lifetime.test.tsx","test":"p3557c_failure_lifetime_bubbles_close: Retry then Keep leaves the failure with its Retry","identity":"889800d1bb5d96bd886b408b22a8d3da8788ea34cdde5b6f9e897b4e6a59ee13"}
 {"file":"apps/desktop/src/bubbles/p3557c_failure_lifetime.test.tsx","test":"p3557c_failure_lifetime_bubbles_close: Retry then Keep leaves the failure with its Retry","identity":"13d92121b237f58945f93e938b34ffaea405541c3e51dba5a139488ab3d811a6"}
 {"file":"apps/desktop/src/bubbles/u164_bubbles.test.tsx","test":"u164 a bubble floats over the centre pane > u164_minimise_keeps_a_tab_and_restore_returns_the_same_place_and_size","identity":"8e0c8068341388faac7bdf5b9b16040cfd7e1163b591ef51ebeaaad0f98c97fd"}
-{"file":"apps/desktop/src/bubbles/u165_keys.test.tsx","test":"u165 the keys for bubbles > u165_no_plus_terminal_is_in_the_pinned_line_the_inside_line_or_any_menu","identity":"331bb79ef015c3c71097f4775406f957d86d2239c70d8fae4a9faec619aa499b"}
+{"file":"apps/desktop/src/bubbles/u165_keys.test.tsx","test":"u165 the keys for bubbles > u165_no_plus_terminal_is_in_the_pinned_line_the_inside_line_or_any_menu","identity":"fb963da785159954e7d1fe0131ad3eb8bfc443c2b0d89ba05966818fb7acf7cd"}
 {"file":"apps/desktop/src/bubbles/u3661_retry.test.tsx","test":"<helper:failTerminalTwo>","identity":"f2100c581c3209427ce4eaf7d407258dfab3d5e11469764b1f0cf7af7cf839ad"}
 {"file":"apps/desktop/src/bubbles/u3661_retry.test.tsx","test":"u3661_cancelling_another_close_keeps_the_failed_close_retry","identity":"4d31d5b655f4a8c0cde6a54cc9114aab0e51ca587e4c7a59d3e75411252c7e43"}
 {"file":"apps/desktop/src/drawer/u430_browser.test.py","test":"main","identity":"41f627c3464469012e8b12a8afae8d5918eb4c47130ab5a5060d1d55c388e739"}
@@ -133,8 +133,8 @@
 {"file":"apps/desktop/src/terminal/u365_links.test.tsx","test":"u365 opening > u365_other_schemes_open_nothing","identity":"e76023a3fed9130bdcc547c8c49bd4ab7f5984280376a0f015d26ee8669cdc80"}
 {"file":"apps/desktop/src/terminal/u38_empty_pane.test.tsx","test":"u38 empty Pane > u38_a_selected_agent_shows_no_empty_pane_text","identity":"37ae5942b9abb72a9592ad25d7d7da8da5996a89225ccd7ec492b1eabf1c75b4"}
 {"file":"apps/desktop/src/terminal/u38_empty_pane.test.tsx","test":"u38 empty Pane > u38_a_failed_initial_rail_tree_shows_no_empty_pane_text","identity":"a91bec921335c408fb43627e7e9ff38341006674a0680be032d0a7d13917bdcf"}
-{"file":"apps/desktop/src/testing/u26_chromePage.test.ts","test":"u26_later_page_loads_keep_their_own_reply_budget","identity":"55162670d5d8a18b3f75bc024dcb73a1bc25370597f465c520204952df6e55c5"}
-{"file":"apps/desktop/src/testing/u26_chromePage.test.ts","test":"u26_later_page_loads_keep_their_own_reply_budget","identity":"e098e9ca6a4d12cd49298a461469b167950f5cfa4c226ddee48ef2f62f1aeedd"}
+{"file":"apps/desktop/src/testing/u26_chromePage.test.ts","test":"u26_later_page_loads_keep_their_own_reply_budget","identity":"e141eccbb69a452cc9af0584a7ff04a62ad63fbbb543c7972e6704c82681f84c"}
+{"file":"apps/desktop/src/testing/u26_chromePage.test.ts","test":"u26_later_page_loads_keep_their_own_reply_budget","identity":"7f7c70c0573db46319307c83a75f4ccdde696abffcaac8ce289f197cc0223bf7"}
 {"file":"apps/desktop/src/testing/u26_harness.test.tsx","test":"u26 the harness seeds > u26_agents_10_shows_its_first_and_last_agent_in_the_rail","identity":"47ad7d1678495d657aff47395ee9bfdd522164ee0cbd3923cec2a0335ff4b8bf"}
 {"file":"apps/desktop/src/testing/u26_harness.test.tsx","test":"u26 the harness seeds > u26_agents_10_shows_its_first_and_last_agent_in_the_rail","identity":"4c1ca1c24766dbe24a048e75e68483a7c20f3c3d05b270c4ac83589dda1c4834"}
 {"file":"apps/desktop/src/testing/u26_harness.test.tsx","test":"u26 the harness seeds > u26_tree_40_shows_an_agent_two_groups_deep_and_its_last_agent_in_the_rail","identity":"14e0807085417a60188dfb38dc57fefb5375501fb0cd7c3fc4e0c41df4334cef"}
