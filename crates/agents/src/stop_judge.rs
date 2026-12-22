@@ -4,6 +4,7 @@
 
 use async_trait::async_trait;
 use contracts::decide::{Answer, Question};
+use contracts::extension::DecideVerdict;
 use contracts::{Actor, Kind};
 use rpc::code;
 use std::sync::Arc;
@@ -206,11 +207,7 @@ fn strip_list_prefix(line: &str) -> &str {
     line
 }
 
-fn resolve_decide_answer(
-    answers: &[Answer],
-    sentences: &[String],
-    text: &str,
-) -> Result<Option<String>, String> {
+pub(crate) fn leaning(answers: &[Answer]) -> Result<(DecideVerdict, f64), String> {
     let mut yes_no = None;
     for answer in answers {
         if answer.id() == ASKS_ID {
@@ -236,13 +233,30 @@ fn resolve_decide_answer(
         return Err("invalid yes/no confidence".into());
     }
     if confidence > 0.2 && confidence < 0.8 {
-        return Err(format!("confidence {confidence} is between 0.2 and 0.8"));
+        return Ok((DecideVerdict::Unsure, confidence));
     }
     if (confidence >= 0.8) != (yes >= 0.5) {
         return Err(format!("yes {yes} and confidence {confidence} disagree"));
     }
-    if confidence <= 0.2 {
-        return Ok(None);
+    let verdict = if confidence <= 0.2 {
+        DecideVerdict::Reports
+    } else {
+        DecideVerdict::Asks
+    };
+    Ok((verdict, confidence))
+}
+
+fn resolve_decide_answer(
+    answers: &[Answer],
+    sentences: &[String],
+    text: &str,
+) -> Result<Option<String>, String> {
+    match leaning(answers)? {
+        (DecideVerdict::Unsure, confidence) => {
+            return Err(format!("confidence {confidence} is between 0.2 and 0.8"));
+        }
+        (DecideVerdict::Reports, _) => return Ok(None),
+        _ => {}
     }
     let Some(first) = sentences.first() else {
         let tail = without_inline_code(&closing(model_input(text)));

@@ -1,3 +1,4 @@
+import { whenIdle } from "../app/idleChunks";
 import { copy } from "./copy";
 import { logFailure } from "../app/log";
 import { RpcError } from "../app/seam";
@@ -29,7 +30,7 @@ type Parse = typeof import("tldts").parse;
 let parseHost: Parse | null = null;
 
 /** The public suffix list is a separate chunk (entry budget R3800): a bare domain is a link once it has loaded. */
-export const suffixesLoaded: Promise<void> = import("tldts").then((module) => {
+export const suffixesLoaded: Promise<void> = new Promise<void>(whenIdle).then(() => import("tldts")).then((module) => {
   parseHost = module.parse;
 });
 
