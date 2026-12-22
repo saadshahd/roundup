@@ -1,8 +1,3 @@
-//! HU14: a CI Agent shows on the Rail under the Extension's Mode with its `place`, takes the Kind
-//! its reports name, and a Stop on it cancels the run once and makes the user the Todo's owner (a take-back is the
-//! same `taken` change, so one cancel proves both).
-//! GitHub is a fake `gh` and a local bare `origin`: no network, no `claude`.
-
 use contracts::Actor;
 use contracts::ci::{CiExtension, CiKind, CiPayload, CiReport, CiTodo};
 use serde_json::{Value, json};
@@ -31,7 +26,6 @@ fn git(dir: &std::path::Path, args: &[&str]) {
     assert!(done.status.success(), "git {args:?}: {done:?}");
 }
 
-/// The Project folder (the data folder's parent) is a clone of a bare `origin`, where a stop ref goes.
 fn project_with_origin(root: &std::path::Path) {
     let origin = root.join("origin.git");
     std::fs::create_dir_all(&origin).unwrap();
@@ -40,7 +34,6 @@ fn project_with_origin(root: &std::path::Path) {
     git(root, &["remote", "add", "origin", origin.to_str().unwrap()]);
 }
 
-/// A Todo hum holds, whose run `k1` the Mac started on branch `hum/todo`.
 pub(super) async fn started() -> Run {
     let gh = tempfile::tempdir().unwrap();
     let fake = crate::github::tests::fake_gh(gh.path(), "exit 0");
@@ -108,7 +101,6 @@ pub(super) async fn started() -> Run {
         })
         .unwrap();
     sender.note_repo("k1", "acme/app").unwrap();
-    // The start went out: only the stop is owed from here.
     storage::connect(&fx.daemon.data_dir)
         .unwrap()
         .execute("DELETE FROM ci_owed", [])
@@ -149,7 +141,6 @@ impl Run {
         )
     }
 
-    /// The CI Agents on the Rail, and the Extension's Mode they sit under.
     pub(super) async fn ci_nodes(&mut self) -> (Vec<Value>, Value) {
         let tree = self.user.call("rail.tree", Value::Null).await["result"]
             .as_array()
@@ -238,7 +229,6 @@ async fn hu17_a_ci_agents_chunks_reach_its_terminal_once_each() {
     for report in &reports {
         run.apply(report);
     }
-    // A restart reads the outbox again from its start: the Marks keep each chunk to one append.
     for report in &reports {
         run.apply(report);
     }
@@ -309,7 +299,6 @@ async fn hu35_the_ci_node_keeps_the_list() {
 }
 
 impl Run {
-    /// A second Daemon over the same data folder, as after a Daemon restart.
     async fn restart(self) -> Self {
         let Run {
             fx, gh, todo, hold, ..

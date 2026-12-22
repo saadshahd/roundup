@@ -55,8 +55,6 @@ const press = (input: HTMLElement, init: KeyboardEventInit = {}) => {
   flush();
 };
 
-// Rule 10: u3713_leader_t_opens_a_focused_empty_field_without_changing_selection proves the removed leader alias test; the design critic owns help copy.
-// u3746_a_retry_after_a_refused_move_moves_the_created_todo_and_creates_none also proves the removed standalone refused-move retention observer.
 describe("u3737 the chord opens the capture field", () => {
   it("u3737_the_chord_opens_a_focused_empty_field_from_each_surface_without_changing_selection", async () => {
     const { connected } = await mount();
@@ -140,7 +138,6 @@ describe("u3740 the field shows the Owner and Home", () => {
     return made;
   };
 
-  // Rule 10: filing contracts replace the removed exact target-line copy observers and standalone enter observer.
   it("u3740_each_selection_files_for_its_owner_and_home", async () => {
     for (const [selected, owner, home] of [["a", "a", "w"], ["b", "b", null], ["w", null, "w"], ["overview", null, null]] as const) {
       const { app } = await open(selected);

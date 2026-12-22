@@ -15,7 +15,7 @@ interface Rig {
 }
 
 /**
- * The real App on a Vite server and one agent-browser session, for the U369/U371 browser tests. Each test file calls it
+ * The real App on a Vite server and one agent-browser session, for the Shelf browser tests. Each test file calls it
  * once at its top level (it registers the file's hooks), so the sequencer can give each file to its own shard slot.
  */
 export function shelfBrowser(initScript?: string) {
@@ -59,7 +59,7 @@ export function shelfBrowser(initScript?: string) {
     await settle();
   };
 
-  // U3721a: `⌘K` then `B` rotates the Bench, so it opens a closed Bench or a peek; an open one closes by its head's Close button.
+  // `⌘K` then `B` rotates the Bench, so it opens a closed Bench or a peek; an open one closes by its head's Close button.
   const toggle = async () => {
     await evaluate(`(() => {
       if (document.querySelector('.window').dataset.shelf === 'open') document.querySelector('.shelf [aria-label="Close the Bench"]').click();

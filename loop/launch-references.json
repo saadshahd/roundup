@@ -249,6 +249,16 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "apps/desktop/src-tauri/src/project_task.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "apps/desktop/src-tauri/tests/silent_daemon/mod.rs": {
+    "cleanup": "The App ends each wrapper script it starts; the test stops its own sleep process that stands in for a Lock holder.",
+    "data": "Fixture's wrapper scripts serve fake sockets and an App data folder inside the test's TempDir; starts no built rupd.",
+    "kind": "reference"
+  },
   "apps/desktop/src-tauri/src/fork.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",

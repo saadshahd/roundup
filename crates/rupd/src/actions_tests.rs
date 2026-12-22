@@ -1,5 +1,3 @@
-//! NA6–NA9 over a real socket, with a fake App connection that answers as the App's handler does.
-
 use parking_lot::Mutex;
 use std::time::Duration;
 
@@ -45,7 +43,6 @@ impl Wire {
         }
     }
 
-    /// One request and its reply.
     async fn call(&mut self, method: &str, params: Value) -> Value {
         self.send(json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}))
             .await;
@@ -61,7 +58,6 @@ fn rows() -> Value {
     ])
 }
 
-/// How the fake App answers `action.run`.
 #[derive(Clone)]
 enum Run {
     Answer(Value),
@@ -72,7 +68,6 @@ enum Run {
 struct Fixture {
     _dir: tempfile::TempDir,
     socket: std::path::PathBuf,
-    /// Every `action.run` the fake App received.
     runs: Arc<Mutex<Vec<Value>>>,
     lists: Arc<Mutex<usize>>,
 }
@@ -101,7 +96,6 @@ async fn daemon_waiting(timeout: Duration) -> Fixture {
 }
 
 impl Fixture {
-    /// Registers a fake App that answers lists with `rows()` and runs as `run` says.
     async fn app(&self, run: Run) -> tokio::task::JoinHandle<()> {
         let mut app = Wire::connect(&self.socket).await;
         let reply = app.call("action.serve", Value::Null).await;
@@ -170,7 +164,6 @@ async fn na6_no_app_is_app_closed_with_cause_and_fix() {
     assert_eq!(reply["error"]["code"], code::APP_CLOSED);
     let message = reply["error"]["message"].as_str().unwrap();
     assert!(message.contains("not open") && message.contains("open it and retry"));
-    // The registration ends with the App's connection: nothing is cached.
     let app = fixture.app(done()).await;
     app.abort();
     let reply = loop {
@@ -270,7 +263,6 @@ async fn na8_only_the_user_runs_an_action() {
     let reply = agent.call("action.run", json!({"name":"agent.new"})).await;
     assert_eq!(reply["error"]["code"], code::FORBIDDEN);
     assert!(fixture.runs.lock().is_empty());
-    // An Agent cannot take the App's place either.
     let reply = agent.call("action.serve", Value::Null).await;
     assert_eq!(reply["error"]["code"], code::FORBIDDEN);
     let reply = fixture
@@ -323,7 +315,6 @@ async fn na9_a_run_the_app_never_answered_is_unknown_outcome_and_not_retried() {
         .await;
     assert_eq!(reply["error"]["code"], code::UNKNOWN_OUTCOME);
     assert_eq!(fixture.runs.lock().len(), 1);
-    // The same call again is a second run: there is no operation id.
     let reply = fixture
         .user()
         .await

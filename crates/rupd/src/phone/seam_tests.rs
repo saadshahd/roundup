@@ -228,7 +228,6 @@ async fn ph9_the_flag_is_set_and_kept_through_the_rpc_methods() {
     assert_eq!(state["result"], json!({"on": false}));
 }
 
-/// Another Daemon's Project as the serving Daemon sees it: its Rail without its flagged nodes.
 struct Peer {
     fake: Arc<Fake>,
     flags: Flags,
@@ -335,7 +334,6 @@ async fn ph15_a_flagged_node_of_another_daemon_leaves_the_list_and_sends_no_byte
     assert!(link.frames.try_recv().is_err(), "no byte after the flag");
 }
 
-/// The frames a phone's event stream sends, as text, until it has none ready.
 async fn streamed(body: &mut super::serve::Body) -> String {
     use http_body_util::BodyExt;
     let mut text = String::new();
@@ -370,13 +368,11 @@ async fn ph4_a_reconnect_keeps_the_open_terminal_and_draws_its_screen() {
     let first = super::serve::events(&shared, id, ended.clone()).into_body();
     s.phone.parts.desk.open(id, "a", 50, 30).await.unwrap();
 
-    // The connection drops and comes back: the new stream opens before the old one is gone.
     let mut second = super::serve::events(&shared, id, ended).into_body();
     drop(first);
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(s.phone.looking().len(), 1, "the old stream closed the view");
 
-    // The page opens the Agent again, which no longer needs the user.
     s.fake.put(node("a", "working", 2, "2"));
     s.fake
         .screens

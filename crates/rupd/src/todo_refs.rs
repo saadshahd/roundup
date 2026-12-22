@@ -1,5 +1,3 @@
-//! T27: the Pad half of a Todo's refs. The Todos module stores links; the Pads are read here.
-
 use contracts::todo::{Ref, RefParams, RefState, TodoId};
 use rpc::{RpcError, code, params};
 use serde_json::Value;
@@ -7,7 +5,6 @@ use serde_json::Value;
 use crate::{Conn, Daemon};
 
 impl Daemon {
-    /// An `addRef` link must be a Pad link of this Project and name a Pad, and a heading, that exist.
     pub(crate) fn require_ref_target(&self, args: &Value) -> Result<(), RpcError> {
         let RefParams { url, .. } = params(args.clone())?;
         let link = pads::reference::parse(&url)
@@ -28,7 +25,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// `todo.refs`: each link with whether its Pad and heading exist now. It logs no Touch.
     pub(crate) async fn todo_refs(
         &self,
         _conn: &mut Conn,

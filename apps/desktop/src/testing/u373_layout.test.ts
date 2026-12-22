@@ -2,8 +2,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { chromePath, openPage } from "./chromePage";
 import type { ChromePage } from "./chromePage";
 
-/** The clause of U368 to U372 that needs real keys: the Tab order, read in Chromium. */
-
 const found = chromePath();
 
 const run = found || process.env["CI"] ? describe : describe.skip;
@@ -46,7 +44,6 @@ run("u373 the tabs", () => {
     await page.press("Tab", "Tab");
     expect(await page.call<boolean>(`() => document.activeElement.closest('.shelf [role="tabpanel"], [data-shelf-scope]') !== null`)).toBe(true);
 
-    // CDP uses bit 3 for Shift; each press sends exactly one Shift+Tab.
     const shift = 1 << 3;
     let steps = 0;
 

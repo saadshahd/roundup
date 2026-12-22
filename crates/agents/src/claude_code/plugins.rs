@@ -1,7 +1,4 @@
-//! Q11: Claude Code delivery of the shared moo.md plugin bundle (`crate::plugins`) plus roundup's
-//! own `/handoff` command, delivered only beneath roundup's data directory.
-//! The caller supplies Project data, never the Project working directory. No network or user
-//! configuration is read. Keep the returned bundle alive for the lifetime of its Agent.
+//! Reads no network or user configuration; keep the bundle alive as long as its Agent.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -12,7 +9,6 @@ use rpc::busy::AsyncCommand as Command;
 
 const MANIFEST: &str = ".claude-plugin/plugin.json";
 const PROBE: &str = include_str!("../../assets/plugins/runtime.test.ts.in");
-/// H7200f: roundup's own plugin, one command beside the pinned ones; its files are not in `PACKED`.
 const OWN: [(&str, &str); 2] = [
     (
         "roundup/.claude-plugin/plugin.json",
@@ -67,16 +63,12 @@ impl From<bundle::Error> for Error {
     }
 }
 
-/// Complete materialized plugin set. Its private staging directory is deleted on drop.
-/// Every asset is checked before publication; callers cannot receive a partial set.
 pub struct Plugins {
     storage: tempfile::TempDir,
     directories: [PathBuf; 8],
     source: Source,
 }
 
-/// Materialize all pinned bytes offline. `data` must be roundup-owned Project data.
-/// Unique staging avoids concurrent delivery races and never overwrites an existing directory.
 pub fn materialize(data: &Path) -> Result<Plugins, Error> {
     let mut source = bundle::source()?;
     source.verify_manifests(MANIFEST)?;
@@ -115,16 +107,11 @@ impl Plugins {
         &self.directories
     }
 
-    /// Check every pinned file and its mode again immediately before configuring a launch.
-    /// A symlink, absent file, changed byte or extra file rejects the whole set.
     pub fn validate(&self) -> Result<(), Error> {
         bundle::validate_tree(self.storage.path(), &self.source.assets).map_err(Into::into)
     }
 
-    /// Exercise the actual Claude module loader, including the vendor `update` import,
-    /// hunch's local modules and both registration functions, without a model request/login.
-    /// Run when selecting a runtime, outside the cold Agent-start path. Retain the returned
-    /// runtime for launches; changing the executable requires another probe.
+    /// Run outside the cold Agent-start path; a changed executable needs a new probe.
     pub async fn runtime(&self, executable: &Path) -> Result<Runtime, Error> {
         self.validate()?;
         let probe = tempfile::Builder::new().prefix("q11-runtime-").tempdir_in(
@@ -133,8 +120,8 @@ impl Plugins {
                 .parent()
                 .ok_or_else(|| Error::Integrity("data directory".into()))?,
         )?;
-        // Claude only imports relative modules inside its plugin root. Probe byte-identical
-        // copies under a separate roundup root so pinned directories gain no test files.
+        // Claude imports relative modules only inside the plugin root; probing copies keeps the
+        // pinned folders clean.
         for asset in self
             .source
             .assets
@@ -196,21 +183,16 @@ impl Plugins {
     }
 }
 
-/// A Claude executable whose actual hook loader successfully imported the packaged modules.
-/// It is a capability, not a version guess. #1521 owns caching it per selected executable.
 pub struct Runtime {
     executable: PathBuf,
 }
 
 impl Runtime {
-    /// Create a launch command only after verifying the complete set. All pinned plugin paths
-    /// and the function-hook flag are inseparable; the caller adds its Agent-specific args.
     pub fn command(&self, plugins: &Plugins) -> Result<Command, Error> {
         plugins.validate()?;
         let mut command = rpc::busy::async_command(&self.executable);
         command.env("CLAUDE_CODE_ENABLE_FUNCTION_HOOKS", "1");
-        // Directory-development mode writes unpinned types/tsconfig into plugin roots,
-        // poisoning exact inventory checks on subsequent launch, resume and clear.
+        // Directory-development mode writes into plugin roots, failing the next inventory check.
         command.env("CLAUDE_CODE_PLUGIN_DIR_WATCH", "0");
         for path in plugins.directories() {
             command.arg("--plugin-dir").arg(path);
@@ -219,13 +201,10 @@ impl Runtime {
     }
 }
 
-/// LC14: whether the pinned bundle holds the `hope` skill the Door's Brief names.
 pub fn has_intent() -> bool {
     bundle::has_intent()
 }
 
-/// The files of the pinned plugins `names` as `(path under the bundle, bytes)`, for a Machine
-/// that cannot read this Mac's disk.
 pub fn files(names: &[&str]) -> Result<Vec<(PathBuf, Vec<u8>)>, Error> {
     bundle::files(MANIFEST, names, &OWN).map_err(Into::into)
 }

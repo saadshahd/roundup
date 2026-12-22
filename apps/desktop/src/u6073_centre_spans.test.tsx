@@ -37,7 +37,6 @@ it("u6073a_nothing_above_the_centre_resizes_the_terminal", async () => {
   const failure = await screen.findByText(/native open failed/);
   const frame = document.querySelector(".centre-frame")!;
 
-  // The failure is a toast; nothing mounts in flow before the centre frame.
   expect(failure.closest(".app-toast")).not.toBeNull();
   expect(frame.parentElement?.contains(failure)).toBe(false);
   expect(resizes(app)).toBe(0);

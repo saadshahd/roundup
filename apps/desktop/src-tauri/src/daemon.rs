@@ -190,28 +190,24 @@ fn failure_text(failure: &str, tail: &str) -> String {
     }
 }
 
-/// Sent to `watch_exit` to end the Daemon by SIGKILL, which runs none of its stop (S5981a); the
-/// receiver is answered once the process is gone.
-pub type Leave = tokio::sync::oneshot::Sender<tokio::sync::oneshot::Sender<()>>;
+pub struct End {
+    pub within: Duration,
+    pub gone: tokio::sync::oneshot::Sender<()>,
+}
 
-/// Calls `on_exit` with the Daemon's exit code, `None` when a signal ended it. The returned
-/// `Leave` kills the Daemon without closing its stdin.
-pub fn watch_exit(mut child: Child, on_exit: impl FnOnce(Option<i32>) + Send + 'static) -> Leave {
-    let (leave, left) = tokio::sync::oneshot::channel::<tokio::sync::oneshot::Sender<()>>();
+/// Calls `on_exit` with the Daemon's exit code, `None` when a signal ended it.
+pub fn watch_exit(
+    mut child: Child,
+    on_exit: impl FnOnce(Option<i32>) + Send + 'static,
+) -> tokio::sync::oneshot::Sender<End> {
+    let (end, ending) = tokio::sync::oneshot::channel::<End>();
     tauri::async_runtime::spawn(async move {
-        let mut ack = None;
-        let waited = tokio::select! {
-            waited = child.wait() => waited,
-            Ok(answer) = left => {
-                if let Err(err) = child.start_kill() {
-                    log::warn!(target: "roundup::shell", "kill Daemon for update: IO {:?}", err.kind());
-                }
-                ack = Some(answer);
-                child.wait().await
-            }
+        let (waited, gone) = tokio::select! {
+            waited = child.wait() => (waited, None),
+            Ok(End { within, gone }) = ending => (ended_within(&mut child, within).await, Some(gone)),
         };
-        if let Some(ack) = ack {
-            let _ = ack.send(());
+        if let Some(gone) = gone {
+            let _ = gone.send(());
         }
         match waited {
             Ok(status) => on_exit(status.code()),
@@ -221,7 +217,24 @@ pub fn watch_exit(mut child: Child, on_exit: impl FnOnce(Option<i32>) + Send + '
             }
         }
     });
-    leave
+    end
+}
+
+async fn ended_within(child: &mut Child, bound: Duration) -> std::io::Result<ExitStatus> {
+    if let Ok(waited) = timeout(bound, child.wait()).await {
+        return waited;
+    }
+    if let Err(err) = child.start_kill() {
+        log::warn!(target: "roundup::shell", "kill Daemon: IO {:?}", err.kind());
+    }
+    child.wait().await
+}
+
+pub async fn answers(socket: &Path) -> bool {
+    match Client::connect(socket).await {
+        Ok(client) => client.request("daemon.ping", Value::Null).await.is_ok(),
+        Err(_) => false,
+    }
 }
 
 fn describe(status: ExitStatus) -> String {
