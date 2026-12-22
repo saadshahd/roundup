@@ -893,6 +893,16 @@ impl Run {
         self.first.prompt.take_if(|_| ready)
     }
 
+    pub(crate) fn answers_launch(&self) -> bool {
+        let asks = || {
+            self.view()
+                .status
+                .as_ref()
+                .is_some_and(|status| status.kind == Kind::NeedsYou)
+        };
+        self.first.acknowledged() || self.shows_idle_prompt() || !self.ended() && asks()
+    }
+
     pub(crate) fn shows_idle_prompt(&self) -> bool {
         !self.ended()
             && !self.first.lapsed

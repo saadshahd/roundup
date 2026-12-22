@@ -1,4 +1,5 @@
-import { createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { logFailure } from "../app/log";
 import type { AvailableExtension } from "@contracts/extension_install/AvailableExtension";
 import type { ExtensionRow } from "@contracts/extension_install/ExtensionRow";
 import { answerOf } from "../app/seam";
@@ -10,9 +11,32 @@ import { createMessageToast } from "../ink/messageToast";
 import type { ConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
 
-export const AllExtensions = (props: { connection: ConnectedProject }) => {
-  const { app } = untrack(() => props.connection);
+export const createExtensionRows = (connection: () => ConnectedProject | undefined) => {
   const [rows, setRows] = createSignal<ExtensionRow[]>([]);
+
+  const read = async () => {
+    const open = untrack(connection);
+
+    if (!open) return;
+
+    const found = await open.app.rpc("extension.list", null);
+
+    if (untrack(connection) === open) setRows(found);
+  };
+
+  createEffect(connection, () => {
+    setRows([]);
+    void read().catch((error: Error) => logFailure("extension.list", error));
+  });
+
+  return { rows, entries: () => rows().filter(row => row.chosen), read };
+};
+
+export type ExtensionRows = ReturnType<typeof createExtensionRows>;
+
+export const AllExtensions = (props: { connection: ConnectedProject; extensions: ExtensionRows }) => {
+  const { app } = untrack(() => props.connection);
+  const { rows, read: readRows } = untrack(() => props.extensions);
   const [available, setAvailable] = createSignal<AvailableExtension[]>([]);
   const [source, setSource] = createSignal("");
   const [sourceOpen, setSourceOpen] = createSignal(false);
@@ -22,7 +46,7 @@ export const AllExtensions = (props: { connection: ConnectedProject }) => {
   createMessageToast({ started: true, notice: true, get message() { return refused() && refused() !== dismissed() ? refused() : null; }, dismiss: () => setDismissed(refused()) });
 
   const read = async () => {
-    setRows(await app.rpc("extension.list", null));
+    await readRows();
     setAvailable(await app.rpc("extension.available", null));
   };
 
