@@ -670,7 +670,6 @@ fn return_notes(
 }
 
 impl Messages {
-    /// TS14: whether `agent`'s inbox takes a note now; a `mismatch` does, and holds it (B51).
     pub async fn inbox_listening(&self, agent: &str) -> bool {
         match self.inner.inbox.get() {
             Some(inbox) => inbox.check(agent).await != contracts::agent::Inbox::Missing,

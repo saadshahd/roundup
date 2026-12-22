@@ -35,7 +35,6 @@ pub trait Wiring: Send + Sync {
     async fn coordinate(&self, from: Actor, id: String, text: String)
     -> Result<Delivery, RpcError>;
 
-    /// TS14: whether the inbox `coordinate` writes to for `id` takes a note now.
     async fn inbox_listening(&self, id: String) -> bool;
 
     async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError>;
