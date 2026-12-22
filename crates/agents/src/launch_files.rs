@@ -1,11 +1,15 @@
 //! Atomic launch-file writes shared by every Adapter.
 
-use rpc::RpcError;
+use rpc::{RpcError, code};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+
+use crate::guard::marks::PROJECT_DATA;
+use crate::id::AgentId;
 
 /// Write to a fresh file beside `path`, then rename it over `path` itself, so a reader never sees
 /// half a file and two writers never share a temp file. A symlink at `path` is replaced, never
@@ -50,37 +54,110 @@ pub(crate) fn discard_dir(dir: &Path) -> std::io::Result<()> {
     }
 }
 
-/// The executable `bin` names, on `path` when it has no folder part; a miss names `product` and
-/// the `variable` that overrides it.
-pub(crate) fn resolve(
-    bin: &OsString,
-    path: Option<&OsString>,
-    product: &str,
-    variable: &str,
-) -> Result<PathBuf, RpcError> {
-    let named = Path::new(bin);
-    let runnable = |file: &Path| {
-        std::fs::metadata(file)
-            .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-    };
-    let found = if named.components().count() > 1 || named.is_absolute() {
-        runnable(named).then(|| named.to_owned())
-    } else {
-        path.and_then(|paths| {
-            std::env::split_paths(paths)
-                .map(|dir| dir.join(named))
-                .find(|file| runnable(file))
-        })
-    };
-    found.ok_or_else(|| {
-        RpcError::internal(format!(
-            "{product} executable {} not found; install it or set {variable}",
-            named.display()
-        ))
-    })
+pub(crate) struct Bin {
+    pub(crate) variable: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) product: &'static str,
 }
 
-pub(crate) fn path_with(rup_dir: &Path, current: Option<OsString>) -> String {
+impl Bin {
+    pub(crate) fn named(&self, var: impl Fn(&str) -> Option<OsString>) -> OsString {
+        var(self.variable)
+            .filter(|bin| !bin.is_empty())
+            .unwrap_or_else(|| self.name.into())
+    }
+
+    pub(crate) fn chosen(&self) -> OsString {
+        self.named(|name| std::env::var_os(name))
+    }
+
+    /// The executable this names, on `PATH` when it has no folder part; a miss names the product
+    /// and the variable that overrides it.
+    fn resolve(&self, var: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf, RpcError> {
+        let bin = self.named(&var);
+        let named = Path::new(&bin);
+        let runnable = |file: &Path| {
+            std::fs::metadata(file)
+                .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        };
+        let found = if named.components().count() > 1 || named.is_absolute() {
+            runnable(named).then(|| named.to_owned())
+        } else {
+            var("PATH").and_then(|paths| {
+                std::env::split_paths(&paths)
+                    .map(|dir| dir.join(named))
+                    .find(|file| runnable(file))
+            })
+        };
+        found.ok_or_else(|| {
+            RpcError::internal(format!(
+                "{} executable {} not found; install it or set {}",
+                self.product,
+                named.display(),
+                self.variable
+            ))
+        })
+    }
+}
+
+fn invalid(message: String) -> RpcError {
+    RpcError::new(code::INVALID_PARAMS, message)
+}
+
+pub(crate) fn node_id(id: &str) -> Result<AgentId, RpcError> {
+    AgentId::parse(id).ok_or_else(|| invalid(format!("{id:?} is not a node id")))
+}
+
+pub(crate) fn folder(cwd: &Path) -> Result<PathBuf, RpcError> {
+    let real = cwd
+        .canonicalize()
+        .map_err(|err| invalid(format!("cwd {} is unusable: {err}", cwd.display())))?;
+    if !real.is_dir() {
+        return Err(invalid(format!("cwd {} is not a folder", real.display())));
+    }
+    Ok(real)
+}
+
+pub(crate) struct Start {
+    pub(crate) id: AgentId,
+    pub(crate) program: PathBuf,
+    pub(crate) cwd: PathBuf,
+    pub(crate) env: BTreeMap<String, String>,
+}
+
+impl Start {
+    pub(crate) fn checked(
+        bin: &Bin,
+        var: impl Fn(&str) -> Option<OsString>,
+        (id, data): (&str, &Path),
+        cwd: &Path,
+        rup: &Path,
+    ) -> Result<Self, RpcError> {
+        let id = node_id(id)?;
+        let program = bin.resolve(&var)?;
+        let cwd = folder(cwd)?;
+        let rup_dir = rup
+            .parent()
+            .filter(|dir| rup.is_absolute() && dir.is_absolute())
+            .ok_or_else(|| {
+                RpcError::internal(format!("rup is not at an absolute path: {}", rup.display()))
+            })?;
+        let env = BTreeMap::from([
+            ("ROUNDUP_AGENT_ID".to_owned(), id.to_string()),
+            ("ROUNDUP_AGENT".to_owned(), id.to_string()),
+            (PROJECT_DATA.to_owned(), data.to_string_lossy().into_owned()),
+            ("PATH".to_owned(), path_with(rup_dir, var("PATH"))),
+        ]);
+        Ok(Self {
+            id,
+            program,
+            cwd,
+            env,
+        })
+    }
+}
+
+fn path_with(rup_dir: &Path, current: Option<OsString>) -> String {
     let mut path = rup_dir.as_os_str().to_owned();
     if let Some(next) = current.filter(|next| !next.is_empty()) {
         path.push(":");
