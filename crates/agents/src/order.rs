@@ -99,7 +99,6 @@ const ORDER_NEED: &str = "an `order` with the ask, the done condition and the li
 const KIND_NEED: &str = "`order.kind`, `work` or `clarification`, for example \
      `{\"kind\":\"work\",\"ask\":\"…\",\"limits\":[]}`";
 
-/// SOK1: a spawn whose `order` is an object without `kind` is told to add it, with a missing `role` named in the same refusal.
 pub(crate) fn check_kind(value: &serde_json::Value, by_agent: bool) -> Result<(), RpcError> {
     let kindless = value
         .get("order")
