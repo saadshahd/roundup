@@ -295,7 +295,7 @@
   pointer-events: none;
 }
 
-/* U7889: the ▶ ends where its command's text starts, in the line's indent past .pane-screen's own padding, out of the flow, so it resizes nothing. Only the pointed line's ▶ takes the pointer: each is taller than a row, so a click never runs the line beside it. */
+/* U7889: the ▶ ends where its command's text starts, out of the flow, so it resizes nothing; its mark shrinks to that space and its row, so it covers no glyph, inside a 24 px hit area (D6) that only the pointed line's ▶ opens. */
 .play-marks {
   position: absolute;
   inset: var(--terminal-inset) 0 0;
@@ -303,17 +303,24 @@
   z-index: 1;
 }
 
-.play-mark {
+.play-mark[data-button="icon"] {
+  --play-start: calc(var(--space-2) + var(--play-left) + var(--play-column) * var(--play-cell-width));
   position: absolute;
-  inset-inline-start: max(1.5rem, var(--space-2) + var(--play-left) + var(--play-column) * var(--play-cell-width));
-  inset-block-start: calc(var(--play-top) + (var(--play-row) + 0.5) * var(--play-row-height));
-  translate: -100% -50%;
-  block-size: 1.5rem;
-  inline-size: 1.5rem;
+  inset-inline-start: max(var(--length-zero), var(--play-start) - var(--space-5));
+  inset-block-start: calc(var(--play-top) + (var(--play-row) + 0.5) * var(--play-row-height) - var(--space-5) / 2);
+  block-size: var(--space-5);
+  inline-size: var(--space-5);
   display: grid;
+  grid-template-columns: min(var(--space-5), var(--play-start));
+  justify-content: start;
   place-items: center;
   opacity: 0;
   color: var(--grey);
+}
+
+.play-mark .icon {
+  max-inline-size: 100%;
+  max-block-size: var(--play-row-height);
 }
 
 .play-mark[data-shown] {
