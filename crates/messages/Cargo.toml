@@ -22,7 +22,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 allocation-counter = "0.8.1"
-rusqlite = { workspace = true, features = ["hooks"] }
+rusqlite = { workspace = true, features = ["hooks", "trace"] }
 rusqlite_migration.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
