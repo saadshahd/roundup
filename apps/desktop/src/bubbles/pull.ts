@@ -4,7 +4,6 @@ export type Idle = { kind: "idle"; swallowMenu: boolean; swallowUp: boolean };
 
 export type Pressed = { kind: "pressed"; press: Point; pointer: Point; selection: string | null; target: EventTarget | null; pointerId: number | undefined };
 
-/** A Pull runs. `pointer`, `id`, `frame` and `openedId` are mutable fields: a move writes `pointer` and allocates no union. */
 export type Pulling = Omit<Pressed, "kind"> & { kind: "pulling"; id: string | null; frame: number | null; openedId: string | null };
 
 export type Pull = Idle | Pressed | Pulling;

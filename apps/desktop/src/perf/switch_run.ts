@@ -40,7 +40,6 @@ const items = () => [...document.querySelectorAll<HTMLElement>(".switcher .app-c
 
 const highlighted = () => document.querySelector<HTMLElement>(".switcher .app-combobox-item[data-highlighted]")?.dataset.value;
 
-/** Read from the registry, so a rebind moves the probe with it. */
 export const openInit = (press = CHORDS["switcher.open"].presses[0] ?? ""): KeyboardEventInit => {
   const parts = press.split("+");
   const code = parts[parts.length - 1] ?? "";
@@ -91,7 +90,6 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until, target: c
     if (input && target) {
       const value = target.dataset.value ?? "";
 
-      // Arrow to the entry by key, as the user does: the list stops at either end and a highlight lands after its keydown.
       for (let hop = 0; hop < items().length && highlighted() !== value; hop += 1) {
         const from = highlighted();
         const rows = items().map((item) => item.dataset.value);

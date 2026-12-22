@@ -85,7 +85,6 @@ it("r21_backlogged_output_yields_to_each_display_frame", async () => {
     screens.show("t-flood", document.body.appendChild(document.createElement("div")));
     await subscribed(app, "t-flood");
     await vi.waitFor(() => expect(app.calls.filter(call => call.method === "terminal.snapshot")).toHaveLength(1));
-    // Start just after a frame so both six-ms intervals precede the next one.
     await vi.advanceTimersToNextFrame();
     app.emitOutput("t-flood", "one");
     app.emitOutput("t-flood", "two");
@@ -135,7 +134,6 @@ it("r21_backlogged_output_shares_a_display_frame_among_fast_chunks_up_to_the_par
     const chunks = () => made.get("t-flood")!.written.length;
 
     await vi.advanceTimersByTimeAsync(4);
-    // A redraw-heavy TUI sends more than one chunk a frame drains.
     expect(chunks()).toBe(4);
     await vi.advanceTimersByTimeAsync(4);
     expect(chunks()).toBe(4);
@@ -209,7 +207,6 @@ it("r21_flood_gutters_draw_once_per_frame_without_losing_turn_selection", async 
     const output = Array.from({ length: 200 }, (_, i) => `flood ${i}\r\n`).join("");
 
     await write(output);
-    // The gutter is written on xterm's render event and sized in percentages, so no frame reads layout.
     vi.advanceTimersToNextFrame();
     expect(reads).not.toHaveBeenCalled();
     host.querySelector<HTMLButtonElement>(".turn-gutter")!.click();
