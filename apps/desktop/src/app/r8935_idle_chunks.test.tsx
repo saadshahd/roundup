@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { Tabs } from "../ui/Tabs";
 import { DrawerHost } from "../drawer/DrawerHost";
 import { ConnectedProjectContext, connectProject } from "../state/connectedProject";
@@ -15,7 +15,7 @@ import { padOf, AGENT } from "../pads/padsFixture";
 import { mountRail, rowOf } from "../rail/railFixture";
 import { COMPARISON } from "../changes/noteHarness";
 import "../changes/ChangesView";
-import { chunkImports, loadChunksOnIdle } from "./idleChunks";
+import { chunkImports, loadChunksOnIdle, whenIdle } from "./idleChunks";
 import { todo } from "../todos/testHarness";
 
 afterEach(cleanup);
@@ -88,4 +88,16 @@ it("r8935c_the_first_open_of_a_pad_todo_or_changes_shows_no_loading_frame", asyn
   loadChunksOnIdle(run => run());
   await waitFor(() => expect(imported()).toEqual(Object.fromEntries(SURFACES.map(key => [key, 1]))));
   expect(await openEverything()).toEqual([]);
+});
+
+it("r8935b_a_helper_waits_for_the_webview_to_go_idle", () => {
+  const waiting: (() => void)[] = [];
+  const run = vi.fn();
+
+  vi.stubGlobal("requestIdleCallback", (callback: () => void) => waiting.push(callback));
+  whenIdle(run);
+  expect(run).not.toHaveBeenCalled();
+  waiting.forEach(callback => callback());
+  expect(run).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
 });

@@ -16,6 +16,45 @@ import { AllExtensions, type ExtensionRows } from "./AllExtensions";
 
 type ExtensionEntry = { dir: string; name: string };
 
+/** HU10, JR22: each Extension in this Project with a switch; `extension.settings` refuses the others. */
+export const createExtensionEntries = (connection: () => ConnectedProject | undefined) => {
+  const [entries, setEntries] = createSignal<ExtensionEntry[]>([]);
+
+  createEffect(connection, open => {
+    setEntries([]);
+
+    if (!open) return;
+
+    let stale = false;
+
+    void (async () => {
+      const found: ExtensionEntry[] = [];
+
+      try {
+        for (const { dir, name } of await open.app.rpc("extension.capabilities", null)) {
+          const read = await open.app.rpc("extension.settings", { dir }).catch((error: Error) => {
+            logFailure("extension.settings", error);
+
+            return null;
+          });
+
+          if (read) found.push({ dir, name });
+        }
+      } catch (error) {
+        logFailure("extension.capabilities", error);
+
+        return;
+      }
+
+      if (!stale) setEntries(found);
+    })();
+
+    return () => { stale = true; };
+  });
+
+  return entries;
+};
+
 const wholeNumber = (text: string): number | null => /^\d+$/.test(text.trim()) && Number(text) >= 1 ? Number(text) : null;
 
 const Row = (props: { refused?: string | null | undefined; children: JSX.Element }) => {
@@ -26,14 +65,25 @@ const Row = (props: { refused?: string | null | undefined; children: JSX.Element
   return <div class="extension-row" data-invalid={props.refused ? "" : undefined}>{props.children}</div>;
 };
 
-const SecretRow = (props: { label: string; state: string; save: (value: string) => Promise<void> }) => {
+const SecretRow = (props: { label: string; name: string; kept: boolean; save: (value: string) => Promise<void> }) => {
   const [typed, setTyped] = createSignal("");
+  let field: HTMLInputElement | undefined;
 
-  return <label class="extension-text"><span>{props.label}</span>
-    <input class="field-frame" type="password" autocomplete="off" aria-label={props.label} value={typed()} onInput={event => setTyped(event.currentTarget.value)} />
-    <span>{props.state}</span>
-    <BusyButton kind="quiet" busyLabel={copy.secretSaving} onClick={() => props.save(typed()).then(() => setTyped(""))}>{copy.secretSave}</BusyButton>
-  </label>;
+  const press = async () => {
+    if (!props.kept && typed() === "") return field?.focus();
+
+    await props.save(typed());
+    setTyped("");
+  };
+
+  return <div class="extension-text">
+    <div class="extension-head"><span>{props.label}</span><span>{props.kept ? copy.secretSet : copy.secretNotSet}</span></div>
+    <div class="extension-head">
+      <input ref={field} class="field-frame" type="password" autocomplete="off" aria-label={props.label} value={typed()} onInput={event => setTyped(event.currentTarget.value)} />
+      <BusyButton kind="quiet" busyLabel={copy.secretSaving} onClick={press}>{props.kept ? copy.secretSave : copy.secretAdd}</BusyButton>
+    </div>
+    <span class="settings-hint">{copy.secretHint(props.name)}</span>
+  </div>;
 };
 
 const HeadersRow = (props: { label: string; names: string[]; save: (header: string, value: string) => Promise<void> }) => {
@@ -125,7 +175,7 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
 
     if (setting.type === "choice") return <Select label={setting.label} choices={(setting.choices ?? []).map(value => ({ value, label: value }))} value={String(setting.value)} onValueChange={value => void write(setting.name, value)} />;
 
-    if (setting.type === "secret") return <SecretRow label={setting.label} state={setting.value === "set" ? copy.secretSet : copy.secretNotSet} save={value => saveSecret(setting.name, value)} />;
+    if (setting.type === "secret") return <SecretRow label={setting.label} name={props.name} kept={setting.value === "set"} save={value => saveSecret(setting.name, value)} />;
 
     if (setting.type === "headers") return <HeadersRow label={setting.label} names={Object.keys(setting.value ?? {})} save={(header, value) => saveSecret(setting.name, value, header)} />;
 
@@ -175,7 +225,7 @@ const ALL = "extensions:all";
 
 const tabOf = (dir: string) => `extension:${dir}`;
 
-/** HU10: the Extensions category of the Settings list: one item per Extension that All extensions lists. */
+/** HU10: the Extensions category of the Settings list, after General: one item per Extension with a switch. */
 export const ExtensionTabs = (props: { entries: ExtensionEntry[] }) => (
   <>
     <div class="settings-category" aria-hidden="true">{copy.categoryExtensions(props.entries.length)}</div>

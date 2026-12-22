@@ -804,7 +804,7 @@ impl Asks {
                         done: None,
                         limits: vec![],
                     }
-                    .validate_explicit()
+                    .validate()
                     .map_err(|err| RpcError::new(code::INVALID_PARAMS, err))?;
                     part.placement = Place::New {
                         title,

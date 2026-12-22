@@ -151,7 +151,7 @@ impl Agents {
             return false;
         };
         let Some(id) = AgentId::parse(&to) else {
-            return false;
+            return self.shared.rail().once_named(&to).unwrap_or(false);
         };
         if failure.message != format!("not found: actor {to}") {
             return false;

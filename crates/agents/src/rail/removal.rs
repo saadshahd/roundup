@@ -38,6 +38,7 @@ impl Rail {
     /// parent, at its place, in order, first; one transaction, so a failed delete leaves them
     /// still under `id`.
     pub fn remove(&mut self, id: AgentId) -> Result<(), StoreError> {
+        self.remember_names()?;
         let tx = self.db.transaction()?;
         let nodes = load(&tx)?;
         let node = find(&nodes, id)?;
@@ -67,6 +68,7 @@ impl Rail {
         apply: impl FnOnce(&rusqlite::Transaction, &mut contracts::agent::Removal) -> Result<T, E>,
     ) -> Result<T, StoreError> {
         use rusqlite::session::{Session, invert_strm};
+        self.remember_names()?;
         self.db.pragma_update(None, "foreign_keys", true)?;
         let tx = self
             .db

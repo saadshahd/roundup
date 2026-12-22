@@ -885,6 +885,7 @@ async fn a41_a_real_non_acceptance_still_fails() {
             .unwrap()
             .starts_with("Work did not accept the prompt; the text was typed"),
     );
+    assert_eq!(f.read_write().await, b"\r");
     assert!(f.bytes.try_recv().is_err());
     f.stop().await;
 }
