@@ -26,7 +26,7 @@ pub(crate) fn models() -> Vec<(String, String)> {
         return read;
     }
     #[cfg(not(any(test, feature = "test-support")))]
-    if let Some(read) = LISTING.discovered(super::launch::env_bin, parse) {
+    if let Some(read) = LISTING.discovered(|| super::launch::BIN.chosen(), parse) {
         return read;
     }
     BUILTIN
@@ -95,7 +95,7 @@ fn is_listed(id: &str) -> bool {
         .is_ok_and(|listed| listed.split(',').any(|own| own == id));
     #[cfg(not(any(test, feature = "test-support")))]
     LISTING
-        .discovered(super::launch::env_bin, parse)
+        .discovered(|| super::launch::BIN.chosen(), parse)
         .is_some_and(|read| read.iter().any(|(own, _)| own == id))
 }
 
