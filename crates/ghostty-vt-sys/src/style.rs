@@ -1,10 +1,7 @@
 use crate::types::*;
 
-pub type GhosttyStyleId = u16;
-
 pub type GhosttyStyleColorTag = u8;
 
-pub const GHOSTTY_STYLE_COLOR_NONE: GhosttyStyleColorTag = 0;
 pub const GHOSTTY_STYLE_COLOR_PALETTE: GhosttyStyleColorTag = 1;
 pub const GHOSTTY_STYLE_COLOR_RGB: GhosttyStyleColorTag = 2;
 
@@ -36,7 +33,6 @@ pub const GHOSTTY_STYLE_UNDERLINE_SHIFT: u16 = 8;
 pub const GHOSTTY_STYLE_UNDERLINE_MASK: GhosttyStyleFlags = 0x7 << GHOSTTY_STYLE_UNDERLINE_SHIFT;
 
 pub type GhosttySgrUnderline = i32;
-pub const GHOSTTY_SGR_UNDERLINE_NONE: GhosttySgrUnderline = 0;
 pub const GHOSTTY_SGR_UNDERLINE_SINGLE: GhosttySgrUnderline = 1;
 pub const GHOSTTY_SGR_UNDERLINE_DOUBLE: GhosttySgrUnderline = 2;
 pub const GHOSTTY_SGR_UNDERLINE_CURLY: GhosttySgrUnderline = 3;
