@@ -112,6 +112,8 @@ pub(crate) struct Policy {
     pub(crate) serial: Serial,
     /// The wire reader dispatches it before it reads the next request.
     pub(crate) settles: bool,
+    /// EO1b: the same call from a caller that never read the first answer gets that answer.
+    pub(crate) once: bool,
 }
 
 const PLAIN: Policy = Policy {
@@ -124,6 +126,7 @@ const PLAIN: Policy = Policy {
     observes: false,
     serial: Serial::No,
     settles: false,
+    once: false,
 };
 
 /// Whether a person who has not joined yet may call `method`.
@@ -200,7 +203,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("agent.pickUp", Policy { observes: true, inputs: Inputs::Id, ..PLAIN }),
     ("agent.postSpots", Policy { inputs: Inputs::Id, ..PLAIN }),
     ("agent.printedCommands", Policy { inputs: Inputs::Id, ..PLAIN }),
-    ("agent.prompt", Policy { actor: Actor::Caller, after: After::PromptQueue, observed: true, inputs: Inputs::Id, ..PLAIN }),
+    ("agent.prompt", Policy { actor: Actor::Caller, after: After::PromptQueue, observed: true, inputs: Inputs::Id, once: true, ..PLAIN }),
     ("agent.remoteMain", Policy { inputs: Inputs::Id, ..PLAIN }),
     ("agent.repeatScan", Policy { inputs: Inputs::Id, ..PLAIN }),
     ("agent.restartMode", Policy { observes: true, inputs: Inputs::Id, ..PLAIN }),
@@ -307,7 +310,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("message.resolveResult", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
     ("message.resumeWork", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
     ("message.retryDelivery", PLAIN),
-    ("message.send", Policy { after: After::MessageSend, inputs: Inputs::To, ..PLAIN }),
+    ("message.send", Policy { after: After::MessageSend, inputs: Inputs::To, once: true, ..PLAIN }),
     ("message.sendNow", PLAIN),
     ("message.stopHandover", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.takeUrgent", Policy { actor: Actor::Caller, ..PLAIN }),

@@ -12,6 +12,9 @@ pub(crate) enum Frame {
     /// as they are.
     Output([u8; rpc::output_frame::HEAD], Arc<[u8]>),
     Shared(bytes::Bytes),
+    /// EO1b: a reply whose sender hears when the socket took it. A caller that hung up never
+    /// takes it, and the dropped sender says so.
+    Answer(Value, tokio::sync::oneshot::Sender<()>),
 }
 
 impl From<Value> for Frame {
@@ -24,7 +27,7 @@ impl Frame {
     /// The frame as the client reads it.
     pub(crate) fn into_value(self) -> serde_json::Result<Value> {
         match self {
-            Self::Value(value) => Ok(value),
+            Self::Value(value) | Self::Answer(value, _) => Ok(value),
             Self::Json(text) => serde_json::from_str(&text),
             Self::Output(..) => Err(serde::de::Error::custom(
                 "a binary output frame is not JSON",
@@ -36,7 +39,9 @@ impl Frame {
     pub(super) fn into_line(self) -> io::Result<bytes::Bytes> {
         let mut bytes = match self {
             Self::Shared(line) => return Ok(line),
-            Self::Value(value) => serde_json::to_vec(&value).map_err(io::Error::other)?,
+            Self::Value(value) | Self::Answer(value, _) => {
+                serde_json::to_vec(&value).map_err(io::Error::other)?
+            }
             Self::Json(text) => text.into_bytes(),
             Self::Output(head, bytes) => [&head[..], &bytes].concat(),
         };
@@ -211,10 +216,22 @@ pub(crate) async fn handle(stream: UnixStream, daemon: Arc<Daemon>) -> io::Resul
             Some(Caller::Caller) => daemon.action_actor(&conn),
             Some(Caller::Connection) | None => conn.actor.clone(),
         };
+        let once =
+            row.is_some_and(|row| row.once) && conn.guest.is_none() && conn.peer_key.is_none();
         let mut request_conn = conn.clone();
         let daemon = Arc::clone(&daemon);
         ordinary.spawn(async move {
             let reply = match request {
+                Some(request) if once && request.get("id").is_some() => {
+                    let replies = request_conn.events.clone();
+                    let run = daemon.dispatch_parsed(
+                        &mut request_conn,
+                        request.clone(),
+                        Some(actor.clone()),
+                    );
+                    daemon.unread.answer(&actor, &request, &replies, run).await;
+                    None
+                }
                 Some(request) => {
                     daemon
                         .dispatch_parsed(&mut request_conn, request, Some(actor))
@@ -277,6 +294,11 @@ pub(super) async fn write_frame(
         Frame::Output(head, bytes) => {
             write.write_all(&head).await?;
             write.write_all(&bytes).await
+        }
+        Frame::Answer(value, told) => {
+            write.write_all(&Frame::Value(value).into_line()?).await?;
+            let _ = told.send(());
+            Ok(())
         }
         frame => write.write_all(&frame.into_line()?).await,
     }
