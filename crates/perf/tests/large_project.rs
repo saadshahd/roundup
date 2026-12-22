@@ -1,4 +1,3 @@
-//! R5220: every read the App makes on start and on a click stays fast on a Project the size of the owner's.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -29,7 +28,6 @@ const BASELINE_MULTIPLE: f64 = 20.0;
 const TIMEOUT: Duration = Duration::from_secs(10);
 const WARM_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Every allowlisted read whose params are `()`, the App's start and click reads that name no id.
 const SAMPLED: [&str; 15] = [
     "agent.extras",
     "ask.list",
@@ -117,7 +115,6 @@ fn start(project: &Path, data: &Path, config: &Path) -> rupd_harness::Rupd {
     daemon
 }
 
-/// A transcript of about `size` bytes: valid records, the last one carrying usage so the overview has a context figure.
 fn transcript(path: &Path, id: &str, size: usize, rng: &mut Rng) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut block = String::new();
@@ -155,7 +152,6 @@ impl Project {
     }
 }
 
-/// The owner's Project, generated: 300 Agents with transcripts of 1–5 MB (six of 50 MB) and a `project.db` of about 800 MB.
 fn generate() -> Project {
     let fixture = Project {
         root: tempfile::tempdir().unwrap(),
@@ -164,7 +160,6 @@ fn generate() -> Project {
         std::fs::create_dir(&dir).unwrap();
     }
     let project = fixture.project().canonicalize().unwrap();
-    // A first start makes `project.db` with every migration applied; the fixture then fills it.
     drop(start(&project, &fixture.data(), &fixture.config()));
     let db_dir = std::fs::read_dir(fixture.data().join("projects"))
         .unwrap()
@@ -247,7 +242,6 @@ fn generate() -> Project {
         )
         .unwrap();
     }
-    // The history of every Todo is the bulk of the file: each Change keeps the whole Todo after it.
     let history = rng.text(45_000);
     for change in 0..CHANGES_PER_TODO {
         db.execute(
@@ -276,7 +270,6 @@ fn rusqlite_open(path: &Path) -> rusqlite::Connection {
     db
 }
 
-/// The 95th percentile of `samples`, the nearest rank.
 fn p95(mut samples: Vec<Duration>) -> Duration {
     samples.sort();
     samples[(samples.len() * 95).div_ceil(100) - 1]
@@ -288,7 +281,6 @@ fn budget(metric: &str) -> f64 {
     budgets[metric]["limit"].as_f64().unwrap()
 }
 
-/// The methods of the App's read allowlist.
 fn allowlist() -> Vec<String> {
     let source = include_str!("../../../apps/desktop/src/state/connectedProject.ts");
     let set = source
@@ -303,7 +295,6 @@ fn allowlist() -> Vec<String> {
         .collect()
 }
 
-/// The allowlisted methods whose declaration takes no params and that `sampled` does not name.
 fn unsampled(allowlist: &[String], declarations: &str, sampled: &[&str]) -> Vec<String> {
     allowlist
         .iter()
@@ -317,7 +308,6 @@ fn declarations() -> &'static str {
     include_str!("../../contracts/src/declarations.rs")
 }
 
-/// One method's `CALLS` latencies, or the method name when a call outlasts `TIMEOUT`.
 async fn sample(
     client: &rpc::Client,
     method: &str,
@@ -326,7 +316,6 @@ async fn sample(
     let mut latencies = Vec::new();
     for _ in 0..CALLS {
         let started = Instant::now();
-        // An error answer is an answer: `agent.extras` refuses outside a Door, and the App's wait is the same.
         if tokio::time::timeout(TIMEOUT, client.request(method, params.clone()))
             .await
             .is_err()
@@ -338,7 +327,6 @@ async fn sample(
     Ok(latencies)
 }
 
-/// The p95 in milliseconds of each sampled method (only the names in `only`, when given); `Err` names each method that timed out.
 async fn measure(
     daemon: &rupd_harness::Rupd,
     listings: usize,
@@ -397,7 +385,6 @@ async fn measure(
     }
 }
 
-/// Each method over `limit` in both samples, with its p95 in the second; one slow interval fails none.
 fn confirmed_over(
     first: &BTreeMap<String, f64>,
     second: &BTreeMap<String, f64>,

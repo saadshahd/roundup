@@ -3,7 +3,6 @@ import { type JSX, Portal } from "@solidjs/web";
 import { useTabsContext } from "../ui/Tabs";
 import { ShelfActions } from "./BulkDelete";
 
-/** U3730: the open tab's add control sits at the trailing end of the Shelf's scope line; without a Shelf it stays where it is rendered. */
 export const ScopeAction = (props: { tab: string; children: JSX.Element }) => {
   const host = useContext(ShelfActions);
 

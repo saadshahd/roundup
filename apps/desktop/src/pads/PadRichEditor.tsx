@@ -46,23 +46,16 @@ import "./editor.css";
 import "../ui/reading.styles.css";
 
 export type PadEditorHandle = {
-  /** null pauses saving because the edited blocks cannot be mapped to authored source. */
   getText(): string | null;
   setText(text: string): void;
   focus(): void;
   snapshot(): { source: string; text: string; document: string; trailingCaret: boolean };
-  /** Restores a native document without changing its source baseline or focus; false means invalid data. */
   restoreDocument(document: string, trailingCaret: boolean): boolean;
-  /** Endpoints are ProseMirror document positions; restoration changes no focus. */
   selection(): { start: number; end: number; direction: "forward" | "backward" | "none" };
   restoreSelection(selection: { start: number; end: number; direction: "forward" | "backward" | "none" }): void;
-  /** U7705b: the selected text as Markdown source where the editor can give it, else its plain text; "" for an empty selection. */
   selectedText(): string;
-  /** T27: brings the first heading whose text is `heading` (case, whitespace runs and leading `#` ignored, as P15 reads it) to the top of the view. */
   scrollToHeading(heading: string): void;
-  /** PW12: the text of the last heading at or before the caret, null above every heading. */
   caretHeading(): string | null;
-  /** The document equals the one last loaded, whatever Markdown it would serialize to. */
   unchanged(): boolean;
 };
 
@@ -79,7 +72,6 @@ const topBarNames = new Map(Object.entries({
   "table": copy.table,
 }));
 
-/** U4698b: the toolbar is these eleven formats; Crepe's other items (strikethrough, rule) are removed before it renders. */
 const toolbarKeys = new Set(["heading-selector", "bold", "italic", "code", "link", "bullet-list", "ordered-list", "task-list", "quote", "code-block", "table"]);
 
 const roundupLinkSchema = linkSchema.extendSchema((prev) => (ctx) => {
@@ -154,7 +146,6 @@ const toolbarCommands = [
 
 const normalHeading = (text: string) => text.replace(/^#+/, "").split(/\s+/).filter(Boolean).join(" ").toLowerCase();
 
-/** U147: the Pad's one surface. `readonly` prevents editing unavailable content; `onChange` fires on every document change the user makes, `onText` follows with the settled Markdown. */
 type EditorProps = {
   item?: "pad" | "todo";
   autofocus?: boolean;
@@ -171,7 +162,6 @@ type EditorProps = {
   onSelection?: () => void;
 };
 
-/** U6249d E2: an editor that fails to open is mounted once more before its failure shows; a save is a mutation and never repeats. */
 export default function PadRichEditor(props: EditorProps) {
   const [attempt, setAttempt] = createSignal(0);
 
@@ -189,8 +179,6 @@ function addDrawingItem(builder: Parameters<NonNullable<BlockEditFeatureConfig["
   });
 }
 
-/** U7705b: the selection as Markdown source where the editor can serialize it, else its plain text; "" when empty. */
-/** PW12: the text of the last heading at or before the caret, null above every heading. */
 const headingAtCaret = (ctx: import("@milkdown/kit/ctx").Ctx): string | null => {
   const { state } = ctx.get(editorViewCtx);
   let found: string | null = null;
@@ -224,7 +212,6 @@ const selectedMarkdown = (ctx: import("@milkdown/kit/ctx").Ctx) => {
   }
 };
 
-/** Focuses the editor's view with its selection and returns the view's element: a pick in the colour palette leaves focus there, not on the trigger. */
 const focusedView = (crepe: CrepeBuilder | undefined) => crepe?.editor.action((ctx) => {
   const view = ctx.get(editorViewCtx);
 
@@ -233,7 +220,6 @@ const focusedView = (crepe: CrepeBuilder | undefined) => crepe?.editor.action((c
   return view.dom;
 });
 
-/** U7414b: a click in the body area outside the document's own blocks puts the cursor at the end, which is the start of an empty Pad. */
 const focusAtEnd = (crepe: CrepeBuilder | undefined, event: MouseEvent) => crepe?.editor.action((ctx) => {
   const view = ctx.get(editorViewCtx);
 
@@ -398,7 +384,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
 
     crepe = roundupAddresses(indentOnlyInCode(tableWidths(new CrepeBuilder({
       root: host,
-      // The text this mount began with: reading a ternary prop here would make a memo after setup, which Solid 2 refuses.
       defaultValue: original,
     }))))
       .setReadonly(props.readonly)
@@ -432,7 +417,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
       });
 
     crepe.editor.config((ctx) => {
-      // Hovering a link while selecting text must not open a floating preview; the fixed bar still edits links.
       ctx.update(linkPreviewTooltip.key, (options) => ({ ...options, props: { ...options.props, handleDOMEvents: {} } }));
       ctx.update(remarkStringifyOptionsCtx, (options) => ({ ...options, bullet: "-" as const }));
       ctx.update(trailingConfig.key, (options) => ({
@@ -454,7 +438,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
               decorations(state) {
                 const empty: Decoration[] = [];
 
-                // ProseMirror adds caret-supporting DOM breaks even to empty code.
                 state.doc.descendants((node, pos) => {
                   if (node.isTextblock && node.content.size === 0)
                     empty.push(Decoration.node(pos, pos + node.nodeSize, { "data-pad-empty": "true" }));
@@ -478,7 +461,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
       ),
     );
 
-    // U7312b: a Todo body renders every Pad block; U5631 keeps its menu and toolbar narrower.
     crepe.editor.use(padFormatMarkdown).use(padCallout).use(padHighlight).use(padColour);
     crepe.editor.use($prose(() => codeColours()));
     crepe.editor.use(agentDetailsRemark).use(agentDetailsNode).use(agentDetailsView);
@@ -525,7 +507,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
         heading.title = copy.heading;
       }
 
-      // Label Crepe's controls before mounting ours into the same toolbar.
       setToolbarHost(toolbar);
       mountExpand?.(toolbar);
 
@@ -533,7 +514,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
       field.setAttribute("aria-label", props.label ?? copy.padBody);
       field.setAttribute("aria-multiline", "true");
 
-      // Crepe owns navigation; mirror its rendered selection without intercepting keys.
       const updateMenu = () => {
         const menu = menuHost?.querySelector(".milkdown-slash-menu");
         const list = menu?.querySelector(".menu-groups");
@@ -683,7 +663,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
               const element = view.nodeDOM(pos);
 
               if (element instanceof HTMLElement) {
-                // The sticky formatting toolbar covers the top of the scroll port; the heading stops below it.
                 const bar = element.closest(".milkdown")?.querySelector<HTMLElement>(".milkdown-top-bar");
 
                 element.style.scrollMarginTop = `${bar?.offsetHeight ?? 0}px`;
@@ -694,7 +673,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
             });
           });
 
-          // One frame after the loaded text is in, the layout holds: aim once.
           requestAnimationFrame(() => { if (!closed) scroll(); });
         },
       });
@@ -718,12 +696,10 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
     // Destroying during create schedules a retry that can outlive the host's DOM environment.
     if (crepe) void created?.then(
       () => crepe!.destroy(),
-      // Creation failures already reach the failure line; destroy failures must still escape.
       () => undefined,
     );
   });
 
-  // U7310d: an editor that failed to load says so in a toast.
   createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => setFailure(null) });
 
   return (

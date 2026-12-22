@@ -38,7 +38,6 @@ export const RailFooter = (props: {
   const storageLine = dismissable(() => rail.storageFailure());
   const draftLine = dismissable(() => retained.problem()?.destination?.surface.startsWith("rail-") ? copy.railDraftRetention(project.name, retained.problem()!.destination?.surface ?? "rail", retained.problem()!.operation) : null);
 
-  /** The first failure the footer has, with how the owner recovers from that one. */
   const line = (): { message: string | null; notice?: boolean | undefined; details?: string | null } & Dismissible => {
     const command = failure.surface() === "rail" ? failure.message() : null;
 
@@ -84,7 +83,6 @@ export const RailFooter = (props: {
     { kind: "mode", name: "mode.new" as const, label: copy.modeWord, run: props.openCreateMode },
   ] as const;
 
-  // U8335: the Engines the Daemon offers, and those whose binary the App names and cannot find.
   const [offers, setOffers] = createSignal<readonly { id: string; label: string }[]>([]);
   const [missing, setMissing] = createSignal<ReadonlySet<string>>(new Set());
   const [engine, setEngine] = createSignal("");
@@ -109,7 +107,6 @@ export const RailFooter = (props: {
     setMissing(new Set(absent.filter(id => id !== null)));
   };
 
-  // G10: adoption is the user's pick from a list, so it has no chord.
   const adoptValue = "adopt-worktree";
   const shareLinkValue = "open-share-link";
 
@@ -117,7 +114,6 @@ export const RailFooter = (props: {
       <div class="rail-footer" ref={element => { footer = element; }}>
         <Show when={held.rows().length}><Disclosure label={copy.held(held.rows().length)}>
           <For each={held.rows()}>{row => <button type="button" data-button="quiet" class="held-row" onClick={() => {
-            // U6249d: a held row whose Agent is gone drops without a message.
             if (!rail.nodes.some(node => node.id === row.agent)) return held.acknowledge(row.agent);
 
             rail.select(row.agent, "open");

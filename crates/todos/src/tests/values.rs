@@ -1,4 +1,3 @@
-// T4902 retires T29 duration setup; all non-duration scenario proofs below remain.
 use super::*;
 
 #[tokio::test]
@@ -292,7 +291,6 @@ async fn t8_creator_is_the_calling_actor_on_create_list_get_and_the_event() {
         serde_json::to_value(Actor::user()).unwrap()
     );
 
-    // A `creator` sent in the params is ignored: the caller's own Actor wins.
     let by_agent = h
         .call_as(
             agent("a"),
@@ -385,7 +383,6 @@ async fn t8_creator_from_an_extension_is_stored_as_is() {
     assert_eq!(got["creator"], expected);
 }
 
-/// Mutant M8: a stored `creator` that fails to parse must error, not silently read as the user.
 #[tokio::test]
 async fn t8_unparseable_creator_fails_as_internal() {
     let dir = tempfile::tempdir().unwrap();
@@ -403,7 +400,6 @@ async fn t8_unparseable_creator_fails_as_internal() {
     assert_eq!(err.code, code::INTERNAL);
 }
 
-/// A failed SQLite statement answers `INTERNAL`, never a caller-fault code.
 #[tokio::test]
 async fn t8_failed_statement_fails_as_internal() {
     let dir = tempfile::tempdir().unwrap();

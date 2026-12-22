@@ -1,5 +1,3 @@
-//! AY11: roundup's MCP tools are pre-approved and the permission mode is passed.
-
 use super::tests::{Setup, read};
 use super::*;
 use crate::Role;

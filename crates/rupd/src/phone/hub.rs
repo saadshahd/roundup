@@ -1,27 +1,19 @@
-//! PH10: what is encoded and sent to phones, and what is subscribed for them, only while a phone
-//! is connected or has that Terminal open.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
 use tokio::sync::mpsc;
 
-/// Frames waiting for one phone; a phone that reads slower than this drops frames.
 const PENDING: usize = 64;
 
-/// Where a Terminal's output goes as it arrives: the offset of its first byte, then the bytes.
 pub(crate) type Out = Arc<dyn Fn(u64, &[u8]) + Send + Sync>;
 
-/// Makes the bytes a phone is sent.
 pub(crate) trait Encode: Send + Sync {
     fn list(&self, change: &serde_json::Value) -> Vec<u8>;
     fn output(&self, terminal: &str, bytes: &[u8]) -> Vec<u8>;
-    /// PH4: what a phone is sent when its Agent's Terminal is a new one, for it to open again.
     fn moved(&self) -> Vec<u8> {
         b"event: moved\ndata: {}\n\n".to_vec()
     }
-    /// PH8: what a phone is sent when the Mac ends its view.
     fn ended(&self, message: &str) -> Vec<u8> {
         format!(
             "event: ended\ndata: {}\n\n",
@@ -31,14 +23,11 @@ pub(crate) trait Encode: Send + Sync {
     }
 }
 
-/// Where a Terminal's output comes from. The returned guard releases the subscription on drop.
 pub(crate) trait Source: Send + Sync {
     fn open(&self, terminal: &str, out: Out) -> Option<Box<dyn Send>>;
 }
 
-/// What a phone that has a Terminal open is sent of its output.
 enum Gate {
-    /// The phone's first screen is not drawn yet: output waits, with the offset of its first byte.
     Waiting(Vec<(u64, Arc<[u8]>)>),
     Live,
 }
@@ -63,7 +52,6 @@ pub(crate) struct Hub {
     state: Mutex<Phones>,
 }
 
-/// A connected phone; dropping it releases whatever it had open.
 pub(crate) struct Link {
     hub: Arc<Hub>,
     id: u32,
@@ -72,8 +60,6 @@ pub(crate) struct Link {
 }
 
 impl Link {
-    /// The phone's connection ends. True when it was the phone's latest: a phone that connected
-    /// again took the id over, and what it has open is not this link's to end.
     pub(crate) fn leave(self) -> bool {
         self.release()
     }
@@ -104,13 +90,11 @@ impl Drop for Link {
 
 #[cfg(test)]
 impl Link {
-    /// The phone opens `terminal`.
     pub(crate) fn open(&self, terminal: &str) {
         self.hub.open(self.id, terminal);
         self.hub.draw(self.id, terminal, None);
     }
 
-    /// The phone closes `terminal`.
     pub(crate) fn close(&self, terminal: &str) {
         self.hub.close(self.id, terminal);
     }
@@ -126,7 +110,6 @@ impl Hub {
         })
     }
 
-    /// A phone that connects with an id already connected takes it over, with nothing open.
     pub(crate) fn connect_as(self: &Arc<Self>, id: u32) -> Link {
         let (tx, frames) = mpsc::channel(PENDING);
         let mut state = self.state.lock();
@@ -157,9 +140,6 @@ impl Hub {
         self.connect_as(id)
     }
 
-    /// The phone opens `terminal`; the first phone to do so subscribes to its output. False when
-    /// the phone is not connected or the Terminal has no output to give. The phone is sent none of
-    /// it until [`Hub::draw`].
     pub(crate) fn open(&self, phone: u32, terminal: &str) -> bool {
         let mut state = self.state.lock();
         if !state.connected.contains_key(&phone) {
@@ -189,7 +169,6 @@ impl Hub {
         true
     }
 
-    /// The phone closes `terminal`; the last one to do so releases the subscription.
     pub(crate) fn close(&self, phone: u32, terminal: &str) {
         let mut state = self.state.lock();
         if let Some(watched) = state.watched.get_mut(terminal) {
@@ -200,12 +179,10 @@ impl Hub {
         }
     }
 
-    /// PH8: tells one phone that the Mac ended its view, when it is connected.
     pub(crate) fn tell_ended(&self, phone: u32, message: &str) {
         self.tell(phone, self.encoder.ended(message));
     }
 
-    /// PH4: tells one phone that its Agent has a new Terminal, when it is connected.
     pub(crate) fn tell_moved(&self, phone: u32) {
         self.tell(phone, self.encoder.moved());
     }
@@ -217,12 +194,10 @@ impl Hub {
         }
     }
 
-    /// Whether any phone is connected.
     pub(crate) fn has_phones(&self) -> bool {
         !self.state.lock().connected.is_empty()
     }
 
-    /// A list change: encoded and sent only when a phone is connected.
     pub(crate) fn list_changed(&self, change: &serde_json::Value) {
         if self.state.lock().connected.is_empty() {
             return;
@@ -233,9 +208,6 @@ impl Hub {
         }
     }
 
-    /// PH4: the phone's first screen. Sends `screen` (the bytes of the Terminal's screen and the
-    /// output offset they cover), then the output kept since the phone opened the Terminal, from
-    /// that offset on: no byte of it is lost or sent twice. `None` sends all of the kept output.
     pub(crate) fn draw(&self, phone: u32, terminal: &str, screen: Option<(u64, &[u8])>) {
         let mut state = self.state.lock();
         let state = &mut *state;

@@ -1,11 +1,5 @@
-//! AMG9: the platform's notices of a change the guard reads on: a process forking, executing or
-//! exiting in an Agent's tree (macOS kqueue `EVFILT_PROC`, through `nix`'s safe `Kqueue`), and the
-//! memory-pressure level changing (`native::Pressure`).
-
 use std::collections::HashSet;
 
-/// Tells `notify` of each change in the trees under the pids given to `track`. Dropping it ends
-/// its thread.
 pub struct Notifier {
     #[cfg(target_vendor = "apple")]
     kq: std::sync::Arc<nix::sys::event::Kqueue>,
@@ -15,7 +9,6 @@ pub struct Notifier {
     _pressure: native::Pressure,
 }
 
-/// Start the platform's notices; `notify` runs off the caller's thread at each one.
 pub fn notices(notify: impl Fn() + Send + Sync + 'static) -> std::io::Result<Notifier> {
     #[cfg(target_vendor = "apple")]
     return kq::start(notify);
@@ -33,7 +26,6 @@ mod kq {
     use nix::sys::event::{EventFilter, EventFlag, FilterFlag, KEvent, Kqueue};
     use std::sync::Arc;
 
-    /// The `EVFILT_USER` ident whose trigger ends the thread.
     const STOP: usize = 0;
 
     fn change(ident: usize, filter: EventFilter, flags: EventFlag, fflags: FilterFlag) -> KEvent {
@@ -116,7 +108,6 @@ mod kq {
                                 seen.remove(&pid);
                             }
                             if event.fflags().contains(FilterFlag::NOTE_FORK) {
-                                // A fork: the new child is in the tree now; NOTE_TRACK does not
                                 for child in crate::guard::children_of(pid) {
                                     watch_tree(&waiting, child, &mut seen);
                                 }
@@ -139,7 +130,6 @@ mod kq {
     }
 
     impl Notifier {
-        /// Watch each process in the trees under `roots`; a pid already watched is kept.
         pub fn track(&self, roots: &HashSet<u32>) {
             let mut seen = self.watched.lock().unwrap_or_else(|e| e.into_inner());
             for &pid in roots {
@@ -165,7 +155,6 @@ mod kq {
 
 #[cfg(not(target_vendor = "apple"))]
 impl Notifier {
-    /// Linux has no notice for a process in a tree starting or ending; the 30 s repair timer reads.
     pub fn track(&self, _roots: &HashSet<u32>) {}
 }
 
@@ -178,7 +167,6 @@ mod tests {
     #[cfg(target_vendor = "apple")]
     use std::time::Duration;
 
-    /// AMG9: a process starting in a tracked tree is a platform notice, within 1 s.
     #[cfg(target_vendor = "apple")]
     #[test]
     fn amg9_a_process_start_in_a_tracked_tree_is_noticed_within_1_s() {

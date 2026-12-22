@@ -32,7 +32,6 @@ it("u4461_removal_failure_keeps_the_captured_workstream_in_the_rendered_app", as
   if (captureDir("U4601")) {
     target = "workstream";
 
-    // U4601: observe each specified request in the surrounding App; native alerts have no Chromium DOM.
     const fixtures = [
       { step: "only-workstream", agents: [], done: 0, open: 0 },
       { step: "owners-case", agents: [agent("new-agent", "working", "busy", { parent: "workstream" })], done: 1, open: 1 },
@@ -78,11 +77,8 @@ it("u4461_removal_failure_keeps_the_captured_workstream_in_the_rendered_app", as
     await lane.browser("click", ".native-alert-failure button:first-child");
     await lane.until("window.__question.shown !== null");
   } else {
-    // Keep the removal target on its Workstream rather than U5742's requesting-descendant redirect.
     await lane.evaluate("window.__fake.setStatus('migrate', 'working', 'working')");
-    // Removing this Workstream closes its owned shell, so this path requires consent.
     const terminal = await lane.evaluate<string>("window.__fake.app.rpc('terminal.open', { workstream: 'backend' }).then(result => result.terminal_id)");
-    // Hover reveals the row's controls over its middle, so press the start of the name.
     const name = await lane.evaluate<{ x: number; y: number }>(`(() => { const b = document.querySelector('.rail-row[data-id="backend"] .name').getBoundingClientRect(); return { x: Math.round(b.left + 8), y: Math.round(b.top + b.height / 2) }; })()`);
     await lane.browser("mouse", "move", String(name.x), String(name.y));
     await lane.browser("mouse", "down");

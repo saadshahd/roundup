@@ -1,5 +1,3 @@
-//! PH9: the nodes marked No phone access, kept across restarts.
-
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -15,7 +13,6 @@ pub(crate) struct Flags {
 }
 
 impl Flags {
-    /// The flags kept in `path`, one node id a line; none when it has not been written.
     pub(crate) fn open(path: &Path) -> Self {
         let nodes = std::fs::read_to_string(path)
             .map(|text| text.lines().map(str::to_owned).collect())
@@ -30,7 +27,6 @@ impl Flags {
         self.nodes.lock().iter().cloned().collect()
     }
 
-    /// Flags or clears `node`; the file is written before the flag counts.
     pub(crate) fn set(&self, node: &str, on: bool) -> io::Result<()> {
         let mut nodes = self.nodes.lock();
         let mut next = nodes.clone();
@@ -53,7 +49,6 @@ impl Flags {
         Ok(())
     }
 
-    /// Whether `id`, or a node it sits under, is flagged.
     pub(crate) fn covers(&self, tree: &[RailNode], id: &str) -> bool {
         let nodes = self.nodes.lock();
         if nodes.is_empty() {

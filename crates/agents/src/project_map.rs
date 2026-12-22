@@ -1,5 +1,3 @@
-//! PM1b: what each folder of the Project says about itself, read from files git tracks.
-
 use std::collections::{BTreeSet, HashSet};
 use std::io::Read;
 use std::path::Path;
@@ -7,7 +5,6 @@ use std::path::Path;
 use contracts::project::{MapDirectory, MapFile, ProjectMap};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
-/// The most of a file any source reads: a description is in its first lines.
 const HEAD: u64 = 8192;
 
 pub(crate) fn build(project: &Path, tracked: Vec<(String, u64)>) -> ProjectMap {
@@ -89,20 +86,17 @@ fn head(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// A line that says something: not empty, and not one that only names an owner.
 fn usable(line: &str) -> bool {
     let line = line.trim();
     !line.is_empty() && !line.to_ascii_lowercase().starts_with("owner:")
 }
 
-/// The line up to its first `. ` or its end, without the closing full stop.
 fn sentence(line: &str) -> String {
     let line = line.trim();
     let cut = line.split_once(". ").map_or(line, |(first, _)| first);
     cut.trim_end_matches('.').trim().to_owned()
 }
 
-/// The first prose line of the README: front matter, headings, HTML, images and lines of only links are not prose.
 fn readme_line(text: &str) -> Option<String> {
     let options = Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
     let mut in_paragraph = false;
@@ -139,7 +133,6 @@ fn bare_address(line: &str) -> bool {
     (line.starts_with("http://") || line.starts_with("https://")) && !line.contains(' ')
 }
 
-/// `description = "…"` in the `[package]` table.
 fn cargo_description(text: &str) -> Option<String> {
     let mut in_package = false;
     for line in text.lines().map(str::trim) {
@@ -160,7 +153,6 @@ fn package_description(text: &str) -> Option<String> {
     json.get("description")?.as_str().map(str::to_owned)
 }
 
-/// The first usable line of the comment that opens a file: `//` lines or one `/* */` block.
 fn opening_comment(text: &str) -> Option<String> {
     let text = text.trim_start();
     if text.starts_with("//") {

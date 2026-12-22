@@ -1,4 +1,3 @@
-//! T26: a hand-off is a Change of kind `handed`, and the record bounds it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -46,12 +45,10 @@ async fn t26_a_handoff_adds_one_change_with_equal_values() {
     assert_eq!(history.as_array().unwrap().len(), 2);
     assert_eq!(last["handed"], a);
     assert_eq!(last["before"], last["after"]);
-    // The record bounds it, and only the Daemon hands.
     let again = call(&h, daemon.clone(), "todo.hand", hand("a")).await;
     assert_eq!(again.unwrap(), Value::Null);
     let refused = call(&h, user.clone(), "todo.hand", hand("a")).await;
     assert_eq!(refused.unwrap_err().code, code::FORBIDDEN);
-    // Away and back starts afresh; a blocked and a done Todo are never picked.
     for owner in [agent("b"), a.clone()] {
         let assign = json!({"id": 1, "owner": owner});
         call(&h, user.clone(), "todo.assign", assign).await.unwrap();

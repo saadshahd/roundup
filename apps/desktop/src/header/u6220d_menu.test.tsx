@@ -4,7 +4,6 @@ import { agent } from "../testing/nodes";
 import { openTabs, tab } from "./stripFixture";
 import { appSettings, saveAppSettings } from "../settings/preferences";
 
-// jsdom has no layout; Ark excludes zero-size controls from its focus targets.
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(20);
   vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1024);
@@ -50,7 +49,7 @@ describe("u6220d right-click a Project tab to set its alert level", () => {
   it("u6220d_the_dock_badge_drops_an_off_project_and_keeps_a_needs_you_only_one", async () => {
     const { app } = await openTabs({ api: [agent("a", "needs-you", "x"), agent("b", "working", "x")], web: [agent("c", "error", "x")] });
 
-    await saveAppSettings({ stateAlerts: { ...appSettings().stateAlerts, error: { ...appSettings().stateAlerts.error, badge: true } } }); // U7259
+    await saveAppSettings({ stateAlerts: { ...appSettings().stateAlerts, error: { ...appSettings().stateAlerts.error, badge: true } } });
     await waitFor(() => expect(app.badges.at(-1)).toBe(2));
 
     open("api");

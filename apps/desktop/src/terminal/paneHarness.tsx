@@ -108,7 +108,7 @@ export const fakeEmulators = () => {
       turns: () => [],
       screenLines: [],
       programCopy: async (text) => { await copy?.(text); },
-      playLines: (printed) => emulator.screenLines.flatMap((text, row) => printed.includes(text.trim()) ? [{ row, span: 1, command: text.trim() }] : []),
+      playLines: (printed) => emulator.screenLines.flatMap((text, row) => printed.includes(text.trim()) ? [{ row, column: text.search(/\S/), span: 1, command: text.trim() }] : []),
       onFrame: (next) => { frameListener = next; },
       frame: () => frameListener(),
       selectTurn: () => {},

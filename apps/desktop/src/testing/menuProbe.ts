@@ -3,12 +3,10 @@ import * as v from "valibot";
 import { appSettingsPageSchema } from "../app/seam";
 import type { AppSeam, MenuItem, NativeQuestion, RemovalQuestion, RemovalAnswer } from "../app/seam";
 
-/** The last system menu a test seam showed, and how to answer it; every test seam writes it. */
 type Probe = { shown: MenuItem[] | null; answer: ((id: string | null) => void) | null; count: number };
 
 export const menuProbe: Probe = { shown: null, answer: null, count: 0 };
 
-/** A test seam's `showContextMenu`: records the menu and waits for `answer`. */
 export const probeMenu = (items: MenuItem[]): Promise<string | null> => new Promise((resolve) => {
   menuProbe.shown = items;
   menuProbe.count += 1;
@@ -19,7 +17,6 @@ type ProjectMenuProbe = { path: string | null; items: MenuItem[] };
 
 export const projectMenu: ProjectMenuProbe = { path: null, items: [] };
 
-/** Deliver the native host's captured Project command through the fake App seam. */
 export const openProjectPage = (command: string, path: string | null = document.querySelector(".project-tab") ? projectMenu.path : "/p") => {
   if (path === null) return;
 
@@ -28,7 +25,7 @@ export const openProjectPage = (command: string, path: string | null = document.
   flush();
 };
 
-/** Native questions have no web DOM. The isolated harness observes and answers this boundary. */
+/** Native questions have no web DOM, so the harness answers at this boundary. */
 type QuestionProbe = { shown: NativeQuestion | RemovalQuestion | null; answer: ((accepted: boolean | RemovalAnswer) => void) | null; count: number };
 
 export const questionProbe: QuestionProbe = { shown: null, answer: null, count: 0 };
@@ -39,7 +36,6 @@ export const probeQuestion = (question: NativeQuestion): Promise<boolean> => new
   questionProbe.answer = accepted => { questionProbe.shown = null; questionProbe.answer = null; resolve(accepted === true); };
 });
 
-/** The harness delivers a native button choice without drawing a web dialog. */
 export const probeRemovalQuestion = (question: RemovalQuestion): Promise<RemovalAnswer> => new Promise(resolve => {
   questionProbe.shown = question;
   questionProbe.count++;

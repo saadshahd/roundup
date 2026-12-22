@@ -137,6 +137,7 @@ pub(super) struct QuietIndex {
 }
 
 pub(super) struct State {
+    pub(super) locks: Arc<crate::Locks>,
     pub(super) statuses: Mutex<HashMap<String, Status>>,
     /// OC8734a: how many times `runs` was taken to write or a Status was shown, which no store of
     /// `agents.db` sees.
@@ -165,6 +166,7 @@ impl State {
     ) -> Self {
         crate::model_listing::keep_in(&data_dir);
         Self {
+            locks: Default::default(),
             statuses: Default::default(),
             moved: AtomicU64::new(0),
             compactions_rev: AtomicU64::new(0),
@@ -221,10 +223,6 @@ pub(super) fn finished_of(rail: &rail::Rail, wire: &str) -> Result<u64, RpcError
 }
 
 impl Shared {
-    pub(super) fn rail(&self) -> MutexGuard<'_, rail::Rail> {
-        agent_lock(&self.rail).unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
     pub(super) fn undelivered_prompts(&self) -> HashMap<String, String> {
         let state = &self.rail_view;
         let revision = state.undelivered_rev.load(Ordering::Acquire);
@@ -410,7 +408,7 @@ impl Shared {
 
     pub(super) fn runs(&self) -> RunsGuard<'_> {
         RunsGuard {
-            guard: agent_lock(&self.runs).unwrap_or_else(std::sync::PoisonError::into_inner),
+            guard: self.rail_view.locks.take_runs(&self.runs),
             rail_view: &self.rail_view,
         }
     }

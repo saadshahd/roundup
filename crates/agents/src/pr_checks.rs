@@ -1,5 +1,3 @@
-//! Required-check evidence for a PR, read through the user's own `gh api` (NR10, WF8928g).
-//! Pending checks retain a stable current PR identity; only `Evidence::Complete` carries checks.
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::os::unix::process::CommandExt;
@@ -12,7 +10,6 @@ use wait_timeout::ChildExt;
 
 const LIMIT: u64 = 1024 * 1024;
 
-/// Why a read is not complete evidence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gap {
     GhMissing,
@@ -38,23 +35,18 @@ pub struct Check {
     pub conclusion: Conclusion,
 }
 
-/// One stable PR read; only complete evidence carries the concluded checks bound to `head`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PrChecks {
     pub host: String,
-    /// `owner/name`, so two repositories sharing a PR number never mix.
     pub repository: String,
     pub number: u64,
-    /// `gh`'s `isDraft`; `None` when it gave none.
     pub draft: Option<bool>,
     pub head: String,
     pub checks: Vec<Check>,
-    /// Seconds since the Unix epoch when the facts were read.
     pub read_at: u64,
 }
 
 impl PrChecks {
-    /// Differs whenever the repository, PR, head or check set does.
     pub fn revision(&self) -> String {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::hash::DefaultHasher::new();
@@ -65,7 +57,6 @@ impl PrChecks {
         format!("{:016x}", hasher.finish())
     }
 
-    /// True only when every required check passed or was skipped.
     #[cfg(test)]
     pub fn passing(&self) -> bool {
         self.checks
@@ -77,27 +68,18 @@ impl PrChecks {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Evidence {
     Complete(PrChecks),
-    /// Identity was stable across the check read, but pending checks cannot authorize a match.
     Pending(PrChecks),
     Incomplete(Gap),
 }
 
-/// One answer of a conditional `gh api` read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Answer {
-    /// `200`: the body, and the ETag to ask with next time.
-    Fresh {
-        etag: Option<String>,
-        body: Vec<u8>,
-    },
-    /// `304`: what was read with the ETag still holds.
+    Fresh { etag: Option<String>, body: Vec<u8> },
     Same,
-    /// `404`: GitHub has no such thing.
     Missing,
     Failed(Gap),
 }
 
-/// WF8928g: reads `endpoint` with `gh api` in `dir`, sending `etag` as `If-None-Match`.
 pub(crate) fn ask(
     gh: &Path,
     dir: &Path,
@@ -125,13 +107,11 @@ pub(crate) fn ask(
         (Some(304), _) => Answer::Same,
         (Some(404), _) => Answer::Missing,
         (_, 4) => Answer::Failed(Gap::NotLoggedIn),
-        // gh exits 1 with no answer when no remote points at a GitHub host.
         (None, 1) if non_github_remote(dir) => Answer::Failed(Gap::NonGithubRemote),
         _ => Answer::Failed(Gap::ReadFailed),
     }
 }
 
-/// `gh api --include` output: the status code, the ETag header and the body after the blank line.
 pub fn split_response(text: &str) -> (Option<u16>, Option<String>, &str) {
     let (head, body) = text
         .split_once("\r\n\r\n")
@@ -152,7 +132,6 @@ pub fn split_response(text: &str) -> (Option<u16>, Option<String>, &str) {
     (status, etag, body)
 }
 
-/// The fields of a pull request `gh api` returns that the fold keeps.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub(crate) struct Pull {
     pub(crate) number: u64,
@@ -222,7 +201,6 @@ struct RuleCheck {
     context: String,
 }
 
-/// A check's bucket as `gh pr checks` names it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Bucket {
     Pass,
@@ -232,8 +210,6 @@ enum Bucket {
     Pending,
 }
 
-/// The latest check run per name and every commit status, each as its bucket; `None` for a
-/// state no bucket names.
 fn buckets(runs: &[u8], statuses: &[u8]) -> Result<Vec<(String, Option<Bucket>)>, Gap> {
     let runs: Runs = serde_json::from_slice(runs).map_err(|_| Gap::ReadFailed)?;
     let statuses: Statuses = serde_json::from_slice(statuses).map_err(|_| Gap::ReadFailed)?;
@@ -274,8 +250,6 @@ fn buckets(runs: &[u8], statuses: &[u8]) -> Result<Vec<(String, Option<Bucket>)>
     Ok(buckets)
 }
 
-/// The CI mark of a pull request: `conflicts` when GitHub says it cannot merge, else from every
-/// check run and commit status of its head.
 pub(crate) fn ci(pull: &Pull, runs: &[u8], statuses: &[u8]) -> Result<&'static str, Gap> {
     if pull.mergeable == Some(false) {
         return Ok("conflicts");
@@ -295,8 +269,6 @@ pub(crate) fn ci(pull: &Pull, runs: &[u8], statuses: &[u8]) -> Result<&'static s
     })
 }
 
-/// NR10: the required checks of `pull`'s head, from its check runs, commit statuses and the
-/// rules of its Base, read at `read_at`. A required check no run or status reports yet is pending.
 pub(crate) fn evidence(
     pull: &Pull,
     runs: &[u8],
@@ -368,7 +340,6 @@ fn required(
     })
 }
 
-/// `https://host/owner/repo/pull/N` -> (host, owner/repo), only when N is the PR number.
 fn identity(url: &str, number: u64) -> Option<(String, String)> {
     let rest = url.strip_prefix("https://")?;
     let mut parts = rest.split('/');
@@ -396,7 +367,6 @@ fn non_github_remote(dir: &Path) -> bool {
     let host = if remote.contains("://") {
         parsed.as_ref().ok().and_then(url::Url::host_str)
     } else {
-        // url rejects SCP syntax; retain its classification (Z3742o capability record on #3742).
         remote
             .split_once('@')
             .map(|(_, rest)| rest.split(':').next().unwrap_or(""))
@@ -450,7 +420,6 @@ fn wait_for(command: &mut Command, deadline: Instant) -> Result<Output, Gap> {
         .ok()
         .and_then(rustix::process::Pid::from_raw)
     {
-        // Descendants holding the pipe die with the group, so the reader always ends.
         let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
     }
     let _ = child.wait();
@@ -461,7 +430,6 @@ fn wait_for(command: &mut Command, deadline: Instant) -> Result<Output, Gap> {
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > LIMIT {
         return Err(Gap::ReadFailed);
     }
-    // A signalled gh has no code: unavailable, never passing.
     Ok(Output {
         code: status.code().unwrap_or(-1),
         bytes,

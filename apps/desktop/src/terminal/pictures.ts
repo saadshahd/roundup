@@ -7,7 +7,6 @@ const PLACEHOLDER = String.fromCodePoint(0x10eeee);
 
 type Known = { path: string; cols?: number; rows?: number };
 
-/** A picture's rectangle of cells on one buffer line, and which part of the whole picture it shows. */
 type Slice = { key: string; element: string; line: number; x: number; width: number; height: number; path: string; spill?: number; part: { col: number; row: number; cols: number; rows: number } };
 
 type Direct = { seq: number; id: string; place: string; marker: IMarker; x: number; width: number; height: number; path: string };
@@ -91,7 +90,6 @@ const sizeElement = (image: HTMLImageElement, slice: Slice) => {
   image.style.height = `${part.rows / slice.height * 100}%`;
 };
 
-/** The element for one slice: the whole picture, offset so the slice's cells show their part. */
 const pictureElement = (slice: Slice, blobs: Blobs): HTMLImageElement => {
   const image = document.createElement("img");
 
@@ -220,7 +218,7 @@ const runsOnLine = (terminal: Terminal, line: number, cell: IBufferCell, runs: R
   }
 };
 
-/** U5984b: the placeholder runs of buffer lines `from` up to `to`: consecutive cells with one image id (the foreground colour) whose column diacritics count up on one row diacritic. */
+/** A run is consecutive placeholder cells with one image id (the foreground colour) whose column diacritics count up on one row diacritic. */
 const runsIn = (terminal: Terminal, from: number, to: number): Run[] => {
   const cell = terminal.buffer.active.getNullCell();
   const runs: Run[] = [];
@@ -310,10 +308,6 @@ const runSlice = (run: Run, path: string, spill: number, whole: { cols: number; 
 
 const directSlice = (direct: Direct): Slice => ({ element: `direct:${direct.seq}`, key: `direct:${direct.seq}`, line: direct.marker.line, x: direct.x, width: direct.width, height: direct.height, path: direct.path, part: { col: 0, row: 0, cols: direct.width, rows: direct.height } });
 
-/**
- * U5984b–e: draws the pictures the Daemon's `OSC 7503` names over the cells the program reserved: each run of U+10EEEE placeholder cells, and a direct placement's `c`×`r` cells at the cursor.
- * An element exists only for a picture in a visible row; a picture whose file fails to load leaves the cells as the program drew them.
- */
 export const attachPictures = (terminal: Terminal) => {
   let known = new Map<string, Known>();
   let directs: Direct[] = [];
@@ -501,7 +495,7 @@ export const attachPictures = (terminal: Terminal) => {
   const listeners = [terminal.onWriteParsed(scheduler.written), terminal.onScroll(schedule), terminal.onResize(schedule)];
 
   return {
-    /** U5984d: a snapshot lists the pictures its screen still references: the screen's placeholder cells find them again. */
+    /** A snapshot lists the pictures its screen still references; the placeholder cells find them again. */
     setKnown: (pictures: Record<string, string> | null | undefined) => {
       forget(() => false);
       known = new Map(Object.entries(pictures ?? {}).map(([id, path]) => [id, { path }]));

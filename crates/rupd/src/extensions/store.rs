@@ -1,5 +1,3 @@
-//! EP23: an Extension's `$.store`, kept per Extension folder in `project.db`.
-
 use std::path::Path;
 
 use parking_lot::Mutex;
@@ -30,7 +28,6 @@ impl Store {
             .unwrap_or(Value::Null))
     }
 
-    /// Committed before it returns, so a write that answered survives a kill.
     pub(super) fn write(&self, dir: &str, key: &str, value: &Value) -> rusqlite::Result<()> {
         self.0.lock().execute(
             "INSERT INTO extension_store(dir, key, value) VALUES (?1, ?2, ?3)
@@ -40,7 +37,6 @@ impl Store {
         Ok(())
     }
 
-    /// Removes the key and returns its value.
     pub(super) fn take(&self, dir: &str, key: &str) -> rusqlite::Result<Value> {
         let old = self.read(dir, key)?;
         self.0.lock().execute(

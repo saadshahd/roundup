@@ -11,7 +11,6 @@ import { linkCopy } from "./copy";
 
 type Restore = Extract<LinkContent, { kind: "restore" }>;
 
-/** SCL8683: the Drawer body of a restore link: the clear's items, brought back together by one action. */
 export const RestoreHost = (props: { content: Restore }) => {
   const { app } = useConnectedProject();
   const [restored, setRestored] = createSignal<ReadonlySet<string>>(new Set());

@@ -1,11 +1,8 @@
-//! The start seam: one Engine's argv, env and the Terminal behind it.
 #![deny(clippy::fn_params_excessive_bools, clippy::too_many_lines)]
 
 use super::*;
 
 impl Agents {
-    /// Start Claude Code as `launch` says: its Origin, when its Terminal is recorded and how it asks
-    /// for permission.
     #[async_recursion::async_recursion]
     pub(crate) async fn start<'a: 'async_recursion>(
         &self,
@@ -119,9 +116,6 @@ impl Agents {
         Ok((mcp, self.shared.wiring.automatic_reports()?))
     }
 
-    /// OA2, OA10, OA11, CA2, AY2: start a TUI Adapter's program as `launch` says. Its launch
-    /// carries the opening prompt, and the vendor offers no Machine seam to pass on; agy and
-    /// opencode take a saved conversation to resume and a permission mode.
     async fn start_tui(
         &self,
         adapter: models::Adapter,

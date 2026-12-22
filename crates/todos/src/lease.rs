@@ -1,4 +1,3 @@
-//! HU3: an Extension that owns a Todo holds it on a lease, counted in roundup's own running time.
 use contracts::todo::Todo;
 use contracts::{Actor, ActorKind, EventData};
 use rpc::Ctx;
@@ -8,10 +7,8 @@ use super::Todos;
 use crate::error::Error;
 use crate::store::{Store, creator_json, parse_creator};
 
-/// A lease's time is up after this much of roundup's running time with no renewal.
 pub const LEASE_MS: u64 = 10 * 60 * 1000;
 
-/// One hold: the Extension `holder` owns `todo` since `handed_by` made it owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lease {
     pub todo: u32,
@@ -21,15 +18,11 @@ pub struct Lease {
     pub idle_ms: u64,
 }
 
-/// What the Daemon knows that the store does not.
 pub trait Judge {
-    /// The holder's connection to the Daemon is live.
     fn connected(&self, holder: &Actor) -> bool;
-    /// A report of this hold waits to apply (ReportsBeforeLapse).
     fn report_waits(&self, lease: &Lease) -> bool;
 }
 
-/// A lease that lapsed: the Todo is back with its `handed_by`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lapsed {
     pub todo: Todo,
@@ -37,7 +30,6 @@ pub struct Lapsed {
     pub holder: Actor,
 }
 
-/// A lease row exists only while its holder owns the open Todo (LeaseOnlyHum).
 const VALID: &str = "SELECT l.todo, l.hold, l.holder, l.handed_by, l.idle_ms FROM todo_lease l
     JOIN todos t ON t.id = l.todo WHERE t.done = 0 AND t.owner = l.holder";
 
@@ -72,7 +64,6 @@ impl Store {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// Ends any hold on `todo`; a new owner of kind `ext` starts the next, with a hold id of its own.
     pub(crate) fn rehold(
         &self,
         todo: u32,
@@ -100,19 +91,14 @@ impl Store {
 }
 
 impl Todos {
-    /// The lease the Todo's owner holds now, if any.
     pub fn lease(&self, id: u32) -> Result<Option<Lease>, Error> {
         self.store()?.lease(id)
     }
 
-    /// Every lease whose holder owns its open Todo, oldest hold first.
     pub fn leases(&self) -> Result<Vec<Lease>, Error> {
         self.store()?.leases()
     }
 
-    /// Counts `elapsed_ms` of roundup's running time against every lease whose holder is not
-    /// connected. A lease whose time is up renews when a report of its hold waits; otherwise it
-    /// lapses: the Todo goes back to `handed_by` as `ctx.actor`.
     pub fn advance(
         &self,
         ctx: &Ctx,

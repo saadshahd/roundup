@@ -1,4 +1,3 @@
-//! U452 (`scenarios/ui-window.md`): the App's supported window width.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -22,10 +21,6 @@ fn u452_window_width_is_at_least_1280() {
     assert!(window["width"].as_f64().unwrap() >= 1280.0);
 }
 
-// Unconditional maximization and absent-height assertions are superseded by
-// s2297a::u3787e_restore_uses_saved_normal_bounds and the native fallback observer.
-
-// Transparency is a native/webview configuration boundary; Overlay title bars alone leave an opaque backing.
 #[test]
 fn u134_native_window_and_webview_backing_allow_material() {
     let config: tauri::utils::config::Config =

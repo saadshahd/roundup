@@ -9,10 +9,8 @@ const rowSchema = v.object({
 
 const heldSchema = storageSchema("roundup:held", v.array(rowSchema));
 
-/** U5501: immutable event snapshots, scoped to the original Project and removed only on an acknowledged open. */
 export const createHeld = (path: string, failure: (cause: string) => void) => {
   const storage = storedValue(`roundup:held:${path}`, heldSchema);
-  // `rows()` lags a write until the next flush, so two Events in one turn would each start from the same list; `latest` is read-your-writes.
   let latest = storage.read() ?? [];
   const [rows, setRows] = createSignal(latest);
 

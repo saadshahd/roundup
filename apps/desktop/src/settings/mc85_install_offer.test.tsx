@@ -18,7 +18,6 @@ afterEach(cleanup);
 
 const missing = () => new RpcError(-32603, "hc_missing: herdr-core is missing");
 
-/** A Machines page whose one ssh Host has no herdr-core until `machine.install` runs. */
 const open = async (install: () => { version: string } | Promise<{ version: string }>) => {
   const app = createFakeApp();
   let list: Machine[] = [];

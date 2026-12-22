@@ -1,7 +1,3 @@
-//! D8, RE9023, RE9131, RE9260: an Agent's Resource use. Memory and CPU are read from the
-//! operating system only over the asked Agent's own process tree, never the whole process table;
-//! disk is the size of the Agent's Worktree. Nothing is sent to an Agent.
-
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -10,18 +6,12 @@ use std::time::{Duration, Instant};
 
 use contracts::project::{AgentLoad, AgentResources};
 
-/// Two calls this close share one sample.
 const SHARE: Duration = Duration::from_secs(1);
-/// A Worktree's size is walked again no sooner than this.
 const DISK_TTL: Duration = Duration::from_secs(30);
-/// How long a call waits for the walks it started.
 const WALK_WAIT: Duration = Duration::from_secs(1);
-/// CPU history for an Agent not sampled in this long is dropped to keep memory bounded.
 const CPU_TTL: Duration = Duration::from_secs(600);
-/// Steady-state cap on cached `sysinfo::System` entries before resetting the table.
 const SYSINFO_CAP: usize = 256;
 
-/// One program in an Agent's tree.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Proc {
     pub(crate) pid: u32,
@@ -29,12 +19,8 @@ pub(crate) struct Proc {
     pub(crate) cpu_secs: f64,
 }
 
-/// RE9260: how the sampler walks an Agent's process tree: one pid at a time, never the whole
-/// machine.
 pub(crate) trait ProcTable: Send + Sync {
-    /// The pids whose parent is `pid`.
     fn children(&self, pid: u32) -> Vec<u32>;
-    /// Memory and CPU of `pid`, or `None` when it has exited.
     fn proc(&self, pid: u32) -> Option<Proc>;
 }
 
@@ -62,8 +48,6 @@ fn children_of(pid: u32) -> Vec<u32> {
     out
 }
 
-/// Reads only the asked pids via `sysinfo` and their children via `children_of`, starting no
-/// process and never scanning unrelated pids.
 #[derive(Default)]
 struct LiveTable {
     system: Mutex<sysinfo::System>,
@@ -88,8 +72,6 @@ impl ProcTable for LiveTable {
                 .with_cpu(),
         );
         let process = system.process(id)?;
-        // Linux lists each thread as a process sharing its process's RSS; counting them
-        // would charge one Agent's memory once per thread.
         if process.thread_kind().is_some() {
             return None;
         }
@@ -101,9 +83,6 @@ impl ProcTable for LiveTable {
     }
 }
 
-/// What the tree below `root` (itself included, however deep) holds: its programs, their
-/// resident memory in total, and each one's CPU seconds so far. Nothing outside the tree is
-/// asked for.
 fn tree(table: &dyn ProcTable, root: u32) -> (Vec<Proc>, u64) {
     let mut seen: HashSet<u32> = HashSet::new();
     let mut todo = vec![root];
@@ -121,9 +100,6 @@ fn tree(table: &dyn ProcTable, root: u32) -> (Vec<Proc>, u64) {
     (found, memory)
 }
 
-/// Percent of one core the `members` used over `elapsed` seconds. A program the previous sample
-/// did not hold counts what it has used in all, when the Agent itself was there; with no earlier
-/// sample of the Agent (`before` is `None`) the reading is 0.
 fn cpu_percent(members: &[Proc], before: Option<&HashMap<u32, f64>>, elapsed: f64) -> f64 {
     let Some(before) = before else {
         return 0.0;
@@ -138,7 +114,6 @@ fn cpu_percent(members: &[Proc], before: Option<&HashMap<u32, f64>>, elapsed: f6
     used / elapsed * 100.0
 }
 
-/// The size of the files under `root`, symlinks not followed; `None` when `root` is not there.
 pub(crate) fn dir_size(root: &Path) -> Option<u64> {
     std::fs::symlink_metadata(root).ok()?;
     let mut total = 0;
@@ -175,25 +150,18 @@ struct AgentCpu {
 struct State {
     at: Option<tokio::time::Instant>,
     last: Option<Resources>,
-    /// CPU seconds of each program in an Agent's tree at its previous sample.
     cpu: HashMap<String, AgentCpu>,
-    /// The Agents whose Worktree the last sample walked.
     walked: HashSet<String>,
 }
 
-/// The Agents of one sample.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Resources {
     pub(crate) agents: Vec<AgentResources>,
 }
 
-/// How a sample reads each Worktree's disk (RE9023a).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DiskRead<'a> {
-    /// Start a walk of this Agent's Worktree when not walked in the last 30 s and wait for it;
-    /// every other Worktree is as last walked.
     Walk(&'a str),
-    /// Report each Worktree as last walked, `None` when never; start no walk.
     AsWalked,
 }
 
@@ -207,7 +175,6 @@ pub(crate) struct Sampler {
     walk: Walk,
     walked: Arc<tokio::sync::Notify>,
     procs: Arc<dyn ProcTable>,
-    /// RE9023: each Agent's numbers as last seen by `changed`.
     seen: Mutex<HashMap<String, Seen>>,
     loads: Mutex<HashMap<String, AgentLoad>>,
 }
@@ -235,7 +202,6 @@ impl Sampler {
         }
     }
 
-    /// RE9023: remember `agent`'s numbers as last seen without erasing other Agents' seen state.
     pub(crate) fn record(&self, agent: &AgentResources) {
         let cpu = (agent.cpu_percent * 10.0).round() as u64;
         self.seen.lock().insert(
@@ -244,8 +210,6 @@ impl Sampler {
         );
     }
 
-    /// RE9023: the Agents of `now` whose memory, CPU or disk differ from those last seen for
-    /// them, or that were not seen; `now` becomes the last seen. CPU compares at one decimal.
     pub(crate) fn changed(&self, now: &Resources) -> Vec<String> {
         let mut seen = self.seen.lock();
         let next: HashMap<String, (u64, u64, Option<u64>)> = now
@@ -285,10 +249,6 @@ impl Sampler {
         moved
     }
 
-    /// The Resource use of `running` (Agent id and program pid) with `worktrees` (Agent id and
-    /// Worktree path). A call within a second of the last returns the last one's numbers when
-    /// every asked Agent is already there, with the walks `disk` asks for started when that last
-    /// call started none (RE9023a). Reads only the trees of `running` (RE9260).
     pub(crate) async fn sample(
         &self,
         running: &[(String, u32)],
@@ -335,7 +295,6 @@ impl Sampler {
             .iter()
             .filter_map(|(id, _)| worktrees.get(id))
             .collect();
-        // OC8711f: a result is kept for a Worktree only while it exists.
         self.disks
             .lock()
             .retain(|path, _| worktrees.values().any(|live| live == path));
@@ -359,8 +318,6 @@ impl Sampler {
         result
     }
 
-    /// The size of each of `paths`: a walk is started for one not walked in the last 30 s, and
-    /// waited for up to a second; a size not ready is the last one, or `None`.
     async fn sizes(&self, paths: &[&PathBuf]) -> HashMap<PathBuf, Option<u64>> {
         for path in paths {
             let mut disks = self.disks.lock();
@@ -389,7 +346,6 @@ impl Sampler {
         }
         let deadline = tokio::time::Instant::now() + WALK_WAIT;
         loop {
-            // Register before reading the predicate so completion cannot miss this waiter.
             let walked = self.walked.notified();
             let done = {
                 let disks = self.disks.lock();
@@ -404,13 +360,11 @@ impl Sampler {
         self.last_sizes(paths)
     }
 
-    /// The size of each of `paths` as last walked: `None` for one never walked or not on disk.
     fn last_sizes(&self, paths: &[&PathBuf]) -> HashMap<PathBuf, Option<u64>> {
         let disks = self.disks.lock();
         paths
             .iter()
             .map(|path| {
-                // A Worktree no longer on disk reads `None` whatever was walked before.
                 let size = disks
                     .get(*path)
                     .and_then(|d| d.bytes)
@@ -421,7 +375,6 @@ impl Sampler {
     }
 }
 
-/// `result` with the disk of each Agent whose Worktree `sizes` holds.
 fn with_disk(
     mut result: Resources,
     worktrees: &HashMap<String, PathBuf>,
@@ -534,7 +487,6 @@ mod tests {
             [10, 11, 12]
         );
         let before = HashMap::from([(10, 0.5), (11, 1.0), (12, 2.0)]);
-        // 0.5 + 1.0 + 1.0 seconds of CPU over 2 s.
         assert_eq!(cpu_percent(&members, Some(&before), 2.0), 125.0);
     }
 
@@ -552,7 +504,6 @@ mod tests {
         let (members, _) = tree(&table, 10);
 
         assert_eq!(cpu_percent(&members, None, 1.0), 0.0);
-        // A program started since the last sample counts all it has used.
         assert_eq!(cpu_percent(&members, Some(&HashMap::new()), 10.0), 50.0);
     }
 
@@ -577,7 +528,6 @@ mod tests {
         assert_eq!(sampler.sizes(&[&path]).await[&path], Some(10));
         std::fs::write(dir.path().join("b"), [0u8; 5]).unwrap();
         assert_eq!(sampler.sizes(&[&path]).await[&path], Some(10));
-        // Advance only the cache's stored completion time: expire it at D8's 30 s boundary.
         sampler.disks.lock().get_mut(&path).unwrap().walked =
             Some(Instant::now() - Duration::from_secs(30));
         assert_eq!(sampler.sizes(&[&path]).await[&path], Some(15));
@@ -685,7 +635,6 @@ mod tests {
             2
         );
 
-        // A second later `a2` is done: the caller no longer passes it.
         sampler.state.lock().await.at = Some(tokio::time::Instant::now() - Duration::from_secs(1));
         let got = sampler
             .sample(&both[..1], &HashMap::new(), DiskRead::Walk("a1"))
@@ -710,8 +659,6 @@ mod tests {
         sampler.disks.lock().get_mut(&cached).unwrap().walked =
             Some(Instant::now() - Duration::from_secs(30));
 
-        // Block the actual walk, not the sampler state. Moving it onto the caller must fail
-        // this bound too. The finite hold prevents that mutant from stranding the test thread.
         let release = Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
         let shared = Arc::clone(&release);
         let (entered, arrivals) = std::sync::mpsc::channel();
@@ -732,7 +679,6 @@ mod tests {
         )
         .await;
         let elapsed = start.elapsed();
-        // Release both real walks even if the caller exceeded its budget.
         *release.0.lock().unwrap() = true;
         release.1.notify_all();
         assert!(elapsed < Duration::from_millis(1500));
@@ -797,7 +743,6 @@ mod tests {
         assert_eq!(walks.load(std::sync::atomic::Ordering::SeqCst), 0);
         assert_eq!(check.agents[0].disk_bytes, Some(5));
 
-        // Within SHARE of the check: the call still starts the stale walk.
         let call = sampler
             .sample(&running, &worktrees, DiskRead::Walk("a1"))
             .await;
@@ -881,7 +826,6 @@ mod tests {
 
         table.clear_asked();
         tokio::time::advance(Duration::from_secs(5)).await;
-        // Agent `a`'s child uses 2.5 s of CPU and 80 bytes more memory over 5 s.
         table.set(11, 10, 130, 4.5);
 
         let second = sampler

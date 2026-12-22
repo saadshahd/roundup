@@ -9,7 +9,6 @@ export type Size = { width: number; height: number };
 
 const none = "translate(0px, 0px) scale(1)";
 
-/** The stage squeezed, by one factor on both axes, to cover `rect`: where a level starts when it grows out of its tile. */
 const into = (rect: Rect, stage: Size) => {
   const scale = Math.max(rect.width / stage.width, rect.height / stage.height);
 
@@ -44,7 +43,6 @@ export const fadeHandles = (from: HTMLElement, to: HTMLElement, reduced: boolean
   return [animate(from, { opacity: [1, 0] }, { duration }), animate(to, { opacity: [0, 1] }, { duration })];
 };
 
-/** Re-sizes every tile of a level at once: tiles move, grounds resize, so text is never scaled (PM3a). */
 export const resizeLevel = (layer: HTMLElement, reduced: boolean, apply: () => void) => {
   if (reduced) {
     apply();

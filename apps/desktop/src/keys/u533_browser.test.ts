@@ -49,10 +49,8 @@ it("u533_message_an_agent_in_two_chords_on_tree_40", async () => {
     window.__calls = window.__fake.app.calls.length;
   })()`);
 
-  // Nothing is selected and the target Agent is 25 rows down.
   expect(await read(`document.querySelector('.rail-row[aria-selected=true]')`)).toBeNull();
 
-  // A chord is one press with a modifier; the text and its Enter are not chords.
   const chords: string[] = [];
   const chord = async (keys: string) => { chords.push(keys); await browser("press", keys); };
 

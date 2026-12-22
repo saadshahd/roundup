@@ -199,6 +199,7 @@ impl Daemon {
                     Entry::Rail => self.rail_reply().await,
                     Entry::Ping => {
                         // Every guard in `route_inner` passes a ping.
+                        self.agents.wait_unlocked();
                         Ok(rpc::Reply::Json(builtin::ping_json(self)))
                     }
                     Entry::Routed => {
@@ -515,7 +516,11 @@ impl Daemon {
             After::PromptQueue
                 if let Err(refused) = &outcome
                     && refused.code == code::NOT_ACCEPTED
-                    && refused.message.contains(agents::TYPED_NOTE) =>
+                    && refused
+                        .message
+                        .lines()
+                        .next()
+                        .is_some_and(|line| line.contains(agents::TYPED_NOTE)) =>
             {
                 return self.hold_typed_prompt(conn, &params, refused).await;
             }

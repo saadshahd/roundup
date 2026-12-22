@@ -1,5 +1,3 @@
-//! U8892e: judge the `footprint <pid>` of the App's WebKit content process against the 400 MB bar.
-
 use crate::felt::parse_footprint_mb;
 
 pub const OPENED_EACH: usize = 10;
@@ -18,7 +16,6 @@ pub fn drive_guard(allow_window: Option<&str>, os: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The exit code (0 within the bar, 1 above it, 2 for an incomplete run) and the line to print.
 pub fn judge(printed: &str, pid: u32, agents: usize, terminals: usize) -> (u8, String) {
     if agents < OPENED_EACH || terminals < OPENED_EACH {
         return (
