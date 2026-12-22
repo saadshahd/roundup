@@ -370,7 +370,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Code term | User label | Avoid |
 |---|---|---|
 | CI Agent (`CiPayload`, `rupd --ci`) | CI Agent | — |
-| Ticket (`extensions/jira` `Ticket`: one Jira issue the Jira Extension reads through `twg`; never a Todo) | Ticket | — |
+| Ticket (`extensions/jira` `Ticket`: one Jira issue the Jira Extension reads over REST; never a Todo) | Ticket | — |
 | Sprint (`extensions/jira` `Sprint`: the active Jira sprint, drawn as a board) | Sprint | — |
 | Backlog (`extensions/jira` `Read.backlog`: Tickets in no Sprint, drawn as a list) | Backlog | — |
 | Filter (`extensions/jira` `Filter`: `mine` for Tickets assigned to the owner plus unassigned ones, or `all`; kept in `$.store` per Project) | Filter | — |

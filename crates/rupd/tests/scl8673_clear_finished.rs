@@ -117,7 +117,7 @@ async fn scl8673a_each_refusal_names_its_reason() {
         reasons(&result),
         [
             ("prompt".to_owned(), "asking".to_owned()),
-            ("job".to_owned(), "not_finished".to_owned()),
+            ("job".to_owned(), "unreported".to_owned()),
             ("stranger".to_owned(), "not_in_workstream".to_owned()),
             ("blocker".to_owned(), "blocker_of_open_todo".to_owned()),
         ]
@@ -681,6 +681,20 @@ async fn scl11745a_a_failed_git_check_is_refused_and_the_finished_child_still_cl
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn scl11742a_an_empty_clear_succeeds_and_clears_nothing() {
+    let run = Run::start().await;
+    let finished = run.agent("Finish PR").await;
+    run.settle().await;
+
+    let result = run.clear(&[], &[]).await;
+    assert_eq!(result["cleared"].as_array().unwrap().len(), 0);
+    assert_eq!(result["refused"].as_array().unwrap().len(), 0);
+    assert_eq!(result["summary"], "Cleared nothing.");
+    assert!(run.rail_ids().await.contains(&finished));
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn scl11745c_every_failed_check_is_refused_alone_and_a_second_call_clears_it() {
     let run = Run::start().await;
     let one = run.agent("one").await;
@@ -705,5 +719,20 @@ async fn scl11745c_every_failed_check_is_refused_alone_and_a_second_call_clears_
     assert_eq!(second["cleared"].as_array().unwrap().len(), 2);
     let rail = run.rail_ids().await;
     assert!(!rail.contains(&one) && !rail.contains(&two));
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scl11742b_an_empty_clear_from_a_non_door_is_still_forbidden() {
+    let run = Run::start().await;
+    let error = run
+        .user
+        .request(
+            "workstream.clear_finished",
+            json!({"id": run.door, "agents": [], "todos": []}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, rpc::code::FORBIDDEN, "{error:?}");
     run.finish().await;
 }

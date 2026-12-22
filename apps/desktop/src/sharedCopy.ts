@@ -9,7 +9,7 @@ const running = "Running";
 
 const failed = "Failed";
 
-const word = { name: "Name", ask: "Ask", terminal: "Terminal", done: "Done", text: "Text", pad: "Pad", todo: "Todo", agent: "Agent", title: "Title", start: "Start", retry: "Retry", copied: "Copied", assign: "Assign", stop: "Stop", error: "Error", bench: "Bench", firstPrompt: "First prompt", projectRoot: "Project root", newMode: "New Mode", todos: "Todos", pads: "Pads", workstream: "Workstream", githubCi: "GitHub CI", thisMac: "This Mac" } as const;
+const word = { name: "Name", ask: "Ask", terminal: "Terminal", done: "Done", text: "Text", pad: "Pad", todo: "Todo", agent: "Agent", title: "Title", start: "Start", retry: "Retry", copied: "Copied", assign: "Assign", stop: "Stop", error: "Error", bench: "Bench", firstPrompt: "First prompt", newMode: "New Mode", todos: "Todos", pads: "Pads", workstream: "Workstream", githubCi: "GitHub CI", thisMac: "This Mac" } as const;
 
 
 /** The time of day a line names, as 24-hour hours and minutes whatever the locale. */
@@ -41,7 +41,6 @@ export const copy = {
   quick: "Quick",
   deep: "Deep",
   alertAgentGone: "Agent is gone",
-  ageNow: "now",
   justNow: "just now",
   ageSeconds: (value: number) => `${value}s`,
   surfaceLoading: (label: string) => `Loading ${label}…`,
@@ -119,8 +118,6 @@ export const copy = {
   undoing: "Undoing…",
   redo: "Redo",
   todoDeleteRetry: "Check deletion",
-  moveUp: "Move up",
-  moveDown: "Move down",
   chooseFolder: "Choose Project…",
   emptyTodosLine: "Keep track of work you and your Agents plan to do.",
   emptyPadsLine: "Notes from you and your Agents live here.",
@@ -154,7 +151,6 @@ export const copy = {
   idle: "Idle",
   done: word.done,
   exitedBySignal: "exited by signal",
-  closeShelf: "Close the Bench",
   maximise: "Maximise",
   restore: "Restore",
   newAgent: "New Agent",
@@ -209,7 +205,6 @@ export const copy = {
   overview: "Overview",
   readAgo: (age: string) => `Read ${age} ago`,
   rail: "Rail",
-  doneCount: " done",
   create: "Create",
   addWorkstreamWord: " Workstream",
   importUnnamed: "Unavailable conversation title",
@@ -251,7 +246,6 @@ export const copy = {
   questionMark: "?",
   triage: "Triage",
   auto: "Auto",
-  projectRoot: word.projectRoot,
   askBarShortcut: "Focus Ask bar",
   switcherPlaceholder: word.name,
   noMatch: "No match",
@@ -278,7 +272,6 @@ export const copy = {
   restart: "Restart",
   restarting: "Restarting…",
   comma: ", ",
-  unreadResult: "Unread result",
   moveTo: "Move to…",
   inlineCodeAction: "Inline code",
   rpcFailure: (code: number): string => new Map<number, string>([

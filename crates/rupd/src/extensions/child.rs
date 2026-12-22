@@ -96,6 +96,8 @@ impl Child {
             .arg(module)
             .current_dir(folder)
             .env_remove("NODE_OPTIONS")
+            .env("NODE_USE_ENV_PROXY", "1")
+            .env("NODE_USE_SYSTEM_CA", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

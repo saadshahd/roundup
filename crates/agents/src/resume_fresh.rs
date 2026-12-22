@@ -80,7 +80,7 @@ impl Agents {
         self.start_with_role(
             ctx,
             params,
-            Some(first.unwrap_or_default()),
+            crate::door::First::Prompt(first.unwrap_or_default()),
             true,
             Role::Agent,
             NodeKind::Agent,

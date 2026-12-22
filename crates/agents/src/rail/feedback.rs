@@ -111,7 +111,7 @@ impl Rail {
     pub(crate) fn feedback_counts(
         &self,
     ) -> Result<std::collections::HashMap<String, u32>, StoreError> {
-        let mut statement = self.db.prepare(
+        let mut statement = self.db.prepare_cached(
             "SELECT agent, COUNT(*) FROM (SELECT agent, draft FROM feedback_calls UNION SELECT agent, draft FROM feedback_notes) GROUP BY agent",
         )?;
         let rows = statement.query_map([], |row| {
