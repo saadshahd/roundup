@@ -18,11 +18,9 @@ import { contextMenu, linkEntries, openOnRelease } from "../ui/contextMenu";
 import type { Deliverable } from "@contracts/deliverable/Deliverable";
 import { shelfScope } from "../shelf/scope";
 
-/** DV5: metadata stays separate from resolution. Never retain a resolved path between opens. */
 export const createDeliverables = () => {
   const { unseen } = useConnectedProject();
 
-  // Matching publication ids retain their row and keyboard focus across RPC snapshots.
   const records = createProjection<Deliverable[]>(() => unseen.publications.records(), []);
 
   return { ...unseen.publications, records: () => records };
@@ -53,7 +51,6 @@ export const Deliverables = (props: { state: ReturnType<typeof createDeliverable
 
   const fail = (id: string, cause: string) => setFailures(all => new Map(all).set(id, cause));
   const clear = (id: string) => setFailures(all => all.has(id) ? new Map([...all].filter(([each]) => each !== id)) : all);
-  // P3557c: a failure leaves with its record; it never moves to another.
   createEffect(() => new Set(props.state.records().map(record => record.id)), present => {
     setFailures(all => [...all.keys()].every(id => present.has(id)) ? all : new Map([...all].filter(([id]) => present.has(id))));
   });
@@ -87,7 +84,6 @@ export const Deliverables = (props: { state: ReturnType<typeof createDeliverable
     },
   });
 
-  // U7314b: the list's failure and each row's failure show as toasts, so no row moves.
   createMessageToast({ started: true, get message() { return line.message(); }, dismiss: line.dismiss, recover: { run: () => props.state.reload() } });
   createMessageToasts(() => [...failures().keys()], id => ({ started: true, get message() { return failure(id); }, dismiss: () => clear(id) }));
 

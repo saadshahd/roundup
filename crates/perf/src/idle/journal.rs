@@ -66,8 +66,6 @@ pub struct Journal {
 }
 
 impl Journal {
-    /// Complete snapshots only; a final partial line is always loss. Receipt upper bound
-    /// keeps launch, producer and renderer clock origins distinct.
     pub fn parse(raw: &str, first_receipt_s: f64, pid: u32, complete: bool) -> Result<Self, Error> {
         if !first_receipt_s.is_finite() || first_receipt_s < 0.0 || !raw.ends_with('\n') {
             return Err(Error::Evidence("missing/partial App evidence".into()));
@@ -176,8 +174,6 @@ impl Journal {
         })
     }
 
-    /// Every possible event time that intersects the stable interval is inspected,
-    /// including renderer events delivered only after unhide. Ambiguity refuses a pass.
     pub fn phase(
         &self,
         state: State,
@@ -194,7 +190,6 @@ impl Journal {
         for row in &self.rows {
             let receipt_low = row.at_us as f64 / 1_000_000.0;
             let upper = receipt_low + self.origin_upper_s;
-            // performance.now() starts after process launch, so it is a conservative lower bound.
             let lower = if let Event::Webview(v) = &row.event {
                 (v.at_ms / 1000.0).min(receipt_low)
             } else {
@@ -254,7 +249,6 @@ fn check(
         }
         State::Hidden => !n.focused && h && !v.focused,
     };
-    // Hidden document state is recorded as observed; WebKit may keep it visible.
     if !valid
         || n.minimized
         || n.width != settings.physical_width

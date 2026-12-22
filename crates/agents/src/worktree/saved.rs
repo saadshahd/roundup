@@ -1,5 +1,3 @@
-//! AF8717b: the work of an Agent's folder, kept as a ref outside `refs/heads/` before the folder goes.
-
 use std::path::Path;
 use std::process::Stdio;
 
@@ -7,23 +5,15 @@ use rpc::RpcError;
 
 use super::{Git, Worktree, failed};
 
-/// The ref holding an Agent's saved work.
 pub fn saved_ref(id: &str) -> String {
     format!("refs/roundup/saved/{id}")
 }
 
-/// The ref holding what the Agent had staged, so a restore stages the same files.
 fn staged_ref(id: &str) -> String {
     format!("refs/roundup/saved-index/{id}")
 }
 
 impl Git {
-    /// Save every commit the Base lacks and the staged, unstaged and new files git does not
-    /// ignore, as one commit on top of them. Ignored files are not saved. The folder's own index
-    /// and files stay as they are. An Agent whose work is all on its Base saves no ref.
-    /// AF8717j: the files are read through a temporary index against the repository itself, so a
-    /// conflict, a lock, a detached HEAD or a folder git no longer lists never fails the save; the
-    /// commit's parents are the folder's HEAD and every other tip it does not hold.
     pub fn save_work(&self, project: &Path, worktree: &Worktree) -> Result<bool, RpcError> {
         if worktree.adopted {
             return Ok(false);
@@ -31,8 +21,6 @@ impl Git {
         let (dirty, ahead) = self.unlanded(project, worktree)?;
         let id = worktree.agent_key();
         if dirty == 0 && ahead == 0 {
-            // With the folder gone, `unlanded` cannot see its work: only a folder that is there
-            // and clean makes an earlier save stale.
             if self.exists(&worktree.path) {
                 self.delete_saved_refs(project, &id)?;
             }
@@ -41,7 +29,6 @@ impl Git {
         let tips = self.tips(project, worktree)?;
         let listed = self.listed_at(project, &worktree.path)?;
         if !self.exists(&worktree.path) {
-            // A save made while the folder was there holds its tips and its files: keep it.
             let saved = self.reference(project, &saved_ref(&id))?;
             let kept = saved.is_some()
                 && tips.iter().all(|tip| {
@@ -93,8 +80,6 @@ impl Git {
         files(&["read-tree", &head])?;
         files(&["add", "-A"])?;
         let tree = files(&["write-tree"])?;
-        // The folder's own index, as the Agent staged it; one git cannot write (a conflict) or
-        // read (no registration) leaves nothing staged.
         let staged = if listed.is_some() && worktree.path.join(".git").exists() {
             self.run(&worktree.path, &["write-tree"]).ok()
         } else {
@@ -168,7 +153,6 @@ impl Git {
         self.delete_saved_refs(project, key)
     }
 
-    /// AF8798: a save the folder was made from, or one the Base has caught up with, holds nothing.
     fn delete_saved_refs(&self, project: &Path, id: &str) -> Result<(), RpcError> {
         for reference in [saved_ref(id), staged_ref(id)] {
             if self.reference(project, &reference)?.is_none() {
@@ -180,8 +164,6 @@ impl Git {
         Ok(())
     }
 
-    /// One `git` in `dir` against the repository `git_dir`, with `index` as its index when given,
-    /// committing as roundup.
     fn scratch(
         &self,
         dir: &Path,
@@ -212,9 +194,6 @@ impl Git {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
 
-    /// AF8717e: an ended Agent's folder and branch go, its work saved first when the Base lacks
-    /// any of it. The deleting of the set-aside directory is the caller's, after the reply.
-    /// `None` when there was no folder to release (adopted, prepared or already gone).
     pub fn release_ended(
         &self,
         project: &Path,
@@ -229,9 +208,6 @@ impl Git {
         self.remove_aside(project, worktree, false)
     }
 
-    /// AF8717e, AF8717i: an Agent resumed without a folder gets one at its recorded path: from
-    /// its saved work, else from its recorded branch, else fresh from the Base on the branch
-    /// roundup makes. git's stale record of the gone folder is dropped first.
     pub fn make_again(&self, project: &Path, worktree: &Worktree) -> Result<(), RpcError> {
         if self.never_removes(worktree) || worktree.path.try_exists().map_err(failed)? {
             return Ok(());
@@ -254,8 +230,6 @@ impl Git {
         Ok(())
     }
 
-    /// SF8878b: a `worktree add` killed at its bound leaves a half tree, locked as initializing;
-    /// the folder was absent before, so what the add left is dropped and the next call makes it.
     fn add_or_clean(
         &self,
         project: &Path,
@@ -265,7 +239,6 @@ impl Git {
         let Err(err) = self.run(project, args) else {
             return Ok(());
         };
-        // The clean-up gets the default budget, not what the killed add left of a short one.
         let after = self
             .clone()
             .with_bound(self.bound.max(super::BOUND))
@@ -275,8 +248,6 @@ impl Git {
         Err(failed(err))
     }
 
-    /// The branch a folder made again goes on: the recorded one while it exists, else the one
-    /// roundup made, else a new one roundup makes from the Base, which is then the start returned.
     fn branch_for(
         &self,
         project: &Path,
@@ -295,16 +266,11 @@ impl Git {
         Ok((own, Some(worktree.base.clone())))
     }
 
-    /// Drop git's record of a folder that is gone, lock and all, so a folder can be made there.
     fn forget_gone(&self, project: &Path, worktree: &Worktree) -> Result<(), RpcError> {
         let entry = self.listed_at(project, &worktree.path)?;
         self.drop_worktree(project, &worktree.path, entry.as_ref())
     }
 
-    /// AF8717c: make the folder again at the recorded path from the saved work: the commits, then
-    /// every saved file as an unstaged change. `false` when no work was saved. The folder goes on
-    /// the recorded branch, else the branch roundup makes, moved to the saved HEAD when that holds
-    /// the branch; a branch the saved HEAD does not hold stays as it is and the folder is detached.
     pub fn restore_saved(&self, project: &Path, worktree: &Worktree) -> Result<bool, RpcError> {
         let id = worktree.agent_key();
         let saved = saved_ref(&id);
@@ -318,7 +284,6 @@ impl Git {
         let subject = self
             .run(project, &["log", "-1", "--format=%s", &saved])
             .map_err(failed)?;
-        // A saved commit roundup wrote sits on the folder's HEAD, its first parent.
         let wrapped = subject == "roundup saved work";
         let head = if wrapped || subject == "roundup saved commits" {
             format!("{saved}^")
@@ -501,7 +466,6 @@ mod tests {
         std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o700);
         std::fs::set_permissions(&objects, perms).unwrap();
         if result.is_ok() {
-            // Running as a user the mode does not bind (root): nothing to prove.
             return;
         }
         assert!(w.path.join("new").exists());
@@ -528,7 +492,6 @@ mod tests {
             git_.remove_aside_tracked(dir.path(), &w, false, &saved)
         });
         if result.is_ok() {
-            // Running as a user the mode does not bind (root): nothing to prove.
             return;
         }
         assert!(saved.load(Ordering::Relaxed));
@@ -771,7 +734,6 @@ mod tests {
         assert!(ref_exists(dir.path(), &saved_ref("af8717")));
     }
 
-    /// A `git` that makes the folder without its files, then outlasts any bound.
     fn slow_add() -> (tempfile::TempDir, Git) {
         let tools = tempfile::tempdir().unwrap();
         let real = String::from_utf8(

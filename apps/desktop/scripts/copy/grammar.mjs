@@ -10,8 +10,6 @@ const tags = tokens => {
   const first = tokens[0];
 
   if (!first || !lexicon.tagWord(first.toLowerCase()).includes('VB')) return tagger.tag(tokens).taggedWords;
-  // Natural accepts a lexicon at this seam. Sentence-initial imperatives
-  // select its known base-verb reading before the Brill rules run.
   const imperative = new pos.BrillPOSTagger({ tagWord: word => word === first ? ['VB'] : lexicon.tagWord(word) }, ruleSet);
 
   return imperative.tag(tokens).taggedWords;
@@ -39,7 +37,6 @@ export function languageProblems(text, kind, banned) {
   if (kind === 'label') {
     if (wordList(text).length > 3) problems.push('label-length');
 
-    // Explanatory prose cannot opt out of grammar by claiming to be a label.
     if (/[a-z][.!](?:\s|$)/i.test(authored)) problems.push('prose-as-label');
   } else {
     const parts = [...sentences.segment(text)];
@@ -52,7 +49,6 @@ export function languageProblems(text, kind, banned) {
 
       if (tokens.length > 12) problems.push('sentence-length');
 
-      // The lexicon does not know a negated verb (isn't, doesn't), so one counts as the sentence's verb; so does a leading No.
       if (!tokens.length || !(/^no$/i.test(tokens[0]) || tokens.some(token => /n['’]t$/i.test(token)) || tags(tokens).some(({ tag }) => /^(VB|VBD|VBP|VBZ)$/.test(tag)))) problems.push('fragment');
     }
   }

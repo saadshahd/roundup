@@ -1,4 +1,3 @@
-// T4902 retires T29 setup; A3308 still proves ordered once-only Auto delivery.
 use super::*;
 use crate::tests::{ask, daemon_in, daemon_with_launcher};
 
@@ -458,7 +457,6 @@ async fn u3523c_import_agent_receives_prompt_and_tools() {
     .await;
     assert_eq!(node["work"]["ask"], prompt);
 }
-// In-memory Module fixtures keep the cost observer on the production Reader seam.
 struct AutoFixture {
     todos: Vec<Value>,
     history: parking_lot::Mutex<Vec<Value>>,
@@ -539,7 +537,6 @@ async fn ec5637d_auto_many_candidates_index_history_once() {
         Actor::user(),
         "[auto todo:1 unassigned:0]\nother author",
     ));
-    // Half already told; the other half have a different retained firing identity.
     for row in fixture.history.lock().iter_mut().take(64) {
         row["body"] = json!("[auto todo:999 unassigned:0]\nold");
     }

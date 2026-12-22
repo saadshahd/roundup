@@ -1,4 +1,3 @@
-// fallow-ignore-file duplicate-export -- glyphOf finds a rendered Rail glyph; ink/glyph maps Kind to glyph data. Imports are direct.
 import type { RailStorage } from "../state/railStorage";
 import { ToastHost } from "../testing/toastHost";
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
@@ -23,7 +22,6 @@ import { ProjectSettingsView } from "./ProjectSettings";
 import { Rail } from "./Rail";
 import type { AskRouting } from "../state/asks";
 
-// Drafts survive unmount; unrelated layout fixtures retain their existing lifecycle.
 afterEach(() => {
   for (const key of Object.keys(localStorage)) if (key.startsWith("roundup:drafts:")) localStorage.removeItem(key);
 });
@@ -31,10 +29,8 @@ afterEach(() => {
 export const exitedTerminal = (id: string, exit_code: number | null): TerminalInfo =>
   info(`t-${id}`, { running: false, exit_code });
 
-/** What else to mount alongside the Rail: a Pane (`true` draws it on fake emulators, as jsdom cannot open xterm; an `EmulatorFactory` gives it a focusable screen) or the DrawerHost. */
 type RailNeighbors = { autofold?: true; routing?: AskRouting; pane?: true | EmulatorFactory; drawer?: boolean; machines?: Machine[] };
 
-/** The Rail on a fake Daemon whose tree is `tree` and whose clock is a signal the test can advance. */
 export const mountRail = async (
   tree: RailNode[],
   terminals: TerminalInfo[] = [],
@@ -80,11 +76,9 @@ export const mountRail = async (
     );
   });
 
-  // The clock reads as soon as it moves, as a Solid 1 write did.
   return { app, rail: connected.rail, connected, setNow: (value: number) => { setNow(value); flush(); } };
 };
 
-/** The treeitem of the row named `name`: the element that carries `data-id`, `aria-level` and `aria-expanded`. */
 export const itemOf = (name: string): HTMLElement => {
   const row = within(screen.getByRole("tree", { name: "Rail" })).getByText(name).closest<HTMLElement>("[role=treeitem]");
 
@@ -93,10 +87,8 @@ export const itemOf = (name: string): HTMLElement => {
   return row;
 };
 
-/** The row named `name` as the user focuses and clicks it: its treeitem, the same element as `itemOf` (imported by tests outside rail/). */
 export const rowOf = itemOf;
 
-/** The values of a tree's items at every depth, in walk order. */
 export const itemValues = (items: readonly TreeItemData[]): string[] => items.flatMap(item => [item.value, ...itemValues(item.children ?? [])]);
 
 export const rowGlyph = (name: string): HTMLElement => {
@@ -116,24 +108,19 @@ export const tabbableRows = (): HTMLElement[] =>
 export const railCallsTo = (app: ReturnType<typeof createFakeApp>, method: string) =>
   app.calls.filter((call) => call.method === method).map((call) => call.params);
 
-/** A chord of the keyboard: `⌘` and `key` (U32). */
 export const chord = (key: string): void => {
   fireEvent.keyDown(document, { key, metaKey: true });
 };
 
-/** U191: the one add in the pinned line. */
 export const pinnedAdd = (): HTMLElement => screen.getByRole("button", { name: "Create" });
 
-/** A key or a click lands on a later task: await this before asserting what the press did. */
 export const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
 
-/** Exercises the native action path without selecting or opening its row. */
 export const chooseAction = async (app: ReturnType<typeof createFakeApp>, name: string, label: string) => {
   fireEvent.contextMenu(rowOf(name), { clientX: 1, clientY: 1 });
   await app.pickMenu(label);
 };
 
-/** The exited row's play icon, labelled Restart (a Door) or Resume (a Mode): it sends `agent.resume {id, mode}` (U428, U7191a). */
 export const resumeRow = (name: string): void => {
   const play = within(rowOf(name)).getAllByRole("button").find(b => b.querySelector(".lucide-play"));
 
@@ -141,7 +128,6 @@ export const resumeRow = (name: string): void => {
   fireEvent.click(play);
 };
 
-/** Chooses a creation kind through the shared footer menu. */
 export const chooseFooter = async (name: "Agent" | "Workstream" | "Mode"): Promise<void> => {
   fireEvent.click(await screen.findByRole("button", { name: "Create" }));
   const item = await screen.findByRole("menuitem", { name: new RegExp(`^${name}`) });

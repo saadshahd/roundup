@@ -1,4 +1,3 @@
-//! A3195, A3197: the Queue, as the Daemon reads and changes it.
 use super::*;
 use contracts::workstream::QueueEntry;
 

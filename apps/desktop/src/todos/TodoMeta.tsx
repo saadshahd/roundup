@@ -13,14 +13,12 @@ import { TickBox } from "./TickBox";
 import { BlockerMenu } from "./BlockerMenu";
 import { blockerChoices, type blockerGraph } from "./todoView";
 
-/** Both relation directions use the same picker and authoritative edge update. */
 export const TodoMeta = (props: {
   todo: TodoRow;
   graph: ReturnType<typeof blockerGraph>;
   toggle: () => Promise<string | null>;
   change: (action: "add" | "remove", blocker: number, target?: TodoRow) => void;
   owner: string;
-  /** HU6: where the Extension that owns the Todo runs it. */
   place?: "mac" | "ci" | undefined;
   assign: (anchor: HTMLButtonElement) => void;
   fail: (message: string | null) => void;
@@ -32,7 +30,6 @@ export const TodoMeta = (props: {
   let blockingButton: HTMLButtonElement | undefined;
   const choices = createMemo(() => blockerChoices(props.todo, props.graph));
   const known = () => props.graph.known;
-  // U7310c: a cut owner name ends in "…" and shows whole on hover.
   const ownerCut = createCutTitle(() => props.owner);
 
   const priorities = copy.todoPriorities;

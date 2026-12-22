@@ -24,7 +24,6 @@ it("u5561c_public_pad_round_trip", { retry: 0, timeout: 360_000 }, async () => {
     const home = await app.rpc("rail.createWorkstream", { name: "Review", parent: null });
     const maker = await app.rpc("agent.spawn", { cwd: real.dir, parent: home.id, prompt: null, name: "Writer" });
 
-    // Exercise the public stdio transport with Python's standard JSON/subprocess support.
     const script = `import sys,json,subprocess
 p=subprocess.Popen([sys.argv[1],'mcp',sys.argv[2]],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
 def send(value):

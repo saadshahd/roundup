@@ -13,7 +13,6 @@ import { checkRecorded, holderOf, isModifier, ownerOf, shortcutsWith } from "./s
 import { registerKeys } from "../keys/registry";
 import { appSettings, saveAppSettings } from "./preferences";
 
-/** Ark's existing key registry owns recording as a modal layer, ahead of App shortcuts. */
 const ROWS = {
   quickAdd: { label: copy.quickAddTodo, hint: copy.quickAddHint },
   quickAddAnywhere: { label: copy.quickAddAnywhere, hint: copy.quickAddAnywhereHint },
@@ -23,13 +22,11 @@ const fallbackOf = (field: keyof typeof ROWS) => field === "quickAdd" ? "alt+met
 
 type Mode = { kind: "record"; name: string } | { kind: "find" };
 
-/** U5239a to U5239e: one row per named action with its keys, a key to record for each, a lookup by key and the overrides saved to a file. */
 export const ShortcutSettings = (props: { capture?: CapturePort | undefined; app?: App | undefined; project: () => string | null; onFailure: (message: string | null) => void }) => {
   const [mode, setMode] = createSignal<Mode | null>(null);
   const [failed, setFailed] = createSignal<{ at: string; message: string } | null>(null);
   const [found, setFound] = createSignal<string | null>(null);
 
-  // Read from the table, not `listActions`: its availability reads the key registry's layers, and registering a row's layer would rerun the list for ever.
   const keysOf = (row: (typeof ACTION_ROWS)[number]) => "press" in row ? leaderKeys(row) : row.keys;
 
   const overrides = () => appSettings().shortcuts;
@@ -125,7 +122,6 @@ export const ShortcutSettings = (props: { capture?: CapturePort | undefined; app
   </>;
 };
 
-/** One action's row: its label and keys, and where recordable the button to press a new key and the Reset. */
 const ActionShortcut = (props: { label: string; keys: KeyText; recording: boolean; overridden: boolean; onRecord?: ((event: MouseEvent & { currentTarget: HTMLElement }) => void) | undefined; onReset: () => void }) => {
   const caption = createUniqueId();
   const value = createUniqueId();
@@ -143,7 +139,6 @@ const ActionShortcut = (props: { label: string; keys: KeyText; recording: boolea
   </div>;
 };
 
-/** One recordable chord: the in-App quick add, or its opt-in Mac-wide twin. */
 export const ShortcutSetting = (props: { field: keyof typeof ROWS; capture?: CapturePort | undefined; onFailure: (message: string | null) => void }) => {
   const row = ROWS[props.field];
   const key = () => props.field === "quickAdd" ? "quickAddKey" : "quickAddAnywhereKey";

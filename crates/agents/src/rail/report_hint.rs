@@ -43,8 +43,6 @@ impl Rail {
         Ok((delivery, kept))
     }
 
-    /// SCL9784a: a Job's delivered text names the `key` and `delivery` its report passes, ahead of
-    /// a closing pin line, which stays last (A8645f). Returns the text kept.
     fn add_report_hint(&mut self, delivery: &str) -> Result<String, StoreError> {
         let text: String = self.db.query_row(
             "SELECT text FROM instruction_deliveries WHERE id=?",

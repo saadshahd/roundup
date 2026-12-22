@@ -25,18 +25,13 @@ const newestFailure = (state: TerminalFailures | undefined): FailureEntry | null
 export type FailureOrigin = { started: boolean; retry?: (() => void) | null };
 
 export type Failures = {
-  /** U8004d: a failure says whether the user started the work; one the user did not start goes to the App log and shows nothing. */
   set(id: string, kind: FailureKind, message: null): void;
   set(id: string, kind: FailureKind, message: string, origin: FailureOrigin): void;
-  /** The failure `failure(id)` shows, with the Terminal that owns it: that of `id`, or with no `id` the newest of any Terminal. */
   shown(id: string | null): { id: string; entry: FailureEntry } | null;
-  /** P3557c: the user dismisses the shown failure of `id`; an older failure of that Terminal then shows. */
   dismiss(id: string | null): void;
-  /** Awaits a Terminal's call: success clears its `live` failure, an error becomes it. */
   attempt(id: string, call: Promise<unknown>, started: boolean): Promise<boolean>;
 };
 
-/** U6249b, P3557c: each Terminal's failures. One stays until a later success or a dismiss. */
 export const createFailures = (): Failures => {
   const [failures, setFailures] = createSignal(new Map<string, TerminalFailures>());
   let order = 0;

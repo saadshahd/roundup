@@ -35,7 +35,6 @@ it("u7310d_pad_failures_show_as_toasts", async () => {
   await waitFor(() => expect(shown.isConnected).toBe(false));
   expect(messageLines()).toEqual([]);
 
-  // A refused write leaves the draft to save again: the next edit writes it.
   app.handlers["pad.write"] = write;
   fireEvent.input(field, { target: { value: "one two three" } });
   fireEvent.focusOut(field);

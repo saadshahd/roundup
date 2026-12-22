@@ -18,6 +18,5 @@ it("u8891c_every_img_carries_a_size", () => {
   expect(bare).toEqual([]);
 });
 
-/** A class on the tag whose rule in a stylesheet sets `aspect-ratio`. */
 const sized = (tag: string, sheets: string): boolean => (/class="([^"]*)"/.exec(tag)?.[1] ?? "").split(/\s+/).some(name =>
   name !== "" && new RegExp(`\\.${name}\\b[^{]*\\{[^}]*aspect-ratio`).test(sheets));

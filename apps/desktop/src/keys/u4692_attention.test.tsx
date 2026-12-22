@@ -90,7 +90,7 @@ const open = async (first = false, nodes = [
 
 const destination = async (id = "need") => waitFor(() => expect(document.activeElement?.getAttribute("data-terminal")).toBe(`t-${id}`));
 
-/** The `notes` Pad's row in the Pads tab; the tab lists no other Pad until its count line opens the search (PA6). */
+/** The tab lists no other Pad until its count line opens the search. */
 const notesRow = async () => {
   showShelfTab("Pads");
 

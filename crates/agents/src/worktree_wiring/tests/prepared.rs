@@ -44,7 +44,6 @@ async fn u2875b_closed_prepared_assignment_is_exclusive_without_launch() {
 #[tokio::test]
 async fn u2875c_retained_closed_worktree_survives_each_commit_boundary() {
     for prepared in [false, true] {
-        // Ready persisted, ownership ref released, ownership record released.
         for boundary in 0..3 {
             let (dir, agents, id) = fixture();
             if prepared {
@@ -156,7 +155,6 @@ async fn u2875c_interrupted_closed_provisioning_releases_owned_resources_before_
                 }
             }
             if boundary == 2 {
-                // Readiness completed, but the source has not committed retention.
                 assert!(plan.worktree.path.join("src/file").is_file());
             }
             let agents = reopen(agents);

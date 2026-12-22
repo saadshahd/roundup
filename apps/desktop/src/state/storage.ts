@@ -24,8 +24,6 @@ const recordSchema = v.union([
   v.strictObject({ version: v.literal(1), removed: v.literal(true) }),
 ]);
 
-// This is a read view for synchronous construction, never an acknowledgement or a second store.
-// Only the official plugin owns persistence; the isolated harness explicitly supplies its adapter.
 let restored = new Map<string, unknown>();
 
 let plugin: Awaited<ReturnType<typeof load>> | undefined;
@@ -36,16 +34,12 @@ let initialized = false;
 
 let adapterRevision = 0;
 
-/** U8909a: a failed save retries 3 times, waiting 250 ms doubling, randomised, as U6249b's reads do; an overloaded Mac refuses a file for a moment. */
 const saveRetry = { retries: 3, minTimeout: 250, maxTimeout: 4000, factor: 2, randomize: true };
 
-// Holders for one key are created repeatedly, so writes stay in order across all holders.
 const queue = new PQueue({ concurrency: 1 });
 
-/** The newest save of each key; an older save's retry never overwrites it, and answers with the newest one's outcome. */
 const latest = new Map<string, Promise<string | null>>();
 
-/** Saves not yet settled, quiet retries included, and drafts queued to retain that have not yet asked for their save. */
 const inflight = new Set<Promise<unknown>>();
 
 const tracked = <T,>(work: Promise<T>): Promise<T> => {
@@ -55,17 +49,14 @@ const tracked = <T,>(work: Promise<T>): Promise<T> => {
   return work;
 };
 
-/** U8909c: the values of each key's unsettled saves; a later save based on the same read accepts them as its base. */
 const unsettled = new Map<string, string[]>();
 
-// A fresh identity each time the backing store is replaced or reopened, so memos over saved records re-read.
 const [opened, setOpened] = createSignal<object>({});
 
 export const storageOpened = opened;
 
 const [failures, setFailures] = createSignal<{ key: string; cause: string; retry: () => Promise<string | null> }[]>([]);
 
-/** Recoverable pending operations, with full foreign causes; no draft contents are logged. */
 export const storageProblems = failures;
 
 const reopen = async () => {
@@ -80,7 +71,6 @@ const reopen = async () => {
   return store;
 };
 
-/** The isolated browser harness uses the same validated interface, with no native durability claim. */
 export const useBrowserStorage = (adapter: Storage) => {
   adapterRevision++;
   browser = adapter;
@@ -89,18 +79,15 @@ export const useBrowserStorage = (adapter: Storage) => {
   setOpened({});
 };
 
-/** Resolves once every save queued so far has landed, so a test that resets the browser storage resets it after the last write, not before it. */
 export const storageIdle = async (): Promise<void> => {
   while (inflight.size > 0) await Promise.allSettled(inflight);
   await queue.onIdle();
 };
 
-/** U6249d C6: the user's own choice to start fresh removes every `roundup:` key obsolete saved work left in the browser. */
 export const deleteSavedWork = () => {
   for (const key of Object.keys(window.localStorage).filter(each => each.startsWith("roundup:"))) window.localStorage.removeItem(key);
 };
 
-/** Refuse obsolete browser metadata before opening native storage or constructing editors. */
 export const initializeStorage = async (): Promise<null | { status: "incompatible"; folder: string; message: string } | { status: "failed"; message: string }> => {
   browser = undefined;
   initialized = false;
@@ -134,7 +121,6 @@ export const initializeStorage = async (): Promise<null | { status: "incompatibl
   }
 };
 
-/** One pass over the saved keys beginning with `prefix`; every other key stays as it is. */
 export const removeStoredKeys = (prefix: string): Promise<string | null> => queue.add(async () => {
   try {
     if (browser) {
@@ -158,7 +144,6 @@ export const removeStoredKeys = (prefix: string): Promise<string | null> => queu
   } catch (error) { return error instanceof Error ? error.message : String(error); }
 });
 
-/** One try of a save: its failure, if any, and the base a later Retry rebases to. */
 type SaveOutcome<T> = { failure: string | null; base: T | null };
 
 type Restore<T> =
@@ -166,7 +151,6 @@ type Restore<T> =
   | { status: "restored"; value: T }
   | { status: "failed"; cause: "unreadable" | "invalid" };
 
-/** onRetained runs after a successful write or retry, so views observe only acknowledged values. */
 export const storedValue = <T>(key: string, schema: v.GenericSchema<unknown, T>, onRetained?: () => void) => {
   const restore = (): Restore<T> => {
     if (!initialized) return { status: "failed", cause: "unreadable" };
@@ -200,14 +184,11 @@ export const storedValue = <T>(key: string, schema: v.GenericSchema<unknown, T>,
     }
   };
 
-  // U8909d: this App is the store's only writer, so a save checks the records it holds; only an explicit Retry re-reads the file.
   const commit = (value: T | null, remove: boolean, expected?: T | null, reread = false): Promise<string | null> => {
     const revision = adapterRevision;
 
-    // Capture before queuing; a caller's later mutation must never alter an older save.
     let bytes: string;
     let record: string;
-    // U8909c: the value as a read returns it, so a save that landed compares equal to itself.
     let read: string;
 
     try {
@@ -216,11 +197,9 @@ export const storedValue = <T>(key: string, schema: v.GenericSchema<unknown, T>,
       record = JSON.stringify(remove ? { version: 1, removed: true } : { version: 1, value: JSON.parse(bytes) });
     } catch (error) { return Promise.resolve((error instanceof Error ? error.message : String(error))); }
 
-    // A save of this key queued earlier may land first; its value is this App's own work, never a conflict.
     const earlier = new Set(unsettled.get(key));
     unsettled.set(key, [...unsettled.get(key) ?? [], read]);
 
-    // The job's base is what a retry rebases to: the saved record, or the caller's expectation.
     const verify = async (): Promise<T | null> => {
       if (!initialized) throw new Error(storageCopy.notRestored);
 
@@ -249,7 +228,6 @@ export const storedValue = <T>(key: string, schema: v.GenericSchema<unknown, T>,
       if (remove) browser.removeItem(key); else browser.setItem(key, bytes);
     };
 
-    // Check and write are one job, so no other save lands between them.
     const attempt = () => queue.add(async (): Promise<SaveOutcome<T>> => {
       // PQueue starts an idle job synchronously; callers rely on the commit settling a tick later, as the promise chain did.
       await Promise.resolve();
@@ -271,20 +249,17 @@ export const storedValue = <T>(key: string, schema: v.GenericSchema<unknown, T>,
       let outcome: SaveOutcome<T> = { failure: storageCopy.replaced, base: null };
       const ended = () => revision !== adapterRevision || superseded();
 
-      // U8909a: a failed save retries quietly outside the queue, so other saves go on; a conflict, a replaced store or a newer save of this key ends the retries.
       await pRetry(async attemptNumber => {
         if (attemptNumber > 1 && ended()) return;
         outcome = await attempt();
 
         if (outcome.failure !== null) throw new Error(outcome.failure);
       }, { ...saveRetry, shouldRetry: () => outcome.failure !== storageCopy.changed && !ended() }).catch(() => {
-        // The cause goes to the App log; the toast names only what is unsaved (U8909b).
         if (!ended()) logFailure(key, outcome.failure);
       });
 
       const { failure, base } = outcome;
 
-      // A replaced store, or a newer save of this key, owns what the user sees.
       if (revision !== adapterRevision) return failure;
 
       if (superseded()) return latest.get(key)!;
@@ -408,22 +383,18 @@ type RetainedDraft = { draft: Draft; retained: Promise<DraftProblem | null> };
 const sameDestination = (a: Destination, b: Destination) =>
   a.surface === b.surface && a.object === b.object && a.recipient === b.recipient;
 
-/** The first record whose surface registered a form parser that its value fails. */
 const unparsable = (drafts: readonly Draft[], parsers: ReadonlyMap<string, v.GenericSchema>) => drafts.find(draft => {
   const schema = parsers.get(draft.destination.surface);
 
   return schema !== undefined && !v.safeParse(schema, draft.value).success;
 });
 
-/** Editors that no longer exist: a surface here has no field to show its drafts. Clear and its `rail-clear` drafts are retired by U350. */
 const retiredSurfaces: ReadonlySet<string> = new Set(["rail-clear", "orders", "terminal_selection"]);
 
-/** U7978c: the saved revisions no field can show: a retired editor's, another Project's name edit, and a failed revision behind a newer one of its destination. */
 const unshown = (saved: readonly Draft[], project: string): Draft[] => saved.filter((draft, index) => retiredSurfaces.has(draft.destination.surface)
   || (draft.destination.surface === "header" && draft.destination.object !== project)
   || (draft.status === "failed" && saved.slice(index + 1).some(newer => sameDestination(newer.destination, draft.destination))));
 
-/** The records in memory with those saved ones added that are neither in memory nor retired; work that was sending when saved is unknown. */
 const withRestored = (inMemory: readonly Draft[], saved: readonly Draft[], retired: ReadonlySet<string>): Draft[] => {
   const known = new Set(inMemory.map(draft => draft.revision));
 
@@ -432,7 +403,6 @@ const withRestored = (inMemory: readonly Draft[], saved: readonly Draft[], retir
   }]), ...inMemory];
 };
 
-/** The records a new edit of `target` replaces: its editable drafts, or only the one revision named. */
 const replacedBy = (target: Destination, revision?: string | null) => (previous: Draft) =>
   previous.status === "draft" && sameDestination(previous.destination, target) && (revision === undefined || previous.revision === revision);
 
@@ -449,7 +419,6 @@ const replacedBy = (target: Destination, revision?: string | null) => (previous:
  */
 export const draftStorage = (project: string) => {
   const storage = storedValue(`roundup:drafts:${project}`, draftsSchema);
-  // The calls below read the records and the problem this holder last wrote, as the next call of a caller must. `list` and `problem` read signals that show them once the change settles.
   let inMemory: Draft[] = [];
   let reported: DraftProblem | null = null;
   let publish = (): void => undefined;
@@ -468,9 +437,8 @@ export const draftStorage = (project: string) => {
     return next;
   };
 
-  // A surface opens an editor from its body as well as from effects.
   const [editors, setEditors] = createSignal<Destination[]>([], { ownedWrite: true });
-  let accepted = new Set([""]); // U8909c: the drafts last saved, plus each failed save's since, which may have landed; never a conflict.
+  let accepted = new Set([""]);
   const schemas = new Map<string, v.GenericSchema>();
   let incompatible = false;
   const removed = new Set<string>();
@@ -514,7 +482,6 @@ export const draftStorage = (project: string) => {
 
   restore();
 
-  // The signals start from the first restore, so a read in the turn that built this holder sees it.
   const [kept, setKept] = createSignal(inMemory, { ownedWrite: true });
   const [flagged, setFlagged] = createSignal<DraftProblem | null>(reported, { ownedWrite: true });
   publish = () => {
@@ -529,7 +496,6 @@ export const draftStorage = (project: string) => {
 
     const refuse = (refusal: DraftRefusal) => report({ project, destination: affected?.destination ?? null, revision: affected?.revision ?? null, ...refusal });
 
-    // Never overwrite a record that failed parsing, or a different writer's work.
     const result = storage.restore();
 
     if (result.status === "failed") return refuse({ operation: "restore", cause: result.cause });
@@ -561,7 +527,6 @@ export const draftStorage = (project: string) => {
     return null;
   };
 
-  /** An acknowledged or discarded record leaves the holder for good, and its retirement is retained. */
   const retire = (draft: Draft): Promise<DraftProblem | null> => {
     removed.add(draft.revision);
     hold(current().filter(entry => entry.revision !== draft.revision));
@@ -572,7 +537,6 @@ export const draftStorage = (project: string) => {
   const retain = (affected: Draft | null): Promise<DraftProblem | null> => {
     lastAffected = affected;
 
-    // Edits are visible immediately; only the returned promise acknowledges retention.
     return tracked(saving(null).then(problem => problem?.operation === "retain" && affected ? { ...problem, destination: affected.destination, revision: affected.revision } : problem));
   };
 
@@ -594,14 +558,9 @@ export const draftStorage = (project: string) => {
       return retain(current().find((draft) => draft.revision === reported?.revision) ?? null);
   };
 
-  // U350, U7978c: these revisions are dropped from storage without offering recovery or replay.
   if (removed.size > 0) void retain(null);
 
   return {
-    /** Register the owning surface's form parser before capturing edits. Incompatible
-     * stored forms block writes until an explicit retry parses the repaired record.
-     * Registration reads storage only; it never restores autosave or submits work.
-     */
     validate: (surface: string, schema: v.GenericSchema): DraftProblem | null => {
       schemas.set(surface, schema);
       const result = storage.restore();
@@ -627,17 +586,12 @@ export const draftStorage = (project: string) => {
 
       return listed(draft => draft.status !== "draft" || broken || !open.some(destination => sameDestination(destination, draft.destination)));
     },
-    /** `keep` picks the drafts to copy, so a surface reading its own destination copies no others. */
     list: (keep?: (draft: Draft) => boolean): Draft[] => {
       return listed(keep);
     },
     problem: (): DraftProblem | null => {
       return flagged();
     },
-    /** Omitting replaces edits the destination's current drafts; a revision replaces only
-     * that editable draft, and null starts a draft without consuming another editor's work.
-     * Submitted revisions remain until acknowledgement or explicit discard.
-     */
     edit: (target: Destination, value: Draft["value"], caret: Draft["selection"], policy: Draft["policy"], replaces?: string | null): RetainedDraft => {
       const draft: Draft = structuredClone({
         revision: crypto.randomUUID(), destination: target, value, selection: caret, policy, status: "draft",

@@ -1,4 +1,3 @@
-//! EP17 (`scenarios/extension-panels.md`): a click reaches its next render within 50 ms at p95.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

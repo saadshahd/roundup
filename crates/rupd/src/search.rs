@@ -1,5 +1,3 @@
-//! C7707a, C7707b: `search.find` reads the FTS5 tables the Project database keeps beside its rows.
-
 use contracts::search::{FindParams, Found, SearchHit, SearchKind, Span};
 use rpc::RpcError;
 use rusqlite::{Connection, OpenFlags, params};
@@ -10,11 +8,9 @@ const DEFAULT_LIMIT: u32 = 20;
 const MAX_LIMIT: u32 = 50;
 const WIDTH: usize = 80;
 const LEAD: usize = 20;
-/// `highlight()` wraps each matched word in these, which no Message, Pad or Todo holds.
 const OPEN: &str = "\u{1}";
 const CLOSE: &str = "\u{2}";
 
-/// Each word as a quoted prefix, so no character of the query is FTS5 syntax; `None` holds no word.
 fn match_query(query: &str) -> Option<String> {
     let words: Vec<String> = query
         .split_whitespace()
@@ -24,7 +20,6 @@ fn match_query(query: &str) -> Option<String> {
     (!words.is_empty()).then(|| words.join(" "))
 }
 
-/// The text around the first marked word, at most `WIDTH` characters, and the marked ranges in it.
 fn snippet(marked: &str) -> (String, Vec<Span>) {
     let (mut chars, mut found, mut from) = (Vec::<char>::new(), Vec::<(usize, usize)>::new(), 0);
     for c in marked.chars() {
@@ -60,7 +55,6 @@ fn snippet(marked: &str) -> (String, Vec<Span>) {
     )
 }
 
-/// The snippet of the first text that holds a match, else of the first text.
 fn snippet_of(texts: &[&str]) -> (String, Vec<Span>) {
     let text = texts
         .iter()
@@ -141,7 +135,6 @@ fn messages(db: &Connection, query: &str, take: u32) -> rusqlite::Result<Vec<Can
         let (from, kind, to): (String, String, String) = (row.get(1)?, row.get(2)?, row.get(3)?);
         let body: String = row.get(4)?;
         let (snippet, ranges) = snippet(&body);
-        // The receiver when it is an Agent, else the sender (U7707b).
         let opens = if to == "you" { (kind == "agent").then(|| from.clone()) } else { Some(to.clone()) };
         Ok(Candidate {
             rank: row.get(5)?,
@@ -159,7 +152,6 @@ fn messages(db: &Connection, query: &str, take: u32) -> rusqlite::Result<Vec<Can
     .collect()
 }
 
-/// The ranked hits of `query`: `bm25` first (a title before a body), then newest first.
 pub(crate) fn find(db: &Connection, params: &FindParams) -> rusqlite::Result<Found> {
     let none = Found {
         hits: Vec::new(),
@@ -183,7 +175,6 @@ pub(crate) fn find(db: &Connection, params: &FindParams) -> rusqlite::Result<Fou
 }
 
 impl Daemon {
-    /// `search.find`: the user's call; it logs no Touch (C7707a).
     pub(crate) async fn search_find(
         &self,
         _conn: &mut Conn,

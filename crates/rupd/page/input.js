@@ -1,5 +1,3 @@
-// PH5: typed text and the key row reach the open Terminal; nothing is sent, or queued, while the connection is down.
-
 const KEYS = ["Esc", "Tab", "Up", "Down", "Left", "Right", "Ctrl-C", "Enter"];
 
 const LABELS = { "Ctrl-C": "^C", Up: "↑", Down: "↓", Left: "←", Right: "→" };
@@ -21,7 +19,6 @@ export function createInput(send, connected) {
   };
 }
 
-/** The key row: its buttons never take focus, so the keyboard stays up. */
 export function keyRow(document, input) {
   const row = document.createElement("div");
   row.className = "keys";
@@ -34,8 +31,6 @@ export function keyRow(document, input) {
     button.setAttribute("aria-label", name);
 
     for (const type of ["mousedown", "pointerdown", "touchstart"]) button.addEventListener(type, event => event.preventDefault());
-    // iOS Safari drops the click after a prevented touchstart, so a touch sends on touchend;
-    // preventing touchend stops any click that follows, so each tap sends once.
     button.addEventListener("touchend", event => {
       event.preventDefault();
       input.key(name);

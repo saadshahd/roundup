@@ -6,7 +6,6 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.rep
 
 const webgl = () => ({ activate() {}, dispose() {}, onContextLoss() { return { dispose() {} }; } });
 
-/** A real xterm, opened, with what it sends collected as text. */
 const open = () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
 

@@ -12,8 +12,6 @@ import { openProjectPage } from "../testing/menuProbe";
 import { createFakeApp } from "../testing/fakeApp";
 import { agent, door, event, NOW } from "../testing/nodes";
 
-// Motion captures requestAnimationFrame at import; fake it before loading the App.
-// jsdom otherwise implements frames with an interval counted as a periodic clock.
 vi.hoisted(() => vi.useFakeTimers({ toFake: ["Date", "performance", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "requestAnimationFrame", "cancelAnimationFrame"] }));
 
 const intervals = new Set<Parameters<typeof clearInterval>[0]>();
@@ -36,7 +34,6 @@ const status = (app: FakeApp, id: string, kind: Kind) => {
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
 const mount = async (nodes: RailNode[] = [door("a", "working", "building", { worktree: { path: "/p/a", branch: "a", adopted: false, base: "main" } })], setup?: (app: FakeApp) => void, createEmulator?: EmulatorFactory) => {
-  // R17 observes absent display demand; the visible Board now subscribes even with idle Agents.
   localStorage.setItem("roundup:viewer", JSON.stringify({ frame: { open: false } }));
   const app = createFakeApp();
   app.opened.project = { path: "/p", name: "p" };
@@ -49,7 +46,6 @@ const mount = async (nodes: RailNode[] = [door("a", "working", "building", { wor
   const view = render(() => <App app={app} clock={clock} reducedMotion={() => true} prepareIdle={open => open.showView("resources")} createEmulator={createEmulator ?? fakeEmulators().factory} />);
   await settle();
 
-  // The resources view is a lazy chunk; a cold import needs real I/O turns, which fake timers do not give.
   for (let i = 0; i < 400 && !document.querySelector(".resource-strip"); i++) { await new Promise(resolve => setImmediate(resolve)); await settle(); }
 
   expect(document.querySelector(".resource-strip")).not.toBeNull();

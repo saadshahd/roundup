@@ -1,15 +1,10 @@
-//! ATE1, ATE2: what a resume's start-ack timeout finds and says.
-
 use super::*;
 
-/// ATE1: the most of the new run's last output a timeout names, in bytes.
 const OUTPUT_TAIL_BYTES: usize = 500;
 
-/// What precedes the timeout's evidence in its message, and so in the run's end record.
 pub(super) const TIMEOUT_EVIDENCE: &str = "the new run sent no start signal: ";
 
 impl Agents {
-    /// The live processes outside the Daemon's Terminals that hold the Agent's conversation.
     pub(super) async fn outside_holders(&self, id: &str) -> Result<Vec<Holder>, RpcError> {
         let Some(marker) = claude_code::settings_marker(&self.dir, id) else {
             return Ok(Vec::new());
@@ -31,8 +26,6 @@ impl Agents {
         Ok(self.launcher.outside_holders(&marker, &table, &own))
     }
 
-    /// ATE2, ATE1: at the bound, a start signal that was sent but not applied (parked, or in the
-    /// Spool) acks the resume; otherwise the timeout names what the new run was doing.
     pub(super) async fn ack_bound_ended(
         &self,
         id: &str,
@@ -68,7 +61,6 @@ impl Agents {
         )))
     }
 
-    /// ATE2: apply a `SessionStart` of `attempt` that `rup` queued and the drain has not yet applied.
     pub(super) async fn apply_spooled_start(&self, id: &str, attempt: &Ordinal) {
         let agent = id.to_owned();
         let found = tokio::task::spawn_blocking(move || {
@@ -113,7 +105,6 @@ impl Agents {
 }
 
 impl Shared {
-    /// ATE1: whether the new run's program is alive or exited, and the last 5 lines it printed.
     pub(super) async fn run_evidence(&self, terminal_id: &str) -> String {
         let liveness = match self
             .terminals

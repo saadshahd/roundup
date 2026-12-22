@@ -93,26 +93,26 @@ const visit = (node: Node, ancestors: readonly Node[], read: (node: Node, ancest
 const STRUCTURE = new Set([
   // The key registry layer discriminant selects an executable scope, never a label.
   "layer",
-  // U3794: tool names the Agent runtime sends and a selector for text fields are executable structure, not prose.
+  // Tool names the Agent runtime sends and a selector for text fields are executable structure, not prose.
   "Bash", "REPL", "Edit", "MultiEdit", "Write", "NotebookEdit", "textarea, select, [contenteditable]:not([contenteditable=false]), input:not([type=radio]):not([type=checkbox]):not([type=button])",
   // ELK layout option values, SVG path data and a class name for the statechart Pad and the panel statechart, never shown.
   "DOWN", "RIGHT", "POLYLINE", "SPLINES", "ORTHOGONAL", "NODES_AND_EDGES", "M  ", "L ", "L", "C ", "statechart-rule is- ",
-  // U3517a: a console-only font fallback diagnostic, never rendered by the App.
+  // A console-only font fallback diagnostic, never rendered by the App.
   "Terminal font unavailable; using the fallback face",
-  // U8069b: a console-only refusal diagnostic, never rendered by the App.
+  // A console-only refusal diagnostic, never rendered by the App.
   " : missing terminal id",
-  // U2749b: a development/test invariant, never App copy.
+  // A development/test invariant, never App copy.
   "Tooltip anchor excludes its opening pointer",
-  // U3309: physical key codes (including the generated Digit template) never render as copy.
+  // Physical key codes (including the generated Digit template) never render as copy.
   "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Digit ",
-  // U2239/U3721–U3724: registry key names and physical codes are executable structure, not prose.
+  // Registry key names and physical codes are executable structure, not prose.
   "N", "KeyN", "R", "KeyR", "D", "E", "O", "A", "X", "C", "Tab", "J K", "P", "KeyP", "KeyA", "KeyX", "KeyC", "shift+Tab", "Esc", "Escape", "Enter", "KeyD", "KeyE", "KeyO", "J", "⇧J", "K", "M", "W", "B", "T", "I", "U", "KeyI", "KeyJ", "KeyK", "KeyM", "KeyW", "KeyB", "KeyU", "KeyT", "Shift+KeyJ", "Shift", "Control", "Alt", "Meta", "CapsLock",
   // Solid 2 and ui-sdk wiring: DOM event names, key names, ARIA token values, CSS shorthand, ui-sdk part names, an id prefix, the Rail row's class and developer invariants are never shown.
   "blur", "F2", "Home", "End", "true", "false", "treeitem", "a:", "root", "div", "side", "rest", "1 / 1 / auto / auto", "rail-row row-wash", "rail-row row-wash rail-root-divider",
   "no item parent at depth   for  ", "A Dialog's content renders inside its Root.", "A Panel's content renders inside its Root.", "Popover parts belong inside Popover.Root", "A ui-sdk primitive declares no options",
   "index.html has no #root element", "the keystroke run needs a Project open", "RpcError",
   "(prefers-reduced-motion: reduce)", "(prefers-color-scheme: dark)",
-  // U3529: display media and a recovery availability discriminant, never displayed copy.
+  // Display media and a recovery availability discriminant, never displayed copy.
   "(prefers-contrast: more)", "(forced-colors: active)", "unavailable",
   "input, textarea, [contenteditable]", 'input, textarea, [contenteditable="true"]',
   'input, textarea, select, [contenteditable="true"]', "select, input, button",
@@ -169,7 +169,7 @@ const candidates = (source: string): { line: number; text: string }[] => {
 
     if (ancestors.some((each) => each.type === "TemplateLiteral" && /^<a href=/.test(each.quasis[0]?.value.cooked ?? ""))) return;
 
-    // Pad Markdown wrappers and the For Agents fold (U7312a) are markup delimiters; their contents remain expressions checked below.
+    // Pad Markdown wrappers and the For Agents fold are markup delimiters; their contents remain expressions checked below.
     if (node.type === "TemplateLiteral" && /^(?:<span data-pad-color=" "> <\/span>|<mark> <\/mark>|<details data-pad-agents><summary> <\/summary> <\/details>)$/.test(node.quasis.map(part => part.value.cooked ?? "").join(" "))) return;
     const parent = ancestors.at(-1);
 

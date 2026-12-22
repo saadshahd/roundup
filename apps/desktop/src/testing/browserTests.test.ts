@@ -20,7 +20,6 @@ const importing = (name: string, path: string) => `import { ${name} } from "${pa
 
 const helpers = { "src/testing/chromePage.ts": "export const openPage = 1;", "src/testing/appServer.ts": "export const appServer = 1;" };
 
-// T7187a: a file that reaches Chrome or the App server, however deep, runs in the project that starts them; no other file does.
 test("t7187a_a_test_reaches_chrome_or_the_app_server_through_its_imports", () => {
   const root = tree({
     ...helpers,

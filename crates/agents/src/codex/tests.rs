@@ -1,5 +1,5 @@
 use super::*;
-use crate::codex::launch::{Request, hook_hash, launch_with};
+use crate::codex::launch::{Request, hook_hash, launch_with, skill_list};
 use crate::{AgentAdapter, Folded, Observation, Role, brief};
 use contracts::{Kind, Status};
 use rpc::code;
@@ -242,7 +242,7 @@ fn fixture() -> Fixture {
         std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     let home = root.join("codex-home");
-    for name in ["hope", "hunch", "hold"] {
+    for (name, _) in crate::plugins::PLUGINS {
         std::fs::create_dir_all(home.join("plugins/cache/moo-md").join(name).join("1.0.0"))
             .unwrap();
     }
@@ -691,6 +691,91 @@ fn ca2_a_moo_plugin_installed_in_codex_gets_no_hook_from_roundup() {
     let hooks = hook_settings(&argv);
     assert!(hooks["SessionStart"].contains("hooks/codex/plain.sh"));
     assert!(!hooks["UserPromptSubmit"].contains("hope"));
+}
+
+fn instructions(argv: &[String]) -> String {
+    let value = argv
+        .iter()
+        .find_map(|arg| arg.strip_prefix("developer_instructions="))
+        .expect("developer_instructions override");
+    serde_json::from_str(value).unwrap()
+}
+
+#[test]
+fn ca9_a_launch_lists_every_bundled_skill_after_the_brief() {
+    let fx = fixture();
+    std::fs::remove_dir_all(&fx.home).unwrap();
+    let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
+    let text = instructions(&argv);
+    let list = text
+        .strip_prefix(&brief::text(Role::Agent, false, true))
+        .expect("the Brief comes first");
+    assert!(list.contains("\n- hope:intent: "), "{list}");
+    assert!(list.contains("\n- structure:sketch: "), "{list}");
+    let root = fx.data.join("agents/7.codex/moo");
+    assert!(list.contains(&format!(
+        "`{}/<plugin>/skills/<skill>/SKILL.md`",
+        root.display()
+    )));
+    let names: Vec<(&str, &str)> = list
+        .lines()
+        .filter_map(|line| line.strip_prefix("- ")?.split_once(": ")?.0.split_once(':'))
+        .collect();
+    for (plugin, _) in crate::plugins::PLUGINS {
+        assert!(names.iter().any(|(p, _)| *p == plugin), "{plugin}");
+    }
+    for (plugin, skill) in names {
+        let file = root
+            .join(plugin)
+            .join("skills")
+            .join(skill)
+            .join("SKILL.md");
+        assert!(file.is_file(), "{plugin}:{skill}");
+    }
+}
+
+#[test]
+fn ca9_a_resumed_launch_carries_the_same_list() {
+    let fx = fixture();
+    std::fs::remove_dir_all(&fx.home).unwrap();
+    let (first, _) = launch_with(fx.var(), &fx.request()).unwrap();
+    let resume = Request {
+        resume: Some("01890a5d-ac96-774b-bcce-b302099a8057"),
+        ..fx.request()
+    };
+    let (argv, _) = launch_with(fx.var(), &resume).unwrap();
+    assert_eq!(instructions(&argv), instructions(&first));
+}
+
+#[test]
+fn ca9_a_user_only_skill_is_not_listed() {
+    let tmp = tempfile::tempdir().unwrap();
+    for (name, flag) in [
+        ("shown", ""),
+        ("hidden", "disable-model-invocation: true\n"),
+    ] {
+        let folder = tmp.path().join("p/skills").join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        let text = format!("---\nname: {name}\ndescription: Does {name}.\n{flag}---\nbody\n");
+        std::fs::write(folder.join("SKILL.md"), text).unwrap();
+    }
+    let list = skill_list(tmp.path(), &["p"]).unwrap();
+    assert!(list.contains("\n- p:shown: Does shown."), "{list}");
+    assert!(!list.contains("p:hidden"), "{list}");
+}
+
+#[test]
+fn ca9_a_plugin_installed_since_the_last_launch_is_not_listed_again() {
+    let fx = fixture();
+    let cache = fx.home.join("plugins/cache/moo-md");
+    std::fs::remove_dir_all(&cache).unwrap();
+    launch_with(fx.var(), &fx.request()).unwrap();
+    std::fs::create_dir_all(cache.join("hope/1.0.0")).unwrap();
+    let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
+    let text = instructions(&argv);
+    assert!(!text.contains("\n- hope:"));
+    assert!(text.contains("\n- structure:sketch: "));
+    assert!(!fx.data.join("agents/7.codex/moo/hope").exists());
 }
 
 #[test]

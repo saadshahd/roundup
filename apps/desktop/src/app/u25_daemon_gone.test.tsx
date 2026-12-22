@@ -29,7 +29,6 @@ describe("u25 disconnected protections after U3791a recovery exhaustion", () => 
     expect(screen.queryByText(appCopy.daemonExit("exited 1"))).toBeNull();
     app.exitDaemon({ code: 1 });
 
-    // The ink line is a tooltip trigger; ui-sdk keeps its hidden tooltip content in the page, so the text query names the line.
     expect(within(toasts()).getByText(appCopy.daemonExit("exited 1"), { selector: ".ink" })).toBeTruthy();
   });
 

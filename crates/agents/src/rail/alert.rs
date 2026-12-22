@@ -1,4 +1,3 @@
-//! U5501: one committed choice for the current scope, with no future inheritance.
 use super::*;
 use contracts::agent::AlertLevel;
 

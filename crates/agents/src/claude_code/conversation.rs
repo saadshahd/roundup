@@ -1,5 +1,3 @@
-//! A35: vendor storage stays here. A Mark freezes complete JSONL records, not a mutable file offset.
-
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -14,7 +12,6 @@ use super::discovery::io_error;
 use super::vendor_list::Sidecar;
 use super::{Launcher, is_uuid};
 
-// Faults stay thread-local so filesystem observers cannot affect another import.
 #[cfg(test)]
 thread_local! {
     static IO_FAILURE: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
@@ -66,7 +63,6 @@ impl RetainedCopy {
 
     fn sync(&self) -> Result<(), RpcError> {
         let mut dir = self.path.parent();
-        // Persist the transcript entry and the newly made vendor project/config directories.
         for _ in 0..4 {
             let Some(path) = dir else {
                 break;
@@ -99,9 +95,6 @@ impl Launcher {
         ))
     }
 
-    /// U8825b: whether Claude Code saved a transcript for conversation `id`. It writes none for
-    /// a session that ended before its first prompt. Without the bundled runtime nothing can say,
-    /// so the conversation stands as saved and a resume goes on as it always has.
     pub async fn has_transcript(&self, id: &str) -> Result<bool, RpcError> {
         if !is_uuid(id) {
             return Err(RpcError::internal("invalid saved conversation id"));
@@ -116,7 +109,6 @@ impl Launcher {
         }
     }
 
-    /// HU20a: put a saved conversation where the Adapter looks for it, as session `id` of `cwd`.
     pub fn place_conversation(
         &self,
         cwd: &Path,
@@ -219,11 +211,9 @@ impl Launcher {
             .unwrap()
     }
 
-    /// A saved id whose file is missing is an error, never an empty conversation.
     pub fn record_conversation(&self, cwd: &Path, id: &str) -> Result<Vec<u8>, RpcError> {
         let path = self.conversation_path(cwd, id)?;
         let mut bytes = std::fs::read(&path).map_err(|err| io_error(&path, err))?;
-        // Claude appends records. A concurrent incomplete last record belongs to a later Mark.
         let end = bytes
             .iter()
             .rposition(|b| *b == b'\n')
@@ -243,8 +233,6 @@ impl Launcher {
         Ok(bytes)
     }
 
-    /// Create a new conversation from the frozen end, without opening the original for writing.
-    /// Returns the id A22's launcher can resume; nothing starts or changes the Rail here.
     pub fn copy_conversation(&self, cwd: &Path, mark: &[u8]) -> Result<String, RpcError> {
         let (id, ownership) = self.prepare_conversation(cwd, mark)?;
         let copy = RetainedCopy::read(&ownership)?;
@@ -271,8 +259,6 @@ impl Launcher {
         Ok(id)
     }
 
-    /// Reserve an opaque ownership record before creating a retained vendor file. The Rail
-    /// stores these bytes without interpreting vendor paths or records (P4).
     pub(crate) fn prepare_conversation(
         &self,
         cwd: &Path,
@@ -356,8 +342,6 @@ impl Launcher {
             .parent()
             .ok_or_else(|| RpcError::internal("missing conversation directory"))?;
         io(dir, "create directory", || std::fs::create_dir_all(dir))?;
-        // The recorded scratch identity owns any interrupted write. Only a complete, synced
-        // file gets a transcript name; retain its hard link until the Rail publication commits.
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -375,8 +359,6 @@ impl Launcher {
         copy.sync()
     }
 
-    /// Unpublished transcript removal requires both the original inode proof and exact
-    /// complete bytes. User truncation, replacement and symlinks all refuse recovery.
     pub(crate) fn discard_conversation(&self, ownership: &[u8]) -> Result<(), RpcError> {
         let copy = RetainedCopy::read(ownership)?;
         let owner = RetainedCopy::metadata(&copy.owner)?;
@@ -397,8 +379,6 @@ impl Launcher {
             copy.sync()?;
         }
         if owner.is_some() {
-            // No transcript existed during an interrupted scratch write. Only its exact
-            // reserved prefix is ours; an unrelated scratch replacement stays untouched.
             let actual = io(&copy.owner, "read owner", || std::fs::read(&copy.owner))?;
             if !copy.text.as_bytes().starts_with(&actual) {
                 return Err(RpcError::conflict(
@@ -413,8 +393,6 @@ impl Launcher {
         Ok(())
     }
 
-    /// Publication owns the transcript now. Release only the proof link, accepting user
-    /// edits to the published inode and safely repeating after a crash during release.
     pub(crate) fn finish_conversation(&self, ownership: &[u8]) -> Result<(), RpcError> {
         let copy = RetainedCopy::read(ownership)?;
         let Some(owner) = RetainedCopy::metadata(&copy.owner)? else {
@@ -440,10 +418,6 @@ impl Launcher {
     }
 }
 
-// Claude Code windows, rather than the API's maximum: 4.6 requires [1m].
-// https://code.claude.com/docs/en/model-config#extended-context (2026-10-18).
-// https://platform.claude.com/docs/en/models/overview (Haiku 4.5: 200k).
-// Exact known ids only: a future model or gateway alias has no invented limit.
 pub(super) fn context_limit(model: &str) -> Option<u64> {
     match model {
         "claude-haiku-4-5"
@@ -469,11 +443,9 @@ pub(super) fn context_limit(model: &str) -> Option<u64> {
     }
 }
 
-// Same pattern as moo.md hunch/hooks/tend.tsx CARD_RE, with multiline ^ instead of lookbehind.
 static CARD_RE: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| Regex::new(r"(?m)^```card[^\S\n]*\n([\s\S]*?)\n```[^\S\n]*\n?"));
 
-/// `value[key]` without the panic: a missing key or a non-object reads as `null`.
 pub(super) fn at<'a>(value: &'a Value, key: &str) -> &'a Value {
     static NULL: Value = Value::Null;
     value.get(key).unwrap_or(&NULL)
@@ -481,8 +453,6 @@ pub(super) fn at<'a>(value: &'a Value, key: &str) -> &'a Value {
 
 pub(super) fn merge_cards(card: &mut ConversationCard, text: &str) -> Result<(), regex::Error> {
     let card_re = CARD_RE.as_ref().map_err(Clone::clone)?;
-    // Forward overwrite is equivalent to latestCard's reverse first-write: absent/invalid
-    // keys do nothing, and a present [] replaces the old facts before omission on the wire.
     for block in card_re.captures_iter(text) {
         let Some(body) = block.get(1) else {
             continue;
@@ -517,8 +487,6 @@ pub(super) fn merge_cards(card: &mut ConversationCard, text: &str) -> Result<(),
     Ok(())
 }
 
-/// A2681d: the parts Claude Code listed in a `/context` record, by the category names observed
-/// in 2.1.296; a category it does not list is omitted, never estimated.
 pub(super) fn measured_parts(categories: &Value) -> Vec<ContextPart> {
     [
         ("System prompt", ContextPartKind::System),
@@ -538,7 +506,6 @@ pub(super) fn measured_parts(categories: &Value) -> Vec<ContextPart> {
     .collect()
 }
 
-/// A2681d: the measured parts plus one `Other` remainder, or none when they exceed `used`.
 pub(super) fn context_parts(used: u64, mut parts: Vec<ContextPart>) -> Option<Vec<ContextPart>> {
     let sum = parts
         .iter()
@@ -627,7 +594,6 @@ mod tests {
                     "{error:?}"
                 );
             }
-            // A partial write from this fault must not mask the next injected failure.
             for path in [&copy.path, &copy.owner] {
                 if path.try_exists().unwrap() {
                     std::fs::remove_file(path).unwrap();

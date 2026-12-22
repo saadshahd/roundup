@@ -34,7 +34,6 @@ it("p3557c_failure_lifetime_note_queue_state", async () => {
   notes.load("a");
   await tick();
 
-  // failed deletion stays actionable, keeps identity, and equal text is not the same failure
   app.handlers["message.drop"] = () => { throw new Error("refused"); };
 
   await notes.remove(one);
@@ -42,7 +41,6 @@ it("p3557c_failure_lifetime_note_queue_state", async () => {
   expect(notes.selected("a")).toMatchObject({ agent: "a", message: 2, cause: "refused" });
   const first = notes.selected("a")!.key;
 
-  // dismissal changes nothing else, and a later equal-text failure is a new one
   const calls = app.calls.length;
   notes.dismiss(first);
   flush();
@@ -53,7 +51,6 @@ it("p3557c_failure_lifetime_note_queue_state", async () => {
   expect(notes.selected("a")!.key).not.toBe(first);
   expect(notes.failure("a")).toBe("refused");
 
-  // an unrelated Message or Agent never clears it; an acknowledged action clears only its own
   app.handlers["message.drop"] = () => ({ ...bee, status: "dropped" });
   await notes.remove(bee);
   expect(notes.selected("a")).toMatchObject({ message: 2 });
@@ -68,7 +65,6 @@ it("p3557c_failure_lifetime_note_queue_state", async () => {
   expect(notes.selected("a")).toBeNull();
   expect(notes.failure("b")).toBeNull();
 
-  // list failure is isolated from item actions and recovered only by its own retry
   const other = await open(true);
   other.notes.load("a");
   await other.tick();

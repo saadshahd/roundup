@@ -62,9 +62,7 @@ const HeadersRow = (props: { label: string; names: string[]; save: (header: stri
   </div>;
 };
 
-/** HU10: the page of one Extension, or why it has no settings to draw. It reads again each time it is `selected`. Drawn from what it declares, for the Project it is about. Each change is one `extension.setSetting`, and a refusal shows on its row with the Daemon's reason. */
 export const ExtensionPage = (props: { connection: ConnectedProject; dir: string; name: string; selected?: boolean }) => {
-  // One page per Extension and Project: the Show and For that mount it key on both.
   const { app, events } = untrack(() => props.connection);
   const dir = untrack(() => props.dir);
   const [absent, setAbsent] = createSignal<string | null>(copy.extensionLoading);
@@ -109,7 +107,6 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
     await failureOf(read);
   };
 
-  // EP5: a later version's added capabilities are approved here, once per Mac.
   const allow = async () => {
     const uses = waiting();
     const name = untrack(() => props.name);
@@ -118,7 +115,6 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
     await failureOf(read);
   };
 
-  // HU9: a row that applies only while another setting has a value hides otherwise, its stored value kept.
   const applies = (setting: SettingValue) => {
     const { when } = setting;
 
