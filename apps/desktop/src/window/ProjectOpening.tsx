@@ -94,6 +94,33 @@ export const createProjectOpening = (projects: ProjectsState, forProject: (path:
     return answered({ code: error instanceof RpcError ? error.code : -32603, message: copy.openProjectRecovery(request.params.path, resultCause) });
   };
 
+  const start = async (request: Extract<ProjectRequest, { method: "project.start" }>, path: string, sourceName: string, signal: AbortSignal, lost: () => ActionReply, onCreated: (created: { path: string; id: string; stage: "start" }) => void): Promise<ActionReply> => {
+    const { id, params: { source, kind, name, prompt, agent } } = request;
+    const target = await projects.opened(path);
+
+    if (!target || signal.aborted) return lost();
+    const calls = withAppSettings(forProject(target.path), () => false);
+    const start_attribution = { project: source, project_name: sourceName, agent: agent.id, agent_name: agent.name };
+
+    const node = await {
+      agent: () => calls.rpc("agent.spawn", { cwd: path, parent: null, name, prompt, model: null, effort: null, start_attribution }),
+      workstream: () => calls.rpc("rail.createWorkstream", { name, parent: null, start_attribution }),
+      mode: () => calls.rpc("agent.createMode", { name, prompt, start_attribution }),
+    }[kind]();
+
+    onCreated({ path, id: node.id, stage: "start" });
+    const launch = { agent: null, workstream: () => calls.rpc("rail.startDoor", { id: node.id, prompt }), mode: () => calls.rpc("agent.restartMode", { id: node.id, request: `project-start:${id}` }) }[kind];
+
+    if (launch) {
+      if (signal.aborted) return lost();
+      await launch();
+    }
+
+    if (signal.aborted) return lost();
+
+    return { jsonrpc: "2.0", id, result: { path, kind, id: node.id } };
+  };
+
   const answer = async (request: ProjectRequest, signal: AbortSignal): Promise<ActionReply> => {
     const { id, params } = request;
     const reply = (error: { code: number; message: string }): ActionReply => ({ jsonrpc: "2.0", id, error });
@@ -136,32 +163,7 @@ export const createProjectOpening = (projects: ProjectsState, forProject: (path:
 
       await recordMachine(request, opened.path, Boolean(known));
 
-      if (request.method === "project.start") {
-        const { kind, name, prompt, agent } = request.params;
-        const target = await projects.opened(opened.path);
-
-        if (!target || signal.aborted) return lost();
-        const calls = withAppSettings(forProject(target.path), () => false);
-        const start_attribution = { project: params.source, project_name: source.name, agent: agent.id, agent_name: agent.name };
-
-        const node = await {
-          agent: () => calls.rpc("agent.spawn", { cwd: opened.path, parent: null, name, prompt, model: null, effort: null, start_attribution }),
-          workstream: () => calls.rpc("rail.createWorkstream", { name, parent: null, start_attribution }),
-          mode: () => calls.rpc("agent.createMode", { name, prompt, start_attribution }),
-        }[kind]();
-
-        created = { path: opened.path, id: node.id, stage: "start" };
-        const launch = { agent: null, workstream: () => calls.rpc("rail.startDoor", { id: node.id, prompt }), mode: () => calls.rpc("agent.restartMode", { id: node.id, request: `project-start:${id}` }) }[kind];
-
-        if (launch) {
-          if (signal.aborted) return lost();
-          await launch();
-        }
-
-        if (signal.aborted) return lost();
-
-        return { jsonrpc: "2.0", id, result: { path: opened.path, kind, id: node.id } };
-      }
+      if (request.method === "project.start") return await start(request, opened.path, source.name, signal, lost, stage => { created = stage; });
 
       return await finish(projects, forProject, request, opened.path, signal, lost);
     } catch (error) {

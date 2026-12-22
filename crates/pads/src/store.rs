@@ -1,5 +1,3 @@
-//! App-stored Pads in the Project database.
-
 use std::path::Path;
 
 use contracts::Actor;
@@ -11,15 +9,12 @@ use crate::{Error, pick};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use unicode_normalization::UnicodeNormalization;
 
-/// One creation of a Pad in this Project, read with its exact current text and Revision.
-/// Incarnations are scoped to this Project database; callers must retain the Project too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PadSource {
     pub incarnation: i64,
     pub pad: Pad,
 }
 
-/// Why a source row was removed. Workstream cleanup is not explicit source revocation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PadDeletion {
     User,
@@ -28,8 +23,6 @@ pub enum PadDeletion {
     Expired,
 }
 
-/// Authoritative lifecycle fact, independent of any later reuse of the Pad's name.
-/// Unknown is never permission to substitute a name or grant access.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PadSourceState {
     Live(Box<PadSource>),
@@ -37,10 +30,6 @@ pub enum PadSourceState {
     Unknown,
 }
 
-/// Capture a live source through the existing storage owner. The connection must be to
-/// this Project's initialized database. A publication writer uses its own transaction
-/// here so the capture and publication commit share one SQLite snapshot.
-/// One SELECT reads identity, text and Revision coherently; no file mirror is read.
 pub fn source(db: &Connection, name: &str) -> rusqlite::Result<Option<PadSource>> {
     db.query_row(
         "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.need, p.kept
@@ -56,9 +45,6 @@ pub fn source(db: &Connection, name: &str) -> rusqlite::Result<Option<PadSource>
     .optional()
 }
 
-/// Look up the recorded incarnation, never a reusable name. Uses the caller's Project
-/// transaction, so a publication resolver can read its retained record and this fact
-/// without racing source deletion. This supplies facts, not an access grant.
 pub fn source_state(db: &Connection, incarnation: i64) -> rusqlite::Result<PadSourceState> {
     db.query_row(
         "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, s.deletion, p.need, p.kept
@@ -86,8 +72,6 @@ pub fn source_state(db: &Connection, incarnation: i64) -> rusqlite::Result<PadSo
 
 const FILES_SETTING: &str = "files";
 
-/// HU12b: `Store::set_text` on the caller's connection, so a coordinator's transaction holds it.
-/// P18: a changed text first retains the one it replaces, with its Revision and writer, in the same savepoint.
 pub fn set_text_in(
     db: &Connection,
     name: &str,
@@ -197,7 +181,6 @@ pub fn reconcile_picks(db: &Connection, name: &str) -> rusqlite::Result<()> {
     set_columns(db, name, &kept, stashed.as_ref(), need.as_ref()).map(|_| ())
 }
 
-/// HU12b: whether Pads are stored as files, read on the caller's connection.
 pub fn files_on(db: &Connection) -> rusqlite::Result<bool> {
     let value: Option<String> = db
         .query_row(
@@ -214,14 +197,12 @@ pub struct Store {
 }
 
 impl Store {
-    /// `dir` is the Project's data folder; the connection is `storage::connect`'s.
     pub fn open(dir: &Path) -> Result<Self, OpenError> {
         Ok(Self {
             db: storage::connect(dir)?,
         })
     }
 
-    /// Runs `work` in one write transaction: its Store calls commit together or not at all, and no other connection writes meanwhile.
     pub fn atomically<T>(
         &self,
         work: impl FnOnce(&Transaction) -> Result<T, Error>,
@@ -233,7 +214,6 @@ impl Store {
         Ok(out)
     }
 
-    /// False when a Pad with this name already exists.
     pub fn insert(&self, pad: &Pad) -> rusqlite::Result<bool> {
         let changed = self.db.execute(
             "INSERT OR IGNORE INTO pads (key, name, text, updated_at, home, revision, visibility, position, creator) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, (SELECT MAX(position) + 1 FROM pads), ?7)",
@@ -307,7 +287,6 @@ impl Store {
         set_columns(&self.db, name, picks, stashed, need)
     }
 
-    /// Positioned Pads first in position order, then the rest by name as Finder sorts: ignoring case, digit runs by value.
     pub fn list(&self) -> rusqlite::Result<Vec<Pad>> {
         list_in(&self.db)
     }
@@ -320,7 +299,6 @@ impl Store {
         stmt.query_map([], row_to_pad)?.collect()
     }
 
-    /// Caller holds the immediate transaction, so a refetch sees the whole accepted order.
     pub fn set_order(&self, order: &[Pad]) -> rusqlite::Result<()> {
         let mut statement = self
             .db
@@ -331,7 +309,6 @@ impl Store {
         Ok(())
     }
 
-    /// Caller holds the immediate write transaction and has checked destination occupancy.
     pub fn rename(&self, name: &str, new_name: &str) -> rusqlite::Result<()> {
         self.db.execute(
             "UPDATE pads SET key = ?2, name = ?3 WHERE key = ?1",
@@ -354,7 +331,6 @@ impl Store {
         set_text_in(&self.db, name, text, at, writer)
     }
 
-    /// P18: the Pad as it read at `revision`, `None` when no such Revision exists. Loads one row.
     pub fn at_revision(&self, pad: &Pad, revision: u64) -> rusqlite::Result<Option<Pad>> {
         let writer = |text: Option<String>| {
             text.and_then(|text| serde_json::from_str(&text).ok())
@@ -391,7 +367,6 @@ impl Store {
             .optional()
     }
 
-    /// Leaves Revision and `updated_at` alone: a visibility is not an edit of the text.
     pub fn set_visibility(&self, name: &str, visibility: RailVisibility) -> rusqlite::Result<bool> {
         let changed = self.db.execute(
             "UPDATE pads SET visibility = ?2 WHERE key = ?1",
@@ -400,7 +375,6 @@ impl Store {
         Ok(changed == 1)
     }
 
-    /// Leaves Revision and `updated_at` alone: a need is not an edit of the text.
     pub fn set_need(&self, name: &str, need: Option<&PadNeed>) -> rusqlite::Result<bool> {
         let text = need
             .map(serde_json::to_string)
@@ -440,7 +414,6 @@ impl Store {
         Ok(changed == 1)
     }
 
-    /// Leaves `updated_at` alone: a Home is not an edit of the text.
     pub fn set_home(&self, name: &str, home: Option<&str>) -> rusqlite::Result<bool> {
         let tx = self.db.unchecked_transaction()?;
         let changed = self.db.execute(
@@ -457,7 +430,6 @@ impl Store {
         Ok(changed == 1)
     }
 
-    /// Called only in the same transaction as `delete`, after authorization.
     pub fn record_deletion(&self, name: &str, cause: PadDeletion) -> rusqlite::Result<()> {
         self.db.execute(
             "UPDATE pad_sources SET pad_key = NULL, deletion = ?2 WHERE pad_key = ?1",
@@ -495,8 +467,6 @@ impl Store {
     }
 }
 
-/// Names are unique ignoring case and Unicode normalization: APFS treats both kinds of pair as one file.
-/// Case folding NFD text leaves it in NFD, so the result needs no second normalization.
 pub(crate) fn key(name: &str) -> String {
     let decomposed: String = name.nfd().collect();
     caseless::default_case_fold_str(&decomposed)
@@ -514,7 +484,6 @@ fn row_to_pad(row: &rusqlite::Row<'_>) -> rusqlite::Result<Pad> {
             "internal" => RailVisibility::Internal,
             _ => RailVisibility::Shown,
         },
-        // LH19: NULL is a Pad from before the creator was kept, the user's.
         creator: row
             .get::<_, Option<String>>(7)?
             .and_then(|text| serde_json::from_str(&text).ok())
@@ -550,7 +519,6 @@ pub fn list_in(db: &Connection) -> rusqlite::Result<Vec<Pad>> {
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    // The query puts positioned rows first; only the rest has a name order, so a positioned Pad never enters a comparison.
     let positioned = rows.partition_point(|(_, position, _)| position.is_some());
     rows.split_at_mut(positioned)
         .1

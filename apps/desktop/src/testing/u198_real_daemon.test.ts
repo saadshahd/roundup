@@ -61,7 +61,6 @@ it("u5940a_adapter_text_and_questions_do_not_protect_a_settled_child", async () 
     const callStart = calls.length;
     const signal = (payload: SignalParams["payload"]) => app.rpc("agent.signal", { id: child.id, attempt: doorOf(child)!.attempt!, payload });
 
-    // The Daemon reads a Stop that asks the user and shows it needs-you, which stays shown like any native needs-you.
     const replies: [string | undefined, boolean][] = [
       ["Should I publish three pages or five", true],
       ["Published the pages", false],

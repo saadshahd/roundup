@@ -1,6 +1,3 @@
-//! SH13: `rup share-pipe`, run by `tailcat serve exec`, joins the peer's bytes on stdin and stdout to
-//! rupd's socket. Its first line is `{"peer": "<key>"}`, so the Daemon knows which node key it serves.
-
 use serde_json::json;
 use tokio::io::{self, AsyncWriteExt};
 use tokio::net::UnixStream;
@@ -20,7 +17,6 @@ pub async fn run() -> Result<(), String> {
         .write_all(first.as_bytes())
         .await
         .map_err(|err| err.to_string())?;
-    // The peer's close only half-closes the socket, so the Daemon's last bytes still arrive.
     tokio::spawn(async move {
         let _ = io::copy(&mut io::stdin(), &mut to_daemon).await;
         let _ = to_daemon.shutdown().await;

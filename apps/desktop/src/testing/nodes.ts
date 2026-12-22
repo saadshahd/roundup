@@ -70,7 +70,6 @@ export const door = (id: string, kind: Kind, label: string, over: Partial<Of<"wo
 export const mode = (id: string, prompt: string, over: Partial<Of<"agent">> = {}): Of<"agent"> =>
   node(id, { mode_prompt: prompt, ...over });
 
-/** A Terminal is no Rail row, so the node is an Agent here. */
 export const terminal = (id: string, over: Partial<Of<"agent">> = {}): Of<"agent"> =>
   node(id, { status: null, attempt: null, status_revision: null, work: null, ...over });
 

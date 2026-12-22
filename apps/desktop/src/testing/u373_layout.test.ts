@@ -36,7 +36,6 @@ run("u373 the tabs", () => {
     await load();
 
     await page.call(`() => document.querySelector('#shelf-tab-todos').focus()`);
-    // shelfKeys.moveFocus finishes its focus move synchronously within each key event.
     await page.press("Tab", "Tab");
     expect(await page.call<string>(`() => document.activeElement.getAttribute('aria-label')`)).toBe("Maximise");
     await page.press("Tab", "Tab");
@@ -47,7 +46,6 @@ run("u373 the tabs", () => {
     const shift = 1 << 3;
     let steps = 0;
 
-    // Stop outside the Shelf too, so a window cycle cannot hide a wrong order.
     for (; steps < 64; steps++) {
       await page.press("Tab", "Tab", shift);
 

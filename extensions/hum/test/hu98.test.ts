@@ -10,7 +10,6 @@ import { fakeDollar } from "./dollar.ts";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
 
-/** A Project on `main` whose branch `hum/1` adds `files`. */
 const project = (files: readonly string[]) => {
 	const root = join(mkdtempSync(join(tmpdir(), "hu98-")), "project");
 

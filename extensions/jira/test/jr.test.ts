@@ -646,6 +646,23 @@ describe("JR11", () => {
 		expect(moves?.kind === "submenu" ? labels(moves.items) : []).toEqual(["To Do", "Code Review", "Verify", "Done"]);
 	});
 
+	it("jr11_move_to_reads_no_transitions_until_the_move", async () => {
+		const send = serve();
+		const read = await jiraOf(send).read();
+
+		if (!read.ok) throw new Error(JSON.stringify(read.failure));
+
+		menuOf(panelOf({ read: read.value, filter: "all", linked: {}, ticked: new Set() }), "card-A-2");
+
+		expect(send.calls.filter(({ url }) => url.pathname.endsWith("/transitions"))).toEqual([]);
+
+		const exec = writing();
+
+		await jiraOf(exec).move("B-1", "Doing");
+
+		expect(exec.calls).toEqual(["move B-1 Doing"]);
+	});
+
 	it("jr11_move_to_moves_the_ticket", async () => {
 		const panel = await panelFor();
 		const action = actionOf(menuOf(panel, "row-B-1"), "Doing");

@@ -95,7 +95,6 @@ export const createBulkDelete = <Id,>(props: {
     begin(done ? props.done?.() ?? [] : props.targets().filter((target) => focused === undefined ? props.selected().includes(target.id) : target.id === focused), done, done);
   };
 
-  /** The opener while it lives, else a Shelf control that does: a deleted row's button is gone. */
   const focusAfter = (): HTMLElement | null => {
     const next = nextFocus();
 
@@ -130,7 +129,6 @@ export const createBulkDelete = <Id,>(props: {
 
     const refused = result.filter(item => targets.some(target => target.id === item.id));
 
-    // A lost response can follow a committed delete; readback precedes retry.
     readback = async () => {
       const message = await props.reload();
 

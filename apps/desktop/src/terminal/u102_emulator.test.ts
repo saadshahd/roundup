@@ -98,7 +98,6 @@ it("u102_a_second_chord_before_restoration_keeps_the_reflow_anchor", async () =>
   spy.mockRestore();
   vi.spyOn(terminal, "open").mockImplementation(() => {});
   vi.spyOn(terminal, "element", "get").mockReturnValue(document.createElement("div"));
-  // This buffer-only probe closes drawing; the addon requires an opened renderer.
   vi.spyOn(LigaturesAddon.prototype, "activate").mockImplementation(() => {});
   vi.spyOn(terminal, "registerCharacterJoiner").mockReturnValue(0);
   vi.spyOn(terminal, "focus").mockImplementation(() => {});
@@ -140,7 +139,6 @@ it("u6418b_a_fit_that_changes_the_columns_renders_the_rows_before_it_returns", (
   let cols = 100;
   vi.spyOn(FitAddon.prototype, "fit").mockImplementation(() => terminal.resize(cols, 24));
   emulator.show(document.body.appendChild(document.createElement("div")));
-  // jsdom has no renderer to fire onRender, so watch the render service's synchronous request.
   // SAFETY: xterm 6.1 keeps its render service on `_core` once opened, which `show` did above.
   const service = (terminal as Terminal & { _core: { _renderService: { refreshRows(a: number, b: number, sync: boolean): void } } })._core._renderService;
   const refresh = vi.spyOn(service, "refreshRows");

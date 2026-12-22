@@ -1,13 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#![allow(dead_code)]
-
-#[path = "e2e/daemon.rs"]
-mod daemon;
+use crate::daemon;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -257,10 +248,6 @@ async fn dv2_retained_revision_n2_with_worktrees_on_only_the_worktree_folders_ap
             .unwrap()["text"],
         "body revision two"
     );
-}
-
-fn refused(dir: &Path, data: &Path) -> (bool, String) {
-    refused_with(dir, data, Duration::from_secs(10), |_| {})
 }
 
 struct Refused {
