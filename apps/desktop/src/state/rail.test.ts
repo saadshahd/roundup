@@ -25,6 +25,26 @@ const open = async (tree: RailNode[], terminals: TerminalInfo[] = []) => {
 };
 
 describe("u3 Rail state", () => {
+  it("u3791c_a_refused_resumption_save_adds_no_rail_line", async () => {
+    const app = createFakeApp();
+    app.handlers["rail.tree"] = () => [door("a", "working", "reading")];
+    app.handlers["terminal.list"] = () => [];
+    let saves = 0;
+
+    const write = () => {
+      saves++;
+
+      return Promise.resolve("resumption refused");
+    };
+
+    const rail = createRailState(app, await connectEvents(app), undefined, undefined, { read: () => null, write });
+    await rail.settled();
+    flush();
+
+    expect(saves).toBe(1);
+    expect(rail.storageFailure()).toBeNull();
+  });
+
   it("s3806b_terminal_failure_retains_original_recovery_without_a_rail_row", async () => {
     const target = { id: "7", incarnation: "original" };
     const { app, rail } = await open([workstream("home"), workstream("elsewhere")], [info("7", target)]);

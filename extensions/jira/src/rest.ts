@@ -30,13 +30,21 @@ export type Reply<T> = { readonly ok: true; readonly value: T } | { readonly ok:
 
 export type Read = { readonly sprint: Sprint | null; readonly backlog: readonly Ticket[]; readonly owner: string };
 
-export type Jira = { readonly read: () => Promise<Reply<Read>> };
+export type Jira = {
+	readonly read: () => Promise<Reply<Read>>;
+	readonly move: (key: string, status: string) => Promise<Reply<null>>;
+	readonly add: (keys: readonly string[]) => Promise<Reply<null>>;
+};
 
 export type Send = (url: string, init: RequestInit) => Promise<Response>;
 
 type Query = Readonly<Record<string, string>>;
 
 type Get = <T>(path: string, schema: z.ZodType<T>, query?: Query) => Promise<Reply<T>>;
+
+type Written = { readonly transition: { readonly id: string } } | { readonly issues: readonly string[] };
+
+type Post = (path: string, body: Written) => Promise<Reply<null>>;
 
 type Place = { readonly owner: string; readonly board: number; readonly pointsFields: readonly string[] };
 
@@ -79,6 +87,8 @@ const BoardPage = Page.extend({ values: z.array(Board) }).transform(({ values, .
 
 const IssuePage = Page.extend({ issues: z.array(Issue) }).transform(({ issues, ...page }) => ({ ...page, items: issues }));
 
+const Transitions = z.object({ transitions: z.array(z.object({ id: z.string(), name: z.string(), to: z.object({ name: z.string() }) })) });
+
 const SprintPage = z.object({ values: z.array(ActiveSprint) });
 
 const hostOf = (site: string): string => site.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
@@ -94,20 +104,28 @@ const refused = async (path: string, response: Response): Promise<Reply<never>> 
 	return failed(response.status === 403 ? "forbidden" : "failed", line);
 };
 
-const getter =
-	(access: Access, send: Send): Get =>
-	async (path, schema, query = {}) => {
+const requester =
+	(access: Access, send: Send) =>
+	async <T>(path: string, init: { readonly method: string; readonly body?: Written; readonly query?: Query }, parse: (response: Response) => Promise<Reply<T>>): Promise<Reply<T>> => {
 		const host = hostOf(access.site);
 		const authorization = `Basic ${Buffer.from(`${access.email.trim()}:${access.apiToken.trim()}`).toString("base64")}`;
+		const headers = new Headers({ accept: "application/json", authorization });
+
+		if (init.body !== undefined) headers.set("content-type", "application/json");
 
 		try {
-			const response = await send(`https://${host}${path}?${new URLSearchParams(query)}`, { headers: { accept: "application/json", authorization }, signal: AbortSignal.timeout(WAIT_MS) });
+			const query = init.query === undefined ? "" : `?${new URLSearchParams(init.query)}`;
+			const request: RequestInit = { headers, signal: AbortSignal.timeout(WAIT_MS) };
+
+			if (init.method !== "GET") request.method = init.method;
+
+			if (init.body !== undefined) request.body = JSON.stringify(init.body);
+
+			const response = await send(`https://${host}${path}${query}`, request);
 
 			if (!response.ok) return await refused(path, response);
 
-			const read = schema.safeParse(await response.json().catch(() => null));
-
-			return read.success ? { ok: true, value: read.data } : failed("failed", `${path} did not answer the JSON read`);
+			return await parse(response);
 		} catch (error) {
 			const { message, cause } = Thrown.parse(error);
 			const code = cause?.code ?? "";
@@ -115,6 +133,20 @@ const getter =
 			return failed(UNTRUSTED.test(code) ? "untrusted" : "unreachable", `${host}: ${cause?.message || code || message}`);
 		}
 	};
+
+const getter =
+	(access: Access, send: Send): Get =>
+	async <T>(path: string, schema: z.ZodType<T>, query: Query = {}): Promise<Reply<T>> =>
+		requester(access, send)<T>(path, { method: "GET", query }, async (response): Promise<Reply<T>> => {
+			const read = schema.safeParse(await response.json().catch(() => null));
+
+			return read.success ? { ok: true, value: read.data } : failed("failed", `${path} did not answer the JSON read`);
+		});
+
+const poster =
+	(access: Access, send: Send): Post =>
+	(path, body) =>
+		requester(access, send)(path, { method: "POST", body }, async () => ({ ok: true, value: null }));
 
 const everyPage = async <T>(get: Get, path: string, schema: z.ZodType<{ total?: number | undefined; isLast?: boolean | undefined; items: T[] }>, query: Query = {}): Promise<Reply<readonly T[]>> => {
 	const items: T[] = [];
@@ -180,14 +212,21 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 		return { ok: true, value: place };
 	};
 
+	const given = async (): Promise<Reply<Access>> => {
+		const got = await access();
+		const missing = (["site", "email", "projectKey", "apiToken"] as const).filter((name) => got[name].trim() === "");
+
+		return missing.length > 0 ? { ok: false, failure: { kind: "unset", missing } } : { ok: true, value: got };
+	};
+
 	const read = async (): Promise<Reply<Read>> => {
-		const given = await access();
-		const missing = (["site", "email", "projectKey", "apiToken"] as const).filter((name) => given[name].trim() === "");
+		const opened = await given();
 
-		if (missing.length > 0) return { ok: false, failure: { kind: "unset", missing } };
+		if (!opened.ok) return opened;
 
-		const get = getter(given, send);
-		const place = await placeOf(get, given.projectKey.trim().toUpperCase());
+		const access = opened.value;
+		const get = getter(access, send);
+		const place = await placeOf(get, access.projectKey.trim().toUpperCase());
 
 		if (!place.ok) return place;
 
@@ -200,7 +239,7 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 			category: fields.status.statusCategory.key,
 			points: pointsFields.map((id) => z.number().safeParse(fields[id]).data).find((value) => value !== undefined) ?? null,
 			assignee: fields.assignee ? { id: fields.assignee.accountId, name: fields.assignee.displayName } : null,
-			url: `https://${hostOf(given.site)}/browse/${key}`,
+			url: `https://${hostOf(access.site)}/browse/${key}`,
 		});
 
 		const tickets = async (path: string): Promise<Reply<readonly Ticket[]>> => {
@@ -232,5 +271,43 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 		return { ok: true, value: { sprint: sprint.value, backlog: backlog.value, owner } };
 	};
 
-	return { read };
+	const move = async (key: string, status: string): Promise<Reply<null>> => {
+		const opened = await given();
+
+		if (!opened.ok) return opened;
+
+		const path = `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`;
+		const options = await getter(opened.value, send)(path, Transitions);
+
+		if (!options.ok) return options;
+
+		const wanted = options.value.transitions.find((transition) => transition.to.name === status) ?? options.value.transitions.find((transition) => transition.name === status);
+
+		if (wanted === undefined) return failed("failed", `${key} cannot move to ${status}; it can move to ${[...new Set(options.value.transitions.map((transition) => transition.to.name))].join(", ")}`);
+
+		return poster(opened.value, send)(path, { transition: { id: wanted.id } });
+	};
+
+	const add = async (keys: readonly string[]): Promise<Reply<null>> => {
+		const opened = await given();
+
+		if (!opened.ok) return opened;
+
+		const get = getter(opened.value, send);
+		const place = await placeOf(get, opened.value.projectKey.trim().toUpperCase());
+
+		if (!place.ok) return place;
+
+		const active = await get(`/rest/agile/1.0/board/${place.value.board}/sprint`, SprintPage, { state: "active" });
+
+		if (!active.ok) return active;
+
+		const sprint = active.value.values[0];
+
+		if (sprint === undefined) return failed("failed", "There is no active sprint to add to");
+
+		return poster(opened.value, send)(`/rest/agile/1.0/sprint/${sprint.id}/issue`, { issues: keys });
+	};
+
+	return { read, move, add };
 };

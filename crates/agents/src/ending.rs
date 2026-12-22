@@ -878,4 +878,52 @@ mod tests {
         assert!(began.elapsed() >= crate::CLEAN_EXIT_BOUND);
         assert_eq!(*kill.1.lock().unwrap(), vec![b"\x03\x03\x03".to_vec()]);
     }
+
+    #[tokio::test]
+    async fn dl11566e_a_stop_under_poll_load_replies_within_its_bound() {
+        let dir = tempfile::tempdir().unwrap();
+        let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
+        let typed = dir.path().join("typed");
+        let script = format!("cat > {}", typed.display());
+        let spawned = spawn_raw(&terminals, dir.path(), &script).await;
+        let kill = RecordedKill(typed, Default::default());
+        let (started, running) = std::sync::mpsc::channel();
+        let polls: Vec<_> = (0..20)
+            .map(|_| {
+                let started = started.clone();
+                std::thread::spawn(move || {
+                    let mut poll = rpc::busy::command("cat");
+                    poll.stdin(std::process::Stdio::piped());
+                    rpc::busy::counted(&mut poll, |poll| {
+                        let mut child = poll.spawn().unwrap();
+                        started.send(child.stdin.take().unwrap()).unwrap();
+                        child.wait().unwrap()
+                    })
+                })
+            })
+            .collect();
+        let inputs: Vec<_> = running.iter().take(20).collect();
+        tokio::time::pause();
+        let began = Instant::now();
+
+        crate::ending::kill_or_already_gone(&kill, &terminals, &spawned.id)
+            .await
+            .unwrap();
+
+        let took = began.elapsed();
+        assert!(
+            polls.iter().all(|poll| !poll.is_finished()),
+            "the polls still run"
+        );
+        drop(inputs);
+        for poll in polls {
+            poll.join().unwrap();
+        }
+        let bound = crate::CLEAN_EXIT_BOUND + crate::KILL_WAIT_BOUND;
+        assert!(took >= crate::CLEAN_EXIT_BOUND, "the program ignored it");
+        assert!(
+            took <= bound + std::time::Duration::from_secs(1),
+            "{took:?}"
+        );
+    }
 }
