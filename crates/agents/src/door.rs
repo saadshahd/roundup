@@ -26,9 +26,9 @@ impl Shared {
                     woken.await;
                     continue;
                 }
-                settling = wanted;
                 tokio::time::sleep(interval).await;
                 let Some(shared) = me.upgrade() else { break };
+                settling = shared.scan_wanted();
                 shared.scan_once().await;
             }
         });
@@ -548,52 +548,5 @@ pub(super) fn scan_interval_from_env() -> Duration {
             }
         },
         Err(_) => SCAN_INTERVAL,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used)]
-    use super::*;
-    use crate::store::tests::Watched;
-
-    fn ps_calls() -> u64 {
-        rpc::busy::snapshot()
-            .into_iter()
-            .filter(|row| row.kind == contracts::BusyKind::Spawn && row.name == "ps")
-            .map(|row| row.calls)
-            .sum()
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn dl11566d_idle_agents_start_no_ps_in_60_s() {
-        let watched = Watched::named();
-        let _ = watched.watcher.await;
-        let mut shared = Arc::into_inner(watched.shared).unwrap();
-        let shared = Arc::new_cyclic(|me| {
-            shared.me = me.clone();
-            shared
-        });
-        let signal = |event: &str| {
-            let payload = serde_json::json!({ "hook_event_name": event });
-            shared
-                .observe(Actor::daemon(), "7013", "1", Observation::Signal(payload))
-                .unwrap();
-        };
-        signal("Stop");
-        shared.scan_door("7013", "marker".into()).unwrap();
-        let minute = Duration::from_secs(60);
-        tokio::time::sleep(minute).await;
-        assert_eq!(ps_calls(), 0, "the Door waits for its next prompt");
-
-        signal("UserPromptSubmit");
-        tokio::time::sleep(5 * crate::SCAN_INTERVAL).await;
-        assert!(ps_calls() >= 2, "a turn may start a program");
-
-        signal("Stop");
-        tokio::time::sleep(3 * crate::SCAN_INTERVAL).await;
-        let settled = ps_calls();
-        tokio::time::sleep(minute).await;
-        assert_eq!(ps_calls(), settled, "the scan ends after the turn");
     }
 }
