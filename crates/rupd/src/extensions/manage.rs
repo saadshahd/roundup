@@ -99,7 +99,6 @@ impl Host {
             self.secrets.set(&account, &kept, &note)
         }
         .map_err(RpcError::internal)?;
-        // XM24: an error about the key that was missing no longer holds.
         if let Some(loaded) = self.state.lock().loaded.get_mut(&p.dir)
             && matches!(loaded.last_answer, LastAnswer::Failed { .. })
         {
