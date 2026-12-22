@@ -274,7 +274,6 @@ runs:
         key: ${{ steps.vendored.outputs.key }}
     - uses: taiki-e/install-action@just
       if: runner.environment != 'self-hosted'
-    # WL11651c: a runner holds one checkout, and the `node_modules` cache must hold the packages, not links to a store it does not save.
     - if: inputs.node != 'false'
       shell: bash
       run: echo pnpm_config_enable_global_virtual_store=false >>"$GITHUB_ENV"

@@ -1,6 +1,6 @@
 # U5741 Route control decisions
 
-Audited main: `ed0924b8e962e9f0e3d08ac7d17e2eb4e35c9d65`. This continues the inventory with three independently selectable Route controls. [catalogues/route-source.json](catalogues/route-source.json) retains source archives, actual descriptions, CLI help, both MCP role lists, isolated CLI calls, dated direction and replay. Candidate status authorizes no deletion. Default Message delivery, authority, real Agent Terminals, native continuation and Ask remain required.
+Audited main: `ed0924b8e962e9f0e3d08ac7d17e2eb4e35c9d65`. This continues the inventory with three independently selectable Route controls. [catalogues/route-source.json](https://github.com/saadshahd/roundup/blob/89e1b64bcb5122f5cbadd99fb7a32c79061854e6/docs/evidence/docs/audits/U5741/catalogues/route-source.json) retains source archives, actual descriptions, CLI help, both MCP role lists, isolated CLI calls, dated direction and replay. Candidate status authorizes no deletion. Default Message delivery, authority, real Agent Terminals, native continuation and Ask remain required.
 
 ## Entry points and decisions
 
