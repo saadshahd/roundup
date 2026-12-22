@@ -14,7 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     println!(
         "cargo:rustc-env=ROUNDUP_COMMIT={}",
-        build_stamp::stamp(&dir)
+        build_stamp::stamp(&dir, 12)
     );
     #[cfg(feature = "gpu-terminal")]
     {
