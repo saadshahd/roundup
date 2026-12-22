@@ -438,8 +438,7 @@ impl Shared {
                 } else {
                     // AF8717b: the work is saved to its ref before the directory goes.
                     git.remove_aside(&project, &worktree, false)
-                        .map(|aside| aside.map(|aside| worktree::delete_aside(&aside)))
-                        .map(|_| ())
+                        .map(|aside| aside.into_iter().for_each(worktree::delete_aside_later))
                 }
             })
             .await
