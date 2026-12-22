@@ -333,6 +333,35 @@ export const storedValue = <T>(key: string, schema: v.GenericSchema<unknown, T>,
   };
 };
 
+export const keptValue = <T extends object>(key: string, schema: v.GenericSchema<unknown, T>) => {
+  const storage = storedValue(key, schema);
+
+  const [written, setWritten] = createSignal<{ value: T } | null>(() => {
+    storageOpened();
+
+    return null;
+  });
+
+  let pending = 0;
+
+  return {
+    read: (): T | null => {
+      storageOpened();
+
+      return written()?.value ?? storage.read();
+    },
+    write: (value: T): void => {
+      setWritten({ value });
+      pending += 1;
+      void storage.write(value).then(failure => {
+        pending -= 1;
+
+        if (pending === 0 && failure === null) setWritten(null);
+      });
+    },
+  };
+};
+
 const draftValue = v.record(v.string(), v.union([
   v.string(), v.number(), v.boolean(), v.null(), v.array(v.string()),
 ]));

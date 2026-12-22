@@ -44,7 +44,7 @@ describe("pu10 the Project tab offers Call it a day and Pick up", () => {
     const daemon = app.of(path("api"));
     const sent = () => daemon.calls.filter(call => call.method === "agent.callItADay" || call.method === "agent.pickUp");
 
-    daemon.handlers["agent.callItADay"] = () => ({ asked: ["a"] });
+    daemon.handlers["agent.callItADay"] = () => ({ asked: ["a"], kept: [] });
     daemon.handlers["agent.pickUp"] = () => ({ started: [], failed: [] });
 
     open("api");

@@ -171,3 +171,23 @@ fn u9571f_a_question_drawn_after_the_silent_lapse_is_needs_you_then_idle() {
     assert_eq!(a.at(2, Observation::Screen(question)), Some(Kind::NeedsYou));
     assert_eq!(a.at(3, Observation::Screen(vec![])), Some(Kind::Idle));
 }
+
+#[test]
+fn sw11629b_a_tool_run_with_no_post_event_keeps_a_star_working_until_it_ends() {
+    let mut a = Clocked::new();
+    let tool = |a: &mut Clocked, ms: i64, event: &str| {
+        a.at(
+            ms,
+            Observation::Signal(json!({"hook_event_name": event, "tool_use_id": "t1"})),
+        )
+    };
+    a.signal(0, "UserPromptSubmit");
+    tool(&mut a, 100, "PreToolUse");
+    assert_eq!(a.title(200, "✳"), Some(Kind::Working));
+    assert_eq!(
+        a.at(200 + STAR_HOLD * 2, Observation::Tick),
+        Some(Kind::Working)
+    );
+    tool(&mut a, 300 + STAR_HOLD * 2, "PostToolUse");
+    assert_eq!(a.title(400 + STAR_HOLD * 2, "✳"), Some(Kind::Idle));
+}

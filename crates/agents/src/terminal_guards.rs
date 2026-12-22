@@ -16,8 +16,15 @@ impl Agents {
         self.shared.guard_reach(actor, id, itself)
     }
 
-    pub fn guard_terminal_own(&self, actor: &Actor, terminal: &str) -> Result<(), RpcError> {
-        self.shared.guard_terminal_own(actor, terminal)
+    pub fn guard_terminal_read(
+        &self,
+        actor: &Actor,
+        terminal: &str,
+        owner: Option<&str>,
+        pane_readable: bool,
+    ) -> Result<(), RpcError> {
+        self.shared
+            .guard_terminal_read(actor, terminal, owner, pane_readable)
     }
 
     pub fn not_a_terminal(&self, actor: &Actor, id: &str) -> RpcError {

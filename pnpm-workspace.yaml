@@ -4,7 +4,6 @@ packages:
   - "extensions/*"
   - "loop/agent-runners"
 
-# No parent release takes these fixes (Dependabot alerts on pnpm-lock.yaml, Z1).
 overrides:
   # #10, #11, #15 to #20: @excalidraw/excalidraw and @excalidraw/mermaid-to-excalidraw pin nanoid 3.3.3 and 4.0.2.
   "nanoid@<3.4": "^3.3.19"
