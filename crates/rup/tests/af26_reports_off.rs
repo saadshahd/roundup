@@ -1,4 +1,9 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 
 use std::path::Path;
 use std::process::Output;
@@ -31,7 +36,10 @@ fn stand_in(socket: &Path) {
                     } else {
                         json!({"jsonrpc":"2.0","id":request["id"],"result":null})
                     };
-                    write.write_all(format!("{reply}\n").as_bytes()).await.unwrap();
+                    write
+                        .write_all(format!("{reply}\n").as_bytes())
+                        .await
+                        .unwrap();
                 }
             });
         }
@@ -64,7 +72,9 @@ async fn af26_reports_off_prints_the_reason_then_the_settings_hint() {
         );
         assert_eq!(
             lines.next(),
-            Some("turn on Automatic reports in Settings, or open an Issue by hand with `gh issue create`")
+            Some(
+                "turn on Automatic reports in Settings, or open an Issue by hand with `gh issue create`"
+            )
         );
         assert!(!stderr.contains("rup help feedback draft"));
     }
