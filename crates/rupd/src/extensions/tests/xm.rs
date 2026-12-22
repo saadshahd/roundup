@@ -169,7 +169,7 @@ async fn xm1_the_all_extensions_tab_lists_each_bundled_and_installed_extension()
     assert_eq!(rows[0].name, "mine");
     assert_eq!(rows[0].source, ExtensionSource::Installed);
     assert_eq!(rows[0].version.as_deref(), Some("0.1.0"));
-    assert!(!rows[0].on);
+    assert!(rows[0].on);
     assert!(rows[0].chosen);
 }
 
@@ -184,7 +184,7 @@ async fn xm12_an_extension_named_ext_is_refused_with_one_problem() {
     let problems = fx.problems_after(Duration::from_millis(500)).await;
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].1.contains("reserved"), "{problems:?}");
-    assert!(fx.daemon.extensions.settings(&fx.daemon, "ext").is_err());
+    assert!(!fx.daemon.extensions.settings(&fx.daemon, "ext").unwrap().on);
 }
 
 fn source(folder: &std::path::Path, version: &str, uses: &[&str], marker: &std::path::Path) {
@@ -538,9 +538,11 @@ async fn xm26_an_app_wide_extension_is_on_in_every_project() {
         std::fs::write(dir.join("rup-extension.json"), manifest.to_string()).unwrap();
         std::fs::write(dir.join("index.mjs"), "export function register() {}").unwrap();
     }
-    crate::extensions::approvals::Approvals::load(Some(shared.path().join("extension-approvals.json")))
-        .record("everywhere", "everywhere", &[Capability::Decide])
-        .unwrap();
+    crate::extensions::approvals::Approvals::load(Some(
+        shared.path().join("extension-approvals.json"),
+    ))
+    .record("everywhere", "everywhere", &[Capability::Decide])
+    .unwrap();
     let first = project(&extensions(shared.path())).await;
     let second = project(&extensions(shared.path())).await;
     for dir in ["everywhere", "here"] {

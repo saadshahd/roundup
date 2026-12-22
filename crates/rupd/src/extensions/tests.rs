@@ -104,6 +104,14 @@ async fn open(
     daemon.extensions = super::Host::for_test(extensions(root.path()), node, timeout);
     let secrets = Arc::new(super::secrets::Memory::default());
     daemon.extensions.secrets = Arc::clone(&secrets) as _;
+    if let Ok(folders) = std::fs::read_dir(extensions(root.path())) {
+        for folder in folders.flatten() {
+            let name = folder.file_name().to_string_lossy().into_owned();
+            if name != "ext" {
+                daemon.agents.set_extension_on(&name, true).unwrap();
+            }
+        }
+    }
     let daemon = Arc::new(daemon);
     let (events, _) = daemon.subscribe();
     let socket = root.path().join("ext.sock");
