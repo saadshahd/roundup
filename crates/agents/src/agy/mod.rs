@@ -11,7 +11,7 @@ mod models;
 
 pub use approval::{Authority, Rules, Settlement, decision, deny};
 pub(crate) use hook::{cut, launch_ack, owns, read_stop, see, writes};
-pub(crate) use launch::{Request, discard, launch};
+pub(crate) use launch::{BIN, Request, discard, launch};
 pub(crate) use limit::{group_of, read_limits};
 pub(crate) use models::{engine, is_family_level, is_tier, models, quota_headroom};
 

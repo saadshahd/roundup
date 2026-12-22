@@ -509,8 +509,8 @@ fn ay2_the_bin_comes_from_the_roundup_override_and_a_missing_one_is_refused() {
     let own = setup.rup.parent().unwrap().join("my-agy");
     std::fs::copy(setup.rup.parent().unwrap().join("agy"), &own).unwrap();
     let var = |name: &str| (name == "ROUNDUP_AGY_BIN").then(|| own.clone().into_os_string());
-    assert_eq!(launch::bin(var), own.as_os_str());
-    assert_eq!(launch::bin(|_| Some(OsString::new())), "agy");
+    assert_eq!(launch::BIN.named(var), own.as_os_str());
+    assert_eq!(launch::BIN.named(|_| Some(OsString::new())), "agy");
     let none = |name: &str| (name == "PATH").then(|| OsString::from("/nonexistent"));
     let err = launch_with(none, &setup.request()).unwrap_err();
     assert!(err.message.contains("agy") && err.message.contains("ROUNDUP_AGY_BIN"));

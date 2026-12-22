@@ -299,6 +299,11 @@ pub fn check_listed(
             && !(what == "model"
                 && offer.id == agy::engine().0
                 && (agy::is_tier(id) || agy::is_family_level(id)))
+            && !(what == "model"
+                && claude_code::engines()
+                    .iter()
+                    .any(|(engine, _)| *engine == offer.id)
+                && claude_code::is_full_id(id))
         {
             let offered: Vec<&str> = listed.iter().map(|choice| choice.id.as_str()).collect();
             let why = if what == "model" && offer.id == opencode::engine().0 {
@@ -601,6 +606,36 @@ mod tests {
             let err = check_engine(Some(engine)).unwrap_err();
             assert_eq!(err.code, code::INVALID_PARAMS);
         }
+    }
+
+    #[test]
+    fn mi11680a_a_full_id_of_a_listed_tier_is_accepted() {
+        for id in [
+            "claude-opus-5-6",
+            "claude-sonnet-5-5",
+            "claude-haiku-5",
+            "claude-opus-5-6[1m]",
+        ] {
+            assert!(check_listed(None, Some(id), None).is_ok(), "{id}");
+            assert!(
+                check_listed(Some("claude-code"), Some(id), None).is_ok(),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn mi11680b_an_unlisted_tier_a_bare_prefix_and_a_suffixed_id_are_refused() {
+        for id in [
+            "claude-gpt-5",
+            "claude-opus",
+            "claude-opus-5-6-preview",
+            "opus-5-6",
+        ] {
+            let err = check_listed(None, Some(id), None).unwrap_err();
+            assert_eq!(err.code, code::INVALID_PARAMS, "{id}");
+        }
+        assert!(check_listed(Some("codex"), Some("claude-opus-5-6"), None).is_err());
     }
 
     #[test]
