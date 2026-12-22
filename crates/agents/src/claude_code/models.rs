@@ -28,6 +28,22 @@ pub fn models() -> &'static [(&'static str, &'static str)] {
     &MODELS
 }
 
+pub fn is_full_id(id: &str) -> bool {
+    let id = id.strip_suffix("[1m]").unwrap_or(id);
+    let Some(rest) = id.strip_prefix("claude-") else {
+        return false;
+    };
+    let Some((tier, version)) = rest.split_once('-') else {
+        return false;
+    };
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    MODELS.iter().any(|(listed, _)| *listed == tier)
+        && match version.split_once('-') {
+            None => number(version),
+            Some((major, minor)) => number(major) && number(minor),
+        }
+}
+
 /// A36: the Efforts this Adapter offers, as `(id, label)`.
 pub fn efforts() -> &'static [(&'static str, &'static str)] {
     &EFFORTS

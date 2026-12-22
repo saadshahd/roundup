@@ -191,7 +191,6 @@ export const copy = {
   blocks: sharedCopy.blocks,
   resume: sharedCopy.resume,
   edit: sharedCopy.editAction,
-  saving: sharedCopy.saving,
   done: sharedCopy.done,
   walkNext: "Next",
   walkFinish: "Finish",

@@ -1,5 +1,6 @@
 use super::*;
 use provenance::now_ms;
+use std::collections::HashMap;
 
 #[derive(Clone, Default)]
 pub(crate) struct IdSet(fixedbitset::FixedBitSet);
@@ -99,8 +100,7 @@ pub(super) struct Inner {
     pub(super) delivery: tokio::sync::RwLock<()>,
     pub(super) typing: Mutex<IdSet>,
     pub(super) handed: Mutex<Vec<crate::handover::Handed>>,
-    pub(super) inbox_written: Mutex<IdSet>,
-    pub(super) rewrite: Mutex<IdSet>,
+    pub(super) inbox_written: Mutex<HashMap<u32, i64>>,
     pub(super) snapshotted: Mutex<std::collections::HashSet<(String, i64)>>,
     pub(super) failures: Mutex<failure::Failures>,
     pub(super) rail_changes: std::sync::atomic::AtomicU64,
@@ -155,7 +155,6 @@ impl Messages {
             handed: Mutex::default(),
             inbox_written: Mutex::default(),
             snapshotted: Mutex::default(),
-            rewrite: Mutex::default(),
             failures: Mutex::default(),
             waiting: Mutex::default(),
             urgent: Mutex::default(),

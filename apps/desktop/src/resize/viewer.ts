@@ -1,6 +1,6 @@
-import { createSignal, untrack } from "solid-js";
+import { untrack } from "solid-js";
 import * as v from "valibot";
-import { storageOpened, storageSchema, storedValue } from "../state/storage";
+import { keptValue, storageSchema } from "../state/storage";
 
 const finite = v.pipe(v.number(), v.finite());
 
@@ -23,34 +23,10 @@ const schema = storageSchema("roundup:viewer", v.object({
 
 export type Viewer = v.InferOutput<typeof schema>;
 
-const storage = storedValue("roundup:viewer", schema);
-
-// A reopened store is the truth again; what this App wrote is read back from it.
-const [written, setWritten] = createSignal<Viewer | null>(() => {
-  storageOpened();
-
-  return null;
-});
+const kept = keptValue("roundup:viewer", schema);
 
 /** U100, U389, U390, U370, U373, U4698a: the viewer state, stored once for the App, so every Project shows the same layout. */
-export const viewer = (): Viewer => {
-  storageOpened();
+export const viewer = (): Viewer => kept.read() ?? v.parse(schema, {});
 
-  return written() ?? storage.read() ?? v.parse(schema, {});
-};
-
-let pending = 0;
-
-/** Keeps part of the viewer state for every Project; a failed write leaves the shown state as the user made it. */
-export const saveViewer = (patch: Partial<Viewer>): void => {
-  const next = { ...untrack(viewer), ...patch };
-
-  setWritten(next);
-  pending += 1;
-  void storage.write(next).then((failure) => {
-    pending -= 1;
-
-    // The stored record is the truth once every write has landed; a refused write keeps what the user made.
-    if (pending === 0 && failure === null) setWritten(null);
-  });
-};
+/** Keeps part of the viewer state for every Project. */
+export const saveViewer = (patch: Partial<Viewer>): void => kept.write({ ...untrack(viewer), ...patch });
