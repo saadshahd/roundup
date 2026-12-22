@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// The filename is pinned by a scenario; this observer starts no Daemon.
 import { cleanup, fireEvent, screen } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { mountTodos, todo, todoCallsTo } from "../todos/testHarness";

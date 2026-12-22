@@ -43,7 +43,6 @@ export const mountApp = async (prepare: (app: FakeApp) => void = () => {}, clock
   app.handlers["terminal.snapshot"] = () => ({ cols: 100, rows: 30, after: 0, data: "" });
   prepare(app);
 
-  // An empty read record keeps the fake Daemon's Pads unread, above the folds; a Project with no record counts them read.
   padReadStorage("/p").write({});
 
   const drafts = createProjectDrafts();

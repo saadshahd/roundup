@@ -16,7 +16,6 @@ const open = () => {
   const terminal = spy.mock.instances[0]!;
 
   spy.mockRestore();
-  // xterm keeps no selection until it is open, and jsdom has no matchMedia for it.
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
   emulator.show(document.body.appendChild(document.createElement("div")), false);
 
@@ -44,7 +43,6 @@ it("u514_a_turn_keeps_its_rows_through_resize_and_scrollback", async () => {
 
   terminal.resize(80, 5);
   await write(turn("ls", ["a"]) + turn("cat", Array.from({ length: 12 }, (_, i) => `row ${i}`)));
-  // The first Turn has scrolled out of the 5-row screen but not out of scrollback.
   expect(emulator.turns().map((t) => t.first)).toEqual([0, 2]);
   terminal.resize(10, 5);
   expect(emulator.turns().map((t) => t.first)).toEqual([0, 2]);

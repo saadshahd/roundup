@@ -4,7 +4,6 @@ import { Icon } from "../ink/Icon";
 import { Tip } from "../ui/Tip";
 import { copy } from "./copy";
 
-/** Only a CI Agent has a `place`; its Terminal takes no input and no size from the pane. */
 export const readOnlyIn = (nodes: readonly RailNode[], terminal: string): boolean => nodes.some(node => node.kind === "agent" && node.terminal_id === terminal && node.place !== undefined);
 
 export const ReadOnlyMark = (props: { selected: RailNode | null; terminal: string | null }) => (

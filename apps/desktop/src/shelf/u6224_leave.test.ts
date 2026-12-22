@@ -17,7 +17,6 @@ it("u6224_a_press_in_the_centre_closes_the_peek_and_reaches_the_terminal", async
   await evaluate("document.activeElement.blur()");
   await toEdge();
   await waitFor("peek");
-  // Before any pointer move can start the grace: the press alone closes the peek, and it is not swallowed.
   expect(await dispatch(".xterm-screen", "pointerdown")).toEqual({ phase: "closed", prevented: false });
   await toCentre();
   await toEdge();

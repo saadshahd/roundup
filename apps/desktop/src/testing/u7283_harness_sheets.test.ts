@@ -19,7 +19,6 @@ describe("U7283a the harness loads what the entry loads", () => {
     expect(LIST.indexOf("./tokens.css")).toBeGreaterThan(0);
     expect(importsOf(read("../main.tsx"))).toContain("./sheets");
     expect(importsOf(read("./harness.tsx"))).toContain("../sheets");
-    // A sheet imported beside the list would reach one page and not the other.
     expect(importsOf(read("../main.tsx")).filter(path => path.endsWith(".css"))).toEqual([]);
     expect(importsOf(read("./harness.tsx")).filter(path => path.endsWith(".css") && !path.startsWith("./todoWorstCase"))).toEqual([]);
   });
@@ -36,7 +35,6 @@ rendered("U7283a the harness page", () => {
     await page.until(`() => Boolean(document.querySelector('.window'))`);
 
     const loaded = await page.call<string[]>(`() => [...document.querySelectorAll('style[data-vite-dev-id]')].map(el => el.dataset.viteDevId)`);
-    // A dev id is the sheet's path, so a list entry names the sheet by its tail.
     const tail = (path: string) => path.replace(/^\.\//, "").replace(/^@ui-sdk\/core\//, "");
     const seen = LIST.map(entry => loaded.findIndex(id => (id.split("?")[0] ?? "").endsWith(`/${tail(entry)}`)));
 
@@ -73,7 +71,6 @@ describe("U7283b D1 and D2 judge the App's own styles", () => {
     sheet(".rail-row { padding-top: 9.75px; }");
     expect(runChecks().D2.status).toBe("fail");
 
-    // A Token override of the vendor value is the App's, judged as any App value.
     document.querySelectorAll("style[data-u7283]:not([data-vite-dev-id])").forEach(el => el.remove());
     sheet(".rail-row { padding-top: var(--space-2); }");
     expect(runChecks().D2.status).toBe("pass");

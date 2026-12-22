@@ -106,7 +106,6 @@ export const HintLine = () => {
   const actions = createMemo(() => captureActions(focus()));
   const place = createMemo(() => placeAt(focus()));
 
-  // `hintsFor` builds new rows on each call, so the memo holds while they read the same: a key registered elsewhere, as when a view opens, rebuilds no hint.
   const hints = createMemo(() => {
     if (modalOpen()) return [];
 
@@ -142,7 +141,6 @@ export const HintLine = () => {
   createEffect(
     () => [hints(), actions()],
     () => {
-      // Fitting reads layout, so it waits for the frame instead of lengthening the task that holds a cut.
       requestAnimationFrame(fit);
     },
   );
@@ -152,7 +150,6 @@ export const HintLine = () => {
 
     if (line) resize.observe(line);
 
-    // Both events settle in a microtask, when `activeElement` is where focus went.
     const sync = () =>
       queueMicrotask(() => {
         if (!line?.contains(document.activeElement))
