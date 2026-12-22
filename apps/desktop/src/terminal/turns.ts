@@ -1,5 +1,6 @@
 import { copy } from "./copy";
 import type { IDisposable, IMarker, Terminal } from "@xterm/xterm";
+import { rowAt } from "./rows";
 
 /** U514: one command of a shell Terminal, as buffer rows from its prompt to its last line of output. */
 export type TurnRows = { first: number; last: number; exit: number | null; cwd: string | null; command: string | null };
@@ -146,7 +147,7 @@ export const attachTurns = (terminal: Terminal, select: (first: number, last: nu
 
       const strip = (turn.gutter ??= newStrip((shift) => choose(turn, shift)));
 
-      const command = buffer.getLine(turn.start.line)?.translateToString(true).trim();
+      const command = rowAt(buffer, turn.start.line)?.translateToString(true).trim();
 
       // Percentages of the strips' own height, which is the screen's: no layout read.
       const next = {
@@ -178,7 +179,7 @@ export const attachTurns = (terminal: Terminal, select: (first: number, last: nu
     const lines: string[] = [];
 
     for (let at = row; at <= last; at += 1) {
-      const text = buffer.getLine(at)?.translateToString(true, at === row ? column : 0, at === last ? buffer.cursorX : undefined) ?? "";
+      const text = rowAt(buffer, at)?.translateToString(true, at === row ? column : 0, at === last ? buffer.cursorX : undefined) ?? "";
 
       lines.push(text);
     }

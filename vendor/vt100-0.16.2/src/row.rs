@@ -24,6 +24,31 @@ impl Row {
             .unwrap()
     }
 
+    pub fn from_kept(
+        kept: &[crate::Cell],
+        cols: u16,
+        wrapped: bool,
+        source: Option<u64>,
+    ) -> Self {
+        let mut cells = Vec::with_capacity(usize::from(cols));
+        cells.extend_from_slice(kept);
+        cells.resize(usize::from(cols), crate::Cell::new());
+        Self {
+            cells,
+            wrapped,
+            source,
+        }
+    }
+
+    pub fn without_blank_tail(&self) -> &[crate::Cell] {
+        let kept = self
+            .cells
+            .iter()
+            .rposition(|cell| !cell.is_blank())
+            .map_or(0, |last| last + 1);
+        &self.cells[..kept]
+    }
+
     pub fn clear(&mut self, attrs: crate::attrs::Attrs) {
         self.source = None;
         for cell in &mut self.cells {

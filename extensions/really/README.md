@@ -16,7 +16,7 @@ Each answer gives up after 5 s. The stop judge sends the model only the question
 | Stop judge | on | The provider's answer decides an unclear stop |
 | Permission advice | off | Each child permission prompt gets a verdict in `decide.log`; a risk at or under 0.2 allows the prompt within 3 s, and every other prompt waits for the user |
 | Decision model | `typesafe/jev-latest` | A `typesafe/`, `openrouter/` or `openai/` model |
-| Decision-model key | empty | Saved in the Keychain; empty, really reads `TYPESAFE_API_KEY`, `OPENROUTER_API_KEY` or `OPENAI_API_KEY` by the model's vendor |
+| Decision-model key | empty | Saved in the Keychain and read when a question is asked; empty, really reads `TYPESAFE_API_KEY`, `OPENROUTER_API_KEY` or `OPENAI_API_KEY` by the model's vendor |
 | Gateway address | empty | An OpenAI-compatible gateway's URL; set, it needs no key |
 | Gateway headers | none | Header names and values sent on every call; each value stays in the Keychain |
 | Command that prints a token | empty | Runs in your login shell once you press Allow for "Run a command you set"; its output is the token |
@@ -35,3 +35,4 @@ Each toggle on costs one model call per question it asks. really keeps each answ
 2. Copy `rup-extension.json` and `dist/` to `~/.roundup/extensions/really/`.
 3. Save the model's key in Settings. roundup opened from Finder takes only `PATH` from your login shell, so a key you export there does not reach it.
 4. Approve its `decide` use and turn it on.
+5. Let an Agent stop with a question. The really page in Settings then shows the last answer's time, point, verdict and latency, or the last error and its cause.

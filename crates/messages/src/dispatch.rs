@@ -65,9 +65,6 @@ fn require_kind(value: &Value) -> Result<(), RpcError> {
     match value.get("kind") {
         Some(Value::String(kind)) if kind == "note" || kind == "question" => Ok(()),
         Some(_) => Err(refusal("must be")),
-        None if value.get("replyTo").is_some_and(|reply| !reply.is_null()) => {
-            Err(refusal("is required with replyTo and must be"))
-        }
         None => Ok(()),
     }
 }

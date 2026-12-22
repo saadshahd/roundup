@@ -1,3 +1,6 @@
+use std::borrow::Cow;
+
+use crate::row::Row;
 use crate::term::BufWrite as _;
 
 #[derive(Clone, Debug)]
@@ -10,7 +13,7 @@ pub struct Grid {
     scroll_bottom: u16,
     origin_mode: bool,
     saved_origin_mode: bool,
-    scrollback: std::collections::VecDeque<crate::row::Row>,
+    scrollback: crate::history::History,
     scrollback_len: usize,
     scrollback_offset: usize,
 }
@@ -26,7 +29,7 @@ impl Grid {
             scroll_bottom: size.rows - 1,
             origin_mode: false,
             saved_origin_mode: false,
-            scrollback: std::collections::VecDeque::new(),
+            scrollback: crate::history::History::default(),
             scrollback_len,
             scrollback_offset: 0,
         }
@@ -156,22 +159,21 @@ impl Grid {
         );
     }
 
-    pub fn visible_rows(&self) -> impl Iterator<Item = &crate::row::Row> {
-        let scrollback_len = self.scrollback.len();
+    pub fn visible_rows(&self) -> impl Iterator<Item = Cow<'_, Row>> {
         let rows_len = self.rows.len();
         self.scrollback
-            .iter()
-            .skip(scrollback_len - self.scrollback_offset)
+            .rows(self.scrollback.len() - self.scrollback_offset)
+            .map(Cow::Owned)
             // when scrollback_offset > rows_len (e.g. rows = 3,
-            // scrollback_len = 10, offset = 9) the skip(10 - 9)
-            // will take 9 rows instead of 3. we need to set
-            // the upper bound to rows_len (e.g. 3)
+            // scrollback_len = 10, offset = 9) the history gives 9 rows
+            // instead of 3. we need to set the upper bound to rows_len (e.g. 3)
             .take(rows_len)
             // same for rows_len - scrollback_offset (e.g. 3 - 9).
             // it'll panic with overflow. we have to saturate the subtraction.
             .chain(
                 self.rows
                     .iter()
+                    .map(Cow::Borrowed)
                     .take(rows_len.saturating_sub(self.scrollback_offset)),
             )
     }
@@ -180,8 +182,8 @@ impl Grid {
         self.rows.iter()
     }
 
-    pub fn scrollback_rows(&self) -> impl Iterator<Item = &crate::row::Row> {
-        self.scrollback.iter()
+    pub fn scrollback_rows(&self) -> impl Iterator<Item = Row> + '_ {
+        self.scrollback.rows(0)
     }
 
     pub fn drawing_rows_mut(
@@ -190,7 +192,7 @@ impl Grid {
         self.rows.iter_mut()
     }
 
-    pub fn visible_row(&self, row: u16) -> Option<&crate::row::Row> {
+    pub fn visible_row(&self, row: u16) -> Option<Cow<'_, Row>> {
         self.visible_rows().nth(usize::from(row))
     }
 
@@ -212,7 +214,15 @@ impl Grid {
     }
 
     pub fn visible_cell(&self, pos: Pos) -> Option<&crate::Cell> {
-        self.visible_row(pos.row).and_then(|r| r.get(pos.col))
+        let row = usize::from(pos.row);
+        match row.checked_sub(self.scrollback_offset) {
+            Some(drawn) => self.rows.get(drawn)?.get(pos.col),
+            None if row < self.rows.len() => {
+                let first = self.scrollback.len() - self.scrollback_offset;
+                self.scrollback.cell(first + row, pos.col)
+            }
+            None => None,
+        }
     }
 
     pub fn drawing_cell(&self, pos: Pos) -> Option<&crate::Cell> {
@@ -231,9 +241,7 @@ impl Grid {
     /// Sets the history bound and drops the oldest lines beyond it.
     pub fn set_scrollback_len(&mut self, len: usize) {
         self.scrollback_len = len;
-        while self.scrollback.len() > len {
-            self.scrollback.pop_front();
-        }
+        self.scrollback.keep_newest(len);
         self.scrollback_offset = self.scrollback_offset.min(self.scrollback.len());
     }
 
@@ -314,7 +322,7 @@ impl Grid {
             let i = i.try_into().unwrap();
             let (new_pos, new_attrs) = row.write_contents_diff(
                 contents,
-                prev_row,
+                &prev_row,
                 0,
                 self.size.cols,
                 i,
@@ -622,22 +630,11 @@ impl Grid {
 
     pub fn scroll_up(&mut self, count: u16) {
         for _ in 0..(count.min(self.size.rows - self.scroll_top)) {
-            let removed = self.rows.remove(usize::from(self.scroll_top));
+            let mut blank = self.rows.remove(usize::from(self.scroll_top));
             let keeps = self.scrollback_len > 0 && !self.scroll_region_active();
-            // The row that leaves the screen (or the oldest history row it
-            // displaces) becomes the blank row, so a full scroll allocates nothing.
-            let mut blank = if keeps && self.scrollback.len() >= self.scrollback_len {
-                let oldest = self.scrollback.pop_front();
-                self.scrollback.push_back(removed);
-                oldest.unwrap_or_else(|| self.new_row())
-            } else if keeps {
-                self.scrollback.push_back(removed);
-                self.new_row()
-            } else {
-                removed
-            };
-            while self.scrollback.len() > self.scrollback_len {
-                self.scrollback.pop_front();
+            if keeps {
+                self.scrollback.keep_newest(self.scrollback_len - 1);
+                self.scrollback.push(&blank);
             }
             if keeps && self.scrollback_offset > 0 {
                 self.scrollback_offset = self.scrollback.len().min(self.scrollback_offset + 1);

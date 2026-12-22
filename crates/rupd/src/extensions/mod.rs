@@ -125,6 +125,7 @@ struct Loaded {
     health: Option<String>,
     /// HU9: the settings its manifest declares.
     settings: Vec<contracts::extension::SettingDecl>,
+    last_answer: contracts::extension::LastAnswer,
     /// HU10: the one line its manifest gives for what it does.
     description: Option<String>,
     /// HU9, JR22: it has a switch this Project has not turned on, so it runs nowhere here.
@@ -401,6 +402,7 @@ impl Host {
                     shown: None,
                     health: None,
                     settings: manifest.settings.clone(),
+                    last_answer: contracts::extension::LastAnswer::default(),
                     description: manifest.description.clone(),
                     off: false,
                     bundled,
@@ -455,7 +457,6 @@ impl Host {
             &module,
             manifest.granted.clone(),
             log.as_deref(),
-            &self.secret_env(manifest),
         ) {
             Ok(started) => started,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -591,6 +592,7 @@ impl Host {
             return match function {
                 "get" => self.settings_get(daemon, manifest),
                 "set" => self.settings_set(daemon, manifest, params),
+                "secret" => self.settings_secret(manifest, &params),
                 _ => Err(RpcError::method_not_found(path)),
             };
         }
