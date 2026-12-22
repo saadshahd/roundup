@@ -1,4 +1,3 @@
-// First, so the list loads before any component imports its own sheet.
 import "../sheets";
 import { Menu } from "../ui/Menu";
 import type { MenuItem } from "../app/seam";
@@ -30,14 +29,12 @@ import "./todoWorstCase.styles.css";
 declare global {
   interface Window {
     __fake: Controls;
-    /** The Rail has no Overview row, so a test clears the selection through the open Project. */
     __select: (id: string | null) => void;
     __question: typeof questionProbe;
     __terminals: Map<string, Emulator>;
     __firstRun?: { cancelNextChoice: () => void };
     __checks: () => Checks;
     __axe: () => Promise<AxeResult>;
-    /** Solid's `flush`: a test that holds the page's microtasks runs the update a write queued, as a synchronous one would. */
     __flush: () => void;
   }
 }
@@ -96,7 +93,6 @@ const mount = (app: AppSeam) => {
     window.__fake.app.opened.project = { ...source, name: "Payments and reconciliation workspace" };
   }
 
-  // Chromium has no native host menu, so the Ark primitive stands in at the same seam.
   const [nativeMenu, setNativeMenu] = createSignal<{ items: MenuItem[]; x: number; y: number; answer: (id: string | null) => void } | null>(null);
 
   if (query.get("menu") === "1") app.showContextMenu = (items, x, y) => new Promise(resolve => setNativeMenu({ items, x, y, answer: resolve }));
@@ -116,7 +112,6 @@ const mount = (app: AppSeam) => {
   window.__terminals = new Map();
   const requested = new Set<string>();
 
-  // The query is read once: prepareIdle runs in an effect, which owns no computation.
   const inspection = (open: import("../state/connectedProject").ConnectedProject) => {
     if (query.get("tabs") === "1") open.showView("terminal-tabs");
   };

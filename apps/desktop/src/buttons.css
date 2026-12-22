@@ -1,6 +1,3 @@
-/* The five button kinds (docs/design-system.md, "Click targets"). Every `button` takes its look from here and from no other stylesheet: a component sets layout and, through the `--button-*` hooks below, a rest surface, an inline pad and a radius. */
-
-/* Any button, including the buttons inside a row (a Rail or Shelf row, a Todo's title), which take no `data-button`: plain text on no surface. */
 button {
   --button-surface: var(--transparent);
   --button-inline: 0;
@@ -21,13 +18,11 @@ button {
   cursor: pointer;
 }
 
-/* An action caption stays on one line at its own width; the message or name beside it gives way. */
 [data-button] {
   flex-shrink: 0;
   white-space: nowrap;
 }
 
-/* A button that holds a row's content wraps; its height is its 18 px lines plus equal block padding, so rows sit 12 px apart whatever their line count. */
 [data-button][data-wrap] {
   flex-shrink: 1;
   white-space: normal;
@@ -91,7 +86,6 @@ button {
   color: var(--red);
 }
 
-/* Keyboard focus shows the hover ink; no control draws a ring. */
 button:is(:hover, :focus-visible):not([aria-disabled="true"]),
 [data-button="quiet"]:is(:hover, :focus-visible):not([aria-disabled="true"]),
 [data-button="row-action"]:is(:hover, :focus-visible):not([aria-disabled="true"]),
@@ -100,9 +94,6 @@ button:is(:hover, :focus-visible):not([aria-disabled="true"]),
   color: var(--text);
 }
 
-/* Every button answers with ink only: no fill, box or padding on hover, and a press dims the ink. */
-/* Opacity also reaches independently coloured Glyphs and filled controls whose label overrides the pressed ink. */
-/* Sortable ends the transient press when dragging begins, leaving only the row's selected wash. */
 :is(button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="treeitem"])[data-pressed="true"]:not(input, :disabled, [aria-disabled="true"], [data-disabled]):where(:not([data-dnd-dragging], [data-dnd-dragging] *)) {
   color: var(--ink-pressed);
   opacity: var(--press-opacity);
@@ -131,7 +122,6 @@ button[data-feedback="ink"][data-pressed="true"]:not([aria-disabled="true"]) {
   color: var(--text);
 }
 
-/* Disabled stays focusable and keeps `aria-disabled`, so its reason can be read as its `title`. */
 button[aria-disabled="true"] {
   color: var(--disabled);
   cursor: default;
@@ -151,7 +141,6 @@ button[aria-disabled="true"] {
   color: var(--ink-pressed);
 }
 
-/* The strip's edge cap keeps its opaque rest surface and answers with ink only; its nested mark owns the Ink tone. */
 .strip-edge[data-tone]:where(:not([aria-disabled="true"])) {
   color: var(--grey);
 }
@@ -199,7 +188,6 @@ button[aria-disabled="true"] {
   color: var(--grey);
 }
 
-/* Native visible inputs retain their own hit area and activation. */
 input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-disabled="true"]) {
   opacity: var(--press-opacity);
   transition: none;
@@ -210,7 +198,6 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   font-family: var(--font-mono); /* taste-skill-ignore: design-system.md requires mono for action captions. */
 }
 
-/* A content name keeps the same face inside an action or navigation control, as do a Todo's meta values, Pad names and change count, and a Toast's message, which is content and no action caption. */
 .tab-name, .tab-name *, .app-picker-value, .shelf-group-name, .overview-name,
 .todo-meta, .todo-meta *,
 [data-button].todo-ref-link, [data-button].todo-ref-link *,
@@ -223,7 +210,6 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   --button-radius: 0;
 }
 
-/* The one-line rule covers captions only: a button that holds a row's content keeps wrapping and shrinking. */
 [data-button].made-open,
 [data-button].todo-ref-link {
   flex-shrink: 1;

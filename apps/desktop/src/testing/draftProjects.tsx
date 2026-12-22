@@ -29,7 +29,6 @@ export const openDraftProjects = async () => {
   const view = render(() => createComponent(App, {
     app, reducedMotion: () => false, clock: () => 0,
     createEmulator: (id) => {
-      // A component reads the Project authority at render, where an owner holds the context; the App provides it once, above the header and every Pane.
       authority ??= useContext(ProjectDraftsContext);
       seen.push(useConnectedProject());
 
@@ -37,7 +36,6 @@ export const openDraftProjects = async () => {
     },
   }));
 
-  // A Project's Pane stays mounted across switches, so its newest connection is the one the last Terminal created for it saw.
   const connection = (index: number) => seen.filter((open) => open.project.path === paths[index]).at(-1);
 
   const select = async (index: number) => {

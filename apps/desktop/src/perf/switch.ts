@@ -5,7 +5,6 @@ type Watch = { kind: "open" | "switch"; at: number; done: () => boolean; timer: 
 
 type SwitchEntry = { value: string; outcome: "pending" | "sample" | "dropped" };
 
-/** A normal bundle must not contain this string. */
 export const SWITCH_PROBE = "roundup-switch-probe";
 
 declare global {
@@ -14,8 +13,6 @@ declare global {
   }
 }
 
-/** `start` must run before the App mounts: the key registry's listener stops the chord's `K`, and a window listener added after it never hears it.
- * It only reads the DOM, so a Door or Group entry, which brings no Terminal of its own, ends as a dropped sample. */
 export const createSwitchProbe = (
   now: () => number,
   root: Document = document,
@@ -104,7 +101,6 @@ export const createSwitchProbe = (
 
     if (!value || value.startsWith("action:") || shown(value)) return;
 
-    // The pane's Terminal before the switch must not satisfy the wait.
     const before = root.querySelector(".pane-screen [data-terminal]");
     const terminal = value.startsWith("terminal:");
 

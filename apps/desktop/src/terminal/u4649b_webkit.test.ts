@@ -60,7 +60,6 @@ it("u4649b_webkit_arabic_rows_end_inside_the_terminal", async () => {
       });
     }, rows);
 
-    // A thrown error, not `expect`: U4649b orders this drawn-extent guard, which the web-assertion lint's baseline cannot take.
     if (overshoot.length !== rows.length) throw new Error(`drew ${overshoot.length} rows of ${rows.length}`);
 
     const past = overshoot.findIndex(over => over > 0.5);
