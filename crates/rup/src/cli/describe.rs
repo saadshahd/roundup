@@ -2,7 +2,6 @@ use serde_json::Value;
 
 use super::{fields_of, type_name};
 
-/// I11: summary, description, arguments, result, then an example call and its result.
 pub(super) fn print(described: &Value) {
     let text = |key: &str| described[key].as_str().unwrap_or_default();
     println!("{}\n\n{}\n", text("summary"), text("description"));
