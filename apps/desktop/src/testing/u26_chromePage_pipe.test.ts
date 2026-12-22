@@ -8,8 +8,6 @@ it("u26_a_live_browser_with_closed_devtools_pipes_rejects_page_creation", async 
   const dir = mkdtempSync(join(tmpdir(), "u26-pipe-"));
   const browser = join(dir, "browser.mjs");
 
-  // Close the request socket without reading its queued bytes, forcing a
-  // reset, then close the reply socket. The browser itself remains alive.
   writeFileSync(browser, `#!/usr/bin/env node
 import { closeSync } from 'node:fs';
 closeSync(3);
@@ -28,8 +26,6 @@ it("u26_a_live_browser_with_an_ended_reply_pipe_rejects_page_creation", async ()
   const dir = mkdtempSync(join(tmpdir(), "u26-pipe-"));
   const browser = join(dir, "browser.mjs");
 
-  // Read the request before closing only the reply pipe: no reset on the
-  // request socket and no process exit can account for this rejection.
   writeFileSync(browser, `#!/usr/bin/env node
 import { closeSync, createReadStream } from 'node:fs';
 createReadStream(null, {fd: 3}).once('data', () => closeSync(4));
@@ -47,8 +43,6 @@ it("u26_a_lost_reply_pipe_rejects_pending_and_later_page_calls", async () => {
   const dir = mkdtempSync(join(tmpdir(), "u26-pipe-"));
   const browser = join(dir, "browser.mjs");
 
-  // Speak enough DevTools to open the page, then end replies during a call.
-  // Continue consuming requests so only the lost reply path ends the calls.
   writeFileSync(browser, `#!/usr/bin/env node
 import { closeSync, createReadStream, writeSync } from 'node:fs';
 let buffer = '';

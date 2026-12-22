@@ -61,7 +61,6 @@ export const ShelfTabs = (props: ShelfTabsProps) => {
             data-open={shown()}
             onPointerDown={(event) => { if (event.button === 0) event.preventDefault(); }}
             onClick={(event) => {
-              // The toggle below decides what a press does, so the library's own press must not run.
               event.preventDefault();
 
               if (!props.frame.open() || props.frame.tab() === tab.value) props.onToggle(activationSource(event));
