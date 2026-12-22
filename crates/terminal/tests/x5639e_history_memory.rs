@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use std::alloc::System;
+use std::{alloc::System, sync::Mutex};
 
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
@@ -8,9 +8,12 @@ use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 
 const COLS: u16 = 120;
+/// The allocator counts for the whole process, so the tests that allocate take turns.
+static TURN: Mutex<()> = Mutex::new(());
 
 #[test]
 fn x5639e_history_keeps_no_cells_for_a_blank_tail() {
+    let _turn = TURN.lock().unwrap_or_else(|held| held.into_inner());
     let region = Region::new(ALLOCATOR);
     let mut parser = vt100::Parser::new(40, COLS, 1000);
     for line in 0..3000 {
@@ -33,6 +36,7 @@ fn x5639e_history_keeps_no_cells_for_a_blank_tail() {
 
 #[test]
 fn x5639e_history_keeps_a_coloured_tail() {
+    let _turn = TURN.lock().unwrap_or_else(|held| held.into_inner());
     let mut parser = vt100::Parser::new(2, COLS, 10);
     parser.process(b"\x1b[41mred\x1b[K\x1b[0m\r\nplain\r\nlast");
     let screen = parser.screen_mut();
@@ -41,4 +45,16 @@ fn x5639e_history_keeps_a_coloured_tail() {
     shown.process(&row);
     let red = shown.screen().cell(0, COLS - 1).unwrap().bgcolor();
     assert_eq!(red, vt100::Color::Idx(1));
+}
+
+#[test]
+fn x5639e_a_full_history_allocates_nothing_as_it_scrolls() {
+    let _turn = TURN.lock().unwrap_or_else(|held| held.into_inner());
+    let lines: String = (0..3000).map(|line| format!("{line:030}\r\n")).collect();
+    let mut parser = vt100::Parser::new(40, COLS, 1000);
+    parser.process(lines.as_bytes());
+    let region = Region::new(ALLOCATOR);
+    parser.process(lines.as_bytes());
+    let used = region.change();
+    assert_eq!((used.allocations, used.reallocations), (0, 0));
 }
