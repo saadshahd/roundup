@@ -6,7 +6,6 @@
 )]
 use std::time::Duration;
 
-// The real Daemon runs on a multi-thread runtime (X14.7), so the test does too.
 #[tokio::test(flavor = "multi_thread")]
 async fn x14_flood_leaves_rail_events_unlagged_and_cleans_up() {
     let report = perf::flood::observe(Duration::from_secs(180)).await;

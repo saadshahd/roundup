@@ -1,7 +1,3 @@
-//! The one client of herdr-core's public JSON-RPC (generation 1, 0.1.x): plain-mode `hello`, then
-//! frames `[channel u32 LE][kind u8][len u32 LE][payload]` with channel 0 carrying JSON-RPC.
-//! A core is reached through a local program or `ssh <host> herdr-core connect`, never a port.
-
 mod conn;
 mod error;
 mod exec;

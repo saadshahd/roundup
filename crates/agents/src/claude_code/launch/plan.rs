@@ -1,4 +1,3 @@
-//! Pure: `write` reads the facts and writes the plan.
 #![deny(clippy::fn_params_excessive_bools, clippy::too_many_lines)]
 
 use crate::id::AgentId;
@@ -123,7 +122,6 @@ fn settings(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
             )),
         );
     }
-    // Only roundup's keys: Claude Code loads the user's sources itself.
     let mut settings = own;
     let fields = settings
         .as_object_mut()
@@ -131,11 +129,9 @@ fn settings(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
     fields.extend(facts.defaults.clone());
     if spec.facts.permission == Permission::Bypass {
         fields.insert("skipDangerousModePermissionPrompt".into(), json!(true));
-        // Route and actor are already checked; Claude's inbox classes differ from our note's mode label.
         fields.insert("crossSessionInbound".into(), json!("accept"));
     }
     if !spec.facts.extra_dirs.is_empty() {
-        // A directory these settings name is not asked about, which would hold the first prompt.
         let permissions = fields
             .entry("permissions")
             .or_insert_with(|| json!({}))
@@ -251,7 +247,6 @@ fn env(spec: &Spec<'_>, facts: &Facts, agent_id: String) -> Map<String, Value> {
     for (key, default) in [
         ("CLAUDE_CODE_ENABLE_FUNCTION_HOOKS", "1"),
         ("CLAUDE_CODE_PLUGIN_DIR_WATCH", "0"),
-        // Else Claude Code hands the session to its background service when its client exits.
         ("CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF", "1"),
         ("ENABLE_TOOL_SEARCH", "true"),
     ] {
@@ -265,7 +260,6 @@ fn env(spec: &Spec<'_>, facts: &Facts, agent_id: String) -> Map<String, Value> {
             env.insert(key.into(), default.into());
         }
     }
-    // Without this, failed starts take fullscreen from a user who picked no renderer.
     if facts
         .carried
         .get("tui")
@@ -277,7 +271,6 @@ fn env(spec: &Spec<'_>, facts: &Facts, agent_id: String) -> Map<String, Value> {
     {
         env.insert(NO_FLICKER.into(), "1".into());
     }
-    // Claude Code warns at every start where tool options leave Code Mode out.
     if restricts_tools(spec, facts)
         && (facts
             .carried
@@ -292,7 +285,6 @@ fn env(spec: &Spec<'_>, facts: &Facts, agent_id: String) -> Map<String, Value> {
     env
 }
 
-/// `RUPD_SOCKET` is left out: the server inherits it from Claude Code.
 fn mcp_config(spec: &Spec<'_>, facts: &Facts) -> Option<Value> {
     let mut servers = Map::new();
     if spec.mcp() {

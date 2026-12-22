@@ -199,7 +199,6 @@ pub fn map_cwd(project: &Path, cwd: &Path, worktree_path: &Path) -> Option<PathB
 }
 
 impl Provision {
-    /// `owner` is `refs/roundup/provisioning/<id>/…`.
     pub(crate) fn agent_id(&self) -> &str {
         self.owner.split('/').nth(3).unwrap_or_default()
     }

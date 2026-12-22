@@ -1,4 +1,3 @@
-//! Scenarios R1 to R10 (`scenarios/perf.md`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -118,7 +117,6 @@ fn committed() -> Budgets {
     serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
 }
 
-/// A baseline key is an OS (`macos`) or a Linux machine class (`linux-7763`); load thresholds are per OS.
 fn os_of(key: &str) -> &str {
     key.split('-').next().unwrap()
 }

@@ -3,10 +3,6 @@ import { onSettled } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { ShelfRow } from "./ShelfRow";
 
-/**
- * U16, U19: the row at the end of a Shelf list where a new item is typed, drawn as the rows around it with a borderless field.
- * Enter with text submits and leaves the field empty and focused for the next one; Enter or blur with no text, and Escape, close it.
- */
 export const EntryRow = (props: {
   glyph: JSX.Element;
   label: string;
@@ -20,7 +16,6 @@ export const EntryRow = (props: {
   let input!: HTMLInputElement;
 
   onSettled(() => {
-    // The list grows above this row when an item lands, so keep the row in view as the list's height changes.
     const list = new ResizeObserver(() => input.scrollIntoView({ block: "nearest" }));
 
     const focus = captureFocus(true);

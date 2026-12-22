@@ -20,7 +20,6 @@ impl Volume for PathVolume {
 pub struct Entry {
     pub id: String,
     pub worktree: Worktree,
-    /// Milliseconds since the Unix epoch.
     pub last_active: i64,
     pub ended: bool,
 }

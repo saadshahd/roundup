@@ -35,7 +35,6 @@ const mountFailing = async () => {
   return mounted;
 };
 
-/** The Daemon returns the rows, then sends the failure line. */
 const fail = (app: Awaited<ReturnType<typeof mountFailing>>["app"], operation: string, ids: string[]) => {
   for (const id of ids) removedIds.delete(id);
   app.emit({ name: "rail.changed", actor: { kind: "user", id: "user", parent: null } });

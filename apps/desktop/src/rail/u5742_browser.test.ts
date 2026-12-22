@@ -43,7 +43,6 @@ it.each(["agents-10", "tree-40"])("u5742a_rendered_rail_choices_and_controls_%s"
     }
 
     await capture("U5742a", `${seed}-chosen`);
-    // A real press focuses the row before its click; a dispatched click carries no press, so the row takes focus first.
     await read(`(row => { row.focus(); return row.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })); })(document.querySelector('.rail-row[data-id="${target}"]'))`);
     await wait("!!document.activeElement?.closest('.rail')");
     await capture("U5742b", `${seed}-multiple`);
@@ -106,7 +105,6 @@ it.each(["agents-10", "tree-40"])("u5742a_rendered_rail_choices_and_controls_%s"
       if (dir) await writeFile(join(dir, "head", `${seed}-drawer-enter-frames.json`), JSON.stringify(await read("window.drawerKeyFrame"), null, 2));
     }
 
-    // Hold the actual snapshot boundary, then make a newer Ask focus choice before releasing it.
     await read(`(() => { const app = window.__fake.app, snapshot = app.handlers['terminal.snapshot']; app.handlers['terminal.snapshot'] = params => new Promise(resolve => { window.releaseSnapshot = () => resolve(snapshot(params)); }); })()`);
     const next = await read<string>("(async () => { const nodes = await window.__fake.app.rpc('rail.tree', {}); return nodes.find(node => node.kind === 'agent' && !window.__terminals.has(node.terminal_id) && document.querySelector('.rail-row[data-id=\"' + node.id + '\"]'))?.id; })()");
     await browser("click", `.rail-row[data-id="${next}"] .name`);

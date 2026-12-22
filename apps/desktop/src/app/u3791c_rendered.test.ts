@@ -6,7 +6,6 @@ import { captureDir } from "../testing/captures";
 import { editWalk } from "../pads/editWalkBrowser";
 import { openPadsSearch } from "../testing/padsSearch";
 
-// ui-sdk keeps one empty `role=alert` live region for announcements; only the App's own failure surfaces count here.
 it("u3791c_enter_intervene_review_failure_journey", async () => {
   const page = await openLane(1512, "dark", "u3791c");
   const { browser, evaluate, until, capture } = page;
@@ -42,7 +41,6 @@ it("u3791c_enter_intervene_review_failure_journey", async () => {
       window.__fake.emit({actor:{kind:'user',id:'you',parent:null},name:'rail.changed'});
       return true;
     })()`);
-    // U6249b: 5 attempts; the lane's `p-retry` alias (`appServer`) retries without waiting.
     await until("window.readCount === 5 && document.querySelector('[role=alert]:not([data-ui-sdk-announcer])')");
     await capture("U3791a", "read-exhausted");
     await capture("U3791c", "read-exhausted");

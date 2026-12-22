@@ -68,7 +68,7 @@ export const openPage = async (
   const startup = performance.now();
   let stage = "executable-reading";
   let ready = false;
-  let buttonHeld = false;
+  let buttonDown = false;
 
   const completed = (name: string) => {
     stage = name;
@@ -381,9 +381,9 @@ export const openPage = async (
       await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY }, session);
     },
     pointer: async (type, x, y) => {
-      if (type !== "move") buttonHeld = type === "down";
+      if (type !== "move") buttonDown = type === "down";
 
-      await send("Input.dispatchMouseEvent", { type: { down: "mousePressed", move: "mouseMoved", up: "mouseReleased" }[type], x, y, button: type === "move" && !buttonHeld ? "none" : "left", buttons: type === "down" || (type === "move" && buttonHeld) ? 1 : 0, clickCount: type === "move" ? 0 : 1 }, session);
+      await send("Input.dispatchMouseEvent", { type: { down: "mousePressed", move: "mouseMoved", up: "mouseReleased" }[type], x, y, button: type === "move" && !buttonDown ? "none" : "left", buttons: type === "down" || (type === "move" && buttonDown) ? 1 : 0, clickCount: type === "move" ? 0 : 1 }, session);
     },
     click: async (x, y) => {
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, session);
@@ -401,10 +401,10 @@ export const openPage = async (
     down: async (x, y) => {
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, session);
       await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 }, session);
-      buttonHeld = true;
+      buttonDown = true;
     },
     release: async (x, y) => {
-      buttonHeld = false;
+      buttonDown = false;
       await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, session);
     },
     press: async (key, code, modifiers = 0) => {

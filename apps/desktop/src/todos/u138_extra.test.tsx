@@ -20,8 +20,6 @@ describe("u138 a failed complete schedules no later focus move", () => {
     fireEvent.click(complete);
     await screen.findByText(/boom/);
 
-    // #1 now leaves the open list by deletion, not by the keyboard-complete flow U138 governs; the failed
-    // attempt above must not have left a focus move scheduled for whenever #1 next leaves the list.
     mounted.store.todos = mounted.store.todos.filter((candidate) => candidate.id !== 1);
     mounted.app.emit(event({ name: "todo.deleted", data: { id: 1 } }));
 
@@ -61,8 +59,6 @@ describe("u138 focus stays put until the Todo actually leaves the open list", ()
     fireEvent.click(complete);
     await waitFor(() => expect(todoCallsTo(mounted.app, "todo.complete")).toHaveLength(1));
 
-    // No `todo.updated` has reached the list yet, so #2 is still open; focus must not already have
-    // jumped to its target before the row that had it is actually gone.
     expect(document.activeElement).toBe(complete);
   });
 });
@@ -82,9 +78,6 @@ describe("u138 the target is fixed at press time, not recomputed after the wait"
     fireEvent.click(await screen.findByRole("checkbox", { name: "Complete todo 2" }));
     await waitFor(() => expect(todoCallsTo(mounted.app, "todo.complete")).toHaveLength(1));
 
-    // #3 leaves the open list by another route while #2's complete call is still pending; the target
-    // for #2 must already be fixed at #3 from press time, not recomputed from the shrunken list later
-    // (which would instead point at #1).
     mounted.store.todos = mounted.store.todos.filter((candidate) => candidate.id !== 3);
     mounted.app.emit(event({ name: "todo.deleted", data: { id: 3 } }));
     await waitFor(() => expect(screen.queryByRole("button", { name: /^(?:Idle|Blocked|Done) #3 / })).toBeNull());
@@ -101,8 +94,6 @@ describe("u138 two rows leaving together fall back when each named the other as 
   it("u138_extra_both_rows_gone_focuses_the_plus_button_even_though_each_targeted_the_other", async () => {
     const mounted = await mountTodos([todo(1), todo(2)]);
 
-    // Each row's `target` is the other, picked while both were still open; if the row-ref map kept
-    // either entry past its row's unmount, the stale, disconnected button would win over the `+` fallback.
     (await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / })).focus();
     fireEvent.click(await screen.findByRole("checkbox", { name: "Complete todo 1" }));
     await waitFor(() => expect(todoCallsTo(mounted.app, "todo.complete")).toHaveLength(1));

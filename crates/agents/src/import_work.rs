@@ -1,5 +1,3 @@
-//! U2875a, U2875b: the user's import of recent Claude Code conversations into this Project.
-
 mod publication;
 
 use super::*;
@@ -10,7 +8,6 @@ use contracts::project::{
 };
 
 const DAY_MS: i64 = 86_400_000;
-/// Selections one confirmation may carry; more are refused, never silently dropped.
 const MAX_SELECTIONS: usize = 50;
 
 fn extension_refused(ctx: &Ctx) -> Result<(), RpcError> {
@@ -32,14 +29,11 @@ fn period_ms(period: ImportPeriod) -> i64 {
 }
 
 impl Agents {
-    /// U3523a: read-only. Any caller may list; listing starts nothing and commits nothing, and
-    /// the sidecar behind it runs only for this call.
     pub(super) async fn import_list(
         &self,
         ctx: &Ctx,
         params: ImportListParams,
     ) -> Result<ImportList, RpcError> {
-        // A Project that is not a repository has no registered Worktrees to add.
         let worktrees = self
             .shared
             .git
@@ -264,7 +258,6 @@ impl Agents {
                     }
                 }
                 Err(err) => {
-                    // Launch can fail after publication; expose the retained Agent for Resume.
                     let published = self
                         .shared
                         .rail()

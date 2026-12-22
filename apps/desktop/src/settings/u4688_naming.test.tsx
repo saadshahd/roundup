@@ -37,7 +37,6 @@ it("u4688a_global_naming_controls", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText(/Enter a naming guide/)).toBeTruthy();
   expect(saved.namingGuide).toBe("role-verb-object");
-  // The first draft's pending update must land before the next typing: left pending, it writes the field's value back.
   flush();
   fireEvent.input(field, { target: { value: "役割\n動作-対象" } });
   fireEvent.blur(field);

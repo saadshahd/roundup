@@ -38,7 +38,6 @@ it("u3717_todos_group_by_owner_once_each", async () => {
 
 
 
-// Choosing and focus are proved by u3720_choosing_assigns_once_and_returns_focus_to_the_row.
 it("u3720_o_opens_the_owner_list_without_the_current_owner", async () => {
   await mount();
   await waitFor(() => expect(groups()).toContain("a"));
@@ -117,7 +116,6 @@ it("u3717_owner_event_regroups_the_row", async () => {
 
 
 
-// Esc and outside dismissal are proved by u3720_esc_and_click_outside_close_and_restore_focus.
 it("u3720_choosing_assigns_once_and_returns_focus_to_the_row", async () => {
   const { app } = await mount();
   await waitFor(() => expect(groups()).toContain("a"));

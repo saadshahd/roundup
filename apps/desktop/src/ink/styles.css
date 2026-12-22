@@ -1,5 +1,3 @@
-/* U86: inline boxes use the font's x-height centre; flex/grid slots centre
-   the same Token box on the first line without moving the vector inside it. */
 .icon,
 .glyph {
   width: var(--space-4);
@@ -15,12 +13,10 @@
   justify-content: center;
 }
 
-/* U3566d: an Agent, folded Workstream or Project whose latest finish is unread. U3704's mark in the accent; passive, so no cursor or action. */
 .unread-dot {
   color: var(--accent);
 }
 
-/* U5153b: every unread or attention dot is one filled circle of --space-1, never a text character. */
 .unread-dot,
 .tab-mark,
 .terminal-tab-unseen {
@@ -64,7 +60,6 @@ p.ink[data-kind="notice"] {
   white-space: nowrap;
 }
 
-/* U359: a Todo's row and a Pad's are one row: a 16 px Glyph and a text column, no card, no fill, no border. Every row of a list starts at the list's own left edge (no padding), so Glyphs share one x and titles share another; a line after the first hangs under the title. */
 .shelf {
   font-family: var(--font-ui);
 }
@@ -86,20 +81,17 @@ p.ink[data-kind="notice"] {
   background-color: var(--transparent);
 }
 
-/* U379: the title button covers its row, so the wash and the click target are one box; every other control sits above it. */
 .shelf-row :is(.todo-row-button, .pad-name)::after {
   content: "";
   position: absolute;
   inset: 0;
 }
 
-/* Keep the title above the expanded row hit area so it receives tooltip pointer events. */
 :is(.todo-row-button, .pad-name) [data-slot="tooltip-trigger"] {
   position: relative;
   z-index: 1;
 }
 
-/* U7641a: a name's own text sits above the cover, so a double-click on it renames and one beside it opens the item. */
 :is(.todo-row-button, .pad-name) .shelf-title {
   position: relative;
   z-index: 1;
@@ -125,7 +117,6 @@ p.ink[data-kind="notice"] {
   min-width: 0;
 }
 
-/* U16, U19, U359: a Shelf row's title line, a Todo's, a Pad's and the entry field's alike, is one 16 px line in a 24 px box, so the Glyph's centre is the first line's centre however far the title wraps. */
 .shelf-row :is(.todo-row-button, .pad-name),
 .entry-row .entry-field {
   display: block;
@@ -141,7 +132,6 @@ p.ink[data-kind="notice"] {
   letter-spacing: inherit;
 }
 
-/* U4709c, U4709d: a Todo's and a Pad's row are one line in a 32 px box, the name cut with `…`; one rule here, which loads at start, so a row looks the same before any other surface loads. */
 .shelf-row:is(.todo-row, .pad-inset) {
   grid-template-rows: var(--space-5);
   min-height: var(--space-6);
@@ -198,14 +188,12 @@ p.ink[data-kind="notice"] {
   white-space: nowrap;
 }
 
-/* U501: the Tooltip of a truncated or multiline element keeps its line breaks. */
 .ink-tip {
   max-width: var(--measure);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-/* U38: the empty list sits centred in the room under the add button, in `--grey` only. */
 .empty-state {
   position: relative;
   flex: 1;
@@ -236,7 +224,6 @@ p.ink[data-kind="notice"] {
   position: relative;
 }
 
-/* Keep xterm’s link canvas below the empty message and its actions. */
 .pane-body:has(.empty-state) .pane-screen { isolation: isolate; }
 
 .empty-state-ground {
@@ -261,12 +248,10 @@ p.ink[data-kind="notice"] {
 .empty-state :is(.empty-state-title, .empty-state-line) { margin: 0; }
 
 
-/* U16, U19, U6545a: the entry row's field is the shared inline frame. */
 .entry-field {
   width: 100%;
 }
 
-/* The disabled capture mark fits the glyph column; it has no click target. */
 .entry-row .todo-tick {
   pointer-events: none;
   width: var(--space-4);
@@ -284,7 +269,6 @@ p.ink[data-kind="notice"] {
   bottom: calc(var(--space-1) * 1.5 + var(--hairline-width));
 }
 
-/* The Ask bar's line for an answer it cannot read keeps its parts on one row. */
 .ask-unknown-line,
 .ask-unknown-line .ask-unknown-content {
   display: flex;
@@ -316,7 +300,6 @@ p.ink[data-kind="notice"] {
 
 .empty-state-actions [data-button] { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-caption); white-space: nowrap; --button-inline: var(--space-2); }
 
-/* U4908: only a present mark owns a column and its gap. */
 .shelf-row:has(> .shelf-glyph) {
   grid-template-columns: var(--space-4) minmax(0, 1fr);
   column-gap: var(--space-2);
@@ -325,6 +308,5 @@ p.ink[data-kind="notice"] {
 .todo-open svg { width: var(--space-4); height: var(--space-4); }
 .todo-open:focus-visible { color: var(--text); }
 
-/* U6398a: the chevron turns only during a pointer fold's projection, so a key fold snaps (M1). */
 [data-fold-motion] { --fold-turn: var(--duration-layout); }
 .section-head [data-slot="tree-indicator"] { transition: transform var(--fold-turn, var(--duration-instant)) var(--easing-out); }

@@ -24,7 +24,6 @@ describe.each(["U5502", "U5503"])("%s native menu navigation", id => {
       recording = true;
     }
 
-    // Recording recreates the context, so restore its media before reading Checks.
     await page.browser("set", "media", "dark");
     await page.until("matchMedia('(prefers-color-scheme: dark)').matches && typeof window.__checks === 'function' && window.__fake?.app.menuBar?.mark === 'waiting'");
     await page.capture(id, "before");

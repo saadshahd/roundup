@@ -10,7 +10,6 @@ type Deps = {
   focusInput: () => void;
 };
 
-/** U6829c: the Switcher is modal, so its move and choose keys act when a click has left focus outside the panel; Ark's Combobox hears them only from its field. */
 export const strandedSwitcherKeys = (deps: Deps): Parameters<typeof registerKeys>[1] => [{
   chords: ["ArrowUp", "ArrowDown", "Enter"],
   when: event => event.target instanceof Node && !deps.panel()?.contains(event.target) && deps.recording() === null && !event.repeat && !event.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey,

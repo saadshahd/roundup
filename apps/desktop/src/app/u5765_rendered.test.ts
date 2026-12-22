@@ -8,7 +8,6 @@ let page: Awaited<ReturnType<typeof openLane>>;
 
 let recording = false;
 
-/** U5765: the control focused before the confirmation opened, to which focus returns. */
 const PREVIOUS = '.rail-row[data-id=backend]';
 
 beforeAll(async () => {
@@ -62,7 +61,6 @@ it("u5765_escape_refuses_and_restores_focus_on_tree_40", async () => {
   await page.browser("hover", "[role=dialog] button:last-child");
   await page.capture("U5765", "confirmation-hover");
   expect(await page.evaluate("window.openResult")).toBeNull();
-  // A real keyboard Escape refuses the actual registered App handler.
   await page.browser("press", "Escape");
   await page.until("window.openResult?.error?.code === -32002 && !document.querySelector('[role=dialog]')");
   await page.until(`document.activeElement?.matches('${PREVIOUS}')`);

@@ -28,7 +28,6 @@ const savedSchema = storageSchema("roundup:import", v.object({
   selected: v.array(v.object({ source: v.string(), revision: v.string(), title: v.string() })),
 }));
 
-/** What a commit's outcomes came to: the sources the Daemon refused, the Workstreams it created, and whether a refusal left its state unknown. */
 const tally = (outcomes: readonly ImportOutcome[]) => {
   const refused = new Map<string, ImportFailure>();
   const created: { workstream: string; agent: string | null }[] = [];
@@ -41,7 +40,6 @@ const tally = (outcomes: readonly ImportOutcome[]) => {
   return { refused, created, uncertain: [...refused.values()].some(failure => failure.outcome !== "failed") };
 };
 
-/** The selection left after a commit: a source that was imported leaves it, unless the user chose it again meanwhile. */
 const unimported = <T>(selected: ReadonlyMap<string, T>, submitted: ReadonlyMap<string, T>, outcomes: readonly ImportOutcome[]): Map<string, T> => {
   const rest = new Map(selected);
 
@@ -52,10 +50,8 @@ const unimported = <T>(selected: ReadonlyMap<string, T>, submitted: ReadonlyMap<
   return rest;
 };
 
-/** The add step of an import with no Rail to select in. */
 const noAdd = (): (id: string) => void => () => undefined;
 
-/** U2875d: the import panel's state for one Project. The period and the unsubmitted selection are kept per Project path and restored unverified: only the user's confirm after a refresh submits. */
 export const createImport = (app: AppSeam, path: string, onOpened: (workstream: string, agent: string | null) => void, drafts?: ReturnType<typeof draftStorage>) => {
   const store = storedValue(`roundup:import:${path}`, savedSchema);
   const restored = store.restore();
@@ -69,7 +65,6 @@ export const createImport = (app: AppSeam, path: string, onOpened: (workstream: 
   const parsed = v.safeParse(form, retained?.value);
 
   const record = restored.status === "restored" ? restored.value : null;
-  // A snapshot cannot revive a revision explicitly discarded from its Project holder.
   const usable = record !== null && (!drafts || !record.revision || drafts.problem() !== null || versions().some(entry => entry.revision === record.revision));
 
   const saved = usable ? record : parsed.success ? {
@@ -123,8 +118,6 @@ export const createImport = (app: AppSeam, path: string, onOpened: (workstream: 
     return next;
   };
 
-  // The Import record is a second writer's input, not a cache we may replace blindly.
-  // Retain it in the existing Project revision holder before advancing our baseline.
   const readExternal = async () => {
     const failure = await store.refresh();
 
@@ -174,7 +167,6 @@ export const createImport = (app: AppSeam, path: string, onOpened: (workstream: 
   let saving: Promise<void> = Promise.resolve();
 
   const persist = (edit = true) => {
-    // Every caller has just written the signals this reads.
     flush();
     const retained = edit ? drafts?.edit(destination, value(), null, "ordinary", draftRevision ?? null) : null;
 

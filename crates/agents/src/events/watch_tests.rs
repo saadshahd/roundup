@@ -14,7 +14,6 @@ async fn sp8684e_observing_an_unknown_agent_starts_no_watcher() {
     let (dir, bus, shared) = shared_over_temp_dir(Arc::new(|| 0));
     let path = dir.path().join("t.jsonl");
     std::fs::write(&path, "").unwrap();
-    // Scans return early without an observer, so set one: the gate alone must stop the watch.
     shared
         .events
         .inbox

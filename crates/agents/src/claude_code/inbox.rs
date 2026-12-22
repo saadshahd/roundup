@@ -53,7 +53,6 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// The peer compares this whole string, so it carries no transport id.
     pub fn content(&self, from: &str, permission_mode: &str) -> String {
         let text = if self.kind == MessageKind::Question {
             format!(
@@ -134,7 +133,6 @@ impl Launcher {
             .insert(agent.to_owned(), socket.to_owned());
     }
 
-    // A killed session leaves its files, so only a running process counts.
     fn session(&self, socket: &Path) -> Option<Session> {
         if self.is_remote() {
             return self.session_remote(socket);
@@ -243,7 +241,6 @@ impl Launcher {
     }
 }
 
-/// Read in transcript order, not Message id order.
 pub fn previous(path: &Path, session: &str, sender: &str) -> std::io::Result<Option<String>> {
     #[derive(serde::Deserialize)]
     struct Origin {
@@ -364,7 +361,6 @@ fn recorded_from(mut file: impl Read + Seek, from: u64) -> (Vec<u32>, u64) {
     read().unwrap_or_else(|_| (Vec::new(), from))
 }
 
-// The bool marks an object (for origin precedence), or in `Text` mode the kind `peer`.
 enum ReceiptFields {
     Record,
     Attachment,
@@ -456,13 +452,11 @@ impl<'de> serde::de::Visitor<'de> for ReceiptFields {
     }
 }
 
-// Bounds memory: only receipt-sized strings reach Serde's scratch buffer.
 struct ReceiptLine<R> {
     reader: std::cell::RefCell<R>,
     complete: std::cell::Cell<bool>,
     bytes: std::cell::Cell<u64>,
     valid: std::cell::Cell<bool>,
-    // 256 encoded bytes hold even a fully Unicode-escaped receipt UUID.
     pending: std::cell::RefCell<([u8; 256], usize, usize)>,
 }
 
@@ -655,7 +649,6 @@ impl<R: BufRead> Read for &ReceiptLine<R> {
     }
 }
 
-// `IgnoredAny` skips Serde's depth limit, so recurse through Serde.
 struct Skipped;
 impl<'de> serde::Deserialize<'de> for Skipped {
     fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {

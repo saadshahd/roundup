@@ -4,7 +4,6 @@ import { expect, it } from "vitest";
 import { captureDir } from "../testing/captures";
 import { browser, read, url, wait } from "../ui/tabsBrowser";
 
-// PK10 Observer: the three delivery lines (sent, no recipient, failed with Retry) in dark at 1512x950 and 388 px.
 it.each([1512, 388])(
   "pk10_delivery_lines_show_sent_nobody_and_failed_with_retry_%s",
   { retry: 0, timeout: 90_000 },

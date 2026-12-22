@@ -13,7 +13,6 @@ impl Store {
         });
         let db = Connection::open(&path)?;
         db.busy_timeout(Duration::from_secs(5))?;
-        // A killed placement is never called again. A pre-write typed claim also remains final.
         let placement = serde_json::to_string(&Place::Unclear {
             question: "roundup restarted before placing this".into(),
             candidates: vec![],
@@ -208,7 +207,6 @@ impl Store {
         })
     }
 
-    /// U8047f: writes nothing and returns false when the owner dropped a part since the caller read it.
     pub(super) fn replace(&mut self, id: &str, parts: &[Part]) -> Result<bool, StoreError> {
         let tx = self
             .0

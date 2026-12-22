@@ -18,10 +18,8 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 const HOUR = 3_600_000;
 
-/** U5959a: the disc's state; the Kind Glyph of `glyphOf` picks amber `!` and red cross, Ready takes the accent check. */
 const stateOf = (kind: Kind, waiting: boolean): "needs-you" | "error" | "ready" => (!waiting ? "ready" : kind === "error" ? "error" : "needs-you");
 
-/** U5959a: hyphens become spaces and the first letter is capital; the rest stays literal. */
 const sentence = (text: string) => {
   const [first, ...rest] = [...graphemes.segment(literal(text).replaceAll("-", " "))].map(part => part.segment);
 
@@ -37,7 +35,6 @@ const short = (text: string) => {
   return parts.length > 24 ? parts.slice(0, 23).join("") + "…" : parts.join("");
 };
 
-/** What a row sends back when chosen: its action's kind and the identity it retains. */
 const actionKey = (action: MenuBar["entries"][number]["action"]): readonly string[] =>
   action?.kind === "agent" ? [action.kind, action.path, action.agent] : action?.kind === "terminal" ? [action.kind, action.path, action.terminal] : [action?.kind ?? ""];
 
@@ -51,7 +48,6 @@ const sameEntries = (a: MenuBar["entries"], b: MenuBar["entries"]) => a.length =
 
 const samePresentation = (a: MenuBar, b: MenuBar) => a.mark === b.mark && sameEntries(a.entries, b.entries) && sameEntries(a.dock, b.dock);
 
-/** U5502: only the connected App owns membership; the native shell presents literal rows. */
 export const watchMenuBar = (options: {
   solid: Pick<typeof Solid, "createEffect" | "createMemo" | "createSignal" | "onCleanup">;
   app: App;
@@ -59,16 +55,13 @@ export const watchMenuBar = (options: {
   connection: (path: string) => ConnectedProject | undefined;
   select: (path: string, agent: string | null) => void;
   open: () => void;
-  /** The line the user sees: a publication read that failed, so a marker stays unread. */
   fail: (message: string | null) => void;
-  /** U6249d: a refusal by the native shell is not the user's to act on; the log holds it. */
   hide: (cause: string) => void;
 }) => {
   const { createEffect, createMemo, createSignal, onCleanup } = options.solid;
   const [turn, setTurn] = createSignal(0);
   const waitingSince = new Map<string, { kind: Kind; attempt: string | null; since: number }>();
 
-  // U6994a: the projection re-runs on any status change, but its readers run only when what the list shows differs.
   const presentation = createMemo((): MenuBar => {
     turn();
     const tabs = options.tabs();
@@ -79,7 +72,6 @@ export const watchMenuBar = (options: {
 
       if (!connection || tab.exit) return [];
 
-      // U7189: the one attention list says who is Waiting; Terminals that need you are Waiting rows too.
       const attention = attentionList(connection.rail.nodes, connection.rail.terminals(), connection.rail.dismissed);
       const waitingNodes = new Set(attention.flatMap(entry => entry.kind === "agent" ? [entry.node.id] : []));
       const project = tabs.length > 1 ? literal(tab.project.name) : null;
@@ -122,12 +114,10 @@ export const watchMenuBar = (options: {
       if (!current.has(key)) waitingSince.delete(key);
     }
 
-    // U5959b: Ready keeps the last hour; older Ready Agents fold into `n earlier…`. Date.now, not the App display clock: R17 counts that clock's reads; U5970 re-runs this on one timer.
     const now = Date.now();
     const shown = rows.filter(row => row.waiting || now - row.since <= HOUR);
     const earlier = rows.length - shown.length;
 
-    // U5970: one timer for the first moment a kept Ready row passes the hour; each projection re-arms it.
     const fresh = shown.filter(row => !row.waiting).map(row => row.since + HOUR + 1 - now);
 
     if (fresh.length) {
@@ -158,7 +148,6 @@ export const watchMenuBar = (options: {
     return { mark: rows.some(row => row.waiting) ? "waiting" : rows.length ? "ready" : "empty", entries: entries(7), dock: entries(5) };
   }, { equals: samePresentation });
 
-  // The line the user sees follows the publication read, whether or not the list changed.
   const failure = createMemo(() => options.tabs().map(tab => options.connection(tab.project.path)?.unseen.publicationFailure()).find(Boolean) ?? null);
 
   createEffect(presentation, menu => {
@@ -180,7 +169,6 @@ export const watchMenuBar = (options: {
       const rail = options.tabs().some(tab => tab.project.path === action.path) ? options.connection(action.path)?.rail : undefined;
       const terminal = rail?.terminals().find(each => each.id === action.terminal);
 
-      // U6249d: a row whose Terminal is gone drops without a message. U7189: its Project opens first; the Bubble mounts there.
       if (rail && terminal) {
         options.fail(null);
         options.select(action.path, terminal.owner === action.path ? null : terminal.owner);
@@ -191,7 +179,6 @@ export const watchMenuBar = (options: {
     if (action.kind === "agent") {
       const rail = options.connection(action.path)?.rail;
 
-      // U6249d: a row whose Agent is gone drops without a message.
       if (options.tabs().some(tab => tab.project.path === action.path) && rail?.nodes.some(node => node.id === action.agent)) {
         options.fail(null);
         options.select(action.path, action.agent);
@@ -206,7 +193,6 @@ export const watchMenuBar = (options: {
 
 type TodoUndo = ReturnType<ReturnType<typeof createProjectDrafts>>["undo"];
 
-/** The one Undo or Redo the key (⌘Z, ⇧⌘Z) and the Project menu both run; it names what it would do and whether it can. */
 export const undoAction = (history: TodoUndo | null, redo: boolean, focus: Element | null) => {
   const region = historyRegion(focus);
 
@@ -217,7 +203,6 @@ export const undoAction = (history: TodoUndo | null, redo: boolean, focus: Eleme
   };
 };
 
-/** The Project menu's rows: Undo and Redo ("edit"), then the creating ("create") and navigating ("navigate") actions the focus can reach. */
 export const projectMenuItems = (focus: Element | null, connected: boolean, history: TodoUndo | null): MenuItem[] => {
   const actions = captureActions(focus);
 
@@ -246,7 +231,6 @@ export const projectMenuItems = (focus: Element | null, connected: boolean, hist
   ];
 };
 
-/** The writer of the Project menu: one write at a time, and when the menu changes during a write the next write sends the latest. */
 export const createMenuWriter = (app: Pick<App, "selectProjectMenu">, fail: (message: string) => void) => {
   let writing = false;
   let written: unknown;

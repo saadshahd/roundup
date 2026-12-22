@@ -23,7 +23,6 @@ it("u503_shared_toast_preserves_lifecycle", async () => {
 
   const card = screen.getByRole("button", { name: "scout: Needs you" });
 
-  // The pointer holds the time and focus does not; leaving resumes from what was left, not from five seconds.
   await vi.advanceTimersByTimeAsync(3000);
   fireEvent.pointerEnter(screen.getByRole("region"));
   card.focus();
@@ -36,7 +35,6 @@ it("u503_shared_toast_preserves_lifecycle", async () => {
   await settle();
   expect(toasts()).toHaveLength(0);
 
-  // Activation navigates once and dismisses; a missing target shows the visible failure.
   app.emit(status("b", "error"));
   await settle();
   fireEvent.click(toasts()[0]!);
@@ -53,7 +51,6 @@ it("u503_shared_toast_preserves_lifecycle", async () => {
   expect(alerts()).toHaveLength(1);
   expect(alerts()[0]!.textContent).not.toBe("");
 
-  // Escape dismisses without activating; one chime served each distinct burst.
   app.emit(status("a", "error"));
   await settle();
   fireEvent.keyDown(toasts()[0]!, { key: "Escape" });

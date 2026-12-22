@@ -11,14 +11,12 @@ import { RpcError } from "../app/seam";
 import type { Deletion } from "@contracts/todo/Deletion";
 import { outcomeOf, type AppSeam } from "../app/seam";
 
-/** U9657a: what the history tells the Toast layer. A Todo or Pad deletion names its deleted subset; any later undoable action or undo ends the Toast of the one before. */
 export type HistoryChange = { kind: "deleted"; noun: "todos" | "pads"; names: string[] } | { kind: "moved" };
 
 type DeletionCall = { operation: string; state: "pending"; result: Promise<Deletion> } | { operation: string; state: "unknown" };
 
 const calls = new WeakMap<AppSeam, Map<string, DeletionCall>>();
 
-/** Keeps an uncertain operation's identity with its original Project connection and chosen ids. */
 export function deleteTodos(app: AppSeam, ids: number[]): Promise<Deletion> {
   const chosen = [...new Set(ids)].toSorted((a, b) => a - b);
   const identity = JSON.stringify(chosen);
@@ -35,12 +33,10 @@ export function deleteTodos(app: AppSeam, ids: number[]): Promise<Deletion> {
   let first = true;
   let empty = false;
 
-  // A retry reads first; an unreadable receipt after the apply is never the answer, the apply's own error is.
   const read = () => {
     const initial = first;
     first = false;
 
-    // The first read of a fresh operation has nothing to ask, so the apply starts in the same tick.
     if (initial && !previous) return null;
 
     return app.rpc("todo.deletion", { operation }).then(value => {
@@ -81,7 +77,6 @@ type Stacked = ({ kind: "todos"; receipt: Deletion } | { kind: "pads"; receipts:
 
 type Redo = ({ kind: "todos"; receipt: Deletion; operation: string } | { kind: "rail"; receipt: RailDeletion; name: string; operation: string } | { kind: "pads"; source: Extract<Stacked, { kind: "pads" }>; members: PadRedo[] }) & { regions: string[] };
 
-/** U5170c: what a run of the history was asked to do; an unconfirmed one is retried only by the same ask. */
 type Asked =
   | { kind: "todos"; ids: number[]; region: string }
   | { kind: "pads"; pads: PadAsk[]; region: string; receipts: PadDeletion[] }
@@ -103,17 +98,14 @@ const keyOf = (asked: Asked) => {
   }
 };
 
-/** An undo is never retried as the same work: only the keyed changes and a redo are. */
 const sameWork = (a: Asked, b: Asked) => a.kind !== "undo" && keyOf(a) === keyOf(b);
 
-/** A pad read the Daemon answers `-32001` has no receipt yet. */
 const readPad = (app: AppSeam, operation: string) => app.rpc("pad.getDeletion", { operation }).catch((error): null => {
   if (!(error instanceof RpcError) || error.code !== -32001) throw error;
 
   return null;
 });
 
-/** The undoable change as the user reads it: a Rail removal by name, a Todo or Pad deletion by count. */
 const actionName = (action: Stacked | Redo) => {
   if (action.kind === "rail") return `${copy.remove} ${action.name}`;
 
@@ -135,7 +127,6 @@ const unconfirmed = (now: Work) => {
   }
 };
 
-/** U9657a: the history's listeners. */
 const createHistoryFeed = () => {
   const listeners = new Set<(change: HistoryChange) => void>();
 
@@ -149,14 +140,12 @@ const createHistoryFeed = () => {
   };
 };
 
-/** Project-owned receipts, never client snapshots. The current connection may change; the operation does not. */
 export function createTodoUndo() {
   const [history, setHistory] = createStore<{ stack: Stacked[] }>({ stack: [] });
   const stack = () => history.stack;
   const push = (item: Stacked) => setHistory(draft => { draft.stack.push(item); });
   const drop = (id: string) => setHistory(draft => { draft.stack.splice(draft.stack.findIndex(item => item.id === id), 1); });
 
-  /** U5991a: the Rail's pending change of an undo or redo, bound by the Project's Rail state; a call lifts it once the Rail holds the Daemon's result. */
   let railPending: ((direction: "undo" | "redo") => (kept: boolean) => Promise<void>) | null = null;
 
   const { announce, watch } = createHistoryFeed();
@@ -167,21 +156,17 @@ export function createTodoUndo() {
   let connection: AppSeam | undefined;
   let forwarding: AppSeam | undefined;
 
-  /** U5170b: an idle history starts anything; an unconfirmed one only starts the work it is waiting on. */
   const mayStart = (asked: Asked) => {
     let now!: Work;
 
-    // The updater reads the latest write, so a call made in the same turn as another sees it running.
     setWork(current => now = current);
 
     return now.kind === "idle" || now.kind === "unconfirmed" && sameWork(now.asked, asked);
   };
 
-  /** A call waiting its turn counts: the history is busy from the call to the answer, with no gap between two calls. */
   const [line, setLine] = createStore({ queued: 0 });
   const pending = () => work().kind === "running" || line.queued > 0;
 
-  /** The keyed work the Daemon may hold: unconfirmed, or a keyed delete in flight. */
   const unsettled = () => work().kind === "unconfirmed" || work().kind === "running" && asking()?.kind !== "undo" && asking()?.kind !== "redo";
 
   const asking = () => {
@@ -190,7 +175,6 @@ export function createTodoUndo() {
     return now.kind === "idle" ? undefined : now.asked;
   };
 
-  /** The unconfirmed ask of one kind, to retry. */
   const retained = <K extends Asked["kind"]>(kind: K) => {
     const now = work();
 
@@ -202,7 +186,6 @@ export function createTodoUndo() {
 
   const unconfirmedName = () => unconfirmed(work());
 
-  /** U5170a: what blocks a delete, undo or redo, and what to do; set on the failure line so no gate returns silently. */
   const block = () => {
     const name = unconfirmedName();
     const message = work().kind === "running" ? copy.deleteBusy : name ? copy.deleteBlockedBy(name) : !connection || !forwarding ? copy.deleteNotConnected : copy.deleteBusy;
@@ -211,13 +194,13 @@ export function createTodoUndo() {
     return message;
   };
 
-  /** U5991b: Rail removals, undos and redos run one after another in the order fired; none is refused for coming second. */
-  const queue = new PQueue({ concurrency: 1 }); // An idle queue starts the call in the same tick; a busy one waits for the earlier calls.
+  const queue = new PQueue({ concurrency: 1 });
 
   const serial = <A extends unknown[], T>(run: (...args: A) => Promise<T>) => (...args: A): Promise<T> => {
     setLine(draft => { draft.queued++; });
 
-    // The count drops in the tick the call settles, so a key on its failure line is not refused. SAFETY: no timeout is set, so `add` resolves with the task's result, never `void`.
+    // The count drops in the tick the call settles, so a key on its failure line is not refused.
+    // SAFETY: no timeout is set, so `add` resolves with the task's result, never `void`.
     return queue.add(async () => {
       try { return await run(...args); } finally { setLine(draft => { draft.queued--; }); }
     }) as Promise<T>;
@@ -284,7 +267,6 @@ export function createTodoUndo() {
   // oxlint-disable-next-line solid/reactivity -- serial runs the call from a queue task, an untracked scope by design.
   const removeRailSelection = serial(removeRailNow);
 
-  /** The ids the Daemon deleted. */
   const removeReceipt = async (ids: number[], region: string, titles: Readonly<Record<number, string>>): Promise<number[]> => {
     const wanted: Asked = { kind: "todos", ids: [...ids], region };
 
@@ -362,7 +344,6 @@ export function createTodoUndo() {
 
           if (!receipt.restored) receipts.push(receipt);
         } catch (error) {
-          // A known refusal with no receipt is no pending delete, except on a retry, which stays unconfirmed.
           const refused = error === applyError && outcomeOf(error) === "failed";
 
           if (!refused || kept) unknown.push(pad);
@@ -463,7 +444,6 @@ export function createTodoUndo() {
       }
 
       const receipt = operation.receipt;
-      // Read first: an earlier lost restore acknowledgement may already have consumed it.
       const restored = await confirmed(() => app.rpc("todo.deletion", { operation: receipt.operation }), () => app.rpc("todo.restore", { operation: receipt.operation }), result => result.state === "restored");
 
       if (restored.state !== "restored") throw new Error(copy.todoRestoreUnknown);
@@ -475,7 +455,6 @@ export function createTodoUndo() {
     } finally { setWork(idle); }
   };
 
-  // The request keys live with the retained action: an unknown reply retries that exact attempt.
   const redoNow = async (region?: string) => {
     const action = redoes().findLast(item => region === undefined || item.regions.includes(region));
 
@@ -546,7 +525,6 @@ export function createTodoUndo() {
             receipts.push(receipt);
           } catch (error) {
             if (!(error instanceof Error)) throw error;
-            // A known refusal the Daemon holds no receipt for may be asked again from a fresh request.
 
             if (error === applyError && outcomeOf(error) === "failed") member.request = null;
             failed.push(member);
@@ -604,7 +582,6 @@ export function createTodoUndo() {
       return ids.flatMap(id => deleted.includes(id) ? [] : [{ id, message: failure()?.message ?? copy.todoDeleteMissing }]);
     },
     undo, redo, pending,
-    // A surviving focus destination shares the receipt, never a second history entry.
     handoff: (from: string, to: string) => {
       const operation = stack().findLast(action => action.regions.includes(from));
 
@@ -613,7 +590,6 @@ export function createTodoUndo() {
     },
     failure: () => failure()?.message ?? null,
     blocked: () => failure()?.kind === "blocked",
-    // U5170b: Dismiss drops an unconfirmed state from the blocking set and says the Daemon may still hold it.
     dismiss: () => {
       const now = work();
 

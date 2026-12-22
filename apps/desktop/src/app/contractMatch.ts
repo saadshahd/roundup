@@ -7,20 +7,16 @@ const daemonContract = v.safeParser(
   v.object({ contract: v.object({ fingerprint: v.string(), methods: v.optional(v.array(v.string())) }) }),
 );
 
-/** A `daemon.ping` answer; an older Daemon's carries no `contract`. */
 type Pong = { pong: boolean; contract?: unknown };
 
-/** What the Daemon reports of its contract; `null` when its ping carries none (built before A38). */
 type ReportedContract = { fingerprint: string; methods?: string[] | undefined } | null;
 
-/** Reads the contract out of a `daemon.ping` answer, which an older Daemon gives without one. */
 const reportedContract = (pong: Pong): ReportedContract => {
   const parsed = daemonContract(pong);
 
   return parsed.success ? parsed.output.contract : null;
 };
 
-/** FNV-1a 64 over `parts`, each followed by a zero byte, as 16 hex digits; `fnv1a` of `crates/contracts`. */
 const fnv1a = (parts: string[]): string => {
   const bytes = new TextEncoder().encode(parts.map((part) => `${part}\0`).join(""));
   const hash = bytes.reduce((acc, byte) => ((acc ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn, 0xcbf29ce484222325n);
@@ -28,7 +24,6 @@ const fnv1a = (parts: string[]): string => {
   return hash.toString(16).padStart(16, "0");
 };
 
-/** The Contract fingerprint (A38) of method hashes by name: the same function as `fingerprint_of_hashes` in `crates/contracts`. */
 export const contractFingerprint = (hashes: Readonly<Record<string, string>>): string =>
   fnv1a(
     Object.entries(hashes)
@@ -36,7 +31,6 @@ export const contractFingerprint = (hashes: Readonly<Record<string, string>>): s
       .flat(),
   );
 
-/** The contract this webview was built with: the method names and the fingerprint, derived at load from the hashes `contract.ts` lists. */
 export const OWN_CONTRACT = {
   fingerprint: contractFingerprint(CONTRACT.methods),
   methods: Object.keys(CONTRACT.methods).sort(),
@@ -44,7 +38,6 @@ export const OWN_CONTRACT = {
 
 const REMEDY = copy.quitAndRunJustAppAgainToRebuild;
 
-/** S11: what the Daemon's `daemon.ping` answer says about its contract, set against the one this webview was built with. */
 const contractNotice = (reported: ReportedContract): string | null => {
   if (!reported) return copy.theDaemonIsOlderThanTheApp(REMEDY);
 
@@ -66,7 +59,6 @@ const contractNotice = (reported: ReportedContract): string | null => {
   return copy.theAppAndTheDaemonDiffer(REMEDY);
 };
 
-/** Asks the Project's Daemon once at connect; a failed ping says nothing here, since every later call fails and says why. */
 export const checkContract = async (app: AppSeam): Promise<string | null> => {
   try {
     const pong = await app.rpc("daemon.ping", null);
@@ -75,7 +67,6 @@ export const checkContract = async (app: AppSeam): Promise<string | null> => {
 
     if (!reported || reported.fingerprint === OWN_CONTRACT.fingerprint) return contractNotice(reported);
 
-    // A38 before slim ping reported the names inline and has no daemon.methods.
     if (!reported.methods) {
       try {
         reported.methods = v.parse(v.array(v.string()), await app.rpc("daemon.methods", null));
@@ -90,6 +81,5 @@ export const checkContract = async (app: AppSeam): Promise<string | null> => {
   }
 };
 
-/** S11: what the user reads for a `METHOD_NOT_FOUND` on `method`. */
 export const methodNotFoundMessage = (method: string): string =>
   copy.theAppAndTheDaemonDiffer2(method, REMEDY);

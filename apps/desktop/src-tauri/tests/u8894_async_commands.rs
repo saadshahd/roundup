@@ -1,12 +1,9 @@
-//! U8894a, U8894b: every shell command that does file or process work runs off the main thread,
-//! and a command left on it is named, with its reason.
 #![allow(clippy::unwrap_used)]
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-/// Each `#[tauri::command]` in `dir`'s `.rs` files, by function name, with whether it runs off the main thread.
 fn commands(dir: &Path, found: &mut BTreeMap<String, bool>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
@@ -52,7 +49,6 @@ fn scan() -> BTreeMap<String, bool> {
     found
 }
 
-/// Commands that stay plain `fn`, each with why it needs the main thread or touches memory alone.
 const ALLOWED: &[(&str, &str)] = &[
     ("native_material", "AppKit window state"),
     ("set_window_title", "AppKit window call"),

@@ -1,11 +1,8 @@
 use contracts::agent::{ToolCall, ToolCallState};
 use serde_json::Value;
 
-/// Bytes, mark included.
 pub const PAYLOAD_MAX: usize = 4096;
-/// Characters.
 pub const SUMMARY_MAX: usize = 200;
-/// Bytes for `… (cut, N bytes more)` with any `N`.
 const MARK_ROOM: usize = 48;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,7 +50,6 @@ pub fn fold(current: &mut Option<Tracked>, payload: &Value, root: &str, now_ms: 
                 started: now_ms,
                 duration_ms: None,
             };
-            // A retried report repeats its call; the vendor id marks the repeat.
             let repeated = current.as_ref().is_some_and(|tracked| {
                 !id.is_empty()
                     && tracked.id == id
@@ -149,7 +145,6 @@ pub(super) fn preview(value: &Value) -> String {
         Value::Null => {}
         Value::String(text) => sink.push_bytes(text.as_bytes()),
         other => {
-            // The sink never fails, so streaming keeps the allocation bounded.
             let _ = serde_json::to_writer_pretty(&mut sink, other);
         }
     }
@@ -185,7 +180,6 @@ fn cleaned(text: &str, max: usize, whitespace: bool) -> String {
     sink.text
 }
 
-/// UTF-8 and escape state survive Serde writer chunk boundaries.
 enum Limit {
     Preview,
     Characters(usize),
