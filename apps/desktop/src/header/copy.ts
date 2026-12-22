@@ -14,7 +14,7 @@ export const copy = {
   pickUp: sharedCopy.pickUp,
   closeToRight: "Close to the Right",
   keep: sharedCopy.keep,
-  andMore: (value1: CopyValue) => ` and ${value1} more`,
+  andMore: sharedCopy.andMore,
   agentRuns: "Agent runs",
   agentsRun: "Agents run",
   closeQuestion: sharedCopy.closeQuestion,
