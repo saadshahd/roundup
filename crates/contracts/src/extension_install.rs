@@ -52,7 +52,7 @@ pub struct ExtensionRow {
     pub chosen: bool,
     #[serde(rename = "appWide")]
     #[schemars(
-        description = "XM22: one on or off and one set of values for every Project of this Mac."
+        description = "XM26: one on or off and one set of values for every Project of this Mac."
     )]
     pub app_wide: bool,
 }

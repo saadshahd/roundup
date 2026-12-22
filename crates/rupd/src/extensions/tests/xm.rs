@@ -516,7 +516,7 @@ async fn project(extensions: &Path) -> Fx {
 }
 
 #[tokio::test]
-async fn xm22_an_app_wide_extension_is_on_in_every_project() {
+async fn xm26_an_app_wide_extension_is_on_in_every_project() {
     let shared = tempfile::tempdir().unwrap();
     for (folder, scope) in [("everywhere", Some("app")), ("here", None)] {
         let dir = extensions(shared.path()).join(folder);

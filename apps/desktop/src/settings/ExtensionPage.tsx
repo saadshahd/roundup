@@ -186,10 +186,14 @@ const ALL = "extensions:all";
 
 const tabOf = (dir: string) => `extension:${dir}`;
 
-/** HU10: the Extensions category of the Settings list, one item per Extension that All extensions lists. */
-export const ExtensionTabs = (props: { entries: ExtensionEntry[] }) => (
-  <>
-    <div class="settings-category" aria-hidden="true">{copy.categoryExtensions(props.entries.length)}</div>
+const Tab = (props: { entry: ExtensionEntry }) => <Tabs.Trigger value={tabOf(props.entry.dir)}>{props.entry.name}</Tabs.Trigger>;
+
+export const ExtensionTabs = (props: { entries: ExtensionEntry[]; project: string }) => {
+  const appWide = () => props.entries.filter(entry => entry.appWide);
+  const own = () => props.entries.filter(entry => !entry.appWide);
+
+  return <>
+    <div class="settings-category" aria-hidden="true">{copy.categoryAppExtensions(appWide().length)}</div>
     <Tabs.Trigger value={ALL}>{copy.allExtensions}</Tabs.Trigger>
     <For each={appWide()} keyed={entry => entry.dir}>{entry => <Tab entry={entry()} />}</For>
     <Show when={own().length > 0}>
