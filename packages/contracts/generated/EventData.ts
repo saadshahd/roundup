@@ -51,7 +51,7 @@ export type EventData = { "name": "workstream.updated", "data": AutoParams } | {
 } } | { "name": "rail.renamed", "data": {
 	id: string,
 	name: string,
-} } | { "name": "project.requested", "data": Requested } | { "name": "workstream.queueChanged" } | { "name": "action.userChanged" } | { "name": "extension.problem", "data": ExtensionProblem } | { "name": "panel.changed", "data": {
+} } | { "name": "project.requested", "data": Requested } | { "name": "workstream.queueChanged" } | { "name": "action.userChanged" } | { "name": "extension.problem", "data": ExtensionProblem } | { "name": "extension.answered" } | { "name": "panel.changed", "data": {
 	dir: string,
 	render: string,
 } } | { "name": "config.changed" } | { "name": "config.problem", "data": ConfigProblem };

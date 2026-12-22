@@ -27,6 +27,7 @@ mod project_task;
 mod projects;
 mod reopen;
 mod store;
+mod symbols;
 mod updater;
 mod updates;
 mod window;
