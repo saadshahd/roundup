@@ -9,7 +9,6 @@ afterEach(cleanup);
 
 const touch = (actor: Touch["actor"], verb: Touch["verb"], at: number): Touch => ({ actor, verb, item: "pad:auth-notes", at });
 
-/** The Daemon logs a user's read Touch on every `pad.read`, as the real one does. */
 const openLogged = async () => {
   const pad = { ...padOf("auth-notes", AGENT, "v1"), revision: 1 };
   const shelf = await openShelf([pad], false, false, "/p", { read: { [pad.incarnation]: "1" } });
@@ -61,7 +60,6 @@ describe("u9099a a Pad refresh's read Touch", () => {
     await waitFor(() => expect(reads.length).toBeGreaterThan(readsBefore));
     await new Promise(done => setTimeout(done, 0));
 
-    // The refresh read records no read: the Revision on record is still the one the user read, and no other Pad is recorded.
     expect(padReadStorage("/p").read()).toEqual({ [pad.incarnation]: "1" });
   });
 });

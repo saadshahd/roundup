@@ -1,4 +1,3 @@
-//! S4 and S13: development App preparation and startup refusal.
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -36,7 +35,6 @@ fn s13_a_user_named_dev_port_that_answers_is_refused() {
     let output = result
         .recv_timeout(Duration::from_secs(10))
         .unwrap_or_else(|_| {
-            // Without the guard the recipe may open a window; stop this fixture's group.
             let _ = Command::new("kill")
                 .arg("--")
                 .arg(format!("-{pid}"))

@@ -29,6 +29,9 @@ pub fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::menu::Me
 
 pub fn handle_run_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
     if matches!(event, RunEvent::Exit) {
+        for window in app.webview_windows().into_values() {
+            let _ = window.hide();
+        }
         app.state::<AppState>().close();
     }
     #[cfg(target_os = "macos")]

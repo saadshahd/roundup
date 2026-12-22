@@ -1,6 +1,3 @@
-//! MC57: tests start their own core. No test source connects to the `herdr-core` on `PATH`, the
-//! user's, by `connect_local` or by naming the program; a test uses `Conn::spawn` of the test-support
-//! core or `Conn::over` a pipe.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use std::path::{Path, PathBuf};
 
@@ -15,7 +12,6 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// A file is test code when it sits in `tests/`, is named `*tests.rs`, or is the `tests` module.
 fn is_test_file(path: &Path) -> bool {
     let name = path.file_name().unwrap().to_string_lossy();
     path.components().any(|c| c.as_os_str() == "tests") || name.ends_with("tests.rs")

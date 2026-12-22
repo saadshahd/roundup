@@ -1,17 +1,12 @@
-//! U8045c, U8045d: the `#Project` and `@Workstream` tokens of an Ask's text.
 use crate::placement::{self, Destination, EarlierAsk, Request};
 use contracts::agent::{NodeKind, RailNode};
 use std::collections::HashSet;
 
-/// A Project's name, when the caller names it, with its Rail nodes.
 pub type Tree = (Option<String>, Vec<RailNode>);
 type Found = Vec<(Option<String>, String)>;
 
-/// The open Projects an Ask's tokens are read against, each with its complete tree.
 pub type Scope = Vec<(String, Vec<RailNode>)>;
 
-/// A token is `#` or `@` at the start of the text or after a space, then the longest of `names` that follows
-/// and ends at a space or the end, else the non-space characters after it.
 fn words<'a>(text: &'a str, sigil: char, names: &[&str]) -> Vec<&'a str> {
     spans(text, sigil, names)
         .into_iter()
@@ -19,7 +14,6 @@ fn words<'a>(text: &'a str, sigil: char, names: &[&str]) -> Vec<&'a str> {
         .collect()
 }
 
-/// The byte range of each word `words` reads, after its sigil.
 fn spans(text: &str, sigil: char, names: &[&str]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut at = 0;
@@ -53,17 +47,12 @@ fn spans(text: &str, sigil: char, names: &[&str]) -> Vec<(usize, usize)> {
     out
 }
 
-/// EP19: an Ask whose one `@` token names an Extension's Mode.
 pub struct ModeAsk {
-    /// The Mode's Rail node id.
     pub mode: String,
-    /// The text with the `@<name>` token and the item token cut.
     pub text: String,
     pub item: Option<String>,
 }
 
-/// EP19: `Some` when the text's only `@` token names exactly one Extension's Mode (`modes`, as
-/// `(node id, name)`) and no Workstream of `rail` or `scope` has that name.
 pub fn read_mode(
     text: &str,
     rail: &[RailNode],
@@ -117,13 +106,10 @@ pub struct Route {
 }
 
 pub struct Read {
-    /// The Project the Ask fixes: the caller's, or the one `#` token naming an open Project.
     pub fixed: Option<String>,
     hashes: Vec<String>,
     pub route: Option<Route>,
-    /// The Workstream ids Placement may offer, when two `@` tokens narrowed them.
     only: Option<HashSet<String>>,
-    /// EP19: the Extension Modes the Ask's `@` tokens name, offered to Placement beside the Workstreams.
     pub modes: Vec<(String, String)>,
 }
 
@@ -138,7 +124,6 @@ impl Route {
 }
 
 impl Read {
-    /// Two `#` Projects: a part takes the Project named in its own text, else the first token's.
     pub fn assign_projects(&self, parts: &mut [placement::AskPart]) {
         if self.hashes.len() < 2 {
             return;
@@ -162,7 +147,6 @@ impl Read {
     }
 }
 
-/// Placement whose answer takes the `#` Projects before it is checked, so a part naming no Project of its own is valid.
 pub struct Assigning<'a> {
     pub inner: &'a dyn placement::Placement,
     pub read: &'a Read,
@@ -181,7 +165,6 @@ impl placement::Placement for Assigning<'_> {
     }
 }
 
-/// `None` when the text holds no token that names anything: it then reaches Placement as it always did.
 pub fn read(
     text: &str,
     rail: &[RailNode],
@@ -351,8 +334,6 @@ pub fn read(
     })
 }
 
-/// The trees Placement may offer, and whether they span Projects: every open Project's when the caller supplied
-/// them, else this Daemon's rail under the fixed Project; narrowed to the named Workstreams of two `@` tokens.
 pub fn offered(
     rail: Vec<RailNode>,
     scope: Option<&Scope>,

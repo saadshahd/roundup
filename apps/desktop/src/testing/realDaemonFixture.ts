@@ -18,7 +18,6 @@ import type { Model } from "./realModel";
 
 const REPO = resolve(process.cwd(), "../..");
 
-/** A running `rupd` of a fresh Project and the dev server that serves it to the harness page (U144, U146). */
 export type StartedDaemon = { daemon: ChildProcess; dir: string; dataDir: string; socket: string; base: string; model?: Model | undefined; restart: () => Promise<void>; stop: () => Promise<void> };
 
 const served = async (base: string) => {
@@ -34,10 +33,9 @@ const served = async (base: string) => {
 
 const LOCK = join(tmpdir(), "roundup-cargo-build.lock");
 
-/** Reuses CI setup's completed build; otherwise serializes workers while a fresh toolchain installs itself. */
+/** Serializes workers while a fresh toolchain installs itself. */
 const buildOnce = async () => {
-  // CI setup already builds this checkout and joins its build before testing. N5's
-  // run 41635899534 spent another 34.81 s rebuilding those same binaries here.
+  // CI setup already builds this checkout; rebuilding the binaries here cost 34.81 s.
   const receipt = process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_TEMP ? join(process.env.RUNNER_TEMP, "daemon.status") : undefined;
 
   if (receipt && existsSync(receipt)) {
@@ -80,16 +78,13 @@ const ended = (child: ChildProcess) =>
 /** A wait on a real Daemon reply outlasts a slow runner, so the default 1000 ms of `waitFor` and `findBy` never decides it. */
 const DAEMON_WAIT_MS = 20_000;
 
-/** How the fixture launches the Daemon and the dev server; N5 watches both. */
 type FixtureRuntime = { spawn: (command: string, args: string[], options: SpawnOptions) => ChildProcess; createServer: typeof createServer };
 
-/** Starts `rupd` on the fake `claude` with `env` added to its environment, as `just harness-real` does; `inBrowser` lets the dev server bundle dependencies for a real browser page. With `fixture` (E10), `rupd` starts the pinned Claude Code against aimock serving that file's turns, one of four real-Claude slots (E14) kept until `stop`. */
 export const startRealDaemon = async (env: Record<string, string>, inBrowser = false, runtime: FixtureRuntime = { spawn, createServer }, fixture?: string): Promise<StartedDaemon> => {
   configure({ asyncUtilTimeout: DAEMON_WAIT_MS });
   await buildOnce();
 
   const dir = await mkdtemp(join(tmpdir(), "roundup-real-"));
-  // N5: the Daemon's data is this fixture's own folder, outside its Project; no caller environment redirects it.
   const dataDir = await mkdtemp(join(resolve(tmpdir()), "roundup-real-data-"));
   const socket = join(dir, "rupd.sock");
   const sidecar = join(dataDir, "sidecar");
@@ -125,7 +120,7 @@ export const startRealDaemon = async (env: Record<string, string>, inBrowser = f
   const start = async () => {
     const child = runtime.spawn(join(REPO, "target/debug/rupd"), [dir, "--attached"], {
       env: {
-        // MC59a: nothing of the user's live roundup (terminal host, Daemon, data, Agent) reaches a test Daemon.
+        // Nothing of the user's live roundup (terminal host, Daemon, data, Agent) reaches a test Daemon.
         ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(HC|ROUNDUP|RUPD)_/.test(name))),
         RUPD_CORE_SESSION: `t${basename(dir).slice(-6)}`,
         RUPD_SOCKET: socket,
@@ -162,7 +157,6 @@ export const startRealDaemon = async (env: Record<string, string>, inBrowser = f
 
     await start();
 
-    // CI5527b: the Pad round trip spent 47,679 ms in its private fixture.
     // Reuse the compiled App; /__daemon/ stays on this Project's private server.
     if (inBrowser) frontend = await appServer();
 
@@ -198,7 +192,6 @@ export const startRealDaemon = async (env: Record<string, string>, inBrowser = f
     dataDir,
     base,
     model,
-    // U177: the Daemon ends and a new one serves the same Project on the same socket.
     restart: async () => {
       await ended(daemon!);
       await start();
@@ -207,7 +200,6 @@ export const startRealDaemon = async (env: Record<string, string>, inBrowser = f
   };
 };
 
-/** A temporary committed Project with Worktrees enabled; failed preparation reaps its Daemon too. */
 export const startWorktreeProject = async (files: Record<string, string>, env: Record<string, string>, inBrowser = false): Promise<StartedDaemon> => {
   const real = await startRealDaemon(env, inBrowser);
   const execute = promisify(execFile);
@@ -230,7 +222,6 @@ export const startWorktreeProject = async (files: Record<string, string>, env: R
   }
 };
 
-/** One isolated Project whose Daemon and data are released after the observer, including failures. */
 export const withProject = async (observe: (real: StartedDaemon) => Promise<void>, inBrowser = true, env: Record<string, string> = {}): Promise<void> => {
   const real = await startRealDaemon(env, inBrowser);
 
@@ -241,7 +232,6 @@ export const withProject = async (observe: (real: StartedDaemon) => Promise<void
   }
 };
 
-/** Browser tests consume the audited private-data launcher; Vitest owns teardown even when their assertions fail. */
 export const realBrowserTest = test.extend<{ real: StartedDaemon }>({
   real: async ({}, use) => {
     const real = await startRealDaemon({}, true);
@@ -254,7 +244,6 @@ export const realBrowserTest = test.extend<{ real: StartedDaemon }>({
   },
 });
 
-/** Two Projects with separate data, both released when observation ends. */
 export const withProjectPair = async (observe: (first: StartedDaemon, second: StartedDaemon) => Promise<void>, inBrowser = true): Promise<void> => {
   await withProject(first => withProject(second => observe(first, second), inBrowser), inBrowser);
 };

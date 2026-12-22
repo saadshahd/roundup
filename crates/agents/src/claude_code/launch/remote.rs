@@ -1,6 +1,3 @@
-//! MC78: a launch on a Machine. Its cwd is checked there, its `claude` is the one that Machine's
-//! `PATH` finds, the user settings the plan reads are that Machine's, and each launch file is
-//! written there through herdr-core's file methods (MC32), so the argv names no path of this Mac.
 #![deny(clippy::fn_params_excessive_bools, clippy::too_many_lines)]
 
 use std::process::Output;
@@ -15,13 +12,10 @@ use crate::claude_code::inbox::Session;
 use crate::worktree::Machines;
 use contracts::agent::Inbox;
 
-/// The longest one probe of a Machine may take.
 const LIMIT: Duration = Duration::from_secs(30);
 
-/// MC25: where roundup installs `rup` on a Machine, under its home.
 const MACHINE_RUP: &str = ".rupq/bin/rup";
 
-/// MC79: the folder of the Machine's `rup`, then the `PATH` the Machine has.
 fn machine_path(rup: &Path, path: &OsString) -> OsString {
     let mut led = rup
         .parent()
@@ -31,14 +25,12 @@ fn machine_path(rup: &Path, path: &OsString) -> OsString {
     led
 }
 
-/// A Machine and the program that reaches it.
 #[derive(Clone)]
 pub(super) struct Remote {
     machine: String,
     host: Arc<dyn Machines>,
 }
 
-/// What a launch found on its Machine.
 pub(super) struct Ground {
     remote: Remote,
     home: PathBuf,
@@ -58,7 +50,6 @@ impl Remote {
         RpcError::internal(format!("Machine {}: {what}", self.machine))
     }
 
-    /// `script` run by `sh` on the Machine with `args` as `$1`, `$2`…
     fn sh(&self, script: &str, args: &[&Path]) -> Result<Output, RpcError> {
         let mut argv = ["sh", "-c", script, "sh"].map(str::to_owned).to_vec();
         argv.extend(args.iter().map(|arg| arg.to_string_lossy().into_owned()));
@@ -94,7 +85,6 @@ impl Remote {
             .map_err(|err| self.failed(format!("{}: {err}", path.display())))
     }
 
-    /// A13: `bytes` as the file `path`, never through a link that stands there.
     fn put(&self, path: &Path, bytes: &[u8]) -> Result<(), RpcError> {
         if self.is_symlink(path)? {
             return Err(RpcError::new(
@@ -115,7 +105,6 @@ impl Remote {
             .map(String::into_bytes)
     }
 
-    /// Put `dir`'s files, and those of its folders, at `to` on the Machine.
     fn copy_tree(&self, dir: &Path, to: &Path, depth: usize) -> Result<(), RpcError> {
         let entries = std::fs::read_dir(dir).map_err(RpcError::internal)?;
         for entry in entries {
@@ -141,8 +130,6 @@ impl Launcher {
         self.remote.is_some()
     }
 
-    /// MC83: the live session listening on `socket` on the Machine, found as `session` finds it
-    /// here: from the session and key files in the Machine's `~/.claude/sessions`.
     pub(in crate::claude_code) fn session_remote(&self, socket: &Path) -> Option<Session> {
         let remote = self.remote.as_ref()?;
         let home = remote.output("printf %s \"$HOME\"", &[]).ok()??;
@@ -178,9 +165,6 @@ impl Launcher {
         })
     }
 
-    /// MC83: `body` to the socket on the Machine, through herdr-core's file and exec methods. The
-    /// file waits in the Agent's private run folder only while `socat` reads it. Any failure, an
-    /// away Machine included, leaves the notes pending to be sent again.
     pub(in crate::claude_code) fn deliver_remote(
         &self,
         socket: &Path,
@@ -199,8 +183,6 @@ impl Launcher {
         }
     }
 
-    /// What a launch on `remote` finds: the cwd as the Machine resolves it, its home, its `PATH`
-    /// and its `claude`.
     pub(super) fn check_remote(
         &self,
         remote: &Remote,
@@ -290,7 +272,6 @@ impl Launcher {
             })
     }
 
-    /// Everything the plan reads, from the Machine.
     pub(super) fn read_facts_remote(
         &self,
         ground: &Ground,
@@ -318,9 +299,6 @@ impl Launcher {
             },
             None => extras::Delivery::default(),
         };
-        // MC80: a lean launch gets the bundled plugins, from the folder the Machine holds them in.
-        // A user's enabled install of the same name takes precedence (LC5), and a user's `hope`
-        // there is the install the Machine holds, which the Door reads for the skill (MC81).
         let mut missing_intent = false;
         let mut bundled = Vec::new();
         if let Some(lean) = lean_of(role, request.facts) {
@@ -359,7 +337,6 @@ impl Launcher {
         })
     }
 
-    /// Put the plan on the Machine through its file methods.
     pub(super) fn write_remote(
         &self,
         ground: &Ground,
@@ -403,7 +380,6 @@ impl Launcher {
         remote.succeeds("rm -f \"$1\"", &[&plan.socket])
     }
 
-    /// MC80: the bundled plugins `names` replace `folder` on the Machine.
     fn deliver_plugins(
         &self,
         ground: &Ground,
@@ -430,7 +406,6 @@ impl Launcher {
         Ok(())
     }
 
-    /// The Machine's Claude config trusts `cwd`, as `trust` does here.
     fn trust_remote(&self, ground: &Ground, cwd: &Path) -> Result<(), RpcError> {
         let remote = &ground.remote;
         let file = ground.home.join(".claude.json");
@@ -448,7 +423,6 @@ impl Launcher {
         )
     }
 
-    /// The settings file the launch wrote, read back from the Machine.
     pub(super) fn read_back_remote(&self, path: &Path) -> Result<Value, RpcError> {
         let remote = self
             .remote
@@ -459,8 +433,6 @@ impl Launcher {
     }
 }
 
-/// MC81: whether the `hope` install that `key` names in the Machine's `installed_plugins.json`
-/// holds the `intent` skill; an unreadable file or install counts as not holding it.
 fn user_hope_has_intent(
     read: &dyn Fn(&Path) -> std::io::Result<Vec<u8>>,
     config: &Path,

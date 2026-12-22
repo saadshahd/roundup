@@ -139,7 +139,6 @@ const open = async (kind: Kind, text = flow) => {
   return result;
 };
 
-/** How many elements of a kind the root holds with exactly this text. */
 const said = (root: HTMLElement | null, kind: "line" | "link", text: string) =>
   root ? within(root).queryAllByText(text, { selector: `.box-${kind}` }).length : 0;
 

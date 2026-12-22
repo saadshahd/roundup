@@ -4,7 +4,6 @@ import { copy, stateLabel } from "./copy";
 import { alertChoices, alertStates, appSettings } from "./preferences";
 import type { saveAppSettings } from "./preferences";
 
-/** U5232, U11215f: one header row names the three choices; each state row holds three Switches that save their own choice. */
 export const AlertSettings = (props: { save: (patch: Parameters<typeof saveAppSettings>[0]) => void }) => <>
   <div class="settings-alert-row settings-alert-head" aria-hidden="true">
     <span>{copy.choiceLabels.alert}</span><span>{copy.choiceLabels.sound}</span><span>{copy.choiceLabels.badge}</span>

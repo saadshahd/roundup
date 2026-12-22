@@ -1,6 +1,3 @@
-//! CP1 to CP7: which calls an Agent's changes added, removed or changed, read from the
-//! project's language server. Reads the repository only and leaves no process behind.
-
 mod cache;
 mod lsp;
 mod server;
@@ -22,19 +19,14 @@ use super::{Git, Worktree, WorktreeError, failed};
 use lsp::{Client, Stop};
 use side::{Calls, RawCall, SideData};
 
-/// CP5: one trace runs at a time.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
-/// CP4: how deep a flow's tree follows calls.
 const DEPTH: usize = 6;
 
-/// The default time a trace has (CP5).
 pub(super) const LIMIT: Duration = Duration::from_secs(30);
 
-/// RA3: the time a Rust trace has, since rust-analyzer loads the whole workspace first.
 pub(super) const RUST_LIMIT: Duration = Duration::from_secs(120);
 
-/// One changed file: lines are 1-based and inclusive.
 struct FileChange {
     old: Option<String>,
     new: Option<String>,
@@ -96,7 +88,6 @@ fn span_of(side: &SideData, key: &str) -> Option<LineSpan> {
 }
 
 impl SideData {
-    /// Whether the symbol is in a file table of this side (the top level is where its file is).
     fn exists(&self, key: &str) -> bool {
         self.tables
             .values()
@@ -109,8 +100,6 @@ impl SideData {
     }
 }
 
-/// Run one side: its server reads the changed files' symbols, then the calls of `want` and of
-/// every touched symbol. Gone when this returns.
 fn run_side(
     server: &server::Server,
     data: &mut SideData,
@@ -158,8 +147,6 @@ fn cause(kind: &str, detail: impl Into<String>) -> CallPathCause {
 }
 
 impl Git {
-    /// CP1 to CP7: the languages the changed files hold, or `language`'s changed symbols,
-    /// calls and flows. `cancel` set kills the server and ends the trace.
     pub fn call_paths(
         &self,
         worktree: &Worktree,
@@ -225,7 +212,6 @@ impl Git {
         };
         let row = server.row;
         let in_language = |path: &str| server::language_of(path) == Some(language);
-        // The hunks, with each untracked file as one added block (the index is never written).
         let diff = [
             "--no-optional-locks",
             "-c",
@@ -281,7 +267,6 @@ impl Git {
             }
         };
         let linked = cache::link_dependencies(&worktree.path, &old_export);
-        // The new side is the working tree, or HEAD exported beside the cache.
         let head_dir;
         let new_root = if end.is_some() {
             head_dir = tempfile::tempdir_in(cache)
@@ -351,8 +336,6 @@ impl Git {
         new.outgoing_only = outgoing_only;
         let launch = |commit: &str| row.launch(&targets.join(commit), lean);
         let (old_launch, new_launch) = (launch(base), launch(&head));
-        // One server after the other: the old side, the new side, then the symbols touched on
-        // one side only, on the side that had not read their calls.
         if let Err(stop) = run_side(
             &server,
             &mut old,
@@ -489,8 +472,6 @@ fn assemble(
 
 type Keyed = BTreeMap<(String, String), RawCall>;
 
-/// The calls of both sides: added, removed, changed (a site on a changed line) or unchanged,
-/// in the order of their call sites.
 fn merge(old: &Keyed, new: &Keyed) -> Vec<(Call, (u32, u32))> {
     let keys: BTreeSet<&(String, String)> = old.keys().chain(new.keys()).collect();
     let mut out: Vec<(Call, (u32, u32))> = keys
@@ -525,7 +506,6 @@ fn merge(old: &Keyed, new: &Keyed) -> Vec<(Call, (u32, u32))> {
     out
 }
 
-/// CP4: one flow per changed function no other changed function calls.
 fn flows(calls: &[FunctionCalls], changed: &BTreeSet<String>) -> (Vec<Flow>, bool) {
     let by_key: HashMap<&str, &FunctionCalls> = calls.iter().map(|c| (c.key.as_str(), c)).collect();
     let mut called: BTreeSet<&str> = BTreeSet::new();
@@ -566,7 +546,6 @@ fn flows(calls: &[FunctionCalls], changed: &BTreeSet<String>) -> (Vec<Flow>, boo
     for key in changed.iter().filter(|k| !called.contains(k.as_str())) {
         grow(key, CallStatus::Changed, &mut flows, &mut reached);
     }
-    // A cycle nothing outside calls has no entry; its first function stands in.
     for key in changed {
         if !reached.contains(key) {
             grow(key, CallStatus::Changed, &mut flows, &mut reached);

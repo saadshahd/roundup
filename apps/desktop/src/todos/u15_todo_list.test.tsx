@@ -91,7 +91,6 @@ describe("u15 Todo list", () => {
     expect(callsTo(app, "todo.list")).toHaveLength(1);
   });
 
-  // Rule 10: re8934a_a_todo_push_reads_one_row proves a push reads its one Todo; the removed u15_the_list_never_calls_todo_get asserted the opposite.
   it("u15_a_slow_older_answer_never_overwrites_a_newer_one", async () => {
     const { app, store } = await mountTodos([todo(1)]);
     await screen.findByText(/todo 1/);

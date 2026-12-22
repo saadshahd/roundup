@@ -13,7 +13,6 @@ import { DrawerHost, DrawerMaximisedContext } from "./DrawerHost";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
-/** A Pane whose Terminal is a focusable field inside a `.window`/`.centre` as Layout draws them; its emulator counts what it is given. */
 const mountTerminal = async () => {
   const app = createFakeApp();
   app.handlers["rail.tree"] = () => [node("a")];
@@ -106,7 +105,6 @@ it("u7638a_opening_and_closing_move_nothing_over_time", () => {
     expect(panel().dataset.motion).toBe("none");
     drawer.close("pointer");
     flush();
-    // Gone in the frame it closes: no exit slide keeps it mounted.
     expect(panel().dataset.open).toBe("false");
     expect(panel().dataset.mounted).toBe("false");
     view.unmount();
@@ -119,7 +117,6 @@ it("u7638a_esc_brings_the_terminal_back_with_focus", async () => {
   connected.drawer.open(() => <p>item</p>, "key", { kind: "pad", project: "/p" });
   await vi.waitFor(() => expect(document.querySelector(".window")?.hasAttribute("data-main-area")).toBe(true));
 
-  // Esc outside a field (U28) shows the Terminal again in the same frame, focus back in its element (U40).
   fireEvent.keyDown(document.body, { key: "Escape" });
   flush();
   expect(connected.drawer.content()).toBeNull();
@@ -138,7 +135,6 @@ it("u7638a_the_pad_column_follows_the_pad_width_setting", () => {
   render(() => <DrawerHost drawer={drawer} reducedMotion={() => false} />);
   drawer.open(() => <Probe />, "key", { kind: "pad", project: "/one" });
   flush();
-  // The Pad's width control and `data-pad-width` show only while this is true, as in the maximised Drawer.
   expect(panel().querySelector<HTMLElement>("[data-wide]")?.dataset.wide).toBe("true");
 });
 
@@ -160,7 +156,6 @@ it("u7638a_a_hidden_terminal_keeps_its_output_and_gets_no_resize", async () => {
 
   connected.drawer.open(() => <p>item</p>, "pointer", { kind: "todo", project: "/p" });
   await vi.waitFor(() => expect(window()?.hasAttribute("data-main-area")).toBe(true));
-  // The marker is what styles.css hides `.centre` on; the Terminal's element stays mounted under it.
   expect(window()?.querySelector(".centre")?.contains(field)).toBe(true);
 
   app.emitOutput("t-a", "while hidden");

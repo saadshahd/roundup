@@ -1,7 +1,3 @@
-//! RO1, RO2: each saved conversation's overview, read once and then only from what was
-//! appended. The parse state is a field of the Door's row (`Facts::transcript`); the file watcher
-//! reads the appended bytes into it.
-
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -14,7 +10,6 @@ use serde_json::Value;
 
 use super::Launcher;
 
-/// TR8929e: a read time as the contract carries it, in seconds since the Unix epoch.
 pub(super) fn epoch_secs(time: SystemTime) -> u64 {
     time.duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
@@ -22,16 +17,12 @@ pub(super) fn epoch_secs(time: SystemTime) -> u64 {
 use super::conversation::at;
 use super::conversation::{context_limit, context_parts, measured_parts, merge_cards};
 
-/// How long the background path waits before asking the SDK again for a transcript it could
-/// not find (RO4): each ask starts the Node sidecar.
 pub(crate) const LOOKUP_RETRY: Duration = Duration::from_secs(30);
-/// Bytes at the start of a transcript that tell a replaced file from a grown one.
 const HEAD: usize = 64;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Fold {
     name: Option<String>,
-    /// The first non-empty `ai-title`; later ones never replace it.
     first_title: Option<String>,
     custom_name: Option<String>,
     used: Option<u64>,
@@ -116,8 +107,6 @@ impl Fold {
     }
 }
 
-/// TR8929c: what a read leaves with the Agent, so a restarted Daemon reads only the bytes after
-/// `offset`.
 #[derive(Serialize, Deserialize)]
 struct Stored {
     head: Vec<u8>,
@@ -149,7 +138,6 @@ impl Stored {
         }) else {
             return;
         };
-        // A snapshot that cannot be written only costs the next restart a whole read.
         let _ = crate::launch_files::replace_file(&path, &value);
     }
 }
@@ -162,20 +150,16 @@ struct StoredRef<'a> {
     fold: &'a Fold,
 }
 
-/// One transcript as last read: where, at what size and time, and what its complete lines say.
 #[derive(Clone)]
 pub(crate) struct Parsed {
     path: Option<PathBuf>,
-    /// When the SDK last failed to find the transcript, while `path` is unknown.
     missing_since: Option<Instant>,
     len: u64,
     modified: Option<SystemTime>,
     head: Vec<u8>,
-    /// Bytes up to the end of the last complete line read.
     offset: u64,
     fold: Fold,
     overview: Option<ConversationOverview>,
-    /// When the last read that parsed bytes happened.
     read_at: Option<SystemTime>,
 }
 
@@ -194,7 +178,6 @@ impl Parsed {
         }
     }
 
-    /// Forget what was read; keep where the transcript is or when it was last not found.
     fn reset(&mut self) {
         *self = Self {
             path: self.path.take(),
@@ -215,7 +198,6 @@ impl Parsed {
         self.path.as_deref()
     }
 
-    /// RO4: whether a transcript the SDK did not find may be looked up again.
     pub(crate) fn lookup_due(&self) -> bool {
         self.path.is_none()
             && self
@@ -224,14 +206,11 @@ impl Parsed {
     }
 }
 
-/// A Door's transcript as its row holds it: the parse state, the watch that keeps it current,
-/// and whether a read of it runs now.
 pub(crate) struct Transcript {
     pub(crate) conversation: String,
     pub(crate) read: Parsed,
     pub(crate) watch: Option<crate::file_stream::Handle>,
     pub(crate) reading: bool,
-    /// A change arrived while a read ran: that read goes round again.
     pub(crate) dirty: bool,
 }
 
@@ -246,8 +225,6 @@ impl Transcript {
         }
     }
 
-    /// Whether a task should start for `conversation`: none runs, and the file is neither
-    /// watched nor waiting out RO4's retry.
     pub(crate) fn wants_task(&self, conversation: &str) -> bool {
         self.conversation != conversation
             || (!self.reading && self.watch.is_none() && self.read.lookup_due())
@@ -257,9 +234,7 @@ impl Transcript {
 #[derive(Default)]
 pub(super) struct Reads {
     parsed: AtomicU64,
-    /// SDK lookups of a transcript's path, each one Node sidecar start.
     lookups: AtomicU64,
-    /// An isolated observer's hold, run before each background read (RO3).
     hold: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
@@ -310,9 +285,6 @@ fn read_new(path: &Path, entry: &mut Parsed) -> std::io::Result<u64> {
 }
 
 impl Launcher {
-    /// RO1: bring `read` up to `id`'s transcript, parsing only what was appended. Holds no lock
-    /// another call waits on. A transcript the SDK did not find is looked up again only once
-    /// `retry` has passed since that lookup (RO4). Whether the overview changed.
     pub(crate) fn refresh_transcript(
         &self,
         read: &mut Parsed,
@@ -356,8 +328,6 @@ impl Launcher {
         read.overview != before
     }
 
-    /// TR8929a: announce each change of `read`'s file on the Daemon's stream; the handle ends the
-    /// watch when the Door's row goes.
     pub(crate) fn watch_transcript(
         &self,
         read: &Parsed,
@@ -371,29 +341,24 @@ impl Launcher {
         ))
     }
 
-    /// RO1: `id`'s overview as a fresh read leaves it, from the stored snapshot and the bytes
-    /// after it.
     pub fn read_overview(&self, cwd: &Path, id: &str) -> Option<ConversationOverview> {
         let mut read = Parsed::new();
         self.refresh_transcript(&mut read, cwd, id, Duration::ZERO);
         read.overview
     }
 
-    /// A9: the first `ai-title` Claude Code wrote to `id`'s transcript.
     pub fn first_title(&self, cwd: &Path, id: &str) -> Option<String> {
         let mut read = Parsed::new();
         self.refresh_transcript(&mut read, cwd, id, Duration::ZERO);
         read.first_title().map(str::to_owned)
     }
 
-    /// RO3: run `hold` before each read, for an isolated observer that keeps the reader pending.
     #[must_use]
     pub fn with_overview_hold(self, hold: impl Fn() + Send + Sync + 'static) -> Self {
         let _ = self.overviews.hold.set(Box::new(hold));
         self
     }
 
-    /// RO1's call count: transcript bytes parsed so far, by every read of this Launcher.
     #[cfg(any(test, feature = "test-support"))]
     pub fn overview_bytes_parsed(&self) -> u64 {
         self.overviews.parsed.load(Ordering::Relaxed)

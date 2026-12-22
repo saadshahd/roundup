@@ -27,7 +27,6 @@ import type { StripTab } from "./tab";
 
 const schema = v.strictObject({ name: v.string(), base: v.exactOptional(v.string()) });
 
-/** A Project's draft owner, checking its header drafts and recovering only those that name this Project. */
 const headerDrafts = (drafts: ReturnType<ReturnType<typeof createProjectDrafts>> | undefined, path: string) => {
   drafts?.validate("header", schema);
   drafts?.registerRecovery("header", draft => draft.destination.object === path ? "available" : "unavailable");
@@ -39,7 +38,6 @@ type Field = ReturnType<typeof createDraftField<v.InferOutput<typeof schema>>>;
 
 type Renamed = Awaited<ReturnType<ProjectsState["rename"]>>;
 
-/** A rename's reply as the draft field reads a change: acknowledged is applied, failed is refused, unknown stays unsettled. */
 const asApplied = (renamed: Renamed): Applied<Renamed> => {
   if (renamed.status === "acknowledged") return { kind: "applied", value: renamed };
   const error = new Error(renamed.error);
@@ -47,7 +45,6 @@ const asApplied = (renamed: Renamed): Applied<Renamed> => {
   return { kind: renamed.status === "failed" ? "refused" : "pending", error, thrown: error };
 };
 
-/** Enter or a click elsewhere sends the new name through the draft owner's own send, so a recovered name goes too; with no owner it is sent directly. */
 const sendRename = async (draft: Field | undefined, rename: () => ReturnType<ProjectsState["rename"]>, acknowledged: (renamed: Renamed) => void) => {
   if (!draft) {
     void rename().then(acknowledged);
@@ -61,14 +58,12 @@ const sendRename = async (draft: Field | undefined, rename: () => ReturnType<Pro
   if (sent.kind === "applied") acknowledged(sent.result);
 };
 
-/** Rename keeps authored keystrokes out of Project shortcuts while leaving native text editing intact. */
 const RenameField = (props: { name: string; current: string; conflicted: () => boolean; restored: "none" | "current"; selection: { start: number; end: number; direction: "forward" | "backward" | "none" } | null; onEdit: (field: HTMLInputElement) => void; onDone: (saved: string | null, refocus: boolean) => void }) => {
   let field: HTMLInputElement | undefined;
   let finished = false;
   let changed = false;
   const [typed, setTyped] = createSignal<string | null>(null);
 
-  // The check shows exactly when Enter would send a new name (U8132a).
   const sendable = () => {
     const name = (typed() ?? props.name).trim();
 
@@ -101,7 +96,6 @@ const RenameField = (props: { name: string; current: string; conflicted: () => b
     onInput={event => { changed = true; setTyped(event.currentTarget.value); props.onEdit(event.currentTarget); }}
     onSelect={event => { if (!finished && document.activeElement === event.currentTarget) props.onEdit(event.currentTarget); }}
     onBlur={event => {
-      // Keep the tab geometry until Ark receives the destination tab's click; selection closes this editor.
       if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[role="tab"]')) {
         finished = true;
 
@@ -114,7 +108,6 @@ const RenameField = (props: { name: string; current: string; conflicted: () => b
   </>;
 };
 
-/** One Project's library-owned tab, with a sibling close control. */
 type BulkCloses = { others?: (() => void) | undefined; left?: (() => void) | undefined; right?: (() => void) | undefined };
 
 const bulkCloseItems = (closing: BulkCloses = {}) => [
@@ -130,7 +123,6 @@ const closeOnKey = (close: () => void) => (press: KeyboardEvent) => {
   }
 };
 
-/** U2694a: the Project tab's system menu. */
 const tabMenu = (tab: { edit: () => void; alerts: ProjectAlerts; onAlerts: (level: ProjectAlerts) => void; close: () => void; closing: BulkCloses | undefined; live: number; exited: number; onDay: (call: "callItADay" | "pickUp") => void }): MenuEntry[] => [
   { id: "rename", label: copy.rename, shortcut: "F2", run: tab.edit },
   ...(tab.live > 0 ? [{ id: "call-it-a-day", label: copy.callItADay, run: () => tab.onDay("callItADay") }] : []),
@@ -144,22 +136,14 @@ export const ProjectTab = (props: {
   tab: StripTab;
   selected: boolean;
   closeFocus?: boolean;
-  /** U6220c: the sortable the strip lifts this tab with; a tab without one stays where it is. */
   sort?: SortableParts | undefined;
-  /** U6220d: this Project's alert level, and the menu's way to change it. */
   alerts: ProjectAlerts;
   onAlerts: (level: ProjectAlerts) => void;
-  /** Opens only this Project's retained revision with its captured base; absent/foreign,
-   * pending and legacy records stay copy/discard-only. Opening never sends or reads.
-   */
   onMark: () => void;
   onRename: (name: string, base?: string) => ReturnType<ProjectsState["rename"]>;
   onClose: () => void;
-  /** U6544b: the menu's bulk closes; absent when that item would close nothing. */
   closing?: BulkCloses | undefined;
-  /** PU10: the menu's Call it a day and Pick up, offered by `tab.live` and `tab.exited`. */
   onDay?: (call: "callItADay" | "pickUp") => void;
-  /** U2694a: the seam that shows the tab's system menu; a tab without one has none. */
   app?: Pick<App, "showContextMenu" | "writeClipboardText"> | undefined;
   ref?: (element: HTMLElement) => void;
 }) => {
@@ -210,10 +194,8 @@ export const ProjectTab = (props: {
 
   createEffect(() => props.selected, selected => { if (!selected) setEditing(null); });
 
-  // A rename field holds the pointer's drags for its text selection.
   createEffect(() => ({ sortable: props.sort?.sortable, renaming: editing() !== null }), ({ sortable, renaming }) => { if (sortable) sortable.disabled = renaming; });
 
-  /** The tab's name button is the sortable's handle for as long as it is shown. */
   const dragHandleRef = () => {
     onCleanup(() => props.sort?.handleRef(undefined));
 
@@ -245,7 +227,6 @@ export const ProjectTab = (props: {
   const finishRename = async (draft: Field | undefined, saved: string | null, refocus: boolean) => {
     setEditing(null);
 
-    // The tab button the rename field replaced is drawn again by the flush; focus lands on that one.
     if (refocus) {
       flush();
       button?.focus();
@@ -268,7 +249,6 @@ export const ProjectTab = (props: {
       onContextMenu={(press: MouseEvent) => {
         const app = props.app;
 
-        // The menu shows the tab as it is when the press is released.
         if (app) openOnRelease(press, (x, y) => void contextMenu(app, untrack(() => tabMenu({ edit, alerts: props.alerts, onAlerts: props.onAlerts, close: props.onClose, closing: props.closing, live: props.tab.live ?? 0, exited: props.tab.exited ?? 0, onDay: call => props.onDay?.(call) })), x, y));
       }}>
       <Show when={editing() === null} fallback={<Show when={editing()} keyed>{session => {

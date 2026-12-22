@@ -3,8 +3,6 @@ use crate::field::Field;
 use crate::rail_index::RailIndex;
 
 impl Daemon {
-    /// A known Agent process cannot gain the user's control or receipt access by identifying
-    /// as the user. The wire reader captures this before an earlier action can delay dispatch.
     pub(crate) fn action_actor(&self, conn: &Conn) -> Actor {
         let actor = self.terminal_writer(conn);
         if actor.kind == ActorKind::Agent {
@@ -14,9 +12,6 @@ impl Daemon {
         }
     }
 
-    /// ST4: `settings` come from the user, the Project's program or an Extension the owner approved
-    /// for `agents.settings` (EP7), from no Agent and no other Ext; the program sends no `permissionMode` field. Decided from the caller's process, before
-    /// anything is made.
     pub(crate) fn guard_spawn(&self, conn: &Conn, params: &Value) -> Result<(), RpcError> {
         let sent = |key: &str| params.get(key).is_some_and(|value| !value.is_null());
         let settings = sent("settings");
@@ -79,9 +74,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// M13: `NOT_FOUND` for an unknown Terminal, then `FORBIDDEN` when an Agent may not read it.
-    /// A malformed id is left to the Terminal's own `INVALID_PARAMS`. Returns the authorized
-    /// Terminal's owner.
     pub(crate) async fn guard_terminal_read(
         &self,
         actor: &Actor,
@@ -91,7 +83,6 @@ impl Daemon {
         self.guard_terminal(actor, child_read, params, false).await
     }
 
-    /// `guard_terminal_read`, or with `show` AP10's rule for a Show or Resize, which may name the caller's own pane.
     pub(crate) async fn guard_terminal(
         &self,
         actor: &Actor,
@@ -118,7 +109,6 @@ impl Daemon {
         }
     }
 
-    /// X14: select or release one Terminal's output for this connection.
     pub(crate) async fn terminal_output(
         &self,
         conn: &mut Conn,
@@ -137,7 +127,6 @@ impl Daemon {
         Ok(contracts::terminal::OutputStarted { offset, handle })
     }
 
-    /// X14: release one Terminal's output from this connection.
     pub(crate) async fn terminal_output_stop(
         &self,
         conn: &mut Conn,
@@ -153,7 +142,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// M14: an Agent opens a Terminal only in its own Workstream, one above it or one in its Reach.
     pub(crate) fn guard_terminal_open(
         &self,
         actor: &Actor,
@@ -172,7 +160,6 @@ impl Daemon {
         }
     }
 
-    /// M14: an Agent's Route is between Agents that are it or in its Reach, never to itself.
     pub(crate) fn guard_route_set(&self, actor: &Actor, params: &Value) -> Result<(), RpcError> {
         if actor.kind != ActorKind::Agent {
             return Ok(());
@@ -180,7 +167,6 @@ impl Daemon {
         self.agents.guard_route(actor, params)
     }
 
-    /// T14, P12: a Todo or Pad an Agent just created gets the nearest Workstream at or above that Agent as its Home.
     pub(crate) async fn home_in_workstream(
         &self,
         pad: bool,
@@ -283,7 +269,6 @@ impl Daemon {
         rpc::reply(&picked)
     }
 
-    /// A5168a: only a Door uses the GitHub tools; a Door is the Agent whose id is a Workstream's.
     pub(crate) async fn require_door(&self, actor: &Actor) -> Result<(), RpcError> {
         let is_door = actor.kind == ActorKind::Agent && self.agents.is_door(&actor.id);
         if is_door {
@@ -295,7 +280,6 @@ impl Daemon {
         )))
     }
 
-    /// T13, P12: a `todo.move` or `pad.move` names a Workstream on the Rail, or the Project root.
     pub(crate) async fn require_workstream(&self, params: &Value) -> Result<(), RpcError> {
         let home: Option<String> = rpc::params::<HomeOnly>(params.clone())?.home;
         let Some(home) = home else { return Ok(()) };
@@ -312,7 +296,6 @@ impl Daemon {
         }
     }
 
-    /// HU5, HU102: only the user, or the Extension that asked the Todo's open question, answers it.
     pub(crate) fn require_user_or_asker(
         &self,
         actor: &Actor,
@@ -330,7 +313,6 @@ impl Daemon {
         ))
     }
 
-    /// T16, T17: an `owner` is the user or an Agent the Rail holds, or an Extension granted `todos.own` (HU3).
     pub(crate) async fn require_owner(&self, params: &Value) -> Result<(), RpcError> {
         let Some(owner) = rpc::params::<OwnerOnly>(params.clone())?.owner else {
             return Ok(());

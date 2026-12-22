@@ -10,7 +10,6 @@ import { USER } from "../testing/nodes";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-// RE8934a: a deleted Pad's row goes at once and no read follows. This also proves the removed a34_pad_deleted_cannot_leave_the_pad_cached_when_refresh_fails: no refresh is left to fail.
 it("a34_pad_deleted_removes_the_row_and_reads_nothing", async () => {
   const { app, calls } = await openShelf([padOf("plan", AGENT)]);
   await screen.findByText("plan");

@@ -1,6 +1,3 @@
-//! PH2: the one port. A TLS connection is the page; the one plain-HTTP response is the
-//! certificate, while Add a phone is open.
-
 use std::convert::Infallible;
 use std::io;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
@@ -28,11 +25,8 @@ use super::desk::{Desk, Refusal, key_bytes, now_ms};
 use super::hub::Hub;
 
 const COOKIE: &str = "rup_phone";
-/// The first byte of a TLS handshake.
 const TLS: u8 = 0x16;
-/// PH11: how long a connection may take to send its first byte, and to finish a TLS handshake.
 const OPENING: Duration = Duration::from_secs(10);
-/// PH11: open connections past this are closed unread.
 const MAX_CONNECTIONS: usize = 64;
 
 pub(super) type Body = BoxBody<Bytes, Infallible>;
@@ -42,11 +36,9 @@ pub(super) struct Shared {
     pub(super) ranges: Ranges,
     pub(super) hub: Arc<Hub>,
     pub(super) desk: Arc<Desk>,
-    /// The authority's certificate, which Add a phone offers.
     pub(super) certificate: Vec<u8>,
 }
 
-/// Dropping it closes the port and every connection.
 pub(super) struct Server {
     address: SocketAddr,
     plain: Option<u16>,
@@ -61,7 +53,6 @@ impl Drop for Server {
     }
 }
 
-/// The port a phone is sent to without typing it: plain HTTP reaches the steps page there.
 const PLAIN_PORT: u16 = 80;
 
 impl Server {
@@ -94,8 +85,6 @@ impl Server {
             Arc::clone(&shared),
             Arc::clone(&slots),
         ))];
-        // The production port is 443; the steps page then also answers on 80, so the code
-        // shows no port. A taken 80 leaves the page on the one port.
         let plain = if address.port() == 443 {
             match TcpListener::bind(SocketAddr::new(bind.ip(), PLAIN_PORT)).await {
                 Ok(listener) => {
@@ -114,7 +103,6 @@ impl Server {
         })
     }
 
-    /// The port plain HTTP answers on besides the HTTPS one, when there is one.
     pub(super) fn plain_port(&self) -> Option<u16> {
         self.plain
     }
@@ -130,13 +118,11 @@ async fn accepting(
     shared: Arc<Shared>,
     slots: Arc<Semaphore>,
 ) {
-    // Ending the accept task drops the set, which ends every connection.
     let mut connections = JoinSet::new();
     loop {
         let Ok((stream, peer)) = listener.accept().await else {
             continue;
         };
-        // PH2: a request from outside the private ranges is refused before anything else.
         if !shared.ranges.admits(peer.ip()) {
             continue;
         }
@@ -153,7 +139,6 @@ async fn accepting(
     }
 }
 
-/// The address a phone on this network reaches this Mac by; no packet is sent.
 pub(super) fn local_address() -> Option<IpAddr> {
     let probe = UdpSocket::bind("0.0.0.0:0").ok()?;
     probe.connect("192.168.0.1:9").ok()?;
@@ -213,8 +198,6 @@ fn html(status: StatusCode, body: &'static str) -> Response<Body> {
     response
 }
 
-/// The files a phone may read before it is signed in: they hold no secret and the Home Screen
-/// fetches them without the cookie.
 fn open_file(path: &str) -> Option<Response<Body>> {
     let (kind, body): (&'static str, &'static [u8]) = match path {
         "/manifest.webmanifest" => (
@@ -231,8 +214,6 @@ fn open_file(path: &str) -> Option<Response<Body>> {
     Some(response)
 }
 
-/// PH2: the plain-HTTP responses: the steps page and the certificate, while Add a phone is
-/// open. Any other plain request ends the connection unanswered.
 async fn download(
     req: Request<Incoming>,
     shared: Arc<Shared>,
@@ -263,7 +244,6 @@ fn token(req: &Request<Incoming>) -> Option<&str> {
         .find_map(|pair| pair.trim().strip_prefix(COOKIE)?.strip_prefix('='))
 }
 
-/// PH2: a write or a socket must come from the page itself.
 fn from_the_page(req: &Request<Incoming>) -> bool {
     let reads = matches!(*req.method(), Method::GET | Method::HEAD);
     let socket = req.headers().contains_key(header::UPGRADE);
@@ -294,7 +274,6 @@ async fn page(req: Request<Incoming>, shared: Arc<Shared>) -> Result<Response<Bo
         return Ok(sign_in(&req, &shared));
     }
     if req.method() == Method::GET {
-        // The join page asks this to learn whether the phone trusts the certificate yet.
         if req.uri().path() == "/ok" {
             return Ok(reply(StatusCode::NO_CONTENT, ""));
         }
@@ -335,7 +314,6 @@ async fn page(req: Request<Incoming>, shared: Arc<Shared>) -> Result<Response<Bo
                 None => reply(StatusCode::BAD_REQUEST, ""),
             }
         }
-        // A browser typing an unknown address is sent to the page, never handed an empty body.
         (&Method::GET, _) if !path.starts_with("/api/") => {
             let mut response = reply(StatusCode::SEE_OTHER, "");
             response
@@ -347,9 +325,6 @@ async fn page(req: Request<Incoming>, shared: Arc<Shared>) -> Result<Response<Bo
     })
 }
 
-/// PH2: 401 for a request without a session: JSON for the page's own `/api/*` calls, and for
-/// any other path, a browser opening a page, a page saying how to sign in. An empty
-/// `text/plain` reply is saved by iOS Safari as `document.txt`.
 fn unauthorized(path: &str) -> Response<Body> {
     if path.starts_with("/api/") {
         let mut response = reply(
@@ -369,7 +344,6 @@ fn unauthorized(path: &str) -> Response<Body> {
     }
 }
 
-/// The Phone page's own files, served to a signed-in phone.
 fn asset(path: &str) -> Option<Response<Body>> {
     if path == "/vendor/xterm.mjs" {
         return Some(xterm());
@@ -408,7 +382,6 @@ fn xterm() -> Response<Body> {
     response
 }
 
-/// A write's JSON body, at most 64 KiB.
 async fn body(req: Request<Incoming>) -> Option<serde_json::Value> {
     let bytes = Limited::new(req.into_body(), 64 * 1024)
         .collect()
@@ -459,7 +432,6 @@ async fn list(shared: &Shared) -> Response<Body> {
     }
 }
 
-/// PH4 to PH7: what the page does to the Agent it shows.
 async fn act(shared: &Shared, phone: u32, path: &str, body: &serde_json::Value) -> Response<Body> {
     let desk = &shared.desk;
     let done = |result: Result<(), Refusal>| match result {
@@ -501,7 +473,6 @@ async fn act(shared: &Shared, phone: u32, path: &str, body: &serde_json::Value) 
     }
 }
 
-/// PH2: the code is traded for the cookie, and the address no longer holds it.
 fn sign_in(req: &Request<Incoming>, shared: &Shared) -> Response<Body> {
     let label = req
         .headers()
@@ -542,7 +513,6 @@ fn phone_name(agent: &str) -> &str {
         .unwrap_or("Phone")
 }
 
-/// A stream of the frames a connected phone is sent, ended with its session.
 struct Frames(mpsc::Receiver<Bytes>);
 
 impl hyper::body::Body for Frames {
@@ -559,7 +529,6 @@ impl hyper::body::Body for Frames {
     }
 }
 
-/// PH17: how long a phone's view outlives its event stream.
 const RECONNECT_GRACE: std::time::Duration = std::time::Duration::from_secs(3);
 
 pub(super) fn events(
@@ -584,10 +553,7 @@ pub(super) fn events(
                 }
             }
         }
-        // PH4: a phone that closes, locks or drops gives the Terminal back its size; one that has
-        // connected again keeps its view, which its page opens again.
         if link.leave() {
-            // PH17: an iPhone's dropped stream is often gone before its new one opens.
             tokio::time::sleep(RECONNECT_GRACE).await;
             if !hub.is_connected(phone) {
                 desk.close(phone).await;

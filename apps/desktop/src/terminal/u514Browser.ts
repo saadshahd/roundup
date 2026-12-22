@@ -5,11 +5,9 @@ import { browser, read, url, wait } from "../ui/tabsBrowser";
 import { editSteps } from "../pads/editWalkBrowser";
 import { openPadsSearch } from "../testing/padsSearch";
 
-// Every observer of these selection clauses measures in this viewport.
 export const setViewport = async () => { await browser("set", "viewport", "1512", "950"); };
 
-// CI5527e: the rejected head spent 330091 ms driving these same sequential commands.
-// The installed CLI batches them without changing the session, inputs or readiness bounds.
+// Batched without changing session, inputs or readiness bounds: one at a time these commands spent 330091 ms in CI.
 export const batch = (...commands: string[][]) => browser("batch", "--bail", ...commands.map(command => command.map(arg => "'" + arg.replaceAll("'", "'\\''") + "'").join(" ")));
 
 export const load = async (query = "") => {
@@ -31,7 +29,6 @@ export const app = async (base = false, mac = false, items = true, renderer = "d
   );
 };
 
-/** Opens the Pads tab, its search (PA6) and the named Pad's editor with the keyboard. */
 export const openPadSteps = (name: string) => [
   ["click", "#shelf-tab-pads"],
   ["wait", "--fn", "document.querySelector('#shelf-tab-pads')?.getAttribute('aria-selected') === 'true'"],
@@ -142,7 +139,7 @@ export const editor = async (kind: typeof editorKinds[number] | "pad-source" | "
       ["wait", "--fn", "!!document.querySelector('.changes-icon')"],
       ["click", ".changes-icon"],
       ["wait", "--fn", "!!document.querySelector('.changes-view .changes-body')"],
-      // The view opens on the Overview and reads no file (U7679c): choose the first module for its diff.
+      // The Overview reads no file, so a module is chosen for its diff.
       ["wait", "--fn", "!!document.querySelector('.changes-side [data-row=\"module\"]')"],
       ["click", ".changes-side [data-row=\"module\"]"],
       ["wait", "--fn", "!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-line]')"]

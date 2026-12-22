@@ -22,7 +22,6 @@ const RULES = new Map<string, Rule>(Object.entries({
   remote_unreachable: { text: refusalWords.unreachable, action: "retry-when-remote-answers", keepsDetails: true },
 } satisfies Record<string, Rule>));
 
-/** G16: the one function from a Daemon refusal to App copy; a code or field list never shows, every code about an Agent's folder reads as one line, and an unknown code reads as the generic line. */
 export const refusalCopy = (message: string): RefusalCopy => {
   const found = CODE.exec(message);
   const rule = RULES.get(found?.[1] ?? "");
@@ -33,10 +32,8 @@ export const refusalCopy = (message: string): RefusalCopy => {
   return { text: rule.text, action: rule.action, details: rule.keepsDetails === true && rest !== "" ? rest : null };
 };
 
-/** G16: the headline of `error`: plain words for a coded refusal, the message otherwise; the Daemon's cause stays in `failureDetails`. */
 export const plainFailure = (error: Error): string => CODED.test(error.message) ? refusalCopy(error.message).text : error.message;
 
-/** G16: the Daemon's cause for a coded refusal that keeps one, for a surface that draws it as a closed Details disclosure. */
 export const failureDetails = (error: Error): string | null => CODED.test(error.message) ? refusalCopy(error.message).details : null;
 
 const FILE_WORDS = new Map([["file_missing", refusalWords.fileMissing], ["unsafe_path", refusalWords.fileUnsafe]]);

@@ -1,7 +1,3 @@
-//! AY12: fail-safe OSC 7501 `state=blocked` handling for agy prompts (MCP, outside-workspace file
-//! creation, omitted/unknown kind, empty msg fallback, mid-session and persisting startup auth,
-//! and empty `AGY_CLI_OSC7501`).
-
 use super::launch::launch_with;
 use super::tests::{Setup, fold, kind, osc_observation, recorded, replay, signal};
 use super::{starting, starting_prompted};
@@ -127,7 +123,6 @@ fn ay12_mid_session_auth_marks_needs_you_and_persisting_startup_auth_escalates_a
     assert!(first.changed.is_none());
     assert_eq!(first.view.next_due, Some(1_100));
 
-    // A repeated auth report before the deadline keeps the original 1 s deadline.
     clock.store(500, Ordering::SeqCst);
     let repeat = startup.observe(auth());
     assert!(repeat.changed.is_none());
@@ -144,7 +139,6 @@ fn ay12_mid_session_auth_marks_needs_you_and_persisting_startup_auth_escalates_a
     );
     assert_eq!(escalated.view.next_due, None);
 
-    // Clearing the startup flash within 1 s cancels the pending escalation.
     clock.store(100, Ordering::SeqCst);
     let mut flash = starting({
         let clock = Arc::clone(&clock);
@@ -159,7 +153,6 @@ fn ay12_mid_session_auth_marks_needs_you_and_persisting_startup_auth_escalates_a
     clock.store(2_000, Ordering::SeqCst);
     assert!(flash.observe(Observation::Tick).changed.is_none());
 
-    // Mid-session (after the first Working turn), kind=auth opens needs-you immediately.
     let mut mid = fold();
     signal(&mut mid, recorded("PreInvocation"));
     let immediate = mid.observe(auth());
@@ -169,8 +162,6 @@ fn ay12_mid_session_auth_marks_needs_you_and_persisting_startup_auth_escalates_a
     );
     assert_eq!(immediate.view.next_due, None);
 
-    // AY10 prompted spawn starts Working, yet still suppresses a startup auth flash until its
-    // first real turn signal arrives.
     clock.store(100, Ordering::SeqCst);
     let mut prompted = starting_prompted({
         let clock = Arc::clone(&clock);

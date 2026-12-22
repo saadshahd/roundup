@@ -11,40 +11,29 @@ import type { RailState } from "../state/rail";
 
 const NOT_FOUND = -32001;
 
-/** The Daemon no longer holds what the call named, so a fresh read answers it. */
 export const isNotFound = (error: Error): boolean =>
   error instanceof RpcError && error.code === NOT_FOUND;
 
-/** One command a Rail row, key or menu starts. */
 export type RailCommand<R> = {
   call: () => Promise<R>;
-  /** U5991a: shows the change at once; the returned call lifts it when the command ends. */
   draw?: () => () => void;
-  /** The row a failure is about; an applied command clears a failure about it. */
   item?: string;
-  /** Names the command in its failure line. */
   label?: string;
   retry?: () => void;
-  /** A Retry kept on an unknown outcome, only for a call safe to repeat (`agent.restartMode` with its request id). */
   retryUnknown?: () => void;
-  /** Reads the Terminals with the tree once the call applied. */
   terminals?: boolean;
-  /** Settles a call with no answer, which the Daemon may still apply, in place of a failure line. */
   unknown?: (error: Error) => Promise<void>;
 };
 
-/** CR8718c: the Daemon's internal-error answer that names an unsaved registry; it refuses the call, though its code is no typed refusal. */
 export const isRegistryUnsaved = (error: Error): boolean => {
   const { message } = error;
 
   return error instanceof RpcError && message.startsWith("registry_unsaved:");
 };
 
-/** Whether a refusal earns a failure line: an `AbortError` is a launch the user dropped, and a `NOT_FOUND` is answered by the tree read back. */
 export const showsFailure = (error: Error): boolean =>
   error.name !== "AbortError" && !isNotFound(error);
 
-/** U5991a: draws the row, calls the Daemon, reads the tree back and lifts the row; a refusal comes back unshown for a caller that settles its own draft. A non-Error rethrows. */
 const applyCommand = async <R>(
   rail: Pick<RailState, "refresh" | "commandFailure">,
   command: RailCommand<R>,
@@ -67,7 +56,6 @@ const applyCommand = async <R>(
   }
 };
 
-/** U5172a, U5991a: the one place a Rail command draws its row, calls the Daemon, reads the tree back, then clears or shows its failure. */
 export const railCommand = async <R>(
   rail: Pick<RailState, "refresh" | "commandFailure">,
   command: RailCommand<R>,

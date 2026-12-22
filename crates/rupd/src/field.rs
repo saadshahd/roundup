@@ -1,6 +1,3 @@
-//! Reading a field of a JSON request without indexing: a missing key reads as `null`,
-//! as `serde_json`'s own index does, so the caller's type check decides.
-
 use serde_json::Value;
 
 pub(crate) trait Field {

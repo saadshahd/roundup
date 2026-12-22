@@ -1,4 +1,3 @@
-//! SH18, SH19 against a fake owner's Mac at the far end of a duplex Link.
 use super::open::Opened;
 use super::*;
 use contracts::Kind;
@@ -122,7 +121,6 @@ async fn sh19_an_asleep_owner_gives_the_cause_and_nothing_queues() {
         vec![json!({"name": "one"})]
     );
     assert!(shared.pending.lock().is_empty());
-    // the owner's end of the Link sees no edit, now or later
     assert!(silent(&mut owner).await);
 }
 

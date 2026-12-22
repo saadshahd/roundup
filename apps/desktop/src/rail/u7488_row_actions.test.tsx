@@ -22,7 +22,6 @@ it("u7488a_each_action_renders_in_its_own_slot", async () => {
 
   expect(row.querySelector(`button[aria-label="${copy.stop}"]`)?.parentElement?.dataset.slot).toBe("run");
 
-  // A slot with no action stays in the row, empty.
   for (const slot of row.querySelectorAll<HTMLElement>('.action-slot[data-slot="todos"], .action-slot[data-slot="changes"]')) expect(slot.children).toHaveLength(0);
 });
 
@@ -59,6 +58,5 @@ it("u7488b_hover_focus_and_selection_share_one_reveal", async () => {
 it("u7488a_changes_slot_is_outside_the_hover_reveal", async () => {
   await mountRail([agent("a", "working", "go", { name: "alpha" })]);
 
-  // `.row-controls` is hidden at rest; the changes count stays visible.
   expect(itemOf("alpha").querySelector('[data-slot="changes"]')?.closest(".row-controls")).toBeNull();
 });

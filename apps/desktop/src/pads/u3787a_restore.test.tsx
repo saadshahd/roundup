@@ -20,7 +20,6 @@ import { padHandlers } from "../testing/stores";
 import { openPad } from "./padsFixture";
 import { PadCentre } from "./PadCentre";
 
-// Keep the real Daemon: restore receipts and incarnation authority cannot be proved by the fake alone.
 let real: StartedDaemon;
 
 beforeAll(async () => { real = await startRealDaemon({}); }, 120_000);
@@ -78,7 +77,6 @@ it("u3787a_app_and_fake_carry_the_original_operation_through_the_real_daemon", a
   expect(await fake.rpc("rail.remove", { id: node.id, operation: "app-captured" })).toEqual(restored);
 });
 
-// U3787a names real identity/authority and receipt readback; helper-only mocks cannot prove redo.
 it.each(["todos", "pads", "rail"] as const)("u3787a_retained_owner_redoes_the_exact_restored_operation_%s", async kind => {
   const app = createServedApp(real.base);
   const connected = await connectProject(app, { name: "redo", path: real.dir }, () => true, () => 0);
@@ -104,7 +102,6 @@ it.each(["todos", "pads", "rail"] as const)("u3787a_retained_owner_redoes_the_ex
     const late = await app.rpc("todo.create", { title: `late ${kind}`, body: null, blockers: null });
 
     if (kind === "todos") expect(late.id).toBe(arrival.id + 1);
-    // Redo consumes an acknowledged restoration, and another Undo consumes the new receipt.
     await undo.redo(kind);
     expect(undo.undoLabel(kind)).toBe(`Undo ${action}`);
     expect(undo.redoLabel(kind)).toBe("Redo");
@@ -154,7 +151,6 @@ it.each(["todos", "pads", "rail"] as const)("u3787a_retained_owner_reconciles_un
     await undo.redo();
     expect(undo.failure()).toContain("receipt unavailable");
     expect(requests).toHaveLength(1);
-    // Until readback settles, a new deletion must not erase this recoverable redo.
     expect(await undo.remove([chosen.id])).toBe(false);
     await undo.undo();
     readable = true;
@@ -384,7 +380,6 @@ it.each(["todos", "pads"] as const)("u3787a_handoff_redo_clears_only_the_destina
   } finally { connected.stopTerminalScheme(); }
 }, 120_000);
 
-/** The Pads list shows no other Pad until its count line opens the search (PA6). */
 const openPadsSearch = async (within: string) => {
   const line = await waitFor(() => {
     const line = document.querySelector<HTMLElement>(`${within} .pads-count-line`);
@@ -397,14 +392,9 @@ const openPadsSearch = async (within: string) => {
 };
 
 describe("U3787a connected App regions", () => {
-  // The file already owns a served Daemon. Each case clears its data below and
-  // mounts a fresh App/history owner; a second Daemon and Vite server prove nothing.
-
 it.each(["todos", "pads", "shelf-todos", "shelf-pads", "clear-done", "drawer-todo", "drawer-pad"])("u3787a_%s_delete_undo_redo_without_feedback", async kind => {
   const app = createServedApp(real.base);
 
-  // The contract probes above retain their own data; each rendered region starts
-  // with only its chosen item so a prior probe cannot supply its target or Home.
   for (const pad of await app.rpc("pad.list", null)) await app.rpc("pad.delete", { name: pad.name, expectedIncarnation: pad.incarnation, operation: `clean-${kind}-${pad.incarnation}` });
 
   const previous = await app.rpc("todo.list", null);
@@ -464,7 +454,6 @@ it.each(["todos", "pads", "shelf-todos", "shelf-pads", "clear-done", "drawer-tod
   await waitFor(() => expect(connected!.drafts.undo.pending()).toBe(false));
 
   if (kind.startsWith("drawer-")) await waitFor(() => expect(row.isConnected).toBe(false));
-  // BulkDelete's acknowledged readback returns focus after its row refresh.
   const expectedRegion = kind === "todos" || kind === "pads" ? kind : "shelf";
   await waitFor(() => expect(document.activeElement?.closest<HTMLElement>("[data-history-region]")?.dataset.historyRegion).toBe(expectedRegion));
 

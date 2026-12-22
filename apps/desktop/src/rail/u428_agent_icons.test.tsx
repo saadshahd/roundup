@@ -39,7 +39,6 @@ describe("u428 an Agent row's icons", () => {
     const { app } = await mountRail([agent("a", "idle", "idle"), agent("b", "idle", "idle")]);
     app.handlers["agent.stop"] = () => ({});
 
-    // U5991a: a stopped row is drawn stopped at once, so the menu path takes the other row.
     fireEvent.click(within(rowOf("a")).getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(railCallsTo(app, "agent.stop")).toHaveLength(1));
     fireEvent.contextMenu(rowOf("b"), { clientX: 1, clientY: 1 });

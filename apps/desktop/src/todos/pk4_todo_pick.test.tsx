@@ -17,7 +17,6 @@ const code = "````ts\nconst x = 1;\n````";
 
 const body = `\`\`\`\`\`pick\nagent: docs\n--- Short\n${code}\n--- Long\n${code}\n\`\`\`\`\`\n`;
 
-// The Todo body's own mount (`todos/EditableText.tsx`): `item="todo"` with its field label.
 it("pk4_a_todo_body_draws_a_pick_block_and_a_pick_sends_one_note_naming_the_todo", async () => {
   const mounted = await mountAskBar();
   let editor: PadEditorHandle | undefined;

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::plugins::front_matter;
 use contracts::agent::Skill;
 use serde_json::Value;
 
@@ -145,54 +146,6 @@ fn skill(file: &Path, fallback: &str, plugin: Option<&str>) -> Option<(Skill, Pa
         .get("description")
         .map_or_else(String::new, |text| cut(text));
     Some((Skill { name, description }, file.to_path_buf()))
-}
-
-/// The `key: value` pairs between a leading `---` line and the next one. `None` when the block
-/// never closes or a line in it is neither a pair nor a continuation. No block gives no pairs.
-fn front_matter(text: &str) -> Option<BTreeMap<String, String>> {
-    let mut lines = text.lines();
-    let mut fields = BTreeMap::new();
-    if lines.next().map(str::trim_end) != Some("---") {
-        return Some(fields);
-    }
-    let mut last: Option<String> = None;
-    for line in lines {
-        if line.trim_end() == "---" {
-            return Some(fields);
-        }
-        if line.trim().is_empty() {
-            continue;
-        }
-        if line.starts_with([' ', '\t']) {
-            let key = last.as_ref()?;
-            let value = fields.get_mut(key)?;
-            value.push(' ');
-            value.push_str(line.trim());
-            continue;
-        }
-        let (key, value) = line.split_once(':')?;
-        let value = value.trim();
-        let value = if matches!(value, ">" | "|" | ">-" | "|-" | ">+" | "|+") {
-            ""
-        } else {
-            unquote(value)
-        };
-        last = Some(key.trim().to_owned());
-        fields.insert(key.trim().to_owned(), value.to_owned());
-    }
-    None
-}
-
-fn unquote(value: &str) -> &str {
-    for quote in ['"', '\''] {
-        if let Some(inner) = value
-            .strip_prefix(quote)
-            .and_then(|v| v.strip_suffix(quote))
-        {
-            return inner;
-        }
-    }
-    value
 }
 
 /// One line of single spaces, at most [`DESCRIPTION_CUT`] characters.
