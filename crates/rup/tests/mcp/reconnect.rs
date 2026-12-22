@@ -197,7 +197,7 @@ async fn m11683_a_daemon_back_within_the_wait_answers_the_call() {
     let again = socket.clone();
     let revived = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(1)).await;
-        answering_daemon(&again)
+        Some(answering_daemon(&again))
     });
 
     let result = shim.call("todo_list", json!({})).await;
