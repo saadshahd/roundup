@@ -7,7 +7,7 @@ use rmcp::model::JsonObject;
 use serde_json::{Map, Value};
 
 use super::Spec;
-use super::schema::{Kind, bool_flag};
+use super::schema::{Field, Kind, bool_flag};
 
 pub(super) struct Usage(pub(super) String);
 
@@ -42,15 +42,62 @@ fn bare_name(raw: &str) -> bool {
     !raw.starts_with(['{', '[', '"', '@']) && !matches!(raw, "null" | "-")
 }
 
+fn shape_line(field: &Field) -> Option<String> {
+    let sample = field.sample.as_deref()?;
+    let word = match serde_json::from_str::<Value>(sample).ok()? {
+        Value::Object(keys) if !keys.is_empty() => "object",
+        Value::Array(items) if !items.is_empty() => "array",
+        _ => return None,
+    };
+    Some(format!("expected a JSON {word} like {sample}"))
+}
+
+fn with_shape(field: &Field, why: String) -> Usage {
+    match shape_line(field) {
+        Some(shape) => Usage(format!("{why}\n{shape}")),
+        None => Usage(why),
+    }
+}
+
+fn list_of_objects(field: &Field, raws: &[&String]) -> Result<Vec<Value>, Usage> {
+    let name = &field.name;
+    let mut entries = Vec::new();
+    for raw in raws {
+        match serde_json::from_str::<Value>(raw) {
+            Ok(Value::Array(items)) if field.sample.is_some() => entries.extend(items),
+            Ok(one) => entries.push(one),
+            Err(err) => return Err(with_shape(field, format!("--{name} is not JSON: {err}"))),
+        }
+    }
+    let wanted: Vec<String> = field
+        .sample
+        .as_deref()
+        .and_then(|sample| serde_json::from_str::<Value>(sample).ok())
+        .and_then(|sample| match sample.get(0)? {
+            Value::Object(keys) => Some(keys.keys().cloned().collect()),
+            _ => None,
+        })
+        .unwrap_or_default();
+    for entry in &entries {
+        if let Some(missing) = wanted.iter().find(|key| entry.get(key.as_str()).is_none()) {
+            return Err(with_shape(
+                field,
+                format!("--{name} entry {entry} has no `{missing}`"),
+            ));
+        }
+    }
+    Ok(entries)
+}
+
 fn value_of(
-    kind: &Kind,
-    name: &str,
+    field: &Field,
     matches: &ArgMatches,
     input: &mut Input,
 ) -> Result<Option<Value>, Usage> {
+    let (kind, name) = (&field.kind, field.name.as_str());
     let json = |raw: &str| {
         serde_json::from_str::<Value>(raw)
-            .map_err(|err| Usage(format!("--{name} is not JSON: {err}")))
+            .map_err(|err| with_shape(field, format!("--{name} is not JSON: {err}")))
     };
     Ok(match kind {
         Kind::Text(_) => match matches.get_one::<String>(name) {
@@ -88,11 +135,10 @@ fn value_of(
                     .get_many::<String>(name)
                     .map(|many| many.map(|s| Value::String(s.clone())).collect())
                     .unwrap_or_default(),
-                _ => matches
-                    .get_many::<String>(name)
-                    .map(|many| many.map(|raw| json(raw)).collect::<Result<_, _>>())
-                    .transpose()?
-                    .unwrap_or_default(),
+                _ => match matches.get_many::<String>(name) {
+                    Some(many) => list_of_objects(field, &many.collect::<Vec<_>>())?,
+                    None => Vec::new(),
+                },
             };
             (!values.is_empty()).then_some(Value::Array(values))
         }
@@ -155,7 +201,7 @@ pub(super) fn arguments(spec: &Spec, leaf: &ArgMatches) -> Result<JsonObject, Us
             }
             continue;
         }
-        if let Some(value) = value_of(&field.kind, &field.name, leaf, &mut input)? {
+        if let Some(value) = value_of(field, leaf, &mut input)? {
             out.insert(field.name.clone(), value);
         }
     }
