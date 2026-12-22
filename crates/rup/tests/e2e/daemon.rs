@@ -360,7 +360,7 @@ impl Project {
             cols: None,
             rows: None,
             permission_mode: None,
-            engine: None,
+            engine: Some("claude-code".into()),
             cwd: self.dir.path().to_string_lossy().into_owned(),
             prompt: None,
             name: None,
