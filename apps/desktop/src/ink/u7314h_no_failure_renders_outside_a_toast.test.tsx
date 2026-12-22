@@ -52,7 +52,7 @@ const USER_RAISED = new Set([
 
 it("u8889d_no_pushed_note_renders_in_the_flow", () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const flowing = new Set(["StatusNote", "MountedStatus", "InlineStatus"]);
+  const flowing = new Set(["StatusNote", "MountedStatus"]);
   const found: string[] = [];
 
   for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {

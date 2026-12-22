@@ -6,9 +6,7 @@ const WEEK_SECS: i64 = 7 * 24 * 60 * 60;
 const COST_WEIGHT: f64 = 3.0;
 
 pub(crate) fn read_limits(now: i64, bound: Duration) -> Result<Groups, String> {
-    let bin = std::env::var_os("ROUNDUP_CLAUDE_BIN")
-        .filter(|bin| !bin.is_empty())
-        .unwrap_or_else(|| "claude".into());
+    let bin = super::Launcher::BIN.chosen();
     let output = run(
         &bin,
         &["-p", "/usage", "--output-format", "json"],
