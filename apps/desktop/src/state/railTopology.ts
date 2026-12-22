@@ -1,5 +1,6 @@
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { RailSection } from "./railStorage";
+import { afterElseBefore } from "../keys/survivor";
 
 const parentsOf = (nodes: readonly RailNode[], index: ReadonlyMap<string, number>): number[] => {
   const parent = Array<number>(nodes.length);
@@ -124,6 +125,35 @@ export const ancestorsOf = (source: RailSource, id: string): string[] => {
   }
 
   return ids;
+};
+
+/** RSW1: where the selection goes when row `gone` leaves, with `open` selected: `open` itself while it
+ * stays in another Workstream than `gone`'s, else the next, else the previous, `kept` row of `order`
+ * inside the Workstream of `gone`, that Workstream among them. `undefined` when `gone` has no
+ * Workstream left above it. `nodes` is the tree as it stood before the removal. */
+export const rowAfterRemoval = (nodes: readonly RailNode[], order: readonly string[], open: string | null, gone: string, kept: (id: string) => boolean): string | undefined => {
+  const tree = railTopology(nodes);
+  const above = ancestorsOf(tree, gone);
+  const workstreams = new Set(nodes.flatMap(node => isWorkstream(node) ? [node.id] : []));
+
+  if (open !== null && kept(open) && resolvedWorkstream(nodes, open) !== (above.find(id => workstreams.has(id)) ?? null)) return open;
+
+  const home = above.find(id => workstreams.has(id) && kept(id));
+
+  if (home === undefined) return undefined;
+
+  return afterElseBefore(order, gone, id => kept(id) && (id === home || ancestorsOf(tree, id).includes(home))) ?? home;
+};
+
+/** RSW1, U358: where the selection goes once the `chosen` rows of `order` leave, asked with the rows
+ * `kept`. It steps from the last chosen row of the open Workstream, else from the last chosen row. */
+export const selectionAfterRemoval = (nodes: readonly RailNode[], order: readonly string[], open: string | null, chosen: readonly RailNode[]) => (kept: (id: string) => boolean): string | undefined => {
+  const home = resolvedWorkstream(nodes, open);
+  const inHome = chosen.filter(node => resolvedWorkstream(nodes, node.parent) === home);
+  const last = Math.max(...(inHome.length ? inHome : chosen).map(node => order.indexOf(node.id)));
+  const gone = order[last] ?? "";
+
+  return rowAfterRemoval(nodes, order, open, gone, kept) ?? afterElseBefore(order, gone, kept);
 };
 
 /** Every node below `id`, each parent before its children. */

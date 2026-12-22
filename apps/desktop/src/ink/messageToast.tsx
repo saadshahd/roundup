@@ -24,8 +24,8 @@ export type Candidate = {
   open: (source: ActivationSource) => Promise<string | null> | string | null;
 };
 
-/** U7310d: a message card has no time; `closed` answers the user closing the card. */
-export type MessageCard = { id: string; body: () => JSX.Element; closed: () => void; started: boolean; /** U9657a: the card leaves after the Toast's own time, with its bar. */ timed?: boolean; /** The card's whole text: a card whose text equals one showing replaces it. */ text?: string };
+/** U7310d: `closed` answers the card leaving, by its time or by the user. */
+export type MessageCard = { id: string; body: () => JSX.Element; closed: () => void; started: boolean; /** U9657a: the card leaves after a notice's time, not a failure's. */ timed?: boolean; /** The card's whole text: a card whose text equals one showing replaces it. */ text?: string };
 
 /** U8004d: whether the user started the work that failed (a key, click, drag or paste they made, a Retry they pressed included); a message of work they did not start goes to the App log and shows nothing. */
 export type Started = { started: boolean };
@@ -46,14 +46,14 @@ type FailureLine = Dismissible & { message: string | null | false | undefined; c
 export const MessageBody = (props: FailureLine) => (
   // U8004c: the card wraps the message whole, so no title repeats it.
   <div class={`message-body${props.class ? ` ${props.class}` : ""}`}>
-    <Show when={props.message}>{message => <ErrorLine message={message()} content={props.content} notice={props.notice} details={props.details} />}</Show>
+    <Show when={props.message}>{message => <ErrorLine message={message()} content={props.content} notice={props.notice} details={props.details} live="off" />}</Show>
     <div class="message-actions">{props.action}<RecoveryButtons recover={props.recover} dismiss={props.dismiss} dismissIn={props.dismissIn} report={!props.notice && props.message} /></div>
   </div>
 );
 
 /**
  * U7310d: a failure a view shows beside its content shows as one card in the App's Toast region, with the line's own text, Dismiss and recover action, and holds no place in the view.
- * A failure stays until the user dismisses it or its cause clears; a status or notice stays in its view. A new message is a new card, and closing the card runs the line's `dismiss`.
+ * A failure stays for its time, or until the user dismisses it or its cause clears; a status or notice stays in its view. A new message is a new card, and closing the card runs the line's `dismiss`.
  * Pass the line's changing parts as getters, as a component's props are.
  */
 export const createMessageToast = (line: FailureLine & Started, queue: MessageQueue | null = useContext(ToastQueueContext)): void => {
