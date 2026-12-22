@@ -2,11 +2,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-li
 import { afterEach, expect, it } from "vitest";
 import type { SettingValue } from "@contracts/extension_settings/SettingValue";
 import type { Capability } from "@contracts/extension/Capability";
+import type { LastAnswer } from "@contracts/extension_settings/LastAnswer";
 import { RpcError } from "../app/seam";
 import { ConnectedProjectContext } from "../state/connectedProject";
 import { ToastHost } from "../testing/toastHost";
 import { isChecked } from "../testing/checked";
 import { mountRail, railCallsTo } from "../rail/railFixture";
+import { clockTime } from "../sharedCopy";
+import { event } from "../testing/nodes";
 import { copy } from "./copy";
 import { ExtensionPage } from "./ExtensionPage";
 
@@ -95,4 +98,35 @@ it("u11215g_extension_text_and_number_settings_show_their_hint", async () => {
 
   expect(field.parentElement?.querySelector(".settings-hint")?.textContent).toBe(copy.numberHint);
   expect(screen.getByRole("textbox", { name: "Base branch" }).parentElement?.querySelector(".settings-hint")?.textContent).toBe(copy.textHint);
+});
+
+const lineFor = async (last: LastAnswer) => {
+  const app = await mount();
+  app.handlers["extension.settings"] = () => ({ dir: "hum", on: true, description: "Owns Todos.", waiting: [], settings: SETTINGS, last_answer: last });
+  app.emit(event({ name: "extension.answered" }));
+
+  return (await screen.findByText(copy.lastAnswer(last))).textContent;
+};
+
+const at = Date.now();
+
+const ANSWERED: LastAnswer = { state: "answered", at, point: "Stop judge", verdict: "asks", ms: 240 };
+
+const FAILED: LastAnswer = { state: "failed", at, point: "Stop judge", cause: "Needs a key: save one in Settings" };
+
+it("xm24_a_decided_answer_shows_time_point_verdict_and_latency", async () => {
+  expect(await lineFor(ANSWERED)).toBe(`Last answer ${clockTime.format(at)} · Stop judge · the Agent asks you something · 0.2 s`);
+});
+
+it("xm24_a_newer_error_shows_its_cause_in_place_of_the_answer", async () => {
+  expect(await lineFor(FAILED)).toBe(`Last error ${clockTime.format(at)} · Stop judge · Needs a key: save one in Settings`);
+});
+
+it("xm24_no_answer_yet_shows_the_empty_line", async () => {
+  expect(await lineFor({ state: "unasked" })).not.toMatch(/\d/);
+});
+
+it("xm24_the_line_holds_no_input_text_key_or_cost", async () => {
+  expect(Object.keys(ANSWERED).sort()).toEqual(["at", "ms", "point", "state", "verdict"]);
+  expect(await lineFor(ANSWERED)).not.toMatch(/[$€£]|cost|price|token/i);
 });
