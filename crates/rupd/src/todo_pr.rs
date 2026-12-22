@@ -1,6 +1,3 @@
-//! T7708b, T7708c: the Daemon reads a Todo's linked pull request through A5168a's `pr_now` (the
-//! owner's own `gh`) and completes the Todo when it merged. Nothing here writes to GitHub.
-
 use contracts::github::State;
 use contracts::todo::{PrCheck, PrState, TodoId};
 use contracts::{Actor, EventData};
@@ -18,7 +15,6 @@ fn check(id: u32, pr: u32, state: PrState, cause: Option<String>) -> PrCheck {
 }
 
 impl Daemon {
-    /// What GitHub holds of `pr` now, and the `mergedAt` of a merge. Every failure is `unknown` with its cause.
     async fn read_todo_pr(&self, id: u32, pr: u32) -> (PrCheck, Option<String>) {
         let read = match i32::try_from(pr) {
             Ok(number) => self.pr_now(&number.to_string()).await,
@@ -39,7 +35,6 @@ impl Daemon {
         }
     }
 
-    /// Reads one Todo's PR, completes the Todo as the Daemon on a merge, and tells subscribers.
     async fn check_todo_pr(&self, id: u32, pr: u32) -> Result<PrCheck, RpcError> {
         let (read, merged_at) = self.read_todo_pr(id, pr).await;
         let ctx = self.ctx(Actor::daemon());
@@ -51,7 +46,6 @@ impl Daemon {
         Ok(read)
     }
 
-    /// `todo.checkPr`: a Todo with no link is `CONFLICT` and runs no `gh`.
     pub(crate) async fn todo_check_pr(
         &self,
         _conn: &mut Conn,
@@ -61,13 +55,11 @@ impl Daemon {
         self.check_todo_pr(id, pr).await
     }
 
-    /// `todo.checkPrs`: the open linked Todos not read in the last minute, at most 20.
     pub(crate) async fn todo_check_prs(&self, _conn: &mut Conn) -> Result<Vec<PrCheck>, RpcError> {
         let mut checks = Vec::new();
         for (id, pr) in self.todos.prs_to_read()? {
             checks.push(match self.check_todo_pr(id, pr).await {
                 Ok(read) => read,
-                // T7708e: one failed completion answers `unknown` and the batch goes on.
                 Err(err) => {
                     let read = check(id, pr, PrState::Unknown, Some(err.message));
                     self.ctx(Actor::daemon())
@@ -94,7 +86,6 @@ mod tests {
         .to_string()
     }
 
-    /// A Daemon in a fresh Project whose `gh` prints `body`; the fake's folder holds its argv.
     fn setup(body: &str) -> (tempfile::TempDir, tempfile::TempDir, Daemon) {
         let bin = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
@@ -237,7 +228,6 @@ mod tests {
             .collect();
         assert_eq!(ids, (3..=22).collect::<Vec<_>>());
         assert_eq!(reads(&bin), 20);
-        // Within 60 seconds only the two not yet read are due.
         let second = call(&daemon, "todo.checkPrs", Value::Null).await.unwrap();
         assert_eq!(second.as_array().unwrap().len(), 2);
         assert_eq!(reads(&bin), 22);

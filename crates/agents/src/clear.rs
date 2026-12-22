@@ -1,8 +1,6 @@
 use super::*;
 
 impl Agents {
-    /// SCL8673a: why a Door may not clear Agent `node` as finished work; `None` when it may. Stored
-    /// records and the Worktree's git state only: it starts and stops nothing.
     pub async fn clear_refusal(
         &self,
         node: &RailNode,
@@ -42,9 +40,13 @@ impl Agents {
             .git
             .bounded()
             .at(worktree.location.as_ref(), &self.shared.project_dir);
-        let (dirty, ahead) = tokio::task::spawn_blocking(move || git.unlanded(&project, &worktree))
-            .await
-            .map_err(RpcError::internal)??;
+        let Ok((dirty, ahead)) =
+            tokio::task::spawn_blocking(move || git.unlanded(&project, &worktree))
+                .await
+                .map_err(RpcError::internal)?
+        else {
+            return Ok(Some(ClearRefusal::WorktreeUnchecked));
+        };
         Ok(if stopped && dirty != 0 {
             Some(ClearRefusal::DirtyWorktree)
         } else if dirty != 0 || ahead != 0 {
@@ -54,8 +56,6 @@ impl Agents {
         })
     }
 
-    /// SCL8673b: stop each of `ids` (finished, so nothing is lost) and retain their removal under
-    /// `operation` for `rail.restore`. A landed Worktree stays on disk with its record.
     pub async fn clear_reversible<T: Send + 'static>(
         &self,
         actor: Actor,

@@ -91,7 +91,7 @@ it.each(["todo", "pad"].flatMap(kind => ["delete", "move"].map(action => ({kind,
   }
 
   const panel = () => document.querySelector(kind === "todo" ? '.todos-tab' : '.pads-tab')!;
-  // Todos keep their groups; the Pads list is flat (PA5), so a Pad is present as its own row.
+  // Todos keep their groups; the Pads list is flat, so a Pad is present as its own row.
   const group = kind === "pad" ? '[data-pad="only item"]' : '[data-shelf-group]';
   await waitFor(() => expect(panel().querySelectorAll(group)).toHaveLength(1));
 
@@ -104,7 +104,6 @@ it.each(["todo", "pad"].flatMap(kind => ["delete", "move"].map(action => ({kind,
   }
 
   if (kind === "pad" && action === "move") {
-    // A moved Pad stays in the flat project-wide list.
     await waitFor(() => expect(panel().querySelector('[data-pad="pad-0"]')).not.toBeNull());
     expect(panel().querySelectorAll(group)).toHaveLength(1);
 

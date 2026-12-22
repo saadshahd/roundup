@@ -5,7 +5,6 @@
   flex-direction: column;
 }
 
-/* U4698b, PV1: the head is the Drawer's top bar, the row of the X: the title from the outline's left edge, the Pad's actions before the X, a hairline under the whole bar. */
 .pad-head {
   box-sizing: border-box;
   flex: none;
@@ -22,7 +21,6 @@
   gap: var(--space-2);
 }
 
-/* U7310b: a Pad's name and a Todo's title are the title role: 24/600. */
 .todo-detail-title .todo-editable {
   flex: 0 1 auto;
   min-width: 0;
@@ -33,7 +31,6 @@
   overflow-wrap: anywhere;
 }
 
-/* PV1: the Pad's title is a window title, one line: 15/500 in grey. */
 .pad-head-name,
 .pad-head-title .row-name-editor {
   flex: 0 1 auto;
@@ -47,23 +44,19 @@
   text-overflow: ellipsis;
 }
 
-/* PV1: the title edits in place in Edit, marked by a hairline under it. */
 .pad-head-title .row-name-editor {
   border-block-end: var(--hairline-width) solid var(--hairline);
 }
 
-/* U3729: the name and its status share one baseline; the status is quieter and smaller, so it reads as a state. */
 .pad-head-title {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  /* The title starts where the outline's row text starts: a row's check slot (--space-4) and its gap (--space-2). */
   padding-inline-start: var(--space-5);
 }
 
-/* The Drawer's absolutely placed controls sit past the row's padding: the X (24 px) and, beside a Drawer, Maximise (24 px) with the controls' gap. A spacer of exactly that width keeps one space step between the actions and the first control; a Pad open in the main area has the X alone. */
 .pad-head-row::after {
   content: "";
   flex: none;
@@ -74,7 +67,6 @@
   inline-size: var(--space-5);
 }
 
-/* PV1: 28 px icon buttons centred on the bar, a hairline between the Pad's own actions and Edit. */
 .pad-actions {
   flex: none;
   display: flex;
@@ -145,14 +137,12 @@
   align-items: center;
 }
 
-/* U4698b: the toolbar content shares the document's left edge and sticks while the body scrolls. */
 .pad-rich-editor .milkdown-top-bar {
   position: sticky;
   top: 0;
   z-index: 1;
 }
 
-/* U7310a: the toolbar's ground covers the scroller while it sticks; its rule ends with the text column. */
 .pad-rich-editor .milkdown-top-bar::after {
   content: "";
   position: absolute;
@@ -162,14 +152,12 @@
   pointer-events: none;
 }
 
-/* U7310a: a Pad's scroller spans the Drawer's width; the head, document and footer keep the Pad's column. */
 .drawer:has(> .pad-body) {
   padding-top: 0;
   padding-inline: 0;
   padding-bottom: 0;
 }
 
-/* U431: one row at the Drawer's width: icons only, no wrap. The heading menu shows only its chevron; its options keep their words. */
 .pad-rich-editor .milkdown-top-bar,
 .pad-rich-editor .top-bar-inner {
   flex-wrap: nowrap;
@@ -232,7 +220,6 @@
   height: auto;
 }
 
-/* U7312c: Mermaid draws a pie at a fixed size; it shows at the chart height. */
 .visual-mermaid svg[aria-roledescription="pie"] {
   width: auto;
   height: var(--pad-chart-height);
@@ -267,19 +254,16 @@
   position: relative;
 }
 
-/* VF3: a block with focus takes the wheel; its drawn surface shows it as its own border, the control row stays outside. */
 .visual-block:focus-within .visual-drawing-frame {
   border-color: var(--accent);
 }
 
-/* Excalidraw's layers stack inside the surface, so Edit above it always receives the click. */
 .visual-drawing-surface {
   height: 100%;
   isolation: isolate;
   position: relative;
 }
 
-/* DB2: the clicked box on the canvas, in the existing selected tint. */
 .visual-drawing .box-layer {
   position: absolute;
   inset: 0;
@@ -303,7 +287,6 @@
   pointer-events: auto;
 }
 
-/* D6: Excalidraw's interactive canvas is z-index 2, so its stack is closed and the box buttons sit above it. The box answers pointer and keyboard in region paint. */
 .visual-drawing-surface .excalidraw {
   position: relative;
   z-index: 0;
@@ -317,7 +300,6 @@
   background: var(--selected-hover);
 }
 
-/* DB2: a Mermaid box with a line answers like a quiet button: the pointer, and ink only. */
 .mermaid-box {
   cursor: pointer;
   outline: 0;
@@ -350,7 +332,6 @@
   color: var(--box-ink);
 }
 
-/* DB2: the clicked box's line and its link, under the drawing. */
 .box-place {
   margin-top: var(--space-2);
   font-size: var(--text-body);
@@ -367,7 +348,6 @@
   font-size: var(--text-small);
 }
 
-/* U7414c: view and zen mode leave the compact layout's bottom bar and ≡ menu, which Excalidraw 0.18.1 renders for any canvas under 500 px high and offers no prop to drop. */
 .visual-drawing:not(.visual-drawing-editing) :is(.App-bottom-bar, .main-menu-trigger) {
   display: none;
 }
@@ -379,7 +359,6 @@
   z-index: 1;
 }
 
-/* U7414c: the editor's `color: inherit` on buttons outranks the quiet ink, so Edit restates the grey to text ladder at the quiet size. */
 .visual-drawing .visual-drawing-edit {
   font-size: var(--text-small);
   color: var(--grey);
@@ -389,7 +368,6 @@
   color: var(--text);
 }
 
-/* P2544a: the library owns block interactions; the Pad supplies its gutter and ink. */
 .pad-rich-editor {
   --pad-block-radius: 0;
 }
@@ -501,7 +479,6 @@ li[aria-selected="true"] svg {
   pointer-events: auto;
 }
 
-/* Crepe shows the block menu before floating-ui places it, so its first frame sits at the page's corner. It stays hidden until placed, so a pointer resting there (on the block handle's +) picks no item. */
 .pad-block-menu .milkdown-slash-menu:not([style*="left"]) {
   visibility: hidden;
 }
@@ -515,17 +492,14 @@ li[aria-selected="true"] svg {
   background: var(--hairline);
 }
 
-/* U9630a: a selected block turns to accent ink; unlayered so no sheet's own colour outranks it. */
 .pad-rich-editor [class].ProseMirror-selectednode {
   color: var(--accent);
 }
 
-/* U9630a: a selected divider's line, drawn by ::after, turns to accent ink; no border or box moves. */
 .pad-rich-editor hr.ProseMirror-selectednode {
   --divider-line: var(--accent);
 }
 
-/* Crepe's reset overrides native text selection with its object-selection wash. */
 .pad-rich-editor .ProseMirror::selection,
 .pad-rich-editor *::selection,
 .pad-rich-editor .ProseMirror-selectednode::selection,
@@ -572,7 +546,6 @@ li[aria-selected="true"] svg {
   order: 3;
 }
 
-/* PW1 to PW10: the walk of a Pad, an outline beside one step drawn as the Pad draws it. */
 .walk {
   flex: 1;
   min-height: 0;
@@ -637,7 +610,6 @@ li[aria-selected="true"] svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  /* A fixed slot, not 2ch: the active row's bold face would widen a ch slot and push its text right. */
   inline-size: var(--space-4);
   block-size: 1lh;
 }
@@ -714,7 +686,6 @@ li[aria-selected="true"] svg {
   flex-direction: column;
 }
 
-/* PW10, PV6: the bottom edge fades while more of the step lies below, the top edge while more lies above. */
 .walk-body[data-more] {
   mask-image: linear-gradient(to bottom, var(--ground) calc(100% - var(--space-6)), var(--transparent));
 }
@@ -727,7 +698,6 @@ li[aria-selected="true"] svg {
   mask-image: linear-gradient(to bottom, var(--transparent), var(--ground) var(--space-6), var(--ground) calc(100% - var(--space-6)), var(--transparent));
 }
 
-/* PA5, PA6: every line of the Pads tab that is not a Pad row starts its text where a row's title starts (D8, D12): a glyph in the rows' glyph column, text at --row-text-inset. */
 .pads-tab :is(.pads-section-title, .pads-nothing, .pads-cleared) {
   margin: 0;
   padding-block: 0;
@@ -768,7 +738,6 @@ li[aria-selected="true"] svg {
   font-size: var(--text-caption);
 }
 
-/* PA6: the count line keeps its place whether the search is open or not; its icon sits in the rows' glyph column. */
 .pads-count-line {
   display: flex;
   align-items: center;
@@ -791,7 +760,6 @@ li[aria-selected="true"] svg {
   padding: var(--space-2) var(--space-3);
 }
 
-/* U7706a: the lines changed since the user read the Pad, in place of the editor. */
 .pad-changes {
   flex: 1;
   min-height: 0;
@@ -815,7 +783,6 @@ li[aria-selected="true"] svg {
   margin-block-start: var(--space-2);
 }
 
-/* pre raises specificity over reading.styles.css's .pad-body :is(pre, …) margin, whatever the chunk load order */
 .pad-changes pre.pad-changes-part {
   display: flex;
   gap: var(--space-2);

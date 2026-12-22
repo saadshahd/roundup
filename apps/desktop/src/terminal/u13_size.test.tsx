@@ -99,7 +99,6 @@ describe("u13 size", () => {
 
       const active = current.emulators.get("t-b")!;
 
-      // Repeated notifications share one fit, even across an owner remount.
       for (let count = 0; count < 3; count += 1) {
         changed();
       }

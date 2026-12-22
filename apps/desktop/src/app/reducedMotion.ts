@@ -1,18 +1,15 @@
 import { createContext, createSignal, onCleanup, type Accessor } from "solid-js";
 
-/** The App supplies its live preference to portalled UI without another webview subscription. */
 export const ReducedMotionContext = createContext<Accessor<boolean> | null>(null);
 
 type Change = { matches: boolean };
 
-/** The part of `MediaQueryList` this module uses, so a test can stand in for it. */
 export type MediaQuery = {
   matches: boolean;
   addEventListener(type: "change", listener: (change: Change) => void): void;
   removeEventListener(type: "change", listener: (change: Change) => void): void;
 };
 
-/** Follows the webview's `prefers-reduced-motion` setting; `matchMedia` is injected so tests can set it. */
 export const createReducedMotion = (matchMedia: (query: string) => MediaQuery): Accessor<boolean> => {
   const query = matchMedia("(prefers-reduced-motion: reduce)");
   const [reduced, setReduced] = createSignal(query.matches);

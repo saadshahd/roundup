@@ -20,7 +20,7 @@ import { beginNote, openFile, openChanges } from "../changes/noteHarness";
 import type { StartedDaemon } from "./realDaemonFixture";
 import { ToastHost } from "./toastHost";
 
-/** U7186a: an Agent owns what its recorded file writes touched, so the test records the write it made to the Agent's Worktree. */
+/** An Agent owns what its recorded file writes touched, so the test records the write it made. */
 const recordWrite = (app: AppSeam, node: RailNode, file: string) => app.rpc("agent.signal", { id: node.id, attempt: doorOf(node)!.attempt!, payload: { hook_event_name: "PostToolUse", tool_name: "Write", tool_input: { file_path: join(doorOf(node)!.worktree!.path, file) } } });
 
 describe("u2540 inspection and notes on the real Daemon", () => {
@@ -96,7 +96,7 @@ describe("u2540 inspection and notes on the real Daemon", () => {
     await recordWrite(app, node, "same.ts");
     const worktreeGit = (...args: string[]) => execute("git", ["-C", path, ...args], { timeout: 30_000 });
 
-    // The ownership observer intentionally dirtied the Project copy; Landing requires a clean Base.
+    // Landing requires a clean Base, and the ownership check dirtied the Project copy.
     await git("checkout", "--", "same.ts");
     await waitFor(() => expect(connected.rail.nodes.some(each => each.id === node.id)).toBe(true));
     connected.rail.select(node.id);

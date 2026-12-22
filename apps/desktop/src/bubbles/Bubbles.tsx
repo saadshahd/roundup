@@ -52,8 +52,6 @@ const syncStackAttributes = (stack: HTMLElement, rooted: boolean, open: boolean)
   };
 };
 
-/** U469: the selected Terminals, their Bubble geometry, bottom tabs and opening/cycling chords. */
-
 export const Bubbles = (props: {
   screens: Screens;
 }) => {
@@ -130,7 +128,6 @@ export const Bubbles = (props: {
 
   const extent = (): Extent => extentOf(layer());
 
-  // U524: every Terminal opened from the Project root stays available alongside Project-owned Terminals.
   const [fromRoot, setFromRoot] = createSignal<readonly { id: string; listed: boolean }[]>([]);
   const [openedHere, setOpenedHere] = createRestartable<readonly string[]>(rail.selected, []);
 
@@ -143,8 +140,8 @@ export const Bubbles = (props: {
 
   const placeOf = (id: string): Place => places()[id] ?? defaultPlace(extent());
 
-  // A bubble's default place is stored when it first shows, so hiding it, moving another or resizing the window never shifts it (U164).
-  // U2224: selecting an Agent row folds every bubble to its chip, so none covers the output it selects.
+  // A bubble's default place is stored when it first shows, so hiding it, moving another or resizing the window never shifts it.
+  // Selecting an Agent row folds every bubble to its chip, so none covers the output it selects.
   let lastSelected: string | null | undefined;
 
   createEffect(
@@ -178,7 +175,6 @@ export const Bubbles = (props: {
 
   const nameFor = (terminal: TerminalInfo): string => shownName(terminal, places()[terminal.id]);
 
-  /** U511: a trimmed name that differs from the shown one is saved on the Terminal's place; an empty one clears it. */
   const rename = (terminal: TerminalInfo, value: string): string | null => {
     const name = value.trim();
 
@@ -189,7 +185,6 @@ export const Bubbles = (props: {
     return model.commitRename({ ...places(), [terminal.id]: name === "" ? place : { ...place, name } });
   };
 
-  /** Shows `id` and minimises the rest; the places as committed. */
   const show = (id: string | null) => {
     if (id !== null && !shown().some((terminal) => terminal.id === id)) return places();
 
@@ -225,11 +220,10 @@ export const Bubbles = (props: {
     },
   );
 
-  // The layer shrinks when the Shelf opens or the window narrows: every place is kept inside it (U164).
   createEffect(layer, host => {
     if (!host || typeof ResizeObserver === "undefined") return;
 
-    // U4459: controls can extend outside the strip; the bar and its portalled tabs own the edge.
+    // Controls can extend outside the strip; the bar and its portalled tabs own the edge.
     const watched = new ResizeObserver(() => sync());
     let edges: Element[] = [];
 
@@ -308,7 +302,6 @@ export const Bubbles = (props: {
 
   const terminalOwner = () => resolvedWorkstream(rail.nodes, rail.selected()) ?? siblingsOf(rail.nodes, null).find(isWorkstream)?.id ?? null;
 
-  /** The id `terminal.open` answered, else null when there was nothing to open or the call failed. */
   const openTerminal = async (current = () => true, focus = true, home = terminalOwner()): Promise<string | null> => {
     const workstream = home;
     const selection = rail.selected();
@@ -412,7 +405,6 @@ export const Bubbles = (props: {
     await openTerminal();
   };
 
-  // Pull and ⌘B share the last eligible focus, falling back to the latest started Terminal.
   let lastFocused: string | null = null;
 
   const lastTarget = (): string | null => {
@@ -421,7 +413,6 @@ export const Bubbles = (props: {
     return lastFocused !== null && ids.includes(lastFocused) ? lastFocused : (ids.at(-1) ?? null);
   };
 
-  /** Holds the middle of `id`'s header under the pointer, kept inside the pane by `clamped`. */
   const holdAt = (id: string, pointer: { x: number; y: number }): void => {
     const box = layer()?.getBoundingClientRect();
     const header = bubbleElement(id)?.querySelector<HTMLElement>(".bubble-header")?.offsetHeight ?? 0;
@@ -431,7 +422,6 @@ export const Bubbles = (props: {
     commitPlaces({ ...placed, [id]: clamped({ ...place, min: false, x: pointer.x - (box?.left ?? 0) - place.w / 2, y: pointer.y - (box?.top ?? 0) - header / 2 }, extent()) });
   };
 
-  /** U421: a right-button drag of `PULL_DISTANCE` pulls the selected Workstream's Terminal out under the pointer. */
   const pulling = () => {
     let pull: Pull = idle();
     let disposed = false;
@@ -499,7 +489,6 @@ export const Bubbles = (props: {
         if (opened === null || !current()) return;
 
         running.id = opened;
-        // Release retains its final pointer, cancellation invalidates this request.
         holdAt(opened, running.pointer);
 
         if (pull === running) running.openedId = opened;
@@ -606,7 +595,7 @@ export const Bubbles = (props: {
     },
   );
 
-  // U511: the name's editor owns its keys. Help and the Switcher are modal layers, so no chord acts under them (U54); a pressed key repeats nothing.
+  // The name's editor owns its keys. Help and the Switcher are modal layers, so no chord acts under them; a pressed key repeats nothing.
   const outsideEditor = (focus: EventTarget | null): boolean => !(focus instanceof Element && focus.closest(".terminal-tab-editor"));
 
   registerKeys({ kind: "app" }, [
@@ -697,7 +686,7 @@ export const Bubbles = (props: {
     if (unfolded.length > 0) commitPlaces({ ...places(), ...Object.fromEntries(unfolded.map(({ id }) => [id, { ...placeOf(id), min: true }])) });
   };
 
-  // U529: the Switcher chose a Terminal; its owner is selected by now, so the bubble is listed.
+  // The Switcher chose a Terminal; its owner is selected by now, so the bubble is listed.
   const onReveal = (event: Event): void => {
     const id = event instanceof CustomEvent ? String(event.detail) : null;
 
@@ -722,7 +711,6 @@ export const Bubbles = (props: {
     return [...preparing, ...shownIds().map(id => keyOf.get(id) ?? id)];
   });
 
-  // U524, U3761: reflect root-terminal presence and open-Bubble visibility on `.centre-stack`.
   createEffect(() => ({
     host: stack() ?? layer()?.parentElement ?? undefined,
     rooted: rail.selected() === null && shown().length > 0,

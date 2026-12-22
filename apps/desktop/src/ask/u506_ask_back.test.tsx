@@ -32,7 +32,6 @@ describe("u506 an unclear row asks back", () => {
   it("u506_new_workstream_and_drop", async () => {
     const { app } = await mountAskBar([unclear]);
 
-    // The part stays waiting after the first pick, so both buttons can be pressed on the one row.
     app.handlers["ask.pick"] = () => unclear;
     await waitFor(() => expect(buttons()).toContain(copy.askDrop));
 
@@ -79,7 +78,6 @@ describe("u506 an unclear row asks back", () => {
   });
 });
 
-/** Only `⌘/` opens the Ask (U6244c), so each mount opens it as the user does. */
 const mountAskBar = async (...args: Parameters<typeof mountQuietAskBar>) => {
   const mounted = await mountQuietAskBar(...args);
 

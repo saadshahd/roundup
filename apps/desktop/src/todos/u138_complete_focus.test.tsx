@@ -9,7 +9,6 @@ const rowButton = (id: number) => screen.findByRole("button", { name: new RegExp
 
 type Mounted = Awaited<ReturnType<typeof mountTodos>>;
 
-/** Focuses the row, so `Complete` shows (U35), then focuses `Complete` and presses it as Enter or Space does: a click; the Daemon's `todo.updated` then reaches the list. */
 const completeByKeyboard = async ({ app, store }: Mounted, id: number) => {
   (await rowButton(id)).focus();
   const complete = await screen.findByRole("checkbox", { name: `Complete todo ${id}` });

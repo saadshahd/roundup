@@ -1,5 +1,4 @@
 import { createNow, DisplayClockContext } from "../state/clock";
-// fallow-ignore-file duplicate-export -- AGENT is this fixture’s actor; toastFixture owns a different actor with the same local name.
 import { padReadStorage } from "./padRead";
 import { usePadList } from "./padList";
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
@@ -30,7 +29,6 @@ import { PadCentre } from "./PadCentre";
 // PadDrawer loads the editor lazily; evaluating it here keeps its cold load (seconds on a loaded CI runner) out of the first test's 5 s.
 import "./PadRichEditor";
 
-// jsdom has no layout; ProseMirror asks a Range for its rectangles when a selection moves.
 Range.prototype.getClientRects ??= () => document.body.getClientRects();
 
 Range.prototype.getBoundingClientRect ??= () => new DOMRect();
@@ -78,11 +76,9 @@ export const deferred = <T,>(): Deferred<T> => {
 
 const reloaded = new WeakMap<FakeApp, () => Promise<void>>();
 
-/** The Shelf and the Drawer over a fake Daemon whose Pads are `state.pads`, with `AGENT` off the Rail unless `onRail`; `state.history` answers `provenance.history`. */
 export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false, project = "/p", reading: { now?: number; read?: Record<string, string> | null; search?: boolean; wrap?: (app: ReturnType<typeof createFakeApp>) => void } = {}) => {
   if (!keepDrafts) localStorage.removeItem(`roundup:drafts:${project}`);
 
-  // An empty read record: the Pads are unread, so they list above the folds (U7499b); only the first list of a Project with no record counts them read.
   if (reading.read !== null) padReadStorage(project).write(reading.read ?? {});
   const history: Touch[] = [];
   const state: PadStore = { pads, history };
@@ -138,7 +134,6 @@ export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false,
 
   await waitFor(() => expect(document.querySelector(".pads-count-line")).not.toBeNull());
 
-  // The Pads tab lists no other Pad until its search opens (PA6).
   if (reading.search !== false) {
     fireEvent.click(document.querySelector<HTMLElement>(".pads-count-line")!);
     await waitFor(() => expect(document.querySelectorAll("[data-shelf-row]")).toHaveLength(pads.filter(pad => !pad.need).length));
@@ -159,7 +154,6 @@ const editors: Editor[] = [];
 
 let tracking = false;
 
-/** The Pad's surface is a ProseMirror document, so a test types by replacing it through the Milkdown editor the drawer created. */
 const trackEditors = () => {
   if (tracking) return;
 
@@ -175,7 +169,6 @@ const trackEditors = () => {
   };
 };
 
-/** The `.pad-name` button of the listed Pad `name`. A Pad that needs no one lists only under the count line's search (PA5); opening it lists it, and the list redraws its rows once more before it settles. */
 export const findPadRow = async (name: string) => {
   const find = () => [...document.querySelectorAll<HTMLButtonElement>(".pad-name")].find(row => row.textContent === name);
 
@@ -196,10 +189,8 @@ export const findPadRow = async (name: string) => {
 
 type Direct = { connected: Awaited<ReturnType<typeof connectProject>>; pads: readonly Pad[]; sharing?: Sharing };
 
-/** Resolves with what an opened Pad shows: its walk, or its editor. */
 export const padShown = () => waitFor(() => document.querySelector<HTMLElement>("[data-walk]") ?? screen.queryByLabelText<HTMLElement>("Pad body", { selector: '[role="textbox"]' }) ?? Promise.reject(new Error("no Pad shown")), { timeout: 5000 });
 
-/** PW11: opens a Pad's Drawer as the user finds it, the walk of a Pad with text, the editor of an empty or kept-draft Pad; resolves with what shows. */
 export const openWalk = async (name: string, direct?: Direct) => {
   trackEditors();
 
@@ -225,10 +216,8 @@ export const openWalk = async (name: string, direct?: Direct) => {
 
 export const pressEdit = async () => fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
 
-/** Presses Edit on an opened Pad when it shows its walk; a Pad that opened in Edit needs no press. */
 export const editShown = async () => { if ((await padShown()).matches("[data-walk]")) await pressEdit(); };
 
-/** Opens a Pad's Drawer, presses Edit when a walk shows, and returns its scroll root with textarea-shaped `value` accessors over the document, so a test can type `fireEvent.input(field, { target: { value } })` and read what the Pad holds. */
 export const openPad = async (name: string, direct?: Direct) => {
   await openWalk(name, direct);
   await editShown();
@@ -263,7 +252,6 @@ export const openPad = async (name: string, direct?: Direct) => {
   return root as HTMLTextAreaElement;
 };
 
-/** Join the owning list's read; observing dispatch alone races its result and conflict effects. A push reads its one row with `pad.get` (RE8934a); only a fallback calls `pad.list` again. */
 export const waitForReload = async (app: FakeApp, atLeast = 1) => {
   const reads = (method: string) => app.calls.filter(call => call.method === method).length;
 
@@ -272,10 +260,8 @@ export const waitForReload = async (app: FakeApp, atLeast = 1) => {
 
   if (!settled) throw new Error("No mounted Pad list owns this read");
   await settled();
-  // A changed Revision is then read with `pad.read`, which settles a macrotask after the list does.
   await new Promise(resolve => setTimeout(resolve, 0));
   flush();
 };
 
-/** A resolved `pad.write` reply reaches `write`'s `adopt` call (PadDrawer.tsx) one microtask after a test's own `await` on the reply: `rpc` (fakeApp.ts) is itself `async`, so unwrapping the handler's promise takes one more turn than the test's direct `await` on that same promise. A test awaits this, after resolving a deferred `pad.write` reply, before the next input that depends on `adopt` having run. */
 export const writeAdopted = () => Promise.resolve();

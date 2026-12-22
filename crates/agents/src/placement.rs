@@ -1,4 +1,3 @@
-//! A39: the one-shot Placement seam, independent of AgentAdapter and Terminal effects.
 use async_trait::async_trait;
 use contracts::{
     Kind,
@@ -19,14 +18,12 @@ pub enum Destination {
         question: String,
         candidates: Vec<String>,
     },
-    /// EP19: the Mode (its Rail node id) of an Extension the Ask named, offered in the request.
     Extension {
         extension: String,
     },
 }
 
 impl AskPart {
-    /// A part with no Project of its own: the Workstream or the only open Project decides.
     pub fn new(text: impl Into<String>, destination: Destination) -> Self {
         Self {
             text: text.into(),
@@ -39,7 +36,6 @@ impl AskPart {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AskPart {
     pub text: String,
-    /// U6271a: the Project a `new` part starts in, or a `routed` part's Project when the call names it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     #[serde(flatten)]
@@ -74,17 +70,14 @@ struct ModeOffer {
 pub struct Request {
     pub text: String,
     earlier: Vec<EarlierAsk>,
-    /// U6271a: the named open Projects offered; one name only when the owner fixed the Project.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     projects: Vec<String>,
     workstreams: Vec<Workstream>,
-    /// EP19: the Extension Modes the Ask names, as `(Rail node id, name)`; Placement may place a part on one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     modes: Vec<ModeOffer>,
 }
 
 impl Request {
-    /// EP19: offers Placement the Extension Modes `modes` as a destination.
     #[must_use]
     pub fn with_modes(mut self, modes: &[(String, String)]) -> Self {
         self.modes = modes
@@ -97,15 +90,10 @@ impl Request {
         self
     }
 
-    /// `earlier` contains only Asks preceding this Ask; the five newest go into the call.
-    /// Pass the complete rail.tree, including stopped Workstreams.
     pub fn new(text: String, earlier: Vec<EarlierAsk>, rail: Vec<RailNode>) -> Self {
         Self::across(text, earlier, vec![(None, rail)], None)
     }
 
-    /// U6271a: one request for every open Project. Each Workstream carries its Project's name;
-    /// a `fixed` Project narrows the request to that Project's Workstreams (U6271b), and a
-    /// Project that is not among `projects` is never offered.
     pub fn across(
         text: String,
         mut earlier: Vec<EarlierAsk>,
@@ -315,13 +303,9 @@ impl Request {
 
 #[async_trait]
 pub trait Placement: Send + Sync {
-    /// One bounded call, with no Terminal effect. Implementations kill and reap before returning
-    /// a timeout. Answers remain untrusted until `place` checks them against this Request.
     async fn call(&self, id: &str, request: &Request) -> Result<Vec<AskPart>, String>;
 }
 
-/// Return checked spans, or preserve the whole Ask as unclear and log its cause exactly once.
-/// The Daemon supplies `log` as its stderr sink, including the Ask identifier.
 pub async fn place(
     placement: &dyn Placement,
     id: &str,
@@ -359,11 +343,7 @@ fn parse_parts(mut parts: Vec<AskPart>, request: &Request) -> Result<Vec<AskPart
     if parts.iter().map(|part| part.text.len()).sum::<usize>() > request.text.len() {
         return Err("overlapping spans".into());
     }
-    // A repeated substring can have several placements. Backtrack rather than reject a valid
-    // partition merely because an earlier part occupied the first occurrence. Bound the search
-    // so ambiguous model output becomes unclear instead of blocking the Daemon.
     let mut remaining = 65_536usize;
-    // Each placed span is kept with the offset its part resumes from when backtracked into.
     let mut placed: Vec<(std::ops::Range<usize>, usize)> = Vec::new();
     let mut from = 0;
     while let Some(part) = parts.get(placed.len()) {
@@ -447,7 +427,6 @@ fn parse_parts(mut parts: Vec<AskPart>, request: &Request) -> Result<Vec<AskPart
     Ok(parts)
 }
 
-/// A8048: what the guess call reads: the five newest Asks' texts and every Workstream's name and Status Kind.
 #[derive(Clone, Debug, Serialize)]
 pub struct GuessRequest {
     pub earlier: Vec<String>,
@@ -461,7 +440,6 @@ pub struct GuessWorkstream {
 }
 
 impl GuessRequest {
-    /// `earlier` is newest first; the five newest go into the call.
     pub fn new(earlier: Vec<String>, rail: Vec<RailNode>) -> Self {
         Self {
             earlier: earlier.into_iter().take(5).collect(),
@@ -477,9 +455,7 @@ impl GuessRequest {
     }
 }
 
-/// A8048: the one-shot guess seam, with no Terminal effect.
 #[async_trait]
 pub trait Guess: Send + Sync {
-    /// The one line the model wrote; an empty line is no guess.
     async fn call(&self, request: &GuessRequest) -> Result<String, String>;
 }

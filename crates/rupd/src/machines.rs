@@ -1,6 +1,3 @@
-//! MC1, MC2, MC25: `machine.list` and `machine.add` are herdr-core's own; the Daemon opens a connection
-//! to the local core when asked and keeps no Machine row.
-
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -23,11 +20,9 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 type Connect =
     dyn Fn() -> Pin<Box<dyn Future<Output = herdr::Result<herdr::Conn>> + Send>> + Send + Sync;
 
-/// Where a Machine call finds herdr-core: the local `herdr-core` program, unless a test says other.
 #[derive(Clone)]
 pub(crate) struct Core(Arc<Connect>, Option<Setup>, Arc<Kept>);
 
-/// MC62: whether the minute read is armed, and the one connection it keeps until it drops.
 #[derive(Default)]
 struct Kept {
     armed: std::sync::atomic::AtomicBool,
@@ -44,7 +39,6 @@ impl Default for Core {
                     Ok(conn)
                 })
             }),
-            // MC25: until the release build ships `rup-linux-*`, adding a machine installs nothing.
             Some(Setup::system()).filter(Setup::has_artifacts),
             Arc::default(),
         )
@@ -62,7 +56,6 @@ impl Core {
         Self(Arc::new(connect), None, Arc::default())
     }
 
-    /// MC25: a core whose added machines are set up through `setup`.
     pub(crate) fn with_setup(mut self, setup: Setup) -> Self {
         self.1 = Some(setup);
         self
@@ -70,12 +63,10 @@ impl Core {
 }
 
 impl Core {
-    /// U7210e: the version herdr-core's `hello` named, when a core answers.
     pub(crate) async fn version(&self) -> Option<String> {
         Some(self.open().await.ok()?.hello.version.clone())
     }
 
-    /// The open connection while it stays open, else a new one, which is kept once armed.
     async fn open(&self) -> herdr::Result<Arc<herdr::Conn>> {
         let mut kept = self.2.conn.lock().await;
         if let Some(conn) = kept.as_ref().filter(|c| !c.is_closed()) {
@@ -90,7 +81,6 @@ impl Core {
         Ok(conn)
     }
 
-    /// Arms the minute read and keeps `conn` for it.
     async fn arm(&self, conn: &Arc<herdr::Conn>) {
         self.2.armed.store(true, Ordering::SeqCst);
         let mut kept = self.2.conn.lock().await;
@@ -100,12 +90,10 @@ impl Core {
     }
 }
 
-/// MC4, MC71: the core's failure leads its message with its kind, which the App maps to a sentence.
 fn failed(err: herdr::Error) -> RpcError {
     RpcError::internal(format!("{}: {err}", err.kind()))
 }
 
-/// MC15: each Machine with whether roundup's ssh to it last answered, when roundup has tried it.
 fn listed(
     machines: Vec<herdr::Machine>,
     reach: &BTreeMap<String, bool>,
@@ -140,7 +128,6 @@ impl Daemon {
         })
     }
 
-    /// MC73: the concrete Hosts of this Mac's ssh config that are no Machine yet.
     pub(super) async fn machine_ssh_hosts(
         &self,
         _conn: &mut Conn,
@@ -162,7 +149,6 @@ impl Daemon {
         Ok(config.map_or_else(Vec::new, |path| crate::ssh_hosts(&path, &taken)))
     }
 
-    /// The core's list as it stands, with a bridge kept for each Machine on it (MC26).
     async fn listed_now(&self, core: &herdr::Conn) -> Result<Vec<Machine>, RpcError> {
         let machines = core.machine_list().await.map_err(failed)?;
         let dialled: Vec<(String, String)> = machines
@@ -178,9 +164,6 @@ impl Daemon {
         ))
     }
 
-    /// MC26: from the moment this Daemon serves `socket`, hold one bridge per listed Machine,
-    /// read again every minute so a Machine added or removed elsewhere follows. MC62: the read
-    /// starts only once a Machine is known, and reuses its one connection while it stays open.
     pub(crate) fn start_bridges(self: &Arc<Self>, socket: &std::path::Path) {
         self.bridges.serving(socket);
         let daemon = Arc::clone(self);
@@ -194,8 +177,6 @@ impl Daemon {
         });
     }
 
-    /// One minute read. OC8734b: a core whose list holds the revision `seen` names has its
-    /// bridges kept already, so no Machine is read into a row and none is synced.
     pub(crate) async fn follow_machines(&self, seen: &mut Option<u64>) {
         let _busy = rpc::busy::pass("machines_list");
         if !self.machine_core.2.armed.load(Ordering::SeqCst) {
@@ -217,7 +198,6 @@ impl Daemon {
         *seen = Some(revision);
     }
 
-    /// Adds through the core, then answers the core's list as it stands.
     pub(super) async fn machine_add(
         &self,
         _conn: &mut Conn,
@@ -227,7 +207,6 @@ impl Daemon {
         core.machine_add(&params.name).await.map_err(failed)?;
         self.machine_core.arm(&core).await;
         if let Some(setup) = &self.machine_core.1 {
-            // MC25: the machine's Agents get roundup's hooks and tools.
             let host = core
                 .machine_list()
                 .await
@@ -242,8 +221,6 @@ impl Daemon {
         self.listed_now(&core).await
     }
 
-    /// MC86: installs herdr-core on the machine through the user's own ssh. It adds no Machine;
-    /// the App adds it with `machine.add` once this answers.
     pub(super) async fn machine_install(
         &self,
         _conn: &mut Conn,
@@ -255,8 +232,6 @@ impl Daemon {
             .map_err(failed)
     }
 
-    /// MC71: forgets `name` in the core, then answers the core's list as it stands. This Mac is
-    /// no entry of the core's list and is refused. Agents and Spools of roundup stay.
     pub(super) async fn machine_remove(
         &self,
         _conn: &mut Conn,
@@ -272,8 +247,6 @@ impl Daemon {
         self.listed_now(&core).await
     }
 
-    /// MC72: runs the CLI's `machine update <name>` on this Mac, then answers the core's list as
-    /// it stands. The CLI reaches the Machine through the user's own ssh; `connect` has no method.
     pub(super) async fn machine_update(
         &self,
         _conn: &mut Conn,
@@ -294,7 +267,6 @@ impl Daemon {
 
 #[cfg(test)]
 mod tests {
-    //! MC1, MC2 against a fake herdr-core that speaks the spike's frames.
     use super::*;
     use crate::tests::{ask, daemon_in};
     use parking_lot::Mutex;
@@ -312,14 +284,11 @@ mod tests {
         v
     }
 
-    /// A core listing `roundup-ci-control`, recording every request it serves; `machine.add`
-    /// puts the added name on the list.
     fn fake_core() -> (Core, Arc<Mutex<Vec<Value>>>) {
         let (core, seen, _, _) = counted_core(&["roundup-ci-control"]);
         (core, seen)
     }
 
-    /// A core listing `initial`, counting its starts; the list is shared by every connection.
     #[allow(clippy::type_complexity)]
     fn counted_core(
         initial: &[&str],
@@ -604,7 +573,6 @@ mod tests {
     }
 
     #[allow(clippy::type_complexity)]
-    /// A Daemon whose bridges and install record the host each ssh dials.
     fn dialling(
         dir: &std::path::Path,
         core: Core,

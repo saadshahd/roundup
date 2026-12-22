@@ -23,7 +23,6 @@ export const TERMINALS: TerminalInfo[] = [
   info("3", { owner: "b", title: "other run" }),
 ];
 
-/** The Pane and its bubbles in one open Project whose Daemon lists `terminals`, with a fake `terminal.open` and `terminal.close`. */
 export const mountBubbles = async (selected: string | null = "a", terminals: TerminalInfo[] = TERMINALS, tree: RailNode[] = TREE, hostPresent = true, arrange?: (app: ReturnType<typeof createFakeApp>) => void, nativeEmulator?: Parameters<typeof Pane>[0]["createEmulator"]) => {
   const app = createFakeApp();
   const [hasHost, setHostPresent] = createSignal(hostPresent);
@@ -63,7 +62,7 @@ export const mountBubbles = async (selected: string | null = "a", terminals: Ter
     connected.rail.select(selected, undefined, focus);
   }
 
-  /** A selected Agent's Pane takes focus on show, which would minimise the Bubbles under test (U2224); these tests place focus themselves. */
+  /** A selected Agent's Pane takes focus on show, which would minimise the Bubbles under test; these tests place focus themselves. */
   const unfocused = (id: string) => {
     const emulator = emulators.factory(id);
 

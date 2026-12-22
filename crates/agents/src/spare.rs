@@ -1,9 +1,3 @@
-//! HU83: Spare Worktrees, kept ready by the Project's `spare.json` in its data folder (WL8847b) and
-//! taken by a spawn. A Spare Worktree is `spare-<n>` in the Project's folder of the data folder's
-//! `worktrees` (WL8847a), and stays there as the Agent's folder; `<name>.ready` holds the commit it was made
-//! ready at, and exists only while it is idle and every command succeeded. A taker removes the
-//! file's claim in `busy` first, so a spawn, a refresh and a fill never touch one together.
-
 use super::*;
 use std::collections::HashSet;
 
@@ -18,7 +12,6 @@ struct Settings {
 }
 
 impl Default for Settings {
-    /// G2d: with no setting the pool holds one bare Spare Worktree.
     fn default() -> Self {
         Self {
             count: 1,
@@ -44,7 +37,6 @@ impl Refresh {
     }
 }
 
-/// Runs one command of `prepare` or `refresh` in a Spare Worktree and answers its exit code.
 #[async_trait]
 pub trait RunsSetup: Send + Sync {
     async fn run(&self, dir: &Path, command: &str) -> i32;
@@ -55,7 +47,6 @@ struct Shell;
 #[async_trait]
 impl RunsSetup for Shell {
     async fn run(&self, dir: &Path, command: &str) -> i32 {
-        // ISE8838e: a run dropped with its Agent ends the command's whole group, not only its shell.
         let Ok(mut child) = rpc::busy::async_command("/bin/sh")
             .arg("-c")
             .arg(command)
@@ -83,7 +74,6 @@ impl RunsSetup for Shell {
 
 pub(crate) struct Spares {
     runner: Arc<dyn RunsSetup>,
-    /// One fill or refresh at a time.
     gate: tokio::sync::Mutex<()>,
     busy: Mutex<HashSet<PathBuf>>,
     failure: Mutex<Option<String>>,
@@ -130,11 +120,9 @@ fn marker(path: &Path) -> PathBuf {
 }
 
 impl Shared {
-    /// WL8847b: the Project's spare settings, in its folder of roundup's data folder.
     fn spare_settings(&self) -> Settings {
         match std::fs::read(self.rail_view.data_dir.join("spare.json")) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
-            // G2e: with no setting, a Project keeps the default pool only while `worktrees` is on.
             Err(_) if !self.worktrees_on() => Settings {
                 count: 0,
                 ..Settings::default()
@@ -149,8 +137,6 @@ impl Shared {
             .is_ok_and(|worktrees| worktrees.on)
     }
 
-    /// WL8847a: the folder WL8772a's Agent folders are in; with no data folder root, the Project's
-    /// data folder.
     fn spare_folder(&self) -> PathBuf {
         self.git
             .worktree_parent(&self.project_dir)
@@ -169,8 +155,6 @@ impl Shared {
         found
     }
 
-    /// SPA1: the `spare-<n>` folders an Agent holds as its Worktree, never a free Spare whatever
-    /// their `HEAD` reads.
     fn owned_spares(&self) -> HashSet<PathBuf> {
         let rail = self.rail();
         self.spare_folders()
@@ -189,7 +173,6 @@ impl Shared {
         found
     }
 
-    /// An idle, ready Spare Worktree, now claimed by the caller until `release_spare`.
     pub(crate) fn claim_spare(&self) -> Option<PathBuf> {
         if self.spare_settings().count == 0 || !self.git.keeps_spares() {
             return None;
@@ -203,19 +186,15 @@ impl Shared {
         Some(spare)
     }
 
-    /// The claim ends: the Worktree was moved to an Agent, or stays idle where it was.
     pub(crate) fn release_spare(&self, spare: &Path) {
         self.spares.busy().remove(spare);
     }
 
-    /// The spare became an Agent's folder, or was lost trying: it is no longer ready.
     pub(crate) fn consume_spare(&self, spare: &Path) {
         let _ = std::fs::remove_file(marker(spare));
         self.release_spare(spare);
     }
 
-    /// G2d: fetch the Project's remote, outside every spawn. A remote that does not answer within
-    /// the budget logs one line and leaves the refs as they were.
     pub(crate) async fn refresh_remote(&self) {
         let (git, project) = (self.git.clone(), self.project_dir.clone());
         if let Ok(Err(line)) = tokio::task::spawn_blocking(move || git.refresh(&project)).await {
@@ -229,9 +208,6 @@ impl Shared {
         }
     }
 
-    /// A short read of the Project's git, off the async threads and cut off at git's bound: a git
-    /// that hangs ends there, and never holds a thread the Daemon's shutdown waits for. None when
-    /// the blocking task failed.
     async fn read_git<T: Send + 'static>(
         &self,
         read: impl FnOnce(&crate::worktree::Git, &Path) -> T + Send + 'static,
@@ -242,14 +218,12 @@ impl Shared {
             .ok()
     }
 
-    /// Prepare the next Spare Worktrees on a task of its own.
     pub(crate) fn keep_spares_later(&self) {
         if let Some(shared) = self.me.upgrade() {
             tokio::spawn(async move { shared.keep_spares().await });
         }
     }
 
-    /// Refresh the idle Spare Worktrees, then make ready ones until `count` idle exist.
     #[async_recursion::async_recursion]
     pub(crate) async fn keep_spares(&self) {
         let kept = self
@@ -331,7 +305,6 @@ impl Shared {
         if settings.count == 0 {
             return;
         }
-        // A folder with no ready file is a preparation a crash cut short.
         for spare in self.idle_spares() {
             if marker(&spare).is_file() || self.spares.busy().contains(&spare) {
                 continue;
@@ -405,7 +378,6 @@ impl Shared {
         Ok(commit)
     }
 
-    /// Run the idle Spare Worktrees' refresh whenever the Project's `HEAD` moves.
     async fn watch_head(&self) {
         let Some(Ok(logs)) = self
             .read_git(|git, project| git.git_path(project, "logs"))
@@ -437,25 +409,19 @@ impl Shared {
 }
 
 impl Agents {
-    /// HU83: make `count` Spare Worktrees ready for the Project and keep them so. Call once after
-    /// `Agents::open`; it returns when the first fill ends.
     pub async fn keep_spares(&self) {
         self.shared.watch_head().await;
         self.shared.keep_spares().await;
     }
 
-    /// G2d: refresh the Project's remote refs once, as the Project opens. Later refreshes run on
-    /// a change signal: a turn-on, a spawn's exec or `pushed`, never a timer.
     pub fn refresh_on_open(&self) {
         self.shared.refresh_remote_later();
     }
 
-    /// G2d: roundup pushed to the Project's remote, so its refs are fetched once.
     pub fn pushed(&self) {
         self.shared.refresh_remote_later();
     }
 
-    /// The command and exit code the last failed `prepare` or `refresh` named.
     pub fn spare_failure(&self) -> Option<String> {
         self.shared
             .spares
@@ -465,8 +431,6 @@ impl Agents {
             .clone()
     }
 
-    /// Run `prepare` and `refresh` through `runner`, not `/bin/sh`: a test fakes the package
-    /// manager. Call it before the first call is made.
     #[must_use]
     pub fn with_spare_runner(self, runner: impl RunsSetup + 'static) -> Self {
         self.configure(|shared| shared.spares = Spares::with_runner(Arc::new(runner)))

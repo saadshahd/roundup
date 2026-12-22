@@ -1,7 +1,3 @@
-//! D10, D11: the Event log in `project.db`, kept as a ring of the last `EVENT_WINDOW` Events in
-//! memory and written behind it in batches. A row's id is the Event number, so no second counter
-//! can drift from the log; AUTOINCREMENT keeps a number from returning after its row is pruned.
-
 use std::collections::VecDeque;
 
 use bytes::Bytes;
@@ -13,8 +9,6 @@ use contracts::Event;
 use rpc::{EVENT_WINDOW, EventLog, RpcError};
 use rusqlite::{Connection, params};
 
-/// Event numbers between two `DELETE`s that trim the table to the window, so pruning costs once
-/// per this many Events, not once per Event.
 const PRUNE_SLACK: u64 = 1_000;
 
 struct Kept {
@@ -36,7 +30,6 @@ impl SqliteLog {
     }
 
     pub(crate) fn from_connection(db: Connection) -> rusqlite::Result<Self> {
-        // A SIGKILL cannot lose a committed row in WAL mode; only a power cut can lose the last few.
         db.pragma_update(None, "synchronous", "NORMAL")?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         let mut retired = Vec::new();
@@ -162,8 +155,6 @@ impl EventLog for SqliteLog {
     }
 
     fn read(&self, after: u64, limit: usize) -> Result<Vec<(u64, Bytes)>, RpcError> {
-        // Keep persisted numbers intact while excluding retired notifications from replay.
-        // Filter before the limit so a page of retired rows cannot hide later ordinary Events.
         let kept = self.kept.lock();
         let start = kept.ring.partition_point(|(seq, _)| *seq <= after);
         Ok(kept
@@ -178,7 +169,6 @@ impl EventLog for SqliteLog {
 
     fn bounds(&self) -> Result<(u64, u64), RpcError> {
         let kept = self.kept.lock();
-        // The ring empties only if no Event was ever saved: the sequence has not started.
         Ok(match kept.ring.front() {
             Some((oldest, _)) => (*oldest, kept.highest),
             None => (kept.highest + 1, kept.highest),
@@ -367,7 +357,6 @@ mod tests {
             attempted
                 .recv_timeout(std::time::Duration::from_secs(5))
                 .unwrap();
-            // This observation window asserts absence: appends cannot pass paused acceptance.
             let blocked = completed
                 .recv_timeout(std::time::Duration::from_millis(50))
                 .is_err();
@@ -414,7 +403,6 @@ mod tests {
         assert!(answer.get("error").is_none(), "{answer}");
         let first = answer["result"]["head"].as_u64().unwrap() - EVENT_WINDOW + 1;
         writer.join().unwrap();
-        // Prune once more before reading: accepted replay must already be safe.
         bus.emit(Actor::user(), EventData::RailChanged);
         let end = bus.subscribe_after(Default::default()).unwrap().head();
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
@@ -454,7 +442,6 @@ mod tests {
         ).await.unwrap().into_value().unwrap();
         assert_eq!(answer["error"]["code"], code::INVALID_PARAMS);
         daemon.bus.emit(Actor::user(), EventData::RailChanged);
-        // A mistaken subscription would queue retained or live Events on this connection.
         assert!(
             tokio::time::timeout(std::time::Duration::from_millis(50), received.recv())
                 .await
@@ -497,7 +484,6 @@ mod tests {
         for _ in 0..total {
             bus.emit(Actor::user(), EventData::RailChanged);
         }
-        // Kept: 6 to 10 005.
         let (oldest, highest) = SqliteLog::open(dir.path()).unwrap().bounds().unwrap();
         assert_eq!((oldest, highest), (6, total));
 

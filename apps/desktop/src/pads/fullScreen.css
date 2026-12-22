@@ -8,7 +8,6 @@
   overscroll-behavior: contain;
 }
 
-/* VF4: the layer centres whatever it shows, across and down; safe keeps a larger visual reachable from its start edge. */
 .visual-full .is-full {
   display: flex;
   flex: 1;
@@ -18,7 +17,6 @@
   min-height: 0;
 }
 
-/* VF1: the drawn part of a visual takes the height the layer has left, whatever fixed height it has in the Pad. */
 .visual-full .visual-drawing-frame,
 .visual-full .statechart-chart,
 .visual-mermaid.is-full svg {
@@ -29,7 +27,6 @@
   min-height: 0;
 }
 
-/* Text children keep the layer's width, so only the drawn part centres. */
 .visual-full svg {
   align-self: safe center;
   max-height: 100%;

@@ -22,12 +22,10 @@ fn launcher(project: &Path) -> agents::claude_code::Launcher {
     )
 }
 
-/// A Daemon whose Queue watcher is off, so a test drives each pass itself.
 fn daemon(project: &Path) -> Daemon {
     open(project).0
 }
 
-/// A Daemon whose watchers run.
 fn watched(project: &Path) -> Daemon {
     let (daemon, watchers) = open(project);
     daemon.watch(watchers);
@@ -277,7 +275,6 @@ async fn a3195_dequeue_and_start_now_change_the_queue_once_each() {
     daemon.stop_terminals().await.unwrap();
 }
 
-/// A pass over `todos` with a fake start; returns the ids it started in order.
 async fn pass(daemon: &Daemon, todos: &[(u32, bool)], failing: &[&str]) -> Vec<String> {
     let started = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&started);
@@ -301,7 +298,6 @@ async fn pass(daemon: &Daemon, todos: &[(u32, bool)], failing: &[&str]) -> Vec<S
     started.lock().clone()
 }
 
-/// Queue `n` Workstreams (Rail ids), each from its own Todo; `after[i]` is the Todo it waits for.
 async fn queued(daemon: &Daemon, after: &[u32]) -> Vec<String> {
     let mut ids = Vec::new();
     for (i, wait) in after.iter().copied().enumerate() {

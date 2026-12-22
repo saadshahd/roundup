@@ -1,5 +1,3 @@
-//! HU4: the `todo` frame an Extension granted `todos.own` hears, over a real `node` child.
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -58,7 +56,6 @@ fn hum(root: &Path, uses: &[&str]) {
 }
 
 impl Fx {
-    /// Approves `hum`'s `todos.own` and waits until it runs with it granted.
     async fn hum_owns_todos(&self) {
         let mut tick = tokio::time::interval(Duration::from_millis(50));
         let mut user = self.user().await;
@@ -90,7 +87,6 @@ impl Fx {
         panic!("hum never ran with todos.own");
     }
 
-    /// The frames `hum` has heard once there are `count`, or after a quiet 2 s.
     async fn frames(&self, count: usize) -> Vec<Value> {
         let file = extensions(self.root.path()).join("hum/frames.log");
         let mut tick = tokio::time::interval(Duration::from_millis(50));
@@ -123,7 +119,6 @@ async fn hu4_the_todo_frame_says_owned_taken_lapsed_and_answered() {
     assert_eq!(frames[0]["event"], "owned");
     assert_eq!(frames[0]["id"], id);
 
-    // The Extension asks on `owned`; its own ask is not `taken`, so the next frame is the answer.
     let mut answered = Value::Null;
     for _ in 0..100 {
         answered = user
@@ -227,7 +222,6 @@ async fn hu4_taken_and_lapsed_end_only_the_holders_agents_for_that_todo() {
         id: "ext:hum".into(),
         parent: None,
     };
-    // (Todo, Extension folder, Agent): hum's agents for Todos 1 to 4, and another Extension's for 1.
     let started = [
         (1, "hum", "a"),
         (2, "hum", "b"),
@@ -367,7 +361,6 @@ async fn hu68_the_unblocked_frame_reaches_the_owning_extension() {
         make("blocker").await,
         make("part").await,
     );
-    // The Extension asks on its first `owned`, which ends that lease; the part's lease then holds.
     user.call("todo.assign", json!({"id": spent, "owner": hum}))
         .await;
     fx.frames(1).await;
@@ -392,7 +385,6 @@ fn status(agent: &str, kind: &str) -> contracts::EventData {
 }
 
 impl Fx {
-    /// Records the owner's approval of `uses` for `hum`, then waits until it is loaded and listed.
     async fn hum_approved(
         &self,
         uses: &[Capability],

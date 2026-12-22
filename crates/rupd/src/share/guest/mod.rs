@@ -1,7 +1,3 @@
-//! SH18, SH19, SH47: the Guest's side of a shared Workstream. One Link to the owner's Mac carries the
-//! Guest's calls and the owner's pushes; the copy is whatever the last push said. An ended Link or
-//! an unanswered call fails the edit with its cause: nothing queues, polls or refreshes on a read.
-
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -23,7 +19,6 @@ pub mod open;
 #[cfg(test)]
 mod tests;
 
-/// The programs the Guest's Daemon runs; a test names fakes.
 #[derive(Clone, Debug)]
 pub struct Tools {
     pub tailcat: PathBuf,
@@ -55,7 +50,6 @@ impl Default for Tools {
     }
 }
 
-/// What the owner's Daemon pushes: the shared Workstream's rows, Pads and Todos.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Push {
     pub snapshot: ShareSnapshot,
@@ -63,7 +57,6 @@ pub struct Push {
     pub todos: Vec<Value>,
 }
 
-/// The last push and when it arrived, in milliseconds since the Unix epoch on this Mac's clock.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Copy {
     pub push: Push,
@@ -71,7 +64,6 @@ pub struct Copy {
 }
 
 impl Copy {
-    /// P17 rule 3: how long the copy has stood.
     pub fn age_ms(&self, now: i64) -> i64 {
         (now - self.at).max(0)
     }
@@ -92,7 +84,6 @@ pub const RUN_BY: Duration = Duration::from_secs(5);
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
 type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
-/// One Guest's Link to the owner's Mac for one shared Workstream.
 pub struct Shared {
     owner: Arc<Mutex<String>>,
     copy: Arc<Mutex<Option<Copy>>>,
@@ -106,7 +97,6 @@ pub struct Shared {
 }
 
 impl Shared {
-    /// Serves `link` until it ends. `clock` reads this Mac's time for the copy's age.
     pub fn serve(link: Link, owner: &str, clock: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
         let Link { read, write, hold } = link;
         let clock: Clock = Arc::new(clock);
@@ -188,17 +178,14 @@ impl Shared {
         }
     }
 
-    /// Whether the Link to the owner's Mac is up.
     pub fn is_up(&self) -> bool {
         self.up.load(Ordering::SeqCst)
     }
 
-    /// The copy as last pushed; it does not ask the owner.
     pub fn copy(&self) -> Option<Copy> {
         self.copy.lock().clone()
     }
 
-    /// One call on the owner's Daemon, run by its `deadline` or never; the edit never queues.
     pub async fn call(&self, method: &str, params: Value) -> Result<Value, EditError> {
         let unreachable = || EditError::Unreachable(self.owner.lock().clone());
         if !self.up.load(Ordering::SeqCst) {
@@ -236,8 +223,6 @@ impl Shared {
         }
     }
 
-    /// Knocks, signs the owner's nonce with the key in ssh-agent whose public half is `pubkey`, and
-    /// proves `login`. `message_for` builds the signed bytes from the challenge.
     pub async fn knock(
         &self,
         tools: &Tools,
@@ -263,7 +248,6 @@ impl Shared {
     }
 }
 
-/// `ssh-keygen -Y sign -n roundup-knock@1` with the agent holding the key `pubkey` names.
 async fn sign(tools: &Tools, pubkey: &Path, message: &[u8]) -> io::Result<String> {
     let mut child = rpc::busy::async_command(&tools.ssh_keygen)
         .args(["-Y", "sign", "-n", NAMESPACE, "-f"])
@@ -283,8 +267,6 @@ async fn sign(tools: &Tools, pubkey: &Path, message: &[u8]) -> io::Result<String
     String::from_utf8(done.stdout).map_err(io::Error::other)
 }
 
-/// The Tailcat client key of one shared Workstream, made once by `tailcat genkey --client` and kept
-/// so the Guest reconnects as the same node. Returns its path and the node key it names.
 pub async fn client_key(
     tools: &Tools,
     dir: &Path,
@@ -316,8 +298,6 @@ pub async fn client_key(
     Ok((path, nodekey))
 }
 
-/// Dials the owner's `address` with the Workstream's client key and serves the Link; returns the
-/// Guest's side and the node key the owner binds the knock to.
 pub async fn join(
     tools: &Tools,
     address: &str,

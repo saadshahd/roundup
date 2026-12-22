@@ -19,5 +19,3 @@ for (const listFirst of [false, true]) {
 }
 
 it("u3756b_rich_pad_initialization_yields", () => richPadInitialization(true), 90_000);
-
-// U7671a: the Worktree Panel's changed-files read and file-tree readiness path left with the Panel. The Changes view lists files as plain rows and moves no focus when it appears (`u7671a_the_worktree_control_mounts_no_second_changes_surface` shows no file tree mounts); the tests above hold the rule for each focus-on-appearance path that remains.

@@ -3,8 +3,6 @@ import { chromePath, openPage } from "./chromePage";
 import type { ChromePage } from "./chromePage";
 import { railEffective } from "../resize/widths";
 
-/** U389 in a real Chromium: a real pointer drag of the Rail's Edge sets its width and clamps it. */
-
 const found = chromePath();
 
 // A missing browser skips only off CI: on CI the claim must be checked, never silently dropped.
@@ -45,7 +43,6 @@ const dragEdge = async (label: string, panel: string, from: number, to: number):
   return page.call<number>(`() => document.querySelector("${panel}").getBoundingClientRect().width`);
 };
 
-// What the Rail's drag persisted for the Project, the width it kept and whether it collapsed.
 const stored = () => page.call<{ rail: number; collapsed: boolean }>(`() => JSON.parse(localStorage.getItem("roundup:viewer")) `);
 
 const railDrag = (from: number, to: number) => dragEdge("Resize Rail", ".rail", from, to);
@@ -64,7 +61,7 @@ run("u389 the Rail Edge drag", () => {
     await railDrag(target, beyond);
     expect((await stored()).rail).toBe(railEffective(beyond));
 
-    // U6228: a drag below the minimum collapses the Rail to its strip, so the lower clamp is the collapse.
+    // A drag below the minimum collapses the Rail to its strip, so the lower clamp is the collapse.
     await railDrag(railEffective(beyond), 10);
     expect((await stored()).collapsed).toBe(true);
   });

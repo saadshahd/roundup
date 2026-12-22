@@ -36,7 +36,6 @@ const mount = async (waiting: Capability[] = []) => {
   return mounted.app;
 };
 
-/** What the page holds: the Toast region is not the page. */
 const ownElements = () => [...document.querySelectorAll("*")].filter(element => !element.closest(".app-toasts"));
 
 it("u8889d_a_pushed_note_in_settings_moves_nothing: an extension refusal is one toast", async () => {

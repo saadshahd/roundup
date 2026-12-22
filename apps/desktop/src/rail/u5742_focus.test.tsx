@@ -13,7 +13,6 @@ import { fakeEmulators } from "../terminal/paneHarness";
 import type { ConnectedProject } from "../state/connectedProject";
 import type { RailNode } from "@contracts/agent/RailNode";
 
-// A save queued as the test ends lands after a clear that does not wait for it, and the next test starts with it.
 afterEach(async () => { cleanup(); await storageIdle(); localStorage.clear(); sessionStorage.clear(); });
 
 const row = (id: string) => document.querySelector<HTMLElement>(`.rail-row[data-id="${id}"]`)!;
@@ -127,7 +126,6 @@ it("u5742b_modifier_selection_and_arrows_keep_rail_focus", async () => {
 
   const user = userEvent.setup();
 
-  // The press focuses its row, and ui-sdk applies the selection a task later.
   const click = async (id: string, modifier: "Meta" | "Shift", want: string[]) => {
     await user.keyboard(`{${modifier}>}`);
     await user.click(row(id));
@@ -139,7 +137,6 @@ it("u5742b_modifier_selection_and_arrows_keep_rail_focus", async () => {
   await click("ann", "Meta", ["ann"]);
   await click("cee", "Meta", ["ann", "cee"]);
   await click("ann", "Meta", ["cee"]);
-  // ui-sdk anchors a ⇧-range on the last ⌘-clicked row, here "ann", and keeps the ⌘-clicked "cee".
   await click("dee", "Shift", ["ann", "bea", "cee", "dee"]);
   await click("bea", "Shift", ["ann", "bea", "cee"]);
   expect(m.connected.rail.selected()).toBeNull();

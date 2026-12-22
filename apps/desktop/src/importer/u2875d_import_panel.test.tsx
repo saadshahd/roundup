@@ -47,7 +47,6 @@ const isChecked = (name: RegExp): boolean => {
   return box.getAttribute("aria-checked") === "true";
 };
 
-/** The confirm button once the listing it confirms is verified: it stays disabled while a refresh is under way. */
 const readyButton = async (name: string) => {
   await waitFor(() => expect(screen.getByRole("button", { name }).getAttribute("aria-disabled")).not.toBe("true"));
 
@@ -196,7 +195,6 @@ it.skipIf(!captureDir("U3049a"))("u3049a_u3049b_rendered_conflict_recovery", asy
 it("u3037d_discovery_deadline_and_retry", async () => {
   const { app, connected } = await mount();
   app.handlers["project.importDiscover"] = () => new Promise(() => {});
-  // Fake discovery deadlines only: replacing setInterval strands jsdom’s shared animation-frame clock after restore.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   openProjectPage("import-work");
   await vi.advanceTimersByTimeAsync(0);
@@ -219,7 +217,6 @@ it.each(["timeout", "period", "dismiss", "project"])("u3037d_late_results_cannot
   let complete: (result: { candidates: typeof candidates; excluded: [] }) => void = () => {};
 
   app.handlers["project.importDiscover"] = () => new Promise((resolve) => { complete = resolve; });
-  // Fake discovery deadlines only: replacing setInterval strands jsdom’s shared animation-frame clock after restore.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   openProjectPage("import-work");
   await vi.advanceTimersByTimeAsync(0);
@@ -362,7 +359,6 @@ it.skipIf(!captureDir("U3299a")).each(["names", "retention"] as const)("u5014a_u
           if (await legacy.retained) throw new Error('Legacy fixture was not retained');
           return legacy.draft.revision;
         })()`);
-        // A fresh App must restore the legacy record before storage starts failing.
         await lane.browser("open", `${url}/harness.html?seed=tree-40`);
         await lane.until("!!window.__select");
       }
@@ -470,7 +466,6 @@ it.skipIf(!captureDir("U3299a")).each(["names", "retention"] as const)("u5014a_u
       await capture("U3299c", side!, "retained-pad-body");
       await lane.browser("click", ".drawer .close");
       await lane.until("document.querySelector('.drawer')?.dataset.open === 'false'");
-      // U4453b retired Order editing; the same authored revision remains in shared recovery.
       await lane.evaluate(`(() => {
         window.__auditLegacy = ${JSON.stringify(legacyRevision)};
         window.__fake.app.menuChoice = 'recover';
@@ -613,7 +608,6 @@ it("u3791b_copy_depends_on_codes_not_messages_import_refusals", async () => {
     fireEvent.click(within(row).getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(JSON.parse(app.clipboardWrites.at(-1)!).error.message).toBe(message));
 
-    // A row refusal is status text on its row; an uncertain outcome is the panel's failure line.
     return (within(row).queryByRole("status") ?? notice("alert")).textContent;
   };
 
@@ -660,7 +654,6 @@ it.skipIf(!captureDir("U5558a"))("u5558e_open_surfaces_update_and_keep_failed_re
     await wait("!!window.__fake");
     await browser("record", "start", video);
     recording = true;
-    // Recording replaces the browser context, including its media emulation.
     await browser("set", "media", "dark");
     await wait("!!window.__fake && !!document.querySelector('.ask-input')");
 
@@ -732,7 +725,6 @@ it.skipIf(!captureDir("U5558a"))("u5558e_open_surfaces_update_and_keep_failed_re
     await browser("open", `${server.resolvedUrls.local[0]}src/changes/u2540.html`);
     await wait("!!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
-    // The view opens on the Overview and reads no file (U7679c): choose the first module for its diff.
     await wait("!!document.querySelector('.changes-side [data-row=\"module\"]')");
     await browser("click", '.changes-side [data-row="module"]');
     await wait("!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-column-number]')");

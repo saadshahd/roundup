@@ -210,7 +210,6 @@ it("u3515a_source_identity_follows_the_object_not_selection", async () => {
 });
 
 it("u3515d_exhausted_targets_preserve_picker_policy_and_native_omission", async () => {
-  // Each row mounts the real caller. Creation alternatives remain changing actions.
   const actionCalls = (app: { calls: { method: string }[] }) => app.calls.filter(call => ["message.send", "terminal.write", "agent.spawn", "agent.resume", "rail.startDoor", "todo.move", "todo.assign", "todo.setBlockers", "todo.reorder", "rail.move", "pad.setOwner"].includes(call.method));
 
   const cases: { name: string; run: () => Promise<void> }[] = [
@@ -255,7 +254,6 @@ it("u3515d_exhausted_targets_preserve_picker_policy_and_native_omission", async 
       expect(actionCalls(app)).toEqual([]);
     } },
     { name: "Todo owner drags: the current destination is never a drop target", run: async () => {
-      // The pointer-only owner destinations use U3515d's isolated rendered App observer.
       const lane = await openLane(1512, "dark", "u3515-owner-guard");
 
       try {
@@ -329,7 +327,6 @@ it("u3515d_exhausted_targets_preserve_picker_policy_and_native_omission", async 
       expect(actionCalls(app)).toEqual([]);
     } },
     { name: "Todo Home and nesting keys: root and itself only; assignment keeps New Workstream", run: async () => {
-      // U3787c reserves matching prefixes; this fixture exercises T's unmatched triage command.
       const { app, connected } = await mountTodos([todo(1, { owner: USER, title: "review" })]);
       app.handlers["rail.tree"] = () => [];
       await connected.rail.refresh();
@@ -494,7 +491,6 @@ it.each([
   }
 
   await app.closeMenu();
-  // These are the read-only refreshes the mounted surfaces may perform; every action RPC fails this assertion.
   expect(app.calls.slice(before).filter(call => !["rail.tree", "terminal.list", "terminal.snapshot", "todo.list", "pad.list", "workstream.queue", "deliverable.list", "ask.list", "phone.looking", "phone.hidden"].includes(call.method))).toEqual([]);
   expect(app.clipboardWrites).toEqual(clipboard);
 });

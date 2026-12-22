@@ -1,7 +1,3 @@
-//! HU20b: `rupd --ci --after <run id>` reads a completed run of `roundup-ci.yml`. A run that was
-//! cut off resumes as HU20a describes, until the Project's CI retry cap; past it the hold gets a
-//! `capped` report. The dispatch carries the run key alone, never Todo text.
-
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,17 +10,12 @@ use super::{fail, ref_safe};
 use crate::github;
 use crate::github_send::WORKFLOW;
 
-/// The CI retry cap when the payload's settings hold none.
 const DEFAULT_CAP: u64 = 3;
 
-/// What `--after` did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum After {
-    /// The run finished, reported its end or was stopped.
     NotCutOff,
-    /// The resume `<run key>-r<n>` was pushed and dispatched.
     Resumed(String),
-    /// The step used its resumes; a `capped` report went to the hold.
     Capped,
 }
 
@@ -35,7 +26,6 @@ struct Finished {
     display_title: String,
 }
 
-/// `<base>-r<n>` as (base, n); a key without the suffix is (key, 0).
 fn split(run_key: &str) -> (&str, u64) {
     run_key
         .rsplit_once("-r")
@@ -50,7 +40,6 @@ fn closes(kind: &CiKind) -> bool {
     )
 }
 
-/// Whether some Agent's last report, Terminal bytes aside, ends the run's work.
 fn reported_end(repo: &PathBuf, run_key: &str) -> io::Result<bool> {
     let pattern = format!("refs/roundup/runs/{run_key}/*");
     let listed = git_in(repo, &["ls-remote", "origin", &pattern], None)?;
@@ -91,8 +80,6 @@ fn commit(repo: &PathBuf, tree_entry: &str) -> io::Result<String> {
     Ok(commit.trim().to_owned())
 }
 
-/// Judges the completed run `run_id` of `repo`'s `roundup-ci.yml` and resumes it when it was cut
-/// off. `gh` is the GitHub CLI the dispatch goes through.
 pub async fn after(gh: &OsStr, repo: &Path, run_id: &str) -> io::Result<After> {
     let repo = repo.to_path_buf();
     if run_id.is_empty() || !run_id.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -186,7 +173,6 @@ pub async fn after(gh: &OsStr, repo: &Path, run_id: &str) -> io::Result<After> {
     )
     .await;
     if dispatched.is_err() {
-        // The ref means "dispatched" to HU20c, so a failed dispatch takes it back.
         let _ = git_in(
             &repo,
             &["push", "--quiet", "origin", &format!(":{resumed}")],

@@ -79,7 +79,6 @@ it("u6000b_starting_stays_until_the_daemon_reports_a_later_status", async () => 
   answer();
   await waitFor(() => expect(railCallsTo(mounted.app, "rail.tree").length).toBeGreaterThan(1));
   await settled();
-  // The call answered while the Daemon still reports `starting`.
   expect(startingOf(mounted, "old")).toBe(true);
   tree[0] = agent("old", "working", "working", { terminal_id: "t-old" });
   await mounted.rail.refresh();
@@ -95,7 +94,6 @@ it.each([
   const mounted = await mountRail([exited("old")]);
 
   mounted.app.handlers["agent.resume"] = () => {
-    // A Daemon that is gone answers neither the call nor the read that follows it.
     if (!(failure instanceof RpcError)) mounted.app.handlers["rail.tree"] = () => { throw failure; };
 
     throw failure;
@@ -151,7 +149,6 @@ it("u6000d_launches_fired_while_one_is_pending_all_reach_the_daemon_in_order", a
   await waitFor(() => expect(railCallsTo(mounted.app, "agent.spawn")).toHaveLength(2));
   resumeRow("old");
   resumeRow("other");
-  // A New Agent fired while the selected row's own resume is pending.
   mounted.rail.select("old");
   chord("n");
 
@@ -194,7 +191,6 @@ it("u6000a_a_launching_row_shows_starting_in_the_pane_and_for_a_workstream_that_
   expect(doorOf(connected.rail.nodes.find(node => node.id === "other"))?.status?.label).toBe("starting");
 });
 
-/** A Project on a fake Daemon whose `agent.spawn` waits for the test; `rail.tree` shows the made Agent once `reply` ran. */
 const spawning = async () => {
   const keep = agent("keep", "idle", "");
   const other = agent("other", "idle", "");

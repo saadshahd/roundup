@@ -1,11 +1,7 @@
-//! RM9142d (`scenarios/removal-failure-cause.md`): a folder's delete never counts against the
-//! Git budget.
 use super::removal::ASIDE_PREFIX;
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 
-/// A `git` on `PATH` whose `worktree remove` of a folder still on disk takes 4 s, as git deleting
-/// gigabytes of build output on a loaded Mac does; every other command is real git.
 fn slow_delete_git(tools: &Path) -> Git {
     let real = String::from_utf8(
         rpc::busy::command("which")

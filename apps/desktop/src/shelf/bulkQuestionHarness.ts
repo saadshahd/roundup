@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
-/** U3512a: native confirmations are observed at the App seam, never as a web question. */
+/** Native confirmations are observed at the App seam, never as a web question. */
 export const questionDialog = async () => {
   await waitFor(() => expect(questionProbe.shown).not.toBeNull());
 
@@ -26,7 +26,6 @@ export const answerQuestion = async (accepted: boolean): Promise<void> => {
   flush();
 };
 
-/** U3787a deletion dispatches at activation; join its rendered readback. */
 export const confirmDeletion = async () => { await questionClosed(); };
 
 export const questionClosed = (): Promise<void> => waitFor(() => { expect(questionProbe.shown).toBeNull(); expect(document.querySelector('[data-deletion-pending="true"]')).toBeNull(); });

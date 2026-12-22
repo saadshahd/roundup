@@ -9,7 +9,6 @@ const { browser, evaluate, settle, openShelf } = shelfBrowser();
 
 const output = captureDir("U7312c");
 
-// U7312c: each reading block an Agent writes (Q5561), in a Todo's body and in a Pad.
 const blocks = [
   "Release is ready; one slow lane remains.",
   "",
@@ -48,12 +47,10 @@ const blocks = [
   "",
 ].join("\n");
 
-// T21: one shown line, then one closed fold.
 const comment = "Shipped the fix; **one** lane left.\n\n<details><summary>For Agents</summary>\n\n| Lane | Time |\n|---|---|\n| web | 4 min |\n\n```diff\n-old\n+new\n```\n\n</details>";
 
 const charts = ":is(.drawer, .pad-centre) :is(svg[aria-roledescription=pie], svg[aria-roledescription=xychart])";
 
-// Mermaid takes its colours when it draws, so each scheme opens fresh.
 it.each(["dark", "light"])("u7312c_reading_blocks_rendered_%s", { retry: 0, timeout: 180_000 }, async (scheme) => {
   await openShelf("tree-40", 288, 320, 1512, scheme);
   await browser("set", "viewport", "1512", "950");
@@ -85,7 +82,6 @@ it.each(["dark", "light"])("u7312c_reading_blocks_rendered_%s", { retry: 0, time
   await browser("press", "Enter");
   await browser("wait", ".todo-comment details");
   await browser("wait", "--fn", `document.querySelectorAll('${charts}').length === 2`);
-  // U7312b: a Todo's body draws both charts, as a Pad does.
   expect(await evaluate(`document.querySelectorAll('${charts}').length`)).toBe(2);
   await capture("todo-body");
   await evaluate("document.querySelector('.todo-comments').scrollIntoView(); true");

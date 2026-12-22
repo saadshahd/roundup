@@ -1,7 +1,6 @@
 import { chromePath, openPage, FULLSCREEN } from "./chromePage";
 import type { ChromePage } from "./chromePage";
 
-/** U2307: the isolated Chromium page with one open bubble at 1512 by 950. */
 export const openBubblePage = async (): Promise<ChromePage> => {
   const chrome = chromePath();
 

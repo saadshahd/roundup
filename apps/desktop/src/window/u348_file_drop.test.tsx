@@ -9,7 +9,6 @@ import { createFakeApp } from "../testing/fakeApp";
 import { agent, door, info } from "../testing/nodes";
 import { callsTo, fakeEmulators } from "../terminal/paneHarness";
 
-/** The hold timers write the selection; Solid 2 shows it once flushed. */
 const advance = (ms: number) => {
   vi.advanceTimersByTime(ms);
   flush();
@@ -21,7 +20,6 @@ const drop = (x: number, y: number, ...paths: string[]): FileDrop => ({ phase: "
 
 const LEAVE: FileDrop = { phase: "leave", paths: [], x: 0, y: 0 };
 
-/** Rows are 30 high from y 40 in a Rail 200 wide; tabs 100 wide from x 0 in a strip 30 high; the centre is at x 300. */
 const ROW_TOP = 40;
 
 const tabX = (at: number) => at * 100 + 50;
@@ -55,7 +53,6 @@ const mount = async (trees: Record<string, RailNode[]>, terminals = [info("t-a1"
 
   const index = (element: Element, selector: string) => [...document.querySelectorAll(selector)].indexOf(element);
 
-  // jsdom has no layout: each region gets the rectangle of the layout in the comment above, whenever it is asked.
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const rects: [string, () => DOMRect][] = [
       [".rail", () => new DOMRect(0, ROW_TOP, 200, 760)],
@@ -68,7 +65,6 @@ const mount = async (trees: Record<string, RailNode[]>, terminals = [info("t-a1"
     return rects.find(([selector]) => this.matches(selector))?.[1]() ?? new DOMRect(0, 0, 0, 0);
   });
 
-  // jsdom has no paint hit testing. Supply its browser boundary from the same fixture layout.
   document.elementsFromPoint = (x, y) => {
     const inside = (element: Element) => {
       const box = element.getBoundingClientRect();
@@ -245,7 +241,6 @@ describe("u348 dragging files shows targets, a lingering drag opens one, a drop 
     app.dropFiles(over(100, rowY("r20")));
     expect(document.querySelector("[data-drop=hover]")?.getAttribute("data-id")).toBe("r20");
 
-    // The strip shows four tabs; the fifth is scrolled out of view and is no target.
     app.dropFiles(over(450, 15));
     expect(document.querySelector("[data-drop=hover]")).toBeNull();
   });
@@ -258,7 +253,6 @@ describe("u348 a drop after a Project tab switch lands once, in the shown Projec
 
   type Mounted = Awaited<ReturnType<typeof mount>>;
 
-  /** The Terminals a drop pasted into, and the writes each Project's Daemon took. */
   const delivered = ({ app, made }: Mounted) => ({
     pasted: Object.fromEntries([...made].flatMap(([id, emulator]) => (emulator.pasted.length > 0 ? [[id, emulator.pasted]] : []))),
     written: { web: callsTo(app.of("/Users/me/web"), "terminal.write").length, api: callsTo(app.of("/Users/me/api"), "terminal.write").length },
@@ -271,7 +265,6 @@ describe("u348 a drop after a Project tab switch lands once, in the shown Projec
     expect(delivered(mounted)).toEqual(expected);
   };
 
-  /** `api` shows first and `web` second, each with a live Agent's Terminal; then the tab at `shown` is the one shown and the other Project's Pane stays mounted, hidden (U7155a). */
   const switched = async (shown: 0 | 1) => {
     const mounted = await mount({ web: [agent("wa", "idle", "x")], api: [agent("aa", "idle", "x")] }, [info("t-wa"), info("t-aa")]);
 

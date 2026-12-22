@@ -1,5 +1,3 @@
-//! A3194 to A3197: a Workstream that owns a Todo, the Start choice, and the Queue that starts
-//! Doors when their Todo is done. Only the user's own `now` and this Queue start a Door.
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -15,13 +13,11 @@ use super::Daemon;
 
 type Starting<'a> = Pin<Box<dyn Future<Output = Result<(), RpcError>> + Send + 'a>>;
 
-/// What the Queue remembers in memory: one pass at a time.
 #[derive(Default)]
 pub(crate) struct Memory {
     pub(super) pass: tokio::sync::Mutex<()>,
 }
 
-/// A3194: O3's order, seeded from the Todo.
 fn seeded_order(title: &str, body: &str) -> Order {
     let title: String = title
         .split_whitespace()
@@ -46,7 +42,6 @@ fn refuse(message: impl Into<String>) -> RpcError {
     RpcError::new(code::INVALID_PARAMS, message)
 }
 
-/// The pieces a pass needs, cloned out of the Daemon so the watcher can own them.
 #[derive(Clone)]
 pub(crate) struct Queuer {
     pub agents: Arc<Agents>,
@@ -65,7 +60,6 @@ impl Queuer {
         }
     }
 
-    /// Every Todo's id with whether it is done.
     async fn todo_states(&self) -> Result<HashMap<u32, bool>, RpcError> {
         Ok(self
             .todos
@@ -96,7 +90,6 @@ impl Queuer {
             .await
     }
 
-    /// A3194: one call makes the Workstream, gives it the Todo and applies the Start choice.
     pub async fn start_workstream(
         &self,
         actor: &Actor,
@@ -196,8 +189,6 @@ impl Queuer {
         Ok(node)
     }
 
-    /// A3196: start the Doors whose Todo is done or gone. `start` is `rail.startDoor`; an entry
-    /// that is not eligible keeps its place and blocks none behind it.
     pub async fn pass(
         &self,
         todos: &HashMap<u32, bool>,
@@ -244,7 +235,6 @@ impl Queuer {
         }
     }
 
-    /// Follow the Bus: a done or deleted Todo that an entry waits for runs a pass.
     pub async fn watch(self, mut events: rpc::Live) {
         use tokio::sync::broadcast::error::RecvError;
         loop {

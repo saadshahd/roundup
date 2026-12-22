@@ -1,12 +1,7 @@
-//! The repository-local exclude of Worktree folders (G2).
-
 use std::path::Path;
 
 use super::Git;
 
-/// Add `.roundup/` to `exclude` (the repository's `info/exclude`), once: it is local, so the
-/// user's tracked files and `git status` do not change. The file is read and written where the
-/// Project's folder is, through `git`'s one file path (MC32).
 pub(super) fn exclude_worktrees(git: &Git, exclude: &Path) -> std::io::Result<()> {
     let existing = match git.read_file(exclude) {
         Ok(text) => text,

@@ -127,14 +127,12 @@ it.each([
   const expected = empty ? [] : ["action:user:user.later"];
   later.resolve(empty ? [] : [user("user.later", "Later action")]);
   await later.promise;
-  // fakeApp.rpc adopts the handler promise; Switcher catches failures before createResource consumes it.
   await Promise.resolve();
   await Promise.resolve();
   await waitFor(() => expect(actionValues().filter(value => value.startsWith("action:user:"))).toEqual(expected));
 
   earlier.resolve([user("user.earlier", "Earlier action")]);
   await earlier.promise;
-  // fakeApp.rpc adoption, Switcher's catch, then createResource's completion run in that order.
   await Promise.resolve();
   await Promise.resolve();
   expect(actionValues().filter(value => value.startsWith("action:user:"))).toEqual(expected);

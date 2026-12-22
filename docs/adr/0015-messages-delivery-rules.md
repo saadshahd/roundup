@@ -23,4 +23,6 @@ The inbox gives a receipt, so a Message is delivered only when its transcript re
 
 ## Notes
 
+Claude Code's inbox is the `--messaging-socket-path` socket: an `auth` line with the session's `peerToken`, then one NDJSON line per note, which the transcript records with an `origin` of kind `peer` under the `msg_id` sent. Claude Code wants a UUID `msg_id` and drops a second line carrying one it has taken up, so sending a failed batch again is safe. A note names the receiver's permission mode as `from-mode`, because a session whose mode differs from its sender's holds the note for approval. A spooled call cuts a string only above 8192 bytes, the longest Message body, so a valid body is never shortened.
+
 Acceptance: B2, B5, B10, B50, B51, DCL1, DTC4, M14, U6248a, U6260a in `scenarios/`. The code carries no pointer to this record.

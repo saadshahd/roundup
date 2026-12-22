@@ -13,7 +13,6 @@ const SGR_PREFIX = "\x1b[<";
 // The program's reading of a pixel report: Claude Code 2.1.323 divides by the cell herdr-core gave it and counts from 1.
 const CORE_CELL = { width: 10, height: 20 };
 
-/** The cell a program reads from an SGR pixel report, or none for other data. */
 const cellOf = (data: string) => {
   const fields = data.startsWith(SGR_PREFIX)
     ? /^(\d+);(\d+);(\d+)([Mm])$/.exec(data.slice(SGR_PREFIX.length))
@@ -57,7 +56,6 @@ it("u7029b_a_pixel_mouse_report_lands_on_the_cell_under_the_pointer", async () =
   ];
 
   await batch(["eval", "window.__sent = window.__fake.app.calls.length"]);
-  // A click on one cell, then a drag selection from it to another.
   await batch(
     ["mouse", "move", ...at(40, 10)],
     ["mouse", "down"],
