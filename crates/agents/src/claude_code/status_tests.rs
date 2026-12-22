@@ -28,6 +28,13 @@ impl Clocked {
         self.at(ms, Observation::Signal(json!({ "hook_event_name": event })))
     }
 
+    fn signal_tool(&mut self, ms: i64, event: &str, tool: &str) -> Option<Kind> {
+        self.at(
+            ms,
+            Observation::Signal(json!({ "hook_event_name": event, "tool_use_id": tool })),
+        )
+    }
+
     fn title(&mut self, ms: i64, title: &str) -> Option<Kind> {
         self.at(ms, Observation::Title(title.into()))
     }
@@ -188,6 +195,20 @@ fn dsg2_a_running_tool_call_is_not_a_stall() {
     assert!(!a.adapter.stalled(STALL_MS));
     assert_eq!(a.adapter.tick_at(), None);
     a.signal(5 * STALL_MS, "PostToolUse");
+    assert_eq!(a.adapter.tick_at(), Some(6 * STALL_MS));
+}
+
+#[test]
+fn dsg2_a_running_tool_call_is_not_a_stall_after_a_parallel_call_ends() {
+    let mut a = Clocked::new();
+    a.signal(0, "UserPromptSubmit");
+    a.signal_tool(1000, "PreToolUse", "t1");
+    a.signal_tool(2000, "PreToolUse", "t2");
+    a.signal_tool(3000, "PostToolUse", "t1");
+    a.now.store(5 * STALL_MS, Ordering::SeqCst);
+    assert!(!a.adapter.stalled(STALL_MS));
+    assert_eq!(a.adapter.tick_at(), None);
+    a.signal_tool(5 * STALL_MS, "PostToolUse", "t2");
     assert_eq!(a.adapter.tick_at(), Some(6 * STALL_MS));
 }
 
