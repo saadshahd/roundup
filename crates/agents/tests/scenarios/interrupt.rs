@@ -485,3 +485,18 @@ async fn h11892_the_late_prompt_read_needs_an_interrupt_mark_and_leaves_a_questi
     tokio::time::sleep(BOUND * 3).await;
     assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
 }
+
+#[tokio::test]
+async fn h11892_approving_a_question_leaves_a_running_tool_call_running() {
+    let (f, id) = working(QUIET, BOUND).await;
+    signal(&f, &id, "PreToolUse").await;
+    signal(&f, &id, "PermissionRequest").await;
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
+    signal(&f, &id, "PreToolUse").await;
+    let tree = f.tree().await;
+    assert_eq!(status_of(&tree, &id).kind, Kind::Working);
+    assert_eq!(
+        call_of(&tree, &id).unwrap().state,
+        contracts::agent::ToolCallState::Running
+    );
+}
