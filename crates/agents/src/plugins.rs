@@ -1,7 +1,3 @@
-//! Q11, AY6: complete, byte-preserving moo.md plugins shared by Claude Code and agy.
-//! No network or user configuration is read. Every asset is verified against the pinned
-//! archive before delivery.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::Read;
@@ -17,7 +13,6 @@ const EXPECTED_ASSETS: usize = 596;
 const PACKED: &[u8] = include_bytes!("../assets/plugins/moo.json.gz");
 const CHECKSUM: &str = include_str!("../assets/plugins/moo.sha256");
 
-/// The pinned moo.md marketplace plugins and versions in this bundle.
 pub const PLUGINS: [(&str, &str); 7] = [
     ("hope", "15.3.0"),
     ("hunch", "0.48.0"),
@@ -79,7 +74,6 @@ struct Manifest {
 }
 
 impl Source {
-    /// Verify that every pinned plugin carries `manifest_rel` with its expected name and version.
     pub(crate) fn verify_manifests(&self, manifest_rel: &str) -> Result<(), Error> {
         for (name, version) in PLUGINS {
             let path = format!("{name}/{manifest_rel}");
@@ -98,7 +92,6 @@ impl Source {
     }
 }
 
-/// Verify and unpack the pinned moo.md archive in memory.
 pub(crate) fn source() -> Result<Source, Error> {
     if checksum(PACKED) != CHECKSUM.trim() {
         return Err(Error::Integrity("embedded moo.json.gz".into()));
@@ -128,7 +121,6 @@ pub(crate) fn source() -> Result<Source, Error> {
     Ok(source)
 }
 
-/// Write `assets` under `root` with their exact modes and verify the full tree before returning.
 pub(crate) fn write_and_validate(root: &Path, assets: &[Asset]) -> Result<(), Error> {
     for asset in assets {
         let path = root.join(&asset.path);
@@ -141,8 +133,6 @@ pub(crate) fn write_and_validate(root: &Path, assets: &[Asset]) -> Result<(), Er
     validate_tree(root, assets)
 }
 
-/// Verify that `root` holds the exact file inventory, modes and SHA-256 digests of `assets`.
-/// A symlink, absent file, changed byte or extra file rejects the whole set.
 pub(crate) fn validate_tree(root: &Path, assets: &[Asset]) -> Result<(), Error> {
     let mut found = BTreeSet::new();
     inventory(root, root, &mut found)?;
@@ -164,8 +154,6 @@ pub(crate) fn validate_tree(root: &Path, assets: &[Asset]) -> Result<(), Error> 
     Ok(())
 }
 
-/// Materialize the selected pinned plugins under `root`, checking each plugin's `manifest_rel`
-/// and validating every written file before returning.
 pub(crate) fn materialize_selected(
     root: &Path,
     manifest_rel: &str,
@@ -191,7 +179,6 @@ pub(crate) fn materialize_selected(
     write_and_validate(root, &selected)
 }
 
-/// LC14: whether the pinned bundle holds the `hope` skill the Door's Brief names.
 pub fn has_intent() -> bool {
     static FOUND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *FOUND.get_or_init(|| {
@@ -204,8 +191,6 @@ pub fn has_intent() -> bool {
     })
 }
 
-/// The files of the pinned plugins `names` as `(path under the bundle, bytes)`, with optional
-/// extra adapter-owned files appended, for a Machine that cannot read this Mac's disk.
 pub(crate) fn files(
     manifest_rel: &str,
     names: &[&str],

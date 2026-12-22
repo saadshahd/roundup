@@ -1,14 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#![allow(dead_code)]
-
-#[path = "e2e/daemon.rs"]
-mod daemon;
-
+use crate::daemon;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 

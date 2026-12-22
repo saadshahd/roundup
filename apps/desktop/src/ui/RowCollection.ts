@@ -44,6 +44,10 @@ const rowList = (items: readonly Row[]) => {
     has: (value: string) => values.includes(value),
     getNextValue: (value: string) => neighbour(value, 1),
     getPreviousValue: (value: string) => neighbour(value, -1),
+    getValueForKey: (value: string, key: string) => key === "Home" ? values[0] ?? null
+      : key === "End" ? values.at(-1) ?? null
+      : key === "ArrowUp" ? neighbour(value, -1)
+      : key === "ArrowDown" ? neighbour(value, 1) : undefined,
     getValueRange: (from: string, to: string) => {
       const start = values.indexOf(from);
       const end = values.indexOf(to);
@@ -140,14 +144,13 @@ export const createRowCollection = (items: () => Row[], interaction?: Interactio
     focusRow(value);
   };
 
-  const key = (event: KeyboardEvent) => {
-    const value = targetRow(event)?.dataset.collectionValue;
+  const actOnRow = (event: KeyboardEvent, value: string) => {
+    const claim = () => { event.preventDefault(); event.stopPropagation(); };
 
-    if (!interaction || value === undefined || event.ctrlKey || event.altKey || event.isComposing) return false;
     const visible = collection();
 
     if (event.metaKey && event.key.toLowerCase() === "a") {
-      event.preventDefault(); event.stopPropagation();
+      claim();
       selection.setSelectedValues(visible.getValues());
 
       return true;
@@ -155,19 +158,16 @@ export const createRowCollection = (items: () => Row[], interaction?: Interactio
 
     if (event.metaKey) return false;
 
-    const next = event.key === "Home" ? visible.firstValue
-      : event.key === "End" ? visible.lastValue
-      : event.key === "ArrowUp" ? visible.getPreviousValue(value)
-      : event.key === "ArrowDown" ? visible.getNextValue(value) : undefined;
+    const next = visible.getValueForKey(value, event.key);
 
     if (next !== undefined) {
-      event.preventDefault(); event.stopPropagation(); focusRow(next);
+      claim(); focusRow(next);
 
       return true;
     }
 
     if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault(); event.stopPropagation();
+      claim();
 
       if (visible.has(value)) interaction?.onActivate(value);
 
@@ -177,13 +177,21 @@ export const createRowCollection = (items: () => Row[], interaction?: Interactio
     const match = search(event);
 
     if (match !== null) {
-      event.preventDefault(); event.stopPropagation();
+      claim();
       selection.replace(match); focusRow(match);
 
       return true;
     }
 
     return false;
+  };
+
+  const key = (event: KeyboardEvent) => {
+    const value = targetRow(event)?.dataset.collectionValue;
+
+    if (!interaction || value === undefined || event.ctrlKey || event.altKey || event.isComposing) return false;
+
+    return actOnRow(event, value);
   };
 
   onCleanup(() => { pending = null; typeahead.reset(); });

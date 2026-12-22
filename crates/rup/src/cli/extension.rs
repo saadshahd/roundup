@@ -1,6 +1,3 @@
-//! HU61: `rup <extension> <command> [--<arg> <value>]...` runs the Extension's action
-//! `<extension>.<command>`, and `rup help` lists what each Extension on in the Project adds.
-
 use std::process::ExitCode;
 
 use contracts::action::{ActionArg, ActionPair, ActionRow, ArgType};
@@ -9,7 +6,6 @@ use serde_json::Value;
 use super::actions::{caller, gone, misfit, request, run_named, type_name};
 use super::{BAD_USAGE, DONE, FAILED, Failure, Input, Usage, connect};
 
-/// One command of an Extension that is on: its row of `action.list`.
 struct Command<'a> {
     name: &'a str,
     row: &'a ActionRow,
@@ -63,7 +59,6 @@ async fn rows() -> Result<(rpc::Client, Vec<ActionRow>), Failure> {
     Ok((client, rows))
 }
 
-/// `--key value` and `--key=value`, each key once.
 fn flags(words: &[String]) -> Result<Vec<ActionPair>, Usage> {
     let mut input = Input { read: false };
     let mut pairs: Vec<ActionPair> = Vec::new();
@@ -97,12 +92,10 @@ fn bad_argument(why: &str, extension: &str, command: &Command) -> ExitCode {
     ExitCode::from(BAD_USAGE)
 }
 
-/// Whether `word` is a `rup` word of its own, so it names no Extension.
 pub(super) fn is_extension(word: &str, known: impl Fn(&str) -> bool) -> bool {
     !word.starts_with('-') && !known(word) && !matches!(word, "help" | "actions" | "do" | "data")
 }
 
-/// `None` when no Daemon answers, so the word is judged as any unknown command is.
 pub(super) async fn run(extension: &str, args: &[String]) -> Option<ExitCode> {
     let (client, rows) = match rows().await {
         Ok(found) => found,
@@ -158,7 +151,6 @@ fn describe_all(extension: &str, listed: &[Command]) -> String {
         .collect()
 }
 
-/// `rup help <extension>`: each command, or the cause when the Extension adds none here.
 pub(super) async fn help(extension: &str) -> Option<ExitCode> {
     match rows().await {
         Ok((_, rows)) => Some(describe_listed(extension, &rows)),
@@ -179,7 +171,6 @@ fn describe_listed(extension: &str, rows: &[ActionRow]) -> ExitCode {
     ExitCode::from(DONE)
 }
 
-/// The commands of every Extension on in the Project, for `rup help`; empty when the Daemon cannot say.
 pub(super) async fn listing() -> String {
     let Ok((_, rows)) = rows().await else {
         return String::new();
