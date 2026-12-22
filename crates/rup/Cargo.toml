@@ -33,6 +33,10 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["process", "test-util"] }
 
 [[test]]
+name = "af26_reports_off"
+path = "tests/af26_reports_off.rs"
+
+[[test]]
 name = "af13_held_calls"
 path = "tests/af13_held_calls.rs"
 
