@@ -1,22 +1,9 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/child_run.rs"]
-mod child_run;
-#[path = "support/door_terminals.rs"]
-mod door_terminals;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+use crate::{child_run, door_terminals, idle};
 use child_run::Run;
 use door_terminals::{order_child, recorded_bytes};
 
 use serde_json::{Value, json};
 
-#[path = "support/idle.rs"]
-mod idle;
 use idle::idle;
 
 #[tokio::test]

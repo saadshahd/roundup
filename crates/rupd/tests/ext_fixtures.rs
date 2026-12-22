@@ -1,12 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/attested.rs"]
-mod attested;
-
+use crate::attested;
 use attested::Attested;
 use rpc::Client;
 use serde_json::{Value, json};

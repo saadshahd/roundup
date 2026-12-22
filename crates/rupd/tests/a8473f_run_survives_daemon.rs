@@ -1,13 +1,6 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    clippy::disallowed_methods
-)]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+#![allow(clippy::disallowed_methods)]
 
+use crate::rupd_harness;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;

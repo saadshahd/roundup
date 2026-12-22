@@ -790,6 +790,16 @@
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
   },
+  "crates/rupd/tests/child_agents.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Names the test files and shared helpers of one test program; launches delegate to them.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/spawned_daemon.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Names the test files and shared helpers of one test program; launches delegate to them.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/sweep_rupd_harness.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
