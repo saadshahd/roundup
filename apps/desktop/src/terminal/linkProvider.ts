@@ -60,7 +60,6 @@ const boxRow = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): Row | n
   return { y, cells: kept.map(({ cell }) => cell), text: match[1] };
 };
 
-/** Policy: box rows read each way to join one address, as the GPU Terminal's link scan reads. */
 const BOX_ROWS = 8;
 
 const OPEN_ADDRESS = /roundup:\/\/\S*$/i;

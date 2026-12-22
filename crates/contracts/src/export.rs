@@ -178,6 +178,8 @@ pub fn types() -> specta::Types {
         .register::<crate::extension::CommandDecl>()
         .register::<crate::extension::SettingValue>()
         .register::<crate::extension::SettingsRead>()
+        .register::<crate::extension::DecideVerdict>()
+        .register::<crate::extension::LastAnswer>()
         .register::<crate::extension::ExtensionSettings>()
         .register::<crate::extension::SetSettingParams>()
         .register::<crate::extension_install::SetSecretParams>()
