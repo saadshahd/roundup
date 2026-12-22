@@ -10,6 +10,8 @@ The conversation overview reads the context limit from the model name of the rep
 - A 4.6 model has 200000 tokens, and 1000000 only with the `[1m]` suffix.
 - Opus 4.7 and later, Sonnet 5 and later, Fable and Haiku 5.5 have a native 1000000 window.
 
+Only exact known ids have a limit; a future model or a gateway alias has none.
+
 ## Considered
 
 - Reading the limit from the user's Claude Code config: not adopted. A reply may come from a model the config does not name.

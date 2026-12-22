@@ -1,13 +1,9 @@
-//! PM1a: the tracked files of the Project folder and their lines, from git's own index and `grep`.
-
 use std::collections::HashMap;
 use std::path::Path;
 
 use super::Git;
 
 impl Git {
-    /// Every path `git ls-files` lists that exists on disk, with the lines of its working-tree text.
-    /// A symlink, a submodule, an empty file and a binary file count 0.
     pub fn tracked_lines(&self, project: &Path) -> Result<Vec<(String, u64)>, String> {
         if self.remote()?.is_some() {
             return Err("the Project map reads a Project folder on this Mac".into());
@@ -52,7 +48,6 @@ impl Git {
     }
 }
 
-/// `git grep -c -z` prints `path NUL count LF` for each file with a match.
 fn parse_counts(text: &str) -> HashMap<&str, u64> {
     let mut counts = HashMap::new();
     let mut rest = text;

@@ -48,14 +48,12 @@ impl Call {
         self
     }
 
-    /// Keep the originating Project's settings when Placement runs in an empty folder.
     #[must_use]
     pub fn in_project(mut self, project: &std::path::Path) -> Self {
         self.project = Some(project.to_owned());
         self
     }
 
-    /// A3507a/c: build without starting a program; keep the settings file until the call ends.
     pub fn command(
         &self,
         cwd: &std::path::Path,

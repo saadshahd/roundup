@@ -1,24 +1,19 @@
-//! U3780a: an Agent's current or last tool call, folded from the `PreToolUse`, `PostToolUse` and
-//! `PostToolUseFailure` Signals. Vendor payload names stay in this file.
-
 use contracts::agent::{ToolCall, ToolCallState};
 use serde_json::Value;
 
-/// The longest `arguments` or `result` on the wire, in bytes, mark included.
+/// Bytes, mark included.
 pub const PAYLOAD_MAX: usize = 4096;
-/// The longest one-line summary, in characters.
+/// Characters.
 pub const SUMMARY_MAX: usize = 200;
-/// Room kept for the mark of a cut payload: `… (cut, N bytes more)` with any `usize` N.
+/// Bytes for `… (cut, N bytes more)` with any `N`.
 const MARK_ROOM: usize = 48;
 
-/// A call and the vendor id its finishing Signal must carry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tracked {
     id: String,
     pub call: ToolCall,
 }
 
-/// Whether a call of `tool` can change the files of the checkout it runs in.
 pub fn changes_checkout(tool: &str) -> bool {
     matches!(
         tool,
@@ -26,13 +21,10 @@ pub fn changes_checkout(tool: &str) -> bool {
     )
 }
 
-/// OSW1: whether a call of `tool` can change files without naming a path.
 pub fn pathless_writer(tool: &str) -> bool {
     matches!(tool, "Bash" | "REPL")
 }
 
-/// WF8928g: whether `call` is a finished shell command that ran `gh`, which can change what GitHub
-/// holds of the branch.
 pub fn ran_gh(call: &ToolCall) -> bool {
     call.tool == "Bash"
         && call.state != ToolCallState::Running
@@ -42,10 +34,7 @@ pub fn ran_gh(call: &ToolCall) -> bool {
         })
 }
 
-/// Fold `payload`, which arrived at `now` (milliseconds), into `current`. `root` is the directory
-/// that paths are shown relative to. Returns whether `current` changed; a `PreToolUse` of the call
-/// `current` already holds changes nothing.
-pub fn fold(current: &mut Option<Tracked>, payload: &Value, root: &str, now: i64) -> bool {
+pub fn fold(current: &mut Option<Tracked>, payload: &Value, root: &str, now_ms: i64) -> bool {
     let id = payload["tool_use_id"].as_str().unwrap_or_default();
     match payload["hook_event_name"].as_str() {
         Some("PreToolUse") => {
@@ -61,10 +50,10 @@ pub fn fold(current: &mut Option<Tracked>, payload: &Value, root: &str, now: i64
                     .map_or_else(|| preview(input), str::to_owned),
                 result: None,
                 state: ToolCallState::Running,
-                started: now,
+                started: now_ms,
                 duration_ms: None,
             };
-            // MC20b: a retried report repeats the call it announced; its vendor id marks the repeat.
+            // A retried report repeats its call; the vendor id marks the repeat.
             let repeated = current.as_ref().is_some_and(|tracked| {
                 !id.is_empty()
                     && tracked.id == id
@@ -102,7 +91,7 @@ pub fn fold(current: &mut Option<Tracked>, payload: &Value, root: &str, now: i64
             call.duration_ms = Some(
                 payload["duration_ms"]
                     .as_u64()
-                    .unwrap_or_else(|| u64::try_from((now - call.started).max(0)).unwrap_or(0)),
+                    .unwrap_or_else(|| u64::try_from((now_ms - call.started).max(0)).unwrap_or(0)),
             );
             true
         }
@@ -110,18 +99,16 @@ pub fn fold(current: &mut Option<Tracked>, payload: &Value, root: &str, now: i64
     }
 }
 
-pub fn interrupt(current: &mut Option<Tracked>, now: i64) {
+pub fn interrupt(current: &mut Option<Tracked>, now_ms: i64) {
     if let Some(tracked) = current
         .as_mut()
         .filter(|t| t.call.state == ToolCallState::Running)
     {
         tracked.call.state = ToolCallState::Failed;
-        tracked.call.duration_ms = u64::try_from((now - tracked.call.started).max(0)).ok();
+        tracked.call.duration_ms = u64::try_from((now_ms - tracked.call.started).max(0)).ok();
     }
 }
 
-/// U7186a: the absolute path a finished file-writing call (`PostToolUse` of Write, Edit,
-/// MultiEdit or NotebookEdit) wrote; `None` for any other payload or a failed call.
 pub fn written_path(payload: &Value) -> Option<String> {
     if payload["hook_event_name"].as_str() != Some("PostToolUse") {
         return None;
@@ -198,8 +185,7 @@ fn cleaned(text: &str, max: usize, whitespace: bool) -> String {
     sink.text
 }
 
-/// B5635b: retain only the wire prefix while scanning discarded bytes for the exact cut mark.
-/// The UTF-8 and escape states survive Serde writer chunk boundaries.
+/// UTF-8 and escape state survive Serde writer chunk boundaries.
 enum Limit {
     Preview,
     Characters(usize),
@@ -370,7 +356,6 @@ pub(crate) mod tests {
     use serde_json::json;
 
     pub(crate) fn measured<T>(operation: impl FnOnce() -> T) -> (T, usize) {
-        // Require process-per-test isolation: global counters must never include other tests.
         assert!(
             std::env::var_os("NEXTEST").is_some(),
             "run allocation observers with cargo nextest"
