@@ -1,5 +1,7 @@
 import { flush } from "solid-js";
-import type { MenuItem, NativeQuestion, RemovalQuestion, RemovalAnswer } from "../app/seam";
+import * as v from "valibot";
+import { appSettingsPageSchema } from "../app/seam";
+import type { AppSeam, MenuItem, NativeQuestion, RemovalQuestion, RemovalAnswer } from "../app/seam";
 
 /** The last system menu a test seam showed, and how to answer it; every test seam writes it. */
 type Probe = { shown: MenuItem[] | null; answer: ((id: string | null) => void) | null; count: number };
@@ -47,3 +49,43 @@ export const probeRemovalQuestion = (question: RemovalQuestion): Promise<Removal
     resolve(answer === true ? "this" : answer === false ? "cancel" : answer);
   };
 });
+
+/** The host's menu commands, as every test seam delivers them: window events. */
+export const hostCommandSeam: Pick<AppSeam, "selectProjectMenu" | "onProjectPage" | "forkBranch" | "forkColour" | "forkMake" | "forkList" | "forkRename" | "forkRecolour" | "onForkSheet" | "onFeedback" | "onDockReopen" | "onAppSettings"> = {
+  selectProjectMenu: async (path, items) => { projectMenu.path = path; projectMenu.items = items ?? []; },
+  onProjectPage: (listener) => {
+    const receive = (event: Event) => { if (event instanceof CustomEvent) listener(event.detail); };
+
+    window.addEventListener("open-project-page", receive);
+
+    return () => window.removeEventListener("open-project-page", receive);
+  },
+  forkBranch: async () => "fork",
+  forkColour: async () => null,
+  forkMake: async () => {},
+  forkList: async () => [],
+  forkRename: async () => {},
+  forkRecolour: async () => {},
+  onForkSheet: (listener) => {
+    window.addEventListener("open-fork-sheet", listener);
+
+    return () => window.removeEventListener("open-fork-sheet", listener);
+  },
+  onFeedback: (listener) => {
+    window.addEventListener("open-feedback", listener);
+
+    return () => window.removeEventListener("open-feedback", listener);
+  },
+  onDockReopen: (listener) => {
+    window.addEventListener("dock-reopen", listener);
+
+    return () => window.removeEventListener("dock-reopen", listener);
+  },
+  onAppSettings: (listener) => {
+    const receive = (event: Event) => listener(v.parse(appSettingsPageSchema, event instanceof CustomEvent ? event.detail : undefined) ?? null);
+
+    window.addEventListener("open-app-settings", receive);
+
+    return () => window.removeEventListener("open-app-settings", receive);
+  },
+};

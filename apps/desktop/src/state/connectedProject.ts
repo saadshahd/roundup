@@ -384,6 +384,30 @@ export const useConnectedProject = (): ConnectedProject => {
   return connected;
 };
 
+/** One value per Project, made for its first reader and disposed with its last. */
+export function sharedPerProject<T>(make: (connected: ConnectedProject) => T): () => T {
+  const shared = new WeakMap<ConnectedProject, { value: T; users: number; dispose: () => void }>();
+
+  return () => {
+    const connected = useConnectedProject();
+    const entry = shared.get(connected) ?? runWithOwner(null, () => createRoot(dispose => ({ value: make(connected), users: 0, dispose })));
+
+    shared.set(connected, entry);
+    entry.users += 1;
+
+    onCleanup(() => {
+      entry.users -= 1;
+
+      if (entry.users > 0) return;
+
+      shared.delete(connected);
+      entry.dispose();
+    });
+
+    return entry.value;
+  };
+}
+
 /** Consume only the creation requested for this surface, retaining its captured Home. */
 export const useCreation = (kind: "todo" | "pad" | "terminal", consume: (home: string) => void) => {
   const connected = useConnectedProject();
