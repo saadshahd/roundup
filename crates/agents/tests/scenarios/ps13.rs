@@ -22,7 +22,6 @@ const ON: Toggles = Toggles {
 };
 
 struct Fake {
-    toggles: Toggles,
     answer: Mutex<Result<Value, String>>,
     asks: Mutex<Vec<String>>,
     hold_first: AtomicBool,
@@ -31,9 +30,8 @@ struct Fake {
 }
 
 impl Fake {
-    fn new(toggles: Toggles, answer: Result<Value, String>, log: std::path::PathBuf) -> Self {
+    fn new(answer: Result<Value, String>, log: std::path::PathBuf) -> Self {
         Self {
-            toggles,
             answer: Mutex::new(answer),
             asks: Mutex::default(),
             hold_first: AtomicBool::new(false),
@@ -66,10 +64,6 @@ impl Provider for Fake {
             self.held.notified().await;
         }
         self.answer.lock().unwrap().clone()
-    }
-
-    fn toggles(&self) -> Option<Toggles> {
-        Some(self.toggles)
     }
 
     fn log(&self) -> Option<std::path::PathBuf> {
@@ -109,8 +103,10 @@ async fn rig(toggles: Toggles, answer: Result<Value, String>) -> Rig {
 async fn rig_of(toggles: Toggles, answer: Result<Value, String>, two: bool) -> Rig {
     let f = Fixture::running("sleep 600");
     let log = f.dir.path().join("decide.log");
-    let fake = std::sync::Arc::new(Fake::new(toggles, answer, log));
-    f.agents.decide_slot_for_test().bind(fake.clone());
+    let fake = std::sync::Arc::new(Fake::new(answer, log));
+    let slot = f.agents.decide_slot_for_test();
+    slot.bind(fake.clone());
+    slot.publish(toggles);
     let (id, terminal) = agent(&f).await;
     let other = if two { Some(agent(&f).await) } else { None };
     tokio::time::pause();

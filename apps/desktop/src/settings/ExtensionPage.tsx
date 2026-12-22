@@ -1,9 +1,10 @@
-import { createEffect, createSignal, For, Show, onSettled, untrack } from "solid-js";
+import { createEffect, createSignal, For, Show, onCleanup, onSettled, untrack } from "solid-js";
 import { logFailure } from "../app/log";
 import { Tabs } from "../ui/Tabs";
 import type { JSX } from "@solidjs/web";
 import type { SettingValue } from "@contracts/extension_settings/SettingValue";
 import type { Capability } from "@contracts/extension/Capability";
+import type { LastAnswer } from "@contracts/extension_settings/LastAnswer";
 import { copy } from "./copy";
 import { BusyButton } from "../ui/BusyButton";
 import { SettingsGroup } from "./SettingsShell";
@@ -103,12 +104,13 @@ const HeadersRow = (props: { label: string; names: string[]; save: (header: stri
 /** HU10: the page of one Extension, drawn from what it declares, for the Project it is about. Each change is one `extension.setSetting`, and a refusal shows on its row with the Daemon's reason. */
 export const ExtensionPage = (props: { connection: ConnectedProject; dir: string; name: string }) => {
   // One page per Extension and Project: the Show and For that mount it key on both.
-  const { app } = untrack(() => props.connection);
+  const { app, events } = untrack(() => props.connection);
   const dir = untrack(() => props.dir);
   const [on, setOn] = createSignal(false);
   const [settings, setSettings] = createSignal<SettingValue[]>([]);
   const [description, setDescription] = createSignal<string | null>(null);
   const [waiting, setWaiting] = createSignal<Capability[]>([]);
+  const [lastAnswer, setLastAnswer] = createSignal<LastAnswer | null>(null);
   const [refused, setRefused] = createSignal<Record<string, string | null>>({});
   const refuse = (key: string, reason: string | null) => setRefused(all => ({ ...all, [key]: reason }));
 
@@ -119,9 +121,11 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
     setSettings(found.settings);
     setDescription(found.description ?? null);
     setWaiting(found.waiting);
+    setLastAnswer(found.last_answer ?? null);
   };
 
   onSettled(() => void failureOf(read));
+  onCleanup(events.subscribe(event => { if (event.name === "extension.answered") void failureOf(read); }));
 
   const turn = async (next: boolean) => {
     refuse("", await failureOf(async () => { await app.rpc("extension.setOn", { dir, on: next }); }));
@@ -195,6 +199,7 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
         </Show>
       </div>
       <Show when={description()}>{line => <p class="extension-description">{line()}</p>}</Show>
+      <Show when={lastAnswer()}>{last => <p class={last().state === "failed" ? "extension-added" : "extension-description"}>{copy.lastAnswer(last())}</p>}</Show>
       <Show when={on() && waiting().length > 0}>
         <p class="extension-added">{copy.added} {copy.addedList(waiting())}</p>
       </Show>

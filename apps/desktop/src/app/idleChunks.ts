@@ -1,4 +1,6 @@
 import { lazy, untrack, type Component } from "solid-js";
+import { logFailure } from "./log";
+import { copy } from "./copy";
 
 type Chunk = { load: () => Promise<Component<any>>; component: Component<any> | null; started: Promise<void> | null; imports: number };
 
@@ -48,3 +50,9 @@ export const loadChunksOnIdle = (idle: (run: () => void) => void = whenIdle): vo
 
 /** How many times each registered chunk has been imported. */
 export const chunkImports = (): Record<string, number> => Object.fromEntries([...chunks].map(([key, chunk]) => [key, chunk.imports]));
+
+export const loadScrollbars = (idle: (run: () => void) => void = whenIdle, load: () => Promise<{ trackScrollbars: (root: Document) => void }> = () => import("../scrollHover")): void =>
+  idle(() => void load().then(({ trackScrollbars }) => trackScrollbars(document)).catch(error => {
+    document.documentElement.setAttribute("data-scrollbars", "");
+    logFailure(copy.scrollbarsLoadLog, error);
+  }));

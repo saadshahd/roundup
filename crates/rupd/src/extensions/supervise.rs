@@ -314,6 +314,7 @@ impl Host {
         };
         if child.is_some() {
             self.reconcile(daemon, true);
+            self.publish(daemon);
         }
         child
     }
