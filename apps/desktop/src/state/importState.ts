@@ -1,3 +1,4 @@
+import { dequal } from "dequal";
 import { plainFailure } from "../app/refusalCopy";
 import { outcomeOf } from "../app/seam";
 import { createSignal, flush } from "solid-js";
@@ -75,7 +76,7 @@ export const createImport = (app: AppSeam, path: string, onOpened: (workstream: 
     const parsed = v.safeParse(form, entry.value);
 
     return record.revision ? entry.revision === record.revision : parsed.success && parsed.output.period === record.period
-      && JSON.stringify(parsed.output.sources.map((source, at) => ({ source, revision: parsed.output.revisions[at] ?? "", title: parsed.output.titles?.[at] ?? copy.importUnnamed }))) === JSON.stringify(record.selected);
+      && dequal(parsed.output.sources.map((source, at) => ({ source, revision: parsed.output.revisions[at] ?? "", title: parsed.output.titles?.[at] ?? copy.importUnnamed })), record.selected);
   })?.revision : retained?.revision;
 
   let baseline = JSON.stringify(record);
@@ -152,8 +153,8 @@ export const createImport = (app: AppSeam, path: string, onOpened: (workstream: 
       if (saved.agent !== undefined) external.agent = saved.agent;
 
       const known = choices().some(entry => (entry.prompt ?? DEFAULT_PROMPT) === (saved.prompt ?? DEFAULT_PROMPT) && entry.agent === saved.agent && entry.period === saved.period
-        && JSON.stringify(entry.sources) === JSON.stringify(external.sources) && JSON.stringify(entry.revisions) === JSON.stringify(external.revisions)
-        && JSON.stringify(entry.titles) === JSON.stringify(external.titles));
+        && dequal(entry.sources, external.sources) && dequal(entry.revisions, external.revisions)
+        && dequal(entry.titles, external.titles));
 
       if (!known && drafts) await drafts.edit(destination, { ...external, external: true }, null, "ordinary", null).retained;
     }
