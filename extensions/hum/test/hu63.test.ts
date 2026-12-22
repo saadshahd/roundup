@@ -7,7 +7,6 @@ const read = (file: string) => JSON.parse(readFileSync(new URL(`../${file}`, imp
 
 const kind = Kind.parse(read("defaults/kinds/fix.json"));
 
-/** `fix` cut down to one step: ending well is done, an error is stuck. */
 const short = Kind.parse({
 	...kind,
 	machine: {

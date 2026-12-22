@@ -7,7 +7,6 @@ import { landedIn, rowsOf } from "./panel.ts";
 
 const feature = Kind.parse(JSON.parse(readFileSync(new URL("../defaults/kinds/feature.json", import.meta.url), "utf8")));
 
-/** `feature` cut to reviewing, the owner's review, fixing and merging. */
 const loop = Kind.parse({
 	...feature,
 	machine: {

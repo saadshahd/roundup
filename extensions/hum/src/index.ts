@@ -20,7 +20,6 @@ import shipped from "../defaults/hum.json" with { type: "json" };
 
 const SettingArgs = z.object({ value: z.string() });
 
-/** The calls of `$` hum makes. */
 type Dollar = {
 	readonly todos: {
 		get(p: { id: number }): Promise<TodoText>;
@@ -56,22 +55,18 @@ type Dollar = {
 	};
 };
 
-/** The `todo` frame (HU4) hum reads. */
 type TodoFrame = { readonly id: number; readonly event: string; readonly answer?: string | null; readonly ready?: ReadyChange };
 
-/** What the runner passes `ci.step` (HU11a): the scratch Todo, the step and the branch. */
 type CiStepArgs = { readonly todo: { readonly id: number }; readonly step: string; readonly branch: string; readonly answer?: string };
 
 type Hello = { readonly granted: readonly string[] };
 
-/** What `rup hum step-ended` passes: the event, the Agent's `ROUNDUP_AGENT_ID` (the hook does not learn the caller) and a check command. */
 type StepEndedArgs = { readonly event: string; readonly agent: string; readonly check?: string };
 
 type ClickFrame = { readonly action: string; readonly args: { readonly todo?: number }; readonly inputs?: Readonly<Record<string, string>> };
 
 type AskFrame = { readonly text: string; readonly item?: string | null };
 
-/** The `agent` frame (HU4b) hum reads. */
 type AgentFrame = { readonly event: string; readonly agent: string; readonly result: "done" | "error" };
 
 type On = {
@@ -83,10 +78,8 @@ type On = {
 	(event: "agent", hook: (dollar: Dollar, frame: AgentFrame) => Promise<void>): object;
 };
 
-/** hum's own Actor id: roundup names an Extension `ext:` and its folder. */
 const SELF = "ext:hum";
 
-/** The path of the Worktree on `branch`, read from git's own list in the Project folder (HU87). */
 const worktreeOf = (project: string, branch: string): string => {
 	const listed = execFileSync("git", ["worktree", "list", "--porcelain"], { cwd: project, encoding: "utf8" });
 	const block = listed.split("\n\n").find((entry) => entry.split("\n").includes(`branch refs/heads/${branch}`));
@@ -141,7 +134,6 @@ const named = (cwd: string): boolean => {
 	}
 };
 
-/** HU86: commits whatever the step left in the Worktree, as one commit; a clean Worktree makes none. */
 const commitAll = (cwd: string, message: string): void => {
 	git(["add", "-A"], cwd);
 
@@ -152,11 +144,9 @@ const commitAll = (cwd: string, message: string): void => {
 	git([...(unnamed ? ["-c", "user.name=hum", "-c", "user.email=hum@roundup.invalid"] : []), "commit", "-m", message], cwd);
 };
 
-/** The content id of each path in `cwd` as it is now; a deleted file has none. */
 const contentIds = (cwd: string, paths: readonly string[]): Record<string, string> =>
 	Object.fromEntries(paths.map((path) => [path, existsSync(join(cwd, path)) ? execFileSync("git", ["hash-object", path], { cwd, encoding: "utf8" }).trim() : ""]));
 
-/** HU65: runs the check at a commit, in a detached Worktree that goes after the run. */
 const runAt = async (command: string, cwd: string, commit: string) => {
 	const dir = mkdtempSync(join(tmpdir(), "hum-proof-"));
 
@@ -169,24 +159,18 @@ const runAt = async (command: string, cwd: string, commit: string) => {
 	}
 };
 
-/** HU100: where hum keeps the issues it made Todos from, and what it mirrored of each. */
 const INTAKE = "intake";
 
 const run = promisify(execFile);
 
-/** `gh` in the Project folder, the user's own sign-in. */
 const ghIn = (cwd: string): Gh => async (args) => (await run("gh", [...args], { cwd })).stdout;
 
-/** HU100: how often hum reads the ready issues and the questions' replies. */
 const POLL_MS = 60_000;
 
-/** HU70: where hum keeps the run of Todo `id` in `$.store`. */
 const runKey = (id: number): string => `run:${id}`;
 
-/** HU102, HU101: what hum tells GitHub of a Todo made from an issue. */
 export type Mirror = { readonly asked: (id: number, text: string, choices: readonly string[]) => Promise<void>; readonly closes: (id: number) => Promise<string | undefined> };
 
-/** HU103: the Engine and Model a step starts on. A Role the Project set with a Model passes none, so the Daemon applies it; otherwise the tier's Model goes only where the Engine in force offers it. Read at each spawn. */
 const choiceOf = async ($: Dollar, tier: string | undefined): Promise<{ engine?: string; model?: string }> => {
 	const entry = (await $.project.get()).models?.roles.find((own) => own.role === "subagent");
 	const engine = entry?.engine ?? undefined;
@@ -341,7 +325,6 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 };
 
 export function register(on: On, _hello: Hello | null, $: Dollar): void {
-	// HU96: an invalid repo file fails the start, and every frame or action then fails with its error.
 	let intake: ReturnType<typeof createIntake> | undefined;
 
 	const mirror = {
@@ -391,7 +374,6 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 
 		const runs = createRuns(hostOf(on, $, mirror), live);
 
-		// A frame or action waits for the Todos hum takes back, so none finds a run missing (HU70).
 		await runs.restore().catch((error: Error) => console.error("hum restore:", error));
 
 		return runs;
@@ -399,7 +381,6 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 
 	let reload = (): void => undefined;
 
-	// HU111: a failed start is tried again by the next call, so a corrected `.hum/` file needs no restart.
 	const restored = (): Promise<Awaited<ReturnType<typeof createRuns>>> =>
 		(current ??= boot().catch((error: Error) => {
 			current = undefined;
@@ -424,7 +405,6 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		});
 	}
 
-	// The CI runner is no Project to set up: its Agents belong to the step.
 	if (process.env.GITHUB_RUN_ID === undefined) setup.first().catch((error: Error) => console.error("hum setup:", error));
 
 	on<CiStepArgs>("action", { name: "ci.step", label: "Step" }, async (_dollar, { args }) => {
@@ -439,7 +419,6 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		return (await restored()).reported(args);
 	});
 
-	// The CI runner is no Project: its Todos are the Project's, and the Project's hum reads the issues.
 	if (process.env.GITHUB_RUN_ID === undefined) {
 		pollEvery(POLL_MS, async () => {
 			await restored();
