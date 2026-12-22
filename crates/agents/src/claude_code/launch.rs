@@ -39,7 +39,6 @@ pub const STATE_EVENTS: [&str; 9] = [
     "SessionEnd",
 ];
 
-// Two threads that both find the config lock stale would each break the other's lock.
 static TRUSTING: Mutex<()> = Mutex::new(());
 
 #[cfg(any(test, feature = "test-support"))]
@@ -56,9 +55,7 @@ pub struct Launcher {
     pub(super) listings: Arc<tokio::sync::watch::Sender<u64>>,
     #[cfg(any(test, feature = "test-support"))]
     pub import_observer: Option<ImportObserver>,
-    /// Absolute: a hook's PATH is not trusted.
     rup: PathBuf,
-    /// Never trusted: that would trust every non-git folder below it.
     home: Option<PathBuf>,
     user_defaults: BTreeSet<&'static str>,
     lacks_intent: bool,
@@ -87,7 +84,6 @@ struct Delivery {
     runtime: plugins::Runtime,
 }
 
-// The cached runtime probe is not configuration.
 impl PartialEq for Launcher {
     fn eq(&self, other: &Self) -> bool {
         (

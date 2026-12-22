@@ -239,6 +239,81 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 
 - Posted Spots live in memory only; a restart drops them and a tool's next post brings them back.
 
+### Claude Code transcripts and conversation copies
+
+- An injected fault in an import is thread-local, so it never reaches another test's import, and it leaves no partial file to mask the next one.
+- A new directory gets its own fsync, else a crash can lose it.
+- Claude Code writes no transcript before the first prompt, so with no sidecar a conversation counts as saved.
+- Claude Code may be mid-append, so an import freezes, and a read parses, only complete records.
+- Only a synced file takes the transcript name, and the hard link stays until the Rail commits.
+- Discarding a copy removes only the same inode with the exact bytes, or a prefix of the reserved text after an interrupted write, so a user's edit is never lost. Finishing a copy releases only the proof link and may be repeated after a crash.
+- The card pattern mirrors `CARD_RE` of moo.md `hunch/hooks/tend.tsx`, and context part names are those Claude Code 2.1.296 lists in `/context`.
+- A lost transcript snapshot only costs a whole read after restart. A refresh of one must hold no lock another call waits on.
+- A printed block is read from the conversation record, because the screen drops code fences. Resolved paths are cached, because resolving one starts the SDK's sidecar, which is also why a failed lookup waits before it retries.
+
+### Claude Code launch, signals and listings
+
+- A background process is told from a reused PID by its start time. Its command is read out of the `<shell> -c source …/shell-snapshots/… && eval '<command>' …` form, less a leading `cd <dir>;` or `cd <dir> &&`.
+- `rup signal` spools only what a Daemon reads, cut as its reader cuts it, to bound a Spool line. Answers are marked before `tool_response` is cut to a preview, and the preview of a preview is itself.
+- An inbox peer compares the whole note, so it carries no transport id. Only a running process counts as a session, because a killed one leaves its files. Receipts are read in transcript order, not Message id order.
+- Receipt parsing keeps only receipt-sized strings in Serde's buffer (256 encoded bytes hold a fully escaped UUID) and recurses through Serde, because `IgnoredAny` skips its depth limit.
+- Trust of a folder is one at a time, so two threads never break each other's stale config lock. It is keyed by the NFC path Claude Code looks up, never overwrites an unreadable config, is never withdrawn, and never names the home folder, which would trust every non-git folder below it.
+- `rup` is launched by absolute path, because a hook's `PATH` is not trusted.
+- Launch settings hold only roundup's keys, since Claude Code loads the user's sources itself. Inbound messages are accepted because Claude Code's inbox classes differ from the note's mode label and the Route and actor are already checked. Directories the settings name are not asked about, which would hold the first prompt.
+- The background-exit handoff is off, else Claude Code hands the session to its background service when its client exits. The renderer is set so failed starts do not take fullscreen from a user who picked none. Code Mode is named where tool options leave it out, else Claude Code warns at every start.
+- `RUPD_SOCKET` is left out of the MCP config, because the server inherits it from Claude Code, and the naming guide is fixed at launch because the server never rereads it. The guard marks an Agent's processes by that socket, set or default.
+- Model and effort overrides are variables that beat the user's own settings and `--effort`. The launcher must live while its Agents run, since it owns their plugin bundle.
+- A symlinked agents directory could land a launch write anywhere. A symlinked settings file is followed, so a dotfiles manager's link stays a link.
+- The config lock's stale age is the `proper-lockfile` default (a live holder refreshes every 5 s), and its future mtimes are not stale. Claude Code refuses a messaging socket in a folder others can reach. Settings merge as Claude Code merges them: null is a value, lists concatenate and roundup's own values win.
+- The plugin probe reads no network or user configuration and runs outside the cold start path. It probes copies, because Claude imports relative modules only inside the plugin root and the pinned folders must stay clean; directory-development mode is off, because it writes into plugin roots and fails the next inventory check.
+- A slash command's write gate is held by the final write only, so paste settling never blocks Signals. Claude Code takes a return that arrives with the end of a paste as part of the paste, so the submit waits, and the whole write runs on the Terminal's input thread. `ESC` ends Claude Code's turn.
+- A rewind is a program of its own, so nothing is typed into the Agent's Terminal, and its budget is under the shim's call timeout so the Door is told the outcome.
+- A link lookup's bound is at least three times a real call's 3.8 s, and the call holds no lock.
+- One-shot calls drop schemars' `$schema` key, which Claude Code refuses before any model call, ignore a closed input pipe from a CLI that answers without reading it, and wait on `kill` so no live call races the result.
+- A settings error never quotes a value, since an `env` entry may be a secret.
+- A retried tool report repeats its vendor id. Tool payload bounds are bytes with the cut mark included, summaries are characters, and a payload streams into a sink that never fails, keeping UTF-8 and escape state across writes.
+- The SDK's initialize handshake lists commands without sending the Model a turn, and its stderr is drained so a chatty SDK never blocks. A listing reads only short records, drops a superseded request, shows a running program however old its file, refuses to retain a session read from elsewhere than local files, and places a session whose cwd exists elsewhere without opening its file.
+
+### Reach
+
+- The user's questions and permission prompts stay in the requesting Agent's Terminal (A3564a): no Agent types into a Terminal while its Agent waits on the user, and the Daemon never types an answer. An Agent's bytes complete before the write returns.
+- An Agent may act on any node but itself (AP4), and its own pane stays refused. A Terminal is readable by the Agent that owns it, sits in its Workstream or has it in Reach; an ownerless pane only by the Agent that started it (M13, B54).
+- An Agent may not set a Route that lifts its own hold (M14).
+
+### Rail removal
+
+- Children are reparented before a delete, because a child's row pointing at a removed id fails its foreign key; reparenting detaches every survivor, so selected children then go before their ancestors.
+- An undo applies the changeset with triggers off, since it already holds every trigger's effect, and later siblings reconnect first because they anchor the earlier ones.
+
+### Worktrees
+
+- Writes use the `git` command with no shell, so the user's hooks and config apply; `git2` stays rejected for writes because its rebase reports conflicts differently, and reads fall back to `git` where `git2` cannot open the repository or the Project is on a Machine.
+- One `git` command runs at a time per Project, so concurrent provisions never fail on `index.lock`. One budget covers the lock wait and every command of an App-facing call, kept under the App's call bound; cleanup and rollback get a fresh budget, optional reads never queue behind it, and Landing's check and hooks have no deadline. A waiter that wakes past its deadline wakes the others.
+- Command output goes to files, so no pipe fills and no inherited hook pipe keeps collection alive, and the whole process group is killed, because a hook or ssh can outlive git. Network calls hold no runner lock.
+- An adopted Worktree's directory, branch and commits are never deleted (G12), and neither is a branch that existed before its plan (HU8) or one roundup did not record; the recorded name stays so an undo can make the branch again.
+- A provision writes a fresh ownership ref, so a stale recovery plan cannot claim a later reservation. Retrying removes only a clean checkout or one cut short (G2b); git locks an unfinished checkout `initializing`, any other lock is someone's, and git writes the index last. Older git reports a missing ref as 128. The folder's size never counts against a budget.
+- A resume takes the folder as it is, registering again one git lost track of without touching a working file.
+- Counting what is unlanded follows the branch, the recorded branch and the folder's `HEAD`, skips patches the Base's upstream holds, ignores `.roundup/` entries, and keeps a folder git cannot read as work.
+- Removal keeps folders and branch tips until the SQLite commit succeeds. Work is saved before the folder moves, through a temporary index so a conflict or lock never fails the save; the backup is a sibling on the same filesystem, is recorded before the move and is restored without running git inside it. A save is stale only while a present folder is clean, and its wrapper commit has the folder's `HEAD` as first parent.
+- A folder is renamed aside before deletion, deletes run in turn (four at once took 1.3 to 2 times the CPU), and a Fork leaves another App's leftovers alone. The listed path is read while a symlinked parent still resolves. A rename onto an existing directory is refused even when empty, and a copy sets directory modes deepest first.
+- A Spare folder is added empty and filled outside the runner's lock. A parked, detached directory holds no Agent work.
+- A read's stamp is taken before git runs, so a move during the read shows at the next one. A hold is listed as folding before `dirty` is released, and marked before its ask ends, so no reader sees neither state.
+
+### Comparison and call paths
+
+- A comparison marks no file `landed`, which costs git children per file. It opens and validates a path before git, so no read follows an escaping link, uses literal pathspecs, hashes a symlink as its link text, and treats a NUL in the first 8000 bytes as binary. One missing file fails a whole hash batch.
+- git prints raw records, then numstat, then the patch; a rename's numstat row has an empty path followed by both names; output is not trimmed, since a path may end in whitespace. `git grep` exits 1 when nothing matches.
+- A repeat scan reads changed files first, so a stop at its bound still covers them.
+- One call-path trace runs at a time, so a temporary directory found is an interrupted export; the oldest is evicted first. The old side resolves packages through the new tree's `node_modules`.
+- rust-analyzer answers call hierarchy as empty until it has loaded the workspace. Its servers get their own target directory and offline, locked cargo, so they take no lock the Agent needs. `tsc --lsp` exists from TypeScript 7, a rustup proxy may exist without its component, and a cycle nothing outside calls starts at its first function.
+
+### Small facts
+
+- `Slot` holds `Run` unboxed, to avoid indirection at every site.
+- `comm` in `/proc/<pid>/stat` may hold spaces and parentheses, so it is cut after its last `)`.
+- `gh` remotes in SCP syntax are not URLs, a signalled `gh` is never passing, and its descendants die with the group so the reader ends.
+- Process snapshot and background times are Unix milliseconds, PR read times Unix seconds, repeat ranges are 1-based inclusive, and call ranges 0-based.
+
 ## Why
 
 Comments are banned (T9440a), and these reasons must outlive them. The code carries no pointer to this record.

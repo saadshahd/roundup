@@ -140,7 +140,6 @@ impl Fixture {
         fixture
     }
 
-    /// Idles far less than `PENDING`, so a settle never starts a periodic ask.
     async fn settle(&self) {
         let holds = &self.shared.worktree_holds;
         let deadline = Instant::now() + Duration::from_secs(20);

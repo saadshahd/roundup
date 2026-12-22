@@ -200,7 +200,6 @@ impl Git {
         if !matches!(self.remote(), Ok(None)) {
             return self.state(project, worktree);
         }
-        // Taken before git runs, so a move during the read shows at the next one.
         let Some(stamp) = self.reads.stamp(agent, worktree) else {
             return self.state(project, worktree);
         };
@@ -330,7 +329,6 @@ mod tests {
         }
     }
 
-    /// Mtimes of files git writes in one second can match; keep each step apart.
     fn tick() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }

@@ -1,11 +1,8 @@
-//! A program of its own, so nothing is typed into the Agent's Terminal.
-
 use std::path::Path;
 use std::time::Duration;
 
 use super::Launcher;
 
-/// Under the shim's `CALL_TIMEOUT`, so the Door is told the outcome.
 const BUDGET: Duration = Duration::from_secs(8);
 
 #[derive(Debug, thiserror::Error)]

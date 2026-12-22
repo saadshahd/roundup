@@ -11,8 +11,6 @@ impl Git {
         !self.is_forked() && matches!(self.remote(), Ok(None))
     }
 
-    /// The folder is added empty and filled outside the runner's lock, so a spawn's git writes
-    /// never wait on it.
     pub(crate) fn add_spare(&self, project: &Path, path: &Path) -> Result<String, RpcError> {
         let commit = self.head(project)?;
         self.run(

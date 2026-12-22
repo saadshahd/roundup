@@ -14,7 +14,6 @@ pub(crate) const TEXT_BOUND: usize = 16 * 1024;
 
 const READ_BOUND: u64 = 512 * 1024;
 
-// At least three times a real call's 3.8 s; the call holds no lock.
 const BOUND: Duration = Duration::from_secs(15);
 
 const GRACE: Duration = Duration::from_secs(2);

@@ -18,7 +18,6 @@ impl Git {
                 stderr.trim().to_owned()
             });
         }
-        // `git grep` exits 1 when no file has a line, which is no failure.
         let counted = git.output(
             project,
             &["--no-optional-locks", "grep", "-c", "-I", "-z", "-e", ""],

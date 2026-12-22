@@ -60,7 +60,6 @@ impl From<Option<contracts::agent::PermissionMode>> for Permission {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LaunchFacts {
-    /// Fixed at launch; the MCP server never rereads it.
     pub naming_guide: Option<String>,
     pub automatic_reports: bool,
     pub permission: Permission,

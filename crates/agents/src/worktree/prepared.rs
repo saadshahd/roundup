@@ -163,7 +163,6 @@ impl Git {
             .map_err(failed)
     }
 
-    /// `Some(true)` on `reference`, `Some(false)` detached, `None` on another branch.
     fn on_branch(&self, path: &Path, reference: &str) -> Result<Option<bool>, RpcError> {
         let output = self
             .output(path, &["symbolic-ref", "-q", "HEAD"], None)
@@ -276,7 +275,6 @@ impl Git {
                 .into_iter()
                 .find(|(entry, _)| *entry == path)
             {
-                // A parked (detached) directory holds no Agent work.
                 Some((_, None)) | None => {}
                 Some((_, Some(_))) => {
                     let base = self
