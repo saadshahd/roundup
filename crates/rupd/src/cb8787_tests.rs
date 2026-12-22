@@ -225,6 +225,10 @@ mod reads {
             "payload grows by design: one row per deliverable",
         ),
         (
+            "engines.read",
+            "waits on each Engine's own limit program, once per press of Read again",
+        ),
+        (
             "extension.list",
             "payload grows by design: one row per Extension",
         ),
