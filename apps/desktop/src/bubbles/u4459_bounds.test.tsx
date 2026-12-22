@@ -82,7 +82,7 @@ it.each([40, 56])("u4459_no_move_resize_or_fill_reaches_the_bar_%s", async measu
       flush();
       fireEvent(window, new MouseEvent("pointermove", { clientX: 400, clientY: 2000, buttons: route === "pull" ? 2 : 1 }));
       flush();
-      await frame(); // Bubble.drag and pulling apply their pending geometry in requestAnimationFrame.
+      await frame();
       fireEvent(window, new MouseEvent("pointerup", { button: route === "pull" ? 2 : 0 }));
       flush();
     }

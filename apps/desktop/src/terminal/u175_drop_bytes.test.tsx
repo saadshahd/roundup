@@ -48,7 +48,6 @@ const dropOnRealEmulator = async (bracketed: boolean) => {
 
   if (bracketed) await new Promise<void>((resolve) => emulators.get("t-a")!.write(new TextEncoder().encode("\x1b[?2004h"), resolve));
 
-  // A dropped image is copied first; the copy has the same name, so this test sees the framing.
   app.savedDroppedPaths.set(PATH, PATH);
   app.dropFiles({ phase: "drop", paths: [PATH], x: 50, y: 50 });
   await vi.waitFor(() => expect(callsTo(app, "terminal.write").length).toBeGreaterThan(0));

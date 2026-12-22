@@ -23,7 +23,6 @@ type Options = {
   header: (active: () => boolean) => JSX.Element;
 };
 
-/** A shown Project's Pane stays mounted, so a tab switch moves no Terminal and replays no output. */
 export const createProjectPanes = (options: Options) => {
   const [screens, setScreens] = createSignal<ReadonlyMap<string, Screens>>(new Map(), { ownedWrite: true });
 
@@ -65,7 +64,6 @@ export const createProjectPanes = (options: Options) => {
 
     let host: HTMLDivElement | undefined;
 
-    // styles.css pauses a Pane's Terminals while `data-inactive` is set. The attribute's removal draws them in the same task, so the first frame of the switch holds the output they missed; xterm resumes from an observer a task later.
     onSettled(() => {
       if (!host) return;
 
@@ -81,10 +79,8 @@ export const createProjectPanes = (options: Options) => {
 
       const arrived = options.arrival(path);
 
-      // The Pane's effects have run by the next microtask; a user's own focus move since the switch has voided the request.
       if (arrived) queueMicrotask(() => arrived(() => focusSelected(open, options.focusPane)));
 
-      // An effect's apply has no owner of its own, so this one is passed on: the answer belongs to this Pane.
       return runWithOwner(owner, () => createRoot(dispose => {
         provideFocusTarget("pane.terminal", () => host?.querySelector<HTMLElement>(".pane-screen textarea, .pane-screen [tabindex]") ?? null);
 
