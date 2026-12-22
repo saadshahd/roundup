@@ -7,7 +7,6 @@ import { percentile } from "./keystrokes";
 afterEach(cleanup);
 
 it("u5991a_key_to_render_stays_under_the_frame_budget", async () => {
-  // The first mount warms the module graph and the document; it is not a sample.
   await framesLate(actions[0]!);
   const samples: number[] = [];
 

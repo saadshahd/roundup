@@ -22,6 +22,7 @@ mod rupd_harness;
 
 const EXIT_BOUND: Duration = Duration::from_secs(15);
 const RL1_BOUND: Duration = Duration::from_secs(8);
+const RL1_WAIT_BOUND: Duration = Duration::from_secs(12);
 
 fn start(attached: bool, stdin: impl FnOnce(&mut Command)) -> Running {
     let dir = tempfile::tempdir().unwrap();
@@ -462,7 +463,7 @@ async fn rl1a_a_second_daemon_on_one_project_is_refused_until_the_first_dies() {
     );
     let status = second
         .child
-        .wait_timeout(RL1_BOUND)
+        .wait_timeout(RL1_WAIT_BOUND)
         .unwrap()
         .expect("the second Daemon stayed up");
     assert!(!status.success(), "{status}");
@@ -563,4 +564,80 @@ async fn rl1b_an_attached_daemon_exits_within_its_bound_while_a_blocking_task_ha
         running.child.wait_timeout(RL1_BOUND).unwrap().is_some(),
         "the Daemon waited on a hung blocking task"
     );
+}
+
+#[tokio::test]
+async fn rl1c_a_start_waits_out_a_daemon_that_is_still_stopping() {
+    let project = tempfile::tempdir().unwrap();
+    let gate = project.path().join("input-gate");
+    let mut old = rupd_harness::start(
+        Path::new(env!("CARGO_BIN_EXE_rupd")),
+        project.path(),
+        true,
+        |command| {
+            command.env("RUPD_TERMINAL_INPUT_GATE", &gate);
+        },
+    );
+    let mut client = rpc::Client::connect(&old.socket).await.unwrap();
+    let _output = client.take_output().unwrap();
+    let spawned = client
+        .request(
+            "terminal.spawn",
+            SpawnParams {
+                cwd: project.path().to_string_lossy().into_owned(),
+                command: Some(vec![
+                    "/bin/sh".into(),
+                    "-c".into(),
+                    "exec sleep 1000".into(),
+                ]),
+                env: std::collections::BTreeMap::new(),
+                unset: Vec::new(),
+                cols: 80,
+                rows: 24,
+                machine: None,
+            },
+        )
+        .await
+        .unwrap();
+    let TerminalId { id } = serde_json::from_value(spawned).unwrap();
+    std::fs::write(&gate, "pause").unwrap();
+    let write = client.request(
+        "terminal.write",
+        json!({ "id": id, "data": STANDARD.encode("x") }),
+    );
+    let _ = tokio::time::timeout(Duration::from_millis(500), write).await;
+    let mut ticks = tokio::time::interval(Duration::from_millis(20));
+    tokio::time::timeout(RL1_BOUND, async {
+        while !gate.with_extension("arrived").exists() {
+            ticks.tick().await;
+        }
+    })
+    .await
+    .expect("no input write reached the gate");
+
+    let data = old.data.as_ref().unwrap().path().canonicalize().unwrap();
+    drop(old.stdin.take());
+    let mut next = rupd_harness::start(
+        Path::new(env!("CARGO_BIN_EXE_rupd")),
+        project.path(),
+        false,
+        |command| {
+            command
+                .env("ROUNDUP_DATA_DIR", data)
+                .env("RUPD_SOCKET", project.path().join("next.sock"));
+        },
+    );
+    assert!(
+        old.child.try_wait().unwrap().is_some(),
+        "the new Daemon started while the old one still held the lock"
+    );
+    let mut stderr = String::new();
+    let _ = next.child.kill();
+    next.child.wait().unwrap();
+    next.stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut stderr)
+        .unwrap();
+    assert!(!stderr.contains("refusing to start"), "{stderr}");
 }

@@ -17,7 +17,6 @@ export const createTerminalClose = (connected: ConnectedProject, shown: Accessor
   let transfer: (() => void) | undefined;
   onCleanup(() => { mounted = false; transfer?.(); });
 
-  // The connection already owns App/Rail recovery; removed Bubble owners hand their failure to it.
   const reportFailure = (error: Error, action: string, terminal: TerminalInfo | undefined, recover: () => void) => {
     const message = `${action}: ${outcomeOf(error) === "unknown" ? copy.terminalOutcomeUnknown : ""}${plainFailure(error)}`;
 
@@ -86,7 +85,6 @@ export const createTerminalClose = (connected: ConnectedProject, shown: Accessor
       const failed = retry()?.message === line.message();
       const again = line.again();
 
-      // Retry starts from the original close control, so cancel and success keep their normal focus destinations.
       if (failed) {
         return { run: () => {
           const id = retry()?.id;

@@ -33,9 +33,7 @@ const served = async (base: string) => {
 
 const LOCK = join(tmpdir(), "roundup-cargo-build.lock");
 
-/** Serializes workers while a fresh toolchain installs itself. */
 const buildOnce = async () => {
-  // CI setup already builds this checkout; rebuilding the binaries here cost 34.81 s.
   const receipt = process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_TEMP ? join(process.env.RUNNER_TEMP, "daemon.status") : undefined;
 
   if (receipt && existsSync(receipt)) {
@@ -66,7 +64,6 @@ const buildOnce = async () => {
   }
 };
 
-/** Ends `child` and settles once it has exited, so a folder removed afterwards takes no more writes from it. */
 const ended = (child: ChildProcess) =>
   child.exitCode !== null || child.signalCode !== null
     ? Promise.resolve()
@@ -75,7 +72,6 @@ const ended = (child: ChildProcess) =>
         child.kill();
       });
 
-/** A wait on a real Daemon reply outlasts a slow runner, so the default 1000 ms of `waitFor` and `findBy` never decides it. */
 const DAEMON_WAIT_MS = 20_000;
 
 type FixtureRuntime = { spawn: (command: string, args: string[], options: SpawnOptions) => ChildProcess; createServer: typeof createServer };
@@ -120,7 +116,6 @@ export const startRealDaemon = async (env: Record<string, string>, inBrowser = f
   const start = async () => {
     const child = runtime.spawn(join(REPO, "target/debug/rupd"), [dir, "--attached"], {
       env: {
-        // Nothing of the user's live roundup (terminal host, Daemon, data, Agent) reaches a test Daemon.
         ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(HC|ROUNDUP|RUPD)_/.test(name))),
         RUPD_CORE_SESSION: `t${basename(dir).slice(-6)}`,
         RUPD_SOCKET: socket,
@@ -136,7 +131,6 @@ export const startRealDaemon = async (env: Record<string, string>, inBrowser = f
     });
 
     daemon = child;
-    // A Daemon that exits at once closes its stdin; the wait below reports that exit.
     child.stdin!.on("error", () => {});
     await new Promise<void>((serving, fail) => {
       child.stderr!.on("data", (chunk: Buffer) => chunk.toString().includes("serving") && serving());
@@ -157,10 +151,8 @@ export const startRealDaemon = async (env: Record<string, string>, inBrowser = f
 
     await start();
 
-    // Reuse the compiled App; /__daemon/ stays on this Project's private server.
     if (inBrowser) frontend = await appServer();
 
-    // Its own cache: servers sharing node_modules/.vite/deps delete one another's on start.
     cacheDir = await mkdtemp(join(tmpdir(), "vite-cache-"));
 
     server = await runtime.createServer({
@@ -170,7 +162,6 @@ export const startRealDaemon = async (env: Record<string, string>, inBrowser = f
       logLevel: "silent",
       plugins: [realDaemon({ project: dir, socket })],
       server: { host: "127.0.0.1", port: 0, proxy: frontend ? { "^(?!/__daemon(?:/|$))": { target: frontend.resolvedUrls.local[0]!, timeout: 20_000, proxyTimeout: 20_000 } } : {} },
-      // Browser modules are bundled by the shared App server, not this private relay.
       optimizeDeps: { noDiscovery: true, include: [] },
     });
 

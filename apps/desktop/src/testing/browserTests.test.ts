@@ -15,7 +15,6 @@ const tree = (files: Record<string, string>) => {
   return root;
 };
 
-// Built from parts: a literal import of either module in this file would send this file to the project that starts them.
 const importing = (name: string, path: string) => `import { ${name} } from "${path}";`;
 
 const helpers = { "src/testing/chromePage.ts": "export const openPage = 1;", "src/testing/appServer.ts": "export const appServer = 1;" };

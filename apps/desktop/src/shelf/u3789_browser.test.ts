@@ -115,7 +115,6 @@ it.each(["pad", "todo"].flatMap(kind => ["pointer", "Enter", "Space"].map(activa
 
   await browser("eval", "document.querySelectorAll('.shelf-groups .shelf-group-control[aria-expanded=false]').forEach(button => button.click())");
   const selector = kind === "pad" ? '.pads-tab [data-pad="a-pad-with-a-very-long-name-here"] .todo-open' : '.todos-tab [data-todo="1"] .todo-open';
-  // Read the role/name before activating: a missing Pad action is the red case.
   expect(await read(`(() => { const button = document.querySelector('${selector}'); return button ? {role:button.tagName, name:button.getAttribute('aria-label')} : null; })()`)).toEqual({role:"BUTTON", name:kind === "pad" ? "Open a-pad-with-a-very-long-name-here" : "Open todo 1"});
   await browser("eval", "window.__fake.app.calls.length = 0");
 
@@ -133,7 +132,6 @@ it.each(["pad", "todo"].flatMap(kind => ["pointer", "Enter", "Space"].map(activa
 }, 60_000);
 
 
-// Policy observer: pictures and Check readings are judged by the design critic.
 it.skipIf(!captureDir("U4908") && !ageCaptures().length).each([true, false].flatMap(base => ["tree-40", "agents-10"].flatMap(seed => ["todos", "pads"].flatMap(kind => [1512, 1280].flatMap(width => ["rows", "actions"].map(part => ({base, seed, kind, width, part})))))))("u4908_paired_row_columns_and_actions_$base/$seed/$kind/$width/$part", async ({base, seed, kind, width, part}) => {
   if (base && !process.env.U500_BASE_ROOT) return;
   const stage = base ? "base" : "head";
@@ -146,7 +144,6 @@ it.skipIf(!captureDir("U4908") && !ageCaptures().length).each([true, false].flat
   if (video) { mkdirSync(join(video, "head"), {recursive:true}); await browser("record", "start", join(video, "head", `interaction-${kind}-${width}-${part}.webm`)); await wait("window.__fake && document.querySelector('.rail-tree')"); }
 
   try {
-    // Recording starts a fresh browser context, so restore its viewport and media.
     await browser("set", "viewport", String(width), width === 1280 ? "820" : "950");
     await browser("set", "media", "dark");
     await wait("matchMedia('(prefers-color-scheme: dark)').matches");

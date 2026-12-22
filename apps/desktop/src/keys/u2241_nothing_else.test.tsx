@@ -36,7 +36,6 @@ it("u2241_no_other_chord_is_taken_at_app_scope", async () => {
       const press = new KeyboardEvent("keydown", { code, key: code.replace(/^(Key|Digit)/, "").toLowerCase(), bubbles: true, cancelable: true, ...mods });
       const name = pressOf(press);
 
-      // Terminal undo stays native; ⌘O reaches the Terminal while a Project is open.
       if ((KEPT.includes(name) && name !== "meta+KeyZ" && name !== "meta+shift+KeyZ") || TERMINALS_OWN.includes(name)) continue;
 
       sent.push(name);
