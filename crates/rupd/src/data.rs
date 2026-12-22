@@ -6,7 +6,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use sysinfo::{ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 
 /// The App's identifier; its data folder is named by it.
 const IDENTIFIER: &str = "dev.roundup.app";
@@ -59,10 +61,84 @@ pub fn project_data(data: &Path, project: &Path) -> io::Result<PathBuf> {
     Ok(data.join("projects").join(format!("{name}-{hex}")))
 }
 
-pub fn lock_project(data: &Path, project: &Path, wait: Duration) -> io::Result<fs::File> {
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LockHolder {
+    pub pid: u32,
+    pub started: u64,
+    pub socket: PathBuf,
+}
+
+impl LockHolder {
+    pub fn of(pid: u32, socket: &Path) -> Option<Self> {
+        Some(Self {
+            pid,
+            started: started_at(pid)?,
+            socket: socket.to_owned(),
+        })
+    }
+
+    pub fn running(&self) -> bool {
+        started_at(self.pid) == Some(self.started)
+    }
+
+    pub fn kill(&self) -> io::Result<()> {
+        let pid = i32::try_from(self.pid)
+            .ok()
+            .and_then(rustix::process::Pid::from_raw)
+            .filter(|_| self.running());
+        match pid {
+            Some(pid) => Ok(rustix::process::kill_process(
+                pid,
+                rustix::process::Signal::KILL,
+            )?),
+            None => Ok(()),
+        }
+    }
+}
+
+fn started_at(pid: u32) -> Option<u64> {
+    let pid = sysinfo::Pid::from_u32(pid);
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    system
+        .process(pid)
+        .filter(|process| {
+            !matches!(
+                process.status(),
+                ProcessStatus::Zombie | ProcessStatus::Dead
+            )
+        })
+        .map(sysinfo::Process::start_time)
+}
+
+const LOCK_FILE: &str = "rupd.lock";
+
+pub fn lock_holder(data: &Path, project: &Path) -> Option<LockHolder> {
+    let named = fs::read(project_data(data, project).ok()?.join(LOCK_FILE)).ok()?;
+    serde_json::from_slice(&named).ok()
+}
+
+fn name_holder(lock: &fs::File, socket: &Path) -> io::Result<()> {
+    lock.set_len(0)?;
+    match LockHolder::of(std::process::id(), socket) {
+        Some(holder) => Ok(serde_json::to_writer(lock, &holder)?),
+        None => Ok(()),
+    }
+}
+
+pub fn lock_project(
+    data: &Path,
+    project: &Path,
+    socket: &Path,
+    wait: Duration,
+) -> io::Result<fs::File> {
     let dir = project_data(data, project)?;
     fs::create_dir_all(&dir)?;
-    let path = dir.join("rupd.lock");
+    let path = dir.join(LOCK_FILE);
     let file = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -75,7 +151,11 @@ pub fn lock_project(data: &Path, project: &Path, wait: Duration) -> io::Result<f
         let _ = granted.send(locked.map(|()| waiting));
     });
     match answer.recv_timeout(wait) {
-        Ok(locked) => locked.map_err(io::Error::from),
+        Ok(locked) => {
+            let lock = locked?;
+            name_holder(&lock, socket)?;
+            Ok(lock)
+        }
         Err(_) => Err(io::Error::new(
             io::ErrorKind::WouldBlock,
             format!(
@@ -342,6 +422,27 @@ pub(crate) fn write_mark(db: &rusqlite::Connection, agent: &str, seq: u64) -> ru
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rl11661e_a_process_that_only_shares_the_holders_pid_is_never_killed() {
+        let mut other = std::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .unwrap();
+        let holder = LockHolder::of(other.id(), Path::new("/none.sock")).unwrap();
+        let earlier = LockHolder {
+            started: holder.started - 1,
+            ..holder.clone()
+        };
+
+        earlier.kill().unwrap();
+
+        assert!(!earlier.running());
+        assert!(holder.running(), "another process was killed");
+        holder.kill().unwrap();
+        other.wait().unwrap();
+        assert!(!holder.running());
+    }
 
     #[test]
     fn n1_two_paths_to_one_folder_have_one_key_and_two_folders_have_two() {

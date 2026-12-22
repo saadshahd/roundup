@@ -80,6 +80,7 @@ export const copy = {
   todos: sharedCopy.todos,
   pads: sharedCopy.pads,
   reopen: sharedCopy.reopen,
+  stopStuckDaemon: "Stop the stuck Daemon and open",
   /** @prose */
   projectStartRecovery: (name: string, stage: string, cause: string) => `${name}: ${stage} failed: ${cause}. Inspect it before retrying.`,
   openProjectUnknown: "Outcome unknown",
