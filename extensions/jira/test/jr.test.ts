@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBoard, type Host } from "../src/board.ts";
+import { register } from "../src/index.ts";
 import { panelOf } from "../src/panel.ts";
 import { type Access, createJira, type Jira, type Send } from "../src/rest.ts";
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
@@ -126,6 +127,7 @@ const memory = (kept: Kept = { filter: null, links: {} }, writes: unknown[] = []
 afterEach(() => {
 	vi.restoreAllMocks();
 	vi.useRealTimers();
+	vi.unstubAllGlobals();
 });
 
 describe("JR1", () => {
@@ -163,6 +165,28 @@ describe("JR1", () => {
 		expect(kept).toHaveLength(2);
 		expect(seen).not.toContain("s3cret-token");
 		expect(seen).not.toContain(btoa("mo@acme.test:s3cret-token"));
+	});
+
+	it("jr1_the_token_is_read_only_when_jira_is_read", async () => {
+		type Dollar = Parameters<typeof register>[2];
+
+		type Selected = (dollar: Dollar, request: { args: { selected: boolean } }) => Promise<void>;
+
+		const send = serve();
+		const secret = vi.fn(async () => ACCESS.apiToken);
+		const { apiToken: _, ...settings } = ACCESS;
+		const $: Dollar = { settings: { get: async () => settings, secret }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] } };
+		const hooks: Selected[] = [];
+		const on = (_event: string, _spec: { name: string } | Selected | ((dollar: Dollar, frame: { action: string; args: object }) => Promise<void>), hook?: Selected) => (hook === undefined ? {} : { hooks: hooks.push(hook) });
+
+		vi.stubGlobal("fetch", send);
+		register(Object.assign(on, { show: async () => {} }), null, $);
+		expect(secret).not.toHaveBeenCalled();
+
+		for (const selected of [true, false]) await hooks[0]?.($, { args: { selected } });
+
+		expect(secret).toHaveBeenCalledWith({ name: "apiToken" });
+		expect(new Headers(send.calls[0]?.init.headers).get("authorization")).toBe(`Basic ${btoa("mo@acme.test:s3cret-token")}`);
 	});
 
 	it("jr1_each_failure_is_named", async () => {

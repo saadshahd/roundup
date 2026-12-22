@@ -19,7 +19,7 @@ New terms (Ticket, Sprint, Backlog, Filter) enter `GLOSSARY.md` in the implement
 
 ## Reading Jira over REST
 
-**JR1 every call to Jira is one signed request to the owner's site.** Given `extensions/jira/src/rest.ts` and the settings `site`, `email`, `projectKey` and `apiToken` (a `secret`), when the Extension reads Jira, then each call is a GET over https to that site alone, signed with Basic auth of the email and token (`jr1_every_call_is_a_signed_get_to_the_owners_site`), and no log line, store key or panel holds the token (`jr1_the_token_is_a_secret_setting_and_reaches_no_store_log_or_panel`). Tests use fixtures of the REST answers, never a real site. Failures (`jr1_each_failure_is_named`):
+**JR1 every call to Jira is one signed request to the owner's site.** Given `extensions/jira/src/rest.ts` and the settings `site`, `email`, `projectKey` and `apiToken` (a `secret`), when the Extension reads Jira, then each call is a GET over https to that site alone, signed with Basic auth of the email and token (`jr1_every_call_is_a_signed_get_to_the_owners_site`), and no log line, store key or panel holds the token (`jr1_the_token_is_a_secret_setting_and_reaches_no_store_log_or_panel`). The token is read with `$.settings.secret` only when Jira is read, never when the Extension starts (XM25; `jr1_the_token_is_read_only_when_jira_is_read`). Tests use fixtures of the REST answers, never a real site. Failures (`jr1_each_failure_is_named`):
 
 | What happens | The module returns |
 |---|---|
