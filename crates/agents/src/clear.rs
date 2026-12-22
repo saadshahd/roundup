@@ -42,9 +42,13 @@ impl Agents {
             .git
             .bounded()
             .at(worktree.location.as_ref(), &self.shared.project_dir);
-        let (dirty, ahead) = tokio::task::spawn_blocking(move || git.unlanded(&project, &worktree))
-            .await
-            .map_err(RpcError::internal)??;
+        let Ok((dirty, ahead)) =
+            tokio::task::spawn_blocking(move || git.unlanded(&project, &worktree))
+                .await
+                .map_err(RpcError::internal)?
+        else {
+            return Ok(Some(ClearRefusal::WorktreeUnchecked));
+        };
         Ok(if stopped && dirty != 0 {
             Some(ClearRefusal::DirtyWorktree)
         } else if dirty != 0 || ahead != 0 {
