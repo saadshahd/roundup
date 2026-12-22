@@ -492,7 +492,7 @@ async fn h11892_approving_a_question_leaves_a_running_tool_call_running() {
     signal(&f, &id, "PreToolUse").await;
     signal(&f, &id, "PermissionRequest").await;
     assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
-    signal(&f, &id, "PreToolUse").await;
+    signal(&f, &id, "ElicitationResult").await;
     let tree = f.tree().await;
     assert_eq!(status_of(&tree, &id).kind, Kind::Working);
     assert_eq!(
