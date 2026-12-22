@@ -1,10 +1,13 @@
 """CB8787h, FC8936b: read the CPU time, footprint and threads of every roundup process (the App, each rupd, the web view, helpers and the children they start) over a window and fail above the Bar.
 
 Usage: soak.py [--build] [--seconds N]
-Exit 0 under the Bar (1% of the window; 5% with --build), 1 above it, 2 when a process vanished.
+Exit 0 under the Bar (1% of the window; 5% with --build), 1 above it or when a rupd misses 3 pings in a row (RL11661f), 2 when a process vanished.
 """
 
+import json
+import pathlib
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -12,6 +15,8 @@ import time
 WINDOW = 30 * 60
 BAR = 0.01
 BAR_BUILD = 0.05
+PING_SECONDS = 5
+PING_MISSES = 3
 
 
 def cpu_seconds(text):
@@ -114,17 +119,53 @@ def snapshot():
     return read(out.stdout, uses_app_data)
 
 
+def daemon_socket(pid):
+    out = subprocess.run(["lsof", "-p", str(pid), "-Fn"], capture_output=True, text=True)
+    lock = re.search(r"^n(.*/rupd\.lock)$", out.stdout, re.M)
+    try:
+        return json.loads(pathlib.Path(lock[1]).read_text())["socket"] if lock else None
+    except (OSError, ValueError):
+        return None
+
+
+def answers(path):
+    try:
+        with socket.socket(socket.AF_UNIX) as daemon:
+            daemon.settimeout(PING_SECONDS)
+            daemon.connect(path)
+            daemon.sendall(b'{"jsonrpc":"2.0","id":1,"method":"daemon.ping"}\n')
+            return b'"pong":true' in daemon.makefile("rb").readline()
+    except OSError:
+        return False
+
+
+def silent_daemons(sockets, window, answers=answers, clock=time.monotonic, sleep=time.sleep):
+    end = clock() + window
+    missed = dict.fromkeys(sockets, 0)
+    silent = set()
+    while (asked := clock()) < end:
+        for pid, path in sockets.items():
+            missed[pid] = 0 if answers(path) else missed[pid] + 1
+            if missed[pid] == PING_MISSES:
+                silent.add(pid)
+        sleep(max(min(asked + PING_SECONDS, end) - clock(), 0))
+    return sorted(silent)
+
+
 def main(argv):
     build = "--build" in argv
     window = float(argv[argv.index("--seconds") + 1]) if "--seconds" in argv else WINDOW
     start = snapshot()
-    time.sleep(window)
+    daemons = [pid for pid, (name, _) in start.items() if name == "rupd"]
+    sockets = {pid: path for pid in daemons if (path := daemon_socket(pid))}
+    silent = silent_daemons(sockets, window)
     end = snapshot()
     sizes = {pid: mb for pid in end if (mb := footprint_mb(pid)) is not None}
     counts = {pid: n for pid in end if (n := thread_count(pid)) is not None}
     code, lines = judge(start, end, window, build, sizes, counts)
+    lines += [f"rupd {pid} did not answer {PING_MISSES} pings in a row" for pid in silent]
     print("\n".join(lines))
-    return code
+    return code or (1 if silent else 0)
 
 
 if __name__ == "__main__":

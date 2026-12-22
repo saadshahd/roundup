@@ -29,6 +29,7 @@ pub(crate) fn invoke_handler<R: Runtime>()
         open_project,
         canonical_project_path,
         close_project,
+        stop_stuck_daemon,
         exit_for_update,
         updates,
         check_updates,
@@ -104,6 +105,11 @@ async fn open_project<R: Runtime>(
     path: String,
 ) -> Result<Project, RpcError> {
     state.open_project(&app, Path::new(&path)).await
+}
+
+#[tauri::command]
+async fn stop_stuck_daemon(state: State<'_, AppState>, path: String) -> Result<(), RpcError> {
+    state.stop_stuck_daemon(Path::new(&path)).await
 }
 
 #[tauri::command(async)]
