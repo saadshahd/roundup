@@ -412,6 +412,10 @@ async fn a4665_failed_start_retries_same_request() {
 }
 
 async fn nested(run: &mut Run, prompt: &str) -> (String, rpc::Client) {
+    nested_on(run, prompt, None).await
+}
+
+pub async fn nested_on(run: &mut Run, prompt: &str, engine: Option<&str>) -> (String, rpc::Client) {
     let starter = run.child.clone();
     let agent = rpc::Client::connect(&run.daemon.socket).await.unwrap();
     agent
@@ -424,7 +428,7 @@ async fn nested(run: &mut Run, prompt: &str) -> (String, rpc::Client) {
     let node = agent
         .request(
             "agent.spawn",
-            json!({"name":"Shape pad naming","cwd":run.dir.path(),"role":"mode","prompt":prompt}),
+            json!({"name":"Shape pad naming","cwd":run.dir.path(),"role":"mode","prompt":prompt,"engine":engine}),
         )
         .await
         .unwrap();
@@ -436,7 +440,7 @@ async fn nested(run: &mut Run, prompt: &str) -> (String, rpc::Client) {
     (starter, agent)
 }
 
-async fn row(run: &Run, id: &str) -> Value {
+pub async fn row(run: &Run, id: &str) -> Value {
     let tree = run.user.request("rail.tree", ()).await.unwrap();
     tree.as_array()
         .unwrap()
