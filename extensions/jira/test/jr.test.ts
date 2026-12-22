@@ -174,11 +174,15 @@ describe("JR1", () => {
 		expect(await answering(500, "<html>")).toEqual({ ok: false, failure: { kind: "failed", line: "/rest/api/3/myself answered 500" } });
 		expect(await answering(200, "<html>")).toEqual({ ok: false, failure: { kind: "failed", line: "/rest/api/3/myself did not answer the JSON read" } });
 
-		const unreachable = jiraOf(async () => {
-			throw new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo"), { code: "ENOTFOUND" }) });
-		});
+		const throwing = (message: string, code: string | number) =>
+			jiraOf(async () => {
+				throw new TypeError("fetch failed", { cause: Object.assign(new Error(message), { code }) });
+			}).read();
 
-		expect(await unreachable.read()).toEqual({ ok: false, failure: { kind: "unreachable", line: "acme.atlassian.net: ENOTFOUND" } });
+		expect(await throwing("getaddrinfo ENOTFOUND", "ENOTFOUND")).toEqual({ ok: false, failure: { kind: "unreachable", line: "acme.atlassian.net: getaddrinfo ENOTFOUND" } });
+		expect(await throwing("", "ECONNREFUSED")).toEqual({ ok: false, failure: { kind: "unreachable", line: "acme.atlassian.net: ECONNREFUSED" } });
+		expect(await throwing("Request was cancelled.", 0)).toEqual({ ok: false, failure: { kind: "unreachable", line: "acme.atlassian.net: Request was cancelled." } });
+		expect(await throwing("self-signed certificate in certificate chain", "SELF_SIGNED_CERT_IN_CHAIN")).toEqual({ ok: false, failure: { kind: "untrusted", line: "acme.atlassian.net: self-signed certificate in certificate chain" } });
 	});
 });
 
@@ -198,7 +202,7 @@ describe("JR2", () => {
 	});
 
 	it("jr2_a_failed_call_shows_its_line", () => {
-		for (const kind of ["forbidden", "unreachable", "failed"] as const) expect(lone(panelOf({ failure: { kind, line: "boom" } }))).toContain("boom");
+		for (const kind of ["forbidden", "unreachable", "untrusted", "failed"] as const) expect(lone(panelOf({ failure: { kind, line: "boom" } }))).toContain("boom");
 	});
 });
 

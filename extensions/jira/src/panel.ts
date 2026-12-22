@@ -33,6 +33,8 @@ const lineOf = (failure: Failure): string => {
 			return `Your Jira account may not read this: ${failure.line}`;
 		case "unreachable":
 			return `Jira could not be reached at ${failure.line}`;
+		case "untrusted":
+			return `This Mac does not trust the certificate of ${failure.line}`;
 		case "failed":
 			return `Jira could not be read: ${failure.line}`;
 	}

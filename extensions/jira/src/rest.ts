@@ -23,6 +23,7 @@ export type Failure =
 	| { readonly kind: "signed-out" }
 	| { readonly kind: "forbidden"; readonly line: string }
 	| { readonly kind: "unreachable"; readonly line: string }
+	| { readonly kind: "untrusted"; readonly line: string }
 	| { readonly kind: "failed"; readonly line: string };
 
 export type Reply<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly failure: Failure };
@@ -68,7 +69,9 @@ const Issue = z.object({
 
 const Refusal = z.object({ errorMessages: z.array(z.string()) });
 
-const Thrown = z.union([z.object({ cause: z.object({ code: z.string() }) }).transform(({ cause }) => cause.code), z.object({ message: z.string() }).transform(({ message }) => message)]);
+const Thrown = z.object({ message: z.string(), cause: z.object({ message: z.string(), code: z.string().optional().catch(undefined) }).optional().catch(undefined) });
+
+const UNTRUSTED = /CERT|LEAF_SIGNATURE/;
 
 const Page = z.object({ total: z.number().optional(), isLast: z.boolean().optional() });
 
@@ -80,7 +83,7 @@ const SprintPage = z.object({ values: z.array(ActiveSprint) });
 
 const hostOf = (site: string): string => site.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
 
-const failed = (kind: "forbidden" | "unreachable" | "failed", line: string): Reply<never> => ({ ok: false, failure: { kind, line } });
+const failed = (kind: "forbidden" | "unreachable" | "untrusted" | "failed", line: string): Reply<never> => ({ ok: false, failure: { kind, line } });
 
 const refused = async (path: string, response: Response): Promise<Reply<never>> => {
 	if (response.status === 401) return { ok: false, failure: { kind: "signed-out" } };
@@ -106,7 +109,10 @@ const getter =
 
 			return read.success ? { ok: true, value: read.data } : failed("failed", `${path} did not answer the JSON read`);
 		} catch (error) {
-			return failed("unreachable", `${host}: ${Thrown.parse(error)}`);
+			const { message, cause } = Thrown.parse(error);
+			const code = cause?.code ?? "";
+
+			return failed(UNTRUSTED.test(code) ? "untrusted" : "unreachable", `${host}: ${cause?.message || code || message}`);
 		}
 	};
 
