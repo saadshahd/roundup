@@ -90,17 +90,29 @@ pub(crate) fn opening(
     })
 }
 
-/// DCL9: an Agent's spawn names Job, Consult or Mode; the user's names none.
+const ROLE_NEED: &str = "a `role`: `job` for one bounded outcome that ends with a report, \
+     `consult` for a Subagent that answers questions and rests, `mode` for a Mode under you that \
+     keeps a first prompt and asks the user";
+const ORDER_NEED: &str = "an `order` with the ask, the done condition and the limits; add it, \
+     and keep the working detail in `prompt`";
+
+/// DCL9, SPR1: an Agent's spawn names Job, Consult or Mode and every missing field at once.
 pub(crate) fn check_role(
     role: Option<contracts::agent::SpawnRole>,
     by_agent: bool,
+    lacks_order: bool,
 ) -> Result<Option<contracts::agent::SpawnRole>, RpcError> {
-    if by_agent && role.is_none() {
+    if by_agent && (role.is_none() || lacks_order) {
+        let mut needs = Vec::new();
+        if role.is_none() {
+            needs.push(ROLE_NEED);
+        }
+        if lacks_order {
+            needs.push(ORDER_NEED);
+        }
         return Err(RpcError::new(
             code::INVALID_PARAMS,
-            "an Agent's spawn needs a `role`: `job` for one bounded outcome that ends with a \
-             report, `consult` for a Subagent that answers questions and rests, `mode` for a \
-             Mode under you that keeps a first prompt and asks the user",
+            format!("an Agent's spawn needs {}", needs.join("; and ")),
         ));
     }
     if !by_agent && role.is_some() {
@@ -158,8 +170,7 @@ pub(crate) fn order_of(
         (Some(_), None) if by_agent => {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
-                "an Agent's spawn needs an `order` with the ask, the done condition and the \
-                 limits; add it, and keep the working detail in `prompt`",
+                format!("an Agent's spawn needs {ORDER_NEED}"),
             ));
         }
         (Some(prompt), None) => (Some(Order::work(&prompt)), None),

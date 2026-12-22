@@ -16,7 +16,7 @@ import { AllExtensions } from "./AllExtensions";
 
 type ExtensionEntry = { dir: string; name: string };
 
-/** HU10: each Extension in this Project that declares settings; one that declares none has no page. */
+/** HU10, JR22: each Extension in this Project with a switch; `extension.settings` refuses the others. */
 export const createExtensionEntries = (connection: () => ConnectedProject | undefined) => {
   const [entries, setEntries] = createSignal<ExtensionEntry[]>([]);
 
@@ -38,7 +38,7 @@ export const createExtensionEntries = (connection: () => ConnectedProject | unde
             return null;
           });
 
-          if (read && read.settings.length > 0) found.push({ dir, name });
+          if (read) found.push({ dir, name });
         }
       } catch (error) {
         logFailure("extension.capabilities", error);
@@ -207,7 +207,7 @@ const ALL = "extensions:all";
 
 const tabOf = (dir: string) => `extension:${dir}`;
 
-/** HU10: the Extensions category of the Settings list, after General: one item per Extension that declares settings. */
+/** HU10: the Extensions category of the Settings list, after General: one item per Extension with a switch. */
 export const ExtensionTabs = (props: { entries: ExtensionEntry[] }) => (
   <>
     <div class="settings-category" aria-hidden="true">{copy.categoryExtensions(props.entries.length)}</div>
