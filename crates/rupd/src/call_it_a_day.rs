@@ -1,7 +1,7 @@
 //! PU3: `agent.callItADay` asks every live Agent under a scope for its pickup note, then stops it.
 use crate::*;
 use contracts::EventData;
-use contracts::agent::{CallItADayParams, CalledItADay, DayEnded, NodeKind};
+use contracts::agent::{CallItADayParams, CalledItADay, DayEnded, DayKept, NodeKind};
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -36,12 +36,44 @@ impl Daemon {
         }
         let index = crate::rail_index::RailIndex::new(&rail);
         let reports = crate::context_handoff::Reports::new(self);
+        let open_jobs: HashSet<String> = match self.sender.get() {
+            Some(messages) => self
+                .agents
+                .open_jobs(|agent| {
+                    Ok(messages
+                        .result_reports(agent)?
+                        .into_iter()
+                        .map(|report| report.attempt)
+                        .collect())
+                })?
+                .into_iter()
+                .map(|job| job.id)
+                .collect(),
+            None => HashSet::new(),
+        };
+        let live: Vec<&contracts::agent::RailNode> = rail
+            .iter()
+            .filter(|n| {
+                n.kind() == NodeKind::Agent
+                    && index.is_under(n, &scope)
+                    && self.agents.live_agent(&n.id)
+            })
+            .collect();
+        let kept: Vec<DayKept> = live
+            .iter()
+            .filter(|n| open_jobs.contains(&n.id))
+            .map(|n| DayKept {
+                id: n.id.clone(),
+                reason: contracts::workstream::ClearRefusal::Unreported,
+            })
+            .collect();
         let asked: Vec<String> = rail
             .iter()
             .filter(|n| {
                 n.kind() == NodeKind::Agent
                     && index.is_under(n, &scope)
                     && self.agents.live_agent(&n.id)
+                    && !open_jobs.contains(&n.id)
                     && !reports.waiting(&n.id)
                     && n.status().map(|s| s.kind) != Some(contracts::Kind::NeedsYou)
             })
@@ -63,7 +95,7 @@ impl Daemon {
         if !asked.is_empty() {
             tokio::spawn(day.run(waiting, busy));
         }
-        Ok(CalledItADay { asked })
+        Ok(CalledItADay { asked, kept })
     }
 }
 

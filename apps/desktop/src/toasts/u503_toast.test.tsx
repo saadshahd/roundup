@@ -23,15 +23,13 @@ it("u503_shared_toast_preserves_lifecycle", async () => {
 
   const card = screen.getByRole("button", { name: "scout: Needs you" });
 
-  // Hover and focus hold the time; leaving resumes from what was left, not from five seconds.
+  // The pointer holds the time and focus does not; leaving resumes from what was left, not from five seconds.
   await vi.advanceTimersByTimeAsync(3000);
   fireEvent.pointerEnter(screen.getByRole("region"));
   card.focus();
   await vi.advanceTimersByTimeAsync(8000);
-  fireEvent.pointerLeave(screen.getByRole("region"));
-  await vi.advanceTimersByTimeAsync(8000);
   expect(toasts()).toHaveLength(1);
-  card.blur();
+  fireEvent.pointerLeave(screen.getByRole("region"));
   await vi.advanceTimersByTimeAsync(1900);
   expect(toasts()).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(400);

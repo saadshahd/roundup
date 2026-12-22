@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use contracts::extension::{Capability, SettingKind};
+use contracts::extension::{Capability, SetOnParams, SetSettingParams, SettingKind};
 use contracts::extension_install::{
     CommitParams, ExtensionSource, RemoveParams, SetSecretParams, StageParams,
 };
@@ -488,6 +488,142 @@ async fn xm10_reset_a_bundled_extension_leaves_it_listed_and_off() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].source, ExtensionSource::Bundled);
     assert!(!rows[0].on);
+}
+
+async fn project(extensions: &Path) -> Fx {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data");
+    let (mut daemon, watchers) = Daemon::open(&data).unwrap();
+    let mut host = crate::extensions::Host::for_test(
+        extensions.to_path_buf(),
+        "node",
+        Duration::from_secs(10),
+    );
+    let secrets = Arc::new(crate::extensions::secrets::Memory::default());
+    host.secrets = Arc::clone(&secrets) as _;
+    daemon.extensions = host;
+    let daemon = Arc::new(daemon);
+    let (events, _) = daemon.subscribe();
+    let socket = root.path().join("ext.sock");
+    tokio::spawn(crate::serve(
+        UnixListener::bind(&socket).unwrap(),
+        Arc::clone(&daemon),
+        watchers,
+    ));
+    Fx {
+        root,
+        socket,
+        daemon,
+        secrets,
+        events,
+    }
+}
+
+#[tokio::test]
+async fn xm26_an_app_wide_extension_is_on_in_every_project() {
+    let shared = tempfile::tempdir().unwrap();
+    for (folder, scope) in [("everywhere", Some("app")), ("here", None)] {
+        let dir = extensions(shared.path()).join(folder);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut manifest = json!({
+            "name": folder, "module": "index.mjs", "permissions": [], "uses": ["decide"],
+            "settings": [
+                {"name": "model", "label": "Model", "type": "text", "default": "a"},
+                {"name": "stopJudge", "label": "Stop judge", "type": "bool", "default": false},
+            ],
+        });
+        if let Some(scope) = scope {
+            manifest["scope"] = scope.into();
+        }
+        std::fs::write(dir.join("rup-extension.json"), manifest.to_string()).unwrap();
+        std::fs::write(dir.join("index.mjs"), "export function register() {}").unwrap();
+    }
+    crate::extensions::approvals::Approvals::load(Some(shared.path().join("extension-approvals.json")))
+        .record("everywhere", "everywhere", &[Capability::Decide])
+        .unwrap();
+    let first = project(&extensions(shared.path())).await;
+    let second = project(&extensions(shared.path())).await;
+    for dir in ["everywhere", "here"] {
+        loaded(&first, dir).await;
+        loaded(&second, dir).await;
+    }
+    for dir in ["everywhere", "here"] {
+        let host = &first.daemon.extensions;
+        host.set_on(&SetOnParams {
+            dir: dir.into(),
+            on: true,
+        })
+        .unwrap()
+        .await
+        .unwrap();
+        host.set_setting(
+            &first.daemon,
+            SetSettingParams {
+                dir: dir.into(),
+                name: "model".into(),
+                value: "b".into(),
+            },
+        )
+        .unwrap();
+    }
+    let there = |dir: &str| {
+        let read = second
+            .daemon
+            .extensions
+            .settings(&second.daemon, dir)
+            .unwrap();
+        (read.on, read.settings[0].value.clone())
+    };
+    assert_eq!(there("everywhere"), (true, json!("b")));
+    assert_eq!(there("here"), (false, json!("a")));
+    let runs = || {
+        let state = second.daemon.extensions.state.lock();
+        state.loaded["everywhere"].live.is_some()
+    };
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
+    for _ in 0..100 {
+        if runs() {
+            break;
+        }
+        tick.tick().await;
+    }
+    assert!(runs(), "the other Project's Daemon never loaded it");
+    for judges in [true, false] {
+        let params = SetSettingParams {
+            dir: "everywhere".into(),
+            name: "stopJudge".into(),
+            value: judges.into(),
+        };
+        first
+            .daemon
+            .extensions
+            .set_setting(&first.daemon, params)
+            .unwrap();
+        let heard = || {
+            let deciders = second.daemon.extensions.deciders();
+            deciders.iter().any(|(.., toggles)| toggles.stop_judge) == judges
+        };
+        for _ in 0..100 {
+            if heard() {
+                break;
+            }
+            tick.tick().await;
+        }
+        assert!(heard(), "the other Project's Daemon kept the old switch");
+    }
+    second
+        .daemon
+        .extensions
+        .remove(&RemoveParams {
+            dir: "everywhere".into(),
+        })
+        .unwrap()
+        .await
+        .unwrap();
+    assert!(
+        !crate::extensions::Host::is_on(&first.daemon, "everywhere"),
+        "Remove drops the state every Project reads"
+    );
 }
 
 #[test]

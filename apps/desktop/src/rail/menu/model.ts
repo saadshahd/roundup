@@ -214,7 +214,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     const lift = rail.hide(leaving ?? ids);
     close();
 
-    void storage.undo.removeRailSelection(ids, nodes.map(node => node.name).join(", "), "rail").then(async done => {
+    void storage.undo.removeRailSelection(ids, nodes[0].name + (nodes.length > 1 ? copy.andMore(nodes.length - 1) : ""), "rail").then(async done => {
       if (done) {
         rail.keepRemoved(leaving ?? ids);
         await rail.refresh();

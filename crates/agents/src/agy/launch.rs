@@ -7,11 +7,8 @@
 use crate::Role;
 use crate::brief;
 use crate::claude_code::Permission;
-use crate::guard::marks::PROJECT_DATA;
 use crate::id::{AgentId, is_uuid};
-use crate::launch_files::{
-    discard_dir, is_symlink, path_with, replace_file, replace_text, resolve,
-};
+use crate::launch_files::{Bin, Start, discard_dir, is_symlink, replace_file, replace_text};
 use crate::plugins::{PLUGINS, materialize_selected};
 use contracts::agent::PermissionMode;
 use rpc::{RpcError, code};
@@ -22,7 +19,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-const BIN_VARIABLE: &str = "ROUNDUP_AGY_BIN";
+pub(crate) const BIN: Bin = Bin {
+    variable: "ROUNDUP_AGY_BIN",
+    name: "agy",
+    product: "agy",
+};
 /// AY7: enables agy 1.5.27's OSC 7501 status reports without waiting on the startup probe,
 /// unless the user already configured it in their environment (P4).
 const OSC7501_VARIABLE: &str = "AGY_CLI_OSC7501";
@@ -67,19 +68,6 @@ pub(crate) struct Request<'a> {
     pub extra_dirs: &'a [String],
 }
 
-/// `ROUNDUP_AGY_BIN`, else `agy`; a variable set to nothing counts as unset.
-pub(super) fn bin(var: impl Fn(&str) -> Option<OsString>) -> OsString {
-    var(BIN_VARIABLE)
-        .filter(|bin| !bin.is_empty())
-        .unwrap_or_else(|| "agy".into())
-}
-
-/// [`bin`] as this process's environment has it.
-#[cfg(not(any(test, feature = "test-support")))]
-pub(super) fn env_bin() -> OsString {
-    bin(|name| std::env::var_os(name))
-}
-
 /// The folder an Agent's launch files go in: in the temp folder, whose path sorts after any
 /// Agent's cwd (see `launch`), named by its Project and id.
 fn launch_dir(var: &impl Fn(&str) -> Option<OsString>, data: &Path, id: AgentId) -> PathBuf {
@@ -121,26 +109,18 @@ pub(super) fn launch_with(
             "{conversation:?} is not a conversation id"
         )));
     }
-    let id = AgentId::parse(request.id)
-        .ok_or_else(|| invalid(format!("{:?} is not a node id", request.id)))?;
-    let program = resolve(&bin(&var), var("PATH").as_ref(), "agy", BIN_VARIABLE)?;
-    let cwd = request
-        .cwd
-        .canonicalize()
-        .map_err(|err| invalid(format!("cwd {} is unusable: {err}", request.cwd.display())))?;
-    if !cwd.is_dir() {
-        return Err(invalid(format!("cwd {} is not a folder", cwd.display())));
-    }
-    let rup_dir = request
-        .rup
-        .parent()
-        .filter(|dir| request.rup.is_absolute() && dir.is_absolute())
-        .ok_or_else(|| {
-            RpcError::internal(format!(
-                "rup is not at an absolute path: {}",
-                request.rup.display()
-            ))
-        })?;
+    let Start {
+        id,
+        program,
+        cwd,
+        mut env,
+    } = Start::checked(
+        &BIN,
+        &var,
+        (request.id, request.data),
+        request.cwd,
+        request.rup,
+    )?;
     // agy runs the Agent in the first of its workspace folders in sorted order, and ours must
     // not be it: refuse a cwd our folder does not sort after, never run in the wrong folder.
     let dir = launch_dir(&var, request.data, id);
@@ -194,15 +174,6 @@ pub(super) fn launch_with(
         // `=` keeps a prompt that starts with a dash from reading as a flag.
         argv.push(format!("--prompt-interactive={prompt}"));
     }
-    let mut env = BTreeMap::from([
-        ("ROUNDUP_AGENT_ID".to_owned(), id.to_string()),
-        ("ROUNDUP_AGENT".to_owned(), id.to_string()),
-        (
-            PROJECT_DATA.to_owned(),
-            request.data.to_string_lossy().into_owned(),
-        ),
-        ("PATH".to_owned(), path_with(rup_dir, var("PATH"))),
-    ]);
     if var(OSC7501_VARIABLE).is_none_or(|value| value.is_empty()) {
         env.insert(OSC7501_VARIABLE.to_owned(), "on".to_owned());
     }
@@ -224,7 +195,7 @@ fn write_launch_files(
             format!("{} is a symlink", dir.display()),
         ));
     }
-    remove(dir).map_err(RpcError::internal)?;
+    discard_dir(dir).map_err(RpcError::internal)?;
     let quoted = |text: &str| try_quote(text).map(|text| text.into_owned());
     let (rup, id_text, attempt) = (
         request
@@ -389,13 +360,6 @@ fn user_enabled_plugins(home: Option<&Path>) -> BTreeSet<String> {
         }
     }
     enabled
-}
-
-fn remove(path: &Path) -> std::io::Result<()> {
-    match std::fs::remove_dir_all(path) {
-        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
-        _ => Ok(()),
-    }
 }
 
 /// Delete what `launch` wrote for Agent `id`, and nothing beside it.

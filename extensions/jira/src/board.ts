@@ -1,14 +1,14 @@
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import type { Filter } from "./model.ts";
 import { type Linked, panelOf } from "./panel.ts";
-import { type Exec, type Read, readJira } from "./twg.ts";
+import type { Jira, Read } from "./rest.ts";
 
 const EVERY_MS = 60_000;
 
 export type Agent = { readonly id: string; readonly name: string; readonly state: string };
 
 export type Host = {
-	readonly exec: Exec;
+	readonly jira: Jira;
 	readonly show: (panel: Panel) => Promise<void>;
 	readonly agents: () => Promise<readonly Agent[]>;
 	readonly filter: () => Promise<Filter | null>;
@@ -59,7 +59,7 @@ export const createBoard = (host: Host) => {
 			do {
 				again = false;
 
-				const read = await readJira(host.exec);
+				const read = await host.jira.read();
 
 				if (!selected) return;
 

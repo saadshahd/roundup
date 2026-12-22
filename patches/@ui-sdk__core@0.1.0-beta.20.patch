@@ -1,36 +1,106 @@
 diff --git a/dist/components/toast/toast-api.js b/dist/components/toast/toast-api.js
-index bbf13c93188817461b199085481e9ef682039c6c..9554c2c365dacedfefee62bfbca6d7bc09f0ebfe 100644
+index bbf13c93188817461b199085481e9ef682039c6c..4d7327aae65ce53d46f5314a0c2cc591357ca44c 100644
 --- a/dist/components/toast/toast-api.js
 +++ b/dist/components/toast/toast-api.js
-@@ -238,7 +238,14 @@ function toastRegionApiBody(context) {
-     const { items } = store.get();
-     const open = elements(context, "root").filter(({ el, key }) => el === closing || !findItem(items, key)?.leaving).map(({ el }) => el);
-     const fallback = returnTarget?.isConnected ? returnTarget : void 0;
+@@ -25,7 +25,6 @@ import { textOf } from "../../foundation/text/typeahead.js";
+ import { registerShortcut } from "../../foundation/shortcuts/shortcuts.js";
+ import {
+   addToastStyles,
+-  focusAfterClose,
+   naturalHeight,
+   pressedText,
+   stackLayout,
+@@ -234,11 +233,13 @@ function toastRegionApiBody(context) {
+     }
+     layout();
+   }
++  // Focus goes back where the user had it, never on to another toast.
+   function moveFocusFrom(closing) {
+-    const { items } = store.get();
+-    const open = elements(context, "root").filter(({ el, key }) => el === closing || !findItem(items, key)?.leaving).map(({ el }) => el);
+-    const fallback = returnTarget?.isConnected ? returnTarget : void 0;
 -    focusAfterClose(open, closing, fallback)?.focus({ preventScroll: true });
-+    const next = focusAfterClose(open, closing, fallback);
-+    if (next) {
-+      next.focus({ preventScroll: true });
++    if (returnTarget?.isConnected) {
++      returnTarget.focus({ preventScroll: true });
 +      return;
 +    }
-+    // Nowhere to move focus: let it go now, as a removed element fires no
-+    // focusout and the "focus-in" pause would hold every later toast.
 +    activeElement(closing.ownerDocument)?.blur();
    }
    function layout() {
      const region = element("region");
+@@ -354,7 +355,7 @@ function toastRegionApiBody(context) {
+       connect(),
+       bindPersistentLayer(el),
+       trackKeyboard(el),
+-      // The user's attention: each kind pauses the timers on its own.
++      // Only the pointer pauses the timers: focus and a window in the background do not.
+       watchAttention(el, {
+         hover: (hovered) => {
+           store.set({ hovered });
+@@ -365,20 +366,14 @@ function toastRegionApiBody(context) {
+           }
+         },
+         focus: (focused, from) => {
+-          if (focused && !store.get().focused && from) {
+-            returnTarget = from;
++          if (focused && !store.get().focused) {
++            returnTarget = from ?? null;
+           }
+           if (!focused) {
+             enteredByShortcut = false;
+           }
+           store.set({ focused });
+-          if (focused) {
+-            pause("focus-in");
+-          } else {
+-            resume("focus-in");
+-          }
+-        },
+-        away: (reason, away) => away ? pause(reason) : resume(reason)
++        }
+       })
+     ];
+     let shortcut = null;
+@@ -405,14 +400,7 @@ function toastRegionApiBody(context) {
+     layout();
+     return () => {
+       cleanups.forEach((cleanup) => cleanup());
+-      for (const reason of [
+-        "item-hover",
+-        "focus-in",
+-        "window-blur",
+-        "page-hide"
+-      ]) {
+-        resume(reason);
+-      }
++      resume("item-hover");
+       store.set({ hovered: false, focused: false });
+     };
+   }
+diff --git a/dist/components/toast/toast-dom.d.ts b/dist/components/toast/toast-dom.d.ts
+index 92725cea7582c496d435f8ebea822db9161a3ba9..50b8151ae8e7b8834e2dfdf1dcffc3e326313ac5 100644
+--- a/dist/components/toast/toast-dom.d.ts
++++ b/dist/components/toast/toast-dom.d.ts
+@@ -55,6 +55,5 @@ declare function pressedText(event: PointerEvent): boolean;
+ declare function watchAttention(el: HTMLElement, report: {
+     hover: (hovered: boolean) => void;
+     focus: (focused: boolean, from?: HTMLElement) => void;
+-    away: (reason: "window-blur" | "page-hide", away: boolean) => void;
+ }): () => void;
+ export { addToastStyles, focusAfterClose, naturalHeight, pressedText, stackLayout, swipeDirections, watchAttention, writeHeight, };
 diff --git a/dist/components/toast/toast-dom.js b/dist/components/toast/toast-dom.js
-index 3b7fcf9309184393c824e929ea514a146728787a..f73fc3454f9e8aab37019cca65426e7a21da7225 100644
+index 3b7fcf9309184393c824e929ea514a146728787a..2184d55eefa4871834cc5eb38387afa2a72697ed 100644
 --- a/dist/components/toast/toast-dom.js
 +++ b/dist/components/toast/toast-dom.js
-@@ -101,6 +101,7 @@ function watchAttention(el, report) {
+@@ -100,7 +100,6 @@ function pressedText(event) {
+ function watchAttention(el, report) {
    const doc = el.ownerDocument;
    const view = doc.defaultView ?? window;
-   const onVisibility = () => report.away("page-hide", doc.visibilityState === "hidden");
-+  let blurCheck;
+-  const onVisibility = () => report.away("page-hide", doc.visibilityState === "hidden");
    const offs = [
      on(
        el,
-@@ -125,20 +126,25 @@ function watchAttention(el, report) {
+@@ -125,23 +124,10 @@ function watchAttention(el, report) {
          () => (!doc.hasFocus() || !el.contains(doc.activeElement)) && report.focus(false)
        );
      }),
@@ -38,31 +108,50 @@ index 3b7fcf9309184393c824e929ea514a146728787a..f73fc3454f9e8aab37019cca65426e7a
 -      view,
 -      "blur",
 -      () => setTimeout(
-+    // The blur check waits a task, so a focus that comes back first cancels
-+    // it; otherwise the late check pauses every timer until the next focus.
-+    on(view, "blur", () => {
-+      clearTimeout(blurCheck);
-+      blurCheck = setTimeout(
-         () => doc.activeElement?.tagName !== "IFRAME" && report.away("window-blur", true)
+-        () => doc.activeElement?.tagName !== "IFRAME" && report.away("window-blur", true)
 -      )
 -    ),
 -    on(view, "focus", () => report.away("window-blur", false))
-+      );
-+    }),
-+    on(view, "focus", () => {
-+      clearTimeout(blurCheck);
-+      report.away("window-blur", false);
-+    })
++    // A window that loses the pointer to another app fires no pointerleave.
++    on(view, "blur", () => report.hover(false))
    ];
-   doc.addEventListener("visibilitychange", onVisibility);
-   if (doc.visibilityState === "hidden") {
-     report.away("page-hide", true);
-   }
-   return () => {
-+    clearTimeout(blurCheck);
-     offs.forEach((off) => off());
-     doc.removeEventListener("visibilitychange", onVisibility);
-   };
+-  doc.addEventListener("visibilitychange", onVisibility);
+-  if (doc.visibilityState === "hidden") {
+-    report.away("page-hide", true);
+-  }
+-  return () => {
+-    offs.forEach((off) => off());
+-    doc.removeEventListener("visibilitychange", onVisibility);
+-  };
++  return () => offs.forEach((off) => off());
+ }
+ export {
+   addToastStyles,
+diff --git a/dist/components/toast/toast-parts.js b/dist/components/toast/toast-parts.js
+index 41e072c2ecab77a94be6580586b8eb14ecf620e7..b8f93a399947e1c95d451191610b5113b645028e 100644
+--- a/dist/components/toast/toast-parts.js
++++ b/dist/components/toast/toast-parts.js
+@@ -57,6 +57,7 @@ var toastSlots = (slot) => ({
+         index: item?.index ?? 0,
+         front: !!item && item.index === 0,
+         expanded: isExpanded(state),
++        hovered: state.hovered,
+         // A part can render once more after its toast left the region.
+         leaving: !item || item.leaving
+       };
+diff --git a/dist/components/toast/toast.d.ts b/dist/components/toast/toast.d.ts
+index 257916da0906da2204d9ef2a20e2d4330fb5619e..64733b716010a0bc0a0367580ecfe1dd446417c8 100644
+--- a/dist/components/toast/toast.d.ts
++++ b/dist/components/toast/toast.d.ts
+@@ -81,6 +81,8 @@ type ToastState = {
+     front: boolean;
+     /** Whether the stack is expanded. */
+     expanded: boolean;
++    /** Whether the pointer is over the stack, which pauses every timer. */
++    hovered: boolean;
+     /** Whether it's animating out. */
+     leaving: boolean;
+ };
 diff --git a/dist/components/tooltip/tooltip.js b/dist/components/tooltip/tooltip.js
 index 3ba69edee5ca91c4218375c2c0be762009156bf0..a712d84aaed7204e211114624dd35213ee767500 100644
 --- a/dist/components/tooltip/tooltip.js

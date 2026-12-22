@@ -435,6 +435,16 @@ pub struct CallItADayParams {
 #[schemars(description = "PU3: the Agents the call asked for their notes.")]
 pub struct CalledItADay {
     pub asked: Vec<String>,
+    #[schemars(description = "SW11629c: the Agents the call left alone, each with its reason.")]
+    #[serde(default)]
+    pub kept: Vec<DayKept>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "SW11629c: an Agent a call it a day did not ask and why.")]
+pub struct DayKept {
+    pub id: String,
+    pub reason: crate::workstream::ClearRefusal,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
