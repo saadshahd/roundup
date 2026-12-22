@@ -78,20 +78,11 @@ impl Agents {
             };
             let mode = rail.insert_agent(crate::rail::NewAgent {
                 name,
-                parent: None,
-                work: None,
-                start_attribution: None,
-                visibility: contracts::agent::RailVisibility::default(),
-                spawn_prompt: None,
-                spawner: None,
-                role: None,
                 engine: agent.engine().as_deref(),
                 model: agent.model().as_deref(),
                 effort: agent.effort().as_deref(),
-                route_reason: None,
                 mode_prompt: Some(&prompt),
-                pin: None,
-                machine: None,
+                ..Default::default()
             })?;
             rail.set_user_named(crate::rail::agent_id(&mode.id)?)?;
             mode
@@ -135,20 +126,9 @@ impl Agents {
         let mut rail = self.shared.rail();
         let mode = rail.insert_agent(crate::rail::NewAgent {
             name,
-            parent: None,
-            work: None,
             start_attribution: start_attribution.as_ref(),
-            visibility: contracts::agent::RailVisibility::default(),
-            spawn_prompt: None,
-            spawner: None,
-            role: None,
-            engine: None,
-            model: None,
-            effort: None,
-            route_reason: None,
             mode_prompt: Some(&prompt),
-            pin: None,
-            machine: None,
+            ..Default::default()
         })?;
         rail.set_user_named(crate::rail::agent_id(&mode.id)?)?;
         drop(rail);

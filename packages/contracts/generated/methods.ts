@@ -82,6 +82,7 @@ import type { PlaceParams as ask_PlaceParams } from "./ask/PlaceParams";
 import type { PlacedPart as ask_PlacedPart } from "./ask/PlacedPart";
 import type { SendParams as ask_SendParams } from "./ask/SendParams";
 import type { Board as board_Board } from "./board/Board";
+import type { BoardReadParams as board_BoardReadParams } from "./board/BoardReadParams";
 import type { EditParams as board_EditParams } from "./board/EditParams";
 import type { EditResult as board_EditResult } from "./board/EditResult";
 import type { Library as board_Library } from "./board/Library";
@@ -434,7 +435,7 @@ export type RpcMethods = {
   "pad.restore": { params: pad_DeletionId; result: pad_Deletion };
   "pad.export": { params: pad_ExportParams; result: null };
   "pad.setStorage": { params: pad_SetStorageParams; result: null };
-  "board.read": { params: board_ReadParams; result: board_Board };
+  "board.read": { params: board_BoardReadParams; result: board_Board };
   "board.edit": { params: board_EditParams; result: board_EditResult };
   "board.presence": { params: board_PresenceParams; result: null };
   "board.readPresence": { params: board_ReadParams; result: board_Presence };
