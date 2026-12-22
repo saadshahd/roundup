@@ -559,5 +559,20 @@
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
+  },
+  "apps/desktop/src-tauri/src/symbols.rs": {
+    "cleanup": "Starts no executable; names the rupd symbol file only.",
+    "data": "Names rupd-<uuid>.dSYM.tar.gz files; no Daemon launch.",
+    "kind": "reference"
+  },
+  "tools/release/check.test.py": {
+    "cleanup": "Starts no executable; names the rupd symbol file only.",
+    "data": "Names rupd-<uuid>.dSYM.tar.gz files; no Daemon launch.",
+    "kind": "reference"
+  },
+  "tools/release/feed.py": {
+    "cleanup": "Starts no executable; names the rupd symbol file only.",
+    "data": "Names rupd-<uuid>.dSYM.tar.gz files; no Daemon launch.",
+    "kind": "reference"
   }
 }
