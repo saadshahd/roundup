@@ -205,7 +205,7 @@ async fn je10771a_job_with_no_unpushed_commit_gets_the_unchanged_note() {
     let note = run.note_naming("[ended]", "sub").await;
     assert_eq!(
         note,
-        "[ended] sub ended with 1 open Todos it owns and no report. Their owner is unchanged until you assign them; 0 open Todos of this Workstream are unassigned. Reconcile them."
+        "[ended] sub ended with 1 open Todos it owns and no report. Their owner is unchanged until you assign them; 0 open Todos of this Workstream are unassigned. Reconcile them. It is resumable: `agent_resume` continues its conversation."
     );
     server.abort();
     daemon.stop_terminals().await.unwrap();

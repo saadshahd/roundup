@@ -73,6 +73,8 @@ mod open;
 mod output;
 mod owner_told;
 mod phone;
+#[cfg(test)]
+mod ping_tests;
 mod pr_checks;
 mod pr_watch;
 mod program_status;
