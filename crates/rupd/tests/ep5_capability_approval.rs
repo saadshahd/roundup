@@ -224,24 +224,14 @@ async fn ep5_adding_a_capability_asks_again_for_only_the_added() {
 async fn ep5_approving_the_waiting_set_without_service_holds() {
     let fx = Fx::start(&[("hum", "hum", &["service", "panel"])]).await;
     fx.hello_granted("hum", &["service"]).await;
-    let listed = fx
-        .daemon
-        .user()
-        .await
-        .request("extension.capabilities", Value::Null)
-        .await
-        .unwrap();
-    assert_eq!(listed[0]["waiting"], json!(["panel"]));
+    fx.daemon
+        .capabilities("hum", |row| row["waiting"] == json!(["panel"]))
+        .await;
     fx.daemon.approve("hum", "hum", &["panel"]).await.unwrap();
     fx.hello_granted("hum", &["panel", "service"]).await;
-    let listed = fx
-        .daemon
-        .user()
-        .await
-        .request("extension.capabilities", Value::Null)
-        .await
-        .unwrap();
-    assert_eq!(listed[0]["waiting"], json!([]));
+    fx.daemon
+        .capabilities("hum", |row| row["waiting"] == json!([]))
+        .await;
     fx.daemon
         .approve("hum", "hum", &["service", "panel"])
         .await
