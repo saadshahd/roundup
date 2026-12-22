@@ -367,6 +367,14 @@ fn db2_a_box_link_opens_one_link_and_no_scheme_path() {
     assert_eq!(box_link("src/a.ts:42 now", &SUFFIXES), None);
 }
 
+fn opened(line: &LogicalLine, cols: usize, col: usize, row: usize) -> Option<PrintedLink> {
+    link_at(line, cols, col, row, &SUFFIXES).map(|(printed, _)| printed)
+}
+
+fn boxed_opened(line: &LogicalLine, col: usize, row: usize) -> Option<PrintedLink> {
+    boxed_link_at(line, col, row, &SUFFIXES).map(|(printed, _)| printed)
+}
+
 #[test]
 fn u365_a_plain_click_opens_once_at_its_columns() {
     let text = "go https://example.com ok";
@@ -376,19 +384,19 @@ fn u365_a_plain_click_opens_once_at_its_columns() {
     };
 
     assert_eq!(
-        link_at(&line, 80, 4, 0, false, &SUFFIXES),
+        opened(&line, 80, 4, 0),
         Some(PrintedLink::Url {
             url: "https://example.com".to_owned()
         })
     );
     assert_eq!(
-        link_at(&line, 80, 21, 0, false, &SUFFIXES),
+        opened(&line, 80, 21, 0),
         Some(PrintedLink::Url {
             url: "https://example.com".to_owned()
         })
     );
-    assert_eq!(link_at(&line, 80, 2, 0, false, &SUFFIXES), None);
-    assert_eq!(link_at(&line, 80, 22, 0, false, &SUFFIXES), None);
+    assert_eq!(opened(&line, 80, 2, 0), None);
+    assert_eq!(opened(&line, 80, 22, 0), None);
 }
 
 #[test]
@@ -412,13 +420,13 @@ fn u365_wrapped_targets_open_from_each_row_and_wide_glyphs_hold_two_columns() {
 
     assert_eq!(line.text, "https://example.com/a/very/long/link");
     assert_eq!(
-        link_at(&line, 20, 3, 1, false, &SUFFIXES),
+        opened(&line, 20, 3, 1),
         Some(PrintedLink::Url {
             url: "https://example.com/a/very/long/link".to_owned()
         })
     );
-    assert!(link_at(&line, 20, 3, 0, false, &SUFFIXES).is_some());
-    assert!(link_at(&line, 20, 16, 1, false, &SUFFIXES).is_none());
+    assert!(opened(&line, 20, 3, 0).is_some());
+    assert!(opened(&line, 20, 16, 1).is_none());
 
     let wide = vec![GridRow {
         row: 5,
@@ -469,15 +477,15 @@ fn u365_wrapped_targets_open_from_each_row_and_wide_glyphs_hold_two_columns() {
 
     assert_eq!(wide_line.text, "界⚠️ a.ts");
     assert_eq!(
-        link_at(&wide_line, 20, 5, 5, false, &SUFFIXES),
+        opened(&wide_line, 20, 5, 5),
         Some(PrintedLink::Path {
             path: "a.ts".to_owned(),
             line: None,
         })
     );
-    assert_eq!(link_at(&wide_line, 20, 4, 5, false, &SUFFIXES), None);
-    assert!(link_at(&wide_line, 20, 8, 5, false, &SUFFIXES).is_some());
-    assert_eq!(link_at(&wide_line, 20, 9, 5, false, &SUFFIXES), None);
+    assert_eq!(opened(&wide_line, 20, 4, 5), None);
+    assert!(opened(&wide_line, 20, 8, 5).is_some());
+    assert_eq!(opened(&wide_line, 20, 9, 5), None);
 }
 
 #[test]
@@ -505,15 +513,15 @@ fn u365d_boxed_rows_join_roundup_and_exclude_borders_and_tables() {
         url: "roundup://pad/Aa?x=1&y=2".to_owned(),
     });
 
-    assert_eq!(boxed_link_at(&line, 6, 10, true, &SUFFIXES), expected);
-    assert_eq!(boxed_link_at(&line, 25, 10, true, &SUFFIXES), expected);
-    assert_eq!(boxed_link_at(&line, 0, 10, true, &SUFFIXES), None);
-    assert_eq!(boxed_link_at(&line, 27, 10, true, &SUFFIXES), None);
+    assert_eq!(boxed_opened(&line, 6, 10), expected);
+    assert_eq!(boxed_opened(&line, 25, 10), expected);
+    assert_eq!(boxed_opened(&line, 0, 10), None);
+    assert_eq!(boxed_opened(&line, 27, 10), None);
 
-    assert_eq!(boxed_link_at(&line, 2, 11, true, &SUFFIXES), expected);
-    assert_eq!(boxed_link_at(&line, 5, 11, true, &SUFFIXES), expected);
-    assert_eq!(boxed_link_at(&line, 0, 11, true, &SUFFIXES), None);
-    assert_eq!(boxed_link_at(&line, 7, 11, true, &SUFFIXES), None);
+    assert_eq!(boxed_opened(&line, 2, 11), expected);
+    assert_eq!(boxed_opened(&line, 5, 11), expected);
+    assert_eq!(boxed_opened(&line, 0, 11), None);
+    assert_eq!(boxed_opened(&line, 7, 11), None);
 
     let table = GridRow {
         row: 12,
