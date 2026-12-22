@@ -32,7 +32,6 @@ pub(crate) enum Gate {
     Attested,
     RefTarget,
     Workstream,
-    /// BD4: `home` left out is the calling Agent's own Workstream.
     OwnWorkstream,
     Owner,
     /// M13: a Terminal an Agent may read.
