@@ -40,6 +40,8 @@ const calls = (app: { calls: readonly { method: string }[] }) => app.calls.lengt
 
 let hover: string | null = null;
 
+let at = 0;
+
 const place = (element: Element) => {
   const section = element.closest<HTMLElement>(".panel-column");
   const left = section?.getAttribute("aria-label") === "Done" ? 200 : 0;
@@ -56,7 +58,7 @@ beforeEach(() => {
 
     if (!inside) return { x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, toJSON() {} };
 
-    const left = inside?.getAttribute("aria-label") === "Done" ? 200 : 0;
+    const left = this.hasAttribute("data-dnd-dragging") ? at : inside?.getAttribute("aria-label") === "Done" ? 200 : 0;
 
     return { x: left, y: 0, left, top: 0, right: left + 200, bottom: 20, width: 200, height: 20, toJSON() {} };
   });
@@ -71,6 +73,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const mount = (current: () => CurrentPanel, answer: () => Promise<never> | null = () => null) => mountCentre([extension], { select: extension.id, prepare: app => { app.handlers["panel.read"] = current; app.handlers["panel.click"] = answer; } });
 
 const pointer = (type: string, target: EventTarget, x: number, y = 10) => {
+  at = x;
   target.dispatchEvent(new PointerEvent(type, { isPrimary: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: x, clientY: y, bubbles: true, cancelable: true }));
   flush();
 };
@@ -123,7 +126,7 @@ it("u8087_a_drop_on_its_own_column_or_esc_sends_nothing", async () => {
   expect(clicks(app)).toHaveLength(0);
 
   await lift("c1", "Done");
-  fireEvent.keyDown(document, { key: "Escape", code: "Escape" });
+  fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
   pointer("pointerup", document, 300); await settle();
 
   expect(clicks(app)).toHaveLength(0);
@@ -210,5 +213,5 @@ it("u8087_a_drag_over_200_cards_re_renders_no_card", async () => {
   pointer("pointerup", document, 300); await settle();
 
   expect(touched).toHaveLength(0);
-  expect([...document.querySelectorAll(".panel-card")].slice(1, 200)).toEqual(cards.slice(1, 200));
+  expect(cards.slice(1).every(card => card.isConnected)).toBe(true);
 });

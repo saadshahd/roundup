@@ -101,7 +101,7 @@ export const Board = (props: Props): JSX.Element => {
         <h3 class="panel-column-title">{column.title}</h3>
         <span class="panel-column-count">{cardsOf(column).length}</span>
       </header>
-      <div class="panel-column-cards"><For each={cardsOf(column)}>{card}</For></div>
+      <div class="panel-column-cards"><For each={cardsOf(column)}>{id => card(id)}</For></div>
     </section>}</For>
   </div>;
 };
