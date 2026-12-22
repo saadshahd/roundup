@@ -80,5 +80,4 @@
   color: var(--disabled);
   cursor: default;
 }
-/* --disabled keeps 4.5:1 on the page ground only; the chip fill is darker. */
 .hint-action:disabled .key-chip { color: var(--grey); }

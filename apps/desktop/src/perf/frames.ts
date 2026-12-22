@@ -1,6 +1,5 @@
 import type { Fixture } from "./fixture";
 
-/** `docs/motion.md`, Native performance protocol. */
 const PROTOCOL = { warmup: 10_000, sample: 60_000, idle: 30_000 };
 
 export type Windows = typeof PROTOCOL;
@@ -29,16 +28,11 @@ const unmeasured = (stage: string): Unmeasured => ({
   reason: `the webview exposes no ${stage} timing to a page; only a native instrument can show it`,
 });
 
-/**
- * Event Timing is the one page API paced by presentation, and it cannot stand for the driver's frames: it reports trusted input only, never a
- * synthetic event, and rounds to 8 ms, as coarse as a 120 Hz period.
- */
 const presentationReason = (entryTypes: string[]): string =>
   entryTypes.includes("event")
     ? "the webview lists Event Timing, which reports trusted input only and rounds to 8 ms, so it shows neither the driver's frames nor a 120 Hz period; only a native instrument can show presentation"
     : "the webview lists no presentation-paced entry type (no Event Timing); only a native instrument can show presentation";
 
-/** Style, layout and paint recording together, not split and not displayed. */
 export type UpdateStage =
   | { status: "measured"; scope: string; n: number; p50: number; p95: number; p99: number; max: number; intervals: number[] }
   | Unmeasured;
@@ -96,14 +90,12 @@ export type FrameReport = {
     presentation: Unmeasured;
   };
   performance_entry_types: string[];
-  /** Epoch milliseconds align the page sample with a separately recorded native trace. */
   windows_epoch_ms?: { sample_start: number; sample_end: number; idle_end: number };
   invalid: string[];
   verdict: "pass" | "fail" | "invalid";
   exit: 0 | 1 | 2;
 };
 
-/** Nearest rank, the same rule as `crates/perf`. */
 const percentile = (sorted: number[], share: number): number =>
   sorted.length === 0 ? 0 : (sorted[Math.max(Math.ceil(share * sorted.length), 1) - 1] ?? 0);
 
@@ -139,7 +131,6 @@ export type Facts = {
   stalled?: boolean;
 };
 
-/** A pass covers scheduling only, never presentation. */
 export const buildReport = (facts: Facts): FrameReport => {
   const period = 1000 / facts.hz;
   const sample = series(facts.sample, period);
@@ -200,7 +191,6 @@ const refreshHz = (warmup: number[]): number => {
 export type Frames = {
   frame(callback: (at: number) => void): void;
   hidden(): boolean;
-  /** Milliseconds on the clock the frame timestamps use. */
   now(): number;
   afterUpdate(callback: () => void): void;
   after(ms: number, callback: () => void): void;
@@ -241,7 +231,6 @@ export const recordFrames = (
       resolve(report);
     };
 
-    // A webview that stops delivering frames (occluded, throttled) would otherwise leave the run silent, and the runner with no line to read.
     frames.after(windows.warmup + windows.sample + windows.idle + WALL_MARGIN_MS, () => finish(false, true));
 
     const tick = (at: number) => {

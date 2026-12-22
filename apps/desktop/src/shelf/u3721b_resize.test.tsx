@@ -65,15 +65,12 @@ it("u3721b_each_bench_size_change_by_key_or_pointer_sends_exactly_one_terminal_r
     const fit = vi.spyOn(emulator, "fit");
     const state = frame;
 
-    // The pane's first snapshot reflows once on its own; let it land before counting.
     await new Promise(done => setTimeout(done, 300));
 
-    // A maximise changes the width at once and holds no layout motion; the browser's own observer fits it, which jsdom has none of, so only a repeat is caught here.
     const change = async (action: () => void, exact: boolean) => {
       fit.mockClear();
       action();
       flush();
-      // The Shelf's transition end, which jsdom never fires.
       state.settle();
       await new Promise(done => setTimeout(done, 300));
 

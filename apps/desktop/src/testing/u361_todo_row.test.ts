@@ -44,7 +44,6 @@ run("u361 the rendered Todo row", () => {
     await page.until(`() => Boolean(document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control'))`);
     await page.call(`() => document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control[aria-expanded="false"]')?.click()`);
     await page.until(`() => Boolean(document.querySelector('.shelf .todo-row-button'))`);
-    // The real keyboard generates the native change event; visit the row controls until its tick box.
     await page.call(`() => document.querySelector('.shelf [data-todo="1"] .todo-row-button').focus()`);
 
     for (let at = 0; at < 8; at++) {

@@ -102,7 +102,6 @@ it("u524_every_root_opened_terminal_stays_in_the_bar_after_returning", async () 
   for (const id of ["root-1", "root-2", "root-3"]) {
     fireEvent.click(document.querySelector('[aria-label="New Terminal"]')!);
     flush();
-    // Wait for the acknowledged Terminal focus, then join the Rail refresh before another open.
     await waitFor(() => expect(document.activeElement?.closest(".bubble")?.getAttribute("data-bubble")).toBe(id));
     await mounted.connected.rail.refresh({ terminals: true });
   }

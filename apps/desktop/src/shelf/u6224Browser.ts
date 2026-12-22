@@ -2,10 +2,6 @@ import { shelfBrowser } from "./u371Browser";
 
 const STORE = "roundup:viewer";
 
-/**
- * The Bench-peek browser rig and the helpers every Bench-peek file shares. Each test file calls it once at its top level
- * (shelfBrowser registers that file's hooks), so each file gets its own App server and browser session.
- */
 export function peekBench() {
   const { browser, evaluate, settle, openShelf, toggle } = shelfBrowser();
 
@@ -23,8 +19,6 @@ export function peekBench() {
 
   const toCentre = () => browser("mouse", "move", "500", "400");
 
-  /** One event, dispatched at once on the element: the Bench reacts to it alone, with no pointer move around it.
-   * The key is ArrowDown: the App sends a typed character to the centre Terminal before the Bench hears it. */
   const dispatch = (selector: string, event: string) => evaluate<{ phase: string; prevented: boolean }>(`(async () => {
   const target = document.querySelector('${selector}');
   const notPrevented = target.dispatchEvent(new ${event.startsWith("pointer") ? "PointerEvent" : event.startsWith("drag") ? "DragEvent" : "KeyboardEvent"}('${event}', { bubbles: true, cancelable: true, pointerType: 'mouse', key: 'ArrowDown' }));
