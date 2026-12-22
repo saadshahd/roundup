@@ -348,3 +348,39 @@ async fn d11_kept_with_after_exits_1() {
     assert_eq!((code, out.as_str()), (1, ""));
     assert!(err.contains("INVALID_PARAMS"), "{err}");
 }
+
+#[tokio::test]
+async fn ern11665b_rup_events_name_lists_only_those_kinds() {
+    let dir = project();
+    let daemon = Daemon::start(dir.path());
+    daemon.save(3).await;
+    daemon
+        .client()
+        .await
+        .request("pad.create", json!({ "name": "notes", "text": "x" }))
+        .await
+        .unwrap();
+    let (code, all, _) = daemon.run(&["events", "--kept"]).await;
+    assert_eq!(code, 0);
+    let name_of = |line: &str| {
+        serde_json::from_str::<Value>(line).unwrap()["name"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let kinds: std::collections::BTreeSet<_> = all.lines().map(name_of).collect();
+    assert!(kinds.len() >= 2, "{kinds:?}");
+    let kind = all.lines().map(name_of).next().unwrap();
+
+    let (code, out, _) = daemon.run(&["events", "--kept", "--name", &kind]).await;
+    assert_eq!(code, 0);
+    let want: Vec<&str> = all.lines().filter(|l| name_of(l) == kind).collect();
+    assert!(!want.is_empty() && want.len() < all.lines().count());
+    assert_eq!(out.lines().collect::<Vec<_>>(), want);
+
+    let (code, _, err) = daemon
+        .run(&["events", "--kept", "--follow", "--name", "no.such"])
+        .await;
+    assert_eq!(code, 1);
+    assert!(err.contains("INVALID_PARAMS"), "{err}");
+}

@@ -1,8 +1,14 @@
 import type { Event as DaemonEvent } from "@contracts/Event";
 import type { AppSeam, Unsubscribe } from "./seam";
 
+export const REPLAYED_EVENTS = ["agent.status", "message.delivered", "message.dropped"] as const;
+
+export type ReplayedName = (typeof REPLAYED_EVENTS)[number];
+
+const isReplayed = (name: string): name is ReplayedName => REPLAYED_EVENTS.some(replayed => replayed === name);
+
 export type Events = {
-  subscribe(listener: (event: DaemonEvent) => void, options?: { replay?: boolean }): Unsubscribe;
+  subscribe(listener: (event: DaemonEvent) => void, options?: { replay?: readonly ReplayedName[] }): Unsubscribe;
 };
 
 export type EventHandlers = { [Name in DaemonEvent["name"]]?: (event: Extract<DaemonEvent, { name: Name }>) => void };
@@ -13,17 +19,13 @@ export const handleEvent = (handlers: EventHandlers, event: DaemonEvent): void =
 };
 
 export const connectEvents = async (app: AppSeam): Promise<Events> => {
-  const listeners = new Map<(event: DaemonEvent) => void, boolean>();
+  const listeners = new Map<(event: DaemonEvent) => void, readonly string[] | undefined>();
   let head: number | null = null;
-  const kept = new Map<string, DaemonEvent>();
-  let sequence = 0;
+  const kept: DaemonEvent[] = [];
   let pending = true;
 
   const keep = (event: DaemonEvent) => {
-    const key = event.name === "agent.resourcesChanged" ? `resources:${event.data.id}` : `event:${sequence++}`;
-
-    kept.delete(key);
-    kept.set(key, event);
+    if (isReplayed(event.name)) kept.push(event);
   };
 
   const isReplay = (event: DaemonEvent) => head !== null && event.seq !== undefined && event.seq <= head;
@@ -31,7 +33,7 @@ export const connectEvents = async (app: AppSeam): Promise<Events> => {
   const deliver = (event: DaemonEvent) => {
     const replayed = isReplay(event);
 
-    for (const [listener, replay] of listeners) if (replay || !replayed) listener(event);
+    for (const [listener, replay] of listeners) if (!replayed || replay?.includes(event.name)) listener(event);
   };
 
   const onEvent = (event: DaemonEvent) => {
@@ -48,16 +50,16 @@ export const connectEvents = async (app: AppSeam): Promise<Events> => {
     deliver(event);
   };
 
-  head = await app.subscribe(onEvent, { kept: true });
+  head = await app.subscribe(onEvent, { kept: true, names: [...REPLAYED_EVENTS] });
 
   return {
     subscribe: (listener, options) => {
-      listeners.set(listener, options?.replay === true);
+      listeners.set(listener, options?.replay);
 
-      if (options?.replay === true) {
+      if (options?.replay) {
         pending = false;
 
-        for (const event of kept.values()) listener(event);
+        for (const event of kept) if (isReplayed(event.name) && options.replay.includes(event.name)) listener(event);
       }
 
       return () => listeners.delete(listener);

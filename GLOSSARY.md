@@ -352,7 +352,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Terminal handle (the number a binary output frame carries for a Terminal; the shell maps it to the Terminal id once when the subscription starts) | same | — |
 | Event log | same | — |
 | Event handler record (`EventHandlers`, `handleEvent`; one handler per Event name) | none | — |
-| Kept Events (`SubscribeParams.kept`) | same | — |
+| Kept Events (`SubscribeParams.kept`; `SubscribeParams.names` limits the replay to listed Event names) | same | — |
 | Rail visibility (`RailVisibility`, `SetVisibilityParams`, `agent.setVisibility`, `agent_set_visibility`) | shown, internal | — |
 | Rail rename (`rail.renamed`, `RailRenamed`) | same | — |
 | Removal failure (`rail.removalFailed`, `RailRemovalFailed`, `causes`, `RemovalCause`, `RemovalStep`) | same | — |
