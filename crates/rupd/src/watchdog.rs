@@ -1,8 +1,8 @@
 use std::io::{self, Write};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::Thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use agents::{LockUse, Locks};
 
@@ -45,35 +45,35 @@ impl Count {
 }
 
 pub(crate) struct Watchdog {
-    stopping: Arc<AtomicBool>,
+    closed: Sender<()>,
     thread: Thread,
 }
 
 impl Watchdog {
     pub(crate) fn start(locks: Arc<Locks>, bound: Duration) -> io::Result<Self> {
-        let stopping = Arc::new(AtomicBool::new(false));
+        let (closed, stdin) = channel();
         let thread = std::thread::Builder::new()
             .name("rupd-watchdog".to_owned())
             .spawn({
-                let (locks, stopping) = (Arc::clone(&locks), Arc::clone(&stopping));
-                move || watch(&locks, &stopping, bound)
+                let (locks, open) = (Arc::clone(&locks), closed.clone());
+                move || watch(&locks, &stdin, &open, bound)
             })?
             .thread()
             .clone();
         locks.watch_from(thread.clone());
-        Ok(Self { stopping, thread })
+        Ok(Self { closed, thread })
     }
 
     pub(crate) fn stdin_closed(&self) {
-        self.stopping.store(true, Ordering::SeqCst);
+        let _ = self.closed.send(());
         self.thread.unpark();
     }
 }
 
-fn watch(locks: &Locks, stopping: &AtomicBool, bound: Duration) {
+fn watch(locks: &Locks, stdin: &Receiver<()>, _open: &Sender<()>, bound: Duration) {
     let mut count = Count::default();
+    let mut stopping = false;
     loop {
-        let stopping = stopping.load(Ordering::SeqCst);
         let now = locks.in_use();
         match count.tick(now, stopping) {
             Some(End::Hung { lock, waiting }) => {
@@ -89,23 +89,25 @@ fn watch(locks: &Locks, stopping: &AtomicBool, bound: Duration) {
                 std::process::exit(1);
             }
             None if stopping || now.iter().any(|lock| lock.waiting > 0) => {
-                std::thread::sleep(bound / TICKS);
+                stopping |= stdin.recv_timeout(bound / TICKS).is_ok();
             }
-            None => std::thread::park(),
+            None => {
+                std::thread::park();
+                stopping |= stdin.try_recv().is_ok();
+            }
         }
     }
 }
 
 fn say(line: String) {
-    let Ok(saying) = std::thread::Builder::new().spawn(move || {
+    let (said, saying) = channel();
+    let started = std::thread::Builder::new().spawn(move || {
         log::error!("{line}");
         let _ = writeln!(io::stderr(), "{line}");
-    }) else {
-        return;
-    };
-    let by = Instant::now() + SAY_BOUND;
-    while !saying.is_finished() && Instant::now() < by {
-        std::thread::sleep(Duration::from_millis(10));
+        let _ = said.send(());
+    });
+    if started.is_ok() {
+        let _ = saying.recv_timeout(SAY_BOUND);
     }
 }
 

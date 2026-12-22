@@ -76,9 +76,9 @@ impl Agents {
         Arc::clone(&self.shared.rail_view.locks)
     }
 
-    pub fn with_rail_held(&self, held: impl FnOnce()) {
+    pub fn while_taking_rail(&self, work: impl FnOnce()) {
         let _rail = self.shared.rail();
-        held();
+        work();
     }
 }
 
@@ -117,7 +117,7 @@ mod tests {
 
         let rail = Mutex::new(());
         drop(locks.take_rail(&rail));
-        let held = locks.take_rail(&rail);
+        let first = locks.take_rail(&rail);
         assert_eq!(
             wakes.recv_timeout(Duration::from_millis(50)),
             Err(RecvTimeoutError::Timeout),
@@ -128,7 +128,7 @@ mod tests {
             scope.spawn(|| drop(locks.take_rail(&rail)));
             wakes.recv_timeout(Duration::from_secs(5)).unwrap();
             assert_eq!(locks.in_use()[0].waiting, 1);
-            drop(held);
+            drop(first);
         });
         watcher.join().unwrap();
         assert_eq!(

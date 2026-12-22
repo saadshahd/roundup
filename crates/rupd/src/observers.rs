@@ -304,7 +304,7 @@ pub(crate) fn hold_rail_at_gate(gate: PathBuf, agents: Arc<agents::Agents>) {
         if wait_for_gate(gate_dir(&gate), bound, || gate.is_file()) != Ok(true) {
             return;
         }
-        agents.with_rail_held(|| {
+        agents.while_taking_rail(|| {
             let _ = std::fs::write(gate.with_extension("arrived"), "");
             let _ = wait_for_gate(gate_dir(&gate), bound, || !gate.is_file());
         });
