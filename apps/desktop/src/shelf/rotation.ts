@@ -43,7 +43,6 @@ export const createBenchRotation = (props: {
 
   const step = (open: DrawerState | undefined) => {
     if (openSelectedRow()) {
-      // The drawer's size is read as the opened row left it.
       flush();
 
       if (!overlay() && open?.size()?.maximised) open.size()?.toggle("key");

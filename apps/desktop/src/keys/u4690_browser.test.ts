@@ -226,7 +226,6 @@ it.each(["agent", "bubble", "pad-filled"])("u4690a_pointer_keeps_source_focus_an
     await browser("mouse", "up", "left");
     await wait(`!document.querySelector('.hint-line.leader')`);
 
-    // A Pad in the centre has no Drawer for the `B` row to close: the Bench rotates beside it and the Pad keeps its draft.
     expect(await read(`document.querySelector('.pad-centre').dataset.open`)).toBe("true");
     expect(await read(`document.querySelector('.pad-centre .ProseMirror').textContent === window.__padDraft`)).toBe(true);
   }

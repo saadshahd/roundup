@@ -23,7 +23,6 @@ describe("x14 the App's output subscription", () => {
     const { app, connected } = await connectFakeProject([node("a")], [info("t-a")]);
     const spy = vi.spyOn(xtermModule, "Terminal");
     const real = createXtermEmulators();
-    // jsdom cannot open an xterm view; an unopened Terminal still takes `write`, which is the call under test.
     const screens = createRoot(() => createScreens(connected, (id) => ({ ...real(id), show: () => ({ cols: 80, rows: 24 }) })));
 
     screens.emulatorFor("t-a");
@@ -40,7 +39,6 @@ describe("x14 the App's output subscription", () => {
     await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1));
     write.mockClear();
 
-    // NUL, ESC, bytes that are not UTF-8, then the euro sign (E2 82 AC) split between two chunks.
     const chunks = [Uint8Array.of(0, 27, 91, 49, 109, 255, 254, 128), Uint8Array.of(0xe2, 0x82), Uint8Array.of(0xac)];
 
     for (const chunk of chunks) app.emitBytes("t-a", chunk);
@@ -63,7 +61,6 @@ describe("x14 the App's output subscription", () => {
     await vi.waitFor(() => expect(replies).toHaveLength(1));
     app.emitOutput("t-a", "ab");
     await vi.waitFor(() => expect(written()).toEqual(["ab"]));
-    // Bytes 2..10 were not delivered; "late-x" occupies 10..16 and the fresh screen already holds everything before 12.
     app.emitGap("t-a", 2, 10);
     app.emitOutput("t-a", "late-x");
     await vi.waitFor(() => expect(written()).toEqual(["SCREEN", "te-x"]));
@@ -150,7 +147,6 @@ describe("x14 the App's output subscription", () => {
     screens.show("t-b", host());
     await subscribed(app, "t-a");
     await subscribed(app, "t-b");
-    // The screens are asked for after the subscriptions; output printed before that is part of the screen, not of the stream.
     await vi.waitFor(() => expect(app.calls.filter(call => call.method === "terminal.snapshot")).toHaveLength(2));
 
     const [a, b] = app.outputSubscriptions;
@@ -163,7 +159,6 @@ describe("x14 the App's output subscription", () => {
 
     expect([a?.released, b?.released]).toEqual([true, false]);
 
-    // The old callback still exists in the transport; calling it late reaches no xterm.
     a?.listener(text("late"));
     app.emitOutput("t-b", "B2");
 

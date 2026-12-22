@@ -80,7 +80,6 @@ it("u5552b_accepted_bytes_keep_the_original_terminal_after_a_switch", async () =
   flush();
   first.resolve(null);
   await first.promise;
-  // attempt awaits the RPC before flush releases the queued batch (screens.ts).
   await vi.waitFor(() => expect(callsTo(app, "terminal.write")).toEqual([
     { id: "t-a", data: "QQ==" }, { id: "t-a", data: "QkM=" },
   ]));
