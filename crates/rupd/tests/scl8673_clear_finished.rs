@@ -653,9 +653,11 @@ async fn scl11655c_an_ambiguous_name_is_still_a_conflict() {
     run.finish().await;
 }
 
-fn break_git(run_node: &Value) {
-    let path = run_node["worktree"]["path"].as_str().expect("a Worktree");
-    std::fs::write(Path::new(path).join(".git"), "gitdir: /nonexistent\n").unwrap();
+fn break_git(run_node: &Value) -> String {
+    let git = Path::new(run_node["worktree"]["path"].as_str().expect("a Worktree")).join(".git");
+    let original = std::fs::read_to_string(&git).unwrap();
+    std::fs::write(&git, "gitdir: /nonexistent\n").unwrap();
+    original
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -663,7 +665,7 @@ async fn scl11745a_a_failed_git_check_is_refused_and_the_finished_child_still_cl
     let run = Run::start().await;
     let broken = run.agent("broken").await;
     let fine = run.agent("fine").await;
-    break_git(&run.node(&broken).await);
+    let _ = break_git(&run.node(&broken).await);
     run.settle().await;
 
     let result = run.clear(&[&broken, &fine], &[]).await;
@@ -684,7 +686,7 @@ async fn scl11745c_every_failed_check_is_refused_alone_and_a_second_call_clears_
     let one = run.agent("one").await;
     let two = run.agent("two").await;
     let nodes = [run.node(&one).await, run.node(&two).await];
-    nodes.iter().for_each(break_git);
+    let originals: Vec<String> = nodes.iter().map(break_git).collect();
     run.settle().await;
 
     let result = run.clear(&[&one, &two], &[]).await;
@@ -693,9 +695,15 @@ async fn scl11745c_every_failed_check_is_refused_alone_and_a_second_call_clears_
     let rail = run.rail_ids().await;
     assert!(rail.contains(&one) && rail.contains(&two));
 
-    for node in &nodes {
+    for (node, original) in nodes.iter().zip(&originals) {
         let path = node["worktree"]["path"].as_str().unwrap();
-        std::fs::remove_file(Path::new(path).join(".git")).unwrap();
+        std::fs::write(Path::new(path).join(".git"), original).unwrap();
     }
+
+    let second = run.clear(&[&one, &two], &[]).await;
+    assert!(second["refused"].as_array().unwrap().is_empty());
+    assert_eq!(second["cleared"].as_array().unwrap().len(), 2);
+    let rail = run.rail_ids().await;
+    assert!(!rail.contains(&one) && !rail.contains(&two));
     run.finish().await;
 }
