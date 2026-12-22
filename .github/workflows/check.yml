@@ -638,7 +638,7 @@ jobs:
         partition: ${{ fromJSON(needs.plan.outputs.web_shards || '[1]') }}
     runs-on: ${{ fromJSON((vars.BOXD_CHECK == '1' || contains(fromJSON(vars.BOXD_CHECK || '[]'), github.event.pull_request.number)) && format('["self-hosted","boxd","roundup-check-web-{0}-{1}-{2}"]', github.run_id, github.run_attempt, matrix.partition) || '"ubuntu-24.04"') }}
     # A cold Rust cache restore under a full runner pool makes setup build `rupd` for up to 16 min (2026-10-22); the test step has its own 15 min limit for a hung test.
-    timeout-minutes: 35
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v5
         with:
@@ -721,7 +721,7 @@ jobs:
       # CI8181b: on a cache miss the shard starts beside `daemon` and waits here, after its setup; a failed or cancelled `daemon` fails it.
       - name: Wait for the daemon build
         if: runner.environment != 'self-hosted' && needs.plan.outputs.daemon_hit != 'true'
-        timeout-minutes: 25
+        timeout-minutes: 45
         env: { GH_TOKEN: '${{ github.token }}' }
         run: until r=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '[.jobs[] | select(.name == "daemon") | .conclusion // "pending"] | first // "pending"'); [ "$r" != pending ]; do sleep 10; done; [ "$r" = success ] || { echo "::error::daemon $r"; exit 1; }
       - { name: Daemon binaries, if: "runner.environment != 'self-hosted'", uses: actions/cache/restore@v5, with: { path: '${{ env.DAEMON_BINARIES }}', key: '${{ needs.plan.outputs.daemon_key }}', fail-on-cache-miss: true } }

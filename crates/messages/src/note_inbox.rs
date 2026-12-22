@@ -49,6 +49,9 @@ pub trait NoteInbox: Send + Sync {
     fn read_stop(&self, _agent: &str, _attempt: &str, _payload: &Value) -> agents::StopRead {
         agents::StopRead::Off
     }
+    fn take_door_interrupt(&self, _agent: &str) -> bool {
+        false
+    }
 }
 
 #[async_trait]
@@ -131,6 +134,10 @@ impl NoteInbox for agents::Agents {
 
     fn read_stop(&self, agent: &str, attempt: &str, payload: &Value) -> agents::StopRead {
         agents::Agents::read_stop(self, agent, attempt, payload)
+    }
+
+    fn take_door_interrupt(&self, agent: &str) -> bool {
+        agents::Agents::take_door_interrupt(self, agent)
     }
 }
 

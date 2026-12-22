@@ -378,15 +378,14 @@ impl Git {
             plan.owner, plan.commit
         );
         let started = Instant::now();
-        self.update_refs(project, &input)?;
-        if !plan.keeps_branch() {
-            self.record_made(
-                project,
-                &plan.worktree,
-                &format!("refs/heads/{}", plan.worktree.branch),
-            )?;
-        }
-        spawn_trace(plan.agent_id(), "branch", started);
+        let branch_ref = format!("refs/heads/{}", plan.worktree.branch);
+        let branched = self.update_refs(project, &input).and_then(|()| {
+            if plan.keeps_branch() {
+                return Ok(());
+            }
+            self.record_made(project, &plan.worktree, &branch_ref)
+        });
+        spawn_stage(plan.agent_id(), "branch", started, branched)?;
         let taking = Instant::now();
         let result = (|| {
             match spare {
@@ -416,7 +415,7 @@ impl Git {
             Ok(plan.worktree.clone())
         })();
         let stage = if spare.is_some() { "take" } else { "add" };
-        spawn_trace(plan.agent_id(), stage, taking);
+        let result = spawn_stage(plan.agent_id(), stage, taking, result);
         if result.is_err() {
             self.renewed().recover(project, plan)?;
         }
@@ -952,7 +951,7 @@ pub(crate) use fold::Reads as FoldReads;
 pub(crate) use fold::tests::repository;
 pub(crate) use fold::{Changes, Fold};
 pub use fresh::map_cwd;
-pub(crate) use fresh::spawn_trace;
+pub(crate) use fresh::{spawn_stage, spawn_trace};
 pub use location::WorktreeLocation;
 pub(crate) use location::path_key;
 mod adopt;

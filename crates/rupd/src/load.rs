@@ -22,6 +22,8 @@ const FSEVENTSD_BYTES: u64 = 4 << 30;
 const FSEVENTSD_CORES: f64 = 1.0;
 const FOOTPRINT_STEP: u64 = 100_000_000;
 const FOOTPRINT_EVERY: Duration = Duration::from_secs(30);
+const SWELLING_BYTES: u64 = 256 << 20;
+const TOP_AT_LEAST_EVERY: Duration = Duration::from_secs(600);
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Owner {
@@ -233,13 +235,46 @@ fn top_memory(output: &str) -> Option<u64> {
     Some((digits.parse::<f64>().ok()? * scale) as u64)
 }
 
+fn ps_resident(output: &str) -> Option<u64> {
+    Some(output.trim().parse::<u64>().ok()? * 1024)
+}
+
+#[derive(Default)]
+struct Footprint {
+    asked: Option<Instant>,
+    topped: Option<Instant>,
+    bytes: Option<u64>,
+}
+
+impl Footprint {
+    fn read(
+        &mut self,
+        now: Instant,
+        resident: impl FnOnce() -> Option<u64>,
+        top: impl FnOnce() -> Option<u64>,
+    ) -> Option<u64> {
+        let within = |at: Option<Instant>, age| at.is_some_and(|at| now - at < age);
+        if within(self.asked, FOOTPRINT_EVERY) {
+            return self.bytes;
+        }
+        self.asked = Some(now);
+        let swelling = |bytes: Option<u64>| bytes.is_none_or(|bytes| bytes >= SWELLING_BYTES);
+        if !within(self.topped, TOP_AT_LEAST_EVERY) || swelling(self.bytes) || swelling(resident())
+        {
+            self.topped = Some(now);
+            self.bytes = top();
+        }
+        self.bytes
+    }
+}
+
 struct LiveMachine {
     system: sysinfo::System,
     sockets: Vec<OsString>,
     project: OsString,
     marks: Marks,
     scanned: Option<Instant>,
-    footprint: Option<(Instant, u64)>,
+    footprint: Footprint,
     changed: HashMap<PathBuf, std::time::SystemTime>,
 }
 
@@ -253,7 +288,7 @@ impl LiveMachine {
             project,
             sockets,
             scanned: None,
-            footprint: None,
+            footprint: Footprint::default(),
             changed: HashMap::new(),
         }
     }
@@ -333,24 +368,16 @@ impl Machine for LiveMachine {
     }
 
     fn footprint(&mut self, pid: u32) -> Option<u64> {
-        let now = Instant::now();
-        if let Some((at, bytes)) = self.footprint
-            && now - at < FOOTPRINT_EVERY
-        {
-            return Some(bytes);
-        }
-        let out = rpc::busy::output(rpc::busy::command("/usr/bin/top").args([
-            "-l",
-            "1",
-            "-stats",
-            "mem",
-            "-pid",
-            &pid.to_string(),
-        ]))
-        .ok()?;
-        let bytes = top_memory(&String::from_utf8_lossy(&out.stdout))?;
-        self.footprint = Some((now, bytes));
-        Some(bytes)
+        let pid = pid.to_string();
+        let ask = |program: &str, args: &[&str]| {
+            let out = rpc::busy::output(rpc::busy::command(program).args(args).arg(&pid)).ok()?;
+            Some(String::from_utf8_lossy(&out.stdout).into_owned())
+        };
+        self.footprint.read(
+            Instant::now(),
+            || ps_resident(&ask("/bin/ps", &["-o", "rss=", "-p"])?),
+            || top_memory(&ask("/usr/bin/top", &["-l", "1", "-stats", "mem", "-pid"])?),
+        )
     }
 
     fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, DirCounts> {
@@ -368,10 +395,14 @@ impl Machine for LiveMachine {
 
     fn forget(&mut self) {
         if self.scanned.take().is_some() {
-            *self = Self::new(
-                std::mem::take(&mut self.sockets),
-                std::mem::take(&mut self.project),
-            );
+            let footprint = std::mem::take(&mut self.footprint);
+            *self = Self {
+                footprint,
+                ..Self::new(
+                    std::mem::take(&mut self.sockets),
+                    std::mem::take(&mut self.project),
+                )
+            };
         }
     }
 }
@@ -681,6 +712,43 @@ mod tests {
         calm.load = 16.0;
         assert!(loads(&mut calm, owners).is_empty());
         assert!(calm.watched.is_empty());
+    }
+
+    fn tops(footprint: &mut Footprint, from: Instant, periods: u32, sizes: (u64, u64)) -> usize {
+        let mut ran = 0;
+        for period in 0..periods {
+            let read = footprint.read(
+                from + FOOTPRINT_EVERY * period,
+                || Some(sizes.0),
+                || {
+                    ran += 1;
+                    Some(sizes.1)
+                },
+            );
+            assert!(read.is_some());
+        }
+        ran
+    }
+
+    #[test]
+    fn dl11566b_a_small_fseventsd_starts_one_top_in_ten_minutes() {
+        let mut footprint = Footprint::default();
+        let start = Instant::now();
+        assert_eq!(tops(&mut footprint, start, 20, (14 << 20, 46 << 20)), 1);
+        let later = start + TOP_AT_LEAST_EVERY;
+        assert_eq!(tops(&mut footprint, later, 20, (14 << 20, 46 << 20)), 1);
+    }
+
+    #[test]
+    fn dl11566b_a_swollen_fseventsd_is_read_by_top_every_period() {
+        let start = Instant::now();
+        let mut resident = Footprint::default();
+        tops(&mut resident, start, 1, (14 << 20, 46 << 20));
+        let grown = start + FOOTPRINT_EVERY;
+        assert_eq!(tops(&mut resident, grown, 3, (1 << 30, 5 << 30)), 3);
+        let mut compressed = Footprint::default();
+        assert_eq!(tops(&mut compressed, start, 3, (14 << 20, 81 << 30)), 3);
+        assert_eq!(compressed.bytes, Some(81 << 30));
     }
 
     #[test]

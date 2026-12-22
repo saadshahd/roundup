@@ -454,12 +454,14 @@ impl Agents {
         notes: &[claude_code::inbox::Entry],
     ) -> Result<(), contracts::agent::Inbox> {
         let launcher = self.inbox_launcher(id);
-        let runs = self.shared.runs();
+        let mut runs = self.shared.runs();
         let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
         let read_to = self.shared.events.inbox.read_to(id);
-        launcher.inbox_write(id, notes, yolo).inspect_err(|state| {
-            self.shared.events.inbox.set(id, *state);
-        })?;
+        crate::steer::inbox_write_lined(&launcher, &mut runs, id, notes, yolo).inspect_err(
+            |state| {
+                self.shared.events.inbox.set(id, *state);
+            },
+        )?;
         let attempt = matches!(runs.slot(id), Some(Slot::Running(_)))
             .then(|| runs.slot(id).map(|slot| slot.attempt().to_string()))
             .flatten();
