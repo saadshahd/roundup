@@ -417,6 +417,24 @@ async fn size_frame(client: &rpc::Client, id: &serde_json::Value, marker: &str) 
 }
 
 #[tokio::test]
+async fn rl11661d_the_lock_names_the_daemon_that_holds_it() {
+    let project = tempfile::tempdir().unwrap();
+    let first = rupd_harness::start(
+        Path::new(env!("CARGO_BIN_EXE_rupd")),
+        project.path(),
+        false,
+        |_| {},
+    );
+
+    let data = first.data.as_ref().unwrap().path();
+    let holder = rupd::data::lock_holder(data, project.path()).unwrap();
+
+    assert_eq!(holder.pid, first.child.id());
+    assert_eq!(holder.socket, first.socket);
+    assert!(holder.running());
+}
+
+#[tokio::test]
 async fn rl1a_a_second_daemon_on_one_project_is_refused_until_the_first_dies() {
     let project = tempfile::tempdir().unwrap();
     let mut first = rupd_harness::start(

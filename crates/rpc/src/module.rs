@@ -227,6 +227,16 @@ impl Bus {
             actor,
             data,
         };
+        if matches!(event.data, EventData::AgentResourcesChanged(_)) {
+            let _order = self.shared.order.lock().unwrap_or_else(|e| e.into_inner());
+            match Published::new(event) {
+                Ok(published) => {
+                    let _ = self.shared.sender.send(published);
+                }
+                Err(err) => log::warn!("rpc: an event was not sent: {}", err.message),
+            }
+            return;
+        }
         {
             let mut highest = self.shared.order.lock().unwrap_or_else(|e| e.into_inner());
             let published = match &self.shared.log {

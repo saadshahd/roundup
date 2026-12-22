@@ -1,7 +1,3 @@
-//! FK5977: copy the live data folder into a Fork, keeping what the caller picks. Every database is
-//! copied with `VACUUM INTO`, which reads one snapshot, so a copy taken while a Daemon writes is
-//! consistent; the live folder is only read.
-
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,8 +16,6 @@ fn failed(path: &Path, err: impl std::fmt::Display) -> RpcError {
     RpcError::internal(format!("{}: {err}", path.display()))
 }
 
-/// The canonical form of `path`, which may not exist yet: its deepest existing ancestor, resolved,
-/// with the missing names appended.
 fn resolved(path: &Path) -> Result<PathBuf, RpcError> {
     let mut missing = Vec::new();
     let mut at = path;
@@ -40,7 +34,6 @@ fn resolved(path: &Path) -> Result<PathBuf, RpcError> {
     Ok(missing.iter().rev().fold(base, |acc, name| acc.join(name)))
 }
 
-/// `ForkParams` whose name was checked while parsing: 1 to 40 characters, no control character.
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(try_from = "ForkParams")]
 pub(crate) struct ForkRequest(ForkParams);
@@ -57,7 +50,6 @@ impl TryFrom<ForkParams> for ForkRequest {
     }
 }
 
-/// Copy the live `root` into `params.path`; on failure remove what this call wrote.
 pub(crate) fn fork(root: &Path, params: &ForkRequest) -> Result<ForkResult, RpcError> {
     let params = &params.0;
     let folder = Path::new(&params.path);
@@ -102,9 +94,6 @@ pub(crate) fn fork(root: &Path, params: &ForkRequest) -> Result<ForkResult, RpcE
     done
 }
 
-/// AI7152c: refuse a name or colour another App holds, before anything is copied. The Forks
-/// compared are those beside `params.path`; Dev's first make, at `<forks>/dev`, may take the
-/// `Dev` name and the `violet` colour.
 fn refuse_taken(folder: &Path, params: &ForkParams) -> Result<(), RpcError> {
     use contracts::identity;
     let Some(forks) = folder.parent() else {
@@ -118,7 +107,6 @@ fn refuse_taken(folder: &Path, params: &ForkParams) -> Result<(), RpcError> {
     }
 }
 
-/// Remove the topmost folder `create_dir_all` made for `target`.
 fn first_created(given: &Path, target: &Path) -> std::io::Result<()> {
     let mut top = target;
     while let Some(parent) = top.parent() {
@@ -131,10 +119,8 @@ fn first_created(given: &Path, target: &Path) -> std::io::Result<()> {
     fs::remove_dir_all(top)
 }
 
-/// What one Project of the Fork keeps.
 struct Keep {
     key: String,
-    /// `None` keeps every Agent.
     agents: Option<BTreeSet<String>>,
     todos: bool,
     pads: bool,
@@ -238,7 +224,6 @@ fn copy_all(
         match copy_project(&source.join("projects").join(&keep.key), &to, keep)? {
             Copied::Done(forked) => projects.push(forked),
             Copied::Refused(cause) => {
-                // FK7159b: a Project the caller picked by name is never skipped.
                 if params.projects.is_some() {
                     return Err(invalid(format!(
                         "Project {:?} is refused: {cause}",
@@ -277,7 +262,6 @@ fn copy_all(
     })
 }
 
-/// FK5977g: the live `projects.json`, `None` when the live folder has none.
 fn read_open(source: &Path) -> Result<Option<serde_json::Value>, RpcError> {
     let path = source.join("projects.json");
     let text = match fs::read_to_string(&path) {
@@ -291,7 +275,6 @@ fn read_open(source: &Path) -> Result<Option<serde_json::Value>, RpcError> {
     }
 }
 
-/// Keeps the `open` and `recent` entries and the `names` whose Project the Fork holds, in live order.
 fn narrowed(
     source: &Path,
     mut file: serde_json::Value,
@@ -314,8 +297,6 @@ fn narrowed(
     file
 }
 
-/// Opens `db` to read. A database at rest has no `-wal`; opening it normally would create that
-/// file and a `-shm` in the live folder, so it opens `immutable`, which touches nothing.
 fn open_read(db: &Path) -> Result<Connection, RpcError> {
     let at_rest = ["-wal", "-shm"].iter().all(|suffix| {
         let mut side = db.as_os_str().to_owned();
@@ -342,7 +323,6 @@ fn open_read(db: &Path) -> Result<Connection, RpcError> {
     Connection::open_with_flags(&target, flags).map_err(|e| failed(db, e))
 }
 
-/// `VACUUM INTO`: one read snapshot of `from`, whose `-wal` is part of it, written whole to `to`.
 fn snapshot(from: &Path, to: &Path) -> Result<(), RpcError> {
     let conn = open_read(from)?;
     conn.busy_timeout(std::time::Duration::from_secs(10))
@@ -355,7 +335,6 @@ fn snapshot(from: &Path, to: &Path) -> Result<(), RpcError> {
     Ok(())
 }
 
-/// The numeric id of the file `agents/<id>.settings.json`, `<id>.mcp.json` or `<id>.bin`.
 fn agent_of(file: &str) -> &str {
     file.split('.').next().unwrap_or_default()
 }
@@ -369,13 +348,11 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), RpcError> {
             copy_tree(&entry.path(), &to.join(entry.file_name()))?;
         }
     } else if meta.is_file() {
-        // `clonefile` on macOS, a reflink where the filesystem has one, else a byte copy.
         reflink_copy::reflink_or_copy(from, to).map_err(|e| failed(from, e))?;
     }
     Ok(())
 }
 
-/// What copying one Project came to: its rows, or the cause `storage::connect` refused it for.
 enum Copied {
     Done(Forked),
     Refused(String),
@@ -498,7 +475,6 @@ const HISTORY_TABLES: &[&str] = &["touches", "events"];
 
 type Counts = (Vec<String>, u32, u32, u32, u32);
 
-/// Remove from the copy what `keep` leaves out, in one transaction.
 fn prune(conn: &Connection, keep: &Keep) -> rusqlite::Result<Counts> {
     conn.execute_batch("BEGIN IMMEDIATE")?;
     if let Some(kept) = &keep.agents {
@@ -511,7 +487,6 @@ fn prune(conn: &Connection, keep: &Keep) -> rusqlite::Result<Counts> {
             .filter(|id| !kept.contains(&id.to_string()))
             .collect();
         for id in &dropped {
-            // Children of a dropped Agent move up to its parent.
             conn.execute(
                 "UPDATE nodes SET parent = (SELECT parent FROM nodes p WHERE p.id = ?1) WHERE parent = ?1",
                 [id],
@@ -520,7 +495,6 @@ fn prune(conn: &Connection, keep: &Keep) -> rusqlite::Result<Counts> {
         for id in &dropped {
             let text = id.to_string();
             conn.execute("DELETE FROM nodes WHERE id = ?1", [id])?;
-            // FOP5978e: a Todo the Agent owned stays, unassigned.
             if has_table(conn, "todos")? {
                 conn.execute(
                     "UPDATE todos SET owner = NULL WHERE json_valid(owner) AND json_extract(owner, '$.kind') = 'agent' AND json_extract(owner, '$.id') = ?1",

@@ -8,7 +8,6 @@ type Preparing = { kind: "prepared"; value: TerminalPreparation } | { kind: "sto
 type Deps = {
   createEmulator: EmulatorFactory;
   copy: (id: string, text: string) => Promise<void>;
-  /** Adopts a prepared emulator as the Terminal's. */
   adopt: (id: string, emulator: Emulator) => void;
 };
 
@@ -29,7 +28,7 @@ export const createPrepare = ({ createEmulator, copy, adopt }: Deps) => async (h
     else cancellation.addEventListener("abort", abort, { once: true, signal: waiting.signal });
   });
 
-  // U6249b: attaching is local and cheap to repeat, so a try that fails quickly is made again by the read retry.
+  // Attaching is local and cheap to repeat, so a try that fails quickly is made again by the read retry.
   const attempts = retryRead(async (): Promise<Preparing> => {
     if (cancellation.aborted) return stopped();
 

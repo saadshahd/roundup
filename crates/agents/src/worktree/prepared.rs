@@ -1,10 +1,5 @@
-//! G2542: the `Git` side of prepared directories (`docs/worktrees.md`). An enrolled directory is
-//! assigned by switching it to a new Agent branch, and released by parking it on a detached
-//! commit; it is never removed, reset, stashed, cleaned of ignored files or force-switched.
-
 use super::*;
 
-/// Marks a directory as being prepared, so no assignment takes it meanwhile; ends on drop.
 pub(crate) struct Preparing {
     busy: Arc<Mutex<Vec<PathBuf>>>,
     path: PathBuf,
@@ -17,7 +12,6 @@ impl Drop for Preparing {
     }
 }
 
-/// Git's own marks of an operation in progress, in the directory's git dir.
 const OPERATIONS: [&str; 7] = [
     "MERGE_HEAD",
     "CHERRY_PICK_HEAD",
@@ -29,14 +23,11 @@ const OPERATIONS: [&str; 7] = [
 ];
 
 impl Git {
-    /// Replace the set of enrolled directories every removal and recovery path must retain.
     pub fn set_enrolled(&self, paths: &[PathBuf]) {
         let mut enrolled = self.enrolled.write().unwrap_or_else(|err| err.into_inner());
         *enrolled = paths.iter().map(|path| canonical_path(path)).collect();
     }
 
-    /// SF8878a: replace the canonical paths a live Agent's run records; the caller refreshes them
-    /// before each release, and no release, removal or sweep takes one of them.
     pub fn set_occupied(&self, paths: &[PathBuf]) {
         let mut occupied = self.occupied.write().unwrap_or_else(|err| err.into_inner());
         *occupied = paths.iter().map(|path| canonical_path(path)).collect();
@@ -54,7 +45,6 @@ impl Git {
         enrolled.contains(&path)
     }
 
-    /// `None` when a preparation already runs in `path`.
     pub(crate) fn begin_preparing(&self, path: &Path) -> Option<Preparing> {
         let path = canonical_path(path);
         let mut busy = self.busy.lock().unwrap_or_else(|err| err.into_inner());
@@ -74,8 +64,6 @@ impl Git {
         busy.contains(&path)
     }
 
-    /// G2542c: the guards that must hold before `path` is enrolled or assigned. Reads only. The
-    /// canonical path on success, otherwise the first guard that fails, by name.
     pub(crate) fn check_prepared(&self, project: &Path, path: &Path) -> Result<PathBuf, String> {
         let unusable = |err: std::io::Error| format!("unusable_path: {}: {err}", path.display());
         let canonical = path.canonicalize().map_err(unusable)?;
@@ -159,8 +147,6 @@ impl Git {
         Ok(canonical)
     }
 
-    /// G2542a: with the reservation already persisted, create the Agent branch and its ownership
-    /// ref, then switch the directory to the branch without force.
     pub(crate) fn assign_prepared(&self, project: &Path, plan: &Provision) -> Result<(), RpcError> {
         let input = format!(
             "start\ncreate refs/heads/{} {}\ncreate {} {}\nprepare\ncommit\n",
@@ -177,8 +163,7 @@ impl Git {
             .map_err(failed)
     }
 
-    /// Whether the directory is on `reference` (`Some(true)`), detached (`Some(false)`), or on
-    /// another branch (`None`).
+    /// `Some(true)` on `reference`, `Some(false)` detached, `None` on another branch.
     fn on_branch(&self, path: &Path, reference: &str) -> Result<Option<bool>, RpcError> {
         let output = self
             .output(path, &["symbolic-ref", "-q", "HEAD"], None)
@@ -190,7 +175,6 @@ impl Git {
         Ok((head == reference).then_some(true))
     }
 
-    /// G2542d: undo an unfinished assignment. Edits keep the directory as it is, to be reconciled.
     pub(crate) fn recover_prepared(
         &self,
         project: &Path,
@@ -247,15 +231,12 @@ impl Git {
         self.finish(project, plan)
     }
 
-    /// G2542d: park the directory on a detached commit and delete only the Agent branch. A
-    /// directory on another branch, detached or unlisted stays as it is (AF8717j).
     pub(crate) fn release_prepared(
         &self,
         project: &Path,
         worktree: &Worktree,
         expected: Option<&str>,
     ) -> Result<(), RpcError> {
-        // AF8717j: only the branch roundup made goes; `expected` is its tip.
         let Some(reference) = self.made_branch(project, worktree)? else {
             return Ok(());
         };
@@ -281,8 +262,6 @@ impl Git {
         Ok(())
     }
 
-    /// G2542d: explicit discard of the Agent's tracked and untracked work. Ignored files stay.
-    /// AF8717j: on whatever branch the directory is; one git does not list is left as it is.
     pub(crate) fn discard_prepared(
         &self,
         project: &Path,
@@ -313,7 +292,6 @@ impl Git {
         self.delete_made(project, made.as_deref(), tip.as_deref())
     }
 
-    /// G2542d: after a failed coordinated removal, put the directory back on its recreated branch.
     pub(crate) fn reattach_prepared(&self, worktree: &Worktree, tip: &str) -> Result<(), RpcError> {
         let reference = format!("refs/heads/{}", worktree.branch);
         if !worktree.path.exists() || self.on_branch(&worktree.path, &reference)? == Some(true) {
@@ -373,7 +351,6 @@ impl Git {
         worktree.adopted || self.brings(worktree)
     }
 
-    /// FOP5978d: refuse a change to a Worktree of a Project folder the live App owns.
     pub(super) fn refuse_in_fork(&self, worktree: &Worktree) -> Result<(), RpcError> {
         if self.brings(worktree) {
             return Err(RpcError::new(

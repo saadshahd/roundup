@@ -1,5 +1,3 @@
-//! UA2: `rup-extension.json`, checked before any code runs.
-
 use crate::field::Field;
 use std::path::{Component, Path};
 
@@ -13,7 +11,6 @@ const PERMISSIONS: [&str; 9] = [
 
 const RESERVED: &str = "ext";
 
-/// MC42: what a single-file action may use, with no manifest to ask for more.
 const NARROW: [&str; 3] = ["todos", "pads", "store"];
 
 fn is_single_file(path: &Path) -> bool {
@@ -28,19 +25,12 @@ pub(super) struct Manifest {
     pub name: String,
     pub module: String,
     pub permissions: Vec<String>,
-    /// EP5: the capabilities the manifest asks for, in the order of `Capability`, once each.
     pub uses: Vec<Capability>,
-    /// EP5: the folder, which keys `$.store` and the `ext:` Actor (EP6); set by the loader.
     pub dir: String,
-    /// EP5: what the Daemon granted; set by the loader from the owner's approvals.
     pub granted: Vec<Capability>,
-    /// HU9: the settings the manifest declares; an Extension that declares any is on only in the
-    /// Projects where the owner turned it on.
     pub settings: Vec<SettingDecl>,
     pub app_wide: bool,
-    /// HU10: the one line the page shows under its switch, for what it does.
     pub description: Option<String>,
-    /// HU61: the `rup <name> <command>` subcommands the manifest declares.
     pub commands: Vec<CommandDecl>,
     pub version: Option<String>,
     pub value: Option<String>,
@@ -68,8 +58,6 @@ fn rates_only(line: &str) -> bool {
         })
 }
 
-/// HU61: the words `rup` takes first, which no Extension that declares commands may be named: each
-/// noun of a method, and the commands that are no method.
 pub(super) fn rup_nouns() -> Vec<&'static str> {
     macro_rules! wires {
         ([] $($wire:literal: $params:ty => $result:ty, $handler:ident, $role:ident($($tool:tt)*);)*) => {
@@ -83,8 +71,6 @@ pub(super) fn rup_nouns() -> Vec<&'static str> {
         .collect()
 }
 
-/// What changes when the owner saves the manifest or the module; `None` for a folder with no
-/// manifest, which is not an Extension.
 pub(super) fn fingerprint(folder: &Path) -> Option<String> {
     if is_single_file(folder) {
         let meta = std::fs::metadata(folder).ok()?;
@@ -104,8 +90,6 @@ pub(super) fn fingerprint(folder: &Path) -> Option<String> {
     Some(format!("{}|{module:?}", String::from_utf8_lossy(&manifest)))
 }
 
-/// The folder the module runs in, and its manifest, or the cause naming the file and the broken
-/// part. A single `.js` file has no manifest and gets the narrow permissions (MC42).
 pub(super) fn read(path: &Path) -> Result<(std::path::PathBuf, Manifest), String> {
     if is_single_file(path) {
         let file = path.file_name().unwrap_or_default().to_string_lossy();
@@ -227,8 +211,6 @@ fn app_wide(manifest: &Value, at: &str) -> Result<bool, String> {
     }
 }
 
-/// HU61: `commands`, absent for none; each has a name, a one-line summary and its arguments, and the
-/// Extension is no built-in `rup` noun.
 fn commands(manifest: &Value, at: &str, extension: &str) -> Result<Vec<CommandDecl>, String> {
     let Some(listed) = manifest.get("commands").filter(|listed| !listed.is_null()) else {
         return Ok(Vec::new());
@@ -259,8 +241,6 @@ fn commands(manifest: &Value, at: &str, extension: &str) -> Result<Vec<CommandDe
     Ok(decls)
 }
 
-/// HU9: `settings`, absent for none; each entry has a name, a label, a type and a default of that
-/// type, and a `choice` lists its choices, with the default among them.
 fn settings(manifest: &Value, at: &str) -> Result<Vec<SettingDecl>, String> {
     let Some(listed) = manifest.get("settings").filter(|listed| !listed.is_null()) else {
         return Ok(Vec::new());
@@ -303,7 +283,6 @@ fn settings(manifest: &Value, at: &str) -> Result<Vec<SettingDecl>, String> {
     Ok(decls)
 }
 
-/// HU9: `value` is what `decl`'s type takes, or why not.
 pub(super) fn check_value(decl: &SettingDecl, value: &Value) -> Result<(), String> {
     match decl.kind {
         SettingKind::Bool if value.is_boolean() => Ok(()),
@@ -328,8 +307,6 @@ pub(super) fn check_value(decl: &SettingDecl, value: &Value) -> Result<(), Strin
     }
 }
 
-/// `uses`, absent for none. A name this roundup does not know asks for nothing it can grant: the
-/// interface only grows, so a newer manifest still loads.
 fn uses(manifest: &Value, at: &str) -> Result<Vec<Capability>, String> {
     let Some(listed) = manifest.get("uses").filter(|listed| !listed.is_null()) else {
         return Ok(Vec::new());

@@ -71,7 +71,6 @@ async fn fixture() -> (
 }
 
 async fn send(write: &mut tokio::net::unix::OwnedWriteHalf, id: Value, method: &str) {
-    // Stop's router exclusion needs its target even when the recording Module holds it.
     let params = if method == "agent.stop" {
         json!({"id":"1"})
     } else {

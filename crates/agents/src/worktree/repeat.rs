@@ -1,8 +1,3 @@
-//! C7684: where the lines a Worktree changed repeat in the repo. Line hashing, no model: each
-//! line becomes its token hash, so indentation and trailing spaces do not matter, and a run of
-//! `MIN_LINES` lines with `MIN_TOKENS` tokens that another place holds again is one Spot. Reads
-//! only, with no lock an Agent's own git call needs (`--no-optional-locks`, a private lock).
-
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
@@ -14,9 +9,7 @@ use rpc::RpcError;
 
 use super::{Git, Worktree, WorktreeError, failed};
 
-/// The fewest consecutive lines, after blank and punctuation-only lines are dropped, that count.
 const MIN_LINES: usize = 8;
-/// The fewest tokens those lines hold in all.
 const MIN_TOKENS: usize = 40;
 const MAX_FILES: usize = 5000;
 const MAX_BYTES: u64 = 1 << 20;
@@ -31,13 +24,11 @@ struct Line {
 struct File {
     path: String,
     lines: Vec<Line>,
-    /// Changed line ranges, 1-based inclusive; empty for an unchanged file.
+    /// 1-based inclusive.
     changed: Vec<(u32, u32)>,
 }
 
 impl Git {
-    /// The Spots for `worktree`'s working tree against its merge base, scanned over the files git
-    /// lists in it. A cancelled scan returns what it has, incomplete.
     pub fn repeat_scan(
         &self,
         worktree: &Worktree,
@@ -157,13 +148,11 @@ impl Git {
         )
     }
 
-    /// How many files the scans of this Git have read.
     pub fn scan_reads(&self) -> usize {
         self.scan_reads.load(Ordering::Relaxed)
     }
 }
 
-/// The path is one a scan may read: not under `.roundup/`, not generated or a lock file.
 fn scannable(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
     !(path.starts_with(".roundup/")
@@ -174,7 +163,6 @@ fn scannable(path: &str) -> bool {
         || name.ends_with("-lock.yaml"))
 }
 
-/// The token hash and count of `line`; `None` when it holds no letter or digit.
 fn tokens(line: &str) -> Option<(u64, usize)> {
     let mut hasher = DefaultHasher::new();
     let (mut count, mut word, mut alnum) = (0, false, false);
@@ -197,7 +185,6 @@ fn tokens(line: &str) -> Option<(u64, usize)> {
     alnum.then(|| (hasher.finish(), count))
 }
 
-/// The `+` ranges of each file in a `-U0` patch; a deleted file has none.
 fn changed_ranges(patch: &str) -> HashMap<String, Vec<(u32, u32)>> {
     let mut out: HashMap<String, Vec<(u32, u32)>> = HashMap::new();
     let mut current: Option<String> = None;
@@ -221,7 +208,6 @@ fn changed_ranges(patch: &str) -> HashMap<String, Vec<(u32, u32)>> {
     out
 }
 
-/// Each run of `MIN_LINES` lines holding `MIN_TOKENS` tokens, by hash, to where it starts.
 fn windows(files: &[File]) -> HashMap<u64, Vec<(usize, usize)>> {
     let mut map: HashMap<u64, Vec<(usize, usize)>> = HashMap::new();
     for (at, file) in files.iter().enumerate() {
@@ -240,8 +226,6 @@ fn window_hash(run: &[Line]) -> u64 {
     hasher.finish()
 }
 
-/// The Spots for one changed file: its runs that touch a changed line and repeat elsewhere,
-/// each with the first other place by path then line, extended to the run's whole length.
 fn find(file: &File, files: &[File], windows: &HashMap<u64, Vec<(usize, usize)>>) -> Vec<Spot> {
     let touches = |lo: u32, hi: u32| file.changed.iter().any(|&(s, e)| s <= hi && e >= lo);
     let mut spots = Vec::new();

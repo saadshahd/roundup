@@ -116,8 +116,8 @@ const revealCause = (rail: ConnectedProject["rail"], path: string, id: string) =
   if (terminal) queueMicrotask(() => revealTerminal(rail, path, terminal));
 };
 
-const daemonExitText = ({ code, recovery, cause }: DaemonExit): string | null =>
-  recovery ? null : cause ?? copy.daemonExit(exitText(code === null ? { kind: "signal" } : { kind: "code", code }));
+const daemonExitText = ({ code, recovery, cause, reason }: DaemonExit): string | null =>
+  reason ? copy.daemonNotResponding : recovery ? null : cause ?? copy.daemonExit(exitText(code === null ? { kind: "signal" } : { kind: "code", code }));
 
 const stripTabOf = (tab: OpenTab, rail: ConnectedProject["rail"] | undefined, base: StripTab["base"], busy: boolean): StripTab => {
   const nodes = rail?.nodes ?? [];
@@ -455,7 +455,7 @@ export const App = (props: {
 
   // U7314g: the window's failures show in the Toast queue this component provides, so the queue is passed, not read from context.
   createMessageToast({ started: true, get message() { return railLine.message(); }, dismiss: railLine.dismiss, get recover() { return projects.readFailure() && projects.tabs().length > 0 && !windowFailure() && !activeTab()?.exit ? { run: () => projects.reload() } : undefined; },
-    get action() { return <Show when={activeTab()?.exit && !activeTab()?.exit?.recovery}><Reopen onReopen={() => void projects.reopen(activeTab()!.project.path)} busy={projects.reopening()} /></Show>; } }, toasts);
+    get action() { return <Show when={activeTab()?.exit && !activeTab()?.exit?.recovery}><Reopen onReopen={() => void projects.reopen(activeTab()!.project.path)} busy={projects.reopening()} stuck={activeTab()?.exit?.reason === "stuck"} /></Show>; } }, toasts);
 
   createMessageToasts(keys, path => {
     const failure = () => connectionOf(path)?.rail.commandFailure;

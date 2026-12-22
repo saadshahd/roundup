@@ -32,7 +32,6 @@ const stylesOf = ({ fontWeight, fontWeightBold }: Terminal["options"]): string[]
 const effectiveFontLoaded = ({ options }: Pick<Terminal, "options">): boolean =>
   !document.fonts || stylesOf(options).every(style => document.fonts.check(`${style} ${options.fontSize ?? DEFAULT_FONT_SIZE}px ${options.fontFamily ?? terminalTokens.family}`));
 
-/** Loads the faces `terminal` now asks for, again while its size or family changes underneath the wait. */
 export const loadEffectiveFont = async (terminal: Pick<Terminal, "options">, stopped: () => boolean): Promise<void> => {
   if (!document.fonts) return;
 

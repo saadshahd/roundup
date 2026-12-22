@@ -1,8 +1,6 @@
-//! H7200: `agent.handoff` starts a builder in its caller's place; the caller ends after its reply.
 use crate::*;
 use contracts::agent::{HandoffParams, NodeKind, PickUpFailure, PickUpResult, PickedUp, RailNode};
 
-/// A handoff whose builder runs and whose caller is yet to end or restart (H7200b).
 pub(crate) struct Pending {
     caller: String,
     builder: String,
@@ -10,7 +8,6 @@ pub(crate) struct Pending {
 }
 
 impl Daemon {
-    /// H7200a: only an Agent hands off, and only itself.
     pub(crate) async fn handoff(
         &self,
         actor: &Actor,
@@ -88,7 +85,6 @@ impl Daemon {
             .collect()
     }
 
-    /// H7200b, H7200e: once the caller's reply is sent, end it, or restart it when it is a Mode.
     pub(crate) async fn finish_handoff(&self, caller: &str) {
         let done: Vec<Pending> = {
             let mut pending = self.handoffs.lock();
@@ -118,8 +114,6 @@ impl Daemon {
 }
 
 impl Daemon {
-    /// PU2, PU4: the user starts an exited Agent, or every one under a scope, afresh from its
-    /// pickup note `note-<id>`.
     pub(crate) async fn pick_up(
         &self,
         actor: &Actor,
@@ -178,8 +172,6 @@ impl Daemon {
             .await
     }
 
-    /// PU6: an Agent stopped before notes existed has none; Haiku writes it from the saved
-    /// conversation, once, into `pad` in the Agent's Workstream.
     async fn write_note_from_conversation(
         &self,
         actor: &Actor,
@@ -221,7 +213,6 @@ impl Daemon {
         crate::context_handoff::reported(&self.rail, self.sender.get(), id)
     }
 
-    /// PU4: PU2 once for each exited Agent with a note under `scope`; a failure stops no other.
     async fn pick_up_scope(&self, actor: &Actor, scope: &str) -> Result<PickedUp, RpcError> {
         let rail = self.rail().await?;
         let index = crate::rail_index::RailIndex::new(&rail);

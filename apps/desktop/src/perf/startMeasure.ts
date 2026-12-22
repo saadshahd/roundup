@@ -4,10 +4,9 @@ export const SURFACES = ["pad", "todo", "changes"] as const;
 
 export type Surface = (typeof SURFACES)[number];
 
-/** R8935d: the target of `scenarios/perf-app-start.md`; the first Rail row is read on its median, an open on its p95. A reading over it is reported, never a failure. */
+/** A reading over target is reported, never a failure. */
 export const START_TARGETS = { firstRailRowMs: 300, clickToLayoutP95Ms: 16 } as const;
 
-/** R8935d: a stage fails when head's reading is more than this much slower than the merge-base's, measured in the same job (rule 7, R16's pair): the median for the first Rail row, the p95 for an open. */
 export const SLOWER = 1.1;
 
 export type StartReadings = { firstRailRowMs: number[]; clickToLayoutMs: Record<Surface, number[]> };
@@ -22,7 +21,6 @@ export type StartReport = {
   exit: 0 | 1 | 2;
   stages: Record<Stage, StageReport>;
   diagnostic: string[];
-  /** Head's stages over their target: the work of the Issues toward 300 ms / 16 ms. */
   overTarget: string[];
 };
 
@@ -30,7 +28,6 @@ const sorted = (values: number[]) => [...values].sort((a, b) => a - b);
 
 const read = (values: number[], at: number) => (values.length === 0 ? null : percentile(sorted(values), at));
 
-/** R7: a stage with no reading on either side is exit 2, never a pass; head's gated reading (the Rail row's median, an open's p95) more than 10% slower than base's is exit 1. */
 export const judgeStart = ({ base, head }: StartPair): StartReport => {
   const diagnostic: string[] = [];
   const overTarget: string[] = [];
