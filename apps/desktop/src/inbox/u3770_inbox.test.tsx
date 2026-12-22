@@ -27,7 +27,6 @@ const act = async (run: () => void) => { await run(); await Promise.resolve(); f
 
 const send = async (m: Awaited<ReturnType<typeof mountInbox>>, ...sent: DaemonEvent[]) => { for (const each of sent) m.app.emit(each); await m.connected.rail.settled(); await Promise.resolve(); flush(); };
 
-/** The Toast region: a failure shows there, not in the row or the list. */
 const toasts = () => {
   const region = () => screen.getByRole("region", { name: "Updates" });
 
@@ -242,7 +241,6 @@ it("u3770a_unread_comment_rows_keep_u3742_behaviour", async () => {
   m.connected.showView("attention");
   await screen.findByRole("region", { name: "Needs you" });
   const row = (await within(groupOf("Needs you")).findAllByRole("button", { name: /alpha.*Ship/ }))[0]!;
-  // The Todo's unread comments are one row under their latest author (U3742), following the Agent rows, and make no Message call.
   expect(row.textContent).toContain(copy.inboxThreadLine(3, "second question"));
   expect(row.closest(".inbox-group")?.getAttribute("data-agent")).toBe("a");
   expect([...panel().querySelectorAll(".inbox-group")].map(group => [group.getAttribute("data-agent"), [...group.querySelectorAll("[data-comment]")].map(row => row.getAttribute("data-comment"))])).toEqual([["c", []], ["a", ["3"]], ["f", []]]);
@@ -315,7 +313,6 @@ it.each(["dismiss", "acknowledge", "remove"] as const)("p3557c_failure_lifetime_
 
   await waitFor(() => expect(toasts().queryByRole("alert", { name: message })).toBeNull());
   fireEvent.click(head("alpha"));
-  // ui-sdk draws a closed row's body nowhere and the Inbox opens one row at a time: open beta to read its refusal.
   fireEvent.click(head("beta"));
   expect((await toasts().findByRole("alert", { name: refused.get("b")!.message })).textContent).toBe(refused.get("b")!.message);
   expect(m.connected.drafts.list()).toEqual(drafts);

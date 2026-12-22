@@ -1,29 +1,18 @@
-//! CH7077: the three builds of the App, told apart by the identifier their Tauri config sets.
-//! `tauri.conf.json` is Source (`just app`); `tauri.stable.conf.json` and `tauri.dev.conf.json`
-//! are the overlays an installed build merges onto it.
-
 use std::path::{Path, PathBuf};
 
-/// Which build this is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Channel {
-    /// Installed, fed from the alpha feed, on the owner's data folder.
     Stable,
-    /// Installed, fed from the dev feed, on the Fork named Dev.
     Dev,
-    /// Built from a checkout by `just app`, on data of its own.
     #[default]
     Source,
 }
 
-/// Stable's identifier, which names the owner's data folder.
 pub(crate) const STABLE_IDENTIFIER: &str = "dev.roundup.app";
 const DEV_IDENTIFIER: &str = "dev.roundup.app.dev";
 
-/// The name of the Fork Dev runs on.
 const DEV_FORK: &str = "Dev";
 
-/// The variables that point a build at a checkout's files; an installed build drops them.
 pub(crate) const CHECKOUT_VARS: [&str; 4] = [
     "ROUNDUP_RUPD_BIN",
     "ROUNDUP_RUP_BIN",
@@ -32,7 +21,6 @@ pub(crate) const CHECKOUT_VARS: [&str; 4] = [
 ];
 
 impl Channel {
-    /// The build whose Tauri config names `identifier`.
     pub fn of(identifier: &str) -> Self {
         match identifier {
             STABLE_IDENTIFIER => Self::Stable,
@@ -41,12 +29,10 @@ impl Channel {
         }
     }
 
-    /// Stable and Dev: installed from a signed feed, loading only from their own bundle.
     pub fn installed(self) -> bool {
         self != Self::Source
     }
 
-    /// AI7152a: the name this build carries and the colour of its icon's plate.
     pub fn identity(self) -> contracts::identity::ChannelIdentity {
         match self {
             Self::Stable => contracts::identity::STABLE,
@@ -55,19 +41,15 @@ impl Channel {
         }
     }
 
-    /// AI7152a: the plate colour a running build sets its Dock icon to; Stable keeps `artwork.png`.
     pub fn dock_colour(self) -> Option<contracts::data::ForkColour> {
         (self != Self::Stable).then(|| self.identity().colour)
     }
 
-    /// The herdr-core session its Daemons' Terminals live in; `None` keeps the Daemon's default.
     pub(crate) fn core_session(self) -> Option<&'static str> {
         (self == Self::Dev).then_some("roundup-dev")
     }
 }
 
-/// CH7077c: the data folder of the Fork named Dev under `home/forks`, or the text that says how
-/// to make it.
 pub(crate) fn dev_fork(home: &Path) -> Result<PathBuf, String> {
     let forks = home.join("forks");
     let found = std::fs::read_dir(&forks).ok().and_then(|entries| {
@@ -90,7 +72,6 @@ pub(crate) fn dev_fork(home: &Path) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
 
-    /// The base config with `overlay` merged on, as `tauri build --config` merges it.
     fn merged(overlay: Option<&str>) -> serde_json::Value {
         let read = |name: &str| -> serde_json::Value {
             let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
@@ -143,10 +124,8 @@ mod tests {
         ];
         for (overlay, channel) in builds {
             let config = merged(overlay);
-            // Tauri writes CFBundleName, CFBundleDisplayName and the `.app` file name from `productName`.
             assert_eq!(config["productName"], channel.identity().app, "{overlay:?}");
         }
-        // The bundle icon the build overlay leaves: Dev and Source their own plate, Stable the artwork.
         let bundle = |overlay| {
             let mut config = merged(overlay);
             let base: serde_json::Value = serde_json::from_str(

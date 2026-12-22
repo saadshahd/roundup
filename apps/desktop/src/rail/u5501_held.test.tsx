@@ -155,7 +155,6 @@ it.each([
   fireEvent.click(await waitFor(() => { const row = document.querySelector(".held-row"); expect(row).not.toBeNull();
 
  return row!; }));
-  // U6249c: the row whose Agent is gone drops without a message.
   await waitFor(() => expect(connected.held.rows()).toHaveLength(0));
   expect(connected.rail.selected()).not.toBe("b");
   expect(connected.rail.commandFailure.message()).toBeNull();

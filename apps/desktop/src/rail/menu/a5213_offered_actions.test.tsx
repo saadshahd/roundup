@@ -6,10 +6,6 @@ import { exitedTerminal, mountRail, railCallsTo, rowOf } from "../railFixture";
 
 afterEach(cleanup);
 
-/**
- * The Daemon's `agent.resume` guard (`crates/agents/src/resume.rs`, A5213): a live row takes only
- * a `mode`; an exited one needs a saved conversation, which `can_resume` reports.
- */
 const accepted = (node: RailNode, live: boolean, params: { mode?: string }) => (live ? params.mode !== undefined : doorOf(node)?.can_resume);
 
 const rows: { name: string; node: RailNode; live: boolean }[] = [

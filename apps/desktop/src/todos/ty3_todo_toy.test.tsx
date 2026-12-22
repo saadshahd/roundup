@@ -14,7 +14,6 @@ afterEach(cleanup);
 
 const body = "`````toy\nagent: docs\nmodel: retry\ntitle: tries\nattempts: 4 | 1..8\nwait: 100 | 50..2000\n`````\n";
 
-// The Todo body's own mount (`todos/EditableText.tsx`): `item="todo"` with its field label.
 it("ty3_a_todo_body_draws_a_toy_and_use_these_sends_one_note_naming_the_todo", async () => {
   const mounted = await mountAskBar();
   let changed = 0;

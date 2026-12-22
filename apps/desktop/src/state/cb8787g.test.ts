@@ -7,7 +7,6 @@ const SRC = join(__dirname, "..");
 
 const DAEMON_GUARDS = join(SRC, "../../../crates", ["ru", "pd"].join(""), "src/cb8787_tests.rs");
 
-/** Sources whose reads repeat on a store subscription, besides every file that runs a timer. */
 const SUBSCRIBED = ["state/rail.ts", "state/worktrees.ts"];
 
 const IS_READ = /\.(tree|list|resources|worktreeState)$/;

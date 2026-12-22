@@ -23,7 +23,6 @@ struct Observation {
 struct Pair {
     metric: String,
     class: String,
-    // Absence must be written as null, never inferred from a missing field.
     #[serde(deserialize_with = "Option::deserialize")]
     old: Option<f64>,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -130,8 +129,6 @@ fn validate_pair(
         }
         let text =
             read(&observation.report).map_err(|e| format!("report {}: {e}", observation.report))?;
-        // A retained report repeats the observation facts and may include raw samples,
-        // hashes, statuses and paths. A path alone cannot prove a shared host/session.
         let report: Observation = serde_json::from_str(&text)
             .map_err(|e| format!("report {}: {e}", observation.report))?;
         if report != *observation {

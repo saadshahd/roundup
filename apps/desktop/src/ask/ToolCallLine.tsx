@@ -11,7 +11,6 @@ import { useDisplayNow } from "../state/clock";
 const STATES = { running: copy.toolCallRunning, done: copy.toolCallDone, failed: copy.toolCallFailed } as const;
 
 
-/** Whole seconds under a minute, then minutes and seconds (as the step line of U456 reads). */
 const elapsed = (ms: number): string => {
   const seconds = Math.max(0, Math.floor(ms / 1000));
 
@@ -20,7 +19,6 @@ const elapsed = (ms: number): string => {
   return seconds < 60 ? copy.toolCallSeconds(seconds) : copy.toolCallMinutes(Math.floor(seconds / 60), seconds % 60);
 };
 
-/** U3780c: the plain text a fold shows, with its own `Copy`. */
 const Payload = (props: { label: string; text: string | undefined }): JSX.Element => {
   const { app } = useConnectedProject();
   const [failed, setFailed] = createSignal(false);
@@ -36,7 +34,6 @@ const Payload = (props: { label: string; text: string | undefined }): JSX.Elemen
   </section>;
 };
 
-/** U3780b, U3780c: one Agent's current or last tool call as a line that folds open to its arguments and result. */
 export const ToolCallLine = (props: { name: string; call: ToolCall }): JSX.Element => {
   const { reducedMotion } = useConnectedProject();
   const running = () => props.call.state === "running";

@@ -6,13 +6,10 @@ import { copy } from "./copy";
 import { BusyButton } from "../ui/BusyButton";
 import { Icon } from "../ink/Icon";
 
-/** What adding a Machine came to: it is on the page, it failed with a sentence, or its Host has no herdr-core (MC85). */
 export type AddOutcome = { added: true } | { failure: string } | { missing: true };
 
-/** What the install came to (MC86): the version the machine reports, or the one line that says why not (MC87). */
 export type InstallOutcome = { version: string } | { failure: string };
 
-/** One Host's install offer: MC85's offer, MC86's work and MC87's failure. */
 type Offer = { step: "offer" } | { step: "installing" } | { step: "installed"; version: string } | { step: "failed"; text: string };
 
 const offerText = (host: string, offer: Offer): string => {
@@ -21,7 +18,6 @@ const offerText = (host: string, offer: Offer): string => {
   return offer.step === "failed" ? offer.text : copy.installingCoreOn(host);
 };
 
-/** MC73: the Add dialog: the ssh config's Hosts, each with Add, and a field for how ssh reaches another one. A failure keeps the dialog and the typed text. */
 export const AddMachineDialog = (props: {
   open: boolean;
   hosts: readonly string[];

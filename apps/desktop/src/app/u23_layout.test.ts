@@ -7,8 +7,6 @@ import { createServer } from "vite";
 import { agentBrowserExecutable, chromePath } from "../testing/chromePage";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-// The real Layout, served by Vite in an isolated headless session.
-
 const profile = mkdtempSync(join(tmpdir(), "u507-profile-"));
 
 let server: Awaited<ReturnType<typeof createServer>>;
@@ -25,8 +23,6 @@ const browser = (...args: string[]) => promisify(execFile)(agentBrowserExecutabl
 
 const evaluate = async <T,>(script: string): Promise<T> => JSON.parse(await browser("--json", "eval", script)).data.result;
 
-// Pane refits on the next frame after ResizeObserver/drag completion; Shelf
-// placement schedules its first frame before its CSS animations are available.
 const settle = () => evaluate(`(async () => {
   await new Promise(requestAnimationFrame);
   await Promise.all(document.getAnimations().filter(a => a.effect?.target?.matches?.('.shelf, .columns, .drawer')).map(a => a.finished.catch(() => {})));
@@ -99,7 +95,6 @@ it("u507_resizing_preserves_state", async () => {
   await browser("mouse", "down", "left");
   await browser("mouse", "move", "416", "400");
   await settle();
-  // The Terminal's single refit after a drag is proved with pressed buttons in `u502_resize_preserves_terminal_fit`; agent-browser moves carry none.
   await browser("mouse", "up", "left");
   await settle();
   expect(await evaluate("window.__fake.app.calls.filter(c=>!['terminal.resize','project.resources'].includes(c.method)).map(c=>c.method)")).toEqual([]);

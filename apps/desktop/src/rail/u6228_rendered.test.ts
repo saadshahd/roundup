@@ -14,7 +14,6 @@ it("u6228_rendered_strip_collapsed_and_worst_case", async () => {
   await lane.until("document.querySelector('.rail').dataset.collapsed === 'true' && !!document.querySelector('.rail-mark')");
   await lane.capture("U6228a", "collapsed");
 
-  // Worst case: forty Workstreams, one with a 300-character name.
   await lane.evaluate(`(async () => {
     const app = window.__fake.app;
     const nodes = await app.rpc('rail.tree', null);
@@ -29,7 +28,6 @@ it("u6228_rendered_strip_collapsed_and_worst_case", async () => {
   await lane.until("[...document.querySelectorAll('.rail-mark')].some(mark => mark.getAttribute('aria-label')?.startsWith('WWWW'))");
   await lane.capture("U6228a", "worst-case");
 
-  // The peek over the centre, at the worst case's strip.
   await lane.browser("hover", ".rail-mark");
   await lane.until("document.querySelector('.rail').dataset.peek === 'true'");
   await lane.until("document.querySelector('.rail-body').getAnimations().every(animation => animation.playState === 'finished')");

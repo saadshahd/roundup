@@ -7,7 +7,6 @@ import { ownKeys } from "../rows";
 import { usePadList } from "../../pads/padList";
 import { Tip } from "../../ui/Tip";
 
-/** U5645b: one pass over the shared list, independent of how many Agent rows mount. U7488c: each Agent's Todos as done and total. */
 export const createAgentPads = () => {
   const todos = useTodoList();
 
@@ -39,7 +38,6 @@ export const createAgentPads = () => {
 /** An empty `title` ends the row's native name at this control, which keeps its own tooltip (U2228a); its name shows in the shared Tooltip, as `done/total Todos` (U7488c). */
 const NO_NATIVE_TITLE = { title: "" };
 
-/** U7488c: a ring that fills as an Agent's Todos finish, with no count text, its `done/total` in the control's name; absent at 0 Todos. U4457: it opens the Shelf on the Todos the Agent created. The ring is a plain 12 px SVG (ui-sdk's Progress root renders a wide grid), filled with `--accent` over `--progress-track`. */
 export const PadsControl = (props: { todos: { done: number; total: number }; agent: string }) => {
   const connected = useConnectedProject();
   const name = () => copy.todoProgress(props.todos.done, props.todos.total);

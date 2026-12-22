@@ -14,7 +14,6 @@ use super::{Git, Listed, Worktree, canonical_path, failed};
 mod g9;
 
 impl Git {
-    /// Retains folders, ignored files included, and branch tips until the SQLite commit succeeds.
     pub(crate) fn prepare_removal(
         &self,
         project: &Path,
@@ -37,11 +36,9 @@ impl Git {
                     removal.entries.push((worktree.clone(), tip, None));
                     continue;
                 }
-                // Saved before the folder moves: no work leaves unsaved.
                 git.save_work(&repo, worktree)?;
                 let backup = if worktree.path.try_exists().map_err(failed)? {
                     git.unlock(&repo, &worktree.path)?;
-                    // The backup is a sibling: same filesystem, so ignored output isn't copied.
                     validate_directory(&worktree.path)?;
                     let backup = tempfile::Builder::new()
                         .prefix(".roundup-removal-")
@@ -53,8 +50,6 @@ impl Git {
                         )
                         .map_err(failed)?;
                     let saved = backup.path().join("worktree");
-                    // Record before moving: a partial source delete after a cross-device copy must
-                    // keep the whole backup.
                     removal.entries.push((worktree.clone(), tip, Some(backup)));
                     retain_directory(&worktree.path, &saved, rename_directory)?;
                     continue;
@@ -104,7 +99,6 @@ impl Git {
             return Ok(None);
         }
         self.refuse_in_fork(worktree)?;
-        // Read before the save: a branch that moves after it fails the delete below.
         let tip = self.made_tip(project, worktree)?;
         if !discard {
             self.save_work(project, worktree)?;
@@ -129,7 +123,6 @@ impl Git {
             if let Some(aside) = &aside {
                 let _ = rename_directory(aside, &worktree.path);
             }
-            // The folder decides failure, never the step's exit code alone.
             let gone = !worktree.path.try_exists().unwrap_or(true)
                 && aside
                     .as_ref()
@@ -137,7 +130,6 @@ impl Git {
             if !gone {
                 return Err(err);
             }
-            // The saved ref holds the work, so the leftover registration and branch can go.
             let _ = self.run(project, &["worktree", "prune"]);
             let _ = self.delete_made(project, made.as_deref(), tip.as_deref());
             return Ok(None);
@@ -176,8 +168,6 @@ impl Git {
 const UNWATCHED_BOUND: std::time::Duration = std::time::Duration::from_secs(120);
 
 impl Git {
-    /// Long enough for a loaded machine to save many large folders, short enough that a hung
-    /// `git` still ends.
     pub(crate) fn unwatched(&self) -> Self {
         Self {
             deadline: Some(std::time::Instant::now() + UNWATCHED_BOUND.max(self.bound)),
@@ -187,7 +177,6 @@ impl Git {
 }
 
 impl Git {
-    /// A lock never keeps roundup's own folder.
     pub(super) fn unlock(&self, project: &Path, path: &Path) -> Result<(), RpcError> {
         if self
             .listed_at(project, path)?
@@ -199,14 +188,12 @@ impl Git {
     }
 
     fn unlock_listed(&self, project: &Path, path: &Path) -> Result<(), RpcError> {
-        // As git lists it: a gone folder's symlinked parent no longer resolves.
         let listed = self.listed_path(path);
         self.run(project, &["worktree", "unlock", &listed.to_string_lossy()])
             .map(drop)
             .map_err(failed)
     }
 
-    /// Read before any write, so no read waits for the writers' turn and its deadline.
     pub(super) fn listing(
         &self,
         project: &Path,
@@ -227,7 +214,6 @@ impl Git {
         Ok((listed.into_iter().find(|entry| entry.path == path), made))
     }
 
-    /// Matched by tip and never recorded, so no other branch is taken for roundup's.
     fn unrecorded_branch(
         &self,
         project: &Path,
@@ -279,7 +265,6 @@ impl Git {
         }
     }
 
-    /// Renamed aside before deletion, so no Git budget waits for the folder's size.
     pub(super) fn drop_worktree(
         &self,
         project: &Path,
@@ -292,7 +277,6 @@ impl Git {
                 if entry.locked.is_some() {
                     self.unlock_listed(project, path)?;
                 }
-                // Read before the folder moves, while a symlinked parent still resolves.
                 let listed = self.listed_path(path);
                 let aside = if local && path.try_exists().map_err(failed)? {
                     set_aside(path)?
@@ -325,7 +309,6 @@ impl Git {
         Ok(())
     }
 
-    /// The record of the name stays so an undo makes the branch again.
     pub(super) fn delete_made(
         &self,
         project: &Path,
@@ -356,7 +339,6 @@ impl Git {
         Ok(())
     }
 
-    /// Only a recorded branch is ever deleted.
     pub(super) fn record_made(
         &self,
         project: &Path,
@@ -427,7 +409,6 @@ pub(super) fn set_aside(path: &Path) -> Result<Option<PathBuf>, RpcError> {
             std::process::id(),
             ASIDE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
-    // A folder gone before the rename is what the removal wants.
     match rename_directory(path, &aside) {
         Ok(()) => Ok(Some(aside)),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -435,7 +416,6 @@ pub(super) fn set_aside(path: &Path) -> Result<Option<PathBuf>, RpcError> {
     }
 }
 
-/// In turn: four deletes at once took 1.3 to 2 times the CPU.
 static DELETES: LazyLock<Sender<PathBuf>> = LazyLock::new(|| {
     let (queue, deletes) = channel::<PathBuf>();
     let spawned = std::thread::Builder::new()
@@ -461,14 +441,12 @@ pub fn delete_aside(aside: &Path) -> std::io::Result<()> {
     std::fs::remove_dir_all(aside)
 }
 
-/// An undeleted directory waits for `delete_leftovers` at the next start.
 pub fn delete_aside_later(aside: PathBuf) {
     if let Err(err) = DELETES.send(aside) {
         log::warn!("agents: could not queue a folder delete: {err}");
     }
 }
 
-/// This process's own set-aside directories are its queue's.
 fn delete_set_aside(parent: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(parent) else {
         return Vec::new();
@@ -490,7 +468,6 @@ fn delete_set_aside(parent: &Path) -> Vec<String> {
 }
 
 impl Git {
-    /// A Fork leaves them to the live App.
     pub(crate) fn delete_leftovers(&self, project: &Path) -> Vec<String> {
         if self.is_forked() || !matches!(self.remote(), Ok(None)) {
             return Vec::new();
@@ -519,7 +496,6 @@ impl Removal {
             let (git, project) = git.at(worktree.location.as_ref(), project);
             git.remove_at_tip(&project, worktree, tip.as_deref())?;
         }
-        // Drop cleans backups only after the coordinated commit succeeded.
         self.removed = true;
         Ok(())
     }
@@ -529,7 +505,6 @@ impl Removal {
     }
 
     fn restore_all(&mut self, git: &Git, project: &Path) -> Result<(), RpcError> {
-        // Preparation can exhaust its budget, so rollback needs its own.
         let git = if git.deadline.is_some() {
             git.bounded()
         } else {
@@ -542,15 +517,12 @@ impl Removal {
             let project = repo.as_path();
             let mut moved_back = false;
             let result = (|| {
-                // The record outlives the branch's deletion, so the branch's name is still known.
                 if let (Some(tip), Some(reference)) =
                     (tip.as_ref(), git.made_branch(project, worktree)?)
+                    && git.reference(project, &reference)?.is_none()
                 {
-                    // A surviving ref may belong to an external writer; only recreate absent refs.
-                    if git.reference(project, &reference)?.is_none() {
-                        git.run(project, &["update-ref", &reference, tip, ""])
-                            .map_err(failed)?;
-                    }
+                    git.run(project, &["update-ref", &reference, tip, ""])
+                        .map_err(failed)?;
                 }
                 let Some(backup) = backup.as_ref() else {
                     if let Some(tip) = tip
@@ -575,7 +547,6 @@ impl Removal {
                     retain_directory(&saved, &worktree.path, rename_directory)?;
                     moved_back = true;
                 } else {
-                    // No git command runs inside the retained directory.
                     let staging = tempfile::tempdir().map_err(failed)?;
                     let checkout = staging.path().join("restore");
                     git.run(
@@ -590,8 +561,6 @@ impl Removal {
                     )
                     .map_err(failed)?;
                     let registration = std::fs::read(checkout.join(".git")).map_err(failed)?;
-                    // Removing a symlink here never writes through it to an external registration
-                    // file.
                     let pointer = saved.join(".git");
                     std::fs::remove_file(&pointer).map_err(failed)?;
                     std::fs::OpenOptions::new()
@@ -613,7 +582,6 @@ impl Removal {
             })();
             if let Err(err) = result {
                 if moved_back && let Some(kept) = backup.as_ref() {
-                    // Retain the files again so the reported backup stays directly recoverable.
                     let saved = kept.path().join("worktree");
                     if let Err(retain) = retain_directory(&worktree.path, &saved, rename_directory)
                     {
@@ -642,7 +610,6 @@ impl Removal {
 impl Drop for Removal {
     fn drop(&mut self) {
         if !self.removed {
-            // Judgement can fail before `remove` is called.
             let git = self.git.clone();
             let project = self.project.clone();
             if let Err(err) = self.restore_all(&git, &project) {
@@ -668,7 +635,6 @@ fn validate_directory(path: &Path) -> Result<(), RpcError> {
 }
 
 fn rename_directory(from: &Path, to: &Path) -> std::io::Result<()> {
-    // NOREPLACE closes the check/rename race with external writers, even an empty directory.
     rustix::fs::renameat_with(
         rustix::fs::CWD,
         from,
@@ -701,8 +667,6 @@ fn retain_directory(
                 },
             )
             .map_err(failed)?;
-            // fs-more creates directories with default modes: set them after copying, deepest
-            // first.
             let directories = DirectoryScanner::new(from, DirectoryScanOptions::default())
                 .into_iter()
                 .collect::<Result<Vec<_>, _>>()

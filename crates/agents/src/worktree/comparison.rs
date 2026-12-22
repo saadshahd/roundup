@@ -37,7 +37,6 @@ impl Git {
         Ok(files)
     }
 
-    /// No file is marked `landed`: the mark costs git children per file.
     pub(super) fn listed_against(
         &self,
         dir: &Path,
@@ -45,7 +44,6 @@ impl Git {
         end: Option<&str>,
     ) -> Result<Vec<ChangedFile>, RpcError> {
         let ends: Vec<&str> = std::iter::once(base).chain(end).collect();
-        // git writes the raw records, then the numstat records, then the patch.
         let out = self
             .run_raw(
                 dir,
@@ -76,7 +74,6 @@ impl Git {
             files.extend(changed_entry(letter, &mut fields));
         }
         for file in &mut files {
-            // A rename's numstat row has an empty path, then the two names as fields.
             let row = next_field(&mut rest).unwrap_or_default();
             if row.ends_with('\t') {
                 next_field(&mut rest);
@@ -193,7 +190,6 @@ impl Git {
         } else if end.is_some() {
             return Err(failed(String::from_utf8_lossy(&out.stderr).trim()));
         } else {
-            // One gone file fails the whole batch.
             for file in hashed {
                 file.blob = self.hash_path(dir, &file.path);
             }
@@ -214,7 +210,6 @@ impl Git {
             .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
     }
 
-    /// git stores a symlink as the blob of its link text, not of the target's bytes.
     fn hash_link(&self, dir: &Path, path: &str) -> Option<String> {
         let text = std::fs::read_link(dir.join(path)).ok()?;
         let out = self
@@ -257,7 +252,6 @@ impl Git {
         Ok((head, base))
     }
 
-    /// Untrimmed: a trim would eat a path's own edge whitespace.
     pub(super) fn run_raw(&self, dir: &Path, args: &[&str]) -> Result<String, String> {
         let output = self.output(dir, args, None)?;
         if !output.status.success() {
@@ -320,7 +314,6 @@ impl Git {
         head: &str,
     ) -> Result<contracts::agent::FileComparison, RpcError> {
         use contracts::agent::FileComparison;
-        // Validate and open before Git: no untracked-content sniffing may follow an escaping link.
         let current = match to {
             CompareTarget::Tree => read_worktree_file(dir, path)?,
             CompareTarget::Branch => {
@@ -361,7 +354,6 @@ impl Git {
                 old_path = file.from.unwrap_or_else(|| path.to_owned());
             }
         }
-        // A literal pathspec keeps a filename with Git magic from selecting other blobs.
         validate_comparison_path(&old_path)?;
         let entry = self
             .run(
@@ -469,7 +461,6 @@ pub(super) fn first_changed_line(section: &str) -> Option<u32> {
     Some(start.parse::<u32>().ok()?.max(1))
 }
 
-/// A NUL in the first 8000 bytes means binary, git's rule.
 fn untracked_text(path: &Path) -> Option<u32> {
     let file = std::io::BufReader::new(std::fs::File::open(path).ok()?);
     let (mut lines, mut last) = (0u32, b'\n');
@@ -493,7 +484,6 @@ pub(super) fn numstat_row(row: &str) -> Option<LineCounts> {
 }
 
 const CONTENT_LIMIT: usize = 4 * 1024 * 1024;
-/// Bytes; above `CONTENT_LIMIT` so an oversized image's size is still exact.
 const BUDGET: u64 = 16 * 1024 * 1024;
 
 fn validate_comparison_path(path: &str) -> Result<(), RpcError> {

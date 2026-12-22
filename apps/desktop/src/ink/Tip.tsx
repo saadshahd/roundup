@@ -1,6 +1,5 @@
 import { createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 
-/** U501: whether an element's text is cut, by width or height or by a line break in `lines`; `ref` goes on the element that clips. Tips of whole labels stay off. */
 export const createCut = (lines?: Accessor<string>): [(element: HTMLElement) => void, Accessor<boolean>] => {
   const [overflows, setOverflows] = createSignal(false);
   const broken = createMemo(() => /[\r\n]/.test(lines?.() ?? ""));

@@ -1,4 +1,3 @@
-//! Todo creation, edits and blocker transitions.
 use contracts::todo::{CreateParams, DoneParams, SetBlockersParams, Todo, TodoId, UpdateParams};
 use contracts::{EventData, Verb};
 use rpc::Ctx;
@@ -7,7 +6,6 @@ use super::{Notice, Store, Todos, cycle, item};
 use crate::error::Error;
 
 impl Todos {
-    /// The creator is the calling Actor; a `creator` field sent in the params is ignored.
     pub(super) async fn create(&self, ctx: &Ctx, p: CreateParams) -> Result<Todo, Error> {
         require_pr(p.pr)?;
         require_metric(p.metric.as_deref())?;
@@ -117,8 +115,6 @@ impl Todos {
         Ok(todo)
     }
 
-    /// T7708c: completes the Todo for the merge of its linked PR, as `ctx.actor` (the Daemon). A Todo
-    /// already done, relinked since the read, or closed before by this very merge is left as it is.
     pub(super) async fn complete_by_merge(
         &self,
         ctx: &Ctx,
@@ -191,7 +187,6 @@ impl Todos {
     }
 }
 
-/// T7708a: a PR number is at least 1.
 fn require_pr(pr: Option<u32>) -> Result<(), Error> {
     if pr == Some(0) {
         return Err(Error::InvalidParams("pr must be at least 1".into()));
@@ -199,7 +194,6 @@ fn require_pr(pr: Option<u32>) -> Result<(), Error> {
     Ok(())
 }
 
-/// T9432a: a metric is one non-empty line of at most 200 characters.
 fn require_metric(metric: Option<&str>) -> Result<(), Error> {
     let Some(metric) = metric else { return Ok(()) };
     if metric.is_empty() || metric.chars().count() > 200 || metric.contains(['\n', '\r']) {
@@ -210,7 +204,6 @@ fn require_metric(metric: Option<&str>) -> Result<(), Error> {
     Ok(())
 }
 
-/// T9432a: a kill date is a real calendar date written `YYYY-MM-DD`.
 fn require_kill_on(date: Option<&str>) -> Result<(), Error> {
     let Some(date) = date else { return Ok(()) };
     let bytes = date.as_bytes();
@@ -240,8 +233,6 @@ fn require_kill_on(date: Option<&str>) -> Result<(), Error> {
 }
 
 impl Todos {
-    /// Emit `todo.unblocked` for each candidate that was blocked before and is no longer blocked,
-    /// and tell the Extension that holds it (HU68), so it never has to poll.
     fn emit_unblocked(&self, ctx: &Ctx, store: &Store, candidates: &[u32]) -> Result<(), Error> {
         let mut unblocked = Vec::new();
         for &id in candidates {

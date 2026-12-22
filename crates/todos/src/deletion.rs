@@ -1,4 +1,3 @@
-//! Retained deletion lives in the same Project transaction as the rows it removes.
 use crate::error::Error;
 use contracts::agent::OperationKey;
 use contracts::todo::{DeleteParams, Deletion, DeletionParams, DeletionState, RedoParams, TodoId};
@@ -9,7 +8,6 @@ use storage::ledger::{self, Ledger, Refusal, Retained};
 
 use crate::{Todos, item};
 
-// Column lists pin the retained representation without trusting a webview snapshot.
 const TABLES: &[(&str, &str, &str)] = &[
     (
         "todos",
@@ -31,8 +29,6 @@ const TABLES: &[(&str, &str, &str)] = &[
 ];
 
 impl Todos {
-    /// Rail coordination can include this exact chosen set in its Project transaction.
-    /// The caller commits all participants before publishing returned events or Touches.
     pub fn delete_in(
         tx: &Transaction,
         actor: &Actor,
@@ -61,8 +57,6 @@ impl Todos {
                 "redo belongs to another restored deletion".into(),
             ));
         }
-        // Bind replay to its source before inspecting current targets: an unknown reply
-        // stays reconcilable even after restore or later edits.
         if let Some(result) = receipt(&tx, &ctx.actor, &p.operation)? {
             let previous: Option<String> = tx.query_row(
                 "SELECT json_extract(result,'$.source') FROM todo_deletions WHERE operation=?",
@@ -134,10 +128,6 @@ impl Todos {
         Ok(result)
     }
 
-    /// Restore data and a coordinator's graph changes in the same Project transaction.
-    /// The coordinator uses only the supplied transaction, never a nested Todo call.
-    /// Equal replay skips coordination. On conflict/error all participants roll back;
-    /// only a committed result returns events for the caller to publish and Touch.
     pub fn restore_with(
         &self,
         actor: &Actor,
@@ -164,7 +154,6 @@ impl Todos {
                 removable: true,
             });
         }
-        // Plain INSERT refuses collisions; the transaction rolls every insertion back.
         for (live, retained, columns) in TABLES {
             tx.execute(&format!("INSERT INTO {live} ({columns}) SELECT {columns} FROM {retained} WHERE operation = ?"), [operation])
                 .map_err(|_| Error::Conflict("Can't undo these Todos because retained relationships are unavailable. Undo the later deletion first; this deletion is retained.".into()))?;
@@ -221,9 +210,6 @@ impl Todos {
     }
 }
 
-// The creation Change sequence distinguishes reincarnations even if numeric id,
-// content and millisecond creation time match. Placement and values may be repaired;
-// last-change timestamps are deliberately not identity.
 fn restored_targets(db: &Connection, chosen: &str) -> Result<String, Error> {
     db.query_row(
         "SELECT json_group_array(json_array(id,title,body,done,created_at,creator,home,pos,owner,json((SELECT json_group_array(blocker) FROM (SELECT blocker FROM blockers WHERE todo=t.id ORDER BY blocker))),(SELECT MIN(seq) FROM changes WHERE todo=t.id),priority)) FROM (SELECT * FROM todos WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id) t",
@@ -311,8 +297,6 @@ fn retain(
     }
     let mut unblocked = Vec::<u32>::new();
     if remove {
-        // Preserve T6's surviving dependent Changes. Values come from the authoritative
-        // last Change, whose blocker list is updated in the same deletion transaction.
         let now = provenance::now_ms().max(0);
         db.execute("INSERT INTO changes(todo,before_values,after_values,after_touch,actor,changed_at)
         SELECT t.id,
@@ -376,7 +360,6 @@ fn publish(ctx: &Ctx, events: Vec<EventData>) -> Result<(), Error> {
 }
 
 impl Todos {
-    /// One selection shares the existing Todo participant receipt across its Workstream Homes.
     pub fn retain_workstream_in(
         db: &Transaction,
         actor: &Actor,
@@ -427,8 +410,6 @@ impl Todos {
         Ok(())
     }
 
-    /// Reconnect retained Homes only when the surviving Todo still has the placement
-    /// produced by this removal. Explicit later moves keep their newer placement.
     pub fn restore_workstream_homes_in(
         db: &Connection,
         operation: &str,
@@ -474,8 +455,6 @@ impl Todos {
 }
 
 impl Todos {
-    /// T17's authorized unassignment is part of the same graph removal, including Todos
-    /// in other Homes. Retain only these ownership edges, never their replacement data.
     pub fn remove_owners_in(
         db: &Connection,
         actor: &Actor,
@@ -550,7 +529,6 @@ fn change_owner_in(
     id: u32,
     owner: Option<&str>,
 ) -> Result<(), Error> {
-    // Values' latest Change is the existing authoritative owner/blocker history (T17).
     db.execute("INSERT INTO changes(todo,before_values,after_values,after_touch,actor,changed_at)
         SELECT todo,after_values,json_set(after_values,'$.owner',json(?2)),(SELECT COALESCE(MAX(seq),0) FROM touches),?3,?4
         FROM changes WHERE seq=(SELECT MAX(seq) FROM changes WHERE todo=?1)",params![id,owner,serde_json::to_string(actor)?,provenance::now_ms().max(0)])?;
@@ -562,7 +540,6 @@ fn change_owner_in(
 }
 
 impl Todos {
-    /// Resolve the server-generated participant key only for the original Actor.
     pub fn rail_operation(&self, actor: &Actor, operation: &str) -> Result<String, Error> {
         let store = self.store()?;
         let participant: String = store.db.query_row(
@@ -575,8 +552,6 @@ impl Todos {
         Ok(participant)
     }
 
-    /// Rail insertion precedes this check in the same transaction. An unrelated missing
-    /// original Home/owner is a retryable conflict, never permission to substitute one.
     pub fn validate_rail_targets_in(db: &Connection, operation: &str) -> Result<(), Error> {
         let missing: Option<(String, String)> = db.query_row("SELECT target,COALESCE((SELECT value FROM todo_deletions d,json_each(json_extract(d.result,'$.targetNames')) WHERE d.operation=?1 AND key=target),title) FROM (SELECT home AS target,title,'workstream' AS target_kind FROM deleted_todos WHERE operation=?1 AND home IS NOT NULL UNION ALL SELECT json_extract(owner,'$.id'),title,'agent' FROM deleted_todos WHERE operation=?1 AND json_extract(owner,'$.kind')='agent') WHERE NOT EXISTS(SELECT 1 FROM nodes WHERE CAST(id AS TEXT)=target AND (target_kind='agent' OR nodes.kind='workstream')) LIMIT 1", [operation], |r| Ok((r.get(0)?,r.get(1)?))).optional()?;
         if let Some((id, name)) = missing {
@@ -587,7 +562,6 @@ impl Todos {
 }
 
 impl Todos {
-    /// Fill committed Rail participant events without adding synthetic read Touches.
     pub fn rail_events(&self, ids: Vec<u32>) -> Result<Vec<EventData>, Error> {
         let store = self.store()?;
         ids.into_iter()
@@ -601,8 +575,6 @@ impl Todos {
 }
 
 impl Todos {
-    /// Retain and remove the prior successful set and its restored Home/owner edges.
-    /// The coordinator's transaction has already checked the acknowledged boundary.
     pub fn redo_workstream_in(
         db: &Transaction,
         actor: &Actor,

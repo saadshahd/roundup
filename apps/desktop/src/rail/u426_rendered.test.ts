@@ -7,7 +7,6 @@ import { expect, it } from "vitest";
 import { browser, read, url, wait } from "../ui/tabsBrowser";
 import { captureDir } from "../testing/captures";
 
-// U4707: hovering the Status Glyph shows the fold chevron, and the hover icons overlay the name's middle, so select by the name's first pixels.
 const clickName = async (selector: string) => {
   const point = await read<{x:number;y:number}>(`(() => { const box = document.querySelector('${selector} .name').getBoundingClientRect(); return {x:box.x + 4,y:box.y + box.height / 2}; })()`);
   await browser("mouse", "move", String(Math.round(point.x)), String(Math.round(point.y)));
@@ -43,7 +42,6 @@ it.skipIf(!!process.env.ROUNDUP_CAPTURES && !captureDir("U350")).each(["tree-40"
     await browser("open", url(`/harness.html?seed=${seed}&rest=1&view=workstreams&tabs=1`));
     await wait(`document.querySelector('.rail-row')`);
 
-    // Exercise Workstream actions without the unrelated seeded attention redirect.
     if (seed === "tree-40") await read("window.__fake.setStatus('migrate', 'idle', 'idle')");
     const id = await read<string>(`document.querySelector('.rail-row:has(.rail-chevron)')?.dataset.id ?? document.querySelector('.rail-row').dataset.id`);
     const selector = `.rail-row[data-id="${id}"]`;
@@ -79,7 +77,6 @@ it.skipIf(!!process.env.ROUNDUP_CAPTURES && !captureDir("U350")).each(["tree-40"
   }
 }, 60_000);
 
-// U427/U428 policy: readings and paired pixels are evidence for the critic, not layout tests.
 it.skipIf(!captureDir("U427") && !captureDir("U428")).each(["agents-10", "tree-40"])("u427_u428_menu_only_policy_capture_%s", async seed => {
   const root = resolve("../..");
   const checkout = mkdtempSync(join(tmpdir(), "rail-actions-base-"));

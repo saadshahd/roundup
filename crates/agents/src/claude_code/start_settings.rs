@@ -17,7 +17,6 @@ const MODES: [&str; 5] = [
     "bypassPermissions",
 ];
 
-/// The message never quotes a value: an `env` entry may be a secret.
 pub fn check(settings: &Value) -> Result<(), RpcError> {
     let invalid = |message: &str| RpcError::new(code::INVALID_PARAMS, message.to_owned());
     if !settings.is_object() {
@@ -45,7 +44,6 @@ pub(super) fn mode_of(settings: &Value) -> Option<&str> {
     settings.pointer("/permissions/defaultMode")?.as_str()
 }
 
-/// Claude Code's own joining of settings sources, `own` winning.
 pub(super) fn merge(own: &mut Value, theirs: &Value) {
     match (own, theirs) {
         (Value::Array(own), Value::Array(theirs)) => {

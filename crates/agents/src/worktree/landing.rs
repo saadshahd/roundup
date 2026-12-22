@@ -1,5 +1,3 @@
-//! G4: Landing, the one way a Worktree's branch reaches its Base.
-
 use std::path::Path;
 use std::process::Stdio;
 
@@ -36,9 +34,6 @@ impl Git {
         self
     }
 
-    /// G4: rebase the branch onto the Base, run `check` in the Worktree, fast-forward the Base.
-    /// Every failure leaves the branch, the Worktree and the Base as they were. The checks run in
-    /// the order the scenario lists, so one code wins when several hold.
     pub fn land(
         &self,
         project: &Path,

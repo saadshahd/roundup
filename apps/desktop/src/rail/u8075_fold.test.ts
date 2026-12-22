@@ -16,7 +16,6 @@ afterEach(() => {
   setRailSliding(false);
 });
 
-/** A browser that slides: a `.rail-body` whose animations never finish. */
 const sliding = () => {
   const body = document.createElement("div");
 

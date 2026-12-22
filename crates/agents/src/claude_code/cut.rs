@@ -1,5 +1,3 @@
-//! `rup signal` spools only what a Daemon reads, cut as its reader cuts it, to bound a Spool line.
-
 use serde_json::{Map, Value, json};
 
 use super::status_label::answered;
@@ -11,7 +9,6 @@ const LABEL: usize = 256;
 const PROMPT: usize = 1024;
 const SUMMARY_FIELDS: [&str; 3] = ["pattern", "query", "url"];
 pub const ARGUMENTS: &str = "roundup_arguments";
-/// Set before `tool_response` is cut to a preview, which cannot be read for answers.
 pub const ANSWERED: &str = "roundup_answered";
 
 pub fn usage_total(usage: &Value) -> Option<u64> {
@@ -94,7 +91,6 @@ pub fn payload(payload: &Value) -> Value {
             .and_then(usage_total)
             .map(|total| json!({ "input_tokens": total })),
     );
-    // The preview of a preview is itself, so the cut line can carry the preview.
     let input = source.get("tool_input").filter(|v| !v.is_null());
     if let Some(input) = input {
         let mut small = Map::new();

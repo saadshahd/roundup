@@ -114,7 +114,6 @@ it("u3010a_the_working_arc_turns_the_glyphs_svg_never_a_node_inside_it", () => {
   });
   render(() => <ReducedMotionContext value={() => false}><KindGlyph kind="working" /></ReducedMotionContext>);
 
-  // An SVG child repaints and relays out its page every frame; the `<svg>` box turns on the compositor.
   expect(turned).toEqual(["svg"]);
   Reflect.deleteProperty(Element.prototype, "animate");
   vi.unstubAllGlobals();

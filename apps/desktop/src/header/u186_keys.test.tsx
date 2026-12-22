@@ -37,7 +37,6 @@ describe("u186 keys", () => {
     terminal.className = "xterm-helper-textarea";
     terminal.focus();
 
-    // The chord is handled in the capture phase, so a Terminal never gets it: the press is cancelled.
     expect(fireEvent.keyDown(terminal, { code: "KeyJ", key: "J", metaKey: true, shiftKey: true })).toBe(false);
     await waitFor(() => expect(tab("api").getAttribute("aria-selected")).toBe("true"));
     await waitFor(() => expect(rowSelected("a1")).toBe("true"));

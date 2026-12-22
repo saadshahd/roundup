@@ -9,7 +9,6 @@ pub struct Holder {
 }
 
 impl Launcher {
-    /// `table` is `ps -o pid=,ppid=,comm=,args=` output.
     pub fn outside_holders(&self, marker: &Path, table: &str, own: &[u32]) -> Vec<Holder> {
         let marker = marker.to_string_lossy();
         let jobs = jobs_naming(&self.conversation_dir.join("jobs"), &marker);

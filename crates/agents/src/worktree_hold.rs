@@ -1,8 +1,3 @@
-//! OC8788a: the Daemon holds each Agent's Worktree state and recomputes it only when that
-//! Worktree's files, index or refs change, then sends it as an Event. WF8928a, WF8928b: each change
-//! carries what moved to the Worktree's fold, which reads only that. WF8928g: GitHub is asked on the
-//! Worktree's first keep, a push of its branch, an Agent's `gh` command, and while a check runs or
-//! auto-merge is armed.
 use super::*;
 use crate::file_stream::{self, Handle, Scope, Stream};
 use crate::pr_checks::Evidence;
@@ -11,16 +6,13 @@ use contracts::agent::{WorktreeCi, WorktreeCiState, WorktreePr, WorktreeStateEve
 use std::collections::HashSet;
 use tokio::sync::{Notify, OwnedMutexGuard, Semaphore};
 
-/// Changes arriving within this window recompute once.
 const QUIET: Duration = Duration::from_millis(250);
-/// While a check runs or auto-merge is armed on a kept branch, GitHub is asked again this often.
 const PENDING: Duration = Duration::from_secs(60);
 const FOLDS: usize = 3;
 
 struct Kept {
     record: contracts::agent::Worktree,
     state: WorktreeState,
-    /// None where `git2` cannot read the repository: `Git::state_of` reads it then.
     fold: Option<Arc<Mutex<Fold>>>,
     _watches: Vec<Handle>,
 }
@@ -29,18 +21,13 @@ struct Kept {
 pub(super) struct Holds {
     kept: Mutex<HashMap<String, Kept>>,
     dirty: Mutex<HashMap<String, Changes>>,
-    /// Worktrees whose GitHub state is to be asked, and those being asked now.
     asks: Mutex<HashSet<String>>,
     asking: Mutex<HashSet<String>>,
-    /// Worktrees the worker has taken from `dirty` and has not yet folded: between the two a change
-    /// shows in neither set.
     folding: Mutex<HashSet<String>>,
     remote_folders: Mutex<Vec<PathBuf>>,
     wake: Arc<Notify>,
     started: std::sync::OnceLock<()>,
-    /// The Project's refs, watched once for every kept Worktree.
     refs: std::sync::OnceLock<Vec<Handle>>,
-    /// The first Worktree `git2` could not read, logged once.
     unfolded: std::sync::OnceLock<()>,
     opening: Mutex<HashMap<String, Arc<Opening>>>,
     folds: Folds,
@@ -136,7 +123,6 @@ impl Holds {
             .map(|kept| kept.state.clone())
     }
 
-    /// Notes what moved in `id`'s Worktree, for the worker to fold.
     pub(super) fn mark(&self, id: &str, moved: impl FnOnce(&mut Changes)) {
         moved(
             self.dirty
@@ -148,7 +134,6 @@ impl Holds {
         self.wake.notify_one();
     }
 
-    /// WF8928g: asks GitHub for kept `id`'s branch once, on the worker.
     pub(super) fn ask(&self, id: &str) {
         if !self
             .kept
@@ -165,7 +150,6 @@ impl Holds {
         self.wake.notify_one();
     }
 
-    /// WF8928g: asks for each kept Worktree whose branch a reported remote folder now holds.
     fn ask_pushed_folders(&self) {
         let folders = std::mem::take(
             &mut *self
@@ -190,9 +174,6 @@ impl Holds {
         }
     }
 
-    /// WF8928b: marks the refs of each kept Worktree whose branch or Base the ref at `path` is,
-    /// or of every one for a remote ref or `packed-refs`. WF8928g: a pushed branch, a remote ref of
-    /// the same name, is asked of GitHub once.
     fn mark_ref(&self, path: &Path, packed: bool) {
         let text = path.to_string_lossy();
         let remote = path.ancestors().any(|dir| dir.ends_with("refs/remotes"));
@@ -236,7 +217,6 @@ impl Holds {
             .and_then(|kept| kept.fold.clone())
     }
 
-    /// Reads `id`'s Worktree with `git` from now on.
     fn unfold(&self, id: &str) {
         if let Some(kept) = self
             .kept
@@ -256,7 +236,6 @@ impl Holds {
     }
 }
 
-/// Which changes of the Worktree's own files matter: build output and the Daemon's own folder do not.
 fn counts(root: &Path, path: &Path) -> bool {
     let Ok(rest) = path.strip_prefix(root) else {
         return true;
@@ -269,9 +248,6 @@ fn counts(root: &Path, path: &Path) -> bool {
     )
 }
 
-/// Whether `path`, below a `refs/remotes` folder, is `branch`'s remote ref or a folder holding one.
-/// A recursive watch on Linux arms a new folder only after it is made, so a push may report the
-/// folder alone, before its ref is written: the folder is read once changes stop, not on report.
 fn holds_remote_ref(path: &Path, branch: &str) -> bool {
     if !path.is_dir() {
         return path.to_string_lossy().ends_with(&format!("/{branch}"));
@@ -287,11 +263,8 @@ fn holds_remote_ref(path: &Path, branch: &str) -> bool {
         .any(|r| r.starts_with(path) && r.is_file())
 }
 
-/// How a state read reaches git.
 enum Read {
-    /// WF8928: folds what moved into the Worktree's fold, then answers from it.
     Fold(Arc<Mutex<Fold>>, Changes),
-    /// `Git::state_of`, where `git2` cannot read the repository; `fresh` runs git whatever moved.
     Git { fresh: bool },
 }
 
@@ -308,8 +281,6 @@ impl Shared {
         Ok(rail.worktree_of(&rail.node(crate::rail::agent_id(wire)?)?)?)
     }
 
-    /// The first read of `id`'s Worktree: its fold, opened in full, or `git` where `git2` cannot
-    /// read it, which is logged once.
     pub(super) async fn first_worktree_state(
         &self,
         id: &str,
@@ -369,8 +340,6 @@ impl Shared {
         .map_err(joined)
     }
 
-    /// The fold's state and branch tip once it folded `changes`; none, and `git` reads the
-    /// Worktree from then on, when `git2` failed.
     async fn folded(
         &self,
         id: &str,
@@ -393,7 +362,6 @@ impl Shared {
             .ok())
     }
 
-    /// G3: the Worktree's state from git and the GitHub fold. Reads only; starts no `gh`.
     async fn compute_worktree_state(
         &self,
         id: &str,
@@ -423,7 +391,6 @@ impl Shared {
                 .map_err(joined)??
             }
         };
-        // A local read can outlive replacement: never attach the replacement's facts to it.
         if self.node(id)?.worktree() != Some(record.clone()) {
             return Err(RpcError::new(code::NOT_FOUND, "Worktree identity changed"));
         }
@@ -433,7 +400,6 @@ impl Shared {
         Ok(state)
     }
 
-    /// Keeps `state` for `id`, watches its Worktree, and asks GitHub for its branch once.
     pub(super) fn hold_worktree(
         &self,
         id: &str,
@@ -526,8 +492,6 @@ impl Shared {
         watches
     }
 
-    /// One watch of the Project's refs for every kept Worktree: a change marks each whose branch
-    /// or base moved, or all of them for a remote ref.
     fn watch_refs(self: &Arc<Self>) -> Vec<Handle> {
         let common = self.project_dir.join(".git");
         let stream = file_stream::shared();
@@ -556,8 +520,6 @@ impl Shared {
     }
 }
 
-/// WF8928g: the GitHub fold's facts on the wire. A fact is stale when it is older than its last ask,
-/// and the evidence also when it names a head other than the branch's `head`.
 fn with_github(state: &mut WorktreeState, github: &github_fold::Folded, head: Option<&str>) {
     let behind = github.behind;
     let moved = github
@@ -597,9 +559,6 @@ fn with_github(state: &mut WorktreeState, github: &github_fold::Folded, head: Op
     });
 }
 
-/// One worker for every kept Worktree: it sleeps until a change is marked, waits for the changes to
-/// settle, recomputes each marked Worktree once, and sends the state when it differs. GitHub asks run
-/// beside it, so a slow `gh` never holds a git change back; each marks its Worktree when it answers.
 async fn worker(shared: Weak<Shared>, wake: Arc<Notify>) {
     let mut due: Option<tokio::time::Instant> = None;
     loop {
@@ -622,7 +581,6 @@ async fn worker(shared: Weak<Shared>, wake: Arc<Notify>) {
         };
         let holds = &shared.worktree_holds;
         let marked = {
-            // Listed as folding before `dirty` is released, so no reader sees neither.
             let mut dirty = holds.dirty.lock().unwrap_or_else(|e| e.into_inner());
             holds
                 .folding
@@ -667,7 +625,6 @@ impl Shared {
             .collect()
     }
 
-    /// The kept Worktrees whose GitHub state a running check or armed auto-merge can still change.
     fn pending_github(&self) -> Vec<String> {
         let kept: Vec<String> = self
             .worktree_holds
@@ -682,7 +639,6 @@ impl Shared {
             .collect()
     }
 
-    /// Starts each asked GitHub read not already running; one asked while its read runs waits for it.
     fn start_asks(&self) {
         let holds = &self.worktree_holds;
         let asks = std::mem::take(&mut *holds.asks.lock().unwrap_or_else(|e| e.into_inner()));
@@ -725,7 +681,6 @@ impl Shared {
                     log::warn!("agents: GitHub ask for {id} failed: {err}");
                 }
                 if let Some(shared) = me.upgrade() {
-                    // Marked before the ask ends, so no moment shows neither.
                     let holds = &shared.worktree_holds;
                     holds.mark(&id, |_| {});
                     holds
@@ -750,7 +705,6 @@ impl Shared {
             self.github.forget(id);
             return;
         };
-        // A change signal asked: the tool-call marker of RWM1a is no reason to answer from before it.
         let read = match self.worktree_holds.fold_of(id, &record) {
             Some(fold) => Read::Fold(fold, changes),
             None => Read::Git { fresh: true },

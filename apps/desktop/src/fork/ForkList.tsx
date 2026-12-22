@@ -10,7 +10,6 @@ import { forkCopy } from "./copy";
 
 type Editing = "rename" | "recolour" | null;
 
-/** AI7152e: one Fork's row; `Rename` and `Recolour` open their editor under it, and a refusal reads there. */
 const ForkRow = (props: { app: App; fork: ForkListed; colours: readonly ForkColour[]; done: () => void | Promise<void> }) => {
   const [editing, setEditing] = createSignal<Editing>(null);
   const [refusal, setRefusal] = createSignal<string | null>(null);
@@ -18,7 +17,6 @@ const ForkRow = (props: { app: App; fork: ForkListed; colours: readonly ForkColo
 
   const [typed, setTyped] = createSignal<string | null>(null);
 
-  // The check shows exactly when Enter would send a new name (U8132a).
   const sendable = () => {
     const name = (typed() ?? props.fork.name).trim();
 
@@ -32,7 +30,6 @@ const ForkRow = (props: { app: App; fork: ForkListed; colours: readonly ForkColo
       setEditing(null);
       await props.done();
 
-      // The list reloaded under the new name, so the highlight finds the row by it (U8132b).
       if (renamed !== undefined) markRenamed(`fork:${renamed}`);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
@@ -80,7 +77,6 @@ const ForkRow = (props: { app: App; fork: ForkListed; colours: readonly ForkColo
   </li>;
 };
 
-/** AI7152e: the Forks under `$ROUNDUP_HOME/forks`, each marked when it collides; `free` are the colours no App holds. */
 export const ForkList = (props: { app: App; forks: readonly ForkListed[]; free: readonly ForkColour[]; done: () => void | Promise<void> }) => (
   <ul class="fork-list" aria-label={forkCopy.list}>
     <For each={props.forks}>{fork => <ForkRow app={props.app} fork={fork} colours={[fork.colour, ...props.free]} done={props.done} />}</For>

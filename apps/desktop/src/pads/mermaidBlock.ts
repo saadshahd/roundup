@@ -6,7 +6,6 @@ import { mapMermaidColours } from "./drawingColours";
 import { showUnreadable } from "./visualBlocks";
 import type { VisualMount } from "./visualBlocks";
 
-/** The calls the Pad makes of Mermaid. */
 export type MermaidApi = {
   initialize(config: { startOnLoad: boolean; securityLevel: "strict"; theme: "base"; themeVariables: Record<string, string | Record<string, string>>; xyChart: { height: number } }): void;
   parse(text: string): Promise<void>;
@@ -15,21 +14,16 @@ export type MermaidApi = {
 
 let counter = 0;
 
-/** U7312c: the five Pad colours, in the order a pie's slices take them. */
 const padTones = ["--pad-blue", "--pad-green", "--pad-amber", "--pad-purple", "--red"];
 
-/** The height Mermaid draws a pie at, before CSS shows it at the chart height. */
 const MERMAID_PIE_HEIGHT = 450;
 
-/** The error's first line: Mermaid's own message continues with a code frame. */
 const firstLine = (error: Error) => error.message.split("\n")[0]?.trim() || copy.invalidDiagram;
 
-/** The diagram as SVG text; rejects with Mermaid's error when the text is invalid. */
 export const renderMermaid = async (mermaid: MermaidApi, text: string) => {
   const chartHeight = parseFloat(tokenValue("--pad-chart-height"));
   const grey = tokenColour("--grey");
   const hairline = tokenColour("--hairline");
-  // U7312c: a pie's labels show at the small text size once the pie scales to the chart height.
   const pieLabel = `calc(var(--text-small) * ${MERMAID_PIE_HEIGHT / chartHeight})`;
 
   mermaid.initialize({
@@ -46,7 +40,6 @@ export const renderMermaid = async (mermaid: MermaidApi, text: string) => {
       tertiaryColor: tokenColour("--ground"),
       textColor: tokenColour("--text"),
       fontFamily: tokenValue("--font-ui"),
-      // U7312c: pie slices take the five Pad colours, labels are grey and lines are hairlines.
       ...Object.fromEntries(padTones.map((tone, at) => [`pie${at + 1}`, tokenColour(tone)])),
       // Mermaid draws slices at 0.7 opacity by default, which dulls the Pad colours.
       pieOpacity: "1",
@@ -71,7 +64,6 @@ export const renderMermaid = async (mermaid: MermaidApi, text: string) => {
         yAxisLineColor: hairline,
       },
     },
-    // U7312c: an xychart's plot is the chart height Token tall.
     xyChart: { height: chartHeight },
   });
   // `parse` first: a failed `render` leaves its error diagram in the document.
@@ -82,14 +74,12 @@ export const renderMermaid = async (mermaid: MermaidApi, text: string) => {
   return (await mermaid.render(`pad-mermaid-${counter++}`, drawn)).svg;
 };
 
-/** DB2: the box a click lands on, by the id Mermaid gives its node, `<svg id>-flowchart-<box>-<n>`. */
 const boxAt = (event: MouseEvent) => {
   const node = event.target instanceof Element ? event.target.closest("g.node") : null;
 
   return { node, id: /flowchart-(.+)-\d+$/.exec(node?.id ?? "")?.[1] ?? null };
 };
 
-/** DB2: a click on a box with a line or link shows them under the drawing; any other click in the drawing clears them (DB3). */
 const pick = (host: HTMLElement, text: string) => {
   const boxes = boxesOf(text);
   const place = boxPlace(host, boxes);
@@ -103,7 +93,6 @@ const pick = (host: HTMLElement, text: string) => {
     });
   };
 
-  // Capture: the Pad opens a focused block's text on a click, which removes the drawing the line belongs to.
   // listener-owner: a capture-phase click must run before the diagram's own handlers; the host goes with the block.
   host.addEventListener(
     "click",
@@ -136,7 +125,6 @@ const pick = (host: HTMLElement, text: string) => {
     true,
   );
 
-  // Keyboard path: each box with a line or link is a button in reading order; Enter or Space clicks it.
   host.querySelectorAll<SVGGElement>("g.node").forEach((node) => {
     const id = /flowchart-(.+)-\d+$/.exec(node.id)?.[1];
 
@@ -170,7 +158,6 @@ const pick = (host: HTMLElement, text: string) => {
   });
 };
 
-/** U148: the block as SVG, or its text and one error line. */
 export const mountMermaid = (mermaid: MermaidApi): VisualMount => (host, { text }) => {
   let live = true;
 
