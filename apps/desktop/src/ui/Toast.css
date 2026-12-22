@@ -91,6 +91,10 @@
   animation: app-toast-drain var(--toast-time) linear forwards;
 }
 
+.app-toast[data-ending-style] .app-toast-bar {
+  display: none;
+}
+
 @keyframes app-toast-drain {
  to {
     transform: scaleX(0);
