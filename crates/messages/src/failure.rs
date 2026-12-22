@@ -174,6 +174,7 @@ pub(crate) fn restore(
     restored.insert(id);
     lock(&inner.inbox_written).insert(id, at.0);
     wrote(inner, agent);
+    typed_unreceipted(inner, agent, at, &[id]);
     Ok(true)
 }
 

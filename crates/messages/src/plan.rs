@@ -106,6 +106,9 @@ pub(crate) fn plan(batch: &Batch) -> Plan {
                 why: None,
             };
         };
+        if batch.restored.contains(&entry.id) {
+            continue;
+        }
         if entry.text.is_empty() {
             empty.push(entry);
         } else if entry.kind == MessageKind::Note
@@ -113,7 +116,7 @@ pub(crate) fn plan(batch: &Batch) -> Plan {
             && !batch.rewrite.contains(&entry.id)
         {
             repeats.push(entry.id);
-        } else if !batch.quiet && !batch.restored.contains(&entry.id) {
+        } else if !batch.quiet {
             previous = Some(content);
             said.push(entry);
         }

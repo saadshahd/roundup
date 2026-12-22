@@ -31,13 +31,13 @@ fn open(dir: &std::path::Path) -> (Messages, Arc<Gated>, Arc<AtomicI64>) {
 }
 
 fn open_on(dir: &std::path::Path, bus: Bus) -> (Messages, Arc<Gated>, Arc<AtomicI64>) {
-    open_attempt(dir, bus, (1, 1))
+    open_attempt(dir, bus, (1, 2))
 }
 
 fn open_attempt(
     dir: &std::path::Path,
     bus: Bus,
-    (attempt, generation): (i64, i64),
+    (attempt, revision): (i64, i64),
 ) -> (Messages, Arc<Gated>, Arc<AtomicI64>) {
     let rail = Arc::new(BatchRail::default());
     let mut node = live("m");
@@ -45,7 +45,8 @@ fn open_attempt(
         kind: Kind::Idle,
         ..node.status().cloned().expect("live node has a Status")
     });
-    lock(&rail.nodes).push(crate::tests::node::at(node, &attempt.to_string(), "2"));
+    let node = crate::tests::node::at(node, &attempt.to_string(), &revision.to_string());
+    lock(&rail.nodes).push(node.clone());
     let now = Arc::new(AtomicI64::new(100_000));
     let clock = now.clone();
     let env = Env {
@@ -56,17 +57,29 @@ fn open_attempt(
     let messages = Messages::open_with(dir, bus, rail, env).unwrap();
     let inbox = Arc::new(Gated::default());
     messages.set_inbox(inbox.clone());
-    lock(&messages.inner.store)
-        .set_generation(
-            "m",
-            crate::store::ReceiverState {
-                attempt: generation,
-                revision: 2,
-                closed_revision: -1,
-                closed: false,
-            },
-        )
-        .unwrap();
+    {
+        let mut store = lock(&messages.inner.store);
+        let ended = store
+            .generation("m")
+            .unwrap()
+            .is_some_and(|state| state.attempt < attempt);
+        if !ended {
+            store
+                .set_generation(
+                    "m",
+                    crate::store::ReceiverState {
+                        attempt,
+                        revision,
+                        closed_revision: -1,
+                        closed: false,
+                    },
+                )
+                .unwrap();
+        } else {
+            crate::delivery::reconcile_node_into(&mut store, &node, false, &mut Vec::new())
+                .unwrap();
+        }
+    }
     (messages, inbox, now)
 }
 
@@ -212,7 +225,7 @@ async fn eo2b_a_note_whose_attempt_ended_is_written_once_to_the_next_after_a_res
     assert_eq!(writes(&inbox), vec![vec![note.id]]);
     drop(messages);
 
-    let (messages, inbox, _) = open_attempt(dir.path(), Bus::new(), (2, 1));
+    let (messages, inbox, _) = open_attempt(dir.path(), Bus::new(), (2, 2));
     inbox.input_started.store(true, Ordering::SeqCst);
     crate::observe_rail_nodes(&messages.inner).await.unwrap();
     crate::delivery::deliver_pending(&messages.inner, "m").await;

@@ -592,7 +592,18 @@ impl Store {
         let live = self
             .generation(agent)?
             .is_some_and(|state| state.attempt == at.0 && !state.closed);
-        Ok(live && self.bound(id)?.0 == at.0)
+        if !live || self.bound(id)?.0 != at.0 {
+            return Ok(false);
+        }
+        self.db
+            .query_row(
+                "SELECT NOT EXISTS(SELECT 1 FROM messages earlier, messages this
+                 WHERE this.id = ?1 AND earlier.id < this.id AND earlier.to_id = this.to_id
+                   AND earlier.status = 'delivered' AND earlier.body = this.body)",
+                params![id],
+                |row| row.get(0),
+            )
+            .map_err(Error::internal)
     }
 
     pub(crate) fn clear_flights_to(&self, to: &str) -> Result<(), Error> {
