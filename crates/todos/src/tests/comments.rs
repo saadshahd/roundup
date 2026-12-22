@@ -107,7 +107,6 @@ async fn t20_delete_removes_the_comments() {
         .unwrap();
     assert_eq!(h.call("todo.unread", json!({})).await.unwrap(), json!([]));
     made(&h, json!({"title": "again"})).await;
-    // A new Todo never inherits the deleted one's thread.
     assert_eq!(
         h.call("todo.comments", json!({"id": 2})).await.unwrap(),
         json!([])
@@ -125,10 +124,8 @@ async fn t21_a_long_or_multi_line_agent_comment_is_rejected() {
     for body in [
         long.clone(),
         "one\ntwo".to_string(),
-        // The shown line stays one line of at most 280 characters when a fold follows it.
         format!("{long}\n\n{}", fold("a")),
         format!("one\ntwo\n\n{}", fold("a")),
-        // One closed fold, last: a second fold, text after it or an open one is refused.
         format!("one\n\n{}\n\n{}", fold("a"), fold("b")),
         format!("one\n\n{}\nafter", fold("a")),
         "one\n\n<details open><summary>For Agents</summary>\n\na\n\n</details>".to_string(),
@@ -147,7 +144,6 @@ async fn t21_a_long_or_multi_line_agent_comment_is_rejected() {
     )
     .await
     .unwrap();
-    // Agent-only details ride in one closing fold, with newlines and room for a log.
     h.call_as(
         agent("a"),
         "todo.comment",
@@ -155,7 +151,6 @@ async fn t21_a_long_or_multi_line_agent_comment_is_rejected() {
     )
     .await
     .unwrap();
-    // The user's thread line may be long and hold newlines.
     h.call(
         "todo.comment",
         json!({"id": 1, "body": format!("{}\nmore", "y".repeat(400))}),

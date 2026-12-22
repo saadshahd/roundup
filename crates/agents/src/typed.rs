@@ -1,9 +1,5 @@
-//! The Rail's methods as typed functions: the Daemon calls these, and each RPC handler is a
-//! parse and a reply around the same function.
 use super::*;
 
-/// The Rail's nodes, read by whoever the Daemon asks (the fixture of the Messages reply tests
-/// stands in for the Agents there).
 pub trait RailRead: Send + Sync {
     fn tree(&self) -> Result<Vec<RailNode>, RpcError>;
 }
@@ -30,12 +26,10 @@ impl Agents {
         self.shared.runs()
     }
 
-    /// `rail.tree`: every node, each parent before its children. It waits on no file (RO2).
     pub fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
         self.shared.tree()
     }
 
-    /// `rail.startDoor`.
     pub async fn start_door_node(
         &self,
         ctx: &Ctx,
@@ -48,7 +42,6 @@ impl Agents {
         Ok(door)
     }
 
-    /// `rail.createWorkstream`.
     pub fn create_workstream(
         &self,
         ctx: &Ctx,
@@ -91,7 +84,6 @@ impl Agents {
         shared.node(&node.id)
     }
 
-    /// `rail.remove`: a Workstream's outcome, `None` for any other node.
     pub async fn remove_node(
         &self,
         ctx: &Ctx,

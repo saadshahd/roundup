@@ -21,7 +21,6 @@ const notes = () => document.querySelectorAll(".pad-note").length;
 
 const touch = (actor = AGENT, verb: Touch["verb"] = "wrote", at = 5): Touch => ({ actor, verb, item: "pad:plan", at });
 
-/** An Agent's Pad "plan" on the Rail, open in its Drawer, with `hello world` as text. */
 const open = async (history = [touch()], text = "hello world") => {
   const shelf = await openShelf([padOf("plan", AGENT, text), padOf("other", AGENT)], true);
   shelf.state.history = history;
@@ -68,7 +67,6 @@ it("u7705a_selecting_text_offers_a_note_and_writes_nothing", async () => {
 });
 
 it("u7705b_send_calls_message_send_once_to_the_last_writer_with_pad_revision_quote_and_note", async () => {
-  // A later read by the user never makes them the writer.
   const { app, field } = await open([touch(AGENT, "wrote", 5), touch(USER, "read", 9)]);
   await addNote(field, "  exact\ncomment  ");
   const send = await screen.findByRole("button", { name: "Send note: auth-refactor" });
@@ -175,7 +173,6 @@ it("u7705d_a_2000_character_selection_is_quoted_whole", async () => {
   expect(bodyOf(sends(app)[0])).toContain(`Quoted from Revision 1:\n${long}\nUser comment:`);
 });
 
-/** A store on a stand-in Project whose Events the test emits. */
 const storeOn = () => {
   const listeners: ((event: DaemonEvent) => void)[] = [];
 

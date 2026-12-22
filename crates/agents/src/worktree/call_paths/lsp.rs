@@ -118,7 +118,6 @@ impl Client {
         }
     }
 
-    /// rust-analyzer answers call hierarchy as empty until it has loaded the workspace.
     fn wait_quiescent(&mut self) -> Result<(), Stop> {
         self.pump(|message| {
             matches!(message, Message::Notification(note)
@@ -168,7 +167,6 @@ impl Client {
 
 impl Drop for Client {
     fn drop(&mut self) {
-        // The child leads its own group, so a server's helpers die with it.
         let _ = nix::sys::signal::killpg(
             nix::unistd::Pid::from_raw(self.child.id() as i32),
             nix::sys::signal::Signal::SIGKILL,

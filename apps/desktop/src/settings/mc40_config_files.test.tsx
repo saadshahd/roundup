@@ -53,11 +53,9 @@ it("mc41_saved_keys_apply_without_restart", () => {
 });
 
 it("mc41_unknown_name_or_bad_press_refuses_the_file", async () => {
-  // U5239d: a press the App owns is free once quick add moves off it.
   await saveAppSettings({ quickAdd: "meta+shift+KeyY" });
   expect(refuseKeys({ "todo.add": "alt+meta+KeyT" })).toBeNull();
   expect(refuseKeys({ "no.such.action": "meta+KeyN" })).toMatch(/^no\.such\.action/);
-  // another action's key
   expect(refuseKeys({ "todo.add": "meta+KeyK" })).toMatch(/^todo\.add/);
 });
 
@@ -84,7 +82,6 @@ it("mc40_a_token_the_file_names_shows_read_only_in_app_settings", async () => {
   for (const label of [copy.settingsAppearance, copy.interfaceScale]) {
     const radios = within(await within(view).findByRole("radiogroup", { name: label }, { timeout: 5000 })).getAllByRole("radio");
 
-    // ui-sdk's segments stay focusable while read-only, so they say so by aria-disabled rather than the disabled property.
     for (const radio of radios) expect(radio.getAttribute("aria-disabled")).toBe("true");
   }
 });

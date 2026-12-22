@@ -1,11 +1,6 @@
-//! SD1, SD2: the extra folders a spawn names, checked before anything starts.
-
 use super::*;
 use std::path::{Component, Path};
 
-/// Every path of `dirs` is absolute, has no `..` and, symlinks resolved, lies under the system
-/// temporary folder or under `home` (the caller's worktree, or the child's cwd for the user).
-/// Only an Engine whose launch takes `--add-dir` accepts any.
 pub(super) fn check(dirs: &[String], engine: Option<&str>, home: &Path) -> Result<(), RpcError> {
     if dirs.is_empty() {
         return Ok(());

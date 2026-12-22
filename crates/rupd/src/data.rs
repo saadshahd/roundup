@@ -205,31 +205,36 @@ pub(crate) fn naming_path(project_data: &Path) -> PathBuf {
     root.join("preferences.db")
 }
 
-/// Handle user-owned naming preferences in the App's global data folder, without a Project.
-pub fn naming_settings(
+/// Handle the user's naming and report preferences in the App's global data folder, without a Project.
+pub fn global_settings(
     root: &Path,
     method: &str,
     params: serde_json::Value,
 ) -> Result<serde_json::Value, rpc::RpcError> {
     let db = open_naming(&root.join("preferences.db")).map_err(rpc::RpcError::internal)?;
-    if method == "daemon.getNaming" {
-        return rpc::reply(&read_naming(&db).map_err(rpc::RpcError::internal)?);
-    }
-    if method != "daemon.setNaming" {
-        return Err(rpc::RpcError::new(
+    match method {
+        "daemon.getNaming" => rpc::reply(&read_naming(&db).map_err(rpc::RpcError::internal)?),
+        "daemon.setNaming" => {
+            let settings: contracts::project::NamingSettings = rpc::params(params)?;
+            if settings.naming_guide.trim().is_empty() {
+                return Err(rpc::RpcError::new(
+                    rpc::code::INVALID_PARAMS,
+                    "Enter a naming guide before saving.",
+                ));
+            }
+            write_naming(&db, &settings).map_err(rpc::RpcError::internal)?;
+            rpc::reply(&())
+        }
+        "daemon.getReporting" => rpc::reply(&read_reporting(&db).map_err(rpc::RpcError::internal)?),
+        "daemon.setReporting" => {
+            write_reporting(&db, &rpc::params(params)?).map_err(rpc::RpcError::internal)?;
+            rpc::reply(&())
+        }
+        _ => Err(rpc::RpcError::new(
             rpc::code::METHOD_NOT_FOUND,
-            "Unknown naming action",
-        ));
+            "Unknown global setting",
+        )),
     }
-    let settings: contracts::project::NamingSettings = rpc::params(params)?;
-    if settings.naming_guide.trim().is_empty() {
-        return Err(rpc::RpcError::new(
-            rpc::code::INVALID_PARAMS,
-            "Enter a naming guide before saving.",
-        ));
-    }
-    write_naming(&db, &settings).map_err(rpc::RpcError::internal)?;
-    rpc::reply(&())
 }
 
 /// SQLite owns atomic commits and cross-process visibility for all Project Daemons.
@@ -459,15 +464,50 @@ mod tests {
         assert!(name.starts_with("app-") && name.len() == "app-".len() + 16);
     }
 
+    fn asset_scope(config: &serde_json::Value) -> (Vec<String>, bool) {
+        let scope = &config["app"]["security"]["assetProtocol"]["scope"];
+        let (allow, literal) = match scope.as_array() {
+            Some(allow) => (allow, true),
+            None => (
+                scope["allow"].as_array().unwrap(),
+                scope["requireLiteralLeadingDot"].as_bool().unwrap_or(true),
+            ),
+        };
+        let allow = allow
+            .iter()
+            .map(|glob| glob.as_str().unwrap().to_owned())
+            .collect();
+        (allow, literal)
+    }
+
+    #[test]
+    fn pa27_a_picture_path_under_a_dot_folder_is_inside_the_asset_scope() {
+        let config: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../apps/desktop/src-tauri/tauri.conf.json"
+        ))
+        .unwrap();
+        let (allow, literal) = asset_scope(&config);
+        assert!(!literal);
+        let options = glob::MatchOptions {
+            require_literal_separator: true,
+            require_literal_leading_dot: literal,
+            ..Default::default()
+        };
+        let path = Path::new("/Users/x/.cache/f/shot.png");
+        assert!(allow.iter().any(|scope| {
+            glob::Pattern::new(scope)
+                .unwrap()
+                .matches_path_with(path, options)
+        }));
+    }
+
     #[test]
     fn u5984q_a_picture_path_the_daemon_wrote_is_inside_the_asset_scope() {
         let config: serde_json::Value = serde_json::from_str(include_str!(
             "../../../apps/desktop/src-tauri/tauri.conf.json"
         ))
         .unwrap();
-        let scopes = config["app"]["security"]["assetProtocol"]["scope"]
-            .as_array()
-            .unwrap();
+        let scopes = asset_scope(&config).0;
         let tmp = tempfile::tempdir().unwrap();
         fs::create_dir_all(tmp.path().join("work")).unwrap();
         fs::create_dir_all(tmp.path().join("real/data")).unwrap();
@@ -485,10 +525,7 @@ mod tests {
             ..Default::default()
         };
         let covered = scopes.iter().any(|scope| {
-            let scope = scope
-                .as_str()
-                .unwrap()
-                .replace("$APPDATA", &app_data.to_string_lossy());
+            let scope = scope.replace("$APPDATA", &app_data.to_string_lossy());
             glob::Pattern::new(&scope)
                 .unwrap()
                 .matches_path_with(&written, options)

@@ -125,7 +125,6 @@ describe("u35 Todo triage without the Drawer", () => {
     await waitFor(() => expect(callsTo(app, "todo.complete")).toEqual([{ method: "todo.complete", params: { id: 4 } }]));
     store.todos = [todo(5, { title: "session store" }), todo(4, { title: "migrate", done: true })];
 
-    // No todo.updated for #5: unblocking only ever reaches the webview as todo.unblocked (T3).
     expect(rowOf(5).getAttribute("aria-level")).toBe("2");
 
     app.emit({ actor: USER, name: "todo.unblocked", data: { id: 5 } });

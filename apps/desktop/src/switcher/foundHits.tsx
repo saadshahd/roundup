@@ -14,7 +14,6 @@ import { foundValue, type createTextSearch } from "./textSearch";
 const TodoHost = lazy(() => import("../todos/TodoDrawer").then(module => ({ default: module.TodoHost })));
 
 
-/** U7707a: a hit that already shows as a title row is not listed twice. */
 export const untitledHits = (hits: readonly SearchHit[], items: readonly Entry[]): Entry[] => {
   const titled = new Set(items.flatMap(entry => entry.kind === "todo" ? [`todo:${entry.todo.id}`] : entry.kind === "pad" ? [`pad:${entry.pad.name}`] : []));
 
@@ -23,7 +22,6 @@ export const untitledHits = (hits: readonly SearchHit[], items: readonly Entry[]
 
 type Connected = ReturnType<typeof useConnectedProject>;
 
-/** U5240b: the Rail's own row opens a Todo or Pad when the Shelf is mounted; otherwise the Drawer opens alone. */
 export const openItem = ({ drawer, padCentre, project }: Pick<Connected, "drawer" | "padCentre" | "project">, kind: "todo" | "pad", id: string): void => {
   if (kind === "todo" ? openThroughRow("todo", Number(id)) : openThroughRow("pad", id)) return;
 
@@ -31,7 +29,6 @@ export const openItem = ({ drawer, padCentre, project }: Pick<Connected, "drawer
   else drawer.open(() => <TodoHost id={Number(id)} />, "key", { kind, project: project.path });
 };
 
-/** U7707b: a Pad or Todo opens as its title row does; a Message selects the Rail row of its Agent and focuses its pane, and with no such row opens nothing and says so. */
 export const chooseHit = (hit: SearchHit, on: {
   connected: Pick<Connected, "drawer" | "padCentre" | "project" | "rail">;
   closeWith: (how: { kind: "item" } | { kind: "pane"; terminal: null }) => void;
@@ -56,7 +53,6 @@ export const chooseHit = (hit: SearchHit, on: {
   openItem(on.connected, hit.kind, hit.id);
 };
 
-/** U7707b: a Message's `<from> to <to>` title with each Agent id shown as its Rail name, never the raw id. */
 export const messageTitle = (title: string, nodes: readonly { id: string; name: string }[]): string => {
   const name = (id: string) => nodes.find(node => node.id === id)?.name ?? id;
   const join = ` ${copy.messageTo} `;
@@ -72,7 +68,6 @@ export const FoundRow = (props: { hit: SearchHit; nodes: readonly { id: string; 
   <span class="switcher-snippet"><Marked text={props.hit.snippet} ranges={props.hit.ranges} /></span>
 </span>;
 
-/** U7707c, U7707d: the group's own states, beside the rows it never holds back: `Searching` once a reply is slow, a failure with its retry, and a line when the Daemon had more. */
 export const SearchStatus = (props: { search: ReturnType<typeof createTextSearch> }) => <>
   <StatusNote text={props.search.searching() && copy.searching} live="polite" class="switcher-searching" />
   <DialogFailure message={props.search.failure()} dismiss={props.search.dismiss} recover={{ run: props.search.retry }} />

@@ -3,10 +3,8 @@ import { copy as sharedCopy } from "../sharedCopy";
 
 const kindName = { pad: "Pad", file: "File" } as const;
 
-/** LH21: a tooltip stays within five words: the kind word and the first four of the item's own name. */
 const WORDS = 5;
 
-/** LH7, LH10: the header's words; an entry's own tooltip comes from the side call. */
 export const copy = {
   openAgentDirectoryLog: "Directory open failed",
   openDeliverableLog: "Deliverable open failed",

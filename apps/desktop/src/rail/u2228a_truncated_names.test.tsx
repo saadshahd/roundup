@@ -13,13 +13,11 @@ afterEach(() => {
 
 const NAME = `payments workstream ${"with a very long tail ".repeat(3)}`.trim();
 
-/** jsdom has no layout: a `.name` box 100 wide holds as many characters as it has text length. */
 const layout = (width: number) => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(100);
   vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(width);
 };
 
-/** The row, not its name, carries the Tooltip trigger, so any point of it reaches it. */
 const hoverRow = (name: string) => fireEvent.pointerMove(rowOf(name), { pointerType: "mouse" });
 
 it("u2228a_a_truncated_workstream_name_has_its_full_text", async () => {
@@ -97,10 +95,8 @@ it("z3788c_cut_title_releases_changed_targets_and_disposed_owners", async () => 
 
   const first = owner();
 
-  // The element reaches the title after its owner's setup, as a rendered ref does.
   first.ref(old);
 
-  // createCutTitle schedules its text/ref measurement in a microtask.
   await Promise.resolve();
   first.ref(current);
   first.setWatched(nextExtra);

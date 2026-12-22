@@ -3,7 +3,6 @@ import { makeEventListener } from "@solid-primitives/event-listener";
 import type { registerKeys } from "../keys/registry";
 import { strandedFocus } from "../keys/stranded";
 
-/** U6829c: a Project tab click can leave focus on the page body; while it is the last click, the arrows then move from the open tab to its neighbour, as Ark's tablist does from a focused tab. */
 export const strandedTabKeys = (deps: { paths: () => readonly string[]; active: () => string | null | undefined; focusTab: (path: string) => void }): Parameters<typeof registerKeys>[1] => {
   const [clicked, setClicked] = createSignal(false);
 

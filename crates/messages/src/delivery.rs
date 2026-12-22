@@ -670,6 +670,13 @@ fn return_notes(
 }
 
 impl Messages {
+    pub async fn inbox_listening(&self, agent: &str) -> bool {
+        match self.inner.inbox.get() {
+            Some(inbox) => inbox.check(agent).await != contracts::agent::Inbox::Missing,
+            None => false,
+        }
+    }
+
     pub(super) async fn resolve_receiver(&self, to: &str) -> Result<Option<RailNode>, Error> {
         if to == Actor::user().id {
             return Ok(None);

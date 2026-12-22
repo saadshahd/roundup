@@ -1,4 +1,3 @@
-//! T9432b, T9432c: the kill dates of open Todos that the Daemon has not yet fired for.
 use contracts::todo::TodoId;
 use contracts::{Actor, EventData};
 use rpc::{Ctx, RpcError};
@@ -7,7 +6,6 @@ use crate::Todos;
 use crate::error::Error;
 use crate::store::parse_creator;
 
-/// An open Todo whose `kill_on` has not fired yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kill {
     pub id: u32,
@@ -18,7 +16,6 @@ pub struct Kill {
 }
 
 impl Kill {
-    /// The note or entry body: the Todo, its metric when set, and its date, at most 512 bytes.
     #[must_use]
     pub fn body(&self) -> String {
         let mut title = self.title.replace('\n', " ");
@@ -49,7 +46,6 @@ fn cut(text: &str, chars: usize) -> String {
 }
 
 impl Todos {
-    /// Every open Todo whose `kill_on` is set and not yet fired, earliest date first.
     pub fn unfired_kills(&self) -> Result<Vec<Kill>, RpcError> {
         let store = self.store()?;
         let mut stmt = store
@@ -88,8 +84,6 @@ impl Todos {
         Ok(kills)
     }
 
-    /// Records that `kill_on` fired for the open Todo `id`; `false` when it already had, the date
-    /// changed since, or the Todo is done or gone. It changes no Todo field and adds no Change.
     pub fn mark_kill_fired(&self, id: u32, kill_on: &str) -> Result<bool, RpcError> {
         let changed = self
             .store()?
@@ -103,8 +97,6 @@ impl Todos {
         Ok(changed == 1)
     }
 
-    /// T9432b(b): the firing for the user is one unread comment by the Daemon, which Needs you
-    /// lists; `false` when the date had already fired.
     pub fn fire_kill_for_user(&self, ctx: &Ctx, kill: &Kill) -> Result<bool, RpcError> {
         if !self.mark_kill_fired(kill.id, &kill.kill_on)? {
             return Ok(false);

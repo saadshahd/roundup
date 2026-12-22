@@ -14,7 +14,6 @@ import { copy } from "./copy";
 import { lastWriter, padNotesOf } from "./unsentNotes";
 import type { NoteSend, PadNote } from "./unsentNotes";
 
-/** U7705: select text, add a note, send it back quoting the selection. Nothing here writes the Pad. */
 export const PadNotes = (props: { name: string; revision: () => number; selection: () => string; restoreFocus: () => void }) => {
   const connected = useConnectedProject();
   const store = padNotesOf(connected);
@@ -25,10 +24,8 @@ export const PadNotes = (props: { name: string; revision: () => number; selectio
   let section: HTMLElement | undefined;
   let addButton: HTMLButtonElement | undefined;
   let saved = false;
-  // The field anchors to the selection as it stood when the note began.
   let anchor: DOMRect | undefined;
 
-  // HU32: a CI Agent whose Project has the note switch off takes no note, so no picker offers it. U68: a stopped Agent takes none either.
   const agents = () => connected.rail.nodes.filter(node => node.kind === "agent" && node.takes_notes !== false && isRunning(node, connected.rail.exitOf(node)));
 
   const receiver = () => {
@@ -37,7 +34,6 @@ export const PadNotes = (props: { name: string; revision: () => number; selectio
     return actor?.kind === "agent" ? agents().find(node => node.id === actor.id) : undefined;
   };
 
-  // HU36: `/` in the note lists the commands and skills of the session its receiver, the Pad's last writer, runs.
   const commands = createSessionCommands(connected, () => receiver()?.id ?? null, copy.noteCommandSource);
   let noteField: HTMLTextAreaElement | undefined;
 
@@ -47,16 +43,13 @@ export const PadNotes = (props: { name: string; revision: () => number; selectio
     if (value) setDraft({ ...value, text: next });
   } });
 
-  // The receiver is the Pad's last writer; a rewrite by another Actor moves it.
   const loadWriter = () => connected.app.rpc("provenance.history", { item: `pad:${name}` }).then(history => setWriter(lastWriter(history)), () => setWriter(null));
 
-  // Only a Pad with notes needs its receiver: opening a Pad reads nothing more.
   const hasNotes = () => store.list(name).length > 0;
 
   createEffect(() => hasNotes() || draft() !== null, has => { if (has) void loadWriter(); });
   onCleanup(connected.events.subscribe(event => { if (event.name === "pad.changed" && event.data.name === name && hasNotes()) void loadWriter(); }));
 
-  // U8889b: a failed send is a toast per note; it goes when the user dismisses it or the note sends or leaves.
   const [dismissed, setDismissed] = createSignal<readonly NoteSend[]>([]);
   const failed = () => store.list(name).map(note => store.send(name, note.id)).filter(state => state.kind === "failed" && !dismissed().includes(state));
 
@@ -81,7 +74,6 @@ export const PadNotes = (props: { name: string; revision: () => number; selectio
     setDraft({ quote: props.selection(), revision: props.revision(), text: "" });
   };
 
-  // Escape, Close and an outside press hand focus back to the editor; a save puts it on the saved note.
   const close = () => {
     setDraft(null);
 

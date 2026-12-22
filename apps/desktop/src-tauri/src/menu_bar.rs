@@ -1,6 +1,3 @@
-//! U5502/U5959: native template mark and flat menu of two-line rows. Projection belongs to the connected App.
-
-// The AppKit looks apply on macOS only; other platforms keep the plain two-part title.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use crate::Unpoisoned;
@@ -34,7 +31,6 @@ pub(crate) enum Mark {
     Empty,
 }
 
-/// The state a row's disc shows (U5959a).
 #[derive(Clone, Copy, Deserialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum State {
@@ -43,7 +39,6 @@ pub(crate) enum State {
     Ready,
 }
 
-/// The SF Symbol and Kind Glyph tone of a state; the symbols differ so state reads without colour.
 fn disc(state: State) -> (&'static str, native::Tone) {
     match state {
         State::NeedsYou => ("exclamationmark.circle.fill", native::Tone::Amber),
@@ -66,7 +61,6 @@ pub(crate) struct Entry {
     since: Option<i64>,
 }
 
-/// Each entry's native look at `now`; the badge is the age at the right edge.
 fn looks(entries: &[Entry], now: i64) -> Vec<native::Look> {
     entries
         .iter()
@@ -94,7 +88,6 @@ pub(crate) struct Presentation {
     dock: Vec<Entry>,
 }
 
-/// Native ids retain original identities while labels change; removed actions disappear.
 pub(crate) struct MenuBar<R: Runtime> {
     dispatch: Mutex<Dispatch>,
     entries: Mutex<Vec<Entry>>,
@@ -115,8 +108,6 @@ impl<R: Runtime> Default for MenuBar<R> {
     }
 }
 
-/// U6994b: while the list is open a presentation waits here; AppKit closes a menu its owner replaces.
-/// Only the newest waits, and closing releases it.
 struct Gate<P> {
     open: bool,
     waiting: Option<P>,
@@ -132,7 +123,6 @@ impl<P> Default for Gate<P> {
 }
 
 impl<P> Gate<P> {
-    /// The presentation to apply now: `next` when the list is closed, nothing when it waits.
     fn submit(&mut self, next: P) -> Option<P> {
         if self.open {
             self.waiting = Some(next);
@@ -142,7 +132,6 @@ impl<P> Gate<P> {
         }
     }
 
-    /// The waiting presentation, released when the list closes.
     fn tracking(&mut self, open: bool) -> Option<P> {
         self.open = open;
         if open { None } else { self.waiting.take() }
@@ -159,7 +148,6 @@ fn age(since: i64, now: i64) -> String {
     }
 }
 
-/// Re-style the tray menu at each opening: ages and light/dark tones stay current.
 #[cfg(target_os = "macos")]
 fn refresh_looks<R: Runtime>(app: &AppHandle<R>) {
     let entries = app
@@ -202,8 +190,6 @@ impl Dispatch {
     }
 }
 
-/// The one-line title: the tray's native rows replace it with line one; other platforms
-/// and the Dock, which draws only a plain title, show both lines.
 fn title(entry: &Entry, two_lines: bool) -> String {
     match &entry.subtitle {
         Some(subtitle) if !two_lines => format!("{} · {subtitle}", entry.label),
@@ -218,18 +204,12 @@ fn action_id(action: &Action) -> String {
     )
 }
 
-/// The mark's side in pixels: the menu bar's 18 pt at 2x. macOS scales it to 18 pt.
 const SIDE: u32 = 36;
 
-/// The 🤌 glyph's alpha, one byte per pixel, row by row (`icons/README.md`).
 const GLYPH: &[u8; (SIDE * SIDE) as usize] = include_bytes!("../icons/menu-bar-glyph.gray");
 
-/// Where the fingertips hold the state dot, in pixels from the top-left corner.
 const FINGERTIPS: (f64, f64) = (25.2, 5.04);
 
-/// A transparent monochrome template: the 🤌 glyph with the state dot at its fingertips.
-/// A clear halo parts the dot from the fingers. Alpha alone supplies the three static looks;
-/// macOS supplies the ink for the current menu-bar appearance.
 fn image(mark: Mark) -> Image<'static> {
     let mut rgba = vec![0; GLYPH.len() * 4];
     for (index, (pixel, &gray)) in rgba
@@ -248,7 +228,6 @@ fn image(mark: Mark) -> Image<'static> {
             Mark::Empty => (6.48, inside(4.32) - inside(2.16)),
         };
         let glyph = f64::from(gray) / 255.0 * (1.0 - inside(halo));
-        // alpha is clamped to 0..1 before scaling to a byte.
         pixel[3] = (glyph.max(dot) * 255.0).round() as u8;
     }
     Image::new_owned(rgba, SIDE, SIDE)
@@ -273,7 +252,6 @@ fn deliver<R: Runtime>(app: &AppHandle<R>, action: &Action) {
         crate::diagnostics::failure("open native menu selection", &error);
     }
 }
-/// FA5980d: the mark and whether it is a template: the live mark is, a Fork's is drawn in its colour.
 fn presented(mark: Mark, fork: Option<ForkColour>) -> (Image<'static>, bool) {
     match fork {
         Some(colour) => (crate::fork_app::tint(&image(mark), colour), false),
@@ -297,8 +275,6 @@ pub(crate) fn set_menu_bar<R: Runtime>(
     ready.map_or(Ok(()), |menu| apply(&app, menu))
 }
 
-/// U6994b: the list's open and close come from AppKit's menu tracking. The release runs after the
-/// close returns to the event loop, so a chosen row's action reaches the dispatch it was drawn from.
 #[cfg(target_os = "macos")]
 fn watch_tracking<R: Runtime>(app: &AppHandle<R>) {
     thread_local! { static WATCHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
@@ -409,7 +385,6 @@ fn apply<R: Runtime>(app: &AppHandle<R>, menu: Presentation) -> Result<(), RpcEr
     Ok(())
 }
 
-// AppKit and Muda require main-thread ownership; no native pointer leaves this thread.
 #[cfg(target_os = "macos")]
 thread_local! {
     static DOCK: std::cell::RefCell<Option<native::DockMenu>> = const { std::cell::RefCell::new(None) };
@@ -462,8 +437,6 @@ fn install_dock<R: Runtime>(app: &AppHandle<R>) -> Result<(), RpcError> {
 pub(crate) fn dock_chosen<R: Runtime>(app: &AppHandle<R>, id: &str) {
     DOCK.with_borrow(|owner| {
         if let Some(action) = owner.as_ref().and_then(|menu| menu.chosen(id)) {
-            // The displayed Dock row retains its original identity while tracking. The
-            // connected App reports a removed Agent instead of silently choosing another.
             match serde_json::from_str::<Action>(&action) {
                 Ok(action) => deliver(app, &action),
                 Err(error) => crate::diagnostics::failure("read Dock action", &error.into()),

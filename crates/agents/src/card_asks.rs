@@ -1,10 +1,6 @@
-//! A8666a: the asks of the last moo card a Stop's reply carries that lists any.
-
 use contracts::agent::CardAsk;
 use serde_json::Value;
 
-/// The asks of the last ```` ```card ```` block of `text` that holds an `asks` key; `None` when no
-/// block does, or when that block's `asks` is no list (logged once). A block is YAML or JSON; one that does not parse is skipped.
 pub(crate) fn read(text: &str) -> Option<Vec<CardAsk>> {
     let mut found = None;
     let mut open: Option<Vec<&str>> = None;
@@ -44,7 +40,6 @@ fn ask(entry: &Value) -> Option<CardAsk> {
     Some(ask)
 }
 
-/// The `#N` of the Project's repository that `text` names; `org/repo#N` names another repository.
 fn numbers(text: &str) -> Vec<u32> {
     let mut found = Vec::new();
     let mut before = None;
@@ -63,12 +58,10 @@ fn numbers(text: &str) -> Vec<u32> {
     found
 }
 
-/// The numbers of the Project's repository that `ask`'s `where` names.
 pub(crate) fn named(ask: &CardAsk) -> Vec<u32> {
     ask.where_.as_deref().map(numbers).unwrap_or_default()
 }
 
-/// A8666b: `ask`'s state: done with a non-empty proof, or when it names numbers and every one read `true` (done).
 pub(crate) fn state(
     ask: &CardAsk,
     reads: &std::collections::BTreeMap<u32, bool>,

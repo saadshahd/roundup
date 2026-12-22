@@ -32,7 +32,6 @@ impl Launcher {
                 command.env(key, value);
             }
         }
-        // The override beats the user's own value, from the shell as from settings.
         if let Some(value) = settings
             .get("env")
             .and_then(|env| env.get(super::plan::CODE_MODE))
@@ -43,12 +42,10 @@ impl Launcher {
         for marker in super::super::MARKERS {
             command.env_remove(marker);
         }
-        // The variable beats `--effort`.
         if request.facts.effort.is_some() {
             command.env_remove(super::super::models::EFFORT_VARIABLE);
         }
         command.env("ROUNDUP_AGENT", id);
-        // The guard marks an Agent's processes by this socket, set or default.
         if let Ok(socket) = rpc::socket_path() {
             command.env("RUPD_SOCKET", socket);
         }
@@ -71,7 +68,6 @@ impl Launcher {
         Ok(command)
     }
 
-    /// Keep this Launcher alive while its Agents run: it owns their plugin bundle.
     pub async fn launch_on(
         &self,
         request: &Request<'_>,

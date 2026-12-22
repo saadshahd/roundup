@@ -1,4 +1,3 @@
-// T4902 retires T29 duration setup; all non-duration scenario proofs below remain.
 use std::sync::Arc;
 
 use contracts::{Actor, ActorKind, Verb};
@@ -10,7 +9,6 @@ use super::*;
 
 mod comments;
 mod deletion;
-// T4902 retires T29; its duration-only tests are removed.
 mod history;
 mod home;
 mod kill_date;
@@ -42,7 +40,6 @@ impl Harness {
             bus: bus.clone(),
             touches: Arc::new(Touches::in_memory().unwrap()),
         };
-        // The real Project schema checks that a Home or owner exists on the Rail (N22).
         storage::connect(dir)
             .unwrap()
             .execute_batch(
@@ -71,7 +68,6 @@ impl Harness {
         self.todos.call(&ctx, method, params).await
     }
 
-    /// `"<name> <id>"` for each event, oldest first.
     fn events(&mut self) -> Vec<String> {
         let mut seen = Vec::new();
         while let Ok(event) = self.events.try_recv() {
@@ -85,7 +81,6 @@ impl Harness {
         seen
     }
 
-    /// The `data` of the next event, for asserting on a field beyond `id`.
     fn event_data(&mut self) -> Value {
         let event = self.events.try_recv().unwrap();
         serde_json::to_value(&event.data).unwrap()["data"].clone()
@@ -130,7 +125,6 @@ fn owner_of(actor: &Actor) -> Value {
     serde_json::to_value(actor).unwrap()
 }
 
-/// A list row is the full record without its body.
 fn row_of(full: &Value) -> Value {
     let mut row = full.clone();
     row.as_object_mut().unwrap().remove("body");

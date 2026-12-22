@@ -17,7 +17,6 @@ pub(super) fn epoch_secs(time: SystemTime) -> u64 {
 use super::conversation::at;
 use super::conversation::{context_limit, context_parts, measured_parts, merge_cards};
 
-/// Each SDK lookup starts the Node sidecar.
 pub(crate) const LOOKUP_RETRY: Duration = Duration::from_secs(30);
 const HEAD: usize = 64;
 
@@ -139,7 +138,6 @@ impl Stored {
         }) else {
             return;
         };
-        // A lost snapshot only costs a whole read after restart.
         let _ = crate::launch_files::replace_file(&path, &value);
     }
 }
@@ -287,7 +285,6 @@ fn read_new(path: &Path, entry: &mut Parsed) -> std::io::Result<u64> {
 }
 
 impl Launcher {
-    /// Must hold no lock another call waits on.
     pub(crate) fn refresh_transcript(
         &self,
         read: &mut Parsed,

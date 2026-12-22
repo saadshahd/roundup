@@ -42,7 +42,6 @@ it("u7310g_tab_leaves_a_paragraph_without_writing", async () => {
 
   const editor = view;
 
-  /** The caret goes after the first character of the text node that reads `text`, and the body holds focus; a frame first, since Crepe's list block puts its own caret back one frame after a list Tab. */
   const focusIn = async (text: string) => {
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => resolve()),
@@ -63,7 +62,6 @@ it("u7310g_tab_leaves_a_paragraph_without_writing", async () => {
 
   const written = field.value;
 
-  // The next or previous control can be a heading's fold control inside the body, so the proof is that the body no longer holds focus.
   for (const text of ["Paragraph", "Heading", "Quote"])
     for (const shift of [false, true]) {
       await focusIn(text);

@@ -26,18 +26,12 @@ import { createRowReveal } from "../ui/rowReveal";
 
 const KIND_LABEL = { idle: copy.idle, blocked: copy.blocked, done: copy.done } as const;
 
-/** U490a: what a list ordering its rows through `ui/Sortable` hands one `OpenRow`. */
 export type SortedRow = {
-  /** The row's frame, which the Sortable moves. */
   frame: (el: HTMLElement | null) => void;
-  /** The name button, retaining neighbour-move and selection focus. */
   button: (el: HTMLButtonElement | null) => void;
-  /** Where a failed move shows. */
   fail: (show: (message: string | null) => void) => void;
-  /** `⌥↑` and `⌥↓`. */
   key: (event: KeyboardEvent) => void;
   step: (by: -1 | 1) => void;
-  /** Whether a sibling sits in that direction; the arrow for a direction with none is hidden. */
   can: (by: -1 | 1) => boolean;
 };
 
@@ -47,7 +41,6 @@ const titleWrite = async (id: number, title: string, version: string | null, sen
   await send({ id, title, body: null, expected_change: Number(version) });
 };
 
-// U7276c: `⌥→` nests the row under the one above and `⌥←` takes it out, the calls Tab and ⇧Tab make.
 const nestKey = (event: KeyboardEvent, nest: { in: (() => Promise<string | null>) | null; out: (() => Promise<string | null>) | null } | undefined, report: (message: string | null) => void) => {
   const out = event.key === "ArrowLeft";
 
@@ -60,7 +53,6 @@ const nestKey = (event: KeyboardEvent, nest: { in: (() => Promise<string | null>
   return true;
 };
 
-/** One open Todo as U15 draws it, with U35's `complete` and `waits on`; `nested` is the Rail's copy (U60), which leaves `data-id` to the Agent rows. */
 export const OpenRow = (props: {
   nested?: boolean;
   copyWith?: (feedback: ReturnType<typeof createCopyFeedback>) => () => void;
@@ -69,35 +61,25 @@ export const OpenRow = (props: {
   selectionActive?: boolean;
   onPick?: (todo: TodoRow, event: MouseEvent) => void;
   onSelectionKey?: (todo: TodoRow, event: KeyboardEvent) => void;
-  /** U153: the row whose Drawer is open. */
   selected?: boolean;
   todo: TodoRow;
   known: ReadonlyMap<number, TodoRow>;
   onOpen: (todo: TodoRow, source: ActivationSource) => void;
   onToggle: (todo: TodoRow) => Promise<string | null>;
   registerRow?: (id: number, row: HTMLButtonElement | null) => void;
-  /** U490a: a row ordered through `ui/Sortable` instead. */
   sorted?: SortedRow;
-  /** U3720: opens the owner list for this row. */
   onAssign?: (todo: TodoRow, anchor: HTMLElement) => void;
-  /** U3720: a failure the owner list reports for this row. */
   failWith?: (show: (message: string | null) => void, message: Accessor<string | null>, rename: () => void) => void;
-  /** U3708: the Shelf list's tree place of this row; absent for the Rail's copy. */
   place?: { level: number; parent: number | null };
   connections?: JSX.Element;
-  /** U3708: the `treeitem` props for this row (its role and level). */
   treeItem?: JSX.HTMLAttributes<HTMLElement>;
-  /** U3770: a finish is playing on this row. */
   motion?: boolean;
-  /** U3808: latest eligible recorded Hand-off for this Agent. */
   current?: boolean;
   disclosure?: JSX.Element;
   groupProgress?: JSX.Element;
   groupComplete?: boolean | undefined;
   aggregateMotion?: boolean;
-  /** U3770: this row's own effects ended. */
   onMotionEnd?: () => void;
-  /** U3709: what Tab and ⇧Tab do on this row; `null` where the key is not this row's. */
   nest?: { in: (() => Promise<string | null>) | null; out: (() => Promise<string | null>) | null };
 }) => {
   const connected = useConnectedProject();
@@ -105,7 +87,6 @@ export const OpenRow = (props: {
   const copied = createCopyFeedback();
   const unregisterCopy = untrack(() => props.copyWith?.(copied));
   onCleanup(() => unregisterCopy?.());
-  // The frame and button must unregister through the same closures that registered them.
   const sorted = untrack(() => props.sorted);
   const [editing, setEditing] = createSignal(false);
   const [picked, setPicked] = createSignal(false);

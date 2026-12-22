@@ -10,7 +10,6 @@ import { mountRail, railCallsTo, rowOf, settled } from "../railFixture";
 
 afterEach(cleanup);
 
-/** The Rail removes from the lists it last read, so a test that changes what the Daemon answers has the Rail read again first. */
 const reread = async (app: ReturnType<typeof createFakeApp>) => {
   const reads = () => app.calls.filter(call => call.method === "todo.list" || call.method === "pad.list").length;
   const before = reads();
@@ -113,7 +112,6 @@ it("u4461_a_failed_native_question_authorizes_nothing_and_asks_in_the_app", asyn
   fireEvent.contextMenu(rowOf("chosen"));
   await app.pickMenu("Remove");
   const keep = await screen.findByRole("button", { name: "Keep" });
-  // The native alert is not replayed; the user answers the same question in the App.
   expect(app.removalQuestions).toHaveLength(1);
   expect(railCallsTo(app, "rail.remove")).toEqual([]);
   fireEvent.click(keep);

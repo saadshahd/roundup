@@ -1,5 +1,3 @@
-//! Read from the conversation record: the screen drops code fences.
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -94,7 +92,6 @@ struct Seen {
 #[derive(Default)]
 pub(super) struct PrintedCache {
     records: Mutex<HashMap<PathBuf, Seen>>,
-    /// Cached: resolving one starts the SDK's sidecar.
     paths: Mutex<HashMap<String, PathBuf>>,
     parsed: AtomicUsize,
 }
@@ -117,7 +114,6 @@ impl Seen {
             return;
         };
         if let Ok(value) = serde_json::to_value(self) {
-            // A lost snapshot only costs a whole read after restart.
             let _ = crate::launch_files::replace_file(&path, &value);
         }
     }
@@ -162,7 +158,6 @@ impl PrintedCache {
         file.seek(SeekFrom::Start(seen.offset)).map_err(fail)?;
         let mut gained = Vec::new();
         file.read_to_end(&mut gained).map_err(fail)?;
-        // Claude may be mid-append: parse only complete records.
         let end = gained
             .iter()
             .rposition(|b| *b == b'\n')

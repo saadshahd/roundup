@@ -90,7 +90,6 @@ fn fixture() -> Fixture {
 }
 
 impl Fixture {
-    /// Only the fold judges `integrated`.
     fn state(&self) -> contracts::agent::WorktreeState {
         let git = Git::from_env();
         let state = git.state(&self.project, &self.worktree).unwrap();

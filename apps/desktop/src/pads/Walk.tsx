@@ -20,13 +20,10 @@ import type { PadEditorHandle } from "./PadRichEditor";
 
 const PadRichEditor = lazyOnIdle("pad.editor", () => import("./PadRichEditor").then(module => module.default));
 
-/** Below this pane width the outline and a step column do not fit side by side, so the outline folds into one row (PW8). */
 const SIDE_BY_SIDE = 720;
 
-/** U8081: how far from a side of the step area the strip reaches, in px. */
 const STRIP = 64;
 
-/** U8080a: a heading's inline tokens as the Pad draws them; a link shows its words only. */
 const Marks = (props: { marks: readonly Tokens.Generic[] }) => <For each={props.marks}>{token => {
   const inner = () => token.tokens ? <Marks marks={token.tokens} /> : token.text ?? token.raw;
 
@@ -58,7 +55,6 @@ const Row = (props: { step: WalkStep; done: boolean; current: boolean; onPick: (
   return <Show when={tipped()} fallback={button()}><Tip kind="changing" text={props.step.title}>{trigger => button(trigger)}</Tip></Show>;
 };
 
-/** U8081: which strip of the step area a point falls in; the left strip exists only after step 1 and the right one only before the last. */
 const stripSide = (event: MouseEvent, area: HTMLElement, hasBack: boolean, hasNext: boolean) => {
   const box = area.getBoundingClientRect();
 
@@ -67,7 +63,6 @@ const stripSide = (event: MouseEvent, area: HTMLElement, hasBack: boolean, hasNe
   return hasNext && box.right - event.clientX < STRIP ? "right" : null;
 };
 
-/** U8081: a chevron in a strip of the step area; on the last step the Finish check mark sits at the end of the step heading, clear of the text. */
 const Arrow = (props: { at: "left" | "right"; label: string; keyName: string; shown: boolean; finish?: boolean; onFocus: (at: "left" | "right" | null) => void; onPress: () => void }) => (
   <Tip kind="changing" text={`${props.label} (${props.keyName})`}>
     {trigger => (
@@ -78,8 +73,7 @@ const Arrow = (props: { at: "left" | "right"; label: string; keyName: string; sh
   </Tip>
 );
 
-/** PW1 to PW6: a Pad read one top-level step at a time, forward and back, read-only. `onFinish` runs once per finish; the caller decides where focus goes (PW5). */
-export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a block's Message goes when no `agent:` line names a Door. */ home?: string | null; text: string; storage: ReturnType<typeof walkStorage>; reducedMotion: Accessor<boolean>; onFinish: () => void; /** PW11: opens at the step holding this heading, else at the saved step. */ heading?: string | undefined; /** PW12: a step to open at, ahead of the heading and the saved step. */ at?: number | undefined; /** PW2: opened by a walk link, whose Finish sends the sender's Message; a one-step walk opened without one shows no walk chrome (U8081c). */ linked?: boolean; /** PW12: the walk's Edit key. */ onEdit?: () => void }) => {
+export const Walk = (props: { name: string; home?: string | null; text: string; storage: ReturnType<typeof walkStorage>; reducedMotion: Accessor<boolean>; onFinish: () => void; heading?: string | undefined; at?: number | undefined; linked?: boolean; onEdit?: () => void }) => {
   const steps = untrack(() => walkSteps(props.text, props.name));
   const last = steps.length - 1;
   const stepAt = (at: number) => steps[at] ?? steps[last] ?? { title: props.name, text: props.text, marks: [{ type: "text", raw: props.name, text: props.name }] };
@@ -98,8 +92,6 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
   const [more, setMore] = createSignal(false);
   const [above, setAbove] = createSignal(false);
 
-  // PW10: the fade shows while more of the step lies below the scroll position.
-  // The editor's own surface scrolls inside the body; before it mounts the body is the scroller.
   const scroller = () => body?.querySelector<HTMLElement>(".pad-editor") ?? body;
 
   const measure = () => {
@@ -162,7 +154,6 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
     const from = index();
 
     if (to < 0 || to > last || to === from) return;
-    // A key pressed mid-change shows its step at once: the running change ends where it is.
     motion?.stop();
     setIndex(to);
     remember(to + 1);
@@ -170,7 +161,6 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
     if (props.reducedMotion() || !slide) return;
 
     const tokens = getComputedStyle(slide);
-    // M11: the walk's one change reads its distance, time and curve from Tokens where it draws.
     const seconds = durationMs("--duration-layout", slide) / 1000;
     const shift = Number.parseFloat(tokens.getPropertyValue("--space-4"));
 
@@ -188,7 +178,6 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
 
   const next = () => (index() === last ? finish() : go(index() + 1));
 
-  /** PW12: E opens the editor. */
   const editKey = (event: KeyboardEvent, onButton: boolean) => {
     if (event.key.toLowerCase() !== "e" || !props.onEdit || onButton) return false;
 
