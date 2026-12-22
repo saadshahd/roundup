@@ -82,6 +82,10 @@ New terms (Ticket, Sprint, Backlog, Filter) enter `GLOSSARY.md` in the implement
 
 **JR21 menu, sheet and peek are overlays.** Given a card, when its menu, sheet or Space peek opens or closes, then no other element of the panel changes in its Panel data, and the App draws them over the board (EP30–EP32; `jr21_overlays_change_no_panel_element`). Their pixel behavior is the design critic's (policy).
 
+## In the App
+
+**JR22 the App ships Jira, off until turned on.** Given the App's bundle, when a Project that never turned `jira` on loads it, then `extension.list` shows it `bundled` and off, it has no Mode, and `extension.capabilities` gives it a switch, so no alert asks. When the switch is turned on, that Project has the Mode and nothing waits for approval; other Projects stay off. This holds for every Extension that ships with roundup, whether or not it declares settings (amends HU9, HU10). Test: `jr22_bundled_jira_is_off_until_turned_on` in `crates/rupd/tests`; `just app-bundle-check` proves the bundle holds it.
+
 ## Regression
 
 - The Todos list does not change: no Jira ticket becomes a Todo (JR20).

@@ -230,6 +230,7 @@ export const trackScrollbars = (doc: Document): void => {
     discover(root);
   };
 
+  doc.documentElement.setAttribute("data-scrollbars", "");
   observe(doc);
   doc.defaultView?.addEventListener("resize", () => {
     discover(doc);

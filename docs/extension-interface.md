@@ -6,6 +6,10 @@ An Extension is one module exporting `register(on, hello, $)`, named by one path
 
 `rup-extension.json` = `{ name, module, permissions, uses?, types?, commands? }`. Permissions are declared and enforced by `rupd`. `uses` lists the capabilities the Extension needs, read before it starts: `panel`, `service`, `agents.place`, `agents.settings`, `asks`, `todos.own`, `decide`, `github` (`$.github.prCreate`, `.branchRules` and `.prAutoMerge`, through the owner's `gh`; HU26; `prCreate` opens with the installation token of the App the `prAppClientId` and `prAppKeySecret` text settings name, each the name of an environment variable of the Daemon, and sets the `labels` the repository has, naming the rest in `missingLabels`; HU97, HU98), `ci` (`$.ci.start {todo, step, branch, answer?}` and `$.ci.stop {todo}`: start, answer and cancel a Todo's CI run through the owner's `gh`; HU13). `service` is granted on declaration; the others only by the owner's approval, which pins folder, name and capabilities, so a new capability asks again (EP5).
 
+## On and off
+
+An Extension that declares `settings`, or ships inside the App, has a switch on its Project settings page: it is off in each Project until turned on there, and turning it on approves what it `uses` (HU9, JR22). Any other installed Extension loads in every Project.
+
 ## Skills
 
 An Extension folder may hold `skills/<name>/SKILL.md` (HU72). Each Agent roundup starts in a Project where the Extension is on gets those skills, named `<extension>:<name>` (`hum:hum`), through the extras plugin folder (LC7). Where it is off, the Agent gets none. They are never copied into the user's `~/.claude/skills`.

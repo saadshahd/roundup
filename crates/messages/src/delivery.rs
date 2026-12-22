@@ -730,6 +730,10 @@ impl Messages {
 }
 
 #[cfg(test)]
+#[path = "delivery_na11545c_tests.rs"]
+mod na11545c_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::inbox::tests::{pending, pending_as, setup};
