@@ -20,8 +20,8 @@ const BUSY_POLL_MS = 250;
 /** U9681a: `needs-you` first, then `error`, then a changed Todo. */
 const importance = (candidate: Candidate): number => (candidate.kind === "needs-you" ? 0 : candidate.kind === "error" ? 1 : 2);
 
-/** P3557c: a failure about an item has no time; it leaves when the item is deleted or saved, or the user closes it. */
-const NO_TIME = Number.POSITIVE_INFINITY;
+/** U3790: a failure stays longer than a notice, so its Retry can be reached; it leaves sooner when its item is deleted or saved, or the user closes it. */
+const FAILURE_MS = 10_000;
 
 /** The failure line's card identity; like the summary, no Candidate owns it. */
 const FAILURE = "failure";
@@ -41,11 +41,11 @@ export type { Candidate };
 type Entry = Candidate & { id: string };
 
 export type ToastQueue = {
-  /** The shared Toast the layer renders; the Toast owns every card's lifetime, hover and focus pausing. */
+  /** The shared Toast the layer renders; the Toast owns every card's lifetime and hover pausing. */
   toast: ReturnType<typeof createToast>;
   /** How many cards show, so the layer re-measures only when they change. */
   shown: Accessor<number>;
-  /** U80's one failure line: a card of its own with no time; P3557c clears it with its item. */
+  /** U80's one failure line: a card of its own; P3557c clears it with its item. */
   failure: Accessor<string | null>;
   /** P3557c: the item was deleted or saved; its failure, and no other, clears. */
   settle(item: string): void;
@@ -75,10 +75,10 @@ const failureCard = (toast: ReturnType<typeof createToast>, entry: Entry, messag
 
   toast.remove(id);
 
-  return { id, show: () => toast.show({ id, name: "", content: "", body: () => <MessageBody message={message} dismiss={() => toast.dismiss(id)} />, duration: NO_TIME, extra: true }) };
+  return { id, show: () => toast.show({ id, name: "", content: "", body: () => <MessageBody message={message} dismiss={() => toast.dismiss(id)} />, duration: FAILURE_MS, extra: true }) };
 };
 
-/** U7310d: a message card has no time; the returned call takes it down and forgets its close handler. */
+/** U7310d: a message card's returned call takes it down and forgets its close handler. */
 const showMessage = (toast: ReturnType<typeof createToast>, messages: Map<string, () => void>, texts: Map<string, string>, { id, body, closed, started, timed, text }: MessageCard) => {
   if (!started) return unstarted(id);
 
@@ -94,7 +94,7 @@ const showMessage = (toast: ReturnType<typeof createToast>, messages: Map<string
   if (text !== undefined) texts.set(text, id);
 
   messages.set(id, closed);
-  toast.show({ id, name: "", content: "", body, extra: true, duration: timed ? undefined : NO_TIME });
+  toast.show({ id, name: "", content: "", body, extra: true, duration: timed ? undefined : FAILURE_MS });
 
   return () => {
     if (text !== undefined && texts.get(text) === id) texts.delete(text);
@@ -166,6 +166,7 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
   const displayed = new Set<string>();
   let lastChime = Number.NEGATIVE_INFINITY;
   let next = 0;
+  const [overflow, setOverflow] = createSignal(0, { ownedWrite: true });
   const [listening, setListening] = createSignal(false);
 
   const toast = createToast({
@@ -240,14 +241,24 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
     const hidden = all.length > MOST_SHOWN ? all.length - (MOST_SHOWN - 1) : 0;
     const cards = hidden > 0 ? all.slice(0, MOST_SHOWN - 1) : all;
 
-    if (hidden > 0 && !displayed.has(MORE)) {
-      for (const entry of cards) if (displayed.delete(entry.id)) toast.remove(entry.id);
+    const summarised = hidden > 0 && displayed.has(MORE);
+    const staying = new Set(hidden > 0 && !summarised ? [] : [...cards.map((entry) => entry.id), ...(summarised ? [MORE] : [])]);
+
+    // A card the summary now stands for goes here, or the shared Toast evicts the summary to keep its limit.
+    for (const id of displayed) {
+      if (staying.has(id)) continue;
+
+      displayed.delete(id);
+      toast.remove(id);
     }
 
-    if (hidden > 0) {
-      toast.show({ id: MORE, name: "", content: copy.toastOverflow(hidden) });
+    // The count changes in place: showing the summary again would restart its time, so steady events would keep it for ever.
+    setOverflow(hidden);
+
+    if (hidden > 0 && !summarised) {
+      toast.show({ id: MORE, name: "", content: <>{copy.toastOverflow(overflow())}</> });
       displayed.add(MORE);
-    } else if (displayed.delete(MORE)) toast.remove(MORE);
+    }
 
     for (const entry of [...cards].reverse()) {
       if (displayed.has(entry.id)) continue;
