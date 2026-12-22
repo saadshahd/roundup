@@ -37,7 +37,6 @@ it("a7505c_settings_shows_no_error_without_a_project", async () => {
 });
 
 it("u11215d_engine_and_model_show_with_no_project", async () => {
-  // U11246g: the Model picker shows only once an Engine is chosen.
   await saveAppSettings({ engine: "chosen-engine" });
   await open(null);
 

@@ -221,7 +221,6 @@ it.each(["Font size", "Line height", "Letter spacing"].flatMap(label => [[label,
 
 
 it("u4686d_controls_have_labels_and_descriptions", async () => {
-  // U11246g: the Model picker shows only once an Engine is chosen.
   await saveAppSettings({ engine: "engine-one" });
   await mount();
 

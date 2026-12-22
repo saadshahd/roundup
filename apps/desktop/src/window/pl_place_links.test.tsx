@@ -70,7 +70,6 @@ it("pl1_an_unknown_tab_fails_visibly_and_opens_nothing", async () => {
 });
 
 it("pl2_a_settings_link_opens_its_page_and_focuses_the_control", async () => {
-  // U11246g: the Model picker shows only once an Engine is chosen.
   await saveAppSettings({ engine: "chosen-engine" });
   const m = await mount();
 
@@ -79,7 +78,6 @@ it("pl2_a_settings_link_opens_its_page_and_focuses_the_control", async () => {
 });
 
 it("pl2_opening_a_settings_link_changes_no_setting", async () => {
-  // U11246g: the Model picker shows only once an Engine is chosen.
   await saveAppSettings({ engine: "chosen-engine" });
   const m = await mount();
   const before = localStorage.getItem("roundup:app-settings");
