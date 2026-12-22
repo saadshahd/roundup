@@ -42,18 +42,22 @@ def write_feed(path, version, repo, tag, bundle, sig):
 
 
 def publish_dev(version, repo, folder):
-    """Bundle first, then latest.json, then older assets: the feed never names a missing bundle."""
+    """Bundle and its symbol file first, then latest.json, then older assets (DS11670a): the feed never names a missing bundle."""
     bundle, sig = bundle_files(folder)
     if subprocess.run(["gh", "api", f"repos/{repo}/releases/tags/dev"], capture_output=True).returncode != 0:
         gh("release", "create", "dev", "--title", "dev", "--notes", "Rolling Dev build.", "--prerelease")
     gh("release", "upload", "dev", str(bundle), "--clobber")
+    symbols = sorted(pathlib.Path(folder).glob("rupd-*.dSYM.tar.gz"))
+    for symbol in symbols:
+        gh("release", "upload", "dev", str(symbol), "--clobber")
     with tempfile.TemporaryDirectory() as work:
         latest = pathlib.Path(work) / "latest.json"
         write_feed(latest, version, repo, "dev", bundle, sig)
         gh("release", "upload", "dev", str(latest), "--clobber")
     assets = json.loads(gh("release", "view", "dev", "--json", "assets"))["assets"]
+    kept = {bundle.name, "latest.json", *(symbol.name for symbol in symbols)}
     for asset in assets:
-        if asset["name"] not in (bundle.name, "latest.json"):
+        if asset["name"] not in kept:
             gh("release", "delete-asset", "dev", asset["name"], "--yes")
 
 

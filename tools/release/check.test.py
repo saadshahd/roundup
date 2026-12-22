@@ -4,8 +4,11 @@ import re
 import contextlib
 import importlib.util
 import io
+import json
 from types import SimpleNamespace
 from unittest.mock import patch
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -273,6 +276,44 @@ class Publish(unittest.TestCase):
         self.assertTrue(main_jobs.MAIN_JOBS and {"bundle-build", "bundle", "publish", "cache-sweep", "mac-package", "cache"} == set(main_jobs.MAIN_JOBS))
         self.assertIn("main-guard", jobs())
         self.assertNotIn("main-guard", reaches(jobs(), "check"))
+
+
+class DevSymbols(unittest.TestCase):
+    def test_ds11670a_publish_uploads_the_symbol_file_before_the_feed(self):
+        uuid = "0123ABCD-0123-0123-0123-0123456789AB"
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            folder = root / "bundle-dev"
+            folder.mkdir()
+            (folder / "roundup-dev_0.1.0-dev.9_aarch64.app.tar.gz").write_bytes(b"app")
+            (folder / "roundup-dev_0.1.0-dev.9_aarch64.app.tar.gz.sig").write_text("sig")
+            (folder / f"rupd-{uuid}.dSYM.tar.gz").write_bytes(b"dsym")
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            log = root / "calls"
+            old = [{"name": "roundup-dev_0.1.0-dev.8_aarch64.app.tar.gz"}, {"name": "rupd-OLD.dSYM.tar.gz"}]
+            gh = bin_dir / "gh"
+            gh.write_text(
+                "#!/bin/sh\n"
+                f'echo "$*" >> {log}\n'
+                'case "$*" in "release view"*) echo \'{"assets": ' + json.dumps(old) + "}';; esac\n"
+            )
+            gh.chmod(0o755)
+            env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            done = subprocess.run(
+                [sys.executable, str(pathlib.Path(__file__).with_name("feed.py")), "publish-dev", "0.1.0-dev.9", "o/r", str(folder)],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            calls = log.read_text().splitlines()
+        uploads = [c for c in calls if c.startswith("release upload")]
+        symbol = next(i for i, c in enumerate(uploads) if f"rupd-{uuid}.dSYM.tar.gz" in c)
+        latest = next(i for i, c in enumerate(uploads) if "latest.json" in c)
+        self.assertLess(symbol, latest)
+        deleted = [c for c in calls if c.startswith("release delete-asset")]
+        self.assertEqual(len(deleted), 2)
+        self.assertTrue(any("rupd-OLD.dSYM.tar.gz" in c for c in deleted))
+        self.assertFalse(any(uuid in c for c in deleted))
 
 
 class ReleaseSizeFlags(unittest.TestCase):
