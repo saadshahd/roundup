@@ -60,7 +60,6 @@
   background: var(--gray-3);
 }
 
-/* VF3: a block with focus takes the wheel; its drawn surface shows it as its own border. */
 .visual-block:focus-within .statechart-chart {
   border-color: var(--accent);
 }

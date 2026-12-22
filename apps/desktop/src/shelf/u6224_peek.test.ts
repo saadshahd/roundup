@@ -27,7 +27,6 @@ it("u6224_a_rest_at_the_edge_peeks_the_bench_in", async () => {
   const root = captureDir("U6224");
 
   if (!root) return;
-  // The critic's frame: dark, the one viewport, the peek still covering a selected Terminal.
   const dir = join(root, "head");
 
   mkdirSync(dir, { recursive: true });

@@ -1,4 +1,3 @@
-//! U3010d: consume native presentation evidence without starting an App or window.
 use clap::Parser;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -26,9 +25,7 @@ struct Source {
     tool: String,
     trace: String,
     schema: String,
-    /// Must identify the WKWebView surface AND display, not just the host App pid.
     target: String,
-    /// Hitch-only exports cannot supply an interval distribution.
     all_frames: bool,
 }
 
@@ -39,9 +36,7 @@ struct Evidence {
     workload: String,
     refresh_hz: f64,
     resolution_ns: u64,
-    /// Trace-relative start of the protocol's 60-second sample, excluding warmup.
     sample_start_ns: u64,
-    /// Actual presentation instants, not frame lifetimes, vsync ticks or callbacks.
     timestamps_ns: Vec<u64>,
 }
 
@@ -113,7 +108,6 @@ fn analyze(bytes: &[u8]) -> (u8, Value) {
             "native presentations must bracket the entire 60-second sample; a partial export cannot pass",
         );
     }
-    // Include intervals crossing either boundary so cropping cannot hide a late frame.
     let intervals: Vec<f64> = timestamps
         .windows(2)
         .filter_map(|pair| match pair {
@@ -134,7 +128,6 @@ fn analyze(bytes: &[u8]) -> (u8, Value) {
         percentile(1.0),
     );
     let meets = p95 <= 1.5 * period && p99 <= 3.0 * period && long_rate <= 0.05 && max <= 50.0;
-    // This consumer judges one stage only: it cannot certify workload validity or paired regressions.
     let exit = if meets { 2 } else { 1 };
     (
         exit,
@@ -195,7 +188,6 @@ mod tests {
         assert_eq!(report["meets_thresholds"], true);
         assert_eq!(report["sample"]["p95"], 8.333333);
         assert_eq!(report["sample"]["n"], 7201);
-        // A single native stage never completes the three-pair, multi-stage acceptance.
         assert_eq!(report["exit"], 2);
         assert_eq!(report["verdict"], "incomplete");
     }
@@ -204,7 +196,6 @@ mod tests {
         let mut input = evidence();
         let mut timestamps: Vec<u64> =
             serde_json::from_value(input["timestamps_ns"].clone()).unwrap();
-        // Remove presentations across 66 ms; callback scheduling can still be perfect.
         timestamps.drain(400..407);
         input["timestamps_ns"] = json!(timestamps);
         let (exit, report) = analyze(&serde_json::to_vec(&input).unwrap());
@@ -268,7 +259,6 @@ mod tests {
         let mut input = evidence();
         let mut timestamps: Vec<u64> =
             serde_json::from_value(input["timestamps_ns"].clone()).unwrap();
-        // The gap ends outside the sample but begins inside it.
         let end = *timestamps.last().unwrap();
         timestamps.truncate(timestamps.len() - 7);
         timestamps.push(end);

@@ -16,7 +16,6 @@ const GLYPHS: Record<Kind, Glyph> = {
   done: { drawing: "check", tone: "grey" },
 };
 
-/** Most urgent first, as A1 lists the Kinds; the type forces every Kind to have a rank. */
 const URGENCY_RANK: Record<Kind, number> = {
   error: 0,
   "needs-you": 1,
@@ -30,5 +29,4 @@ export const glyphOf = (kind: Kind): Glyph => GLYPHS[kind];
 
 export const hasInk = (glyph: Glyph): boolean => glyph.tone === "amber" || glyph.tone === "red";
 
-/** `kinds` most urgent first. */
 export const byUrgency = (kinds: readonly Kind[]): Kind[] => kinds.toSorted((a, b) => URGENCY_RANK[a] - URGENCY_RANK[b]);

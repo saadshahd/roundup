@@ -39,7 +39,6 @@ afterAll(async () => {
 
 const open = async (readonly = false, text?: string) => {
   await browser("open", `${server.resolvedUrls.local[0]}src/ui/u498.html`);
-  // Each case starts with fresh durable drafts; in-case reopen still exercises retention.
   await browser("eval", "localStorage.clear()");
   await browser("open", `${server.resolvedUrls.local[0]}harness.html?view=workstreams&items=1&tabs=1&seed=tree-40`);
   await browser("wait", "#shelf-tab-pads");
@@ -175,7 +174,6 @@ it("p2544e_visual_blocks_survive_autosave", async () => {
 }, 240_000);
 
 
-// U5559a/b are rendered policy: this observer supplies evidence, never layout assertions.
 const captureLists = async () => {
   const outputs = [captureDir("U5559a"), captureDir("U5559b")];
 
@@ -211,7 +209,6 @@ const captureLists = async () => {
 
   await mkdir(join(video, "head"), { recursive: true });
   await browser("record", "start", join(video, "head", "lists.webm"));
-  // Recording creates a new browser context, so apply its media emulation afterward.
   await browser("set", "media", "dark");
   await open(false, text);
 
@@ -242,7 +239,6 @@ const captureLists = async () => {
   await browser("wait", "--fn", "document.body.textContent.includes('disk is full')");
   await capture(0, "rejected-save");
 
-  // Exercise the existing read-only binding; no product navigation mode is added.
   await evaluate(`(async () => {
     const source = await (await fetch('/src/pads/PadRichEditor.tsx')).text();
     const dependencies = source.split('"').filter(path => path.includes('/deps/'));

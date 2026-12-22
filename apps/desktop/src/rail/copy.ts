@@ -69,7 +69,6 @@ export const copy = {
   doorStoppedWaiting: (count: number) => `Door stopped · ${count} waiting`,
   orderNotDelivered: (cause?: string) => (cause ? `Undelivered: ${cause}` : ""),
   cantReach: (agent: string, cause: string) => `can't reach ${agent}: ${cause}`,
-  /** U6248c: the cause and the local clock time the Daemon resumes the Agent at. */
   resumesAt: (cause: string, at: number) => `${cause} · resumes ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`,
   resumeAgent: (agent: string) => `Resume ${agent}`,
   continueHere: "Continue here",
@@ -172,7 +171,6 @@ export const copy = {
   name: sharedCopy.name,
   collapse: sharedCopy.collapse,
   railStrip: sharedCopy.workstreams,
-  /** U6228: a strip mark's name: the Workstream, its state, and what needs the user. */
   markName: (name: string, state: string, needs: number, unread: boolean) => [name, state, ...(needs > 0 ? [sharedCopy.needYou(needs)] : []), ...(unread ? [copy.unreadResult] : [])].join(", "),
   expand: "Expand",
   hiddenAgents: (n: number) => `${n} hidden ${sharedCopy.agents}`,
@@ -308,6 +306,5 @@ export const copy = {
   moveFailed: (name: string) => `Not moved: ${name}`,
 } as const;
 
-/** The word for an Agent's state in a State alert's body. */
 export const stateLabel = (state: Kind): string =>
   ({ idle: "Idle", working: sharedCopy.working, blocked: sharedCopy.blocked, "needs-you": sharedCopy.needsYou, error: sharedCopy.error, done: sharedCopy.done })[state];

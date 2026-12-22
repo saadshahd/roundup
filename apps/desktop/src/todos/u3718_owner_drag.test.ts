@@ -12,7 +12,6 @@ const centre = (lane: LaneBrowser, selector: string) => lane.evaluate<Point>(`((
 
 const move = (lane: LaneBrowser, x: number, y: number) => lane.browser("mouse", "move", String(x), String(y));
 
-/** Start the existing pointer drag without requiring empty drop targets. */
 const lift = async (lane: LaneBrowser, id: number) => {
   const from = await centre(lane, ROW(id));
 
@@ -24,7 +23,6 @@ const lift = async (lane: LaneBrowser, id: number) => {
   return from;
 };
 
-/** The press that follows a release is lost while the Sortable still closes the last drag (its slot fades out and its source row returns), which a loaded runner stretches past the next press. */
 const SETTLED = "!document.querySelector('[data-dnd-dragging], [data-dnd-placeholder], [data-ending]') && document.querySelector('.shelf .todo-list').getAnimations({ subtree: true }).length === 0";
 
 const seedDestination = async (lane: LaneBrowser) => {
@@ -124,7 +122,6 @@ it("u3515c_todo_nesting_excludes_self_descendants_and_unchanged_placement", asyn
   const lane = await openLane(1512, "dark", "u3515-nesting", false, null);
 
   try {
-    // Nesting depends on these Todos, not the forty unrelated Rail owners.
     await lane.seedTodos(["parent", "child", "grandchild", "sibling"], false, "empty-project");
     const [parent, child, grandchild, sibling] = await lane.order();
     await lane.evaluate(`(async () => {
@@ -153,7 +150,6 @@ it("u3515c_todo_nesting_excludes_self_descendants_and_unchanged_placement", asyn
     const from = await centre(lane, ROW(sibling!));
     const to = await centre(lane, ROW(parent!));
     await move(lane, from.x, from.y);
-    // A closing Tooltip stays in the top layer until its exit ends; wait until that transient layer no longer takes the next pointer press.
     await lane.until(`document.querySelector(${JSON.stringify(ROW(sibling!))}).contains(document.elementFromPoint(${from.x}, ${from.y}))`);
     await lane.browser("mouse", "down");
     await move(lane, from.x, from.y - 6);

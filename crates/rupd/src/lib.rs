@@ -111,6 +111,7 @@ mod todo_refs;
 mod unread;
 mod waits;
 mod wake;
+mod watchdog;
 mod workstream_state;
 
 use connection::{Frame, failure};

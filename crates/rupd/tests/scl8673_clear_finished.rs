@@ -4,328 +4,12 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use std::sync::Arc;
-use std::time::Duration;
+mod clear_door;
 
+use clear_door::*;
 use rpc::Client;
 use serde_json::{Value, json};
-use tokio::net::UnixListener;
-
-const BOUND: Duration = Duration::from_secs(10);
-
-fn git(dir: &Path, args: &[&str]) {
-    let ok = std::process::Command::new("git")
-        .current_dir(dir)
-        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-        .args(args)
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok, "git {args:?}");
-}
-
-struct Run {
-    user: Client,
-    door_client: Client,
-    door: String,
-    key: String,
-    dir: tempfile::TempDir,
-    server: tokio::task::JoinHandle<std::io::Result<()>>,
-    daemon: Arc<rupd::Daemon>,
-}
-
-impl Run {
-    async fn start() -> Self {
-        Self::start_with(None).await
-    }
-
-    async fn start_with(fault: Option<&str>) -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let project = dir.path();
-        std::fs::write(project.join("seed"), "seed").unwrap();
-        git(project, &["init", "-q", "-b", "main"]);
-        git(project, &["add", "-A"]);
-        git(project, &["commit", "-q", "-m", "seed"]);
-        let fake = project.join("fake-claude");
-        std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile read line; do :; done\n").unwrap();
-        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let rup = project.join("rup");
-        std::fs::write(&rup, "").unwrap();
-        let launcher = agents::claude_code::Launcher::new(
-            fake.to_str().unwrap(),
-            project.join("claude.json"),
-            rup,
-            None,
-        );
-        let data = project.join("data");
-        let (daemon, watchers) = match fault {
-            Some(op) => {
-                rupd::test_support::daemon_with_messages_fault(project, &data, launcher, || 1, op)
-            }
-            None => rupd::test_support::daemon_with_clock(project, &data, launcher, || 1),
-        };
-        let daemon = Arc::new(daemon);
-        let socket = project.join("rupd.sock");
-        let server = tokio::spawn(rupd::serve(
-            UnixListener::bind(&socket).unwrap(),
-            Arc::clone(&daemon),
-            watchers,
-        ));
-        let user = Client::connect(&socket).await.unwrap();
-        user.request("project.setWorktrees", json!({"on": true, "check": null}))
-            .await
-            .unwrap();
-        let key = user.request("daemon.ping", Value::Null).await.unwrap()["projectKey"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let door = user
-            .request("rail.createWorkstream", json!({"name": "Ship"}))
-            .await
-            .unwrap()["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        user.request("rail.startDoor", json!({"id": door}))
-            .await
-            .unwrap();
-        let door_client = Client::connect(&socket).await.unwrap();
-        door_client
-            .request(
-                "daemon.identify",
-                json!({"actor": {"kind": "agent", "id": door, "parent": null}}),
-            )
-            .await
-            .unwrap();
-        let run = Self {
-            user,
-            door_client,
-            door: door.clone(),
-            key,
-            dir,
-            server,
-            daemon,
-        };
-        run.turn(&door).await;
-        run
-    }
-
-    async fn call(&self, method: &str, params: Value) -> Value {
-        self.user
-            .request(method, params)
-            .await
-            .unwrap_or_else(|err| panic!("{method}: {err}"))
-    }
-
-    async fn node(&self, id: &str) -> Value {
-        let tree = self.call("rail.tree", Value::Null).await;
-        tree.as_array()
-            .unwrap()
-            .iter()
-            .find(|n| n["id"] == id)
-            .cloned()
-            .unwrap_or(Value::Null)
-    }
-
-    async fn signal(&self, id: &str, payload: Value) {
-        let attempt = self.node(id).await["attempt"].clone();
-        self.call(
-            "agent.signal",
-            json!({"id": id, "attempt": attempt, "payload": payload}),
-        )
-        .await;
-    }
-
-    async fn turn(&self, id: &str) {
-        for event in ["UserPromptSubmit", "Stop"] {
-            self.signal(id, json!({"hook_event_name": event, "prompt": "go"}))
-                .await;
-        }
-    }
-
-    async fn agent(&self, name: &str) -> String {
-        let node = self
-            .call(
-                "agent.spawn",
-                json!({"name": name, "parent": self.door, "cwd": self.dir.path()}),
-            )
-            .await;
-        let id = node["id"].as_str().unwrap().to_owned();
-        self.turn(&id).await;
-        id
-    }
-
-    async fn asks(&self, id: &str) {
-        self.signal(
-            id,
-            json!({"hook_event_name": "PermissionRequest", "tool_name": "Bash",
-                   "tool_input": {"command": "ls"}}),
-        )
-        .await;
-    }
-
-    async fn todo(&self, title: &str, done: bool) -> u32 {
-        let todo = self.call("todo.create", json!({"title": title})).await;
-        let id = todo["id"].as_u64().unwrap() as u32;
-        self.call("todo.move", json!({"id": id, "home": self.door}))
-            .await;
-        if done {
-            self.call("todo.complete", json!({"id": id})).await;
-        }
-        id
-    }
-
-    async fn pad(&self, name: &str) -> Value {
-        self.call("pad.create", json!({"name": name, "text": "notes"}))
-            .await;
-        self.call("pad.move", json!({"name": name, "home": self.door}))
-            .await;
-        self.call("pad.read", json!({"name": name})).await
-    }
-
-    async fn notes(&self, tag: &str) -> usize {
-        self.call("message.list", json!({"to": self.door}))
-            .await
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|m| m["body"].as_str().unwrap().starts_with(tag))
-            .count()
-    }
-
-    async fn settle(&self) {
-        self.call("todo.create", json!({"title": "pass"})).await;
-        tokio::time::timeout(BOUND, async {
-            while self.notes("[settled]").await == 0 {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("no [settled] note");
-    }
-
-    async fn clear(&self, agents: &[&str], todos: &[u32]) -> Value {
-        self.door_client
-            .request(
-                "workstream.clear_finished",
-                json!({"id": self.door, "agents": agents, "todos": todos}),
-            )
-            .await
-            .unwrap()
-    }
-
-    async fn rail_ids(&self) -> Vec<String> {
-        let tree = self.call("rail.tree", Value::Null).await;
-        tree.as_array()
-            .unwrap()
-            .iter()
-            .map(|n| n["id"].as_str().unwrap().to_owned())
-            .collect()
-    }
-
-    async fn todo_ids(&self) -> Vec<u32> {
-        let todos = self.call("todo.list", Value::Null).await;
-        todos
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|t| t["id"].as_u64().unwrap() as u32)
-            .collect()
-    }
-
-    async fn removal_project(&self) -> String {
-        let shelf = self
-            .call("rail.createWorkstream", json!({"name": "Probe"}))
-            .await;
-        let rail = self
-            .call(
-                "rail.remove",
-                json!({"id": shelf["id"], "operation": "probe-rail"}),
-            )
-            .await;
-        rail["deletion"]["project"].as_str().unwrap().to_owned()
-    }
-
-    async fn settled_notes(&self) -> usize {
-        let mut seen = self.notes("[settled]").await;
-        let mut quiet = 0;
-        rupd::test_support::within("[settled] notes to stop arriving", BOUND, async {
-            while quiet < 200 {
-                tokio::task::yield_now().await;
-                let now = self.notes("[settled]").await;
-                quiet = if now == seen { quiet + 1 } else { 0 };
-                seen = now;
-            }
-        })
-        .await;
-        seen
-    }
-
-    async fn finish(self) {
-        self.server.abort();
-        self.daemon.stop_terminals().await.unwrap();
-    }
-}
-
-fn reasons(result: &Value) -> Vec<(String, String)> {
-    result["refused"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|i| {
-            (
-                i["name"].as_str().unwrap().to_owned(),
-                i["reason"].as_str().unwrap().to_owned(),
-            )
-        })
-        .collect()
-}
-
-struct Scene {
-    landed: Vec<String>,
-    unlanded: String,
-    asking: String,
-    done: Vec<u32>,
-    open: u32,
-    result: Value,
-    told: usize,
-}
-
-async fn scene(run: &Run) -> Scene {
-    let landed = vec![
-        run.agent("one").await,
-        run.agent("two").await,
-        run.agent("three").await,
-    ];
-    let unlanded = run.agent("unlanded").await;
-    let tree = run.node(&unlanded).await;
-    let path = tree["worktree"]["path"].as_str().expect("a Worktree");
-    std::fs::write(Path::new(path).join("work.txt"), "not landed").unwrap();
-    let asking = run.agent("asking").await;
-    let mut done = Vec::new();
-    for i in 0..4 {
-        done.push(run.todo(&format!("done {i}"), true).await);
-    }
-    let open = run.todo("open", false).await;
-    run.settle().await;
-    run.asks(&asking).await;
-    let told = run.settled_notes().await;
-    let mut agents: Vec<&str> = landed.iter().map(String::as_str).collect();
-    agents.extend([unlanded.as_str(), asking.as_str()]);
-    let todos: Vec<u32> = done.iter().copied().chain([open]).collect();
-    let result = run.clear(&agents, &todos).await;
-    Scene {
-        landed,
-        unlanded,
-        asking,
-        done,
-        open,
-        told,
-        result,
-    }
-}
+use std::path::Path;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn scl8673d_one_settlement_turn_clears_the_finished_items_and_keeps_the_rest() {
@@ -969,6 +653,33 @@ async fn scl11655c_an_ambiguous_name_is_still_a_conflict() {
     run.finish().await;
 }
 
+fn break_git(run_node: &Value) -> String {
+    let git = Path::new(run_node["worktree"]["path"].as_str().expect("a Worktree")).join(".git");
+    let original = std::fs::read_to_string(&git).unwrap();
+    std::fs::write(&git, "gitdir: /nonexistent\n").unwrap();
+    original
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scl11745a_a_failed_git_check_is_refused_and_the_finished_child_still_clears() {
+    let run = Run::start().await;
+    let broken = run.agent("broken").await;
+    let fine = run.agent("fine").await;
+    let _ = break_git(&run.node(&broken).await);
+    run.settle().await;
+
+    let result = run.clear(&[&broken, &fine], &[]).await;
+
+    assert_eq!(
+        reasons(&result),
+        [("broken".to_owned(), "worktree_unchecked".to_owned())]
+    );
+    assert_eq!(result["refused"][0]["kind"], "agent");
+    let rail = run.rail_ids().await;
+    assert!(rail.contains(&broken) && !rail.contains(&fine));
+    run.finish().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn scl11742a_an_empty_clear_succeeds_and_clears_nothing() {
     let run = Run::start().await;
@@ -980,6 +691,34 @@ async fn scl11742a_an_empty_clear_succeeds_and_clears_nothing() {
     assert_eq!(result["refused"].as_array().unwrap().len(), 0);
     assert_eq!(result["summary"], "Cleared nothing.");
     assert!(run.rail_ids().await.contains(&finished));
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scl11745c_every_failed_check_is_refused_alone_and_a_second_call_clears_it() {
+    let run = Run::start().await;
+    let one = run.agent("one").await;
+    let two = run.agent("two").await;
+    let nodes = [run.node(&one).await, run.node(&two).await];
+    let originals: Vec<String> = nodes.iter().map(break_git).collect();
+    run.settle().await;
+
+    let result = run.clear(&[&one, &two], &[]).await;
+    assert_eq!(reasons(&result).len(), 2);
+    assert!(result["cleared"].as_array().unwrap().is_empty());
+    let rail = run.rail_ids().await;
+    assert!(rail.contains(&one) && rail.contains(&two));
+
+    for (node, original) in nodes.iter().zip(&originals) {
+        let path = node["worktree"]["path"].as_str().unwrap();
+        std::fs::write(Path::new(path).join(".git"), original).unwrap();
+    }
+
+    let second = run.clear(&[&one, &two], &[]).await;
+    assert!(second["refused"].as_array().unwrap().is_empty());
+    assert_eq!(second["cleared"].as_array().unwrap().len(), 2);
+    let rail = run.rail_ids().await;
+    assert!(!rail.contains(&one) && !rail.contains(&two));
     run.finish().await;
 }
 

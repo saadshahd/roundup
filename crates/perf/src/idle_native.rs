@@ -1,4 +1,3 @@
-//! Owns native commands and the monotonic acquisition clock. No sudo or browser attach.
 use contracts::{
     agent::{NodeKind, RailNode},
     common::Kind,
@@ -47,8 +46,6 @@ impl Native {
     fn now(&self) -> f64 {
         self.clock.elapsed().as_secs_f64()
     }
-    /// Every command retains its exact argv, start/end, exit status and stdout/stderr,
-    /// including a failed spawn. Top's long-lived streaming acquisition is below.
     async fn command(&mut self, program: &str, args: &[String]) -> io::Result<String> {
         self.command += 1;
         let prefix = self.root.join(format!("command-{:04}", self.command));
@@ -114,7 +111,6 @@ impl Native {
             .filter(|l| l.contains("powermode"))
             .collect();
         let display_power = format!("{source}; {}", low_power.join("; "));
-        // Refuse mislabeled release builds; C9 implementation must be present before calibration.
         let release_table = idle::release_profile(&std::fs::read_to_string("Cargo.toml")?)
             .ok_or_else(|| {
                 failure("release-profile implementation #3807 is not present; #3777 was specification only")
@@ -169,7 +165,6 @@ impl Native {
                 .ok_or_else(|| failure("missing executable SHA256"))?;
             hashes.insert(name.into(), hash.into());
         }
-        // Local man pages identify the actual host tool contracts; -h commonly exits 1.
         let mut tools = self
             .command(
                 "/usr/bin/what",
@@ -228,7 +223,6 @@ impl Native {
     }
     fn journal(&mut self, pid: u32, complete: bool) -> io::Result<Journal> {
         let text = std::fs::read_to_string(self.root.join("app-idle.jsonl"))?;
-        // Online tail ignores a partial trailing row only until the next read; final parse refuses it.
         let raw = if complete {
             text.as_str()
         } else {
@@ -266,8 +260,6 @@ impl Native {
             .filter(|p| p.name.starts_with("com.apple.WebKit.") || p.pid == app)
             .map(|p| p.pid.to_string())
             .collect();
-        // Platform SPI used by Chromium. No FFI/unsafe in the product and no privileged command.
-        // A shared responsible ancestor cannot prove this App owns an XPC helper.
         let script = "import ctypes,json,sys\nf=ctypes.CDLL('/usr/lib/libSystem.B.dylib').responsibility_get_pid_responsible_for_pid\nf.argtypes=[ctypes.c_int]; f.restype=ctypes.c_int\nprint(json.dumps({p:f(int(p)) for p in sys.argv[1:]}))";
         let mut args = vec!["-c".into(), script.into()];
         args.extend(pids);
@@ -495,7 +487,6 @@ impl Native {
         })
         .await
         .map_err(|e| failure(format!("App final checkpoint/end missing: {e}")))?;
-        // Validate again after suspended renderer messages have drained.
         for phase in phases {
             let timing: Timing = serde_json::from_slice(&std::fs::read(
                 self.root
@@ -549,7 +540,6 @@ impl Native {
             ))
         })?;
         let stable_start = self.now();
-        // This is the specified observation window, not an acknowledgement delay.
         tokio::time::sleep(Duration::from_secs(5)).await;
         phase.settle_s = self.now() - stable_start;
         phase.measured = self.inventory(app, daemon).await?;
@@ -596,7 +586,6 @@ impl Native {
                 .join(format!("{}-{:?}-timing.json", phase.count, phase.state)),
             serde_json::to_vec_pretty(&json!({"stable_start":stable_start,"end":end}))?,
         )?;
-        // Traversal is strictly after the last CPU/wake interval.
         for p in &phase.measured {
             let raw = self
                 .command(
@@ -638,8 +627,6 @@ impl Native {
                 .errors
                 .push("Agent membership changed during phase".into());
         }
-        // A final durable replay closes the race between the last top header and
-        // a queued Status transition that already returned to idle.
         let mut replay = Client::connect(socket).await?;
         let completed: contracts::common::SubscribeResult = request(
             &replay,
@@ -683,7 +670,6 @@ impl Native {
         {
             phase.errors.push(e.to_string());
         }
-        // Keep later transitions outside conservative clock uncertainty intervals.
         tokio::time::sleep(Duration::from_secs(5)).await;
         log::info!(
             "{} {:?} finished; {} errors retained",
@@ -762,7 +748,6 @@ impl Native {
                         let now = self.now();
                         writeln!(raw, "{}", json!({"at_s":now,"line":line}))?;
                         if line.starts_with("Processes:") {
-                            // Fixed top selections must not hide a helper born during sampling.
                             let mut system = sysinfo::System::new();
                             system.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All,true,sysinfo::ProcessRefreshKind::nothing());
                             let helpers: BTreeMap<_,_> = system.processes().iter().filter(|(_,p)| p.name().to_string_lossy().starts_with("com.apple.WebKit.")).map(|(pid,p)| (pid.as_u32(),p.start_time())).collect();

@@ -16,7 +16,6 @@ const noticeReady = "!!document.querySelector('.rail-command-notice [role=alert]
 
 it.each(["pointer", "Enter", "Space"])("u5629_rendered_failed_start_recovery_%s", async opening => {
   await fresh("tree-40");
-  // Failed-start recovery begins at a Workstream without requesting descendants.
   await lane.evaluate("window.__fake.setStatus('migrate', 'idle', 'idle'); true");
   await run(`click ${quote('[data-id="backend"]')}`, wait("!!document.querySelector('[role=treeitem][data-id=backend][aria-selected=true]')"));
   await lane.evaluate("(() => { const app = window.__fake.app; const spawn = app.handlers['agent.spawn']; app.handlers['agent.spawn'] = params => { app.handlers['agent.spawn'] = spawn; throw window.__fake.refusal(-32003, 'Spawn refused. Check setup and retry.'); }; return true; })()");
@@ -44,7 +43,6 @@ it.each(["pointer", "Enter", "Space"])("u5629_rendered_failed_start_recovery_%s"
   expect((await lane.calls()).filter(call => ['rail.createWorkstream', 'rail.startDoor'].includes(call.method))).toEqual([]);
   expect(await lane.evaluate("document.querySelector('[role=treeitem][aria-selected=true]')?.getAttribute('data-id')")).toBe("backend");
 
-  // The paired main capture records the lost feedback before the repair.
   if (phase === "base") return;
   await lane.until("document.querySelector('.rail-command-notice [role=alert]')?.textContent.includes('Spawn refused. Check setup and retry.')");
   await run(`click ${quote(".rail-command-notice .message-actions button")}`, wait("window.__fake.app.calls.filter(call => call.method === 'agent.spawn').length === 2 && !document.querySelector('.rail-command-notice [role=alert]') && document.querySelector('[role=treeitem][aria-selected=true]')?.getAttribute('data-id') !== 'backend'"));

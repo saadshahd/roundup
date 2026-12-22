@@ -1,14 +1,9 @@
-//! A hook payload, parsed once where it enters. `Hook` is private to this module; the supervisor
-//! reads the vendor-neutral `Seen` that `see` returns, so no code outside `claude_code` probes a
-//! payload for a vendor field.
-
 use std::path::PathBuf;
 
 use serde_json::Value;
 
 use crate::{Seen, Source};
 
-/// The payload shapes the supervisor reads. A field of the wrong type reads as absent.
 enum Hook<'a> {
     SessionStart {
         session_id: Option<&'a str>,
@@ -17,7 +12,6 @@ enum Hook<'a> {
     UserPromptSubmit {
         prompt: Option<&'a str>,
     },
-    /// Any other event, or a payload naming none.
     Other,
 }
 
@@ -37,7 +31,6 @@ impl<'a> Hook<'a> {
     }
 }
 
-/// What the supervisor needs from one hook payload. `session_id` is kept only as a UUID.
 pub(crate) fn see(payload: &Value) -> Seen<'_> {
     let mut seen = Seen {
         name: payload

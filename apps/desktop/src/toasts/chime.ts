@@ -1,4 +1,3 @@
-/** U410: the short sound of a Toast, a soft two-note chime. The audio object is made on the first sound, never before, so an idle App holds none (U414). */
 export type Chime = () => void;
 
 export const webChime = (): Chime => {
@@ -38,8 +37,6 @@ export const webChime = (): Chime => {
       });
 
       void context.resume();
-    } catch {
-      // No sound is better than a failed event: the Toast itself still shows.
-    }
+    } catch {}
   };
 };

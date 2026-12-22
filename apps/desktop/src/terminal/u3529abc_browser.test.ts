@@ -8,7 +8,6 @@ import { batch, doubleAt, drag, editor, editorKinds, load, optionDrag, placement
 
 beforeAll(setViewport);
 
-// U2680a and U3529b share one Bubble: real pointer selection, then the mode/byte journal.
 it.each(["bubble"] as const)("u3529b_terminal_gestures_match_plain_xterm_%s", async where => {
   const selector = await placement(where);
 

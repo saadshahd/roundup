@@ -1,4 +1,3 @@
-//! A40: a stored part from, and back to, the parts Placement reads and writes.
 use super::*;
 
 pub(super) fn earlier_part(part: Part) -> Option<placement::AskPart> {
@@ -36,7 +35,6 @@ pub(super) fn earlier_part(part: Part) -> Option<placement::AskPart> {
     })
 }
 
-/// A checked part as stored: a `new` part without a Project of its own starts in `fixed`.
 pub(super) fn stored_part(part: placement::AskPart, fixed: Option<&str>) -> Part {
     let placement = match part.destination {
         Destination::Routed { workstream } => Place::Routed {

@@ -1,7 +1,3 @@
-//! UA1–UA8: the Extension host. Each Extension of the owner's folder runs in its own child
-//! process (`child.rs`); the host lists the actions its `register` declared, runs them by name,
-//! enforces `permissions` on the child's `$` calls and keeps a bad Extension from the Daemon.
-
 mod action_rows;
 mod approvals;
 mod asks;
@@ -58,62 +54,42 @@ use manifest::Manifest;
 use panels::Renders;
 use supervise::{Holds, Supervision};
 
-/// UA6, UA8: how long a `register` or a hook may take.
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
-/// How long saves are gathered into one rescan.
 const SETTLE: Duration = Duration::from_millis(150);
 
 const NODE_MISSING: &str =
     "node was not found on the PATH; install Node.js (https://nodejs.org) and restart roundup";
 
-/// The Extensions folder's state, shared by the loader, the runs and the `$` calls.
 pub(crate) struct Host {
     dir: PathBuf,
     node: OsString,
     timeout: Duration,
     started: AtomicBool,
     state: Mutex<State>,
-    /// EP5: what the owner approved, by folder.
     approvals: Approvals,
-    /// EP15: the folders the owner stopped.
     holds: Holds,
     app: scope::AppWide,
-    /// HU29: the folder of the Extensions that come with roundup, loaded beside the owner's own.
     bundled: Option<PathBuf>,
-    /// `$.store`: per Extension folder (EP6); the Project database keeps it across a restart (EP23).
     store: Mutex<Option<store::Store>>,
     secrets: Arc<dyn secrets::SecretStore>,
-    /// EP8: the render counter, open once the Daemon has its Project database.
     renders: Mutex<Option<Renders>>,
-    /// EP9: makes each click's id unique within this start.
     clicks: AtomicU64,
-    /// EP13: the Agents an Extension granted `agents.place` started, by id, to its folder.
     placements: Mutex<HashMap<String, String>>,
-    /// HU4: `(Todo, Extension folder, Agent id)` for each placed Agent started for a Todo.
     todo_agents: Mutex<Vec<(u32, String, String)>>,
-    /// HU4b: the Agents an Extension granted `todos.own` started and that have not ended, by id, to its folder.
     heard_agents: Mutex<HashMap<String, String>>,
-    /// HU86: the Agents already told `idle` for the turn they are in.
     idled: Mutex<std::collections::HashSet<String>>,
-    /// HU4: `todo` frames for an Extension that was not running, by Actor id, sent once it runs.
     unheard: Mutex<Vec<(String, contracts::extension::ToExtension)>>,
     daemon: Mutex<Weak<Daemon>>,
-    /// One scan at a time.
     scanning: tokio::sync::Mutex<()>,
     publishing: Mutex<()>,
 }
 
 #[derive(Default)]
 struct State {
-    /// By folder name, so the order of the list is the folders' own.
     loaded: BTreeMap<String, Loaded>,
-    /// The App's own names, once it has answered a list.
     built_in: Option<HashSet<String>>,
-    /// Problems already raised for a (Extension, action, rule), so a recheck raises none twice.
     reported: HashSet<(String, String, &'static str)>,
-    /// The User actions now listed, with the folder that owns each.
     listed: Vec<(ActionRow, String)>,
-    /// EP14: how each `service` Extension is doing, by folder name.
     supervised: HashMap<String, Supervision>,
 }
 
@@ -124,16 +100,11 @@ struct Loaded {
     granted: Vec<Capability>,
     declared: Vec<ActionRow>,
     live: Option<Arc<Child>>,
-    /// EP8: the panel it shows now; a reload or an exit leaves none, so an old click is stale.
     shown: Option<panels::Shown>,
-    /// EP10: its latest `health` note, for its node.
     health: Option<String>,
-    /// HU9: the settings its manifest declares.
     settings: Vec<contracts::extension::SettingDecl>,
     last_answer: contracts::extension::LastAnswer,
-    /// HU10: the one line its manifest gives for what it does.
     description: Option<String>,
-    /// HU9, JR22: it has a switch this Project has not turned on, so it runs nowhere here.
     off: bool,
     toggles: agents::claude_code::Toggles,
     bundled: bool,
@@ -187,7 +158,6 @@ impl Host {
         }
     }
 
-    /// Starts the loader once, after the Daemon serves its socket (UA1).
     pub(crate) fn start(&self, daemon: &Arc<Daemon>) {
         if self.started.swap(true, Ordering::SeqCst) {
             return;
@@ -223,12 +193,10 @@ impl Host {
         tokio::spawn(async move {
             let host = &daemon.extensions;
             let (changes, mut changed) = mpsc::unbounded_channel();
-            // Kept alive for as long as this task runs.
             let _watcher = host.watch(changes.clone());
             let _app_watcher = host.watch_app_wide(&daemon, changes);
             host.scan(&daemon).await;
             while let Some(mut touched) = changed.recv().await {
-                // Debounce: scan once the folder has been quiet for SETTLE.
                 while let Ok(Some(more)) = tokio::time::timeout(SETTLE, changed.recv()).await {
                     touched.extend(more);
                 }
@@ -251,12 +219,10 @@ impl Host {
         )
     }
 
-    /// Loads what changed since the last scan: a new or saved Extension, a removed one.
     async fn scan(&self, daemon: &Arc<Daemon>) {
         self.scan_of(daemon, None).await;
     }
 
-    /// OC8711e: `scan` for the Extensions `names` only; an empty set reads nothing.
     pub(crate) async fn scan_named(&self, daemon: &Arc<Daemon>, names: &BTreeSet<String>) {
         if !names.is_empty() {
             self.scan_of(daemon, Some(names)).await;
@@ -312,7 +278,6 @@ impl Host {
                     loaded.granted.clone(),
                 )
             });
-            // EP5: another Daemon's approval, written since this one loaded, grants at this check.
             let unchanged = known.is_some_and(|(same, loaded_name, uses, granted)| {
                 same && self.granted(&name, &loaded_name, &uses) == granted
             });
@@ -337,7 +302,6 @@ impl Host {
         );
     }
 
-    /// Loads one folder: a bad one adds nothing, and a reload that fails keeps the last good one.
     async fn load(
         &self,
         daemon: &Arc<Daemon>,
@@ -373,7 +337,6 @@ impl Host {
                 return;
             }
             self.begin(&folder_name);
-            // EP14: a reload is a stop and a start, so the old process ends before the new one starts.
             if let Some(old) = self.take_live(daemon, &folder_name) {
                 old.end(StopReason::Reload).await;
             }
@@ -450,7 +413,6 @@ impl Host {
         });
     }
 
-    /// Starts the child and waits for its `register` (UA8: never longer than the timeout).
     async fn register(
         &self,
         daemon: &Arc<Daemon>,
@@ -477,7 +439,6 @@ impl Host {
             Err(err) => return Err(format!("{}: could not start: {err}", manifest.module)),
         };
         let mut started = started;
-        // HU2: `register` may call roundup, so calls are answered before it returns, under the same gates.
         if let Some(calls) = started.calls.take() {
             tokio::spawn(Self::answer_calls(
                 Arc::clone(daemon),
@@ -515,7 +476,6 @@ impl Host {
         }
     }
 
-    /// The child ended (UA6): its actions leave the list until it reloads.
     fn exited(&self, daemon: &Arc<Daemon>, folder: &str, child: &Arc<Child>, ended: Ended) {
         let (name, service) = {
             let mut state = self.state.lock();
@@ -532,11 +492,9 @@ impl Host {
         };
         self.publish(daemon);
         if service {
-            // EP14: a service's exit shows on its own node, never as a problem.
             self.after_exit(daemon, folder, ended.code);
             daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
         } else if ended.in_flight == 0 {
-            // A run in flight raises the problem of its own failure.
             self.problem(
                 daemon,
                 &name,
@@ -546,7 +504,6 @@ impl Host {
         self.reconcile(daemon, true);
     }
 
-    /// Answers the `$` calls of one child, each in its own task.
     async fn answer_calls(
         daemon: Arc<Daemon>,
         child: Arc<Child>,
@@ -569,7 +526,6 @@ impl Host {
         }
     }
 
-    /// UA4: a `$.<permission>.<fn>` call of an Extension, refused unless the manifest declares it.
     async fn call(
         &self,
         daemon: &Arc<Daemon>,
@@ -581,11 +537,9 @@ impl Host {
         if matches!(permission, "github" | "ci") {
             return self.github_call(daemon, manifest, path, params).await;
         }
-        // HU79: the Project's folder, which an Agent an Extension starts must sit in; it holds no secret and needs no grant.
         if path == "daemon.ping" {
             return Self::dispatch_as(daemon, manifest, path, params).await;
         }
-        // MC45, MC46: no permission reaches an alert, a Message topic or a way to interrupt.
         let topic = params
             .as_str()
             .or_else(|| params.get("topic").and_then(Value::as_str));
@@ -661,7 +615,6 @@ impl Host {
         }
     }
 
-    /// `$.store.get(key)`, `.set({key, value})`, `.delete(key)`.
     fn store_call(
         &self,
         extension: &str,
@@ -700,8 +653,6 @@ impl Host {
         }
     }
 
-    /// Derives the listed User actions from what the Extensions declared (UA3), raising one
-    /// problem per rule broken, and announces a change (UA7).
     pub(crate) fn reconcile(&self, daemon: &Daemon, announce: bool) {
         let (problems, changed) = {
             let mut state = self.state.lock();
@@ -761,7 +712,6 @@ impl Host {
         }
     }
 
-    /// UA3: the App registered; its names are read and the check runs again.
     pub(crate) fn app_registered(&self) {
         let Some(daemon) = self.daemon.lock().upgrade() else {
             return;
@@ -777,7 +727,6 @@ impl Host {
         });
     }
 
-    /// The App's names, as it last answered a list; the check of UA3 runs again with them.
     pub(crate) fn built_in(&self, daemon: &Daemon, names: HashSet<String>) {
         let differs = {
             let mut state = self.state.lock();
@@ -790,13 +739,11 @@ impl Host {
         }
     }
 
-    /// The User actions now listed (UA1).
     pub(crate) fn rows(&self) -> Vec<ActionRow> {
         let state = self.state.lock();
         state.listed.iter().map(|(row, _)| row.clone()).collect()
     }
 
-    /// UA5: runs a listed User action as `caller`. `None` when `name` is not one, so the App's relay goes on.
     pub(crate) async fn run(
         &self,
         daemon: &Daemon,

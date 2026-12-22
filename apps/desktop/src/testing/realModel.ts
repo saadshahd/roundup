@@ -6,15 +6,14 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-/** The model boundary of the real-Claude web tests (E10); it scripts nothing of what Claude does. */
 const REPO = resolve(process.cwd(), "../..");
 
 const KEY = "sk-mock-key-000000000000000000000001";
 
-/** E8570: one fixture for each one-shot call of roundup's own, loaded after the test's own (`crates/rup/tests/e2e/fixtures/shared/README.md`). */
+/** Fixtures for roundup's own one-shot calls, loaded after the test's own (`crates/rup/tests/e2e/fixtures/shared/README.md`). */
 const SHARED = ["stop_judge", "links_call", "placement", "note"];
 
-/** The pinned Claude behind the model route. The Launcher strips `ANTHROPIC_BASE_URL` from a child's environment (A30) and a lean child (LC2) reads none of the user's `env` setting, so only a program in front of Claude can carry the route. */
+/** The Launcher strips `ANTHROPIC_BASE_URL` from a child's environment and a lean child reads none of the user's `env` setting, so only a program in front of Claude can carry the route. */
 export const routedClaude = async (dir: string, url: string) => {
   const path = join(dir, "claude-routed");
 
@@ -23,7 +22,7 @@ export const routedClaude = async (dir: string, url: string) => {
   return path;
 };
 
-export type Model = { url: string; journal: () => Promise<Journal[]>; assertMatched: (failed?: number) => Promise<void>; stop: () => Promise<void> };
+export type Model = { url: string; journal: () => Promise<Journal[]>; assertMatched: (scriptedFailures?: number) => Promise<void>; stop: () => Promise<void> };
 
 type Content = string | { text?: string }[] | undefined;
 
@@ -32,7 +31,6 @@ type Journal = { body: { messages?: { role: string; tool_call_id?: string; conte
 // SAFETY: a journal message holds a string or text blocks; String() reads a string as itself.
 const textOf = (content: Content) => [content ?? []].flat().map((block) => (block as { text?: string }).text ?? String(block)).join("\n");
 
-/** E8570: an unserved request named by its system prompt's first line and its last message, so a one-shot and its `[structured-output-enforce]` retry name themselves. */
 export const requestKind = (entry: Journal) => {
   const messages = entry.body.messages ?? [];
   const line = (content: Content) => (textOf(content).split("\n")[0] ?? "").slice(0, 120);
@@ -62,7 +60,6 @@ const get = async (url: string, resource: string) => {
   return response?.ok ? response.json() : null;
 };
 
-/** aimock on loopback with scenario turns: an unmatched request fails (`--strict`). */
 export const startModel = async (fixture: string): Promise<Model> => {
   const port = await freePort();
 
@@ -109,8 +106,7 @@ export const startModel = async (fixture: string): Promise<Model> => {
     url,
     journal,
     stop,
-    // `failed` is the number of scripted error responses (a fixture's `status: 500`) the test expects; any other failure or unmatched request throws.
-    assertMatched: async (failed = 0) => {
+    assertMatched: async (scriptedFailures = 0) => {
       const entries = await journal();
 
       if (!entries.length) throw new Error("real Claude made no model request");
@@ -118,12 +114,11 @@ export const startModel = async (fixture: string): Promise<Model> => {
       const bad = entries.filter((entry) => !entry.response.fixture);
       const errors = entries.filter((entry) => entry.response.status !== 200);
 
-      if (bad.length || errors.length !== failed) throw new Error(`unmatched or failed aimock request (${failed} scripted errors expected): ${[...bad, ...errors].map(requestKind).join("; ")}`);
+      if (bad.length || errors.length !== scriptedFailures) throw new Error(`unmatched or failed aimock request (${scriptedFailures} scripted errors expected): ${[...bad, ...errors].map(requestKind).join("; ")}`);
     },
   };
 };
 
-/** A test-owned `CLAUDE_CONFIG_DIR`: a dummy credential, onboarding and trust seeded; the Project pins the default permission mode. */
 export const configureClaude = async (config: string, cwd: string) => {
   await mkdir(config, { recursive: true });
   await writeFile(
@@ -132,7 +127,7 @@ export const configureClaude = async (config: string, cwd: string) => {
       apiKeyHelper: `printf ${KEY}`,
     }),
   );
-  // A lean child (LC2) reads no user `permissions.defaultMode`; the Project's settings pin it.
+  // A lean child reads no user `permissions.defaultMode`; the Project's settings pin it.
   await mkdir(join(cwd, ".claude"), { recursive: true });
   await writeFile(join(cwd, ".claude/settings.json"), JSON.stringify({ permissions: { defaultMode: "default" } }));
 
@@ -156,10 +151,9 @@ export const configureClaude = async (config: string, cwd: string) => {
   );
 };
 
-/** E14: at most this many real Claudes run at once across the web files. */
 const REAL_CLAUDE_SLOTS = 4;
 
-/** Holds one of the slots until the returned function runs; a slot older than ten minutes belongs to a dead run. */
+/** A slot older than ten minutes belongs to a dead run. */
 export const takeSlot = async (): Promise<() => Promise<void>> => {
   for (;;) {
     for (let each = 0; each < REAL_CLAUDE_SLOTS; each += 1) {

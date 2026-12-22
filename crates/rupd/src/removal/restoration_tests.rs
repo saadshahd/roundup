@@ -2,7 +2,6 @@ use super::tests::call;
 use super::*;
 use serde_json::json;
 
-/// T30: restoring a Todo's owner or blockers is a Change, so `updated_at` moves; the rest returns.
 fn without_updated_at(mut value: Value) -> Value {
     if let Some(todos) = value.as_array_mut() {
         todos.iter_mut().for_each(|todo| {
@@ -46,7 +45,6 @@ async fn u3787a_rail_undo_preserves_unrelated_changes() {
             .await
             .unwrap()["deletion"]
                 .clone();
-            // These are the normal refresh reads after the removal event.
             call(&daemon, "rail.tree", Value::Null).await.unwrap();
             call(&daemon, "todo.list", Value::Null).await.unwrap();
             call(&daemon, "pad.list", Value::Null).await.unwrap();
@@ -404,7 +402,6 @@ async fn u3787a_conflict_rolls_back_graph_and_mirrors_and_allows_retry() {
     .unwrap()["deletion"]
         .clone();
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
-    // Collision is after Rail and Pad restore participation, proving the whole transaction.
     db.execute(
         "INSERT INTO todos(id,title,body,creator,created_at,pos) VALUES(1,'replacement','',?,0,1)",
         [serde_json::to_string(&Actor::user()).unwrap()],
@@ -801,8 +798,6 @@ async fn u3787a_promoted_child_conflict_preserves_placement_for_retry() {
     );
 }
 
-/// AF8717a supersedes U3787a's live-process clause for Rail removal: a removal with an
-/// `operation` stops the run and keeps Undo; one with none advertises no Undo.
 #[tokio::test]
 async fn u3787a_removing_a_live_workstream_stops_it_and_keeps_undo() {
     let dir = tempfile::tempdir().unwrap();
@@ -842,7 +837,6 @@ async fn u3787a_removing_a_live_workstream_stops_it_and_keeps_undo() {
         }
     })
     .await;
-    // Always reap the process created by this test, including on a failed assertion.
     let _ = call(&daemon, "terminal.kill", json!({"id":terminal})).await;
     assert!(removed.unwrap().get("deletion").is_some());
     assert!(stopped.is_ok(), "the removal stops the Terminal");
@@ -858,7 +852,6 @@ async fn u3787a_removing_a_live_workstream_stops_it_and_keeps_undo() {
         .await
         .unwrap()["id"]
         .clone();
-    // Existing confirmed removal remains available and does not claim restoration.
     let irreversible = call(&daemon, "rail.remove", json!({"id":other}))
         .await
         .unwrap();
@@ -869,7 +862,6 @@ async fn u3787a_removing_a_live_workstream_stops_it_and_keeps_undo() {
 async fn u3787a_workstream_restores_home_pads_and_promoted_agents() {
     use std::process::Command;
     let dir = tempfile::tempdir().unwrap();
-    // A dirty retained Worktree makes A34 keep its finished Agent. No vendor starts.
     for args in [
         vec!["init", "-b", "base"],
         vec![

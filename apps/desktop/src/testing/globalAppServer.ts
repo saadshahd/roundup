@@ -1,6 +1,5 @@
 import { SHARED_APP_SERVER, startAppServer } from "./appServer";
 
-/** Vitest's global setup: starts the one Vite server every test file's browser loads the App from (`appServer`). */
 export default async function globalAppServer(): Promise<() => Promise<void>> {
   const server = await startAppServer();
 

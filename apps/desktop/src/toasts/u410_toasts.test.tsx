@@ -158,7 +158,6 @@ describe("u411 what a Toast shows and how it leaves", () => {
     await vi.advanceTimersByTimeAsync(6000);
 
     expect(view.container.querySelector("[aria-label*=bell i], [aria-label*=notification i], ul, ol > *")).toBeNull();
-    // The library's hidden announcer keeps the last announcement until the next one; it is the one place the words stay.
     expect(screen.queryByText(/scout/, { ignore: "[data-ui-sdk-announcer]" })).toBeNull();
   });
 });

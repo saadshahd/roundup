@@ -1,5 +1,3 @@
-//! Git command serialization, bounded output and process-group cleanup.
-
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -9,17 +7,13 @@ use wait_timeout::ChildExt;
 
 use super::Git;
 
-/// The longest a write waits for its turn behind other writes.
 const QUEUE: Duration = Duration::from_secs(120);
 
-/// G2a: the longest a command that keeps changing its folder runs, under the App's 30 s call bound.
 const CHANGING_CAP: Duration = Duration::from_secs(25);
 
-/// How often a command's folder is measured for change.
 const PROBE: Duration = Duration::from_millis(250);
 
 impl Git {
-    /// IA8643a: only a command that takes the repository's locks runs in turn; a read never waits.
     fn is_read(args: &[&str]) -> bool {
         let args = args.strip_prefix(&["--no-optional-locks"]).unwrap_or(args);
         match args {
@@ -35,7 +29,6 @@ impl Git {
         }
     }
 
-    /// IA8643b: a write's wait in the queue is not part of the bound its command has.
     fn hold(&self, queue: Option<Instant>) -> Result<Guard<'_>, String> {
         let (lock, released) = &*self.lock;
         let busy = lock.lock().unwrap_or_else(|err| {
@@ -81,8 +74,6 @@ impl Git {
         self.output_watching(project, args, input, None)
     }
 
-    /// G2a: `run`, whose bound restarts each time `folder`'s size changes, up to `CHANGING_CAP`:
-    /// a checkout that is still writing goes on, and one that stalls still ends.
     pub(super) fn run_while_changing(
         &self,
         project: &Path,
@@ -104,7 +95,6 @@ impl Git {
         folder: Option<&Path>,
     ) -> Result<Output, String> {
         let read = Self::is_read(args);
-        // A write's turn may wait up to `QUEUE`, however short the operation's bound is.
         let _hold = if read {
             self.check_deadline()?;
             None
@@ -146,7 +136,6 @@ impl Git {
             .env("PATH", &self.path)
             .args(args)
             .stdin(stdin);
-        // Landing retains its configured check and Git/hook lifetime, including rollback.
         let Some(mut deadline) = deadline else {
             return rpc::busy::output_with_stdin(&mut command).map_err(|err| err.to_string());
         };
@@ -155,7 +144,6 @@ impl Git {
                 end.min(Instant::now() + CHANGING_CAP)
             });
             let mut watch = folder.map(|folder| (folder, size_of(folder), Instant::now()));
-            // Files avoid pipe backpressure and inherited hook pipes keeping collection alive.
             let mut stdout = tempfile::tempfile().map_err(|err| err.to_string())?;
             let mut stderr = tempfile::tempfile().map_err(|err| err.to_string())?;
             command
@@ -165,7 +153,6 @@ impl Git {
             check_deadline(deadline)?;
             let mut child = command.spawn().map_err(|err| err.to_string())?;
             let status = loop {
-                // Retain output-limit checks without waiting past the operation's shared budget.
                 let pause = Duration::from_millis(5)
                     .min(deadline.saturating_duration_since(Instant::now()));
                 match child.wait_timeout(pause) {
@@ -190,7 +177,6 @@ impl Git {
                     break Err(err);
                 }
             };
-            // A hook can spawn descendants even when Git has exited. End the entire owned group.
             if let Some(pid) = i32::try_from(child.id())
                 .ok()
                 .and_then(rustix::process::Pid::from_raw)
@@ -220,7 +206,6 @@ impl Git {
     }
 }
 
-/// The bytes under `folder`, its directories' entries included; `None` while it cannot be read.
 fn size_of(folder: &Path) -> Option<u64> {
     fs_more::directory::directory_size_in_bytes(folder).ok()
 }
@@ -235,7 +220,6 @@ fn check_output_size(stdout: &std::fs::File, stderr: &std::fs::File) -> Result<(
     }
 }
 
-// Keep IO outside the state mutex so bounded contenders can reach their own timeout.
 struct Guard<'a>(&'a Git);
 
 impl Drop for Guard<'_> {
@@ -245,7 +229,6 @@ impl Drop for Guard<'_> {
             lock.clear_poison();
             err.into_inner()
         }) = false;
-        // A waiter waking after its deadline must not strand the other contenders.
         released.notify_all();
     }
 }

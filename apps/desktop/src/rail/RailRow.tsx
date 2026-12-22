@@ -44,7 +44,6 @@ const NameField = (props: { node: RailNode; onCommit: (name: string) => Promise<
   <NameFieldShared object={props.node.id} name={props.node.name} surface="rail-name" plain
     commit={text => props.onCommit(text)} close={props.onCancel} fail={message => { if (message !== null) props.onFailure(copy.failed(copy.rename, message)); }} />;
 
-/** The worktree facts a row carries: CI and pull request; a stale one names the age of its read in its label and tooltip. */
 const WorktreeChips = (props: { id: string }) => {
   const connected = useConnectedProject();
   const read = () => connected.worktrees.read(props.id);
@@ -57,7 +56,6 @@ const WorktreeChips = (props: { id: string }) => {
 
   const now = useDisplayNow(() => facts()?.ci?.stale === true || facts()?.pr?.stale === true);
 
-  // WF8928g: a stale fact names how old its last read is.
   const aged = (fact: { stale: boolean; read_at?: number | undefined }) =>
     fact.stale && fact.read_at !== undefined ? copy.worktreeAge(railAge(fact.read_at * 1000, now())) : "";
 
@@ -68,7 +66,6 @@ const WorktreeChips = (props: { id: string }) => {
           const body = () => <>{copy.worktreePrText(pr().number, false)}<Show when={pr().draft !== undefined}> {copy.worktreePrKind(pr().draft!)}</Show><Show when={pr().stale}><span class="worktree-stale">{copy.worktreeStale}</span></Show></>;
           const state = () => copy.worktreePrChip(pr().draft);
 
-          // U7371d: with a url the chip is a button; a click opens it once and selects nothing.
           return <Tip kind="changing" text={copy.worktreeReadAgo(aged(pr()).trim())} disabled={!pr().stale}>{trigger => <Show when={pr().url} fallback={<span {...trigger()} class="worktree-chip" role="img" data-state={state()} data-stale={String(pr().stale)} aria-label={label().join(copy.comma)}>{body()}</span>}>{url =>
             <button {...trigger()} {...ownKeys} type="button" class="worktree-chip worktree-chip-open" data-state={state()} data-stale={String(pr().stale)} aria-label={[...label(), copy.worktreePrOpens].join(copy.comma)}
               onClick={event => { event.stopPropagation(); connected.app.openTarget({ kind: "url", url: url() }).catch(logFailureAs(copy.openPrLog, undefined)); }}>{body()}</button>}</Show>}</Tip>;
@@ -76,7 +73,6 @@ const WorktreeChips = (props: { id: string }) => {
   </span>;
 };
 
-/** U7205d: the Machine of an Agent on another Machine as one server icon in its fixed slot; the name, or offline, is its Tooltip and accessible name. An Agent on this Mac shows nothing. */
 const MachineIcon = (props: { node: RailNode }) => {
   const connected = useConnectedProject();
   const machine = () => props.node.kind === "agent" && props.node.status !== null ? props.node.machine : undefined;
@@ -92,7 +88,6 @@ const MachineIcon = (props: { node: RailNode }) => {
   </span>}</Show></>;
 };
 
-/** PH8: the mark of a phone that has this Agent's Terminal open; its menu offers Disconnect phone. */
 const PhoneMark = (props: { id: string }) => {
   const connected = useConnectedProject();
   const look = () => connected.phone.hidden(props.id) ? undefined : connected.phone.lookOf(props.id);
@@ -128,7 +123,6 @@ const ReportMark = (props: { node: RailNode }) => {
   return <span class="action-slot" data-slot="report"><Show when={count()}>{total => <IconButton aria-label={copy.reportsDrafted(total())} class="report-mark" data-count={total()} {...ownKeys} onClick={toggle}><span aria-hidden="true">{copy.reportMark}</span> {total()}</IconButton>}</Show></span>;
 };
 
-/** U7205c: the age in the row's one trailing slot. */
 const RowAge = (props: { since: number | undefined }) => {
   const now = useDisplayNow(() => false);
 
@@ -142,7 +136,6 @@ const AgeOrLoad = (props: { id: string; since: number | undefined }) => {
     <span {...trigger()} class="row-age row-load" data-level={load().level} role="img" aria-label={copy.loadTip(load())}>{copy.loadLevel[load().level]}</span>}</Tip>}</Show>;
 };
 
-/** The count a row shows for children it hides: those folded under it while a drag holds it (U6550a), else its collapsed Agents. */
 const FoldedCount = (props: { folded: boolean; topology: RailTopology; id: string; hidden: number | undefined }) => {
   const lifted = () => props.folded ? descendantsOf(props.topology, props.id).length : 0;
 
@@ -151,7 +144,6 @@ const FoldedCount = (props: { folded: boolean; topology: RailTopology; id: strin
   : <span class="hidden-agents" data-state="collapsed" role="img" aria-label={copy.hiddenAgents(props.hidden!)}>{props.hidden}</span>}</Show>;
 };
 
-/** The control that folds or unfolds a row's children. */
 const FoldControl = (props: { class: string; collapsed: boolean; onToggle: () => void }) => (
   <IconButton icon="expand" class={props.class} aria-label={props.collapsed ? copy.expand : copy.collapse} aria-expanded={props.collapsed ? "false" : "true"} {...ownKeys} onClick={event => { event.stopPropagation(); props.onToggle(); }}><Icon name={props.collapsed ? "right" : "down"} /></IconButton>
 );
@@ -176,14 +168,12 @@ const ContinueButton = (props: { node: RailNode; onFailure: (message: string) =>
   return <Show when={props.node.kind === "agent" && props.node.can_continue_here}><BusyButton kind="quiet" class="rail-continue" busyLabel={copy.continuing} aria-label={copy.continueHereAgent(props.node.name)} onClick={act}>{copy.continueHere}</BusyButton></Show>;
 };
 
-/** RF8741a, RF8741c, U8889a: the Daemon's failure of a row's removal is one toast with Retry and Dismiss. */
 const createRemovalToast = (id: () => string, onRetry: () => void) => {
   const connected = useConnectedProject();
 
   createMessageToast({ started: true, get message() { return connected.removalFailures.of(id()); }, get details() { return connected.removalFailures.causeOf(id()); }, dismiss: () => connected.removalFailures.clear(id()), recover: { run: () => { connected.removalFailures.clear(id()); onRetry(); }, label: copy.retry } });
 };
 
-// ISE8838c: the Status label the Daemon gives a Job it ended after ten idle minutes (`IDLE_END_LABEL`).
 const idleEnd = (status: { label: string } | null | undefined) => status?.label === "exited by signal: ended by idleness" ? copy.endedByIdleness : "";
 
 const InboxFullBadge = (props: { id: string }) => {
@@ -207,7 +197,7 @@ export const RailRowView = (props: {
   copyWith?: (feedback: ReturnType<typeof createCopyFeedback>) => () => void;
   editing: boolean; onEditing: (editing: boolean) => void; onToggle: () => void; onOpen: (id?: string) => void;
   onRename: (name: string) => Promise<void>; onFailure: (message: string) => void;
-  lifted: boolean; /** U6550a: the drag holds this row and its children are folded under it. */ folded: boolean; sortRef: (element: HTMLElement | undefined) => void;
+  lifted: boolean; folded: boolean; sortRef: (element: HTMLElement | undefined) => void;
   onOpenMenu: (x: number, y: number) => void;
 }) => {
   const connected = useConnectedProject(); createRemovalToast(() => props.row.node.id, () => props.onRetryRemoval());
@@ -223,14 +213,11 @@ export const RailRowView = (props: {
   const workstream = () => isWorkstream(props.row.node);
   const cutName = createCutTitle(() => props.row.node.name);
   const isGroup = () => props.row.node.kind === "group";
-  // U4547a, U7594a: a Mode folds the Agents it started, as a Workstream folds its own.
   const folds = () => workstream() || isMode(props.row.node) && props.branch;
   const isContainer = () => workstream() || isGroup();
 
-  // U3800d: each derived value is a memo, so a move that changes none of them runs nothing below it.
   const kind = createMemo((): Kind | null => rowKind(props.topology, props.row.node, node => connected.rail.dismissed(node), props.row.collapsed !== null));
 
-  /** DCL1, U6249d: the first Agent, the row's own, or any below it while the row is folded, whose Messages have not reached it, with the Daemon's cause. An open Workstream adds nothing: its child's own row shows the line. */
   const unreachable = () => [props.row.node, ...(props.row.collapsed ? descendantsOf(props.topology, props.row.node.id) : [])].filter(isDoor).find(node => node.unreachable);
 
   const waiting = () => props.row.node.kind === "workstream" ? props.row.node.waiting : undefined;
@@ -238,7 +225,6 @@ export const RailRowView = (props: {
   const doorStatus = () => door()?.status;
   const worktree = () => door()?.worktree;
 
-  // U7371b/c: an Agent's Worktree holds only main's work; a Workstream is finished once every Agent under it is.
   const finished = createMemo(() => {
     if (!workstream()) return !!worktree() && connected.worktrees.finished(props.row.node.id);
 
@@ -255,7 +241,6 @@ export const RailRowView = (props: {
     return idleEnd(status) || (status?.kind === "error" && connected.rail.dismissed(props.row.node) ? copy.dismissedFailure(status.label) : status?.label ?? "");
   };
 
-  /** U7205a, U7205b: the reasons that once took a second line (waiting Door, unreachable Agent, undelivered order, resume wait, Door failure) as Tooltip words. */
   const reasons = (): string[] => {
     const count = workstream() && !connected.rail.launching(props.row.node.id) ? waiting() : undefined;
     const reached = unreachable();
@@ -270,7 +255,6 @@ export const RailRowView = (props: {
       failure || ""].filter(Boolean);
   };
 
-  // U7205a: the glyph's Tooltip and accessible name carry the status words, an error's reason included; the row shows none.
   const glyphText = () => {
     const shown = kind() ?? "idle";
     const status = doorStatus();
@@ -287,7 +271,6 @@ export const RailRowView = (props: {
 
   let glyphFocus: Pick<TriggerProps, "onFocusIn" | "onFocusOut"> | undefined;
 
-  // The row takes keyboard focus for its glyph, so the glyph's Tooltip opens on it as well.
   const glyphFocusOn = (event: FocusEvent, handler: JSX.EventHandlerUnion<HTMLElement, FocusEvent> | undefined) => {
     const { target, currentTarget } = event;
 
@@ -338,7 +321,6 @@ export const RailRowView = (props: {
     <NameField node={props.row.node} onCommit={props.onRename} onFailure={props.onFailure} onCancel={closeName} />
   </Show>;
 
-  // U7915a: a dot with no fold arrow and a `needs-you` not yet marked done clears that mark on one click, and nothing else.
   const markable = () => !folds() && !isGroup() && doorStatus()?.kind === "needs-you" && !connected.rail.dismissed(props.row.node);
   const markDone = (event: MouseEvent) => { event.stopPropagation(); connected.rail.dismiss(props.row.node); };
 
@@ -346,7 +328,6 @@ export const RailRowView = (props: {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || props.lifted) return;
 
     if (!(event.target instanceof Element) || event.target.closest("button, input, a, [contenteditable]")) return;
-    // The tree focuses a pressed row after this handler; a pointer has focused it already. Doing it first keeps that focus move from voiding the choice's own permission to focus the Terminal.
     element?.focus({ preventScroll: true });
     props.onOpen();
   };

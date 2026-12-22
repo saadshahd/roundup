@@ -6,7 +6,6 @@ import { IconButton } from "../ui/IconButton";
 import { copy } from "./copy";
 import "./fullScreen.css";
 
-/** VF1: puts a Full screen control in `control` that shows `body` in a window-wide layer and gives it back to `home` on leaving. `body` hears a `visual-full` event, with its `open` state, once it has moved. */
 export const mountFullScreen = (control: HTMLElement, body: HTMLElement, home: HTMLElement) => {
   const [open, setOpen] = createSignal(false);
   let trigger: HTMLElement | undefined;

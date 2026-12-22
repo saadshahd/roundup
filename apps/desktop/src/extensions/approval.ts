@@ -7,14 +7,12 @@ import { copy } from "./copy";
 
 type Door = { app: Pick<AppSeam, "rpc" | "ask">; events: Pick<Events, "subscribe">; project: { path: string } };
 
-/** `stop` ends the watch; `refresh` reads the list again, for when the Project's tab is shown. */
 export type ApprovalWatch = Unsubscribe & { refresh: () => void };
 
 const cancelled = new Set<string>();
 
 const setKey = (project: string, dir: string, name: string, waiting: Capability[]) => JSON.stringify([project, dir, name, [...waiting].sort()]);
 
-/** U8071: one native alert per Extension with no switch and waiting capabilities, asked only while the Project's tab is shown, one after another; an Extension with settings is approved on its switch (EP5c), never here; Allow approves exactly what the alert showed. A set the owner cancelled stays unasked until the App restarts. `fail` gets the `✕` line of a refused approval. */
 export const watchApprovals = (connected: Door, fail: (extension: string, line: string) => void, isShown: () => boolean = () => true): ApprovalWatch => {
   const { app, events, project } = connected;
   const handled = new Set<string>();

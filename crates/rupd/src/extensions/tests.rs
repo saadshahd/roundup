@@ -1,6 +1,3 @@
-//! UA1–UA8 over a real socket, a fake App connection and Extension folders in a temp directory.
-//! Each Extension is a real `node` child: the process boundary is what these test.
-
 use std::path::{Path, PathBuf};
 use std::{sync::Arc, time::Duration};
 
@@ -77,7 +74,6 @@ fn extensions(root: &Path) -> PathBuf {
     root.join("extensions")
 }
 
-/// An Extension folder whose module is `js`.
 fn ext(root: &Path, folder: &str, permissions: &[&str], js: &str) {
     let dir = extensions(root).join(folder);
     std::fs::create_dir_all(&dir).unwrap();
@@ -144,7 +140,6 @@ impl Fx {
         Wire::connect(&self.socket).await
     }
 
-    /// Waits until `action.userList` holds `names`.
     async fn listed(&self, names: &[&str]) -> Vec<Value> {
         let mut user = self.user().await;
         let (mut changes, _) = self.daemon.subscribe();
@@ -161,13 +156,11 @@ impl Fx {
             {
                 return rows;
             }
-            // Wake on any event; the timeout covers a change that raises none.
             let _ = tokio::time::timeout(Duration::from_millis(50), changes.recv()).await;
         }
         panic!("never listed {names:?}");
     }
 
-    /// The `extension.problem` events so far, as `(extension, cause)`.
     fn problems(&mut self) -> Vec<(String, String)> {
         let mut found = Vec::new();
         while let Ok(event) = self.events.try_recv() {
@@ -183,7 +176,6 @@ impl Fx {
         self.problems()
     }
 
-    /// A fake App: answers lists with `agent.new` and runs with `done`.
     async fn app(&self) {
         let mut app = self.user().await;
         app.call("action.serve", Value::Null).await;
@@ -202,7 +194,6 @@ impl Fx {
 
 #[tokio::test]
 async fn ua1_a_registered_action_is_listed_after_the_apps() {
-    // The stand-in `node` records whether the socket already served when the host started a child.
     let root = tempfile::tempdir().unwrap();
     let marker = root.path().join("socket-was-bound");
     let stand_in = root.path().join("node-stand-in.sh");
@@ -306,7 +297,6 @@ async fn ua3_a_user_action_cannot_take_a_built_in_or_taken_name() {
             fx.app().await;
         }
         if !app_first {
-            // Before the App registers nothing is built-in yet, so the name is listed.
             fx.listed(&["agent.new", "user.own", "user.shared"]).await;
             fx.app().await;
         }
@@ -413,7 +403,6 @@ async fn ua4_an_undeclared_permission_is_forbidden_and_does_nothing() {
         [],
     )
     .unwrap();
-    // `agents` declared still never gains `agent.context` (CL3).
     let reply = user.call("action.run", json!({"name":"user.agent"})).await;
     assert!(
         reply["error"]["message"]
@@ -454,7 +443,6 @@ async fn ua5_run_checks_arguments_then_runs_the_hook_once() {
             .await["result"]["status"],
         "done"
     );
-    // Two accepted runs, and none of the five refused ones, ran the hook.
     let reply = user.call("action.run", json!({"name":"user.count"})).await;
     assert_eq!(reply["error"]["message"], "2");
     let touched = user
@@ -510,7 +498,6 @@ async fn ua6_a_throwing_hook_is_skipped_with_one_problem() {
     let mut fx = with(|root| ext(root, "thrower", &[], js)).await;
     fx.listed(&["user.a", "user.b", "user.c"]).await;
     let mut user = fx.user().await;
-    // The next hook in the chain still runs.
     assert_eq!(
         user.call("action.run", json!({"name":"user.a"})).await["result"]["status"],
         "done"
@@ -521,7 +508,6 @@ async fn ua6_a_throwing_hook_is_skipped_with_one_problem() {
         message.contains("user.b") && message.contains("thrower") && message.contains("bang"),
         "{message}"
     );
-    // `.catch` answers in place of the failure and raises nothing.
     assert_eq!(
         user.call("action.run", json!({"name":"user.c"})).await["error"]["message"],
         "caught"
@@ -617,7 +603,6 @@ async fn ua7_a_saved_module_re_registers_and_keeps_the_store() {
         changed += usize::from(matches!(event.data, EventData::ActionUserChanged));
     }
     assert_eq!(changed, 1);
-    // Deleting the folder removes its actions.
     std::fs::remove_dir_all(extensions(fx.root.path()).join("hot")).unwrap();
     fx.listed(&[]).await;
 }
@@ -679,7 +664,6 @@ async fn ua8_a_broken_extension_never_stops_the_daemon() {
     assert_eq!(problems.len(), 4, "{problems:?}");
     assert!(user.call("action.list", Value::Null).await["error"]["code"] == code::APP_CLOSED);
 
-    // `node` missing from the path: one problem per Extension, saying how to install it.
     let root = tempfile::tempdir().unwrap();
     let mut fx = open(root, "no-such-node-here", Duration::from_secs(1), |root| {
         ext(
@@ -785,7 +769,6 @@ async fn mc42_single_file_action_loads_with_the_narrow_permissions() {
     );
     let todos = user.call("todo.list", Value::Null).await["result"].clone();
     assert_eq!(todos[0]["title"], "from a file");
-    // Saving applies live (UA7).
     std::fs::write(
         extensions(fx.root.path()).join("quick.js"),
         action("user.other", "return { done: true };"),

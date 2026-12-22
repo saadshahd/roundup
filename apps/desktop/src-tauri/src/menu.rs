@@ -1,5 +1,3 @@
-//! U2694a: the macOS system menu (`NSMenu`) the webview asks for, popped up at the pointer.
-
 use crate::Unpoisoned;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -11,7 +9,6 @@ use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind, Submenu};
 use tauri::{AppHandle, LogicalPosition, Manager, Runtime, State, WebviewWindow};
 use tokio::sync::oneshot;
 
-/// U3799: extend Tauri's standard application menu without replacing its native actions.
 pub(crate) fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let menu = Menu::default(app)?;
     #[cfg(target_vendor = "apple")]
@@ -40,7 +37,6 @@ pub(crate) fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>>
         &MenuItem::with_id(app, "app-settings", "Settings…", true, Some("CmdOrCtrl+,"))?,
         1,
     )?;
-    // FS5979a: disabled until a Project is open (`select_project_menu` enables it).
     application.insert(
         &MenuItem::with_id(
             app,
@@ -51,12 +47,10 @@ pub(crate) fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>>
         )?,
         2,
     )?;
-    // U7210a: disabled until a Project is open (`select_project_menu` enables it), as the Fork item is.
     application.insert(
         &MenuItem::with_id(app, "send-feedback", "Send feedback…", false, None::<&str>)?,
         3,
     )?;
-    // Keep the standard native editing commands; only history changes with region focus.
     let edit_position = menu
         .items()?
         .into_iter()
@@ -89,15 +83,12 @@ pub(crate) fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>>
     Ok(menu)
 }
 
-/// The one reader of a menu item's id text.
 enum MenuCommand<'a> {
     Update,
     AppSettings,
     ForkSheet,
     SendFeedback,
-    /// An id the Project or Edit menu holds, kept whole as the payload's `command`.
     Project(&'a str),
-    /// Any other id: the popped-up menu's pending `Choice`.
     Choice,
 }
 
@@ -134,7 +125,6 @@ pub(crate) fn app_chosen<R: Runtime>(app: &AppHandle<R>, event: &MenuEvent) {
     }
 }
 
-/// U3799, U7208f: asks the webview to show App Settings, on `page` when one is named.
 fn open_settings<R: Runtime>(app: &AppHandle<R>, page: Option<&str>) {
     if let Err(error) = app.emit("open-app-settings", page) {
         crate::diagnostics::failure("open Settings", &error);
@@ -177,7 +167,6 @@ fn open_project_page<R: Runtime>(app: &AppHandle<R>, command: &str) {
     }
 }
 
-/// The webview's selected Project, captured by each native command at activation.
 #[derive(Default)]
 pub struct ProjectMenu(Mutex<Option<String>>);
 
@@ -211,7 +200,6 @@ pub fn select_project_menu<R: Runtime>(
         }
     }
     if let Some(MenuItemKind::Submenu(edit)) = menu.get("edit-menu") {
-        // Replace only the two history commands, leaving native Cut/Copy/Paste responders intact.
         for item in edit.items().map_err(internal)?.into_iter().take(2) {
             edit.remove(&item).map_err(internal)?;
         }
@@ -242,7 +230,6 @@ pub fn select_project_menu<R: Runtime>(
         }
     }
     {
-        // Keep native separators between nonempty groups, including when availability changes.
         let mut separated = false;
         let mut hints = Vec::new();
         for group in ["create", "navigate"] {
@@ -280,7 +267,6 @@ pub fn select_project_menu<R: Runtime>(
     Ok(())
 }
 
-/// Native menus share one-step accelerators, sequence hints and group metadata.
 #[derive(Deserialize)]
 pub struct Item {
     id: String,
@@ -292,7 +278,6 @@ pub struct Item {
     children: Option<Vec<Item>>,
 }
 
-/// The chosen id arrives as a menu event after the pop-up returns; at most one menu is open.
 #[derive(Default)]
 pub struct Choice(Mutex<Option<oneshot::Sender<String>>>);
 
@@ -336,7 +321,6 @@ fn kind<R: Runtime>(
 
 type MenuHints = Vec<(Vec<usize>, String)>;
 
-// The constructor is the platform boundary: observers can inspect the actual arguments supplied to Tauri.
 fn project_kind<R: Runtime>(
     app: &AppHandle<R>,
     item: &Item,
@@ -362,7 +346,6 @@ fn project_kind<R: Runtime>(
     }
     let (accelerator, hint) = match item.shortcut.as_deref() {
         Some(shortcut) if shortcut.contains(' ') => (None, Some(shortcut.to_owned())),
-        // A plain key (a Shelf row's `D`) is control-owned: shown as a hint, never a global accelerator.
         Some(shortcut) if item.id.starts_with("action:") && !shortcut.contains(['⌘', '⌃', '⌥']) => {
             (None, Some(shortcut.to_owned()))
         }
@@ -463,7 +446,6 @@ pub async fn show_context_menu<R: Runtime>(
         })
         .map_err(internal)?;
     closed.await.map_err(internal)?.map_err(internal)?;
-    // The pop-up returns as the menu closes; the event of a choice follows at once.
     let picked = tokio::time::timeout(Duration::from_millis(100), &mut receiver)
         .await
         .ok()

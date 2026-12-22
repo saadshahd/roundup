@@ -5,7 +5,6 @@ import { rowAt, wrapEnd, wrapStart } from "./rows";
 
 type Cell = { y: number; x: number; width: number };
 
-/** One logical line: the rows a long line wrapped over, as text, with the cell each character came from. */
 const logicalLine = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): { text: string; cells: Cell[] } | null => {
   const buffer = terminal.buffer.active;
   const last = wrapEnd(buffer, y - 1) + 1;
@@ -108,7 +107,6 @@ const boxedRange = (cells: Cell[], y: number): IBufferRange | null => {
   return { start: { x: head.x, y }, end: { x: tail.x + tail.width - 1, y } };
 };
 
-/** U365: recognised ranges, including wrapped rows, shared by hover and activation. */
 export const createLinkProvider = (
   terminal: Pick<Terminal, "buffer" | "cols">,
   open: (printed: Printed) => void,

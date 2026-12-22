@@ -1,8 +1,3 @@
-//! B41 to B44, B56a to B56c: the Daemon decides from `agent.status` Events when an Agent's Wake
-//! request holds, fires it as one Message, sets at most one timer for the earliest open request's
-//! deadline, and sends a parent the note of a child that fails or needs the user (B43). Requests
-//! live in `project.db`, so a restart decides them again from the Event log and due times.
-
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,7 +10,6 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::digest::Reader;
 
-/// `WakeParams` whose `ids` and `within` were checked while parsing.
 #[derive(serde::Deserialize)]
 #[serde(try_from = "WakeParams")]
 struct WakeRequest(WakeParams);
@@ -40,17 +34,12 @@ pub(super) fn parse_request(params: serde_json::Value) -> Result<WakeParams, Rpc
     Ok(rpc::params::<WakeRequest>(params)?.0)
 }
 
-/// What the deciding task remembers between Events: serialised by its lock, so a registration and a
-/// live Event never decide one request at once.
 #[derive(Default)]
 pub struct Gate {
-    /// The Kind each Agent had at its last Event, to see a change into `error` or `needs-you`.
     kinds: HashMap<String, Kind>,
-    /// B56b: the earliest due time the single timer is currently armed for, `None` when no timer exists.
     armed_due: Option<i64>,
 }
 
-/// A request that fired: its waiter and the Agents it named.
 struct Fired {
     waiter: String,
     ids: Vec<String>,
@@ -91,8 +80,6 @@ fn kind_of(nodes: &[RailNode], id: &str) -> Option<Kind> {
         .and_then(|node| node.status().map(|status| status.kind))
 }
 
-/// TS16: finished by Kind, except an `idle` that is only the start-up prompt of a first prompt
-/// still owed. B48a, B9990: a `needs-you` Agent still holding the waiter's Message is not finished.
 fn finished_of(
     nodes: &[RailNode],
     id: &str,
@@ -114,7 +101,6 @@ fn label_of(nodes: &[RailNode], id: &str) -> Option<String> {
         .and_then(|node| node.status().map(|status| status.label.clone()))
 }
 
-/// B56b: whole minutes `id` has stayed in its current Kind at `now` (`0` below a minute).
 fn minutes_in_kind(nodes: &[RailNode], id: &str, now: i64) -> u64 {
     let Some(since) = nodes
         .iter()
@@ -126,7 +112,6 @@ fn minutes_in_kind(nodes: &[RailNode], id: &str, now: i64) -> u64 {
     u64::try_from(now.saturating_sub(since).max(0) / 60_000).unwrap_or(0)
 }
 
-/// B48(a), DCL3e: "already working", then the first label that names what a hold waits on.
 fn why_working(labels: Vec<String>) -> String {
     match labels.iter().find(|label| label.starts_with("waiting on ")) {
         Some(label) => format!("already working, {label}"),
@@ -135,7 +120,6 @@ fn why_working(labels: Vec<String>) -> String {
 }
 
 impl Waker {
-    /// B41: `agent.wake`. Saves the request, decides it at once, and answers `{id, fired}`.
     pub async fn ask(&self, caller: &Actor, params: WakeParams) -> Result<Woken, RpcError> {
         if caller.kind != ActorKind::Agent {
             return Err(RpcError::forbidden("only an Agent may ask to be woken"));
@@ -157,7 +141,6 @@ impl Waker {
             ));
         }
         let mut gate = self.gate.lock().await;
-        // The head is read before the Rail, so a finish between the two is replayed below.
         let head = self.bus.subscribe_after(Default::default())?.head();
         let nodes = self.reader.rail().await?;
         if ids.iter().any(|id| kind_of(&nodes, id).is_none()) {
@@ -186,14 +169,11 @@ impl Waker {
         if !fired {
             self.notify.notify_one();
         }
-        // B48(a): the one reason a request is saved and waits.
         let why = (!fired)
             .then(|| why_working(ids.iter().filter_map(|id| label_of(&nodes, id)).collect()));
         Ok(Woken { id, fired, why })
     }
 
-    /// B44: the saved Events a request has not yet been decided on; none when the log no longer
-    /// keeps them, so the present Kinds decide.
     fn replay(&self, wake: &messages::wake::Wake) -> Vec<Event> {
         match self.bus.saved_after(wake.seen) {
             Ok((events, _)) => events,
@@ -205,8 +185,6 @@ impl Waker {
         }
     }
 
-    /// Decides `wake` from `events`, in order, and the Kinds in `nodes`: records what finished, and
-    /// fires the request when it holds. Returns what fired.
     async fn decide(
         &self,
         _gate: &mut Gate,
@@ -237,7 +215,6 @@ impl Waker {
             }
         }
         for id in wake.ids.clone() {
-            // B41(c): an Agent that is gone counts as finished, with Kind `done`.
             let finished =
                 kind_of(nodes, &id).is_none() || finished_of(nodes, &id, &owing, &pending_to);
             if finished && !wake.finished.contains(&id) {
@@ -274,8 +251,6 @@ impl Waker {
                 return None;
             }
         };
-        // DTC3: the change that finished these Agents is a digest the waiter gets in the Message
-        // this request fires, not in a second turn after it, so it is stored before the request is.
         self.messages
             .push_changes_state(&self.digests, &state)
             .await;
@@ -315,9 +290,6 @@ impl Waker {
         })
     }
 
-    /// B56b: fires `wake` as a deadline note in the one atomic write of B42.
-    /// Returns `true` when the request left the open table; `false` when it stayed open and
-    /// should be deferred until a later event.
     async fn fire_deadline(
         &self,
         _gate: &mut Gate,
@@ -368,11 +340,6 @@ impl Waker {
         }
     }
 
-    /// B56b(b), (d), B56c(d): an overdue `wake` is decided first from the Events it was not yet
-    /// decided on and the present Kinds, so a finish the Daemon already holds fires it as B42; only
-    /// a request still open after that fires its deadline note. A removed waiter's request goes
-    /// to `fire_deadline` as it is, which drops it (B41(f)). Returns `false` when it stayed open
-    /// and should be deferred until a later event.
     async fn fire_overdue(
         &self,
         gate: &mut Gate,
@@ -428,7 +395,6 @@ impl Waker {
         [wake, self.earliest_kill()].into_iter().flatten().min()
     }
 
-    /// T9432c: the start of the earliest unfired `kill_on` of an open Todo, on the Daemon's clock.
     fn earliest_kill(&self) -> Option<i64> {
         self.todos
             .unfired_kills()
@@ -438,8 +404,6 @@ impl Waker {
             .min()
     }
 
-    /// T9432b: each unfired kill date that has begun fires once: a note to an owner that is an
-    /// Agent on the Rail, else an unread comment by the Daemon that Needs you lists.
     async fn fire_kills(&self, nodes: &[RailNode], now: i64) {
         let Ok(kills) = self.todos.unfired_kills() else {
             return;
@@ -488,8 +452,6 @@ impl Waker {
         self.gate.lock().await.armed_due
     }
 
-    /// B44, B56c: decides every open request again, from the log and present Kinds first (B56c(d)),
-    /// then fires any remaining overdue request as a deadline note once without a wait (B56c(b)).
     async fn recover(&self, deferred: &mut HashSet<u32>) {
         let wakes = match self.messages.wakes() {
             Ok(wakes) => wakes,
@@ -528,8 +490,6 @@ impl Waker {
         }
     }
 
-    /// One live Event: decide each request it can move, end the requests of an Agent that ended
-    /// (B41(f)), and send a parent the note of a child in `error` or `needs-you` (B43).
     async fn live(&self, event: Event) {
         let status = match &event.data {
             EventData::AgentStatus(status) => Some(status),
@@ -554,8 +514,6 @@ impl Waker {
         };
         let mut fired = Vec::new();
         for wake in wakes {
-            // B41(f): a removed waiter ends its requests. One that stopped keeps them, unfired,
-            // since a resume of it (B36) is the same Agent; nothing is sent to a `done` Agent.
             if kind_of(&nodes, &wake.waiter).is_none() {
                 if let Err(err) = self.messages.drop_wakes_of(&wake.waiter) {
                     log::warn!("rupd: wake: not dropped: {}", err);
@@ -574,7 +532,6 @@ impl Waker {
         let Some(child) = nodes.iter().find(|node| node.id == status.id) else {
             return;
         };
-        // A7494b: a nested Mode asks the user, never its parent, so no push reaches the parent.
         if child.mode_prompt().is_some() {
             return;
         }
@@ -617,7 +574,6 @@ impl Waker {
         }
     }
 
-    /// Runs until the Bus closes, holding at most one timer for the earliest open deadline (B56b).
     pub async fn run(self, mut events: rpc::Live) {
         if let Ok(nodes) = self.reader.rail().await {
             let mut gate = self.gate.lock().await;

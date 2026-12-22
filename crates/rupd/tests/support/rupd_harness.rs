@@ -1,27 +1,74 @@
 #![allow(dead_code)]
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdin, Command, Stdio};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 #[path = "isolate.rs"]
-mod isolate;
+pub mod isolate;
 pub use isolate::isolate;
 
 const START_BOUND: Duration = Duration::from_secs(15);
+
+thread_local! {
+    static LEFT_RUNNING: RefCell<HashMap<PathBuf, Arc<SharedHome>>> = RefCell::default();
+}
+
+struct SharedHome {
+    folder: tempfile::TempDir,
+    core: OnceLock<(isolate::ScratchHome, std::ffi::OsString)>,
+}
+
+impl SharedHome {
+    fn of(project: &Path) -> Arc<Self> {
+        LEFT_RUNNING
+            .with_borrow_mut(|left| left.remove(project))
+            .unwrap_or_else(|| {
+                let run = std::env::vars_os()
+                    .find_map(|(name, value)| {
+                        (name == "NEXTEST_RUN_ID").then(|| value.to_string_lossy().into_owned())
+                    })
+                    .unwrap_or_default();
+                Arc::new(Self {
+                    folder: tempfile::Builder::new()
+                        .prefix(&format!("rh{}", run.get(..8).unwrap_or_default()))
+                        .tempdir_in("/tmp")
+                        .unwrap(),
+                    core: OnceLock::new(),
+                })
+            })
+    }
+}
+
+impl Drop for SharedHome {
+    fn drop(&mut self) {
+        let Some((home, path)) = self.core.get() else {
+            return;
+        };
+        let core = rupd::test_support::test_core();
+        if let Err(err) = isolate::end_cores(home, core.as_deref(), path)
+            && !std::thread::panicking()
+        {
+            panic!("{err}");
+        }
+    }
+}
 
 pub struct Rupd {
     pub child: Child,
     pub stdin: Option<ChildStdin>,
     pub stderr: Option<ChildStderr>,
     pub socket: PathBuf,
+    home: Arc<SharedHome>,
     pub data: Option<tempfile::TempDir>,
-    home: tempfile::TempDir,
+    project: PathBuf,
     core_home: PathBuf,
     session: Option<String>,
     path: std::ffi::OsString,
-    survivors: bool,
 }
 
 pub fn start(
@@ -60,14 +107,11 @@ pub fn spawn(
 ) -> Rupd {
     let socket = project.join("rupd.sock");
     let mut command = Command::new(rupd);
-    let home = tempfile::Builder::new()
-        .prefix("rh")
-        .tempdir_in("/tmp")
-        .unwrap();
+    let home = SharedHome::of(project);
     isolate(
         &mut command,
         project,
-        home.path(),
+        home.folder.path(),
         std::env::vars_os().map(|(name, _)| name),
     );
     command
@@ -87,7 +131,7 @@ pub fn spawn(
     let core_home = command
         .get_envs()
         .find_map(|(key, value)| (key == "HOME").then_some(value).flatten())
-        .map_or_else(|| home.path().to_owned(), PathBuf::from);
+        .map_or_else(|| home.folder.path().to_owned(), PathBuf::from);
     let session = command
         .get_envs()
         .find_map(|(key, value)| (key == "RUPD_CORE_SESSION").then_some(value).flatten())
@@ -98,6 +142,14 @@ pub fn spawn(
         .map(ToOwned::to_owned)
         .or_else(|| std::env::vars_os().find_map(|(name, value)| (name == "PATH").then_some(value)))
         .unwrap_or_default();
+    let (first_home, _) = home
+        .core
+        .get_or_init(|| (isolate::ScratchHome::new(&core_home).unwrap(), path.clone()));
+    assert_eq!(
+        first_home.path(),
+        core_home,
+        "a restarted Daemon keeps the first one's HOME"
+    );
     let supplied = command
         .get_envs()
         .find_map(|(key, value)| (key == "ROUNDUP_DATA_DIR").then_some(value).flatten());
@@ -119,12 +171,12 @@ pub fn spawn(
         stderr: child.stderr.take(),
         child,
         socket,
-        data,
         home,
+        data,
+        project: project.to_owned(),
         core_home,
         session,
         path,
-        survivors: false,
     }
 }
 
@@ -184,13 +236,12 @@ impl Drop for Rupd {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        self.end_core();
     }
 }
 
 impl Rupd {
     pub fn leave_survivors(&mut self) {
-        self.survivors = true;
+        LEFT_RUNNING.with_borrow_mut(|left| left.insert(self.project.clone(), self.home.clone()));
     }
 
     pub fn home(&self) -> &Path {
@@ -205,11 +256,5 @@ impl Rupd {
             &self.path,
             args,
         ))
-    }
-
-    fn end_core(&self) {
-        if let Some(core) = rupd::test_support::test_core() {
-            isolate::end_cores(&self.core_home, &core, &self.path, self.survivors);
-        }
     }
 }

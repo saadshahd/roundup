@@ -1,7 +1,6 @@
 import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { rowTopology, type NestedRow } from "./todoView";
 
-/** Range aggregates replace #5644's 1,999,000 retained descendant references. */
 export const groupFacts = (topology: ReturnType<typeof rowTopology>) => {
   const { rows, end } = topology;
   const done = [0];
@@ -44,7 +43,6 @@ const shownAt = (bits: Uint32Array, at: number) => at < 0 || ((bits[at >>> 5] ??
 
 const show = (bits: Uint32Array, at: number) => void (bits[at >>> 5] = (bits[at >>> 5] ?? 0) | (1 << (at & 31)));
 
-/** U3809/U3811: disclosure belongs to this Project/scope; accepted descendant facts choose automatic folds, CSS completion releases them. */
 export const createDependencyGroups = (input: {
   project: object;
   key: Accessor<string>;
@@ -177,7 +175,6 @@ export const createDependencyGroups = (input: {
       return;
     }
 
-    // Preserve the currently expanded group through the final child's visible effects.
     for (const [id] of shown) setExpanded(id, true);
 
     const shownIds = new Set(shown.map(([id]) => id));
@@ -222,7 +219,6 @@ export const createDependencyGroups = (input: {
     if (!request?.close.length) return;
     const closing = request.close.filter(complete);
     const hidden = new Set<number>();
-    // Union the closing ranges in preorder, so nested completions visit each row once.
     const ranges = closing.map(id => groups().get(id)!).toSorted((a, b) => a.start - b.start);
     let end = 0;
 

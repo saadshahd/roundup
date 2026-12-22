@@ -1,5 +1,3 @@
-//! IA8643d: the stops and deletions a removal runs after its reply.
-
 use contracts::Actor;
 use rpc::RpcError;
 
@@ -7,8 +5,6 @@ use super::retained;
 use crate::Daemon;
 
 impl Daemon {
-    /// IA8643d: stop and delete what a removal left, after its reply when the Daemon can outlive
-    /// the request; a failure restores the removal's rows.
     pub(super) fn finish_deferred<'a>(
         &'a self,
         actor: &'a Actor,
@@ -88,7 +84,6 @@ impl Daemon {
             log::warn!("daemon: could not restore removal {operation}: {err}");
             return;
         }
-        // AF8717g: one line, no folder, git or branch word.
         self.bus.emit(
             actor.clone(),
             contracts::EventData::RailRemovalFailed {
@@ -112,8 +107,6 @@ impl Daemon {
         );
     }
 
-    /// RF8741b: the Agents whose end finished stay removed, under the operation's key, so Undo
-    /// still brings them back.
     async fn retain_finished(
         &self,
         actor: &Actor,
