@@ -1,4 +1,3 @@
-//! HD8493: a Daemon counts what it did and writes a stack sample when it stays hot.
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -45,14 +44,11 @@ async fn hd8493a_a_name_the_router_does_not_know_is_not_counted() {
     assert!(row("hd8493.made.up").is_none());
 }
 
-/// Each pass of the Daemon, run by its own watchers on a paused clock: the clock pass at once,
-/// the digest pass and the Rail pass after their periods.
 #[tokio::test(start_paused = true)]
 async fn hd8493b_each_pass_adds_one_to_its_count() {
     let dir = tempfile::tempdir().unwrap();
     let (daemon, watchers) = Daemon::open(dir.path()).unwrap();
     daemon.watch(watchers);
-    // Any Message call starts the clock pass.
     crate::tests::ask(
         &daemon,
         r#"{"id":1,"method":"message.list","params":{"to":"1"}}"#,
@@ -64,7 +60,6 @@ async fn hd8493b_each_pass_adds_one_to_its_count() {
             .await
             .unwrap();
     };
-    // The push clock lets a burst of events settle for 100 ms before its pass.
     settle().await;
     tokio::time::advance(Duration::from_millis(150)).await;
     settle().await;
@@ -86,14 +81,12 @@ async fn hd8493b_each_pass_adds_one_to_its_count() {
         before[0],
         "RC8901h: no 30 s digest rebuild runs when nothing changed"
     );
-    // Drive `push_once` with one event; `tell_changes` already ran on its 30 s period.
     daemon.bus.emit(
         Actor::daemon(),
         contracts::EventData::TodoDeleted(contracts::todo::TodoId { id: 999_999 }),
     );
     settle().await;
     for (name, was) in passes[..2].iter().zip(&before) {
-        // A digest pass asks the Rail pass to read again (U6243a), so the Rail pass runs once more.
         let ran = calls(name) - was;
         assert!(
             if *name == "push_once" {

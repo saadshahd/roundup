@@ -221,7 +221,6 @@ async fn u5690d_selection_removal_preserves_unselected_work() {
             "base",
         ]);
     }
-    // AF8717j: roundup made "chosen" for Agent 5 and recorded it, as `agent.spawn` does.
     git(&["symbolic-ref", "refs/roundup/made/5", "refs/heads/chosen"]);
     std::fs::write(unfinished.join("draft"), "unlanded bytes").unwrap();
     std::fs::write(other.join("other"), "unselected bytes").unwrap();
@@ -312,7 +311,6 @@ async fn u5690d_selection_removal_preserves_unselected_work() {
         .unwrap()
         .iter()
         .any(|t| t["id"] == terminals[1] && t["running"] == true);
-    // Reap the process even if a later assertion detects a broken selection effect.
     call(&daemon, "terminal.kill", json!({"id":terminals[1]}))
         .await
         .unwrap();

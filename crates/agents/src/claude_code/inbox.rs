@@ -1,9 +1,3 @@
-//! B50, B51: Claude Code's cross-session inbox, the messaging socket each Agent is launched with
-//! (`--messaging-socket-path`). A `note` is one line of NDJSON written to it, after an `auth` line
-//! with the session's `peerToken`; the transcript records it with an `origin` of kind `peer` under the
-//! `msg_id` sent. The wire format is the one `PEER_PROTOCOL` names: the protocol number Claude Code
-//! lists in its own session file.
-
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -16,23 +10,14 @@ use serde_json::{Value, json};
 use super::Launcher;
 use super::conversation::at;
 
-/// The `peerProtocol` a session lists in `<config>/sessions/<pid>.json` when it speaks the wire
-/// format of `inbox_write`; the fixtures of 2.1.300 and 2.1.302 both list it. A session listing
-/// another number, or none, is a `mismatch`.
 const PEER_PROTOCOL: u64 = 1;
 
-/// B2706: the modes Claude Code lists for `permissions.defaultMode`.
 const MODES: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];
 
-/// B2706: the permission mode a normal Attempt in `cwd` runs in, which is the `from-mode` a note
-/// names (a session whose mode differs from its sender's holds the note for approval): the first
-/// of the local project, project and user settings that names `permissions.defaultMode`; a value
-/// Claude Code does not list, or no layer at all, is `default`.
 pub(super) fn default_mode(config: &Path, cwd: &Path) -> String {
     default_mode_read(&|file| std::fs::read(file), config, cwd)
 }
 
-/// [`default_mode`] with the files read by `read`.
 pub(super) fn default_mode_read(
     read: super::launch_files::Read<'_>,
     config: &Path,
@@ -54,15 +39,11 @@ pub(super) fn default_mode_read(
     .unwrap_or_else(|| "default".into())
 }
 
-/// How long a write to an Agent's socket may block.
 const WRITE_BOUND: Duration = Duration::from_secs(2);
 
-/// B50(d): the longest entry text one line of the TUI shows, `[cut]` included.
 const LINE_BYTES: usize = 200;
 const CUT: &str = "[cut]";
 
-/// One note for an Agent: `id` is the Message's, `from` the sender's name. `one_line` asks for
-/// the text to be cut to one line of the TUI (B50(d)).
 pub struct Entry {
     pub id: u32,
     pub kind: MessageKind,
@@ -72,8 +53,7 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// B5763a: the entire string the peer compares, excluding the transport Message id.
-    /// Questions include their reply identity; notes use their rendered text and labels.
+    /// The peer compares this whole string, so it carries no transport id.
     pub fn content(&self, from: &str, permission_mode: &str) -> String {
         let text = if self.kind == MessageKind::Question {
             format!(
@@ -95,8 +75,6 @@ impl Entry {
 
 const MSG_ID_PREFIX: &str = "00000000-0000-4000-8000-";
 
-/// The `msg_id` of Message `id`: Claude Code wants a UUID and drops a second line carrying one it
-/// has taken up, so a note sent twice reaches the Agent once. `message_of` is its inverse.
 fn msg_id(id: u32) -> String {
     format!("{MSG_ID_PREFIX}{id:012x}")
 }
@@ -105,8 +83,6 @@ fn message_of(msg_id: &str) -> Option<u32> {
     u32::from_str_radix(msg_id.strip_prefix(MSG_ID_PREFIX)?, 16).ok()
 }
 
-/// B50(d): `text` as one line: cut at a character boundary so the whole, `[cut]` included, is at
-/// most 200 bytes, when it is longer.
 fn one_line(text: &str) -> String {
     if text.len() <= LINE_BYTES {
         return text.to_owned();
@@ -118,8 +94,6 @@ fn one_line(text: &str) -> String {
     format!("{}{CUT}", &text[..end])
 }
 
-/// The sender's name as an attribute value of the `cross-session-message` tag, without the
-/// characters that would end the attribute or the tag.
 fn attribute(name: &str) -> String {
     name.chars()
         .map(|c| match c {
@@ -129,7 +103,6 @@ fn attribute(name: &str) -> String {
         .collect()
 }
 
-/// A live session's listing: the `peerProtocol` it names and its `peerToken`.
 pub(super) struct Session {
     pub id: String,
     pub protocol: Option<u64>,
@@ -137,7 +110,6 @@ pub(super) struct Session {
 }
 
 impl Launcher {
-    /// The socket Agent `agent` is launched to make.
     pub fn socket_path(&self, agent: impl std::fmt::Display) -> std::io::Result<PathBuf> {
         let retained = self
             .retained_inboxes
@@ -151,12 +123,10 @@ impl Launcher {
         }
     }
 
-    /// The origin `rupd` names itself with on the messaging socket.
     fn peer_origin(&self) -> std::io::Result<String> {
         Ok(format!("uds:{}", self.socket_dir()?.join("rupd").display()))
     }
 
-    /// Restore only the messaging endpoint of a verified surviving owner.
     pub(crate) fn reattach_inbox(&self, agent: &str, socket: &Path) {
         self.retained_inboxes
             .lock()
@@ -164,9 +134,7 @@ impl Launcher {
             .insert(agent.to_owned(), socket.to_owned());
     }
 
-    /// The live session listening on `socket`: Claude Code lists each session in
-    /// `<config>/sessions/<pid>.json` and keeps its token in a `<pid>.<hash>.key` beside it. A
-    /// session that was killed leaves its files, so only a listed process still running counts.
+    // A killed session leaves its files, so only a running process counts.
     fn session(&self, socket: &Path) -> Option<Session> {
         if self.is_remote() {
             return self.session_remote(socket);
@@ -202,8 +170,6 @@ impl Launcher {
         })
     }
 
-    /// B51: the state of Agent `agent`'s inbox: `missing` when its session is not listening on
-    /// its socket; `mismatch` when the session lists a `peerProtocol` other than `PEER_PROTOCOL`.
     pub fn inbox_check(&self, agent: &str) -> Inbox {
         let Ok(socket) = self.socket_path(agent) else {
             return Inbox::Missing;
@@ -215,13 +181,11 @@ impl Launcher {
         }
     }
 
-    /// B5763b: the actual peer session, independent of Daemon restart or Agent labels.
     pub fn inbox_session(&self, agent: &str) -> Option<String> {
         self.session(&self.socket_path(agent).ok()?)
             .map(|session| session.id)
     }
 
-    /// B5763c: only the live receiving session and rupd's own peer origin establish history.
     pub fn inbox_previous(&self, agent: &str, path: &Path) -> Result<Option<String>, Inbox> {
         let session = self.inbox_session(agent).ok_or(Inbox::Missing)?;
         let from = self.peer_origin().map_err(|_| Inbox::Missing)?;
@@ -231,7 +195,6 @@ impl Launcher {
         })
     }
 
-    /// B5763b: use exactly the renderer and permission mode of the physical inbox write.
     pub fn inbox_content(&self, agent: &str, note: &Entry, yolo: bool) -> Result<String, Inbox> {
         let from = self.peer_origin().map_err(|_| Inbox::Missing)?;
         Ok(note.content(&from, &self.inbox_mode(agent, yolo)))
@@ -250,9 +213,6 @@ impl Launcher {
         }
     }
 
-    /// B50(a), B50(c): sends one line per note over `agent`'s socket. A failure, which may come
-    /// after some notes went, names `missing`; sending the batch again is safe, since Claude Code
-    /// drops a `msg_id` it has taken up.
     pub fn inbox_write(&self, agent: &str, notes: &[Entry], yolo: bool) -> Result<(), Inbox> {
         let permission_mode = self.inbox_mode(agent, yolo);
         let socket = self.socket_path(agent).map_err(|_| Inbox::Missing)?;
@@ -283,8 +243,7 @@ impl Launcher {
     }
 }
 
-/// B5763c: read admitted content in transcript order, never Message allocation order.
-/// Native input and other peer origins do not change rupd's last admitted entry.
+/// Read in transcript order, not Message id order.
 pub fn previous(path: &Path, session: &str, sender: &str) -> std::io::Result<Option<String>> {
     #[derive(serde::Deserialize)]
     struct Origin {
@@ -321,7 +280,6 @@ pub fn previous(path: &Path, session: &str, sender: &str) -> std::io::Result<Opt
         if reader.read_line(&mut line)? == 0 || !line.ends_with('\n') {
             break;
         }
-        // Native prompts and unrelated vendor records need not carry peer fields.
         let Ok(record) = serde_json::from_str::<Record>(&line) else {
             continue;
         };
@@ -352,8 +310,6 @@ pub fn previous(path: &Path, session: &str, sender: &str) -> std::io::Result<Opt
     Ok(last)
 }
 
-/// The Message ids the transcript at `path` records as another session's message, from byte
-/// `from` on, and the offset to continue from: the end of the last complete line.
 pub fn recorded(path: &Path, from: u64) -> (Vec<u32>, u64) {
     let Ok(file) = std::fs::File::open(path) else {
         return (Vec::new(), from);
@@ -408,9 +364,7 @@ fn recorded_from(mut file: impl Read + Seek, from: u64) -> (Vec<u32>, u64) {
     read().unwrap_or_else(|_| (Vec::new(), from))
 }
 
-// Select fields only at their receipt path. The result marks an object for
-// origin precedence (including empty objects), or a peer kind in Text mode,
-// together with the decoded Message id.
+// The bool marks an object (for origin precedence), or in `Text` mode the kind `peer`.
 enum ReceiptFields {
     Record,
     Attachment,
@@ -502,16 +456,13 @@ impl<'de> serde::de::Visitor<'de> for ReceiptFields {
     }
 }
 
-// B5718: only receipt-sized strings reach Serde's scratch buffer. All original
-// bytes are consumed and validated; oversized strings become an unmatched name.
+// Bounds memory: only receipt-sized strings reach Serde's scratch buffer.
 struct ReceiptLine<R> {
-    // Interior mutability lets one Deserializer retain its bounded scratch
-    // across line EOFs while the scanner resets the line boundary.
     reader: std::cell::RefCell<R>,
     complete: std::cell::Cell<bool>,
     bytes: std::cell::Cell<u64>,
     valid: std::cell::Cell<bool>,
-    // 256 encoded bytes cover even a fully Unicode-escaped receipt UUID.
+    // 256 encoded bytes hold even a fully Unicode-escaped receipt UUID.
     pending: std::cell::RefCell<([u8; 256], usize, usize)>,
 }
 
@@ -519,7 +470,6 @@ fn scratch_error() -> std::io::Error {
     std::io::Error::other("receipt scratch range out of bounds")
 }
 
-/// Copy `bytes` into `out` at `at`, or fail when the scratch is too short.
 fn store(out: &mut [u8], at: usize, bytes: &[u8]) -> std::io::Result<()> {
     out.get_mut(at..at + bytes.len())
         .ok_or_else(scratch_error)?
@@ -548,7 +498,6 @@ impl<R: BufRead> ReceiptLine<R> {
         let mut overflow = false;
         let mut high_surrogate = false;
         loop {
-            // The common ASCII run needs neither decoding nor byte-at-a-time I/O.
             let mut reader = self.reader.borrow_mut();
             let buffer = reader.fill_buf()?;
             let run = buffer
@@ -706,8 +655,7 @@ impl<R: BufRead> Read for &ReceiptLine<R> {
     }
 }
 
-// Recurse through Serde so its depth limit also bounds discarded containers.
-// IgnoredAny's optimized path instead grows its own container stack.
+// `IgnoredAny` skips Serde's depth limit, so recurse through Serde.
 struct Skipped;
 impl<'de> serde::Deserialize<'de> for Skipped {
     fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
@@ -757,10 +705,8 @@ impl<'de> serde::Deserialize<'de> for Skipped {
 }
 
 impl Launcher {
-    /// The private folder Agents' messaging sockets are made in.
     pub(super) fn socket_dir(&self) -> std::io::Result<&Path> {
         if self.sockets.get().is_none() {
-            // A caller that lost the race drops its extra folder.
             let _ = self.sockets.set(super::launch_files::socket_folder()?);
         }
         self.sockets

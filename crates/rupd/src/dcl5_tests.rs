@@ -1,6 +1,3 @@
-//! DCL5 through a real Daemon over public RPC: a fake `claude` that only reads stdin, hook Signals
-//! sent as `agent.signal`, and an injected Agents clock. No pass waits on a timer: each one is
-//! started by a Todo event.
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
@@ -31,7 +28,6 @@ impl Run {
         Self::open().await
     }
 
-    /// RT8881: the Agents are the Daemon's own, so their events reach the Daemon's Bus.
     pub(crate) async fn start_wired() -> Self {
         Self::open().await
     }
@@ -108,7 +104,6 @@ impl Run {
         .await;
     }
 
-    /// A Todo event starts one supervisor pass; the fact it publishes is read back as stored notes.
     async fn pass(&self) {
         call(&self.daemon, "todo.create", json!({"title":"pass"})).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -190,7 +185,6 @@ async fn dcl5_kill_reports_owned_open_todos_without_reassigning() {
     );
     assert!(ended[0].contains("no report"));
     assert!(ended[0].contains("14 open Todos of this Workstream are unassigned"));
-    // Published once, and no Todo changed owner.
     run.pass().await;
     assert_eq!(run.facts("[ended]").await.len(), 1);
     let todos = call(&run.daemon, "todo.list", Value::Null).await;
@@ -211,7 +205,6 @@ async fn dcl5_inactive_turn_stalls_but_live_background_work_does_not() {
     let busy = run.spawn("busy-one").await;
     run.signal(&idle, "UserPromptSubmit").await;
     run.signal(&busy, "UserPromptSubmit").await;
-    // A tool call that has not returned is running work.
     run.signal(&busy, "PreToolUse").await;
     run.now.store(STALL_MS + 1, Ordering::SeqCst);
     run.pass().await;
@@ -219,13 +212,10 @@ async fn dcl5_inactive_turn_stalls_but_live_background_work_does_not() {
     assert_eq!(stalled.len(), 1, "{stalled:?}");
     assert!(stalled.iter().any(|b| b.contains("idle-one")));
     assert!(stalled.iter().all(|b| !b.contains("busy-one")));
-    // The Door's own stall is its row's label, not a Message to itself.
     assert_eq!(run.label(&run.door).await, "stalled");
     assert!(stalled.iter().all(|b| !b.contains("Ship")));
-    // Once only while the stall holds.
     run.pass().await;
     assert_eq!(run.facts("[stalled]").await.len(), 1);
-    // Activity clears the stall.
     run.signal(&idle, "PostToolUse").await;
     run.signal(&run.door.clone(), "PostToolUse").await;
     assert_ne!(run.label(&run.door).await, "stalled");

@@ -11,7 +11,6 @@ import type { Screens } from "./screens";
 
 type Options = {
   active: () => string | null;
-  /** The App's Toast queue; a Pane's views reach it through a queue that names a hidden Project (U7471a). */
   toasts: MessageQueue;
   connectionOf: (path: string) => ConnectedProject | undefined;
   createEmulator: (path: string) => EmulatorFactory;
@@ -20,22 +19,16 @@ type Options = {
   focusPane: () => void;
   notice: () => string | null;
   openObject: (url: string, surface: string) => void;
-  /** What floats over one row of a Pane's Terminal (Pane's `over`); `active` says whether the Pane is the one shown. */
   over: (active: () => boolean) => JSX.Element;
-  /** LH6: the links header of one Pane, laid over its Terminal. */
   header: (active: () => boolean) => JSX.Element;
 };
 
-/**
- * U7155a: each Project shown once keeps its Pane mounted, so a tab switch moves no Terminal and replays no output.
- * `view` renders the kept Panes; `screensOf` answers a Project's Terminal screens once its Pane has them.
- */
+/** A shown Project's Pane stays mounted, so a tab switch moves no Terminal and replays no output. */
 export const createProjectPanes = (options: Options) => {
   const [screens, setScreens] = createSignal<ReadonlyMap<string, Screens>>(new Map(), { ownedWrite: true });
 
   const [shown, setShown] = createSignal<string[]>([]);
 
-  // A Project keeps its Pane from its first connection until its connection ends.
   createEffect(() => {
     const active = options.active();
     const kept = untrack(shown);
@@ -55,7 +48,6 @@ export const createProjectPanes = (options: Options) => {
     return next;
   });
 
-  /** Focus the Terminal of the Door selected in `open`'s Rail, or run `otherwise` when none is. */
   const focusSelected = (open: ConnectedProject, otherwise: () => void) => {
     const id = doorTerminalId(open.rail.nodes.find(node => node.id === open.rail.selected()));
 
@@ -73,7 +65,7 @@ export const createProjectPanes = (options: Options) => {
 
     let host: HTMLDivElement | undefined;
 
-    // IP7168d: styles.css pauses a Pane's Terminals while `data-inactive` is set. The attribute's removal draws them in the same task, so the first frame of the switch holds the output they missed; xterm resumes from an observer a task later.
+    // styles.css pauses a Pane's Terminals while `data-inactive` is set. The attribute's removal draws them in the same task, so the first frame of the switch holds the output they missed; xterm resumes from an observer a task later.
     onSettled(() => {
       if (!host) return;
 
@@ -89,10 +81,10 @@ export const createProjectPanes = (options: Options) => {
 
       const arrived = options.arrival(path);
 
-      // U6371a: the Pane's effects have run by the next microtask; a user's own focus move since the switch has voided the request.
+      // The Pane's effects have run by the next microtask; a user's own focus move since the switch has voided the request.
       if (arrived) queueMicrotask(() => arrived(() => focusSelected(open, options.focusPane)));
 
-      // U7155a: only the shown Pane answers for the centre's Terminal, until it is hidden; an effect's apply has no owner of its own, so the answer belongs to this Pane.
+      // An effect's apply has no owner of its own, so this one is passed on: the answer belongs to this Pane.
       return runWithOwner(owner, () => createRoot(dispose => {
         provideFocusTarget("pane.terminal", () => host?.querySelector<HTMLElement>(".pane-screen textarea, .pane-screen [tabindex]") ?? null);
 

@@ -1,35 +1,24 @@
-//! LC7: the skills, plugins and MCP servers of the user's setup that a Door may give a child, found
-//! where Claude Code keeps them, and how a chosen one joins the child's start.
-
 use std::path::{Path, PathBuf};
 
 use contracts::agent::Extras;
 use rpc::{RpcError, code};
 use serde_json::{Map, Value};
 
-/// Where the names are read: the user's Claude folder and config file, and the Project folder.
 pub struct Sources<'a> {
     pub claude_dir: &'a Path,
     pub claude_json: &'a Path,
     pub project: &'a Path,
 }
 
-/// What a chosen set of extras adds to a child's start.
 #[derive(Default)]
 pub struct Delivery {
-    /// Skill folders to list, by name.
     pub skills: Vec<(String, PathBuf)>,
-    /// Installed plugin folders, for `--plugin-dir`.
     pub plugins: Vec<PathBuf>,
-    /// Server entries for the child's MCP config, by name.
     pub servers: Map<String, Value>,
-    /// LC18: Claude Code's built-in computer use, given by its own switch.
     pub computer_use: bool,
 }
 
-/// LC18: the `mcp` name of Claude Code's built-in computer use; no user file names it.
 pub const COMPUTER_USE: &str = "computer-use";
-/// LC18: the switch that gives a session computer use (Claude Code 2.1.302).
 pub const COMPUTER_USE_SWITCH: &str = "--computer-use-mcp";
 
 fn read_json(path: &Path) -> Option<Value> {
@@ -48,7 +37,6 @@ fn skill_folders(root: &Path) -> Vec<(String, PathBuf)> {
 }
 
 fn skills(src: &Sources<'_>) -> Vec<(String, PathBuf)> {
-    // The Project's skill shadows the user's of the same name.
     let mut found = skill_folders(&src.project.join(".claude/skills"));
     for (name, path) in skill_folders(&src.claude_dir.join("skills")) {
         if !found.iter().any(|(taken, _)| *taken == name) {
@@ -58,7 +46,6 @@ fn skills(src: &Sources<'_>) -> Vec<(String, PathBuf)> {
     found
 }
 
-/// `(key, install folder)` of each installed plugin; a plugin is also named by the part of its key before `@`.
 fn plugins(src: &Sources<'_>) -> Vec<(String, PathBuf)> {
     let installed = read_json(&src.claude_dir.join("plugins/installed_plugins.json"));
     let Some(Value::Object(plugins)) = installed.as_ref().and_then(|v| v.get("plugins")) else {
@@ -103,14 +90,11 @@ fn servers(src: &Sources<'_>) -> Map<String, Value> {
             }
         }
     }
-    // roundup's own server is the child's already.
     found.remove("roundup");
-    // A user server of that name never replaces the built-in.
     found.remove(COMPUTER_USE);
     found
 }
 
-/// The names that exist, by kind (`agent.extras`).
 pub fn available(src: &Sources<'_>) -> Extras {
     let named = |mut names: Vec<String>| {
         names.sort();
@@ -135,12 +119,9 @@ pub fn available(src: &Sources<'_>) -> Extras {
     }
 }
 
-/// Resolve `extras` against what exists. Every unknown name fails the call as `INVALID_PARAMS`,
-/// naming each with its kind.
 pub fn resolve(src: &Sources<'_>, extras: &Extras) -> Result<Delivery, RpcError> {
     let mut delivery = Delivery::default();
     let mut unknown = Vec::new();
-    // Each source is read only when a name needs it: most launches name no extra.
     let known_skills = if extras.skills.is_empty() {
         Vec::new()
     } else {
@@ -212,7 +193,6 @@ pub fn resolve(src: &Sources<'_>, extras: &Extras) -> Result<Delivery, RpcError>
     }
 }
 
-/// `a` and then the names of `b` it lacks.
 pub fn merged(a: &Extras, b: &Extras) -> Extras {
     let join = |a: &[String], b: &[String]| {
         let mut all = a.to_vec();
@@ -226,7 +206,6 @@ pub fn merged(a: &Extras, b: &Extras) -> Extras {
     }
 }
 
-/// LC7: a plugin folder of its own whose skills are the extras' skill folders.
 pub(super) fn skill_plugin(
     folder: &Path,
     skills: &[(String, PathBuf)],

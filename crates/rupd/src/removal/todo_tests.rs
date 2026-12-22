@@ -1,5 +1,3 @@
-//! Todo ownership and Home validation through the real Daemon route.
-
 use super::{tests::call, *};
 use serde_json::json;
 
@@ -141,7 +139,6 @@ async fn t13_move_checks_the_rail() {
     call(&daemon, "todo.move", json!({ "id": id, "home": r1 }))
         .await
         .unwrap();
-    // The first Todo event after the rejections is the move that succeeded.
     let first = match events.try_recv().unwrap().data {
         contracts::EventData::TodoUpdated(todo) => todo.home,
         event => panic!("expected Todo update, got {event:?}"),

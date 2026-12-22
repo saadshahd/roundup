@@ -6,7 +6,7 @@ import type { Emulator, EmulatorFactory, Size } from "./emulator";
 
 type Loader = () => Promise<EmulatorFactory>;
 
-/** The first Terminal's load and every later Terminal's reuse of it (R3800): xterm stays out of the entry until a Terminal mounts. */
+/** Loads on the first Terminal, so xterm stays out of the entry chunk until one mounts. */
 export const lazyEmulators = (load: Loader): EmulatorFactory => {
   let factory: Promise<EmulatorFactory> | undefined;
   const hosts = new WeakMap<HTMLElement, symbol>();
@@ -147,7 +147,6 @@ export const clearLegacyGpuTerminalFlag = (): void => {
   }
 };
 
-/** The App's Terminals: xterm (default) or the native GPU terminal when `roundup.gpuTerminal` is enabled, loaded by dynamic import on first mount. */
 export const lazyXtermEmulators = (scope?: string): EmulatorFactory =>
   lazyEmulators(() => isGpuTerminalEnabled()
     ? import("./nativeEmulator").then(module => module.createNativeGpuEmulators(undefined, scope))

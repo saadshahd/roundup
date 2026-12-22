@@ -1,4 +1,3 @@
-//! Attribution only: excludes scheduling, socket I/O, and Rail database/presentation work.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -51,7 +50,6 @@ fn main() {
     measure("daemon_envelope_json_macro", || {
         black_box(json!({"jsonrpc": "2.0", "id": 1, "result": black_box(&result)}))
     });
-    // Clone the input outside the timed envelope comparison below.
     let mut inputs: Vec<Value> = (0..3400).map(|_| result.clone()).collect();
     measure("daemon_envelope_move", || {
         let mut envelope = serde_json::Map::new();

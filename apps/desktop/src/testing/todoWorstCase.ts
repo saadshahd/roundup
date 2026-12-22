@@ -1,6 +1,5 @@
 import type { Controls } from "./seeds";
 
-/** U363: a harness-only switch that replaces the Todo fixture through the same calls as the user. */
 export const mountTodoWorstCase = (controls: Controls) => {
   const group = document.createElement("div");
   group.setAttribute("aria-label", "Todo fixture");

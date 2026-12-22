@@ -1,5 +1,3 @@
-//! CC1: an Agent whose context reaches the hand-off threshold is asked for its note at its next
-//! Stop, stopped once it wrote it, and replaced by a fresh Agent that starts from the note.
 use crate::call_it_a_day::{Day, NOTE_WAIT_MS};
 use crate::*;
 use contracts::{Event, EventData};
@@ -15,7 +13,6 @@ const START_WINDOW_MS: i64 = 60_000;
 const HANDOFF_FAILED: &str = "Hand-off did not start a fresh agent; its note is kept to pick up";
 const TAIL: u64 = 256 * 1024;
 
-/// What the Daemon keeps about each Agent's context, and which Agents are mid hand-off.
 #[derive(Default)]
 pub(crate) struct ContextWatch {
     used: parking_lot::Mutex<HashMap<String, u64>>,
@@ -115,14 +112,12 @@ enum Handed {
     Failed,
 }
 
-/// The size at which an Agent is asked for its note: `RUPD_HANDOFF_TOKENS`, kept in 100k to 120k.
 fn threshold(tuned: Option<u64>) -> u64 {
     tuned.map_or(DEFAULT_TOKENS, |n| {
         n.clamp(*TUNE_TOKENS.start(), *TUNE_TOKENS.end())
     })
 }
 
-/// The size after the latest assistant record at the end of a transcript.
 fn transcript_usage(path: &str) -> Option<u64> {
     let mut file = std::fs::File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
@@ -137,7 +132,6 @@ fn transcript_usage(path: &str) -> Option<u64> {
 }
 
 impl Daemon {
-    /// CC1: read the size an `agent.signal` carries; at a Stop over the threshold, hand off.
     pub(crate) fn watch_context(&self, params: &Value) {
         let (Some(id), Some(payload)) = (
             params.get("id").and_then(Value::as_str),
@@ -193,9 +187,6 @@ impl Daemon {
 }
 
 impl Day {
-    /// Asks `id` for its note, and once it is written stops `id` and starts its replacement.
-    /// `Unchanged` when no note came within `NOTE_WAIT_MS`; `Failed` when no start succeeded within
-    /// `START_WINDOW_MS` of the stop. A missing note is retried; only the last attempt starts without it.
     async fn hand_off(mut self, id: &str, reports: &Reports) -> Handed {
         self.ask(id).await;
         let due = self.agents.now() + NOTE_WAIT_MS;

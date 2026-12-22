@@ -1,5 +1,4 @@
-//! U7889a: the shell commands an Agent printed, read from its conversation record. Claude Code
-//! prints a fenced block without its fences, so the screen cannot say which lines were a block.
+//! Read from the conversation record: the screen drops code fences.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -16,8 +15,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const LABELS: [&str; 4] = ["sh", "bash", "zsh", "shell"];
 
-/// The commands of every shell block in one text, in order: a leading `$ ` dropped, a line
-/// ending in `\` joined with the next.
 fn commands_of(text: &str, out: &mut Vec<String>) {
     let mut shell = None;
     let mut pending: Option<String> = None;
@@ -53,8 +50,6 @@ fn commands_of(text: &str, out: &mut Vec<String>) {
     out.extend(pending);
 }
 
-/// Add the commands of every assistant text in `record` to `found`, each once; returns the lines
-/// parsed.
 fn collect(record: &[u8], found: &mut Vec<String>) -> usize {
     let mut parsed = 0;
     for line in record
@@ -85,33 +80,28 @@ fn collect(record: &[u8], found: &mut Vec<String>) -> usize {
     parsed
 }
 
-/// RWM1c: what one conversation record's last read found, so the next parses only what it gained.
 #[derive(Serialize, Deserialize)]
 struct Seen {
     inode: u64,
     len: u64,
     offset: u64,
     commands: Vec<String>,
-    /// The list the last Event carried, so an Event goes out only when the list differs.
     #[serde(skip)]
     told: Vec<String>,
-    /// TR8929e: when the last read that parsed bytes happened.
     read_at: Option<std::time::SystemTime>,
 }
 
 #[derive(Default)]
 pub(super) struct PrintedCache {
     records: Mutex<HashMap<PathBuf, Seen>>,
-    /// Where each saved conversation lives; resolving one starts the SDK's sidecar.
+    /// Cached: resolving one starts the SDK's sidecar.
     paths: Mutex<HashMap<String, PathBuf>>,
     parsed: AtomicUsize,
 }
 
-/// A printed-command list with the second it was read.
 type ReadList = (Vec<String>, Option<u64>);
 
 impl Seen {
-    /// TR8929c: where the Agent keeps what its last read left, so a restart parses only after it.
     fn path(dir: &Path, id: &str) -> Option<PathBuf> {
         id.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-')
@@ -127,15 +117,13 @@ impl Seen {
             return;
         };
         if let Ok(value) = serde_json::to_value(self) {
-            // A snapshot that cannot be written only costs the next restart a whole read.
+            // A lost snapshot only costs a whole read after restart.
             let _ = crate::launch_files::replace_file(&path, &value);
         }
     }
 }
 
 impl PrintedCache {
-    /// Bring the record at `path` up to date and hand its state to `take`. A record that grew is
-    /// parsed from where the last read ended; one that shrank or was replaced, whole.
     fn advance<T>(
         &self,
         stored: Option<(&Path, &str)>,
@@ -174,7 +162,7 @@ impl PrintedCache {
         file.seek(SeekFrom::Start(seen.offset)).map_err(fail)?;
         let mut gained = Vec::new();
         file.read_to_end(&mut gained).map_err(fail)?;
-        // Claude appends records; a concurrent incomplete last one belongs to the next read.
+        // Claude may be mid-append: parse only complete records.
         let end = gained
             .iter()
             .rposition(|b| *b == b'\n')
@@ -195,7 +183,6 @@ impl PrintedCache {
         Ok(take(seen))
     }
 
-    /// Every shell command the record at `path` printed, in order, each once.
     fn read(&self, stored: Option<(&Path, &str)>, path: &Path) -> Result<Vec<String>, RpcError> {
         self.advance(stored, path, |seen| seen.commands.clone())
     }
@@ -208,8 +195,6 @@ impl PrintedCache {
             .and_then(|seen| seen.read_at)
     }
 
-    /// OC8788d: the list, and the time of its read, when it differs from the last one this
-    /// returned, else none.
     fn changed(
         &self,
         stored: Option<(&Path, &str)>,
@@ -235,15 +220,12 @@ impl PrintedCache {
 }
 
 impl Launcher {
-    /// The shell commands the conversation `id` printed; a missing record is an error, as for
-    /// every read of a saved conversation.
     pub fn printed_commands(&self, cwd: &Path, id: &str) -> Result<Vec<String>, RpcError> {
         let dir = self.read_cache();
         let path = self.printed.path_of(self, cwd, id)?;
         self.printed.read(dir.map(|dir| (dir, id)), &path)
     }
 
-    /// TR8929e: as `printed_commands`, with the time of the read, in seconds since the Unix epoch.
     pub fn printed_commands_read(
         &self,
         cwd: &Path,
@@ -255,18 +237,14 @@ impl Launcher {
         Ok((commands, self.printed.read_at(&path).map(epoch_secs)))
     }
 
-    /// The commands of the record at `path`, read on from where the last read of it ended.
     pub fn printed_commands_at(&self, path: &Path) -> Result<Vec<String>, RpcError> {
         self.printed.read(None, path)
     }
 
-    /// TR8929e: when the read behind the list of the record at `path` happened.
     pub fn printed_read_at(&self, path: &Path) -> Option<std::time::SystemTime> {
         self.printed.read_at(path)
     }
 
-    /// OC8788d: the commands of the record at `path` when they differ from the last list this
-    /// returned for it, else none. The read's offset is kept with Agent `id`.
     pub fn printed_changed_at(&self, id: &str, path: &Path) -> Result<Option<ReadList>, RpcError> {
         let dir = self.read_cache();
         self.printed.changed(dir.map(|dir| (dir, id)), path)
