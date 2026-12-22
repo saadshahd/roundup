@@ -4,7 +4,7 @@ import { StorageRecovery } from "./window/StorageRecovery";
 import { createRoot } from "solid-js";
 import { render } from "@solidjs/web";
 import { App } from "./App";
-import { loadChunksOnIdle, whenIdle } from "./app/idleChunks";
+import { loadChunksOnIdle, loadScrollbars } from "./app/idleChunks";
 import { createReducedMotion } from "./app/reducedMotion";
 import { createTauriApp, followMaterial } from "./app/tauri";
 import { routeWebLinks } from "./app/webLinks";
@@ -90,7 +90,4 @@ void keystrokes?.start();
 
 loadChunksOnIdle();
 
-whenIdle(() => void import("./scrollHover").then(({ trackScrollbars }) => trackScrollbars(document)).catch(error => {
-  document.documentElement.setAttribute("data-scrollbars", "");
-  logFailure(copy.scrollbarsLoadLog, error);
-}));
+loadScrollbars();
