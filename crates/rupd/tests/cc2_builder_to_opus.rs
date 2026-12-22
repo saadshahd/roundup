@@ -187,3 +187,37 @@ async fn ar11_a_builder_routed_on_automatic_starts_on_sonnet() {
     let id = node["id"].as_str().unwrap();
     assert_eq!(model_of(&run, id).await.as_deref(), Some("sonnet"));
 }
+
+#[tokio::test]
+async fn ar11_a_door_routed_on_automatic_is_not_started_on_haiku() {
+    let run = Run::start_with(forge).await;
+    let door = run
+        .user
+        .request(
+            "rail.createWorkstream",
+            json!({"name":"team","parent":null}),
+        )
+        .await
+        .unwrap();
+    let id = door["id"].as_str().unwrap();
+    run.user
+        .request("rail.startDoor", json!({"id":id}))
+        .await
+        .unwrap();
+    assert_ne!(model_of(&run, id).await.as_deref(), Some("haiku"));
+}
+
+#[tokio::test]
+async fn ar11_a_start_naming_a_model_is_not_overridden_by_the_default() {
+    let run = Run::start_with(forge).await;
+    let node = run
+        .user
+        .request(
+            "agent.spawn",
+            json!({"name":"builder","cwd":run.dir.path(),"role":"job","model":"opus"}),
+        )
+        .await
+        .unwrap();
+    let id = node["id"].as_str().unwrap();
+    assert_eq!(model_of(&run, id).await.as_deref(), Some("opus"));
+}
