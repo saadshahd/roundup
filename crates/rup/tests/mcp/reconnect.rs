@@ -203,6 +203,7 @@ async fn m11683_a_daemon_back_within_the_wait_answers_the_call() {
     let result = shim.call("todo_list", json!({})).await;
 
     assert_eq!(result.is_error, Some(false));
+    assert!(!socket.with_file_name("pending-calls.json").exists());
     let _daemon = revived.await.unwrap();
 }
 
@@ -222,6 +223,9 @@ async fn m11683_a_daemon_still_gone_after_the_wait_fails_and_holds_one_call() {
     assert!(error_text(&result).contains("not sent"));
     assert!(started.elapsed() >= Duration::from_secs(3));
     assert!(started.elapsed() < Duration::from_secs(13));
+    let bytes = std::fs::read(socket.with_file_name("pending-calls.json")).unwrap();
+    let calls: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(calls.len(), 1);
 }
 
 #[tokio::test]
