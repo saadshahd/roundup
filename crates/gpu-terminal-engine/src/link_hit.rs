@@ -4,9 +4,7 @@ use std::sync::Arc;
 
 use ghostty_vt::{PointCoord, PointTag};
 use gpu_terminal_host::contract::{PrintedLink, Screen};
-use gpu_terminal_host::links::{
-    self, BoxRow, CellRef, GridCell, GridRow, LogicalLine, SuffixSource,
-};
+use gpu_terminal_host::links::{self, BoxRow, CellRef, GridCell, GridRow, SuffixSource};
 
 use crate::events::{HoverSegment, LinkHover};
 use crate::screen_view::ScreenView;
@@ -283,105 +281,28 @@ fn read_grid_row(view: &ScreenView, abs_row: usize, wrapped: bool) -> GridRow {
     }
 }
 
-fn boxed_hit(
-    view: &ScreenView,
-    line: &LogicalLine,
-    col: usize,
-    abs_row: usize,
-    suffixes: &dyn SuffixSource,
-) -> Option<LinkHit> {
+fn boxed_segments(view: &ScreenView, cells: &[CellRef]) -> Vec<HoverSegment> {
     let viewport_y = view.viewport_y();
     let visible_end = viewport_y.saturating_add(view.rows());
-    for found in links::find_targets(&line.text, true, suffixes) {
-        let Some(slice) = line.cells.get(found.start..found.end) else {
-            continue;
-        };
-        let mut clicked_head: Option<CellRef> = None;
-        let mut clicked_tail: Option<CellRef> = None;
-        for &cell in slice {
-            if cell.row != abs_row {
-                continue;
-            }
-            if clicked_head.is_none() {
-                clicked_head = Some(cell);
-            }
-            clicked_tail = Some(cell);
-        }
-        let (Some(head), Some(tail)) = (clicked_head, clicked_tail) else {
-            continue;
-        };
-        let first_col = head.col;
-        let last_col = tail.col + usize::from(tail.width).saturating_sub(1);
-        if !(first_col..=last_col).contains(&col) {
+    let mut segments: Vec<HoverSegment> = Vec::new();
+    for &cell in cells {
+        if cell.row < viewport_y || cell.row >= visible_end {
             continue;
         }
-
-        let mut segments: Vec<HoverSegment> = Vec::new();
-        for &cell in slice {
-            if cell.row < viewport_y || cell.row >= visible_end {
-                continue;
-            }
-            let view_row = cell.row - viewport_y;
-            let cell_end = cell.col.saturating_add(usize::from(cell.width).max(1));
-            if let Some(last) = segments.last_mut().filter(|seg| seg.row == view_row) {
-                last.start_col = last.start_col.min(cell.col);
-                last.end_col = last.end_col.max(cell_end);
-            } else {
-                segments.push(HoverSegment {
-                    row: view_row,
-                    start_col: cell.col,
-                    end_col: cell_end,
-                });
-            }
-        }
-        return Some(LinkHit {
-            printed: found.printed,
-            hover: LinkHover { segments },
-        });
-    }
-    None
-}
-
-fn logical_hit(
-    view: &ScreenView,
-    line: &LogicalLine,
-    cols: usize,
-    col: usize,
-    abs_row: usize,
-    suffixes: &dyn SuffixSource,
-) -> Option<LinkHit> {
-    for found in links::find_targets(&line.text, true, suffixes) {
-        let (Some(&from), Some(&to)) = (
-            line.cells.get(found.start),
-            line.cells.get(found.end.checked_sub(1)?),
-        ) else {
-            continue;
-        };
-        if abs_row < from.row || abs_row > to.row {
-            continue;
-        }
-        let first_col = if abs_row == from.row { from.col } else { 0 };
-        let last_col = if abs_row == to.row {
-            to.col + usize::from(to.width).saturating_sub(1)
+        let view_row = cell.row - viewport_y;
+        let cell_end = cell.col.saturating_add(usize::from(cell.width).max(1));
+        if let Some(last) = segments.last_mut().filter(|seg| seg.row == view_row) {
+            last.start_col = last.start_col.min(cell.col);
+            last.end_col = last.end_col.max(cell_end);
         } else {
-            cols.saturating_sub(1)
-        };
-        if !(first_col..=last_col).contains(&col) {
-            continue;
+            segments.push(HoverSegment {
+                row: view_row,
+                start_col: cell.col,
+                end_col: cell_end,
+            });
         }
-        let segments = wrapped_segments(
-            view,
-            (from.row, from.col),
-            (to.row, to.col),
-            usize::from(to.width).max(1),
-            cols,
-        );
-        return Some(LinkHit {
-            printed: found.printed,
-            hover: LinkHover { segments },
-        });
     }
-    None
+    segments
 }
 
 pub(crate) fn link_hit_at(
@@ -448,7 +369,12 @@ pub(crate) fn link_hit_at(
             .filter_map(|row| row.boxed.as_ref())
             .collect();
         let boxed = links::boxed_line(&rows, local_row)?;
-        return boxed_hit(view, &boxed, col, abs_row, suffixes);
+        let (printed, cells) = links::boxed_link_at(&boxed, col, abs_row, suffixes)?;
+        let segments = boxed_segments(view, cells);
+        return Some(LinkHit {
+            printed,
+            hover: LinkHover { segments },
+        });
     }
 
     let min_row = abs_row.saturating_sub(MAX_LINK_SCAN_ROWS);
@@ -470,5 +396,17 @@ pub(crate) fn link_hit_at(
     }
     let local_row = abs_row.saturating_sub(start);
     let logical = links::logical_line(&grid_rows, local_row)?;
-    logical_hit(view, &logical, cols, col, abs_row, suffixes)
+    let (printed, cells) = links::link_at(&logical, cols, col, abs_row, suffixes)?;
+    let (from, to) = (cells.first()?, cells.last()?);
+    let segments = wrapped_segments(
+        view,
+        (from.row, from.col),
+        (to.row, to.col),
+        usize::from(to.width).max(1),
+        cols,
+    );
+    Some(LinkHit {
+        printed,
+        hover: LinkHover { segments },
+    })
 }
