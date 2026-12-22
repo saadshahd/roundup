@@ -188,7 +188,7 @@ while True:
             .user
             .call(
                 "agent.spawn",
-                json!({"name":"child","cwd":self.dir.path(),"parent":self.door}),
+                json!({"name":"child","cwd":self.dir.path(),"parent":self.door,"engine":"claude-code"}),
             )
             .await
             .unwrap();
@@ -379,6 +379,8 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                 .env("ROUNDUP_DATA_DIR", data)
                 .env("ROUNDUP_CLAUDE_BIN", project.join("claude"))
                 .env("ROUNDUP_CODEX_BIN", project.join("codex"))
+                .env("ROUNDUP_OPENCODE_BIN", project.join("opencode"))
+                .env("ROUNDUP_AGY_BIN", project.join("agy"))
                 .env("ROUNDUP_RUP_BIN", rup)
                 .env("ROUNDUP_SIDECAR_DIR", project.join("unused-sidecar"))
                 .env("CLAUDE_CONFIG_DIR", project.join("config"))
