@@ -291,7 +291,7 @@ async fn u11246g_a_start_naming_no_engine_routes_automatic_and_ignores_a_saved_r
     run.user
         .request(
             "project.setModels",
-            json!({"roles":[{"role":"door","engine":"claude-code","model":"haiku","effort":null}]}),
+            json!({"roles":[{"role":"door","engine":"claude-code","model":"opus","effort":null}]}),
         )
         .await
         .unwrap();
@@ -300,5 +300,5 @@ async fn u11246g_a_start_naming_no_engine_routes_automatic_and_ignores_a_saved_r
         !door["route_reason"].as_str().unwrap_or_default().is_empty(),
         "{door}"
     );
-    assert_ne!(door["model"], "haiku", "{door}");
+    assert_ne!(door["model"], "opus", "{door}");
 }
