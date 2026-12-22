@@ -105,14 +105,10 @@ impl Git {
                 self.exec_on(&machine, &worktree.path, &command, remote::CHECK_LIMIT)
             }
             None => {
-                let mut command = match &self.shell {
-                    Some(shell) => {
-                        let mut command = rpc::busy::command(shell);
-                        command.arg("-l");
-                        command
-                    }
-                    None => rpc::busy::command("sh"),
-                };
+                let mut command = rpc::busy::command("sh");
+                if let Some(path) = self.shell.as_deref().and_then(login_path) {
+                    command.env("PATH", path);
+                }
                 command
                     .current_dir(&worktree.path)
                     .args(["-c", CHECK_SCRIPT, "sh", check])
@@ -180,4 +176,19 @@ impl Git {
         }
         self.run(project, &["rev-parse", &base_ref]).map_err(failed)
     }
+}
+
+fn login_path(shell: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
+    let output = rpc::busy::command(shell)
+        .args(["-l", "-c", "printenv PATH"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let line = text.lines().rev().find(|l| !l.trim().is_empty())?;
+    Some(line.trim().into())
 }
