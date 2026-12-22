@@ -40,8 +40,6 @@ it.skipIf(!captureDir("DV6"))("dv6_bound_share_pointer_and_keyboard_keep_identit
     await browser("open", `${real.base}/harness.html?view=workstreams&items=1&tabs=1&view=made&daemon=1`);
     await browser("wait", "--fn", "document.querySelectorAll('.made-row').length === 13");
     await capture("before");
-    // A browser has no native host menu. Preserve its selection boundary while the App,
-    // publication reader and clipboard calls run against the real Project.
     await browser("eval", `(async () => {
       const source = await (await fetch('/src/ask/AskBar.tsx')).text();
       const paths = source.split('"').filter(path => path.includes('/deps/'));
@@ -59,13 +57,11 @@ it.skipIf(!captureDir("DV6"))("dv6_bound_share_pointer_and_keyboard_keep_identit
       render(() => createComponent(App, { app, reducedMotion: () => true, clock: () => 0 }), root);
       window.__dv6.projectMenu = (await import('/src/testing/menuProbe.ts')).projectMenu;
     })()`);
-    // Deliver the native menu's published action through the host event seam.
     await browser("wait", "--fn", "window.__dv6.projectMenu.items.some(item => item.id === 'view:made' && item.enabled)");
     await evaluate("window.dispatchEvent(new CustomEvent('open-project-page', {detail:{path:window.__dv6.projectMenu.path,command:'view:made'}}))");
     await browser("wait", "--fn", "document.querySelectorAll('.made-row').length === 13");
     const row = `.made-row[data-deliverable="${record.id}"]`;
     await evaluate(`document.querySelector(${JSON.stringify(row)}).scrollIntoView({ block: 'center' })`);
-    // macOS sends contextmenu on press, then pointerup; Linux Chromium orders it later.
     await browser("eval", `(() => {
       const button = document.querySelector(${JSON.stringify(row)} + ' button');
       button.dispatchEvent(new PointerEvent('pointerdown', {pointerType:'mouse',button:2,buttons:2,bubbles:true}));

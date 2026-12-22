@@ -30,7 +30,6 @@ it.each([[1512, 950], [1280, 820]])("u4698d_refused_actions_keep_the_dense_docum
   await browser("focus", '.todo-detail-title textarea');
   await browser("press", "Escape");
   await browser("wait", '.todo-detail-title p');
-  // The title's failure stays until the user dismisses it (U7310d).
   await browser("click", '.app-toast [data-dismiss-failure]');
 
   await browser("click", '.todo-meta [aria-label="Priority"]');

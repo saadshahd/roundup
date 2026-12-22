@@ -8,7 +8,6 @@ const STRIP = ".rail-strip";
 
 const HANDLE = ".rail-toggle";
 
-/** U6228: while the Rail is a strip, a pointer resting on the strip or at the window's leading edge slides the full Rail out over the centre; leaving or Escape slides it back. Using the peeked Rail changes nothing: only an explicit expand opens it. */
 export const createRailPeek = (collapsed: Accessor<boolean>, region: () => Element | null) => {
   const [open, setOpen] = createSignal(false);
   const peeking = () => collapsed() && open();
@@ -17,7 +16,6 @@ export const createRailPeek = (collapsed: Accessor<boolean>, region: () => Eleme
 
   createEdgePeek({ edge: "leading", region, sensor: () => document.querySelector(STRIP), handle: HANDLE, state: { peeking, peek, unpeek } });
 
-  // Escape closes a peek from anywhere, the Terminal included, unless a Drawer, dialog or menu owns the key.
   registerKeys({ kind: "app" }, [{ action: CHORDS["rail.close-peek"], searchable: false,
     when: press => !press.defaultPrevented && press.key === "Escape" && peeking() && !layerOpen(true),
     capture: () => ({ available: peeking, invoke: unpeek }) }]);

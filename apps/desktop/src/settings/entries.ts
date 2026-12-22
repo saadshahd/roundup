@@ -1,7 +1,6 @@
 import type { Updates } from "../state/updates";
 import { copy } from "./copy";
 
-/** One control the Settings search can find: where it lives, and the words that match it. */
 export type Entry = {
   id: string;
   page: string;
@@ -9,20 +8,16 @@ export type Entry = {
   label: string;
   description: string;
   hiddenHint?: boolean;
-  /** A control a settings link can name, which the search does not list. */
   linkOnly?: boolean;
   when?: () => boolean;
 };
 
-/** What decides which entries are live: the open Project, the App's update facts (U7208a) and the terminal's numeric fields. */
 type Live = {
-  /** The Project the Project page is about. */
   viewed: () => string | null;
   updates: Updates;
   numericFields: readonly { name: string; label: string; hint: string }[];
 };
 
-/** The entries no live fact gates: shortcuts, Pads and appearance. */
 const shortcutAndLookEntries: Entry[] = [
   {
     id: "quickAdd",
@@ -61,7 +56,6 @@ const shortcutAndLookEntries: Entry[] = [
   },
 ];
 
-/** U5243a: every control the search ranks, whether its page is showing or not. */
 export const settingsEntries = ({
   viewed,
   updates,

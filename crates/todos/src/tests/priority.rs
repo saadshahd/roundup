@@ -1,4 +1,3 @@
-//! U4698c: optional Todo priority across public RPC and durable storage.
 use super::*;
 
 #[tokio::test]

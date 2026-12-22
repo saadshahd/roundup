@@ -47,7 +47,6 @@ const section = async (name: string) => {
   fireEvent.click(tab);
   await waitFor(() => expect(tab.getAttribute("aria-selected")).toBe("true"));
 
-  // Wait for the selected page to mount without scanning hidden pages for visibility.
   const panel = await screen.findByLabelText(name, { selector: '[role="tabpanel"]' });
   await waitFor(() => expect(panel.querySelector('[aria-busy="true"]')).toBeNull());
 
@@ -139,7 +138,6 @@ it("u3802_a_failed_list_shows_the_message_and_keeps_the_choice", async () => {
   expect(screen.getByRole("button", { name: "Model Model One" })).toBeTruthy();
 });
 
-// A number input holds no text that is not a number: a nonnumeric or nonfinite draft reads back empty.
 it.each([["300", "300"], ["2", "2"], ["not a number", ""], ["NaN", ""], ["Infinity", ""]])("u3803_a_bad_size_is_refused_and_changes_nothing_%s", async (invalid, shown) => {
   await mount();
   await commit("Font size", "17");
@@ -357,7 +355,6 @@ it("u4687c_a_failed_save_keeps_its_revision_and_a_newer_edit", async () => {
   fireEvent.input(input, { target: { value: "1.25" } });
   fireEvent.keyDown(input, { key: "Enter" });
   await screen.findByText(/Cannot save settings/);
-  // A number field refuses letters (accepted behaviour), so the newer edit is a number.
   fireEvent.input(input, { target: { value: "1.75" } });
   await waitFor(() => {
     const drafts = JSON.parse(localStorage.getItem("roundup:drafts:app-settings")!).drafts;

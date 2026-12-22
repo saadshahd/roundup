@@ -62,8 +62,7 @@ impl Shared {
         owner: Option<&str>,
         pane_readable: bool,
     ) -> Result<(), RpcError> {
-        let _ = pane_readable;
-        if actor.kind != contracts::ActorKind::Agent || owner.is_some() {
+        if actor.kind != contracts::ActorKind::Agent || owner.is_some() || pane_readable {
             return Ok(());
         }
         let own = crate::rail::agent_id(&actor.id)

@@ -2,11 +2,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { chromePath, openPage } from "../testing/chromePage";
 import type { ChromePage } from "../testing/chromePage";
 
-/** U502 in a real Chromium: the shared Splitter reads real geometry, so widths, keys and drags are observed in the rendered App. */
-
 const found = chromePath();
 
-// A missing browser skips only off CI: on CI the claim must be checked, never silently dropped.
 const run = found || process.env["CI"] ? describe : describe.skip;
 
 const SHIFT = 8;
@@ -21,7 +18,6 @@ beforeAll(async () => {
   page = await openPage(found);
 }, 90_000);
 
-// Widths persist per Project: a test must not leave its width for the next.
 afterEach(async () => {
   await page.call(`() => localStorage.clear()`);
 });
@@ -37,16 +33,13 @@ type Edge = (typeof EDGES)[keyof typeof EDGES];
 const load = async (width: number) => {
   await page.load("/harness.html?view=workstreams&items=1&tabs=1&seed=tree-40", width, 800);
   await page.until(`() => Boolean(document.querySelector('.rail-actions button')) && Boolean(document.querySelector('[aria-label="Resize Bench"]'))`);
-  // Count each committed write of the saved widths, the one place a commit leaves a trace.
   await page.call(`() => { window.__commits = 0; const set = Storage.prototype.setItem; Storage.prototype.setItem = function (key, value) { if (String(key).startsWith('roundup:viewer')) window.__commits += 1; return set.call(this, key, value); }; }`);
 };
 
 const commits = () => page.call<number>(`() => window.__commits`);
 
-// The width in px is the separator's `aria-valuetext`; its `aria-valuenow` is the percent of the window.
 const value = (edge: Edge) => page.call<number>(`() => parseInt(document.querySelector('[aria-label="${edge.label}"]').getAttribute("aria-valuetext"))`);
 
-// Starts at the control just before the edge in Tab order, so one real Tab must land on the edge.
 const tabTo = async (edge: Edge) => {
   await page.call(`() => {
     const tabbable = [...document.querySelectorAll('a[href], button, input, textarea, select, [tabindex]')].filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0);
@@ -97,7 +90,6 @@ run("u502 resize edges use the shared Splitter", () => {
     await settled(EDGES.rail, 412);
     await page.press("End", "End");
     await settled(EDGES.rail, 480);
-    // U6228: Home takes the Rail below its minimum, which collapses it to the strip.
     await page.press("Home", "Home");
     await settled(EDGES.rail, 56);
     await page.press("Enter", "Enter");
@@ -142,7 +134,6 @@ run("u502 resize edges use the shared Splitter", () => {
     expect(await commits()).toBe(1);
     await drag(EDGES.rail, 900, "release");
     await settled(EDGES.rail, 480);
-    // U6228: a drag under the minimum collapses the Rail to the strip, where an Escape drag keeps it.
     await drag(EDGES.rail, -900, "release");
     await settled(EDGES.rail, 56);
 
@@ -163,23 +154,18 @@ run("u502 resize edges use the shared Splitter", () => {
     await load(1280);
     await page.call(`() => document.querySelector('.rail [data-id="agent-4"] .name').click()`);
     await page.until(`() => document.querySelector(".xterm-screen")`);
-    // emulator.ts resolves ready after loading and measuring the effective font;
-    // that initial fit must finish before measuring only the user's drag.
     await page.call(`() => window.__terminals.get('t-agent-4').ready`);
-    // Font readiness in screens.ts sends the first fit after xterm mounts; frames alone can count it as a drag refit.
     await page.until(`() => window.__fake.app.calls.some((call) => call.method === "terminal.resize" && call.params.id === "t-agent-4")`);
 
     const frames = () => page.call(`() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
     const resizes = () => page.call<number>(`() => window.__fake.app.calls.filter((call) => call.method === "terminal.resize").length`);
 
-    // Each drag refits the Terminal once, after the release, never while the button is pressed.
     for (const [edge, by, width] of [[EDGES.rail, 72, 420], [EDGES.shelf, -100, 420]] as const) {
       await frames();
 
       const before = await resizes();
 
       await drag(edge, by, "release", async () => {
-        // Live output redraws xterm during a drag; its render callback must obey the same fit guard as the host observer.
         await page.call(`() => window.__fake.app.emitOutput("t-agent-4", "U502 ${edge.label}\\r\\n")`);
         await page.until(`() => window.__terminals.get("t-agent-4").serialize().data.includes("U502 ${edge.label}")`);
         await frames();

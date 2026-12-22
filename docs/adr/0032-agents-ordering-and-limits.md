@@ -277,7 +277,7 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 ### Reach
 
 - The user's questions and permission prompts stay in the requesting Agent's Terminal (A3564a): no Agent types into a Terminal while its Agent waits on the user, and the Daemon never types an answer. An Agent's bytes complete before the write returns.
-- An Agent may act on any node but itself (AP4), and its own pane stays refused. A Terminal is readable by the Agent that owns it, sits in its Workstream or has it in Reach; an ownerless pane only by the Agent that started it (M13, B54).
+- An Agent may act on any node but itself (AP4), and may read its own pane but not write, kill or close it (AP9). A Terminal is readable by the Agent that owns it, sits in its Workstream or has it in Reach; an ownerless pane only by the Agent that started it (M13, B54).
 - An Agent may not set a Route that lifts its own hold (M14).
 
 ### Rail removal

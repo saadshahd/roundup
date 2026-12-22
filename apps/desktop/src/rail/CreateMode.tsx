@@ -37,7 +37,6 @@ export const CreateMode = (props: { onClose: () => void; onCreated: (id: string,
   const line = dismissable(() => [failure(), drafts.problem() ? copy.railDraftRetention(project.name, copy.modeWord, drafts.problem()!.operation) : null].filter(Boolean).join(" "));
   const dismissLine = () => { setFailure(null); line.dismiss(); };
 
-  /** A send that did not apply shows why; true when it applied. */
   const shown = <R,>(sent: Sent<R>): sent is Extract<Sent<R>, { kind: "applied" }> => {
     if (sent.kind === "refused") setFailure(plainFailure(sent.error));
     else if (sent.kind === "unknown") setFailure(copy.railDraftUnknown(project.name));
@@ -50,11 +49,9 @@ export const CreateMode = (props: { onClose: () => void; onCreated: (id: string,
     setBusy(true);
     const added = rail.adding();
     const saved = value();
-    // U5991a: the Mode's Row shows now; the refreshed tree or a failure lifts it.
     const lift = saved.id === null ? rail.drawNew("agent", saved.name.trim(), null) : null;
 
     try {
-      // Create is the owner's own send, so a recovered form goes too.
       field.save();
       let id = saved.id;
 

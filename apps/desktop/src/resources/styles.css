@@ -1,11 +1,7 @@
-/* Keep "styles.css" in the name: vite.config.ts loads only CSS files matching it. */
-
-/* Hints share the Terminal bar and reserve no separate row. */
 :root {
   --hint-row-height: var(--length-zero);
 }
 
-/* U444, U2340c: the centre's last line, one line the Terminal's width; it holds its height empty or filled, so the Terminal never moves. */
 .resource-strip {
   position: relative;
   display: grid;
@@ -23,12 +19,10 @@
   font-size: var(--text-small);
 }
 
-/* An unrequested changes control leaves no empty inspection band above navigation. */
 .resource-strip:empty {
   display: none;
 }
 
-/* Each part stays whole; a value is never split from its icon (D10). */
 .resource-strip .resource-agent {
   display: flex;
   align-items: center;
@@ -36,7 +30,6 @@
   white-space: nowrap;
 }
 
-/* U469: resource groups keep their width beside the scrolling tabs. */
 .resource-agent {
   flex: none;
 }
@@ -52,12 +45,10 @@
   gap: var(--space-1);
 }
 
-/* U444: tabular figures keep digits steady without opening the icon gap. */
 .resource-num {
   font-variant-numeric: tabular-nums;
 }
 
-/* The name is for a screen reader; the icon speaks to the eye. */
 .resource-name {
   position: absolute;
   width: var(--hairline-width);
@@ -67,7 +58,6 @@
   white-space: nowrap;
 }
 
-/* Selected-Agent resources fit beside long Terminal names without changing the bar's height, below the hint line (U2230b). */
 .terminal-tabs-host {
   align-self: stretch;
   grid-column: 1;
@@ -85,7 +75,6 @@
   grid-row: 2;
 }
 
-/* U2340c: the tab region is the bar's one line and scrolls inside it. */
 .resource-strip .terminal-tabs {
   height: 100%;
   padding-block: 0;
@@ -93,7 +82,6 @@
   scrollbar-width: none;
 }
 
-/* Hints use only the room left by the tabs and controls; whole trailing hints hide. */
 .hint[hidden] {
   display: none;
 }

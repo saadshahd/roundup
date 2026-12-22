@@ -14,7 +14,6 @@ it.each([[1512, 950], [1280, 820]])("u4698d_rich_body_saves_the_selected_todo_an
   await browser("wait", "--fn", "window.getSelection()?.isCollapsed === false");
   await browser("press", "Backspace");
   await settle();
-  // The body saves as it is typed (U7641a): while the Daemon refuses, the failure shows and the typed text stays; the next change after it accepts sends the whole text.
   await evaluate(`(() => {
     const { app, refusal } = window.__fake;
     const accept = app.handlers['todo.update'];

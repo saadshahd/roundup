@@ -11,7 +11,6 @@ import { copy } from "./copy";
 import { USER } from "./owner";
 import { deferred, openShelf, padOf, RpcError, waitForReload, writeAdopted } from "./padsFixture";
 
-// Issue #3597 explicitly substitutes the editor binding through its PadEditorHandle contract; capture, submission, RPC and settlement stay real.
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("./PadRichEditor", () => ({ default: (props: ComponentProps<typeof PadRichEditor>) => {
   let text = untrack(() => props.text);
@@ -43,7 +42,6 @@ const open = async (recovery = false) => {
   const setup = await openShelf([original, other]);
   const acknowledged = vi.fn();
   const lateFailure = vi.fn();
-  // openShelf's DrawerHost keeps the same App/Project owner through closure.
 
   const retained = recovery ? setup.connected.drafts.edit({ surface: "pads", object: original.incarnation, recipient: null }, { originalName: "notes", source: "retained", base: "old", baseRevision: 1 }, null, "ordinary", null).draft : null;
   flush();
@@ -56,7 +54,6 @@ const open = async (recovery = false) => {
 
   setup.connected.drawer.open(() => <ConnectedProjectContext value={setup.connected}><Body /></ConnectedProjectContext>, "key");
 
-  // PW11: a Pad with text opens as its walk; a kept draft opens in Edit.
   if (!retained) fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
 
   const field = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Pad body" });
@@ -143,7 +140,6 @@ it.each(["failed", "closed-failed", "unknown", "mapping", "discard"])("p3557c_fa
   expect(acknowledged).not.toHaveBeenCalled();
 });
 
-// Recovery is a read of retained work; only its explicit resumed write can acknowledge.
 it.each([false, true])("p3557c_failure_lifetime_recovery_acknowledges_only_resumed_write_%s", async close => {
   const { app, connected, original, acknowledged } = await open(true);
   const reply = deferred<Pad>();

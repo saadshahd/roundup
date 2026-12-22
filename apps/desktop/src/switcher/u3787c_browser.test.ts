@@ -36,7 +36,6 @@ const observeName = async (run: (observer: NameObserver) => Promise<void>) => {
     return result.data.result;
   };
 
-  // One CLI connection for several commands, run in order and stopped at the first failure.
   const batch = (commands: string[][]) => new Promise<{ result: { result?: unknown } }[]>((resolve, reject) => {
     const child = spawn(executable, ["--session", session, "--json", "batch", "--bail"], { timeout: 25_000 });
     let stdout = "";
@@ -85,7 +84,6 @@ const observeName = async (run: (observer: NameObserver) => Promise<void>) => {
     await browser("set", "viewport", "1280", "800");
     await browser("set", "media", "dark");
     await browser("wait", "--fn", "!!window.__fake && !!document.querySelector('.rail-row[data-id=backend]')");
-    // This observer tests actions in backend, independently of native attention routing.
     await read("window.__fake.setStatus('migrate', 'idle', 'idle')");
     await browser("click", ".rail-row[data-id=backend]");
     await browser("wait", "--fn", "document.querySelector('.rail-row[data-id=backend]')?.hasAttribute('data-selected')");
@@ -96,7 +94,6 @@ const observeName = async (run: (observer: NameObserver) => Promise<void>) => {
   }
 };
 
-// Normal reads may continue while Name is focused; only effects would violate navigation.
 const effects = "window.__fake.app.calls.filter(c=>/\\.(spawn|create|open|write|remove|delete|send|assign|setAuto)$/.test(c.method))";
 
 const selection = "[...document.querySelectorAll('.rail-row[data-selected]')].map(e=>e.dataset.id)";
@@ -146,7 +143,6 @@ it.each(["destination", "action"] as const)("u4682_enter_activates_only_the_row_
     const index = values.indexOf(target);
     expect(index).toBeGreaterThan(0);
 
-    // Approach from both directions, so Enter cannot accidentally use a stale down-arrow row.
     for (const value of values.slice(1, index + 2)) {
       await batch([["press", "ArrowDown"], highlighted(value)]);
     }

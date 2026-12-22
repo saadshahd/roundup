@@ -57,7 +57,6 @@ it.each([false, true])("u5575a_headings_fold_only_their_sections editable=%s", {
       await browser("focus", selector);
 
       for (const open of [false, true]) {
-        // Act, settle and read one editor state per input in one connection, with all queries scoped to that editor.
         const [, , reading] = await batch([
           input === "pointer" ? ["click", selector] : ["press", input === "Return" ? "Enter" : "Space"],
           ["wait", "--fn", `document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-expanded') === '${open}'`],
