@@ -1,7 +1,7 @@
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { type Filter, laneOf, type Lane, pointsUsed, shows } from "./model.ts";
-import type { Failure, Read, Ticket } from "./twg.ts";
+import type { Access, Failure, Read, Ticket } from "./rest.ts";
 
 export type Linked = { readonly name: string; readonly state: string };
 
@@ -15,12 +15,34 @@ const COLUMNS: readonly { readonly id: Lane; readonly title: string }[] = [
 	{ id: "review", title: "In review" },
 ];
 
-const LINE = {
-	missing: "twg is not installed: install the Teamwork Graph CLI and run `twg login`.",
-	"signed-out": "twg is signed out: run `twg login`.",
-} as const;
+const MAX_ELEMENTS = 500;
 
-const lineOf = (failure: Failure): string => (failure.kind === "failed" ? `Jira could not be read: ${failure.line}` : LINE[failure.kind]);
+const MAX_TEXT = 200;
+
+const ROW_ELEMENTS = 4;
+
+const SETTING = { site: "site", email: "email", projectKey: "project key", apiToken: "API token" } as const satisfies Record<keyof Access, string>;
+
+const lineOf = (failure: Failure): string => {
+	switch (failure.kind) {
+		case "unset":
+			return `Add to Jira's Settings: ${failure.missing.map((name) => SETTING[name]).join(", ")}.`;
+		case "signed-out":
+			return "Jira refused the email or API token: check both in Jira's Settings.";
+		case "forbidden":
+			return `Your Jira account may not read this: ${failure.line}`;
+		case "unreachable":
+			return `Jira could not be reached at ${failure.line}`;
+		case "failed":
+			return `Jira could not be read: ${failure.line}`;
+	}
+};
+
+const clip = (text: string): string => {
+	const letters = [...text];
+
+	return letters.length <= MAX_TEXT ? text : `${letters.slice(0, MAX_TEXT - 1).join("")}…`;
+};
 
 const toneOf = (state: string): Extract<Element, { kind: "chip" }>["tone"] => (state === "waiting" ? "waiting" : state === "failed" ? "fault" : state === "done" ? "pass" : "neutral");
 
@@ -35,10 +57,9 @@ const dotOf = (elements: Panel["elements"], id: string, linked: Linked | undefin
 const pointsText = (ticket: Ticket): string => (ticket.points === null ? "" : `${ticket.points}`);
 
 const heading = (read: Read): string => {
-	const used = pointsUsed(read.sprint.tickets);
-	const points = read.sprint.capacity === null ? `${used} pts` : `${used}/${read.sprint.capacity} pts`;
+	if (read.sprint === null) return "No active sprint";
 
-	return `${read.sprint.name} · ends ${read.sprint.end} · ${points}`;
+	return `${read.sprint.name} · ends ${read.sprint.end} · ${pointsUsed(read.sprint.tickets)} pts`;
 };
 
 const card = (elements: Panel["elements"], ticket: Ticket, linked: Linked | undefined): string => {
@@ -47,8 +68,8 @@ const card = (elements: Panel["elements"], ticket: Ticket, linked: Linked | unde
 
 	elements[id] = {
 		kind: "card",
-		title: ticket.summary,
-		slots: [{ text: ticket.status }, { text: ticket.key }, { text: linked?.name ?? "" }, { text: pointsText(ticket) }, { text: ticket.assignee ?? "" }, dot === null ? { text: "" } : { chip: dot }],
+		title: clip(ticket.summary),
+		slots: [{ text: ticket.status }, { text: ticket.key }, { text: linked?.name ?? "" }, { text: pointsText(ticket) }, { text: ticket.assignee?.name ?? "" }, dot === null ? { text: "" } : { chip: dot }],
 	};
 
 	return id;
@@ -57,11 +78,11 @@ const card = (elements: Panel["elements"], ticket: Ticket, linked: Linked | unde
 const row = (elements: Panel["elements"], ticket: Ticket, linked: Linked | undefined, ticked: boolean): string => {
 	const id = `row-${ticket.key}`;
 	const dot = dotOf(elements, `${id}-dot`, linked);
-	const meta = [linked?.name ?? "", pointsText(ticket), ticket.assignee ?? ""].join(" · ");
+	const meta = [linked?.name ?? "", pointsText(ticket), ticket.assignee?.name ?? ""].join(" · ");
 
 	elements[`${id}-meta`] = { kind: "text", text: meta };
 	elements[`${id}-tick`] = { kind: "button", label: ticked ? "Ticked" : "Tick", action: { name: "jira.tick", args: { key: ticket.key } } };
-	const made: Extract<Element, { kind: "wait-row" }> = { kind: "wait-row", icon: "clock", title: `${ticket.key} ${ticket.summary}`, children: [`${id}-meta`, `${id}-tick`] };
+	const made: Extract<Element, { kind: "wait-row" }> = { kind: "wait-row", icon: "clock", title: clip(`${ticket.key} ${ticket.summary}`), children: [`${id}-meta`, `${id}-tick`] };
 
 	if (dot !== null) made.chip = dot;
 
@@ -70,7 +91,7 @@ const row = (elements: Panel["elements"], ticket: Ticket, linked: Linked | undef
 	return id;
 };
 
-const one = (text: string): Panel => ({ root: "root", elements: { root: { kind: "stack", children: ["line"] }, line: { kind: "text", text } } });
+const one = (text: string): Panel => ({ root: "root", elements: { root: { kind: "stack", children: ["line"] }, line: { kind: "text", text: clip(text) } } });
 
 export const panelOf = (view: View): Panel => {
 	if ("failure" in view) return one(lineOf(view.failure));
@@ -78,8 +99,9 @@ export const panelOf = (view: View): Panel => {
 	const { read, filter, linked, ticked } = view;
 	const elements: Panel["elements"] = {};
 	const children = ["head", "filter-mine", "filter-all"];
-	const shown = read.sprint.tickets.filter((ticket) => shows(ticket, read.owner, filter));
-	const hidden = read.sprint.tickets.length - shown.length;
+	const inSprint = read.sprint?.tickets ?? [];
+	const shown = inSprint.filter((ticket) => shows(ticket, read.owner, filter));
+	const hidden = inSprint.length - shown.length;
 
 	elements.head = { kind: "heading", text: heading(read) };
 	elements["filter-mine"] = { kind: "button", label: "Mine + unassigned", action: { name: "jira.filter", args: { filter: "mine" } } };
@@ -102,7 +124,15 @@ export const panelOf = (view: View): Panel => {
 	elements["backlog-head"] = { kind: "heading", text: "Backlog" };
 	children.push("done", "backlog-head");
 
-	for (const ticket of read.backlog) children.push(row(elements, ticket, linked[ticket.key], ticked.has(ticket.key)));
+	const room = Math.floor((MAX_ELEMENTS - Object.keys(elements).length - 2) / ROW_ELEMENTS);
+	const rows = read.backlog.slice(0, room);
+
+	for (const ticket of rows) children.push(row(elements, ticket, linked[ticket.key], ticked.has(ticket.key)));
+
+	if (rows.length < read.backlog.length) {
+		elements["backlog-more"] = { kind: "text", text: `${read.backlog.length - rows.length} more in Jira` };
+		children.push("backlog-more");
+	}
 
 	elements.root = { kind: "stack", children };
 

@@ -1,52 +1,96 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBoard, type Host } from "../src/board.ts";
 import { panelOf } from "../src/panel.ts";
-import { readJira, spawnTwg, type Exec } from "../src/twg.ts";
+import { type Access, createJira, type Jira, type Send } from "../src/rest.ts";
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 
-type Raw = { key: string; summary: string; status: { name: string; category: string }; points?: number | null; assignee?: { id: string } | null; url?: string };
+type Raw = { key: string; summary: string; status: string; category: string; points: number | null; assignee: { accountId: string; displayName: string } | null };
 
-const raw = (key: string, status: string, category: string, over: Partial<Raw> = {}): Raw => ({ key, summary: `Do ${key}`, status: { name: status, category }, points: 2, assignee: null, url: `https://jira/${key}`, ...over });
+const ME = { accountId: "me", displayName: "Mo" };
 
-type RawSprint = { name: string; end: string; capacity: number | null; tickets: Raw[] };
+const raw = (key: string, status: string, category: string, over: Partial<Raw> = {}): Raw => ({ key, summary: `Do ${key}`, status, category, points: 2, assignee: null, ...over });
 
-const SPRINT: RawSprint = { name: "Sprint 7", end: "2026-12-30", capacity: 10, tickets: [raw("A-1", "To Do", "new", { assignee: { id: "me" } }), raw("A-2", "Doing", "indeterminate", { assignee: { id: "me" } }), raw("A-3", "Code Review", "indeterminate"), raw("A-4", "Verify", "indeterminate"), raw("A-5", "Done", "done"), raw("A-6", "To Do", "new", { assignee: { id: "other" }, points: 3 })] };
+type RawSprint = { name: string; endDate: string; tickets: Raw[] };
 
-const BACKLOG = { tickets: [raw("B-1", "To Do", "new"), raw("B-2", "To Do", "new", { assignee: { id: "me" }, points: null })] };
+const SPRINT: RawSprint = { name: "Sprint 7", endDate: "2026-12-30T12:00:00.000Z", tickets: [raw("A-1", "To Do", "new", { assignee: ME }), raw("A-2", "Doing", "indeterminate", { assignee: ME }), raw("A-3", "Code Review", "indeterminate"), raw("A-4", "Verify", "indeterminate"), raw("A-5", "Done", "done"), raw("A-6", "To Do", "new", { assignee: { accountId: "other", displayName: "Oz" }, points: 3 })] };
 
-type Answers = Record<string, typeof SPRINT | typeof BACKLOG | { id: string }>;
+const BACKLOG: Raw[] = [raw("B-1", "To Do", "new"), raw("B-2", "To Do", "new", { assignee: ME, points: null })];
 
-const replies = (over: { sprint?: typeof SPRINT; backlog?: typeof BACKLOG } = {}) => ({
-	"jira sprint active --json": over.sprint ?? SPRINT,
-	"jira backlog --json": over.backlog ?? BACKLOG,
-	"whoami --json": { id: "me" },
-});
+const ACCESS: Access = { site: "https://acme.atlassian.net/", email: "mo@acme.test", projectKey: "a", apiToken: "s3cret-token" };
 
-const fixture = (answers: Answers): Exec & { calls: string[] } => {
-	const calls: string[] = [];
+const BOARD = { id: 12, name: "A board", type: "simple", location: { projectId: 900, projectKey: "A" } };
 
-	const exec = async (args: readonly string[]) => {
-		calls.push(args.join(" "));
+const POINTS = "customfield_10016";
 
-		return { code: 0, stdout: JSON.stringify(answers[args.join(" ")]), stderr: "" };
+const SERVER_PAGE = 50;
+
+type Site = { sprints: RawSprint[]; backlog: Raw[]; boards: object[]; configuration: object; fields: object[]; pointsField: string };
+
+const SITE: Site = { sprints: [SPRINT], backlog: BACKLOG, boards: [BOARD], configuration: { id: 12, estimation: { type: "field", field: { fieldId: POINTS, displayName: "Story point estimate" } } }, fields: [], pointsField: POINTS };
+
+const issuesOf = (tickets: Raw[], url: URL, pointsField: string) => {
+	const startAt = Number(url.searchParams.get("startAt"));
+	const asked = url.searchParams.get("fields")?.split(",") ?? [];
+
+	const issues = tickets.slice(startAt, startAt + SERVER_PAGE).map((ticket, index) => {
+		const all = Object.entries({ summary: ticket.summary, assignee: ticket.assignee, status: { name: ticket.status, id: "3", statusCategory: { key: ticket.category, name: ticket.category } }, [pointsField]: ticket.points });
+
+		return { id: `${startAt + index}`, key: ticket.key, fields: Object.fromEntries(all.filter(([name]) => asked.includes(name))) };
+	});
+
+	return { startAt, maxResults: SERVER_PAGE, total: tickets.length, issues };
+};
+
+const answerOf = (site: Site, url: URL): object | undefined => {
+	const sprint = site.sprints[0];
+
+	const answers = new Map<string, () => object>(Object.entries({
+		"/rest/api/3/myself": () => ({ ...ME, emailAddress: ACCESS.email }),
+		"/rest/api/3/field": () => site.fields,
+		"/rest/agile/1.0/board": () => ({ maxResults: SERVER_PAGE, startAt: 0, isLast: true, values: url.searchParams.get("projectKeyOrId") === "A" ? site.boards : [] }),
+		"/rest/agile/1.0/board/12/configuration": () => site.configuration,
+		"/rest/agile/1.0/board/12/sprint": () => ({ maxResults: SERVER_PAGE, startAt: 0, isLast: true, values: url.searchParams.get("state") === "active" && sprint !== undefined ? [{ id: 48, state: "active", name: sprint.name, startDate: "2026-12-16T12:00:00.000Z", endDate: sprint.endDate, goal: "", originBoardId: 12 }] : [] }),
+		"/rest/agile/1.0/sprint/48/issue": () => issuesOf(sprint?.tickets ?? [], url, site.pointsField),
+		"/rest/agile/1.0/board/12/backlog": () => issuesOf(site.backlog, url, site.pointsField),
+	}));
+
+	return answers.get(url.pathname)?.();
+};
+
+type Call = { url: URL; init: RequestInit };
+
+const serve = (over: Partial<Site> = {}): Send & { calls: Call[] } => {
+	const calls: Call[] = [];
+
+	const send: Send = async (to, init) => {
+		const url = new URL(to);
+
+		calls.push({ url, init });
+
+		const answer = answerOf({ ...SITE, ...over }, url);
+
+		return answer === undefined ? Response.json({ errorMessages: [`no ${url.pathname}`] }, { status: 404 }) : Response.json(answer);
 	};
 
-	return Object.assign(exec, { calls });
+	return Object.assign(send, { calls });
 };
 
-const panelFor = async (answers: Answers = replies(), filter: "mine" | "all" = "mine"): Promise<Panel> => {
-	const exec = fixture(answers);
-	const read = await readJira(exec);
+const jiraOf = (send: Send, over: Partial<Access> = {}): Jira => createJira(async () => ({ ...ACCESS, ...over }), send);
 
-	if (!read.ok) throw new Error("fixture read failed");
+const readsOf = (calls: Call[]): number => calls.filter(({ url }) => url.pathname.endsWith("/backlog")).length;
 
-	return panelOf({ read: read.value, filter, linked: {}, ticked: new Set() });
+const readOf = async (over: Partial<Site> = {}) => {
+	const read = await jiraOf(serve(over)).read();
+
+	if (!read.ok) throw new Error(JSON.stringify(read.failure));
+
+	return read.value;
 };
+
+const panelFor = async (over: Partial<Site> = {}, filter: "mine" | "all" = "mine"): Promise<Panel> => panelOf({ read: await readOf(over), filter, linked: {}, ticked: new Set() });
 
 const el = <K extends Element["kind"]>(panel: Panel, id: string, kind: K): Extract<Element, { kind: K }> => {
 	const found = panel.elements[id];
@@ -79,63 +123,62 @@ const memory = (kept: Kept = { filter: null, links: {} }, writes: unknown[] = []
 	setLinks: async (links) => void ((kept.links = { ...links }), writes.push(links)),
 });
 
-const twgOnPath = (script: string): void => {
-	const dir = mkdtempSync(join(tmpdir(), "jira-twg-"));
-
-	writeFileSync(join(dir, "twg"), `#!/bin/sh\n${script}\n`);
-	chmodSync(join(dir, "twg"), 0o755);
-	vi.stubEnv("PATH", `${dir}:/usr/bin:/bin`);
-};
-
 afterEach(() => {
-	vi.unstubAllEnvs();
+	vi.restoreAllMocks();
 	vi.useRealTimers();
 });
 
 describe("JR1", () => {
-	it("jr1_every_jira_call_is_one_twg_run", async () => {
-		twgOnPath(`echo "$@" >> "$TWG_LOG"; case "$*" in *sprint*) echo '${JSON.stringify(SPRINT)}';; *backlog*) echo '${JSON.stringify(BACKLOG)}';; *) echo '{"id":"me"}';; esac`);
-		const log = join(mkdtempSync(join(tmpdir(), "jira-log-")), "calls");
+	it("jr1_every_call_is_a_signed_get_to_the_owners_site", async () => {
+		const send = serve();
 
-		vi.stubEnv("TWG_LOG", log);
+		await jiraOf(send).read();
 
-		const read = await readJira(spawnTwg);
-
-		expect(read.ok).toBe(true);
-
-		const calls = readFileSync(log, "utf8").trim().split("\n").toSorted();
-
-		expect(calls).toEqual(["jira backlog --json", "jira sprint active --json", "whoami --json"]);
+		expect(new Set(send.calls.map(({ url }) => url.origin))).toEqual(new Set(["https://acme.atlassian.net"]));
+		expect(send.calls.every(({ init }) => init.method === undefined && init.body === undefined)).toBe(true);
+		expect(new Set(send.calls.map(({ init }) => new Headers(init.headers).get("authorization")))).toEqual(new Set([`Basic ${btoa("mo@acme.test:s3cret-token")}`]));
 	});
 
-	it("jr1_no_token_is_stored_or_logged", async () => {
-		twgOnPath(`echo '${JSON.stringify(SPRINT)}'`);
-		vi.stubEnv("ATLASSIAN_TOKEN", "s3cret-token");
+	it("jr1_the_token_is_a_secret_setting_and_reaches_no_store_log_or_panel", async () => {
+		const manifest: { settings: { name: string; type: string }[] } = JSON.parse(readFileSync(new URL("../rup-extension.json", import.meta.url), "utf8"));
 
-		const out = vi.spyOn(console, "log");
-		const err = vi.spyOn(console, "error");
-		const stored: unknown[] = [];
-		const board = createBoard({ exec: spawnTwg, show: async () => undefined, agents: async () => [], ...memory(undefined, stored) });
+		expect(manifest.settings.map(({ name, type }) => [name, type])).toEqual([["site", "text"], ["email", "text"], ["projectKey", "text"], ["apiToken", "secret"]]);
 
-		await board.select(true);
-		await board.select(false);
+		const logged = [vi.spyOn(console, "log"), vi.spyOn(console, "error")];
+		const kept: unknown[] = [];
 
-		expect(JSON.stringify([out.mock.calls, err.mock.calls, stored])).not.toContain("s3cret-token");
+		const failing: Send = async () => {
+			throw new TypeError("fetch failed", { cause: Object.assign(new Error("reset"), { code: "ECONNRESET" }) });
+		};
+
+		for (const send of [serve(), failing]) {
+			const board = createBoard({ jira: jiraOf(send), show: async (panel) => void kept.push(panel), agents: async () => [], ...memory(undefined, kept) });
+
+			await board.select(true);
+			await board.select(false);
+		}
+
+		const seen = JSON.stringify([logged.flatMap((spy) => spy.mock.calls), kept]);
+
+		expect(kept).toHaveLength(2);
+		expect(seen).not.toContain("s3cret-token");
+		expect(seen).not.toContain(btoa("mo@acme.test:s3cret-token"));
 	});
 
 	it("jr1_each_failure_is_named", async () => {
-		twgOnPath("exit 0");
-		vi.stubEnv("PATH", "/nonexistent");
-		expect(await readJira(spawnTwg)).toEqual({ ok: false, failure: { kind: "missing" } });
+		const answering = (status: number, body: string) => jiraOf(async () => new Response(body, { status })).read();
 
-		twgOnPath(`echo "Not signed in. Run twg login" >&2; exit 3`);
-		expect(await readJira(spawnTwg)).toEqual({ ok: false, failure: { kind: "signed-out" } });
+		expect(await jiraOf(serve(), { site: " ", apiToken: "" }).read()).toEqual({ ok: false, failure: { kind: "unset", missing: ["site", "apiToken"] } });
+		expect(await answering(401, "Client must be authenticated")).toEqual({ ok: false, failure: { kind: "signed-out" } });
+		expect(await answering(403, '{"errorMessages":["No permission"]}')).toEqual({ ok: false, failure: { kind: "forbidden", line: "No permission" } });
+		expect(await answering(500, "<html>")).toEqual({ ok: false, failure: { kind: "failed", line: "/rest/api/3/myself answered 500" } });
+		expect(await answering(200, "<html>")).toEqual({ ok: false, failure: { kind: "failed", line: "/rest/api/3/myself did not answer the JSON read" } });
 
-		twgOnPath(`printf '\\nboom: rate limited\\nsecond\\n' >&2; exit 2`);
-		expect(await readJira(spawnTwg)).toEqual({ ok: false, failure: { kind: "failed", line: "boom: rate limited" } });
+		const unreachable = jiraOf(async () => {
+			throw new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo"), { code: "ENOTFOUND" }) });
+		});
 
-		twgOnPath(`echo 'not json'`);
-		expect(await readJira(spawnTwg)).toEqual({ ok: false, failure: { kind: "failed", line: "twg jira sprint active did not print the JSON read" } });
+		expect(await unreachable.read()).toEqual({ ok: false, failure: { kind: "unreachable", line: "acme.atlassian.net: ENOTFOUND" } });
 	});
 });
 
@@ -146,19 +189,102 @@ describe("JR2", () => {
 		return el(panel, "line", "text").text;
 	};
 
-	it("jr2_a_missing_or_signed_out_twg_shows_one_row", () => {
-		expect(lone(panelOf({ failure: { kind: "missing" } }))).toContain("install");
-		expect(lone(panelOf({ failure: { kind: "signed-out" } }))).toContain("twg login");
+	it("jr2_a_missing_setting_or_refused_token_shows_one_row", () => {
+		const unset = lone(panelOf({ failure: { kind: "unset", missing: ["site", "apiToken"] } }));
+
+		expect(unset).toContain("site, API token");
+		expect(unset).toContain("Settings");
+		expect(lone(panelOf({ failure: { kind: "signed-out" } }))).toContain("Settings");
 	});
 
 	it("jr2_a_failed_call_shows_its_line", () => {
-		expect(lone(panelOf({ failure: { kind: "failed", line: "boom" } }))).toContain("boom");
+		for (const kind of ["forbidden", "unreachable", "failed"] as const) expect(lone(panelOf({ failure: { kind, line: "boom" } }))).toContain("boom");
+	});
+});
+
+describe("JR23", () => {
+	const tickets = (count: number, prefix: string): Raw[] => Array.from({ length: count }, (_, index) => raw(`${prefix}-${index + 1}`, "To Do", "new"));
+
+	it("jr23_every_page_of_the_sprint_and_backlog_is_read", async () => {
+		const read = await readOf({ sprints: [{ ...SPRINT, tickets: tickets(58, "A") }], backlog: tickets(370, "B") });
+
+		expect(read.sprint?.tickets.map((ticket) => ticket.key)).toEqual(tickets(58, "A").map((ticket) => ticket.key));
+		expect(read.backlog.map((ticket) => ticket.key)).toEqual(tickets(370, "B").map((ticket) => ticket.key));
+	});
+
+	it("jr23_the_panel_holds_every_sprint_card_and_counts_the_backlog_left_out", async () => {
+		const panel = await panelFor({ sprints: [{ ...SPRINT, tickets: tickets(58, "A") }], backlog: tickets(370, "B") }, "all");
+		const rows = Object.values(panel.elements).filter((element) => element.kind === "wait-row").length;
+
+		expect(Object.values(panel.elements).filter((element) => element.kind === "card")).toHaveLength(58);
+		expect(Object.keys(panel.elements).length).toBeLessThanOrEqual(500);
+		expect(rows).toBeGreaterThan(50);
+		expect(textOf(panel)).toContain(`${370 - rows} more in Jira`);
+	});
+
+	it("jr23_a_long_summary_is_cut_to_what_a_panel_holds", async () => {
+		const long = "x".repeat(255);
+		const panel = await panelFor({ sprints: [{ ...SPRINT, tickets: [raw("A-1", "To Do", "new", { summary: long })] }], backlog: [raw("B-1", "To Do", "new", { summary: long })] });
+
+		expect(el(panel, "card-A-1", "card").title).toHaveLength(200);
+		expect(el(panel, "row-B-1", "wait-row").title).toHaveLength(200);
+	});
+
+	it("jr23_the_projects_own_sprint_board_is_read", async () => {
+		const boards = [{ ...BOARD, id: 10, type: "kanban" }, { ...BOARD, id: 11, type: "scrum", location: { projectId: 901, projectKey: "Z" } }, BOARD];
+
+		expect((await readOf({ boards })).sprint?.name).toBe("Sprint 7");
+		expect(await jiraOf(serve({ boards: [] })).read()).toEqual({ ok: false, failure: { kind: "failed", line: "A has no board with sprints" } });
+	});
+
+	it("jr23_no_active_sprint_still_shows_the_backlog", async () => {
+		const panel = await panelFor({ sprints: [] });
+
+		expect(el(panel, "head", "heading").text).toBe("No active sprint");
+		expect(panel.elements["row-B-1"]).toBeDefined();
+	});
+});
+
+describe("JR24", () => {
+	const scoped = (id: string, project: string) => ({ id, name: "Story Points", custom: true, scope: { type: "PROJECT", project: { id: project } } });
+	const none = { configuration: { id: 12 } };
+	const pointsOf = async (over: Partial<Site>) => (await readOf({ ...none, ...over })).sprint?.tickets[0]?.points;
+
+	it("jr24_points_come_from_the_board_then_the_project_then_the_site", async () => {
+		const site = { id: "customfield_3", name: "Story point estimate", custom: true };
+		const fields = [scoped("customfield_1", "777"), site, scoped("customfield_2", "900")];
+
+		expect((await readOf({ fields: [] })).sprint?.tickets[0]?.points).toBe(2);
+		expect(await pointsOf({ fields, pointsField: "customfield_2" })).toBe(2);
+		expect(await pointsOf({ fields: fields.slice(0, 2), pointsField: "customfield_3" })).toBe(2);
+		expect(await pointsOf({ fields: fields.slice(0, 1), pointsField: "customfield_1" })).toBeNull();
+	});
+
+	it("jr24_no_points_field_still_draws_the_board", async () => {
+		const panel = await panelFor({ ...none, fields: [] }, "all");
+
+		expect(columnOf(panel, "A-1")).toBe("To do");
+		expect(el(panel, "card-A-1", "card").slots[3]).toEqual({ text: "" });
+	});
+
+	it("jr24_a_failed_field_read_draws_the_board_and_is_tried_again", async () => {
+		const good = serve({ ...none, fields: [{ id: POINTS, name: "Story Points" }] });
+		let down = true;
+		const jira = jiraOf(async (url, init) => (down && url.includes("/rest/api/3/field") ? new Response("", { status: 503 }) : good(url, init)));
+		const first = await jira.read();
+
+		down = false;
+
+		const second = await jira.read();
+
+		expect(first.ok && first.value.sprint?.tickets[0]?.points).toBeNull();
+		expect(second.ok && second.value.sprint?.tickets[0]?.points).toBe(2);
 	});
 });
 
 describe("JR3", () => {
 	it("jr3_tickets_sit_in_columns_by_status_category", async () => {
-		const panel = await panelFor(replies(), "all");
+		const panel = await panelFor({}, "all");
 
 		expect(el(panel, "board", "columns").columns.map((column) => column.title)).toEqual(["To do", "In progress", "In review"]);
 		expect(columnOf(panel, "A-1")).toBe("To do");
@@ -166,14 +292,14 @@ describe("JR3", () => {
 	});
 
 	it("jr3_a_review_named_status_sits_in_review", async () => {
-		const panel = await panelFor(replies(), "all");
+		const panel = await panelFor({}, "all");
 
 		expect(columnOf(panel, "A-3")).toBe("In review");
 		expect(columnOf(panel, "A-4")).toBe("In review");
 	});
 
 	it("jr3_done_is_a_count_not_cards", async () => {
-		const panel = await panelFor(replies(), "all");
+		const panel = await panelFor({}, "all");
 
 		expect(panel.elements["card-A-5"]).toBeUndefined();
 		expect(textOf(panel)).toContain("1 done");
@@ -182,34 +308,25 @@ describe("JR3", () => {
 
 describe("JR4", () => {
 	it("jr4_the_header_shows_name_end_and_points", async () => {
-		expect(el(await panelFor(), "head", "heading").text).toBe("Sprint 7 · ends 2026-12-30 · 13/10 pts");
-	});
-
-	it("jr4_no_capacity_shows_used_alone", async () => {
-		expect(el(await panelFor(replies({ sprint: { ...SPRINT, capacity: null } })), "head", "heading").text).toBe("Sprint 7 · ends 2026-12-30 · 13 pts");
+		expect(el(await panelFor(), "head", "heading").text).toBe("Sprint 7 · ends 2026-12-30 · 13 pts");
 	});
 });
 
 describe("JR5", () => {
 	it("jr5_a_card_has_title_then_six_slots_in_order", async () => {
-		const exec = fixture(replies());
-		const read = await readJira(exec);
-
-		if (!read.ok) throw new Error("read");
-
-		const panel = panelOf({ read: read.value, filter: "all", linked: { "A-2": { name: "Ada", state: "waiting" } }, ticked: new Set() });
+		const panel = panelOf({ read: await readOf(), filter: "all", linked: { "A-2": { name: "Ada", state: "waiting" } }, ticked: new Set() });
 		const card = el(panel, "card-A-2", "card");
 
 		expect(card.title).toBe("Do A-2");
-		expect(card.slots).toEqual([{ text: "Doing" }, { text: "A-2" }, { text: "Ada" }, { text: "2" }, { text: "me" }, { chip: "card-A-2-dot" }]);
+		expect(card.slots).toEqual([{ text: "Doing" }, { text: "A-2" }, { text: "Ada" }, { text: "2" }, { text: "Mo" }, { chip: "card-A-2-dot" }]);
 		expect(el(panel, "card-A-2-dot", "chip").text).toBe("waiting");
 		expect(el(panel, "card-A-3", "card").slots).toEqual([{ text: "Code Review" }, { text: "A-3" }, { text: "" }, { text: "2" }, { text: "" }, { text: "" }]);
 	});
 
 	it("jr5_a_change_repaints_one_slot", async () => {
-		const before = await panelFor(replies(), "all");
+		const before = await panelFor({}, "all");
 		const moved = { ...SPRINT, tickets: SPRINT.tickets.map((ticket) => (ticket.key === "A-2" ? { ...ticket, points: 5 } : ticket)) };
-		const after = await panelFor(replies({ sprint: moved }), "all");
+		const after = await panelFor({ sprints: [moved] }, "all");
 		const changed = Object.keys(after.elements).filter((id) => !isDeepStrictEqual(after.elements[id], before.elements[id]));
 
 		expect(Object.keys(after.elements).toSorted()).toEqual(Object.keys(before.elements).toSorted());
@@ -226,7 +343,7 @@ describe("JR6", () => {
 	});
 
 	it("jr6_all_shows_every_sprint_ticket", async () => {
-		const panel = await panelFor(replies(), "all");
+		const panel = await panelFor({}, "all");
 
 		expect(panel.elements["card-A-6"]).toBeDefined();
 		expect(textOf(panel).some((text) => text.includes("hidden"))).toBe(false);
@@ -235,7 +352,7 @@ describe("JR6", () => {
 	it("jr6_the_filter_survives_a_restart", async () => {
 		const kept: Kept = { filter: null, links: {} };
 		const shown: Panel[] = [];
-		const host = (): Host => ({ exec: fixture(replies()), show: async (panel) => void shown.push(panel), agents: async () => [], ...memory(kept) });
+		const host = (): Host => ({ jira: jiraOf(serve()), show: async (panel) => void shown.push(panel), agents: async () => [], ...memory(kept) });
 		const first = createBoard(host());
 
 		await first.select(true);
@@ -256,7 +373,7 @@ describe("JR7", () => {
 
 		expect(row.title).toBe("B-1 Do B-1");
 		expect(row.children.map((id) => panel.elements[id]?.kind)).toEqual(["text", "button"]);
-		expect(el(panel, "row-B-2-meta", "text").text).toBe(" ·  · me");
+		expect(el(panel, "row-B-2-meta", "text").text).toBe(" ·  · Mo");
 		expect(el(panel, "row-B-1-meta", "text").text).toBe(" · 2 · ");
 	});
 
@@ -269,7 +386,7 @@ describe("JR8", () => {
 	const kept = (links: Record<string, string>, agents: { id: string; name: string; state: string }[]) => {
 		const store: Kept = { filter: null, links };
 		const shown: Panel[] = [];
-		const board = createBoard({ exec: fixture(replies()), show: async (panel) => void shown.push(panel), agents: async () => agents, ...memory(store) });
+		const board = createBoard({ jira: jiraOf(serve()), show: async (panel) => void shown.push(panel), agents: async () => agents, ...memory(store) });
 
 		return { board, store, shown };
 	};
@@ -301,43 +418,43 @@ describe("JR9", () => {
 	const setup = () => {
 		vi.useFakeTimers();
 
-		const exec = fixture(replies());
+		const send = serve();
 		const shown: Panel[] = [];
-		const board = createBoard({ exec, show: async (panel) => void shown.push(panel), agents: async () => [], ...memory() });
+		const board = createBoard({ jira: jiraOf(send), show: async (panel) => void shown.push(panel), agents: async () => [], ...memory() });
 
-		return { exec, shown, board };
+		return { send, shown, board };
 	};
 
 	it("jr9_selecting_the_mode_reads_once", async () => {
-		const { exec, shown, board } = setup();
+		const { send, shown, board } = setup();
 
 		await board.select(true);
 		await board.select(true);
 
-		expect(exec.calls).toHaveLength(3);
+		expect(readsOf(send.calls)).toBe(1);
 		expect(shown).toHaveLength(1);
 	});
 
 	it("jr9_a_timer_reads_while_selected", async () => {
-		const { exec, shown, board } = setup();
+		const { send, shown, board } = setup();
 
 		await board.select(true);
 		await vi.advanceTimersByTimeAsync(60_000);
 
-		expect(exec.calls).toHaveLength(6);
+		expect(readsOf(send.calls)).toBe(2);
 		expect(shown).toHaveLength(2);
 		expect(shown[1]).toEqual(shown[0]);
 	});
 
 	it("jr9_nothing_is_read_while_unselected", async () => {
-		const { exec, board } = setup();
+		const { send, board } = setup();
 
 		await vi.advanceTimersByTimeAsync(180_000);
 		await board.select(true);
 		await board.select(false);
 		await vi.advanceTimersByTimeAsync(180_000);
 
-		expect(exec.calls).toHaveLength(3);
+		expect(readsOf(send.calls)).toBe(1);
 	});
 
 	it("jr9_a_refresh_raises_nothing", async () => {
@@ -352,23 +469,23 @@ describe("JR9", () => {
 	});
 
 	it("jr9_reselecting_during_a_read_reads_again", async () => {
-		const sprints = [SPRINT, { ...SPRINT, name: "Sprint 8" }];
 		const release: (() => void)[] = [];
 		let held = true;
 		let reads = 0;
 		const shown: Panel[] = [];
-		const answers: Answers = replies();
+		const read = await readOf();
 
-		const exec: Exec = async (args) => {
-			const command = args.join(" ");
-			const sprint = command === "jira sprint active --json" ? sprints[reads++] : undefined;
+		const jira: Jira = {
+			read: async () => {
+				const name = `Sprint ${7 + reads++}`;
 
-			if (held) await new Promise<void>((resolve) => release.push(resolve));
+				if (held) await new Promise<void>((resolve) => release.push(resolve));
 
-			return { code: 0, stdout: JSON.stringify(sprint ?? answers[command]), stderr: "" };
+				return { ok: true, value: { ...read, sprint: read.sprint && { ...read.sprint, name } } };
+			},
 		};
 
-		const board = createBoard({ exec, show: async (panel) => void shown.push(panel), agents: async () => [], ...memory() });
+		const board = createBoard({ jira, show: async (panel) => void shown.push(panel), agents: async () => [], ...memory() });
 		const first = board.select(true);
 
 		await board.select(false);
