@@ -1,4 +1,3 @@
-//! S2297a (`scenarios/app.md`): the webview renders at the display's rate.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -55,10 +54,7 @@ fn s2297a_the_app_builds_with_the_setup_registered() {
         .unwrap();
 }
 
-// WebKit asserts it is on the main thread, which libtest's worker threads are not, so this binary has its own `main`
-// (`harness = false`) that speaks the part of libtest's protocol nextest uses: `--list` and `--exact <name>`.
 fn main() {
-    // Compile native observers everywhere; only AppKit CI executes them.
     #[cfg(not(target_vendor = "apple"))]
     let _native_observers: &[fn()] = &[
         saved_window::u3787e_restore_uses_saved_normal_bounds,

@@ -21,7 +21,6 @@ it("u3800g_scroll_hover_marks_new_areas", async () => {
   area.remove();
 });
 
-/** Spies on every layout read; `of` says how many each element received. */
 const spyLayout = () => {
   const proto = Element.prototype;
 

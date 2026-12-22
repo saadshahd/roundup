@@ -1,33 +1,16 @@
-//! A8473m: the part of a hook payload a Daemon reads. `rup signal` spools only this, so one `Read`
-//! of a 59 MB file is not a 59 MB Spool line; each field is cut where its reader cuts it, and the
-//! readers (`toolcall`, `status_label`, `background`, `hook`, the Daemon's context watch) see
-//! the same result for the cut payload as for the whole one. A payload spooled before this change,
-//! uncut, still applies.
-
 use serde_json::{Map, Value, json};
 
 use super::status_label::answered;
 use super::toolcall::{SUMMARY_MAX, preview};
 
-/// Identifiers and event words: a UUID is 36 characters, a tool name is cut at 64 by its reader.
 const SHORT: usize = 64;
-/// A path; the longest the readers keep (an absolute path, with room for the Project root).
 const PATH: usize = 400;
-/// A label shown whole: a command, a question, an MCP message.
 const LABEL: usize = 256;
-/// The head of a prompt; `name::from_prompt` reads its first words.
 const PROMPT: usize = 1024;
-/// The `tool_input` fields `toolcall::summary` reads, cut where it cuts them.
 const SUMMARY_FIELDS: [&str; 3] = ["pattern", "query", "url"];
-/// What a spooled `PreToolUse` carries for `tool_input`'s whole `arguments`: the preview, which
-/// states how many bytes it cut, so the cut line shows the same ToolCall as the whole payload.
 pub const ARGUMENTS: &str = "roundup_arguments";
-/// What a spooled `PostToolUse` carries, `true`, when its `tool_response` has the user's answers:
-/// the response is cut to a preview string, from which no answer can be read (RQ3).
 pub const ANSWERED: &str = "roundup_answered";
 
-/// The sum of a `usage` object's input, cache-read and cache-creation tokens, as `overview_cache`
-/// reads it.
 pub fn usage_total(usage: &Value) -> Option<u64> {
     let count = |key: &str| usage.get(key).and_then(Value::as_u64);
     count("input_tokens")?
@@ -35,15 +18,11 @@ pub fn usage_total(usage: &Value) -> Option<u64> {
         .checked_add(count("cache_creation_input_tokens").unwrap_or(0))
 }
 
-/// A string `params` keeps whole: above the Daemon's longest Message body (8192 bytes), which it
-/// refuses anyway, so a valid body is never shortened.
-const PARAM_KEEP: usize = 8192;
+const PARAM_KEEP_BYTES: usize = 8192;
 
-/// OC8711g: `params` of a spooled call with each string over `PARAM_KEEP`, at any depth, cut to
-/// the preview that `toolcall` shows, so a 10 MB argument is not a 10 MB Spool line.
 pub fn params(params: Value) -> Value {
     match params {
-        Value::String(text) if text.len() > PARAM_KEEP => {
+        Value::String(text) if text.len() > PARAM_KEEP_BYTES => {
             Value::from(preview(&Value::String(text)))
         }
         Value::Array(items) => Value::Array(items.into_iter().map(self::params).collect()),
@@ -57,8 +36,6 @@ pub fn params(params: Value) -> Value {
     }
 }
 
-/// `payload` with only the fields a Daemon reads, each cut where its reader cuts it. A payload
-/// that is not an object has no field to read and cuts to `null`.
 pub fn payload(payload: &Value) -> Value {
     let Some(source) = payload.as_object() else {
         return Value::Null;
@@ -114,8 +91,6 @@ pub fn payload(payload: &Value) -> Value {
             .and_then(usage_total)
             .map(|total| json!({ "input_tokens": total })),
     );
-    // A tool's input and result are read as previews of at most `PAYLOAD_MAX` bytes; the preview of
-    // a preview is itself, so the cut line carries the preview.
     let input = source.get("tool_input").filter(|v| !v.is_null());
     if let Some(input) = input {
         let mut small = Map::new();
@@ -173,8 +148,6 @@ mod tests {
 
     const HUGE: usize = 10 * 1024 * 1024;
 
-    /// What the Daemon shows for `payloads` folded in order: the ToolCall, the written path of the
-    /// last one and each one's Status.
     fn applied(payloads: &[&Value]) -> String {
         let mut current = None;
         for payload in payloads {
@@ -185,8 +158,6 @@ mod tests {
         format!("{current:?} {:?} {statuses:?}", written_path(last))
     }
 
-    /// A8473m, SP8684a: a 10 MB `tool_response` and a 10 MB `tool_input.content` spool as a line under
-    /// 16 KB that shows the same ToolCall, written path and Status as the whole payload.
     #[test]
     fn sp8684a_the_cut_line_applies_as_the_whole_payload() {
         for fill in ["x", "é", "🦀"] {
@@ -209,8 +180,6 @@ mod tests {
         }
     }
 
-    /// A8473m: every field a reader cuts at its own limit, the longest of them multibyte, still
-    /// leaves a line under 16 KB.
     #[test]
     fn a8473m_the_longest_field_of_each_event_stays_under_16_kb() {
         let big = "🦀".repeat(HUGE / 4);
@@ -233,8 +202,6 @@ mod tests {
         }
     }
 
-    /// OC8711h: a PreToolUse or PermissionRequest with a 10 MB `tool_input` cuts to a line that
-    /// gives the same Status and ToolCall as the whole payload.
     #[test]
     fn oc8711h_the_cut_tool_input_applies_as_the_whole_payload() {
         let big = "x".repeat(HUGE);
@@ -247,7 +214,6 @@ mod tests {
         }
     }
 
-    /// OC8711g: a string at any depth of spooled params cuts to the preview; short ones stay.
     #[test]
     fn oc8711g_params_cut_each_long_string_and_keep_the_rest() {
         let cut = params(
@@ -260,7 +226,6 @@ mod tests {
         assert_eq!(params(json!({"body": body}))["body"], body);
     }
 
-    /// A8473n: a line spooled before this change, uncut, applies as it did.
     #[test]
     fn a8473n_an_uncut_line_still_applies() {
         let pre = json!({"hook_event_name": "PreToolUse", "tool_use_id": "c", "tool_name": "Bash",

@@ -25,7 +25,6 @@ const TREE: RailNode[] = [
   workstream("docs", { order: 2, name: "docs" }),
 ];
 
-/** The Ask bar of an open Project on the fake Daemon, with its registered `⌘/` owner; `asks` seeds `ask.list`. */
 export const mountAskBar = async (asks: Ask[] = [], selected: string | null = null, tree: RailNode[] | Promise<RailNode[]> = structuredClone(TREE), pane = false, path = `/ask-${crypto.randomUUID()}`, reducedMotion = false, viewing = () => true, routing?: AskRouting) => {
   const app = createFakeApp();
 
@@ -81,7 +80,6 @@ export const press = (key: string, init: KeyboardEventInit = {}, target: EventTa
   return event;
 };
 
-/** U6244c: only `⌘/` opens the Ask; the mounted bar starts closed, so tests open it as the user does. A press made before the App registers its keys is lost, so it is repeated until the Ask answers. */
 export const openAsk = async (): Promise<void> => {
   for (let attempt = 0; attempt < 8; attempt++) {
     press("/", { metaKey: true }, document.querySelector(".outside") ?? document.body);
@@ -90,7 +88,7 @@ export const openAsk = async (): Promise<void> => {
       await waitFor(() => expect(input()).not.toBeNull(), { timeout: 250 });
 
       return;
-    } catch { /* the keys were not registered yet */ }
+    } catch {}
   }
 
   await waitFor(() => expect(input()).not.toBeNull());

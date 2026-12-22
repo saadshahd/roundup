@@ -1,9 +1,7 @@
-/** Each exchange brackets one Daemon clock reading on the webview clock. */
 export type Exchange = { sent: number; daemon: number; received: number };
 
 export type Calibration = { offset_ms: number; uncertainty_ms: number; resolution_ms: number; exchanges: Exchange[] };
 
-/** Intersect the causal offset bounds, including timer quantization. Empty intersections expose clock drift rather than manufacturing precision. */
 export const calibrate = (exchanges: Exchange[], resolution: number): Calibration | { error: string } => {
   if (exchanges.length < 2 || !Number.isFinite(resolution) || resolution <= 0) return { error: "invalid clock calibration" };
   let low = -Infinity;

@@ -26,7 +26,6 @@
   text-decoration: none;
 }
 
-/* Hover and keyboard focus answer with ink, as buttons do (U7310f). */
 .knock-sheet-profile:is(:hover, :focus-visible) {
   color: var(--text);
 }

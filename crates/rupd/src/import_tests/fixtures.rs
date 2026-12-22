@@ -41,7 +41,6 @@ pub(super) fn import_added_files(
     dir: &Path,
     before: &[(PathBuf, Vec<u8>)],
 ) -> Vec<(PathBuf, Vec<u8>)> {
-    // The SDK may retain the copy in a different bucket (for example a configured name).
     import_files(dir)
         .into_iter()
         .filter(|(path, _)| !before.iter().any(|(original, _)| original == path))
@@ -56,7 +55,6 @@ pub(crate) async fn import_rpc(daemon: &Daemon, method: &str, params: Value) -> 
     .await
 }
 
-/// RO2: `rail.tree` answers from the cache, so read it until every id's background overview lands.
 pub(crate) async fn import_tree_with_overviews(daemon: &Daemon, ids: &[Value]) -> Value {
     let mut tick = tokio::time::interval(std::time::Duration::from_millis(50));
     loop {
@@ -158,7 +156,6 @@ pub(crate) async fn import_fixture(
 
 type Originals = Vec<(PathBuf, Vec<u8>)>;
 
-// Construct the SDK's observed layout only; this is never production path encoding.
 pub(super) fn journey_sources(
     root: &Path,
     project: &Path,
@@ -223,7 +220,6 @@ async fn u4251b_sdk_membership_survives_snapshot_validation() {
     let project = root.path().join("project");
     let config = root.path().join("config");
     let (_, [moved, deleted, _], mut originals) = journey_sources(root.path(), &project, &config);
-    // The third source is a real registered external Worktree, mapped back into the Project.
     let linked = root.path().join("linked");
     git(
         &project,

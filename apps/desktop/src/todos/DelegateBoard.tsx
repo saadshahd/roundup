@@ -9,7 +9,6 @@ import { createMessageToast } from "../ink/messageToast";
 import { failureOf } from "../app/failureOf";
 import { copy } from "./copy";
 
-/** U3309: number hints follow the same authoritative Rail order as owner assignment. */
 export const createDelegateBoard = () => {
   const connected = useConnectedProject();
   const agents = createMemo(() => ownersOnRail(connected).filter(owner => owner.actor?.kind === "agent"));
@@ -25,7 +24,6 @@ export const createDelegateBoard = () => {
 
 type Workstream = Extract<RailNode, { kind: "workstream" }>;
 
-/** U3310: only the Workstream event changes the controlled switch's value. */
 export const TodoAuto = (props: { home: Accessor<string | null> }) => {
   const connected = useConnectedProject();
   const current = createMemo(() => connected.rail.nodes.find((node): node is Workstream => node.kind === "workstream" && node.id === props.home()));

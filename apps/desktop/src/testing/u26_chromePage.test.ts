@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { chromePath, openPage } from "./chromePage";
 
-// A fake browser that never answers needs no 20 s wait to prove the timeout's report.
 const REPLY_MS = 5_000;
 
 it("u26_later_page_loads_keep_their_own_reply_budget", async () => {
@@ -18,8 +17,6 @@ it("u26_later_page_loads_keep_their_own_reply_budget", async () => {
 
   try {
     const page = await openPage(found, { root: dir });
-    // Advance the host monotonic clock beyond startup without sleeping or changing
-    // Chrome's document clock. A later load must still create its fresh tab.
     const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 60_000);
 
     try {
@@ -41,7 +38,6 @@ it("u26_a_failed_page_start_releases_its_browser", async () => {
   const pid = join(dir, "pid");
   const stopped = join(dir, "stopped");
 
-  // A real subprocess rejects page creation and stays alive until its owner closes it.
   writeFileSync(browser, `#!/usr/bin/env node
 import { createReadStream, writeFileSync, writeSync } from 'node:fs';
 writeFileSync(${JSON.stringify(pid)}, String(process.pid));
@@ -64,7 +60,7 @@ createReadStream(null, {fd: 3}).on('data', chunk => {
     await expect(openPage(browser)).rejects.toThrow("page creation failed");
     expect(readFileSync(stopped, "utf8")).toBe("closed");
   } finally {
-    try { process.kill(Number(readFileSync(pid, "utf8")), "SIGKILL"); } catch { /* Already closed. */ }
+    try { process.kill(Number(readFileSync(pid, "utf8")), "SIGKILL"); } catch {}
 
     rmSync(dir, { recursive: true, force: true });
   }
@@ -74,7 +70,6 @@ it("u26_a_page_start_timeout_reports_chromium_stderr", async () => {
   const dir = mkdtempSync(join(tmpdir(), "u26-browser-"));
   const browser = join(dir, "browser.mjs");
 
-  // A live browser with no DevTools reply distinguishes a startup stall from an exit.
   writeFileSync(browser, `#!/usr/bin/env node
 import { createReadStream, writeSync } from 'node:fs';
 writeSync(2, 'U26 browser startup diagnostic\\n');

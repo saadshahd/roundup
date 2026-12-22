@@ -1,17 +1,14 @@
 import type { ITheme } from "@xterm/xterm";
 import "../tokens.css";
 
-/** An emulator theme that always names the two colours the Daemon reports to a program (X17). */
 export type TerminalTheme = ITheme & { background: string; foreground: string };
 
-/** Read the window's resolved Tokens, including before a Terminal attaches for X17. */
 export const terminalThemeFor = (): TerminalTheme => {
   const styles = getComputedStyle(document.documentElement);
 
   const value = (name: string): string => {
     const colour = styles.getPropertyValue(`--terminal-${name}`).trim();
 
-    // Production CSS can shorten hex; terminal.scheme requires #rrggbb.
     return colour.replace(/^#([a-f\d])([a-f\d])([a-f\d])$/i, "#$1$1$2$2$3$3");
   };
 

@@ -1,6 +1,3 @@
-//! SH12: one Tailcat child per shared Workstream, serving `rup share-pipe` under a key made for it.
-//! The child is the Workstream's only address: `stop` kills it and deletes the key.
-
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -25,14 +22,12 @@ pub enum TailcatError {
     Cli(String),
 }
 
-/// A running `tailcat serve` and the full address it printed.
 pub trait Child: Send {
     fn address(&self) -> &str;
     fn exited(&mut self) -> bool;
     fn kill(&mut self);
 }
 
-/// The `tailcat` binary.
 pub trait Cli: Send + Sync {
     fn version(&self) -> Result<String, String>;
     fn genkey(&self, key: &str, relay: &str) -> Result<(), String>;
@@ -40,7 +35,6 @@ pub trait Cli: Send + Sync {
     fn serve(&self, key: &str) -> Result<Box<dyn Child>, String>;
 }
 
-/// The version token of `tailcat`'s answer, refused unless it is `VERSION`.
 fn check_version(answer: &str) -> Result<(), TailcatError> {
     let found = answer
         .split_whitespace()
@@ -58,12 +52,10 @@ fn check_version(answer: &str) -> Result<(), TailcatError> {
     }
 }
 
-/// Refuse a `tailcat` that is not `VERSION`.
 pub fn check(cli: &dyn Cli) -> Result<(), TailcatError> {
     check_version(&cli.version().map_err(TailcatError::Cli)?)
 }
 
-/// `--region` of `genkey`: the Settings relay's host, or Tailscale's free relays when empty.
 fn region(relay: &str) -> String {
     let relay = relay.trim();
     if relay.is_empty() {
@@ -95,7 +87,6 @@ pub fn serve_args(key: &str, rup: &Path) -> Vec<String> {
     ]
 }
 
-/// The sidecar the App bundles beside rupd.
 pub struct Binary {
     tailcat: PathBuf,
     rup: PathBuf,
@@ -177,7 +168,6 @@ impl Cli for Binary {
     }
 }
 
-/// SH37: `tailcat serve` prints `Server listening with saved key <key>: <address>` to stderr; reads on so the child never blocks.
 fn read_address(mut reader: impl BufRead, tx: &mpsc::Sender<Result<String, String>>) {
     let mut line = String::new();
     let mut sent = false;
@@ -226,7 +216,6 @@ impl Tailcat {
         }
     }
 
-    /// `share.start`: serve `workstream` under its own key, once; the full address of its child.
     pub fn start(&self, workstream: &str, relay: &str) -> Result<String, TailcatError> {
         let mut served = self.served.lock();
         if let Some(s) = served.get(workstream) {
@@ -267,7 +256,6 @@ impl Tailcat {
         self.start(workstream, relay).map(drop)
     }
 
-    /// Restart each child that exited unasked, once its backoff has passed.
     pub fn supervise(&self) {
         let now = (self.clock)();
         for s in self.served.lock().values_mut() {
@@ -291,7 +279,6 @@ impl Tailcat {
         }
     }
 
-    /// `share.stop`: kill the child and delete its key, so the address answers no peer.
     pub fn stop(&self, workstream: &str) {
         if let Some(mut s) = self.served.lock().remove(workstream) {
             if let Some(child) = s.child.as_mut() {
@@ -302,7 +289,6 @@ impl Tailcat {
         self.saved.lock().remove(workstream);
     }
 
-    /// The Workstreams with a child, running or waiting to restart.
     pub fn serving(&self) -> Vec<String> {
         self.served.lock().keys().cloned().collect()
     }

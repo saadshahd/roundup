@@ -56,13 +56,11 @@ def capture(name):
 
 
 def settle():
-    # Flush the strip's measurements even when a headless page holds its scroll and resize frames; a slot that appears needs another to settle.
     for _ in range(3):
         evaluate("document.querySelector('.tablist').dispatchEvent(new Event('scroll'))")
         browser("wait", "200")
 
 
-# U440: the overflow edges beside the tab list, at the widest and the narrowest windows.
 if len(sys.argv) > 5 and sys.argv[5] == "edges":
     try:
         browser("open", origin + "harness.html?seed=tabs-8")
@@ -100,7 +98,6 @@ if len(sys.argv) > 5 and sys.argv[5] == "edges":
                     (directory / (name + ".geometry.json")).write_text(json.dumps(records[-1]) + "\n")
                     (directory / (name + ".checks.json")).write_text(json.dumps(evaluate("window.__checks()")) + "\n")
                     browser("screenshot", str(directory / (name + ".png")))
-        # A list one pixel wider than a tab: the open tab can end up cut, and no fade may take it.
         evaluate("const t=[...document.querySelectorAll('.tab-name-button')];t[0].click()")
         settle()
         evaluate("document.querySelector('.tablist').style.maxWidth=(document.querySelector('.project-tab').getBoundingClientRect().width+1)+'px'")
@@ -139,7 +136,6 @@ def observe_slide(selector):
     if selector == ".drawer .close":
         browser("click", selector)
     else:
-        # OpenButton explicitly uses pointer activation even when its Shelf is closed.
         evaluate(f"document.querySelector({json.dumps(selector)}).click()")
     return evaluate("window.__u449Slide")
 
@@ -159,9 +155,7 @@ try:
                 prefix = f"{seed}-{width}-{scheme}"
                 capture(prefix + "-rest")
                 if seed == "tree-40":
-                    # Every Drawer keeps its top throughout opening and closing, with either Shelf state.
                     for shelf_open in (True, False):
-                        # U467 retires the Work-order Drawer and Thread header; Todo and Pad survive.
                         for kind in ("Todo", "Pad"):
                             tab_selector = "#shelf-tab-pads" if kind == "Pad" else "#shelf-tab-todos"
                             if kind == "Pad":
@@ -176,7 +170,6 @@ try:
                                 selector = ".shelf [data-todo] .todo-open"
                             frames = observe_slide(selector)
                             if not shelf_open:
-                                # Closing the Shelf now unmounts its tabs and rows; keep the opened Drawer for this state.
                                 evaluate(f"document.querySelector({json.dumps(tab_selector)}).click()")
                                 browser("wait", ".window[data-shelf=closed]")
                             if kind == "Pad":
@@ -191,7 +184,6 @@ try:
                                 browser("press", "Meta+k")
                                 browser("press", "b")
                                 browser("wait", ".window[data-shelf=open]")
-                    # Selection identifies the Workstream in the bar, independent of Shelf width.
                     evaluate("document.querySelector('[role=treeitem]').click()")
                     capture(prefix + "-selected")
                     evaluate("document.querySelector('.window').style.setProperty('--shelf-span','400px')")

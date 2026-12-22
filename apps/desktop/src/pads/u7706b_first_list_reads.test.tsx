@@ -10,7 +10,6 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
 
 const at = (name: string, revision: number, text = `text of ${name}`): Pad => ({ ...padOf(name, AGENT, text), revision });
 
-/** Holds every `pad.read` reply until released, answering with `answer`'s Pad. */
 type Fake = Parameters<NonNullable<NonNullable<Parameters<typeof openShelf>[4]>["wrap"]>>[0];
 
 const gated = (answer: (name: string) => Pad) => {

@@ -13,7 +13,6 @@ import type { VisualMount } from "./visualBlocks";
 
 export type CanvasElement = { id: string; version: number; isDeleted?: boolean; x?: number; y?: number; width?: number; height?: number; backgroundColor?: string; strokeColor?: string; containerId?: string | null };
 
-/** Where the canvas shows the scene: a scene point is at `(point + scroll) * zoom` from the canvas corner. */
 export type CanvasView = { scrollX: number; scrollY: number; zoom: { value: number } };
 
 export type CanvasProps = {
@@ -23,20 +22,15 @@ export type CanvasProps = {
   theme: "light" | "dark";
   UIOptions: { canvasActions: Record<string, boolean> };
   onChange(elements: readonly CanvasElement[], view?: CanvasView): void;
-  /** Called once with the canvas handle; the Pad fits the scene to the canvas through it. */
   excalidrawAPI(api: { refresh(): void; updateScene(scene: { elements?: readonly CanvasElement[]; appState?: CanvasView }): void; scrollToContent(target: readonly CanvasElement[], options: { fitToViewport: boolean; viewportZoomFactor: number }): void }): void;
 };
 
-/** The calls the Pad makes of Excalidraw. */
 export type CanvasApi = {
   Excalidraw: ComponentType<CanvasProps>;
-  /** Expands skeletons: a shape with a `label`, an arrow with `start` and `end` ids. Ids are kept, so a stored scene's bindings still point at their elements. */
   convertToExcalidrawElements(skeleton: Skeleton[], options: { regenerateIds: false }): CanvasElement[];
   /** Loads full elements a stored scene holds, keeping their bindings; converting them again would detach every arrow. */
   restoreElements(elements: Skeleton[]): CanvasElement[];
-  /** Excalidraw's own SVG export of the elements: the drawing alone, with no tool bars. */
   exportToSvg(elements: CanvasElement[]): Promise<string>;
-  /** Lays out Mermaid flowchart or sequence source as an editable scene. The converter loads on the first call, so a Pad without a Mermaid Drawing never requests it. */
   fromMermaid(text: string): Promise<CanvasElement[]>;
 };
 
@@ -52,12 +46,10 @@ const parse = (text: string) => {
   return scene.output.elements;
 };
 
-/** A scene the Pad itself wrote holds full elements; an Agent's holds skeletons. */
 const isStored = (elements: Skeleton[]) => elements.length > 0 && elements.every((element) => element.version !== undefined);
 
 const signature = (elements: readonly CanvasElement[]) => elements.map((element) => `${element.id}:${element.version}`).join(",");
 
-/** A scene is JSON; any other body is Mermaid source (U7416a). */
 const isScene = (text: string) => text.trimStart().startsWith("{");
 
 const sceneElements = (canvas: CanvasApi, text: string) => {
@@ -66,25 +58,21 @@ const sceneElements = (canvas: CanvasApi, text: string) => {
   return isStored(skeleton) ? canvas.restoreElements(skeleton) : canvas.convertToExcalidrawElements(skeleton, { regenerateIds: false });
 };
 
-/** U7415a: a Drawing's scene, or its Mermaid source laid out as one, as an SVG document; rejects when the text is neither. */
 export const exportDrawing = async (canvas: CanvasApi, text: string) => {
   const elements = isScene(text) ? sceneElements(canvas, text) : await canvas.fromMermaid(drawnSource(text));
 
   return canvas.exportToSvg(elements.filter((element) => !element.isDeleted));
 };
 
-/** U149: an Excalidraw scene on a canvas, editable unless the Pad is read-only. */
 export const mountDrawing = (canvas: CanvasApi): VisualMount => (host, { text, readonly, replace }) => {
   let root: ReturnType<typeof createRoot> | undefined;
   let stopAppearance: (() => void) | undefined;
   let stopPlace: (() => void) | undefined;
   // Loading may touch versions; only the user's own gesture counts as an edit.
   let touched = false;
-  // U7414c: the drawing shows clean (Excalidraw's view mode, no tool bars) until Edit.
   let editing = false;
   let render = () => {};
 
-  // U9635b: the canvas is handed Pad tones; the Agent's own colours stay in the block and in every scene the Pad saves (U9635c).
   const record: ColourRecord = new Map();
   let drawn: CanvasElement[] = [];
   let shownTheme: "light" | "dark" | undefined;
@@ -104,7 +92,6 @@ export const mountDrawing = (canvas: CanvasApi): VisualMount => (host, { text, r
     host.classList.toggle("visual-drawing-editing", next);
     render();
 
-    // Focus moves into the canvas once React has mounted the editing layers, so Esc reaches this block's capture handler.
     if (next) requestAnimationFrame(() => host.querySelector<HTMLElement>(".excalidraw")?.focus());
 
     // listener-owner: removed when Edit ends and on release
@@ -163,7 +150,6 @@ export const mountDrawing = (canvas: CanvasApi): VisualMount => (host, { text, r
     render = () => {
       const theme = appDark() ? "dark" : "light";
 
-      // The canvas keeps the colours it was given, so a new theme hands the open editor the scene again.
       if (shownTheme !== undefined && shownTheme !== theme) api?.updateScene({ elements: mapSceneColours(drawn, theme, record) });
       shownTheme = theme;
       root?.render(
@@ -211,7 +197,6 @@ export const mountDrawing = (canvas: CanvasApi): VisualMount => (host, { text, r
       );
     };
 
-    // VF1: the box changes size in and out of full screen. Excalidraw re-measures it, then the scene fits the room it has; leaving puts the view back where the Pad had it.
     let inline: CanvasView | undefined;
 
     // listener-owner: the host belongs to this block, which the Pad drops with it.

@@ -1,4 +1,3 @@
-/** jsdom lacks ClipboardEvent and DataTransfer. The production module still receives the DOM platform edge. */
 export const pasteEvent = (target: Element, text = "", files: File[] = [], failure?: Error): Event => {
   const event = new Event("paste", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "clipboardData", { value: {

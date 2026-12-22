@@ -1,4 +1,3 @@
-// T4902 retires T29 duration setup; existing non-duration proofs below remain.
 import { createNow, DisplayClockContext } from "../state/clock";
 import { createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { expect, vi } from "vitest";
@@ -23,8 +22,6 @@ import type { TodosState } from "./state";
 import { Rail } from "../rail/Rail";
 import { PadCentre } from "../pads/PadCentre";
 
-// U4698d's browser observer exercises Milkdown itself; these fixtures keep real draft/RPC settlement
-// and substitute only the shared editor handle, as the Pad failure-lifetime fixtures do.
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("../pads/PadRichEditor", async (original) => {
   const actual = await original<typeof import("../pads/PadRichEditor")>();
@@ -34,7 +31,6 @@ vi.mock("../pads/PadRichEditor", async (original) => {
   let field: HTMLTextAreaElement | undefined;
   const [text, setText] = createSignal(untrack(() => props.text));
   let base = untrack(() => props.text);
-  // PadRichEditor closes its selection callback before destroying the editor.
   let closed = false;
   onCleanup(() => { closed = true; });
   onSettled(() => {
@@ -80,7 +76,6 @@ export const todo = (id: number, over: Partial<Todo> = {}): Todo => ({
 
 export const todoEvent = (name: "todo.created" | "todo.updated", data: Todo): DaemonEvent => event({ name, data });
 
-/** The Shelf's Todos and the Drawer host over a fake Daemon whose `todo.list` answers `store.todos`. */
 export const mountTodos = async (initial: Todo[], reducedMotion = true, rail: RailNode[] = [], renderRail = false, path = `/test-todos/${crypto.randomUUID()}`, clock: () => number = () => 0) => {
   const app = createFakeApp();
   app.handlers["rail.tree"] = () => withScopeRow(rail);
@@ -121,7 +116,6 @@ export const mountTodos = async (initial: Todo[], reducedMotion = true, rail: Ra
   if (initial.length > 0) await waitFor(() => expect(document.querySelector(".shelf-groups [data-slot='tree-item'][data-branch], .shelf-done-line")).not.toBeNull());
   const disclosure = document.querySelector<HTMLElement>('[data-shelf-group="unassigned"] [data-slot="tree-item"][data-branch]');
 
-  // Opening the group is setup, not the person's focus: ui-sdk's press takes focus where the old widget's did not.
   if (disclosure) { fireEvent.click(disclosure); disclosure.blur(); }
 
   return { app, store, connected, todos, unmount, setReduced };
@@ -148,7 +142,6 @@ export const assertKind = (button: HTMLElement, kind: "idle" | "blocked" | "done
   expect(mark.textContent).toBe("");
 };
 
-/** A save is sent against the change the Todo's history last showed, so an edit opened before that reply arrives has no original to save over. */
 export const historyLoaded = async (app: ReturnType<typeof createFakeApp>) => {
   await waitFor(() => expect(todoCallsTo(app, "todo.getHistory").length).toBeGreaterThan(0));
   await new Promise(resolve => setTimeout(resolve, 0));
@@ -159,7 +152,6 @@ export const todoRead = async (app: ReturnType<typeof createFakeApp>) => {
   await new Promise(resolve => setTimeout(resolve, 0));
 };
 
-/** Focus leaving the title field for another control, the comment field by default: the field reports where focus is going and keeps focus itself, as when the save returns it to the shown title. */
 export const leaveTitle = async (to?: HTMLElement) => {
   const drawer = document.querySelector<HTMLElement>(".drawer")!;
   const field = drawer.querySelector<HTMLTextAreaElement>("textarea[aria-label='Title']")!;
@@ -167,7 +159,6 @@ export const leaveTitle = async (to?: HTMLElement) => {
   fireEvent.focusOut(field, { relatedTarget: to ?? within(drawer).getByRole("textbox", { name: "Write a comment" }) });
 };
 
-/** Resolves once the Editable has hidden the title field by visibility: the edit ended. */
 export const titleClosed = (field: HTMLElement) => waitFor(() => {
   if (field.style.visibility !== "hidden") throw new Error("the title is still editing");
 });

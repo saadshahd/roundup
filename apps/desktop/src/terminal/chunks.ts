@@ -1,4 +1,3 @@
-/** Output bytes queued for one Terminal, each at the offset of its first byte in the stream. */
 export type Backlog = {
   offsets: number[];
   chunks: Uint8Array[];
@@ -47,12 +46,6 @@ export const takeFirst = (backlog: Backlog): void => {
   }
 };
 
-/**
- * The next bytes to parse from offset `after`, at most `limit`: the head of the queue, topped up from the
- * chunks that follow it without a gap. Small output events share one parse budget; one event per frame would
- * stretch an ordinary burst over hundreds of frames (X14). Whatever is returned leaves the queue, so the
- * caller's offset advances by the returned length. The head must hold `after`.
- */
 export const nextChunk = (backlog: Backlog, after: number, limit: number): Uint8Array => {
   const offset = firstOffset(backlog);
   const first = backlog.chunks[backlog.head];

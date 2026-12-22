@@ -10,14 +10,10 @@ import type { Failures } from "./failures";
 
 export type Clipboard = {
   copy(id: string, text?: string): Promise<void>;
-  /** U8004a: a Terminal program's OSC 52 write; its failure goes to the App log only, and an empty text never reaches the clipboard. */
   program(id: string, text: string): Promise<void>;
   paste(id: string, event: Pick<ClipboardEvent, "clipboardData">): Promise<void>;
-  /** Pastes dropped paths as one shell line fragment (U162); an exited Terminal or Daemon, or no path, takes nothing. */
   pastePaths(id: string, paths: string[]): void;
-  /** U7659a: copies each dropped image file before pasting, then pastes all paths through `pastePaths`; a failed copy shows its message and pastes nothing for that file. */
   pasteDropped(id: string, paths: string[]): void;
-  /** Routes the host's copy and paste events and keys to this Clipboard; returns the way to stop. */
   listen(id: string, host: HTMLElement): () => void;
 };
 
@@ -29,10 +25,8 @@ type Deps = {
   isFocused: (id: string) => boolean;
 };
 
-/** U3560b, U162: copy, paste and dropped paths of a Terminal. */
 export const createClipboard = ({ connected, failures, emulatorFor, exited, isFocused }: Deps): Clipboard => {
   const { app, daemonExit } = connected;
-  // A Terminal shows from an effect's apply, which has no owner of its own: its listeners belong to this Clipboard's.
   const owner = getOwner();
 
   const copy: Clipboard["copy"] = async (id, text) => {
@@ -77,7 +71,6 @@ export const createClipboard = ({ connected, failures, emulatorFor, exited, isFo
 
     if (exited(id) || daemonExit() !== null) return;
 
-    // The temporary file can vanish once the drag ends, so every copy starts inside the drop handler.
     const copies = paths.map((path) => (imagePath.test(path) ? app.saveDroppedImage(path) : Promise.resolve(path)));
 
     void Promise.allSettled(copies).then((settled) => {
@@ -119,7 +112,6 @@ export const createClipboard = ({ connected, failures, emulatorFor, exited, isFo
 
       failures.set(id, "clipboard", clipboardFailure("paste", thrown), { started: true });
     } finally {
-      // Release the pending focus request without moving focus after the paste settles.
       focus(() => {});
     }
   };
@@ -151,7 +143,6 @@ export const createClipboard = ({ connected, failures, emulatorFor, exited, isFo
       void copy(id);
     };
 
-    // The standard Edit > Copy reaches the webview as a `copy` event, not a key press; a key press that did arrive was consumed by onKey, so exactly one runs.
     const onCopy = (event: ClipboardEvent) => {
       if (editor(event.target) || !emulatorFor(id).selection()) return;
       event.preventDefault();
@@ -159,7 +150,6 @@ export const createClipboard = ({ connected, failures, emulatorFor, exited, isFo
       void copy(id);
     };
 
-    // One root owns the host's listeners.
     return runWithOwner(owner, () => createRoot(dispose => {
       makeEventListener(host, "paste", onPaste, true);
       makeEventListener(host, "copy", onCopy, true);

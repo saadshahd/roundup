@@ -13,10 +13,8 @@ afterEach(cleanup);
 
 const toasts = () => screen.getByRole("region", { name: "Updates" });
 
-/** What the screen itself holds: the Toast region and what it shows are not the screen. */
 const ownElements = (scope: ParentNode) => [...scope.querySelectorAll("*")].filter(element => !element.closest(".app-toasts"));
 
-/** The elements of a screen, as nodes: the same ones in the same order whether or not a message shows. */
 const same = (now: readonly Element[], before: readonly Element[]) => expect(now.map(element => before.indexOf(element))).toEqual(before.map((_, index) => index));
 
 it("u7314d_inbox_and_switcher_failures_show_as_toasts: Inbox", async () => {

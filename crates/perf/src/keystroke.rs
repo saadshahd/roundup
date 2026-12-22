@@ -1,6 +1,3 @@
-//! Keystroke-to-render in the real App (`scenarios/perf.md` R11): runs a build made with `VITE_ROUNDUP_PERF`,
-//! reads the `PERF <json>` line the webview writes through its Terminal from the Terminal's Output log, and compares its p95 with the budget.
-
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -49,7 +46,6 @@ struct Args {
     plain_p95_ms: f64,
 }
 
-/// The run opens a window over the user's screen and types into it; it starts only when this is `1`, set by someone the user asked to run it.
 const ALLOW_WINDOW: &str = "ROUNDUP_ALLOW_WINDOW";
 
 async fn read_report(socket: &Path, marker: &str, evidence: Option<&Path>) -> io::Result<Value> {
@@ -75,7 +71,6 @@ async fn collect_report(
     bound: Duration,
     evidence: Option<&Path>,
 ) -> io::Result<Value> {
-    // Frame reports retain every raw interval; keystroke reports need far less space.
     let text_bound = if marker == "FRAMES " {
         1_048_576
     } else {
@@ -131,7 +126,6 @@ async fn collect_report(
                 if read.from != *after && !text.contains(marker) {
                     text.clear();
                 }
-                // Keep unrelated unending output bounded without truncating a pending report.
                 if text.len() + read.text.len() > text_bound {
                     if text.contains(marker) {
                         return Err(failure(format!(
@@ -157,7 +151,6 @@ async fn collect_report(
                 }
                 more |= read.truncated;
             }
-            // Drain capped replies immediately: sleeping on each 16 KiB piece can fall behind the stream.
             if !more {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
@@ -191,7 +184,6 @@ async fn collect_report(
     result
 }
 
-/// One fresh App, one report. The App is stopped when this returns, which stops its Daemon (D1).
 async fn one_run(
     app: &Path,
     workload: app::Workload,
@@ -221,7 +213,6 @@ async fn one_run_with_report(
     .await
 }
 
-/// Exit codes carry evidence only when the report actually exposes the required stage.
 fn frame_exit(report: &Value) -> io::Result<u8> {
     if report.get("error").is_some() {
         return Err(failure("FRAMES recorder returned an error"));
@@ -259,9 +250,7 @@ fn frame_exit(report: &Value) -> io::Result<u8> {
     }
 }
 
-/// One frame run (U3010e): the report is kept whole at `--out`; its `exit` is 0 for passing scheduling, 1 for a scheduling miss and 2 for an invalid run. Presentation remains unmeasured.
 async fn run_frames(args: &Args) -> Result<u8, Box<dyn std::error::Error>> {
-    // Each invocation retains its own logs, even when cleanup must remove the temporary Project.
     let parent = args
         .out
         .parent()
@@ -299,7 +288,6 @@ async fn run(args: &Args) -> Result<u8, Box<dyn std::error::Error>> {
         .get("keystroke_p95_ms")
         .and_then(|budget| budget.limit)
         .ok_or_else(|| failure("no keystroke_p95_ms limit in the budgets file"))?;
-    // FC8936d: the budget is the difference to a plain terminal; an alternate budget file may tighten, but never relax, R21's absolute rule.
     let limit = (args.plain_p95_ms + limit).min(16.0);
     if args.runs == 0 {
         return Err(failure("no keystroke runs requested").into());
@@ -349,8 +337,6 @@ async fn run(args: &Args) -> Result<u8, Box<dyn std::error::Error>> {
         println!("run {turn}: {report}");
         reports.push(report);
         let (exit, failures) = judged(&reports, limit, &budgets, &loads, args.flood);
-        // Save after every run, including invalid or failed observations, so a later
-        // launch failure cannot discard the earlier evidence.
         if let Some(parent) = args.out.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -476,7 +462,6 @@ mod tests {
         }
     }
 
-    /// Real Daemon/Terminal PTY, with no App or native window.
     async fn transport(script: &str, body: Value) -> io::Result<Value> {
         use base64::Engine;
         let dir = tempfile::tempdir()?;
@@ -506,7 +491,6 @@ mod tests {
                     .await
                     .map_err(io::Error::other)?;
                 let id = terminal["id"].as_str().unwrap();
-                // `ready` follows stty, so input cannot be swallowed by the tty's canonical mode.
                 loop {
                     let read = client
                         .request("terminal.read", serde_json::json!({"id":id,"after":0}))
@@ -524,7 +508,6 @@ mod tests {
                     "id":id, "data":base64::engine::general_purpose::STANDARD.encode(chunk),
                 })).await.map_err(io::Error::other)?;
                     if !chunk.ends_with('\n') {
-                        // Observe a later stream burst before finishing the input: a report can span PTY writes.
                         let before = client
                             .request("terminal.snapshot", serde_json::json!({"id":id}))
                             .await
@@ -645,7 +628,6 @@ mod tests {
                 )
                 .await
                 .unwrap();
-            // Closing between polls reproduces the owner's "already closed; request not sent" path.
         });
         let err = collect_report(&socket, "FRAMES ", Duration::from_secs(1), Some(dir.path()))
             .await
@@ -854,7 +836,6 @@ mod tests {
 
     #[tokio::test]
     async fn n7_launch_sites_clean_on_success_and_failure() {
-        // Set inherited App data only on an isolated test executable, never the test runner.
         if std::env::var_os("N7_ISOLATED_APP").is_none() {
             let fixture = tempfile::tempdir().unwrap();
             n7_fixture::app(fixture.path());
@@ -927,7 +908,6 @@ mod tests {
                         }).await.map_err(io::Error::other)??;
                         let mut system = System::new();
                         system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-                        // The program runs under the core the Daemon started, so the Daemon is an ancestor.
                         let daemon = sysinfo::Pid::from_u32(launched.as_ref().unwrap().1);
                         let under_daemon = |mut at: Option<sysinfo::Pid>| {
                             while let Some(pid) = at {

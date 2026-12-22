@@ -1,4 +1,3 @@
-// T4902 retires T29 fixture setup; all existing non-duration proofs remain.
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";

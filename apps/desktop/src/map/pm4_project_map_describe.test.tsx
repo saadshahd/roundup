@@ -55,7 +55,6 @@ it("pm4a_the_describe_button_counts_the_bare_folders_in_view", async () => {
   const files = ["crates/rup/a.rs", "crates/contracts/a.rs", "crates/pads/a.rs", "apps/desktop/a.ts", "docs/a.md", "docs/b.md", "big/one.rs", ...Array.from({ length: 6 }, (_, n) => `tiny${n}/a.rs`)];
   const view = await opened(() => ({ ...read(files, { "apps/desktop": "The App", docs: "Docs" }), files: files.map(path => file(path, path.startsWith("tiny") ? 1 : path === "big/one.rs" ? 5000 : 100)) }));
 
-  // crates, big and the six tiny folders are bare; "apps/desktop" is described, docs is described; tiny ones sit in "+N smaller".
   expect(count()).toBe(2);
 
   open("crates");

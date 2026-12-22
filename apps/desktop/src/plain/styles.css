@@ -1,4 +1,3 @@
-/* Q3, Q10: generated text is Markdown drawn as elements, left-aligned, in the UI font, wrapping inside the column. */
 .markdown {
   font-family: var(--font-ui);
   text-align: left;

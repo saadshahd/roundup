@@ -1,4 +1,3 @@
-//! Required-check evidence used by continuation verification.
 use contracts::agent::{
     WorktreeCheckConclusion, WorktreeEvidence, WorktreeEvidenceState, WorktreeState,
 };
@@ -7,15 +6,11 @@ use serde_json::json;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Verdict {
-    /// Every required check passed on the pinned head.
     Match,
-    /// The head differs from the accepted identity.
     Invalidate(String),
-    /// No match now, and the cause the user can act on.
     Wait(String),
 }
 
-/// A current PR identity, independently of whether its required checks have concluded.
 pub(crate) fn current<'a>(
     state: &'a WorktreeState,
     repository: &str,

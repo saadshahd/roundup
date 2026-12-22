@@ -1,10 +1,8 @@
-//! Where an Agent's launch files live.
 #![deny(clippy::fn_params_excessive_bools)]
 
 use super::*;
 use crate::id::AgentId;
 
-/// Every file one Agent's launch owns, under the Project's data folder `dir`.
 pub(in crate::claude_code) struct Paths {
     pub agents: PathBuf,
     pub settings: PathBuf,
@@ -39,8 +37,6 @@ pub(in crate::claude_code) fn mcp_config_path(dir: &Path, id: AgentId) -> PathBu
     agents_dir(dir).join(format!("{id}.mcp.json"))
 }
 
-/// The first command-line word of a Door's Claude Code names this file, so a process table row
-/// that holds it is that Door's program (F5).
 pub fn settings_marker(dir: &Path, id: &str) -> Option<PathBuf> {
     let dir = dir.canonicalize().ok()?;
     Some(settings_path(&dir, AgentId::parse(id)?))
@@ -50,12 +46,10 @@ pub(in crate::claude_code) fn lean_path(dir: &Path, id: AgentId) -> PathBuf {
     agents_dir(dir).join(format!("{id}.lean.json"))
 }
 
-/// ST2: what the starter sent, kept for every launch after.
 pub(in crate::claude_code) fn start_settings_path(dir: &Path, id: AgentId) -> PathBuf {
     agents_dir(dir).join(format!("{id}.start.json"))
 }
 
-/// SD1: the extra folders the starter named, kept for every launch after.
 pub(in crate::claude_code) fn extra_dirs_path(dir: &Path, id: AgentId) -> PathBuf {
     agents_dir(dir).join(format!("{id}.dirs.json"))
 }
@@ -64,8 +58,6 @@ pub(in crate::claude_code) fn extras_dir(dir: &Path, id: AgentId) -> PathBuf {
     agents_dir(dir).join(format!("{id}.extras"))
 }
 
-/// LC1, LC6: how `role`'s child launches: lean for a Door and for the child of a Door or an Agent,
-/// the user's full setup for an Agent the user started.
 pub(in crate::claude_code) fn lean_of(role: Role, pair: &LaunchFacts) -> Option<Lean> {
     match (role, &pair.lean) {
         (_, Some(lean)) => Some(lean.clone()),

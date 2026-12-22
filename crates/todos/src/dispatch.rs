@@ -1,4 +1,3 @@
-//! RPC method dispatch for Todos.
 use rpc::{Ctx, RpcError};
 use serde_json::Value;
 

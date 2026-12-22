@@ -14,7 +14,6 @@ it("g17_every_failure_path_prints_plain_copy: a refused send shows G16's copy", 
 
 const PRINT = /\b(error|thrown|cause)\.message\b|\.error\.message\b/;
 
-// Not a Daemon refusal print: RPC plumbing, logs, terminal and pad engines, test harnesses.
 const NOT_A_PRINT = new Set([
   "app/refusalCopy.ts", "app/clipboard.ts", "app/failureOf.ts", "app/log.ts", "app/seam.ts", "app/tauri.ts",
   "pads/mermaidBlock.ts", "rail/u5555Browser.ts",

@@ -8,7 +8,6 @@ import { askOnce } from "../settings/warnings";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import type { ConnectedProject } from "../state/connectedProject";
 
-/** Terminal closure preserves the surviving tab focus and leaves failures on the originating surface. */
 export const createTerminalClose = (connected: ConnectedProject, shown: Accessor<readonly TerminalInfo[]>, nameFor: (terminal: TerminalInfo) => string, setFailure: (message: string | null, terminal?: TerminalInfo) => void, clearItemFailure: (terminal: TerminalInfo) => void, failureRecord: () => { message: string } | null) => {
   const { app, rail } = connected;
   const [closing, setClosing] = createSignal<ReadonlySet<string>>(new Set());
@@ -18,7 +17,6 @@ export const createTerminalClose = (connected: ConnectedProject, shown: Accessor
   let transfer: (() => void) | undefined;
   onCleanup(() => { mounted = false; transfer?.(); });
 
-  // The connection already owns App/Rail recovery; removed Bubble owners hand their failure to it.
   const reportFailure = (error: Error, action: string, terminal: TerminalInfo | undefined, recover: () => void) => {
     const message = `${action}: ${outcomeOf(error) === "unknown" ? copy.terminalOutcomeUnknown : ""}${plainFailure(error)}`;
 
@@ -49,7 +47,6 @@ export const createTerminalClose = (connected: ConnectedProject, shown: Accessor
       if (!terminal || connected.daemonExit() !== null) return;
 
       if (!rail.terminals().some(item => item.id === terminal.id && item.incarnation === terminal.incarnation)) return;
-      // U7157a: a Terminal whose program has ended closes at once.
       const accepted = !terminal.running || await askOnce(app, "close-terminal", { title: copy.closeQuestion(nameFor(terminal)), message: copy.closeTerminalWarning, okLabel: copy.close, cancelLabel: copy.keep });
 
       if (!accepted) {
@@ -80,7 +77,6 @@ export const createTerminalClose = (connected: ConnectedProject, shown: Accessor
     }
   };
 
-  /** U7314b: the close or open failure shows as a toast; its Retry closes the same Bubble again, or runs `again`, the open's own retry. */
   const toastFailure = (line: { message: () => string | null; dismiss: () => void; again: () => (() => void | Promise<void>) | undefined }) => createMessageToast({
     started: true,
     get message() { return line.message(); },
@@ -89,7 +85,6 @@ export const createTerminalClose = (connected: ConnectedProject, shown: Accessor
       const failed = retry()?.message === line.message();
       const again = line.again();
 
-      // Retry starts from the original close control, so cancel and success keep their normal focus destinations.
       if (failed) {
         return { run: () => {
           const id = retry()?.id;

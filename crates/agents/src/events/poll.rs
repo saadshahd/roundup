@@ -18,8 +18,6 @@ impl Shared {
             .map(|screen| screen.lines)
     }
 
-    /// DCL3: after a Stop, read the process table and fold it in, until no work holds the Agent;
-    /// returns when the adapter wants its next Tick.
     pub(in crate::events) async fn poll_processes(
         &self,
         id: &str,
@@ -35,7 +33,6 @@ impl Shared {
             if run.ended() || !run.view().needs_snapshot {
                 return Ok(tick_at.or(run.view().next_due));
             }
-            // A program that is gone has no work; its Exit follows.
             self.terminals.program_pid(run.terminal_id())
         };
         let Some(root) = root else {

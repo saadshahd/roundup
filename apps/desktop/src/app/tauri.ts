@@ -17,11 +17,6 @@ const METHOD_NOT_FOUND = -32601;
 
 const parseFailure = v.safeParser(rpcFailureSchema);
 
-/**
- * Every request the adapter makes into Tauri goes through here, so a failure reaches the webview as an RpcError:
- * a command rejects with `{code, message}`; the dialog, window and event plugins reject with a plain string,
- * which becomes INTERNAL. Anything else thrown inside `work` (a malformed answer) is INTERNAL with its message.
- */
 const guarded = async <Result>(work: () => Promise<Result>): Promise<Result> => {
   try {
     return await work();
@@ -34,14 +29,9 @@ const guarded = async <Result>(work: () => Promise<Result>): Promise<Result> => 
   }
 };
 
-/**
- * The type argument is trusted, not checked, so use it only for `rpc` and `subscribe`: their types are
- * generated from the Daemon's own Rust types, so a mismatch is a contract bug, not bad input.
- */
 const command = <Result>(name: string, args: InvokeArgs): Promise<Result> =>
   guarded(() => invoke<Result>(name, args));
 
-/** For the hand-written App seam types: the answer is parsed, and a malformed one is an INTERNAL RpcError. */
 const parsedCommand = <Schema extends v.GenericSchema>(
   schema: Schema,
   name: string,
@@ -49,11 +39,9 @@ const parsedCommand = <Schema extends v.GenericSchema>(
   options?: InvokeOptions,
 ): Promise<v.InferOutput<Schema>> => guarded(async () => v.parse(schema, await invoke(name, args, options)));
 
-// The bytes are the request body and the type a header, so a screenshot is not sent as a JSON list.
 const savePastedImage: App["savePastedImage"] = ({ type, bytes }) =>
   parsedCommand(v.string(), "save_pasted_image", bytes, { headers: { type } });
 
-/** U7659a: the dropped file's path crosses and the copy's path returns. */
 const saveDroppedImage = (path: string): Promise<string> => parsedCommand(v.string(), "save_dropped_image", { path });
 
 const imageCommands = { savePastedImage, saveDroppedImage };
@@ -66,10 +54,6 @@ const updateCommands = {
   installEarlierVersion: (version: string) => command<void>("install_earlier_version", { version }),
 };
 
-/**
- * A listener is a read: it retries, and a stop called before the registration resolves releases it once it does.
- * An exhausted retry reaches `fail` once, since no caller can act on it.
- */
 const subscribe = (start: () => Promise<() => void>, fail: (cause: string) => void = cause => console.warn(cause), registered?: () => void): Unsubscribe => {
   let stopped = false;
 
@@ -91,25 +75,16 @@ const subscribe = (start: () => Promise<() => void>, fail: (cause: string) => vo
 
 const captureOff = (cause: string) => console.warn(copy.captureOff(cause));
 
-/** The App log line is fire-and-forget; the caller falls back to the console. */
 export const writeAppLog = (level: number, message: string): Promise<void> =>
   invoke<void>("plugin:log|log", { level, message, location: "roundup" });
 
-/** U5984b, PA21: the WebView URL of a local picture file; the asset protocol serves the files its scope allows. */
 export const pictureUrl = (path: string): string => convertFileSrc(path);
 
-/** The reset location comes from the invoking webview's native storage configuration. */
 export const webviewDataPath = (): Promise<string> =>
   parsedCommand(v.string(), "plugin:window-bar|webview_data_path", {});
 
-/**
- * Tauri types the drop point as physical pixels, but wry on macOS passes the NSView's points through unscaled
- * (`wkwebview/drag_drop.rs`, `draggingLocation`; `tauri-runtime-wry` wraps them in `PhysicalPosition` as they are),
- * which already are CSS pixels. Other platforms report physical pixels, so only they divide by the ratio.
- */
 const dropScale = (platform: string, ratio: number): number => (/mac/i.test(platform) ? 1 : ratio);
 
-/** The webview lays out in CSS pixels; `ratio` is the divisor the platform's drop point needs. */
 export const tauriFileDrop = (
   webview: () => Pick<ReturnType<typeof getCurrentWebview>, "onDragDropEvent">,
   ratio: () => number,
@@ -139,9 +114,13 @@ const binaryFacts = {
   ghStatus: () => parsedCommand(v.nullable(ghStatusSchema), "gh_status", {}),
 };
 
+const endCommands = {
+  closeProject: (path: string) => command<void>("close_project", { path }),
+  stopStuckDaemon: (path: string) => command<void>("stop_stuck_daemon", { path }),
+};
+
 export const createTauriApp = (): App => {
   const answerers = new Map<string, { token: string; invalidate: () => void }>();
-  // A replaced Terminal subscription cannot deliver bytes or stop its replacement.
   const selections = new Map<string, object>();
 
   type CaptureRequest =
@@ -179,9 +158,7 @@ export const createTauriApp = (): App => {
     openProject: (path) => parsedCommand(projectSchema, "open_project", { path }),
     linkRead: (path, url) => parsedCommand(v.looseObject({}), "link_read", { path, url }),
     canonicalProjectPath: path => parsedCommand(v.string(), "canonical_project_path", { path }),
-    closeProject: async (path) => {
-      await command("close_project", { path });
-    },
+    ...endCommands,
     renameProject: (path, name, base) => parsedCommand(projectSchema, "rename_project", base === undefined ? { path, name } : { path, name, base }),
     chooseProjectPath: () => guarded(() => open({ directory: true, multiple: false })),
     chooseSavePath: (suggestedName) => guarded(() => save({ defaultPath: suggestedName })),
@@ -274,7 +251,6 @@ export const createTauriApp = (): App => {
         const key = JSON.stringify([path, id]);
         const token = {};
 
-        // Raw bodies arrive as ArrayBuffer and are passed on as the same bytes; only a gap is a JSON message.
         const channel = new Channel<ArrayBuffer | Extract<OutputMessage, { gap: unknown }>>((message) => {
           if (selections.get(key) !== token) return;
 
@@ -312,7 +288,6 @@ export const createTauriApp = (): App => {
   return app;
 };
 
-/** Reveal material only after the native window confirms it; a missing capability stays opaque. */
 export const followMaterial = async (root: HTMLElement): Promise<() => void> => {
   const apply = (enabled: boolean) => root.toggleAttribute("data-native-material", enabled);
   let changed = false;

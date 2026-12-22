@@ -3,7 +3,6 @@ import { StatusNote } from "../ink/MountedLine";
 import { Field } from "../ui/Field";
 import { copy } from "./copy";
 
-/** Z3788a: the floating Find of the focused Terminal. Enter and Shift+Enter step through matches, Escape closes it. */
 export const Find = (props: { query: string; setQuery: (query: string) => void; find: (query: string, backwards: boolean) => boolean; close: () => void }) => {
   const [missed, setMissed] = createSignal(false);
   let input!: HTMLInputElement;
@@ -20,7 +19,6 @@ export const Find = (props: { query: string; setQuery: (query: string) => void; 
         placeholder={copy.findLabel}
         aria-label={copy.findLabel}
         value={props.query}
-        // `props.query` still holds the old text until the write lands, so the new text steps directly.
         onValueChange={(value) => { props.setQuery(value); step(value, false); }}
         onKeyDown={(event) => {
           if (event.key === "Escape") {

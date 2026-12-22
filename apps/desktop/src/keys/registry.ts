@@ -7,9 +7,6 @@ import { CHORDS, LEADER, chordsOf, defaultKeys, TEXT_FIELDS } from "./chords";
 import type { ActionValues, Chord, LeaderKey } from "./chords";
 import { matchKeybindingPress, parseKeybinding } from "tinykeys";
 
-/** Regions follow focus; active layers precede regions. Nested layers precede their ancestors; among independent layers, the one containing focus owns shortcuts.
- * A portalled child may name its parent scope; independent surfaces need no fabricated ancestry.
- * A modal also suppresses unbound shortcuts; Escape and Tab remain the Dialog's responsibility, and plain typing in its own text field stays the field's. */
 export type KeyScope =
   | { kind: "app" }
   | { kind: "leader" }
@@ -18,7 +15,6 @@ export type KeyScope =
 
 export type ActivationSource = "key" | "pointer";
 
-/** Native keyboard button activation has no pointer click count. */
 export const activationSource = (event: Pick<MouseEvent, "detail">): ActivationSource => event.detail === 0 ? "key" : "pointer";
 
 type Binding = { chords: readonly string[]; when?: (event: KeyboardEvent) => boolean; run: (event: KeyboardEvent) => void };
@@ -29,7 +25,6 @@ type Registration = { scope: KeyScope; actions: ActionBinding[]; bindings: { mat
 
 const registrations: Registration[] = [];
 
-/** Bumped as layers register and leave, so `modalOpen` read in an effect reruns. */
 const [layers, setLayers] = createSignal(0, { ownedWrite: true });
 
 const rootOf = (scope: KeyScope) => scope.kind === "app" || scope.kind === "leader" ? undefined : scope.element();
@@ -58,7 +53,6 @@ const containsScope = (outer: KeyScope, inner: KeyScope): boolean => {
 
 const rank = (scope: KeyScope) => scope.kind === "layer" ? 2 : scope.kind === "region" ? 1 : 0;
 
-/** A press with no ctrl, meta or alt inside a text field of a modal layer is the layer's own typing (a switcher's filter); it passes to the field. */
 const typesInto = (event: KeyboardEvent): boolean => {
   const target = event.target;
 
@@ -68,15 +62,12 @@ const typesInto = (event: KeyboardEvent): boolean => {
 
 const [armed, setArmed] = createSignal(false, { ownedWrite: true });
 
-/** The code whose key repeat is swallowed: the `⌘K` that armed the leader, or the key that ended its wait (U2239). */
 let kept: string | null = null;
 
 const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
 
-/** U2239: whether `⌘K` is waiting for its next key. */
 export const leaderArmed = armed;
 
-/** `⌘K`'s run: the leader waits for one key. */
 export const armLeader = (event?: Pick<KeyboardEvent, "code">): void => {
   kept = event?.code ?? null;
   setArmed(true);
@@ -86,24 +77,20 @@ export const endLeader = (): void => void setArmed(false);
 
 let questions = 0;
 
-/** NA10: a native question is waiting for the user. Call the returned function when it is answered. */
 export const questionAsked = (): (() => void) => {
   questions++;
 
   return () => { questions--; };
 };
 
-/** NA10: whether a native question is waiting for the user. */
 export const questionPending = (): boolean => questions > 0;
 
-/** Whether a modal layer is open (U479); the leader's wait ends when one opens. */
 export const modalOpen = (): boolean => {
   layers();
 
   return registrations.some(({ scope }) => scope.kind === "layer" && scope.modal && scope.active());
 };
 
-/** The most recently mounted active modal layer, as the registrations stand now. */
 const topModal = (): KeyScope | undefined => {
   layers();
 
@@ -112,13 +99,10 @@ const topModal = (): KeyScope | undefined => {
 
 const excludes = (modal: KeyScope | undefined, owner: HTMLElement | undefined): boolean => modal?.kind === "layer" && (!owner || !modal.element()?.contains(owner));
 
-/** Whether the most recently mounted active modal excludes this control's owner, including through a Portal. */
 export const modalOutside = (owner: HTMLElement | undefined): boolean => excludes(topModal(), owner);
 
-/** `modalOutside` for reactive readers: it reads the top modal directly and tracks the registrations. */
 export const modalOutsideTracked = (owner: HTMLElement | undefined): boolean => excludes(topModal(), owner);
 
-/** The wait's one key: a registered leader key runs, any other key ends the wait and runs nothing. Either way the webview handles it, so no Terminal, field or Rail sees it. A lone modifier changes nothing. */
 const takeLeaderKey = (event: KeyboardEvent): void => {
   if (MODIFIER_KEYS.has(event.key)) return;
 
@@ -249,8 +233,6 @@ export const liveOwnerConflicts = (): string[] => {
   return [...twice];
 };
 
-/** Register within a Solid owner. Matching is tinykeys' job; guards and repeats belong to each caller.
- * The first owner installs one listener; disposing the last removes it, including across App remounts. */
 export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | ActionBinding)[]): void => {
   const actions = bindings.filter((binding): binding is ActionBinding => "action" in binding);
 
@@ -328,7 +310,6 @@ export const appChordsWithoutCommand = (): ReservedChord[] => {
   return [...new Map(chords.flatMap((chord) => chord ? [[JSON.stringify(chord), chord] as const] : [])).values()];
 };
 
-/** U2572: capture the registered owners before a modal moves focus. Each invocation rechecks that same owner and target; no DOM key event is manufactured or dispatched. `all` also keeps the rows not available now (NA4). */
 const captureAll = (focus: Element | null) => {
   const rows = [...CHORD_ROWS, ...LEADER_ROWS];
 
@@ -356,7 +337,6 @@ const captureAll = (focus: Element | null) => {
 
 export type CapturedAction = ReturnType<typeof captureAll>[number];
 
-/** The actions a key could run now, once each; none under a modal. */
 export const captureActions = (focus: Element | null): CapturedAction[] => {
   if (modalOpen()) return [];
 
@@ -370,5 +350,4 @@ export const captureActions = (focus: Element | null): CapturedAction[] => {
   });
 };
 
-/** NA4, NA5: every registered owner for `focus`, available or not, in the table's order. */
 export const captureEvery = (focus: Element | null): CapturedAction[] => captureAll(focus);

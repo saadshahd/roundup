@@ -19,7 +19,6 @@ const typeName = async (name: string) => {
 };
 
 describe("u19 create", () => {
-  // Rule 10: row positioning is retired to the design critic; u19_escape_closes_the_name_field_and_calls_nothing proves Add opens the form.
   it("u19_escape_closes_the_name_field_and_calls_nothing", async () => {
     const { calls } = await openShelf([]);
     fireEvent.click(await screen.findByRole("button", { name: "Add Pad" }));
@@ -53,8 +52,6 @@ describe("u19 create", () => {
     expect(document.activeElement).toBe(field);
   });
 
-  // U3735 refusal observer below replaces u19_a_conflict_shows_the_message_and_keeps_the_field.
-  // Rule 10: U3735 below proves refusal retention; the duplicate invalid-params example is retired.
   it("u19_clicking_plus_again_replaces_the_message_with_a_fresh_field", async () => {
     const { app } = await openShelf([]);
     app.handlers["pad.create"] = () => {
@@ -160,7 +157,6 @@ it("u2773e_recovery_actions_keep_surface_draft", async () => {
 });
 
 
-// U3735 replaces the mixed owner/creation observer: Home, refusal and focus remain.
 it.each(["create", "move"])("u3735_failed_create_or_move_preserves_name_%s", async step => {
   const { app, connected } = await openShelf([]);
   connected.rail.select(AGENT.id);

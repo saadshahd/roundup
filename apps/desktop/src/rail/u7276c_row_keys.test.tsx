@@ -31,7 +31,6 @@ it("u7276c_alt_up_and_down_move_one_slot_in_the_rail", async () => {
 
   press("W0", "ArrowDown");
   await waitFor(() => expect(moves(m.app)).toHaveLength(2));
-  // The first move shows at once (W1, W0, W2), so W0 now steps past W2.
   expect(moves(m.app)[1]).toEqual({ id: "W0", parent: null, index: 2 });
 });
 
@@ -39,7 +38,6 @@ it("u7276c_alt_right_nests_under_the_row_above", async () => {
   const m = await mountRail([workstream("W0", { order: 0 }), workstream("W1", { order: 1 }), agent("B0", "idle", "", { order: 0 }), agent("B1", "idle", "", { order: 1 })]);
   await settled();
 
-  // An Agent under an Agent and a Workstream under a Workstream are refused; the Agent right below a Workstream becomes its last child.
   press("B1", "ArrowRight");
   press("W1", "ArrowRight");
   await settled();

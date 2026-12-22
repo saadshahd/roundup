@@ -107,7 +107,6 @@ async fn a4899a_an_already_idle_door_takes_the_queued_part_without_another_event
                 .and_then(|agent| agent.facts.wait),
             blocked.then_some(4)
         );
-        // Sent precedes acceptance; no later Signal made delivery possible.
     }
 }
 
@@ -144,7 +143,6 @@ async fn a4899a_readiness_at_the_wait_boundary_is_not_lost() {
                 if let Some(Slot::Running(run)) = shared.runs().slot_mut("7013") {
                     run.first_mut().set_pending(false);
                 }
-                // Same completion boundary as steer_first_prompt: no Kind or bus Event.
                 shared.events.observed.notify_waiters();
             } else {
                 shared

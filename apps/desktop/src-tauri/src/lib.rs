@@ -1,5 +1,3 @@
-//! The App: starts a Daemon for each open Project and passes calls and events to the webview (`scenarios/app.md`).
-
 pub mod alert;
 mod channel;
 mod config;
@@ -36,7 +34,6 @@ mod builder;
 mod commands;
 mod run;
 
-/// A lock result's guard; a lock a panicking holder poisoned is used as it was left.
 pub(crate) trait Unpoisoned {
     type Guard;
     fn unpoisoned(self) -> Self::Guard;
@@ -52,7 +49,7 @@ impl<G> Unpoisoned for std::sync::LockResult<G> {
 pub use builder::build;
 pub(crate) use builder::build_with_feedback;
 pub use channel::Channel;
-pub use config::{CALL_BOUND, Config, READY_BOUND, RESTART_MODE_BOUND};
+pub use config::{CALL_BOUND, CLOSE_BOUND, Config, PING_BOUND, READY_BOUND, RESTART_MODE_BOUND};
 pub use error::Error;
 pub use projects::{AppState, Listed, Project};
 pub use run::{context, handle_menu_event, handle_run_event, run};

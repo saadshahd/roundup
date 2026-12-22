@@ -1,13 +1,9 @@
-//! EP5: what the Host grants, read from the Mac's record, and the owner's approval that writes it.
-
 use contracts::extension::{ApproveParams, Capability, ExtensionCapabilities};
 use rpc::RpcError;
 
 use super::{Host, approvals};
 
 impl Host {
-    /// EP5: `service` on declaration; the rest only when the owner approved that capability for
-    /// this folder under this name (HU85).
     pub(super) fn granted(&self, folder: &str, name: &str, uses: &[Capability]) -> Vec<Capability> {
         let approved = self.approvals.approved_uses(folder, name);
         uses.iter()
@@ -18,7 +14,6 @@ impl Host {
             .collect()
     }
 
-    /// What waits on the owner; on a switch row, only what the set approved for this name lacks.
     pub(super) fn added(
         &self,
         folder: &str,
@@ -38,8 +33,6 @@ impl Host {
             .collect()
     }
 
-    /// EP5: the owner's approval of what the App's prompt showed. The Extension reloads, so its
-    /// `hello` states what it is now granted.
     pub(crate) fn approve(&self, p: ApproveParams) -> Result<(), RpcError> {
         let mut uses = p.uses;
         uses.sort();
@@ -75,10 +68,6 @@ impl Host {
         Ok(())
     }
 
-    /// EP5: each Extension's asked, granted and waiting capabilities, by what the Mac's record
-    /// holds now. What is listed granted is what the Extension holds; one loaded before another
-    /// Daemon's approval reloads granted at once. On a switch row, a later version's
-    /// waiting is what it adds to the set approved for its name.
     pub(crate) fn capabilities(&self) -> Vec<ExtensionCapabilities> {
         let known: Vec<_> = self
             .state

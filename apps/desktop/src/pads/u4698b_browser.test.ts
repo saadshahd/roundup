@@ -69,7 +69,6 @@ it.skipIf(typographyOutputs.length > 0 || Boolean(captureDir("U5705"))).each([[1
     await browser("click", ".drawer .close");
     await settle();
 
-    // Recording pins the viewport; finish the setup captures before starting it.
     await browser("record", "start", join(output, `reading-${viewportWidth}.webm`));
     await browser("wait", ".shelf-tabs");
     await browser("set", "media", "dark");
@@ -200,8 +199,6 @@ it.skipIf(typographyOutputs.length > 0 || Boolean(captureDir("U5705"))).each([[1
   }
 });
 
-// Policy observers record visual evidence; assertions stay in the behavioral guards.
-
 it.skipIf(typographyOutputs.length === 0).each([{ name: "owner", text: ownerSample }, { name: "structure", text: structureSample }])("u5574a_u5574b_observe_pad_scale_and_rhythm: $name", { retry: 0, timeout: 600_000 }, async (fixture) => {
   const revision = process.env.ROUNDUP_PAD_BASELINE ? "base" : "head";
 
@@ -236,7 +233,6 @@ it.skipIf(typographyOutputs.length === 0).each([{ name: "owner", text: ownerSamp
 
   for (const renderer of ["editor", "readonly"]) {
     if (renderer === "readonly") {
-      // Same existing binding as p2544a's read-only observer, no product mode.
       await evaluate(`(async () => {
         const source = await (await fetch('/src/pads/PadRichEditor.tsx')).text();
         const dependencies = source.split('"').filter(path => path.includes('/deps/'));
@@ -520,7 +516,6 @@ describe("U5631 Todo block menus", () => {
   beforeEach(async ({ task }) => {
     await browser("set", "viewport", "1512", "950");
 
-    // Recording retains the previous context; keep a second App from rendering.
     if (menuOutput) {
       await browser("open", "about:blank");
       mkdirSync(menuOutput, { recursive: true });
@@ -613,8 +608,6 @@ it.each(["plus", "slash"].flatMap(entry => [false, true].map(afterPad => ({ entr
     const selection = "document.querySelector('.milkdown-slash-menu[data-show=true] [aria-selected=true]')";
     await evaluate("window.__u5631Selected = []; true");
 
-    // Crepe's menu/component.tsx clamps ArrowDown at the last item. PadRichEditor.updateMenu
-    // mirrors that selection into aria-selected, which acknowledges each key before the next.
     if (count) await browser("batch", "--bail", ...Array.from({ length: count }, (_, index) => [
       ...(index ? ["press ArrowDown"] : []),
       "wait --fn " + JSON.stringify(`${selection}?.getAttribute('data-index') === '${index}'`),
@@ -623,21 +616,18 @@ it.each(["plus", "slash"].flatMap(entry => [false, true].map(afterPad => ({ entr
     const selected = await evaluate<string[]>("window.__u5631Selected");
     expect(selected).toEqual(offered);
 
-    // The body saves as it is typed (U7641a): what the Daemon holds is the current draft.
     const saved = () => evaluate<string[]>("window.__fake.app.calls.filter(call => call.method === 'todo.update').map(call => call.params.body)");
     await browser("wait", "--fn", entry === "slash" ? `window.__fake.app.calls.some(call => call.method === 'todo.update' && call.params.body === ${JSON.stringify(body + "\n\n/For Agents")})` : "window.__fake.app.calls.some(call => call.method === 'todo.update')");
     const unfinished = await saved();
 
     if (entry === "slash") expect(unfinished.at(-1)).toBe(body + "\n\n/For Agents");
 
-    // An open menu takes the Escape alone. A slash query with no match has hidden its menu, so that Escape is the edit's: it puts the body back (U7641a).
     await browser("press", "Escape");
     await settle();
     expect.soft(await saved()).toEqual(count ? unfinished : [...unfinished, body]);
     expect.soft(await evaluate("document.querySelector('.drawer .ProseMirror').textContent")).toBe(count ? draft : body);
     expect(await evaluate("document.querySelectorAll('.drawer details[data-pad-agents]').length")).toBe(0);
     await shot("dismissed");
-    // The body saves as it is typed (U7641a): no save writes a Pad or carries agent details.
     expect(await evaluate("window.__fake.app.calls.filter(call => call.method === 'pad.write' || (call.method === 'todo.update' && /data-pad-agents|<details/.test(call.params.body ?? '')))")).toEqual([]);
     expect(offered.includes("For Agents")).toBe(false);
     expect(selected.includes("For Agents")).toBe(false);

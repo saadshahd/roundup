@@ -1,5 +1,3 @@
-//! SQLite persistence for Todos. `blocked` is computed on read, never stored.
-
 use provenance::now_ms;
 use std::collections::HashMap;
 use std::path::Path;
@@ -16,7 +14,6 @@ pub(crate) struct Store {
 }
 
 impl Store {
-    /// N22: the Project database in `dir`, opened by `storage::connect`.
     pub(crate) fn open(dir: &Path) -> rusqlite::Result<Self> {
         let mut db = storage::connect(dir)?;
         db.set_transaction_behavior(rusqlite::TransactionBehavior::Immediate);
@@ -24,7 +21,6 @@ impl Store {
         Ok(Self { db })
     }
 
-    /// A34: apply deletion and Home changes through the Project database.
     pub(crate) fn remove_workstream(
         &self,
         db: &Connection,
@@ -99,12 +95,10 @@ impl Store {
                 events.push((todo.id, EventData::TodoUnblocked(TodoId { id: todo.id })));
             }
         }
-        // T13 observes Todo changes in id order, including moves and deletions.
         events.sort_by_key(|(id, _)| *id);
         Ok(events.into_iter().map(|(_, event)| event).collect())
     }
 
-    /// Every id in `blockers` must exist, or the call is `NOT_FOUND`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn insert(
         &self,
@@ -167,7 +161,6 @@ impl Store {
         Ok(todo)
     }
 
-    /// Bounded to one fact per current Todo. Values stay in SQLite, never in History replies.
     pub(crate) fn list_handed(&self) -> Result<Vec<Handed>, Error> {
         let mut stmt = self.db.prepare(
             "SELECT t.id, t.owner_change_seq, t.owner_change_handed, t.owner
@@ -256,7 +249,6 @@ impl Store {
         self.get(id)
     }
 
-    /// T7708c: the merge (PR number and `mergedAt`) that last completed the Todo, if one did.
     pub(crate) fn merge_record(&self, id: u32) -> Result<Option<(u32, String)>, Error> {
         let record: (Option<u32>, Option<String>) = self.db.query_row(
             "SELECT merge_pr, merged_at FROM todos WHERE id = ?1",
@@ -274,7 +266,6 @@ impl Store {
         Ok(())
     }
 
-    /// T7708c: completes the Todo and records the merge that did it, in one transaction.
     pub(crate) fn set_done_by_merge(
         &self,
         id: u32,
@@ -294,7 +285,6 @@ impl Store {
         self.get(id)
     }
 
-    /// Puts `id` before `before`, or last. The caller has checked both ids and that `id != before`.
     pub(crate) fn reorder(&self, id: u32, before: Option<u32>) -> Result<Todo, Error> {
         let mut ids: Vec<u32> = self.list()?.into_iter().map(|t| t.id).collect();
         ids.retain(|other| *other != id);
@@ -313,7 +303,6 @@ impl Store {
         self.get(id)
     }
 
-    /// The Todo that follows `id` in the Todo order, if any.
     pub(crate) fn successor(&self, id: u32) -> Result<Option<u32>, Error> {
         let ids: Vec<u32> = self.list()?.into_iter().map(|t| t.id).collect();
         Ok(ids
@@ -322,7 +311,6 @@ impl Store {
             .and_then(|i| ids.get(i + 1).copied()))
     }
 
-    /// Sets the Home. The caller has checked that a Workstream exists on the Rail.
     pub(crate) fn set_home(&self, id: u32, home: Option<&str>) -> Result<Todo, Error> {
         let tx = self.db.unchecked_transaction()?;
         self.get(id)?;
@@ -339,7 +327,6 @@ impl Store {
         self.get(id)
     }
 
-    /// Sets the owner and records one History Change. The caller has checked the Agent (T17).
     pub(crate) fn set_owner(
         &self,
         id: u32,
@@ -354,7 +341,6 @@ impl Store {
         self.get(id)
     }
 
-    /// `set_owner` inside the caller's transaction (HU12b).
     pub(crate) fn set_owner_in(
         &self,
         id: u32,
@@ -378,8 +364,6 @@ impl Store {
         self.close_question(id)
     }
 
-    /// T25, T26: records a hand-off Change for the first open, unblocked Todo `agent` owns that no
-    /// hand-off Change for its current owner follows the last owner Change of. `None` when no Todo is due.
     pub(crate) fn hand(
         &self,
         agent: &str,
@@ -403,7 +387,6 @@ impl Store {
                 let owner = parse_creator(&owner)?;
                 let handed: Option<String> = row.get(2)?;
                 let handed = handed.map(|text| parse_creator(&text)).transpose()?;
-                // DTC1: a Todo the agent created for itself, its owner unchanged by anyone else since, is no hand-off.
                 let creator: String = row.get(3)?;
                 let by: Option<String> = row.get(4)?;
                 let own = parse_creator(&creator)? == owner
@@ -434,7 +417,6 @@ impl Store {
         Ok(Some(todo))
     }
 
-    /// Replaces the whole blocker list. The caller has checked ids and cycles.
     pub(crate) fn set_blockers(
         &self,
         id: u32,
@@ -453,10 +435,8 @@ impl Store {
         self.get(id)
     }
 
-    /// T20: appends a line to the thread. It is no Change: no field of the Todo moves.
     pub(crate) fn add_comment(&self, id: u32, author: &Actor, body: &str) -> Result<u32, Error> {
         self.get(id)?;
-        // An Agent's comment waits for the user to read it (T23); the user's own is born read.
         let read = author.kind == contracts::ActorKind::User;
         self.db
             .execute(
@@ -467,7 +447,6 @@ impl Store {
         Ok(u32::try_from(self.db.last_insert_rowid()).unwrap_or(0))
     }
 
-    /// T27: the links in the order added. An unknown Todo has none; callers check it first.
     pub(crate) fn refs(&self, id: u32) -> Result<Vec<String>, Error> {
         let mut stmt = self
             .db
@@ -477,7 +456,6 @@ impl Store {
             .map_err(Error::from)
     }
 
-    /// T27: whether `target` was new to the Todo. A ref is no Change: no field of the Todo's history moves.
     pub(crate) fn add_ref(&self, id: u32, target: &str, url: &str) -> Result<bool, Error> {
         self.get(id)?;
         let added = self.db.execute(
@@ -487,7 +465,6 @@ impl Store {
         Ok(added > 0)
     }
 
-    /// T27: whether the Todo parked `target`.
     pub(crate) fn remove_ref(&self, id: u32, target: &str) -> Result<bool, Error> {
         self.get(id)?;
         let removed = self.db.execute(
@@ -497,13 +474,11 @@ impl Store {
         Ok(removed > 0)
     }
 
-    /// Oldest first.
     pub(crate) fn comments(&self, id: u32) -> Result<Vec<Comment>, Error> {
         self.get(id)?;
         self.with_questions(self.comment_rows("WHERE todo = ?1 ORDER BY id", params![id])?)
     }
 
-    /// Every unread comment on an open Todo, with its Todo, oldest first (T23).
     pub(crate) fn unread(&self) -> Result<Vec<UnreadComment>, Error> {
         let mut stmt = self.db.prepare(
             "SELECT c.todo, t.title, c.id, c.author, c.body, c.created_at, c.read
@@ -526,7 +501,6 @@ impl Store {
         .collect()
     }
 
-    /// Whether any comment of the Todo was unread and now is read.
     pub(crate) fn mark_comments_read(&self, id: u32) -> Result<bool, Error> {
         self.get(id)?;
         let changed = self.db.execute(
@@ -547,7 +521,6 @@ impl Store {
         rows.map(|row| comment_of(row?)).collect()
     }
 
-    /// Called inside the mutation transaction, before any write or History Change.
     pub(crate) fn require_change(&self, id: u32, expected: Option<u32>) -> Result<(), Error> {
         if let Some(expected) = expected
             && self.last_seq(id)? != expected
@@ -567,7 +540,6 @@ impl Store {
         )?)
     }
 
-    /// SH2: a stale `expected` Revision is CONFLICT naming the current one.
     pub(crate) fn require_revision(&self, id: u32, expected: Option<u64>) -> Result<(), Error> {
         if let Some(expected) = expected {
             let current = self.get(id)?.revision;
@@ -597,7 +569,6 @@ impl Store {
             "INSERT INTO changes(todo, before_values, after_values, after_touch, actor, changed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![id, before.map(|value| serde_json::to_string(&value)).transpose()?, serde_json::to_string(&after)?, after_touch, creator_json(actor)?, at],
         )?;
-        // T30: creation keeps `updated_at` equal to `created_at`; every later Change moves it.
         if !created {
             self.db.execute(
                 "UPDATE todos SET updated_at = ?2 WHERE id = ?1",
@@ -638,7 +609,6 @@ impl Store {
         .collect()
     }
 
-    /// Todos whose blocker list names `blocker`, in id order.
     pub(crate) fn dependents_of(&self, blocker: u32) -> Result<Vec<u32>, Error> {
         self.db
             .prepare("SELECT todo FROM blockers WHERE blocker = ?1 ORDER BY todo")
@@ -646,7 +616,6 @@ impl Store {
             .map_err(Error::from)
     }
 
-    /// Whether `id` still has an open blocker.
     pub(crate) fn is_blocked(&self, id: u32) -> Result<bool, Error> {
         self.db
             .query_row(
@@ -688,10 +657,7 @@ impl Store {
     }
 }
 
-/// Relations are filled by the caller, so base payloads move directly into the returned array.
-/// Every Todo through `db`, which may be the coordinator's transaction (N22).
 pub(crate) fn list_in(db: &Connection) -> Result<Vec<Todo>, Error> {
-    // T5642a: three executions replace 1 + 3N reads; only ids/indices accompany final Todos.
     let mut stmt = db.prepare(
         "SELECT id, title, body, done, created_at, updated_at, creator, home, owner, priority, pr, metric, kill_on, handling,
          EXISTS(SELECT 1 FROM blockers b JOIN todos o ON o.id = b.blocker
@@ -840,7 +806,6 @@ pub(super) fn parse_creator(text: &str) -> serde_json::Result<Actor> {
 }
 
 impl super::Todos {
-    /// `dir` is the Project's data folder (N1).
     pub(super) fn open_store(dir: &Path) -> Result<Self, OpenError> {
         Ok(Self {
             store: Mutex::new(Store::open(dir)?),

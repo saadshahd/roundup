@@ -14,7 +14,6 @@ import type { RailNode } from "@contracts/agent/RailNode";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
 
-// Incoming trees are supplied facts; the mounted App owns draft identity and submission.
 describe("u2773 Rail task destinations", () => {
   let app: ReturnType<typeof createFakeApp>;
   let left: AppSeam;
@@ -63,7 +62,6 @@ describe("u2773 Rail task destinations", () => {
     await waitFor(() => expect(document.activeElement).toBe(task()));
   };
 
-  // Solid 2 batches writes: each event settles before the next read sees what it wrote.
   const type = (text: string) => { fireEvent.input(task(), { target: { value: text } }); flush(); };
 
   const submit = () => { fireEvent.keyDown(task(), { key: "Enter" }); flush(); };
@@ -112,7 +110,6 @@ describe("u2773 Rail task destinations", () => {
     const focused = document.activeElement;
     tree[0] = { ...tree[0]!, name: "incoming" };
     otherTree[0] = { ...otherTree[0]!, name: "incoming" };
-    // Replay the same supplied incoming facts through each subscribed Project.
     app.of("/left").emit(event({ name: "rail.changed" }));
     app.of("/right").emit(event({ name: "rail.changed" }));
     await screen.findByText("incoming", { selector: ".rail .name" });
@@ -137,7 +134,6 @@ describe("u2773 Rail task destinations", () => {
     tree = [];
     app.of("/left").emit(event({ name: "rail.changed" }));
     await waitFor(() => expect(document.querySelector(`[data-id="${home}"]`)).toBeNull());
-    // U7978c: no field can show a task for a removed parent, so the draft is dropped and nothing is sent.
     await waitFor(() => expect(draftStorage("/left").list().filter(entry => entry.destination.surface === "rail-task")).toEqual([]));
     expect(vi.spyOn(left, "rpc").mock.calls.filter(([method]) => method === "agent.spawn" || method === "message.send")).toEqual([]);
   }, 120_000);
@@ -162,13 +158,11 @@ describe("u2773 Rail persisted edits", () => {
     const conflicted = screen.getByLabelText<HTMLInputElement>("Name", { selector: "input" });
     expect(conflicted.value).toBe(" exact e\u0301 😀 ");
     fireEvent.keyDown(conflicted, { key: "Enter" });
-    // A refused save emits no acknowledgement; observe that no asynchronous rename starts.
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(app.calls.filter(call => call.method === "rail.rename")).toEqual([]);
     tree = [workstream("elsewhere", { name: "Elsewhere" })];
     app.emit(event({ name: "rail.changed" }));
     await waitFor(() => expect(screen.queryByRole("textbox", { name: recoveryCopy.draftField("name") })).toBeNull());
-    // U7978c: no field can show the removed Agent's name draft, so it is dropped.
     await waitFor(() => expect(draftStorage("/project").list().find((entry) => entry.value.text === " exact e\u0301 😀 ")).toBeUndefined());
     expect(app.calls.filter(call => call.method === "rail.rename")).toEqual([]);
   }, 120_000);

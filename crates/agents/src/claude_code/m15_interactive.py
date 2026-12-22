@@ -70,7 +70,6 @@ def m15_interactive_source(claude, version, role, cli_allow, timeout):
         }))
         (mod / "hooks/hooks.json").write_text(json.dumps({"modules": ["./register.js"]}))
         (mod / "hooks/register.js").write_text(MOD)
-        # Discard inherited vendor credentials/configuration; HOME also belongs to the fixture.
         env = {name: value for name, value in os.environ.items()
                if not name.startswith(("ANTHROPIC_", "CLAUDE_")) and name != "CLAUDECODE"}
         env.update({
@@ -158,7 +157,6 @@ def m15_interactive_source(claude, version, role, cli_allow, timeout):
             if (project / "x").exists() or (project / "denied").exists():
                 row["failures"].append("a permission-only check executed its command")
         finally:
-            # Only this fixture's child is interrupted, terminated or killed, then reaped.
             if program.poll() is None:
                 os.write(master, b"\x03\x03")
                 try:

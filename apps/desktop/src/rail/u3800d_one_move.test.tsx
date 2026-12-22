@@ -9,7 +9,6 @@ import { itemValues, mountRail, rowOf, settled } from "./railFixture";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
-/** `tree-40` in shape: eight Workstreams of three Agents each and eight Agents of no Workstream; the last of those is the row moved. */
 const tree40 = () => [
   ...Array.from({ length: 8 }, (_, w) => [workstream(`W${w}`, { order: w }), ...Array.from({ length: 3 }, (_, a) => agent(`A${w}${a}`, "working", "live", { parent: `W${w}`, order: a }))]).flat(),
   ...Array.from({ length: 8 }, (_, f) => agent(`F${f}`, "working", "live", { order: 8 + f })),
@@ -45,7 +44,6 @@ it("u3800d_one_move_touches_only_its_rows", async () => {
   await m.rail.settled();
   await settled();
 
-  // The moved row, its new Workstream and the sibling whose trunk now runs on below it may redraw; no other row does.
   const rows = [...touched.keys()];
   expect(rows).toContain("F7");
   expect(rows.filter(id => !["F7", "W1", "A12"].includes(id))).toEqual([]);
@@ -81,7 +79,6 @@ it("u3800d_a_key_straight_after_a_move_walks_the_new_order", async () => {
   const m = await mountRail(nodes);
   await settled();
 
-  // The Daemon answers in the move's own task, so focus is back on F7 before any task the redraw queued; ArrowDown lands then.
   const press = (event: FocusEvent) => {
     if (event.target !== rowOf("F7")) return;
     document.removeEventListener("focusin", press);
@@ -107,7 +104,6 @@ it("u3800d_a_key_straight_after_a_move_walks_the_new_order", async () => {
   await settled();
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 
-  // F7 now ends W1, so the row after it is W2.
   expect(document.activeElement).toBe(rowOf("W2"));
   expect(m.rail.selected()).toBe("F7");
 });
@@ -139,7 +135,6 @@ it("u3800d_a_redraw_that_shows_a_row_fewer_rebuilds_the_items_at_once", async ()
 
   const dispose = createRoot(dispose => {
     const tree = createRailTree(connected, () => new Set(), () => undefined);
-    // Each redraw records, in its own update, whether the items still hold F7.
     createEffect(() => tree.rows(), () => { kept.push(itemValues(untrack(tree.items)).includes("F7")); });
 
     return dispose;

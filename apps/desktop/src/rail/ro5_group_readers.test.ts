@@ -10,7 +10,6 @@ import { judgeRemoval } from "./menu/removal";
 const group = node("g", { kind: "group" });
 
 it("ro5_a_group_in_the_tree_is_no_attempt_or_agent", async () => {
-  // A Group carries no attempt, status or worktree: absent, not null.
   expect("attempt" in group).toBe(false);
 
   const parent = workstream("w", { alert_level: "quiet" });

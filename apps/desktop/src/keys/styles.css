@@ -1,11 +1,9 @@
-/* U2541: a chip has no control behaviour or motion. */
 .key-chips {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   vertical-align: top;
 }
-/* U2541d, U2541e: a key and its label are one unbreakable unit; hints are spaced by their container. */
 .key-hint {
   display: inline-flex;
   align-items: center;
@@ -65,7 +63,6 @@
 }
 .help-section, .help-shelf { min-width: 0; }
 
-/* U4690e: native action targets keep the existing quiet hint hierarchy. */
 .hint-line .hint-action {
   padding: 0;
   border: none;
@@ -83,5 +80,4 @@
   color: var(--disabled);
   cursor: default;
 }
-/* D5: --disabled keeps 4.5:1 on the page ground only; the chip fill is darker. */
 .hint-action:disabled .key-chip { color: var(--grey); }

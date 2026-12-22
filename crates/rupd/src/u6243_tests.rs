@@ -1,6 +1,3 @@
-//! U6243a: a real Daemon over public RPC, a fake `claude`, hook Signals and the injected Agents
-//! clock. No step is an Agent's own report: hooks, the Queue, a peer inbox that takes a note or
-//! refuses it, and the clock only (U6243c).
 use std::io::{BufRead, Write};
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
@@ -17,16 +14,11 @@ use crate::workstream_state::{TELL_PERIOD, Told, told_of};
 #[derive(Clone, Debug)]
 enum Step {
     Hook(usize, &'static str),
-    /// A background task starts, or is reaped, under the second child.
     Background(bool),
-    /// A Workstream joins the Queue, or its first entry leaves it.
     Enqueue,
     Dequeue,
-    /// A note to the first child while its inbox refuses the write.
     DeliveryFails,
-    /// A note to the first child while its inbox takes it and its transcript records the receipt.
     DeliveryLands,
-    /// The clock passes `STALL_MS` and one `TELL_PERIOD`, with no event.
     Clock,
 }
 
@@ -61,9 +53,7 @@ fn told(run: &Run) -> Told {
     run.daemon.rail_told.told.lock().clone()
 }
 
-/// Lets the watcher judge what the step sent.
 async fn settle() {
-    // The paused clock never waits for the reads on the blocking pool: real time does.
     tokio::task::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(100)))
         .await
         .unwrap();
@@ -90,7 +80,6 @@ fn tells(events: &mut rpc::Live) -> usize {
     count
 }
 
-/// The first child's messaging socket, session listing and transcript, as Claude Code keeps them.
 struct Peer {
     socket: PathBuf,
     transcript: PathBuf,
@@ -141,18 +130,15 @@ impl Peer {
         peer
     }
 
-    /// A socket file nobody listens on: the write is refused.
     fn close(&mut self) {
         if let Some(stop) = self.stop.take() {
             stop.store(true, Ordering::SeqCst);
-            // Wake the blocked accept so the listener thread sees the flag and exits.
             let _ = std::os::unix::net::UnixStream::connect(&self.socket);
         }
         let _ = std::fs::remove_file(&self.socket);
         drop(UnixListener::bind(&self.socket).unwrap());
     }
 
-    /// A listener that takes each note and records its receipt in the transcript.
     fn listen(&mut self) {
         if self.stop.is_some() {
             return;
@@ -188,12 +174,9 @@ impl Peer {
     }
 }
 
-/// Each move of a derived value is told once, and nothing is told when nothing moved.
 async fn audit(run: &Run, events: &mut rpc::Live, last: &mut Told, step: &Step) {
     let now = fresh(run).await;
     let count = tells(events);
-    // A step may move two values in turn (a status, then the push it queues): each is told
-    // once, and nothing is told when nothing moved.
     assert_eq!(count > 0, now != *last, "{step:?}");
     assert_eq!(told(run), now, "{step:?}");
     *last = now;
@@ -211,13 +194,10 @@ async fn walk(steps: Vec<Step>) -> Told {
     .await;
     let mut events = run.daemon.bus.subscribe();
     settle().await;
-    // Launching an Agent runs the runtime probe, a real child the paused clock would time out
-    // on: the clock stops once the Agents stand.
     tokio::time::pause();
     tells(&mut events);
     let mut last = fresh(&run).await;
     assert_eq!(told(&run), last);
-    // An Agent whose session ended cannot receive a Message.
     let mut ended = false;
     for step in steps {
         match step {
@@ -272,10 +252,7 @@ async fn walk(steps: Vec<Step>) -> Told {
                 .await;
                 settle().await;
                 if matches!(step, Step::DeliveryLands) {
-                    // The note moves the Agent to working and the Stop that follows moves it back:
-                    // each is a change, so each is audited, not their net of nothing.
                     audit(&run, &mut events, &mut last, &step).await;
-                    // The transcript changed: the Agent's next hook is when the receipt is read.
                     run.signal(&ids[1], "Stop").await;
                     settle().await;
                 }
@@ -308,7 +285,6 @@ proptest! {
     }
 }
 
-/// The seed: the last working child ends, and the Workstream reads idle by the next read.
 #[test]
 fn u6243a_the_last_working_child_ending_is_told_once() {
     on_paused_clock(vec![
@@ -317,7 +293,6 @@ fn u6243a_the_last_working_child_ending_is_told_once() {
     ]);
 }
 
-/// Each input U6243a names moves a derived value the walk then sees told.
 #[test]
 fn u6243a_a_refused_note_is_told_and_a_received_one_is_told_again() {
     let unreachable = |told: &Told| told.values().any(|v| v.2.is_some());
@@ -333,8 +308,6 @@ fn u6243a_a_refused_note_is_told_and_a_received_one_is_told_again() {
     ])));
 }
 
-/// A note that wakes an idle Agent and a Stop that idles it again move the Workstream twice with
-/// no net change: each is told.
 #[test]
 fn u6243a_a_value_that_moves_out_and_back_in_one_step_is_told_each_way() {
     on_paused_clock(vec![Step::Hook(1, "Stop"), Step::DeliveryLands]);
