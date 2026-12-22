@@ -28,7 +28,7 @@ class Guard(unittest.TestCase):
                     'pathlib.Path(os.environ["XDG_DATA_HOME"])/"dev.roundup.app"]; '
                     '[p.mkdir(parents=True) for p in paths]; '
                     f'sys.exit({code})'])
-                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.returncode, 125 if code else 1)
                 rows = result.stdout.splitlines()
                 self.assertEqual(sum(row.startswith('App data written: /') for row in rows), 3)
                 self.assertEqual(f'Test command failed: {code}' in rows, code != 0)
