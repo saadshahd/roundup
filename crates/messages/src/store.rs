@@ -9,6 +9,8 @@ use rpc::OpenError;
 
 mod wakes;
 
+pub(crate) use receivers::SeenReceiver;
+
 use crate::pushes::{Payload, Payloads};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -234,24 +236,6 @@ impl Store {
             )
             .map_err(Error::internal)
             .map(|_| ())
-    }
-
-    pub(crate) fn unsettled_receivers(&self) -> Result<Vec<String>, Error> {
-        self.db
-            .prepare(
-                "SELECT id FROM receiver_generations
-                 WHERE closed_revision < ?1
-                    OR EXISTS (SELECT 1 FROM message_restarts WHERE agent = id AND released IS NULL)
-                    OR EXISTS (SELECT 1 FROM messages WHERE to_id = id AND status = 'pending')
-                    OR EXISTS (SELECT 1 FROM message_flight
-                               JOIN messages ON messages.id = message_flight.message_id
-                               WHERE to_id = receiver_generations.id)
-                 UNION
-                 SELECT DISTINCT to_id FROM messages
-                 WHERE to_id != 'you' AND to_id NOT IN (SELECT id FROM receiver_generations)",
-            )
-            .and_then(|mut q| q.query_map([i64::MAX], |r| r.get(0))?.collect())
-            .map_err(Error::internal)
     }
 
     pub(crate) fn generation(&self, agent: &str) -> Result<Option<ReceiverState>, Error> {
@@ -888,6 +872,7 @@ impl Store {
     }
 }
 
+mod receivers;
 mod routes;
 
 #[cfg(test)]
