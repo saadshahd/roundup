@@ -336,10 +336,6 @@ mod decide_tests {
             }
             reply
         }
-
-        fn toggles(&self) -> Option<Toggles> {
-            Some(self.toggles)
-        }
     }
 
     fn stop_on() -> Toggles {
@@ -417,6 +413,7 @@ mod decide_tests {
                 ]),
             )],
         );
+        fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
         fixture.turn(
             "Updated /secret/worktree/file.rs with an earlier question?\n\nDid you want dark mode? Or light mode? Let me know.",
@@ -462,6 +459,7 @@ mod decide_tests {
         ] {
             let fixture = fixture(Err("built-in must not run"), None);
             let provider = FakeProvider::new(stop_on(), vec![(None, Ok(vec![yes_no(0.1, 0.1)]))]);
+            fixture.shared.decide.publish(provider.toggles);
             fixture.shared.decide.bind(provider.clone());
             fixture.turn(text);
             provider.wait_requests(1).await;
@@ -486,6 +484,7 @@ mod decide_tests {
                 (None, Ok(vec![yes_no(0.1, 0.1)])),
             ],
         );
+        fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
         fixture.signal(json!({"hook_event_name": "UserPromptSubmit"}));
         fixture.signal(json!({
@@ -545,6 +544,7 @@ mod decide_tests {
                 ),
             ],
         );
+        fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
         fixture.turn("First choice? Second choice? Let me know.");
         fixture.until("needs-you").await;
@@ -580,6 +580,7 @@ mod decide_tests {
                 ]),
             )],
         );
+        fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
         fixture.turn("Did you want dark mode? Let me know.");
         let log = read_log(&fixture.shared.rail_view.data_dir.join("stop-check.log")).await;
@@ -602,6 +603,7 @@ mod decide_tests {
                 ]),
             )],
         );
+        fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
         fixture.turn("Did you want dark mode? Let me know.");
         fixture.until("needs-you").await;
@@ -616,6 +618,7 @@ mod decide_tests {
                 stop_on(),
                 vec![(None, Ok(vec![yes_no(confidence, confidence)]))],
             );
+            fixture.shared.decide.publish(provider.toggles);
             fixture.shared.decide.bind(provider.clone());
             fixture.turn("Did you want dark mode? Let me know.");
             provider.wait_requests(1).await;
@@ -645,6 +648,7 @@ mod decide_tests {
                 ]),
             )],
         );
+        fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
         fixture.turn("Did you want dark mode? Let me know.");
         let log = read_log(&fixture.shared.rail_view.data_dir.join("stop-check.log")).await;
@@ -659,6 +663,7 @@ mod decide_tests {
         for reply in [Err("provider down".into()), Ok(vec![])] {
             let fixture = fixture(Err("built-in must not run"), None);
             let provider = FakeProvider::new(stop_on(), vec![(None, reply)]);
+            fixture.shared.decide.publish(provider.toggles);
             fixture.shared.decide.bind(provider.clone());
             fixture.turn("Did you want dark mode? Let me know.");
             let log = read_log(&fixture.shared.rail_view.data_dir.join("stop-check.log")).await;
@@ -680,6 +685,7 @@ mod decide_tests {
                 ]),
             )],
         );
+        fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
         fixture.turn("Did you want dark mode? Let me know.");
         provider.wait_requests(1).await;
@@ -707,6 +713,7 @@ mod decide_tests {
         ] {
             let fixture = fixture(Err("built-in must not run"), None);
             let provider = FakeProvider::new(stop_on(), vec![(None, Ok(answers))]);
+            fixture.shared.decide.publish(provider.toggles);
             fixture.shared.decide.bind(provider);
             fixture.turn("Keep the cache? Or drop it? Let me know.");
             fixture.until("needs-you").await;
@@ -728,6 +735,7 @@ mod decide_tests {
                 ]),
             )],
         );
+        fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
         fixture.turn("Keep the cache? Let me know.");
         provider.wait_requests(1).await;
@@ -772,6 +780,7 @@ mod decide_tests {
                 ),
             ],
         );
+        fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
 
         fixture.turn("First agent question? Let me know.");
@@ -830,6 +839,7 @@ mod decide_tests {
                 ]),
             )],
         );
+        fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
         fixture.turn("Keep the cache? Let me know.");
         fixture.until("needs-you").await;
@@ -848,6 +858,7 @@ mod decide_tests {
     async fn shadow_line(reply: Result<Vec<Answer>, String>) -> String {
         let fixture = fixture(Ok(None), None);
         let provider = FakeProvider::new(stop_shadow(), vec![(None, reply)]);
+        fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider);
         fixture.turn("Keep the cache? Let me know.");
         read_log(&fixture.shared.rail_view.data_dir.join("decide.log")).await
@@ -897,6 +908,7 @@ mod decide_tests {
         let fixture = fixture(Ok(Some("Built-in question?")), None);
         let provider =
             FakeProvider::new(Toggles::default(), vec![(None, Ok(vec![yes_no(0.1, 0.1)]))]);
+        fixture.shared.decide.publish(provider.toggles);
         fixture.shared.decide.bind(provider.clone());
         fixture.turn("Here is what you asked for.");
         fixture.until("needs-you").await;

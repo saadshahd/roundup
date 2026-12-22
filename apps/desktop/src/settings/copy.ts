@@ -223,8 +223,7 @@ export const copy = {
   enginesResets: (at: number) => `resets ${dayAndTime(at)}`,
   enginesOut: "out",
   enginesBack: (at: number) => `back ${dayAndTime(at)}`,
-  enginesFree: "Free models",
-  enginesNoLimit: "no limit",
+  enginesFree: "Free models · no limit",
   enginesReading: sharedCopy.reading,
   enginesNotInstalled: "Not installed",
   enginesFailed: (at: number | null, pct: number | null) => at === null || pct === null ? "Couldn't read just now." : `Couldn't read just now. At ${clockTime.format(new Date(at * 1000))}, ${Math.round(pct)}% was left.`,
@@ -341,6 +340,13 @@ export const copy = {
   numberHint: "A whole number, 1 or more.",
   capRefusal: "Enter a whole number, 1 or more.",
   allExtensions: "All extensions",
+  extensionLoading: "Loading…",
+  /** @prose */
+  extensionNotLoaded: "This extension is not loaded yet. Open this page again in a moment.",
+  /** @prose */
+  extensionNoSettings: "No settings.",
+  /** @prose */
+  extensionUnread: "Its settings could not be read.",
   availableExtensions: "Available",
   addSource: "Extension source",
   addExtension: "Add extension",

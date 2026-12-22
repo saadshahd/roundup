@@ -127,3 +127,20 @@ fn ta11504_a_missing_terminal_tool_fails_the_id_description_check() {
         );
     }
 }
+
+#[test]
+fn b11734_message_send_describes_body_as_the_words() {
+    let offer = commands(true)
+        .into_iter()
+        .find(|offer| offer.method == "message.send")
+        .expect("message.send is not offered");
+    let described = offer.tool.input_schema["properties"]["body"]["description"]
+        .as_str()
+        .expect("body has no description");
+    assert!(
+        described.contains("words")
+            && described.contains("`text`")
+            && described.contains("`message`"),
+        "{described}"
+    );
+}

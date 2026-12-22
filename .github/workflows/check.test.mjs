@@ -412,7 +412,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
   const dir = join(root, '.github/workflows');
 
   const blocked = new Set([
-    'plan', 'first', 'bundle', 'bundle-build', 'rust', 'web', 'daemon', 'chromium', 'contracts', 'observers',
+    'first', 'bundle', 'bundle-build', 'rust', 'web', 'daemon', 'chromium', 'contracts', 'observers',
     'mac', 'mac-clippy', 'mac-package', 'nightly-red', 'triage-run', 'build', 'fix-run', 'review-run',
     'critic-run', 'lint', 'lint-web', 'lint-fix', 'lint-push', 'rules', 'sweep',
   ]);
@@ -433,6 +433,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
 
       if (!runsOn.includes('OVH_LIGHT')) continue;
       routedCount += 1;
+      const ovh = ['self-hosted', 'linux', file === 'check.yml' && jobName === 'plan' ? 'ovh-plan' : 'ovh-light'];
 
       const base = {
         github: {
@@ -448,7 +449,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
 
       assert.deepEqual(evalRunsOn(runsOn, base), ['ubuntu-24.04'], `${file}:${jobName} unset OVH_LIGHT`);
       assert.deepEqual(evalRunsOn(runsOn, { ...base, vars: { OVH_LIGHT: '0' } }), ['ubuntu-24.04'], `${file}:${jobName} OVH_LIGHT=0`);
-      assert.deepEqual(evalRunsOn(runsOn, { ...base, vars: { OVH_LIGHT: '1' } }), ['self-hosted', 'linux', 'ovh-light'], `${file}:${jobName} OVH_LIGHT=1 trusted`);
+      assert.deepEqual(evalRunsOn(runsOn, { ...base, vars: { OVH_LIGHT: '1' } }), ovh, `${file}:${jobName} OVH_LIGHT=1 trusted`);
 
       if (hasPullRequest || hasPullRequestTarget) {
         const prEvent = hasPullRequest ? 'pull_request' : 'pull_request_target';
@@ -463,7 +464,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
 
         if (hasPullRequest) {
           const push = { ...base, github: { ...base.github, event_name: 'push', event: {} }, vars: { OVH_LIGHT: '1' } };
-          assert.deepEqual(evalRunsOn(runsOn, push), ['self-hosted', 'linux', 'ovh-light'], `${file}:${jobName} push with OVH_LIGHT=1`);
+          assert.deepEqual(evalRunsOn(runsOn, push), ovh, `${file}:${jobName} push with OVH_LIGHT=1`);
         }
       }
 
@@ -475,7 +476,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
     }
   }
 
-  assert.equal(routedCount, 21);
+  assert.equal(routedCount, 22);
 });
 
 test('test_l34_l82_triage_and_fix_triggers_cut_churn', () => {

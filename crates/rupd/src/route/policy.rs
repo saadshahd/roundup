@@ -89,6 +89,7 @@ pub(crate) struct Policy {
     pub(crate) serial: Serial,
     /// The wire reader dispatches it before it reads the next request.
     pub(crate) settles: bool,
+    pub(crate) once: bool,
 }
 
 const PLAIN: Policy = Policy {
@@ -100,6 +101,7 @@ const PLAIN: Policy = Policy {
     observes: false,
     serial: Serial::No,
     settles: false,
+    once: false,
 };
 
 /// Whether a person who has not joined yet may call `method`.
@@ -176,7 +178,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("agent.pickUp", Policy { observes: true, ..PLAIN }),
     ("agent.postSpots", PLAIN),
     ("agent.printedCommands", PLAIN),
-    ("agent.prompt", Policy { actor: Actor::Caller, after: After::PromptQueue, observed: true, ..PLAIN }),
+    ("agent.prompt", Policy { actor: Actor::Caller, after: After::PromptQueue, observed: true, once: true, ..PLAIN }),
     ("agent.remoteMain", PLAIN),
     ("agent.repeatScan", PLAIN),
     ("agent.restartMode", Policy { observes: true, ..PLAIN }),
@@ -283,7 +285,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("message.resolveResult", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.resumeWork", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.retryDelivery", PLAIN),
-    ("message.send", Policy { after: After::MessageSend, ..PLAIN }),
+    ("message.send", Policy { after: After::MessageSend, once: true, ..PLAIN }),
     ("message.sendNow", PLAIN),
     ("message.stopHandover", Policy { actor: Actor::Caller, ..PLAIN }),
     ("message.takeUrgent", Policy { actor: Actor::Caller, ..PLAIN }),
