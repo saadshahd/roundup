@@ -19,7 +19,6 @@ import { Select } from "../ui/Select";
 import { IconButton } from "../ui/IconButton";
 import { Icon } from "../ink/Icon";
 
-/** The Workstream a part went to, once it has one. */
 const workstreamOf = (part: AskPart): string | null =>
   part.placement.kind === "routed" ? part.placement.workstream : part.placement.kind === "new" ? (part.placement.workstream ?? null) : null;
 
@@ -35,7 +34,6 @@ const STATE_WORDS: Record<AskPart["state"], string> = {
 const isUnresolved = (asks: ReturnType<typeof useConnectedProject>["asks"], entry: AskEntry, index: number, part: AskPart) =>
   part.state !== "dropped" && !asks.acknowledged(entry, index);
 
-/** U6271c: shows the Workstream a part went to, in its own Project when that is another one. */
 export const openPart = (connected: ReturnType<typeof useConnectedProject>, entry: AskEntry, index: number, id: string, onOpened: () => void): void => {
   const dest = connected.asks.destination(entry, index);
 
@@ -48,12 +46,10 @@ export const openPart = (connected: ReturnType<typeof useConnectedProject>, entr
 
   connected.rail.select(id);
   onOpened();
-  // The opened workstream's pane takes focus, so it must have mounted by now.
   flush();
   focusPane();
 };
 
-/** U505, U506, U8047b: one row for each part of each Ask, newest first; `onStopped` gets the text of an Ask the user stopped placing. */
 export const AskRows = (props: { onOpened: () => void; onStopped: (text: string) => void; keys: KeyScope }) => {
   const connected = useConnectedProject();
   const { asks, rail } = connected;
@@ -71,7 +67,6 @@ export const AskRows = (props: { onOpened: () => void; onStopped: (text: string)
     }));
   });
 
-  /** U6271c: with two or more open Projects the row names the Project too. */
   const where = (entry: AskEntry, index: number, part: AskPart): string => {
     const placement = part.placement;
     const dest = asks.destination(entry, index);
@@ -136,7 +131,6 @@ const AskRow = (props: { live: boolean; keys: KeyScope; entry: AskEntry; part: A
     openPart(connected, props.entry, props.index, target.id, props.onOpened);
   };
 
-  /** U505: once typed, the Door's own live Status; never text a model wrote. */
   const status = () => (props.live && props.part.state === "typed" ? doorNode()?.status ?? null : null);
 
   const doorNode = () => {

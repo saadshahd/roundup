@@ -14,7 +14,6 @@ it("u7978a_no_surface_lists_counts_or_marks_unfinished_work", async () => {
     const connected = await opened.select(0);
     const { drafts } = connected;
 
-    // Unsent text, a failed save and a gone original, across the surfaces that keep drafts.
     const surfaces = [["pads", "pad-1"], ["todos", "9"], ["header", connected.project.path], ["ask", "ask-bar"], ["changes", "gone-agent"], ["orders", "gone-agent"]] as const;
 
     for (const [surface, object] of surfaces) {

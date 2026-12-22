@@ -142,6 +142,7 @@ pub enum ClearRefusal {
     NotFinished,
     Unreported,
     DirtyWorktree,
+    WorktreeUnchecked,
     NotInWorkstream,
 }
 

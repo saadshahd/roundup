@@ -57,7 +57,6 @@ const mount = async (trees: Record<string, RailNode[]>) => {
     return rects.find(([selector]) => this.matches(selector))?.[1]() ?? new DOMRect(0, 0, 0, 0);
   });
 
-  // jsdom has no paint hit testing. Supply its browser boundary from the same fixture layout.
   document.elementsFromPoint = (x, y) => {
     const inside = (element: Element) => {
       const box = element.getBoundingClientRect();

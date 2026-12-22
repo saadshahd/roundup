@@ -2,8 +2,6 @@ use super::*;
 use crate::resume::Resumption;
 
 impl Agents {
-    /// U7191i: start a new Agent from `id`'s saved conversation as a new session, in the same
-    /// Workstream and folder, placed right after `id`. `id` and its conversation are untouched.
     pub(super) async fn offshoot(&self, ctx: &Ctx, id: &str) -> Result<RailNode, RpcError> {
         if ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(
@@ -38,8 +36,6 @@ impl Agents {
             let name = name::unique(&source.base.name, taken.iter().map(String::as_str));
             let model = source.model();
             let effort = source.effort();
-            // U3802: the offshoot resumes the source's conversation, so it runs on the
-            // source's Engine.
             let engine = source.engine();
             let machine = source.machine();
             let new = rail.insert_agent(rail::NewAgent {
@@ -83,7 +79,6 @@ impl Agents {
             Ok(node) => Ok(node),
             Err(err) => {
                 if err.code != rpc::code::UNKNOWN_OUTCOME {
-                    // A failed fork leaves no row; the source is never touched.
                     let mut rail = self.shared.rail();
                     let mut runs = self.shared.runs();
                     runs.forget(&new.id);

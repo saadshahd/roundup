@@ -63,8 +63,6 @@
   padding-block: var(--space-1);
 }
 
-/* A square tick box, not the shared radio-like circle. */
-
 .import-text {
   display: flex;
   flex-direction: column;

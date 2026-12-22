@@ -4,11 +4,8 @@ import { storageCopy } from "./copy";
 import { storageCopy as appStorageCopy } from "../app/copy";
 import * as v from "valibot";
 import { initializeStorage, storedValue, draftStorage, storageProblems, useBrowserStorage } from "./storage";
-// The production composition tree registers each existing family parser.
 import "../App";
 
-// Exercise the official JS plugin through its IPC seam; real native durability/reopen
-// is asserted by s2297a's store_durability observers, not by this IPC adapter.
 const disk = new Map<string, unknown>();
 
 const cache = new Map<string, unknown>();
@@ -21,7 +18,6 @@ const logged: string[] = [];
 
 const loads = vi.fn();
 
-/** Every try of a save, quiet retries included, fails with this cause. */
 const failEverySave = (cause: string) => save.mockImplementation(async () => { throw new Error(cause); });
 
 const landEverySave = () => save.mockImplementation(async () => { for (const [key, value] of cache) disk.set(key, structuredClone(value)); });
@@ -81,7 +77,6 @@ it("n5467b_old_browser_storage_is_refused", async () => {
   expect(save).not.toHaveBeenCalled();
   expect(cache.size).toBe(0);
   expect([...disk]).toEqual(before);
-  // Simulate the user's manual removal, then the unchanged fresh/current path.
   localStorage.clear();
   expect(await initializeStorage()).toBeNull();
   const value = storedValue("roundup:open-tab", v.string());
@@ -110,7 +105,6 @@ it("u3787f_store_acknowledgement_waits_for_commit_and_retry_keeps_newer_memory",
   flush();
   expect(drafts.list()).toEqual([newer.draft]);
 
-  // The older save's quiet retries fail too; the newer save lands.
   for (let retry = 0; retry < 3; retry++) save.mockRejectedValueOnce(new Error("read back work.json: permission denied"));
   release();
   await vi.runAllTimersAsync();

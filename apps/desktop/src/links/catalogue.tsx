@@ -8,8 +8,6 @@ import SquareTerminal from "@lucide/solid/icons/square-terminal";
 import Ticket from "@lucide/solid/icons/ticket";
 import { createSignal, type Component } from "solid-js";
 import { defineCatalog, type Spec } from "@json-render/core";
-// @json-render/solid 0.23.1 targets Solid 1 and has no Solid 2 release; the App runs Solid 2. patches/@json-render__solid@0.23.1.patch
-// ports its dist to Solid 2 (owner, 2026-11-17, #7370) until upstream supports it.
 import { defineRegistry, JSONUIProvider, Renderer } from "@json-render/solid";
 import { schema } from "@json-render/solid/schema";
 import { z } from "zod";
@@ -28,7 +26,6 @@ const fileIcon = { props: z.object({ tooltip: z.string(), path: z.string(), line
 
 const madeIcon = { props: z.object({ tooltip: z.string(), id: z.string(), first: z.boolean() }) };
 
-/** LH2, LH8: the fixed catalogue; a spec element of any other type renders nothing. No model reads it, so it carries no descriptions. */
 const catalog = defineCatalog(schema, {
   components: {
     links: { props: z.object({}) },
@@ -38,7 +35,6 @@ const catalog = defineCatalog(schema, {
     tracker: icon,
     "dev-server": icon,
     asked: icon,
-    // LH28: a file the Agent named; `file` below is a made file, so the entry's element is `named-file`.
     "named-file": fileIcon,
     pad: madeIcon,
     file: madeIcon,
@@ -47,10 +43,8 @@ const catalog = defineCatalog(schema, {
   actions: {},
 });
 
-/** The most icons shown inline (LH9). */
 const SHOWN = 6;
 
-/** The header's spec: the App's own two icons, then one element per entry of the set, then one per made item (LH21). */
 export const specOf = (set: LinkSet | undefined, made: readonly MadeItem[] = []): Spec => {
   const entries = set?.entries ?? [];
 
@@ -71,7 +65,6 @@ export const specOf = (set: LinkSet | undefined, made: readonly MadeItem[] = [])
   return { root: "header", elements };
 };
 
-/** LH9: the root's first six children, then a `more` count whose popover holds the rest once open. */
 const cut = (spec: Spec, shown: number): Spec => {
   const head = spec.elements[spec.root];
   const ids = head?.children ?? [];
@@ -79,13 +72,11 @@ const cut = (spec: Spec, shown: number): Spec => {
 
   if (!head || ids.length <= inline) return spec;
 
-  // LH13: the revealed rest are the count's children, drawn in a popover and never a second row of the header.
   const more = { type: "more", props: { count: ids.length - inline }, children: ids.slice(inline) };
 
   return { ...spec, elements: { ...spec.elements, [spec.root]: { ...head, children: [...ids.slice(0, inline), "more"] }, more } };
 };
 
-/** LH13: how many icons fit inline in a pane of this width, the handle's and the count's slots kept; at most six (LH9). */
 const SLOT = 28;
 
 const GAP = 4;
@@ -98,12 +89,10 @@ const inlineFor = (width: number, total: number): number => {
   return total <= Math.min(SHOWN, slots) ? total : Math.max(0, Math.min(SHOWN, slots - 1));
 };
 
-/** LH8, LH9: the icons of a spec through `@json-render/solid`, six inline and a `+N` count that reveals the rest. */
 export const LinksView = (props: { spec: Spec; env: Env; shown?: number }) => {
   const [open, setOpen] = createSignal(false);
   const [trigger, setTrigger] = createSignal<HTMLElement>();
   const [content, setContent] = createSignal<HTMLElement>();
-  // The ref runs before the trigger is in the DOM, so the header is found when the anchor is read.
   const headerBox = { getBoundingClientRect: () => (trigger()?.closest(".links-header") ?? trigger())?.getBoundingClientRect() ?? new DOMRect() };
 
   type Icon = Component<{ size?: number; "aria-hidden"?: "true" }>;
@@ -114,7 +103,6 @@ export const LinksView = (props: { spec: Spec; env: Env; shown?: number }) => {
 
   type MadeCtx = { props: { tooltip: string; id: string; first: boolean } };
 
-  // LH21: a made icon sits after the links, set off by a space step on the first, so the Agent's links and its work read apart.
   const madeOf = (Icon: Icon, kind: MadeItem["kind"]) => (ctx: MadeCtx) =>
     <IconButton class="links-made" data-first={ctx.props.first ? "" : undefined} aria-label={ctx.props.tooltip} onClick={() => props.env.made({ kind, id: ctx.props.id })}><Icon size={16} aria-hidden="true" /></IconButton>;
 

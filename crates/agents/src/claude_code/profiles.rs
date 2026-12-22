@@ -5,7 +5,6 @@ pub const SCOUT_TOOLS: &str = "Read,Grep,Glob,Write,Edit,Bash,ToolSearch,AskUser
 pub const SCOUT_TOOLS_NO_MCP: &str = "Read,Grep,Glob,Write,Edit,Bash,AskUserQuestion";
 
 pub struct Profile {
-    /// `None` is every tool the user's settings enable.
     pub tools: Option<(&'static str, &'static str)>,
     pub bundled_plugins: &'static [&'static str],
 }

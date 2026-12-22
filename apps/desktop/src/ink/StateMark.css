@@ -7,7 +7,6 @@
   border-radius: var(--radius-round);
 }
 
-/* The state's words, for a screen reader only: the dot keeps its size. */
 .state-mark-text {
   position: absolute;
   inline-size: var(--hairline-width);

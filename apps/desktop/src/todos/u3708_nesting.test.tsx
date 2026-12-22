@@ -330,7 +330,6 @@ it("u3811_bursts_and_reopening_settle_on_the_latest_facts (a hidden completed gr
   expect(disclosure(7).getAttribute("aria-expanded")).toBe("true");
 });
 
-// Counts owned storage slots, including repeated references, but not Todo payloads or a library's own state.
 const retainedSlots = <T,>(value: T, payloads: ReadonlySet<object>): number => {
   const pending: unknown[] = [value];
   const seen = new Set<object>();

@@ -3,15 +3,12 @@ import { modalOpen } from "../keys/registry";
 import { surfaceOpen } from "../ui/openSurfaces";
 import { createSignal } from "solid-js";
 
-/** U3751: the mode's one flag, a webview state of the Todos tab that is never saved. */
 const [on, setOn] = createSignal(false, { ownedWrite: true });
 
-/** U3753: the Todo whose Drawer comment field is asked to take focus once it exists. */
 const [commentFor, setCommentFor] = createSignal<number | null>(null);
 
 let commentFocus = captureFocus();
 
-/** U3474a: a press with no repeat, composition or modifier; Shift only for a nested Tab. */
 const plain = (event: KeyboardEvent, nesting: boolean) => !event.repeat && !event.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey && (!event.shiftKey || nesting && event.code === "Tab");
 
 export const triage = {

@@ -64,8 +64,4 @@ describe("u4698b the Pad toolbar is retains the eleven formats plus Pad colour",
     expect(reopened.querySelector(semantic)).not.toBeNull();
     expect(reopened.value.trim()).toBe(source);
   });
-
-  // U3789f retires Agent ownership as a read-only condition. The format cases above
-  // exercise Agent-owned Pads; u3789f_the_user_edits_an_agent_owned_pad_and_todo
-  // retains the general user-write proof.
 });

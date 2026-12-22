@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use super::Git;
 use super::landed::checkout_of;
 
-/// A path a listing omits equals the Base there.
 pub type Listing = BTreeMap<PathBuf, Option<String>>;
 
 #[derive(Default)]

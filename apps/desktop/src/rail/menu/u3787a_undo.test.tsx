@@ -57,7 +57,6 @@ it.each(["menu", "key", "unknown", "pending"].flatMap(entry => ["agent", "workst
   expect(daemon.questions).toEqual([]);
 
   if (entry === "pending") {
-    // U5991a: the row is already gone while the call is pending; a second press on it does nothing.
     expect(() => rowOf("chosen")).toThrow();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Backspace", code: "Backspace", metaKey: true, shiftKey: true });
     expect([screen.queryByText("Deleted chosen")]).toEqual([null]);
@@ -75,7 +74,6 @@ it.each(["menu", "key", "unknown", "pending"].flatMap(entry => ["agent", "workst
   expect([screen.queryByText("Deleted chosen")]).toEqual([null]);
   expect(connected!.drafts.undo.available("rail")).toBe(true);
   expect(connected!.drafts.undo.available("shelf")).toBe(false);
-  // Settle the event-driven refresh before either Undo entry point.
   daemon.emit({ actor: { kind: "user", id: "you", parent: null }, name: "rail.changed" });
   await waitFor(() => expect(daemon.calls.filter(c => c.method === "rail.tree").length).toBeGreaterThan(1));
 

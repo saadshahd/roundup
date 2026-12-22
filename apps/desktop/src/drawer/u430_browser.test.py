@@ -211,8 +211,6 @@ def main():
             if not baseline:
                 assert result["opened"]["centre"]["right"] == result["opened"]["drawer"]["left"]
                 assert len(result["frames"]) >= 4
-                # Layout uses 1/64 CSS-pixel units; transformed edges retain floats.
-                # Preserve raw values and assert equality at the layout engine's precision.
                 assert all(frame["gap"] == 0 and abs(frame["rawGap"]) <= 1/64 + 0.0001 for frame in result["frames"]), result["frames"]
                 if seed == "tree-40":
                     assert result["terminal"]["right"] <= result["opened"]["drawer"]["left"]
@@ -225,7 +223,6 @@ def main():
                 assert "Todo update failed" in failure["text"]
                 capture(output, "tree-40-failure.checks.json", json.dumps(failure["checks"], indent=2)+"\n")
                 capture(output, "tree-40-failure.png")
-            # Capture closing too, bounded by the Drawer's own transform transition.
             closing = browser("eval", "(async()=>await window.__u430Slide(document.querySelector('.drawer .close')))()")["result"]
             capture(output, f"{seed}-close-frames.json", "[\n" + ",\n".join(json.dumps(frame) for frame in closing) + "\n]"+"\n")
             if not baseline:

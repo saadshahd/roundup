@@ -96,7 +96,6 @@ it.each(["enter", "pointer"] as const)("u2572b_actions_share_key_behavior_in_the
   press("n", { metaKey: true, code: "KeyN" });
   await waitFor(() => expect(outcomes).toHaveLength(1));
   const keyOutcome = outcomes[0];
-  // The creation reads the tree once it is answered; `settled` waits for that read.
   await waitFor(() => expect(trees()).toBe(before + 1));
   await connected.rail.settled();
   await show();
@@ -154,7 +153,6 @@ it.each([false, true])("u2572b_actions_share_key_behavior_in_the_opening_view: A
 });
 
 it.each([false, true])("u2572b_actions_share_key_behavior_in_the_opening_view: Remove cancellation %s", async (byAction) => {
-  // AF8717a: an Agent's removal asks nothing; a Workstream with a running Terminal still asks.
   const { app, connected } = await mountSwitcher("ops");
   const row = document.querySelector<HTMLElement>('[data-id="ops"][role="treeitem"]')!;
   row.focus();
@@ -202,7 +200,6 @@ it.each(["B", "⇧J"])("u2572b_actions_share_key_behavior_in_the_opening_view: A
     else if (key === "B") leaderKey("KeyB");
     else fireEvent.keyDown(document.activeElement ?? document.body, { code: "KeyJ", key: "J", metaKey: true, shiftKey: true });
 
-    // U3721a: `B` steps the Bench from closed to the list, and from the open list to full.
     if (key === "B") await waitFor(() => expect(document.querySelector<HTMLElement>(".window")?.dataset[beforeShelf === "open" ? "shelfMaximised" : "shelf"]).toBe(beforeShelf === "open" ? "true" : "open"));
     else await waitFor(() => expect(tab("api").getAttribute("aria-selected")).toBe("true"));
     cleanup();
@@ -339,7 +336,6 @@ it("u2572c_New_Agent_can_return_to_the_existing_prompt_while_creation_is_pending
 });
 
 it("u2572b_the_Shelf_action_keeps_its_opening_toggle_after_the_overlay_closes", async () => {
-  // The Layout measures an overlay: a 1000 px window leaves less than the centre needs beside the Rail and Shelf.
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
   const style = getComputedStyle;
 

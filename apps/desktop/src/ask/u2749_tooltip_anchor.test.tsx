@@ -5,7 +5,6 @@ import { IconButton } from "../ui/IconButton";
 import { door } from "../testing/nodes";
 import { mountAskBar as mountQuietAskBar } from "./askFixture";
 
-// jsdom has no layout-shift observer; this test controls the anchor rectangles.
 beforeEach(() => vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} }));
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -30,7 +29,6 @@ it("u2749a_project_root_kind_owns_its_tooltip", async () => {
   fireEvent.pointerEnter(other, { pointerType: "mouse", clientX: 212, clientY: 112 });
   flush();
   await waitFor(() => expect(screen.getByRole("tooltip").textContent).toBe("Another control"));
-  // ui-sdk keeps a tooltip open while the pointer leaves toward it, so a leave carries where the pointer went: away from both.
   fireEvent.pointerLeave(other, { pointerType: "mouse", clientX: 400, clientY: 400 });
   flush();
   await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());

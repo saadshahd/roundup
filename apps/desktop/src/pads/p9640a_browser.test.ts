@@ -33,7 +33,6 @@ afterAll(async () => {
   }
 }, 180_000);
 
-/** A resized table draws 720 px wide, so a wider first column takes the table past the Pad's width. */
 const source = "before\n\n| A | B | C |\n|---|----------|-----|\n| one | two | six |\n\nafter\n";
 
 const open = async () => {
@@ -58,18 +57,15 @@ const handle = () => evaluate(`(() => {
   return { edge: cell.right, middle: (cell.top + cell.bottom) / 2 };
 })()`);
 
-/** A point inside each block of the Pad, to move the pointer to. */
 const blockPoints = (): Promise<number[][]> => evaluate(`[...document.querySelectorAll('.ProseMirror > *')].map(block => {
   const box = block.getBoundingClientRect();
   return [Math.round(box.left + 8), Math.round(box.top + 8)];
 })`);
 
-/** The page keeps where the pointer last moved, and the spots it was marked at. */
 const followPointer = () => browser("eval", "window.__marks = []; document.addEventListener('pointermove', event => { window.__pointer = [event.clientX, event.clientY]; }, true); true");
 
 const markPointer = () => browser("eval", "window.__marks.push(window.__pointer); true");
 
-/** Which block a press at each marked spot lands on, and which header cell a press just left and just right of the pointer lands on. */
 const hits = (): Promise<{ blocks: number[]; cells: number[] }> => evaluate(`(() => {
   const blocks = [...document.querySelectorAll('.ProseMirror > *')];
   const cells = [...document.querySelectorAll('.ProseMirror table tr:first-child > *')];
@@ -89,7 +85,6 @@ const saved = async () => {
   return evaluate("window.__fake.app.rpc('pad.read', { name: 'pad-3' }).then(pad => pad.text)");
 };
 
-/** Presses 2 px inside the first column's edge and moves `delta` px in four steps; returns what a press beside the pointer lands on before the last step and after release. */
 const dragBy = async (delta: number) => {
   const { edge, middle } = await handle();
   const x = (step: number) => String(Math.round(edge - 2 + (delta * step) / 4));
@@ -119,7 +114,6 @@ it("p9640a_drag_resizes_columns_in_place_with_a_minimum", async () => {
 
   const inPlace = { blocks: [0, 1, 2], cells: [0, 1] };
 
-  // The edge stays under the pointer as it moves and where it is let go, and each block is still where it was.
   expect(await dragBy(160)).toEqual({ during: inPlace, after: inPlace });
 
   await dragBy(-400);

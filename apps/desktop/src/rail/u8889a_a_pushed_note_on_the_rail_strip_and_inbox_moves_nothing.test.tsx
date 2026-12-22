@@ -14,7 +14,6 @@ import { createSignal, flush } from "solid-js";
 
 afterEach(cleanup);
 
-/** What the surface itself holds: the Toast region is not the surface. */
 const ownElements = (scope: ParentNode) => [...scope.querySelectorAll("*")].filter(element => !element.closest(".app-toasts"));
 
 const noStatusLine = () => expect(document.querySelectorAll(".mounted-line")).toHaveLength(0);
@@ -23,7 +22,6 @@ it("u8889a_a_pushed_note_on_the_rail_strip_and_inbox_moves_nothing: state mark",
   const [text, setText] = createSignal<string | null>(null);
   const view = render(() => <div><StateMark text={text()} /><p>next</p></div>);
   const before = ownElements(view.container);
-  // A live region speaks only a change to a region already in the page, so the mark is one before its state comes.
   const region = screen.getByRole("status");
 
   setText("Loading resources…");

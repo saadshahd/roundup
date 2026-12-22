@@ -1,17 +1,13 @@
-//! CA1, CA7: the Models and Efforts this Adapter offers: `config.toml`'s Model, then a built-in list.
-
 use super::launch::codex_home;
 use std::ffi::OsString;
 use std::path::Path;
 
-/// `(id, label)`: the Engine's own identity.
 pub(crate) fn engine() -> (&'static str, &'static str) {
     ("codex", "Codex")
 }
 
 const BUILTIN: [(&str, &str); 2] = [("gpt-5-codex", "GPT-5 Codex"), ("gpt-5", "GPT-5")];
 
-/// The values of Codex's `model_reasoning_effort` setting.
 const EFFORTS: [(&str, &str); 4] = [
     ("minimal", "Minimal"),
     ("low", "Low"),

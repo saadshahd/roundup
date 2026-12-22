@@ -15,7 +15,6 @@ impl Git {
     ) -> Result<PathBuf, String> {
         let root = cache.join("call-paths");
         std::fs::create_dir_all(&root).map_err(|err| err.to_string())?;
-        // One trace runs at a time, so a temporary directory is an interrupted export.
         for entry in std::fs::read_dir(&root)
             .map_err(|err| err.to_string())?
             .flatten()
@@ -30,7 +29,6 @@ impl Git {
         }
         let entry = root.join(commit);
         if entry.join(MARKER).exists() {
-            // Touches the marker: the oldest marker is evicted first.
             let _ = std::fs::write(entry.join(MARKER), "");
             return Ok(entry);
         }
@@ -103,7 +101,6 @@ pub(super) fn prune_targets(targets: &Path, current: &[&str]) {
     }
 }
 
-/// The old side resolves packages through the new tree's `node_modules`.
 pub(super) fn link_dependencies(tree: &Path, export: &Path) -> bool {
     let mut linked = false;
     let mut stack = vec![(tree.to_owned(), 0)];

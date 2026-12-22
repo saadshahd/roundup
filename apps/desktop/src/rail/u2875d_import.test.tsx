@@ -19,13 +19,10 @@ import { notices } from "../testing/notices";
 
 afterEach(async () => { cleanup(); await storageIdle(); localStorage.clear(); });
 
-// Resolve the current panel after navigation or remount; role queries stay inside its content.
 const panel = () => within(screen.getByLabelText(copy.importTitle, { selector: "section" }));
 
-// U7314e: the panel shows its failures and its conflict as Toasts, so their Retry is in the Toast region.
 const toasts = () => within(screen.getByRole("region", { name: "Updates" }));
 
-// ui-sdk announces each Toast once more in its own live region, so the name matches both.
 const conflictToast = async () => (await screen.findAllByRole("alert", { name: importerCopy.importConflictExplanation }))[0]!;
 
 const found = (revision = "r1"): ImportDiscovery => ({
@@ -46,7 +43,6 @@ describe("u2875d the import panel is an ordinary Rail action", () => {
     app.handlers["project.importDiscover"] = () => discovered;
     app.handlers["project.importCommit"] = () => commit();
 
-    // Cancel changes nothing: only discovery was called.
     openProjectPage("import-work");
     await screen.findByText("First");
     fireEvent.click(screen.getByText("First"));
@@ -55,7 +51,6 @@ describe("u2875d the import panel is an ordinary Rail action", () => {
     await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
     expect(app.calls.filter((call) => call.method !== "project.importDiscover" && call.method.startsWith("project.")).length).toBe(0);
 
-    // A rejected call keeps the selection and the page.
     openProjectPage("import-work");
     await screen.findByText("First");
     fireEvent.click(screen.getByText("Second"));
@@ -65,7 +60,6 @@ describe("u2875d the import panel is an ordinary Rail action", () => {
     await screen.findByText("daemon refused");
     expect(panel().getAllByRole("checkbox").filter(isChecked)).toHaveLength(2);
 
-    // Partial failure: the success leaves the selection, the failure stays for retry, and each call names its sources.
     commit = () => ({ outcomes: [{ source: "s1", workstream: "w1", agent: "a1", error: null }, { source: "s2", workstream: null, agent: null, error: { code: -32003, message: "disk full", outcome: "failed" } }] });
     fireEvent.click(await screen.findByRole("button", { name: "Import 2" }));
     await screen.findByText(/The saved conversation changed/);
@@ -74,7 +68,6 @@ describe("u2875d the import panel is an ordinary Rail action", () => {
       { selections: [{ source: "s1", revision: "r1" }, { source: "s2", revision: "r2" }] },
     ]);
 
-    // Retry targets the failed source only, and a pending confirm cannot submit twice.
     let release: (result: ImportResult) => void = () => undefined;
     app.handlers["project.importCommit"] = () => new Promise<ImportResult>((resolve) => { release = resolve; });
     const retry = panel().getByRole("button", { name: "Import 1" });
@@ -328,7 +321,6 @@ const conflictingProjects = async () => {
   daemon.handlers["project.importDiscover"] = concurrentFound;
   app.of(path("web")).handlers["project.importDiscover"] = concurrentFound;
 
-  // U3049a's external-save tests prove creation; seed its given two versions here.
   const otherState = createImport(app.of(path("web")), path("web"), () => undefined, draftStorage(path("web")));
   otherState.show();
   await waitFor(() => expect(otherState.verified()).toBe(true));
@@ -353,7 +345,6 @@ it("u3049b_reopen_keeps_conflicting_choices", async () => {
   await waitFor(() => expect(tab("web").getAttribute("aria-selected")).toBe("true"));
   fireEvent.click(tab("api"));
   await waitFor(() => expect(tab("api").getAttribute("aria-selected")).toBe("true"));
-  // A read failure makes the storage-only retry control available without changing either form.
   const read = Storage.prototype.getItem;
 
   const reads = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key: string) {
@@ -381,7 +372,6 @@ it("u3049b_reopen_keeps_conflicting_choices", async () => {
 
   expect(localStorage.getItem(importKey(path("web")))).toBe(other);
   expect(calls(daemon, "project.importCommit")).toEqual([]);
-  // Restored choices must first be validated, then explicitly confirmed.
   await waitFor(() => expect(panel().getByRole("button", { name: "Import 2" }).getAttribute("aria-disabled")).not.toBe("true"));
   expect(calls(daemon, "project.importCommit")).toEqual([]);
 });
@@ -490,7 +480,6 @@ it.each([false, true])("u3049b_initial_restore_retry_keeps_versions_separate_rec
     await screen.findByRole("checkbox", { name: /一つ目/ });
     await screen.findByText(/Import choices could not be restored/);
 
-    // A successful ordinary save must not leave retry in an initial-restore mode.
     if (recovered) {
       unreadable = false;
       localStorage.removeItem(importKey());

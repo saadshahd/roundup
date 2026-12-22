@@ -20,22 +20,16 @@ import { createForkTicks, forkRows, type ForkRow, type ForkSource } from "./fork
 
 const COLOURS: readonly ForkColour[] = ["red", "orange", "amber", "green", "teal", "blue", "violet", "pink"];
 
-/** AI7152a, AI7152b: a Channel's name, fixed colour and reserved names: the name and its last word (`Roundup Dev`, `Dev`). */
 const channel = (name: string, colour: ForkColour) => ({ name, colour, reserved: [name, name.slice(name.lastIndexOf(" ") + 1)] });
 
-/** As `contracts::identity::CHANNELS` holds them. */
 const CHANNELS = [channel(forkCopy.channelStable, "orange"), channel(forkCopy.channelDev, "violet"), channel(forkCopy.channelSource, "blue")];
 
-/** AI7152d: the first free colour is chosen: teal, then `ForkColour` order. */
 const FIRST: readonly ForkColour[] = ["teal", ...COLOURS.filter(colour => colour !== "teal")];
 
-/** AI7152b: names compare equal after trimming and lower-casing. */
 const fold = (name: string): string => name.trim().toLowerCase();
 
-/** FS5979c: 1 to 40 characters with no control character. */
 const validName = (name: string): boolean => [...name].length >= 1 && [...name].length <= 40 && !/\p{Cc}/u.test(name);
 
-/** The tree's keys: arrows, Home, End, Space and Enter belong to the focused row. */
 const TREE_KEYS = /^(Arrow(Down|Up|Left|Right)|Home|End| |Enter)$/;
 
 const claim = (element: HTMLElement) => claimKeys(element, event => TREE_KEYS.test(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey);
@@ -51,7 +45,6 @@ const forkItems = (rows: readonly ForkRow[]): TreeItemData[] => rows.map(row => 
 const Rows = (props: { rows: ForkRow[]; state: (id: string) => boolean | "indeterminate"; toggle: (id: string) => void }) => (
   <For each={props.rows}>{row => (
     <TreeItem value={row.id} data-kind={row.kind} ref={claim} onKeyDown={event => {
-      // Space on a focused row toggles it through the same tick model as a click.
       if (event.key !== " ") return;
       event.preventDefault();
       event.stopPropagation();
@@ -113,7 +106,6 @@ const Form = (props: { app: App; rows: ForkRow[]; onClose: () => void; inputRef:
     void props.app.forkBranch().then(branch => {
       if (!alive) return;
       setName(branch);
-      // The field must show the branch, and redraw for focus, before it is selected.
       flush();
       queueMicrotask(() => { input?.focus(); flush(); input?.select(); });
     });
@@ -158,7 +150,6 @@ const Form = (props: { app: App; rows: ForkRow[]; onClose: () => void; inputRef:
   </form>;
 };
 
-/** FS5979: the Fork sheet; it holds the Rail tree of every open Project with all rows ticked each time it opens. */
 export const ForkSheet = (props: { app: App; open: boolean; sources: () => readonly ForkSource[]; onClose: () => void }) => {
   let input: HTMLInputElement | undefined;
 

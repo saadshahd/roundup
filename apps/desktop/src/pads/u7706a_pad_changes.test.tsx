@@ -17,7 +17,6 @@ const at = (revision: number, text: string): Pad => ({ ...padOf(NAME, AGENT, tex
 
 const actions = () => screen.queryAllByRole("button", { name: copy.changesSince }).length;
 
-/** The changed values the diff function last returned. */
 const changed = (diff: { mock: { results: { value: unknown }[] } }) => {
   const last = diff.mock.results.at(-1)?.value;
 
@@ -28,7 +27,6 @@ const diffs = () => document.querySelectorAll(".pad-changes").length;
 
 const parts = (kind: string) => document.querySelectorAll(`[data-change="${kind}"]`).length;
 
-/** The user read Revision 3 with this text, has the Pad open, and an Agent then writes Revision 4. */
 const open = async (read: string) => {
   padReadTextStorage("/p").write({});
 

@@ -12,7 +12,6 @@ const OUTPUT_CAP: u64 = 1024 * 1024;
 
 const STDERR_CAP: u64 = 8 * 1024;
 
-/// Claude Code refuses schemars' `$schema` key before any model call.
 fn accepted(schema: &str) -> String {
     match serde_json::from_str::<serde_json::Value>(schema) {
         Ok(serde_json::Value::Object(mut root)) => {
@@ -119,7 +118,6 @@ pub(super) async fn run<T: DeserializeOwned>(
     };
     let result = tokio::time::timeout(bound, async {
         let write = async move {
-            // A CLI that answers without reading its input closes the pipe.
             for outcome in [stdin.write_all(input).await, stdin.shutdown().await] {
                 match outcome {
                     Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => return Err(e),
@@ -162,7 +160,6 @@ pub(super) async fn run<T: DeserializeOwned>(
         Ok(Err(cause)) => cause,
         Err(_) => format!("timed out after {} seconds", bound.as_secs()),
     };
-    // `kill` also waits, so no live call races the result.
     child
         .kill()
         .await

@@ -23,7 +23,6 @@ it("z3802g_note_events_match_reference_fold", async () => {
     const notes = createNoteQueue(app, events, () => null);
     const history: Message[] = [];
 
-    // Every run crosses recipients, repeats an event and transitions one id through all statuses.
     const sequence = [
       { id: 2, recipient: "b", status: "pending", body: "二" },
       { id: 1, recipient: "a", status: "pending", body: "é" },
@@ -46,7 +45,6 @@ it("z3802g_note_events_match_reference_fold", async () => {
       app.emit(event({ name, data: message }));
 
       for (const recipient of recipients) {
-        // Scan history instead of sharing the production Map/upsert or waiting helpers.
         const latest = history.filter((row, index) => !history.slice(index + 1).some((later) => later.id === row.id));
         const expected = latest.filter((row) => row.to === recipient && row.status === "pending").sort((a, b) => a.id - b.id);
         expect(notes.rows(recipient)).toEqual(expected);
@@ -69,7 +67,6 @@ const emit = (app: ReturnType<typeof createFakeApp>, row: Message) => app.emit(e
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-// Track production collection ownership, including replacement Maps; no GC observation.
 const collections = () => {
   const NativeMap = Map;
   const NativeSet = Set;
@@ -140,7 +137,6 @@ it("u5643b_recipient_reads_touch_only_its_pending_rows", async () => {
   emit(app, message(1003));
   emit(app, message(1002));
   let inspected = 0;
-  // Production retains this Message; read instrumentation starts after event folding.
   Object.defineProperty(other, "to", { get: () => {
     inspected++;
 
@@ -175,7 +171,7 @@ it.each(["pending", "delivered", "dropped"] as const)("u5643b_events_outrank_lis
     expect(notes.rows("b")).toEqual(status === "pending" ? [moved] : []);
   }
 
-  notes.load("c"); // A load started after the event must also respect observed ids.
+  notes.load("c");
 
   for (const [index, to] of ["a", "b", "c"].entries()) {
     const first = 5 + index * 10;

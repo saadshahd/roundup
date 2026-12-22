@@ -6,7 +6,6 @@ import { createTokenLists } from "./tokenLists";
 
 export { isSlashRow, SlashRowView } from "../ui/SlashRow";
 
-/** HU36: where the Ask bar's `/` list opens and its rows: after `@<mode> #<todo> `, the commands of the session that Todo's answer goes to. */
 export const createAskSlash = (connected: Pick<ConnectedProject, "app" | "rail">, text: () => string, builtinSource: string) => {
   const asked = createMemo(() => askedTodo(text()));
   const commands = createSessionCommands(connected, todoSession(connected, () => asked()?.todo ?? null), builtinSource);
@@ -18,7 +17,6 @@ export const createAskSlash = (connected: Pick<ConnectedProject, "app" | "rail">
   };
 };
 
-/** HU36: a plain field whose text opens with a `/` list while `rows` names the session; picking a name writes it and a space through `write`. */
 export const createSlashField = (input: {
   text(): string;
   rows(): readonly SlashRow[] | null;
@@ -56,7 +54,6 @@ export const createSlashField = (input: {
     lists.setCaret(field.selectionStart);
   };
 
-  /** Escape closes an open list and nothing else; true when it did. */
   const escaped = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || lists.matching().length === 0) return false;
     event.preventDefault();

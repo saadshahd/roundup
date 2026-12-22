@@ -117,7 +117,6 @@ it("dv5_open_failure_preserves_catalogue_selection_and_refuses_removed_or_revoke
   render(() => <ToastHost><ConnectedProjectContext value={connected}><AskBar /></ConnectedProjectContext></ToastHost>);
   const made = await screen.findByRole("region", { name: "Made" });
   const linkButton = await within(made).findByRole("button", { name: new RegExp(`^Open Failure link$`) });
-  // P3557c: a failure belongs to its record, so each row is read on its own.
   const rowOf = (button: HTMLElement) => button.closest("li")!;
   const count = within(made).getAllByRole("listitem").length;
   linkButton.focus();
@@ -367,7 +366,6 @@ it("dv6_guarded_send_retries_the_same_identity_through_existing_pending_delivery
     expect(sends[0]).toEqual(sends[1]);
     await waitFor(async () => expect((await messages())[0]?.status).toBe("delivered"));
     expect((await messages())[0]?.body).toBe(accepted.body);
-    // The unsent input does not hold it, and it reaches the receiver's inbox, never its Terminal.
     // SAFETY: the fake Claude writes exactly these fields to its prompt log.
     const taken = (await readFile(log, "utf8")).trim().split("\n").map(line => JSON.parse(line) as { prompt: string; inbox?: string });
     expect(taken.filter(line => line.prompt.includes(url)).map(line => line.inbox)).toEqual([`rup-${accepted.id}`]);
@@ -473,7 +471,6 @@ it("u504_changes_survive_app_disconnection", async () => {
       publications.push(JSON.parse(stdout));
     }
 
-    // The process restart discards every in-memory notification before D11 reconnects.
     await source.restart();
     const reopened = createServedApp(source.base);
     const seen: ProjectEvent[] = [];

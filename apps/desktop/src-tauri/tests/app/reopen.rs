@@ -1,4 +1,3 @@
-//! Scenario S5: reopening a Project.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::panic, clippy::indexing_slicing)]
 
