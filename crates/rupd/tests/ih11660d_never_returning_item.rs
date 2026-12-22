@@ -1,4 +1,3 @@
-//! IH11660c, IH11660d: a bad item does not freeze the third start; one death sets nothing aside.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::path::{Path, PathBuf};
@@ -60,9 +59,10 @@ async fn died_in_hand(root: &Path, socket: &Path, never: &'static str) {
     let queue = queue(root);
     let seen = daemon(socket, never);
     let drain = tokio::spawn(rupd::drain::run(root.to_owned(), socket.to_owned()));
+    let mut ticks = tokio::time::interval(Duration::from_millis(10));
     tokio::time::timeout(Duration::from_secs(5), async {
         while !seen.lock().iter().any(|report| report == never) {
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            ticks.tick().await;
         }
     })
     .await
@@ -94,9 +94,10 @@ async fn ih11660d_a_never_returning_item_is_set_aside_by_the_third_start() {
     let seen = daemon(&socket, "a1:7");
     let drain = tokio::spawn(rupd::drain::run(root.clone(), socket.clone()));
     let aside = queue(&root).join(rpc::spool::SET_ASIDE).join("a1:7");
+    let mut ticks = tokio::time::interval(Duration::from_millis(10));
     tokio::time::timeout(Duration::from_secs(2), async {
         while !aside.is_file() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            ticks.tick().await;
         }
     })
     .await

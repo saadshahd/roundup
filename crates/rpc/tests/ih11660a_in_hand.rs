@@ -1,4 +1,3 @@
-//! IH11660a: an item is marked in hand on disk before its handler runs.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use rpc::spool::{self, Hand};

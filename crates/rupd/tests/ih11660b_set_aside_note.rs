@@ -1,4 +1,3 @@
-//! IH11660b: an item in hand at two Daemon deaths is set aside and noted on its Agent's row.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -44,6 +43,7 @@ async fn ih11660b_an_item_in_hand_at_two_deaths_is_set_aside_and_noted() {
 
     let aside = queue.join(rpc::spool::SET_ASIDE).join(&id);
     assert_eq!(std::fs::read_to_string(&aside).unwrap(), bytes);
+    let mut ticks = tokio::time::interval(std::time::Duration::from_millis(20));
     let status = tokio::time::timeout(child_run::BOUND, async {
         loop {
             let tree = run.user.request("rail.tree", ()).await.unwrap();
@@ -57,7 +57,7 @@ async fn ih11660b_an_item_in_hand_at_two_deaths_is_set_aside_and_noted() {
             if node["status"]["kind"] == "needs-you" {
                 break node["status"].clone();
             }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            ticks.tick().await;
         }
     })
     .await
