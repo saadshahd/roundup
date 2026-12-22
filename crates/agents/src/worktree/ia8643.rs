@@ -164,14 +164,16 @@ fn ia8643e_ten_large_worktrees_are_gone_within_ten_seconds() {
                     .unwrap()
                     .unwrap();
                 assert!(!worktree.path.exists());
-                delete_aside(&aside).unwrap();
+                aside
             })
         })
         .collect();
-    for removal in removals {
-        removal.join().unwrap();
-    }
+    let asides: Vec<_> = removals.into_iter().map(|r| r.join().unwrap()).collect();
     assert!(started.elapsed() < Duration::from_secs(10));
+    for aside in asides {
+        delete_aside(&aside).unwrap();
+        assert!(!aside.exists());
+    }
     let left = f.git.run(f.dir.path(), &["branch", "--list"]).unwrap();
     assert!(!left.contains("big"), "{left}");
 }

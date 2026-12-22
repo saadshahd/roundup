@@ -2,6 +2,7 @@ use super::*;
 use crate::worktree_wiring::real_paths;
 
 impl Agents {
+    #[async_recursion::async_recursion]
     pub(super) async fn provision_worktree(
         &self,
         id: &str,
@@ -57,11 +58,11 @@ impl Agents {
         if let Some(spare) = &spare {
             plan.worktree.path.clone_from(spare);
         }
-        if let Err(err) = self
+        let marked = self
             .shared
             .rail()
-            .mark_worktree_provisioning(crate::rail::agent_id(id)?, &plan)
-        {
+            .mark_worktree_provisioning(crate::rail::agent_id(id)?, &plan);
+        if let Err(err) = marked {
             if let Some(spare) = &spare {
                 self.shared.release_spare(spare);
             }

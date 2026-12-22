@@ -36,5 +36,5 @@ fn rah2_a_replacements_own_key_reused_with_other_bytes_is_refused() {
     report(&daemon, "a", "1", "k1", "done").unwrap();
     report(&daemon, "b", "1", "k1", "done").unwrap();
     let refused = report(&daemon, "b", "1", "k1", "other").unwrap_err();
-    assert!(refused.contains("report key already names another result"));
+    assert!(refused.contains("already holds another result"));
 }

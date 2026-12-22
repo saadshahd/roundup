@@ -24,7 +24,7 @@ import type { Controls } from "./seeds";
 import type { AppSeam } from "../app/seam";
 import { setLinkOpener } from "../pads/boxLines";
 import { boxLinkOpener } from "../terminal/boxLink";
-import { trackScrollbars } from "../scrollHover";
+import { whenIdle } from "../app/idleChunks";
 import "./todoWorstCase.styles.css";
 
 declare global {
@@ -46,7 +46,7 @@ declare global {
 
 window.__question = questionProbe;
 
-trackScrollbars(document);
+whenIdle(() => void import("../scrollHover").then(({ trackScrollbars }) => trackScrollbars(document)));
 
 const root = document.getElementById("root");
 

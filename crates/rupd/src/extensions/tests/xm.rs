@@ -136,7 +136,7 @@ async fn xm10_remove_deletes_the_folder_store_keys_approval_and_secret() {
     .unwrap();
     assert!(!extensions(fx.root.path()).join("really").exists());
     assert!(host.approvals.approved_uses("really", "really").is_empty());
-    assert!(host.secret_values("really", &["key".into()]).is_empty());
+    assert!(host.secrets.note("really/key").is_none());
 }
 
 #[tokio::test]
@@ -483,7 +483,7 @@ async fn xm10_reset_a_bundled_extension_leaves_it_listed_and_off() {
             .exists()
     );
     assert!(host.approvals.approved_uses("really", "really").is_empty());
-    assert!(host.secret_values("really", &["key".into()]).is_empty());
+    assert!(host.secrets.note("really/key").is_none());
     let rows = host.list(&fx.daemon);
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].source, ExtensionSource::Bundled);
@@ -628,6 +628,8 @@ async fn with_bundled(bundled: &Path) -> Fx {
     let mut host =
         crate::extensions::Host::for_test(extensions(root.path()), "node", Duration::from_secs(10));
     host.bundle(bundled.to_path_buf(), None);
+    let secrets = Arc::new(crate::extensions::secrets::Memory::default());
+    host.secrets = Arc::clone(&secrets) as _;
     daemon.extensions = host;
     let daemon = Arc::new(daemon);
     let (events, _) = daemon.subscribe();
@@ -641,6 +643,7 @@ async fn with_bundled(bundled: &Path) -> Fx {
         root,
         socket,
         daemon,
+        secrets,
         events,
     }
 }
@@ -771,11 +774,9 @@ async fn xm16_a_header_value_is_in_keychain_and_reads_back_only_as_set() {
         host.settings_get(&fx.daemon, &manifest).unwrap()["headers"],
         json!({"X-Team": "set"})
     );
-    let env = host.secret_env(&manifest);
-    assert_eq!(env.len(), 1);
-    assert_eq!(env[0].0, "headers");
     assert_eq!(
-        serde_json::from_str::<Value>(&env[0].1).unwrap(),
+        host.settings_secret(&manifest, &json!({"name": "headers"}))
+            .unwrap(),
         json!({"X-Team": "team-hunter2"})
     );
     let refused = host.set_setting(
@@ -813,5 +814,5 @@ async fn xm20_remove_deletes_the_header_values() {
     .unwrap()
     .await
     .unwrap();
-    assert!(host.secret_values("really", &["headers".into()]).is_empty());
+    assert!(host.secrets.note("really/headers").is_none());
 }

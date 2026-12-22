@@ -129,8 +129,15 @@ struct Loaded {
     settings: Vec<contracts::extension::SettingDecl>,
     /// HU10: the one line its manifest gives for what it does.
     description: Option<String>,
-    /// HU9: it declares settings and this Project has not turned it on, so it runs nowhere here.
+    /// HU9, JR22: it has a switch this Project has not turned on, so it runs nowhere here.
     off: bool,
+    bundled: bool,
+}
+
+impl Loaded {
+    fn switch(&self) -> bool {
+        self.bundled || !self.settings.is_empty()
+    }
 }
 
 impl Host {
@@ -382,6 +389,7 @@ impl Host {
             }
         };
         let child = Arc::clone(&started.child);
+        let bundled = self.ships(&folder_name);
         let old = {
             let mut state = self.state.lock();
             state.reported.retain(|(ext, ..)| *ext != name);
@@ -399,6 +407,7 @@ impl Host {
                     settings: manifest.settings.clone(),
                     description: manifest.description.clone(),
                     off: false,
+                    bundled,
                 },
             )
         };
@@ -450,7 +459,6 @@ impl Host {
             &module,
             manifest.granted.clone(),
             log.as_deref(),
-            &self.secret_env(manifest),
         ) {
             Ok(started) => started,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -586,6 +594,7 @@ impl Host {
             return match function {
                 "get" => self.settings_get(daemon, manifest),
                 "set" => self.settings_set(daemon, manifest, params),
+                "secret" => self.settings_secret(manifest, &params),
                 _ => Err(RpcError::method_not_found(path)),
             };
         }

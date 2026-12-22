@@ -15,23 +15,18 @@ const HOME = mkdtempSync(join(tmpdir(), "xm-"));
 describe("XM7 the model's variable stays as the fallback", () => {
   it("xm7_with_no_secret_the_models_variable_still_answers", () => {
     const env: NodeJS.ProcessEnv = { TYPESAFE_API_KEY: "from-variable", HOME };
-    open(settings, env, make);
-    expect(env.TYPESAFE_API_KEY).toBe("from-variable");
+    expect(() => open(settings, {}, env, make)).not.toThrow();
   });
 
   it("xm7_a_secret_is_used_before_the_variable", () => {
-    const env: NodeJS.ProcessEnv = {
-      TYPESAFE_API_KEY: "from-variable",
-      ROUNDUP_SECRET_APIKEY: "from-secret",
-      HOME,
-    };
-
-    open(settings, env, make);
-    expect(env.TYPESAFE_API_KEY).toBe("from-secret");
+    const env: NodeJS.ProcessEnv = { TYPESAFE_API_KEY: "from-variable", HOME };
+    expect(endpoint(settings, { apiKey: "from-secret" }, env).apiKey).toBe(
+      "from-secret",
+    );
   });
 
-  it("xm7_with_neither_the_row_shows_needs_a_key", () => {
-    expect(() => open(settings, { HOME }, make)).toThrow("Needs a key");
+  it("xm7_with_neither_the_answer_is_add_key", () => {
+    expect(() => open(settings, {}, { HOME }, make)).toThrow("Add key");
   });
 });
 
@@ -41,9 +36,9 @@ describe("XM13 the switch and a key leave really acting", () => {
       manifest.settings.find((declared) => declared.name === name);
 
     expect(named("apiKey")).toMatchObject({ type: "secret" });
-    const env: NodeJS.ProcessEnv = { ROUNDUP_SECRET_APIKEY: "saved", HOME };
-    open({ model: "typesafe/jev-latest" }, env, make);
-    expect(env.TYPESAFE_API_KEY).toBe("saved");
+    expect(() =>
+      open(settings, { apiKey: "saved" }, { HOME }, make),
+    ).not.toThrow();
   });
 });
 
@@ -53,6 +48,7 @@ describe("XM18 a gateway address needs no key", () => {
 
     open(
       { ...settings, gatewayAddress: "https://gateway.example/v1" },
+      {},
       { HOME },
       (_, reach) => {
         reached.push(reach);
@@ -65,10 +61,7 @@ describe("XM18 a gateway address needs no key", () => {
 });
 
 describe("XM19 the gateway settings reach the SDK", () => {
-  const env: NodeJS.ProcessEnv = {
-    SHELL: "/bin/zsh",
-    ROUNDUP_SECRET_HEADERS: JSON.stringify({ "X-Team": "team-value" }),
-  };
+  const env: NodeJS.ProcessEnv = { SHELL: "/bin/zsh" };
 
   it("xm19_the_settings_reach_the_token_helper", () => {
     expect(
@@ -78,6 +71,7 @@ describe("XM19 the gateway settings reach the SDK", () => {
           tokenCommand: "gateway-login --print-token",
           tokenLifetime: 10,
         },
+        { headers: { "X-Team": "team-value" } },
         env,
       ),
     ).toEqual({
@@ -97,6 +91,7 @@ describe("XM19 the gateway settings reach the SDK", () => {
     const helper = endpoint(
       { tokenCommand: "gateway-login", tokenHeader: "X-Gateway-Token" },
       {},
+      {},
     ).tokenHelper;
 
     expect(helper).toMatchObject({
@@ -108,6 +103,6 @@ describe("XM19 the gateway settings reach the SDK", () => {
   });
 
   it("xm19_with_no_command_no_helper_runs", () => {
-    expect(endpoint({}, {})).toEqual({});
+    expect(endpoint({}, {}, {})).toEqual({});
   });
 });

@@ -29,7 +29,8 @@ pub(crate) static PROFILER: Lazy<RwLock<Result<Profiler>>> =
     Lazy::new(|| RwLock::new(Profiler::new()));
 
 pub struct Profiler {
-    pub(crate) data: Collector<UnresolvedFrames>,
+    /// Held only while running: even an empty collector fills its whole table.
+    pub(crate) data: Option<Collector<UnresolvedFrames>>,
     sample_counter: i32,
 
     running: bool,
@@ -385,7 +386,7 @@ extern "C" fn perf_signal_handler(
 impl Profiler {
     fn new() -> Result<Self> {
         Ok(Profiler {
-            data: Collector::new()?,
+            data: None,
             sample_counter: 0,
             running: false,
 
@@ -421,6 +422,7 @@ impl Profiler {
         if self.running {
             Err(Error::Running)
         } else {
+            self.data = Some(Collector::new()?);
             self.register_signal_handler()?;
             self.running = true;
 
@@ -430,7 +432,7 @@ impl Profiler {
 
     fn init(&mut self) -> Result<()> {
         self.sample_counter = 0;
-        self.data = Collector::new()?;
+        self.data = None;
         self.running = false;
 
         Ok(())
@@ -480,6 +482,6 @@ impl Profiler {
         let frames = UnresolvedFrames::new(backtrace, thread_name, thread_id, sample_timestamp);
         self.sample_counter += 1;
 
-        if let Ok(()) = self.data.add(frames, 1) {}
+        if let Some(Ok(())) = self.data.as_mut().map(|data| data.add(frames, 1)) {}
     }
 }
