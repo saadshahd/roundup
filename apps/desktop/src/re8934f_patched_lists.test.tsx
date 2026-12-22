@@ -4,7 +4,6 @@ import { openLists, padRow, todoRow } from "./testing/rowPatchRig";
 
 afterEach(cleanup);
 
-/** A small seeded generator, so a failing order replays. */
 const seeded = (seed: number) => () => {
   seed = (seed * 1664525 + 1013904223) % 4294967296;
 

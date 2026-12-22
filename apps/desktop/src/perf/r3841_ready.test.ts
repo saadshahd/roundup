@@ -162,7 +162,6 @@ it.each(["keys", "frames"])("r3841a_terminal_setup_waits_for_agent_before_openin
 
   document.addEventListener("keydown", open);
   const done = run.start();
-  // Drains the selected-row/MutationObserver promises without advancing the setup bound.
   await vi.advanceTimersByTimeAsync(0);
   expect(opens).toBe(0);
   document.body.insertAdjacentHTML("beforeend", '<textarea class="xterm-helper-textarea"></textarea>');
@@ -218,7 +217,6 @@ it.each(["before", "after"])("r3841b_ready_before_or_after_bubble_open_releases_
   expect(await done).toBe(document.querySelector('[data-bubble="shell"] textarea'));
   expect(fixture.terminal.target()).toBe("shell");
   expect(fixture.rpc).toHaveBeenCalledWith("terminal.read", { id: "shell", after: 0, reader: null, max: null });
-  // A screen snapshot would contain only the tail of the stream; readiness must use the log instead.
   expect(fixture.rpc.mock.calls.every(([method]) => method === "terminal.read" || method === "terminal.list")).toBe(true);
 });
 
@@ -239,7 +237,6 @@ it.each(["live", "retained"])("r3841c_only_the_measured_shell_can_release_setup_
   const done = terminalReady(fixture.app, fixture.terminal).then(continued);
   await vi.advanceTimersByTimeAsync(0);
   expect(continued).not.toHaveBeenCalled();
-  // Incomplete retained READY cannot be joined to the overlapping live stream.
   fixture.shell.write(bytes("\n"));
   expect(fixture.terminal.target()).toBeNull();
   fixture.shell.write(bytes("rea"));
@@ -305,7 +302,6 @@ it.each(["\n", "\r\n"].flatMap((ending) => ["", "stream\n", "stream\nrea"].map((
       return input;
     });
 
-    // Drain terminalReady's DOM promises and its first retained read, without parsing a write.
     await vi.advanceTimersByTimeAsync(0);
     expect(fixture.rpc.mock.calls.filter(([method]) => method !== "terminal.list")).toEqual([["terminal.read", { id: "shell", after: 0, reader: null, max: null }]]);
     expect(workload).not.toHaveBeenCalled();
@@ -314,7 +310,6 @@ it.each(["\n", "\r\n"].flatMap((ending) => ["", "stream\n", "stream\nrea"].map((
 
     retained += rest;
     shell.write(bytes(rest + ending));
-    // Observe incomplete readiness across non-truncated reads; the emulator callback stays deferred.
     await vi.advanceTimersByTimeAsync(100);
     expect(workload).not.toHaveBeenCalled();
     expect(terminal.target()).toBeNull();
@@ -326,7 +321,6 @@ it.each(["\n", "\r\n"].flatMap((ending) => ["", "stream\n", "stream\nrea"].map((
     expect(terminal.target()).toBe("shell");
     expect(document.activeElement).toBe(terminal.input());
     expect(document.querySelectorAll('[data-bubble="shell"]')).toHaveLength(1);
-    // A later parse of the same sole emission cannot continue the workload again.
 
     for (const callback of parsed) callback();
     await vi.advanceTimersByTimeAsync(SETUP_BOUND_MS);
@@ -425,7 +419,6 @@ it("r20_flood_reports_activity_and_drops_when_output_stops_display_frames", asyn
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
   let reads = 0;
-  // Model a ticking high-resolution clock while fake timers control the typing deadline.
   const clock = vi.spyOn(performance, "now").mockImplementation(() => now() + reads++ / 1000);
   const app = createFakeApp();
   let producing = false;
@@ -528,7 +521,6 @@ it("r20_the_recorder_addresses_the_terminal_the_daemon_listed_not_the_placeholde
     const emulator = emulators.factory(id);
     const show = emulator.show;
 
-    // Like xterm, the input exists as soon as the host is prepared, before `terminal.open` answers.
     const input = (host: HTMLElement) => {
       const area = document.createElement("textarea");
 

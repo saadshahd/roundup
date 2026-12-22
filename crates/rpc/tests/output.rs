@@ -1,4 +1,3 @@
-//! X14 downstream intake: actual Client, isolated socket, no Daemon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -41,7 +40,6 @@ async fn reply(stream: UnixStream, flood: bool) {
         .write_all(format!("{response}\n").as_bytes())
         .await
         .unwrap();
-    // The reply is a processing barrier after the flood; EOF proves socket release.
     while let Some(line) = lines.next_line().await.unwrap() {
         let request: Value = serde_json::from_str(&line).unwrap();
         let response = json!({"jsonrpc":"2.0","id":request["id"],"result":true});
@@ -50,8 +48,6 @@ async fn reply(stream: UnixStream, flood: bool) {
             .await
             .unwrap();
     }
-    // Keep the peer write half alive: EOF alone only proves Client's writer closed.
-    // A retained reader task would keep accepting these writes and hang this bound.
     while write
         .write_all(format!("{response}\n").as_bytes())
         .await
@@ -135,7 +131,6 @@ async fn x14_rpc_saturated_output_consumer_releases_its_connection() {
                 .unwrap(),
             true
         );
-        // The reply follows all 256 sends, so this receiver is saturated.
         drop(output);
         drop(client);
         closed_rx
@@ -172,7 +167,6 @@ async fn r21_buffered_rpc_output_leaves_a_turn_for_echo_delivery() {
             .as_bytes(),
         );
     }
-    // Preload a ready socket, not a producer that yields between writes itself.
     peer.write_all(&batch).await.unwrap();
     timeout(Duration::from_secs(1), async {
         for offset in 0..96 {

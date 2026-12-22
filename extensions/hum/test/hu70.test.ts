@@ -8,7 +8,6 @@ const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.ur
 
 const library: Library = { kinds: { fix: Kind.parse(JSON.parse(read("defaults/kinds/fix.json"))) }, roles: {} };
 
-/** `$.store` and roundup's Todos outlive each hum: a restarted hum is a new `createRuns` on the same `kept` and `owner`. */
 const world = (owner: number[] = []) => {
 	const kept = new Map<number, Saved>();
 	const spawns: StepSpawn[] = [];

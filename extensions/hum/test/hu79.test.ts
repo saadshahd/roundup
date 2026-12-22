@@ -8,7 +8,6 @@ const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.ur
 
 type Spawn = Parameters<ReturnType<typeof fakeDollar>["agents"]["spawn"]>[0];
 
-/** hum registered with an owned Todo; `show` is what the test lets the panel draw do. */
 const start = async (show: () => Promise<void>) => {
 	vi.stubEnv("GITHUB_RUN_ID", undefined);
 	const spawned: Spawn[] = [];

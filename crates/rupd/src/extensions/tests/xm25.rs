@@ -63,8 +63,7 @@ async fn save(fx: &Fx, name: &str, value: &str, header: Option<&str>) {
         value: value.into(),
         header: header.map(str::to_owned),
     };
-    let restarted = fx.daemon.extensions.set_secret(&secret).unwrap();
-    restarted.await.unwrap();
+    fx.daemon.extensions.set_secret(&secret).unwrap();
 }
 
 async fn judge(fx: &Fx) -> Value {

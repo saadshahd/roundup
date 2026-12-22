@@ -1,4 +1,3 @@
-//! R16 attribution only: no Daemon envelope/rendering, socket scheduling, or Rail database work.
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -14,7 +13,6 @@ fn measure<T>(name: &str, mut operation: impl FnMut() -> T) {
         let start = Instant::now();
         let output = black_box(operation());
         samples.push(start.elapsed().as_secs_f64() * 1e6);
-        // Destruction is not reply conversion, parsing, or extraction.
         drop(output);
     }
     samples.sort_by(f64::total_cmp);
@@ -46,7 +44,6 @@ fn main() {
     measure("client_result_clone", || {
         black_box(&frame)["result"].clone()
     });
-    // Prepare owned frames outside the extraction clock; keep envelope destruction outside too.
     let mut inputs: Vec<Value> = (0..3400).map(|_| frame.clone()).collect();
     measure("client_result_move", || {
         let mut frame = inputs.pop().unwrap();

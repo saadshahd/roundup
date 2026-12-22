@@ -10,7 +10,6 @@ export const childrenOf = (panel: Panel | undefined): string[] => {
 
 const textOf = (element: Element | undefined): string | undefined => (element?.kind === "sentence" ? element.parts.map((part) => part.text).join("") : element?.kind === "chip" || element?.kind === "text" ? element.text : undefined);
 
-/** The rows of a panel with the words each carries: its chip, else its cause, else the turn word on its ladder. */
 export const rowsOf = (panel: Panel | undefined) =>
 	childrenOf(panel).flatMap((id) => {
 		const element = panel?.elements[id];
@@ -24,7 +23,6 @@ export const rowsOf = (panel: Panel | undefined) =>
 		return [{ title: element.title, chip: chip ?? textOf(cause) ?? (track?.kind === "step-track" ? track.label : undefined) }];
 	});
 
-/** The buttons of a row's detail, by label. */
 export const buttonsOf = (panel: Panel | undefined, id: string) => {
 	const bar = panel?.elements[`${id}-actions`];
 

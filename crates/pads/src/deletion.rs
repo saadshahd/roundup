@@ -1,4 +1,3 @@
-//! Transactional retention and restoration through the existing SQLite owner.
 use super::*;
 use crate::Error;
 use contracts::agent::OperationKey;
@@ -20,8 +19,6 @@ pub(crate) fn project(db: &Connection) -> Result<String, Error> {
         .map_err(Error::internal)
 }
 
-/// A cascade's per-Pad key comes from the caller's own Rail operation and the Pad creation, so a
-/// replayed cascade meets the same receipts; the Daemon makes no key of its own.
 fn participant_key(operation: &str, incarnation: &str) -> Result<OperationKey, Error> {
     OperationKey::new(format!("{operation}:{incarnation}")).map_err(Error::internal)
 }
@@ -58,14 +55,10 @@ fn door_of_settle_clear(owner: &Actor, actor: &Actor, key: &str, deletion: &Dele
         && key.starts_with(&format!("client:settled-{}-", actor.id))
 }
 
-/// Capture the authoritative chosen creation and check authority in the caller's
-/// existing Project write transaction. No event or file effect is started here.
-/// Rail coordination must retain before removing the row and commit its file guard last.
 pub fn retain(db: &Transaction, actor: &Actor, p: &DeleteParams) -> Result<Deletion, Error> {
     retain_as(db, actor, p, p.operation.as_str())
 }
 
-/// A client's key lives in its own half of the ledger: P9b, so it never meets a cascade key.
 pub(crate) fn client_key(operation: &str) -> String {
     format!("client:{operation}")
 }
@@ -133,9 +126,6 @@ fn validate_targets(db: &Connection, home: Option<&str>, names: &str) -> Result<
     Ok(())
 }
 
-/// Restore rows and consume the operation in an existing Project write transaction.
-/// The coordinator validates retained Home existence and stages file mirrors
-/// before committing. Refusal rolls back with the coordinator's other item changes.
 pub fn restore(
     db: &Transaction,
     actor: &Actor,
@@ -166,7 +156,6 @@ pub fn restore(
             |r| r.get(0),
         )
         .map_err(Error::internal)?;
-    // Reconnect before insertion, so the creation trigger keeps this incarnation.
     db.execute(
         "UPDATE pad_sources SET pad_key=?1, deletion=NULL WHERE incarnation=?2",
         rusqlite::params![original_key, incarnation],
@@ -203,7 +192,6 @@ pub fn restore(
 }
 
 impl Pads {
-    /// Delete within the Pad transaction, retaining the trusted deletion cause.
     pub(super) async fn delete(&self, ctx: &Ctx, p: DeleteParams) -> Result<Deletion, Error> {
         self.guard_note(ctx, &p.name)?;
         let cause = cause(&ctx.actor);
@@ -355,7 +343,6 @@ impl Pads {
         Ok(receipt)
     }
 
-    /// The Daemon validates the retained Home before calling this method.
     pub(super) async fn restore(&self, ctx: &Ctx, id: DeletionId) -> Result<Deletion, Error> {
         let store = self.store()?;
         let mut mirror = None;
@@ -394,8 +381,6 @@ fn read(db: &Connection, actor: &Actor, id: &DeletionId) -> Result<Deletion, Err
 }
 
 impl Pads {
-    /// Retain a coordinator's already-authorized cascade, then use the existing A34
-    /// removal and file rollback guard. Kept Pads retain their original incarnation/Home.
     pub fn retain_workstream(
         &self,
         db: &Transaction,
@@ -432,8 +417,6 @@ impl Pads {
         Ok(())
     }
 
-    /// Restore the same Pad creations and stage mirrors in the coordinator's transaction.
-    /// Keep the returned paths only after commit; dropping them undoes every staged creation.
     pub fn restore_workstream_in(
         &self,
         db: &Transaction,
@@ -497,8 +480,6 @@ impl Pads {
         Ok((files, events))
     }
 
-    /// A34: stage file deletions and change Pad rows in the coordinator's Project transaction.
-    /// Dropping the returned guard restores the files; commit it only after the Rail commits.
     pub fn remove_workstream(
         &self,
         db: &rusqlite::Connection,
@@ -549,7 +530,6 @@ impl RemovalFiles {
         Ok(())
     }
 
-    /// The coordinated database commit succeeded; dropping the backups now completes deletion.
     pub fn commit(mut self) {
         self.committed = true;
     }
@@ -568,7 +548,6 @@ impl Drop for RemovalFiles {
 }
 
 impl Pads {
-    /// Stage only the retained Pad incarnations in the coordinator's transaction.
     pub fn redo_workstream_in(
         &self,
         db: &Transaction,
