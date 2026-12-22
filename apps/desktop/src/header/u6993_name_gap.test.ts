@@ -9,7 +9,6 @@ for (const name of ["freelance", "illicitly"]) {
     await browser("open", url("/harness.html?seed=tabs-8"));
     await wait(`document.querySelectorAll('.tab-name').length > 0`);
 
-    // A Check, not an assertion: the page throws when the gap is 1px or more, and the browser call fails the test.
     await read<number>(`(() => {
       const name = document.querySelector('.tab-name');
       const [head, tail] = [name.querySelector('.tab-head'), name.querySelector('.tab-tail')];
@@ -28,7 +27,6 @@ rendered("u6993_a_clipped_head_keeps_five_characters", async () => {
   await browser("open", url("/harness.html?seed=tabs-8"));
   await wait(`document.querySelectorAll('.tab-name').length > 0`);
 
-  // A Check: the head of the longest name, clipped by the strip, keeps the 5ch floor U382 sets.
   await read<number>(`(() => {
     const heads = [...document.querySelectorAll('.tab-head')];
     const clipped = heads.filter(head => head.scrollWidth > head.clientWidth);

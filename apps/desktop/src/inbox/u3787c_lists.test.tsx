@@ -7,8 +7,6 @@ import { todo } from "../todos/testHarness";
 import { copy } from "./copy";
 import { leaderKey } from "../keys/leaderFixture";
 
-// Mounted inventory: Inbox is one mixed content collection, in section order.
-// Open/Retry/Dismiss and the comments-read recovery action are not content rows.
 const inventory = [{ opening: "⌘K then I", open: () => leaderKey("KeyI") }];
 
 const row = (id: string) => document.querySelector<HTMLElement>(`.inbox [data-collection-value="${id}"]`)!;
@@ -117,7 +115,6 @@ it("u3787c_reopening_resets_Inbox_selection", async () => {
   expect(selected()).toEqual([]);
 });
 
-// U3742 retains plain-click and comments-read lifetime; these prove keyboard activation.
 it.each(["Enter", " "])("u3787c_comment_activation_opens_only_its_Todo_%s", async key => {
   const { app } = await mount(inventory[0]!.open);
   const before = app.calls.length;

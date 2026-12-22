@@ -8,7 +8,6 @@ import { copy } from "./copy";
 import { bareDirsOf, type Tile } from "./tree";
 import { describeName, describePrompt } from "./describe";
 
-/** PM4a, PM4b: the map header's button and the prompt sheet; Start Agent is the only place the map spends model usage (P9). */
 const Sheet = (props: { app: ReturnType<typeof useConnectedProject>["app"]; cwd: string; project: string; folders: readonly string[] }) => {
   const [open, setOpen] = createSignal(false);
   const [failure, setFailure] = createSignal<string | null>(null);
@@ -45,7 +44,6 @@ const Sheet = (props: { app: ReturnType<typeof useConnectedProject>["app"]; cwd:
   </>;
 };
 
-/** The header's button for the bare folders of the level in view, absent when there are none. */
 export const Describe = (props: { app: ReturnType<typeof useConnectedProject>["app"]; cwd: string; project: string; tiles: () => Tile[] }) => {
   const bare = createMemo(() => bareDirsOf(props.tiles()));
 

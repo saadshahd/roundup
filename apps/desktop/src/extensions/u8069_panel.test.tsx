@@ -13,7 +13,6 @@ const extension = (state: "running" | "stopped" = "running", health: string | nu
 
 const text = (line: string): Element => ({ kind: "text", text: line });
 
-/** Two waits, the second with two lines of detail; `more` adds a third wait. */
 const shown = (render: string, more = false): CurrentPanel => ({
   dir: "/hum", render,
   panel: { root: "root", elements: {

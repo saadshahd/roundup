@@ -1,7 +1,4 @@
 #![allow(clippy::print_stderr)]
-//! H18: the App's data is temporary and cleaned up around the real `rupd` it started.
-//! The Daemon here is the built `rupd` executable behind a wrapper that gives its Agents a fake
-//! `claude`; the App is the Tauri mock runtime.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -31,7 +28,6 @@ const WAIT: Duration = Duration::from_secs(20);
 #[path = "support/isolated_rupd.rs"]
 mod isolated_rupd;
 
-/// `just check-rust` builds `rupd` and `rup` once before the tests start (L99); no test builds.
 fn rupd() -> &'static Path {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     BIN.get_or_init(|| {
@@ -60,7 +56,6 @@ impl Fixture {
         let dir = tempfile::tempdir().unwrap();
         let project = dir.path().join("project");
         std::fs::create_dir(&project).unwrap();
-        // The fake `claude` records its arguments and environment, then stays alive.
         let claude = dir.path().join("claude");
         std::fs::write(
             &claude,
@@ -158,7 +153,6 @@ impl Drop for Fixture {
         let Some(dir) = self.temporary.take() else {
             return;
         };
-        // Closing stdin requests shutdown; AppState's watcher reaps the child (project_task.rs).
         let _ = self.invoke(
             "close_project",
             json!({"path": self.project.display().to_string()}),
@@ -167,7 +161,6 @@ impl Drop for Fixture {
         for pid in self.file("pids").lines() {
             while alive(pid) {
                 if started.elapsed() >= WAIT {
-                    // Keep data rather than delete beneath a Daemon that has not exited.
                     let path = dir.keep();
                     eprintln!("Daemon {pid} did not exit; kept {}", path.display());
                     if !std::thread::panicking() {
@@ -188,7 +181,6 @@ fn tree(root: &Path) -> std::collections::BTreeMap<PathBuf, Option<Vec<u8>>> {
     while let Some(dir) = pending.pop() {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
-            // The Config's own AGENTS.md (MC44) is shipped, not data.
             if path.file_name().is_some_and(|name| name == ".roundup") {
                 continue;
             }
@@ -293,7 +285,6 @@ fn n6_h18_cleans_data_after_stop_and_failure() {
 }
 
 mod recovery {
-    //! U3791a: the real process owner, with Tokio time held under the observer's control.
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
     use std::sync::{Arc, Mutex};
@@ -319,7 +310,6 @@ mod recovery {
     impl Fixture {
         async fn new() -> Self {
             let dir = tempfile::tempdir().unwrap();
-            // A shell child exercises process ownership; the RPC peer is the listener below.
             let script = dir.path().join("recovery-fixture");
             std::fs::write(
                 &script,
@@ -469,7 +459,6 @@ mod recovery {
         }
     }
 
-    // Keep a runnable observer while real OS I/O completes: paused Tokio must not auto-advance.
     async fn controlled<T>(future: impl std::future::Future<Output = T>) -> T {
         tokio::pin!(future);
         let bound = Instant::now();
@@ -514,7 +503,6 @@ mod recovery {
                 .filter(|event| event["path"] == path && event["recovery"] == "waiting")
                 .count()
         };
-        // Each reopen starts exactly at its wait, never before; the third failure is not final.
         for (wait_ms, starts, waits_shown) in [(1000, 2, 2), (3000, 3, 3), (9000, 4, 3)] {
             tick(wait_ms - 1).await;
             assert_eq!(fx.starts(&path), starts - 1);
@@ -556,7 +544,6 @@ mod recovery {
                 .any(|event| event["path"] == path && event["recovery"] == "connecting")
         })
         .await;
-        // Readiness alone is insufficient: rejecting the replacement subscription is failure 2.
         *fx.subscribe_failure.lock().unwrap() = Some(rpc::code::INTERNAL);
         assert!(fx.subscribe(&path).await.is_err());
         until(|| {
@@ -716,7 +703,6 @@ mod recovery {
         fx.subscribe(&path).await.unwrap();
         let before = fx.events.lock().unwrap().len();
         std::fs::write(Path::new(&path).join("exit-fifo"), "go\n").unwrap();
-        // Polling ping after the old child's exit must still use the replacement's client.
         tick(1000).await;
         assert!(
             controlled(
@@ -784,7 +770,6 @@ mod recovery {
         u3791a_stale_exit_keeps_new_connection(&fx).await;
         u3791a_restart_is_project_scoped(&fx).await;
         u3791a_recovery_sends_no_agent_input(&fx);
-        // App shutdown cancels a delayed restart as well as individual Project closes.
         let path = fx.project("quit");
         fx.open(&path).await;
         fx.exit(&path).await;

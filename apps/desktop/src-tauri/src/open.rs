@@ -1,12 +1,9 @@
-//! `open_target`: what Cmd+click on a Terminal's web link or file path asks of the App (`scenarios/ui-terminal-links.md` U365).
-
 use std::path::PathBuf;
 use std::process::Command;
 
 use rpc::RpcError;
 use serde::Deserialize;
 
-/// A web link or an absolute path the webview resolved; `line` goes with a file to an editor that takes one.
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Target {
@@ -14,14 +11,12 @@ pub enum Target {
     Path { path: String, line: Option<u32> },
 }
 
-/// What the App hands the system to open.
 #[derive(Debug, PartialEq)]
 pub enum Launch {
     Url(String),
     Path { path: PathBuf, line: Option<u32> },
 }
 
-/// Refuses what must open nothing: a scheme but `http`, `https` and `mailto`, a relative path, a path that does not exist.
 pub fn check(target: Target) -> Result<Launch, RpcError> {
     match target {
         Target::Url { url } => {
@@ -43,7 +38,6 @@ pub fn check(target: Target) -> Result<Launch, RpcError> {
     }
 }
 
-/// `~` and `~/rest` under `home`; any other path as printed.
 fn expand_home(path: &str, home: Option<std::ffi::OsString>) -> PathBuf {
     match (path.strip_prefix("~/"), path, home) {
         (Some(rest), _, Some(home)) => PathBuf::from(home).join(rest),
@@ -66,14 +60,12 @@ fn parse_path(path: &str) -> Result<PathBuf, RpcError> {
     Ok(path)
 }
 
-/// A code editor the user can choose: its bundle id, its name and the URL scheme that opens a file at a line (`None`: it takes no line).
 struct Editor {
     id: &'static str,
     name: &'static str,
     scheme: Option<&'static str>,
 }
 
-/// The choices of `Code editor` (`scenarios/ui-app-settings.md` U6372a), in the order `Automatic` tries the first four (U2539c).
 const EDITORS: [Editor; 7] = [
     Editor {
         id: "com.microsoft.VSCode",
@@ -112,17 +104,14 @@ const EDITORS: [Editor; 7] = [
     },
 ];
 
-/// How many of `EDITORS` `Automatic` tries.
 const AUTOMATIC: usize = 4;
 
-/// An installed editor as the Settings choice lists it.
 #[derive(Debug, PartialEq, serde::Serialize)]
 pub struct EditorChoice {
     pub id: &'static str,
     pub name: &'static str,
 }
 
-/// `<scheme>://file<path>:<line>` with the path percent-encoded.
 fn goto_url(scheme: &str, path: &std::path::Path, line: u32) -> String {
     let mut url = format!("{scheme}://file");
     for byte in path.as_os_str().as_encoded_bytes() {
@@ -147,7 +136,6 @@ fn system_command(argument: std::ffi::OsString) -> Opening {
     (opener.into(), vec![argument])
 }
 
-/// The command that opens `path` in `editor`, at `line` when the editor takes one.
 fn editor_command(editor: &Editor, path: &std::path::Path, line: Option<u32>) -> Opening {
     let target = match (line, editor.scheme) {
         (Some(line), Some(scheme)) if path.is_file() => goto_url(scheme, path, line).into(),
@@ -156,7 +144,6 @@ fn editor_command(editor: &Editor, path: &std::path::Path, line: Option<u32>) ->
     ("open".into(), vec!["-b".into(), editor.id.into(), target])
 }
 
-/// The editor to use: the chosen bundle id when it is installed, else the first installed of `Automatic`'s order. `Ok(None)` is `Automatic` with none installed; a chosen editor that is not installed fails (U6372c).
 fn resolve(
     chosen: Option<&str>,
     installed: &dyn Fn(&str) -> bool,
@@ -182,16 +169,13 @@ fn resolve(
     }
 }
 
-/// What the machine answers: whether an app is installed and whether a file is a text file.
 struct Machine<'a> {
     installed: &'a dyn Fn(&str) -> bool,
     text: &'a dyn Fn(&std::path::Path) -> bool,
 }
 
-/// How much of a file decides whether it is text (U6372e).
 const TEXT_PROBE: u64 = 8192;
 
-/// A file counts as text when its first bytes hold no NUL and decode as UTF-8, the test Git and ripgrep use (U6372e). A character the probe cuts short does not count against it.
 fn is_text(path: &std::path::Path) -> bool {
     use std::io::Read;
     let mut head = Vec::new();
@@ -202,7 +186,6 @@ fn is_text(path: &std::path::Path) -> bool {
         && std::str::from_utf8(&head).map_or_else(|error| error.error_len().is_none(), |_| true)
 }
 
-/// The command for `launch`. A text file goes to the editor, at its line when it takes one; a folder goes there only from `Open in editor` (`in_editor`); a web link and every other file go to the system opener.
 fn plan(
     launch: &Launch,
     chosen: Option<&str>,
@@ -231,14 +214,11 @@ fn plan(
     }
 }
 
-/// The answers of macOS, in process: types that make a missing answer `None`, so no failure reads as an answer.
 #[cfg(target_os = "macos")]
 mod mac {
     use objc2_app_kit::NSWorkspace;
     use objc2_foundation::NSString;
 
-    /// Whether LaunchServices knows an app with `bundle_id`.
-    // https://developer.apple.com/documentation/appkit/nsworkspace/urlforapplication(withbundleidentifier:)
     pub fn installed(bundle_id: &str) -> bool {
         NSWorkspace::sharedWorkspace()
             .URLForApplicationWithBundleIdentifier(&NSString::from_str(bundle_id))
@@ -253,7 +233,6 @@ mod mac {
     }
 }
 
-/// The editors of `EDITORS` that are installed, in list order.
 pub fn installed_editors() -> Vec<EditorChoice> {
     EDITORS
         .iter()
@@ -265,7 +244,6 @@ pub fn installed_editors() -> Vec<EditorChoice> {
         .collect()
 }
 
-/// Opens `launch` as `plan` says, with macOS's answers.
 fn open_with(
     launch: &Launch,
     chosen: Option<&str>,
@@ -284,7 +262,6 @@ fn open_with(
     run(&program, &args)
 }
 
-/// The error for an `open` that exited non-zero: `open -b` means the editor is not installed (U6372c's message), anything else carries the opener's `stderr`.
 fn exit_error(program: &str, args: &[std::ffi::OsString], stderr: &str) -> RpcError {
     match args {
         [flag, id, ..] if flag == "-b" => {
@@ -301,7 +278,6 @@ fn exit_error(program: &str, args: &[std::ffi::OsString], stderr: &str) -> RpcEr
     }
 }
 
-/// Runs the command and waits for its exit when `wait` or when it is `open -b`; a non-zero exit is `exit_error`.
 fn execute(program: &str, args: &[std::ffi::OsString], wait: bool) -> Result<(), RpcError> {
     let spawn_error = |err| RpcError::new(rpc::code::INTERNAL, format!("{program}: {err}"));
     if !wait && args.first().is_none_or(|flag| flag != "-b") {
@@ -326,14 +302,12 @@ fn execute(program: &str, args: &[std::ffi::OsString], wait: bool) -> Result<(),
     }
 }
 
-/// Hands the system the target; a text file opens in the chosen editor at its line when that takes one, anything else in its default app (a folder in Finder).
 pub fn launch(launch: &Launch, chosen: Option<&str>) -> Result<(), RpcError> {
     open_with(launch, chosen, false, |program, args| {
         execute(program, args, false)
     })
 }
 
-/// `open_in_editor`: the directory or text file (at `line`) opens in the chosen code editor (`scenarios/ui-rail-actions.md` U429, `scenarios/ui-worktree-changes.md` U2539c, `scenarios/ui-app-settings.md` U6372b).
 pub fn open_in_editor(path: &str, line: Option<u32>, chosen: Option<&str>) -> Result<(), RpcError> {
     let path = parse_path(path)?;
     let line = line.filter(|_| path.is_file());

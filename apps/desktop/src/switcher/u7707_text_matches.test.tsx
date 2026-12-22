@@ -57,7 +57,6 @@ it("u7707a_text_matches_follow_actions_and_repeat_no_title_row", async () => {
 
   expect(all.slice(0, actions === -1 ? texts : actions)).toEqual(expect.arrayContaining(["a1", "todo:1", "pad:i-new notes on renewal"]));
   expect(texts).toBeGreaterThan(Math.max(...all.map((value, at) => value.startsWith("action:") ? at : -1)));
-  // A hit already shown by its title is not listed twice.
   expect(all.filter(value => value.startsWith("found:"))).toEqual(["found:message:9", "found:todo:2"]);
   const group = await within(present(document.querySelector(".switcher"))).findByRole("group", { name: "Text matches" });
 
@@ -128,7 +127,6 @@ it("u7707c_a_pending_reply_delays_no_key_and_an_old_reply_is_dropped", async () 
   await typeQuery("rena");
   pending.get("rena")?.(found(hit("pad", "new")));
   await waitFor(() => expect(values()).toContain("found:pad:new"));
-  // The reply for `ren` arrives last and is never shown.
   pending.get("ren")?.(found(hit("pad", "old")));
   await Promise.resolve();
   expect(values()).not.toContain("found:pad:old");
@@ -150,7 +148,6 @@ it("u7707c_searching_none_and_failed_states_show_with_retry", async () => {
   fail = false;
   fireEvent.click(dialog.getByRole("button", { name: "Retry" }));
   expect(asked(app)).toEqual(["zzzz", "zzzz"]);
-  // No reply yet: quiet until 150 ms have passed, and no no-match state while it is out.
   expect(document.querySelector(".switcher-searching")).toBeNull();
   expect(dialog.queryByText(/“zzzz”/)).toBeNull();
   await vi.advanceTimersByTimeAsync(150);
@@ -158,7 +155,6 @@ it("u7707c_searching_none_and_failed_states_show_with_retry", async () => {
   present(replies.at(-1))(found());
   await vi.advanceTimersByTimeAsync(0);
   expect(document.querySelector(".switcher-searching")).toBeNull();
-  // U51's empty state: with an open Project it offers the name instead of saying `No match`.
   expect(dialog.getByText(/“zzzz”/)).toBeDefined();
 });
 

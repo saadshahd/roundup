@@ -9,7 +9,6 @@ type Props<Value> = {
   children: (value: Value) => JSX.Element;
 };
 
-/** The item's read behind a loading boundary, read afresh for each `item`; a failed read offers Try again, which reads once more. */
 export const OpenItem = <Value,>(props: Props<Value>) => (
   <Show when={props.item} keyed>{(_item) => <OpenItemBody {...props} />}</Show>
 );
