@@ -50,6 +50,11 @@ pub struct ExtensionRow {
         description = "XM11: of two folders of one name, the one the bundled rule (HU29) loads."
     )]
     pub chosen: bool,
+    #[serde(rename = "appWide")]
+    #[schemars(
+        description = "XM26: one on or off and one set of values for every Project of this Mac."
+    )]
+    pub app_wide: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
