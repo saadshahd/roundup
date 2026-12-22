@@ -65,6 +65,14 @@ impl RailNode {
         self.door()?.attempt.clone()
     }
 
+    pub fn is_agent(&self) -> bool {
+        match self.kind() {
+            NodeKind::Group | NodeKind::Extension => false,
+            NodeKind::Agent => true,
+            NodeKind::Workstream => self.attempt().is_some(),
+        }
+    }
+
     pub fn status_revision(&self) -> Option<Ordinal> {
         self.door()?.status_revision.clone()
     }
