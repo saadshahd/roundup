@@ -29,6 +29,7 @@ pub mod code {
     /// The roundup App is not open, so no named action can be listed or run (NA6).
     pub const APP_CLOSED: i64 = -32011;
     pub const NOT_SENT: i64 = -32012;
+    pub const DAEMON_STUCK: i64 = -32013;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]

@@ -559,6 +559,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Bounded text (`Text`, `OperationKey`) | same | — |
 | Idle evidence (`record_idle_evidence`, `recordIdleEvidence`, `IdleEvidence`) | same | — |
 | Daemon recovery (`DaemonExited.recovery`, `DaemonExit.recovery`) | same | — |
+| Lock holder (`LockHolder`, `rupd::data::lock_holder`, `stop_stuck_daemon`, `stopStuckDaemon`, `DAEMON_STUCK`, `DaemonExit.reason`: the process `rupd.lock` names, and the App's word for one that does not answer) | Daemon not responding, Stop the stuck Daemon and open | — |
 | Native integration (`native`, `Preferences`, `Missing`) | same | — |
 | Todo deletion (`DeleteParams`, `Deletion`, `DeletionParams`, `DeletionState`, `todo.deletion`, `todo.restore`, `todo.restored`, `deleteTodos`, `Todos::delete_in`, `Todos::restore_with`) | same | — |
 | RPC error data (`RpcErrorData`) | same | — |

@@ -50,6 +50,7 @@ An Agent does through its server everything the user does in the App, one tool p
 | `select_project_menu` | the webview’s selected tab and native Project-menu availability (U3813); an Agent does not navigate the user’s window |
 | `plugin:window-bar\|native_material` | the App reads its applied native appearance (U135); this supplies no Agent action |
 | `close_project` | it ends the caller's own Daemon, and the call with it (S8) |
+| `stop_stuck_daemon` | the user's word to end a Daemon that does not answer (RL11661e); an Agent of that Project has no Daemon to call through |
 | `projects`, `rpc`, `subscribe` | the App's own windowing, or another Project's Daemon; an Agent reaches its own Project's Daemon alone (S8) |
 | `recent_projects`, `claude_binary`, `opencode_binary`, `gh_status` | the App's first-run facts before any Project is open (S6, U52): recent paths span Projects and the binary lookup reads the native launch configuration; an Agent reaches only its own Project's Daemon |
 

@@ -493,7 +493,9 @@ impl Shared {
                     .map(|dir| PathBuf::from(dir.trim()))
             });
         let (me, mark_id, files) = (Arc::downgrade(self), id.to_owned(), root.clone());
+        let moves = self.git.count_moves(&root);
         let mut watches = vec![stream.register(&root, Scope::Tree, move |change| {
+            moves.fetch_add(1, Ordering::SeqCst);
             if counts(&files, &change.path)
                 && let Some(me) = me.upgrade()
             {
