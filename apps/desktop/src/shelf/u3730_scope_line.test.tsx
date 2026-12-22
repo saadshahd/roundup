@@ -27,7 +27,6 @@ const select = async (name: string) => {
 };
 
 it("u3730_the_scope_line_holds_the_name_and_one_add_button", async () => {
-  // Rule 10: visible label/order checks retire to the critic; this test retains accessible scope and unique creation.
   const { app } = await open();
 
   const expectScope = async (name: string) => {

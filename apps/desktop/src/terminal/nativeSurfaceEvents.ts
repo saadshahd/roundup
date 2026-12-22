@@ -12,7 +12,7 @@ export type NativeSurfaceEventHandlers = {
   onLink: (printed: Printed) => void;
   onHover: (segments: HoverSegment[] | null) => void;
   onFrame: (selection: string | undefined) => void;
-  onRows: (rows: ViewRows, cellWidth: number | undefined) => void;
+  onRows: (rows: Omit<ViewRows, "cellWidth">, cellWidth: number | undefined) => void;
   onScroll: (atBottom: boolean, place: ScrollPlace | null, range: ScrollRange | null) => void;
   onFocus: (focused: boolean) => void;
 };
@@ -47,7 +47,7 @@ export const subscribeNativeSurfaceEvents = async (handlers: NativeSurfaceEventH
     listen<RowsPayload>("gpu-terminal:rows", ({ payload }) => {
       if (handlers.isDisposed() || !matchesTerminal(payload, handlers.id())) return;
 
-      const rows: ViewRows = { height: payload.height, count: payload.count, cursor: payload.cursor ?? null };
+      const rows = { height: payload.height, count: payload.count, cursor: payload.cursor ?? null };
 
       handlers.onRows(rows, payload.cellWidth);
     }),

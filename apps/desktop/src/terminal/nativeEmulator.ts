@@ -580,7 +580,7 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
 
       if (nextCellWidth !== undefined && nextCellWidth > 0) state.cellWidth = nextCellWidth;
 
-      for (const listener of state.rowsListeners) listener(rows);
+      for (const listener of state.rowsListeners) listener({ ...rows, cellWidth: state.cellWidth });
     },
     onScroll: (nextAtBottom, place, range) => {
       state.atBottom = nextAtBottom;

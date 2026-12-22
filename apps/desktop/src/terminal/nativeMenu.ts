@@ -1,7 +1,6 @@
 import { makeEventListener } from "@solid-primitives/event-listener";
 import type { Terminal } from "@xterm/xterm";
 
-/** Look Up and the right-press guard for an opened `terminal`. Its listeners belong to the calling reactive owner. */
 export const attachNativeMenu = (terminal: Terminal, root: HTMLElement): void => {
   // xterm's native-menu handler selects its editable input. WebKit needs a DOM
   // range in non-editable text to offer Look Up and Services without Cut/Font.

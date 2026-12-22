@@ -11,7 +11,6 @@ import { agent, info } from "../testing/nodes";
 import { openProjectPage, projectMenu } from "../testing/menuProbe";
 import { storageIdle } from "../state/storage";
 
-// Connected App seam: acknowledged calls, selection, focus and disposal. Appearance belongs to U26.
 // A save queued as the test ends lands after a clear that does not wait for it, and the next test starts with it.
 afterEach(async () => { cleanup(); await storageIdle(); localStorage.clear(); });
 

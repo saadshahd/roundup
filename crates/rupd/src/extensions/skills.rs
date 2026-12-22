@@ -1,12 +1,8 @@
-//! HU72: the skills in an Extension's `skills/<name>/` reach the Agents of a Project
-//! where the Extension is on, named `<extension>:<name>`.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::Daemon;
 
-/// Gives each Agent's start the skills of the Extensions that are on in this Project.
 pub(super) fn bind(daemon: &Arc<Daemon>) {
     let weak = Arc::downgrade(daemon);
     daemon.agents.bind_extension_skills(Arc::new(move || {

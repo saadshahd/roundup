@@ -1,6 +1,3 @@
-//! LK1–LK3: `link.read`, the content now of the object a `roundup://` URL names. Every read goes
-//! through the method of that kind as the caller, so a link gives no caller more than that method.
-
 use contracts::link::{self, LinkContent, LinkUrl};
 use contracts::{ActorKind, agent, deliverable, pad, terminal, todo};
 use rpc::{RpcError, code};
@@ -23,7 +20,6 @@ fn invalid(part: impl std::fmt::Display) -> RpcError {
     RpcError::new(code::INVALID_PARAMS, format!("not a link: {part}"))
 }
 
-/// The object a link names, the Project key it carries and, for a Pad, the heading it ends in (LK4).
 fn parse(url: &str) -> Result<(Target, String, Option<String>), RpcError> {
     let url =
         url::Url::parse(url).map_err(|err| invalid(format!("the URL does not parse ({err})")))?;
@@ -34,7 +30,6 @@ fn parse(url: &str) -> Result<(Target, String, Option<String>), RpcError> {
         )));
     }
     let kind = url.host_str().unwrap_or_default().to_owned();
-    // PL1, PL2: a shelf or settings link names a place the App opens, never an object with content.
     if matches!(kind.as_str(), "shelf" | "settings") {
         return Err(invalid(format!(
             "the kind `{kind}` is a place, not an object: it has no content to read"
@@ -88,7 +83,6 @@ fn parse(url: &str) -> Result<(Target, String, Option<String>), RpcError> {
     }
     let target = match kind.as_str() {
         "deliverable" => Target::Deliverable(id),
-        // PW2: a walk link names a Pad by its name and reads as the Pad.
         "pad" | "walk" => Target::Pad(id),
         "todo" => Target::Todo(
             id.parse()
@@ -109,11 +103,7 @@ impl Daemon {
         LinkUrl { url }: LinkUrl,
     ) -> Result<LinkContent, RpcError> {
         let (target, key, heading) = parse(&url)?;
-        // Publications carry their stored Project identity; their reader checks it rather than
-        // the current-content link key, so neither identity can substitute for the other.
         let foreign = key != self.project_key;
-        // LK6: any caller but the App's own connection reads another open Project through the
-        // App; the App's own keeps `other-project`, which its native open needs.
         let relays = conn.actor.kind != ActorKind::User || !self.actions.is_app(conn.peer);
         if foreign && !matches!(&target, Target::Deliverable(_)) {
             if relays {
@@ -127,8 +117,6 @@ impl Daemon {
         let content = match target {
             Target::Deliverable(id) => {
                 let args = json!({ "project": key, "id": id });
-                // A publication's key is its stored identity: this Daemon answers first, and
-                // the relay takes a link it does not hold.
                 let local: Result<LinkContent, RpcError> = async {
                     let record: deliverable::Deliverable = self
                         .read_as(conn, "deliverable", &id, "deliverable.get", args.clone())
@@ -199,7 +187,6 @@ impl Daemon {
                 {
                     Ok(digest) => Some(digest),
                     Err(err) if err.code == code::CONFLICT => None,
-                    // LK5: a digest is a Door's own, so an Agent in the caller's Reach has none to give.
                     Err(err)
                         if err.code == code::FORBIDDEN && conn.actor.kind == ActorKind::Agent =>
                     {
@@ -226,7 +213,6 @@ impl Daemon {
         Ok(content)
     }
 
-    /// SCL8683: the items the clear `id` removed, from the receipts its three kinds of removal retain.
     async fn restore_items(&self, conn: &mut Conn, id: String) -> Result<LinkContent, RpcError> {
         use contracts::workstream::ClearKind;
         let project = self.publications.project()?;
@@ -314,7 +300,6 @@ impl Daemon {
         Ok(LinkContent::Restore { id, project, items })
     }
 
-    /// The Rail row of `id`, when it is a Workstream (`workstream`) or an Agent.
     async fn node(&self, id: &str, workstream: bool) -> Result<agent::RailNode, RpcError> {
         let is_workstream = |node: &agent::RailNode| node.kind() == agent::NodeKind::Workstream;
         self.presented_rail()
@@ -331,7 +316,6 @@ impl Daemon {
             })
     }
 
-    /// Call `method` for the caller, naming the `kind` and `id` when it is not found.
     async fn read_as<T: DeserializeOwned>(
         &self,
         conn: &mut Conn,
@@ -344,7 +328,6 @@ impl Daemon {
             .await
             .map_err(|err| {
                 if err.code == code::NOT_FOUND && !err.message.contains(kind) {
-                    // The data still tells the caller whether another Project owns the object.
                     RpcError {
                         message: format!("not found: {kind} {id}"),
                         ..err

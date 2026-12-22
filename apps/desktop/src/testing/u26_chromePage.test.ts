@@ -41,7 +41,6 @@ it("u26_a_failed_page_start_releases_its_browser", async () => {
   const pid = join(dir, "pid");
   const stopped = join(dir, "stopped");
 
-  // A real subprocess rejects page creation and stays alive until its owner closes it.
   writeFileSync(browser, `#!/usr/bin/env node
 import { createReadStream, writeFileSync, writeSync } from 'node:fs';
 writeFileSync(${JSON.stringify(pid)}, String(process.pid));
@@ -64,7 +63,7 @@ createReadStream(null, {fd: 3}).on('data', chunk => {
     await expect(openPage(browser)).rejects.toThrow("page creation failed");
     expect(readFileSync(stopped, "utf8")).toBe("closed");
   } finally {
-    try { process.kill(Number(readFileSync(pid, "utf8")), "SIGKILL"); } catch { /* Already closed. */ }
+    try { process.kill(Number(readFileSync(pid, "utf8")), "SIGKILL"); } catch {}
 
     rmSync(dir, { recursive: true, force: true });
   }

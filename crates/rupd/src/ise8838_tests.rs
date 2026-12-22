@@ -1,5 +1,3 @@
-//! ISE8838f: the whole idle-end path through a Daemon, with the tokio clock paused.
-
 use super::*;
 use crate::auto_tests::{call, door};
 use crate::tests::daemon_with_launcher;
@@ -66,7 +64,6 @@ async fn as_agent(daemon: &Daemon, id: &str, method: &str, params: Value) -> Val
     response["result"].clone()
 }
 
-/// Yields rather than sleeps: the paused tokio clock would jump past a timer a sleep waits behind.
 async fn until(what: &str, mut holds: impl FnMut() -> bool) {
     let begun = std::time::Instant::now();
     while !holds() {

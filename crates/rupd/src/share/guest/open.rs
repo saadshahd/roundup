@@ -1,7 +1,3 @@
-//! SH18: a Guest's Knock on their own Mac. `share.open` finds the GitHub login and an ssh key
-//! GitHub lists, dials the Share link, proves the login and then asks the owner's Mac to join
-//! until it answers; `share.withdraw` ends a Knock that still waits.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -25,7 +21,6 @@ struct Entry {
     told: bool,
 }
 
-/// The Knocks this Mac opened, by Share link.
 pub struct Opened {
     tools: Tools,
     clock: fn() -> i64,
@@ -38,7 +33,6 @@ impl Default for Opened {
     }
 }
 
-/// A Share link is the owner's Tailcat address, then `/`, then the link id.
 fn split(link: &str) -> Option<(&str, &str)> {
     let (address, id) = link.rsplit_once('/')?;
     let safe = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric());
@@ -71,7 +65,6 @@ async fn run(program: &Path, args: &[&str], limit: Duration, step: &str) -> Resu
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// The ed25519 key in ssh-agent that GitHub lists for the signed-in `gh` user, and that login.
 async fn identity(tools: &Tools) -> Result<(String, String), String> {
     let limit = tools.step;
     let login = run(
@@ -115,7 +108,6 @@ impl Opened {
         }
     }
 
-    /// `share.open`: the Knock through `link`, started when this Mac has none that goes on.
     pub fn open(&self, dir: &Path, link: &str) -> Result<OpenKnock, String> {
         let (address, id) = split(link).ok_or("not a Share link")?;
         let mut entries = self.entries.lock();
@@ -160,7 +152,6 @@ impl Opened {
         Ok(answer)
     }
 
-    /// `share.withdraw`: ends a Knock that has not been decided; a decided one answers as it stands.
     pub fn withdraw(&self, link: &str) -> Result<OpenKnock, String> {
         let mut entries = self.entries.lock();
         let entry = entries.get_mut(link).ok_or("no Knock through this link")?;
@@ -175,9 +166,6 @@ impl Opened {
         Ok(knock.clone())
     }
 
-    /// `share.edit`: the Guest's call on the owner's Daemon, which names the Guest by login on
-    /// every record it writes. A Link that ended fails it with "<owner>'s Mac is unreachable
-    /// (asleep or offline)"; nothing queues.
     pub async fn edit(
         &self,
         link: &str,
@@ -208,7 +196,6 @@ impl Opened {
             })
     }
 
-    /// `share.copy`: the joined Guest's copy as last pushed; it asks nobody.
     pub fn copy(&self, link: &str) -> Result<ShareCopy, String> {
         let entries = self.entries.lock();
         let entry = entries.get(link).ok_or("no Knock through this link")?;

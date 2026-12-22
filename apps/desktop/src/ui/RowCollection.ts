@@ -68,7 +68,9 @@ const createRowSelection = (): RowSelection => {
   };
 };
 
-export const createRowCollection = (items: () => Row[], interaction?: { onFocus?: (value: string) => void; onActivate: (value: string) => void }, retained?: RowSelection) => {
+type Interaction = { onFocus?: (value: string) => void; onActivate: (value: string) => void };
+
+export const createRowCollection = (items: () => Row[], interaction?: Interaction, retained?: RowSelection) => {
   const [mounted, setMounted] = createSignal(false);
   onSettled(() => { setMounted(true); });
   const collection = () => rowList(mounted() ? items() : []);
@@ -202,4 +204,28 @@ export const createRowCollection = (items: () => Row[], interaction?: { onFocus?
       }
     },
   };
+};
+
+export const createMountedRows = (items: () => readonly Row[], interaction: Interaction, retained?: RowSelection) => {
+  const mounted = new Map<string, HTMLElement>();
+
+  const content = createRowCollection(() => items().filter(({ value }) => {
+    const row = mounted.get(value);
+
+    return row && !row.closest("[hidden], [inert], [disabled], [aria-disabled=true]");
+  }), interaction, retained);
+
+  const track = (value: string) => {
+    let current: HTMLElement | undefined;
+
+    onCleanup(() => { if (current && mounted.get(value) === current) mounted.delete(value); });
+
+    return (row: HTMLElement) => {
+      current = row;
+      mounted.set(value, row);
+      content.register(row, value);
+    };
+  };
+
+  return { ...content, track, focus: (value: string) => mounted.get(value)?.focus() };
 };

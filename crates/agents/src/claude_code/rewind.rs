@@ -1,16 +1,13 @@
-//! M5159b: Claude Code's own file rewind, `claude --resume <session> --rewind-files <turn>`
-//! (https://code.claude.com/docs/en/agent-sdk/file-checkpointing). It runs as a program of its own
-//! beside the Agent, so nothing is typed into the Agent's Terminal (P9).
+//! A program of its own, so nothing is typed into the Agent's Terminal.
 
 use std::path::Path;
 use std::time::Duration;
 
 use super::Launcher;
 
-/// Under the shim's `CALL_TIMEOUT`, so the Door is told each outcome instead of losing the call.
+/// Under the shim's `CALL_TIMEOUT`, so the Door is told the outcome.
 const BUDGET: Duration = Duration::from_secs(8);
 
-/// Why Claude Code's file rewind did not complete.
 #[derive(Debug, thiserror::Error)]
 pub enum RewindError {
     #[error("a Claude Code turn is the UUID of a user message")]
@@ -26,7 +23,6 @@ pub enum RewindError {
 }
 
 impl Launcher {
-    /// Ask Claude Code to restore the files of `session` to the state at user message `turn`.
     pub async fn rewind_files(
         &self,
         session: &str,
