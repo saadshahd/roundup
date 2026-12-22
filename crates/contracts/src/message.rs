@@ -230,6 +230,7 @@ pub enum ConfidenceLevel {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type, JsonSchema)]
 #[schemars(
+    deny_unknown_fields,
     description = "How far to trust a result that rests on something its Agent could not check."
 )]
 pub struct ResultConfidence {
