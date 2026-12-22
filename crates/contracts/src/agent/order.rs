@@ -1,4 +1,4 @@
-use super::{ASK_CAP, Order, TITLE_CAP};
+use super::{Order, TITLE_CAP};
 use crate::Error;
 
 impl Order {
@@ -45,17 +45,6 @@ impl Order {
                 if question.trim().is_empty() {
                     return Err(Error::EmptyOrderQuestion);
                 }
-            }
-        }
-        Ok(())
-    }
-
-    pub fn validate_explicit(&self) -> Result<(), Error> {
-        self.validate()?;
-        if let Self::Work { ask, .. } = self {
-            let chars = ask.trim().chars().count();
-            if chars > ASK_CAP {
-                return Err(Error::OrderAskTooLong(chars));
             }
         }
         Ok(())

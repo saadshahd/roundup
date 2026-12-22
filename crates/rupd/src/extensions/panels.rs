@@ -181,6 +181,7 @@ impl Host {
                 settings: Vec::new(),
                 description: None,
                 off: false,
+                bundled: false,
             },
         );
     }

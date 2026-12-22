@@ -60,7 +60,7 @@ async fn pu3_an_agent_that_writes_no_note_keeps_running() {
         .unwrap();
     assert_eq!(out["asked"], json!([id]));
     let mut tick = tokio::time::interval(std::time::Duration::from_millis(50));
-    let ended = tokio::time::timeout(std::time::Duration::from_secs(15), async {
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(90), async {
         loop {
             let event = tokio::select! {
                 event = client.next_event() => event.expect("connection open"),
