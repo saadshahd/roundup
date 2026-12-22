@@ -103,8 +103,9 @@ async fn i13_an_order_without_kind_names_the_kinds() {
         .await;
     assert_eq!(code(&output), 1);
     let text = err(&output);
+    let next = text.lines().nth(1).unwrap_or_default();
     assert!(
-        text.contains("order.kind") && text.contains("work") && text.contains("clarification"),
+        next.contains("kind") && next.contains("work") && next.contains("clarification"),
         "{text}"
     );
 }
