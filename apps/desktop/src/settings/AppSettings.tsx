@@ -110,9 +110,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     const draft = current(name);
     const revision = draft?.revision;
 
-    if (conflicted(name)) {
-      return;
-    }
+    if (conflicted(name)) return;
 
     ownSaves.set(name, { from: String(draft?.value.saved ?? appSettings()[name]), to: String(value) });
 
