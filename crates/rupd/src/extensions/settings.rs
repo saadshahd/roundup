@@ -128,8 +128,7 @@ impl Host {
         })
     }
 
-    /// HU73: `$.settings.set({ name, value })` changes a setting this Extension declares, in its own
-    /// folder only; no other Extension's setting and no roundup setting is reachable from it.
+    /// HU73: `$.settings.set({ name, value })` changes a setting this Extension declares, in its own folder only; no other Extension's setting and no roundup setting is reachable from it.
     pub(super) fn settings_set(
         &self,
         daemon: &Daemon,
@@ -334,8 +333,7 @@ impl Host {
         SetOnResult { waiting }
     }
 
-    /// The settings the loaded Extension in `dir` declares; only an Extension with a switch has
-    /// Project settings.
+    /// The settings the loaded Extension in `dir` declares; only an Extension with a switch has Project settings.
     fn declared_settings(
         &self,
         dir: &str,
