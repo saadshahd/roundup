@@ -6,7 +6,6 @@
 )]
 
 use std::io::Read;
-use std::path::Path;
 
 use serde_json::json;
 
@@ -22,11 +21,7 @@ struct Started {
 
 fn start() -> Started {
     let project = tempfile::tempdir().unwrap();
-    let daemon = Attested::start_with(
-        Path::new(env!("CARGO_BIN_EXE_rupd")),
-        project.path(),
-        |_| {},
-    );
+    let daemon = Attested::start_with(project.path(), |_| {});
     assert!(daemon.secret.len() == 64 && daemon.secret.bytes().all(|b| b.is_ascii_hexdigit()));
     Started {
         daemon,
