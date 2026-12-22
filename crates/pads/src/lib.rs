@@ -1,5 +1,3 @@
-//! Pads: markdown notes, app-stored or as files. Owner: pads Builder.
-
 mod answer;
 mod deletion;
 mod error;
@@ -40,7 +38,6 @@ pub struct Pads {
 }
 
 impl Pads {
-    /// One Pad by name, as `pad.read` finds it, logging no Touch.
     pub fn get(&self, name: &str) -> Result<Option<contracts::pad::Pad>, RpcError> {
         Ok(self.store()?.get(name).map_err(Error::internal)?)
     }
@@ -58,12 +55,10 @@ impl Pads {
         Ok(found)
     }
 
-    /// Every Pad, as `pad.list` replies. It logs no Touch.
     pub fn list_all(&self) -> Result<Vec<contracts::pad::Pad>, RpcError> {
         Ok(self.store()?.list().map_err(Error::internal)?)
     }
 
-    /// `pad.move`: the Daemon has checked `home` against the Rail (P12).
     pub async fn set_home(
         &self,
         ctx: &Ctx,
@@ -92,8 +87,6 @@ impl Module for Pads {
     }
 }
 
-/// Files temporarily renamed beside their originals, so rollback does not reconstruct text
-/// from SQLite or lose external edits, permissions or symlinks.
 #[derive(Default)]
 pub struct RemovalFiles {
     files: Vec<(PathBuf, tempfile::TempPath)>,

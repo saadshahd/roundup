@@ -1,15 +1,7 @@
-//! CA2, A9254b: what an Agent's Codex is started with: `--cd <cwd>`, `-c` overrides for the Model,
-//! the Effort, the Brief, the `roundup` MCP server and the hooks, and the opening prompt as the
-//! final positional. The hooks are `UserPromptSubmit` for naming, with its trust, and the pinned
-//! moo.md plugins' own. CA6: no other flag, since a Codex release may lack it. The user's login stays
-//! in the vendor's own home: nothing is set or copied there, and the only reads there are whether a
-//! moo plugin is installed and the configured Model (CA7).
-
 use crate::Role;
 use crate::brief;
-use crate::guard::marks::PROJECT_DATA;
 use crate::id::AgentId;
-use crate::launch_files::{discard_dir, is_symlink, path_with, resolve};
+use crate::launch_files::{Bin, Start, discard_dir, is_symlink};
 use crate::plugins::{PLUGINS, front_matter, materialize_selected};
 use rpc::{RpcError, code};
 use serde_json::Value;
@@ -19,15 +11,15 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-const BIN_VARIABLE: &str = "ROUNDUP_CODEX_BIN";
-/// The pinned plugins that carry Codex hooks (`hooks/codex.json`); the rest only add skills.
+pub(crate) const BIN: Bin = Bin {
+    variable: "ROUNDUP_CODEX_BIN",
+    name: "codex",
+    product: "Codex",
+};
 const HOOKED: [&str; 3] = ["hope", "hunch", "hold"];
-/// The marketplace name moo.md's `.agents/plugins/marketplace.json` gives its plugins.
 const MARKETPLACE: &str = "moo-md";
 const MANIFEST: &str = ".codex-plugin/plugin.json";
 const HOOK_TIMEOUT: u32 = 5;
-/// Where Codex keeps the trust of the one hook a `-c` override defines (its `session_flags` layer,
-/// event `user_prompt_submit`, group 0, handler 0).
 const HOOK_KEY: &str = "/<session-flags>/config.toml:user_prompt_submit:0:0";
 const STOP_KEY: &str = "/<session-flags>/config.toml:stop:0:0";
 const TOOL_HOOKS: [(&str, &str, &str); 2] = [
@@ -43,10 +35,8 @@ const TOOL_HOOKS: [(&str, &str, &str); 2] = [
     ),
 ];
 
-/// One launch of an Agent's Codex.
 #[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
-    /// The Project's data folder (N1), where the plugin folder goes.
     pub data: &'a Path,
     pub id: &'a str,
     pub attempt: &'a str,
@@ -58,19 +48,10 @@ pub(crate) struct Request<'a> {
     pub reports: bool,
     pub role: Role,
     pub rup: &'a Path,
-    /// The saved session this launch would continue.
     pub resume: Option<&'a str>,
     pub machine: Option<&'a str>,
 }
 
-/// `ROUNDUP_CODEX_BIN`, else `codex`; a variable set to nothing counts as unset.
-pub(super) fn bin(var: impl Fn(&str) -> Option<OsString>) -> OsString {
-    var(BIN_VARIABLE)
-        .filter(|bin| !bin.is_empty())
-        .unwrap_or_else(|| "codex".into())
-}
-
-/// Where an Agent's moo plugins unpack, and the folder their hooks keep state in.
 fn launch_dir(data: &Path, id: AgentId) -> PathBuf {
     data.join("agents").join(format!("{id}.codex"))
 }
@@ -82,7 +63,6 @@ pub(super) fn hook_hash(event: &str, command_json: &str) -> String {
     format!("sha256:{:x}", Sha256::digest(identity))
 }
 
-/// CA2: the argv and environment of one launch.
 pub(crate) fn launch(
     request: &Request<'_>,
 ) -> Result<(Vec<String>, BTreeMap<String, String>), RpcError> {
@@ -104,26 +84,18 @@ pub(super) fn launch_with(
     {
         return Err(invalid(format!("{session:?} is not a session id")));
     }
-    let id = AgentId::parse(request.id)
-        .ok_or_else(|| invalid(format!("{:?} is not a node id", request.id)))?;
-    let program = resolve(&bin(&var), var("PATH").as_ref(), "Codex", BIN_VARIABLE)?;
-    let cwd = request
-        .cwd
-        .canonicalize()
-        .map_err(|err| invalid(format!("cwd {} is unusable: {err}", request.cwd.display())))?;
-    if !cwd.is_dir() {
-        return Err(invalid(format!("cwd {} is not a folder", cwd.display())));
-    }
-    let rup_dir = request
-        .rup
-        .parent()
-        .filter(|dir| request.rup.is_absolute() && dir.is_absolute())
-        .ok_or_else(|| {
-            RpcError::internal(format!(
-                "rup is not at an absolute path: {}",
-                request.rup.display()
-            ))
-        })?;
+    let Start {
+        id,
+        program,
+        cwd,
+        mut env,
+    } = Start::checked(
+        &BIN,
+        &var,
+        (request.id, request.data),
+        request.cwd,
+        request.rup,
+    )?;
     let rup_text = request
         .rup
         .to_str()
@@ -136,7 +108,6 @@ pub(super) fn launch_with(
     argv.extend(["--cd".to_owned(), cwd.to_string_lossy().into_owned()]);
     let socket = rpc::socket_path().ok();
     let mut set = |setting: String| argv.extend(["-c".to_owned(), setting]);
-    // A value is TOML, and a JSON string or array of strings is one.
     let text = |value: &str| serde_json::to_string(value).unwrap_or_default();
     if let Some(model) = request.model {
         set(format!("model={model}"));
@@ -151,8 +122,6 @@ pub(super) fn launch_with(
             text("mcp"),
             text(&id.to_string())
         ));
-        // Codex starts an MCP server with a filtered environment, so `rup mcp` would dial the
-        // default socket. Hand it this Daemon's.
         if let Some(socket) = &socket {
             set(format!(
                 "mcp_servers.roundup.env={{RUPD_SOCKET={}}}",
@@ -160,8 +129,6 @@ pub(super) fn launch_with(
             ));
         }
     }
-    // CA2: `developer_instructions` adds to Codex's own base instructions; `model_instructions_file`
-    // would replace them. The Brief is the same text every Engine gets (E9).
     let Moo {
         mut hooks,
         env: moo_env,
@@ -215,21 +182,10 @@ pub(super) fn launch_with(
         .collect();
     set(format!("hooks.state={{{}}}", trusted.join(",")));
     if let Some(prompt) = request.prompt {
-        // `--` keeps a prompt that starts with a dash from reading as a flag.
         argv.extend(["--".to_owned(), prompt.to_owned()]);
     }
-    let mut env = BTreeMap::from([
-        ("ROUNDUP_AGENT_ID".to_owned(), id.to_string()),
-        ("ROUNDUP_AGENT".to_owned(), id.to_string()),
-        ("ROUNDUP_ATTEMPT".to_owned(), request.attempt.to_owned()),
-        (
-            PROJECT_DATA.to_owned(),
-            request.data.to_string_lossy().into_owned(),
-        ),
-        ("PATH".to_owned(), path_with(rup_dir, var("PATH"))),
-    ]);
+    env.insert("ROUNDUP_ATTEMPT".to_owned(), request.attempt.to_owned());
     env.extend(moo_env);
-    // AMG7: the guard marks an Agent's processes by its Daemon's socket, set or default.
     if let Some(socket) = &socket {
         env.insert(
             "RUPD_SOCKET".to_owned(),
@@ -267,8 +223,6 @@ fn unpack_moo(
     if bundled.is_empty() {
         return Ok(Moo::default());
     }
-    // A13: a symlinked agents folder, or one where the launch folder goes, could land a write
-    // anywhere, so refuse before anything is written.
     let dir = launch_dir(request.data, id);
     let (moo, state) = (dir.join("moo"), dir.join("data"));
     for path in [&request.data.join("agents"), &dir, &moo, &state] {
@@ -279,7 +233,6 @@ fn unpack_moo(
             ));
         }
     }
-    // An earlier launch's files must go: the unpacked tree holds exactly this selection.
     discard_dir(&moo).map_err(RpcError::internal)?;
     materialize_selected(&moo, MANIFEST, &bundled).map_err(RpcError::internal)?;
     let exports = |name: &str| {
@@ -325,7 +278,6 @@ fn unpack_moo(
     })
 }
 
-/// CA9: Codex lists a skill itself only from its own home, so the model reads these by path.
 pub(super) fn skill_list(root: &Path, names: &[&str]) -> Result<String, RpcError> {
     let mut list = format!(
         "## Skills\n\nA skill is a set of local instructions to follow that is stored in a `SKILL.md` \
@@ -375,7 +327,6 @@ pub(super) fn skill_list(root: &Path, names: &[&str]) -> Result<String, RpcError
     Ok(list)
 }
 
-/// The home Codex reads its config and installed plugins from: `CODEX_HOME`, else `~/.codex`.
 pub(super) fn codex_home(var: &impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     var("CODEX_HOME")
         .filter(|home| !home.is_empty())
@@ -383,8 +334,6 @@ pub(super) fn codex_home(var: &impl Fn(&str) -> Option<OsString>) -> Option<Path
         .or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".codex")))
 }
 
-/// `value` as a TOML inline value: a JSON string, number or boolean is one, and an object's keys
-/// are bare words (every key of a hook file is).
 fn toml_value(value: &Value) -> String {
     match value {
         Value::Array(items) => format!(
@@ -403,7 +352,6 @@ fn toml_value(value: &Value) -> String {
     }
 }
 
-/// Delete what `launch` wrote for Agent `id`, and nothing beside it.
 pub(crate) fn discard(data: &Path, id: &str) -> std::io::Result<()> {
     let Some(id) = AgentId::parse(id) else {
         return Ok(());

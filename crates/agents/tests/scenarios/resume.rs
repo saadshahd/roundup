@@ -46,7 +46,7 @@ impl Fixture {
         Ok(serde_json::from_value(node).unwrap())
     }
 
-    fn can_resume(&self, tree: &[RailNode], id: &str) -> bool {
+    pub(crate) fn can_resume(&self, tree: &[RailNode], id: &str) -> bool {
         tree.iter().find(|n| n.id == id).expect("node").can_resume()
     }
 

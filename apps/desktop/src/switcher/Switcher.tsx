@@ -1,3 +1,4 @@
+import { dequal } from "dequal";
 import { isDoor } from "../state/doorNode";
 import type { KeyText } from "../keys/chords";
 import { Dialog, DialogContent } from "@ui-sdk/solid/dialog";
@@ -34,6 +35,7 @@ import type { ToastQueue } from "../toasts/queue";
 import { strandedSwitcherKeys } from "./strandedKeys";
 import { createTextSearch } from "./textSearch";
 import { chooseHit, FoundRow, openItem, SearchStatus, untitledHits } from "./foundHits";
+import { selectionOf } from "../state/storage";
 import "./styles.css";
 
 type Closing = { kind: "restore" } | { kind: "item" } | { kind: "action"; focus: HTMLElement | null } | { kind: "pane"; terminal: string | null };
@@ -142,11 +144,9 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
     const previous = current();
 
-    const selection = input ? {
-      start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0, direction: input.selectionDirection ?? "none",
-    } : previous?.selection ?? null;
+    const selection = input ? selectionOf(input) : previous?.selection ?? null;
 
-    if ((!previous && text() === "") || (previous?.value.query === text() && JSON.stringify(previous.selection) === JSON.stringify(selection))) return;
+    if ((!previous && text() === "") || (previous?.value.query === text() && dequal(previous.selection, selection))) return;
 
     if (previous?.value.query === text()) drafts.setSelection(previous.revision, selection);
     else drafts.edit(destination, { query: text() }, selection, "ordinary");
@@ -155,13 +155,13 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   onCleanup(() => { if (open()) retain(); });
 
   const restoreQueryFocus = (): void => {
-    const selection = input ? [input.selectionStart, input.selectionEnd, input.selectionDirection ?? "none"] as const : null;
+    const selection = input ? selectionOf(input) : null;
 
     queueFocus(() => {
       if (!open() || !input?.isConnected) return;
       input.focus();
 
-      if (selection) input.setSelectionRange(...selection);
+      if (selection) input.setSelectionRange(selection.start, selection.end, selection.direction);
     });
   };
 

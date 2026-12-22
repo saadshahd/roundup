@@ -1,3 +1,4 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import type { AppSeam } from "./seam";
 import { logFailure } from "./log";
 import { copy } from "./copy";
@@ -24,11 +25,7 @@ export const routeWebLinks = (doc: Document, app: Pick<AppSeam, "openTarget">): 
     void app.openTarget({ kind: "url", url: target.href }).catch(error => logFailure(copy.openLinkLog, error));
   };
 
-  doc.addEventListener("click", route, true);
-  doc.addEventListener("auxclick", route, true);
+  const stops = (["click", "auxclick"] as const).map(type => makeEventListener(doc, type, route, true));
 
-  return () => {
-    doc.removeEventListener("click", route, true);
-    doc.removeEventListener("auxclick", route, true);
-  };
+  return () => stops.forEach(stop => stop());
 };

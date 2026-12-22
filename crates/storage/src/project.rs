@@ -66,7 +66,6 @@ const WAKES: &str = include_str!("../../messages/migrations/003/up.sql");
 
 const SCHEMA: &str = include_str!("../migrations/001/up.sql");
 
-/// The frozen head (1 to 10), then every `migrations/project/*.sql` that `build.rs` found.
 pub fn migrations() -> Vec<M<'static>> {
     let head = [
         SCHEMA,
@@ -86,19 +85,14 @@ pub fn migrations() -> Vec<M<'static>> {
         .collect()
 }
 
-/// OC8734a: a number that rises with every commit to the database `db` is open on, by this
-/// connection or another, and with no read: `data_version` counts the commits of other
-/// connections, `total_changes` the rows this one changed. A write that changes no row leaves it.
 pub fn revision(db: &Connection) -> rusqlite::Result<u64> {
     let others: i64 = db.pragma_query_value(None, "data_version", |row| row.get(0))?;
     Ok(others.unsigned_abs() + db.total_changes())
 }
 
-/// A store's own connection to the Project database in `dir`, created and migrated as needed.
 pub fn connect(dir: &Path) -> rusqlite::Result<Connection> {
     let path = dir.join("project.db");
     let key = std::path::absolute(&path).unwrap_or_else(|_| path.clone());
-    // A failed seed only costs the replay: the migrations below build the same database.
     let seeded = seed_fresh(&path).unwrap_or(false);
     let run = || -> rusqlite::Result<Connection> {
         let mut db = Connection::open(&path)?;
@@ -143,9 +137,6 @@ pub fn connect(dir: &Path) -> rusqlite::Result<Connection> {
     })
 }
 
-/// A saved Mode written before Modes became root Agents is a root Workstream holding an opening
-/// prompt: make it a root Agent in place, keeping its id, prompt bytes and nested Agents. Kept out
-/// of a migration, which MG1 holds additive; it changes no row that is already an Agent.
 fn convert_saved_modes(db: &Connection) -> rusqlite::Result<()> {
     db.execute(
         "UPDATE nodes SET kind = 'agent' \
@@ -155,7 +146,6 @@ fn convert_saved_modes(db: &Connection) -> rusqlite::Result<()> {
     .map(drop)
 }
 
-/// N22: an empty directory holding the real Project schema, for a store's tests; open it with `connect`.
 pub fn fixture() -> rusqlite::Result<tempfile::TempDir> {
     let dir = tempfile::tempdir().map_err(|e| error(e.to_string()))?;
     connect(dir.path())?;
@@ -178,7 +168,6 @@ fn refuse_divergent(db: &Connection) -> rusqlite::Result<()> {
         return Err(error("Local data is incompatible with this build."));
     }
     if stored > known as i64 {
-        // MG3: a database ahead by additive migrations still holds everything this build knows.
         return match crate::migration::missing(db, &reference()?)? {
             None => Ok(()),
             Some(difference) => Err(error(format!(
@@ -227,7 +216,6 @@ pub(crate) fn apply(db: &mut Connection, migrations: Vec<M<'_>>) -> rusqlite::Re
                 );
             }
             rusqlite_migration::Error::RusqliteError { query, .. } => {
-                // The library returns the full failed entry's SQL, not only its failed statement.
                 let position = migrations.iter().enumerate().find(|(index, migration)| {
                     *index as i64 >= stored && **migration == M::up(query)
                 });

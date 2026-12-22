@@ -1,24 +1,10 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "e2e/daemon.rs"]
-#[allow(dead_code)]
-mod daemon;
+use crate::{daemon, doors, waiting};
 use daemon::aimock;
 
 use contracts::{EventData, Kind};
+use doors::user_texts;
 use serde_json::json;
 use std::time::Duration;
-#[path = "common/doors.rs"]
-#[allow(dead_code)]
-mod doors;
-#[path = "common/waiting.rs"]
-#[allow(dead_code)]
-mod waiting;
-use doors::user_texts;
 use waiting::{turn_done, until_async};
 
 #[cfg(target_os = "linux")]
@@ -73,7 +59,7 @@ async fn e12_a_complete_turn_has_only_loopback_traffic() {
     command
         .args(["-n", "--preserve-env=PATH", "unshare", "--net", "--fork", "--kill-child", "--", "sh", "-ec"])
         .arg(r#"ip link set lo up
-exec setpriv --reuid "$1" --regid "$2" --clear-groups strace -f -qq -e trace=connect,sendto,sendmsg,sendmmsg -o "$4" env E12_LOOPBACK_ONLY=1 "$3" --exact e12_a_complete_turn_has_only_loopback_traffic --nocapture"#)
+exec setpriv --reuid "$1" --regid "$2" --clear-groups strace -f -qq -e trace=connect,sendto,sendmsg,sendmmsg -o "$4" env E12_LOOPBACK_ONLY=1 "$3" --exact e12_model_boundary::e12_a_complete_turn_has_only_loopback_traffic --nocapture"#)
         .arg("e12-network")
         .arg(identity("-u"))
         .arg(identity("-g"))

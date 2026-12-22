@@ -7,6 +7,7 @@ import { watchApprovals } from "../extensions/approval";
 import type { Actor } from "@contracts/Actor";
 import type { Kind } from "@contracts/Kind";
 import type { TodoRow } from "@contracts/todo/TodoRow";
+import type { Event } from "@contracts/Event";
 import type { Unsubscribe } from "../app/seam";
 import type { ConnectedProject } from "../state/connectedProject";
 import type { Candidate } from "./queue";
@@ -23,6 +24,12 @@ const cut = (text: string): string => (text.length > TITLE_CHARS ? `${text.slice
 const todoItem = (id: number) => `todo:${id}`;
 
 const padItem = (name: string) => `pad:${name}`;
+
+const dealtWith = (event: Event): string | null => {
+  if (event.name === "todo.deleted" || (event.name === "todo.updated" && event.actor.kind === "user")) return todoItem(event.data.id);
+
+  return event.name === "pad.deleted" || (event.name === "pad.changed" && event.actor.kind === "user") ? padItem(event.data.name) : null;
+};
 
 const agentItem = (id: string) => `agent:${id}`;
 
@@ -154,53 +161,57 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
     if (kind !== "needs-you" && kind !== "error") withdraw(owned(agentItem(id)));
   };
 
+  const holdQuiet = (id: string, name: string, status: Extract<Event, { name: "agent.status" }>["data"]["status"]) => {
+    const choice = status.kind === "idle" ? null : appSettings().stateAlerts[status.kind];
+
+    if (choice?.alert || choice?.sound || choice?.badge || status.kind === "needs-you" || status.kind === "error") {
+      connected.held.retain({ agent: id, name, kind: status.kind, line: status.label, at: Date.now() });
+    }
+  };
+
+  const statusChanged = ({ id, status }: Extract<Event, { name: "agent.status" }>["data"]) => {
+    const before = seen.get(id);
+
+    seen.set(id, status.kind);
+
+    if (before === undefined || before === status.kind) return;
+
+    withdrawUnlessRaised(id, status.kind);
+
+    const node = rail.nodes.find((each) => each.id === id);
+
+    if (node?.alert_level === "quiet") {
+      holdQuiet(id, node.name, status);
+
+      return;
+    }
+
+    if (writing?.active()) {
+      waitingFor.add(id);
+
+      return;
+    }
+
+    raise(id, status.kind, node?.name ?? id, before);
+  };
+
   const stopEvents = events.subscribe((event) => {
     if (event.name === "agent.status") {
-      const { id, status } = event.data;
-      const before = seen.get(id);
-
-      seen.set(id, status.kind);
-
-      if (before === undefined || before === status.kind) return;
-
-      withdrawUnlessRaised(id, status.kind);
-
-      const node = rail.nodes.find((each) => each.id === id);
-
-      if (node?.alert_level === "quiet") {
-        const choice = status.kind === "idle" ? null : appSettings().stateAlerts[status.kind];
-
-        if (choice?.alert || choice?.sound || choice?.badge || status.kind === "needs-you" || status.kind === "error") {
-          connected.held.retain({ agent: id, name: node.name, kind: status.kind, line: status.label, at: Date.now() });
-        }
-
-        return;
-      }
-
-      if (writing?.active()) {
-        waitingFor.add(id);
-
-        return;
-      }
-
-      raise(id, status.kind, node?.name ?? id, before);
+      statusChanged(event.data);
     } else if (event.name === "extension.problem") {
       const item = `extension:${event.data.extension}:${event.data.cause}`;
 
       push({ key: item, item, kind: "error", name: event.data.extension, line: event.data.cause, selected: false, open: () => null });
-    } else if (event.name === "todo.deleted") {
-      deletedTodos.add(event.data.id);
-      settle(todoItem(event.data.id));
-    } else if (event.name === "pad.deleted") {
-      settle(padItem(event.data.name));
-    } else if (event.name === "todo.updated" && event.actor.kind === "user") {
-      settle(todoItem(event.data.id));
-    } else if (event.name === "pad.changed" && event.actor.kind === "user") {
-      settle(padItem(event.data.name));
-    } else if (event.name === "todo.updated" && event.data.creator.kind === "user") {
-      const candidate = byAgent(event.actor, todoItem(event.data.id), copy.changedTodo(cut(event.data.title)), openTodo(event.data.id));
+    } else {
+      if (event.name === "todo.deleted") deletedTodos.add(event.data.id);
+      const handled = dealtWith(event);
 
-      if (candidate) push(candidate);
+      if (handled !== null) settle(handled);
+      else if (event.name === "todo.updated" && event.data.creator.kind === "user") {
+        const candidate = byAgent(event.actor, todoItem(event.data.id), copy.changedTodo(cut(event.data.title)), openTodo(event.data.id));
+
+        if (candidate) push(candidate);
+      }
     }
   });
 
