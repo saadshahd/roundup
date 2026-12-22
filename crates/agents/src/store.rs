@@ -63,11 +63,13 @@ impl Agents {
             }
         }
         let launcher = launcher.with_read_cache(dir);
-        let mut rail = rail::Rail::open(&dir.join(if dir.join("project.db").exists() {
+        let db = dir.join(if dir.join("project.db").exists() {
             "project.db"
         } else {
             "agents.db"
-        }))?;
+        });
+        git.keep_facts(&db);
+        let mut rail = rail::Rail::open(&db)?;
         let enrolled = rail.get_prepared()?.enrolled;
         git.set_enrolled(&enrolled.iter().map(PathBuf::from).collect::<Vec<_>>());
         git.set_host(Arc::clone(&terminals) as Arc<dyn worktree::Machines>);
