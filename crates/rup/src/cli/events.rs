@@ -66,8 +66,8 @@ pub(super) async fn run(spec: &Spec, leaf: &ArgMatches) -> ExitCode {
         let Some(seq) = event.seq else { continue };
         let listed = names.as_ref().is_none_or(|names| {
             serde_json::to_value(&event).is_ok_and(|json| {
-                json["name"]
-                    .as_str()
+                json.get("name")
+                    .and_then(Value::as_str)
                     .is_some_and(|name| names.iter().any(|listed| listed == name))
             })
         });
