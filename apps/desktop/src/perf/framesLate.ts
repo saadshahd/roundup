@@ -8,7 +8,6 @@ const INPUTS = ["keydown", "click", "input", "pointerdown", "contextmenu"] as co
 
 export type TimedAction = { name: string; mount: () => Promise<Mounted>; method: keyof Handlers; prepare?: (mounted: Mounted) => Promise<void>; fire: (mounted: Mounted) => Promise<void> | void; shown: (mounted: Mounted) => void };
 
-/** One frame is the 16 ms budget; jsdom's DOM cost is no evidence of a browser's, so the journal counts frames, not milliseconds. */
 export const MAX_FRAMES_LATE = 0;
 
 export const framesLate = async (action: TimedAction): Promise<number> => {
@@ -37,10 +36,8 @@ export const framesLate = async (action: TimedAction): Promise<number> => {
     requestAnimationFrame(tick);
   };
 
-  // The journal's frame is the first one after the input, so a stamp counts from the frame about to run.
   const stamp = () => { inputAt = frame + 1; shownAt = null; };
 
-  // An action with no input event of its own counts from the call that fires it.
   stamp();
 
   for (const name of INPUTS) document.addEventListener(name, stamp, true);

@@ -10,7 +10,6 @@ it("u371_escape_closes_the_drawer_before_the_shelf", async () => {
   await browser("press", "Enter");
   await browser("wait", ".drawer[data-open=true]");
   await settle();
-  // `⌘K` then `B` does not move focus onto the open Bench tab, so focus it directly.
   await evaluate(`(() => { document.querySelector('.shelf-tabs [role=tab][aria-selected=true]').focus(); return true; })()`);
   await browser("press", "Escape");
   await settle();
@@ -28,7 +27,6 @@ for (const overlay of [false,true]) it(overlay ? "u371_overlay_sends_no_terminal
   for (let n=0;n<2;n++) {
     await toggle();
     const calls = await evaluate<{method:string;params:unknown}[]>("window.__fake.app.calls");
-    // Resource polling and remounting the Pad reader do not resize the Terminal.
     expect(calls.filter(c => !["project.resources", "pad.list", "agent.printedCommands"].includes(c.method)).map(c=>c.method), JSON.stringify(calls)).toEqual(overlay ? [] : Array(n+1).fill("terminal.resize"));
   }
 }, 90_000);

@@ -29,7 +29,7 @@ const DAEMON: Actor = { kind: "ext", id: ["ru", "pd"].join(""), parent: null };
 
 export type Announce = (data: EventData) => void;
 
-export type TodoStore = { todos: Todo[]; changes?: Map<number, Change[]>; reads?: Map<number, number>; comments?: Map<number, Comment[]>; /** Ref URLs whose Pad or heading the fake Daemon calls gone. */ missing?: Set<string>; /** What the fake `gh` reports of each linked PR number; an unlisted one is open. */ prs?: Map<number, { state: PrState; cause?: string }> };
+export type TodoStore = { todos: Todo[]; changes?: Map<number, Change[]>; reads?: Map<number, number>; comments?: Map<number, Comment[]>; missing?: Set<string>; prs?: Map<number, { state: PrState; cause?: string }> };
 
 export type PadStore = { pads: Pad[]; history: Touch[]; cleared?: SettleClear[] };
 
@@ -324,7 +324,6 @@ export const padHandlers = (store: PadStore, announce: Announce, actor: () => Ac
     return entry;
   };
 
-  // The daemon gives each text a new Revision; a test that swaps `store.pads` text gets the same.
   const seen = new Map<string, { text: string; revision: number }>();
 
   const revised = (pad: Pad): Pad => {

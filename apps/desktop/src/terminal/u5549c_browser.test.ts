@@ -39,7 +39,6 @@ it.each(["agent", "user", "bubble"] as const)("u5549c_option_typing_survives_sel
     ["eval", "window.__input = []; window.__emu.onInput(bytes => window.__input.push(...bytes))"]
   );
   const plain = await optionText();
-  // Chromium sends the physical Alt+e as e; the committed character probes text input separately.
   expect(plain).toEqual([...new TextEncoder().encode("eé")]);
   expect(before).toEqual(plain);
   expect(after).toEqual(plain);

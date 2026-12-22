@@ -1,9 +1,7 @@
-// The one list of stylesheets, in load order. `main.tsx` and the test harness import it, so a sheet added here reaches the App, the Captures and the Checks together. ui-sdk's sheet loads first.
 import "@ui-sdk/core/web.css";
 import "./tokens.css";
 import "./styles.css";
 import "./scrollbar.css";
-// A surface's look at rest never waits on another surface's chunk, so these load after every other sheet, the order they land in today.
 import "./fork/fork.css";
 import "./importer/import.css";
 import "./pads/editor.css";

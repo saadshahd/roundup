@@ -230,7 +230,6 @@ describe("u162 drop files on a Bubble", () => {
     const body = document.querySelector<HTMLElement>('.bubble[data-bubble="1"] .bubble-body')!;
 
     body.getBoundingClientRect = () => new DOMRect(200, 100, 300, 200);
-    // jsdom has no layout: the Bubble floats over the pane, so the front element at the point is its body.
     document.elementFromPoint = () => body;
 
     return { ...mounted, body };
