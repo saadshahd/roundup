@@ -16,45 +16,6 @@ import { AllExtensions, type ExtensionRows } from "./AllExtensions";
 
 type ExtensionEntry = { dir: string; name: string };
 
-/** HU10, JR22: each Extension in this Project with a switch; `extension.settings` refuses the others. */
-export const createExtensionEntries = (connection: () => ConnectedProject | undefined) => {
-  const [entries, setEntries] = createSignal<ExtensionEntry[]>([]);
-
-  createEffect(connection, open => {
-    setEntries([]);
-
-    if (!open) return;
-
-    let stale = false;
-
-    void (async () => {
-      const found: ExtensionEntry[] = [];
-
-      try {
-        for (const { dir, name } of await open.app.rpc("extension.capabilities", null)) {
-          const read = await open.app.rpc("extension.settings", { dir }).catch((error: Error) => {
-            logFailure("extension.settings", error);
-
-            return null;
-          });
-
-          if (read) found.push({ dir, name });
-        }
-      } catch (error) {
-        logFailure("extension.capabilities", error);
-
-        return;
-      }
-
-      if (!stale) setEntries(found);
-    })();
-
-    return () => { stale = true; };
-  });
-
-  return entries;
-};
-
 const wholeNumber = (text: string): number | null => /^\d+$/.test(text.trim()) && Number(text) >= 1 ? Number(text) : null;
 
 const Row = (props: { refused?: string | null | undefined; children: JSX.Element }) => {
@@ -225,7 +186,7 @@ const ALL = "extensions:all";
 
 const tabOf = (dir: string) => `extension:${dir}`;
 
-/** HU10: the Extensions category of the Settings list, after General: one item per Extension with a switch. */
+/** HU10: the Extensions category of the Settings list, one item per Extension that All extensions lists. */
 export const ExtensionTabs = (props: { entries: ExtensionEntry[] }) => (
   <>
     <div class="settings-category" aria-hidden="true">{copy.categoryExtensions(props.entries.length)}</div>
