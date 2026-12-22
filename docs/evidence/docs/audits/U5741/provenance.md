@@ -1,6 +1,6 @@
 # U5741 Provenance query decisions
 
-Audited main: `7ae759f2bc7f8e8e58a02a11f88488480364db41`. This continues the public-method census with two independently callable queries. [catalogues/provenance-source.json](catalogues/provenance-source.json) retains exact schemas, help, both actual MCP role replies, live isolated query results, inspected source archives, direction and replay. These rows assess queries, not permission to erase Touches or change their producers. No owner request or retirement is made.
+Audited main: `7ae759f2bc7f8e8e58a02a11f88488480364db41`. This continues the public-method census with two independently callable queries. [catalogues/provenance-source.json](https://github.com/saadshahd/roundup/blob/89e1b64bcb5122f5cbadd99fb7a32c79061854e6/docs/evidence/docs/audits/U5741/catalogues/provenance-source.json) retains exact schemas, help, both actual MCP role replies, live isolated query results, inspected source archives, direction and replay. These rows assess queries, not permission to erase Touches or change their producers. No owner request or retirement is made.
 
 ## Exact offers and implementation
 
