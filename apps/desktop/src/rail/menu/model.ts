@@ -4,6 +4,7 @@ import { alertLevel } from "../alertLevel";
 import type { createCopyFeedback } from "../../ui/CopyButton";
 import type { ConnectedProject } from "../../state/connectedProject";
 import { copy } from "../copy";
+import { copy as headerCopy } from "../../header/copy";
 import { createSignal, flush } from "solid-js";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { failureOf } from "../../app/failureOf";
@@ -214,7 +215,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     const lift = rail.hide(leaving ?? ids);
     close();
 
-    void storage.undo.removeRailSelection(ids, nodes.map(node => node.name).join(", "), "rail").then(async done => {
+    void storage.undo.removeRailSelection(ids, nodes[0].name + (nodes.length > 1 ? headerCopy.andMore(nodes.length - 1) : ""), "rail").then(async done => {
       if (done) {
         rail.keepRemoved(leaving ?? ids);
         await rail.refresh();

@@ -885,7 +885,10 @@ impl Shared {
                     return Ok(());
                 }
                 let name = self.rail().name_or_gone(id)?;
-                log::warn!("agents: {id}: the title did not change after the interrupt");
+                log::warn!(
+                    "agents: {id}: the title did not change after the interrupt; {}",
+                    self.screen_tail(&terminal_id)
+                );
                 RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name))
             }
         };

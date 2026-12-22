@@ -6,6 +6,7 @@ use super::plan::{self, Facts, Plan, Spec};
 use super::remote::Ground;
 use super::*;
 use crate::id::AgentId;
+use crate::launch_files::{node_id, usable_cwd};
 
 /// A request whose folders exist and hold together.
 pub(super) struct Checked {
@@ -77,15 +78,8 @@ impl Launcher {
             data: dir,
             adopted,
         } = request.folders;
-        let id = AgentId::parse(request.id)
-            .ok_or_else(|| invalid(format!("{:?} is not a node id", request.id)))?;
-        let cwd = request
-            .cwd
-            .canonicalize()
-            .map_err(|err| invalid(format!("cwd {} is unusable: {err}", request.cwd.display())))?;
-        if !cwd.is_dir() {
-            return Err(invalid(format!("cwd {} is not a folder", cwd.display())));
-        }
+        let id = node_id(request.id)?;
+        let cwd = usable_cwd(request.cwd)?;
         if self
             .home
             .as_ref()

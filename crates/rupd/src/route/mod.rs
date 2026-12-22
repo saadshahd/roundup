@@ -316,14 +316,12 @@ impl Daemon {
                 && agent.place.is_some()
             {
                 agent.takes_notes = Some(takes_notes);
-            }
-        }
-        for node in &nodes {
-            if node.parent.is_none()
-                && let Some(link) = self.agents.ci_link_of(&node.id)?
-                && let Some(dir) = link.dir
-            {
-                self.extensions.placed_if_new(&node.id, &dir);
+                if node.base.parent.is_none()
+                    && let Some(link) = self.agents.ci_link_of(&node.base.id)?
+                    && let Some(dir) = link.dir
+                {
+                    self.extensions.placed_if_new(&node.base.id, &dir);
+                }
             }
         }
         Ok(self.extensions.on_rail(nodes))
@@ -396,7 +394,7 @@ impl Daemon {
             Gate::Open => self.guard_terminal_open(&conn.actor, &params)?,
             Gate::RouteSet => self.guard_route_set(&conn.actor, &params)?,
             Gate::TerminalResize => {
-                self.guard_terminal_read(&conn.actor, false, &params)
+                self.guard_terminal(&conn.actor, false, &params, true)
                     .await?;
                 if conn.actor.kind == ActorKind::User
                     && let Some(phone) = self.phone.get()
