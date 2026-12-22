@@ -136,7 +136,7 @@ async fn cc2_a_failed_check_moves_a_builder_to_opus_once() {
     let node = caller
         .request(
             "agent.spawn",
-            json!({"name":"builder","cwd":run.dir.path(),"role":"job"}),
+            json!({"name":"builder","cwd":run.dir.path(),"role":"job","engine":"claude-code"}),
         )
         .await
         .unwrap();
