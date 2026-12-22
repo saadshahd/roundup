@@ -568,74 +568,46 @@ pub fn boxed_line(rows: &[&BoxRow], row: usize) -> Option<LogicalLine> {
     }
 }
 
-pub fn boxed_link_at(
-    line: &LogicalLine,
+pub fn boxed_link_at<'a>(
+    line: &'a LogicalLine,
     col: usize,
     row: usize,
-    object_links: bool,
     suffixes: &dyn SuffixSource,
-) -> Option<PrintedLink> {
-    for found in find_targets(&line.text, object_links, suffixes) {
-        let Some(slice) = line.cells.get(found.start..found.end) else {
-            continue;
-        };
-        let mut head: Option<CellRef> = None;
-        let mut tail: Option<CellRef> = None;
-        for &cell in slice {
-            if cell.row != row {
-                continue;
-            }
-            if head.is_none() {
-                head = Some(cell);
-            }
-            tail = Some(cell);
-        }
-        let (Some(head), Some(tail)) = (head, tail) else {
-            continue;
-        };
-        let first_col = head.col;
-        let last_col = tail.col + usize::from(tail.width).saturating_sub(1);
-        if first_col <= last_col && (first_col..=last_col).contains(&col) {
-            return Some(found.printed);
-        }
-    }
-
-    None
+) -> Option<(PrintedLink, &'a [CellRef])> {
+    find_targets(&line.text, true, suffixes)
+        .into_iter()
+        .find_map(|found| {
+            let cells = line.cells.get(found.start..found.end)?;
+            let mut on_row = cells.iter().filter(|cell| cell.row == row);
+            let head = on_row.next()?;
+            let tail = on_row.next_back().unwrap_or(head);
+            (head.col..tail.col + usize::from(tail.width))
+                .contains(&col)
+                .then_some((found.printed, cells))
+        })
 }
 
-pub fn link_at(
-    line: &LogicalLine,
+pub fn link_at<'a>(
+    line: &'a LogicalLine,
     cols: usize,
     col: usize,
     row: usize,
-    object_links: bool,
     suffixes: &dyn SuffixSource,
-) -> Option<PrintedLink> {
-    for found in find_targets(&line.text, object_links, suffixes) {
-        let (Some(from), Some(to)) = (
-            line.cells.get(found.start),
-            line.cells.get(found.end.checked_sub(1)?),
-        ) else {
-            continue;
-        };
-
-        if row < from.row || row > to.row {
-            continue;
-        }
-
-        let first_col = if row == from.row { from.col } else { 0 };
-        let last_col = if row == to.row {
-            to.col + usize::from(to.width).saturating_sub(1)
-        } else {
-            cols.saturating_sub(1)
-        };
-
-        if (first_col..=last_col).contains(&col) {
-            return Some(found.printed);
-        }
-    }
-
-    None
+) -> Option<(PrintedLink, &'a [CellRef])> {
+    find_targets(&line.text, true, suffixes)
+        .into_iter()
+        .find_map(|found| {
+            let cells = line.cells.get(found.start..found.end)?;
+            let (from, to) = (cells.first()?, cells.last()?);
+            let first_col = if row == from.row { from.col } else { 0 };
+            let end_col = if row == to.row {
+                to.col + usize::from(to.width)
+            } else {
+                cols
+            };
+            ((from.row..=to.row).contains(&row) && (first_col..end_col).contains(&col))
+                .then_some((found.printed, cells))
+        })
 }
 
 #[cfg(test)]
