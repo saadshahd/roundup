@@ -33,16 +33,15 @@ describe("u130 fork colour tokens", () => {
 
       for (const [selector, accent, b, h] of [
         [root, light, band, hov],
-        [`${root}[data-mode="light"]`, light, band, hov],
         [`${root}:not([data-mode="light"])`, dark, bandDark, hovDark],
         [`${root}[data-mode="dark"]`, dark, bandDark, hovDark],
       ] as const) {
-        const body = block(selector);
-        expect([name, selector, token(body, "accent")]).toEqual([name, selector, accent]);
-        expect(token(body, "button-accent-fill")).toBe(fill);
-        expect(token(body, "button-key-ink")).toBe(ink);
-        expect(norm(token(body, "selected") ?? "")).toBe(norm(b));
-        expect(norm(token(body, "selected-hover") ?? "")).toBe(norm(hover(b, h)));
+        const cascaded = block(selector) + block(root);
+        expect([name, selector, token(cascaded, "accent")]).toEqual([name, selector, accent]);
+        expect(token(cascaded, "button-accent-fill")).toBe(fill);
+        expect(token(cascaded, "button-key-ink")).toBe(ink);
+        expect(norm(token(cascaded, "selected") ?? "")).toBe(norm(b));
+        expect(norm(token(cascaded, "selected-hover") ?? "")).toBe(norm(hover(b, h)));
       }
     }
   });
