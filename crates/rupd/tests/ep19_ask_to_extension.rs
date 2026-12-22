@@ -2,19 +2,13 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing
+    clippy::indexing_slicing,
+    dead_code,
+    unused_imports
 )]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+include!("support/panel_host.rs");
 
-use rpc::{Client, RpcError};
-use serde_json::{Value, json};
-use std::io::Read;
-use std::path::PathBuf;
-use std::process::Stdio;
-use std::time::Duration;
-
-const MODULE: &str = r#"import { readFileSync, appendFileSync } from "node:fs";
+const ASKS: &str = r#"import { readFileSync, appendFileSync } from "node:fs";
 const at = (file) => new URL(file, import.meta.url);
 const log = (file, value) => appendFileSync(at(file), JSON.stringify(value) + "\n");
 export function register(on, hello) {
@@ -41,7 +35,7 @@ export function register(on, hello) {
 }
 "#;
 
-fn panel() -> Value {
+fn asks_panel() -> Value {
     json!({
         "root": "page",
         "elements": {
@@ -53,172 +47,10 @@ fn panel() -> Value {
     })
 }
 
-struct Fx {
-    daemon: rupd_harness::Rupd,
-    secret: String,
-    ext: PathBuf,
-    _root: tempfile::TempDir,
-}
-
-fn spawn(bin: &std::path::Path, base: &std::path::Path) -> (rupd_harness::Rupd, String) {
-    let mut daemon = rupd_harness::start(bin, &base.join("proj"), true, |cmd| {
-        cmd.env("HOME", base.join("home"))
-            .env("ROUNDUP_RUP_BIN", bin.with_file_name("rup"))
-            .env("ROUNDUP_SIDECAR_DIR", base.join("unused-sidecar"))
-            .env("CLAUDE_CONFIG_DIR", base.join("config"))
-            .env("ROUNDUP_DATA_DIR", base.join("data"))
-            .arg("--notify-bound")
-            .stdout(Stdio::piped());
-    });
-    let mut line = [0u8; 76];
-    daemon
-        .child
-        .stdout
-        .as_mut()
-        .unwrap()
-        .read_exact(&mut line)
-        .unwrap();
-    let secret = std::str::from_utf8(&line)
-        .unwrap()
-        .strip_prefix("rupd-bound ")
-        .and_then(|rest| rest.strip_suffix('\n'))
-        .unwrap()
-        .to_owned();
-    (daemon, secret)
-}
-
-impl Fx {
-    async fn start(uses: &[&str]) -> Self {
-        let root = tempfile::tempdir().unwrap();
-        let base = root.path().canonicalize().unwrap();
-        let ext = base.join("home/.roundup/extensions/echo");
-        std::fs::create_dir_all(base.join("proj")).unwrap();
-        std::fs::create_dir_all(base.join("data")).unwrap();
-        std::fs::create_dir_all(&ext).unwrap();
-        std::fs::write(ext.join("panel.json"), panel().to_string()).unwrap();
-        std::fs::write(
-            ext.join("rup-extension.json"),
-            json!({"name": "echo", "module": "index.mjs", "permissions": ["todos"], "uses": uses})
-                .to_string(),
-        )
-        .unwrap();
-        std::fs::write(ext.join("index.mjs"), MODULE).unwrap();
-        let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
-        let (daemon, secret) = spawn(&bin, &base);
-        let fx = Self {
-            daemon,
-            secret,
-            ext,
-            _root: root,
-        };
-        fx.approve(uses).await;
-        fx
-    }
-
-    async fn approve(&self, uses: &[&str]) {
-        let app = self.app().await;
-        let mut tick = tokio::time::interval(Duration::from_millis(50));
-        for _ in 0..400 {
-            let listed = app
-                .request("extension.capabilities", Value::Null)
-                .await
-                .unwrap();
-            if listed.as_array().is_some_and(|rows| !rows.is_empty()) {
-                break;
-            }
-            tick.tick().await;
-        }
-        app.request(
-            "extension.approve",
-            json!({"dir": "echo", "name": "echo", "uses": uses}),
-        )
-        .await
-        .unwrap();
-        self.until_granted(&app, uses).await;
-    }
-
-    async fn until_granted(&self, app: &Client, uses: &[&str]) {
-        let mut tick = tokio::time::interval(Duration::from_millis(25));
-        for _ in 0..400 {
-            let listed = app
-                .request("extension.capabilities", Value::Null)
-                .await
-                .unwrap();
-            if listed[0]["granted"] == json!(uses) {
-                return;
-            }
-            tick.tick().await;
-        }
-        panic!("{uses:?} was never granted");
-    }
-
-    async fn plain(&self) -> Client {
-        Client::connect(&self.daemon.socket).await.unwrap()
-    }
-
-    async fn app(&self) -> Client {
-        let client = self.plain().await;
-        client
-            .request("app.attest", json!({ "secret": self.secret }))
-            .await
-            .unwrap();
-        client
-    }
-
-    fn lines(&self, file: &str) -> Vec<Value> {
-        std::fs::read_to_string(self.ext.join(file))
-            .unwrap_or_default()
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect()
-    }
-
-    async fn until_lines(&self, file: &str, count: usize) -> Vec<Value> {
-        let mut tick = tokio::time::interval(Duration::from_millis(25));
-        for _ in 0..800 {
-            let lines = self.lines(file);
-            if lines.len() >= count {
-                return lines;
-            }
-            tick.tick().await;
-        }
-        panic!("{file} never held {count} lines: {:?}", self.lines(file));
-    }
-
-    async fn show(&self, panel: &Value) -> Value {
-        std::fs::write(self.ext.join("panel.json"), panel.to_string()).unwrap();
-        let before = self.lines("shown.log").len();
-        let user = self.plain().await;
-        let mut tick = tokio::time::interval(Duration::from_millis(50));
-        for _ in 0..400 {
-            if user
-                .request("action.run", json!({"name": "panel.show"}))
-                .await
-                .is_ok()
-            {
-                break;
-            }
-            tick.tick().await;
-        }
-        self.until_lines("shown.log", before + 1)
-            .await
-            .pop()
-            .unwrap()
-    }
-
-    async fn render(&self, panel: &Value) -> u64 {
-        let shown = self.show(panel).await;
-        shown["render"].as_str().unwrap().parse().unwrap()
-    }
-
-    async fn click(&self, client: &Client, render: u64) -> Result<Value, RpcError> {
-        client
-            .request(
-                "panel.click",
-                json!({"render": render.to_string(), "element": "go", "inputs": {"name": "ada"}}),
-            )
-            .await
-    }
+async fn start(uses: &[&str]) -> Fx {
+    let manifest =
+        json!({"name": "echo", "module": "index.mjs", "permissions": ["todos"], "uses": uses});
+    Fx::start_with(&manifest, ASKS, &asks_panel()).await
 }
 
 fn asks(fx: &Fx) -> Vec<Value> {
@@ -246,7 +78,7 @@ impl Fx {
 
 #[tokio::test]
 async fn ep19_an_ask_to_a_mode_reaches_its_extension() {
-    let fx = Fx::start(&["panel", "asks"]).await;
+    let fx = start(&["panel", "asks"]).await;
     let app = fx.app().await;
     let part = fx.sent(&app, "@echo #140 tighten the plan").await;
     assert_eq!(part["state"], "typed", "{part}");
@@ -271,7 +103,7 @@ async fn ep19_an_ask_to_a_mode_reaches_its_extension() {
 
 #[tokio::test]
 async fn ep19_only_an_attested_ask_reaches_an_extension() {
-    let fx = Fx::start(&["panel", "asks"]).await;
+    let fx = start(&["panel", "asks"]).await;
     let part = fx.sent(&fx.plain().await, "@echo #140 hello").await;
     assert_eq!(part["state"], "failed", "{part}");
     assert!(
@@ -304,7 +136,7 @@ async fn ep19_only_an_attested_ask_reaches_an_extension() {
 
 #[tokio::test]
 async fn ep19_an_extension_not_granted_asks_is_sent_none() {
-    let fx = Fx::start(&["panel"]).await;
+    let fx = start(&["panel"]).await;
     let part = fx.sent(&fx.app().await, "@echo #140 hello").await;
     assert_eq!(part["state"], "failed", "{part}");
     assert!(part["reason"].as_str().unwrap().contains("asks"), "{part}");
@@ -313,7 +145,7 @@ async fn ep19_an_extension_not_granted_asks_is_sent_none() {
 
 #[tokio::test]
 async fn ep19_no_other_path_writes_an_ask_frame() {
-    let fx = Fx::start(&["panel", "asks"]).await;
+    let fx = start(&["panel", "asks"]).await;
     let user = fx.plain().await;
     user.request("action.run", json!({"name": "panel.show"}))
         .await
@@ -341,8 +173,8 @@ async fn ep19_no_other_path_writes_an_ask_frame() {
 
 #[tokio::test]
 async fn ep20_a_button_may_open_the_ask_bar() {
-    let granted = Fx::start(&["panel", "asks"]).await;
-    let render = granted.render(&panel()).await;
+    let granted = start(&["panel", "asks"]).await;
+    let render = granted.render(&asks_panel()).await;
     let app = granted.app().await;
     let read = app
         .request("panel.read", json!({"dir": "echo"}))
@@ -364,15 +196,15 @@ async fn ep20_a_button_may_open_the_ask_bar() {
     granted.click(&app, render).await.unwrap();
     assert_eq!(granted.until_lines("clicks.log", 1).await.len(), 1);
 
-    let without = Fx::start(&["panel"]).await;
-    let shown = without.show(&panel()).await;
+    let without = start(&["panel"]).await;
+    let shown = without.show(&asks_panel()).await;
     assert_eq!(shown["refused"]["code"], "forbidden", "{shown}");
     assert!(shown["refused"]["cause"].as_str().unwrap().contains("asks"));
 }
 
 #[tokio::test]
 async fn ep21_asks_is_offered_and_granted_by_approval() {
-    let fx = Fx::start(&["panel", "asks"]).await;
+    let fx = start(&["panel", "asks"]).await;
     let hellos = fx.lines("hello.log");
     assert!(
         hellos
@@ -381,7 +213,7 @@ async fn ep21_asks_is_offered_and_granted_by_approval() {
     );
     assert_eq!(hellos.first().unwrap()["granted"], json!([]));
     assert_eq!(hellos.last().unwrap()["granted"], json!(["panel", "asks"]));
-    let narrow = Fx::start(&["panel"]).await;
+    let narrow = start(&["panel"]).await;
     std::fs::write(
         narrow.ext.join("rup-extension.json"),
         json!({"name": "echo", "module": "index.mjs", "permissions": [], "uses": ["panel", "asks"]})
@@ -440,7 +272,7 @@ async fn asked_todo(fx: &Fx, app: &Client) -> u64 {
 
 #[tokio::test]
 async fn hu7_an_ask_naming_the_todo_answers_its_open_question() {
-    let fx = Fx::start(&["panel", "asks", "todos.own"]).await;
+    let fx = start(&["panel", "asks", "todos.own"]).await;
     let app = fx.app().await;
     let id = asked_todo(&fx, &app).await;
     let part = fx
@@ -466,7 +298,7 @@ async fn hu7_an_ask_naming_the_todo_answers_its_open_question() {
 
 #[tokio::test]
 async fn hu7_an_unattested_ask_answers_nothing() {
-    let fx = Fx::start(&["panel", "asks", "todos.own"]).await;
+    let fx = start(&["panel", "asks", "todos.own"]).await;
     let app = fx.app().await;
     let id = asked_todo(&fx, &app).await;
     let part = fx
@@ -496,7 +328,7 @@ fn answer_panel() -> Value {
 
 #[tokio::test]
 async fn hu7_an_answer_button_calls_todo_answer_and_no_click() {
-    let fx = Fx::start(&["panel", "asks", "todos.own"]).await;
+    let fx = start(&["panel", "asks", "todos.own"]).await;
     let render = fx.render(&answer_panel()).await;
     let app = fx.app().await;
     let err = fx.click(&app, render).await.unwrap_err();
@@ -506,7 +338,7 @@ async fn hu7_an_answer_button_calls_todo_answer_and_no_click() {
 
 #[tokio::test]
 async fn hu7_a_show_holding_an_answer_button_is_refused_without_todos_own() {
-    let fx = Fx::start(&["panel", "asks"]).await;
+    let fx = start(&["panel", "asks"]).await;
     let shown = fx.show(&answer_panel()).await;
     assert_eq!(shown["refused"]["code"], "forbidden", "{shown}");
     assert!(
