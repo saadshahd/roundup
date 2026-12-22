@@ -110,7 +110,7 @@ pub(crate) fn node_id(id: &str) -> Result<AgentId, RpcError> {
     AgentId::parse(id).ok_or_else(|| invalid(format!("{id:?} is not a node id")))
 }
 
-pub(crate) fn folder(cwd: &Path) -> Result<PathBuf, RpcError> {
+pub(crate) fn usable_cwd(cwd: &Path) -> Result<PathBuf, RpcError> {
     let real = cwd
         .canonicalize()
         .map_err(|err| invalid(format!("cwd {} is unusable: {err}", cwd.display())))?;
@@ -142,7 +142,7 @@ impl Start {
             bin.product,
             bin.variable,
         )?;
-        let cwd = folder(cwd)?;
+        let cwd = usable_cwd(cwd)?;
         let rup_dir = rup
             .parent()
             .filter(|dir| rup.is_absolute() && dir.is_absolute())
