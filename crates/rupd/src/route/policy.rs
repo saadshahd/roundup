@@ -98,6 +98,57 @@ pub(crate) enum Inputs {
     Clear,
 }
 
+use serde_json::Value;
+
+impl Inputs {
+    pub(crate) fn agent_refs(self, method: &str, params: &Value) -> Vec<String> {
+        let text = |key: &str| params.get(key).and_then(Value::as_str).map(str::to_owned);
+        let list = |key: &str| -> Vec<String> {
+            params
+                .get(key)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        };
+        let keys: &[&str] = match self {
+            Inputs::Spawn => &["parent"],
+            Inputs::Move => &["id", "parent"],
+            Inputs::Id | Inputs::Remove if !method.starts_with("message.") => &["id"],
+            Inputs::Hand | Inputs::Agent => &["agent"],
+            Inputs::To => &["to"],
+            Inputs::RouteSet => &["from", "to"],
+            Inputs::Maker => &["maker"],
+            Inputs::Provenance => &["actor_id"],
+            Inputs::Reader => &["reader"],
+            _ => &[],
+        };
+        let mut refs: Vec<String> = keys.iter().filter_map(|key| text(key)).collect();
+        match self {
+            Inputs::Owner => match params.get("owner") {
+                Some(Value::String(owner)) => refs.push(owner.clone()),
+                Some(owner) if owner["kind"] == "agent" => {
+                    refs.extend(owner["id"].as_str().map(str::to_owned));
+                }
+                _ => {}
+            },
+            Inputs::Wake => refs.extend(list("ids")),
+            Inputs::Clear => refs.extend(list("agents")),
+            Inputs::Rewind => refs.extend(
+                params
+                    .get("turns")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|turn| turn.get("agent")?.as_str().map(str::to_owned)),
+            ),
+            _ => {}
+        }
+        refs
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Policy {
     pub(crate) actor: Actor,

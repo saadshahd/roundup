@@ -68,3 +68,58 @@ async fn af23_a_message_to_a_name_never_given_still_records() {
     assert_eq!(drafts(&s).await.len(), 1);
     assert_eq!(count(&s, &sender).await, 1);
 }
+
+fn removed_cases(id: &str, name: &str) -> Vec<(&'static str, Value)> {
+    vec![
+        (
+            "message.send",
+            json!({"to": id, "kind": "note", "body": "hi"}),
+        ),
+        (
+            "message.send",
+            json!({"to": name, "kind": "note", "body": "hi"}),
+        ),
+        ("todo.assign", json!({"id": 1, "owner": id})),
+        ("todo.assign", json!({"id": 1, "owner": name})),
+        (
+            "todo.assign",
+            json!({"id": 1, "owner": {"kind": "agent", "id": id}}),
+        ),
+    ]
+}
+
+#[tokio::test]
+async fn af25_a_call_naming_a_removed_agent_records_no_call() {
+    let s = setup(&gh_of("2.103.3"));
+    let sender = mode(&s).await;
+    let gone = named_mode(&s, "Cut Polling").await;
+    call(&s.daemon, "rail.remove", json!({"id": gone})).await;
+    for (method, params) in removed_cases(&gone, "Cut Polling") {
+        let reply = fail(&s, agent_actor(&sender), method, params.clone()).await;
+        assert_eq!(
+            reply["error"]["code"],
+            code::NOT_FOUND,
+            "{method} {params} {reply}"
+        );
+    }
+    assert!(drafts(&s).await.is_empty());
+    assert_eq!(count(&s, &sender).await, 0);
+}
+
+#[tokio::test]
+async fn af25_a_call_naming_an_agent_never_given_still_records() {
+    let s = setup(&gh_of("2.103.3"));
+    let sender = mode(&s).await;
+    let gone = named_mode(&s, "Cut Polling").await;
+    call(&s.daemon, "rail.remove", json!({"id": gone})).await;
+    for (method, params) in removed_cases("9999", "Never Given") {
+        let reply = fail(&s, agent_actor(&sender), method, params.clone()).await;
+        assert_eq!(
+            reply["error"]["code"],
+            code::NOT_FOUND,
+            "{method} {params} {reply}"
+        );
+    }
+    assert!(!drafts(&s).await.is_empty());
+    assert!(count(&s, &sender).await > 0);
+}
