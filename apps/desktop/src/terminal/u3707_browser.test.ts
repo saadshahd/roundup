@@ -20,7 +20,6 @@ afterAll(async () => { await page?.close(); });
 
 const MODES = [["light", undefined], ["dark", undefined], ["dark", "more"]] as const;
 
-/** Each owned state: the seed, the element to click (null keeps the seed's own selection); the Door row's long name is the longest name seeded. */
 const STATES = [
   ["watched-agent", "agents-10", '.rail-row[data-id="agent-1"]'],
   ["door-terminal", "tree-40", '.rail-row[data-id="payments"]'],
@@ -36,7 +35,6 @@ it("u3707_rendered_checks", async () => {
     for (const [at, [scheme, contrast]] of MODES.entries()) {
       await page.scheme(scheme, contrast);
 
-      // Retain each media observation and row click; only Bubble creation needs a fresh mount.
       if (at === 0 || name === "bubble") await page.load(`/harness.html?view=workstreams&items=1&tabs=1&seed=${seed}`, FULLSCREEN.width, FULLSCREEN.height);
       await page.until(`() => Boolean(window.__fake && document.querySelector('.rail-row, .pane'))`);
 

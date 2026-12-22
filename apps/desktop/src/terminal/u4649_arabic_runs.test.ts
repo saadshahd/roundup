@@ -34,7 +34,6 @@ it("u4649_registered_joiner_preserves_terminal_data", async () => {
   const createWebgl = vi.fn(() => ({ activate() {}, dispose: disposeWebgl, onContextLoss() { return { dispose() {} }; } }));
   const emulator = createXtermEmulators(undefined, createWebgl)("t-arabic");
   const real = spy.mock.instances[0]!;
-  // xterm creates its real selection service at open; jsdom needs matchMedia only.
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
   const registered = vi.spyOn(real, "registerCharacterJoiner");
   const received: Uint8Array[] = [];
@@ -46,7 +45,6 @@ it("u4649_registered_joiner_preserves_terminal_data", async () => {
     await new Promise<void>(resolve => emulator.write(new TextEncoder().encode(text), resolve));
     const row = real.buffer.active.getLine(0)!;
     expect(registered.mock.calls.map(([join]) => join(row.translateToString(true)))).toContainEqual([[4, 18]]);
-    // The observed public joiner queues the supported renderer switch after its render stack.
     await Promise.resolve();
     expect(disposeWebgl).toHaveBeenCalledOnce();
     emulator.setSize({ cols: 60, rows: 20 });

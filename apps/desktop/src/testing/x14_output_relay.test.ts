@@ -189,8 +189,6 @@ it("x14_harness_output_relay_is_bounded_without_blocking_control", async () => {
     let pendingWrite = false;
     const socketClosed = new Promise<void>((resolve) => socket.once("close", resolve));
 
-    // Respect socket backpressure. A completed write is the send barrier; a
-    // pending write after HTTP saturation proves the dedicated connection holds.
     const flood = (async () => {
       for (; sent < 4096 && !socket.destroyed; sent++) {
         const written = socket.write(output("A", bytes, sent * bytes.length));
@@ -208,8 +206,6 @@ it("x14_harness_output_relay_is_bounded_without_blocking_control", async () => {
     expect(sent).toBeLessThan(4096);
     expect(real.responses[0]!.writableLength).toBeLessThanOrEqual(real.responses[0]!.writableHighWaterMark + 196_608);
     const before = sent;
-    // A reply barrier proves control works while output is stalled, rather than
-    // measuring elapsed time or assuming a particular kernel socket capacity.
     const rpc = await bound(fetch(`${real.base}/__daemon/rpc`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ method: "daemon.ping" }) }));
     expect(await rpc.json()).toEqual({ result: "control-reply" });
     expect(sent - before).toBeLessThan(32);

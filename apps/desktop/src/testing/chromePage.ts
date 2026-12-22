@@ -7,14 +7,11 @@ import { join } from "node:path";
 import { finished } from "node:stream/promises";
 import { appServer } from "./appServer.ts";
 
-// PR #2973: 20 --version calls cost 4.038 s through the npm wrapper,
-// versus 0.156 s for the bundled CLI. Hundreds of inputs repeat that startup.
 const native = join(createRequire(import.meta.url).resolve("agent-browser/package.json"), "..", "bin", `agent-browser-${process.platform}-${process.arch}${process.platform === "win32" ? ".exe" : ""}`);
 
 export const agentBrowserExecutable = existsSync(native) ? native : "agent-browser";
 
 
-/** Flags for a headless test Chrome on a fresh profile: the mock keychain and basic password store keep macOS from asking the user for keychain access. */
 export const headlessChromeArgs = ["--headless=new", "--no-sandbox", "--disable-gpu", "--use-mock-keychain", "--password-store=basic", "--remote-debugging-pipe", "--no-first-run"];
 
 export const chromePath = (): string | undefined => {
@@ -35,32 +32,27 @@ type Reply = { id?: number; result?: unknown; error?: { message: string }; metho
 
 type Eval<T> = { result: { value: T }; exceptionDetails?: { text: string; exception?: { description: string } } };
 
-/** The one supported window: a fullscreen App on a 14-inch MacBook Pro (1512×982 pt less the 32 pt camera safe area). */
 export const FULLSCREEN = { width: 1512, height: 950 } as const;
 
 export type ChromePage = {
   load(path: string, width?: number, height?: number): Promise<void>;
   resize(width: number, height: number): Promise<void>;
-  /** `prefers-color-scheme` and the other media features set here hold across loads. */
   scheme(name: "light" | "dark", contrast?: "more", reduced?: "motion" | "transparency"): Promise<void>;
   call<T>(declaration: string, ...args: Json[]): Promise<T>;
   until(predicate: string, ms?: number): Promise<void>;
   hover(x: number, y: number): Promise<void>;
-  /** A real wheel event: native legacy deltas agree with deltaY. */
   wheel(x: number, y: number, deltaY: number): Promise<void>;
   pointer(type: "down" | "move" | "up", x: number, y: number): Promise<void>;
   click(x: number, y: number): Promise<void>;
   doubleClick(x: number, y: number): Promise<void>;
   down(x: number, y: number): Promise<void>;
   release(x: number, y: number): Promise<void>;
-  /** `modifiers` is the CDP bit set (1 is Alt). */
   press(key: string, code: string, modifiers?: number): Promise<void>;
   key(type: "down" | "up", key: string, code: string): Promise<void>;
   shot(): Promise<string>;
   close(): Promise<void>;
 };
 
-/** Startup awaits the page acknowledgement and attachment within startupMs (defaults to the measured 60000 ms stall bound; tools/chromium-faults/issue-1977.md). Post-startup replies retain replyMs; observe reports completed stages in elapsed milliseconds. */
 export const openPage = async (
   found: string,
   { root = process.cwd(), clock, beforeLoad, replyMs = 20_000, startupMs = 60_000, observe }: { root?: string; clock?: number; beforeLoad?: string; replyMs?: number; startupMs?: number; observe?: (stage: string, elapsedMs: number) => void } = {},
@@ -78,10 +70,6 @@ export const openPage = async (
   completed(stage);
 
   if (process.platform === "linux") {
-    // A private cold executable at 100 read IOPS exhausts 20 s on
-    // scattered demand faults. Large sequential reads use fewer disk requests
-    // (3.1 s total at 140 IOPS versus two startup timeouts without them).
-    // Stream rather than retaining Chrome's ~300 MB executable in Node's RSS.
     const executable = createReadStream(found, { highWaterMark: 4 * 1024 * 1024, signal: AbortSignal.timeout(startupMs) });
 
     executable.resume();
@@ -107,25 +95,13 @@ export const openPage = async (
     [...headlessChromeArgs, "--enable-logging=stderr", "--v=1", `--user-data-dir=${profile}`, "about:blank"],
     {
       stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
-      // A host session bus can accept a connection without completing its
-      // authentication, blocking Chromium startup before DevTools answers.
-      // The isolated headless observer needs no desktop session services.
-      // Linux Crashpad ignores --user-data-dir and locks settings in the
-      // default Chrome config. A different browser holding that lock stops
-      // startup before DevTools exists (chrome/common/chrome_paths.cc).
       env: {
         ...process.env,
         CHROME_CONFIG_HOME: profile,
-        // System Fontconfig includes per-user files even without FONTCONFIG
-        // overrides. A host HOME or XDG config can hold those startup reads;
-        // inherited cache paths can also disappear when another test closes.
         HOME: profile,
         XDG_CONFIG_HOME: join(profile, "config"),
         XDG_CACHE_HOME: join(profile, "cache"),
         DBUS_SESSION_BUS_ADDRESS: "disabled:",
-        // Fontconfig opens inherited configuration on a startup worker; a kept
-        // read leaves the browser waiting before its DevTools pipe answers.
-        // The observer renders with the installed fonts and system config.
         FONTCONFIG_FILE: undefined,
         FONTCONFIG_PATH: undefined,
         FONTCONFIG_SYSROOT: undefined,
@@ -158,9 +134,6 @@ export const openPage = async (
     waiting.clear();
   };
 
-  // Both DevTools descriptors are sockets. Closing one with unread bytes can
-  // reset it while Chrome stays alive; process exit alone cannot settle that
-  // request. Keep the first failure for later calls on the same connection.
   for (const [index, name] of [[3, "request"], [4, "reply"]] as const) {
     const pipe = child.stdio[index];
 
@@ -179,8 +152,6 @@ export const openPage = async (
       try {
         return readFileSync(path, "utf8").trim();
       } catch (error) {
-        // A process can exit or deny inspection; keep that failure
-        // visible without replacing the original DevTools timeout.
         return `unavailable: ${String(error)}`;
       }
     };
@@ -189,9 +160,6 @@ export const openPage = async (
     const seen = new Set<string>();
     const captured: string[] = [];
 
-    // Capture before teardown: a runnable browser may be waiting on a stopped
-    // renderer or GPU process. Children belong to individual Linux threads,
-    // so the main thread's children file alone can omit that dependency.
     while (pending.length > 0 && seen.size < 32) {
       const pid = pending.shift();
 
@@ -223,7 +191,6 @@ export const openPage = async (
 
         captured.push(`process ${pid}:\n${rows.join("\n")}`);
       } catch (error) {
-        // A child exiting during observation must not erase its owner's evidence.
         captured.push(`process ${pid}: unavailable: ${String(error)}`);
       }
     }
@@ -231,7 +198,6 @@ export const openPage = async (
     return captured.join("\n");
   };
 
-  // A lost DevTools reply must fail before a layout test's 90 s budget.
   const send = <T>(method: string, params: Record<string, Json> = {}, sessionId?: string): Promise<T> => {
     if (failure !== undefined) return Promise.reject(new Error(`${method}: ${failure}`));
 
@@ -300,7 +266,6 @@ export const openPage = async (
 
     const fallback = setTimeout(() => child.kill("SIGKILL"), 5_000);
 
-    // Teardown cannot depend on the DevTools connection it is cleaning up.
     child.kill("SIGTERM");
     await exited;
     clearTimeout(fallback);
@@ -309,7 +274,6 @@ export const openPage = async (
     try {
       rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     } catch (error) {
-      // Chrome helpers can still write after the browser exits; the OS clears this temporary profile.
       if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOTEMPTY") throw error;
     }
   };
@@ -325,16 +289,12 @@ export const openPage = async (
   };
 
   try {
-    // Target.createTarget acknowledges a real page in Chromium; executable
-    // reading alone cannot settle startup. Attachment keeps the same absolute
-    // startup bound; normal calls retain their separate reply deadline.
     targetId = (await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" })).targetId;
     completed("target-created");
     await attach();
     completed("page-ready");
     ready = true;
   } catch (error) {
-    // A failed startup must not leave Chromium competing with the next test file.
     await close();
     throw error;
   }
@@ -424,8 +384,6 @@ export const openPage = async (
     },
     shot: async () => (await send<{ data: string }>("Page.captureScreenshot", { format: "png" }, session)).data,
     load: async (path, width = FULLSCREEN.width, height = FULLSCREEN.height) => {
-      // Each observation owns a new tab; an old document's awaited Runtime
-      // calls and font readiness cannot follow it into the next seed.
       await send("Target.closeTarget", { targetId });
       targetId = (await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" })).targetId;
       await attach();
@@ -440,9 +398,6 @@ export const openPage = async (
 
       if (navigation.errorText) throw new Error(navigation.errorText);
 
-      // Page.navigate acknowledges the request before replacing the document.
-      // Probing the old document can leave an awaited Runtime call stranded
-      // when navigation destroys its context.
       if (navigation.loaderId && !loaded.has(navigation.loaderId)) {
         const id = navigation.loaderId;
 

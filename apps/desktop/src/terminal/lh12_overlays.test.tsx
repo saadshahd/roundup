@@ -5,8 +5,6 @@ import { copy } from "../links/copy";
 import terminal from "./styles.css?raw";
 import links from "../links/styles.css?raw";
 
-// jsdom lays nothing out, so each overlay's box is read from the rule that places it, in Tokens: the inset's size, and each overlay's
-// top edge and height against it.
 const space = { "--space-1": 4, "--space-2": 8, "--space-5": 24, "--space-6": 32 } satisfies Record<string, number>;
 
 const rule = (sheet: string, selector: string): string => {
@@ -38,7 +36,6 @@ const within = (top: string | undefined, size: string | undefined): void => {
 };
 
 it("lh12_no_overlay_on_the_terminal_intersects_a_text_row", () => {
-  // The inset is the expanded header's height: top gap, a 24 px icon, bottom gap.
   expect(inset).toBeGreaterThanOrEqual(px("var(--space-1)") * 2 + px("var(--space-5)"));
 
   const header = rule(links, ".links-header");
@@ -62,7 +59,6 @@ it("lh12_no_overlay_on_the_terminal_intersects_a_text_row", () => {
 afterEach(cleanup);
 
 it("lh13_the_plus_n_reveal_is_one_row_beside_the_count_inside_the_inset", async () => {
-  // One row: neither the header nor the reveal wraps, so neither is taller than a icon plus its gaps, which the inset holds.
   expect(prop(rule(links, ".links-header"), "flex-wrap")).toBe("nowrap");
   expect(prop(rule(links, ".app-popover.links-popover"), "flex-wrap")).toBe("nowrap");
   expect(prop(rule(links, ".app-popover.links-popover"), "padding")).toBe("var(--space-1)");
@@ -74,14 +70,12 @@ it("lh13_the_plus_n_reveal_is_one_row_beside_the_count_inside_the_inset", async 
   const header = count.closest<HTMLElement>(".links-header");
   const box = (left: number, width: number) => new DOMRect(left, 38, width, 32);
 
-  // The header is 200 px wide and the count 30: the reveal is placed against the header, so the popup reports the header's width.
   if (!header) throw new Error("no header");
 
   header.getBoundingClientRect = () => box(100, 200);
   count.getBoundingClientRect = () => box(270, 30);
   fireEvent.click(count);
 
-  // The reveal opens left of the header on its row, so it covers neither the header's icons nor a row of text.
   const popover = await waitFor(() => {
     const found = document.querySelector<HTMLElement>(".links-popover");
 
@@ -101,7 +95,6 @@ it("lh14_the_open_reveal_intersects_no_text_row", async () => {
   const icon = px("var(--space-5)");
   const entries = Array.from({ length: 6 }, (_, n) => ({ kind: "asked" as const, url: `https://example.test/${n}`, tooltip: `asked ${n}` }));
 
-  // A margin would move the box off the header's row.
   expect(prop(popover, "margin-block-start")).toBeUndefined();
   expect(prop(popover, "margin")).toBeUndefined();
   expect(prop(popover, "flex-wrap")).toBe("nowrap");
