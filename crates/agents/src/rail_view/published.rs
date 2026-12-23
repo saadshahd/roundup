@@ -9,6 +9,7 @@ pub(crate) struct RailView {
     pub(super) revision: Option<u64>,
     pub(super) undelivered: HashMap<String, String>,
     pub(crate) undelivered_epoch: u64,
+    pub(super) before_first_turn: HashMap<String, Status>,
 }
 
 impl Default for RailView {
@@ -19,6 +20,7 @@ impl Default for RailView {
             revision: None,
             undelivered: HashMap::new(),
             undelivered_epoch: 0,
+            before_first_turn: HashMap::new(),
         }
     }
 }
@@ -60,6 +62,18 @@ impl Shared {
                 _ => None,
             })
             .collect();
+        let before_first_turn = tree
+            .iter()
+            .flatten()
+            .filter_map(|node| {
+                let Slot::Running(run) = runs.slot(&node.base.id)? else {
+                    return None;
+                };
+                let status = node.status()?;
+                let shown = run.until_first_turn(status.clone());
+                (shown != *status).then(|| (node.base.id.clone(), shown))
+            })
+            .collect();
         RailView {
             programs,
             tree,
@@ -69,64 +83,64 @@ impl Shared {
                 .map(|stored| stored + self.rail_view.moved.load(Ordering::SeqCst)),
             undelivered,
             undelivered_epoch,
+            before_first_turn,
         }
     }
 
     pub(crate) fn publish_if_pending(&self) {
-        if self.rail_view.pending.load(Ordering::SeqCst) {
-            self.publish(false);
+        let state = &self.rail_view;
+        for _ in 0..3 {
+            if !state.behind() {
+                return;
+            }
+            let Some(_gate) = take_without_waiting(&state.publishing) else {
+                return;
+            };
+            let Some(rail) = take_without_waiting(&self.rail) else {
+                return;
+            };
+            let Some(runs) = take_without_waiting(&self.runs) else {
+                return;
+            };
+            self.store_view(rail, runs);
         }
     }
 
     pub(crate) fn settle(&self) {
-        if self.rail_view.pending.load(Ordering::SeqCst) {
-            self.publish(true);
+        if self.rail_view.behind() {
+            self.publish(|state| state.behind());
         }
     }
 
-    pub(super) fn publish(&self, wait: bool) {
+    fn publish(&self, needed: impl FnOnce(&State) -> bool) {
         let state = &self.rail_view;
-        for _ in 0..3 {
-            let gate = if wait {
-                Some(
-                    state
-                        .publishing
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner),
-                )
-            } else {
-                take_without_waiting(&state.publishing)
-            };
-            let Some(_gate) = gate else {
-                return;
-            };
-            state.pending.store(false, Ordering::SeqCst);
-            let taken = if wait {
-                Some((
-                    state.locks.take_rail(&self.rail),
-                    state.locks.take_runs(&self.runs),
-                ))
-            } else {
-                take_without_waiting(&self.rail)
-                    .and_then(|rail| Some((rail, take_without_waiting(&self.runs)?)))
-            };
-            let Some((rail, runs)) = taken else {
-                state.pending.store(true, Ordering::SeqCst);
-                return;
-            };
-            let before = state.view.load_full();
-            let view = self.build_view(&rail, &runs, before.as_deref());
-            drop((runs, rail));
-            state.view.store(Some(Arc::new(view)));
-            if !state.pending.load(Ordering::SeqCst) {
-                return;
-            }
+        let _gate = state
+            .publishing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if needed(state) {
+            let rail = state.locks.take_rail(&self.rail);
+            let runs = state.locks.take_runs(&self.runs);
+            self.store_view(rail, runs);
         }
+    }
+
+    fn store_view(
+        &self,
+        rail: MutexGuard<'_, rail::Rail>,
+        runs: MutexGuard<'_, HashMap<AgentId, Agent>>,
+    ) {
+        let state = &self.rail_view;
+        let moved = state.moved.load(Ordering::SeqCst);
+        let before = state.view.load_full();
+        let view = self.build_view(&rail, &runs, before.as_deref());
+        drop((runs, rail));
+        state.view.store(Some(Arc::new(view)));
+        state.published.store(moved, Ordering::SeqCst);
     }
 
     pub(crate) fn refreshed_tree(&self) -> Result<Vec<RailNode>, RpcError> {
-        self.rail_view.pending.store(true, Ordering::SeqCst);
-        self.publish(true);
+        self.publish(|_| true);
         self.view().tree.clone()
     }
 
@@ -134,7 +148,7 @@ impl Shared {
         if let Some(view) = self.rail_view.view.load_full() {
             return view;
         }
-        self.publish(true);
+        self.publish(|_| true);
         self.rail_view.view.load_full().unwrap_or_default()
     }
 }
