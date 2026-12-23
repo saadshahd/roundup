@@ -549,11 +549,15 @@ pub trait Module: Send + Sync {
 
 /// Decode request parameters; a bad shape is the caller's error.
 pub fn params<T: DeserializeOwned>(value: Value) -> Result<T, RpcError> {
-    serde_json::from_value(value).map_err(|err| {
-        RpcError::new(
-            crate::error::code::INVALID_PARAMS,
-            format!("invalid params: {err}"),
-        )
+    serde_path_to_error::deserialize(value).map_err(|err| {
+        let path = err.path().to_string();
+        let why = err.inner().to_string();
+        let message = if path != "." && why.starts_with("must ") {
+            format!("invalid params: {path} {why}")
+        } else {
+            format!("invalid params: {why}")
+        };
+        RpcError::new(crate::error::code::INVALID_PARAMS, message)
     })
 }
 
