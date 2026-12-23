@@ -18,7 +18,7 @@ rupd = { path = "../rupd" }
 serde = { workspace = true }
 serde_json.workspace = true
 shlex = "2.0.1"
-sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 tempfile.workspace = true
 time = { version = "0.3.55", features = ["parsing"] }
 thiserror.workspace = true

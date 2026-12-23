@@ -11,7 +11,6 @@ import { Field } from "../ui/Field";
 import { dismissable } from "../ink/recovery";
 import { DialogFailure } from "../ink/MountedLine";
 
-/** U4547b: retain the created identity before saving or starting, so retry resumes it. */
 export const CreateMode = (props: { onClose: () => void; onCreated: (id: string, request: string) => void; finalFocus: (id: string) => HTMLElement | null }) => {
   const { app, rail, drafts, project } = useConnectedProject();
   const destination = { surface: "mode-create", object: project.path, recipient: null };
@@ -56,7 +55,6 @@ export const CreateMode = (props: { onClose: () => void; onCreated: (id: string,
       let id = saved.id;
 
       if (id === null) {
-        // The created id is kept as a newer revision before the first one settles, so a retry resumes it.
         const made = await field.send(() => applying(async () => {
           const createdId = (await app.rpc("agent.createMode", { name: saved.name.trim(), prompt: saved.text })).id;
           field.keep({ ...saved, id: createdId }, null);

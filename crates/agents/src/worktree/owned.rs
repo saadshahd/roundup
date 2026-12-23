@@ -1,5 +1,3 @@
-//! U7186a: what an Agent's recorded file writes leave changed, per repository and branch.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -9,25 +7,15 @@ use rpc::RpcError;
 use super::landed::{checkout_of, main_checkout};
 use super::{Git, Worktree, failed, invalid};
 
-/// A repository's main checkout and the checkout of one of its git worktrees (`top`), keyed to the
-/// files of `top` the Agent wrote, relative to it.
 type Sites = BTreeMap<(PathBuf, PathBuf), BTreeSet<PathBuf>>;
 
-/// U8041a: the commit HEAD stood at before the Agent's first write, per checkout top.
 pub type Starts = Vec<(PathBuf, String)>;
 
 impl Git {
-    /// One group per repository and branch the absolute `edits` sit in, sorted by repo then branch.
-    /// Each group lists only the edited files that now differ from the merge base with the remote's
-    /// main (U7672b). A missing repository or an unreadable one is omitted. Runs no command that writes.
     pub fn owned_groups(&self, project: &Path, edits: &[String]) -> Vec<OwnedGroup> {
         self.owned_groups_since(project, edits, &[])
     }
 
-    /// U8041a: `owned_groups`, where a group on the default branch lists from the start commit
-    /// `starts` records for its checkout, else the one the branch's reflog recorded at the first write.
-    /// CWL1a, CWL1b: only repositories whose main checkout is `project` or below it, and no file the
-    /// Base's upstream holds (LR8672b) nor a group left with no file.
     pub fn owned_groups_since(
         &self,
         project: &Path,
@@ -50,22 +38,16 @@ impl Git {
         groups
     }
 
-    /// U8041a: the checkout `edit` sits in and the commit its HEAD stands at; none outside a
-    /// repository or before the first commit.
     pub fn start_of(&self, edit: &str) -> Option<(PathBuf, String)> {
         let (top, _) = self.locate(Path::new(edit), &mut HashMap::new())?;
         let head = self.commit_at(&top, "HEAD")?;
         Some((top, head))
     }
 
-    /// The canonical checkout roots the absolute `edits` sit in.
     pub fn written_tops(&self, edits: &[String]) -> Vec<PathBuf> {
         self.sites(edits).into_keys().map(|(_, top)| top).collect()
     }
 
-    /// U7853a: `path` as `agent.compareFile` reads it for an Agent with no Worktree: in the checkout
-    /// of the group `group` names, as Changes lists it, so `to` is never `Branch`. A group the
-    /// `edits` do not sit in is refused whatever the caller names; no path of the caller is opened.
     pub fn compare_group_file(
         &self,
         edits: &[String],
@@ -79,9 +61,6 @@ impl Git {
         self.compare_file_from(&top, path, to, Some(&base))
     }
 
-    /// U7955a: the checkout of the group `group` names, as a Worktree the reads that take one run
-    /// on: its HEAD's branch, and the base `agent.ownedChanges` lists from (U8119a).
-    /// Refused as `compare_group_file` refuses; no path of the caller is opened.
     pub fn group_worktree(
         &self,
         edits: &[String],
@@ -101,8 +80,6 @@ impl Git {
         })
     }
 
-    /// The checkout and written files the `edits` hold for `group`: a group is read as Changes,
-    /// not Branch.
     fn group_site(
         &self,
         edits: &[String],
@@ -131,8 +108,6 @@ impl Git {
             })
     }
 
-    /// U8041a, U8041b: the commit a group on `branch` lists from, and its name. On the default
-    /// branch it is where the Agent started; otherwise the merge base with the default branch.
     fn group_base(
         &self,
         top: &Path,
@@ -166,15 +141,11 @@ impl Git {
         Ok((base, name))
     }
 
-    /// U9463a: the start commit recorded for `top` when it is a repository's main checkout, where
-    /// no Worktree keeps the Agent's branch apart, so its committed writes still list.
     fn shared_start(&self, top: &Path, starts: &[(PathBuf, String)]) -> Option<String> {
         let start = starts.iter().find(|(each, _)| each == top)?.1.clone();
         (main_checkout(top).as_deref() == Some(top)).then_some(start)
     }
 
-    /// U8041a: for an Agent that started before starts were recorded, the commit `branch` stood at
-    /// when the oldest written file was last modified; the first write itself left no time.
     fn reflog_start(
         &self,
         top: &Path,
@@ -200,8 +171,6 @@ impl Git {
             .ok()
     }
 
-    /// LH25: the top of the linked git worktree holding the newest of `edits` (oldest first) whose
-    /// checkout still exists; a write in a main checkout or outside a repository is passed over.
     pub fn newest_checkout(&self, edits: &[String]) -> Option<PathBuf> {
         let mut tops = HashMap::new();
         edits.iter().rev().find_map(|edit| {
@@ -211,8 +180,6 @@ impl Git {
         })
     }
 
-    /// Where the absolute `edits` sit: per (main checkout, git worktree) the files written there.
-    /// Git runs once per folder and per repository, not once per edit.
     fn sites(&self, edits: &[String]) -> Sites {
         let (mut tops, mut commons) = (HashMap::new(), HashMap::<PathBuf, PathBuf>::new());
         let mut sites = Sites::new();
@@ -228,8 +195,6 @@ impl Git {
         sites
     }
 
-    /// The repository root holding `path` (canonical) and `path` relative to it; `tops` holds the
-    /// root already found for each folder.
     fn locate(
         &self,
         path: &Path,
@@ -252,7 +217,6 @@ impl Git {
         Some((top, rel))
     }
 
-    /// The repository's default branch: `origin/HEAD`, else `main`, else `master`, local then on `origin`.
     pub(super) fn default_branch(&self, top: &Path) -> Option<(String, String)> {
         if let Ok(full) = self.run(
             top,

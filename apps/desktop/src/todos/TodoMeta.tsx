@@ -34,7 +34,6 @@ export const TodoMeta = (props: {
 
   const priorities = copy.todoPriorities;
   const priorityLabel = () => priorities.find(priority => priority.value === props.todo.priority)?.label;
-  // R9119b: the first frame holds each closed popup's trigger box; its machine mounts a frame later.
   const blockerStub = (label: string) => <button type="button" tabindex={-1} aria-hidden="true" data-button="add" class="word todo-blocker-trigger" aria-label={label}><Icon name="branch" />{label}</button>;
 
   return <div class="todo-meta" aria-label={copy.todoDetails}>

@@ -323,7 +323,6 @@ export function createTodoUndo() {
   const serial = <A extends unknown[], T>(run: (...args: A) => Promise<T>) => (...args: A): Promise<T> => {
     setLine(draft => { draft.queued++; });
 
-    // The count drops in the tick the call settles, so a key on its failure line is not refused.
     // SAFETY: no timeout is set, so `add` resolves with the task's result, never `void`.
     return queue.add(async () => {
       try { return await run(...args); } finally { setLine(draft => { draft.queued--; }); }
