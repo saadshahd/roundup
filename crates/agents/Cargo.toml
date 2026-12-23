@@ -12,7 +12,7 @@ async-trait.workspace = true
 contracts = { path = "../contracts" }
 backon = "1"
 getrandom = "0.3"
-sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 notify = "8"
 provenance = { path = "../provenance" }
 storage = { path = "../storage" }
@@ -45,8 +45,7 @@ unicode-normalization = "0.1"
 url = "2"
 time = { version = "0.3.55", features = ["parsing", "formatting"] }
 lsp-server = "0.10.0"
-netstat2 = "0.11"
-quick_cache = "0.8.0"
+quick_cache = { version = "0.8.0", default-features = false, features = ["custom-hasher"] }
 arc-swap = "1.9.5"
 
 [target.'cfg(unix)'.dependencies]

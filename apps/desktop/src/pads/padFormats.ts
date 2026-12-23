@@ -42,7 +42,6 @@ const readCallout = (node: MarkdownNode, nodes: MarkdownNode[]) => {
   if (first.value) return;
   nodes[0]!.children!.shift();
 
-  // Crepe separates the marker's newline; retaining that break adds a blank line on save.
   if (nodes[0]!.children![0]?.type === "break") nodes[0]!.children!.shift();
 
   if (nodes.length > 1 && nodes[0]!.children!.length === 0) nodes.shift();

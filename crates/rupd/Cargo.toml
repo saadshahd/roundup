@@ -43,7 +43,7 @@ tokio = { workspace = true, features = ["process"] }
 cap-std = "4"
 thiserror.workspace = true
 walkdir = "2"
-sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 rustix = { version = "1", features = ["fs", "process", "time"] }
 pprof = { version = "0.15", default-features = false }
 findshlibs = "0.10"

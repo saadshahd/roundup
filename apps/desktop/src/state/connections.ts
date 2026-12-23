@@ -81,7 +81,6 @@ const createConnection = (path: string, deps: ConnectionDeps): Accessor<Connecti
   const owner = getOwner();
   let registration = new AbortController();
   onCleanup(() => registration.abort());
-  // A tab replaced with the same exit must not abort the registration a newer connect made.
   const exitOf = createMemo(() => tab()?.exit);
   createEffect(exitOf, exit => { if (exit) registration.abort(); });
 

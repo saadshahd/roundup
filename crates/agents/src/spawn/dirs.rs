@@ -33,9 +33,8 @@ pub(super) fn check(dirs: &[String], engine: Option<&str>, home: &Path) -> Resul
         }
         let resolved = crate::file_stream::real(path);
         if !bounds.iter().any(|bound| resolved.starts_with(bound)) {
-            return Err(refuse(
-                "is outside the temporary folder and the caller's worktree",
-            ));
+            let named: Vec<_> = bounds.iter().map(|b| b.display().to_string()).collect();
+            return Err(refuse(&format!("is outside {}", named.join(" and "))));
         }
     }
     Ok(())
@@ -62,6 +61,21 @@ mod tests {
         assert!(refused(&["relative"], home.path()).contains("absolute"));
         let dotdot = format!("{temp}/../../etc");
         assert!(refused(&[&dotdot], home.path()).contains("`..`"));
+    }
+
+    #[test]
+    fn sd7_a_refusal_names_the_accepted_temporary_and_worktree_paths() {
+        let home = tempfile::tempdir().unwrap();
+        let message = refused(&["/opt/zstack.XXXXXX"], home.path());
+        let temp = std::env::temp_dir().canonicalize().unwrap();
+        let worktree = home.path().canonicalize().unwrap();
+        assert!(message.contains("\"/opt/zstack.XXXXXX\""), "{message}");
+        assert!(message.contains(&temp.display().to_string()), "{message}");
+        assert!(
+            message.contains(&worktree.display().to_string()),
+            "{message}"
+        );
+        assert!(!message.contains("the temporary folder"), "{message}");
     }
 
     #[test]

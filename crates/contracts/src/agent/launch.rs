@@ -36,7 +36,7 @@ pub struct LaunchParams {
     #[specta(optional, type = std::collections::BTreeMap<String, specta_typescript::Unknown>)]
     pub settings: Option<serde_json::Value>,
     #[schemars(
-        description = "SD1: absolute folders the child may use besides its own, each under the system temporary\nfolder or the caller's worktree. They ride the vendor's `--add-dir` (SD2) and are kept for\nevery resume. `rup agent spawn --dir <path>` repeats it."
+        description = "SD1: absolute folders the child may use besides its own, each under the system temporary\nfolder or the caller's worktree. They ride the vendor's `--add-dir` (SD2) and are kept for\nevery resume. On Claude Code the launch records each as trusted, but where the vendor still asks,\nthe child stops on a trust prompt only the user can answer (SD6). `rup agent spawn --dir <path>` repeats it."
     )]
     #[serde(default, rename = "extraDirs", skip_serializing_if = "Vec::is_empty")]
     #[specta(optional, type = Vec<String>)]

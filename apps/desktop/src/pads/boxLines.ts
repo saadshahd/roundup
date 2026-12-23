@@ -14,7 +14,6 @@ export const boxesOf = (text: string): Map<string, Box> => {
   return boxes;
 };
 
-/** The source the renderers draw: Mermaid would wrap a box in an anchor of its own for each statement, and the Pad shows the link itself (DB2). */
 export const drawnSource = (text: string) =>
   text.includes("click") ? text.split("\n").filter((row) => !CLICK.test(row.replace(/\r$/, ""))).join("\n") : text;
 
@@ -92,8 +91,6 @@ type BoxElement = { id: string; text?: string; containerId?: string | null; isDe
 
 type BoxView = { scrollX: number; scrollY: number; zoom: { value: number } };
 
-/** DB2: a click on a box with a line or link shows them under the drawing; any other click on the drawing clears them (DB3). Excalidraw's view mode reports no hit, so the click's scene point is tested against the boxes.
- * Keyboard path: each box with a line or link has a focusable button over it, in scene order; Enter or Space picks it. `mark` places the buttons and the selection ground for the canvas view. */
 export const boxTargets = ({ host, surface, elements, boxes, view, editing }: {
   host: HTMLElement;
   surface: HTMLElement;
@@ -103,7 +100,6 @@ export const boxTargets = ({ host, surface, elements, boxes, view, editing }: {
   editing: () => boolean;
 }) => {
   const targets = new Map<BoxElement, HTMLElement>();
-  // A sibling of the surface: Excalidraw's React root clears its container on first render, so nothing appended there survives.
   const layer = Object.assign(document.createElement("div"), { className: "box-layer" });
   const place = boxPlace(host, boxes);
   let picked: BoxElement | undefined;

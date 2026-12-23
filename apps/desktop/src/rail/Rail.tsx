@@ -66,7 +66,6 @@ const toggled = <T,>(set: ReadonlySet<T>, member: T): ReadonlySet<T> =>
 
 const ROW_KEYS = new Map<string, RowKey>([["ArrowUp", "up"], ["ArrowDown", "down"], ["ArrowRight", "in"], ["ArrowLeft", "out"]]);
 
-// U41, U7276c: `⌥` with an arrow on a focused row moves it one call, and a chord with no move leaves the press as it was; ui-sdk's tree would take Alt+←/→ as collapse or expand of everything below it, so no press of these reaches it.
 const rowKeys = (element: HTMLElement, tree: () => DropRules & { rows: readonly TreeRow[] }, commit: (move: SortableMove) => void) => makeEventListener(element, "keydown", press => {
   const key = ROW_KEYS.get(press.key);
 
@@ -81,7 +80,6 @@ const rowKeys = (element: HTMLElement, tree: () => DropRules & { rows: readonly 
   commit({ id, ...move });
 }, { capture: true });
 
-// U5531b, U5991a: reports the row inside `element` that holds focus, so one that leaves hands its focus to the nearest row left. ui-sdk's tree reports only the keyboard's moves, and a press or a `focus()` call moves focus too.
 const trackFocus = (element: HTMLElement, report: (id: string | null) => void) => {
   makeEventListener(element, "focusin", press => report(press.target instanceof Element ? press.target.closest<HTMLElement>(ROW)?.dataset.id ?? null : null));
   makeEventListener(element, "focusout", press => { if (press.relatedTarget instanceof Node && !element.contains(press.relatedTarget)) report(null); });
@@ -98,11 +96,6 @@ const focusFirstRowUnlessMoved = (tree: () => HTMLElement | undefined) => queueM
 
 const selectsAll = (details: { reason: string; event?: Event | undefined }) => details.reason === "list-navigation" && details.event instanceof KeyboardEvent && (details.event.metaKey || details.event.ctrlKey) && !details.event.shiftKey && !details.event.altKey && details.event.key.toLowerCase() === "a";
 
-/**
- * The rows a tree change leaves selected: a plain press replaces them with the row it pressed. The tree's select-all counts
- * section and fold branches, which no selection holds, so it never finds everything chosen; with every chosen row already
- * selected, select-all clears instead.
- */
 const rowsAfterChange = (next: string[], details: { reason: string; event?: Event | undefined }, current: string[], selectable: (id: string) => boolean): string[] => {
   const pressed = replacesSelection(details) ? next.find(id => !current.includes(id)) ?? current.find(id => !next.includes(id)) : undefined;
   const chosen = (pressed === undefined ? next : [pressed]).filter(selectable);
@@ -110,7 +103,6 @@ const rowsAfterChange = (next: string[], details: { reason: string; event?: Even
   return selectsAll(details) && chosen.every(id => current.includes(id)) ? [] : chosen;
 };
 
-/** macOS Ctrl-click opens the menu: its press and its compatibility click, which may come without ctrlKey, must not focus, toggle or open a row. */
 const ctrlClickGuard = () => {
   let armed = false;
 
@@ -131,7 +123,6 @@ const ctrlClickGuard = () => {
       armed = false;
       swallow(event);
     },
-    // A native menu may consume the compatibility click; the next key activates as usual.
     disarm: () => { armed = false; },
   };
 };
@@ -272,7 +263,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const rowElement = (id: string) => container()?.querySelector<HTMLElement>(`${ROW}[data-id="${CSS.escape(id)}"]`) ?? undefined;
 
   const [focused, setFocused] = createSignal<string | null>(null);
-  // The row that unmounted while it had focus. ui-sdk's tree has moved focus to the row's parent by the time the rows settle, so `focused` no longer names it.
   let unmounted: string | null = null;
 
   createEffect(rows, current => untrack(() => {
@@ -605,7 +595,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   registerKeys({ kind: "region", element: container }, [rename()]);
   registerKeys({ kind: "app" }, [rename(strandedRow), ...strandedRowKeys({ nodes: () => rail.nodes, ids: nodeIds, selected: rail.selected, collapsed: rail.collapsed, active: () => daemonExit() === null, toggle: rail.toggleCollapsed, go: next => { setSelected([next]); rail.select(next); focusRow(next); } })]);
 
-  /** Restoring must not scroll before the window has placed focus (U100). */
   createEffect(
     rail.selected,
     (id) => {

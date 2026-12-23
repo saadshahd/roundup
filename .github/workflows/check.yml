@@ -830,7 +830,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: .github/ci
+          sparse-checkout: .github
       - { name: CI12056a red tests of main, id: red, if: "github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch'", continue-on-error: true, uses: ./.github/actions/main-red-tests }
       - env:
           GH_TOKEN: ${{ github.token }}
