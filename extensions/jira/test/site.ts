@@ -138,7 +138,7 @@ export const writing = (fail: string | null = null): Send & { calls: string[] } 
 		const url = new URL(to);
 		const move = /^\/rest\/api\/3\/issue\/([^/]+)\/transitions$/.exec(url.pathname);
 
-		if (move !== null && init.method !== "POST") return Response.json({ transitions: statuses.map((status) => ({ id: `t-${status}`, name: `Go ${status}`, to: { name: status } })) });
+		if (move !== null && init.method !== "POST") return Response.json({ transitions: statuses.map((status) => ({ id: `t-${status}`, name: `Go ${status}`, to: { name: status, statusCategory: { key: status === "To Do" ? "new" : status === "Done" ? "done" : "indeterminate" } } })) });
 
 		const call = move !== null ? `move ${move[1]} ${String(JSON.parse(String(init.body)).transition.id).slice(2)}` : url.pathname === "/rest/agile/1.0/sprint/48/issue" && init.method === "POST" ? `add ${JSON.parse(String(init.body)).issues.join(",")}` : null;
 

@@ -64,7 +64,7 @@ describe("JR1", () => {
 		const { apiToken: _, ...settings } = ACCESS;
 		const $: Dollar = { settings: { get: async () => settings, secret }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }), worktreeState: async () => ({}) }, todos: TODOS, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
 		const hooks: Selected[] = [];
-		const on = (_event: string, _spec: { name: string } | Selected | ((dollar: Dollar, frame: { action: string; args: object }) => Promise<void>), hook?: Selected) => (hook === undefined ? {} : { hooks: hooks.push(hook) });
+		const on = (_event: string, _spec: { name: string } | Selected | ((dollar: Dollar, frame: { action: string; args: object }) => Promise<Said | void>), hook?: Selected) => (hook === undefined ? {} : { hooks: hooks.push(hook) });
 
 		vi.stubGlobal("fetch", send);
 		register(Object.assign(on, { show: async () => {} }), null, $);
@@ -79,15 +79,15 @@ describe("JR1", () => {
 	const bundled = (settings: Partial<Access>) => {
 		type Dollar = Parameters<typeof register>[2];
 
-		type Selected = (dollar: Dollar, request: { args: { selected: boolean } }) => Promise<void>;
+		type Selected = (dollar: Dollar, request: { args: { selected: boolean } }) => Promise<Said | void>;
 
 		const { apiToken, ...rest } = { ...ACCESS, ...settings };
 		const shown: Panel[] = [];
 		const specs: { name: string; args?: unknown }[] = [];
 		const hooks: Selected[] = [];
-		const $: Dollar = { settings: { get: async () => rest, secret: async () => apiToken }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }) }, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
+		const $: Dollar = { settings: { get: async () => rest, secret: async () => apiToken }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }), worktreeState: async () => ({}) }, todos: TODOS, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
 
-		const on = (_event: string, spec: { name: string; args?: unknown } | Selected | ((dollar: Dollar, frame: { action: string; args: object }) => Promise<void>), hook?: Selected) => {
+		const on = (_event: string, spec: { name: string; args?: unknown } | Selected | ((dollar: Dollar, frame: { action: string; args: object }) => Promise<Said | void>), hook?: Selected) => {
 			if (hook !== undefined && "name" in spec) specs.push(spec);
 
 			return hook === undefined ? {} : { hooks: hooks.push(hook) };
@@ -467,29 +467,6 @@ describe("JR9", () => {
 	});
 });
 
-const writing = (fail: string | null = null): Send & { calls: string[] } => {
-	const base = serve();
-	const calls: string[] = [];
-	const statuses = ["Doing", "To Do", "Code Review", "Verify", "Done"];
-
-	const send: Send = async (to, init) => {
-		const url = new URL(to);
-		const move = /^\/rest\/api\/3\/issue\/([^/]+)\/transitions$/.exec(url.pathname);
-
-		if (move !== null && init.method !== "POST") return Response.json({ transitions: statuses.map((status) => ({ id: `t-${status}`, name: `Go ${status}`, to: { name: status, statusCategory: { key: status === "To Do" ? "new" : status === "Done" ? "done" : "indeterminate" } } })) });
-
-		const call = move !== null ? `move ${move[1]} ${String(JSON.parse(String(init.body)).transition.id).slice(2)}` : url.pathname === "/rest/agile/1.0/sprint/48/issue" && init.method === "POST" ? `add ${JSON.parse(String(init.body)).issues.join(",")}` : null;
-
-		if (call === null) return base(to, init);
-
-		calls.push(call);
-
-		return call.includes(fail ?? "\0") ? Response.json({ errorMessages: ["boom: no such transition"] }, { status: 400 }) : new Response(null, { status: 204 });
-	};
-
-	return Object.assign(send, { calls });
-};
-
 const flat = (items: readonly MenuItem[] | null | undefined): MenuItem[] => (items ?? []).flatMap((item) => (item.kind === "submenu" ? [item, ...flat(item.items)] : [item]));
 
 const menuOf = (panel: Panel, id: string): MenuItem[] => {
@@ -764,10 +741,10 @@ describe("JR26", () => {
 	it("jr26_a_drop_arrives_as_the_extensions_click", async () => {
 		type Dollar = Parameters<typeof register>[2];
 
-		type Hook = (dollar: Dollar, frame: { action: string; args: { selected: boolean; card?: string; column?: string } }) => Promise<void>;
+		type Hook = (dollar: Dollar, frame: { id?: number; event?: string; answer?: string | null; action?: string; args?: { selected?: boolean; card?: string; column?: string } }) => Promise<Said | void>;
 
 		const exec = writing();
-		const $: Dollar = { settings: { get: async () => ({ site: ACCESS.site, email: ACCESS.email, projectKey: ACCESS.projectKey }), secret: async () => ACCESS.apiToken }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }) }, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
+		const $: Dollar = { settings: { get: async () => ({ site: ACCESS.site, email: ACCESS.email, projectKey: ACCESS.projectKey }), secret: async () => ACCESS.apiToken }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }), worktreeState: async () => ({}) }, todos: TODOS, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
 		const hooks = new Map<string, Hook>();
 		const on = (event: string, spec: { name: string; label: string } | Hook, hook?: Hook) => ({ hooks: hooks.has(event) ? hooks : hooks.set(event, hook ?? ("label" in spec ? async () => {} : spec)) });
 
