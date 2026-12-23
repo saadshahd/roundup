@@ -837,7 +837,7 @@ mod tests {
         let typed = dir.path().join("typed");
         let (arrived, parked) = tokio::sync::oneshot::channel();
         let arrived = Arc::new(std::sync::Mutex::new(Some(arrived)));
-        let (release, released) = tokio::sync::mpsc::unbounded_channel();
+        let (release, released) = tokio::sync::mpsc::channel(1);
         let released = Arc::new(tokio::sync::Mutex::new(released));
         let terminals = Arc::new(
             Terminals::open(dir.path(), Bus::new())
@@ -869,7 +869,7 @@ mod tests {
         parked.await.unwrap();
         // Hold Terminal publication after process exit: cleanup must still await its event.
         let premature = tokio::time::timeout(crate::KILL_WAIT_BOUND / 2, &mut stopping).await;
-        release.send(()).unwrap();
+        release.try_send(()).unwrap();
         assert!(premature.is_err(), "stop returned before Terminal exit");
         stopping.await.unwrap().unwrap();
 
