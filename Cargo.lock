@@ -50,6 +50,7 @@ dependencies = [
  "nix",
  "notify",
  "procfs",
+ "proptest",
  "provenance",
  "pulldown-cmark",
  "regex",

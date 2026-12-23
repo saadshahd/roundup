@@ -104,6 +104,7 @@ type After = {
   "board/EditParams": import("./generated/board/EditParams").EditParams;
   "board/EditResult": import("./generated/board/EditResult").EditResult;
   "board/PresenceParams": import("./generated/board/PresenceParams").PresenceParams;
+  "board/BoardReadParams": import("./generated/board/BoardReadParams").BoardReadParams;
   "board/ReadParams": import("./generated/board/ReadParams").ReadParams;
   "deliverable/Deliverable": import("./generated/deliverable/Deliverable").Deliverable;
   "deliverable/DeliverableId": import("./generated/deliverable/DeliverableId").DeliverableId;

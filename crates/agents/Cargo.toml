@@ -66,6 +66,7 @@ nix = { version = "0.28", default-features = false, features = ["mman"] }
 terminal = { path = "../terminal", features = ["test-support"] }
 agents = { path = ".", features = ["test-support"] }
 stats_alloc = "0.1"
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 messages = { path = "../messages" }
 tokio = { workspace = true, features = ["test-util"] }
 
