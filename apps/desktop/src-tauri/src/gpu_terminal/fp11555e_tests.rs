@@ -17,11 +17,11 @@ fn fp11555e_a_hidden_gpu_terminal_holds_no_drawable_and_keeps_its_session() {
             json!({ "terminalId": "fp" }),
         )
     };
-    let held = || {
+    let live_px = || {
         state
             .manager()
             .get("fp")
-            .map(|handle| handle.drawing().held_target_px())
+            .map(|handle| handle.drawing().live_target_px())
     };
 
     assert!(
@@ -45,7 +45,7 @@ fn fp11555e_a_hidden_gpu_terminal_holds_no_drawable_and_keeps_its_session() {
         .get("fp")
         .map(|handle| handle.drawing().render_rgba().is_ok());
     assert_eq!(drew, Some(true));
-    assert!(held().is_some_and(|px| px > 0));
+    assert!(live_px().is_some_and(|px| px > 0));
     let before = screen(&window);
 
     for hide_rect in [live.clone(), zero] {
@@ -57,7 +57,7 @@ fn fp11555e_a_hidden_gpu_terminal_holds_no_drawable_and_keeps_its_session() {
             )
             .is_ok()
         );
-        assert_eq!(held(), Some(0));
+        assert_eq!(live_px(), Some(0));
         assert_eq!(screen(&window), before);
     }
 
@@ -75,5 +75,5 @@ fn fp11555e_a_hidden_gpu_terminal_holds_no_drawable_and_keeps_its_session() {
         .get("fp")
         .map(|handle| handle.drawing().render_rgba().is_ok());
     assert_eq!(redrew, Some(true));
-    assert!(held().is_some_and(|px| px > 0));
+    assert!(live_px().is_some_and(|px| px > 0));
 }

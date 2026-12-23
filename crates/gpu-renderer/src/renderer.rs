@@ -236,7 +236,7 @@ impl GpuTerminalRenderer {
     }
 
     #[must_use]
-    pub fn held_target_px(&self) -> u64 {
+    pub fn live_target_px(&self) -> u64 {
         let offscreen = self.offscreen.as_ref().map_or(0, |target| {
             let (w, h) = target.dimensions();
             u64::from(w) * u64::from(h)
