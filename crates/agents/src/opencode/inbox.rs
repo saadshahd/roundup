@@ -93,6 +93,7 @@ mod tests {
     use super::*;
     use std::os::unix::net::UnixListener;
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn serve(reply: &'static str) -> (tempfile::TempDir, PathBuf, std::thread::JoinHandle<String>) {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();

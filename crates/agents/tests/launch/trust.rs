@@ -142,6 +142,7 @@ fn a13_a_missing_agents_directory_is_created_as_before() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn a4_concurrent_spawns_each_get_their_cwd_trusted() {
     let s = setup();
     let launcher = Arc::new(s.launcher());
@@ -305,6 +306,7 @@ fn a4_a_leftover_at_the_old_fixed_temp_path_does_not_stop_trust() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn a4_trust_waits_while_claude_holds_its_config_lock() {
     let s = setup();
     std::fs::write(&s.claude_json, "{}").unwrap();

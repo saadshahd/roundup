@@ -13,6 +13,7 @@ use rpc::Client;
 use serde_json::{Value, json};
 
 #[tokio::main]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn main() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");

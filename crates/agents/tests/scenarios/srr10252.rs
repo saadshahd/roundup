@@ -43,6 +43,7 @@ async fn srr10252a_a_stopped_reviewer_row_survives_a_reread_and_a_reopen() {
     assert_eq!(row(f.tree().await), before);
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn failed_resume() -> (Fixture, String, rpc::RpcError) {
     let f = Fixture::running(FAKE);
     let (id, _) = idle_job(&f, "job").await;

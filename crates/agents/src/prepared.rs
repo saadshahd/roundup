@@ -108,6 +108,7 @@ impl Agents {
         Ok((!prepared.enrolled.is_empty()).then_some(prepared))
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn set_prepared(&self, prepared: Prepared) -> Result<(), RpcError> {
         if prepared.readiness.as_deref() == Some("") || prepared.setup.as_deref() == Some("") {
             return Err(invalid("readiness and setup must not be empty"));
@@ -184,6 +185,7 @@ impl Agents {
         Ok(())
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn prepare_directory(&self, path: &str) -> Result<(), RpcError> {
         let config = self.shared.rail().get_prepared()?;
         let canonical = Path::new(path)
@@ -235,6 +237,7 @@ impl Agents {
         }
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn assign_prepared(
         &self,
         id: &str,
@@ -339,6 +342,7 @@ impl Agents {
         )))
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn undo_prepared(&self, id: &str, plan: &worktree::Provision) {
         let (git, project) = self
             .shared

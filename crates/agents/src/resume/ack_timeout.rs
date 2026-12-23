@@ -61,6 +61,7 @@ impl Agents {
         )))
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn apply_spooled_start(&self, id: &str, attempt: &Ordinal) {
         let agent = id.to_owned();
         let found = tokio::task::spawn_blocking(move || {

@@ -97,6 +97,7 @@ fn rupd() -> PathBuf {
     bin
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn start(project: &Path, data: &Path, config: &Path) -> rupd_harness::Rupd {
     let data = data.to_owned();
     let config = config.to_owned();
