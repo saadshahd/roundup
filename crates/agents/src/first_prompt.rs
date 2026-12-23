@@ -123,6 +123,7 @@ impl Shared {
         id: &str,
         attempt: &str,
         text: &str,
+        note: u32,
     ) -> Option<Result<(), SteerError>> {
         let started = self.until_start(id, attempt, |now| now.is_none_or(|(started, ..)| started));
         let _ = tokio::time::timeout(self.first_prompt_bound, started).await;
@@ -153,10 +154,21 @@ impl Shared {
             written: None,
             retry_enter: true,
         };
-        Some(
-            self.prompt(id, text, Some(attempt), true, false, Some(record))
-                .await,
-        )
+        // U9571e: a note still held is written at the next idle, so the same text would run twice.
+        let taken_back = self.wiring.take_back(note).await.unwrap_or_else(|err| {
+            log::warn!("agents: the held note of {id} was not taken back: {err}");
+            false
+        });
+        let typed = self
+            .prompt(id, text, Some(attempt), true, false, Some(record))
+            .await;
+        if taken_back && matches!(typed, Err(SteerError::Refused(_))) {
+            let again = self
+                .coordinate(Actor::daemon(), id, Some(attempt), text.to_owned())
+                .await;
+            return Some(again.map(drop));
+        }
+        Some(typed)
     }
 
     fn start_of(&self, id: &str, attempt: &str) -> Option<(bool, u64, u64)> {

@@ -530,7 +530,20 @@ impl agents::Wiring for DaemonWiring {
                 serde_json::json!({"to": id, "kind": "note", "body": text}),
             )
             .await
-            .map(|_| agents::Delivery::Sent)
+            .and_then(|sent| serde_json::from_value(sent).map_err(RpcError::internal))
+            .map(|sent: contracts::message::Message| agents::Delivery::Sent(sent.id))
+    }
+
+    async fn take_back(&self, message: u32) -> Result<bool, RpcError> {
+        let Some(messages) = self.messages.get() else {
+            return Err(RpcError::internal("Messages are not open yet"));
+        };
+        let ctx = Ctx {
+            actor: Actor::daemon(),
+            bus: self.bus.clone(),
+            touches: Arc::clone(&self.touches),
+        };
+        Ok(messages.take_back(&ctx, message).await?)
     }
 
     async fn inbox_listening(&self, id: String) -> bool {
