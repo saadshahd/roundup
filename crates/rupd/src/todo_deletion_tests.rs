@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::*;
 
 fn without_updated_at(mut value: Value) -> Value {

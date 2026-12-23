@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::spawn::{OTHER_TERMINALS, check_program};
 use super::*;
 

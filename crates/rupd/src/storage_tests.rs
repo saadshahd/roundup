@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use rusqlite::Connection;
 use rusqlite_migration::Migrations;
 use std::path::Path;
