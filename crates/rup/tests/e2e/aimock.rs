@@ -30,7 +30,6 @@ impl Model {
         )
     }
 
-    #[allow(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub fn start_at(fixture: &Path) -> Self {
         let mut command = Command::new(package_bin("llmock"));
         command
@@ -59,7 +58,7 @@ impl Model {
             .expect("pinned aimock starts after pnpm install");
         let lines = BufReader::new(child.stdout.take().unwrap());
         let (listening, url) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
+        agents::lane::thread("aimock-listen", move || {
             for line in lines.lines().map_while(Result::ok) {
                 if let Some((_, url)) = line.split_once("listening on ") {
                     let _ = listening.send(url.to_owned());

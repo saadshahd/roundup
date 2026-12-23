@@ -165,7 +165,6 @@ fn approves(said: Option<&str>) -> bool {
 }
 
 impl Shared {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) fn advise_permission(
         &self,
         open: &mut Vec<Prompt>,
@@ -210,39 +209,43 @@ impl Shared {
             let Some(shared) = shared.me.upgrade() else {
                 return Ok(());
             };
-            tokio::task::spawn_blocking(move || {
-                let decider = Decider::slotted(shared.decide.clone());
-                if let Some(mut asked) = asked
-                    && let Some(said) = asked.said.take()
-                {
-                    if decider.mode(Point::PermissionAdvice) == Some(Mode::On) {
-                        shared.ask_advisor(&id, said, std::mem::take(&mut asked.state));
-                    } else {
-                        said.send_replace(Some(OFF.to_owned()));
-                    }
-                }
-                if answered.is_empty() || shared.is_door(&id) {
-                    return;
-                }
-                let log = decider
-                    .log_path()
-                    .unwrap_or_else(|| shared.rail_view.data_dir.join("decide.log"));
-                for (prompt, answer) in answered {
-                    let said = prompt.verdict.borrow().clone();
-                    if said.as_deref() == Some(OFF) {
-                        continue;
-                    }
-                    let record = format!(
-                        "agent={id} tool={} input={} answer={answer}",
-                        prompt.tool, prompt.input
-                    );
-                    log_shadow(
-                        &log,
-                        Point::PermissionAdvice,
-                        &record,
-                        said.as_deref().unwrap_or("late"),
-                    );
-                }
+            tokio::spawn(async move {
+                let _ = crate::lane::unlaned()
+                    .joined(move || {
+                        let decider = Decider::slotted(shared.decide.clone());
+                        if let Some(mut asked) = asked
+                            && let Some(said) = asked.said.take()
+                        {
+                            if decider.mode(Point::PermissionAdvice) == Some(Mode::On) {
+                                shared.ask_advisor(&id, said, std::mem::take(&mut asked.state));
+                            } else {
+                                said.send_replace(Some(OFF.to_owned()));
+                            }
+                        }
+                        if answered.is_empty() || shared.is_door(&id) {
+                            return;
+                        }
+                        let log = decider
+                            .log_path()
+                            .unwrap_or_else(|| shared.rail_view.data_dir.join("decide.log"));
+                        for (prompt, answer) in answered {
+                            let said = prompt.verdict.borrow().clone();
+                            if said.as_deref() == Some(OFF) {
+                                continue;
+                            }
+                            let record = format!(
+                                "agent={id} tool={} input={} answer={answer}",
+                                prompt.tool, prompt.input
+                            );
+                            log_shadow(
+                                &log,
+                                Point::PermissionAdvice,
+                                &record,
+                                said.as_deref().unwrap_or("late"),
+                            );
+                        }
+                    })
+                    .await;
             });
             Ok(())
         }))

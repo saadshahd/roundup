@@ -56,13 +56,13 @@ impl PsSnapshot {
 }
 
 impl crate::Shared {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn ps_rows(&self, max_age: Duration) -> io::Result<PsSnapshot> {
         let me = self
             .me
             .upgrade()
             .ok_or_else(|| io::Error::other("the Daemon is stopping"))?;
-        tokio::task::spawn_blocking(move || me.scan.table.read(&*me.clock, max_age))
+        crate::lane::unlaned()
+            .joined(move || me.scan.table.read(&*me.clock, max_age))
             .await
             .map_err(io::Error::other)?
     }

@@ -209,7 +209,6 @@ fn answer(fake: &Fake, result: Result<(), String>) {
     *fake.held.as_ref().unwrap().lock().unwrap() = Some(result);
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn raise_two_during_the_prompt(
     fake: &Arc<Fake>,
     result: Result<(), String>,
@@ -218,9 +217,10 @@ fn raise_two_during_the_prompt(
     let calls: Vec<_> = (0..2)
         .map(|_| {
             let alerts = alerts.clone();
-            std::thread::spawn(move || {
+            agents::lane::thread("test", move || {
                 alerts.raise(&serde_json::from_value(request(true, false)).unwrap())
             })
+            .unwrap()
         })
         .collect();
     std::thread::sleep(Duration::from_millis(300));

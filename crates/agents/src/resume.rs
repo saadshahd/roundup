@@ -309,7 +309,6 @@ impl Agents {
     }
 
     /// FOP5978d and A21: the Worktree or folder the saved conversation continues in is usable.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn verify_resume_cwd(&self, id: &str, saved_cwd: &str) -> Result<(), RpcError> {
         let worktree = self.shared.worktree_of(id)?;
         match &worktree {
@@ -325,13 +324,14 @@ impl Agents {
                     .for_spawn_step()
                     .at(worktree.location.as_ref(), self.project_dir());
                 let own = worktree.clone();
-                let followed = tokio::task::spawn_blocking(move || {
-                    // AF8717e: an ended Agent's folder was released; resume makes it again.
-                    git.make_again(&project, &own)?;
-                    git.verify_resumable(&project, &own)
-                })
-                .await
-                .unwrap_or_else(|err| Err(RpcError::internal(err)))?;
+                let followed = crate::lane::unlaned()
+                    .joined(move || {
+                        // AF8717e: an ended Agent's folder was released; resume makes it again.
+                        git.make_again(&project, &own)?;
+                        git.verify_resumable(&project, &own)
+                    })
+                    .await
+                    .unwrap_or_else(|err| Err(RpcError::internal(err)))?;
                 if let Some(branch) = followed {
                     let node = crate::rail::agent_id(id)?;
                     (self.shared.rail().follow_worktree_branch(node, &branch))
@@ -648,7 +648,6 @@ impl Shared {
         );
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn resume_effect(
         &self,
         phase: &'static str,
@@ -658,7 +657,8 @@ impl Shared {
             return Ok(());
         };
         let terminal = terminal.to_owned();
-        tokio::task::spawn_blocking(move || observer(phase, &terminal))
+        crate::lane::unlaned()
+            .joined(move || observer(phase, &terminal))
             .await
             .map_err(RpcError::internal)?
     }

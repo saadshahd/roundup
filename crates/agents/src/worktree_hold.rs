@@ -4,11 +4,10 @@ use crate::pr_checks::Evidence;
 use crate::worktree::{Changes, Fold, WorktreeError};
 use contracts::agent::{WorktreeCi, WorktreeCiState, WorktreePr, WorktreeStateEvent};
 use std::collections::HashSet;
-use tokio::sync::{Notify, OwnedMutexGuard, Semaphore};
+use tokio::sync::{Notify, OwnedMutexGuard};
 
 const QUIET: Duration = Duration::from_millis(250);
 const PENDING: Duration = Duration::from_secs(60);
-const FOLDS: usize = 3;
 
 struct Kept {
     record: contracts::agent::Worktree,
@@ -35,11 +34,11 @@ pub(super) struct Holds {
     opens: Arc<std::sync::atomic::AtomicUsize>,
 }
 
-struct Folds(Arc<Semaphore>);
+struct Folds(crate::lane::Lane);
 
 impl Default for Folds {
     fn default() -> Self {
-        Self(Arc::new(Semaphore::new(FOLDS)))
+        Self(crate::lane::Lane::new(crate::lane::FOLDS))
     }
 }
 
@@ -320,25 +319,16 @@ impl Shared {
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn on_fold<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, RpcError> {
-        let place = self
-            .worktree_holds
+        self.worktree_holds
             .folds
             .0
-            .clone()
-            .acquire_owned()
+            .joined(work)
             .await
-            .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?;
-        tokio::task::spawn_blocking(move || {
-            let _place = place;
-            work()
-        })
-        .await
-        .map_err(joined)
+            .map_err(joined)
     }
 
     async fn folded(
@@ -363,7 +353,6 @@ impl Shared {
             .ok())
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn compute_worktree_state(
         &self,
         id: &str,
@@ -384,13 +373,15 @@ impl Shared {
                 let (git, project) = self.git.bounded().at(location.as_ref(), &self.project_dir);
                 let agent = id.to_owned();
                 let worktree = worktree::Worktree::of(id, &record, location);
-                tokio::task::spawn_blocking(move || {
-                    let state = git.state_of(&project, &agent, &worktree, fresh)?;
-                    let head = git.reference(&project, &format!("refs/heads/{}", worktree.branch));
-                    Ok::<_, RpcError>((state, head.ok().flatten()))
-                })
-                .await
-                .map_err(joined)??
+                crate::lane::unlaned()
+                    .joined(move || {
+                        let state = git.state_of(&project, &agent, &worktree, fresh)?;
+                        let head =
+                            git.reference(&project, &format!("refs/heads/{}", worktree.branch));
+                        Ok::<_, RpcError>((state, head.ok().flatten()))
+                    })
+                    .await
+                    .map_err(joined)??
             }
         };
         if self.node(id)?.worktree() != Some(record.clone()) {
@@ -641,7 +632,6 @@ impl Shared {
             .collect()
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn start_asks(&self) {
         let holds = &self.worktree_holds;
         let asks = std::mem::take(&mut *holds.asks.lock().unwrap_or_else(|e| e.into_inner()));
@@ -672,14 +662,18 @@ impl Shared {
             tokio::spawn(async move {
                 let asked = me.clone();
                 let ask_id = id.clone();
-                let result = tokio::task::spawn_blocking(move || {
-                    if let Some(shared) = asked.upgrade() {
-                        shared
-                            .github
-                            .ask(&ask_id, Path::new(&record.path), &record.branch, now);
-                    }
-                })
-                .await;
+                let result = crate::lane::unlaned()
+                    .joined(move || {
+                        if let Some(shared) = asked.upgrade() {
+                            shared.github.ask(
+                                &ask_id,
+                                Path::new(&record.path),
+                                &record.branch,
+                                now,
+                            );
+                        }
+                    })
+                    .await;
                 if let Err(err) = result {
                     log::warn!("agents: GitHub ask for {id} failed: {err}");
                 }

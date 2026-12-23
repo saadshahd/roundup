@@ -284,7 +284,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn tl8932c_publish_releases_the_screen_lock_before_the_log_append() {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Terminals::open(dir.path(), rpc::Bus::new()).unwrap();
@@ -293,40 +292,42 @@ mod tests {
         let seen = Arc::clone(&screen);
         let received = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counted = Arc::clone(&received);
-        let listening = std::thread::spawn(move || {
-            let mut free = Vec::with_capacity(256);
-            while let Ok(chunk) = listener.blocking_recv() {
-                free.push((chunk.len as usize, seen.try_lock().is_ok()));
-                counted.fetch_add(1, Ordering::SeqCst);
+        let (free, allocated) = std::thread::scope(|scope| {
+            let listening = scope.spawn(move || {
+                let mut free = Vec::with_capacity(256);
+                while let Ok(chunk) = listener.blocking_recv() {
+                    free.push((chunk.len as usize, seen.try_lock().is_ok()));
+                    counted.fetch_add(1, Ordering::SeqCst);
+                }
+                free
+            });
+            let chunk: Vec<u8> = b"x\r".iter().copied().cycle().take(8192).collect();
+            let mut published = 0;
+            let mut publish = |data: &[u8]| {
+                publish(
+                    &terminals.shared,
+                    1,
+                    slots::Slot::VACANT,
+                    data,
+                    &OnceLock::new(),
+                    &screen,
+                    &output,
+                )
+                .unwrap();
+                published += 1;
+                while received.load(Ordering::SeqCst) < published {
+                    std::thread::yield_now();
+                }
+            };
+            for _ in 0..200 {
+                publish(&chunk);
             }
-            free
-        });
-        let chunk: Vec<u8> = b"x\r".iter().copied().cycle().take(8192).collect();
-        let mut published = 0;
-        let mut publish = |data: &[u8]| {
-            publish(
-                &terminals.shared,
-                1,
-                slots::Slot::VACANT,
-                data,
-                &OnceLock::new(),
-                &screen,
-                &output,
-            )
-            .unwrap();
-            published += 1;
-            while received.load(Ordering::SeqCst) < published {
-                std::thread::yield_now();
-            }
-        };
-        for _ in 0..200 {
+            let region = Region::new(ALLOCATOR);
             publish(&chunk);
-        }
-        let region = Region::new(ALLOCATOR);
-        publish(&chunk);
-        let allocated = region.change().allocations;
-        drop(output);
-        let free = listening.join().unwrap();
+            let allocated = region.change().allocations;
+            drop(output);
+            (listening.join().unwrap(), allocated)
+        });
         assert_eq!(free.len(), 201);
         assert!(free.iter().all(|(len, free)| *len == 8192 && *free));
         #[cfg(not(feature = "ghostty-vt"))]
@@ -336,18 +337,16 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn tl8932e_a_snapshot_cut_never_lies_beyond_the_log() {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Terminals::open(dir.path(), rpc::Bus::new()).unwrap();
         let screen = Arc::new(Mutex::new(ScreenState::new(80, 24)));
         let (output, _listener) = broadcast::channel::<Chunk>(256);
-        let publishing = {
-            let (shared, screen) = (Arc::clone(&terminals.shared), Arc::clone(&screen));
-            std::thread::spawn(move || {
+        std::thread::scope(|scope| {
+            let publishing = scope.spawn(|| {
                 for _ in 0..2000 {
                     publish(
-                        &shared,
+                        &terminals.shared,
                         1,
                         slots::Slot::VACANT,
                         b"hello\r\n",
@@ -357,14 +356,14 @@ mod tests {
                     )
                     .unwrap();
                 }
-            })
-        };
-        while !publishing.is_finished() {
-            let state = screen.lock().unwrap();
-            let after = Terminals::settled_after(&state).unwrap();
-            assert_eq!(after, state.after);
-            state.log.lock().unwrap().raw(after).unwrap();
-        }
-        publishing.join().unwrap();
+            });
+            while !publishing.is_finished() {
+                let state = screen.lock().unwrap();
+                let after = Terminals::settled_after(&state).unwrap();
+                assert_eq!(after, state.after);
+                state.log.lock().unwrap().raw(after).unwrap();
+            }
+            publishing.join().unwrap();
+        });
     }
 }

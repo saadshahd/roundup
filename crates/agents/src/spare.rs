@@ -196,10 +196,12 @@ impl Shared {
         self.release_spare(spare);
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn refresh_remote(&self) {
         let (git, project) = (self.git.clone(), self.project_dir.clone());
-        if let Ok(Err(line)) = tokio::task::spawn_blocking(move || git.refresh(&project)).await {
+        if let Ok(Err(line)) = crate::lane::unlaned()
+            .joined(move || git.refresh(&project))
+            .await
+        {
             log::warn!("agents: refresh: refs left as they were, the fetch failed: {line}");
         }
     }
@@ -210,13 +212,13 @@ impl Shared {
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn read_git<T: Send + 'static>(
         &self,
         read: impl FnOnce(&crate::worktree::Git, &Path) -> T + Send + 'static,
     ) -> Option<T> {
         let (git, project) = (self.git.bounded(), self.project_dir.clone());
-        tokio::task::spawn_blocking(move || read(&git, &project))
+        crate::lane::unlaned()
+            .joined(move || read(&git, &project))
             .await
             .ok()
     }

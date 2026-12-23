@@ -118,7 +118,6 @@ impl Listing {
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) fn discovered(
         &'static self,
         bin: fn() -> OsString,
@@ -153,7 +152,7 @@ impl Listing {
         ) {
             run.in_flight = true;
             run.last = Some(Instant::now());
-            std::thread::spawn(move || {
+            crate::lane::thread("model-listing", move || {
                 let read = run_read(&bin(), parse);
                 if let (Ok(models), Some(path)) = (&read, &saved) {
                     save(path, models);
@@ -184,7 +183,6 @@ impl Listing {
     }
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn run_read(bin: &OsString, parse: fn(&str) -> Option<Models>) -> Result<Models, String> {
     let mut child = rpc::busy::command(bin)
         .arg("models")
@@ -198,7 +196,7 @@ fn run_read(bin: &OsString, parse: fn(&str) -> Option<Models>) -> Result<Models,
         .take()
         .ok_or_else(|| "it gave no output".to_owned())?;
     let (sender, receiver) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
+    crate::lane::thread("model-listing-read", move || {
         let mut text = String::new();
         let _ = stdout.read_to_string(&mut text);
         let _ = sender.send(text);

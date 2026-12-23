@@ -4,7 +4,6 @@ use crate::spawn::SpawnRequest;
 use crate::worktree::WorktreeError;
 
 impl Agents {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn provision_branch(
         &self,
         id: &str,
@@ -51,10 +50,10 @@ impl Agents {
             .collect();
         let (git, project) = (self.shared.git.clone(), self.project_dir().to_owned());
         let name = branch.to_owned();
-        let gone =
-            tokio::task::spawn_blocking(move || git.unowned_worktree(&project, &name, &owned))
-                .await
-                .map_err(RpcError::internal)??;
+        let gone = crate::lane::unlaned()
+            .joined(move || git.unowned_worktree(&project, &name, &owned))
+            .await
+            .map_err(RpcError::internal)??;
         if let Some(gone) = gone {
             let record = contracts::agent::Worktree {
                 path: gone.path.to_string_lossy().into_owned(),
@@ -71,7 +70,6 @@ impl Agents {
         Ok((mapped, Some(made)))
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn unpushed_note(&self, id: &str) -> Option<String> {
         let record = self.shared.worktree_of(id).ok()??;
         let (git, _) = self
@@ -79,7 +77,8 @@ impl Agents {
             .git
             .at(record.location.as_ref(), self.project_dir());
         let branch = record.branch.clone();
-        let commits = tokio::task::spawn_blocking(move || git.unpushed(&record))
+        let commits = crate::lane::unlaned()
+            .joined(move || git.unpushed(&record))
             .await
             .ok()?
             .ok()?;

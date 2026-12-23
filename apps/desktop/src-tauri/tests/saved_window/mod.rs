@@ -13,7 +13,6 @@ fn saved() -> serde_json::Value {
         "fullscreen":false,"visible":false,"decorated":true}})
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn observe(
     record: Option<Vec<u8>>,
     check: impl FnOnce(tauri::AppHandle, std::path::PathBuf, mpsc::Receiver<bool>, Bounds)
@@ -75,7 +74,7 @@ fn observe(
     .unwrap();
     let handle = app.handle().clone();
     let (ready, startup) = mpsc::channel();
-    let worker = std::thread::spawn(move || {
+    let worker = agents::lane::thread("test", move || {
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             startup.recv_timeout(Duration::from_secs(5)).unwrap();
             let (visible_before_reveal, normal_bounds) =
@@ -96,7 +95,8 @@ fn observe(
         }));
         handle.exit(i32::from(outcome.is_err()));
         outcome
-    });
+    })
+    .unwrap();
     assert_eq!(
         app.run_return(move |_, event| {
             if matches!(event, tauri::RunEvent::Ready) {

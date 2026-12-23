@@ -286,45 +286,47 @@ fn gt2_shaper_and_atlas_shape_ligatures_bidi_cjk_emoji_and_box_drawing()
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn gt2_shaper_finishes_rows_of_every_box_drawing_char() {
     let (done_tx, done_rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let outcome = (|| -> Result<CachedRow, String> {
-            let (device, queue) = headless_device().map_err(|e| e.to_string())?;
-            let mut atlas = GlyphAtlas::new(&device, atlas_layout(&device));
-            let mut shaper = RowShaper::new(FontConfig::default()).map_err(|e| e.to_string())?;
-            let theme = ThemePalette::default();
-            let cells: Vec<RenderCell> = ('\u{2500}'..='\u{259F}')
-                .map(|ch| RenderCell::from_char(ch, theme.fg, theme.bg))
-                .collect();
-            let cols = u16::try_from(cells.len()).map_err(|e| e.to_string())?;
-            let row = RenderRow {
-                row_id: [1, 0],
-                dirty: true,
-                cells: cells.into(),
-            };
-            let mut cached = CachedRow::default();
-            shaper
-                .shape_row(
-                    0,
-                    cols,
-                    &row,
-                    &theme,
-                    &device,
-                    &queue,
-                    &mut atlas,
-                    &mut cached,
-                )
-                .map_err(|e| e.to_string())?;
-            Ok(cached)
-        })();
-        let _ = done_tx.send(outcome);
+    let cached = std::thread::scope(|scope| {
+        scope.spawn(move || {
+            let outcome = (|| -> Result<CachedRow, String> {
+                let (device, queue) = headless_device().map_err(|e| e.to_string())?;
+                let mut atlas = GlyphAtlas::new(&device, atlas_layout(&device));
+                let mut shaper =
+                    RowShaper::new(FontConfig::default()).map_err(|e| e.to_string())?;
+                let theme = ThemePalette::default();
+                let cells: Vec<RenderCell> = ('\u{2500}'..='\u{259F}')
+                    .map(|ch| RenderCell::from_char(ch, theme.fg, theme.bg))
+                    .collect();
+                let cols = u16::try_from(cells.len()).map_err(|e| e.to_string())?;
+                let row = RenderRow {
+                    row_id: [1, 0],
+                    dirty: true,
+                    cells: cells.into(),
+                };
+                let mut cached = CachedRow::default();
+                shaper
+                    .shape_row(
+                        0,
+                        cols,
+                        &row,
+                        &theme,
+                        &device,
+                        &queue,
+                        &mut atlas,
+                        &mut cached,
+                    )
+                    .map_err(|e| e.to_string())?;
+                Ok(cached)
+            })();
+            let _ = done_tx.send(outcome);
+        });
+        done_rx
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("shape_row never returned for a row of box-drawing chars")
+            .expect("shape_row failed")
     });
-    let cached = done_rx
-        .recv_timeout(std::time::Duration::from_secs(20))
-        .expect("shape_row never returned for a row of box-drawing chars")
-        .expect("shape_row failed");
     assert!(!cached.fg_rects.is_empty());
     assert!(!cached.glyphs.is_empty());
 }
