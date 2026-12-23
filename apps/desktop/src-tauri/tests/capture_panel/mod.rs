@@ -1,4 +1,3 @@
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub fn u3787f_panel_does_not_activate_main_window() {
     use tauri::Manager;
 

@@ -12,24 +12,24 @@ impl Agents {
         })
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn remote_main(
         &self,
         id: &str,
     ) -> Result<contracts::agent::RemoteMain, RpcError> {
         let (git, repo) = self.repo_of(id)?;
-        tokio::task::spawn_blocking(move || git.remote_main(&repo))
+        crate::lane::unlaned()
+            .joined(move || git.remote_main(&repo))
             .await
             .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn fetch_remote_main(
         &self,
         id: &str,
     ) -> Result<contracts::agent::FetchedMain, RpcError> {
         let (git, repo) = self.repo_of(id)?;
-        tokio::task::spawn_blocking(move || git.fetch_remote_main(&repo))
+        crate::lane::unlaned()
+            .joined(move || git.fetch_remote_main(&repo))
             .await
             .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?
     }

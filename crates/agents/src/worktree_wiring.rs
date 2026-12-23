@@ -48,7 +48,6 @@ impl Agents {
     }
 
     /// U2539a, U7672a: what the Agent's Worktree changed against the remote's main. Reads only.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn changed_files(
         &self,
         id: &str,
@@ -62,14 +61,14 @@ impl Agents {
             .git
             .bounded()
             .at(worktree.location.as_ref(), self.project_dir());
-        tokio::task::spawn_blocking(move || git.changed_files(&worktree, to))
+        crate::lane::unlaned()
+            .joined(move || git.changed_files(&worktree, to))
             .await
             .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?
     }
 
     /// The Worktree a read runs on: the Agent's own, or (U7955a) the checkout of `group`, which the
     /// Daemon finds from the Agent's recorded writes as `agent.compareFile` does.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn diff_worktree(
         &self,
         id: &str,
@@ -84,14 +83,14 @@ impl Agents {
         };
         let (edits, starts) = self.shared.recorded_writes(id)?;
         let git = self.shared.git.bounded();
-        tokio::task::spawn_blocking(move || git.group_worktree(&edits, &group, to, &starts))
+        crate::lane::unlaned()
+            .joined(move || git.group_worktree(&edits, &group, to, &starts))
             .await
             .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?
     }
 
     /// CP1 to CP7: the languages the Worktree's changes hold, or one language's call paths.
     /// Dropping the call kills the language server, which runs off the async runtime.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn call_paths(
         &self,
         id: &str,
@@ -113,16 +112,14 @@ impl Agents {
         let cache = self.shared.rail_view.data_dir.join("cache");
         let stop = Stop(Default::default());
         let cancel = stop.0.clone();
-        tokio::task::spawn_blocking(move || {
-            git.call_paths(&worktree, to, language.as_deref(), &cache, cancel)
-        })
-        .await
-        .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?
+        crate::lane::unlaned()
+            .joined(move || git.call_paths(&worktree, to, language.as_deref(), &cache, cancel))
+            .await
+            .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?
     }
 
     /// C7684: where the changed lines of the Agent's Worktree repeat in the repo. Dropping the
     /// call stops the scan, which runs off the async runtime.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn repeat_scan(
         &self,
         id: &str,
@@ -141,13 +138,13 @@ impl Agents {
             .at(worktree.location.as_ref(), self.project_dir());
         let stop = Stop(Default::default());
         let cancel = stop.0.clone();
-        tokio::task::spawn_blocking(move || git.repeat_scan(&worktree, &cancel))
+        crate::lane::unlaned()
+            .joined(move || git.repeat_scan(&worktree, &cancel))
             .await
             .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?
     }
 
     /// G4: land the Agent's branch on its Base, after the Project's `check` passes in the Worktree.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn land(&self, id: &str) -> Result<Landed, RpcError> {
         let Some(worktree) = self.shared.worktree_of(id)? else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
@@ -157,16 +154,15 @@ impl Agents {
             .shared
             .git
             .at(worktree.location.as_ref(), self.project_dir());
-        let base =
-            tokio::task::spawn_blocking(move || git.land(&project, &worktree, check.as_deref()))
-                .await
-                .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))??;
+        let base = crate::lane::unlaned()
+            .joined(move || git.land(&project, &worktree, check.as_deref()))
+            .await
+            .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))??;
         Ok(Landed { base })
     }
 
     /// Commit provisioning without starting a program. Mark ready before releasing the git
     /// proof so restart completes retention rather than reclaiming the assigned Worktree.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn retain_worktree(&self, id: &str) -> Result<(), RpcError> {
         let pending = self
             .shared
@@ -189,7 +185,8 @@ impl Agents {
                 .git
                 .bounded()
                 .at(plan.worktree.location.as_ref(), self.project_dir());
-            tokio::task::spawn_blocking(move || git.finish(&project, &plan))
+            crate::lane::unlaned()
+                .joined(move || git.finish(&project, &plan))
                 .await
                 .map_err(RpcError::internal)??;
             self.shared
@@ -201,7 +198,6 @@ impl Agents {
 
     /// Undo a Worktree `provision_worktree` made and clear the node's record of it: used when a
     /// later step (the cwd check, or starting the Agent itself) fails.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn discard_worktree(&self, id: &str, worktree: worktree::Worktree) {
         let (git, project) = self
             .shared
@@ -215,14 +211,17 @@ impl Agents {
                 return;
             }
         };
-        let undone = tokio::task::spawn_blocking(move || match pending {
-            Some((_, Some(plan), _)) => git.recover(&project, &plan),
-            Some((_, None, _)) => Err(RpcError::from(WorktreeError::Failed(UNPROVEN.to_string()))),
-            None => git.remove_landed(&project, &worktree),
-        })
-        .await
-        .map_err(RpcError::internal)
-        .and_then(|result| result);
+        let undone = crate::lane::unlaned()
+            .joined(move || match pending {
+                Some((_, Some(plan), _)) => git.recover(&project, &plan),
+                Some((_, None, _)) => {
+                    Err(RpcError::from(WorktreeError::Failed(UNPROVEN.to_string())))
+                }
+                None => git.remove_landed(&project, &worktree),
+            })
+            .await
+            .map_err(RpcError::internal)
+            .and_then(|result| result);
         match undone {
             Ok(()) => report_undo(
                 "clear the Agent's worktree",

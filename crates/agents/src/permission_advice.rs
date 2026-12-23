@@ -139,7 +139,6 @@ fn approves(said: Option<&str>) -> bool {
 }
 
 impl Shared {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) fn advise_permission(
         &self,
         open: &mut Vec<Prompt>,
@@ -192,26 +191,30 @@ impl Shared {
             let log = decider
                 .log_path()
                 .unwrap_or_else(|| shared.rail_view.data_dir.join("decide.log"));
-            tokio::task::spawn_blocking(move || {
-                if shared.is_door(&id) {
-                    return;
-                }
-                for (prompt, answer) in answered {
-                    let said = prompt.verdict.borrow().clone();
-                    if said.as_deref() == Some(OFF) {
-                        continue;
-                    }
-                    let record = format!(
-                        "agent={id} tool={} input={} answer={answer}",
-                        prompt.tool, prompt.input
-                    );
-                    log_shadow(
-                        &log,
-                        Point::PermissionAdvice,
-                        &record,
-                        said.as_deref().unwrap_or("late"),
-                    );
-                }
+            tokio::spawn(async move {
+                let _ = crate::lane::unlaned()
+                    .joined(move || {
+                        if shared.is_door(&id) {
+                            return;
+                        }
+                        for (prompt, answer) in answered {
+                            let said = prompt.verdict.borrow().clone();
+                            if said.as_deref() == Some(OFF) {
+                                continue;
+                            }
+                            let record = format!(
+                                "agent={id} tool={} input={} answer={answer}",
+                                prompt.tool, prompt.input
+                            );
+                            log_shadow(
+                                &log,
+                                Point::PermissionAdvice,
+                                &record,
+                                said.as_deref().unwrap_or("late"),
+                            );
+                        }
+                    })
+                    .await;
             });
             Ok(())
         }))

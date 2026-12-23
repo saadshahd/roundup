@@ -196,7 +196,6 @@ async fn until_reading(git: &Git, from: usize) {
 }
 
 #[tokio::test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn c7684c_a_commit_during_the_scan_succeeds() {
     let seen = Git::from_env();
     let f = Fixture::in_git_project("sleep 30", seen.clone());
@@ -207,7 +206,8 @@ async fn c7684c_a_commit_during_the_scan_succeeds() {
     let committing = async {
         until_reading(&seen, 0).await;
         let at = path.clone();
-        tokio::task::spawn_blocking(move || commit_all(&at, "during"))
+        agents::lane::unlaned()
+            .joined(move || commit_all(&at, "during"))
             .await
             .unwrap();
     };

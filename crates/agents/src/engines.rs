@@ -261,15 +261,15 @@ impl Agents {
         Ok(())
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn engines_read(&self, _ctx: &Ctx) -> Result<EnginesStatus, RpcError> {
         let global = limits::global();
         global.refresh_all();
         let waiting = Arc::clone(global);
-        let _ = tokio::task::spawn_blocking(move || {
-            waiting.wait_idle(limits::BOUND + std::time::Duration::from_secs(1));
-        })
-        .await;
+        let _ = crate::lane::unlaned()
+            .joined(move || {
+                waiting.wait_idle(limits::BOUND + std::time::Duration::from_secs(1));
+            })
+            .await;
         self.engines_view()
     }
 }

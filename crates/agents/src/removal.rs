@@ -21,7 +21,6 @@ impl Shared {
             .map(|(r, ())| r)
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn remove_workstream_with<T: Send + 'static>(
         self: &Arc<Self>,
         actor: Actor,
@@ -120,86 +119,90 @@ impl Shared {
             // Only SQLite and git run in the blocking task; no Agent or Terminal waits while a
             // storage transaction is open.
             let shared = Arc::clone(self);
-            let (removal, out) = tokio::task::spawn_blocking(move || {
-                let mut undo = git.prepare_removal(&project, &worktrees)?;
-                let mut rail = shared.rail();
-                // Recheck the judged tree: a spawn or move during the judgement must be retried.
-                let current = rail.tree()?;
-                let mut current_below = Vec::new();
-                collect_below(&current, &id_owned, &mut current_below);
-                let expected: Vec<_> = judged.iter().map(|(n, _)| &n.id).collect();
-                let actual: Vec<_> = current_below
-                    .iter()
-                    .filter(|n| n.kind() == NodeKind::Agent)
-                    .map(|n| &n.id)
-                    .collect();
-                if expected != actual {
-                    return Err(RpcError::conflict(
-                        "Workstream changed during removal judgement",
-                    ));
-                }
-                let mut runs = shared.runs();
-                let current_door = current.iter().find(|n| n.id == id_owned).ok_or_else(|| {
-                    RpcError::not_found("Workstream changed during removal judgement")
-                })?;
-                if current_door.worktree() != door.worktree()
-                    || current_door.attempt() != door.attempt()
-                    || runs
-                        .slot(&id_owned)
-                        .is_some_and(|slot| !matches!(slot, Slot::Running(r) if r.ended()))
-                {
-                    return Err(RpcError::conflict("Door changed during removal judgement"));
-                }
-                for (node, reason) in &judged {
-                    let unchanged = current.iter().any(|n| {
-                        n.id == node.id
-                            && n.parent == node.parent
-                            && n.worktree() == node.worktree()
-                            && n.attempt() == node.attempt()
-                    });
-                    if !unchanged
-                        || (reason.is_none()
-                            && runs
-                                .slot(&node.id)
-                                .is_some_and(|slot| !matches!(slot, Slot::Running(r) if r.ended())))
+            let (removal, out) = crate::lane::unlaned()
+                .joined(move || {
+                    let mut undo = git.prepare_removal(&project, &worktrees)?;
+                    let mut rail = shared.rail();
+                    // Recheck the judged tree: a spawn or move during the judgement must be retried.
+                    let current = rail.tree()?;
+                    let mut current_below = Vec::new();
+                    collect_below(&current, &id_owned, &mut current_below);
+                    let expected: Vec<_> = judged.iter().map(|(n, _)| &n.id).collect();
+                    let actual: Vec<_> = current_below
+                        .iter()
+                        .filter(|n| n.kind() == NodeKind::Agent)
+                        .map(|n| &n.id)
+                        .collect();
+                    if expected != actual {
+                        return Err(RpcError::conflict(
+                            "Workstream changed during removal judgement",
+                        ));
+                    }
+                    let mut runs = shared.runs();
+                    let current_door =
+                        current.iter().find(|n| n.id == id_owned).ok_or_else(|| {
+                            RpcError::not_found("Workstream changed during removal judgement")
+                        })?;
+                    if current_door.worktree() != door.worktree()
+                        || current_door.attempt() != door.attempt()
+                        || runs
+                            .slot(&id_owned)
+                            .is_some_and(|slot| !matches!(slot, Slot::Running(r) if r.ended()))
                     {
-                        return Err(RpcError::conflict("Agent changed during removal judgement"));
+                        return Err(RpcError::conflict("Door changed during removal judgement"));
                     }
-                }
-                let result = rail.remove_workstream(
-                    crate::rail::agent_id(&id_owned)?,
-                    &mut removal,
-                    None,
-                    |db, removal| -> Result<_, RpcError> {
-                        let out = apply(db, removal)?;
-                        undo.remove(&git, &project)?;
-                        Ok(out)
-                    },
-                );
-                match result {
-                    Ok(out) => {
-                        for item in &removal.removed {
-                            if item.kind == RemovalKind::Agent {
-                                shared.events.inbox.forget(&item.id);
-                                rail.feedback_forget_agent(&item.id)?;
-                                runs.forget(&item.id);
-                            }
+                    for (node, reason) in &judged {
+                        let unchanged = current.iter().any(|n| {
+                            n.id == node.id
+                                && n.parent == node.parent
+                                && n.worktree() == node.worktree()
+                                && n.attempt() == node.attempt()
+                        });
+                        if !unchanged
+                            || (reason.is_none()
+                                && runs.slot(&node.id).is_some_and(
+                                    |slot| !matches!(slot, Slot::Running(r) if r.ended()),
+                                ))
+                        {
+                            return Err(RpcError::conflict(
+                                "Agent changed during removal judgement",
+                            ));
                         }
-                        shared.events.inbox.forget(&id_owned);
-                        rail.feedback_forget_agent(&id_owned)?;
-                        runs.forget(&id_owned);
-                        Ok((removal, out))
                     }
-                    Err(err) => {
-                        drop(runs);
-                        drop(rail);
-                        undo.restore(&git.bounded(), &project)?;
-                        Err(err.into())
+                    let result = rail.remove_workstream(
+                        crate::rail::agent_id(&id_owned)?,
+                        &mut removal,
+                        None,
+                        |db, removal| -> Result<_, RpcError> {
+                            let out = apply(db, removal)?;
+                            undo.remove(&git, &project)?;
+                            Ok(out)
+                        },
+                    );
+                    match result {
+                        Ok(out) => {
+                            for item in &removal.removed {
+                                if item.kind == RemovalKind::Agent {
+                                    shared.events.inbox.forget(&item.id);
+                                    rail.feedback_forget_agent(&item.id)?;
+                                    runs.forget(&item.id);
+                                }
+                            }
+                            shared.events.inbox.forget(&id_owned);
+                            rail.feedback_forget_agent(&id_owned)?;
+                            runs.forget(&id_owned);
+                            Ok((removal, out))
+                        }
+                        Err(err) => {
+                            drop(runs);
+                            drop(rail);
+                            undo.restore(&git.bounded(), &project)?;
+                            Err(err.into())
+                        }
                     }
-                }
-            })
-            .await
-            .map_err(RpcError::internal)??;
+                })
+                .await
+                .map_err(RpcError::internal)??;
             for item in &removal.removed {
                 if item.kind == RemovalKind::Agent {
                     report_undo(
@@ -225,7 +228,6 @@ impl Shared {
     }
 
     /// A34: why Agent `node` stays when its Workstream goes; `None` when it goes with it.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn keep_reason(
         &self,
         node: &RailNode,
@@ -245,7 +247,8 @@ impl Shared {
             .git
             .bounded()
             .at(worktree.location.as_ref(), &self.project_dir);
-        let (dirty, ahead) = tokio::task::spawn_blocking(move || git.unlanded(&project, &worktree))
+        let (dirty, ahead) = crate::lane::unlaned()
+            .joined(move || git.unlanded(&project, &worktree))
             .await
             .map_err(RpcError::internal)??;
         Ok(if ahead != 0 {
@@ -319,13 +322,16 @@ pub(super) fn kept_agent(node: &RailNode, reason: KeptReason) -> KeptItem {
 impl Agents {
     /// RM9142d: delete the folders removals set aside and a stopped Daemon did not finish
     /// deleting. Call once at the Daemon's start; it runs on a thread of its own.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub fn delete_leftover_worktrees(&self) {
         let (git, project) = (self.shared.git.clone(), self.shared.project_dir.clone());
-        tokio::task::spawn_blocking(move || {
-            for failure in git.delete_leftovers(&project) {
-                log::warn!("agents: could not delete a set-aside folder: {failure}");
-            }
+        tokio::spawn(async move {
+            let _ = crate::lane::unlaned()
+                .joined(move || {
+                    for failure in git.delete_leftovers(&project) {
+                        log::warn!("agents: could not delete a set-aside folder: {failure}");
+                    }
+                })
+                .await;
         });
     }
 
@@ -379,7 +385,6 @@ impl Agents {
         ))
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn retain_with<T: Send + 'static>(
         &self,
         actor: Actor,
@@ -450,7 +455,7 @@ impl Agents {
         let id = id.to_owned();
         let operation = operation.to_owned();
         let listed = shared.terminals.list().await;
-        tokio::task::spawn_blocking(move || {
+        crate::lane::unlaned().joined(move || {
             let mut rail = shared.rail();
             // A node moved, born or launched during judgement is not consent to remove it.
             let now = rail.tree()?;
@@ -594,7 +599,6 @@ impl Deferred {
 }
 
 impl Shared {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn finish_deferred(
         &self,
         end: DeferredEnd,
@@ -616,20 +620,19 @@ impl Shared {
             // AF8717b: the work is saved before the directory is set aside.
             let saved = Arc::new(std::sync::atomic::AtomicBool::new(false));
             let seen = Arc::clone(&saved);
-            let aside = tokio::task::spawn_blocking(move || {
-                git.remove_aside_tracked(&project, &worktree, false, &seen)
-            })
-            .await
-            .map_err(RpcError::internal)
-            .and_then(|r| r)
-            .map_err(|err| {
-                let step = if saved.load(std::sync::atomic::Ordering::Relaxed) {
-                    RemovalStep::Delete
-                } else {
-                    RemovalStep::Save
-                };
-                (step, err)
-            })?;
+            let aside = crate::lane::unlaned()
+                .joined(move || git.remove_aside_tracked(&project, &worktree, false, &seen))
+                .await
+                .map_err(RpcError::internal)
+                .and_then(|r| r)
+                .map_err(|err| {
+                    let step = if saved.load(std::sync::atomic::Ordering::Relaxed) {
+                        RemovalStep::Delete
+                    } else {
+                        RemovalStep::Save
+                    };
+                    (step, err)
+                })?;
             if let Some(aside) = aside {
                 worktree::delete_aside_later(aside);
             }
@@ -648,7 +651,6 @@ impl Shared {
 impl Agents {
     /// Restoration holds the same lifecycle and Rail locks as removal; the owner callback
     /// commits its Project transaction before Rail observers see the restored graph.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn restore_reversible_with<T: Send + 'static>(
         &self,
         actor: Actor,
@@ -656,19 +658,19 @@ impl Agents {
     ) -> Result<(Removal, T), RpcError> {
         let _lifecycle = self.shared.door_lifecycle.write().await;
         let shared = Arc::clone(&self.shared);
-        tokio::task::spawn_blocking(move || {
-            let _rail = shared.rail();
-            let result = apply()?;
-            shared.bus.emit(actor, EventData::RailChanged);
-            Ok(result)
-        })
-        .await
-        .map_err(RpcError::internal)?
+        crate::lane::unlaned()
+            .joined(move || {
+                let _rail = shared.rail();
+                let result = apply()?;
+                shared.bus.emit(actor, EventData::RailChanged);
+                Ok(result)
+            })
+            .await
+            .map_err(RpcError::internal)?
     }
 
     /// AF8717c: the Worktrees of the Agents under a restored node (the node itself included) are
     /// made again at their recorded paths from their saved work.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn remake_worktrees(&self, root: &str) -> Result<(), RpcError> {
         let (git, project) = (self.shared.git.bounded(), self.shared.project_dir.clone());
         let nodes = self.shared.rail().tree()?;
@@ -695,14 +697,15 @@ impl Agents {
                 .filter_map(|node| rail.worktree_of(node).transpose())
                 .collect::<Result<Vec<_>, _>>()?
         };
-        tokio::task::spawn_blocking(move || {
-            folders.iter().try_for_each(|folder| {
-                let (git, project) = git.at(folder.location.as_ref(), &project);
-                git.make_again(&project, folder)
+        crate::lane::unlaned()
+            .joined(move || {
+                folders.iter().try_for_each(|folder| {
+                    let (git, project) = git.at(folder.location.as_ref(), &project);
+                    git.make_again(&project, folder)
+                })
             })
-        })
-        .await
-        .map_err(RpcError::internal)?
+            .await
+            .map_err(RpcError::internal)?
     }
 
     /// Participate in the owning Todo transaction; this starts no processes.
@@ -717,7 +720,6 @@ impl Agents {
 
 impl Agents {
     /// Redo only the retained boundary; this path never stops or launches a program.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn redo_reversible_with<T: Send + 'static>(
         &self,
         actor: Actor,
@@ -727,7 +729,7 @@ impl Agents {
         let _lifecycle = self.shared.door_lifecycle.write().await;
         let listed = self.shared.terminals.list().await;
         let shared = Arc::clone(&self.shared);
-        tokio::task::spawn_blocking(move || {
+        crate::lane::unlaned().joined(move || {
             let mut rail = shared.rail();
             let source = rail.deletion(&actor,&p.source)?.ok_or_else(||RpcError::not_found("Rail removal"))?;
             if rail.deletion(&actor,&p.operation)?.is_none() {

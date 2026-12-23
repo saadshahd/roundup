@@ -171,25 +171,29 @@ pub fn counted<T>(command: &mut Command, run: impl FnOnce(&mut Command) -> T) ->
     out
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn run(command: &mut Command, row: &Counter) -> io::Result<Output> {
     let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
     let mut stderr = child.stderr.take();
-    let errors = thread::spawn(move || {
-        let mut bytes = Vec::new();
-        if let Some(pipe) = stderr.as_mut() {
-            let _ = pipe.read_to_end(&mut bytes);
-        }
-        bytes
+    let (stdout, used, errors) = thread::scope(|scope| {
+        let errors = scope.spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(pipe) = stderr.as_mut() {
+                let _ = pipe.read_to_end(&mut bytes);
+            }
+            bytes
+        });
+        let mut stdout = Vec::new();
+        let read = match child.stdout.take() {
+            Some(mut pipe) => pipe.read_to_end(&mut stdout).map(drop),
+            None => Ok(()),
+        };
+        let used = read.and_then(|()| child.wait4());
+        (stdout, used, errors.join().unwrap_or_default())
     });
-    let mut stdout = Vec::new();
-    if let Some(mut pipe) = child.stdout.take() {
-        pipe.read_to_end(&mut stdout)?;
-    }
-    let used = child.wait4()?;
+    let used = used?;
     let cpu = used.rusage.utime + used.rusage.stime;
     let nanos = u64::try_from(cpu.as_nanos()).unwrap_or(u64::MAX);
     row.cpu_nanos.fetch_add(nanos, Ordering::Relaxed);
@@ -202,7 +206,7 @@ fn run(command: &mut Command, row: &Counter) -> io::Result<Output> {
     Ok(Output {
         status: used.status,
         stdout,
-        stderr: errors.join().unwrap_or_default(),
+        stderr: errors,
     })
 }
 

@@ -26,6 +26,7 @@ tauri-plugin-log = "=2.10.1"
 native = { path = "../../../crates/native" }
 provenance = { path = "../../../crates/provenance" }
 rpc = { path = "../../../crates/rpc" }
+agents = { path = "../../../crates/agents" }
 rupd = { path = "../../../crates/rupd" }
 reqwest = { version = "0.13", default-features = false }
 semver = "1"
@@ -55,7 +56,6 @@ tauri-build = { version = "2", features = [] }
 allocation-counter = "0.8.1"
 json-patch = "4"
 tauri-plugin-global-shortcut = "=2.4.1"
-agents = { path = "../../../crates/agents" }
 native = { path = "../../../crates/native", features = ["idle-perf"] }
 rupd = { path = "../../../crates/rupd", features = ["test-support"] }
 tauri = { version = "2", features = ["test"] }

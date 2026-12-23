@@ -541,7 +541,6 @@ impl Launcher {
         self.list_once(project, worktrees, window, false).await
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn list_once(
         &self,
         project: &Path,
@@ -645,13 +644,14 @@ impl Launcher {
                 }
             }
         }
-        let (mut listing, reads) = tokio::task::spawn_blocking({
-            let project = project.clone();
-            let roots = roots.clone();
-            move || assemble(files, &project, &roots, eligible, live, now_ms, deadline)
-        })
-        .await
-        .map_err(RpcError::internal)??;
+        let (mut listing, reads) = crate::lane::unlaned()
+            .joined({
+                let project = project.clone();
+                let roots = roots.clone();
+                move || assemble(files, &project, &roots, eligible, live, now_ms, deadline)
+            })
+            .await
+            .map_err(RpcError::internal)??;
         for source in reads {
             let read = running
                 .ask(&json!({"op": "read", "sessionId": source}))

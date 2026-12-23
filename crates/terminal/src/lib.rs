@@ -196,7 +196,8 @@ pub type Keys = smallvec::SmallVec<[u8; 32]>;
 
 type InputWriter = dyn Fn(Box<dyn Write + Send>) -> Box<dyn Write + Send> + Send + Sync;
 
-type ExitHold = dyn Fn() + Send + Sync;
+type ExitHold =
+    dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> + Send + Sync;
 
 type Effect = Box<dyn FnOnce(&mut dyn Write) -> Result<(), Error> + Send>;
 
@@ -383,8 +384,11 @@ impl Terminals {
         self
     }
 
-    pub fn with_exit_hold(mut self, hold: impl Fn() + Send + Sync + 'static) -> Self {
-        self.exit_hold = Some(Arc::new(hold));
+    pub fn with_exit_hold<Held>(mut self, hold: impl Fn() -> Held + Send + Sync + 'static) -> Self
+    where
+        Held: std::future::Future<Output = ()> + Send + 'static,
+    {
+        self.exit_hold = Some(Arc::new(move || Box::pin(hold())));
         self
     }
 

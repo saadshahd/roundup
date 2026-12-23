@@ -91,7 +91,6 @@ fn af13_a_call_with_no_daemon_is_held_on_disk() {
 }
 
 #[tokio::test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn af13_held_calls_are_handed_over_when_rupd_answers_and_the_file_goes() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
@@ -99,10 +98,10 @@ async fn af13_held_calls_are_handed_over_when_rupd_answers_and_the_file_goes() {
     let first = held(&socket);
     let mut requests = stand_in(&socket, true);
     let socket_for_call = socket.clone();
-    let output =
-        tokio::task::spawn_blocking(move || rup(&socket_for_call, Some("a1"), &["pad", "list"]))
-            .await
-            .unwrap();
+    let output = agents::lane::unlaned()
+        .joined(move || rup(&socket_for_call, Some("a1"), &["pad", "list"]))
+        .await
+        .unwrap();
     assert_eq!(output.status.code(), Some(0));
     let params = handed(&mut requests).await.expect("held calls handed over");
     assert_eq!(params["calls"], Value::Array(first));
@@ -110,7 +109,6 @@ async fn af13_held_calls_are_handed_over_when_rupd_answers_and_the_file_goes() {
 }
 
 #[tokio::test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn af13_a_failed_handover_keeps_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
@@ -118,10 +116,10 @@ async fn af13_a_failed_handover_keeps_the_file() {
     let first = held(&socket);
     let mut requests = stand_in(&socket, false);
     let socket_for_call = socket.clone();
-    let output =
-        tokio::task::spawn_blocking(move || rup(&socket_for_call, Some("a1"), &["pad", "list"]))
-            .await
-            .unwrap();
+    let output = agents::lane::unlaned()
+        .joined(move || rup(&socket_for_call, Some("a1"), &["pad", "list"]))
+        .await
+        .unwrap();
     assert_eq!(output.status.code(), Some(0));
     assert!(handed(&mut requests).await.is_some());
     assert_eq!(held(&socket), first);

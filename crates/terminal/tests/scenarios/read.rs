@@ -352,7 +352,6 @@ async fn x13_an_unknown_terminal_is_not_found() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn x13_searching_a_full_log_does_not_block_output_or_kill() {
     let dir = tempfile::tempdir().unwrap();
     let (terminals, _) = open(&dir);
@@ -378,8 +377,12 @@ async fn x13_searching_a_full_log_does_not_block_output_or_kill() {
     .unwrap();
     let id = spawned.id.clone();
     let reader = Arc::clone(&terminals);
-    let searching =
-        tokio::task::spawn_blocking(move || reader.search(&search(&id, "b|a{3}$", None)).unwrap());
+    let (found, searching) = tokio::sync::oneshot::channel();
+    std::thread::Builder::new()
+        .spawn(move || {
+            let _ = found.send(reader.search(&search(&id, "b|a{3}$", None)).unwrap());
+        })
+        .unwrap();
     tokio::time::timeout(PATIENCE, terminals.kill(&spawned.id))
         .await
         .expect("kill is not blocked")

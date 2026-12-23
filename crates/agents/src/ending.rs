@@ -346,7 +346,6 @@ impl Shared {
     }
 
     #[async_recursion::async_recursion]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn end_with(
         &self,
         actor: Actor,
@@ -460,17 +459,18 @@ impl Shared {
                 .bounded()
                 .at(worktree.location.as_ref(), &self.project_dir);
             self.refresh_occupied(id);
-            let removed = tokio::task::spawn_blocking(move || {
-                if ending == Ending::Discard {
-                    git.discard(&project, &worktree)
-                } else {
-                    // AF8717b: the work is saved to its ref before the directory goes.
-                    git.remove_aside(&project, &worktree, false)
-                        .map(|aside| aside.into_iter().for_each(worktree::delete_aside_later))
-                }
-            })
-            .await
-            .map_err(RpcError::internal)?;
+            let removed = crate::lane::unlaned()
+                .joined(move || {
+                    if ending == Ending::Discard {
+                        git.discard(&project, &worktree)
+                    } else {
+                        // AF8717b: the work is saved to its ref before the directory goes.
+                        git.remove_aside(&project, &worktree, false)
+                            .map(|aside| aside.into_iter().for_each(worktree::delete_aside_later))
+                    }
+                })
+                .await
+                .map_err(RpcError::internal)?;
             if let Err(err) = removed {
                 self.rail().detach_terminal(crate::rail::agent_id(id)?)?;
                 self.release_closing(id, true);
@@ -836,15 +836,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let typed = dir.path().join("typed");
         let (arrived, parked) = tokio::sync::oneshot::channel();
-        let arrived = std::sync::Mutex::new(Some(arrived));
-        let (release, released) = std::sync::mpsc::channel();
-        let released = std::sync::Mutex::new(released);
+        let arrived = Arc::new(std::sync::Mutex::new(Some(arrived)));
+        let (release, released) = tokio::sync::mpsc::unbounded_channel();
+        let released = Arc::new(tokio::sync::Mutex::new(released));
         let terminals = Arc::new(
             Terminals::open(dir.path(), Bus::new())
                 .unwrap()
                 .with_exit_hold(move || {
-                    arrived.lock().unwrap().take().unwrap().send(()).unwrap();
-                    released.lock().unwrap().recv().unwrap();
+                    let arrived = Arc::clone(&arrived);
+                    let released = Arc::clone(&released);
+                    async move {
+                        arrived.lock().unwrap().take().unwrap().send(()).unwrap();
+                        released.lock().await.recv().await.unwrap();
+                    }
                 }),
         );
         let spawned = spawn_raw(
@@ -906,7 +910,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn dl11566e_a_stop_under_poll_load_replies_within_its_bound() {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
@@ -918,7 +921,7 @@ mod tests {
         let polls: Vec<_> = (0..20)
             .map(|_| {
                 let started = started.clone();
-                std::thread::spawn(move || {
+                crate::lane::thread("test", move || {
                     let mut poll = rpc::busy::command("cat");
                     poll.stdin(std::process::Stdio::piped());
                     rpc::busy::counted(&mut poll, |poll| {
@@ -927,6 +930,7 @@ mod tests {
                         child.wait().unwrap()
                     })
                 })
+                .unwrap()
             })
             .collect();
         let inputs: Vec<_> = running.iter().take(20).collect();

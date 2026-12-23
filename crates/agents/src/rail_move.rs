@@ -9,7 +9,6 @@ fn plain(why: impl std::fmt::Display) -> RpcError {
 }
 
 impl Agents {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn move_to_project(&self, id: &str) -> Result<RailMove, RpcError> {
         let _lifecycle = self.shared.door_lifecycle.read().await;
         let tree = self.shared.tree()?;
@@ -74,10 +73,10 @@ impl Agents {
                         .git
                         .bounded()
                         .at(worktree.location.as_ref(), self.project_dir());
-                    moved.saved_work =
-                        tokio::task::spawn_blocking(move || git.save_work(&project, &worktree))
-                            .await
-                            .map_err(RpcError::internal)??;
+                    moved.saved_work = crate::lane::unlaned()
+                        .joined(move || git.save_work(&project, &worktree))
+                        .await
+                        .map_err(RpcError::internal)??;
                 }
             }
             nodes.push(moved);
@@ -259,7 +258,6 @@ impl Agents {
         Ok(())
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn make_folder(
         &self,
         moved: &RailMove,
@@ -285,28 +283,28 @@ impl Agents {
             to.to_owned(),
         );
         let wanted = item.saved_work;
-        let made_one = tokio::task::spawn_blocking(move || {
-            let plan = git
-                .plan(&project, &new_key)
-                .map_err(|_| plain("this Project is not a git repository."))?;
-            let worktree = plan.worktree;
-            let mut carried = wanted && git.carry_saved(&project, &from, &old_key, &new_key)?;
-            let mut result = git.make_again(&project, &worktree);
-            if result.is_err() && carried {
-                git.drop_saved(&project, &new_key)?;
-                carried = false;
-                result = git.make_again(&project, &worktree);
-            }
-            result?;
-            Ok::<_, RpcError>((worktree, carried))
-        })
-        .await
-        .map_err(RpcError::internal)??;
+        let made_one = crate::lane::unlaned()
+            .joined(move || {
+                let plan = git
+                    .plan(&project, &new_key)
+                    .map_err(|_| plain("this Project is not a git repository."))?;
+                let worktree = plan.worktree;
+                let mut carried = wanted && git.carry_saved(&project, &from, &old_key, &new_key)?;
+                let mut result = git.make_again(&project, &worktree);
+                if result.is_err() && carried {
+                    git.drop_saved(&project, &new_key)?;
+                    carried = false;
+                    result = git.make_again(&project, &worktree);
+                }
+                result?;
+                Ok::<_, RpcError>((worktree, carried))
+            })
+            .await
+            .map_err(RpcError::internal)??;
         made.worktrees.push(made_one.0.clone());
         Ok(made_one)
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn undo_moved_in(&self, made: Made) {
         let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
         let worktrees = made.worktrees;
@@ -315,16 +313,17 @@ impl Agents {
                 log::warn!("agents: could not undo a moved conversation: {error}");
             }
         }
-        let _ = tokio::task::spawn_blocking(move || {
-            for worktree in worktrees {
-                let (git, project) = git.at(worktree.location.as_ref(), &project);
-                let _ = git.drop_saved(&project, &worktree.agent_key());
-                if let Err(error) = git.discard(&project, &worktree) {
-                    log::warn!("agents: could not undo a moved Worktree: {error}");
+        let _ = crate::lane::unlaned()
+            .joined(move || {
+                for worktree in worktrees {
+                    let (git, project) = git.at(worktree.location.as_ref(), &project);
+                    let _ = git.drop_saved(&project, &worktree.agent_key());
+                    if let Err(error) = git.discard(&project, &worktree) {
+                        log::warn!("agents: could not undo a moved Worktree: {error}");
+                    }
                 }
-            }
-        })
-        .await;
+            })
+            .await;
         let mut rail = self.shared.rail();
         for id in made.ids.iter().rev() {
             self.shared.rail_view.keep_status(&id.to, None);

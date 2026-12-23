@@ -93,7 +93,6 @@ pub struct Handle {
 }
 
 impl Stream {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub fn new(backend: Box<dyn Backend>, store: Option<PathBuf>) -> Stream {
         let since = store
             .as_ref()
@@ -112,7 +111,7 @@ impl Stream {
         });
         let weak = Arc::downgrade(&inner);
         let applier = weak.clone();
-        std::thread::spawn(move || apply_jobs(&applier, &jobs));
+        crate::lane::thread("file-stream-apply", move || apply_jobs(&applier, &jobs));
         let sink: Sink = Arc::new(move |raw| {
             if let Some(inner) = Weak::upgrade(&weak) {
                 inner.route(raw);
@@ -461,7 +460,6 @@ struct Notify {
 }
 
 impl Backend for Notify {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn start(&self, _since: Option<u64>, sink: Sink) -> bool {
         let (queue, events) = std::sync::mpsc::channel();
         let roots = Arc::clone(&self.roots);
@@ -485,7 +483,7 @@ impl Backend for Notify {
                 });
             }
         });
-        std::thread::spawn(move || {
+        crate::lane::thread("file-stream-events", move || {
             for raw in events {
                 sink(raw);
             }
