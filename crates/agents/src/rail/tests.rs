@@ -528,7 +528,8 @@ fn ms4_undelivered_prompts_reads_each_delivery_once() {
             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<2000)
              INSERT INTO instruction_revisions(agent,message,text) SELECT CAST(i AS TEXT),i,'t' FROM n;
              INSERT INTO instruction_deliveries(revision,attempt,text,state,cause)
-             SELECT revision,'1','t',iif(revision<=40,'refused','submitted'),iif(revision<=40,'why',NULL)
+             SELECT revision,'1','t',CASE WHEN revision<=40 THEN 'refused' ELSE 'submitted' END,
+                    CASE WHEN revision<=40 THEN 'why' END
              FROM instruction_revisions;",
         )
         .unwrap();
