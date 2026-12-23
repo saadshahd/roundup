@@ -873,3 +873,52 @@ mod b56_tests {
         assert_eq!(published(&mut run, Kind::Idle), Kind::Idle);
     }
 }
+
+#[cfg(test)]
+mod raq1_tests {
+    use super::*;
+    use serde_json::json;
+
+    const LINE: &str = "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.";
+
+    fn resumed(adapter: Adapter, prompt: Option<&str>) -> Run {
+        Run::resumed(
+            adapter,
+            std::sync::Arc::new(|| 0),
+            false,
+            Ordinal::parse("2").unwrap(),
+            "1".into(),
+            "/".into(),
+            prompt.map(str::to_owned),
+            true,
+        )
+    }
+
+    fn published(run: &mut Run, status: Status) -> Status {
+        match run.status_event("1", status).unwrap() {
+            EventData::AgentStatus(s) => s.status,
+            _ => unreachable!(),
+        }
+    }
+
+    fn signal(run: &mut Run, event: &str) -> Option<Status> {
+        run.observe(Observation::Signal(json!({"hook_event_name": event})))
+            .0
+    }
+
+    #[test]
+    fn raq1_a_reopened_door_takes_its_message_again_without_a_prompted_start() {
+        let mut run = resumed(Adapter::ClaudeCode, Some(LINE));
+        run.observe(Observation::Finished(3));
+
+        let settled =
+            signal(&mut run, "SessionStart").expect("the resumed Door settles at SessionStart");
+        assert_eq!(settled.kind, Kind::Idle);
+        assert_eq!(published(&mut run, settled).finished, "3");
+
+        signal(&mut run, "UserPromptSubmit");
+        let stopped = signal(&mut run, "Stop").expect("the Door's turn ends");
+        assert_eq!(stopped.kind, Kind::Idle);
+        assert_eq!(stopped.finished, "4");
+    }
+}
