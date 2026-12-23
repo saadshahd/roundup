@@ -1,5 +1,3 @@
-//! A12a: an Agent's Terminal owner record survives the Daemon, and a reopened `Agents` attaches
-//! it again instead of reporting the Agent `done`. Attaching launches nothing and sends no input.
 use super::*;
 
 pub struct LostChild {
@@ -8,11 +6,9 @@ pub struct LostChild {
     pub path: PathBuf,
 }
 
-/// One Agent's record: the Attempt it belongs to, and the owner verified at attachment.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Stored {
     attempt: Ordinal,
-    /// The core's id for the Agent's Terminal, and what a reattach needs besides it.
     core_id: String,
     cwd: String,
     cols: u16,
@@ -22,16 +18,12 @@ struct Stored {
     input_started: bool,
     #[serde(default)]
     inbox: Option<PathBuf>,
-    /// The socket the retained program's hooks and MCP inherited as `RUPD_SOCKET`.
     #[serde(default)]
     socket: Option<PathBuf>,
-    /// DCL3c: the background work open when the Daemon last looked.
     #[serde(default)]
     background: Option<claude_code::background::Retained>,
-    /// A12a: the Status last published for the Run, so a reopen starts from it.
     #[serde(default)]
     status: Option<Status>,
-    /// UKR4: the Channel as last read, so a reopen keeps it.
     #[serde(default)]
     channel: Option<Channel>,
     #[serde(default)]
@@ -39,8 +31,6 @@ struct Stored {
 }
 
 impl Agents {
-    /// Save the owner behind client Terminal `terminal_id` for Agent `id`'s current Attempt.
-    /// A Terminal the client owns directly has no record, and reopening reports its Agent `done`.
     pub(super) fn save_owner(
         &self,
         id: &str,
@@ -89,7 +79,6 @@ impl Agents {
             cols: adopted.cols,
             rows: adopted.rows,
             program: adopted.program,
-            // A resume continues its conversation, so the input it already received stays.
             input_started: self.input_started(id),
             inbox: Some(self.launcher.socket_path(id).map_err(RpcError::internal)?),
             socket,
@@ -106,10 +95,6 @@ impl Agents {
         std::fs::write(file, body).map_err(RpcError::internal)
     }
 
-    /// Attach every saved owner whose Agent, Attempt and core terminal still match, then every
-    /// other program the core lists live for a Rail node (LP8753b), and return the Agents it kept.
-    /// A record whose terminal the core lost, or whose program ended, is dropped and its Agent
-    /// stays `done` (A8). Call once after `Agents::open`.
     pub async fn reattach_owners(&self) -> Vec<String> {
         let records: Vec<(String, PathBuf)> = std::fs::read_dir(self.dir.join("owners"))
             .into_iter()
@@ -176,9 +161,6 @@ impl Agents {
             .collect()
     }
 
-    /// MC52 at the Daemon's open: the core's live list for this Project is made to match its
-    /// Agents, and the one live program left for each is answered. A core that cannot be reached
-    /// leaves each Agent's start to read the list (MC53).
     async fn reconcile_core(&self) -> Vec<terminal::reconcile::Listed> {
         if self.forked {
             return Vec::new();
@@ -196,9 +178,6 @@ impl Agents {
             .unwrap_or_default()
     }
 
-    /// LP8753a: when Agent `id` has no live run, attach the program the core lists live for it
-    /// as its run, and answer whether it did. Nothing launches, no input is typed and no
-    /// acknowledgement is awaited, so no rollback can stop the program.
     pub(super) async fn attach_live(&self, id: &str) -> bool {
         if !holds_no_live_run(self.shared.runs().slot(id)) {
             return false;
@@ -228,9 +207,6 @@ impl Agents {
         }
     }
 
-    /// LP8753: attach `listed`, a program the core lists live, as its Agent's run at the
-    /// program's labelled Attempt, from the owner record when that names the program, and save
-    /// the record, so a later stream end (CR8718a) and the next open find it.
     async fn attach_listed(&self, listed: terminal::reconcile::Listed) -> bool {
         let id = listed.agent.as_str();
         let Some(attempt) = listed.attempt.as_deref().and_then(Ordinal::parse) else {
@@ -264,7 +240,6 @@ impl Agents {
         true
     }
 
-    /// UKR1, LP8753: the current run's Terminal is attached, so its owner record is saved.
     pub(super) fn save_current_owner(&self, id: &str, inherited: Option<PathBuf>) {
         let terminal = match self.shared.runs().slot(id) {
             Some(Slot::Running(run)) => run.terminal_id().to_owned(),
@@ -320,8 +295,6 @@ impl Agents {
             .collect()
     }
 
-    /// The sockets the kept owners' programs inherited as `RUPD_SOCKET` (S1, S3): the reopened
-    /// Daemon also answers there, so their hooks and MCP reach the reopened Project unchanged.
     pub fn retained_sockets(&self) -> Vec<PathBuf> {
         let Ok(entries) = std::fs::read_dir(self.dir.join("owners")) else {
             return Vec::new();
@@ -337,8 +310,6 @@ impl Agents {
         sockets
     }
 
-    /// Attach the program `stored` names as Agent `id`'s run when `id` has no live run; the
-    /// node's Attempt becomes the record's. Nothing launches and no input is typed.
     async fn reattach(&self, id: &str, stored: Stored) -> bool {
         let unrecorded = stored.socket.is_none();
         let (node, conversation) = {
@@ -382,7 +353,6 @@ impl Agents {
         if let Some(kept) = stored.background {
             fold.observe(Observation::Resumed(kept));
         }
-        // LP8753c: the program is live, so a saved end is no Status of its run.
         let status = stored
             .status
             .filter(|s| !matches!(s.kind, Kind::Error | Kind::Done));
@@ -412,7 +382,6 @@ impl Agents {
                 .is_ok()
             {
                 runs.put(id, Slot::Running(run));
-                // UKR4: the Channel read before the exit stands, with no deadline re-armed.
                 if let (Some(channel), Some(agent)) = (stored.channel, runs.agent_mut(id)) {
                     agent.facts.channel = Some((stored.attempt.to_string(), channel));
                 }
@@ -451,8 +420,6 @@ impl Agents {
     }
 }
 
-/// LP8753: whether `slot` leaves its node with no live run: none, or a run that ended and is not
-/// stopping.
 fn holds_no_live_run(slot: Option<&Slot>) -> bool {
     match slot {
         None => true,
@@ -462,11 +429,6 @@ fn holds_no_live_run(slot: Option<&Slot>) -> bool {
 }
 
 impl Shared {
-    /// CR8718a: the stream of Agent `id`'s Terminal ended with no exit code. When the core's list
-    /// still holds the Terminal live for this Attempt the program has not ended, so attach it again
-    /// as `reattach_owners` does and answer the new Terminal's events; the row keeps its Status.
-    /// `None` leaves the end to stand: a stop under way, a program the core no longer holds live,
-    /// or a core that cannot be reached.
     pub(super) async fn reattach_after_end(
         &self,
         id: &str,
@@ -519,8 +481,6 @@ impl Shared {
         placed.then_some(spawned.events)
     }
 
-    /// A8473k, A8473l: a reattached run with no saved or a saved `starting` Status has no start ack to wait for, so after
-    /// `channel_deadline` a Status still `starting` is `idle` and a `pending` Channel is `missing`.
     fn settle_quiet_reattach(self: &Arc<Self>, id: &str, attempt: &str) {
         let (shared, id, attempt) = (Arc::clone(self), id.to_owned(), attempt.to_owned());
         tokio::spawn(async move {
@@ -565,15 +525,12 @@ impl Shared {
             .join(format!("{id}.json"))
     }
 
-    /// Keep admission beside the verified owner, fenced to its original Attempt.
     pub(super) fn save_input_started(&self, id: &str, attempt: &str) -> Result<(), RpcError> {
         self.update_owner(id, attempt, |stored| {
             !std::mem::replace(&mut stored.input_started, true)
         })
     }
 
-    /// U6260b: whether the conversation `id` resumes already received the user's input, per its
-    /// owner record, whichever Attempt wrote it. No record, or an unreadable one, says no.
     pub(super) fn owner_input_started(&self, id: &str) -> bool {
         std::fs::read(self.owner_file(id))
             .ok()
@@ -581,7 +538,6 @@ impl Shared {
             .is_some_and(|stored| stored.input_started)
     }
 
-    /// A12a: keep the Status last published beside the verified owner, fenced to its Attempt.
     pub(super) fn save_status(
         &self,
         id: &str,
@@ -596,7 +552,6 @@ impl Shared {
         })
     }
 
-    /// UKR4: keep the Channel beside the verified owner, fenced to its Attempt.
     pub(super) fn save_channel(
         &self,
         id: &str,
@@ -611,7 +566,6 @@ impl Shared {
         })
     }
 
-    /// DCL3c: keep the open background work beside the verified owner, fenced to its Attempt.
     pub(super) fn save_background(
         &self,
         id: &str,
@@ -626,8 +580,6 @@ impl Shared {
         })
     }
 
-    /// Rewrite the owner record of `id` when `change` reports a change; no record, or one of
-    /// another Attempt, stays as it is.
     fn update_owner(
         &self,
         id: &str,

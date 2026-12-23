@@ -1,4 +1,3 @@
-//! Current schema creation for standalone stores; the Daemon initializes `project.db`.
 use rusqlite::Connection;
 use rusqlite_migration::M;
 use std::path::Path;

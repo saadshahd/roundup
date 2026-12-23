@@ -1,37 +1,24 @@
-//! What the Daemon supplies to Agents at its composition root, as one trait object.
-
 use super::*;
 
-/// The global naming settings, read together.
 pub struct Naming {
-    /// Whether the first prompt names an Agent.
     pub automatic_renaming: bool,
-    /// The guide each new vendor launch carries, if any.
     pub guide: Option<String>,
 }
 
-/// Whether roundup's own text reached an Agent's Claude inbox.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Delivery {
     Sent,
-    /// No inbox is wired: the Agent did not accept the text.
     Refused,
 }
 
-/// The capabilities Agents lack the dependencies to build themselves: the Daemon implements it
-/// once and `Agents::open` takes it, so a missing one is a compile error.
 #[async_trait]
 pub trait Wiring: Send + Sync {
-    /// Read the global naming settings.
     fn naming(&self) -> Result<Naming, RpcError>;
 
     fn automatic_reports(&self) -> Result<bool, RpcError>;
 
-    /// E3: the Context text kept by the Daemon for the first Steer, or `None` for no Context.
-    /// A failed or timed-out read leaves that Steer unchanged.
     async fn context(&self, nodes: Vec<RailNode>, id: String) -> Result<Option<String>, RpcError>;
 
-    /// A4452a, A4452d: send `text` as a Message from `from` to the Agent `id`'s Claude inbox.
     async fn coordinate(&self, from: Actor, id: String, text: String)
     -> Result<Delivery, RpcError>;
 
@@ -52,8 +39,6 @@ pub trait Wiring: Send + Sync {
     fn starts_since(&self, since: i64) -> Result<Vec<(String, u32)>, RpcError>;
 }
 
-/// The test double: renaming on, no guide, no Context, no inbox. Each part a
-/// test needs is set explicitly.
 #[cfg(any(test, feature = "test-support"))]
 #[derive(Default)]
 pub struct Quiet {
@@ -80,7 +65,6 @@ impl Quiet {
         self
     }
 
-    /// Deliver each `(agent id, text)` to `inbox`.
     #[must_use]
     pub fn with_inbox(mut self, inbox: impl Fn(String, String) + Send + Sync + 'static) -> Self {
         self.inbox = Some(Arc::new(inbox));

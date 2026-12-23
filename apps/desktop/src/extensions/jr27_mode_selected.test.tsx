@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import type { ActionRow } from "@contracts/action/ActionRow";
 import type { RailNode } from "@contracts/agent/RailNode";
@@ -41,14 +41,12 @@ it("jr27_no_selected_action_no_call", async () => {
   expect(runs(app)).toEqual([]);
 });
 
-it("jr27_selection_failure_is_announced_inside_the_panel", async () => {
+it("jr27_selection_failure_shows_one_toast", async () => {
   const { app, connected } = await mount(["jira.selected"]);
 
   app.handlers["action.run"] = () => { throw new Error("boom"); };
 
   connected.rail.select("ext:/jira");
 
-  const panel = await screen.findByLabelText("jira panel");
-
-  expect(await within(panel).findByRole("alert")).toBeTruthy();
+  await waitFor(() => expect(screen.getAllByText("Selecting jira: boom").map(line => line.closest(".app-toast") !== null)).toEqual([true]));
 });
