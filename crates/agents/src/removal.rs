@@ -292,9 +292,14 @@ impl Agents {
         apply: impl FnOnce(&rusqlite::Transaction, &mut Removal) -> Result<T, RpcError> + Send + 'static,
     ) -> Result<(Removal, T), RpcError> {
         self.shared.guard_reach(&actor, id, false)?;
-        self.shared
+        let removed = self
+            .shared
             .remove_workstream_with(actor, id, scope, apply)
-            .await
+            .await;
+        if removed.is_err() {
+            let _ = self.shared.refreshed_tree();
+        }
+        removed
     }
 }
 
