@@ -330,8 +330,8 @@ importers:
         specifier: 1.65.1
         version: 1.65.1
       postcss:
-        specifier: ^8.5.31
-        version: 8.5.31
+        specifier: ^8.5.35
+        version: 8.5.35
       postcss-value-parser:
         specifier: 4.2.0
         version: 4.2.0
@@ -9822,7 +9822,7 @@ snapshots:
       '@vue/shared': 3.5.43
       estree-walker: 2.0.2
       magic-string: 0.30.21
-      postcss: 8.5.31
+      postcss: 8.5.35
       source-map-js: 1.2.2
 
   '@vue/compiler-ssr@3.5.43':
@@ -10615,11 +10615,11 @@ snapshots:
     dependencies:
       node-source-walk: 7.0.2
 
-  detective-postcss@8.0.4(postcss@8.5.31):
+  detective-postcss@8.0.4(postcss@8.5.35):
     dependencies:
       is-url-superb: 4.0.0
-      postcss: 8.5.31
-      postcss-values-parser: 6.0.2(postcss@8.5.31)
+      postcss: 8.5.35
+      postcss-values-parser: 6.0.2(postcss@8.5.35)
 
   detective-sass@6.0.2:
     dependencies:
@@ -12681,11 +12681,11 @@ snapshots:
 
   postcss-value-parser@4.2.0: {}
 
-  postcss-values-parser@6.0.2(postcss@8.5.31):
+  postcss-values-parser@6.0.2(postcss@8.5.35):
     dependencies:
       color-name: 1.1.4
       is-url-superb: 4.0.0
-      postcss: 8.5.31
+      postcss: 8.5.35
       quote-unquote: 1.0.0
 
   postcss@8.5.31:
@@ -12728,7 +12728,7 @@ snapshots:
       detective-amd: 6.1.0
       detective-cjs: 6.1.1
       detective-es6: 5.0.2
-      detective-postcss: 8.0.4(postcss@8.5.31)
+      detective-postcss: 8.0.4(postcss@8.5.35)
       detective-sass: 6.0.2
       detective-scss: 5.0.2
       detective-stylus: 5.0.1
@@ -12736,7 +12736,7 @@ snapshots:
       detective-vue2: 2.3.0(supports-color@10.2.2)(typescript@5.9.3)
       module-definition: 6.0.2
       node-source-walk: 7.0.2
-      postcss: 8.5.31
+      postcss: 8.5.35
       typescript: 5.9.3
     transitivePeerDependencies:
       - supports-color
@@ -13885,7 +13885,7 @@ snapshots:
   vite@5.4.21(@types/node@26.6.4)(lightningcss@1.33.0)(sass@1.51.0):
     dependencies:
       esbuild: 0.21.5
-      postcss: 8.5.31
+      postcss: 8.5.35
       rollup: 4.67.2
     optionalDependencies:
       '@types/node': 26.6.4
