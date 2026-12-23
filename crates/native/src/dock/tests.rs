@@ -39,9 +39,11 @@ pub(crate) fn u5503_native_dock_menu_dispatches_the_chosen_action() {
     ] {
         assert!(class.instance_method(selector).is_some());
     }
-    // The delegate's own storage, after its superclass's, whatever its owner names the ivars.
     let own = class.superclass().unwrap().instance_size()..class.instance_size();
-    assert!(!own.is_empty());
+    assert!(
+        !own.is_empty(),
+        "the delegate's own storage follows its superclass's, whatever its owner names the ivars"
+    );
     let state = || {
         let start = std::ptr::from_ref(object).cast::<u8>();
         // SAFETY: the range lies inside the live instance; it is only read, byte by byte.
