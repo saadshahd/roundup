@@ -172,7 +172,7 @@ Each line is a choice in `apps/desktop` that the code cannot explain by itself.
 - Opening the release fifo blocks until the fake reads it, so a fake that died first would hang the test.
 - On Linux, Tauri creates webview data folders in the real App data folder, so tests point every App folder at the fixture.
 - The restart test changes only the child Daemon's PATH and Claude configuration, never the test process's or the user's.
-- A reftable repository cannot be opened by libgit2, so it still reads through git and keeps the App's time bound.
+- libgit2 cannot open a repository that sets `extensions.partialClone`, so it still reads through git and keeps the App's time bound.
 - The Spare Worktree is off where the call under test must add its own Worktree through the wrapper.
 - The update-exit tests leave the herdr-core session running after the Daemon goes, which a quit does not.
 
@@ -449,3 +449,13 @@ Each line is a choice in `apps/desktop` that the code cannot explain by itself.
 - Each queued request gets its own buttons, so one press cannot decide the next, and focus stays on the same choice.
 - A failed open replaces the consent dialog before focus returns, so the connected background target is kept.
 - Editors never mount while saved work is unavailable.
+
+### App process
+
+- A Daemon's stdin is never written: its closing tells the Daemon the App is gone.
+- The start secret stays in memory, so the type holding it has no `Debug`.
+- A grandchild can hold the Daemon's stderr open, so the drain of it is bounded.
+- A start failure leads with the Daemon's last stderr line, since the App shows only the first line.
+- The bound notice only permits a connection; a `daemon.ping` proves the Daemon ready.
+- The App removes its socket file, so a crashed Daemon's leftover never fails the next bind.
+- An installed build's Daemon gets no checkout variables, and Dev's keeps its own herdr-core session.

@@ -1,24 +1,17 @@
 use super::*;
 use std::path::PathBuf;
 
-/// Every environment variable the Daemon reads, read once at startup. An unset variable is
-/// `None`, so `Observers::default()` is the production Daemon with no observer attached.
 #[derive(Clone, Default)]
 pub struct Observers {
     pub(crate) home: Option<PathBuf>,
-    /// HU29: the folder of bundled Extensions, from `ROUNDUP_BUNDLED_EXTENSIONS`.
     pub(crate) bundled_extensions: Option<PathBuf>,
-    /// HU29: this Daemon's own executable, which the App's bundle (or a checkout's `target`) surrounds.
     pub(crate) exe: Option<PathBuf>,
     pub(crate) messages_clock: Option<PathBuf>,
-    /// B56b: the Agents' Status clock, a file like `RUPD_MESSAGES_CLOCK`, so a wake note's minutes of waiting
-    /// follow the fake time. Unset, Statuses keep the system clock that the settlement pass reads.
     pub(crate) agents_clock: Option<PathBuf>,
     pub(crate) messages_fault: Option<String>,
     pub(crate) messages_observer: Option<PathBuf>,
     pub(crate) messages_fault_file: Option<PathBuf>,
     pub(crate) order_effect_gate: Option<PathBuf>,
-    /// R8883a: the pause between an instruction's write tries, from `RUPD_ORDER_PAUSE_MS`.
     pub(crate) order_pause: Option<std::time::Duration>,
     pub(crate) resume_effect_gate: Option<PathBuf>,
     pub(crate) overview_read_gate: Option<PathBuf>,
@@ -29,26 +22,18 @@ pub struct Observers {
     pub(crate) hang_bound: Option<std::time::Duration>,
     pub(crate) hot_cpu: Option<f64>,
     pub(crate) digest_observer: Option<PathBuf>,
-    /// AMG2: bytes Agents may hold, from `RUPD_MEMORY_BUDGET`; half the machine's RAM when unset.
     pub(crate) memory_budget: Option<u64>,
     pub(crate) idle_helper_window: Option<std::time::Duration>,
-    /// CC1: the hand-off size, from `RUPD_HANDOFF_TOKENS`.
     pub(crate) handoff_tokens: Option<u64>,
     pub(crate) hold_working_digests: bool,
-    /// CH7077c: the herdr-core session for this Daemon's Terminals, from `RUPD_CORE_SESSION`.
     pub(crate) core_session: Option<String>,
-    /// HU11b: GitHub's run id for a `--ci` run, from `GITHUB_RUN_ID`.
     pub(crate) ci_run_id: Option<String>,
     pub(crate) ci_repo: Option<String>,
     pub(crate) ci_base: Option<String>,
-    /// HU71: the runner's temp folder, whose `roundup` checkout holds the bundled Extensions.
     pub(crate) ci_runner_temp: Option<PathBuf>,
 }
 
 impl Observers {
-    /// HU29: the folder of bundled Extensions and the node to run them with. The App's bundle
-    /// holds `extensions/` and `sidecar/node` beside the Daemon; no lookup reaches a checkout, or
-    /// every test Daemon built under `target/` would load hum.
     pub(crate) fn bundled(&self) -> Option<(PathBuf, Option<PathBuf>)> {
         let beside = self.exe.as_deref()?.parent()?;
         let folder = self.bundled_extensions.clone().or_else(|| {
@@ -58,7 +43,6 @@ impl Observers {
         Some((folder, node))
     }
 
-    /// The one place the Daemon reads its environment.
     #[expect(
         clippy::disallowed_methods,
         reason = "the one place the Daemon reads its environment"
@@ -121,8 +105,6 @@ impl Observers {
     }
 }
 
-/// Waits for `done` to hold, rechecking whenever the gate's directory changes, so a release
-/// before registration or between events is never missed. `Ok(false)` means the timeout passed.
 pub(crate) fn wait_for_gate(
     dir: &std::path::Path,
     timeout: std::time::Duration,
@@ -145,7 +127,6 @@ pub(crate) fn wait_for_gate(
         if left.is_zero() {
             return Ok(false);
         }
-        // The watcher owns the sender, so a disconnect cannot occur before it drops.
         let _ = events.recv_timeout(left);
     }
 }
@@ -156,7 +137,6 @@ fn gate_dir(gate: &std::path::Path) -> &std::path::Path {
         .unwrap_or(std::path::Path::new("."))
 }
 
-/// A clock read from a file of milliseconds; an unreadable file keeps the last reading, else the system's.
 pub(crate) fn file_clock(path: PathBuf) -> messages::Clock {
     use std::sync::atomic::{AtomicI64, Ordering};
     let last = AtomicI64::new(i64::MIN);
@@ -177,14 +157,11 @@ pub(crate) fn file_clock(path: PathBuf) -> messages::Clock {
     })
 }
 
-/// `RUPD_MESSAGES_FAULT=<operation>` makes the first such Messages operation fail with an error
-/// (B28's observer through a real Daemon).
 pub(crate) fn messages_env(
     observers: &Observers,
     touches: Arc<provenance::Touches>,
 ) -> messages::Env {
     let mut env = messages::Env::system(touches);
-    // B21/B22/B56b: real-Daemon observers supply time and record send attempts without a new RPC.
     if let Some(path) = observers.messages_clock.clone() {
         env.clock = file_clock(path);
     }
@@ -225,7 +202,6 @@ pub(crate) fn messages_env(
     env
 }
 
-/// B6's real-Daemon observer pauses on the Terminal input thread before any Steer bytes.
 pub(crate) fn steer_effect_observer(
     observers: &Observers,
 ) -> impl Fn(&str) -> Result<(), RpcError> + Send + Sync + use<> {
@@ -255,7 +231,6 @@ pub(crate) fn steer_effect_observer(
     }
 }
 
-/// B6's isolated observer controls Terminal recording and cleanup without a desktop.
 pub(crate) fn resume_effect_observer(
     observers: &Observers,
 ) -> impl Fn(&str, &str) -> Result<(), RpcError> + Send + Sync + use<> {
@@ -286,7 +261,6 @@ pub(crate) fn resume_effect_observer(
     }
 }
 
-/// RO3's isolated observer keeps the overview reader pending while its gate file exists.
 pub(crate) fn overview_read_observer(observers: &Observers) -> impl Fn() + Send + Sync + use<> {
     let gate = observers.overview_read_gate.clone();
     move || {
@@ -311,7 +285,6 @@ pub(crate) fn hold_rail_at_gate(gate: PathBuf, agents: Arc<agents::Agents>) {
     });
 }
 
-/// B6's isolated exit observer keeps a Terminal's exit unconfirmed while its gate file exists.
 pub(crate) fn terminal_exit_observer(observers: &Observers) -> impl Fn() + Send + Sync + use<> {
     let gate = observers.terminal_exit_gate.clone();
     move || {
@@ -322,7 +295,6 @@ pub(crate) fn terminal_exit_observer(observers: &Observers) -> impl Fn() + Send 
     }
 }
 
-/// B6's isolated physical-IO observer uses the real PTY underneath every controlled write.
 pub(crate) fn terminal_input_observer(
     observers: &Observers,
 ) -> impl Fn(Box<dyn std::io::Write + Send>) -> Box<dyn std::io::Write + Send> + use<> {
@@ -363,7 +335,6 @@ impl std::io::Write for ObservedInput {
                 return self.writer.write(bytes.get(..1).unwrap_or(bytes));
             }
             Some("partial") => return Err(std::io::Error::other("input observer partial write")),
-            // Ends the input thread so the effect's result sender drops unsent.
             Some("end") => return Err(std::io::Error::other(terminal::InputEnded)),
             _ => {}
         }

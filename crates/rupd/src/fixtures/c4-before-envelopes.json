@@ -17,6 +17,6 @@
   },
   {
     "request": "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"todo.get\",\"params\":{\"id\":\"bad\"}}",
-    "reply": "{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-32602,\"message\":\"invalid params: invalid type: string \\\"bad\\\", expected u32\"}}"
+    "reply": "{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-32602,\"message\":\"invalid params: id must be a number: 529, not \\\"bad\\\"\"}}"
   }
 ]

@@ -177,6 +177,7 @@ pub struct ClaudeCode {
     interrupted: bool,
     /// The last title was a ✳.
     star_showing: bool,
+    repaint_due: bool,
     /// TS1: between `PreCompact` and `PostCompact` the vendor shows a star with the turn running.
     compacting: bool,
     /// DCL3: work still running after the foreground turn.
@@ -231,6 +232,7 @@ impl ClaudeCode {
             spun_at: None,
             interrupted: false,
             star_showing: false,
+            repaint_due: false,
             compacting: false,
             background: Box::default(),
             compactions: 0,
@@ -274,7 +276,7 @@ impl ClaudeCode {
         let finishes = self
             .status
             .as_ref()
-            .is_some_and(|s| s.kind == Kind::Working)
+            .is_some_and(|s| s.kind == Kind::Working && s.label != "starting")
             && matches!(kind, Kind::Idle | Kind::Done);
         self.settle_counting(kind, label, finishes)
     }
@@ -358,6 +360,10 @@ impl ClaudeCode {
         let first = title.chars().next()?;
         let mut esc = false;
         let interrupted = self.interrupted;
+        let repaint = std::mem::take(&mut self.repaint_due);
+        if repaint && first == '✳' && self.prompted && !interrupted {
+            return None;
+        }
         self.star_showing = first == '✳';
         if first == '✳' {
             self.spinner_at = None;
@@ -374,6 +380,7 @@ impl ClaudeCode {
                 if kind == Some(Kind::NeedsYou) {
                     return None;
                 }
+                self.lapsed_start = false;
                 if !self.sheltered() && (kind != Some(Kind::Working) || self.spinner_at.is_some()) {
                     self.spinner_at = Some((self.clock)());
                 }
@@ -388,7 +395,10 @@ impl ClaudeCode {
                 self.star_parked_since.get_or_insert(now);
                 None
             }
-            '✳' if kind == Some(Kind::Working) => self.settle(Kind::Idle, "idle".into()),
+            '✳' if kind == Some(Kind::Working) => {
+                self.lapsed_start = self.starting_unsignalled();
+                self.settle(Kind::Idle, "idle".into())
+            }
             _ => None,
         }
     }
@@ -729,7 +739,7 @@ impl ClaudeCode {
                 self.source.ask(&label);
                 self.settle_counting(Kind::NeedsYou, label, finish)
             }
-            None => self.settle(Kind::Idle, "idle".into()),
+            None => self.settle_counting(Kind::Idle, "idle".into(), finish),
         }
     }
 
@@ -814,7 +824,10 @@ impl ClaudeCode {
                 None
             }
             Observation::Program { status, .. }
-                if self.hooked && self.starting_unsignalled() && status.kind == Kind::Idle =>
+                if self.hooked
+                    && !self.delivered
+                    && self.starting_unsignalled()
+                    && status.kind == Kind::Idle =>
             {
                 self.settle(Kind::Idle, "idle".into())
             }
@@ -835,10 +848,8 @@ impl ClaudeCode {
             }
             Observation::Signal(payload)
                 if self.pre_question
-                    && matches!(
-                        payload.get("hook_event_name").and_then(Value::as_str),
-                        Some("SessionStart" | "SessionEnd" | "Stop")
-                    ) =>
+                    && payload.get("hook_event_name").and_then(Value::as_str)
+                        != Some("UserPromptSubmit") =>
             {
                 None
             }
@@ -912,6 +923,7 @@ impl ClaudeCode {
                 None
             }
             Observation::Restored(status) => {
+                self.repaint_due = true;
                 self.status = Some(Status {
                     finished: self.finished.to_string(),
                     ..status
