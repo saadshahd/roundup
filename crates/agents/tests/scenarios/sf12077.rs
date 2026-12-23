@@ -6,7 +6,7 @@ use contracts::agent::RailNode;
 use serde_json::json;
 
 use crate::a8473e::end_of;
-use crate::common::{Fixture, until_file};
+use crate::common::{Fixture, until_file, until_holds};
 
 const CLAUDE: &str = "G=$(git rev-parse --path-format=absolute --git-common-dir)\n\
     echo $$ >> \"$G/pids\"\nsleep 30";
@@ -14,13 +14,16 @@ const CLAUDE: &str = "G=$(git rev-parse --path-format=absolute --git-common-dir)
 async fn signalled(f: &mut Fixture, node: &RailNode, nth: usize) {
     let pids = f.dir.path().join(".git/pids");
     until_file(&pids).await;
-    let pid = loop {
-        let body = std::fs::read_to_string(&pids).unwrap();
-        if let Some(line) = body.lines().nth(nth) {
-            break line.to_owned();
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    };
+    until_holds("the nth pid is recorded", || {
+        std::fs::read_to_string(&pids).is_ok_and(|body| body.lines().nth(nth).is_some())
+    })
+    .await;
+    let pid = std::fs::read_to_string(&pids)
+        .unwrap()
+        .lines()
+        .nth(nth)
+        .unwrap()
+        .to_owned();
     std::process::Command::new("kill")
         .args(["-TERM", pid.trim()])
         .status()

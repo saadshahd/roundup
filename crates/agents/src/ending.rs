@@ -130,8 +130,6 @@ impl Shared {
         self.git.set_occupied(&occupied);
     }
 
-    /// SF12077a: the ended Agent whose own run made the folder an adopter used; its record
-    /// lets the last holder's end release it.
     fn creator_of(&self, adopter: &str, folder: &worktree::Worktree) -> Option<worktree::Worktree> {
         let rail = self.rail();
         let runs = self.runs();
