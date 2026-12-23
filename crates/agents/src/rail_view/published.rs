@@ -101,7 +101,7 @@ impl Shared {
                 return;
             };
             state.pending.store(false, Ordering::SeqCst);
-            let held = if wait {
+            let taken = if wait {
                 Some((
                     state.locks.take_rail(&self.rail),
                     state.locks.take_runs(&self.runs),
@@ -110,7 +110,7 @@ impl Shared {
                 take_without_waiting(&self.rail)
                     .and_then(|rail| Some((rail, take_without_waiting(&self.runs)?)))
             };
-            let Some((rail, runs)) = held else {
+            let Some((rail, runs)) = taken else {
                 state.pending.store(true, Ordering::SeqCst);
                 return;
             };

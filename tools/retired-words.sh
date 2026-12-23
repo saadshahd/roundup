@@ -63,6 +63,7 @@ alert_tokens = {
     "apps/desktop/src/terminal/screens.ts": {"held"},
     "crates/rupd/src/attention.rs": {"held"},
     "crates/agents/src/rail_view.rs": {"held", "PinCheckKind::Held"},
+    "crates/agents/src/rail_view/tests.rs": {"pv11667b_readers_answer_while_runs_is_held"},
     "crates/agents/src/rail.rs": {"PinCheckKind::Held"},
     "crates/contracts/src/agent/launch.rs": {"held", "Held"},
     "crates/rup/src/mcp/agent_tools.rs": {"held"},

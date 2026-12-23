@@ -158,10 +158,10 @@ fn fresh_matches_the_view(shared: &crate::Shared) {
     let rail = shared.rail.lock().unwrap();
     let runs = shared.runs.lock().unwrap();
     let fresh = shared.build_view(&rail, &runs, Some(&view));
-    let (mut held, mut built) = (view.programs.clone(), fresh.programs.clone());
-    held.sort();
+    let (mut kept, mut built) = (view.programs.clone(), fresh.programs.clone());
+    kept.sort();
     built.sort();
-    assert_eq!(held, built);
+    assert_eq!(kept, built);
     assert_eq!(
         serde_json::to_value(&view.tree).unwrap(),
         serde_json::to_value(&fresh.tree).unwrap()
@@ -195,16 +195,18 @@ fn pv11667b_readers_answer_while_runs_is_held() {
         shared.revision(),
         shared.undelivered_prompts(),
     );
-    let (held, holding) = std::sync::mpsc::channel();
+    let (locked, holding) = std::sync::mpsc::channel();
     let (release, released) = std::sync::mpsc::channel::<()>();
-    let holder = std::thread::spawn({
-        let shared = Arc::clone(&shared);
-        move || {
-            let _runs = shared.runs();
-            held.send(()).unwrap();
-            released.recv().unwrap();
-        }
-    });
+    let holder = std::thread::Builder::new()
+        .spawn({
+            let shared = Arc::clone(&shared);
+            move || {
+                let _runs = shared.runs();
+                locked.send(()).unwrap();
+                released.recv().unwrap();
+            }
+        })
+        .unwrap();
     holding.recv().unwrap();
     type Read<'a> = Box<dyn Fn() -> bool + 'a>;
     let reads: [(&str, Read); 4] = [
