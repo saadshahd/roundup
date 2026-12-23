@@ -294,9 +294,14 @@ impl Agents {
         apply: impl FnOnce(&rusqlite::Transaction, &mut Removal) -> Result<T, RpcError> + Send + 'static,
     ) -> Result<(Removal, T), RpcError> {
         self.shared.guard_reach(&actor, id, false)?;
-        self.shared
+        let removed = self
+            .shared
             .remove_workstream_with(actor, id, scope, apply)
-            .await
+            .await;
+        if removed.is_err() {
+            let _ = self.shared.refreshed_tree();
+        }
+        removed
     }
 }
 
@@ -418,7 +423,7 @@ impl Agents {
             shared.guard_reach(&actor, target, false)?;
         }
         let moving = deferred && operation.starts_with(MOVED_OPERATION);
-        let tree = shared.tree()?;
+        let tree = shared.refreshed_tree()?;
         let mut removal = Removal {
             selection: if ids.len() > 1 {
                 ids.clone()
@@ -675,8 +680,12 @@ impl Agents {
         let shared = Arc::clone(&self.shared);
         crate::lane::unlaned()
             .joined(move || {
-                let _rail = shared.rail();
-                let result = apply()?;
+                let applied = {
+                    let _rail = shared.rail();
+                    apply()
+                };
+                let _ = shared.refreshed_tree();
+                let result = applied?;
                 shared.bus.emit(actor, EventData::RailChanged);
                 Ok(result)
             })

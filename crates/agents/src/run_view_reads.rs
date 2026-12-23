@@ -25,7 +25,15 @@ impl Agents {
     }
 
     pub fn status_of(&self, id: &str) -> Option<Status> {
-        self.shared.node(id).ok()?.status().cloned()
+        let status = self.shared.node(id).ok()?.status().cloned()?;
+        Some(match self.shared.runs().slot(id) {
+            Some(Slot::Running(run)) => run.until_first_turn(status),
+            _ => status,
+        })
+    }
+
+    pub fn resync_view(&self) {
+        let _ = self.shared.refreshed_tree();
     }
 
     pub fn compactions_revision(&self) -> u64 {
@@ -36,10 +44,7 @@ impl Agents {
     }
 
     pub fn undelivered_revision(&self) -> u64 {
-        self.shared
-            .rail_view
-            .undelivered_rev
-            .load(Ordering::Acquire)
+        self.shared.view().undelivered_epoch
     }
 
     pub fn compactions_of(&self, id: &str) -> u64 {

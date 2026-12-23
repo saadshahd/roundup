@@ -25,33 +25,37 @@ import { PadCentre } from "../pads/PadCentre";
 vi.mock("../pads/PadRichEditor", async (original) => {
   const actual = await original<typeof import("../pads/PadRichEditor")>();
 
-  return { default: (props: import("@solidjs/web").ComponentProps<typeof import("../pads/PadRichEditor").default>) => {
-  if (props.label === undefined) return <actual.default {...props} />;
-  let field: HTMLTextAreaElement | undefined;
-  const [text, setText] = createSignal(untrack(() => props.text));
-  let base = untrack(() => props.text);
-  let closed = false;
-  onCleanup(() => { closed = true; });
-  onSettled(() => {
-    if (!props.initialFocus) return;
-    props.onReady({
-      getText: () => field!.value,
-      setText: value => { base = value; setText(value); },
-      focus: () => field!.focus(),
-      unchanged: () => field!.value === base,
-      snapshot: () => ({ source: base, text: field!.value, document: "{}", trailingCaret: false }),
-      restoreDocument: () => true,
-      selection: () => ({ start: field!.selectionStart, end: field!.selectionEnd, direction: field!.selectionDirection }),
-      selectedText: () => "", restoreSelection: selection => field!.setSelectionRange(selection.start, selection.end, selection.direction),
-      scrollToHeading: () => {},
-      caretHeading: () => null,
-    });
-  });
+  type Props = import("@solidjs/web").ComponentProps<typeof import("../pads/PadRichEditor").default>;
 
-  return <Show when={!!props.initialFocus} fallback={<p tabindex={0}>{props.text}</p>}><textarea ref={field} aria-label={props.label} spellcheck="false" autocorrect="off" autocapitalize="off" value={text()}
-    onInput={event => { const typed = event.currentTarget.value; setText(typed); props.onChange(); props.onText(typed); }}
-    onSelect={() => { if (!closed) props.onSelection?.(); }} onBlur={event => props.onBlur(event.relatedTarget)} /></Show>;
-} }; });
+  const Field = (props: Props) => {
+    let field: HTMLTextAreaElement | undefined;
+    const [text, setText] = createSignal(untrack(() => props.text));
+    let base = untrack(() => props.text);
+    let closed = false;
+    onCleanup(() => { closed = true; });
+    onSettled(() => {
+      if (!props.initialFocus) return;
+      props.onReady({
+        getText: () => field!.value,
+        setText: value => { base = value; setText(value); },
+        focus: () => field!.focus(),
+        unchanged: () => field!.value === base,
+        snapshot: () => ({ source: base, text: field!.value, document: "{}", trailingCaret: false }),
+        restoreDocument: () => true,
+        selection: () => ({ start: field!.selectionStart, end: field!.selectionEnd, direction: field!.selectionDirection }),
+        selectedText: () => "", restoreSelection: selection => field!.setSelectionRange(selection.start, selection.end, selection.direction),
+        scrollToHeading: () => {},
+        caretHeading: () => null,
+      });
+    });
+
+    return <Show when={!!props.initialFocus} fallback={<p tabindex={0}>{props.text}</p>}><textarea ref={field} aria-label={props.label} spellcheck="false" autocorrect="off" autocapitalize="off" value={text()}
+      onInput={event => { const typed = event.currentTarget.value; setText(typed); props.onChange(); props.onText(typed); }}
+      onSelect={() => { if (!closed) props.onSelection?.(); }} onBlur={event => props.onBlur(event.relatedTarget)} /></Show>;
+  };
+
+  return { default: (props: Props) => <Show when={props.label !== undefined} fallback={<actual.default {...props} />}><Field {...props} /></Show> };
+});
 
 export const todo = (id: number, over: Partial<Todo> = {}): Todo => ({
   id,

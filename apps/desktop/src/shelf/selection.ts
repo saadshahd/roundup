@@ -18,7 +18,14 @@ export const createSelection = <Id>(ids: Accessor<readonly Id[]>, context: Acces
   const setSelected = (values: readonly Id[]) => untrack(() => list.selection.setSelectedValues(values.map(String)));
   let anchor: Id | undefined;
   const rows = new Map<Id, HTMLButtonElement>();
-  const rowOf = find ?? ((id: Id) => rows.get(id));
+
+  const connectedRow = (id: Id) => {
+    const row = rows.get(id);
+
+    return row?.isConnected ? row : undefined;
+  };
+
+  const rowOf = find ?? connectedRow;
 
   const clear = () => {
     setSelected([]);

@@ -625,7 +625,7 @@ impl Shared {
     /// A8473e: the new Attempt of a resume that did not start ends with a record of its own;
     /// roundup ended it, so it is a `guard` end.
     fn publish_start_end(&self, id: &str, attempt: &Ordinal, cause: String) {
-        self.bus.emit(
+        self.announce(
             Actor::daemon(),
             EventData::AgentStatus(Box::new(contracts::agent::StatusEvent {
                 ended: true,

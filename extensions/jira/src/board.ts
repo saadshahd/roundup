@@ -111,7 +111,19 @@ export const createBoard = (host: Host) => {
 		return moved;
 	};
 
-	const refresh = async (): Promise<void> => {
+	const refresh = async (): Promise<Error | undefined> => {
+		try {
+			await read();
+		} catch (error) {
+			const failed = error instanceof Error ? error : new Error(String(error));
+
+			if (selected) await host.show(panelOf({ failure: { kind: "failed", line: failed.message } })).catch(() => undefined);
+
+			return failed;
+		}
+	};
+
+	const read = async (): Promise<void> => {
 		if (!selected) return;
 
 		if (reading) {
@@ -156,7 +168,10 @@ export const createBoard = (host: Host) => {
 			}
 
 			timer = setInterval(() => void refresh(), EVERY_MS);
-			await refresh();
+
+			const failed = await refresh();
+
+			if (failed !== undefined) throw failed;
 		},
 		filter: async (next: Filter): Promise<void> => {
 			filter = next;

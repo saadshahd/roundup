@@ -3,9 +3,10 @@ use daemon::aimock;
 
 use contracts::{EventData, Kind};
 use doors::user_texts;
+use rupd::test_support::until_async;
 use serde_json::json;
 use std::time::Duration;
-use waiting::{turn_done, until_async};
+use waiting::turn_done;
 
 #[cfg(target_os = "linux")]
 #[tokio::test]

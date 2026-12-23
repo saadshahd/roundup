@@ -6,11 +6,11 @@ import { ShelfActions } from "./BulkDelete";
 export const ScopeAction = (props: { tab: string; children: JSX.Element }) => {
   const host = useContext(ShelfActions);
 
-  if (!host) return props.children;
+  return <Show when={host} fallback={props.children}>{found => {
+    const tabs = useTabsContext();
 
-  const tabs = useTabsContext();
-
-  return <Show when={host.scope()}>
-    {(mount) => <Portal mount={mount()}><div class="shelf-scope-host"><span class="shelf-scope-action" hidden={tabs().value !== props.tab}>{props.children}</span></div></Portal>}
-  </Show>;
+    return <Show when={found().scope()}>
+      {(mount) => <Portal mount={mount()}><div class="shelf-scope-host"><span class="shelf-scope-action" hidden={tabs().value !== props.tab}>{props.children}</span></div></Portal>}
+    </Show>;
+  }}</Show>;
 };

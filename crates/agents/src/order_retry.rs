@@ -12,7 +12,7 @@ impl Shared {
         attempt: &str,
         prompt: &str,
         delivery: Option<&str>,
-    ) -> Result<(), SteerError> {
+    ) -> Result<u32, SteerError> {
         loop {
             let result = self
                 .coordinate(Actor::daemon(), id, Some(attempt), prompt.to_owned())

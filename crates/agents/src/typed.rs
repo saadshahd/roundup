@@ -2,11 +2,19 @@ use super::*;
 
 pub trait RailRead: Send + Sync {
     fn tree(&self) -> Result<Vec<RailNode>, RpcError>;
+
+    fn settled_tree(&self) -> Result<Vec<RailNode>, RpcError> {
+        self.tree()
+    }
 }
 
 impl RailRead for Agents {
     fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
         Agents::tree(self)
+    }
+
+    fn settled_tree(&self) -> Result<Vec<RailNode>, RpcError> {
+        self.shared.settled_tree()
     }
 }
 
@@ -85,6 +93,18 @@ impl Agents {
     }
 
     pub async fn remove_node(
+        &self,
+        ctx: &Ctx,
+        request: contracts::agent::RemoveParams,
+    ) -> Result<Option<contracts::agent::Removal>, RpcError> {
+        let removed = self.remove_node_unsettled(ctx, request).await;
+        if removed.is_err() {
+            let _ = self.shared.refreshed_tree();
+        }
+        removed
+    }
+
+    async fn remove_node_unsettled(
         &self,
         ctx: &Ctx,
         request: contracts::agent::RemoveParams,

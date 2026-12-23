@@ -425,6 +425,12 @@ merge_loss() {
   [ -z "$lost" ] || { echo "merge-loss: these files differ from the merge base $base of $main_ref but no own commit touched them, so a merge lost the work there:" >&2; sed 's/^/  /' <<<"$lost" >&2; return 1; }
 }
 
+rupd_module_allow() {
+  local hits
+  hits=$(grep -rl --include='*.rs' -F '#![allow(clippy::disallowed_methods)]' "$caller_dir/crates/rupd/src" | grep -Ev '(/tests|_tests)(\.rs|/)|/tests\.rs$' | sed "s|^$caller_dir/||" | sort || true)
+  [ -z "$hits" ] || { echo "$hits"; return 1; }
+}
+
 case "${1:-}" in
   vocab) vocab ;;
   scenario-ids) [ $# -eq 1 ] || { echo "usage: loop/rules.sh scenario-ids" >&2; exit 2; }
@@ -439,6 +445,7 @@ case "${1:-}" in
     tokens ;;
   pr-body) pr_body "${2:--}" ;;
   delta) delta "${2:-}" "${3:-}" ;;
+  rupd-module-allow) rupd_module_allow ;;
   merge-loss) merge_loss "${2:-origin/main}" ;;
   *) sed -n '2p' "$0" >&2; exit 2 ;;
 esac

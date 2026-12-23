@@ -6,7 +6,7 @@ import { registerKeys } from "../keys/registry";
 import { strandedFocus } from "../keys/stranded";
 import type { ActivationSource, KeyScope } from "../keys/registry";
 import type { ShelfFrame } from "./frame";
-import { createBenchRotation } from "./rotation";
+import { createBenchRotation, isShelfOverlaid } from "./rotation";
 import type { ConnectedProject } from "../state/connectedProject";
 
 export const shelfKeyScope: KeyScope = { kind: "region", element: () => document.querySelector<HTMLElement>(".shelf") ?? undefined };
@@ -99,7 +99,7 @@ export const shelfKeys = (props: { frame: ShelfFrame; shelf: () => HTMLElement |
     if (shelf?.getAttribute("data-triage") === "on") return false;
 
     const inside = (shelf !== null && (shelf.contains(target) || path.includes(shelf))) || target.closest(".shelf-tabs") !== null;
-    const overlay = props.shelf()?.closest(".window")?.getAttribute("data-shelf-mode") === "overlay";
+    const overlay = isShelfOverlaid(shelf);
 
     if (!inside && (!overlay || !target.closest(".centre"))) return false;
 
@@ -129,7 +129,7 @@ export const shelfKeys = (props: { frame: ShelfFrame; shelf: () => HTMLElement |
       when: event => props.frame.open() && event.target === firstControl() && selectedTab() !== undefined,
       run: () => selectedTab()?.focus({ preventScroll: true }),
     }, { action: CHORDS["shelf.maximise"], searchable: false,
-      when: canShelfKey, capture: focus => ({ available: () => focus?.isConnected === true && !focus.closest("input,textarea,select,[contenteditable]") && props.frame.open() && props.shelf()?.contains(focus) === true && props.shelf()?.closest(".window")?.getAttribute("data-shelf-mode") !== "overlay", invoke: () => props.frame.toggleMaximise("key") }) }]);
+      when: canShelfKey, capture: focus => ({ available: () => focus?.isConnected === true && !focus.closest("input,textarea,select,[contenteditable]") && props.frame.open() && props.shelf()?.contains(focus) === true && !isShelfOverlaid(props.shelf()), invoke: () => props.frame.toggleMaximise("key") }) }]);
     registerKeys({ kind: "app" }, [{ action: CHORDS["shelf.close"], searchable: false, when: canEscape,
       capture: focus => ({ available: () => focus?.isConnected === true && isCloseAvailable(focus), invoke: () => { if (props.frame.peeking()) props.frame.unpeek(); else toggle("key"); } }) }]);
 

@@ -1,4 +1,3 @@
-#![allow(clippy::disallowed_methods)]
 use std::collections::HashSet;
 
 use agents::guard::{self, End, Helped, Live};

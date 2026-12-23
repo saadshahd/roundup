@@ -1,5 +1,6 @@
 use crate::rupd_harness;
 use rpc::Client;
+use rupd::test_support::{until, until_async};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -38,21 +39,15 @@ impl Run {
     }
 
     async fn launches(&self, count: usize) -> Vec<Value> {
-        tokio::time::timeout(Duration::from_secs(5), async {
-            loop {
-                let values: Vec<Value> = std::fs::read_to_string(self.dir.path().join("launches"))
-                    .unwrap_or_default()
-                    .lines()
-                    .map(|s| serde_json::from_str(s).unwrap())
-                    .collect();
-                if values.len() >= count {
-                    return values;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
+        until(Duration::from_secs(5), &format!("{count} launches"), || {
+            let values: Vec<Value> = std::fs::read_to_string(self.dir.path().join("launches"))
+                .unwrap_or_default()
+                .lines()
+                .map(|s| serde_json::from_str(s).unwrap())
+                .collect();
+            (values.len() >= count).then_some(values)
         })
         .await
-        .unwrap()
     }
 }
 
@@ -125,19 +120,15 @@ async fn u3802_models_list_returns_the_offered_engines() {
 
 impl Run {
     async fn node(&self, id: &Value) -> Value {
-        let node = tokio::time::timeout(Duration::from_secs(5), async {
-            loop {
-                let tree = self.user.request("rail.tree", json!({})).await.unwrap();
-                if let Some(node) = tree.as_array().unwrap().iter().find(|n| n["id"] == *id)
-                    && node["status"]["kind"] == "idle"
-                {
-                    return node.clone();
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
+        let node = until_async(Duration::from_secs(5), "idle node", async || {
+            let tree = self.user.request("rail.tree", json!({})).await.unwrap();
+            tree.as_array()
+                .unwrap()
+                .iter()
+                .find(|n| n["id"] == *id && n["status"]["kind"] == "idle")
+                .cloned()
         })
-        .await
-        .unwrap();
+        .await;
         rupd_harness::spool_drained(self.dir.path()).await;
         node
     }

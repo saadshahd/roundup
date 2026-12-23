@@ -30,6 +30,17 @@ impl Messages {
         Ok(dropped)
     }
 
+    pub async fn take_back(&self, ctx: &Ctx, id: u32) -> Result<bool, Error> {
+        let _delivery = self.inner.delivery.write().await;
+        if !self.store()?.drop_pending(id, Reason::Removed)? {
+            return Ok(false);
+        }
+        failure::forget_settled(&self.inner)?;
+        ctx.touch(Verb::Wrote, &item(id))?;
+        ctx.emit(EventData::MessageDropped(self.get_or_not_found(id)?.into()));
+        Ok(true)
+    }
+
     pub(super) async fn drop_unsent(
         &self,
         ctx: &Ctx,

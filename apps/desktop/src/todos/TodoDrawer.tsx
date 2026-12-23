@@ -144,15 +144,14 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
   let detail: HTMLDivElement | undefined; const holdDetail = holdingPlace();
   let titleRow: HTMLDivElement | undefined;
 
-  const toggle = () => attempt(async () => {
+  const toggle = () => toggleTodo(props.id, props.todos.byId().get(props.id)?.done);
+
+  const toggleTodo = (id: number, reopening: boolean | undefined) => attempt(async () => {
     const focus = captureFocus();
     const focused = document.activeElement === titleRow?.querySelector("input");
-    const reopening = props.todos.byId().get(props.id)?.done;
-    await (reopening ? applied(() => app.rpc("todo.reopen", { id: props.id })) : applied(() => app.rpc("todo.complete", { id: props.id })));
+    await (reopening ? applied(() => app.rpc("todo.reopen", { id })) : applied(() => app.rpc("todo.complete", { id })));
 
-    const stayed = document.activeElement === titleRow?.querySelector("input") || document.activeElement === document.body;
-
-    if (!reopening && focused && stayed) focus(() => titleRow?.querySelector<HTMLElement>("p[tabindex]")?.focus());
+    if (!reopening && focused && (document.activeElement === titleRow?.querySelector("input") || document.activeElement === document.body)) focus(() => titleRow?.querySelector<HTMLElement>("p[tabindex]")?.focus());
   });
 
   const [answered, setAnswered] = createSignal<Todo | null>(null);

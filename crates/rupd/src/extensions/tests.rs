@@ -403,6 +403,7 @@ async fn ua4_an_undeclared_permission_is_forbidden_and_does_nothing() {
         [],
     )
     .unwrap();
+    fx.daemon.resync_view();
     let reply = user.call("action.run", json!({"name":"user.agent"})).await;
     assert!(
         reply["error"]["message"]

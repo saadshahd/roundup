@@ -75,7 +75,7 @@ export const TodoComments = (props: { id: number; onSent?: ((focus: ReturnType<t
   let cutoff: Entry | undefined;
   let initialized = false;
 
-  const history = createTodoHistory({ get id() { return props.id; }, get saved() { return props.saved; }, onCapture: props.onCapture,
+  const history = createTodoHistory({ get id() { return props.id; }, get saved() { return props.saved; }, get onCapture() { return props.onCapture; },
     exposed: historyExpanded });
 
   const compare = (a: Entry, b: Entry) => a.at - b.at || a.seq - b.seq;

@@ -132,7 +132,7 @@ export const OpenRow = (props: {
   const reportAction = (message: string | null) => { if (message === null) clearFailure(); else setFailure(message); };
 
   sorted?.fail(reportMove);
-  props.failWith?.(reportAction, failure, () => setEditing(true));
+  onSettled(() => { props.failWith?.(reportAction, failure, () => setEditing(true)); });
 
   const titleCut = createCutTitle(() => props.todo.title);
 
@@ -140,7 +140,7 @@ export const OpenRow = (props: {
     <div class="row-head">
         {props.disclosure}
         <Show when={!editing()} fallback={<NameField object={`todo:${props.todo.id}`} name={props.todo.title}
-          version={async () => String((await connected.app.rpc("todo.getHistory", { id: props.todo.id })).changes.at(-1)?.seq ?? 0)}
+          version={() => connected.app.rpc("todo.getHistory", { id: props.todo.id }).then(history => String(history.changes.at(-1)?.seq ?? 0))}
           commit={(text, _base, version) => titleWrite(untrack(() => props.todo.id), text, version, update => applied(() => written(sharing, `todo:${update.id}`, text, "todo.update", params => connected.app.rpc("todo.update", params), update)))}
           close={closeName} fail={message => { if (sharing?.kept(`todo:${props.todo.id}`)) return; setFailedAction(copy.rename); setFailure(message); }} />}>
         <RowButton
@@ -155,7 +155,7 @@ export const OpenRow = (props: {
           onOpen={() => props.onOpen(props.todo, "key")}
           reorderable={sorted !== undefined}
           nest={props.nest ? (out) => (out ? props.nest?.out : props.nest?.in) ?? null : undefined}
-          onNest={async (run) => reportMove(await run())}
+          onNest={(run) => void run().then(reportMove)}
           onKeyDown={(event) => {
             if (nestKey(event, props.nest, reportMove)) return;
 

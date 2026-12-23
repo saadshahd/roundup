@@ -1,5 +1,5 @@
 import { bindSurface } from "../state/surfaceStack";
-import { captureFocus } from "../keys/focus";
+import { captureFocus, provideFocusTarget } from "../keys/focus";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { StatusNote } from "../ink/MountedLine";
@@ -35,9 +35,14 @@ export const SettingsGroup = (props: { name: string; hideHeading?: boolean; acti
 
 type Result = { id: string; page: string; group: string; label: string; description: string; hiddenHint?: boolean };
 
-export const SettingsResults = (props: { results: Result[]; controls: Record<string, () => JSX.Element> }) => (
+export const SettingsResults = (props: { results: Result[]; controls: Record<string, () => JSX.Element> }) => {
+  let list: HTMLUListElement | undefined;
+
+  provideFocusTarget("settings.first-result", () => list?.querySelector<HTMLElement>(".settings-result :is(input, button, [role=combobox], [role=radio], [role=switch], textarea)"));
+
+  return (
   <Show when={props.results.length > 0} fallback={<div class="settings-no-results"><StatusNote text={copy.settingsNoResults} /></div>}>
-    <ul class="settings-results settings-rows" aria-label={copy.settingsResults}>
+    <ul ref={list} class="settings-results settings-rows" aria-label={copy.settingsResults}>
       <For each={props.results}>{result => <li class="settings-result">
         <p class="settings-place">{copy.settingsPlace(result.page, result.group)}</p>
         {props.controls[result.id]?.()}
@@ -45,4 +50,5 @@ export const SettingsResults = (props: { results: Result[]; controls: Record<str
       </li>}</For>
     </ul>
   </Show>
-);
+  );
+};

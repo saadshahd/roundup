@@ -1,4 +1,3 @@
-#![allow(clippy::disallowed_methods)]
 use contracts::github::State;
 use contracts::todo::{PrCheck, PrState, TodoId};
 use contracts::{Actor, EventData};

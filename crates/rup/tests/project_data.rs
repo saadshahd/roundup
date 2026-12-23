@@ -1,5 +1,5 @@
 use crate::daemon;
-use crate::waiting::until_async;
+use rupd::test_support::until_async;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

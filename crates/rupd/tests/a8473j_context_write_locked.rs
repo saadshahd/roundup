@@ -5,14 +5,16 @@ use rpc::Client;
 use serde_json::json;
 use tokio::net::UnixListener;
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a8473j_context_is_answered_while_the_database_is_write_locked() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
     let (daemon, watchers) = rupd::Daemon::open(dir.path()).unwrap();
+    let daemon = Arc::new(daemon);
     let server = tokio::spawn(rupd::serve(
         UnixListener::bind(&socket).unwrap(),
-        Arc::new(daemon),
+        Arc::clone(&daemon),
         watchers,
     ));
     rusqlite::Connection::open(dir.path().join("project.db"))
@@ -22,6 +24,7 @@ async fn a8473j_context_is_answered_while_the_database_is_write_locked() {
             [],
         )
         .unwrap();
+    daemon.resync_view();
     let id = "1".to_owned();
     let agent = Client::connect(&socket).await.unwrap();
     agent

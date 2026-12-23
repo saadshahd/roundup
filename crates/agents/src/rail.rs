@@ -29,8 +29,6 @@ pub(crate) use settings::merge_worktrees_in;
 use view::load_nodes;
 
 use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use contracts::agent::{
     CapturedOrder, NodeKind, Order, PinCheckKind, RailNode, StartAttribution, Worktree,
@@ -50,7 +48,6 @@ pub(crate) fn agent_id(id: &str) -> Result<AgentId, StoreError> {
 pub struct Rail {
     db: Connection,
     tree_capacity: std::cell::Cell<usize>,
-    undelivered_rev: Arc<AtomicU64>,
     /// A8666b: whether each number a Card ask names has finished, as last read; empty until the first read.
     reads: std::collections::BTreeMap<u32, bool>,
     /// A8666b: woken when a row's Card ask list changes, for the Daemon's one timer to read at once.
@@ -87,7 +84,6 @@ impl Rail {
         Ok(Self {
             db,
             tree_capacity: Default::default(),
-            undelivered_rev: Arc::new(AtomicU64::new(0)),
             reads: Default::default(),
             card_changed: Default::default(),
             pr_needs: Default::default(),
@@ -95,13 +91,13 @@ impl Rail {
         })
     }
 
-    pub(crate) fn undelivered_rev(&self) -> Arc<AtomicU64> {
-        Arc::clone(&self.undelivered_rev)
-    }
-
     /// OC8734a: rises with each commit to `agents.db`, whoever makes it.
     pub(crate) fn revision(&self) -> rusqlite::Result<u64> {
         storage::revision(&self.db)
+    }
+
+    pub(crate) fn rows_written(&self) -> u64 {
+        self.db.total_changes()
     }
 
     /// Resource holders may address reserved nodes; user-facing Rail callers cannot.
@@ -353,7 +349,6 @@ impl Rail {
             "INSERT INTO instruction_deliveries(revision,attempt,text,state,first) VALUES(?,?,?,'prepared',?)",
             params![revision, attempt, text, first],
         )?;
-        self.undelivered_rev.fetch_add(1, Ordering::Release);
         Ok(self.db.last_insert_rowid().to_string())
     }
 
@@ -423,9 +418,6 @@ impl Rail {
             "UPDATE instruction_deliveries SET state='uncertain', cause=? WHERE id=? AND state='prepared'",
             params![cause, delivery],
         )? == 1;
-        if changed {
-            self.undelivered_rev.fetch_add(1, Ordering::Release);
-        }
         Ok(changed)
     }
 
@@ -483,7 +475,6 @@ impl Rail {
             "UPDATE instruction_deliveries SET state='refused', cause=COALESCE(cause,?) WHERE id=? AND state IN ('prepared','refused')",
             params![cause, delivery],
         )?;
-        self.undelivered_rev.fetch_add(1, Ordering::Release);
         Ok(())
     }
 
@@ -497,7 +488,6 @@ impl Rail {
             "UPDATE instruction_deliveries SET state=?, cause=NULL WHERE id=?",
             params![state.as_str(), delivery],
         )?;
-        self.undelivered_rev.fetch_add(1, Ordering::Release);
         Ok(())
     }
 

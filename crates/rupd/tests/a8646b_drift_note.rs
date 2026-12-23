@@ -35,13 +35,10 @@ async fn start_with(pin: Value) -> Run {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
     let (daemon, watchers) = rupd::Daemon::open(dir.path()).unwrap();
+    let daemon = Arc::new(daemon);
+    let served = daemon.clone();
     let server = tokio::spawn(async move {
-        let _ = rupd::serve(
-            UnixListener::bind(&socket).unwrap(),
-            Arc::new(daemon),
-            watchers,
-        )
-        .await;
+        let _ = rupd::serve(UnixListener::bind(&socket).unwrap(), served, watchers).await;
     });
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
     db.execute(
@@ -54,6 +51,7 @@ async fn start_with(pin: Value) -> Run {
         [pin.to_string()],
     )
     .unwrap();
+    daemon.resync_view();
     let socket = dir.path().join("rupd.sock");
     let user = Client::connect(&socket).await.unwrap();
     let parent = connect(&socket, json!({"kind": "agent", "id": "1", "parent": null})).await;
@@ -187,9 +185,11 @@ async fn a9141b_rail_tree_nodes_carry_no_pin_fields() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
     let (daemon, watchers) = rupd::Daemon::open(dir.path()).unwrap();
+    let daemon = Arc::new(daemon);
+    let served = daemon.clone();
     let bound = UnixListener::bind(&socket).unwrap();
     let server = tokio::spawn(async move {
-        let _ = rupd::serve(bound, Arc::new(daemon), watchers).await;
+        let _ = rupd::serve(bound, served, watchers).await;
     });
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
     db.execute(
@@ -202,6 +202,7 @@ async fn a9141b_rail_tree_nodes_carry_no_pin_fields() {
         [r#"{"facts":["b","a"],"draft":"d"}"#],
     )
     .unwrap();
+    daemon.resync_view();
     let user = Client::connect(&socket).await.unwrap();
     let tree = user.request("rail.tree", json!({})).await.unwrap();
     let node = |id: &str| {

@@ -49,6 +49,7 @@ impl Daemon {
         });
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn snapshot_push(&self, workstream: &str) -> Result<crate::share::guest::Push, RpcError> {
         let rail = self.rail().await?;
         let name = rail

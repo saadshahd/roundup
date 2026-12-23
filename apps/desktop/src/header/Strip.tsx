@@ -17,6 +17,7 @@ import {
 } from "solid-js";
 import { applyRef } from "@solidjs/web";
 import { CHORDS } from "../keys/chords";
+import { provideFocusTarget } from "../keys/focus";
 import { registerKeys } from "../keys/registry";
 import { strandedTabKeys } from "./strandedTabs";
 import { CloseDialog } from "./CloseDialog";
@@ -183,6 +184,11 @@ const scanTabs = (
   return { startPiece, endPiece, activeCut, out };
 };
 
+const provideStripTargets = (list: () => HTMLElement | undefined) => {
+  provideFocusTarget("strip.selected", () => list()?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
+  provideFocusTarget("strip.add", () => list()?.closest(".strip")?.querySelector<HTMLElement>(".strip-add"));
+};
+
 const createOverflow = (props: { tabs: StripTab[]; active: string | null }) => {
   const [left, setLeft] = createSignal<Edge | null>(null, { equals: sameEdge });
 
@@ -194,6 +200,9 @@ const createOverflow = (props: { tabs: StripTab[]; active: string | null }) => {
   const [cutEnd, setCutEnd] = createSignal(0);
   const elements = new Map<string, HTMLElement>();
   let list: HTMLDivElement | undefined;
+
+  provideStripTargets(() => list);
+
   const [listElement, setListElement] = createSignal<HTMLDivElement | undefined>(undefined, { ownedWrite: true });
   let observer: ResizeObserver | undefined;
 

@@ -65,7 +65,14 @@ async fn hw11669a_a_held_rail_aborts_the_daemon_and_names_the_lock() {
     let mut held = hold_the_rail().await;
     let client = rpc::Client::connect(&held.daemon.socket).await.unwrap();
 
-    let asked = tokio::spawn(async move { client.request("rail.tree", ()).await });
+    let asked = tokio::spawn(async move {
+        client
+            .request(
+                "rail.createWorkstream",
+                serde_json::json!({"name": "waits"}),
+            )
+            .await
+    });
     let status = ended(&mut held);
 
     assert!(asked.await.unwrap().is_err(), "the held Rail answered");

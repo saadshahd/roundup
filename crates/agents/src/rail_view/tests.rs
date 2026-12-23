@@ -152,3 +152,301 @@ fn ms1_prepare_instruction_drops_the_superseded_refused_prompt() {
     drop(rail);
     assert!(shared.undelivered_prompts().is_empty());
 }
+
+fn fresh_matches_the_view(shared: &crate::Shared) {
+    let view = shared.view();
+    let rail = shared.rail.lock().unwrap();
+    let runs = shared.runs.lock().unwrap();
+    let fresh = shared.build_view(&rail, &runs, Some(&view));
+    let (mut kept, mut built) = (view.programs.clone(), fresh.programs.clone());
+    kept.sort();
+    built.sort();
+    assert_eq!(kept, built);
+    assert_eq!(
+        serde_json::to_value(&view.tree).unwrap(),
+        serde_json::to_value(&fresh.tree).unwrap()
+    );
+    assert_eq!(view.undelivered, fresh.undelivered);
+    assert_eq!(view.revision, fresh.revision);
+}
+
+fn end_run(shared: &crate::Shared, id: &str) {
+    if let Some(Slot::Running(run)) = shared.runs().slot_mut(id) {
+        run.exit();
+    }
+}
+
+fn remove_agent(shared: &crate::Shared, id: &str) {
+    shared.runs().forget(id);
+    shared
+        .rail()
+        .remove(crate::rail::agent_id(id).unwrap())
+        .unwrap();
+}
+
+#[test]
+fn pv11667b_readers_answer_while_runs_is_held() {
+    let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    running_agent(&shared, None);
+    refused_first_prompt(&shared);
+    let agents = owner_agents(Arc::clone(&shared), dir.path());
+    let before = (
+        shared.tree().unwrap().len(),
+        shared.revision(),
+        shared.undelivered_prompts(),
+    );
+    let (locked, holding) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::Builder::new()
+        .spawn({
+            let shared = Arc::clone(&shared);
+            move || {
+                let _runs = shared.runs();
+                locked.send(()).unwrap();
+                released.recv().unwrap();
+            }
+        })
+        .unwrap();
+    holding.recv().unwrap();
+    type Read<'a> = Box<dyn Fn() -> bool + 'a>;
+    let reads: [(&str, Read); 4] = [
+        (
+            "agent_of_peer",
+            Box::new(|| agents.agent_of_peer(std::process::id()).is_none()),
+        ),
+        (
+            "running_programs",
+            Box::new(|| agents.running_programs().is_empty()),
+        ),
+        (
+            "agent.tree",
+            Box::new(|| shared.tree().unwrap().len() == before.0),
+        ),
+        ("revision", Box::new(|| shared.revision() == before.1)),
+    ];
+    for (name, read) in &reads {
+        let started = std::time::Instant::now();
+        assert!(read(), "{name} reads the published view");
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(16),
+            "{name}"
+        );
+    }
+    assert_eq!(shared.undelivered_prompts(), before.2);
+    release.send(()).unwrap();
+    holder.join().unwrap();
+}
+
+#[test]
+fn pv11667c_a_write_is_visible_in_its_own_reply() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    shared.view();
+    let started = running_agent(&shared, None);
+    fresh_matches_the_view(&shared);
+    assert!(
+        serde_json::to_string(&shared.tree().unwrap())
+            .unwrap()
+            .contains(&started)
+    );
+    end_run(&shared, &started);
+    fresh_matches_the_view(&shared);
+    remove_agent(&shared, &started);
+    fresh_matches_the_view(&shared);
+    assert!(
+        !serde_json::to_string(&shared.tree().unwrap())
+            .unwrap()
+            .contains(&format!("\"id\":\"{started}\""))
+    );
+    let (refused, delivery) = refused_first_prompt(&shared);
+    fresh_matches_the_view(&shared);
+    assert!(shared.undelivered_prompts().contains_key(&refused));
+    shared
+        .rail()
+        .instruction_state(&delivery, contracts::agent::InstructionState::Submitted)
+        .unwrap();
+    fresh_matches_the_view(&shared);
+    assert!(!shared.undelivered_prompts().contains_key(&refused));
+}
+
+#[test]
+fn pv11667c_a_write_through_a_shared_rail_guard_is_published() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    shared.view();
+    let agent = crate::rail::agent_id(&id).unwrap();
+    for visibility in [
+        contracts::agent::RailVisibility::Internal,
+        contracts::agent::RailVisibility::Shown,
+    ] {
+        assert!(shared.rail().set_visibility(agent, visibility).unwrap());
+        fresh_matches_the_view(&shared);
+    }
+}
+
+#[test]
+fn pv11667c_an_inbox_check_is_published() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    shared.view();
+    shared.keep_inbox(&id, contracts::agent::Inbox::Mismatch);
+    fresh_matches_the_view(&shared);
+}
+
+#[test]
+fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
+    use contracts::Kind;
+    let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    let agents = crate::Agents {
+        shared: Arc::clone(&shared),
+        dir: dir.path().to_owned(),
+        launcher: shared.rail_view.launcher.clone(),
+        forked: false,
+        misconfigured: false,
+    };
+    let kinds_after = |observations: Vec<crate::Observation>| {
+        if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
+            run.first_mut().set_pending(true);
+            for observation in observations {
+                run.observe(observation);
+            }
+        }
+        let digest = shared.settled_tree().unwrap().remove(0);
+        let rail = shared.tree().unwrap().remove(0);
+        [
+            digest.status().unwrap().kind,
+            agents.status_of(&id).unwrap().kind,
+            rail.status().unwrap().kind,
+        ]
+    };
+    let hook = |event: &str| {
+        crate::Observation::Signal(serde_json::json!({ "hook_event_name": event, "prompt": "go" }))
+    };
+    assert_eq!(
+        kinds_after(vec![crate::Observation::Silent]),
+        [Kind::Working, Kind::Working, Kind::Idle]
+    );
+    assert_eq!(
+        kinds_after(vec![hook("UserPromptSubmit"), hook("Stop")]),
+        [Kind::Idle; 3]
+    );
+}
+
+#[test]
+fn pv11667c_a_settled_read_waits_for_a_view_still_being_built() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    shared.settle();
+    let runs = shared.runs.lock().unwrap();
+    shared.rail_view.touch();
+    let (read, reads) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        scope.spawn(|| shared.settle());
+        while shared.rail_view.locks.in_use()[1].waiting == 0 {
+            std::thread::yield_now();
+        }
+        scope.spawn(|| {
+            shared.settled_tree().unwrap();
+            read.send(()).unwrap();
+        });
+        assert!(
+            reads
+                .recv_timeout(std::time::Duration::from_millis(100))
+                .is_err()
+        );
+        drop(runs);
+        reads
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+    });
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig { cases: 16, ..Default::default() })]
+    #[test]
+    fn pv11667d_the_view_equals_a_fresh_build_after_any_command_order(
+        order in proptest::collection::vec((0usize..5, 0usize..4), 1..10)
+    ) {
+        let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+        let mut live: Vec<String> = Vec::new();
+        let mut deliveries: Vec<String> = Vec::new();
+        for (command, which) in order {
+            match command {
+                0 => live.push(running_agent(&shared, None)),
+                1 => {
+                    if let Some(id) = live.get(which % live.len().max(1)) {
+                        end_run(&shared, id);
+                    }
+                }
+                2 => {
+                    if !live.is_empty() {
+                        let id = live.remove(which % live.len());
+                        remove_agent(&shared, &id);
+                    }
+                }
+                3 => deliveries.push(refused_first_prompt(&shared).1),
+                _ => {
+                    if let Some(delivery) = deliveries.get(which % deliveries.len().max(1)) {
+                        shared
+                            .rail()
+                            .instruction_state(delivery, contracts::agent::InstructionState::Submitted)
+                            .unwrap();
+                    }
+                }
+            }
+            fresh_matches_the_view(&shared);
+        }
+    }
+}
+
+#[test]
+fn pv11667c_a_status_event_leaves_after_the_view_holds_its_status() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
+        run.observe(crate::Observation::Silent);
+    }
+    let shown = || shared.tree().unwrap()[0].status().unwrap().clone();
+    let before = shown();
+    let mut events = shared.bus.subscribe();
+    let rail = shared.rail();
+    shared.set_wait(&id, Some(4));
+    assert_eq!(shown(), before);
+    assert!(events.try_recv().is_err());
+    drop(rail);
+    let contracts::EventData::AgentStatus(event) = events.try_recv().unwrap().data else {
+        panic!("the wait is announced as a Status");
+    };
+    assert_ne!(event.status, before);
+    assert_eq!(event.status, shown());
+}
+
+#[test]
+fn pv11667c_a_write_that_finds_a_lock_held_is_still_published() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    let round = std::sync::Barrier::new(4);
+    std::thread::scope(|scope| {
+        for writer in 0..3 {
+            let (round, shared, id) = (&round, &shared, &id);
+            scope.spawn(move || {
+                for _ in 0..2000 {
+                    round.wait();
+                    if writer == 0 {
+                        shared.settle();
+                    } else {
+                        assert!(shared.runs().slot_mut(id).is_some());
+                    }
+                    round.wait();
+                }
+            });
+        }
+        let behind = (0..2000)
+            .filter(|_| {
+                round.wait();
+                round.wait();
+                shared.rail_view.behind()
+            })
+            .count();
+        assert_eq!(behind, 0);
+    });
+}

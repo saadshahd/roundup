@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::PoisonError;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use super::*;
@@ -51,7 +52,16 @@ pub(super) fn agent_lock<T>(mutex: &Mutex<T>) -> std::sync::LockResult<MutexGuar
 /// `runs` under its lock; taking it by `&mut` counts as a write (OC8734a).
 pub(super) struct RunsGuard<'a> {
     guard: MutexGuard<'a, HashMap<AgentId, Agent>>,
-    rail_view: &'a State,
+    shared: &'a Shared,
+    _publish: PublishAfter<'a>,
+}
+
+pub(crate) struct PublishAfter<'a>(pub(crate) &'a Shared);
+
+impl Drop for PublishAfter<'_> {
+    fn drop(&mut self) {
+        self.0.publish_if_pending();
+    }
 }
 
 /// B1's cap on a Message body.
@@ -69,9 +79,7 @@ impl std::ops::Deref for RunsGuard<'_> {
 
 impl std::ops::DerefMut for RunsGuard<'_> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        self.rail_view
-            .moved
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.shared.rail_view.touch();
         &mut self.guard
     }
 }
@@ -82,9 +90,7 @@ impl crate::agent::Runs for RunsGuard<'_> {
     }
 
     fn slot_mut(&mut self, id: &str) -> Option<&mut Slot> {
-        self.rail_view
-            .moved
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.shared.rail_view.touch();
         self.guard.slot_mut(id)
     }
 
@@ -93,18 +99,14 @@ impl crate::agent::Runs for RunsGuard<'_> {
             Slot::Running(run) if !run.ended() => run.view().quiet_since,
             _ => None,
         };
-        self.rail_view.set_quiet(id, quiet);
-        self.rail_view
-            .moved
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.shared.rail_view.set_quiet(id, quiet);
+        self.shared.rail_view.touch();
         self.guard.put(id, slot);
     }
 
     fn take(&mut self, id: &str) -> Option<Slot> {
-        self.rail_view.set_quiet(id, None);
-        self.rail_view
-            .moved
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.shared.rail_view.set_quiet(id, None);
+        self.shared.rail_view.touch();
         self.guard.take(id)
     }
 
@@ -113,17 +115,13 @@ impl crate::agent::Runs for RunsGuard<'_> {
     }
 
     fn agent_mut(&mut self, id: &str) -> Option<&mut Agent> {
-        self.rail_view
-            .moved
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.shared.rail_view.touch();
         self.guard.agent_mut(id)
     }
 
     fn forget(&mut self, id: &str) -> Option<Agent> {
-        self.rail_view.set_quiet(id, None);
-        self.rail_view
-            .moved
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.shared.rail_view.set_quiet(id, None);
+        self.shared.rail_view.touch();
         self.guard.forget(id)
     }
 }
@@ -136,6 +134,12 @@ pub(super) struct QuietIndex {
     ordered: BTreeSet<(i64, String)>,
 }
 
+struct Queued {
+    moved: u64,
+    actor: Actor,
+    event: EventData,
+}
+
 pub(super) struct State {
     pub(super) locks: Arc<crate::Locks>,
     pub(super) statuses: Mutex<HashMap<String, Status>>,
@@ -144,9 +148,10 @@ pub(super) struct State {
     pub(super) moved: AtomicU64,
     /// RC8901h: bumps when a `PostCompact` raises an Agent's compaction count.
     pub(super) compactions_rev: AtomicU64,
-    /// RC8901h: bumps when an instruction delivery's state or refusal cause changes.
-    pub(super) undelivered_rev: Arc<AtomicU64>,
-    pub(super) undelivered: Mutex<Option<(u64, HashMap<String, String>)>>,
+    pub(super) view: arc_swap::ArcSwapOption<published::RailView>,
+    pub(super) published: AtomicU64,
+    pub(super) publishing: Mutex<()>,
+    queued: Mutex<VecDeque<Queued>>,
     /// RC8901h: earliest `quiet_since` across active working runs, or `i64::MAX` when none.
     pub(super) earliest_quiet: AtomicI64,
     pub(super) quiet: Mutex<QuietIndex>,
@@ -158,26 +163,48 @@ pub(super) struct State {
 }
 
 impl State {
-    pub(super) fn new(
-        opened: i64,
-        data_dir: PathBuf,
-        launcher: Launcher,
-        undelivered_rev: Arc<AtomicU64>,
-    ) -> Self {
+    pub(super) fn new(opened: i64, data_dir: PathBuf, launcher: Launcher) -> Self {
         crate::model_listing::keep_in(&data_dir);
         Self {
             locks: Default::default(),
             statuses: Default::default(),
             moved: AtomicU64::new(0),
             compactions_rev: AtomicU64::new(0),
-            undelivered_rev,
-            undelivered: Mutex::new(None),
+            view: arc_swap::ArcSwapOption::empty(),
+            published: AtomicU64::new(u64::MAX),
+            publishing: Mutex::new(()),
+            queued: Default::default(),
             earliest_quiet: AtomicI64::new(i64::MAX),
             quiet: Default::default(),
             opened,
             data_dir,
             launcher,
         }
+    }
+
+    pub(super) fn touch(&self) -> u64 {
+        self.moved.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn queue(&self, actor: Actor, event: EventData) {
+        let mut queued = self.queued.lock().unwrap_or_else(PoisonError::into_inner);
+        let moved = self.touch();
+        queued.push_back(Queued {
+            moved,
+            actor,
+            event,
+        });
+    }
+
+    fn send_queued(&self, bus: &Bus, published: u64) {
+        let mut queued = self.queued.lock().unwrap_or_else(PoisonError::into_inner);
+        while let Some(next) = queued.pop_front_if(|next| next.moved <= published) {
+            bus.emit(next.actor, next.event);
+        }
+    }
+
+    fn behind(&self) -> bool {
+        self.moved.load(Ordering::SeqCst) != self.published.load(Ordering::SeqCst)
     }
 
     pub(super) fn keep_status(&self, id: &str, status: Option<Status>) {
@@ -189,7 +216,7 @@ impl State {
             Some(status) => statuses.insert(id.to_owned(), status),
             None => statuses.remove(id),
         };
-        self.moved.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.touch();
     }
 
     pub(super) fn set_quiet(&self, id: &str, quiet_since: Option<i64>) {
@@ -224,21 +251,7 @@ pub(super) fn finished_of(rail: &rail::Rail, wire: &str) -> Result<u64, RpcError
 
 impl Shared {
     pub(super) fn undelivered_prompts(&self) -> HashMap<String, String> {
-        let state = &self.rail_view;
-        let revision = state.undelivered_rev.load(Ordering::Acquire);
-        let mut cached =
-            agent_lock(&state.undelivered).unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((at, prompts)) = cached.as_ref()
-            && *at == revision
-        {
-            return prompts.clone();
-        }
-        let Ok(rows) = self.rail().undelivered_prompts() else {
-            return HashMap::new();
-        };
-        let prompts: HashMap<String, String> = rows.into_iter().collect();
-        *cached = Some((revision, prompts.clone()));
-        prompts
+        self.view().undelivered.clone()
     }
 
     /// A33: replace the blockers Agents wait on. A running Agent whose reading changes gets a
@@ -299,8 +312,9 @@ impl Shared {
         if run.ended() || (before.kind, &before.label) == (after.kind, &after.label) {
             return;
         }
-        if let Err(err) = run.publish(&self.bus, Actor::daemon(), wire, after) {
-            log::warn!("agents: could not announce {wire}'s wait: {err}");
+        match run.status_event(wire, after) {
+            Ok(event) => self.announce(Actor::daemon(), event),
+            Err(err) => log::warn!("agents: could not announce {wire}'s wait: {err}"),
         }
     }
 
@@ -409,18 +423,15 @@ impl Shared {
     pub(super) fn runs(&self) -> RunsGuard<'_> {
         RunsGuard {
             guard: self.rail_view.locks.take_runs(&self.runs),
-            rail_view: &self.rail_view,
+            shared: self,
+            _publish: PublishAfter(self),
         }
     }
 
     /// OC8734a: a number that rises with each write to the Rail's tables and to what the Rail
     /// shows beside them (`runs`, the shown Statuses).
     pub(super) fn revision(&self) -> Option<u64> {
-        let moved = self
-            .rail_view
-            .moved
-            .load(std::sync::atomic::Ordering::SeqCst);
-        Some(self.rail().revision().ok()? + moved)
+        self.view().revision
     }
 
     pub(super) fn mark_starting(&self, wire: &str, attempt: Ordinal) {
@@ -616,14 +627,21 @@ impl Shared {
     }
 
     pub(super) fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
-        self.presented_tree(&self.rail())
+        self.view().tree.clone()
     }
 
-    /// Every node of `rail` as `tree` presents it, its finish count read with the node.
-    pub(super) fn presented_tree(&self, rail: &rail::Rail) -> Result<Vec<RailNode>, RpcError> {
-        let runs = self.runs();
-        let drafts = rail.feedback_counts()?;
-        Ok(rail.tree_with(|node, finished| self.present(node, &runs, rail, &drafts, finished))?)
+    pub(super) fn settled_tree(&self) -> Result<Vec<RailNode>, RpcError> {
+        self.settle();
+        let view = self.view();
+        let mut nodes = view.tree.clone()?;
+        for node in &mut nodes {
+            if let Some(status) = view.before_first_turn.get(&node.base.id)
+                && let Some(door) = node.role.door_mut()
+            {
+                door.status = Some(status.clone());
+            }
+        }
+        Ok(nodes)
     }
 }
 
@@ -703,18 +721,7 @@ impl Agents {
 
     /// D8: each running Agent with the pid of its program; an Agent that is not running has none.
     pub fn running_programs(&self) -> Vec<(String, u32)> {
-        self.shared
-            .runs()
-            .iter()
-            .filter_map(|(id, agent)| match &agent.slot {
-                Slot::Running(run) => self
-                    .shared
-                    .terminals
-                    .program_pid(run.terminal_id())
-                    .map(|pid| (id.to_string(), pid)),
-                _ => None,
-            })
-            .collect()
+        self.shared.view().programs.clone()
     }
 
     pub fn guardable_programs(&self) -> Vec<(String, u32)> {
@@ -962,7 +969,7 @@ impl Agents {
                 Actor::daemon()
             };
             let sent = shared.coordinate(from, &id, None, text).await;
-            if let (Ok(()), Some(delivery)) = (&sent, &delivery) {
+            if let (Ok(_), Some(delivery)) = (&sent, &delivery) {
                 shared
                     .rail()
                     .instruction_state(delivery, contracts::agent::InstructionState::Submitted)?;
@@ -984,6 +991,7 @@ impl Agents {
 mod tests;
 
 mod order_checks;
+mod published;
 pub(crate) use order_checks::{
     cut_title, valid_explicit_order, valid_order, visibility_protection, visibility_reason,
 };
