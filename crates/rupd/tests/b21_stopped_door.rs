@@ -295,6 +295,7 @@ fn model() -> aimock::Model {
     )
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn launch(
     project: &Path,
     data: &Path,

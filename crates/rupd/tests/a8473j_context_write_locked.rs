@@ -5,6 +5,7 @@ use rpc::Client;
 use serde_json::json;
 use tokio::net::UnixListener;
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a8473j_context_is_answered_while_the_database_is_write_locked() {
     let dir = tempfile::tempdir().unwrap();

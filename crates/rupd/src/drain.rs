@@ -84,6 +84,7 @@ impl Backoff {
 /// Agent; a `not_found` for the Agent itself drops the item when the Agent is over (`over`). The items
 /// come from the pass's one read of the queue. Returns how many items left the queue and whether the
 /// Agent is caught up.
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn drain_agent(
     queue: &Path,
     socket: &Path,
@@ -189,6 +190,7 @@ pub async fn run_repair_only(root: PathBuf, socket: PathBuf) {
     run_on(root, socket, false).await;
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn run_on(root: PathBuf, socket: PathBuf, watch: bool) {
     const EXPIRY_PASS: std::time::Duration = std::time::Duration::from_secs(60 * 60);
     let queue = rpc::spool::queue(&root, &socket);

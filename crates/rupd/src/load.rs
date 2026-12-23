@@ -408,6 +408,7 @@ impl Machine for LiveMachine {
 }
 
 impl Daemon {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub fn start_mac_load(self: &Arc<Self>, retained: &[PathBuf]) -> std::io::Result<()> {
         let daemon = Arc::downgrade(self);
         let machine = Arc::new(parking_lot::Mutex::new(LiveMachine::new(
