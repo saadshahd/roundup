@@ -34,6 +34,7 @@ EVERYTHING = ('Cargo.toml', 'Cargo.lock', 'rust-toolchain', 'rust-toolchain.toml
 # Crate tests that read a file outside their crate and its dependencies: a change under the path reaches the crate.
 CRATE_READS = {'packages/contracts/': 'contracts', 'spikes/': 'agents', 'apps/desktop/src/app/seam.ts': 'rup',
                'apps/desktop/vite.config.ts': 'desktop', 'apps/desktop/src-tauri/src/lib.rs': 'rup',
+               'apps/desktop/src-tauri/build_stamp.rs': 'rup',
                'crates/rpc/src/error.rs': 'contracts', 'crates/rup/src/mcp.rs': 'agents',
                'crates/rup/tests/common/': 'desktop', 'crates/rup/tests/e2e/': 'rupd', 'crates/rupd/src/': 'agents'}
 # CI7438a: browser tests serve App files through Vite, outside vitest's module graph, so `vitest related` cannot select

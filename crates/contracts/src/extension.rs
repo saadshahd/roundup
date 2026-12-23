@@ -439,6 +439,12 @@ pub enum Element {
     Columns {
         #[schemars(length(max = 12))]
         columns: Vec<Column>,
+        #[schemars(
+            description = "EP33: the action a card dropped on another column sends, with the card and column ids."
+        )]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        drop: Option<PanelAction>,
     },
     #[schemars(
         description = "EP30: a card of a column: a title of at most two lines and a fixed row of slots."

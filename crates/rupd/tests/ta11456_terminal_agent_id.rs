@@ -281,6 +281,26 @@ async fn ta11456a_an_agent_outside_reach_is_not_named() {
 }
 
 #[tokio::test]
+async fn ta11748_an_agent_outside_reach_gets_the_message_of_an_unknown_id() {
+    let w = World::start().await;
+    let m = w.workstream("w1").await;
+    let other = w.workstream("w2").await;
+    let watcher = w.spawn(&w.user, &m).await;
+    let stranger = w.agent_clear_of_terminals(&w.user, &other).await;
+    let as_m = w.as_agent(&watcher).await;
+    for method in TOOLS {
+        let outside = failure(&as_m, method, &stranger)
+            .await
+            .replace(&stranger, "<id>");
+        let unknown = failure(&as_m, method, "99999")
+            .await
+            .replace("99999", "<id>");
+        assert_eq!(outside, unknown, "{method}");
+        assert!(outside.contains("read rail.tree again"), "{method}");
+    }
+}
+
+#[tokio::test]
 async fn ta11456b_the_terminal_id_still_searches() {
     let w = World::start().await;
     let m = w.workstream("w1").await;

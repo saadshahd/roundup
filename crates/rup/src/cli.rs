@@ -555,6 +555,9 @@ fn fail(spec: &Spec, failure: &Failure) -> ExitCode {
         Failure::Rpc(err) => {
             let next = match err.code {
                 _ if let Some(next) = help::next_step(spec, &err.message) => next,
+                rpc::code::CONFLICT if spec.offered.method == "feedback.draft" => {
+                    "turn on Automatic reports in Settings, or open an Issue by hand with `gh issue create`".to_owned()
+                }
                 rpc::code::FORBIDDEN => "this Agent may not act on that node".to_owned(),
                 rpc::code::EVENTS_EXPIRED => String::new(),
                 rpc::code::NOT_FOUND => format!("list them with `rup {} list`", spec.noun),

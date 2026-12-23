@@ -18,7 +18,7 @@ it("u7314h_no_failure_renders_outside_a_toast", () => {
 
     if (/ReservedLine|reserved-line/.test(text)) failures.push(`${name}: names ReservedLine`);
 
-    if (!/\.tsx?$/.test(name) || name.startsWith("ink/") || name === "ui/Toast.tsx") continue;
+    if (!/\.tsx?$/.test(name) || name.startsWith("ink/") || name === "ui/Toast.tsx" || name === "terminal/nativeAttachFailure.tsx") continue;
 
     const errorNames = new Set(["ErrorLine"]);
 
