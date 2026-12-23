@@ -136,7 +136,7 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     emulator.setFontSize(fontSize);
 
     return emulator;
-  }, props.openObject);
+  }, untrack(() => props.openObject));
 
   createEffect(createMemo(() => appSettings().fontSize), size => {
     fontSize = size;
