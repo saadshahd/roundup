@@ -385,7 +385,7 @@ impl Agents {
         } else {
             self.inbox_launcher(id).inbox_check(id)
         };
-        self.shared.events.inbox.set(id, state);
+        self.shared.keep_inbox(id, state);
         state
     }
 
@@ -449,7 +449,7 @@ impl Agents {
         let read_to = self.shared.events.inbox.read_to(id);
         crate::steer::inbox_write_lined(&launcher, &mut runs, id, notes, yolo).inspect_err(
             |state| {
-                self.shared.events.inbox.set(id, *state);
+                self.shared.keep_inbox(id, *state);
             },
         )?;
         let attempt = matches!(runs.slot(id), Some(Slot::Running(_)))

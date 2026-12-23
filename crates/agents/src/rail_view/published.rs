@@ -72,7 +72,7 @@ impl Shared {
         }
     }
 
-    pub(super) fn publish_if_pending(&self) {
+    pub(crate) fn publish_if_pending(&self) {
         if self.rail_view.pending.load(Ordering::SeqCst) {
             self.publish(false);
         }

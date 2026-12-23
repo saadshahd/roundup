@@ -96,6 +96,10 @@ impl Rail {
         storage::revision(&self.db)
     }
 
+    pub(crate) fn rows_written(&self) -> u64 {
+        self.db.total_changes()
+    }
+
     /// Resource holders may address reserved nodes; user-facing Rail callers cannot.
     pub(super) fn resource_node(&self, id: AgentId) -> Result<RailNode, StoreError> {
         find(&load_nodes(&self.db, true)?, id).cloned()

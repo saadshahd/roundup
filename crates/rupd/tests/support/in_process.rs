@@ -11,7 +11,7 @@ use tokio::net::UnixListener;
 use tokio::task::JoinHandle;
 
 pub const HOLDS_ITS_TERMINAL: &str = "while read line; do :; done\n";
-pub const KEEPS_WHAT_IT_IS_TOLD: &str = "cat >> \"$(dirname \"$0\")/asked\"\n";
+pub const KEEPS_WHAT_IT_IS_TOLD: &str = "stty -icanon; cat >> \"$(dirname \"$0\")/asked\"\n";
 
 pub struct Served {
     pub client: Client,

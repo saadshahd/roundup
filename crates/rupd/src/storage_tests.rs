@@ -433,6 +433,7 @@ async fn n16_all_stores_share_one_project_database() {
         .unwrap();
     db.execute("UPDATE nodes SET attempt=1 WHERE id=?", [&ws])
         .unwrap();
+    daemon.resync_view();
     let nodes: Vec<contracts::agent::RailNode> =
         serde_json::from_value(call(&daemon, "rail.tree", Json::Null).await).unwrap();
     let todos: Vec<contracts::todo::TodoRow> =

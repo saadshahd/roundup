@@ -495,6 +495,7 @@ async fn scl10306b_a_stopped_child_whose_worktree_another_agent_adopted_is_clear
             rusqlite::params![path, "adopted", adopter.parse::<i64>().unwrap()],
         )
         .unwrap();
+    run.daemon.resync_view();
     assert_eq!(run.node(&adopter).await["worktree"]["path"], path.as_str());
     let result = run.clear(&[&id], &[]).await;
     assert!(reasons(&result).is_empty(), "{result}");

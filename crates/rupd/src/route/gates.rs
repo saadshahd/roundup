@@ -38,6 +38,10 @@ impl Daemon {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test gate waits up to 10 s; a lane would hold a permit for that wait"
+    )]
     pub(crate) async fn before_prompt_effect(
         &self,
         actor: &Actor,

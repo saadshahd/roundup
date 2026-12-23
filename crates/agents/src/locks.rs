@@ -90,6 +90,7 @@ impl Agents {
 pub(crate) struct RailGuard<'a> {
     guard: MutexGuard<'a, rail::Rail>,
     shared: &'a Shared,
+    rows_written_before: u64,
     _publish: crate::rail_view::PublishAfter<'a>,
 }
 
@@ -108,10 +109,20 @@ impl std::ops::DerefMut for RailGuard<'_> {
     }
 }
 
+impl Drop for RailGuard<'_> {
+    fn drop(&mut self) {
+        if self.guard.rows_written() != self.rows_written_before {
+            self.shared.rail_view.touch();
+        }
+    }
+}
+
 impl Shared {
     pub(crate) fn rail(&self) -> RailGuard<'_> {
+        let guard = self.rail_view.locks.take_rail(&self.rail);
         RailGuard {
-            guard: self.rail_view.locks.take_rail(&self.rail),
+            rows_written_before: guard.rows_written(),
+            guard,
             shared: self,
             _publish: crate::rail_view::PublishAfter(self),
         }
