@@ -18,12 +18,10 @@ import { Menu } from "../ui/Menu";
 import Check from "@lucide/solid/icons/check";
 import { appSettings } from "../settings/preferences";
 import { armStartEngine } from "../settings/startEngine";
-import type { draftsOf } from "../state/railStorage";
 
 export const RailFooter = (props: {
   laterMount: (element: HTMLElement) => void;
   later: boolean;
-  retained: ReturnType<typeof draftsOf>;
   asking: () => boolean;
   canSpawn: () => boolean;
   startAgent: (machine: string) => void;
@@ -32,11 +30,11 @@ export const RailFooter = (props: {
   openAdopt: () => void;
   openShareLink: () => void;
 }) => {
-  const { app, project, rail, held, machines } = useConnectedProject();
+  const { app, project, rail, held, machines, drafts } = useConnectedProject();
   const failure = rail.commandFailure;
-  const { retained, asking, canSpawn, createWorkstream } = props;
+  const { asking, canSpawn, createWorkstream } = props;
   const storageLine = dismissable(() => rail.storageFailure());
-  const draftLine = dismissable(() => retained.problem()?.destination?.surface.startsWith("rail-") ? copy.railDraftRetention(project.name, retained.problem()!.destination?.surface ?? "rail", retained.problem()!.operation) : null);
+  const draftLine = dismissable(() => drafts.problem()?.destination?.surface.startsWith("rail-") ? copy.railDraftRetention(project.name, drafts.problem()!.destination?.surface ?? "rail", drafts.problem()!.operation) : null);
 
   const line = (): { message: string | null; notice?: boolean | undefined; details?: string | null } & Dismissible => {
     const command = failure.surface() === "rail" ? failure.message() : null;
@@ -57,7 +55,7 @@ export const RailFooter = (props: {
 
     if (rail.unsavedDismissal() !== null) return { message: copy.dismissalUnsaved(rail.unsavedDismissal()!), dismiss: () => rail.clearUnsavedDismissal(), recover: { run: () => rail.retryDismissal() } };
 
-    return { message: draftLine.message() || null, dismiss: draftLine.dismiss, recover: { run: () => retained.retry(), label: copy.railDraftRetry } };
+    return { message: draftLine.message() || null, dismiss: draftLine.dismiss, recover: { run: () => { void drafts.retry(); }, label: copy.railDraftRetry } };
   };
 
   const newAgentFailure = () => failure.message()?.startsWith(`${copy.newAgent}: `) ? <span>{failure.message()!.slice(0, copy.newAgent.length + 2)}<span>{failure.message()!.slice(copy.newAgent.length + 2)}</span></span> : undefined;
@@ -169,7 +167,7 @@ export const RailFooter = (props: {
               </Show>
             </Menu.Content>
           </Menu.Root>
-          <StateMark text={asking() ? copy.askingTheDoor : retained.records().some(entry => entry.destination.surface.startsWith("rail-") && entry.status === "unknown") ? copy.railDraftUnknown(project.name) : null} />
+          <StateMark text={asking() ? copy.askingTheDoor : drafts.list().some(entry => entry.destination.surface.startsWith("rail-") && entry.status === "unknown") ? copy.railDraftUnknown(project.name) : null} />
         </div>
       </div>
   );

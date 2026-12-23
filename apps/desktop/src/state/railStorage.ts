@@ -1,4 +1,3 @@
-import type { draftStorage } from "./storage";
 import * as v from "valibot";
 import { storageSchema, storedValue } from "./storage";
 
@@ -17,27 +16,6 @@ export type RailStorage = {
 };
 
 export const railStorage = (path: string): RailStorage => storedValue(`roundup:rail:${path}`, layoutSchema);
-
-type Drafts = ReturnType<typeof draftStorage>;
-
-export const draftsOf = (storage: Drafts) => {
-  return {
-    records: storage.list, problem: storage.problem,
-    edit: (...args: Parameters<Drafts["edit"]>) => {
-      const result = storage.edit(...args);
-
-      return result.draft;
-    },
-    submit: async (revision: string) => {
-      const result = await storage.submit(revision);
-
-      return result?.draft ?? null;
-    },
-    settle: (...args: Parameters<Drafts["settle"]>) => { storage.settle(...args); },
-    discard: (revision: string) => { storage.discard(revision); },
-    retry: () => { storage.retry(); },
-  };
-};
 
 const dismissedSchema = storageSchema("roundup:dismissed", v.array(v.string()));
 

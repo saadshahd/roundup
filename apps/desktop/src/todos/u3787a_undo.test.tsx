@@ -1,3 +1,4 @@
+import { dequal } from "dequal";
 import { flush } from "solid-js";
 import { padHandlers } from "../testing/stores";
 import { padOf, AGENT, openPad, findPadRow } from "../pads/padsFixture";
@@ -691,7 +692,7 @@ it("u3787g_recovery_keeps_the_original_target_and_requires_a_new_delete", async 
   expect(daemon.calls.filter(call => call.method === "todo.deletion").map(call => call.params)).toEqual([
     { operation: expect.any(String) }, { operation: expect.any(String) },
   ]);
-  expect(daemon.calls.filter(call => call.method === "todo.deletion").every(call => JSON.stringify(call.params) === JSON.stringify({ operation: original.operation }))).toBe(true);
+  expect(daemon.calls.filter(call => call.method === "todo.deletion").every(call => dequal(call.params, { operation: original.operation }))).toBe(true);
   expect(daemon.calls.filter(call => call.method === "todo.delete")).toEqual([{ method: "todo.delete", params: original }]);
   daemon.handlers["todo.delete"] = p => ({ operation: p.operation, deleted: p.ids, missing: [], state: "deleted" });
   button.focus();

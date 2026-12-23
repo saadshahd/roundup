@@ -41,7 +41,6 @@ import { strandedRowKeys } from "./strandedKeys";
 import { SpawnPromptField } from "./SpawnPromptField";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { contextMenu } from "../ui/contextMenu";
-import { draftsOf } from "../state/railStorage";
 import { createRailDrag } from "./drag";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { RailToggle } from "./RailToggle";
@@ -144,15 +143,14 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const todoCount = createAgentPads();
   const [unfolded, setUnfolded] = createSignal<ReadonlySet<string | null>>(new Set());
   const failure = rail.commandFailure;
-  const retained = draftsOf(connected.drafts);
 
   createEffect(() => rail.failure() === null && rail.nodes.length > 0 ? new Set(rail.nodes.map(node => node.id)) : null, ids => {
     if (!ids) return;
 
-    for (const draft of retained.records()) {
+    for (const draft of connected.drafts.list()) {
       const { surface, object } = draft.destination;
 
-      if ((surface === "rail-name" || (surface === "rail-task" && object !== project.path && object !== "")) && !ids.has(object) && (draft.status === "draft" || draft.status === "failed")) retained.discard(draft.revision);
+      if ((surface === "rail-name" || (surface === "rail-task" && object !== project.path && object !== "")) && !ids.has(object) && (draft.status === "draft" || draft.status === "failed")) void connected.drafts.discard(draft.revision);
     }
   });
 
@@ -195,7 +193,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const [composing, setComposing] = createSignal(false);
   const [editingName, setEditingName] = createSignal<string | null>(null);
   const [taskDestination, setTaskDestination] = createSignal<string | null>(null);
-  const task = () => retained.records().filter((entry) => entry.destination.surface === "rail-task").at(-1);
+  const task = () => connected.drafts.list().filter((entry) => entry.destination.surface === "rail-task").at(-1);
 
   const destinationName = (id: string) => id === "" || id === project.path ? copy.overview : rail.nodes.find((node) => node.id === id)?.name ?? copy.railDraftMissingTarget;
 
@@ -506,7 +504,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     const added = rail.adding();
 
     const retry = () => {
-      const saved = retained.records().find(entry => entry.revision === sent.revision);
+      const saved = connected.drafts.list().find(entry => entry.revision === sent.revision);
 
       if (!saved || !canSpawn() || saved.status === "unknown") return;
 
@@ -748,7 +746,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
       <RailDialogs dialog={dialog} close={() => setDialog(null)} menu={menu} rowElement={rowElement} />
       <RailConfirm menu={menu} rowElement={rowElement} />
-      <RailFooter laterMount={setLaterMount} later={sectionRows().some(each => each.id === "later")} retained={retained} asking={asking} canSpawn={canSpawn} startAgent={startAgent} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
+      <RailFooter laterMount={setLaterMount} later={sectionRows().some(each => each.id === "later")} asking={asking} canSpawn={canSpawn} startAgent={startAgent} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
     </>
   );
 };

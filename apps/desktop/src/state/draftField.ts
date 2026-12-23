@@ -15,6 +15,18 @@ type Caret = Parameters<Drafts["edit"]>[2];
 
 const NO_REPLY_MS = 15_000;
 
+export const withinReply = <R>(call: Promise<R>): Promise<R | null> => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => resolve(null), NO_REPLY_MS);
+
+  void call.then(answer => {
+    clearTimeout(timer);
+    resolve(answer);
+  }, reason => {
+    clearTimeout(timer);
+    reject(reason);
+  });
+});
+
 export type Sent<R> = { kind: "applied"; result: R } | { kind: "refused"; error: Error } | { kind: "unknown" } | { kind: "skipped" };
 
 const sameCaret = (a: Caret, b: Caret): boolean =>
@@ -118,14 +130,7 @@ export const createDraftField = <Value extends Stored>(drafts: Drafts, destinati
     if (!submitted) return { kind: "skipped" };
     const { revision } = submitted.draft;
 
-    const reply = await new Promise<Applied<R> | null>(resolve => {
-      const timer = setTimeout(() => resolve(null), NO_REPLY_MS);
-
-      void call().then(applied => {
-        clearTimeout(timer);
-        resolve(applied);
-      });
-    });
+    const reply = await withinReply(call());
 
     void drafts.settle(revision, reply?.kind === "applied" ? "acknowledged" : reply?.kind === "refused" ? "failed" : "unknown");
     const outcome: Sent<R> = reply === null ? { kind: "unknown" } : reply.kind === "applied" ? { kind: "applied", result: reply.value } : { kind: "refused", error: reply.error };
