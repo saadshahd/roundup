@@ -31,7 +31,7 @@ const board = (render: string, title = "Fix the build", value = "Old"): CurrentP
   } },
 });
 
-const mount = (current: () => CurrentPanel) => mountCentre([extension], { select: extension.id, prepare: app => { app.handlers["panel.read"] = current; app.handlers["panel.click"] = () => null; } });
+const mount = (current: () => CurrentPanel) => mountCentre([extension], { select: extension.id, prepare: app => { app.handlers["action.list"] = () => []; app.handlers["panel.read"] = current; app.handlers["panel.click"] = () => null; } });
 
 const clicks = (app: { calls: readonly { method: string; params?: unknown }[] }) => app.calls.filter(call => call.method === "panel.click");
 
