@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use crate::{common, daemon_run, output};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

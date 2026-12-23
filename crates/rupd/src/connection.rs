@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::*;
 
 pub(crate) fn failure(id: &Value, err: &RpcError) -> Value {

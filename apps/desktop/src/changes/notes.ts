@@ -1,3 +1,4 @@
+import { dequal } from "dequal";
 import { plainFailure } from "../app/refusalCopy";
 import { outcomeOf } from "../app/seam";
 import { copy } from "./copy";
@@ -6,6 +7,7 @@ import { createReadYourWrites } from "./readYourWrites";
 import { createSignal, untrack } from "solid-js";
 import * as v from "valibot";
 import { parse, stringify } from "flatted";
+import { withinReply } from "../state/draftField";
 import { draftStorage } from "../state/storage";
 import type { FileComparison } from "@contracts/agent/FileComparison";
 import type { Message } from "@contracts/message/Message";
@@ -158,18 +160,15 @@ export const notesFor = (app: AppSeam, project: string, drafts?: ReturnType<type
 };
 
 export const reply = async <T>(call: () => Promise<T>): Promise<{ kind: "ok"; value: T } | { kind: "failed" | "unknown"; text: string }> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
   try {
-    return await Promise.race([
-      call().then(value => ({ kind: "ok" as const, value })),
-      new Promise<{ kind: "unknown"; text: string }>(resolve => { timer = setTimeout(() => resolve({ kind: "unknown", text: copy.notesNoReply }), 15_000); }),
-    ]);
+    const answered = await withinReply(() => call().then(value => ({ kind: "ok" as const, value })));
+
+    return answered ?? { kind: "unknown", text: copy.notesNoReply };
   } catch (error) {
     if (!(error instanceof Error)) throw error;
 
     return { kind: outcomeOf(error), text: plainFailure(error) };
-  } finally { clearTimeout(timer); }
+  }
 };
 
 const itemEntryOf = (note: ItemNote) => ({ "Group:": { kind: note.item.kind, name: note.item.title, files: filesOf(note.item) }, "Content revisions:": note.item.blobs, "User comment:": note.text });
@@ -444,7 +443,7 @@ const createNotes = (firstApp: AppSeam, project: string, storage: ReturnType<typ
 
           if (!current) {
             holdRecipients(new Map(recipients()).set(id, { ...value, submissions: value.submissions.map(submission => submission.status === "pending" ? { ...submission, status: "unknown" } : submission) }));
-          } else if (JSON.stringify(v.parse(recipientSchema, current)) !== JSON.stringify(v.parse(recipientSchema, value)) && !current.recovered.some(entry => entry.revision === draft.revision)) {
+          } else if (!dequal(v.parse(recipientSchema, current), v.parse(recipientSchema, value)) && !current.recovered.some(entry => entry.revision === draft.revision)) {
             holdRecipients(new Map(recipients()).set(id, { ...current, recovered: [...current.recovered, { revision: draft.revision, data: { version: value.version, notes: value.notes, forms: value.forms, submissions: value.submissions.map(submission => submission.status === "pending" ? { ...submission, status: "unknown", text: copy.notesNoReply } : submission) } }, ...value.recovered.filter(entry => !current.recovered.some(known => known.revision === entry.revision))] }));
           }
         } catch { invalid.add(draft.revision); }

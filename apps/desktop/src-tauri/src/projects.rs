@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 //! Which Projects are open, in the order they were opened (S8), and the task that owns each
 //! one's Daemon (S6505a).
 

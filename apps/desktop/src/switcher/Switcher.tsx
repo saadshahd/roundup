@@ -1,4 +1,3 @@
-import { dequal } from "dequal";
 import { isDoor } from "../state/doorNode";
 import type { KeyText } from "../keys/chords";
 import { Dialog, DialogContent } from "@ui-sdk/solid/dialog";
@@ -36,6 +35,7 @@ import { strandedSwitcherKeys } from "./strandedKeys";
 import { createTextSearch } from "./textSearch";
 import { chooseHit, FoundRow, openItem, SearchStatus, untitledHits } from "./foundHits";
 import { selectionOf } from "../state/storage";
+import { createDraftField } from "../state/draftField";
 import "./styles.css";
 
 type Closing = { kind: "restore" } | { kind: "item" } | { kind: "action"; focus: HTMLElement | null } | { kind: "pane"; terminal: string | null };
@@ -64,8 +64,8 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
   const destination = { surface: "switcher", object: project.path, recipient: null };
 
-  const current = () => drafts.list().filter((draft) => draft.destination.surface === destination.surface
-    && draft.destination.object === destination.object && draft.destination.recipient === null).at(-1);
+  const field = createDraftField(drafts, destination, v.object({ query: v.string() }));
+  const current = field.draft;
 
   const retentionProblem = createMemo(() => {
     const problem = drafts.problem();
@@ -146,10 +146,9 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
 
     const selection = input ? selectionOf(input) : previous?.selection ?? null;
 
-    if ((!previous && text() === "") || (previous?.value.query === text() && dequal(previous.selection, selection))) return;
-
-    if (previous?.value.query === text()) drafts.setSelection(previous.revision, selection);
-    else drafts.edit(destination, { query: text() }, selection, "ordinary");
+    if (!previous && text() === "") return;
+    field.save();
+    field.keep({ query: text() }, selection);
   };
 
   onCleanup(() => { if (open()) retain(); });

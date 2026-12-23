@@ -19,7 +19,7 @@ fn first_paste() -> String {
 
 const PROGRAM: &str = "echo $$ > pid; echo \"$@\" > argv.txt; stty raw -echo; \
      printf '\\033]0;\\342\\234\\263 Claude Code\\007'; \
-     trap 'exit 0' USR1; cat >> typed <&0 & while :; do sleep 0.2; done";
+     trap 'exit 0' USR1; exec 3<&0; cat >> typed <&3 & while :; do sleep 0.2; done";
 
 fn signal(sig: &str, pid: &str) {
     std::process::Command::new("kill")
