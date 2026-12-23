@@ -1,8 +1,6 @@
 use super::*;
 
 impl Agents {
-    /// A36, M12, U3802: check a call's Engine, Model and Effort and settle the choice `role`
-    /// starts on: the call's own, else the Project's.
     pub(super) fn choose(
         &self,
         role: Role,
@@ -106,7 +104,6 @@ impl Agents {
         Ok(pair)
     }
 
-    /// CC2: `choose` for an `agent.spawn`, then the default pair for a Builder child (`lean`).
     pub(super) fn choose_child(
         &self,
         launch: &mut contracts::agent::LaunchParams,
@@ -187,8 +184,6 @@ impl Agents {
         Ok(self.shared.rail().get_models(&roles)?)
     }
 
-    /// A37: change the Model and Effort of node `id`. A live Agent is stopped and resumed once on
-    /// the new pair; any other only stores it.
     pub(super) async fn set_model(
         &self,
         ctx: &Ctx,
@@ -218,8 +213,6 @@ impl Agents {
             NodeKind::Group => return Err(RpcError::conflict("a Group has no model")),
             NodeKind::Extension => return Err(RpcError::conflict("an Extension has no model")),
         };
-        // U3802: the Engine the node runs on owns the list its Model and Effort come from. The
-        // Engine itself never changes here: a saved conversation is its Engine's.
         models::check_listed(
             parked.engine().as_deref(),
             model.as_deref(),
@@ -240,7 +233,6 @@ impl Agents {
         self.shared.node(id)
     }
 
-    /// Store `pair` for `parked` and, when it is live, stop it and resume it once on the pair.
     async fn restart_on(
         &self,
         ctx: &Ctx,
@@ -286,8 +278,6 @@ impl Agents {
         Ok(())
     }
 
-    /// CC2: a Builder on its default Model whose PR's checks failed moves to Opus on the same
-    /// Effort. Its Model is Opus afterwards, so this holds once.
     pub(super) async fn raise_failed_builder(
         &self,
         ctx: &Ctx,

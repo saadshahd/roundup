@@ -106,8 +106,7 @@ impl Shared {
         });
     }
 
-    /// The first prompt's writer of `id`'s `attempt` is done, so Messages and Steers wait no
-    /// more.
+    /// The first prompt's writer of `id`'s `attempt` is done: Messages and Steers wait no more.
     fn settle_first_prompt(&self, id: &str, attempt: &str) {
         if let Some(Slot::Running(run)) = self.runs().slot_mut(id)
             && run.attempt() == attempt

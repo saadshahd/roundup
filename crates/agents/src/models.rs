@@ -1,6 +1,3 @@
-//! A36, A37, M12: which Engine, Model and Effort an Agent starts on. The offers are each Engine's
-//! Adapter's; here an id is opaque (P4).
-
 use contracts::project::{Choice, EngineOffer, ModelList, ProjectModels};
 use rpc::{RpcError, code};
 
@@ -19,7 +16,6 @@ fn choices(table: impl IntoIterator<Item = (impl Into<String>, impl Into<String>
         .collect()
 }
 
-/// OA4: the Adapter a node's Engine names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Adapter {
     ClaudeCode,
@@ -29,7 +25,6 @@ pub(crate) enum Adapter {
 }
 
 impl Adapter {
-    /// A fresh fold for a program of this Adapter that has just started.
     pub(crate) fn starting(
         self,
         clock: impl Fn() -> i64 + Send + 'static,
@@ -42,7 +37,6 @@ impl Adapter {
         }
     }
 
-    /// AY10: a fresh fold for a program launched with an opening prompt already on its argv.
     pub(crate) fn starting_prompted(
         self,
         clock: impl Fn() -> i64 + Send + 'static,
@@ -54,8 +48,6 @@ impl Adapter {
         }
     }
 
-    /// AY2, OA10: the synthetic resume acknowledgement for an Adapter that fires no start Signal,
-    /// so the launch itself is the ack A22 waits for.
     pub(crate) fn launch_ack(self, conversation: &str) -> Option<serde_json::Value> {
         match self {
             Self::Agy => Some(agy::launch_ack(conversation)),
@@ -65,7 +57,6 @@ impl Adapter {
         }
     }
 
-    /// OA4: whether the launch carries the opening prompt, so no first Steer is owed.
     pub(crate) fn delivers_prompt(self) -> bool {
         self != Self::ClaudeCode
     }
@@ -78,14 +69,11 @@ impl Adapter {
         }
     }
 
-    /// B51, B3563c, AY9: whether this Engine has a Claude-style inbox socket.
     pub(crate) fn has_inbox(self) -> bool {
         self == Self::ClaudeCode
     }
 }
 
-/// Delete what every Adapter's launch wrote for Agent `id`, for an Agent that never started or is
-/// gone. Each Adapter removes only its own files, so the Engine need not be known.
 pub(crate) fn discard_launch(dir: &std::path::Path, id: &str) -> std::io::Result<()> {
     claude_code::Launcher::discard(dir, id)?;
     opencode::discard(dir, id)?;
@@ -93,8 +81,6 @@ pub(crate) fn discard_launch(dir: &std::path::Path, id: &str) -> std::io::Result
     agy::discard(dir, id)
 }
 
-/// OA4: the Adapter Engine `engine` names; `None` is the Daemon's current Adapter, and an id no
-/// Adapter offers is `INVALID_PARAMS`, never launched as one that does not exist.
 pub(crate) fn adapter(engine: Option<&str>) -> Result<Adapter, RpcError> {
     match engine {
         None => Ok(Adapter::ClaudeCode),
@@ -110,8 +96,6 @@ pub(crate) fn adapter(engine: Option<&str>) -> Result<Adapter, RpcError> {
     }
 }
 
-/// U3802: the Engine, Model and Effort one start uses. The Engine is always named: a call that
-/// passes none names the Daemon's current Adapter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Resolved {
     pub engine: String,
@@ -238,8 +222,6 @@ pub(crate) fn route_auto(
     }
 }
 
-/// U3802: the Engine of the Daemon's current Adapter: the first Engine `list()` offers, the one a
-/// start naming no Engine runs. `""` when the Daemon offers none; every boundary refuses then.
 pub fn current() -> String {
     list()
         .engines
@@ -248,8 +230,6 @@ pub fn current() -> String {
         .unwrap_or_default()
 }
 
-/// `models.list`: what each Engine's Adapter offers. The first Engine is the Daemon's current
-/// Adapter, the one a start naming no Engine runs.
 pub fn list() -> ModelList {
     let claude_code = claude_code::engines()
         .iter()
@@ -295,8 +275,6 @@ fn invalid(message: String) -> RpcError {
     RpcError::new(code::INVALID_PARAMS, message)
 }
 
-/// An id the named Engine's Adapter does not list is `INVALID_PARAMS` naming it. `engine: None`
-/// is the Daemon's current Adapter; refusing when the Daemon offers no Engine.
 pub fn check_listed(
     engine: Option<&str>,
     model: Option<&str>,
@@ -348,8 +326,6 @@ pub fn check_listed(
     Ok(())
 }
 
-/// `project.setModels`: every role is a known Role once, and every id is one the Role's Engine
-/// lists.
 pub fn check_settings(settings: &ProjectModels) -> Result<(), RpcError> {
     let mut seen = Vec::new();
     for entry in &settings.roles {
@@ -369,15 +345,10 @@ pub fn check_settings(settings: &ProjectModels) -> Result<(), RpcError> {
     Ok(())
 }
 
-/// M2219: whether Agents launch with the roundup MCP server: the Daemon's `ROUNDUP_MCP=off` turns it
-/// off for every Project, and any other value, or none, leaves the Project's own value in force.
 pub fn mcp_on(env: Option<&std::ffi::OsStr>, project: bool) -> bool {
     project && env != Some(std::ffi::OsStr::new("off"))
 }
 
-/// A36, U3802: for each of Engine, Model and Effort, the call's own, else the Project's for `role`
-/// when the Role's Engine is the start's Engine, else none. A Role never set is the Daemon's
-/// current Adapter; a default set for one Engine never starts on another.
 pub fn resolve(
     project: &ProjectModels,
     role: Role,
@@ -397,23 +368,17 @@ pub fn resolve(
     }
 }
 
-/// CC2: the one list of what a Role starts on when neither the call nor the Project sets it, the
-/// current Adapter's own (U3802). A Builder (a Subagent a Door or an Agent starts that is not a
-/// scout) and Rail housekeeping have a row; the rest keep none.
 pub const DEFAULTS: [(Work, &str, &str); 2] = [
     (Work::Builder, "sonnet", "medium"),
     (Work::Housekeeping, "haiku", "low"),
 ];
 
-/// CC2: the kinds of work `DEFAULTS` has a row for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Work {
     Builder,
-    /// Rail housekeeping, such as the pickup note (PU6).
     Housekeeping,
 }
 
-/// CC2: the Model and Effort `DEFAULTS` holds for `work`.
 pub fn default_for(work: Work) -> (&'static str, &'static str) {
     let [builder, housekeeping] = DEFAULTS;
     let (_, model, effort) = match work {
@@ -423,9 +388,6 @@ pub fn default_for(work: Work) -> (&'static str, &'static str) {
     (model, effort)
 }
 
-/// CC2: fill each half of `pair` the call and the Project left unset with the Role's default for
-/// the current Adapter's Engine. A Builder only: a scout, a user-started Agent, a Door
-/// keeps none.
 pub fn with_defaults(mut pair: Resolved, role: Role, child: bool, scout: bool) -> Resolved {
     if !child || scout {
         return pair;
@@ -441,9 +403,6 @@ pub fn with_defaults(mut pair: Resolved, role: Role, child: bool, scout: bool) -
     pair
 }
 
-/// U3802: refuse launch Engines before allocating an Agent or starting a program. Any caller may
-/// name a listed Engine; one the Daemon does not list is `INVALID_PARAMS`. This reads the call's
-/// own param, never an Engine roundup materialized.
 pub fn check_engine(engine: Option<&str>) -> Result<(), RpcError> {
     match engine {
         Some(id) if !list().engines.iter().any(|offer| offer.id == id) => Err(invalid(format!(
@@ -453,7 +412,6 @@ pub fn check_engine(engine: Option<&str>) -> Result<(), RpcError> {
     }
 }
 
-/// U3801: an Agent cannot select broader launch permissions on the user's behalf.
 pub fn check_permissions(
     actor: &contracts::Actor,
     mode: Option<contracts::agent::PermissionMode>,
@@ -601,8 +559,6 @@ mod tests {
 
     #[test]
     fn lc18_codex_and_pi_do_not_offer_computer_use() {
-        // Only Claude Code is an Adapter engine, so a start naming another engine fails before
-        // any extras resolve.
         for engine in ["pi", "amp"] {
             let err = check_engine(Some(engine)).unwrap_err();
             assert_eq!(err.code, code::INVALID_PARAMS);
