@@ -114,3 +114,93 @@ fn s1_stderr_that_is_not_utf8_does_not_stop_the_tail() {
             .contains("after the bad line")
     );
 }
+
+#[test]
+fn sf12202a_an_info_line_never_leads_a_failed_start() {
+    let refusal = "Local data is incompatible with this build.";
+    let info = "info: ended 1 helper(s) with no user";
+    let name = ["ru", "pd"].concat();
+    let serving = format!("{name}: serving /p on /s (open 1.00 ms, bound 2.00 ms)");
+    for (script, first) in [
+        (
+            format!("echo '{refusal}' >&2\necho '{info}' >&2\nexit 3"),
+            refusal.to_owned(),
+        ),
+        (
+            format!(
+                "echo '{refusal}' >&2\necho '{name}: {info}' >&2\necho '{serving}' >&2\nexit 3"
+            ),
+            refusal.to_owned(),
+        ),
+        (
+            format!("echo '{info}' >&2\necho '{serving}' >&2\nexit 3"),
+            format!("{name} "),
+        ),
+    ] {
+        let fx = Fixture::new(&script);
+        let (_app, webview) = app(fx.config.clone(), None);
+
+        let error = invoke(&webview, "open_project", path_arg(&fx.project)).unwrap_err();
+
+        let message = error["message"].as_str().unwrap();
+        assert_eq!(error["code"], code::INTERNAL);
+        assert!(
+            message.lines().next().unwrap().starts_with(&first),
+            "{message}"
+        );
+        assert!(message.contains(info), "{message}");
+    }
+}
+
+#[test]
+fn sf12202b_a_timeout_after_the_bound_line_names_the_step() {
+    let fx = Fixture::new(SERVE_AND_WAIT);
+    let listener = std::os::unix::net::UnixListener::bind(fx.real_daemon_socket()).unwrap();
+    let mut config = fx.config.clone();
+    config.ready_bound = Duration::from_millis(300);
+    let (_app, webview) = app(config, None);
+
+    let error = invoke(&webview, "open_project", path_arg(&fx.project)).unwrap_err();
+
+    drop(listener);
+    assert_eq!(error["code"], code::INTERNAL);
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.contains("within 300ms (stalled at attest)"),
+        "{message}"
+    );
+    assert!(!fx.config.socket.exists());
+}
+
+#[test]
+fn sf12202b_a_daemon_that_attests_but_never_answers_ping_names_daemon_ping() {
+    use std::io::{BufRead, BufReader, Write};
+    let fx = Fixture::new(SERVE_AND_WAIT);
+    let listener = std::os::unix::net::UnixListener::bind(fx.real_daemon_socket()).unwrap();
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut line = String::new();
+            BufReader::new(stream.try_clone().unwrap())
+                .read_line(&mut line)
+                .unwrap();
+            let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+            let answer = json!({"jsonrpc":"2.0","id":request["id"],"result":null});
+            writeln!(stream, "{answer}").unwrap();
+            held.push(stream);
+        }
+    });
+    let mut config = fx.config.clone();
+    config.ready_bound = Duration::from_millis(300);
+    let (_app, webview) = app(config, None);
+
+    let error = invoke(&webview, "open_project", path_arg(&fx.project)).unwrap_err();
+
+    assert_eq!(error["code"], code::INTERNAL);
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.contains("did not answer daemon.ping within 300ms"),
+        "{message}"
+    );
+}
