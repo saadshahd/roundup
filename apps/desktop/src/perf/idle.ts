@@ -39,7 +39,15 @@ export const createIdleEvidence = (doc: Document, view: Window, now: () => numbe
     const record = snapshot(overflow ? "collection-lost" : cause);
 
     pending += 1;
-    void sends.add(() => send(record)).catch(error => { failure = String(error); }).finally(() => { pending -= 1; });
+    void sends.add(async () => {
+      try {
+        await send(record);
+      } catch (error) {
+        failure = String(error);
+      } finally {
+        pending -= 1;
+      }
+    });
   };
 
   const visibility = () => emit("visibility");
