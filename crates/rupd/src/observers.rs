@@ -24,7 +24,6 @@ pub struct Observers {
     pub(crate) digest_observer: Option<PathBuf>,
     pub(crate) memory_budget: Option<u64>,
     pub(crate) idle_helper_window: Option<std::time::Duration>,
-    pub(crate) handoff_tokens: Option<u64>,
     pub(crate) hold_working_digests: bool,
     pub(crate) core_session: Option<String>,
     pub(crate) ci_run_id: Option<String>,
@@ -84,9 +83,6 @@ impl Observers {
                 .ok()
                 .and_then(|millis| millis.parse().ok())
                 .map(std::time::Duration::from_millis),
-            handoff_tokens: std::env::var("RUPD_HANDOFF_TOKENS")
-                .ok()
-                .and_then(|raw| raw.parse().ok()),
             hold_working_digests: hold_working_digests(
                 std::env::var("RUPD_HOLD_WORKING_DIGESTS").ok().as_deref(),
             ),

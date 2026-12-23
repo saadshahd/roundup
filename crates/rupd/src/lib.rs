@@ -24,7 +24,6 @@ pub mod ci_notes;
 mod config;
 mod connection;
 mod context;
-mod context_handoff;
 mod contract_handlers;
 #[cfg(test)]
 mod contract_tests;
@@ -59,6 +58,7 @@ mod hot;
 mod idle_end;
 #[cfg(test)]
 mod ise8838_tests;
+mod jobs;
 mod link;
 mod load;
 mod machine_install;
@@ -171,8 +171,8 @@ pub struct Daemon {
     handoffs: parking_lot::Mutex<Vec<handoff::Pending>>,
     unread: unread::Unread,
     started_ms: i64,
-    /// CC1: each Agent's latest context size, and the Agents mid hand-off.
-    context: Arc<context_handoff::ContextWatch>,
+    /// AR3: the Agents a quota reroute is moving.
+    rerouting: Arc<parking_lot::Mutex<std::collections::HashSet<String>>>,
     reports: route::marks::Marks,
     /// A3196: what the Workstream Queue remembers between passes.
     queue: Arc<queue::Memory>,

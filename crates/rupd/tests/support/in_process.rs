@@ -131,14 +131,6 @@ impl Served {
         .unwrap();
     }
 
-    pub async fn lose_note(&self, agent: &str) {
-        self.call(
-            "pad.delete",
-            json!({"name": format!("note-{agent}"), "operation": "lose-note"}),
-        )
-        .await;
-    }
-
     pub async fn stop(&self) {
         self.server.abort();
         self.daemon.stop_terminals().await.unwrap();

@@ -11,13 +11,6 @@ const SUMMARY_FIELDS: [&str; 3] = ["pattern", "query", "url"];
 pub const ARGUMENTS: &str = "roundup_arguments";
 pub const ANSWERED: &str = "roundup_answered";
 
-pub fn usage_total(usage: &Value) -> Option<u64> {
-    let count = |key: &str| usage.get(key).and_then(Value::as_u64);
-    count("input_tokens")?
-        .checked_add(count("cache_read_input_tokens").unwrap_or(0))?
-        .checked_add(count("cache_creation_input_tokens").unwrap_or(0))
-}
-
 const PARAM_KEEP_BYTES: usize = 8192;
 
 pub fn params(params: Value) -> Value {
@@ -83,13 +76,6 @@ pub fn payload(payload: &Value) -> Value {
     keep(
         "duration_ms",
         source.get("duration_ms").filter(|v| v.is_u64()).cloned(),
-    );
-    keep(
-        "usage",
-        source
-            .get("usage")
-            .and_then(usage_total)
-            .map(|total| json!({ "input_tokens": total })),
     );
     let input = source.get("tool_input").filter(|v| !v.is_null());
     if let Some(input) = input {
@@ -189,7 +175,7 @@ mod tests {
                     "pattern": big, "query": big, "url": big, "questions": [{"question": big}]}}),
             json!({"hook_event_name": "PostToolUseFailure", "tool_use_id": big, "error": big, "tool_response": big}),
             json!({"hook_event_name": "Stop", "prompt_id": big, "last_assistant_message": big,
-                "transcript_path": big, "usage": {"input_tokens": 5}}),
+                "transcript_path": big}),
             json!({"hook_event_name": "UserPromptSubmit", "prompt": big, "session_id": big}),
             json!({"hook_event_name": "PostCompact", "compact_summary": big, "trigger": big}),
             json!({"hook_event_name": "Elicitation", "message": big, "mcp_server_name": big}),

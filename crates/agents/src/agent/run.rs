@@ -423,7 +423,7 @@ impl Run {
         } else {
             FirstSteer::resumed(prompt)
         };
-        let fold = if has_prompt {
+        let fold = if has_prompt && adapter.delivers_prompt() {
             adapter.starting_prompted(move || clock())
         } else {
             adapter.starting(move || clock())

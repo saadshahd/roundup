@@ -209,13 +209,10 @@ impl Daemon {
         }
     }
 
-    fn reported(&self, id: &str) -> bool {
-        crate::context_handoff::reported(&self.rail, self.sender.get(), id)
-    }
-
     async fn pick_up_scope(&self, actor: &Actor, scope: &str) -> Result<PickedUp, RpcError> {
         let rail = self.rail().await?;
         let index = crate::rail_index::RailIndex::new(&rail);
+        let jobs = crate::jobs::Jobs::new(self);
         let mut done = PickedUp {
             started: Vec::new(),
             failed: Vec::new(),
@@ -224,7 +221,7 @@ impl Daemon {
             .iter()
             .filter(|n| n.kind() == NodeKind::Agent && index.is_under(n, scope))
         {
-            if self.agents.pickable(&node.id).is_err() || self.reported(&node.id) {
+            if self.agents.pickable(&node.id).is_err() || jobs.current_reported(&node.id) {
                 continue;
             }
             let noted = self

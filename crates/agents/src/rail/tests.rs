@@ -519,3 +519,28 @@ fn mc89_row_keeps_its_id_and_name() {
         Some(("c".into(), "/home/b/x".into()))
     );
 }
+
+#[test]
+fn ms4_undelivered_prompts_reads_each_delivery_once() {
+    let (_dir, rail) = rail();
+    rail.db
+        .execute_batch(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<2000)
+             INSERT INTO instruction_revisions(agent,message,text) SELECT CAST(i AS TEXT),i,'t' FROM n;
+             INSERT INTO instruction_deliveries(revision,attempt,text,state,cause)
+             SELECT revision,'1','t',CASE WHEN revision<=40 THEN 'refused' ELSE 'submitted' END,
+                    CASE WHEN revision<=40 THEN 'why' END
+             FROM instruction_revisions;",
+        )
+        .unwrap();
+    assert_eq!(rail.undelivered_prompts().unwrap().len(), 40);
+    let steps = rail
+        .db
+        .prepare_cached(super::UNDELIVERED)
+        .unwrap()
+        .get_status(rusqlite::StatementStatus::VmStep);
+    assert!(
+        steps <= 20_000,
+        "{steps} SQLite instructions for 2,000 deliveries"
+    );
+}
