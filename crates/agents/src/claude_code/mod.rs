@@ -177,6 +177,9 @@ pub struct ClaudeCode {
     interrupted: bool,
     /// The last title was a ✳.
     star_showing: bool,
+    /// NA11639a: the reattached Terminal has not repainted its title yet; that title is older than
+    /// any Signal read since.
+    repaint_due: bool,
     /// TS1: between `PreCompact` and `PostCompact` the vendor shows a star with the turn running.
     compacting: bool,
     /// DCL3: work still running after the foreground turn.
@@ -231,6 +234,7 @@ impl ClaudeCode {
             spun_at: None,
             interrupted: false,
             star_showing: false,
+            repaint_due: false,
             compacting: false,
             background: Box::default(),
             compactions: 0,
@@ -353,11 +357,17 @@ impl ClaudeCode {
     /// only evidence, so it holds for `SPINNER_HOLD` (A2b); a star or a Signal drops that hold.
     /// TS5: an Esc ends a Message-started turn with no hook and one star within `SPINNER_HOLD` of
     /// the last spinner, which is read as above, outside compaction.
+    /// NA11639a: a reattached Terminal repaints the title it already had, so a repainted star that
+    /// lands after a prompt or tool Signal says nothing about that turn.
     fn retitle(&mut self, title: &str) -> Option<Status> {
         let kind = self.status.as_ref().map(|status| status.kind);
         let first = title.chars().next()?;
         let mut esc = false;
         let interrupted = self.interrupted;
+        let repaint = std::mem::take(&mut self.repaint_due);
+        if repaint && first == '✳' && self.prompted && !interrupted {
+            return None;
+        }
         self.star_showing = first == '✳';
         if first == '✳' {
             self.spinner_at = None;
@@ -903,6 +913,7 @@ impl ClaudeCode {
                 None
             }
             Observation::Restored(status) => {
+                self.repaint_due = true;
                 self.status = Some(Status {
                     finished: self.finished.to_string(),
                     ..status
