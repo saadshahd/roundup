@@ -108,6 +108,16 @@ impl Shared {
         }
     }
 
+    /// The first prompt's writer of `id`'s `attempt` is done: Messages and Steers wait no more.
+    pub(super) fn settle_first_prompt(&self, id: &str, attempt: &str) {
+        if let Some(Slot::Running(run)) = self.runs().slot_mut(id)
+            && run.attempt() == attempt
+        {
+            run.first_mut().settle();
+        }
+        self.events.observed.notify_waiters();
+    }
+
     pub(super) async fn type_unread_first_prompt(
         &self,
         id: &str,

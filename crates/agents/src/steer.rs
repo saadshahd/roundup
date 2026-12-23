@@ -106,16 +106,6 @@ impl Shared {
         });
     }
 
-    /// The first prompt's writer of `id`'s `attempt` is done: Messages and Steers wait no more.
-    fn settle_first_prompt(&self, id: &str, attempt: &str) {
-        if let Some(Slot::Running(run)) = self.runs().slot_mut(id)
-            && run.attempt() == attempt
-        {
-            run.first_mut().settle();
-        }
-        self.events.observed.notify_waiters();
-    }
-
     /// A4452a, A4452d: roundup's own text reaches `id` as a Message to its Claude inbox and writes
     /// no byte to its Terminal. `attempt` fences a stale start.
     pub(super) async fn coordinate(
