@@ -39,14 +39,14 @@ export const TodoAuto = (props: { home: Accessor<string | null> }) => {
   }));
 
   return <Show when={current()}>{node => <div class="todo-auto">
-    <Switch description={copy.todoAutoHint} checked={node().auto ?? false} onCheckedChange={async auto => {
+    <Switch description={copy.todoAutoHint} checked={node().auto ?? false} onCheckedChange={auto => {
       if (pending()) return;
       const id = node().id;
       setPending(true);
-      const message = await failureOf(() => connected.app.rpc("workstream.setAuto", { id, auto }));
-
-      if (current()?.id === id) setFailure(message);
-      setPending(false);
+      void failureOf(() => connected.app.rpc("workstream.setAuto", { id, auto })).then(message => {
+        if (current()?.id === id) setFailure(message);
+        setPending(false);
+      });
     }}>{copy.todoAuto}</Switch>
   </div>}</Show>;
 };

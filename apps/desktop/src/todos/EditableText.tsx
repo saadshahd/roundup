@@ -391,7 +391,7 @@ export const EditableText = (props: {
     let host: HTMLDivElement | undefined;
     let handle: PadEditorHandle | undefined;
     let binding: ReturnType<typeof bind> | undefined;
-    const started = rich.started;
+    const started = untrack(() => rich.started);
     const closedMenu = escapeFindsMenu();
     createEffect(createMemo(() => props.todo.body), text => { if (!started) handle?.setText(text); });
 

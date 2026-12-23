@@ -2,7 +2,7 @@ import { createEventListener } from "@solid-primitives/event-listener";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { createMountedRows, rowKey } from "../ui/RowCollection";
 import { copy } from "./copy";
-import { queueFocus } from "../keys/focus";
+import { focusTarget, queueFocus } from "../keys/focus";
 import { createCut } from "../ink/Tip";
 import { KindGlyph, LABELS } from "../ink/KindGlyph";
 import { errorCause, Line } from "../ink/FailureLine";
@@ -42,7 +42,7 @@ export const ProjectOverview = () => {
   createEventListener(root, "keydown", rowKey, true);
 
   return <section class="project-overview" aria-label={copy.projectOverview} ref={setRoot}>
-    <Show when={hasView("workstreams")}><div class="made-heading"><h2 class="overview-heading">{copy.workstreams}</h2><button type="button" data-button="quiet" onClick={() => { hideView("workstreams"); queueFocus(() => document.querySelector<HTMLElement>(".ask-input")?.focus()); }}>{copy.closeView(copy.workstreams)}</button></div></Show>
+    <Show when={hasView("workstreams")}><div class="made-heading"><h2 class="overview-heading">{copy.workstreams}</h2><button type="button" data-button="quiet" onClick={() => { hideView("workstreams"); queueFocus(() => focusTarget("ask.input")?.focus()); }}>{copy.closeView(copy.workstreams)}</button></div></Show>
     <Show when={attention().length === 0}><p class="overview-quiet">{emptyWorkstreams() ? copy.noWorkstreamYet : copy.projectAttention(0)}</p></Show>
     <ul class="overview-list">
       <For each={hasView("workstreams") ? workstreams() : []}>{(node) => <li>

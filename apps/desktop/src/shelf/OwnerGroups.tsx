@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show, untrack, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { TreeItem, TreeItemIndicator, type TreeItemData } from "@ui-sdk/solid/tree";
 import { AppTree } from "../ui/TreeView";
@@ -78,6 +78,8 @@ export const OwnerGroups = <T,>(props: {
     return id !== null && id !== undefined && allGroups().some(group => group.id === id) ? id : undefined;
   });
 
+  const groupElements = new Map<string, HTMLElement>();
+
   createEffect(focusedGroup, id => {
     if (id === undefined) return;
     setClosed(kept => kept.filter(each => each !== id && !shown().some(group => group.id === each && group.children?.some(child => child.id === id))));
@@ -85,7 +87,7 @@ export const OwnerGroups = <T,>(props: {
 
     requestAnimationFrame(() => focus(() => {
       if (props.focus?.() !== id) return;
-      const branch = document.querySelector<HTMLElement>(`[data-shelf-group="${CSS.escape(id)}"]`);
+      const branch = groupElements.get(id);
       const target = props.focusItem?.() ?? branch?.querySelector<HTMLElement>(".shelf-group-head .shelf-group-control") ?? branch?.querySelector<HTMLElement>("button");
 
       target?.focus({ preventScroll: true });
@@ -98,8 +100,10 @@ export const OwnerGroups = <T,>(props: {
     <For each={groups()} keyed={each => each.id}>{group => {
       const id = untrack(() => group().id);
       const open = () => !closed().includes(id);
+      let branch: HTMLDivElement | undefined;
+      onCleanup(() => { if (groupElements.get(id) === branch) groupElements.delete(id); });
 
-      return <div data-shelf-group={id} data-level={level} data-drop-target={props.target?.() === id ? "" : undefined}>
+      return <div ref={element => { branch = element; groupElements.set(id, element); }} data-shelf-group={id} data-level={level} data-drop-target={props.target?.() === id ? "" : undefined}>
         <Show when={props.bare?.() !== id}>
           <div class="shelf-group-head">
             <TreeItem value={id} class="shelf-group-control row-wash row-wash-inert" data-button="quiet" onKeyDown={event => {

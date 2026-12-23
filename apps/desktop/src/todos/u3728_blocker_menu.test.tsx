@@ -155,7 +155,7 @@ it("u5644c_both_menus_bound_graph_work across opening filtering selection and re
     const graph = createMemo(() => blockerGraph(all()));
 
     return <ConnectedProjectContext value={connected}>
-    <TodoMeta todo={selected()} graph={graph()} toggle={async () => null} change={() => {}} owner="Unassigned" assign={() => {}} fail={() => {}} />
+    <TodoMeta todo={selected()} graph={graph()} toggle={() => Promise.resolve(null)} change={() => {}} owner="Unassigned" assign={() => {}} fail={() => {}} />
   </ConnectedProjectContext>;
   });
 

@@ -1,5 +1,5 @@
 import { isDoor } from "../state/doorNode";
-import { createMemo, createSignal, flush, For, Show } from "solid-js";
+import { createMemo, createSignal, flush, For, Show, untrack } from "solid-js";
 import { Dynamic } from "@solidjs/web";
 import { findTargets } from "../terminal/links";
 import { focusPane } from "../bubbles/focus";
@@ -116,7 +116,7 @@ const AskRow = (props: { live: boolean; keys: KeyScope; entry: AskEntry; part: A
   }];
 
   registerKeys({ kind: "region", element: () => button }, arrows);
-  registerKeys(props.keys, arrows);
+  registerKeys(untrack(() => props.keys), arrows);
 
   const dest = () => asks.destination(props.entry, props.index);
   const foreign = () => dest()?.local === false ? dest() : null;
