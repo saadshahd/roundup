@@ -32,7 +32,6 @@ export const RailFooter = (props: {
 }) => {
   const { app, project, rail, held, machines, drafts } = useConnectedProject();
   const failure = rail.commandFailure;
-  const { asking, canSpawn, createWorkstream } = props;
   const storageLine = dismissable(() => rail.storageFailure());
   const draftLine = dismissable(() => drafts.problem()?.destination?.surface.startsWith("rail-") ? copy.railDraftRetention(project.name, drafts.problem()!.destination?.surface ?? "rail", drafts.problem()!.operation) : null);
 
@@ -77,7 +76,7 @@ export const RailFooter = (props: {
 
   const choices = [
     { kind: "agent", name: "agent.new" as const, label: copy.addAgentWord.trim(), run: () => props.startAgent(machine()) },
-    { kind: "workstream", name: "workstream.new" as const, label: copy.addWorkstreamWord.trim(), run: createWorkstream },
+    { kind: "workstream", name: "workstream.new" as const, label: copy.addWorkstreamWord.trim(), run: () => props.createWorkstream() },
     { kind: "mode", name: "mode.new" as const, label: copy.modeWord, run: props.openCreateMode },
   ] as const;
 
@@ -121,13 +120,13 @@ export const RailFooter = (props: {
         <div class="rail-later-mount rail-tree app-tree" role={props.later ? "tree" : undefined} aria-label={props.later ? copy.laterHead : undefined} ref={props.laterMount} />
         <div class="rail-actions">
           <Menu.Root open={open()} onOpenChange={details => {
-            if (details.open && !canSpawn()) return;
+            if (details.open && !props.canSpawn()) return;
 
             if (details.open) { setEngine(appSettings().engine); setMachine(""); void readOffers(); }
 
             setOpen(details.open);
           }} onAction={value => {
-            if (!canSpawn()) return;
+            if (!props.canSpawn()) return;
 
             if (value === adoptValue) return props.openAdopt();
 
@@ -143,10 +142,10 @@ export const RailFooter = (props: {
               <For each={choices}>{choice => {
                 const chord = () => CHORDS[choice.name];
 
-                return <Menu.Item value={choice.kind} disabled={!canSpawn()} aria-keyshortcuts={ariaChord(chord())}><Icon name={KIND_ICON[choice.kind]} />{choice.label}<KeyChip keys={chord().keys} /></Menu.Item>;
+                return <Menu.Item value={choice.kind} disabled={!props.canSpawn()} aria-keyshortcuts={ariaChord(chord())}><Icon name={KIND_ICON[choice.kind]} />{choice.label}<KeyChip keys={chord().keys} /></Menu.Item>;
               }}</For>
-              <Menu.Item value={adoptValue} disabled={!canSpawn()}><Icon name={KIND_ICON.agent} />{copy.adoptWord}</Menu.Item>
-              <Menu.Item value={shareLinkValue} disabled={!canSpawn()}><Icon name={KIND_ICON.agent} />{copy.openShareLink}</Menu.Item>
+              <Menu.Item value={adoptValue} disabled={!props.canSpawn()}><Icon name={KIND_ICON.agent} />{copy.adoptWord}</Menu.Item>
+              <Menu.Item value={shareLinkValue} disabled={!props.canSpawn()}><Icon name={KIND_ICON.agent} />{copy.openShareLink}</Menu.Item>
               <Show when={offers().length >= 2}>
                 <Menu.Separator />
                 <Menu.RadioGroup name="engine" aria-label={copy.engine} value={engine()} onValueChange={setEngine}>
@@ -167,7 +166,7 @@ export const RailFooter = (props: {
               </Show>
             </Menu.Content>
           </Menu.Root>
-          <StateMark text={asking() ? copy.askingTheDoor : drafts.list().some(entry => entry.destination.surface.startsWith("rail-") && entry.status === "unknown") ? copy.railDraftUnknown(project.name) : null} />
+          <StateMark text={props.asking() ? copy.askingTheDoor : drafts.list().some(entry => entry.destination.surface.startsWith("rail-") && entry.status === "unknown") ? copy.railDraftUnknown(project.name) : null} />
         </div>
       </div>
   );
