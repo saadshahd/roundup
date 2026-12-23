@@ -24,8 +24,6 @@ export const OwnerPicker = <Id extends number | string>(props: {
   newWorkstream?: (id: Id) => void;
   close: () => void;
 }) => {
-  // U3743: `New Workstream…` hands over only once the picker has exited, so its close cannot return focus over the dialog.
-  // U3743b: the hand-over belongs to the target it was chosen for; a gone or newer target ends it, so an exit that never completes cannot keep the picker shut.
   const [leaving, setLeaving] = createSignal<ReturnType<typeof props.target>>(null);
   const handingOver = () => leaving() !== null && leaving() === props.target();
   const anchor = pickerAnchor(props);
@@ -47,7 +45,6 @@ export const OwnerPicker = <Id extends number | string>(props: {
       const target = props.target();
       const offer = props.offers().find(each => each.id === value);
 
-      // The press closes the menu as this returns, and that close reads who is handing over: the write must be visible by then.
       if (target && value === NEW_WORKSTREAM) { setLeaving(target); flush(); }
       else if (target && offer) props.choose(target.id, offer.actor);
     }}

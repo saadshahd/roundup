@@ -55,8 +55,6 @@ export const TodoHeader = (props: {
 
   const closeHome = () => { setMoving(null); trigger?.focus(); };
 
-  // R9119b: the first frame holds the two navigation buttons without their tooltips; the tooltips mount a frame later.
-
   const bareProps = (bare: boolean) => bare ? { bare: true as const } : {};
 
   const step = (bare: boolean) => <>

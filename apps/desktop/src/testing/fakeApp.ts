@@ -25,7 +25,6 @@ export type Handlers = {
   ) => RpcMethods[M]["result"] | Promise<RpcMethods[M]["result"]>;
 };
 
-/** C7684e: `agent.repeatScan` answers by Agent id: `repeat-hits`, `repeat-partial`, `repeat-failure`, else none. */
 function repeatScanFixture(id: string): RpcMethods["agent.repeatScan"]["result"] {
   const hit = { source: { kind: "repeats" as const }, path: "new.ts", start: 3, end: 22, other: { path: "owned.ts", start: 12, end: 31 }, stale: false };
 
@@ -38,7 +37,6 @@ function repeatScanFixture(id: string): RpcMethods["agent.repeatScan"]["result"]
   return { spots: [], complete: true };
 }
 
-/** C7704b: `agent.spots` answers by Agent id: `spots-tool` (oxlint's on lines 3-5 and an outdated one of tests on lines 7-8 of new.ts), `spots-failure`, else none. */
 function spotsFixture(id: string): RpcMethods["agent.spots"]["result"] {
   if (id === "spots-tool") return { spots: [{ source: { kind: "tool", name: "oxlint" }, path: "new.ts", start: 3, end: 5, message: "unused variable", stale: false }, { source: { kind: "tool", name: "tests" }, path: "new.ts", start: 7, end: 8, message: "fails here", stale: true }] };
 
@@ -47,7 +45,6 @@ function spotsFixture(id: string): RpcMethods["agent.spots"]["result"] {
   return { spots: [] };
 }
 
-/** Reads the regions make once a Project is open answer empty; any other method fails with METHOD_NOT_FOUND until a test installs a handler. */
 const emptyReads: Handlers = {
   "daemon.methods": () => OWN_CONTRACT.methods,
   "daemon.ping": () => ({ pong: true, pid: 1, project: "/project", projectKey: "project-0000000000000000", contract: { fingerprint: OWN_CONTRACT.fingerprint } }),
@@ -87,10 +84,8 @@ const emptyReads: Handlers = {
   "message.reconcileWork": ({ id }) => ({ agent: id, actions: [], blocked: [], context: [], pending_checks: [] }),
 };
 
-/** One `selectOutput` call: the listener stays here after `release`, so a test can call it late. */
 export type FakeOutputSubscription = { id: string; offset: number; listener: (message: OutputMessage) => void; released: boolean; consumed: number[] };
 
-/** One `open_in_editor` call: the path, its `line` and the code editor chosen, when given. */
 type EditorCall = { path: string; line?: number; editor?: string };
 
 export type FakeApp = AppSeam & {
@@ -104,53 +99,33 @@ export type FakeApp = AppSeam & {
   answerRemoval: ((answer: RemovalAnswer) => void) | undefined;
   answerQuestion: ((answer: boolean) => void) | undefined;
   questionFailure: Error | null;
-  /** Every `rpc` call so far, in call order. */
   calls: { method: RpcMethodName; params: unknown }[];
   handlers: Handlers;
   emit(event: DaemonEvent): void;
-  /** Every `subscribe` call so far with the replay it requested, and the `head` the Daemon answers. */
   subscribed: SubscribeParams[];
   head: number;
-  /** Every `selectOutput` call so far, in call order. */
   outputSubscriptions: FakeOutputSubscription[];
-  /** The next byte position of each Terminal's output stream; `selectOutput` starts there. Set it to start a stream mid-way. */
   outputPositions: Map<string, number>;
-  /** What `selectOutput` rejects with while set. */
   outputFailure: RpcError | null;
-  /** The Terminal prints `bytes`: they reach its live subscription only, and the stream moves on whether or not anyone listens. Returns the offset they start at. */
   emitBytes(id: string, bytes: Uint8Array): number;
-  /** The Terminal prints `text` as UTF-8 bytes. */
   emitOutput(id: string, text: string): number;
-  /** The live subscription of `id` was not given `from..to`; the stream resumes at `to`. */
   emitGap(id: string, from: number, to: number): void;
-  /** Delivers the native owner's recovery state for `path` (the first Project by default). An omitted `recovery` represents exhausted retries, not the initial unexpected exit. */
   exitDaemon(exit: DaemonExit, path?: string): void;
-  /** Every path `close_project` was called for, in order. */
   closed: string[];
-  /** Delivers one File drop step to every listener, as the native window would. */
   dropFiles(drop: FileDrop): void;
-  /** Every target `open_target` was called with, in order; `openFailure` is what it rejects with. */
   openedTargets: OpenTarget[];
   attemptedTargets: OpenTarget[];
   openFailure: RpcError | null;
-  /** Every path `open_in_editor` was called with, in order; `editorFailure` is what it rejects with. */
   editorOpened: string[];
-  /** The same calls with their `line`. */
   editorCalls: EditorCall[];
-  /** U6372a: what `list_editors` answers, and the code editor each open call carried (`undefined`: none). */
   installedEditors: EditorChoice[];
   openedEditors: (string | undefined)[];
   editorFailure: RpcError | null;
-  /** U7208d: what `updates` answers; `emitUpdates` replaces it and tells every `onUpdatesChanged` listener, as a look does. */
   updateFacts: UpdateFacts;
   emitUpdates(facts: UpdateFacts): void;
-  /** U7208b, U7208c: while set, `install_update` and `update_core` stay pending until it resolves. `emitUpdateProgress` tells every `onUpdateProgress` listener. */
   updateGate: Promise<void> | null;
   emitUpdateProgress(progress: UpdateProgress): void;
-  /** U7208b, U7208c: the `install_update` and `update_core` calls so far, and what each rejects with while set. A core update that succeeds moves the ready version into `core.version`. */
-  /** U7208g: the `check_updates` calls so far, what each rejects with while set, and the facts a check sends (`emitUpdates`) when set. Stays pending while `updateGate` is set. */
   updateChecks: number;
-  /** U7208h: the `look_for_updates` calls so far, each with its `on`. */
   updateLooks: boolean[];
   updateCheckFailure: RpcError | null;
   updateCheckFacts: UpdateFacts | null;
@@ -163,51 +138,35 @@ export type FakeApp = AppSeam & {
   updateInstallFailure: RpcError | null;
   coreUpdates: number;
   coreUpdateFailure: RpcError | null;
-  /** Every menu `show_context_menu` was called with, in order; `menuChoice` is the id it resolves (`null`: the menu closed with no choice). */
   shownMenus: { items: MenuItem[]; x: number; y: number }[];
-  /** `undefined`: the menu stays open until `pickMenu` or `closeMenu`. */
   menuChoice: string | null | undefined;
   menuResolve: ((id: string | null) => void) | null;
-  /** Chooses the item labelled `label` (a submenu's child included) of the open menu, and lets the webview run it. */
   pickMenu(label: string): Promise<void>;
   closeMenu(): Promise<void>;
-  /** The labels of the last menu shown, top level, with `enabled` when asked. */
   menuLabels(): string[];
-  /** Every image `save_pasted_image` was called with, in order; `saveImageFailure` is what it rejects with and `savedImagePath` what it resolves. */
   savedImages: PastedImage[];
-  /** Every path `saveDroppedImage` was called with, in order; it rejects with `saveImageFailure` and resolves `savedDroppedPaths` or `/cache/roundup-pasted/<name>`. */
   droppedImages: string[];
   savedDroppedPaths: Map<string, string>;
   clipboardWrites: string[];
-  /** Native write edge, kept live through App decorators; tests can replace it after mounting. */
   clipboardWrite(text: string): Promise<void>;
   clipboardFailure: Error | null;
   saveImageFailure: RpcError | null;
   savedImagePath: string;
-  /** What the macOS chooser answers; `null` is a cancel. */
   chooser: { path: string | null; savePath: string | null; suggestedNames: string[] };
-  /** Recorded window operations; a title handler can reject or hold a write pending. */
   windowOperations: ({ kind: "title"; title: string } | { kind: "drag" } | { kind: "zoom" })[];
   windowTitleHandler: ((title: string) => Promise<void>) | null;
-  /** Every Dock badge count set so far, in order. */
   badges: number[];
-  /** Every `stateAlert` call in order, and the rejection the next ones fail with. */
   stateAlerts: StateAlert[];
   stateAlertFailure: RpcError | null;
-  /** Emits `state-alert-clicked` for the Agent, as a click on its banner does. */
   clickStateAlert(agent: string): void;
-  /** The first open Project (setting it makes it the only one open), or the error `open_project` fails with. */
   opened: { project: Project | null; failure: RpcError | null };
   stoppedDaemons: string[];
-  /** Opens another Project beside those open, as `open_project` does, and returns its name and path. */
   add(path: string, name?: string): Project;
-  /** The fake Daemon of one open Project: `app` itself for the first, and one with its own calls, handlers, events for any other (S8). */
   of(path: string): FakeApp;
 };
 
 const folderOf = (path: string): string => path.split("/").pop() ?? path;
 
-/** U7873a, U7955a: the Daemon refuses a `agent.compareFile` read, and each of `GROUPED`, with no `group` for an Agent with no Worktree; a fake's handler calls this first, so a caller that omits `group` fails its own test. */
 const GROUPED = new Set(["agent.callPaths", "agent.repeatScan"]);
 
 export const refuseUngroupedRead = (app: FakeApp, params: { id: string; group?: object }): void => {
@@ -363,7 +322,6 @@ export const createFakeApp = (): FakeApp => {
     },
     subscribed: [],
     head: 0,
-    // A platform event reaches the page in a task of its own, so it has applied by the time its call returns.
     emit: (event) => {
       if (!onEvent) throw new Error("the webview has not subscribed yet");
 
@@ -451,7 +409,6 @@ export const createFakeApp = (): FakeApp => {
       other.handlers["daemon.getReporting"] = () => app.rpc("daemon.getReporting", null);
       other.handlers["daemon.setReporting"] = params => app.rpc("daemon.setReporting", params);
 
-      // The Project-wide calls are the one App's; only the Daemon's own calls, events are this Project's.
       Object.assign(other, {
         projects: app.projects,
         canonicalProjectPath: (path: string) => app.canonicalProjectPath(path),

@@ -189,7 +189,6 @@ export const createImport = (app: AppSeam, path: string, onOpened: (workstream: 
 
     if (retained) draftRevision = retained.draft.revision;
 
-    // Match savedSchema's key order so a parsed own write does not become an external edit.
     const next = { revision: draftRevision, prompt: prompt(), agent: listingAgent(), open: open(), period: period(), selected: [...selected()].map(([source, entry]) => ({ source, ...entry })) };
 
     const pending = saving.then(async () => {
@@ -329,7 +328,6 @@ export const createImport = (app: AppSeam, path: string, onOpened: (workstream: 
     restoreChoice,
     discardChoice: async (revision: string) => {
       if (pending()) return;
-      // Finish snapshot reconciliation before removing a revision it could otherwise restore.
       await persist(false);
       await drafts?.discard(revision);
 

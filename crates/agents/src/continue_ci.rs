@@ -36,6 +36,7 @@ impl Agents {
         self.resume(ctx, &agent, None, None).await
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn bring_in(&self, ctx: &Ctx, link: &CiLink) -> Result<String, RpcError> {
         let Place::GithubCi { branch, .. } = &link.place;
         let project = self.project_dir().to_owned();

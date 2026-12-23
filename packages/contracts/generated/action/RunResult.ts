@@ -3,4 +3,5 @@
 import type * as action$RunStatus from "./RunStatus";
 export type RunResult = {
 	status: action$RunStatus.RunStatus,
+	say?: string | null,
 };

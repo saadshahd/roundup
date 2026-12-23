@@ -1,4 +1,5 @@
 import "./styles.css";
+import { createMessageToast } from "../ink/messageToast";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Element } from "@contracts/extension/Element";
@@ -17,6 +18,7 @@ import { EmptyState } from "../ink/EmptyState";
 import { Field } from "../ui/Field";
 import type { Glyph } from "@contracts/extension/Glyph";
 import type { Shade } from "@contracts/extension/Shade";
+import { plainFailure } from "../app/refusalCopy";
 import type { AppSeam } from "../app/seam";
 import { copy } from "./copy";
 import { drawStatechart } from "./Statechart";
@@ -461,7 +463,7 @@ const defaultOf = (panel: Panel, chosen: string | undefined): string | undefined
   return undefined;
 };
 
-const ExtensionPanel = (props: { id: string; name: string; down: boolean; health: string | null | undefined; failure?: string | null }) => {
+const ExtensionPanel = (props: { id: string; name: string; down: boolean; health: string | null | undefined }) => {
   const { panels, app, rail, project } = useConnectedProject();
   const dir = () => dirOf(props.id);
   const [focused, setFocused] = createSignal(false);
@@ -603,7 +605,6 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
     }}
     onFocusIn={() => setFocused(true)} onFocusOut={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
     <Show when={props.down && drawing()}><p class="panel-health">{props.health}</p></Show>
-    <Show when={props.failure}>{line => <p class="panel-empty" role="alert">{line()}</p>}</Show>
     <Show when={drawing()} keyed fallback={<Show when={props.down} fallback={<p class="panel-empty">{copy.beforeShow}</p>}><EmptyState art="sitting-reading" {...{ title: copy.off(props.name, project.name) }} line={copy.turnItOn} action={<BusyButton kind="primary" busyLabel={copy.sending} onClick={() => app.rpc("extension.setOn", { dir: dir(), on: true })}>{copy.turnOn(props.name)}</BusyButton>} /></Show>}>
       {({ panel, render }) => draw(panel.root, contextOf({ panel, render }))}
     </Show>
@@ -632,6 +633,8 @@ export const ExtensionCentre = () => {
   const [failure, setFailure] = createSignal<string | null>(null);
   let before: string | undefined;
 
+  createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => setFailure(null) });
+
   createEffect(live, name => {
     const left = before;
 
@@ -639,12 +642,12 @@ export const ExtensionCentre = () => {
 
     setFailure(null);
 
-    if (left !== undefined && left !== name) void tellSelected(app, left, false).catch((error: Error) => setFailure(copy.selectFailed(left, error.message)));
+    if (left !== undefined && left !== name) void tellSelected(app, left, false).catch((error: Error) => setFailure(copy.selectFailed(left, plainFailure(error))));
 
-    if (name !== undefined) void tellSelected(app, name, true).catch((error: Error) => setFailure(copy.selectFailed(name, error.message)));
+    if (name !== undefined) void tellSelected(app, name, true).catch((error: Error) => setFailure(copy.selectFailed(name, plainFailure(error))));
   });
 
   return <Show when={selected()}>{node => <>
-    <ExtensionPanel id={node().id} name={node().name} down={node().state === "stopped"} health={node().health} failure={failure()} />
+    <ExtensionPanel id={node().id} name={node().name} down={node().state === "stopped"} health={node().health} />
   </>}</Show>;
 };

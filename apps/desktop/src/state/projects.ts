@@ -10,53 +10,34 @@ import { createClosedTabs } from "./closedTabs";
 import { copy } from "./copy";
 import { storageSchema, storedValue } from "./storage";
 
-/** One open Project as the strip shows it: `generation` counts reopens, so a new Daemon's connection replaces the old one whole. */
 export type OpenTab = {
   project: Project;
-  /** Set once the Project's Daemon has ended; `reopenFailure` is why the last reopen failed and replaces the exit text until one succeeds. */
   exit: DaemonExit | null;
-  /** #7970: the Daemon was not running when the App opened, until an exit event or a reopen says otherwise. */
   notRunning?: boolean;
   reopenFailure: string | null;
   generation: number;
 };
 
 export type ProjectsState = {
-  /** False until `projects` has answered. */
   loaded: Accessor<boolean>;
-  /** The open Projects, in the order the user left them (U6220c); one not yet placed follows the placed ones, in the order it opened. */
   tabs: Accessor<OpenTab[]>;
-  /** The path of the Project on screen, or `null` with none open. */
   active: Accessor<string | null>;
-  /** Command and Project-list read failures recover independently. */
   failure: Accessor<string | null>;
   readFailure: Accessor<string | null>;
   reload(): Promise<void>;
   select(path: string): void;
-  /** U6371a: takes the focus request a switch to `path` left, once; `move` runs only while the user has moved focus nowhere since the switch. */
   arrival(path: string): ((move: () => void) => boolean) | undefined;
-  /** U6220c: puts the tabs in `paths` order, keeps that order for the next start, and leaves a tab `paths` omits after the rest. */
   reorder(paths: readonly string[]): void;
-  /** Asks the macOS chooser for a folder and opens it as a tab; a cancel changes nothing. */
   choose(): Promise<void>;
-  /** Opens `path` as a tab as `choose` does, without the chooser. */
   open(path: string): Promise<void>;
-  /** Completes an Agent's authorized open, preserving failure identity for its caller. */
   openRequested(path: string): Promise<Project>;
-  /** Finds a running Project by canonical identity without changing its tab or draft key. */
   opened(path: string): Promise<Project | undefined>;
-  /** Starts a new Daemon for an exited Project (U37); a failure keeps the exit and records why. */
   reopen(path: string): Promise<void>;
-  /** True from a `reopen` call until it answers, so a second click cannot ask for a second Daemon. */
   reopening: Accessor<boolean>;
   connected(path: string, generation: number): void;
-  /** U8130: opens the Project closed most recently, at the index it had, skipping any already open; with none left it does nothing. */
   reopenClosed(): Promise<void>;
-  /** Ends the Project's Daemon and drops its tab; the tab to its left opens (U184). */
   close(path: string): Promise<void>;
-  /** Last authoritative name for an open original, excluding pending optimistic names. */
   base(path: string): string | undefined;
-  /** Shows the latest submitted name; each reply keeps its original path, exact text and revision (U183, U2773b). */
   rename(path: string, name: string, base?: string): Promise<{
     path: string;
     name: string;
@@ -64,17 +45,14 @@ export type ProjectsState = {
   } & ({ status: "acknowledged"; project: Project } | { status: "failed"; error: string } | { status: "unknown"; error: string })>;
 };
 
-/** The open tab's path, kept in the webview's saved state beside the Rail's layout (U186). */
 const openTabSchema = storageSchema("roundup:open-tab", v.string());
 
 const openTabStorage = () => storedValue("roundup:open-tab", openTabSchema);
 
-/** The tab order, as the user left it, kept in the webview's saved state (U6220c). */
 const tabOrderSchema = storageSchema("roundup:tab-order", v.array(v.string()));
 
 const tabOrderStorage = () => storedValue("roundup:tab-order", tabOrderSchema);
 
-/** `tabs` in `order`; a tab `order` omits keeps its relative place after the rest. */
 const inOrder = (tabs: OpenTab[], order: readonly string[]): OpenTab[] => {
   const rank = (tab: OpenTab) => {
     const at = order.indexOf(tab.project.path);
@@ -85,7 +63,6 @@ const inOrder = (tabs: OpenTab[], order: readonly string[]): OpenTab[] => {
   return [...tabs].sort((a, b) => rank(a) - rank(b));
 };
 
-/** The tabs left once `path` closes, and the one to show in its place: its left neighbour, else the first left. */
 const closeTab = (all: OpenTab[], path: string) => {
   const rest = all.filter((tab) => tab.project.path !== path);
 
@@ -151,7 +128,6 @@ export const createProjectsState = (app: App, saved = openTabStorage(), order = 
   let arriving: { path: string; focus: (move: () => void) => boolean } | null = null;
 
   const show = (path: string | null) => {
-    // U6371b: only a change of Project asks for focus, and never from inside a dialog.
     if (path !== null && path !== active()) {
       arriving = questionPending() || modalOpen() ? null : { path, focus: captureFocus(true) };
     }
@@ -231,7 +207,6 @@ export const createProjectsState = (app: App, saved = openTabStorage(), order = 
 
   const reading = command(() => app.projects());
 
-  // After a failure that may have been applied, the Daemon's own list settles the name.
   const reconcile = async (path: string, revision: number, holder: Holder, error: Error, showName: () => void) => {
     const listed = await reading();
 
@@ -291,7 +266,6 @@ export const createProjectsState = (app: App, saved = openTabStorage(), order = 
 
       const result = await openingRequested(path);
 
-      // `rethrow` leaves only an applied call or a silent `AbortError`.
       if (result.kind !== "applied") throw result.error;
 
       return result.value;
@@ -315,7 +289,6 @@ export const createProjectsState = (app: App, saved = openTabStorage(), order = 
 
       setFailure(null);
 
-      // Several closes answer together (Close Others): each takes the list as the one before it left it, which `tabs()` shows only at the next flush.
       let closed!: ReturnType<typeof closeTab>;
 
       setTabs((all) => {
@@ -378,7 +351,6 @@ export const createProjectsState = (app: App, saved = openTabStorage(), order = 
 
         const { error } = renamed;
 
-        // INTERNAL also covers a lost or malformed answer: only a domain refusal establishes rejection.
         if (renamed.kind === "failed" && error instanceof RpcError && error.code === -32602) {
           return { ...submission, status: "failed", error: plainFailure(error) };
         }

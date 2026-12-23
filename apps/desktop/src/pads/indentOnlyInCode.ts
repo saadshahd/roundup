@@ -17,7 +17,6 @@ const codeIndent = $shortcut((ctx) => ({
   },
 }));
 
-/** U7310g: Crepe always installs @milkdown/plugin-indent, which turns Tab into spaces in every block, so Tab never left the body. This swaps it, before `crepe` is created, for the indent in code alone; lists and tables keep their own Tab keymaps and any other block leaves Tab to the browser. */
 export const indentOnlyInCode = (crepe: CrepeBuilder): CrepeBuilder => {
   void crepe.editor.remove(indentPlugin);
   crepe.editor.use(codeIndent);

@@ -2,12 +2,6 @@ import type { RailNode } from "@contracts/agent/RailNode";
 
 type Row = Pick<RailNode, "id" | "kind" | "parent">;
 
-/**
- * H7200d: the row that takes the selection when the selected Agent `gone` leaves the Rail, or `null`.
- * A builder stands ahead of the Agent that handed off until that Agent ends, then at its index, so
- * the taker is a sibling that arrived after the selection (`seen` lists the rows when it was made)
- * either just ahead of `gone` or at its index once `gone` is out of the list.
- */
 export const handoffTaker = (before: readonly Row[], after: readonly Row[], gone: string, seen: ReadonlySet<string>): string | null => {
   const old = before.find(row => row.id === gone);
 

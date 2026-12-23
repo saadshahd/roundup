@@ -504,6 +504,33 @@ pub fn report_failure(json: bool, err: &str) {
     report(&format!("rup: {err}"), code, first, &hint);
 }
 
+fn side_failure(failure: &Failure) -> ExitCode {
+    match failure {
+        Failure::Usage(why) => report(&format!("rup: {why}"), "USAGE", why, ""),
+        Failure::Gone(why) => {
+            let (first, rest) = why.split_once('\n').unwrap_or((why, ""));
+            let (code, hint) = if first.starts_with("no Daemon answered") {
+                ("NO_DAEMON", socket_hint())
+            } else {
+                ("UNAVAILABLE", rest.to_owned())
+            };
+            report(&format!("rup: {why}"), code, first, &hint);
+        }
+        Failure::Rpc(err) => report(
+            &format!("rup: {}", err.message),
+            code_name(err.code),
+            &err.message,
+            "",
+        ),
+    }
+    ExitCode::from(FAILED)
+}
+
+fn unreadable(message: &str) -> ExitCode {
+    report(&format!("rup: {message}"), "INTERNAL", message, "");
+    ExitCode::from(FAILED)
+}
+
 fn socket_hint() -> String {
     rpc::socket_path().map_or_else(|_| String::new(), |path| path.display().to_string())
 }

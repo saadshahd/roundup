@@ -21,6 +21,7 @@ impl Shared {
             .map(|(r, ())| r)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn remove_workstream_with<T: Send + 'static>(
         self: &Arc<Self>,
         actor: Actor,
@@ -224,6 +225,7 @@ impl Shared {
     }
 
     /// A34: why Agent `node` stays when its Workstream goes; `None` when it goes with it.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn keep_reason(
         &self,
         node: &RailNode,
@@ -317,6 +319,7 @@ pub(super) fn kept_agent(node: &RailNode, reason: KeptReason) -> KeptItem {
 impl Agents {
     /// RM9142d: delete the folders removals set aside and a stopped Daemon did not finish
     /// deleting. Call once at the Daemon's start; it runs on a thread of its own.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub fn delete_leftover_worktrees(&self) {
         let (git, project) = (self.shared.git.clone(), self.shared.project_dir.clone());
         tokio::task::spawn_blocking(move || {
@@ -376,6 +379,7 @@ impl Agents {
         ))
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn retain_with<T: Send + 'static>(
         &self,
         actor: Actor,
@@ -590,6 +594,7 @@ impl Deferred {
 }
 
 impl Shared {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn finish_deferred(
         &self,
         end: DeferredEnd,
@@ -643,6 +648,7 @@ impl Shared {
 impl Agents {
     /// Restoration holds the same lifecycle and Rail locks as removal; the owner callback
     /// commits its Project transaction before Rail observers see the restored graph.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn restore_reversible_with<T: Send + 'static>(
         &self,
         actor: Actor,
@@ -662,6 +668,7 @@ impl Agents {
 
     /// AF8717c: the Worktrees of the Agents under a restored node (the node itself included) are
     /// made again at their recorded paths from their saved work.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn remake_worktrees(&self, root: &str) -> Result<(), RpcError> {
         let (git, project) = (self.shared.git.bounded(), self.shared.project_dir.clone());
         let nodes = self.shared.rail().tree()?;
@@ -710,6 +717,7 @@ impl Agents {
 
 impl Agents {
     /// Redo only the retained boundary; this path never stops or launches a program.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn redo_reversible_with<T: Send + 'static>(
         &self,
         actor: Actor,
