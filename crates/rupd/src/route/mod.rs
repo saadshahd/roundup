@@ -79,7 +79,7 @@ impl Daemon {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "a failure record waits on a held write after the reply; a lane would hold a permit for that wait"
+        reason = "a failure record waits for another write after the reply; a lane would keep a permit for that wait"
     )]
     async fn dispatch_unstamped(
         &self,
