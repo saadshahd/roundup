@@ -251,44 +251,31 @@ type After = {
   "workstream/StartWorkstreamParams": import("./generated/workstream/StartWorkstreamParams").StartWorkstreamParams;
 };
 
-// U4593 widens only owner inputs; stored Actors and every other baseline field stay exact.
 type WithOwnerSelector<T> = { [K in keyof T]: K extends "owner" ? T[K] | string : T[K] };
 
 type SelectorInputs = "todo/AssignParams" | "todo/CreateParams";
 
-// U5558 adds commit notifications; every existing Event and payload remains exact.
 type AutomaticChanges = { name: "deliverable.changed" }
-  // PH2, PH8, PH9 add the phone event.
   | { name: "phone.changed" }
   | { name: "guard.refused" }
   | { name: "agent.completed"; data: { maker: string; attempt: string; turn: string } }
   | { name: "deliverable.published"; data: { record: Before["deliverable/Deliverable"]; completion: { maker: string; attempt: string; turn: string } | null } }
-  // MC40, MC41 add the Config's two Events.
-  // LH4 adds the links event; LH28 adds the `file` kind and its optional `path` and `line`.
   | { name: "agent.links"; data: { id: string; set: { entries: { kind: "pr" | "tracker" | "dev-server" | "asked" | "file"; url: string; tooltip: string; path?: string | null; line?: number | null }[] } } }
-  // PU3 adds the call-it-a-day event.
   | { name: "agent.callItADay"; data: import("./generated/agent/DayEnded").DayEnded }
-  // LH20 adds the made-items event.
   | { name: "agent.worktreeState"; data: import("./generated/agent/WorktreeStateEvent").WorktreeStateEvent }
   | { name: "agent.printedCommands"; data: import("./generated/agent/PrintedCommandsEvent").PrintedCommandsEvent }
   | { name: "agent.made"; data: import("./generated/agent/NodeId").NodeId }
   | { name: "agent.resourcesChanged"; data: import("./generated/project/ResourcesChangedEvent").ResourcesChangedEvent }
-  // T7708b adds the pull request read.
   | { name: "todo.prChecked"; data: import("./generated/todo/PrCheck").PrCheck }
-  // EP8 adds the panel event.
   | { name: "panel.changed"; data: { dir: string; render: string } }
   | { name: "config.changed" }
   | { name: "config.problem"; data: { file: string; cause: string } }
-  // RF8741a adds the removal-failed event.
   | { name: "rail.removalFailed"; data: { operation: string; ids: string[]; text: string; causes: import("./generated/RemovalCause").RemovalCause[] } }
-  // RT8881b adds the rows-moved event.
   | { name: "rail.nodesChanged"; data: import("./generated/agent/RailNode").RailNode[] }
-  // AF1 adds the draft-saved-or-gone event.
   | { name: "feedback.drafted"; data: { agent: string; drafts: string[] } }
   | { name: "board.changed"; data: { home: string } }
   | { name: "extension.answered" };
 
-// A5765b removes only open Events and replaces open's null result with completion.
 type RenameRequest = Extract<Before["project/Requested"], { kind: "rename" }>;
 
 type WithoutOpenEvent<T> = T extends { name: "project.requested" }
@@ -331,11 +318,6 @@ type BeforeMethodSelectors = { [K in keyof BeforeRpcMethods]: K extends Selector
   : K extends "project.open" ? { params: BeforeRpcMethods[K]["params"] & { machine?: string | null }; result: { path: string } }
   : BeforeRpcMethods[K] };
 
-// U7610a adds `counts` to ChangedFile; T7708a adds `pr` to Todo.
-// G11 adds `adopted` to Worktree.
-// U5690c adds one Rail NodeKind and EP12 another; EP19 adds the extension Placement; nested Rail replies keep every other field.
-// RO5 replaces the flat RailNode with a union discriminated on `kind`; its fields are pinned in the Daemon's tests.
-// SH3 adds the Guest ActorKind.
 type WithGroups<T> = [T] extends [Before["ActorKind"]]
   ? ([Before["ActorKind"]] extends [T] ? import("./generated/ActorKind").ActorKind : T)
   : [T] extends [Before["agent/RailNode"]]
@@ -356,7 +338,6 @@ type WithGroups<T> = [T] extends [Before["ActorKind"]]
   ? ([Before["ask/Placement"]] extends [T] ? import("./generated/ask/Placement").Placement : T)
   : T extends object ? { [K in keyof T]: WithGroups<T[K]> } : T;
 
-// Both directions retain optionality, nulls, numeric types, tags and flattened fields.
 type Assert<T extends true> = T;
 
 export type C4ExportedContractsMatchExistingContracts = Assert<
@@ -371,7 +352,6 @@ export type C4MethodContracts = Assert<
     ? ([WithGroups<BeforeMethodSelectors>] extends [ExistingMethods] ? true : false) : false
 >;
 
-// Invalid callers must stay invalid, independently of the bidirectional comparison.
 export type C4RejectMissingRequired = Assert<{} extends import("./generated/agent/SpawnParams").SpawnParams ? false : true>;
 
 export type C4RejectInvalidNull = Assert<null extends import("./generated/agent/SpawnParams").SpawnParams["name"] ? false : true>;

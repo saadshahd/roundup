@@ -6,7 +6,6 @@ const HOLDERS = /^(drafts?|retained|storage)$/;
 const OWNERS = /\/state\/(draftField|drafts)\.ts$/;
 const TESTS = /\.test\.tsx?$|\/testing\//;
 
-/** The rightmost name of a receiver: `drafts`, `connected.drafts`, `api().drafts`. */
 const holderName = (node: ESTree.Node): string | null => {
   if (node.type === "Identifier") return node.name;
 
@@ -15,7 +14,6 @@ const holderName = (node: ESTree.Node): string | null => {
   return null;
 };
 
-/** Unfinished input goes through `createDraftField`: a draft's edit, submit and settle, and the 15 s no-reply timeout, belong to `state/draftField.ts`. */
 export const noDraftBypassRule = defineRule({
   meta: {
     type: "problem",

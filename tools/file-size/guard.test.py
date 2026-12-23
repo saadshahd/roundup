@@ -125,7 +125,6 @@ class FileSize(unittest.TestCase):
         self.git("reset", "--hard", self.base)
         self.write("shared", 1_000_001)
         self.commit()
-        # A file present only in the worktree must not influence a HEAD check.
         self.write("untracked", 1_000_002)
         result = self.guard()
         self.assertEqual(result.returncode, 1, result.stderr)

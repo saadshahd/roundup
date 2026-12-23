@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# CI7297a: the run's seconds and its longest job, so a run over 300 s names the lane that made it long. Reads GH_TOKEN,
-# GITHUB_REPOSITORY, GITHUB_RUN_ID; prints one line.
 set -euo pipefail
 api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 start=$(gh api "$api" --jq .run_started_at)

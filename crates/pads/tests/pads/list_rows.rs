@@ -1,4 +1,3 @@
-//! RE8934b: a list carries titles and flags, never text.
 use super::*;
 
 async fn listed_with_text_of(len: usize) -> String {

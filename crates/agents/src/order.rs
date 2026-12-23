@@ -1,23 +1,14 @@
-//! O2: the Steer an Agent's order becomes at its first `SessionStart`.
-
 use crate::rail_view::{valid_explicit_order, valid_order};
 use contracts::agent::{Order, Pin};
 use rpc::{RpcError, code};
 
-/// What a Clarification order's Steer tells the Agent after the question.
 const CLARIFY: &str = "Find the intent and elicit what is missing, asking whom \
     `agent_context` names under `ask`. Then record a Work order with `agent_set_order`.";
 
-/// Whether `prompt` is the Steer of a Clarification order, which names no Agent: a question that
-/// is no one's ask must not become the Agent's name (A44).
 pub(crate) fn is_clarification_steer(prompt: &str) -> bool {
     prompt.contains(CLARIFY)
 }
 
-/// For a Work order, the ask, then `Done when:` and the done condition (left out when absent),
-/// then `Limits:` and one line per limit (left out when there are none), then the Spawn prompt
-/// under `Details:` (left out when there is none, O9). For a Clarification order, the question
-/// and what to do about it.
 pub(crate) fn steer(order: &Order, prompt: Option<&str>) -> String {
     match order {
         Order::Work {
@@ -40,8 +31,6 @@ pub(crate) fn steer(order: &Order, prompt: Option<&str>) -> String {
     }
 }
 
-/// A8645f: the line that ends the first Steer of a child that has a pin, with its size and no text.
-/// A pin with no fact and no draft names nothing, so it has no line.
 pub(crate) fn pin_line(pin: &Pin) -> Option<String> {
     let facts = match pin.facts.len() {
         0 => None,
@@ -59,7 +48,6 @@ pub(crate) fn pin_line(pin: &Pin) -> Option<String> {
     ))
 }
 
-/// Supplied words, or an explicit order on its first Attempt; retained orders stay passive.
 pub(crate) fn first_input(
     first: Option<String>,
     work: Option<&Order>,
@@ -74,7 +62,6 @@ pub(crate) fn first_input(
     }
 }
 
-/// An explicit order's first Steer, as the node's first Attempt sent it.
 pub(crate) fn opening(
     work: Option<&Order>,
     details: Option<&str>,
@@ -118,7 +105,6 @@ pub(crate) fn check_kind(value: &serde_json::Value, by_agent: bool) -> Result<()
     ))
 }
 
-/// DCL9, SPR1: an Agent's spawn names Job, Consult or Mode and every missing field at once.
 pub(crate) fn check_role(
     role: Option<contracts::agent::SpawnRole>,
     by_agent: bool,
@@ -174,7 +160,6 @@ pub(crate) fn check_fits(
     Ok(())
 }
 
-/// O2, O8: the Order a spawn starts with and the prompt kept beside it.
 pub(crate) fn order_of(
     prompt: Option<String>,
     order: Option<Order>,

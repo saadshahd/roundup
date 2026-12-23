@@ -13,7 +13,6 @@ const isStringify = (node: ESTree.Expression | ESTree.PrivateIdentifier): boolea
   node.callee.property.type === "Identifier" &&
   node.callee.property.name === "stringify";
 
-/** Ban comparing two `JSON.stringify` results, which depends on key order and hides the fields that matter. */
 export const noJsonEqualityRule = defineRule({
   meta: {
     type: "problem",

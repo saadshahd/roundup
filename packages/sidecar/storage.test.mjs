@@ -1,4 +1,3 @@
-// Real SDK storage is required: no conversational process or personal vendor profile.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { copyFile, mkdtemp, mkdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
@@ -98,7 +97,6 @@ test('u4251b_raw_storage_revision_distinguishes_equal_replacement', { timeout: 5
 test('u4251c_storage_destination_is_sdk_readable_in_long_location_independent_of_cwd', { timeout: 5000 }, async () => {
   await storage(async (root, ask) => {
     const original = await source(root, 'old-location', head);
-    // Real existing directory long enough to require the SDK truncated/hash encoder.
     let cwd = root;
 
     for (let n = 0; n < 5; n++) cwd = join(cwd, 'long-project-location-'.repeat(4));
@@ -141,7 +139,6 @@ test('u4251b_raw_storage_reports_unresolved_identity_with_recovery', { timeout: 
   });
 });
 
-// A partial bundle can retain the public SDK API but lose the version-pinned extension.
 test('u4251c_missing_storage_extension_reports_reinstall_without_fallback', { timeout: 5000 }, async () => {
   const runtime = await mkdtemp(join(tmpdir(), 'u4251-runtime-'));
 

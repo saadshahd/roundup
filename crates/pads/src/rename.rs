@@ -71,12 +71,10 @@ impl MirrorRename {
 
 impl Drop for MirrorRename {
     fn drop(&mut self) {
-        if let Some(path) = &self.destination {
-            // RemovalFiles restores the old path after this destination is removed, including
-            // on a case-insensitive filesystem. Its backup remains recoverable if removal fails.
-            if let Err(error) = std::fs::remove_file(path) {
-                log::warn!("cannot remove rejected Pad mirror: {error}");
-            }
+        if let Some(path) = &self.destination
+            && let Err(error) = std::fs::remove_file(path)
+        {
+            log::warn!("cannot remove rejected Pad mirror: {error}");
         }
     }
 }

@@ -8,7 +8,6 @@ import { pythonAssertionKinds } from "./browser.mjs";
 const directory = fileURLToPath(new URL("./", import.meta.url));
 const repo = resolve(directory, "../../../..");
 
-/** Audit rows ({file, test, identity, kinds, assertion}) of `files` as `revision` holds them; a null revision reads the working tree. */
 export function observations(root, revision, files) {
   const scratch = mkdtempSync(resolve(tmpdir(), "assertion-swap-"));
   const rows = [];
@@ -49,7 +48,6 @@ export function observations(root, revision, files) {
   return rows;
 }
 
-/** The rows that `entries` name at `revision`. */
 export function rowsOf(root, revision, entries) {
   const rows = observations(root, revision, [...new Set(entries.map(entry => entry.file))]);
   const named = list => list.flatMap(entry => rows.filter(row => row.file === entry.file && row.identity === entry.identity));
@@ -58,7 +56,6 @@ export function rowsOf(root, revision, entries) {
   return missing.length ? [...found, ...earlierRows(root, revision, missing)] : found;
 }
 
-// A Python identity once followed its row through Git history; the revision's own tool still reproduces those identities.
 function earlierRows(root, revision, entries) {
   const scratch = mkdtempSync(resolve(tmpdir(), "assertion-swap-tree-"));
   const tree = resolve(scratch, "tree");
@@ -81,7 +78,6 @@ function earlierRows(root, revision, entries) {
 
 const shape = row => JSON.stringify([row.file, row.test, row.assertion, [...row.kinds].sort()]);
 
-/** One-to-one identity swaps: an old row and a new row with the same file, test, assertion text and violation kinds. */
 export function pairSwaps(olds, news) {
   const open = [...news];
   const pairs = [];

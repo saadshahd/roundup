@@ -33,7 +33,6 @@ class Guard(unittest.TestCase):
 
     @cache
     def tree(self, paths):
-        # write-tree creates real local objects from a disposable index, without a commit.
         with tempfile.TemporaryDirectory() as directory:
             env = {**os.environ, "GIT_INDEX_FILE": str(Path(directory) / "index")}
             data = b"".join(b"100644 " + self.blob + b"\t" + p + b"\0" for p in sorted(paths))
@@ -79,20 +78,17 @@ class Guard(unittest.TestCase):
                     paths = {d + b"001-a" + s, d + b"01-z" + s}
                     errors = self.check(old, paths)
                     self.assertTrue(any(all(os.fsdecode(p) in e for p in paths) for e in errors), errors)
-        # Audit an unchanged directory even if only another directory changed.
         collision = {b"other/migrations/1.sql", b"other/migrations/01.sql"}
         self.assertTrue(self.check(collision, collision | {b"new/migrations/1.sql"}))
         self.assertEqual(self.check(set(), {b"one/migrations/1.sql", b"two/migrations/1.sql"}), [])
 
     def test_b4522_guard_accepts_only_recorded_duplicates(self):
-        # Literal inventory is independent of the implementation's exception map.
         groups = [(d.encode(), [n.encode() for n in names]) for d, names in FIXTURES["groups"]]
         all_paths = {d + n for d, names in groups for n in names}
         self.assertEqual(self.check(all_paths, all_paths), [])
         for d, names in groups:
             extra = d + names[0].split(b"-")[0].split(b"/")[0].split(b".")[0] + b"-extra.sql"
             self.assertTrue(self.check(all_paths, all_paths | {extra}))
-            # Even a base that already contains the extra collision grants no exception.
             self.assertTrue(self.check(all_paths | {extra}, all_paths | {extra}))
 
     def test_b4522_guard_accepts_recorded_duplicates_moved_whole(self):
@@ -137,14 +133,12 @@ class Guard(unittest.TestCase):
                 before, after = guard.entries(self.tree(frozenset(base))), guard.entries(self.tree(frozenset(paths)))
                 self.assertEqual(guard.audit(before, after), [])
                 self.assertEqual(guard.renames(before, after), [])
-                # Another PR lands before this branch: recompute from that base, not a guessed +1.
                 next_base = base | {d + b"0043-other" + s}
                 moved = guard.renames(guard.entries(self.tree(frozenset(next_base))), guard.entries(self.tree(frozenset(next_base | expected))))
                 self.assertEqual({target + (s if s == b"/up.sql" else b"") for _, target in moved}, {d + b"0044-a" + s, d + b"0045-a" + s})
 
     def test_b4522_renumber_preserves_recorded_names_and_handles_new_sets(self):
         before = {d: set(names) for (d, _), names in guard.RECORDED.items()}
-        # Collect all groups in a directory, including its applied duplicate prefixes.
         for (d, _), names in guard.RECORDED.items():
             before[d].update(names)
         after = {d: names | {b"0001-new.sql"} for d, names in before.items()}
@@ -169,7 +163,6 @@ class Guard(unittest.TestCase):
                 guard.renames({d: before}, {d: after})
 
     def test_b4522_renumber_stages_whole_directories_without_changing_sql(self):
-        # Exercise real git mv, including a destination that is another rename's source.
         cwd = os.getcwd()
         with tempfile.TemporaryDirectory() as directory:
             try:
@@ -187,13 +180,11 @@ class Guard(unittest.TestCase):
                             base = guard.git("rev-parse", "HEAD").decode().strip()
                 before = guard.entries(base)
                 after = guard.entries("HEAD")
-                # Refuse dirty state before moving anything.
                 (d / "0042-new/up.sql").write_text("unfinished SQL")
                 with self.assertRaisesRegex(ValueError, "clean worktree"):
                     guard.renumber(before, after)
                 self.assertTrue((d / "0042-new").is_dir())
                 (d / "0042-new/up.sql").write_text("0042-newup.sql")
-                # Even an ignored destination must not be overwritten or nested into.
                 (Path(".git") / "info/exclude").write_text("0044-new/\n")
                 (d / "0044-new").mkdir()
                 with self.assertRaisesRegex(ValueError, "occupied destination"):

@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# V5: each law needs a clean baseline and a proof rejection from its intentional mutation.
-# B39 (the in-flight step) shares inv with M1/M5/M6; its mutant keeps a confirmed batch in flight.
-# M1/M5/M6 share inv. The trailing A35 refinements use helpers from every section, so no mutant keeps
-# them; each law keeps LIB.bend and its own section.
-# M1/M5/M6 reject in the shared uniqueness/partition invariant. M4 checks
-# the typed prefix, and M10 the recursive flush
-# invariant used by its fair-cycle liveness proof (retaining typed ids leaves a queue).
-# Exact helper attribution prevents another section's error from counting as evidence.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 dir=$(dirname "$here")
@@ -41,8 +33,6 @@ for id in "${laws[@]}"; do
   if ! cp "$dir/LAWS.bend" "$dir/spec.bend" "$dir/model.bend" "$dir/LIB.bend" "$w/" || ! section "$id" > "$w/PROOF.bend"; then
     echo "FAIL $id: cannot prepare baseline"; status=1; continue
   fi
-  # Bend generates TODOs for declared laws without proofs. Isolated layouts declare
-  # exactly the law under test, verbatim.
   awk -v id="$id" '
     /^law / { selected = ($2 ~ "^" id "_"); seen = 1 }
     !seen || selected { print }' "$dir/LAWS.bend" > "$w/LAWS.bend"

@@ -3,7 +3,6 @@ import { defineRule } from "@oxlint/plugins";
 const GUARDED = /\btry\s*\{|\.catch\(|\bfailureOf\b/;
 const OWNED = /\/\/ read-guarded: \S/;
 
-/** U7776b: an async body behind createMemo or createSignal must catch its rejection, or Solid halts its reactive system. */
 export const noUnguardedAsyncReadRule = defineRule({
   meta: {
     type: "problem",
