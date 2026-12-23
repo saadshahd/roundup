@@ -106,3 +106,33 @@ it("xm10_reset_a_bundled_extension_leaves_it_listed_and_off", async () => {
   await waitFor(() => expect(railCallsTo(app, "extension.remove")).toEqual([{ dir: "really" }]));
   expect(asked.title).toBe(copy.resetTitle("really"));
 });
+
+it("xm27_an_installed_extension_row_holds_a_switch_that_calls_set_on", async () => {
+  const { app } = await mount([row({ dir: "needs-me", name: "needs-me", source: "installed", on: false }), row({ on: true })]);
+  const calls: unknown[] = [];
+
+  app.handlers["extension.setOn"] = params => { calls.push(params);
+
+ return { waiting: [] }; };
+
+  const off = screen.getByRole("switch", { name: "needs-me" });
+  const bundled = screen.getByRole("switch", { name: "really" });
+
+  expect(off.getAttribute("aria-checked")).toBe("false");
+  expect(bundled.getAttribute("aria-checked")).toBe("true");
+  expect(screen.queryByText(/Turned off/)).toBeNull();
+
+  fireEvent.click(off);
+  await waitFor(() => expect(calls).toEqual([{ dir: "needs-me", on: true }]));
+});
+
+it("xm27_a_failed_set_on_leaves_the_switch_and_shows_the_error", async () => {
+  const { app } = await mount([row({ dir: "needs-me", name: "needs-me", source: "installed", on: false })]);
+
+  app.handlers["extension.setOn"] = () => { throw new Error("needs-me cannot turn on"); };
+
+  fireEvent.click(screen.getByRole("switch", { name: "needs-me" }));
+
+  await screen.findByText(/needs-me cannot turn on/);
+  expect(screen.getByRole("switch", { name: "needs-me" }).getAttribute("aria-checked")).toBe("false");
+});

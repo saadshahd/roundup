@@ -16,6 +16,7 @@ import type { TurnRows } from "./turns";
 import { allocateSurfaceId, callNativeNow, createNativeCaller, releaseSurfaceId, sameFontConfig, themeToPalette, ZERO_RECT, type FontConfig, type NativeCaller, type RectState, type SerializedScreen } from "./nativeProtocol";
 import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutFocused, setBubbleCutoutRect } from "./nativeBubbleCutout";
 import { centerRevealSettled, claimCenterSlot, completeCenterReveal, deferCenterPark, hasLiveCenterBacking, releaseCenterSurface } from "./nativeCenterHandoff";
+import { showAttachFailure } from "./nativeAttachFailure";
 import { subscribeNativeSurfaceEvents } from "./nativeSurfaceEvents";
 import { afterHoleCloses, createNativeDom, currentDpr, DEFAULT_SIZE, FIT_SETTLE_MS, hasMeasuredRect, isBubbleHost, isElementHidden, isSurfaceHostVisible, measureSurfaceRect, observeSurfaceLayout, prepareNativeHost, sameRectState } from "./nativeSurfaceGeometry";
 import { attachNativeSurfaceInput, createNativeFocusQueue, isExternalDomFocus, isExternalEditableFocus, type NativeFocusQueue, type NativeSurfaceInput } from "./nativeSurfaceInput";
@@ -730,18 +731,20 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, cro
     state.hasFitted = false;
     state.nativeVisible = false;
 
-    const attach = state.caller.call("gpu_terminal_attach", { terminalId: state.surfaceId, rect: ZERO_RECT, dpr })
+    const attach = state.caller.call("gpu_terminal_attach", { terminalId: state.surfaceId, rect: ZERO_RECT, dpr }).then(() => true)
       .catch((error) => {
         logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_attach"), undefined)(error);
 
         if (!state.disposed) {
+          showAttachFailure(nextHost, () => showNative(state, nextHost));
           state.attached = false;
           state.engineSize = null;
           state.nativeVisible = false;
           state.lastSentRect = null;
-          releaseCenterSurface(state);
-          clearHostFlag(state);
+          releaseCenterSurface(state); clearHostFlag(state);
         }
+
+        return false;
       });
 
     state.focusQueue.setAttach(attach);

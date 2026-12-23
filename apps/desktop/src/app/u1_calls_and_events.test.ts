@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Event as DaemonEvent } from "@contracts/Event";
 import type { Todo } from "@contracts/todo/Todo";
 import { createFakeApp } from "../testing/fakeApp";
-import { connectEvents } from "./events";
+import { message } from "../testing/centreFixture";
+import { connectEvents, REPLAYED_EVENTS } from "./events";
 import { RpcError } from "./seam";
 import { createTauriApp } from "./tauri";
 
@@ -110,8 +111,9 @@ describe("u1 calls and events", () => {
     expect(second).toEqual(first);
   });
 
-  it("d11_connect_events_requests_every_kept_event_once_before_live_events", async () => {
-    const retained = [{ ...created(5), seq: 5 }, { ...created(6), seq: 6 }];
+  it("ern11665b_connect_events_requests_only_the_replayed_names", async () => {
+    const dropped: DaemonEvent = { actor: { kind: "user", id: "you", parent: null }, name: "message.dropped", data: message(7, { to: "a", status: "dropped", reason: "merged" }), seq: 5 };
+    const retained = [dropped, { ...created(6), seq: 6 }];
     const requested: unknown[] = [];
     let sent: (event: DaemonEvent) => void = () => {};
 
@@ -128,11 +130,11 @@ describe("u1 calls and events", () => {
     const replay: DaemonEvent[] = [];
     const live: DaemonEvent[] = [];
     events.subscribe(event => live.push(event));
-    events.subscribe(event => replay.push(event), { replay: true });
+    events.subscribe(event => replay.push(event), { replay: ["message.dropped"] });
     sent({ ...created(7), seq: 7 });
 
-    expect(requested).toEqual([{ path: "/p", channel: expect.any(Channel), params: { kept: true } }]);
-    expect(replay).toEqual([...retained, { ...created(7), seq: 7 }]);
+    expect(requested).toEqual([{ path: "/p", channel: expect.any(Channel), params: { kept: true, names: [...REPLAYED_EVENTS] } }]);
+    expect(replay).toEqual([dropped, { ...created(7), seq: 7 }]);
     expect(live).toEqual([{ ...created(7), seq: 7 }]);
   });
 

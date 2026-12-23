@@ -13,6 +13,7 @@ export const copy = {
   dismiss: sharedCopy.cancel,
   off: (name: string, project: string) => `${name} is off in ${project}`,
   turnItOn: "Turn it on to give it Todos.",
+  selectFailed: (name: string, reason: string) => `Selecting ${name}: ${reason}`,
   turnOn: (name: string) => `Turn on ${name}`,
   moreLines: (lines: number, characters: number) => `${lines} more lines · ${characters} characters`,
   showEarlier: (count: number) => `Show ${count} earlier`,

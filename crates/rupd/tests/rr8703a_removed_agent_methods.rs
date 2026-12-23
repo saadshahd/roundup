@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used)]
 use serde_json::json;
 use std::sync::Arc;
 use tokio::net::UnixListener;

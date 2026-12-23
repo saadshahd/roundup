@@ -790,6 +790,16 @@
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
   },
+  "crates/rupd/tests/child_agents.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Names the test files and shared helpers of one test program; launches delegate to them.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/spawned_daemon.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Names the test files and shared helpers of one test program; launches delegate to them.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/sweep_rupd_harness.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
@@ -826,6 +836,11 @@
     "kind": "reference"
   },
   "crates/rupd/tests/eo1b_unread_answer.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/eo2c_resend_after_restart.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
@@ -890,12 +905,18 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rupd/tests/rcl_report_caveat_length.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/ih11660b_set_aside_note.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
     "data": "Calls the audited support/child_run.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
   },
   "crates/rupd/tests/ih11660d_never_returning_item.rs": {
+
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
@@ -916,6 +937,11 @@
     "kind": "reference"
   },
   "crates/rupd/tests/hw11669_hang_watchdog.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/tis_todo_id_as_text.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"

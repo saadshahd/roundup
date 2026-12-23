@@ -106,6 +106,7 @@ for line in sys.stdin:
         attest_secret: Default::default(),
         handoffs: Default::default(),
         unread: Default::default(),
+        started_ms: provenance::now_ms(),
         context: Default::default(),
         reports: Default::default(),
         guests: Default::default(),

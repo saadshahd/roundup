@@ -1,14 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/child_run.rs"]
-mod child_run;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
-
+use crate::{child_run, rupd_harness};
 use rupd::test_support::Call;
 use serde_json::{Value, json};
 use std::time::Duration;

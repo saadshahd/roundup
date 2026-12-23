@@ -34,6 +34,9 @@ impl Field {
         if self.name == "extraDirs" {
             return "dir".to_owned();
         }
+        if self.name == "names" {
+            return "name".to_owned();
+        }
         kebab(&self.name)
     }
 }

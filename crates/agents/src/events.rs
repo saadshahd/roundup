@@ -32,6 +32,7 @@ impl Observation {
 }
 
 pub(super) struct State {
+    pub(super) later: Later,
     /// Wake lifecycle observers even when an acknowledgement leaves Status unchanged.
     pub(super) observed: Arc<tokio::sync::Notify>,
     /// A8473e: Agents whose `SessionStart` arrived for an Attempt other than the one waiting.
@@ -52,162 +53,31 @@ pub(super) struct State {
     pub(super) links: crate::links::Links,
 }
 
+impl State {
+    pub(super) fn new(
+        channel_deadline: Duration,
+        stop_model: Arc<dyn crate::StopModel>,
+        links_model: Arc<dyn crate::LinksModel>,
+    ) -> Self {
+        Self {
+            later: Default::default(),
+            observed: Default::default(),
+            foreign_starts: Default::default(),
+            table_reads: Default::default(),
+            retry_ends: Default::default(),
+            channel_deadline,
+            inbox: Default::default(),
+            stop_model,
+            links_model,
+            links: Default::default(),
+        }
+    }
+}
+
 impl Drop for State {
     fn drop(&mut self) {
         // Receiver shutdown holds only the notification, so Project teardown must wake it.
         self.observed.notify_waiters();
-    }
-}
-
-/// B50, B51: told the Message ids an Agent's transcript records as received from another session.
-pub type InboxObserver = Arc<dyn Fn(&str, &[u32]) + Send + Sync>;
-
-type ReadCursor = (PathBuf, Arc<Mutex<u64>>);
-/// Told an Agent's id and its transcript path.
-pub(super) type GrownObserver = Arc<dyn Fn(&str, &Path) + Send + Sync>;
-
-#[derive(Default)]
-pub(super) struct InboxState {
-    /// B51: the latest check of each Agent's inbox, the Rail fact `inbox`.
-    pub(super) facts: Mutex<HashMap<String, contracts::agent::Inbox>>,
-    /// B50(c): the transcript file of each Agent and how far it has been read.
-    pub(super) transcripts: Mutex<HashMap<String, ReadCursor>>,
-    /// B50(c): a watch on the folder of each Agent's transcript; the file system says when the file
-    /// grew, so no timer decides `delivered`.
-    watches: Mutex<HashMap<String, crate::file_stream::Handle>>,
-    pub(super) observer: std::sync::OnceLock<InboxObserver>,
-    /// OC8788d: told an Agent's transcript path each time the watch or a Signal finds it changed.
-    pub(super) grown: std::sync::OnceLock<GrownObserver>,
-}
-
-impl InboxState {
-    pub(super) fn fact(&self, agent: &str) -> Option<contracts::agent::Inbox> {
-        let facts = self.facts.lock().unwrap_or_else(|e| e.into_inner());
-        facts.get(agent).copied()
-    }
-
-    pub(super) fn set(&self, agent: &str, state: contracts::agent::Inbox) {
-        let mut facts = self.facts.lock().unwrap_or_else(|e| e.into_inner());
-        let before = facts.insert(agent.to_owned(), state);
-        if state == contracts::agent::Inbox::Mismatch && before != Some(state) {
-            log::warn!(
-                "agents: Agent {agent}: its Claude Code speaks a messaging protocol this build does not; notes to it stay pending"
-            );
-        }
-    }
-
-    /// A8686d: a removed Agent's inbox record goes with its node: its fact, its transcript and the
-    /// watch on the transcript's folder.
-    pub(super) fn forget(&self, agent: &str) {
-        let watch = self
-            .watches
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(agent);
-        // Dropped once the lock is free: the watch's own thread may be waiting for it.
-        drop(watch);
-        self.transcripts
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(agent);
-        self.facts
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(agent);
-    }
-
-    fn cursor(&self, agent: &str) -> Option<Arc<Mutex<u64>>> {
-        let files = self.transcripts.lock().unwrap_or_else(|e| e.into_inner());
-        files.get(agent).map(|(_, offset)| Arc::clone(offset))
-    }
-
-    pub(super) fn read_to(&self, agent: &str) -> u64 {
-        self.cursor(agent)
-            .map_or(0, |at| *at.lock().unwrap_or_else(|e| e.into_inner()))
-    }
-
-    /// B50(c): scan again from `from` (`read_to` before the write), for an entry Claude Code took up
-    /// before its Message was in flight; that entry follows the write.
-    pub(super) fn rescan(self: &Arc<Self>, agent: &str, from: u64) {
-        if let Some(at) = self.cursor(agent) {
-            let mut at = at.lock().unwrap_or_else(|e| e.into_inner());
-            *at = (*at).min(from);
-        }
-        self.scan(agent, &serde_json::Value::Null);
-    }
-
-    /// B50(c): scan again whenever the transcript at `path` changes. Claude Code records a taken-up
-    /// message after the hook that follows its turn, so a Signal alone can come too early. The
-    /// file is made after `SessionStart`, so the watch starts at the first scan that finds it.
-    fn watch(self: &Arc<Self>, agent: &str, path: &Path) {
-        let watching = self
-            .watches
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .contains_key(agent);
-        // Events name the real path, and a temp folder is a link on macOS.
-        let Ok(file) = path.canonicalize() else {
-            return;
-        };
-        if watching {
-            return;
-        }
-        let (state, name) = (Arc::downgrade(self), agent.to_owned());
-        let handle = crate::file_stream::shared().register(
-            &file,
-            crate::file_stream::Scope::File,
-            move |_| {
-                if let Some(state) = state.upgrade() {
-                    state.scan(&name, &serde_json::Value::Null);
-                }
-            },
-        );
-        let mut watches = self.watches.lock().unwrap_or_else(|e| e.into_inner());
-        watches.insert(agent.to_owned(), handle);
-    }
-
-    /// B50(c): on an Agent's Signal, tell the observer the ids its transcript newly records.
-    pub(super) fn scan(self: &Arc<Self>, agent: &str, payload: &serde_json::Value) {
-        self.scan_using(agent, payload, claude_code::inbox::recorded);
-    }
-
-    fn scan_using(
-        self: &Arc<Self>,
-        agent: &str,
-        payload: &serde_json::Value,
-        read: impl FnOnce(&Path, u64) -> (Vec<u32>, u64),
-    ) {
-        let file = {
-            let mut files = self.transcripts.lock().unwrap_or_else(|e| e.into_inner());
-            // Each transcript owns its I/O lock; the registry never waits for a scan.
-            if let Some(path) = crate::hooks::see(payload).transcript {
-                let same = files.get(agent).is_some_and(|(known, _)| *known == path);
-                if !same {
-                    self.watches
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .remove(agent);
-                    files.insert(agent.to_owned(), (path, Arc::new(Mutex::new(0))));
-                }
-            }
-            files.get(agent).cloned()
-        };
-        let Some((path, offset)) = file else { return };
-        let mut offset = offset.lock().unwrap_or_else(|e| e.into_inner());
-        self.watch(agent, &path);
-        // The report stays under the transcript's lock, so a scan that reads later ids cannot
-        // report them first: receipts reach the observer, and `message.delivered` the Bus, in
-        // the order Claude Code recorded them (B3563c).
-        if let Some(observer) = self.observer.get() {
-            let (ids, next) = read(&path, *offset);
-            *offset = next;
-            if !ids.is_empty() {
-                observer(agent, &ids);
-            }
-        }
-        if let Some(grown) = self.grown.get() {
-            grown(agent, &path);
-        }
     }
 }
 
@@ -385,6 +255,7 @@ impl Shared {
         };
         // Taken before `runs`, as every other path does, so a rename and a prompt cannot deadlock.
         // U3566c: any Observation may end a turn, and the finish count is saved with its Status.
+        let _after = AfterGuards(self);
         let mut rail = Some(self.rail());
         let (prompt, tick_at) = {
             let mut runs = self.runs();
@@ -512,6 +383,34 @@ impl Shared {
     #[allow(clippy::too_many_arguments)]
     fn apply_with(
         &self,
+        rail: Option<&mut rail::Rail>,
+        run: &mut Run,
+        agent_facts: &mut agent::Facts,
+        id: &str,
+        actor: &Actor,
+        observation: Observation,
+        first_prompt: Option<Option<String>>,
+        tool_git: ToolGit,
+    ) -> Result<Applied, RpcError> {
+        let mut later = Vec::new();
+        let applied = self.fold_into(
+            rail,
+            run,
+            agent_facts,
+            id,
+            actor,
+            observation,
+            first_prompt,
+            tool_git,
+            &mut later,
+        );
+        self.events.later.push(later);
+        applied
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn fold_into(
+        &self,
         mut rail: Option<&mut rail::Rail>,
         run: &mut Run,
         agent_facts: &mut agent::Facts,
@@ -520,6 +419,7 @@ impl Shared {
         observation: Observation,
         first_prompt: Option<Option<String>>,
         tool_git: ToolGit,
+        later: &mut Vec<Job>,
     ) -> Result<Applied, RpcError> {
         // The caller holds `runs`: a woken observer reads the completed fold after unlock.
         self.events.observed.notify_waiters();
@@ -534,13 +434,16 @@ impl Shared {
             run.note_prompt_seen();
         }
         if facts.starts_input(run) {
-            self.save_input_started(id, run.attempt())?;
+            let (id, attempt) = (id.to_owned(), run.attempt().to_owned());
+            later.push(Box::new(move |shared| {
+                shared.save_input_started(&id, &attempt)
+            }));
             run.start_input();
         }
         // The payload is borrowed here, before `decide` consumes it, so no Signal is copied.
         if let Observation::Signal(payload) = &observation {
             self.announce_tool_call(agent_facts, actor, id, run.cwd(), payload, tool_git);
-            self.advise_permission(&mut agent_facts.prompts, id, payload);
+            later.extend(self.advise_permission(&mut agent_facts.prompts, id, payload));
         }
         let before_compactions = run.view().compactions;
         let before_quiet = if run.ended() {
@@ -550,7 +453,15 @@ impl Shared {
         };
         let now = (self.clock)();
         for effect in fold::decide(run, id, observation, &facts, now, first_prompt) {
-            self.perform(rail.as_deref_mut(), run, agent_facts, id, actor, effect)?;
+            self.perform(
+                rail.as_deref_mut(),
+                run,
+                agent_facts,
+                id,
+                actor,
+                effect,
+                later,
+            )?;
         }
         if run.view().compactions != before_compactions {
             self.rail_view
@@ -607,7 +518,9 @@ impl Shared {
         }
     }
 
-    /// Do one `Effect` of `fold::decide` under the locks `apply` holds.
+    /// Do one `Effect` of `fold::decide` under the locks `apply` holds, leaving in `later` what
+    /// need not wait there.
+    #[allow(clippy::too_many_arguments)]
     fn perform(
         &self,
         rail: Option<&mut rail::Rail>,
@@ -616,6 +529,7 @@ impl Shared {
         id: &str,
         actor: &Actor,
         effect: fold::Effect,
+        later: &mut Vec<Job>,
     ) -> Result<(), RpcError> {
         use fold::Effect;
         match effect {
@@ -679,7 +593,10 @@ impl Shared {
                 }
             }
             Effect::SaveBackground(background) => {
-                self.save_background(id, run.attempt(), background)?;
+                let (id, attempt) = (id.to_owned(), run.attempt().to_owned());
+                later.push(Box::new(move |shared| {
+                    shared.save_background(&id, &attempt, background)
+                }));
             }
             Effect::SaveFinished(finished) => {
                 if let Some(rail) = rail
@@ -688,7 +605,17 @@ impl Shared {
                     rail.set_finished(id, finished)?;
                 }
             }
-            Effect::Publish(status) => self.publish_status(run, agent_facts, id, actor, status)?,
+            Effect::Publish(status) => {
+                let (owned, attempt, kept) =
+                    (id.to_owned(), run.attempt().to_owned(), status.clone());
+                later.push(Box::new(move |shared| {
+                    if let Err(err) = shared.save_status(&owned, &attempt, &kept) {
+                        log::warn!("agents: could not keep {owned}'s Status: {err}");
+                    }
+                    Ok(())
+                }));
+                self.announce_status(run, agent_facts, id, actor, status)?;
+            }
             Effect::Name(name) => {
                 if let Some(rail) = rail {
                     self.name_from_prompt(rail, run, id, actor, name)?;
@@ -696,7 +623,7 @@ impl Shared {
             }
             Effect::Title => {
                 if let Some(rail) = rail {
-                    self.name_from_title(rail, run, id, actor)?;
+                    self.name_from_title(rail, run, id, actor, later)?;
                 }
             }
             Effect::Judge(stop) => {
@@ -720,6 +647,17 @@ impl Shared {
         if let Err(err) = self.save_status(id, run.attempt(), &status) {
             log::warn!("agents: could not keep {id}'s Status: {err}");
         }
+        self.announce_status(run, agent_facts, id, actor, status)
+    }
+
+    fn announce_status(
+        &self,
+        run: &mut Run,
+        agent_facts: &mut agent::Facts,
+        id: &str,
+        actor: &Actor,
+        status: Status,
+    ) -> Result<(), RpcError> {
         // U6248b: the raw Status moves the resume table before it is announced.
         let resume_moved = resume_wait::fold(&mut agent_facts.resume, &status, (self.clock)());
         let status =
@@ -732,13 +670,15 @@ impl Shared {
         Ok(())
     }
 
-    /// A9: Claude Code's first `ai-title` renames the row Automatic naming named, once.
+    /// A9: Claude Code's first `ai-title` renames the row Automatic naming named, once. The
+    /// transcript is read after the guards drop; the rename takes them again.
     fn name_from_title(
         &self,
         rail: &mut rail::Rail,
         run: &mut Run,
         id: &str,
         actor: &Actor,
+        later: &mut Vec<Job>,
     ) -> Result<(), RpcError> {
         if !self.wiring.naming()?.automatic_renaming
             || rail.user_named(crate::rail::agent_id(id)?)?
@@ -749,13 +689,31 @@ impl Shared {
         let Some((conversation, cwd)) = rail.conversation(crate::rail::agent_id(id)?)? else {
             return Ok(());
         };
-        let launcher = &self.rail_view.launcher;
-        if let Some(title) = launcher.first_title(std::path::Path::new(&cwd), &conversation) {
+        let (id, attempt, actor) = (id.to_owned(), run.attempt().to_owned(), actor.clone());
+        later.push(Box::new(move |shared| {
+            let launcher = &shared.rail_view.launcher;
+            let Some(title) = launcher.first_title(std::path::Path::new(&cwd), &conversation)
+            else {
+                return Ok(());
+            };
+            let mut rail = shared.rail();
+            let mut runs = shared.runs();
+            let Some(Agent {
+                slot: Slot::Running(run),
+                ..
+            }) = runs.agent_mut(&id)
+            else {
+                return Ok(());
+            };
+            if run.attempt() != attempt || !run.title_pending() {
+                return Ok(());
+            }
             run.set_title_pending(false);
             if let Some(name) = name::from_title(&title) {
-                self.rename_automatically(rail, id, actor, name)?;
+                shared.rename_automatically(&mut rail, &id, &actor, name)?;
             }
-        }
+            Ok(())
+        }));
         Ok(())
     }
 
@@ -955,6 +913,13 @@ fn tick_after(shared: &Shared, tick_at: Option<i64>) -> Option<Instant> {
 
 #[cfg(test)]
 pub(crate) mod a7180_tests;
+#[cfg(test)]
+mod ae11666_tests;
+mod inbox;
+mod later;
+pub use inbox::InboxObserver;
+pub(crate) use inbox::InboxState;
+pub(crate) use later::{AfterGuards, Job, Later};
 mod poll;
 #[cfg(test)]
 mod tests;

@@ -18,8 +18,8 @@ fn spawn_calls() -> u64 {
 }
 
 pub(crate) fn repository(dir: &Path) -> Repository {
-    let repo =
-        Repository::init_opts(dir, RepositoryInitOptions::new().initial_head("main")).unwrap();
+    let mut options = RepositoryInitOptions::new();
+    let repo = Repository::init_opts(dir, options.initial_head("main").unwrap()).unwrap();
     std::fs::write(dir.join("a.txt"), "a\n").unwrap();
     let mut index = repo.index().unwrap();
     index.add_all(["*"], IndexAddOption::DEFAULT, None).unwrap();
@@ -170,9 +170,18 @@ fn wf8928c_git2_status_equals_porcelain_z_on_rename_untracked_submodule_conflict
     write("new.txt", "new\n");
     write("dir/nested.txt", "nested\n");
 
+    std::fs::File::options()
+        .write(true)
+        .open(project.join("renamed.txt"))
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH)
+        .unwrap();
+    let index = || std::fs::read(project.join(".git/index")).unwrap();
+    let before = index();
     let mut fold = Git::with_path("")
         .fold(&worktree(&project, "main"))
         .unwrap();
+    assert!(index() == before, "a read leaves the user's index alone");
     let expected = porcelain(&project);
     for (path, letters) in [
         ("renamed.txt", "R "),
