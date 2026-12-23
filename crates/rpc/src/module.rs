@@ -328,7 +328,18 @@ impl Bus {
     /// later one live, each once (D11). With `kept`, queue every retained Event under the append
     /// lock so pruning cannot remove accepted replay. With neither, only new Events.
     pub fn subscribe_after(&self, params: SubscribeParams) -> Result<Subscription, RpcError> {
-        let SubscribeParams { after, kept } = params;
+        let SubscribeParams { after, kept, names } = params;
+        if let Some(unknown) = names
+            .iter()
+            .flatten()
+            .find(|name| !contracts::describe::EVENT_NAMES.contains(&name.as_str()))
+        {
+            return Err(RpcError::new(
+                crate::error::code::INVALID_PARAMS,
+                format!("unknown Event name {unknown}"),
+            ));
+        }
+        let names = (kept || after.is_some()).then_some(names).flatten();
         if kept && after.is_some() {
             return Err(RpcError::new(
                 crate::error::code::INVALID_PARAMS,
@@ -369,6 +380,7 @@ impl Bus {
             last,
             replay_end,
             backlog: VecDeque::new(),
+            names,
         };
         if kept {
             subscription.read_log(replay_end)?;
@@ -391,6 +403,7 @@ pub struct Subscription {
     /// ring serves above it.
     replay_end: u64,
     backlog: VecDeque<Published>,
+    names: Option<Vec<String>>,
 }
 
 impl Subscription {
@@ -461,11 +474,27 @@ impl Subscription {
                     return Ok(());
                 }
                 self.last = seq;
+                if seq <= self.replay_end
+                    && self
+                        .names
+                        .as_ref()
+                        .is_some_and(|names| !listed(names, &json))
+                {
+                    continue;
+                }
                 self.backlog.push_back(Published::saved(seq, &json));
             }
         }
         Ok(())
     }
+}
+
+fn listed(names: &[String], json: &[u8]) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Named {
+        name: String,
+    }
+    serde_json::from_slice::<Named>(json).is_ok_and(|named| names.contains(&named.name))
 }
 
 /// What one call knows: who made it, where to publish events, where to log Touches.
