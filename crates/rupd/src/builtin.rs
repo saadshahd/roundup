@@ -1,5 +1,3 @@
-//! Methods the Daemon answers itself: `daemon.*`, `events.*`, `provenance.*`.
-
 use std::io::{BufRead, BufReader};
 
 use contracts::describe::{self, DescribeParams, MethodDescription};
@@ -90,7 +88,6 @@ impl Daemon {
                 "no connection claims to be the user; the App attests with app.attest",
             ));
         }
-        // LK6: the App's relayed `link.read` is the one Ext claim, fixed and made only after attest.
         let relay = conn.attested && p.actor.id == "app" && p.actor.parent.is_none();
         if p.actor.kind == contracts::ActorKind::Ext && !relay {
             return Err(RpcError::forbidden(
@@ -101,7 +98,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// EP1: a wrong secret changes nothing.
     pub(crate) async fn app_attest(
         &self,
         conn: &mut Conn,
@@ -113,7 +109,6 @@ impl Daemon {
             .get()
             .map(Vec::as_slice)
             .unwrap_or_default();
-        // `ct_eq` on slices of different lengths is false without comparing bytes.
         if stored.is_empty() || !bool::from(stored.ct_eq(p.secret.as_bytes())) {
             return Err(RpcError::forbidden("the secret is not this start's"));
         }
@@ -121,7 +116,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// EP1: the secret an App that started this Daemon holds; set once, before serving.
     pub fn set_attest_secret(&self, secret: &str) {
         let _ = self.attest_secret.set(secret.as_bytes().to_vec());
     }
@@ -144,7 +138,6 @@ impl Daemon {
             .map_err(RpcError::internal)
     }
 
-    /// D11: a bad `after` fails here, before any Event is sent.
     pub(crate) async fn events_subscribe(
         &self,
         conn: &mut Conn,
@@ -181,8 +174,6 @@ impl Daemon {
     }
 }
 
-/// R16: ping writes only the fingerprint; the A38 method list made each round trip
-/// parse 2.7 KB. The separate `daemon.methods` read serves contract mismatches.
 pub(crate) fn ping_json(daemon: &Daemon) -> String {
     static CONTRACT: std::sync::LazyLock<String> =
         std::sync::LazyLock::new(|| json!({ "fingerprint": methods::fingerprint() }).to_string());

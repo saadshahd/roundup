@@ -199,13 +199,40 @@ impl Git {
         project: &Path,
         worktree: &Worktree,
     ) -> Result<Option<std::path::PathBuf>, RpcError> {
-        if worktree.adopted
-            || self.is_enrolled(&worktree.path)
-            || !worktree.path.try_exists().map_err(failed)?
-        {
+        let made_for_creator = if worktree.adopted {
+            match self.made_for_creator(project, worktree)? {
+                Some(creator) => Some(creator),
+                None => return Ok(None),
+            }
+        } else {
+            None
+        };
+        let worktree = made_for_creator.as_ref().unwrap_or(worktree);
+        if self.is_enrolled(&worktree.path) || !worktree.path.try_exists().map_err(failed)? {
             return Ok(None);
         }
         self.remove_aside(project, worktree, false)
+    }
+
+    fn made_for_creator(
+        &self,
+        project: &Path,
+        adopter: &Worktree,
+    ) -> Result<Option<Worktree>, RpcError> {
+        let creator = Worktree {
+            adopted: false,
+            agent: None,
+            location: adopter.location.clone(),
+            ..adopter.clone()
+        };
+        let named = creator
+            .path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("agent-"));
+        let made = self.made_branch(project, &creator)?;
+        let made_here = made.as_deref() == Some(&format!("refs/heads/{}", adopter.branch));
+        Ok((named && made_here).then_some(creator))
     }
 
     pub fn make_again(&self, project: &Path, worktree: &Worktree) -> Result<(), RpcError> {
