@@ -18,6 +18,7 @@ import { EmptyState } from "../ink/EmptyState";
 import { Field } from "../ui/Field";
 import type { Glyph } from "@contracts/extension/Glyph";
 import type { Shade } from "@contracts/extension/Shade";
+import { plainFailure } from "../app/refusalCopy";
 import type { AppSeam } from "../app/seam";
 import { copy } from "./copy";
 import { drawStatechart } from "./Statechart";
@@ -641,9 +642,9 @@ export const ExtensionCentre = () => {
 
     setFailure(null);
 
-    if (left !== undefined && left !== name) void tellSelected(app, left, false).catch((error: Error) => setFailure(copy.selectFailed(left, error.message)));
+    if (left !== undefined && left !== name) void tellSelected(app, left, false).catch((error: Error) => setFailure(copy.selectFailed(left, plainFailure(error))));
 
-    if (name !== undefined) void tellSelected(app, name, true).catch((error: Error) => setFailure(copy.selectFailed(name, error.message)));
+    if (name !== undefined) void tellSelected(app, name, true).catch((error: Error) => setFailure(copy.selectFailed(name, plainFailure(error))));
   });
 
   return <Show when={selected()}>{node => <>
