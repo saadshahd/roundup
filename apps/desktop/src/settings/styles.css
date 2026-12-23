@@ -1,4 +1,3 @@
-/* U11217a: the settings view covers the whole window, on Tokens. */
 .cover {
   position: absolute;
   inset: var(--header-height) 0 0;
@@ -53,7 +52,6 @@
   gap: var(--space-3);
 }
 
-/* U7208g: the heading row's control sits beside the name, left of the top-right Toast region; the row takes the button's height and centres both. */
 .settings-group-action {
   display: inline-flex;
 }
@@ -87,7 +85,6 @@
   height: 100%;
 }
 
-/* Keep each value and its disclosure in one readable field column. */
 .settings-group .app-select,
 .settings-group .settings-field {
   width: min(100%, var(--centre-min-width));
@@ -122,7 +119,6 @@
   min-height: 0;
 }
 
-/* U7155a: every shown Project's Pane keeps its size; the inactive ones only stop painting. */
 .pane-host,
 .project-pending {
   position: absolute;
@@ -134,8 +130,6 @@
   flex-direction: column;
 }
 
-/* IP7168d: `visibility` still intersects the viewport, the one thing xterm's renderer pause reads; a Pane moved above it
-   pauses its Terminals and keeps its size, which `display` would not. */
 .pane-host[data-inactive] { visibility: hidden; translate: 0 -200vh; }
 
 .project-center-area {
@@ -211,7 +205,6 @@
   color: var(--red);
 }
 
-/* App Settings owns two full-height columns; Project settings keeps the shared shell. */
 .settings-view:has(.settings-sections) {
   overflow: hidden;
 }
@@ -281,7 +274,6 @@
   min-width: 0;
 }
 
-/* A dialog opened from Settings stays in place under it (ui-sdk's top layer), so a row's paint stops at the dialog. */
 @scope (.settings-content) to (.app-dialog) {
   :scope :is([data-slot="field-label"], .settings-field-caption, .app-select-label) {
     font-size: var(--text-body);
@@ -322,7 +314,6 @@
   column-gap: var(--space-4);
   align-items: baseline;
 }
-/* U5242a: each group of rows is one inset box; rows are divided by hairlines, never boxed alone. */
 .settings-content .settings-rows {
   display: flex;
   flex-direction: column;
@@ -337,7 +328,6 @@
 .settings-rows :is(.app-select, .settings-field, .app-segments, .app-switch, .settings-appearance-preview, .settings-preview):not(:first-child) {
   border-top: var(--hairline-width) solid var(--hairline);
 }
-/* MC70: a Machine row is its name, its state beside it and Remove at the trailing edge; a long name ends in an ellipsis before the state. Every row is one icon button tall, so This computer (no Remove) matches the rest. */
 .settings-machines { list-style: none; margin: 0; padding: 0; }
 .settings-machine {
   display: grid;
@@ -355,9 +345,7 @@
 .settings-machine .mounted-line { grid-column: 1 / -1; }
 .settings-machines-body { display: flex; flex-direction: column; gap: var(--space-2); }
 .settings-machines-note { margin: 0; padding-inline: var(--space-4); }
-/* A long value (a URL) takes the row's full width, its label above. */
 .settings-content .settings-field.settings-field-stacked { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-1); }
-/* A picker inside a field is part of that row, not a row of its own. */
 .settings-field .app-select { padding: 0; }
 .settings-field .app-select:not(:first-child) { border-top: 0; }
 .settings-history { display: flex; gap: var(--space-1); align-items: center; }
@@ -398,7 +386,6 @@
 .settings-search input::placeholder { color: var(--grey); }
 .settings-no-results { color: var(--grey); line-height: var(--line); }
 
-/* One row per state: three inline switches in aligned columns. The row, not each Switch, holds the inset and the hairline, so the state name is inset and each divider spans the whole row. */
 .settings-content .settings-alert-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 1fr));
@@ -417,7 +404,6 @@
   align-items: center;
   gap: var(--space-2);
 }
-/* U7208a: an update row's button sits on the name's line at the right and its state line takes the row's width; the footnote sits under the rows. */
 .settings-update .settings-hint { grid-column: 1 / -1; }
 .settings-update .settings-update-button { grid-column: 2; grid-row: 1; justify-self: end; }
 .settings-earlier { display: contents; }
@@ -425,9 +411,7 @@
 .settings-update { grid-template-rows: 1.625rem auto; }
 .settings-earlier-more { justify-self: start; }
 .settings-footnote { margin: var(--space-2) var(--space-4) 0; }
-/* U7157d: the reset button sits in the row's right-hand column. */
 .settings-field .settings-reset-button { justify-self: end; }
-/* MC70: the page's buttons and the Add dialog's use the App's UI font; the global mono for action captions does not reach them. */
 .settings-machines-page [data-button], .add-machine [data-button] { font-family: var(--font-ui); }
 .settings-machine-state { display: inline-flex; align-items: center; gap: var(--space-1); }
 .settings-machine-dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-round); background: var(--grey); }
@@ -450,7 +434,6 @@
 .add-machine-offer { padding-top: var(--space-1); }
 .add-machine-entry { display: flex; gap: var(--space-2); align-items: center; }
 .add-machine-entry input { flex: 1; min-width: 0; }
-/* U7887: the Project page's form rows sit inset in their group's box, and its groups are spaced like the other pages'. */
 .settings-project-form {
   min-width: 0;
   padding: var(--space-3) var(--space-4);
@@ -473,7 +456,6 @@
   margin-top: var(--space-5);
 }
 
-/* HU10: an Extension's page draws its declared settings as rows of the one inset box. */
 .extension-row {
   box-sizing: border-box;
   padding: var(--space-3) var(--space-4);

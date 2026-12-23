@@ -28,7 +28,6 @@ export type CanvasProps = {
 export type CanvasApi = {
   Excalidraw: ComponentType<CanvasProps>;
   convertToExcalidrawElements(skeleton: Skeleton[], options: { regenerateIds: false }): CanvasElement[];
-  /** Loads full elements a stored scene holds, keeping their bindings; converting them again would detach every arrow. */
   restoreElements(elements: Skeleton[]): CanvasElement[];
   exportToSvg(elements: CanvasElement[]): Promise<string>;
   fromMermaid(text: string): Promise<CanvasElement[]>;
@@ -68,7 +67,6 @@ export const mountDrawing = (canvas: CanvasApi): VisualMount => (host, { text, r
   let root: ReturnType<typeof createRoot> | undefined;
   let stopAppearance: (() => void) | undefined;
   let stopPlace: (() => void) | undefined;
-  // Loading may touch versions; only the user's own gesture counts as an edit.
   let touched = false;
   let editing = false;
   let render = () => {};
@@ -167,8 +165,6 @@ export const mountDrawing = (canvas: CanvasApi): VisualMount => (host, { text, r
           handle ??= fitted ? undefined : next;
         },
         onChange: (current, next) => {
-          // Excalidraw's constructor-time scroll is lost and measures the window; fit once the canvas has mounted and been measured.
-          // The scene fills 60% of the canvas. The canvas is a fixed 360 px, so the 20% left above and below is 72 px, clear of Excalidraw's 57 px footer and its toolbar.
           if (handle) {
             handle.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 0.6 });
             handle = undefined;
@@ -188,8 +184,6 @@ export const mountDrawing = (canvas: CanvasApi): VisualMount => (host, { text, r
 
           if (signature(current) === last) return;
           last = signature(current);
-          // Visual slots preserve their own widget on this transaction; capture every scene
-          // immediately so navigation or reload during a gesture cannot lose it.
           drawn = unmapColours(current, record).filter((element) => !element.isDeleted);
           replace(JSON.stringify({ type: "excalidraw", version: 2, elements: drawn }));
         },
@@ -244,7 +238,6 @@ export const mountDrawing = (canvas: CanvasApi): VisualMount => (host, { text, r
     document.removeEventListener("pointerdown", outside, true);
     stopAppearance?.();
     stopPlace?.();
-    // Unmounting during React's own render pass throws; defer it.
     queueMicrotask(() => root?.unmount());
   };
 };

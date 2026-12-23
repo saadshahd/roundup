@@ -96,7 +96,6 @@ type Preparation = NonNullable<
   Awaited<ReturnType<NonNullable<RailState["prepareTerminal"]>>>
 >;
 
-/** U6000d: the launches of one Rail reach the Daemon in the order fired. A job ends when its call is sent, so a launch waits for the earlier ones to be sent, never to be answered, and one that fails holds none back. */
 export const createLaunch = (rail: RailState) => {
   const sending = new PQueue({ concurrency: 1 });
 
