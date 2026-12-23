@@ -23,3 +23,4 @@ mod hu29_hum_bundled;
 mod hu91_hum_restart;
 mod hu9_extension_settings;
 mod jr22_bundled_jira;
+mod jr29_a_throwing_read_is_not_a_process_exit;
