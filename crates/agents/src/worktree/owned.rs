@@ -252,7 +252,7 @@ impl Git {
         Some((top, rel))
     }
 
-    /// The repository's default branch: `origin/HEAD`, else `main`, else `master`.
+    /// The repository's default branch: `origin/HEAD`, else `main`, else `master`, local then on `origin`.
     pub(super) fn default_branch(&self, top: &Path) -> Option<(String, String)> {
         if let Ok(full) = self.run(
             top,
@@ -262,10 +262,19 @@ impl Git {
         {
             return Some((name.to_owned(), full));
         }
-        ["main", "master"].iter().find_map(|name| {
-            self.commit_at(top, &format!("refs/heads/{name}"))
-                .map(|_| ((*name).to_owned(), (*name).to_owned()))
-        })
+        ["main", "master"]
+            .iter()
+            .find_map(|name| {
+                self.commit_at(top, &format!("refs/heads/{name}"))
+                    .map(|_| ((*name).to_owned(), (*name).to_owned()))
+            })
+            .or_else(|| {
+                ["main", "master"].iter().find_map(|name| {
+                    let full = format!("origin/{name}");
+                    self.commit_at(top, &format!("refs/remotes/{full}"))
+                        .map(|_| ((*name).to_owned(), full))
+                })
+            })
     }
 
     fn owned_group(

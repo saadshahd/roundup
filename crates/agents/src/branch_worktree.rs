@@ -33,12 +33,16 @@ impl Agents {
             if !git.is_dir(Path::new(&existing.path)) {
                 return Err(WorktreeError::Missing(existing.path).into());
             }
+            let shared = contracts::agent::Worktree {
+                adopted: true,
+                ..existing
+            };
             self.shared.rail().set_worktree(
                 crate::rail::agent_id(id)?,
-                &existing,
+                &shared,
                 location.as_ref(),
             )?;
-            return Ok((PathBuf::from(existing.path), None));
+            return Ok((PathBuf::from(shared.path), None));
         }
         let owned: Vec<PathBuf> = self
             .shared
