@@ -800,7 +800,7 @@ async fn trust_prompt_row(run: &Run, events: &[(&str, &str)]) {
         .user
         .request(
             "agent.spawn",
-            json!({"name":"trusting","cwd":run.dir.path()}),
+            json!({"name":"trusting","cwd":run.dir.path(),"prompt":"Do the one thing."}),
         )
         .await
         .unwrap();
@@ -941,7 +941,7 @@ async fn tw2_a_digest_after_a_trust_prompt_wake_says_needs_you() {
         .client
         .request(
             "agent.spawn",
-            json!({"name":"builder","cwd":run.dir.path(),"role":"job"}),
+            json!({"name":"builder","cwd":run.dir.path(),"role":"job","prompt":"Do the one thing."}),
         )
         .await
         .unwrap();
