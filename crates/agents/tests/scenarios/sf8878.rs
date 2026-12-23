@@ -173,6 +173,10 @@ async fn adopter_ends_after_creator_removed(restart: bool) {
     std::fs::write(f.dir.path().join(".git/end"), "").unwrap();
     end_of(&mut f, &b.id).await;
     until_holds("the adopter's folder is released", || !folder.exists()).await;
+    until_holds("the creator's branch is deleted", || {
+        !git(f.dir.path(), &["for-each-ref", "refs/heads"]).contains("refs/heads/shared")
+    })
+    .await;
 
     assert!(!git(f.dir.path(), &["worktree", "list"]).contains(folder.to_str().unwrap()));
     assert!(!git(f.dir.path(), &["for-each-ref", "refs/heads"]).contains("refs/heads/shared"));

@@ -20,6 +20,8 @@ type Dollar = {
 	readonly todos: {
 		create(p: { title: string; body: string; blockers: number[] }): Promise<{ id: number }>;
 		assign(p: { id: number; owner: { kind: "ext"; id: string; parent: null } }): Promise<object>;
+		update(p: { id: number; title: string; body: string }): Promise<object>;
+		comments(p: { id: number }): Promise<readonly { question?: { open: boolean } }[]>;
 		ask(p: { id: number; text: string; choices: readonly string[] }): Promise<object>;
 		comment(p: { id: number; body: string }): Promise<object>;
 		complete(p: { id: number }): Promise<object>;
@@ -66,13 +68,15 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 
 				return id;
 			},
+			retitle: async (id, title, body) => void (await $.todos.update({ id, title, body })),
 			ask: async (id, text, choices) => void (await $.todos.ask({ id, text, choices })),
 			finish: async (id, note) => {
 				if (note !== null) await $.todos.comment({ id, body: note });
 
 				await $.todos.complete({ id });
 			},
-			open: async () => (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && !todo.done).map((todo) => todo.id),
+			open: async () => (await $.todos.list()).filter((todo) => !todo.done).map((todo) => ({ id: todo.id, held: todo.owner?.id === SELF })),
+			asking: async (id) => (await $.todos.comments({ id })).some((comment) => comment.question?.open === true),
 		},
 		pending: async () => Links.catch({}).parse(await $.store.get({ key: "pulls" })),
 		setPending: async (pending) => void (await $.store.set({ key: "pulls", value: pending })),

@@ -33,7 +33,7 @@ fn take_without_waiting<T>(mutex: &Mutex<T>) -> Option<MutexGuard<'_, T>> {
     }
 }
 
-fn held<T>(mutex: &Mutex<T>) -> bool {
+fn is_locked<T>(mutex: &Mutex<T>) -> bool {
     take_without_waiting(mutex).is_none()
 }
 
@@ -104,7 +104,7 @@ impl Shared {
                 continue;
             }
             drop(gate);
-            if held(&self.rail) || held(&self.runs) {
+            if is_locked(&self.rail) || is_locked(&self.runs) {
                 return;
             }
         }
