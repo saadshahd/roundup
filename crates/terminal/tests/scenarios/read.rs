@@ -352,6 +352,7 @@ async fn x13_an_unknown_terminal_is_not_found() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn x13_searching_a_full_log_does_not_block_output_or_kill() {
     let dir = tempfile::tempdir().unwrap();
     let (terminals, _) = open(&dir);

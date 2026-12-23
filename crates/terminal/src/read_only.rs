@@ -101,6 +101,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn tl8932e_a_read_only_snapshot_cut_never_lies_beyond_the_log() {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Arc::new(Terminals::open(dir.path(), rpc::Bus::new()).unwrap());

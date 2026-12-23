@@ -53,6 +53,7 @@ impl Daemon {
         let params = self
             .resolve_agent_inputs(&conn.actor, method, params)
             .await?;
+        let params = crate::github::pr_alias(method, params)?;
         let row = policy(method).ok_or_else(|| RpcError::method_not_found(method))?;
         let serializes = match row.serial {
             Serial::No => false,

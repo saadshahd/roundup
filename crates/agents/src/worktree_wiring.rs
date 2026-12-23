@@ -48,6 +48,7 @@ impl Agents {
     }
 
     /// U2539a, U7672a: what the Agent's Worktree changed against the remote's main. Reads only.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn changed_files(
         &self,
         id: &str,
@@ -68,6 +69,7 @@ impl Agents {
 
     /// The Worktree a read runs on: the Agent's own, or (U7955a) the checkout of `group`, which the
     /// Daemon finds from the Agent's recorded writes as `agent.compareFile` does.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn diff_worktree(
         &self,
         id: &str,
@@ -89,6 +91,7 @@ impl Agents {
 
     /// CP1 to CP7: the languages the Worktree's changes hold, or one language's call paths.
     /// Dropping the call kills the language server, which runs off the async runtime.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn call_paths(
         &self,
         id: &str,
@@ -119,6 +122,7 @@ impl Agents {
 
     /// C7684: where the changed lines of the Agent's Worktree repeat in the repo. Dropping the
     /// call stops the scan, which runs off the async runtime.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn repeat_scan(
         &self,
         id: &str,
@@ -143,6 +147,7 @@ impl Agents {
     }
 
     /// G4: land the Agent's branch on its Base, after the Project's `check` passes in the Worktree.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn land(&self, id: &str) -> Result<Landed, RpcError> {
         let Some(worktree) = self.shared.worktree_of(id)? else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
@@ -161,6 +166,7 @@ impl Agents {
 
     /// Commit provisioning without starting a program. Mark ready before releasing the git
     /// proof so restart completes retention rather than reclaiming the assigned Worktree.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn retain_worktree(&self, id: &str) -> Result<(), RpcError> {
         let pending = self
             .shared
@@ -195,6 +201,7 @@ impl Agents {
 
     /// Undo a Worktree `provision_worktree` made and clear the node's record of it: used when a
     /// later step (the cwd check, or starting the Agent itself) fails.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn discard_worktree(&self, id: &str, worktree: worktree::Worktree) {
         let (git, project) = self
             .shared

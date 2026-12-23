@@ -397,6 +397,7 @@ async fn wf8928f_other_tool_worktrees_are_never_read() {
 }
 
 #[tokio::test(start_paused = true)]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn wf8928h_user_actions_run_git_without_waiting_for_the_fold() {
     let fixture = Fixture::new(1, no_pull(), false).await;
     fixture

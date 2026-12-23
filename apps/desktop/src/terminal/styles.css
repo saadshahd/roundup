@@ -1,5 +1,3 @@
-/* Keep "styles.css" in the name: vite.config.ts loads only CSS files matching it. */
-
 .pane {
   display: flex;
   flex-direction: column;
@@ -10,12 +8,9 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  /* LH6, LH12: the fixed inset above the Terminal's first row, as tall as the expanded links header (its top gap, a 24 px icon and its bottom gap).
-     The header and every control over the Terminal's top lie within it, and nothing changes it, so the Terminal never resizes. */
   --terminal-inset: var(--space-6);
 }
 
-/* U7211a, LH12: the line floats over the Terminal's fixed top inset, out of the layout flow, so showing it resizes nothing (U3807, U4590) and no row of text lies under it. */
 .pane-over {
   position: absolute;
   inset-inline: 0;
@@ -25,7 +20,6 @@
   pointer-events: none;
 }
 
-/* The inset's height is the line's; its controls keep their 24 px hit area (D6) inside it. */
 .pane-over .floating-line {
   block-size: 100%;
   overflow: visible;
@@ -36,18 +30,13 @@
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   height: 100%;
-  /* U514, U2340d: the inset the Turn strips live in, inside the clip box; the centre has none of its own. */
   padding-inline: var(--space-2);
-  /* U371, U430: keep the old Terminal columns clipped through a reserved slide.
-     A transient horizontal scrollbar would cost one row and send a second resize. */
   overflow: clip;
-  /* U7211a: xterm's own layers (z-index up to 11) stay under the line over a row. */
   isolation: isolate;
 }
 
 .pane .pane-latest {
   position: absolute;
-  /* LH12: the control lies in the inset, between Find (left) and the links header (right), over no row of text. */
   top: var(--space-1);
   left: 50%;
   transform: translateX(-50%);
@@ -74,7 +63,6 @@
   --button-inline: var(--space-3);
 }
 
-/* Over a stopped Door's last output, so the state and the way out stay readable. */
 .pane .pane-door {
   position: absolute;
   inset: 0;
@@ -90,12 +78,10 @@
   background: var(--ground);
 }
 
-/* The top takes the side inset's Token. It sits on the emulator's own element because FitAddon subtracts that element's padding, and not its parent's, from the rows it fits. */
 .pane .xterm {
   padding-top: var(--terminal-inset);
 }
 
-/* U3517c: the viewport and the surrounding inset share the canvas ground; the repeated class outranks the lazy xterm.css whatever order the sheets load in. */
 .pane-screen,
 .pane .xterm.xterm,
 .pane .xterm-viewport.xterm-viewport.xterm-viewport,
@@ -117,7 +103,6 @@
   display: none;
 }
 
-/* D6, D7: the emulator's input is a textarea, so it carries the click target states; it is invisible, so each is a Token read with no transition. */
 .pane .xterm-helper-textarea {
   cursor: pointer;
   min-height: var(--space-5);
@@ -130,7 +115,6 @@
   background-color: var(--ground);
 }
 
-/* U514: the strips sit in the pane-screen's left padding, beside the cell grid, so no glyph is covered and `cols` is unchanged. */
 .turn-strips {
   position: absolute;
   top: 0;
@@ -163,17 +147,14 @@
   height: 100%;
 }
 
-/* U6000f: a starting Agent's Pane has no output to scroll, so the emulator draws no scrollbar until its Terminal arrives. */
 .pane-screen[data-starting] .scrollbar {
   display: none;
 }
 
-/* U3785: the emulator's scrollback keeps its scroll to itself. */
 .xterm .xterm-viewport {
   overscroll-behavior: contain;
 }
 
-/* U7186c: the Terminal's own layers (xterm sets z-index 2 and 5) stay under the Changes view that fills the Pane. */
 .pane-origin {
   isolation: isolate;
   display: flex;
@@ -185,7 +166,6 @@
 .pane .terminal-find,
 .bubble .terminal-find {
   position: absolute;
-  /* LH12: Find takes the inset's place at its left, as tall as the inset, never a row below it. */
   top: 0;
   left: var(--space-4);
   z-index: 1;
@@ -207,14 +187,12 @@
 }
 
 .terminal-find[data-slot="field"] [data-slot="input"] {
-  /* LH12: the field and its focus ring end at the inset's bottom edge, never on row 1. */
   box-sizing: border-box;
   block-size: calc(var(--terminal-inset) - 2 * var(--space-1));
   min-block-size: 0;
 }
 
 .terminal-find .mounted-line {
-  /* LH12: the note sits in the inset beside the field, never in the flex column over row 1. */
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 100%;
@@ -226,7 +204,6 @@
   color: var(--grey);
 }
 
-/* The native menu reads this range; xterm continues painting the visible selection. */
 .terminal-menu-text {
   position: fixed;
   pointer-events: none;
@@ -295,7 +272,6 @@
   pointer-events: none;
 }
 
-/* U7889: the ▶ ends where its command's text starts, out of the flow, so it resizes nothing; its mark shrinks to that space and its row, so it covers no glyph, inside a 24 px hit area (D6) that only the pointed line's ▶ opens. */
 .play-marks {
   position: absolute;
   inset: var(--terminal-inset) 0 0;
@@ -332,7 +308,6 @@
   opacity: 1;
 }
 
-/* U7191i: the stopped Agent's session line lies in the Terminal's top inset at its left, over no row of text. */
 .pane .stopped-bar {
   position: absolute;
   top: 0;
@@ -346,7 +321,7 @@
 }
 
 .stopped-bar [data-busy-button] {
-  justify-items: start; /* the actions sit --space-2 apart as drawn: no reserved busy-label width, the busy label grows the button */
+  justify-items: start;
 }
 
 .stopped-bar [data-busy-button]::after {
@@ -354,12 +329,11 @@
 }
 
 .pane .stopped-bar-id {
-  margin-inline-end: var(--space-2); /* the flex gap plus this sets the id --space-4 from its first action */
+  margin-inline-end: var(--space-2);
   color: var(--grey);
   font-variant-numeric: tabular-nums;
 }
 
-/* HU18: the lock in the inset's top-right corner says a CI Agent's Terminal is read-only; the links header sits left of it, and the lock lies over no row of text. */
 .pane .pane-read-only {
   position: absolute;
   top: var(--space-1);
@@ -375,7 +349,6 @@
   max-inline-size: calc(100% - 2 * var(--space-2) - var(--space-4) - var(--space-1));
 }
 
-/* U5984b: a picture's element lies over the placeholder cells it covers and takes no pointer, so selection and links under it still work. */
 .terminal-picture-cells {
   background-color: var(--terminal-background);
   overflow: hidden;

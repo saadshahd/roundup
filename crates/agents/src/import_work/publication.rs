@@ -2,6 +2,7 @@ use super::*;
 use crate::worktree_wiring::{real_paths, reconcile_closed_between};
 
 impl Agents {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn import_conversation(
         &self,
         source: &str,
@@ -10,8 +11,6 @@ impl Agents {
         resume: Option<&Ctx>,
         _vendor: bool,
     ) -> Result<(String, String), RpcError> {
-        // Published work no longer depends on the external original. Concurrent first
-        // imports still converge under prepare_closed's lifecycle lock after validation.
         if let Some((workstream, agent, true)) = self.shared.rail().closed_source(source)? {
             return Ok((workstream, agent));
         }
@@ -56,6 +55,7 @@ impl Agents {
             .await
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn prepare_closed(
         &self,
         source: &str,
@@ -145,8 +145,6 @@ impl Agents {
                 }
             }
         }
-        // Publication already committed: a release failure must never turn success into a
-        // reclaimable preparation. open_in retries this idempotent release after restart.
         if let Err(error) = self.retain_worktree(&ids.1).await {
             log::warn!(
                 "agents: {}: ownership release deferred: {}",
@@ -154,11 +152,7 @@ impl Agents {
                 error.message
             );
         }
-        // Keep the publication lock through the automatic launch: a concurrent commit
-        // must observe the published source and return it, never launch it a second time.
         if let Some(ctx) = resume {
-            // Only acknowledgement replaces the retained continuation with the live source.
-            // A failed launch must remain resumable after the external original is deleted.
             self.resume_conversation(
                 ctx,
                 &ids.1,

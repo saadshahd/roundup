@@ -11,6 +11,7 @@ mod saved_window;
 mod store_durability;
 
 #[cfg(target_vendor = "apple")]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn u3787f_native_integration_keeps_safe_callers() {
     assert!(
         std::thread::spawn(|| native::Preferences::new().is_none())
