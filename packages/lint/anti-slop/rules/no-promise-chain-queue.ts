@@ -3,7 +3,6 @@ import type { ESTree } from "@oxlint/plugins";
 
 const CHAIN = new Set(["then", "catch", "finally"]);
 
-/** The identifier a `.then(...)` chain starts from, or null when the expression is not such a chain. */
 function chainRoot(expression: ESTree.Node): string | null {
   let node = expression;
   let chained = false;
@@ -17,7 +16,6 @@ function chainRoot(expression: ESTree.Node): string | null {
   return chained && node.type === "Identifier" ? node.name : null;
 }
 
-/** Ordered async work goes through one queue with an idle promise, never an `x = x.then(…)` chain kept in a `let`. */
 export const noPromiseChainQueueRule = defineRule({
   meta: {
     type: "problem",

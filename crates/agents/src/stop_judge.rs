@@ -71,6 +71,7 @@ struct StopFacts {
     hook_event: String,
     tool: Option<String>,
     background_work: bool,
+    closing: String,
 }
 
 struct DecideRequest {
@@ -338,6 +339,7 @@ impl Shared {
                         hook_event: stop.event.clone(),
                         tool,
                         background_work: stop.background_work,
+                        closing: closing(model_input(&stop.text)),
                     };
                     let request = build_decide_request(&stop.text, &facts);
                     let provider = async {

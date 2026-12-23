@@ -272,6 +272,7 @@ pub(crate) fn overview_read_observer(observers: &Observers) -> impl Fn() + Send 
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub(crate) fn hold_rail_at_gate(gate: PathBuf, agents: Arc<agents::Agents>) {
     let bound = std::time::Duration::from_secs(30);
     std::thread::spawn(move || {
@@ -285,13 +286,26 @@ pub(crate) fn hold_rail_at_gate(gate: PathBuf, agents: Arc<agents::Agents>) {
     });
 }
 
-pub(crate) fn terminal_exit_observer(observers: &Observers) -> impl Fn() + Send + Sync + use<> {
+pub(crate) fn terminal_exit_observer(
+    observers: &Observers,
+) -> impl Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> + Send + Sync + use<>
+{
+    static GATES: std::sync::LazyLock<agents::lane::Lane> =
+        std::sync::LazyLock::new(|| agents::lane::Lane::new(8));
     let gate = observers.terminal_exit_gate.clone();
     move || {
-        let Some(gate) = &gate else { return };
-        let _ = wait_for_gate(gate_dir(gate), std::time::Duration::from_secs(30), || {
-            !gate.is_file()
-        });
+        let gate = gate.clone();
+        Box::pin(async move {
+            let Some(gate) = gate else { return };
+            GATES
+                .blocking(move || {
+                    let _ =
+                        wait_for_gate(gate_dir(&gate), std::time::Duration::from_secs(30), || {
+                            !gate.is_file()
+                        });
+                })
+                .await;
+        })
     }
 }
 

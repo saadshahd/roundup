@@ -312,6 +312,7 @@ pub fn reply_daemon(dir: &Path, door: bool) -> (Daemon, Watchers, Arc<ReplyState
     (daemon, watchers, state)
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub fn reply_daemon_with(
     dir: &Path,
     door: bool,

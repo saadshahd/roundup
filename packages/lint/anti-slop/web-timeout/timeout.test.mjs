@@ -123,16 +123,12 @@ const cases = [
 
 for (const [name, source, status, diagnostic, exceptions = [], filename = "fixture.test.tsx"] of cases) {
   test(`t3779a_timeout_boundary: ${name}`, () => {
-    // The fixture sits behind a symlink, as macOS's tmpdir does (/var is /private/var), so every OS catches a rule
-    // that compares a symlinked path with the real cwd (T6011c).
     const real = mkdtempSync(resolve(tmpdir(), ".timeout-fixture-"));
     const dir = `${real}-link`;
     symlinkSync(real, dir, "dir");
     const file = resolve(dir, filename);
     const config = resolve(dir, "config.json");
     const entries = exceptions.map(entry => ({ ...entry, file: entry.file === "fixture.test.tsx" ? relative(dir, file) : entry.file }));
-    // CI run 41006963235 spent 40 minutes re-auditing the repo for these fixtures.
-    // Keep the real lint entry point, with only this synthetic project as its root.
     writeFileSync(resolve(dir, "package.json"), JSON.stringify({ scripts: { lint: `node ${resolve(repo, "packages/lint/anti-slop/web-assertions/lint.mjs")}` } }));
     writeFileSync(file, 'import { test, test as check, describe, vi, beforeAll, expect } from "vitest";\n' + source);
     writeFileSync(config, JSON.stringify({

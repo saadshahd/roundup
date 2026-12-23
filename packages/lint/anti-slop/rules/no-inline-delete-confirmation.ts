@@ -3,7 +3,6 @@ import { defineRule } from "@oxlint/plugins";
 const retired = new Set(["deletePad", "ownsItYouMayDeleteAnyPad", "unsavedChangesAreLost"]);
 const native = new Set(["padDeleteQuestion", "padDeleteOwnership", "padDeleteUnsaved", "deleteTodoQuestion", "removeQuestion", "stopAndRemoveQuestion", "closeQuestion", "closeTerminalWarning", "closeTerminalOutputWarning"]);
 
-/** Delete questions belong to native alerts; the retired inline catalogue must stay absent. */
 export const noInlineDeleteConfirmationRule = defineRule({
   meta: {
     type: "problem",

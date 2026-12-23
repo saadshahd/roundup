@@ -7,7 +7,6 @@ import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// CI7297e: a null `started_at` on the running step reads as now; the step prints its line and exits 0 with no warning.
 test('CI7297e a null started_at of the job time step exits 0 with no warning', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lane-budget-'));
 

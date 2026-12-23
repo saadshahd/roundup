@@ -275,7 +275,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn r10921b_lifecycle_evidence_names_the_daemon_socket_and_probe() {
         let stub = |name: &str, logs_probe: bool| {
             let dir = tempfile::tempdir().unwrap();
@@ -314,7 +313,8 @@ mod tests {
                 Some(logs.path()),
                 async |_, _, _| {
                     let ready = ready.clone();
-                    tokio::task::spawn_blocking(move || std::fs::read(ready).map(drop))
+                    agents::lane::unlaned()
+                        .joined(move || std::fs::read(ready).map(drop))
                         .await
                         .map_err(io::Error::other)?
                 },
@@ -350,7 +350,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn r11183e_fake_vendor_finds_its_launch_log_from_any_directory() {
         let dir = tempfile::tempdir().unwrap();
         let app = dir.path().join("app");
@@ -376,7 +375,8 @@ mod tests {
         let relative = Path::new(logs.path().file_name().unwrap());
         run(&app, Workload::Idle, Some(relative), async |_, _, _| {
             let ready = ready.clone();
-            tokio::task::spawn_blocking(move || std::fs::read(ready).map(drop))
+            agents::lane::unlaned()
+                .joined(move || std::fs::read(ready).map(drop))
                 .await
                 .map_err(io::Error::other)?
         })

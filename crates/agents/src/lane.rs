@@ -13,7 +13,7 @@ pub const DELETES: usize = 1;
 pub const UNLANED: usize = 504;
 pub const BLOCKING_THREADS: usize = GIT_READS + FOLDS + DELETES + UNLANED;
 
-pub struct Lane(Arc<Semaphore>);
+pub struct Lane(pub(crate) Arc<Semaphore>);
 
 impl Lane {
     pub fn new(permits: usize) -> Self {
@@ -24,21 +24,38 @@ impl Lane {
         clippy::disallowed_methods,
         reason = "the lane module owns the raw spawns"
     )]
+    pub async fn joined<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, tokio::task::JoinError> {
+        let permit = Arc::clone(&self.0).acquire_owned().await;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            work()
+        })
+        .await
+    }
+
     pub async fn blocking<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> T + Send + 'static,
     ) -> T {
-        let permit = Arc::clone(&self.0).acquire_owned().await;
-        let ran = tokio::task::spawn_blocking(move || {
-            let _permit = permit;
-            work()
-        })
-        .await;
-        match ran {
+        match self.joined(work).await {
             Ok(done) => done,
             Err(err) => std::panic::resume_unwind(err.into_panic()),
         }
     }
+}
+
+pub fn thread<T: Send + 'static>(
+    name: &str,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<std::thread::JoinHandle<T>> {
+    std::thread::Builder::new()
+        .name(name.into())
+        .spawn(work)
+        .inspect_err(|err| log::warn!("agents: could not start the {name} thread: {err}"))
+        .ok()
 }
 
 pub struct Join<V: Clone> {
@@ -151,6 +168,11 @@ pub fn deletes() -> &'static Deletes {
     static DELETE_LANE: LazyLock<Deletes> =
         LazyLock::new(|| Deletes::start(|aside| std::fs::remove_dir_all(aside)));
     &DELETE_LANE
+}
+
+pub fn unlaned() -> &'static Lane {
+    static UNLANED_LANE: LazyLock<Lane> = LazyLock::new(|| Lane::new(UNLANED));
+    &UNLANED_LANE
 }
 
 pub fn git() -> &'static Lane {

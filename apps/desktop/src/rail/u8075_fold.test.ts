@@ -1,5 +1,6 @@
 import { createRoot, flush } from "solid-js";
 import { afterEach, expect, it } from "vitest";
+import { provideFocusTarget } from "../keys/focus";
 import { createWidths } from "../resize/widths";
 import { layoutMoving, layoutRested } from "../resize/motion";
 import { railView, createRailSlide } from "./slide";
@@ -24,6 +25,7 @@ const sliding = () => {
   Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [{ finished: new Promise(() => {}) }] });
 
   const made = createRoot(() => {
+    provideFocusTarget("rail.body", body);
     const widths = createWidths(() => "/p");
 
     return { widths, slide: createRailSlide(widths, () => false) };

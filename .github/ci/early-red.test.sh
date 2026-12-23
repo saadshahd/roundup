@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# ci7295e_a_passing_attempt_clears_every_earlier_attempts_red_run: `early-red.sh end` sets each failed `check` run of its
-# own run to neutral, in any attempt, and leaves another run's red run alone. A fake `gh` serves the Checks API as GitHub
-# does: without `filter=all` it lists only the newest run per name, which hid every earlier attempt's red run.
-# Usage: .github/ci/early-red.test.sh
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

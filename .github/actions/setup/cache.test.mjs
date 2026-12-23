@@ -14,8 +14,6 @@ const workflow = parse(readFileSync(join(root, '.github/workflows/check.yml'), '
 
 const setup = parse(readFileSync(join(import.meta.dirname, 'action.yml'), 'utf8'));
 
-// Use the exact action downloaded by Actions, including its defaults and complete key builder.
-// Locally: RUST_CACHE_ACTION_PATH=/path/to/Swatinem/rust-cache/v2 node --test .github/actions/setup/cache.test.mjs
 const actionPath = process.env.RUST_CACHE_ACTION_PATH
   ?? join(dirname(dirname(process.env.GITHUB_WORKSPACE)), '_actions/Swatinem/rust-cache/v2');
 
@@ -45,7 +43,6 @@ async function cacheInputs(title, number = 4018, sha = 'first-head', options = {
   };
 
   context.env = Object.fromEntries(Object.entries(workflow.env).map(([key, item]) => [key, render(item, context)]));
-  // `cache` is the job that saves the Rust cache (L84); the lanes read their base from `rust`.
   const call = workflow.jobs.cache.steps.find(step => step.uses === './.github/actions/setup');
   context.inputs = Object.fromEntries(Object.entries(setup.inputs).map(([key, item]) => [key, item.default]));
   Object.assign(context.inputs, Object.fromEntries(Object.entries(call.with).map(([key, item]) => [key, render(item, context)])));
@@ -70,7 +67,6 @@ async function cacheInputs(title, number = 4018, sha = 'first-head', options = {
   return { inputs, enabled: evaluate(cache.if, context), base: render(workflow.jobs.rust.env.BASE, context) };
 }
 
-// No Cargo compilation or cache service access: the installed action computes its real keys over this tiny workspace.
 test('ci4018_experiment_titles_keep_valid_distinct_cache_keys', async () => {
   const cwd = process.cwd();
   const fixture = mkdtempSync(join(tmpdir(), 'ci4018-'));

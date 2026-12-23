@@ -13,8 +13,6 @@ def chain(graph):
 
 
 def inventory(root, run, executable):
-    # No target filter: cargo-deny resolves all platforms and all optional features.
-    # Do not use native skip/ignore: keeping raw diagnostics lets us detect stale debt too.
     output = run([executable, '--locked', '--format', 'json', '--config', HERE / 'deny.toml', 'check'], root, tuple(range(0, 16)))
     rows = []
     summary = False

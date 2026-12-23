@@ -12,7 +12,6 @@ def regular_file(path):
     info = path.lstat()
     if not stat.S_ISREG(info.st_mode):
         raise ValueError(f"{path}: expected a regular file, not a symlink or special file")
-    # stat alone succeeds for unreadable files. Opening verifies the artifact is usable.
     with path.open("rb"):
         pass
     return info.st_size
@@ -37,7 +36,6 @@ def dist_size(path):
 
 
 def module_name(identifier):
-    # pnpm retains different Mermaid major versions, each with its own registrations.
     match = re.search(r"/mermaid@([^/]+)/node_modules/mermaid/(.*)", identifier)
     if match:
         return f"mermaid@{match[1]}/{match[2]}"
@@ -60,7 +58,6 @@ def check_modules(report, inventory, dist):
     metas, parts = data["nodeMetas"], data["nodeParts"]
     if data["version"] != 2 or not metas or not parts:
         raise ValueError("missing/incomplete visualizer metadata")
-    # A Worker is built apart from the App: its report sits beside this one as `<name>-<worker>.json`.
     for extra in sorted(report.parent.glob(f"{report.stem}-*.json")):
         more = json.loads(extra.read_text())
         if more["version"] != 2:
@@ -83,7 +80,6 @@ def check_modules(report, inventory, dist):
             if implementation and name not in allowed:
                 failures.append({"module": name, "chunk": chunk, "passed": False})
     actual = {p.relative_to(dist).as_posix() for p in dist.rglob("*.js")}
-    # Vite removes empty JS facades for CSS imports after visualizer runs.
     retained = {chunk for chunk in chunks if not css_only[chunk]}
     if linked != set(parts) or not retained <= actual <= chunks or not actual:
         raise ValueError("incomplete module metadata: emitted JS and module chunks differ")

@@ -1,5 +1,3 @@
-// A stand-in for the Claude Code process that answers only the SDK's initialize handshake, with the
-// commands its working folder defines. It calls no Model and needs no network.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';

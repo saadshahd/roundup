@@ -76,15 +76,45 @@ impl Agents {
         Arc::clone(&self.shared.rail_view.locks)
     }
 
+    pub fn while_taking_runs(&self, work: impl FnOnce()) {
+        let _runs = self.shared.runs();
+        work();
+    }
+
     pub fn while_taking_rail(&self, work: impl FnOnce()) {
         let _rail = self.shared.rail();
         work();
     }
 }
 
+pub(crate) struct RailGuard<'a> {
+    guard: MutexGuard<'a, rail::Rail>,
+    shared: &'a Shared,
+    _publish: crate::rail_view::PublishAfter<'a>,
+}
+
+impl std::ops::Deref for RailGuard<'_> {
+    type Target = rail::Rail;
+
+    fn deref(&self) -> &Self::Target {
+        &self.guard
+    }
+}
+
+impl std::ops::DerefMut for RailGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.shared.rail_view.touch();
+        &mut self.guard
+    }
+}
+
 impl Shared {
-    pub(crate) fn rail(&self) -> MutexGuard<'_, rail::Rail> {
-        self.rail_view.locks.take_rail(&self.rail)
+    pub(crate) fn rail(&self) -> RailGuard<'_> {
+        RailGuard {
+            guard: self.rail_view.locks.take_rail(&self.rail),
+            shared: self,
+            _publish: crate::rail_view::PublishAfter(self),
+        }
     }
 }
 
@@ -95,12 +125,11 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn hw11669c_only_a_wait_wakes_the_watcher() {
         let locks = Arc::new(Locks::default());
         let (woke, wakes) = channel();
         let (ready, started) = channel();
-        let watcher = std::thread::spawn({
+        let watcher = crate::lane::thread("test", {
             let locks = Arc::clone(&locks);
             move || {
                 ready.send(()).unwrap();
@@ -111,7 +140,8 @@ mod tests {
                     }
                 }
             }
-        });
+        })
+        .unwrap();
         started.recv().unwrap();
         locks.watch_from(watcher.thread().clone());
         wakes.recv_timeout(Duration::from_secs(5)).unwrap();

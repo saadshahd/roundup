@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# The Rail's `nodes` table is read only through crates/agents/src/rail.rs and rail/ (RB3798c); the daemon calls its `*_in` functions.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 if hits=$(grep -rnE 'FROM +nodes|JOIN +nodes' crates/ru[p]d/src/deliverables 2>/dev/null) ||

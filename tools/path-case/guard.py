@@ -5,7 +5,6 @@ import os
 import subprocess
 import sys
 
-# Vite's default `resolve.extensions`, which apps/desktop/vite.config.ts leaves unset: `import "./X"` tries each on disk.
 IMPLICIT_EXTENSIONS = {".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json"}
 
 

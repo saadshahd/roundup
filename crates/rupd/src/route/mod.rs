@@ -1,4 +1,3 @@
-#![allow(clippy::disallowed_methods)]
 use super::*;
 use crate::field::Field;
 
@@ -12,7 +11,6 @@ mod prompt_queue;
 
 use policy::{Actor as Caller, After, Entry, Gate, Policy, policy, refused_while_stopping};
 
-/// EP1: a method behind `Gate::Attested` runs only on a connection that sent the start's secret.
 pub(crate) fn require_attested(gate: Gate, conn: &Conn) -> Result<(), RpcError> {
     if gate == Gate::Attested && !conn.attested {
         return Err(RpcError::forbidden("not attested"));
@@ -20,27 +18,22 @@ pub(crate) fn require_attested(gate: Gate, conn: &Conn) -> Result<(), RpcError> 
     Ok(())
 }
 
-/// The `owner` of a `todo.create` or `todo.assign`.
 #[derive(serde::Deserialize)]
 pub(crate) struct OwnerOnly {
     pub(crate) owner: Option<Actor>,
 }
 
-/// The `home` of a `todo.move` or `pad.move`.
 #[derive(serde::Deserialize)]
 pub(crate) struct HomeOnly {
     pub(crate) home: Option<String>,
 }
 
-/// What `report_once` did with a call.
 enum Report {
-    /// A repeat: acked, not applied.
     Ack(Value),
     Applied(Result<Value, RpcError>),
 }
 
 impl Daemon {
-    /// Answer one request line. Notifications (no `id`) get no answer.
     pub(crate) async fn dispatch(
         &self,
         conn: &mut Conn,
@@ -74,7 +67,6 @@ impl Daemon {
         }
     }
 
-    /// `dispatch` for a line the caller already parsed.
     pub(crate) async fn dispatch_parsed(
         &self,
         conn: &mut Conn,
@@ -109,7 +101,6 @@ impl Daemon {
             let outcome = self.guest_answer(conn, method, params).await;
             return Some(Self::envelope(id?, outcome));
         }
-        // SH13: a person who has not joined yet may only knock and prove.
         if conn.peer_key.is_some() && !policy::open_to_unjoined(method) {
             let outcome = Err(RpcError::method_not_found(method));
             return Some(Self::envelope(id?, outcome));
@@ -123,7 +114,6 @@ impl Daemon {
         .then(|| agents::call_input(&params));
         let pad_read = policy::read_pad_name(method, &params);
         let agent_refs = policy::agent_refs(method, &params);
-        // Only a method the table knows is counted, so a stream of made-up names grows nothing.
         let counted = row.is_some();
         let work = Box::pin(self.answer(conn, row, actor, method, params));
         let outcome = if counted {
@@ -188,8 +178,6 @@ impl Daemon {
             None => Err(RpcError::method_not_found(method)),
             Some(row) => {
                 match row.actor {
-                    // A child may not turn its Terminal keystrokes into a user's answer by claiming
-                    // `user`; H21's caller identity applies here. The wire reader already resolved it.
                     Caller::TerminalWriter => {
                         let actor = actor.unwrap_or_else(|| self.terminal_writer(conn));
                         if actor.kind == ActorKind::Agent {
@@ -204,7 +192,6 @@ impl Daemon {
                 match row.entry {
                     Entry::Rail => self.rail_reply().await,
                     Entry::Ping => {
-                        // Every guard in `route_inner` passes a ping.
                         self.agents.wait_unlocked();
                         Ok(rpc::Reply::Json(builtin::ping_json(self)))
                     }
@@ -228,16 +215,12 @@ impl Daemon {
         }
     }
 
-    /// MC20: a call whose params carry `report` (`<agent>:<seq>`) applies only above the Agent's
-    /// Mark, which advances once the apply succeeded; a repeat is acked and ignored. A call with
-    /// no `report` is applied as before.
     async fn report_once(
         &self,
         conn: &mut Conn,
         method: &str,
         params: Value,
     ) -> Result<Report, RpcError> {
-        // Only `agent.signal` takes a `report` id; the Message methods' `report` is another thing.
         let Some(report) = Some(method)
             .filter(|m| *m == "agent.signal")
             .and_then(|_| params.get("report"))
@@ -284,21 +267,15 @@ impl Daemon {
         Ok(Report::Applied(routed))
     }
 
-    /// `rail.tree`, read as typed nodes and written once as JSON text. No guard in `route_inner`
-    /// applies to it (it names no child and no Terminal), so this keeps only its entry steps.
     async fn rail_reply(&self) -> Result<rpc::Reply, RpcError> {
         rpc::json(&self.presented_rail().await?)
     }
 
-    /// DCL2, DCL10, DCL10c: `rail.tree` as a connection reads it: each Workstream's state, and
-    /// each stopped Door's waiting count, read from the stored backlog on every reply; a
-    /// Workstream whose Door has a live program carries none.
     pub(crate) async fn presented_rail(&self) -> Result<Vec<contracts::agent::RailNode>, RpcError> {
         let counts = match self.sender.get() {
             Some(messages) => messages.waiting_counts().await?,
             None => Default::default(),
         };
-        // DCL5: a stalled Door shows its own stall on its row; it is sent no Message about it.
         let stalled = self.agents.stalled(crate::facts::STALL_MS);
         let mut nodes = self.rail.tree()?;
         let undelivered = self.agents.undelivered_prompts();
@@ -463,7 +440,6 @@ impl Daemon {
             }
             Gate::SetVisibility => {
                 let p: contracts::agent::SetVisibilityParams = rpc::params(params.clone())?;
-                // Run target and actor guards before looking at Message evidence.
                 let nodes = self.rail().await?;
                 let node = nodes
                     .iter()
@@ -667,7 +643,6 @@ mod tests {
         let old_request = new_request.clone();
         let old_actor = actor("1");
         let new_actor = old_actor.clone();
-        // Warm only entry tasks, not either measured request or envelope.
         rt.block_on(daemon.dispatch(&mut conn, r#"{"id":0,"method":"daemon.ping"}"#, None));
         rt.block_on(async {
             tokio::task::yield_now().await;
@@ -675,7 +650,6 @@ mod tests {
         });
         let (mut old_reply, mut new_reply) = (None, None);
         let before = allocation_counter::measure(|| {
-            // Check 3's two clones; production below supplies identical guards, decode and effect.
             let params = old_request["params"].clone();
             let mut copied = old_request;
             copied["params"] = params.clone();

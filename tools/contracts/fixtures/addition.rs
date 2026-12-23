@@ -13,7 +13,6 @@ async fn c4_one_declaration_reaches_every_surface() {
     let no_tool = std::env::var_os("C4_NO_TOOL").is_some();
     let door_only = std::env::var_os("C4_DOOR_ONLY").is_some();
     assert_eq!(contracts::methods::method_names().iter().filter(|name| **name == "project.contractProbe").count(), usize::from(!removed));
-    // The wire namespace is Project, but the single declaration gives ownership to Todos.
     let result = direct.request("project.contractProbe", json!({"id": 41})).await;
     if removed {
         assert_eq!(result.unwrap_err().code, rpc::code::METHOD_NOT_FOUND);

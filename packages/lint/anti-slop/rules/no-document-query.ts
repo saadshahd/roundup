@@ -1,6 +1,5 @@
 import { defineRule } from "@oxlint/plugins";
 
-/** A component reads or focuses another component's element only through a ref or a name its owner provides (`provideFocusTarget`). */
 export const noDocumentQueryRule = defineRule({
   meta: {
     type: "problem",

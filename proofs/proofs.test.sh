@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# V1/V2/V4b/V5: pinned setup, proof observer and mutation evidence through temporary layouts. Usage: proofs/proofs.test.sh
 set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 scratch=$(mktemp -d)
@@ -7,11 +6,10 @@ trap 'rm -rf "$scratch"' EXIT
 fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
-expect() { # expect <name> <want-rc> <want-text> <got-rc> <got-out>
+expect() {
   if [ "$4" = "$2" ] && grep -q -- "$3" <<<"$5"; then ok "$1"; else bad "$1 (rc $4: $5)"; fi
 }
 
-# ---- V1: fake release assets and elan/Lean at the supported tool boundary.
 mkasset() {
   mkdir -p "$1/pkg/bend/bin"
   printf '#!/bin/sh\n[ "$BEND_NO_TELEMETRY" = 1 ] || exit 3\necho "bend %s"\n' "$2" > "$1/pkg/bend/bin/bend"
@@ -59,7 +57,6 @@ if [ "$rc" = 0 ] && grep -qx 'toolchain install leanprover/lean4:v4.34.0' "$scra
 else bad "v1 repeated setup ($rc: $out)"; fi
 out=$(FAKE_LEAN_VERSION=0.0.0 run_setup "$scratch/a")
 expect "v1 installed Bend still requires Lean" 1 "Lean: installed version.*0.0.0.*expected 4.34.0" "$?" "$out"
-# A repeated setup also refuses a Bend binary whose reported version changed.
 printf '#!/bin/sh\necho "bend 9.9.90"\n' > "$scratch/a/proofs/.tools/bend/bin/bend"
 out=$(run_setup "$scratch/a")
 expect "v1 repeated setup refuses changed Bend version" 1 "bend: installed version.*9.9.90.*expected 9.9.9" "$?" "$out"
@@ -91,7 +88,6 @@ setup "$scratch/g" 9.9.9
 out=$(FAKE_MISSING_LEAN=1 run_setup "$scratch/g")
 expect "v1 missing Lean executable fails" 1 "Lean: executable missing" "$?" "$out"
 
-# Exercise elan bootstrap without network or a user's installed toolchain.
 setup "$scratch/h" 9.9.9
 cp "$scratch/h/elan/bin/elan" "$scratch/h/fake-elan"
 rm "$scratch/h/elan/bin/elan"
@@ -107,7 +103,6 @@ INSTALL
 else exec "$REAL_CURL" "$@"; fi
 F
 chmod +x "$scratch/h/bin/curl"
-# Hide any host elan; preserve the platform tools and intercept only curl.
 real_curl=$(command -v curl)
 bootstrap() { PATH=$scratch/h/bin:$scratch/nocurl PROOFS_RETRY_DELAY=0 REAL_CURL=$real_curl FAKE_ELAN=$scratch/h/fake-elan ELAN_HOME=$scratch/h/elan PROOFS_DIR=$scratch/h/proofs BEND_BASE_URL=file://$scratch/h/dl BEND_ASSET_PLATFORM=test-x64 "$root/proofs/setup.sh" 2>&1; }
 for t in sh cp chmod gzip sleep; do ln -sf "$(command -v "$t")" "$scratch/nocurl/$t"; done
@@ -120,7 +115,6 @@ if [ "$rc" = 0 ] && [ "$("$scratch/h/elan/lean" --version)" = 'Lean (version 4.3
   ok "v1 missing elan installs noninteractively"
 else bad "v1 elan bootstrap ($rc: $out)"; fi
 
-# ---- V2: a layout copy, a fake bend that prints what FAKE_OUT says
 cp -r "$root/proofs/messages" "$scratch/layout"
 cat > "$scratch/bend" <<'F'
 #!/bin/sh
@@ -166,7 +160,6 @@ fresh; echo '  ?TODO' >> "$scratch/l/PROOF.bend"; out=$(check "$scratch/l"); exp
 fresh; sed 's/^def Laws\.m6_no_silent_loss(/def Laws.renamed(/' "$scratch/l/PROOF.bend" > "$scratch/l/P.new" && mv "$scratch/l/P.new" "$scratch/l/PROOF.bend"; out=$(check "$scratch/l"); expect "v2 a law deleted from PROOF.bend fails naming it" 1 "m6_no_silent_loss" "$?" "$out"
 out=$(BEND=$scratch/none "$root/proofs/check.sh" "$scratch/layout" 2>&1); expect "v2 a missing bend fails" 1 "just proofs-setup" "$?" "$out"
 
-# ---- V5/V4b: real Bend and temporary layouts; failures must reach the standard observer.
 real_bend=$root/proofs/.tools/bend/bin/bend
 observe() { BEND=$real_bend "$root/proofs/check.sh" "$scratch/l" 2>&1; }
 fresh_real() { rm -rf "$scratch/l"; cp -r "$root/proofs/messages" "$scratch/l"; }
@@ -189,7 +182,6 @@ mv "$scratch/l/P.new" "$scratch/l/PROOF.bend"
 out=$(BEND=$real_bend "$scratch/l/mutants/run.sh" m1 2>&1)
 expect "v4b omitted m1 helper dependencies fail the baseline" 1 "FAIL m1: unmutated baseline" "$?" "$out"
 
-# Bend boundary failures cannot masquerade as successful mutation evidence.
 fresh; rm "$scratch/l/mutants/run.sh"; out=$(check "$scratch/l")
 expect "v5 a missing mutation runner fails" 1 "mutants/run.sh" "$?" "$out"
 fresh; out=$(FAKE_LOCATION=unrelated check "$scratch/l")

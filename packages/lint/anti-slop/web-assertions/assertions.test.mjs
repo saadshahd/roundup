@@ -85,8 +85,6 @@ for (const change of ["unchanged", "removed with entry", "additional", "duplicat
     ? "t4448a_rekey_cannot_authorize_edited_assertion"
     : `t3779b_assertion_boundary: baseline ${change}`;
   test(name, () => {
-    // The fixture sits behind a symlink, as macOS's tmpdir does (/var is /private/var), so every OS catches a rule
-    // that compares a symlinked path with the real cwd (T6011c).
     const real = mkdtempSync(resolve(tmpdir(), ".baseline-fixture-"));
     const dir = `${real}-link`;
     symlinkSync(real, dir, "dir");
@@ -125,7 +123,6 @@ for (const change of ["unchanged", "removed with entry", "additional", "duplicat
         const current = run();
         assert.equal(current.status, 1, current.stdout + current.stderr);
         const rows = JSON.parse(current.stdout).diagnostics.filter(item => item.code === "anti-slop(audit-web-assertions)").map(item => JSON.parse(item.message));
-        // These entries match the new source exactly: only the subset check can reject them.
         writeFileSync(baseline, rows.map(row => JSON.stringify({ file: "fixture.test.tsx", test: row.test, identity: row.identity })).join("\n") + "\n");
         if (change === "rekeyed entry") writeFileSync(resolve(dir, directory, "rekey.jsonl"), JSON.stringify({
           file: entry.file, test: entry.test, from: entry.identity, to: rows[0].identity,
@@ -309,7 +306,6 @@ for (const change of ["dependency", "moved", "mutation"]) {
   });
 }
 
-// T4448b: an edit to an owning test re-keys its assertion; only a one-to-one swap of the same assertion passes.
 const swapSources = {
   typescript: {
     base: 'import { expect, test } from "vitest"; test("t3779b_fixture", () => { expect(element.scrollWidth).toBe(10); });',

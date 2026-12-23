@@ -40,7 +40,10 @@ impl Module for Agents {
         if method == "agent.spawn" {
             crate::order::check_kind(&value, ctx.actor.kind == ActorKind::Agent)?;
         }
-        contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value)
+        let reply =
+            contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value);
+        self.shared.settle();
+        reply
     }
 }
 
@@ -918,17 +921,18 @@ impl Agents {
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn project_map(&self, _ctx: &Ctx) -> Result<contracts::project::ProjectMap, RpcError> {
         let project = self.shared.project_dir.clone();
         let git = self.shared.git.clone();
         // Reads files and runs git: off the async threads, and fresh on each call (P17).
-        let tracked = tokio::task::spawn_blocking(move || git.tracked_lines(&project))
+        let tracked = crate::lane::unlaned()
+            .joined(move || git.tracked_lines(&project))
             .await
             .map_err(|err| RpcError::internal(err.to_string()))?
             .map_err(RpcError::conflict)?;
         let project = self.shared.project_dir.clone();
-        tokio::task::spawn_blocking(move || crate::project_map::build(&project, tracked))
+        crate::lane::unlaned()
+            .joined(move || crate::project_map::build(&project, tracked))
             .await
             .map_err(|err| RpcError::internal(err.to_string()))
     }

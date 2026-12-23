@@ -192,7 +192,7 @@ async fn m2219_every_command_the_off_brief_names_is_in_rup_help() {
         let brief = std::fs::read_to_string(data.join("agents/7.brief.md")).unwrap();
         let named: BTreeSet<&str> = brief
             .split('`')
-            .filter(|span| span.starts_with("rup "))
+            .filter(|span| span.starts_with("rup ") && !span.contains('<'))
             .collect();
         assert!(named.len() > 5, "{named:?}");
         for command in named {

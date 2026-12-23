@@ -1,4 +1,3 @@
-#![allow(clippy::disallowed_methods)]
 use std::sync::Arc;
 
 use contracts::{Actor, agent::RemoveScope};
@@ -727,6 +726,7 @@ mod tests {
         method: &str,
         params: Value,
     ) -> Result<Value, RpcError> {
+        daemon.resync_view();
         let (events, _) = mpsc::unbounded_channel();
         let mut conn = Conn {
             attested: false,
@@ -819,6 +819,7 @@ mod tests {
     async fn n19_other_project_writes_during_removal() {
         progress(true).await;
     }
+    #[allow(clippy::disallowed_methods)]
     #[tokio::test]
     async fn n18_removal_commit_survives_restart() {
         use std::io::{BufRead, Write};

@@ -7,7 +7,7 @@ A `decide` Extension on [`@saadshahd/really`](https://www.npmjs.com/package/@saa
 | `stopJudge` | Does the last message ask the user something? (A7180b) | `stop-asks@1`, gated at 0.8 and 0.2 | ED11–ED14 |
 | `permissionAdvice` | Would the user allow this tool call? (PVA1) | `warden-wait@2` from really's lab; yes is one less the highest risk | ED15 |
 
-Each answer gives up after 5 s. The stop judge sends the model only the question sentences of a stop; the advisor sends the tool and its input, never the folder.
+Each answer gives up after 5 s. The stop judge sends the model the closing paragraph of the agent's last message; the advisor sends the tool and its input, never the folder.
 
 ## Settings
 

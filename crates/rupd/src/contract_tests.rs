@@ -231,12 +231,14 @@ async fn u4593_agent_inputs_resolve_before_dispatch() {
         [],
     )
     .unwrap();
+    daemon.resync_view();
     let actor = Actor {
         kind: ActorKind::Agent,
         id: "1".into(),
         parent: None,
     };
     db.execute_batch("INSERT INTO nodes(id,kind,name,ord) VALUES(2,'agent','me',1),(3,'agent','1',2),(4,'agent','name:Peer',3);").unwrap();
+    daemon.resync_view();
     for (selector, expected) in [
         ("me", "1"),
         ("name:me", "2"),
@@ -315,6 +317,7 @@ async fn u4593_agent_inputs_resolve_before_dispatch() {
     let daemon_sender = Actor::daemon().id;
     let named_daemon = format!("name:{daemon_sender}");
     db.execute("INSERT INTO nodes(id,kind,name,ord) VALUES(5,'agent','you',4),(6,'agent',?1,5),(7,'agent','ext:audit',6)", [&daemon_sender]).unwrap();
+    daemon.resync_view();
     for (from, to, expected_from, expected_to) in [
         ("Peer", "name:me", "1", "2"),
         ("1", "2", "1", "2"),
@@ -344,6 +347,7 @@ async fn u4593_unknown_and_ambiguous_agents_leave_no_trace() {
     let daemon = tests::daemon_in(dir.path());
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
     db.execute_batch("INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Peer',0),(2,'agent','Peer',1),(3,'workstream','Not an Agent',2);").unwrap();
+    daemon.resync_view();
     let before = daemon.touches.sequence().unwrap();
     let mut events = daemon.bus.subscribe();
     for (owner, code) in [
@@ -387,6 +391,7 @@ async fn u4593_selection_preserves_authority() {
         "INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Caller',0),(2,'agent','Peer',1);",
     )
     .unwrap();
+    daemon.resync_view();
     let (events, _) = mpsc::unbounded_channel();
     let mut conn = Conn {
         attested: false,
@@ -497,6 +502,7 @@ async fn a31_a_call_on_an_existing_id_changes_nothing() {
         [],
     )
     .unwrap();
+    daemon.resync_view();
     let before = tests::ask(&daemon, r#"{"id":1,"method":"rail.tree"}"#).await;
     assert_eq!(before["result"].as_array().unwrap().len(), 1);
 
@@ -529,6 +535,7 @@ async fn m14_unknown_terminal_is_not_found_before_forbidden() {
         [],
     )
     .unwrap();
+    daemon.resync_view();
     let (events, _) = mpsc::unbounded_channel();
     let mut conn = Conn {
         attested: false,
@@ -564,6 +571,7 @@ async fn m13_unknown_is_not_found_before_forbidden() {
         [],
     )
     .unwrap();
+    daemon.resync_view();
     let (events, _) = mpsc::unbounded_channel();
     let mut conn = Conn {
         attested: false,
@@ -597,6 +605,7 @@ async fn m14_an_agent_cannot_set_a_route_to_itself() {
     let daemon = crate::test_daemon(dir.path()).unwrap();
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
     db.execute_batch("INSERT INTO nodes(id,kind,name,ord,parent) VALUES(1,'workstream','m',0,NULL),(2,'agent','a',0,1),(3,'agent','b',1,1),(4,'workstream','g',1,NULL),(5,'agent','c',0,4);").unwrap();
+    daemon.resync_view();
     let (events, _) = mpsc::unbounded_channel();
     let mut conn = Conn {
         attested: false,
@@ -630,6 +639,7 @@ async fn m14_an_agent_sets_a_route_between_nodes_in_its_reach() {
     let daemon = crate::test_daemon(dir.path()).unwrap();
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
     db.execute_batch("INSERT INTO nodes(id,kind,name,ord,parent) VALUES(1,'workstream','m',0,NULL),(2,'agent','a',0,1),(3,'agent','b',1,1),(4,'workstream','g',1,NULL),(5,'agent','c',0,4);").unwrap();
+    daemon.resync_view();
     let (events, _) = mpsc::unbounded_channel();
     let mut conn = Conn {
         attested: false,
@@ -668,6 +678,7 @@ async fn m14_an_agent_cannot_replace_the_users_route() {
     let daemon = crate::test_daemon(dir.path()).unwrap();
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
     db.execute_batch("INSERT INTO nodes(id,kind,name,ord,parent) VALUES(1,'workstream','m',0,NULL),(2,'agent','a',0,1),(3,'agent','b',1,1);").unwrap();
+    daemon.resync_view();
     let (events, _) = mpsc::unbounded_channel();
     let mut conn = Conn {
         attested: false,
@@ -792,6 +803,7 @@ async fn cr1_a_name_resolves_to_its_one_continuation() {
     let daemon = tests::daemon_in(dir.path());
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
     db.execute_batch("INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Continues Once',0),(2,'agent','Continues Continues Twice',1),(3,'agent','Twice',2),(4,'agent','Continues Twice',3);").unwrap();
+    daemon.resync_view();
     let sent = send_note_from(&daemon, "user", "Once", "stop").await;
     assert_eq!(sent["to"], "1", "{sent}");
     let exact = send_note_from(&daemon, "user", "Twice", "stop").await;
@@ -810,6 +822,7 @@ async fn cr2_two_continuations_of_a_name_conflict_and_no_match_is_not_found() {
     let daemon = tests::daemon_in(dir.path());
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
     db.execute_batch("INSERT INTO nodes(id,kind,name,ord) VALUES(1,'agent','Continues Once',0),(2,'agent','Continues Continues Once',1),(3,'agent','Other',2);").unwrap();
+    daemon.resync_view();
     let send = |to: &'static str| {
         json!({"id":1,"method":"message.send","params":{"to":to,"kind":"note","body":"stop"}})
             .to_string()

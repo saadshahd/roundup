@@ -1,4 +1,3 @@
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub fn u3787f_panel_does_not_activate_main_window() {
     use tauri::Manager;
 
@@ -18,7 +17,7 @@ pub fn u3787f_panel_does_not_activate_main_window() {
     .unwrap();
     let before = main.outer_position().unwrap();
     let handle = app.handle().clone();
-    let worker = std::thread::spawn(move || {
+    let worker = agents::lane::thread("test", move || {
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let panel = native::CapturePanel::new(
                 handle.clone(),
@@ -53,7 +52,8 @@ pub fn u3787f_panel_does_not_activate_main_window() {
         }));
         handle.exit(i32::from(outcome.is_err()));
         outcome
-    });
+    })
+    .unwrap();
     assert_eq!(app.run_return(|_, _| {}), 0);
     worker.join().unwrap().unwrap();
 }

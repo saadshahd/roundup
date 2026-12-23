@@ -14,7 +14,7 @@ export const createRailPeek = (collapsed: Accessor<boolean>, region: () => Eleme
   const unpeek = () => setOpen(false);
   const peek = () => { if (collapsed()) setOpen(true); };
 
-  createEdgePeek({ edge: "leading", region, sensor: () => document.querySelector(STRIP), handle: HANDLE, state: { peeking, peek, unpeek } });
+  createEdgePeek({ edge: "leading", region, sensor: () => region()?.querySelector(STRIP) ?? null, handle: HANDLE, state: { peeking, peek, unpeek } });
 
   registerKeys({ kind: "app" }, [{ action: CHORDS["rail.close-peek"], searchable: false,
     when: press => !press.defaultPrevented && press.key === "Escape" && peeking() && !layerOpen(true),

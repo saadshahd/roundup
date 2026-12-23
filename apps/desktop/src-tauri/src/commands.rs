@@ -209,9 +209,9 @@ async fn update_core<R: Runtime>(
 
 /// FS5979: the branch the live App's source checkout is on.
 #[tauri::command]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn fork_branch() -> Result<String, RpcError> {
-    tokio::task::spawn_blocking(|| fork::branch(&fork::checkout()))
+    agents::lane::unlaned()
+        .joined(|| fork::branch(&fork::checkout()))
         .await
         .map_err(RpcError::internal)
 }
@@ -224,17 +224,16 @@ fn fork_colour(identity: State<'_, fork_app::Identity>) -> Option<contracts::dat
 
 /// AI7152d, AI7152e: the Forks under `$ROUNDUP_HOME/forks` with the App each collides with.
 #[tauri::command]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn fork_list() -> Result<Vec<contracts::identity::ForkListed>, RpcError> {
     let home = fork::home(|name| std::env::var_os(name))
         .ok_or_else(|| RpcError::internal("no home folder for the Fork"))?;
-    tokio::task::spawn_blocking(move || contracts::identity::listed(&home.join("forks")))
+    agents::lane::unlaned()
+        .joined(move || contracts::identity::listed(&home.join("forks")))
         .await
         .map_err(RpcError::internal)
 }
 
 /// AI7152e: rewrite one Fork's `fork.json` and remake its `.app`; its data is untouched.
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn edit_fork(
     path: String,
     name: Option<String>,
@@ -242,25 +241,26 @@ async fn edit_fork(
 ) -> Result<(), RpcError> {
     let home = fork::home(|name| std::env::var_os(name))
         .ok_or_else(|| RpcError::internal("no home folder for the Fork"))?;
-    tokio::task::spawn_blocking(move || {
-        let forks = home.join("forks");
-        let folder = std::path::PathBuf::from(path);
-        let before = contracts::identity::edit(&forks, &folder, name.as_deref(), colour)
-            .map_err(|message| RpcError::new(rpc::code::INVALID_PARAMS, message))?;
-        if let Some(old) = fork_app::file_name(&before) {
-            let _ = std::fs::remove_dir_all(folder.join(format!("{old}.app")));
-        }
-        // FA5980b: a failed remake leaves the rewritten `fork.json` and no bundle.
-        if let Err(error) = std::env::current_exe()
-            .map_err(|error| error.to_string())
-            .and_then(|binary| fork_app::make(&folder, &binary))
-        {
-            log::warn!("remake the Fork's .app: {error}");
-        }
-        Ok(())
-    })
-    .await
-    .map_err(RpcError::internal)?
+    agents::lane::unlaned()
+        .joined(move || {
+            let forks = home.join("forks");
+            let folder = std::path::PathBuf::from(path);
+            let before = contracts::identity::edit(&forks, &folder, name.as_deref(), colour)
+                .map_err(|message| RpcError::new(rpc::code::INVALID_PARAMS, message))?;
+            if let Some(old) = fork_app::file_name(&before) {
+                let _ = std::fs::remove_dir_all(folder.join(format!("{old}.app")));
+            }
+            // FA5980b: a failed remake leaves the rewritten `fork.json` and no bundle.
+            if let Err(error) = std::env::current_exe()
+                .map_err(|error| error.to_string())
+                .and_then(|binary| fork_app::make(&folder, &binary))
+            {
+                log::warn!("remake the Fork's .app: {error}");
+            }
+            Ok(())
+        })
+        .await
+        .map_err(RpcError::internal)?
 }
 
 /// AI7152e: the row's `Rename`.
@@ -277,7 +277,6 @@ async fn fork_recolour(path: String, colour: contracts::data::ForkColour) -> Res
 
 /// FS5979: makes the Fork with `data.fork` through an open Project's Daemon, then starts the branch's App on it.
 #[tauri::command]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn fork_make(
     state: State<'_, AppState>,
     name: String,
@@ -310,7 +309,8 @@ async fn fork_make(
         log::warn!("make the Fork's .app: {error}");
     }
     let checkout = fork::checkout();
-    tokio::task::spawn_blocking(move || fork::open(&checkout, &folder, &first))
+    agents::lane::unlaned()
+        .joined(move || fork::open(&checkout, &folder, &first))
         .await
         .map_err(RpcError::internal)?
 }

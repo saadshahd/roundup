@@ -23,7 +23,6 @@ def segment(content, node):
 def inventory(content, filename):
     tree = ast.parse(content, filename=filename)
     parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
-    # Follow assignments conservatively across scopes; ambiguous names need review.
     assignments = {}
     for assignment in ast.walk(tree):
         if not isinstance(assignment, (ast.Assign, ast.AnnAssign)):
@@ -59,7 +58,6 @@ def inventory(content, filename):
         owner = parents.get(node)
         while owner is not None and not isinstance(owner, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Module)):
             owner = parents.get(owner)
-        # The enclosing function and AST path distinguish identical assertions without line allowances.
         path = []
         child = node
         while child is not owner:
@@ -118,7 +116,6 @@ def inventory(content, filename):
                    scripts=sorted(set(scripts)), literalComparison=literal_comparison)
 
 
-# An identity comes from the file alone; the lint pairs an edited owner's identity with its baseline entry.
 for file in files:
     for row in inventory(file.read_text(), str(file.relative_to(root))):
         print(json.dumps(row, ensure_ascii=False))

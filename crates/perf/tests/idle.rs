@@ -11,7 +11,6 @@ use perf::measure::idle_window;
 use rusqlite::Connection;
 
 #[tokio::test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn ip7168c_the_idle_window_sees_a_write_and_the_cpu() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("project.db");
@@ -26,10 +25,11 @@ async fn ip7168c_the_idle_window_sees_a_write_and_the_cpu() {
         .unwrap();
     assert!(!quiet.wrote);
 
-    let commit = std::thread::spawn(move || {
+    let commit = agents::lane::thread("test", move || {
         std::thread::sleep(Duration::from_millis(150));
         writer.execute("INSERT INTO t VALUES (1)", []).unwrap();
-    });
+    })
+    .unwrap();
     let busy = idle_window(pid, &db, Duration::from_millis(500))
         .await
         .unwrap();

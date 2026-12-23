@@ -44,12 +44,11 @@ async fn a5_a_signal_updates_the_status_and_announces_it_once() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn a5_status_events_arrive_in_the_order_the_status_changed() {
     let f = std::sync::Arc::new(Fixture::running("sleep 30"));
     let node = f.spawn(None, None).await.unwrap();
     let mut events = f.bus.subscribe();
-    let reader = std::thread::spawn(move || {
+    let reader = agents::lane::thread("test", move || {
         let mut kinds = vec![];
         loop {
             match events.blocking_recv().expect("the reader keeps up").data {
@@ -58,7 +57,8 @@ async fn a5_status_events_arrive_in_the_order_the_status_changed() {
                 _ => {}
             }
         }
-    });
+    })
+    .unwrap();
     let signallers: Vec<_> = (0..4)
         .map(|_| {
             let (f, id) = (std::sync::Arc::clone(&f), node.id.clone());
