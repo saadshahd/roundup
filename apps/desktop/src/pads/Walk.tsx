@@ -38,7 +38,6 @@ const Marks = (props: { marks: readonly Tokens.Generic[] }) => <For each={props.
   return inner();
 }}</For>;
 
-/** A row is a plain button until its title measures cut; only then does a Tip wrap it, so the outline's first render builds no tooltip for a title that fits. The Tip stays once mounted, whatever the width later. */
 const Row = (props: { step: WalkStep; done: boolean; current: boolean; onPick: () => void }) => {
   const [ref, cut] = createCut();
   const [tipped, setTipped] = createSignal(false);
@@ -131,8 +130,6 @@ export const Walk = (props: { name: string; home?: string | null; text: string; 
 
   if (opened >= 0) untrack(() => remember(Math.min(opened, last) + 1));
 
-  // A Back that leaves at step 1 takes focus with it; the walk takes it back, so the keys keep working.
-  // The first run draws a step already at the top: writing scrollTop there forces a layout in the middle of the open (R9119a).
   let drawn = false;
 
   createEffect(() => stepAt(index()).text, text => {
@@ -144,7 +141,6 @@ export const Walk = (props: { name: string; home?: string | null; text: string; 
     drawn = true;
     queueMicrotask(measure);
   });
-  // The focus() forces a style recalculation of the whole window; it waits for the frame that paints the step (R9119a).
   createEffect(index, () => {
     requestAnimationFrame(() => setTimeout(() => { if (root?.isConnected && !root.contains(document.activeElement)) root.focus({ preventScroll: true }); }));
   });
@@ -165,7 +161,6 @@ export const Walk = (props: { name: string; home?: string | null; text: string; 
     const shift = Number.parseFloat(tokens.getPropertyValue("--space-4"));
 
     if (!(seconds > 0)) return;
-    // The step moves on `x`, which Motion leaves as `transform: none` at rest; a leftover `translateX(0px)` kept the step a layer of its own, and WKWebView drew the head's part of it black once PW10's fade dropped at the end of the scroll.
     motion = animate(slide, { opacity: [0, 1], x: [to > from ? shift : -shift, 0] }, { duration: seconds, ease: easingOutCurve(slide) });
   };
 

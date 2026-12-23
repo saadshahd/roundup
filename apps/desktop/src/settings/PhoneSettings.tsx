@@ -10,7 +10,6 @@ import { Icon } from "../ink/Icon";
 import { Switch } from "../ui/Switch";
 import { copy } from "./copy";
 
-/** PH2: the code lives until used or this long; the Mac drops it then. */
 const CODE_LIFETIME_MS = 1_800_000;
 
 const QrCode = (props: { text: string; label: string }) => {
@@ -22,7 +21,6 @@ const QrCode = (props: { text: string; label: string }) => {
   </svg>;
 };
 
-/** PH1, PH2: the switch, Add a phone (one code) and the signed-in phones with Sign out. */
 export const PhoneSettings = (props: { app: App; project: string; connectionOf?: ((path: string) => ConnectedProject | undefined) | undefined }) => {
   const calls = () => props.app.forProject(props.project);
   const [failure, setFailure] = createSignal<string | null>(null);
