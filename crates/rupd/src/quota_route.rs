@@ -28,19 +28,19 @@ impl Daemon {
             return;
         };
         self.agents.refresh_limits();
-        if !self.context.try_hand(id) {
+        if !self.rerouting.lock().insert(id.to_owned()) {
             return;
         }
         let Ok(day) = self.day() else {
-            self.context.release(id);
+            self.rerouting.lock().remove(id);
             return;
         };
-        let (id, watch) = (id.to_owned(), Arc::clone(&self.context));
+        let (id, rerouting) = (id.to_owned(), Arc::clone(&self.rerouting));
         tokio::spawn(async move {
             if let Err(err) = day.reroute(&id, until).await {
                 log::warn!("rupd: quota hand-off of {id}: {}", err.message);
             }
-            watch.release(&id);
+            rerouting.lock().remove(&id);
         });
     }
 }
@@ -67,8 +67,7 @@ async fn read_limits_every<D>(
 
 impl Day {
     async fn reroute(&self, id: &str, until: i64) -> Result<(), RpcError> {
-        let attempt = self.reports.attempt(id);
-        if self.reports.reported(id, attempt.as_deref()) {
+        if self.jobs.current_reported(id) {
             return Ok(());
         }
         let Some((engine, model)) = self.agents.note_quota_exhausted(id, until)? else {
@@ -106,7 +105,7 @@ impl Day {
             bus: self.bus.clone(),
             touches: self.touches(),
         };
-        let (text, carry) = crate::handoff::with_unread(self.reports.sender.get(), id, note.text);
+        let (text, carry) = crate::handoff::with_unread(self.jobs.sender.get(), id, note.text);
         let moved = |node: &contracts::agent::RailNode, details: &str| carry.moved(node, details);
         self.agents
             .start_reroute(&ctx, id, &pad, &text, Some(&moved))

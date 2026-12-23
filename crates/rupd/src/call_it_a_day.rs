@@ -19,7 +19,7 @@ impl Daemon {
             events: self.bus.subscribe(),
             bus: self.bus.clone(),
             reader: self.reader(),
-            reports: crate::context_handoff::Reports::new(self),
+            jobs: crate::jobs::Jobs::new(self),
         })
     }
 
@@ -33,7 +33,7 @@ impl Daemon {
             return Err(RpcError::not_found(&scope));
         }
         let index = crate::rail_index::RailIndex::new(&rail);
-        let reports = crate::context_handoff::Reports::new(self);
+        let jobs = crate::jobs::Jobs::new(self);
         let open_jobs: HashSet<String> = match self.sender.get() {
             Some(messages) => self
                 .agents
@@ -72,7 +72,7 @@ impl Daemon {
                     && index.is_under(n, &scope)
                     && self.agents.live_agent(&n.id)
                     && !open_jobs.contains(&n.id)
-                    && !reports.waiting(&n.id)
+                    && !jobs.waiting(&n.id)
                     && n.status().map(|s| s.kind) != Some(contracts::Kind::NeedsYou)
             })
             .map(|n| n.id.clone())
@@ -104,7 +104,7 @@ pub(crate) struct Day {
     pub(crate) events: rpc::Live,
     pub(crate) bus: rpc::Bus,
     pub(crate) reader: digest::Reader,
-    pub(crate) reports: crate::context_handoff::Reports,
+    pub(crate) jobs: crate::jobs::Jobs,
 }
 
 impl Day {
@@ -151,7 +151,7 @@ impl Day {
                         if busy.contains(&s.id) && s.status.kind == contracts::Kind::Idle =>
                     {
                         busy.remove(&s.id);
-                        if self.reports.waiting(&s.id) {
+                        if self.jobs.waiting(&s.id) {
                             continue;
                         }
                         self.ask(&s.id).await;
@@ -167,7 +167,7 @@ impl Day {
                             .cloned();
                         if let Some(id) = id {
                             due.remove(&id);
-                            if self.reports.waiting(&id) {
+                            if self.jobs.waiting(&id) {
                                 continue;
                             }
                             let ended = self.call("agent.stop", json!({"id": id})).await;

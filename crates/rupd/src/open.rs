@@ -138,7 +138,7 @@ impl Daemon {
             handoffs: Default::default(),
             unread: Default::default(),
             started_ms: provenance::now_ms(),
-            context: Default::default(),
+            rerouting: Default::default(),
             reports: Default::default(),
             guests: Default::default(),
             opened: Default::default(),

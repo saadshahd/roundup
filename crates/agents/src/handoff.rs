@@ -274,11 +274,6 @@ impl Agents {
         matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
     }
 
-    pub fn show_error(&self, id: &str, reason: &str) {
-        self.shared
-            .show_ci_status(id, contracts::Kind::Error, reason);
-    }
-
     pub fn pickable(&self, id: &str) -> Result<RailNode, RpcError> {
         let node = self.shared.node(id)?;
         if self.is_door(id) || node.kind() != NodeKind::Agent {
