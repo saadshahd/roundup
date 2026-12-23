@@ -87,6 +87,7 @@ class E14(unittest.TestCase):
             rows = module["tests"]
             self.assertEqual([r["status"] for r in rows], ["passed", "failed"])
             self.assertTrue(all(r["end"] >= r["start"] > 0 for r in rows))
+            self.assertEqual([len(r["errors"]) for r in rows], [0, 1])
             with self.assertRaisesRegex(ValueError, "web module failed"):
                 observer.web_rows(report)
 

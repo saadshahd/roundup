@@ -57,8 +57,12 @@ impl Fx {
             .unwrap();
             std::fs::write(ext.join("index.mjs"), module(prefix)).unwrap();
         }
+        let daemon = Attested::start(&base, "proj", |_| {});
+        for (folder, _) in folders {
+            daemon.set_on(folder, true).await;
+        }
         Self {
-            daemon: Attested::start(&base, "proj", |_| {}),
+            daemon,
             base,
             _root: root,
         }

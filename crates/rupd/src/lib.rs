@@ -169,6 +169,7 @@ pub struct Daemon {
     /// H7200b: handoffs whose caller ends after its reply.
     handoffs: parking_lot::Mutex<Vec<handoff::Pending>>,
     unread: unread::Unread,
+    started_ms: i64,
     /// CC1: each Agent's latest context size, and the Agents mid hand-off.
     context: Arc<context_handoff::ContextWatch>,
     reports: route::marks::Marks,

@@ -142,6 +142,7 @@ impl Daemon {
             attest_secret: Default::default(),
             handoffs: Default::default(),
             unread: Default::default(),
+            started_ms: provenance::now_ms(),
             context: Default::default(),
             reports: Default::default(),
             guests: Default::default(),
@@ -497,6 +498,14 @@ impl agents::Wiring for DaemonWiring {
 
     fn set_engine_off(&self, engine: &str, off: bool) -> Result<(), RpcError> {
         data::write_engine_off(&self.naming.lock(), engine, off).map_err(RpcError::internal)
+    }
+
+    fn engine_order(&self) -> Result<Vec<String>, RpcError> {
+        data::read_engine_order(&self.naming.lock()).map_err(RpcError::internal)
+    }
+
+    fn set_engine_order(&self, order: &[String]) -> Result<(), RpcError> {
+        data::write_engine_order(&self.naming.lock(), order).map_err(RpcError::internal)
     }
 
     fn note_start(&self, engine: &str, at: i64) -> Result<(), RpcError> {

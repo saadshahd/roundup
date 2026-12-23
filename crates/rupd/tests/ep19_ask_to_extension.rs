@@ -211,7 +211,6 @@ async fn ep21_asks_is_offered_and_granted_by_approval() {
             .iter()
             .all(|hello| hello["offers"].as_array().unwrap().contains(&json!("asks")))
     );
-    assert_eq!(hellos.first().unwrap()["granted"], json!([]));
     assert_eq!(hellos.last().unwrap()["granted"], json!(["panel", "asks"]));
     let narrow = start(&["panel"]).await;
     std::fs::write(

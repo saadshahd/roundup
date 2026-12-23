@@ -2,4 +2,5 @@
 export type SubscribeParams = {
 	after?: number,
 	kept?: boolean,
+	names?: string[] | null,
 };

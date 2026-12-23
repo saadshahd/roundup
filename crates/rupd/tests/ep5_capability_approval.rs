@@ -26,10 +26,21 @@ impl Fx {
         let project = base.join("proj");
         let extensions = base.join("home/.roundup/extensions");
         std::fs::create_dir_all(&extensions).unwrap();
-        for (folder, name, uses) in folders {
-            write_ext(&extensions, &project, folder, name, uses);
+        for (folder, name, _) in folders {
+            write_ext(&extensions, &project, folder, name, &[]);
         }
         let daemon = Attested::start(&base, "proj", |command| fake_claude(command, &base));
+        for (folder, name, uses) in folders {
+            daemon.set_on(folder, true).await;
+            write_ext(&extensions, &project, folder, name, uses);
+            daemon
+                .capabilities(folder, |row| {
+                    let listed = row["asked"].as_array().unwrap();
+                    listed.len() == uses.len()
+                        && uses.iter().all(|use_| listed.contains(&json!(use_)))
+                })
+                .await;
+        }
         Self {
             daemon,
             project,
@@ -119,7 +130,7 @@ async fn ep5_an_extension_asking_panel_is_granted_it_only_after_an_attested_appr
             "run"
         ])
     );
-    let waiting = json!({"dir": "hum", "name": "hum", "asked": ["panel"], "granted": [], "waiting": ["panel"], "switch": false});
+    let waiting = json!({"dir": "hum", "name": "hum", "asked": ["panel"], "granted": [], "waiting": ["panel"], "switch": true});
     fx.daemon.capabilities("hum", |row| *row == waiting).await;
     fx.daemon.approve("hum", "hum", &["panel"]).await.unwrap();
     fx.hello_granted("hum", &["panel"]).await;

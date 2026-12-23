@@ -1,13 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
-#[path = "support/fake_github.rs"]
-mod fake_github;
-
+use crate::fake_github;
 use std::process::Command;
 use std::time::Duration;
 

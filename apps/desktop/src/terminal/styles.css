@@ -465,3 +465,27 @@
   caret-color: var(--transparent);
   background: var(--transparent);
 }
+
+.gpu-terminal-failed-mount {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background-color: var(--terminal-background);
+}
+
+.gpu-terminal-failed {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  color: var(--text);
+}
+
+.gpu-terminal-failed p {
+  margin: 0;
+}
+
+.gpu-terminal-failed-actions {
+  display: flex;
+  gap: var(--space-4);
+}

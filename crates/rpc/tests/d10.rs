@@ -54,6 +54,7 @@ async fn d10_an_event_saved_without_its_number_is_sent_with_it() {
         .subscribe_after(contracts::SubscribeParams {
             after: None,
             kept: true,
+            names: None,
         })
         .unwrap();
     let line = kept.next_published().await.unwrap().line();

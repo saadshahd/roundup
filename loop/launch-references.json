@@ -179,6 +179,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rup/tests/xm29.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "packages/contracts/generated/ci/CiPayload.ts": {
     "cleanup": "Generated doc comment naming `rupd --ci`; it launches nothing.",
     "data": "Generated type; starts no Daemon and resolves no data directory.",
@@ -386,6 +391,11 @@
     "kind": "reference"
   },
   "crates/rup/tests/actions.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
+  "crates/rup/tests/af26_reports_off.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
