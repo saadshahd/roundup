@@ -2,18 +2,14 @@ use super::*;
 use std::io::Write;
 
 impl Daemon {
-    /// `dir` is the Project's data folder (N1); it is created if missing. The Project folder is
-    /// taken as its parent. The Watchers are the background tasks `serve` starts.
     pub fn open(dir: &Path) -> Result<(Self, Watchers), OpenError> {
         Self::open_in(dir.parent().unwrap_or(dir), dir)
     }
 
-    /// Open `project`, keeping its data in `data` (N1); obsolete local data is refused.
     pub fn open_project(project: &Path, data: &Path) -> Result<(Self, Watchers), OpenError> {
         Self::open_observed(project, data, Observers::from_env())
     }
 
-    /// `open_project` with the environment already read into `observers`.
     pub fn open_observed(
         project: &Path,
         data: &Path,
@@ -46,7 +42,6 @@ impl Daemon {
         Self::open_stores(project, dir, Observers::from_env(), |agents| agents)
     }
 
-    /// Open the stores with `configure` applied to the Agents, and subscribe the Watchers.
     pub(crate) fn open_stores(
         project: &Path,
         dir: &Path,
@@ -180,7 +175,6 @@ impl Daemon {
             agents_module,
             messages_env(&observers, Arc::clone(&daemon.touches)),
         )?);
-        // B50: every Message to an Agent is written to the Agent's Claude inbox; its transcript confirms it.
         opened.set_inbox(agents.clone());
         opened.set_rail(agents.clone());
         let recording = Arc::downgrade(&opened);
@@ -203,8 +197,6 @@ impl Daemon {
         daemon.register(agents);
         daemon.register(terminals);
         let messages_at = begun.elapsed();
-        // R3696c: the retained open total cannot distinguish image IO from store initialization.
-        // Emit once, after the measured work, into perf's existing startup log.
         let _ = writeln!(
             std::io::stderr(),
             "startup: stores {}",
@@ -220,7 +212,6 @@ impl Daemon {
         Ok((daemon, watchers))
     }
 
-    /// Subscribe every watcher to the Bus now, so no Event between `open` and `serve` is lost.
     pub(crate) fn watchers(&self) -> Result<Watchers, OpenError> {
         Ok(Watchers {
             programs: self.terminals.subscribe_status(),
@@ -277,7 +268,6 @@ impl Daemon {
 
 #[cfg(feature = "test-support")]
 impl Daemon {
-    /// U4593 seeds a controlled Agent observation without starting a program.
     pub fn set_agent_status_for_test(&self, id: &str, kind: contracts::Kind) {
         self.agents.set_status_for_test(
             id,
@@ -293,8 +283,6 @@ impl Daemon {
 }
 
 impl Daemon {
-    /// HU83: make the Project's Spare Worktrees ready without holding up the Daemon's start; G2d:
-    /// and keep its remote refs fresh.
     pub fn keep_spares(&self) {
         let agents = Arc::clone(&self.agents);
         agents.refresh_on_open();
@@ -306,13 +294,10 @@ impl Daemon {
         tokio::spawn(async move { agents.save_drafts().await });
     }
 
-    /// RM9142d: delete the folders a removal set aside and the last Daemon did not finish.
     pub fn delete_leftover_worktrees(&self) {
         self.agents.delete_leftover_worktrees();
     }
 
-    /// Attach the Terminal owners that outlived the previous Daemon (A12a) and return the
-    /// sockets their programs still call, for the caller to serve beside its own.
     pub async fn reattach_owners(&self) -> Result<Vec<std::path::PathBuf>, RpcError> {
         self.agents.reattach_owners().await;
         self.sender
@@ -324,8 +309,6 @@ impl Daemon {
     }
 }
 
-/// The Daemon's background tasks, owned by value from `open` until `serve` starts each once.
-/// Each owns the receiver it was subscribed with at `open`.
 pub struct Watchers {
     programs: tokio::sync::broadcast::Receiver<Arc<terminal::Change>>,
     waits: rpc::Live,
@@ -344,8 +327,6 @@ pub struct Watchers {
 }
 
 impl Watchers {
-    /// Start every watcher in one set. A watcher that ends while the set lives has failed: the
-    /// Bus it follows closes only when the Daemon is gone.
     pub(crate) fn spawn(self, daemon: &Daemon) -> tokio::task::JoinSet<()> {
         let mut set = tokio::task::JoinSet::new();
         let todos = Arc::clone(&daemon.todos);
@@ -436,7 +417,6 @@ impl Watchers {
         set
     }
 
-    /// A test's own watcher, started with the others.
     #[cfg(test)]
     pub(crate) fn also(&mut self, task: impl std::future::Future<Output = ()> + Send + 'static) {
         self.extra.push(Box::pin(task));
@@ -458,7 +438,6 @@ fn open_digests(dir: &Path, observers: &Observers) -> rusqlite::Result<messages:
 
 #[cfg(test)]
 impl Daemon {
-    /// `open_stores` with its watchers dropped, for a test of one request.
     pub(crate) fn open_stores_idle(
         project: &Path,
         dir: &Path,
@@ -467,13 +446,11 @@ impl Daemon {
         Self::open_stores(project, dir, Observers::from_env(), configure).map(|(daemon, _)| daemon)
     }
 
-    /// Run the watchers on the current runtime for as long as it lives.
     pub(crate) fn watch(&self, watchers: Watchers) {
         watchers.spawn(self).detach_all();
     }
 }
 
-/// What Agents take from the Daemon: Naming settings, Context text and Messages (A4452a).
 struct DaemonWiring {
     naming: Arc<parking_lot::Mutex<rusqlite::Connection>>,
     todos: Arc<todos::Todos>,

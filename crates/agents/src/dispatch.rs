@@ -37,6 +37,9 @@ impl Module for Agents {
                 "the Agents were configured after sharing",
             ));
         }
+        if method == "agent.spawn" {
+            crate::order::check_kind(&value, ctx.actor.kind == ActorKind::Agent)?;
+        }
         contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value)
     }
 }
@@ -527,12 +530,14 @@ impl Agents {
             let stop = payload.get("hook_event_name").and_then(|e| e.as_str()) == Some("Stop");
             let agy_stop = crate::agy::owns(&payload)
                 && payload.get("hookEventName").and_then(|e| e.as_str()) == Some("Stop");
-            shared.observe(
-                ctx.actor.clone(),
-                &id,
-                &attempt,
-                Observation::Signal(payload),
-            )?;
+            shared
+                .observe_in_lane(
+                    ctx.actor.clone(),
+                    &id,
+                    &attempt,
+                    Observation::Signal(payload),
+                )
+                .await?;
             if stop {
                 shared.wake_table_read(&id);
             }

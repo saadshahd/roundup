@@ -1,19 +1,10 @@
-//! The one table of what the Daemon does for each method: whose identity it runs under, which
-//! guard precedes it, which effect follows it and how Auto serializes it. Every reader calls
-//! `policy`; no other file compares a method name. A name missing here is METHOD_NOT_FOUND.
-
-/// Whose identity a request runs under.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Actor {
-    /// The connection's own.
     Connection,
-    /// The caller's process identity (`action_actor`), settled by the wire reader (Z6395a).
     Caller,
-    /// A Terminal writer's: only an Agent process changes the identity.
     TerminalWriter,
 }
 
-/// A method the router answers without `route_inner`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Entry {
     Routed,
@@ -21,28 +12,22 @@ pub(crate) enum Entry {
     Ping,
 }
 
-/// The guard that runs before the module is called, or the handler that replaces the call.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Gate {
     None,
     UserOnly,
-    /// HU102: the user, or the Extension that asked the Todo's open question.
     UserOrAsker,
-    /// EP1: only a connection that sent the start's secret to `app.attest`.
     Attested,
     RefTarget,
     Workstream,
     OwnWorkstream,
     Owner,
-    /// M13: a Terminal an Agent may read.
     Terminal,
-    /// M13 for a Door's read of a child's Terminal.
     ChildRead,
     Show,
     Open,
     RouteSet,
     TerminalWrite,
-    /// PH4: the App's size for a Terminal a phone may have open.
     TerminalResize,
     RemoveSelection,
     RailRemove,
@@ -50,7 +35,6 @@ pub(crate) enum Gate {
     Spawn,
 }
 
-/// The effect that follows a call.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum After {
     None,
@@ -62,18 +46,14 @@ pub(crate) enum After {
     RailRemove,
     PadDelete,
     PadPick,
-    /// A7494a: a `mode` spawn starts the Mode it saved.
     Spawn,
-    /// HU5: an Extension hears the `taken` or `answered` the call caused.
     TodoNotice,
 }
 
-/// Whether Auto's gate serializes the call.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Serial {
     No,
     Yes,
-    /// Only a retained removal, which names an `operation`.
     Operation,
 }
 
@@ -134,12 +114,9 @@ pub(crate) struct Policy {
     pub(crate) entry: Entry,
     pub(crate) gate: Gate,
     pub(crate) after: After,
-    /// A call that can stop at the prompt-effect observer when an Agent makes it.
     pub(crate) observed: bool,
-    /// Auto tells its notices after the call.
     pub(crate) observes: bool,
     pub(crate) serial: Serial,
-    /// The wire reader dispatches it before it reads the next request.
     pub(crate) settles: bool,
     pub(crate) once: bool,
 }
@@ -156,7 +133,6 @@ const PLAIN: Policy = Policy {
     once: false,
 };
 
-/// Whether a person who has not joined yet may call `method`.
 pub(crate) fn open_to_unjoined(method: &str) -> bool {
     matches!(method, "share.join" | "share.knock" | "share.prove")
 }
@@ -180,7 +156,6 @@ pub(crate) fn read_pad_name(method: &str, params: &serde_json::Value) -> Option<
         .map(str::to_owned)
 }
 
-/// The row of `method`, or `None` for a name the Daemon does not serve.
 pub(crate) fn policy(method: &str) -> Option<&'static Policy> {
     TABLE
         .binary_search_by_key(&method, |row| row.0)
@@ -189,7 +164,6 @@ pub(crate) fn policy(method: &str) -> Option<&'static Policy> {
         .map(|row| &row.1)
 }
 
-/// Sorted by name, one row per method.
 #[rustfmt::skip]
 static TABLE: &[(&str, Policy)] = &[
     ("action.list", Policy { actor: Actor::Caller, ..PLAIN }),

@@ -96,7 +96,7 @@ pub(super) fn next_step(spec: &Spec, message: &str) -> Option<String> {
     if spec.offered.method != "agent.spawn" {
         return None;
     }
-    if message.contains("missing field `kind`") {
+    if message.contains("`order.kind`") {
         return Some(
             "name the order's `kind`: `work` or `clarification`; see `rup help agent spawn`"
                 .to_owned(),

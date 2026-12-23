@@ -1,5 +1,3 @@
-//! App access to Daemon launches and global preferences.
-
 use crate::Unpoisoned;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -17,24 +15,19 @@ use tokio::time::timeout;
 use crate::config::Config;
 
 const STDERR_LINES_KEPT: usize = 20;
-/// A grandchild that inherited the Daemon's stderr can hold the pipe open after the Daemon is gone.
 const STDERR_DRAIN_BOUND: Duration = Duration::from_secs(1);
 
 pub struct Started {
     pub client: Client,
-    /// Kept open and never written: its closing is how the Daemon learns the App is gone (D1).
     pub stdin: ChildStdin,
     pub child: Child,
     pub socket: OwnedSocket,
     pub secret: Secret,
 }
 
-/// EP1: what rupd wrote at start. Only this App holds it, in memory; it is never logged or
-/// passed on, so `Debug` is not derived.
 #[derive(Clone)]
 pub struct Secret(Arc<str>);
 
-/// `rupd-bound `, 64 hex digits of the secret and a newline.
 const BOUND_LINE: usize = 11 + 64 + 1;
 
 impl Secret {
@@ -47,8 +40,6 @@ impl Secret {
         Ok(Self(String::from_utf8_lossy(secret).into()))
     }
 
-    /// A connection to `socket` whose first call is `app.attest`, so it holds the Daemon's trust in
-    /// this App.
     pub async fn connect(
         &self,
         socket: &Path,
@@ -71,8 +62,6 @@ impl Secret {
     }
 }
 
-/// The socket file this App's Daemon creates; removed when the App is done with the Daemon, so a
-/// crashed Daemon's leftover path never makes the next run's bind fail.
 pub struct OwnedSocket(PathBuf);
 
 impl OwnedSocket {
@@ -111,9 +100,6 @@ impl StderrTail {
     }
 }
 
-/// The `rupd <project> --attached` launch on `socket`. CH7077b: an installed build's Daemon gets
-/// none of a checkout's variables, so it runs the `rup` and sidecar of its own bundle; CH7077c:
-/// Dev's keeps its Terminals in its own herdr-core session.
 fn command(config: &Config, project: &Path, socket: &Path, data_dir: Option<&Path>) -> Command {
     let mut command = Command::new(&config.rupd_bin);
     command
@@ -135,8 +121,6 @@ fn command(config: &Config, project: &Path, socket: &Path, data_dir: Option<&Pat
     command
 }
 
-/// Starts `rupd <project> --attached` on `socket` and returns once it answers `daemon.ping`.
-/// `data_dir` is the App's data folder, where the Daemon keeps the Project's data (N1).
 pub async fn start(
     config: &Config,
     project: &Path,
@@ -176,13 +160,10 @@ pub async fn start(
     if let Err(err) = child.kill().await {
         log::warn!(target: "roundup::shell", "stop refused Daemon: IO {:?}", err.kind());
     }
-    // The drain ends when the pipe closes; if it does not, the tail is as complete as it will get.
     let _ = timeout(STDERR_DRAIN_BOUND, drain).await;
     Err(RpcError::internal(failure_text(&failure, &tail.text())))
 }
 
-/// The error's first line is all the App shows, so it leads with the Daemon's last stderr line
-/// (its cause) and then the failure; the whole tail follows on the lines after it (S6123a).
 fn failure_text(failure: &str, tail: &str) -> String {
     match tail.lines().rev().find(|line| !line.trim().is_empty()) {
         Some(last) => format!("{}; rupd {failure}\n{tail}", last.trim()),
@@ -195,7 +176,6 @@ pub struct End {
     pub gone: tokio::sync::oneshot::Sender<()>,
 }
 
-/// Calls `on_exit` with the Daemon's exit code, `None` when a signal ended it.
 pub fn watch_exit(
     mut child: Child,
     on_exit: impl FnOnce(Option<i32>) + Send + 'static,
@@ -244,7 +224,6 @@ fn describe(status: ExitStatus) -> String {
     )
 }
 
-/// STARTUP.md's notification permits a connection attempt; only ping proves readiness.
 async fn connect_after_bound(
     mut stdout: ChildStdout,
     socket: &Path,
@@ -403,7 +382,6 @@ pub(crate) mod tests {
         assert_eq!(session(&source), None);
     }
 
-    // Keep attempted launches at the audited Daemon owner, using only the caller's temp folder.
     #[allow(
         clippy::disallowed_methods,
         reason = "a test thread is not the main thread"
