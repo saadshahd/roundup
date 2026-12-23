@@ -127,18 +127,32 @@ const nativeCommandPriority = <K extends NativeCommand>(
 export const createNativeCaller = (): NativeCaller => {
   const queue = new PQueue({ concurrency: 1 });
   let scrollEpoch = 0;
+  let attachFailed = false;
 
   const call: NativeCaller["call"] = (command, args) => {
     const isScroll = command === "gpu_terminal_mouse" && isScrollMouseArgs(args);
     const epoch = scrollEpoch;
 
     const task = async (): Promise<NativeCommandMap[typeof command]["result"]> => {
-      if (isScroll && epoch !== scrollEpoch) {
+      const gated = command !== "gpu_terminal_attach" && command !== "gpu_terminal_detach";
+
+      if ((isScroll && epoch !== scrollEpoch) || (gated && attachFailed)) {
         // SAFETY: a scroll mouse command's result is void, so the dropped task resolves with the value it would have.
         return undefined as NativeCommandMap[typeof command]["result"];
       }
 
-      return callNativeNow(command, args);
+      if (command !== "gpu_terminal_attach") return callNativeNow(command, args);
+
+      try {
+        const result = await callNativeNow(command, args);
+
+        attachFailed = false;
+
+        return result;
+      } catch (error) {
+        attachFailed = true;
+        throw error;
+      }
     };
 
     return queue.add(task, { priority: nativeCommandPriority(command, args) });

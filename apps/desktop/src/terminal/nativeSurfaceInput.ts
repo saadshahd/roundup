@@ -133,7 +133,7 @@ export const createNativeFocusQueue = (
       queue.clear();
 
       void queue.add(async () => {
-        if (pendingAttach) await pendingAttach;
+        if (pendingAttach && (await pendingAttach) === false) return;
 
         if (token !== seq || !canRun()) return;
 

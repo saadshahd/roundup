@@ -6,6 +6,7 @@ import { answerOf } from "../app/seam";
 import { failureOf } from "../app/failureOf";
 import { BusyButton } from "../ui/BusyButton";
 import { Icon } from "../ink/Icon";
+import { Switch } from "../ui/Switch";
 import { SettingsGroup } from "./SettingsShell";
 import { createMessageToast } from "../ink/messageToast";
 import type { ConnectedProject } from "../state/connectedProject";
@@ -85,6 +86,10 @@ export const AllExtensions = (props: { connection: ConnectedProject; extensions:
     await app.rpc("extension.update", { id: staged.id });
   });
 
+  const turn = (row: ExtensionRow, on: boolean) => run(async () => {
+    await app.rpc("extension.setOn", { dir: row.dir, on });
+  });
+
   const clear = (row: ExtensionRow) => run(async () => {
     const bundled = row.source === "bundled";
 
@@ -97,13 +102,13 @@ export const AllExtensions = (props: { connection: ConnectedProject; extensions:
     <SettingsGroup name={copy.allExtensions} action={<BusyButton kind="icon" class="word" aria-label={copy.addExtension} aria-expanded={sourceOpen() ? "true" : "false"} busyLabel={copy.addingExtension} onClick={addOrOpen}><Icon name="plus" /></BusyButton>}>
       <For each={rows()} keyed={false}>{row => <div class="extension-row">
         <div class="extension-head">
-          <span>{row().name}</span>
+          <Switch checked={row().on} onCheckedChange={on => void turn(row(), on)}>{row().name}</Switch>
           <span>
             <Show when={row().source === "installed" && row().chosen}><BusyButton kind="icon" class="word" aria-label={copy.updateExtension} busyLabel={copy.updatingExtension} onClick={() => update(row())}><Icon name="download" /></BusyButton></Show>
             <BusyButton kind="icon" class="word" aria-label={row().source === "bundled" ? copy.resetExtension : copy.removeExtension} busyLabel={copy.removing} onClick={() => clear(row())}><Icon name={row().source === "bundled" ? "rotate-ccw" : "trash"} /></BusyButton>
           </span>
         </div>
-        <p class="extension-description">{copy.extensionFacts(copy.extensionSource[row().source], row().version, row().on ? copy.extensionOn : copy.extensionOff, row().chosen ? null : copy.extensionShadowed)}</p>
+        <p class="extension-description">{copy.extensionFacts(copy.extensionSource[row().source], row().version, row().chosen ? null : copy.extensionShadowed)}</p>
         <Show when={row().value}>{line => <p class="extension-description">{line()}</p>}</Show>
       </div>}</For>
       <Show when={sourceOpen()}><div class="extension-row">

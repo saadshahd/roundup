@@ -53,8 +53,7 @@ impl Host {
         print: &str,
         manifest: &manifest::Manifest,
     ) -> bool {
-        let switch = !manifest.settings.is_empty() || self.ships(folder);
-        if !switch || Self::is_on(daemon, folder) {
+        if Self::is_on(daemon, folder) {
             return false;
         }
         self.remember(folder, print.to_owned(), Some(manifest));

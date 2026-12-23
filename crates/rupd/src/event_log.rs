@@ -449,6 +449,136 @@ mod tests {
         );
     }
 
+    fn mixed(bus: &Bus, count: u64) {
+        for n in 0..count {
+            let data = match n % 3 {
+                0 => EventData::RailChanged,
+                1 => EventData::ConfigChanged,
+                _ => EventData::PhoneChanged,
+            };
+            bus.emit(Actor::user(), data);
+        }
+    }
+
+    fn names(list: &[&str]) -> Option<Vec<String>> {
+        Some(list.iter().map(|name| (*name).to_owned()).collect())
+    }
+
+    async fn take(sub: &mut rpc::Subscription, count: usize) -> Vec<(u64, String)> {
+        let mut out = Vec::new();
+        for _ in 0..count {
+            let event = tokio::time::timeout(std::time::Duration::from_secs(5), sub.next())
+                .await
+                .unwrap()
+                .unwrap();
+            let json = serde_json::to_value(&event).unwrap();
+            out.push((
+                event.seq.unwrap(),
+                json["name"].as_str().unwrap().to_owned(),
+            ));
+        }
+        out
+    }
+
+    #[tokio::test]
+    async fn ern11665a_replay_holds_only_the_listed_names() {
+        let dir = project();
+        let bus = open(dir.path());
+        mixed(&bus, 50);
+        let mut sub = bus
+            .subscribe_after(contracts::SubscribeParams {
+                after: None,
+                kept: true,
+                names: names(&["rail.changed", "config.changed"]),
+            })
+            .unwrap();
+        assert_eq!(sub.head(), 50);
+        let want: Vec<u64> = (1..=50).filter(|n| (n - 1) % 3 != 2).collect();
+        let got = take(&mut sub, want.len()).await;
+        assert_eq!(got.iter().map(|(seq, _)| *seq).collect::<Vec<_>>(), want);
+        assert!(got.iter().all(|(_, name)| name != "phone.changed"));
+        bus.emit(Actor::user(), EventData::PhoneChanged);
+        assert_eq!(take(&mut sub, 1).await[0].0, 51);
+    }
+
+    #[tokio::test]
+    async fn ern11665a_names_with_after_resumes_filtered_and_head_is_unchanged() {
+        let dir = project();
+        let bus = open(dir.path());
+        mixed(&bus, 50);
+        let mut sub = bus
+            .subscribe_after(contracts::SubscribeParams {
+                after: Some(30),
+                kept: false,
+                names: names(&["rail.changed"]),
+            })
+            .unwrap();
+        assert_eq!(sub.head(), 50);
+        let want: Vec<u64> = (31..=50).filter(|n| (n - 1) % 3 == 0).collect();
+        let got = take(&mut sub, want.len()).await;
+        assert_eq!(got.iter().map(|(seq, _)| *seq).collect::<Vec<_>>(), want);
+        bus.emit(Actor::user(), EventData::ConfigChanged);
+        assert_eq!(
+            take(&mut sub, 1).await[0],
+            (51, "config.changed".to_owned())
+        );
+
+        let mut live = bus
+            .subscribe_after(contracts::SubscribeParams {
+                after: None,
+                kept: false,
+                names: names(&["rail.changed"]),
+            })
+            .unwrap();
+        bus.emit(Actor::user(), EventData::PhoneChanged);
+        assert_eq!(take(&mut live, 1).await[0].0, 52);
+        let mut none = bus
+            .subscribe_after(contracts::SubscribeParams {
+                after: None,
+                kept: true,
+                names: Some(Vec::new()),
+            })
+            .unwrap();
+        bus.emit(Actor::user(), EventData::PhoneChanged);
+        assert_eq!(take(&mut none, 1).await[0].0, 53);
+    }
+
+    #[test]
+    fn ern11665a_an_unknown_name_fails_invalid_params_and_sends_nothing() {
+        let dir = project();
+        let bus = open(dir.path());
+        mixed(&bus, 3);
+        let err = bus
+            .subscribe_after(contracts::SubscribeParams {
+                after: None,
+                kept: true,
+                names: names(&["rail.changed", "no.such"]),
+            })
+            .err()
+            .unwrap();
+        assert_eq!(err.code, code::INVALID_PARAMS);
+        assert!(err.message.contains("no.such"), "{}", err.message);
+    }
+
+    #[tokio::test]
+    async fn ern11665a_no_names_replays_every_kind() {
+        let dir = project();
+        let bus = open(dir.path());
+        mixed(&bus, 9);
+        let mut sub = bus
+            .subscribe_after(contracts::SubscribeParams {
+                after: None,
+                kept: true,
+                names: None,
+            })
+            .unwrap();
+        let got = take(&mut sub, 9).await;
+        assert_eq!(
+            got.iter().map(|(seq, _)| *seq).collect::<Vec<_>>(),
+            (1..=9).collect::<Vec<_>>()
+        );
+    }
+
     #[test]
     fn d10_the_table_keeps_the_window_and_is_trimmed_once_per_slack() {
         let dir = project();
@@ -491,6 +621,7 @@ mod tests {
             .subscribe_after(contracts::SubscribeParams {
                 after: Some(oldest - 2),
                 kept: false,
+                names: None,
             })
             .err()
             .unwrap();
@@ -513,7 +644,8 @@ mod tests {
         assert!(
             bus.subscribe_after(contracts::SubscribeParams {
                 after: Some(oldest - 1),
-                kept: false
+                kept: false,
+                names: None
             })
             .is_ok()
         );
@@ -521,6 +653,7 @@ mod tests {
             .subscribe_after(contracts::SubscribeParams {
                 after: Some(highest + 1),
                 kept: false,
+                names: None,
             })
             .err()
             .unwrap();

@@ -67,14 +67,14 @@ fn fb10_the_stamp_follows_a_commit_after_pack_refs() {
     );
     git(&tree, &["pack-refs", "--all"]);
     for dir in [repo.path(), tree.as_path()] {
-        let before = build_stamp::stamp(dir);
+        let before = build_stamp::stamp(dir, 12);
         assert_eq!(before, head(dir));
         git(dir, &["commit", "-q", "--allow-empty", "-m", "next"]);
         let loose = build_stamp::rerun_paths(dir)
             .into_iter()
             .any(|p| p.ends_with("refs/heads/main") || p.ends_with("refs/heads/side"));
         assert!(loose, "the commit created the watched loose ref");
-        let after = build_stamp::stamp(dir);
+        let after = build_stamp::stamp(dir, 12);
         assert_eq!(after, head(dir));
         assert_ne!(before, after);
     }

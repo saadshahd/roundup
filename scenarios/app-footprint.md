@@ -4,7 +4,7 @@ Module: `apps/desktop/src` (`app/events.ts`, `scrollHover.ts`, `terminal/`, `sta
 
 Observed on `Roundup.app` `0.1.0-alpha.35538` after 22 min: the App and its WebContent held 1.26 GB (468 MB `IOSurface`, 463 MB `WebKit Malloc`, 69 `RemoteImageBufferSetProxy`), `requestAnimationFrame` ran in 30 of 36 timer ticks while idle, `work.json` held 185 `roundup:terminal-scrollback` entries (2.08 MB) and the Event replay held all 10,964 saved Events. No RPC or contract change.
 
-**FP11555a the replay holds a bounded set of Events.** Given a Daemon whose log holds 10,964 Events, 5,571 of them `agent.resourcesChanged` for 10 Agents, when `connectEvents` replays them and a `replay` listener subscribes, then it hears the latest `agent.resourcesChanged` of each Agent and every Event of another name, and the connection holds at most one `agent.resourcesChanged` per Agent, not 5,571; a listener subscribed before the replay still hears each Event once, in order. Test: `fp11555a_replay_keeps_the_latest_resources_changed_per_agent` in `apps/desktop/src/app/events.test.ts`.
+**FP11555a retired.** The App no longer holds `agent.resourcesChanged` samples: `events.subscribe` replays only the names the App reads (ERN11665b in `scenarios/event-replay-names.md`), so the bounded-replay clause has no subject.
 
 **FP11555b an idle App runs no per-frame work.** Given the App on its real page with 10 Agents and one shown Terminal, no pointer movement, no DOM change and no output for 2 s, when frames are counted, then no `requestAnimationFrame` callback runs and `document.elementFromPoint` is called 0 times. Given one DOM change, then the callbacks it needs run once and stop. Test: `fp11555b_an_idle_app_runs_no_animation_frame_callback` in `apps/desktop/src/fp11555_browser.test.ts`, counting through a wrapper installed before the App loads and first showing a moving page's callbacks, so a green run cannot mean the wrapper sees none. The cause is not yet known: the implementation PR names the caller of the idle callbacks on #11555 before it repairs.
 
@@ -16,6 +16,6 @@ Observed on `Roundup.app` `0.1.0-alpha.35538` after 22 min: the App and its WebC
 
 | Command | Pass | Failure row, one per failure |
 |---|---|---|
-| `pnpm --filter desktop exec vitest run -t fp11555` | exit 0, FP11555a–c selected | command, exit code, failed test or missing selection |
+| `pnpm --filter desktop exec vitest run -t fp11555` | exit 0, FP11555b–c selected | command, exit code, failed test or missing selection |
 | `loop/rules.sh scenario-ids` | exit 0 | command, exit code, duplicate heading |
 | `loop/rules.sh vocab` | exit 0 | command, exit code, offending name |

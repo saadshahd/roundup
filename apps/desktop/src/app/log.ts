@@ -20,7 +20,17 @@ export const appLog = {
   write: (message: string): void => send(WARN_LEVEL, message),
 };
 
-const describe = (what: string, cause: unknown): string => `${what}: ${cause instanceof Error ? cause.message : String(cause)}`;
+const causeText = (cause: unknown): string => {
+  if (cause instanceof Error) return cause.message;
+
+  if (cause instanceof Object && "message" in cause) {
+    return "code" in cause ? `${String(cause.code)} ${String(cause.message)}` : String(cause.message);
+  }
+
+  return String(cause);
+};
+
+const describe = (what: string, cause: unknown): string => `${what}: ${causeText(cause)}`;
 
 /** U8886a: a failure the code handles, written at warn with its raw cause; U8886d: a run of identical lines writes once. */
 export const logFailure = (what: string, cause: unknown): void => {

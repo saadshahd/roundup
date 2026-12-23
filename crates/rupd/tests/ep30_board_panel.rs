@@ -1,11 +1,5 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    dead_code,
-    unused_imports
-)]
+#![allow(dead_code, unused_imports)]
+
 include!("support/panel_host.rs");
 
 fn board_panel() -> Value {
