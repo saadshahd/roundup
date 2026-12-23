@@ -5,7 +5,9 @@ use std::process::ExitCode;
 use clap::Command;
 use clap::error::{ContextKind, ErrorKind};
 
-use super::{BAD_USAGE, DONE, Field, Kind, NAMES_HELP, Spec, WHO_MAY_RUN, specs};
+use super::{
+    BAD_USAGE, DONE, Field, HELP_HINT, Kind, NAMES_HELP, Spec, WHO_MAY_RUN, report, specs,
+};
 
 pub(super) fn first_sentence(description: &str) -> &str {
     let end = description.find(". ").unwrap_or(description.len());
@@ -57,6 +59,8 @@ pub(super) const ORDER_EXAMPLE: &str = r#"{"kind":"work","ask":"<text>","limits"
 const ORDER_KINDS: &str =
     "The order's `kind` is `work` (with `ask` and `limits`) or `clarification` (with `question`).";
 
+const VERDICT_SHAPE: &str = "`--verdicts` takes a JSON array of verdicts, such as [{\"fact\":1,\"kind\":\"held\"}]: `fact` is a number and `kind` is `held`, `drifted` or `clashed`.";
+
 const INTERNAL_LIMIT: &str = "Only a Door may start an internal child (`visibility` `internal`); any other caller leaves visibility at its default. The engines and models `--engine` and `--model` take come from `rup models list`.";
 
 fn scout_engines() -> String {
@@ -73,6 +77,10 @@ fn scout_engines() -> String {
 pub(super) fn describe(spec: &Spec, description: &mut String) {
     if spec.is_door_only() {
         description.push_str(" Only a Door has this command.");
+    }
+    if spec.offered.method == "agent.checkReport" {
+        description.push(' ');
+        description.push_str(VERDICT_SHAPE);
     }
     if spec.offered.method == "agent.spawn" {
         description.push(' ');
@@ -113,6 +121,12 @@ pub(super) fn example(spec: &Spec) -> String {
             .map_or_else(String::new, |sample| format!(" --extras '{sample}'"));
         return format!(
             "rup agent spawn /path/to/folder --role job --order '{ORDER_EXAMPLE}' --scout{extras}"
+        );
+    }
+    if spec.offered.method == "agent.checkReport" {
+        return format!(
+            "{} me --verdicts '[{{\"fact\":1,\"kind\":\"held\"}}]'",
+            invocation(spec)
         );
     }
     if spec.is_stream() {
@@ -251,7 +265,7 @@ pub fn help_text() -> String {
         "\n  data\n    rup data fork <folder> --name <name> --colour <colour> [--project <key>[:option]...]...\n        Copy the live data folder into a new Fork data folder.\n        Example: rup data fork ~/forks/login --name Login --colour teal\n",
     );
     text.push_str(
-        "\n  ext\n    rup ext list | add <npm|git|path> [--yes] | update <extension> [--yes] | remove <extension> | key <extension> <setting> [--stdin]\n        Find, add, update, key and remove Extensions.\n        Example: rup ext add ./my-extension --yes\n",
+        "\n  ext\n    rup ext list | add <npm|git|path> [--yes] | update <extension> [--yes] | remove <extension> | on <extension> [--yes] | off <extension> | key <extension> <setting> [--stdin]\n        Find, add, update, key and remove Extensions.\n        Example: rup ext add ./my-extension --yes\n",
     );
     text.push_str("\n  other\n");
     for (usage, what) in OTHER {
@@ -298,8 +312,9 @@ pub(super) fn help(root: &mut Command, path: &[String]) -> ExitCode {
         match at.find_subcommand_mut(&name) {
             Some(next) => at = next,
             None => {
-                eprintln!("rup: unknown command {name:?}\nrun \"rup help\" to see the commands");
-                return ExitCode::from(BAD_USAGE);
+                let words = path.join(" ");
+                let words = words.split(&name).next().unwrap_or_default().to_owned() + &name;
+                return unknown_command(&words, None);
             }
         }
     }
@@ -331,29 +346,40 @@ pub(super) fn usage_error(root: &Command, args: &[String], err: &clap::Error) ->
                 .map(ToString::to_string)
                 .unwrap_or_default();
             let prefix = args
-                .first()
+                .iter()
+                .find(|arg| !arg.starts_with('-'))
                 .filter(|noun| **noun != unknown && root.find_subcommand(noun).is_some())
                 .map_or(String::new(), |noun| format!("{noun} "));
-            eprintln!("rup: unknown command {:?}", format!("{prefix}{unknown}"));
-            if let Some(close) = err.get(ContextKind::SuggestedSubcommand) {
+            let close = err.get(ContextKind::SuggestedSubcommand).map(|close| {
                 let close = close.to_string();
                 let closest = close
                     .split(", ")
                     .min_by_key(|candidate| strsim::levenshtein(&unknown, candidate))
-                    .unwrap_or(&close);
-                eprintln!("did you mean {:?}?", format!("{prefix}{closest}"));
-            }
-            eprintln!("run \"rup help\" to see the commands");
-            if prefix.is_empty() {
-                // CL4: an unknown command is followed by who may run what.
-                eprint!("\n{WHO_MAY_RUN}");
-            }
-            ExitCode::from(BAD_USAGE)
+                    .unwrap_or(&close)
+                    .to_owned();
+                format!("{prefix}{closest}")
+            });
+            unknown_command(&format!("{prefix}{unknown}"), close)
         }
+        ErrorKind::UnknownArgument if let Some(code) = extra_positional(root, args, err) => code,
         _ => {
-            let message = err.render().to_string();
-            let message = message.strip_prefix("error: ").unwrap_or(&message);
-            eprintln!("rup: {}", message.trim_end());
+            let rendered = err.render().to_string();
+            let rendered = rendered
+                .strip_prefix("error: ")
+                .unwrap_or(&rendered)
+                .trim_end();
+            let (head, tail) = rendered.split_once("\n\n").unwrap_or((rendered, ""));
+            let usage = tail.lines().next().unwrap_or_default();
+            let example = (err.kind() == ErrorKind::MissingRequiredArgument)
+                .then(|| example_of(leaf_of(root, args)))
+                .flatten();
+            let mut plain = format!("rup: {rendered}");
+            let mut hint = usage.to_owned();
+            if let Some(example) = &example {
+                plain.push_str(&format!("\nExample: {example}"));
+                hint.push_str(&format!("; example: {example}"));
+            }
+            let mut message = head.split_whitespace().collect::<Vec<_>>().join(" ");
             if err.kind() == ErrorKind::InvalidValue
                 && err
                     .get(ContextKind::InvalidValue)
@@ -362,12 +388,100 @@ pub(super) fn usage_error(root: &Command, args: &[String], err: &clap::Error) ->
                     .get(ContextKind::InvalidArg)
                     .is_some_and(|arg| arg.to_string().contains("--role"))
             {
-                eprintln!(
+                let note = format!(
                     "`scout` is not a role (`job`, `consult` and `mode` are); `--scout` starts a read-only scout. {}",
                     scout_engines()
                 );
+                plain.push_str(&format!("\n{note}"));
+                message.push_str(&format!("; {note}"));
             }
+            report(&plain, "USAGE", &message, &hint);
             ExitCode::from(BAD_USAGE)
         }
     }
+}
+
+const WHERE_IS: &[(&str, &str)] = &[(
+    "terminal list",
+    "Terminals are listed by \"rup rail tree\": each Agent's node holds its terminal_id",
+)];
+
+fn unknown_command(words: &str, close: Option<String>) -> ExitCode {
+    let message = format!("unknown command {words:?}");
+    let pointer = WHERE_IS.iter().find(|(name, _)| *name == words);
+    let mut plain = format!("rup: {message}");
+    let mut hint = String::new();
+    if let Some((_, pointer)) = pointer {
+        plain.push_str(&format!("\n{pointer}"));
+        hint.push_str(pointer);
+    } else if let Some(close) = close {
+        let line = format!("did you mean {close:?}?");
+        plain.push_str(&format!("\n{line}"));
+        hint.push_str(&format!("{line} "));
+    }
+    plain.push_str(&format!("\n{HELP_HINT}"));
+    if pointer.is_some() {
+        hint.push_str("; ");
+    }
+    hint.push_str(HELP_HINT);
+    if !words.contains(' ') && pointer.is_none() {
+        // CL4: an unknown command is followed by who may run what.
+        plain.push_str(&format!("\n\n{WHO_MAY_RUN}"));
+    }
+    report(plain.trim_end_matches('\n'), "USAGE", &message, &hint);
+    ExitCode::from(BAD_USAGE)
+}
+
+fn leaf_of<'a>(root: &'a Command, args: &[String]) -> &'a Command {
+    let mut at = root;
+    for arg in args.iter().filter(|arg| !arg.starts_with('-')) {
+        match at.find_subcommand(arg) {
+            Some(next) => at = next,
+            None => break,
+        }
+    }
+    at
+}
+
+fn example_of(leaf: &Command) -> Option<String> {
+    let after = leaf.get_after_help()?.to_string();
+    let (_, example) = after.split_once("Example:")?;
+    Some(example.trim().to_owned()).filter(|line| !line.is_empty())
+}
+
+fn extra_positional(root: &Command, args: &[String], err: &clap::Error) -> Option<ExitCode> {
+    let extra = err.get(ContextKind::InvalidArg)?.to_string();
+    let leaf = leaf_of(root, args);
+    if extra.starts_with('-') || leaf.has_subcommands() || std::ptr::eq(leaf, root) {
+        return None;
+    }
+    let name = leaf.get_bin_name()?.strip_prefix("rup ")?.to_owned();
+    let names: Vec<&str> = leaf
+        .get_positionals()
+        .map(|arg| arg.get_id().as_str())
+        .collect();
+    let word = if names.iter().all(|name| name.contains("id")) && !names.is_empty() {
+        "id"
+    } else {
+        "argument"
+    };
+    let takes = match (names.len(), name.as_str()) {
+        (0, "agent digest") => "no ids; it covers the Door's own children".to_owned(),
+        (0, _) => "no arguments".to_owned(),
+        (1, _) => format!("one {word}"),
+        (count, _) => format!("{count} {word}s"),
+    };
+    let message = format!("{name} takes {takes}");
+    let usage = err
+        .render()
+        .to_string()
+        .lines()
+        .find_map(|line| line.strip_prefix("Usage: ").map(str::to_owned))?;
+    report(
+        &format!("rup: {message}\nUsage: {usage}"),
+        "USAGE",
+        &message,
+        &format!("usage: {usage}"),
+    );
+    Some(ExitCode::from(BAD_USAGE))
 }

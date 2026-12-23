@@ -337,6 +337,14 @@ pub(crate) async fn settle_doors(
                 orders,
             } => {
                 if !sent {
+                    match reader.load_state().await {
+                        Ok(fresh) if !fresh.door_has_busy_child(&door) => {}
+                        Ok(_) => continue,
+                        Err(err) => {
+                            log::warn!("settlement of {door} not re-read: {err}");
+                            continue;
+                        }
+                    }
                     let settled = match store.row(&door) {
                         Ok((settled, _)) => settled,
                         Err(err) => {

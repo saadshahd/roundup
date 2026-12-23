@@ -49,7 +49,6 @@ const pass: CheckRan = { ok: true, out: "" };
 
 const fail: CheckRan = { ok: false, out: "boom" };
 
-/** The Todo with its repro reported, so `confirming` has run. */
 const reported = async (ran: (call: number, at: string | undefined) => CheckRan, blobs?: Record<string, string>) => {
 	const here = setup(ran, blobs);
 

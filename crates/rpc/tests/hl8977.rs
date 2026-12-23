@@ -1,4 +1,3 @@
-//! HL8977: a helper is a `sleep`, a user is another `sleep`.
 #![allow(clippy::unwrap_used)]
 
 use std::cell::RefCell;

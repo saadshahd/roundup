@@ -13,6 +13,7 @@ fn saved() -> serde_json::Value {
         "fullscreen":false,"visible":false,"decorated":true}})
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn observe(
     record: Option<Vec<u8>>,
     check: impl FnOnce(tauri::AppHandle, std::path::PathBuf, mpsc::Receiver<bool>, Bounds)

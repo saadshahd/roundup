@@ -8,11 +8,12 @@ import links from "../links/styles.css?raw";
 const space = { "--space-1": 4, "--space-2": 8, "--space-5": 24, "--space-6": 32 } satisfies Record<string, number>;
 
 const rule = (sheet: string, selector: string): string => {
-  const at = sheet.indexOf(`\n${selector} {`);
+  const lines = `\n${sheet}`;
+  const at = lines.indexOf(`\n${selector} {`);
 
   if (at < 0) throw new Error(`no rule ${selector}`);
 
-  return sheet.slice(at, sheet.indexOf("}", at));
+  return lines.slice(at, lines.indexOf("}", at));
 };
 
 const px = (value: string): number => {

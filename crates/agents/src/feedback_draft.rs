@@ -126,9 +126,6 @@ impl Agents {
         failure: &RpcError,
         input: &str,
     ) -> Result<bool, RpcError> {
-        if self.names_removed_agent(tool, failure, input) {
-            return Ok(true);
-        }
         let (key, call, text) = self.failed_call(agent, tool, failure, input);
         let recorded = self
             .shared
@@ -140,22 +137,11 @@ impl Agents {
         Ok(recorded)
     }
 
-    fn names_removed_agent(&self, tool: &str, failure: &RpcError, input: &str) -> bool {
-        if tool != "message.send" || failure.code != code::NOT_FOUND {
-            return false;
-        }
-        let Some(to) = serde_json::from_str::<serde_json::Value>(input)
-            .ok()
-            .and_then(|value| value.get("to")?.as_str().map(str::to_owned))
-        else {
-            return false;
+    pub fn names_removed_agent(&self, text: &str) -> bool {
+        let Some(id) = AgentId::parse(text) else {
+            let name = text.strip_prefix("name:").unwrap_or(text);
+            return self.shared.rail().once_named(name).unwrap_or(false);
         };
-        let Some(id) = AgentId::parse(&to) else {
-            return self.shared.rail().once_named(&to).unwrap_or(false);
-        };
-        if failure.message != format!("not found: actor {to}") {
-            return false;
-        }
         let rail = self.shared.rail();
         rail.last_id().is_ok_and(|last| id.get() <= last) && rail.node(id).is_err()
     }
@@ -167,9 +153,6 @@ impl Agents {
         failure: &RpcError,
         input: &str,
     ) -> Result<(), RpcError> {
-        if self.names_removed_agent(tool, failure, input) {
-            return Ok(());
-        }
         let (key, call, text) = self.failed_call(agent, tool, failure, input);
         self.shared
             .rail()

@@ -1,8 +1,6 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Sender, channel};
 
 use rpc::RpcError;
 
@@ -416,35 +414,12 @@ pub(super) fn set_aside(path: &Path) -> Result<Option<PathBuf>, RpcError> {
     }
 }
 
-static DELETES: LazyLock<Sender<PathBuf>> = LazyLock::new(|| {
-    let (queue, deletes) = channel::<PathBuf>();
-    let spawned = std::thread::Builder::new()
-        .name("worktree-delete".into())
-        .spawn(move || {
-            #[cfg(target_vendor = "apple")]
-            if let Err(err) = native::run_in_background() {
-                log::warn!("agents: folder deletes run at normal priority: {err}");
-            }
-            for aside in deletes {
-                if let Err(err) = std::fs::remove_dir_all(&aside) {
-                    log::warn!("agents: could not delete {}: {err}", aside.display());
-                }
-            }
-        });
-    if let Err(err) = spawned {
-        log::warn!("agents: could not start the folder deletes: {err}");
-    }
-    queue
-});
-
 pub fn delete_aside(aside: &Path) -> std::io::Result<()> {
     std::fs::remove_dir_all(aside)
 }
 
 pub fn delete_aside_later(aside: PathBuf) {
-    if let Err(err) = DELETES.send(aside) {
-        log::warn!("agents: could not queue a folder delete: {err}");
-    }
+    crate::lane::deletes().submit(aside);
 }
 
 fn delete_set_aside(parent: &Path) -> Vec<String> {

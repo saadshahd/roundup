@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 use contracts::Actor;
 use pads::Pads;
 use provenance::Touches;

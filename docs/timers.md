@@ -11,6 +11,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/rupd/src/connection.rs` | 5 s check that the socket file exists | none: a removed socket file has no event to the listener |
 | `crates/rupd/src/idle_end.rs` | 15 s idle end; 5 s Resource push while an Agent works | AgentStatus working wakes the 5 s push; none for idle end (reads memory only) |
 | `crates/rupd/src/load.rs` | 5 s read of the 1-minute load average; the process table only while the Mac is busy (RE10700) | none: load average has no event |
+| `crates/agents/src/spawn.rs` | one 250 ms retry of a branch Agent's start | none: a worktree still settling has no event |
 | `crates/rupd/src/extensions/lease.rs` | 5 s | none: a lease expires by time |
 | `crates/rupd/src/share/guest/open.rs` | 2 s while a knock waits for the owner | none: the owner's answer has no event to the guest |
 | `crates/rupd/src/card_asks.rs` | 10 min while an open Card ask names a `#N`; a round when a list changes | a change to any Agent's Card ask list; none for GitHub (`gh` sends no event) |
@@ -22,6 +23,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/rupd/src/github_channel.rs` | 5 s while a CI hold is unfinished | none: `gh` sends no event |
 | `crates/rupd/src/pr_watch.rs` | 60 s only while a watched PR has a pending check or armed auto-merge | a held Worktree's `agent.worktreeState`, a new watch, an Agent ending or a Rail change; each read is conditional (`If-None-Match`); none once every PR is settled |
 | `crates/agents/src/events.rs` | one wait to the time the adapter asks | a Terminal title or exit event |
+| `crates/agents/src/steer_wait.rs` | `INTERRUPT_POLL` (at most a tenth of the interrupt bound) while an Agent works after an unacknowledged Interrupt | none: the screen has no event for a prompt that stays quiet |
 | `crates/agents/src/ending.rs` | 600 s low-disk Worktree sweep | none: free disk has no event |
 | `crates/rupd/src/program_status.rs` | one wait to the next due time | the next due time; a Message wakes it first |
 | `crates/rupd/src/resume_turn.rs` | one wait to the next due time | a change to the due time |

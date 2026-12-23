@@ -5,7 +5,6 @@ type Issue = { number: number; title: string; body: string; url: string; author:
 
 type Comment = { id: number; login: string; body: string };
 
-/** The intake over a `gh` double that records its calls and answers from `issues`, `likes` and `comments`. */
 const setup = (over: { on?: boolean; issues?: Issue[]; likes?: string[]; comments?: Comment[]; answer?: (id: number, text: string) => Promise<void>; onReadComments?: () => Promise<void>; onPostComment?: () => Promise<void> } = {}) => {
 	const calls: string[][] = [];
 	const filed: { title: string; body: string }[] = [];

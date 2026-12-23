@@ -30,6 +30,7 @@ pub(super) struct Client {
 }
 
 impl Client {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) fn start(
         program: &Path,
         args: &[&str],

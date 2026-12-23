@@ -1,16 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/child_run.rs"]
-mod child_run;
-#[path = "support/idle.rs"]
-mod idle;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
-
+use crate::{child_run, idle};
 use idle::idle;
 use serde_json::json;
 

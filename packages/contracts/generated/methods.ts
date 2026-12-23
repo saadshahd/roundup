@@ -82,6 +82,7 @@ import type { PlaceParams as ask_PlaceParams } from "./ask/PlaceParams";
 import type { PlacedPart as ask_PlacedPart } from "./ask/PlacedPart";
 import type { SendParams as ask_SendParams } from "./ask/SendParams";
 import type { Board as board_Board } from "./board/Board";
+import type { BoardReadParams as board_BoardReadParams } from "./board/BoardReadParams";
 import type { EditParams as board_EditParams } from "./board/EditParams";
 import type { EditResult as board_EditResult } from "./board/EditResult";
 import type { Library as board_Library } from "./board/Library";
@@ -113,6 +114,7 @@ import type { MethodDescription as describe_MethodDescription } from "./describe
 import type { MethodList as describe_MethodList } from "./describe/MethodList";
 import type { EnginesStatus as engines_EnginesStatus } from "./engines/EnginesStatus";
 import type { SetEngineOn as engines_SetEngineOn } from "./engines/SetEngineOn";
+import type { SetEngineOrder as engines_SetEngineOrder } from "./engines/SetEngineOrder";
 import type { ApproveParams as extension_ApproveParams } from "./extension/ApproveParams";
 import type { CurrentPanel as extension_CurrentPanel } from "./extension/CurrentPanel";
 import type { ExtensionCapabilities as extension_ExtensionCapabilities } from "./extension/ExtensionCapabilities";
@@ -376,6 +378,7 @@ export type RpcMethods = {
   "project.setModels": { params: project_ProjectModels; result: null };
   "engines.status": { params: null; result: engines_EnginesStatus };
   "engines.setOn": { params: engines_SetEngineOn; result: null };
+  "engines.setOrder": { params: engines_SetEngineOrder; result: null };
   "engines.read": { params: null; result: engines_EnginesStatus };
   "models.list": { params: null; result: project_ModelList };
   "project.rename": { params: project_RenameParams; result: null };
@@ -434,7 +437,7 @@ export type RpcMethods = {
   "pad.restore": { params: pad_DeletionId; result: pad_Deletion };
   "pad.export": { params: pad_ExportParams; result: null };
   "pad.setStorage": { params: pad_SetStorageParams; result: null };
-  "board.read": { params: board_ReadParams; result: board_Board };
+  "board.read": { params: board_BoardReadParams; result: board_Board };
   "board.edit": { params: board_EditParams; result: board_EditResult };
   "board.presence": { params: board_PresenceParams; result: null };
   "board.readPresence": { params: board_ReadParams; result: board_Presence };

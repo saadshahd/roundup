@@ -232,8 +232,6 @@ impl Told {
     }
 }
 
-use crate::wake::is_agent;
-
 async fn flush(told: &mut Told, reader: &Reader) {
     if told.waiting().is_empty() {
         return;
@@ -243,7 +241,7 @@ async fn flush(told: &mut Told, reader: &Reader) {
     };
     let by_id: HashMap<&str, &RailNode> = nodes
         .iter()
-        .filter(|n| is_agent(n))
+        .filter(|n| n.is_agent())
         .map(|n| (n.id.as_str(), n))
         .collect();
     for id in told.waiting() {
@@ -287,7 +285,7 @@ async fn hand_off(told: &mut Told, reader: &Reader) {
     for id in idled {
         let ready = nodes.iter().any(|n| {
             n.id == id
-                && is_agent(n)
+                && n.is_agent()
                 && n.terminal_id().is_some()
                 && n.status().is_some_and(|s| s.kind == Kind::Idle)
         });

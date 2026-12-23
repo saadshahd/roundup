@@ -20,6 +20,7 @@ fn socket_in(dir: &tempfile::TempDir) -> std::path::PathBuf {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn c1_a_connection_that_drops_after_the_request_is_written_is_unknown_outcome() {
     let dir = tempfile::tempdir().unwrap();
     let socket = socket_in(&dir);
@@ -49,6 +50,7 @@ async fn c1_a_connection_that_drops_after_the_request_is_written_is_unknown_outc
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn c1_every_other_pending_call_fails_the_same_way_and_none_hangs() {
     let dir = tempfile::tempdir().unwrap();
     let socket = socket_in(&dir);
@@ -77,6 +79,7 @@ async fn c1_every_other_pending_call_fails_the_same_way_and_none_hangs() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn c1_every_other_pending_call_gets_the_same_message_too() {
     let dir = tempfile::tempdir().unwrap();
     let socket = socket_in(&dir);
@@ -105,6 +108,7 @@ async fn c1_every_other_pending_call_gets_the_same_message_too() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn c1_a_request_made_after_the_connection_is_known_closed_fails_at_once_and_says_not_sent() {
     let dir = tempfile::tempdir().unwrap();
     let socket = socket_in(&dir);
@@ -136,6 +140,7 @@ async fn c1_a_request_made_after_the_connection_is_known_closed_fails_at_once_an
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn c1_a_request_after_the_connection_is_known_closed_does_not_hang_even_if_the_write_would_land()
  {
     let dir = tempfile::tempdir().unwrap();
@@ -175,6 +180,7 @@ async fn c1_a_request_after_the_connection_is_known_closed_does_not_hang_even_if
 }
 
 #[tokio::test(flavor = "current_thread")]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn c1_a_request_that_cannot_be_written_at_all_fails_with_internal_and_says_not_sent() {
     let dir = tempfile::tempdir().unwrap();
     let socket = socket_in(&dir);
@@ -201,6 +207,7 @@ async fn c1_a_request_that_cannot_be_written_at_all_fails_with_internal_and_says
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn c11074a_a_closed_client_refuses_with_not_sent_and_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let socket = socket_in(&dir);
@@ -229,6 +236,7 @@ async fn c11074a_a_closed_client_refuses_with_not_sent_and_writes_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn c11074a_not_sent_differs_from_unknown_outcome() {
     let dir = tempfile::tempdir().unwrap();
     let socket = socket_in(&dir);

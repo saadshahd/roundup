@@ -88,9 +88,6 @@ fn open_over(
     wiring: agents::Quiet,
     terminals: Arc<Terminals>,
 ) -> (Agents, Arc<Terminals>) {
-    let rup = dir.join("rup");
-    std::fs::write(&rup, "").unwrap();
-    let launcher = Launcher::new(bin, dir.join("claude.json"), rup, None);
     let log = dir.join(INBOX_LOG);
     let wiring = wiring.with_inbox(move |id, text| {
         use std::io::Write;
@@ -102,6 +99,20 @@ fn open_over(
             .unwrap();
         writeln!(file, "{line}").unwrap();
     });
+    open_unwired(dir, bus, bin, git, wiring, terminals)
+}
+
+pub fn open_unwired(
+    dir: &Path,
+    bus: &Bus,
+    bin: &str,
+    git: Git,
+    wiring: agents::Quiet,
+    terminals: Arc<Terminals>,
+) -> (Agents, Arc<Terminals>) {
+    let rup = dir.join("rup");
+    std::fs::write(&rup, "").unwrap();
+    let launcher = Launcher::new(bin, dir.join("claude.json"), rup, None);
     let agents = Agents::open_with(
         dir,
         bus.clone(),
@@ -145,6 +156,29 @@ impl Fixture {
         let dir = tempfile::tempdir().unwrap();
         let bin = fake_claude(dir.path(), script);
         Self::over(dir, Bus::new(), &bin)
+    }
+
+    pub fn running_without_inbox(script: &str) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = fake_claude(dir.path(), script);
+        let bus = Bus::new();
+        let events = bus.subscribe();
+        let terminals = Arc::new(Terminals::open(dir.path(), bus.clone()).unwrap());
+        let (agents, terminals) = open_unwired(
+            dir.path(),
+            &bus,
+            &bin,
+            Git::from_env(),
+            agents::Quiet::default(),
+            terminals,
+        );
+        Self {
+            dir,
+            bus,
+            events,
+            agents,
+            terminals,
+        }
     }
 
     pub fn running_wired(script: &str, wiring: agents::Quiet) -> Self {
@@ -432,6 +466,7 @@ impl Fixture {
             .count()
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn until(&self, done: impl Fn(&[RailNode]) -> bool) -> Vec<RailNode> {
         tokio::time::timeout(PATIENCE, async {
             loop {
@@ -503,6 +538,7 @@ pub fn hold_starts(f: &Fixture) -> std::path::PathBuf {
     config
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub async fn release(config: std::path::PathBuf) {
     tokio::task::spawn_blocking(move || std::fs::write(config, "{}"))
         .await

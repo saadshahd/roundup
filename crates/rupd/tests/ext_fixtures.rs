@@ -118,6 +118,7 @@ async fn run_echo(folder: &Path) {
         .capabilities("echo", |row| row["waiting"] == json!(["panel"]))
         .await;
     fx.daemon.approve("echo", &name, &["panel"]).await.unwrap();
+    fx.daemon.set_on("echo", true).await;
     let app = fx.daemon.app().await;
     let first = fx.panel_after(&app, "echo", None).await;
     assert_eq!(text_of(&first, "count"), "Pressed 0 times");
@@ -142,6 +143,7 @@ async fn run_catalogue(folder: &Path) {
         .approve("catalogue", &name, &["panel"])
         .await
         .unwrap();
+    fx.daemon.set_on("catalogue", true).await;
     let app = fx.daemon.app().await;
     let first = fx.panel_after(&app, "catalogue", None).await;
     let mut kinds: Vec<_> = first["panel"]["elements"]
@@ -227,6 +229,7 @@ async fn run_second(folder: &Path) {
     )
     .await
     .unwrap();
+    fx.daemon.set_on("second", true).await;
     let first = fx.panel_after(&app, "second", None).await;
     assert_eq!(first["panel"]["elements"]["who"]["kind"], "input");
     assert_eq!(text_of(&first, "greeting"), "Nobody greeted yet");

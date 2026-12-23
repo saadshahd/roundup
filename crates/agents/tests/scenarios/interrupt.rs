@@ -33,6 +33,11 @@ const FOOTER: &str = "stty raw -echo; printf 'Interrupted\\r\\n\\342\\235\\257 \
     echo 1 > \"$(dirname \"$0\")/ready\"; \
     dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
     exec cat >> \"$(dirname \"$0\")/typed\"";
+const LATE_PROMPT: &str = "stty raw -echo; echo 1 > \"$(dirname \"$0\")/ready\"; \
+    dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
+    while [ ! -f \"$(dirname \"$0\")/go\" ]; do sleep 0.05; done; \
+    printf '\\342\\235\\257 '; \
+    exec cat >> \"$(dirname \"$0\")/typed\"";
 const BOUND: Duration = Duration::from_millis(400);
 
 fn typed(f: &Fixture) -> PathBuf {
@@ -189,6 +194,47 @@ async fn h4702a_a_question_kind_change_acknowledges_without_a_title_change() {
         assert_eq!(status_of(&f.tree().await, &id).kind, kind);
         assert_eq!(read(&typed(&f)), b"\x1b");
     }
+}
+
+#[tokio::test]
+async fn h11892_approving_a_question_leaves_a_running_tool_call_running() {
+    let (f, id) = working(IGNORES, Duration::from_secs(30)).await;
+    signal(&f, &id, "PreToolUse").await;
+    let attempt = f.attempt(&id).await;
+    let ask = json!({
+        "hook_event_name": "PermissionRequest",
+        "tool_name": "AskUserQuestion",
+        "tool_input": {"questions": [{"question": "which?"}]},
+    });
+    f.call(
+        "agent.signal",
+        json!({"id": id, "attempt": attempt, "payload": ask}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
+
+    let answered = json!({"hook_event_name": "PostToolUse", "tool_name": "AskUserQuestion", "tool_use_id": "question"});
+    f.call(
+        "agent.signal",
+        json!({"id": id, "attempt": attempt, "payload": answered}),
+    )
+    .await
+    .unwrap();
+
+    let tree = f.tree().await;
+    assert_ne!(status_of(&tree, &id).kind, Kind::NeedsYou);
+    let call = tree
+        .iter()
+        .find(|n| n.id == id)
+        .unwrap()
+        .tool_call()
+        .cloned();
+    assert_eq!(
+        call.unwrap().state,
+        contracts::agent::ToolCallState::Running
+    );
+    assert!(read(&typed(&f)).is_empty());
 }
 
 #[tokio::test]
@@ -407,4 +453,91 @@ async fn h11754_an_unacknowledged_interrupt_logs_the_screen_it_read() {
     assert!(line.contains("esc to interrupt"), "{line}");
     tokio::time::sleep(BOUND).await;
     assert_eq!(read(&typed(&f)), b"\x1b");
+}
+
+fn call_of(tree: &[contracts::agent::RailNode], id: &str) -> Option<contracts::agent::ToolCall> {
+    tree.iter()
+        .find(|n| n.id == id)
+        .unwrap()
+        .tool_call()
+        .cloned()
+}
+
+#[tokio::test]
+async fn h11892_a_prompt_after_a_not_acked_interrupt_ends_the_turn_and_delivers_held_prompts() {
+    let (f, id) = working(LATE_PROMPT, BOUND).await;
+    signal(&f, &id, "PreToolUse").await;
+    let before = status_of(&f.tree().await, &id).finished.clone();
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    std::fs::write(f.dir.path().join("go"), b"").unwrap();
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
+    for _ in 0..100 {
+        tick.tick().await;
+        if status_of(&f.tree().await, &id).kind == Kind::Idle {
+            break;
+        }
+    }
+    let tree = f.tree().await;
+    let status = status_of(&tree, &id);
+    assert_eq!(status.kind, Kind::Idle);
+    assert_eq!(
+        status.finished.parse::<u64>().unwrap(),
+        before.parse::<u64>().unwrap() + 1
+    );
+    assert_eq!(
+        call_of(&tree, &id).unwrap().state,
+        contracts::agent::ToolCallState::Failed
+    );
+    f.agents.deliver_for_test(&id).unwrap();
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    tokio::time::sleep(BOUND).await;
+    assert_eq!(read(&typed(&f)), b"\x1b", "a second ESC was written");
+}
+
+#[tokio::test]
+async fn h11892_a_tool_call_that_still_runs_keeps_the_agent_working() {
+    let (f, id) = working(BUSY, BOUND).await;
+    signal(&f, &id, "PreToolUse").await;
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    tokio::time::sleep(BOUND * 3).await;
+    let tree = f.tree().await;
+    assert_eq!(status_of(&tree, &id).kind, Kind::Working);
+    assert_eq!(
+        call_of(&tree, &id).unwrap().state,
+        contracts::agent::ToolCallState::Running
+    );
+    assert_eq!(read(&typed(&f)), b"\x1b");
+}
+
+#[tokio::test]
+async fn h11892_the_late_prompt_read_needs_an_interrupt_mark_and_leaves_a_question_open() {
+    let (f, id) = working(QUIET, BOUND).await;
+    tokio::time::sleep(BOUND).await;
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Working);
+    assert!(read(&typed(&f)).is_empty());
+
+    let (f, id) = asking_on(LATE_PROMPT, BOUND).await;
+    let err = interrupt(&f, &id).await.unwrap().unwrap_err();
+    assert_eq!(err.code, code::NOT_ACKED);
+    std::fs::write(f.dir.path().join("go"), b"").unwrap();
+    tokio::time::sleep(BOUND * 3).await;
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
+}
+
+#[tokio::test]
+async fn h11892_approving_a_question_leaves_a_running_tool_call_running() {
+    let (f, id) = working(QUIET, BOUND).await;
+    signal(&f, &id, "PreToolUse").await;
+    signal(&f, &id, "PermissionRequest").await;
+    assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
+    signal(&f, &id, "ElicitationResult").await;
+    let tree = f.tree().await;
+    assert_eq!(status_of(&tree, &id).kind, Kind::Working);
+    assert_eq!(
+        call_of(&tree, &id).unwrap().state,
+        contracts::agent::ToolCallState::Running
+    );
 }

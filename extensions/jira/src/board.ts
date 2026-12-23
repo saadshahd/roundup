@@ -1,6 +1,8 @@
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
-import { type Filter, laneOf } from "./model.ts";
+import { LANES, laneOf } from "./lane.ts";
+import type { Filter } from "./model.ts";
 import { branchOf, nameOf, sendMessage, startPrompt } from "./menu.ts";
+import { pullName, pullPrompt } from "./pull-prompt.ts";
 import { type Linked, lineOf, panelOf, type View } from "./panel.ts";
 import type { Jira, Read, Reply, Ticket } from "./rest.ts";
 
@@ -20,6 +22,10 @@ export type Host = {
 	readonly setLinks: (links: Readonly<Record<string, string>>) => Promise<void>;
 	readonly spawn: (params: { readonly name: string; readonly branch: string; readonly prompt: string }) => Promise<{ readonly id: string }>;
 	readonly send: (agent: string, body: string) => Promise<void>;
+	readonly pull: (params: { readonly name: string; readonly prompt: string }) => Promise<{ readonly id: string }>;
+	readonly passed: (agent: string) => Promise<boolean>;
+	readonly reviewed: () => Promise<Readonly<Record<string, string>>>;
+	readonly setReviewed: (reviewed: Readonly<Record<string, string>>) => Promise<void>;
 	readonly open: (url: string) => Promise<void>;
 };
 
@@ -83,6 +89,28 @@ export const createBoard = (host: Host) => {
 		else await draw();
 	};
 
+	const reviewStatus = (): string => [...(last?.sprint?.tickets ?? [])].find((ticket) => laneOf(ticket) === "review")?.status ?? "In review";
+
+	const watch = async (): Promise<boolean> => {
+		const kept = await host.links();
+		const reviewed = { ...(await host.reviewed()) };
+		let moved = false;
+
+		for (const [key, agent] of Object.entries(kept)) {
+			const ticket = ticketOf(key);
+
+			if (ticket === undefined || reviewed[key] !== undefined || (ticket.category !== "new" && laneOf(ticket) !== "progress") || !(await host.passed(agent))) continue;
+
+			if (!(await host.jira.move(key, reviewStatus())).ok) continue;
+
+			reviewed[key] = agent;
+			await host.setReviewed(reviewed);
+			moved = true;
+		}
+
+		return moved;
+	};
+
 	const refresh = async (): Promise<void> => {
 		if (!selected) return;
 
@@ -104,7 +132,9 @@ export const createBoard = (host: Host) => {
 
 				if (read.ok) {
 					last = read.value;
-					await draw();
+
+					if (await watch()) again = true;
+					else await draw();
 				} else await host.show(panelOf({ failure: read.failure }));
 			} while (again);
 		} finally {
@@ -139,6 +169,14 @@ export const createBoard = (host: Host) => {
 			await draw();
 		},
 		move: async (key: string, status: string): Promise<void> => changed(host.jira.move(key, status)),
+		drop: async (card: string, column: string): Promise<void> => {
+			const ticket = ticketOf(card.replace(/^card-/, ""));
+			const lane = LANES.find((each) => each.id === column);
+
+			if (ticket === undefined || lane === undefined || laneOf(ticket) === lane.id) return;
+
+			await changed(host.jira.moveToLane(ticket.key, lane.id));
+		},
 		add: async (keys: readonly string[]): Promise<void> => {
 			const reply = await host.jira.add(keys);
 
@@ -162,6 +200,11 @@ export const createBoard = (host: Host) => {
 			const agent = await host.spawn({ name: text(inputs, "name", nameOf(ticket)), branch: text(inputs, "branch", branchOf(ticket)), prompt: text(inputs, "prompt", startPrompt(ticket)) });
 
 			await handed(ticket, agent.id);
+		},
+		pull: async (inputs: Edited): Promise<void> => {
+			if (last === undefined) return;
+
+			await host.pull({ name: text(inputs, "name", pullName), prompt: text(inputs, "prompt", pullPrompt(last)) });
 		},
 		send: async (key: string, agent: string, inputs: Edited): Promise<void> => {
 			const ticket = ticketOf(key);

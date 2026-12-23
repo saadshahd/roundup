@@ -124,6 +124,8 @@ async fn terminal_cwd(f: &Fixture, node: &RailNode) -> String {
 
 #[path = "worktrees/g2c.rs"]
 mod g2c;
+#[path = "worktrees/hu135.rs"]
+mod hu135;
 
 #[path = "worktrees/g2d.rs"]
 mod g2d;

@@ -217,6 +217,7 @@ pub fn u3787f_failed_migration_keeps_recovery_native_partial_write() {
 }
 
 #[cfg(target_os = "linux")]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn traced_save(name: &str, interrupt: bool) {
     use std::{
         io::{BufRead, BufReader},

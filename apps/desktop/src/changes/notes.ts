@@ -244,7 +244,7 @@ const createLanding = <R extends { notes: Note[] }>(recipients: () => ReadonlyMa
     return [...recipients()].flatMap(([key, value]): [string, R][] => value.notes.some(note => waiting(note, ids)) ? [[key, { ...value, notes: value.notes.map(note => waiting(note, ids) ? { ...note, landed: Date.now() } : note) }]] : []);
   };
 
-  const follow = (events: Events) => events.subscribe(event => { if (event.name === "message.delivered" || event.name === "message.dropped") for (const [key, value] of land(event.data)) retain(key, value); }, { replay: true });
+  const follow = (events: Events) => events.subscribe(event => { if (event.name === "message.delivered" || event.name === "message.dropped") for (const [key, value] of land(event.data)) retain(key, value); }, { replay: ["message.delivered", "message.dropped"] });
 
   const landedAt = (message: Message) => {
     const own = delivered.get(message.id);

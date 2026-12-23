@@ -78,7 +78,6 @@ export const createBodySaver = (config: {
     track({ of: form, expected, busy: inflight !== undefined });
   };
 
-  // An editor binds inside an effect, which allows no cleanup; `alive` and `open` end a pause that outlives the edit.
   const pause = runWithOwner(null, () => debounce(() => void run(), SAVE_PAUSE_MS));
 
   const abandon = async () => {

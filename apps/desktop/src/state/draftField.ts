@@ -118,7 +118,6 @@ export const createDraftField = <Value extends Stored>(drafts: Drafts, destinati
     if (!submitted) return { kind: "skipped" };
     const { revision } = submitted.draft;
 
-    // The reply resumes the caller through one promise: no race or extra wrapper delays it.
     const reply = await new Promise<Applied<R> | null>(resolve => {
       const timer = setTimeout(() => resolve(null), NO_REPLY_MS);
 

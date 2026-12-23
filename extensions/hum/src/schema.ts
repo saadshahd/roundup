@@ -4,7 +4,6 @@ import shippedConfig from "../defaults/hum.json" with { type: "json" };
 
 const SCHEMA_VERSION = 3;
 
-/** The purposes of runs the owner talks to in a Rail row: each asks the owner itself and hands back what they settled. */
 const TALK_PURPOSES = ["ideate", "design", "pick"] as const;
 
 const PURPOSES = ["plan", "build", "fix", "review", ...TALK_PURPOSES] as const;
@@ -17,7 +16,6 @@ const EFFORTS = ["low", "medium", "high"] as const;
 
 const name = z.string().min(1);
 
-/** Any item id appended to a branch prefix; the prefix is valid when the branch it makes is. */
 const SAMPLE_ITEM_ID = "0";
 
 const isBranchPrefix = (prefix: string): boolean => isGitRefNameValid(`refs/heads/${prefix}${SAMPLE_ITEM_ID}`);
@@ -30,16 +28,12 @@ const branchPrefix = z
 const MERGE_METHODS = ["merge", "squash", "rebase"] as const;
 
 
-/** Who reviews a change before it merges: no one, a fresh agent review run, or that run and then the owner. */
 export const REVIEWS = ["none", "agent", "owner"] as const;
 
-/** When a merged change ships: at once, or once the proof its path names arrives. */
 const RELEASES = ["at-once", "after-proof"] as const;
 
-/** What a break after merge becomes: follow-up work, or a block on the path. */
 const BREAKS = ["follow-up", "block"] as const;
 
-/** The categories of a change's merge risk, each graded 1 (sound) to 3 (a concern). */
 const GRADED = ["impact", "verification", "rollback", "errorDetection", "alignment"] as const;
 
 const isRegExp = (source: string): boolean => {
@@ -54,7 +48,6 @@ const pattern = z.string().min(1).refine(isRegExp, "a pattern is a valid regular
 
 const date = z.iso.date();
 
-/** A path inside the repo, relative to its top, that names no folder above it. */
 const isInsideRepo = (path: string): boolean => !path.startsWith("/") && !path.endsWith("/") && !path.split("/").includes("..");
 
 const count = z.int().positive();
@@ -68,7 +61,6 @@ const Launch = z.union([
 
 export type Launch = z.infer<typeof Launch>;
 
-/** Every setting an owner may change, each described for the schema's readers. `defaults/hum.json` holds the shipped value of each. */
 const Shipped = z.object({
 	checks: z.array(name).describe("The shell commands that must all exit 0 in a run's clone before its change merges, and on the base after a merge."),
 	kindLabels: z.record(name, name).describe("Item label (lower case) → kind name: the kind an item takes from a label of the repo's own, such as { \"bug\": \"fix\" }."),
@@ -146,7 +138,6 @@ const Shipped = z.object({
 		.describe("How the alignment grade raises a level: each category's grade, 1 to 3, times its weight, averaged; when the alignment call's grades move the average across a cut, the level goes one step up."),
 });
 
-/** The defaults hum ships with, read from the default `hum.json`. */
 const SHIPPED_DEFAULTS = Shipped.parse(shippedConfig);
 
 type Settings = typeof Shipped extends z.ZodObject<infer Fields> ? Fields : never;
@@ -174,9 +165,7 @@ export type Level = z.infer<typeof Level>;
 const PathRule = z.strictObject({
 	glob: name,
 	level: name,
-	/** By kind name, or `*` for every kind: what release waits for at a level that releases after proof. */
 	proofs: z.record(name, name).optional(),
-	/** At most `fixes` fixed or reverted changes among the path's last `of` merged changes; past it the path goes one level up. */
 	limit: z.strictObject({ fixes: z.int().nonnegative(), of: count }).optional(),
 });
 
@@ -184,14 +173,10 @@ export type PathRule = z.infer<typeof PathRule>;
 
 export const HumConfig = z.strictObject({
 	schemaVersion: z.literal(SCHEMA_VERSION),
-	/** Risk levels, lowest first; the last is the strictest. */
 	levels: z.array(Level).min(1),
-	/** Risk level per path glob. */
 	paths: z.array(PathRule),
 	roles: z.record(name, Role),
-	/** Each event type names the part that sends it. */
 	events: z.record(name, z.strictObject({ source: name })),
-	/** Kind names; each kind sits in `kinds/<name>.json`. */
 	kinds: z.array(name).min(1),
 	...withShippedDefaults(Shipped.shape),
 });
@@ -209,19 +194,14 @@ const Transitions = z
 	.union([Transition, z.array(Transition)])
 	.transform((value) => (Array.isArray(value) ? value : [value]));
 
-/** An option the owner picks at a wait: its label and the event it sends. */
 const InteractionChoice = z.strictObject({ label: name, event: z.strictObject({ type: name }) });
 
-/** What a wait offers the owner, in `@statelyai/agent`'s interaction form: its label, its options, and the event a written answer sends. */
 const Interaction = z.strictObject({ label: name, choices: z.array(InteractionChoice).optional(), textEvent: name.optional() });
 
 type Interaction = z.infer<typeof Interaction>;
 
-/** A state's `meta`: the owner's controls there. No `actor`: hum.json's `source: "owner"` marks the events only the owner sends. */
 const StateMetaFields = z.strictObject({
-	/** The state waits on the owner, who answers with what it offers. */
 	interaction: Interaction.optional(),
-	/** The owner may skip the state, to `target`; a state without it is not skippable. */
 	skip: z.strictObject({ target: name }).optional(),
 });
 
@@ -232,13 +212,11 @@ const StateNode = z.strictObject({
 	description: z.string().optional(),
 	tags: z.array(name).optional(),
 	meta: StateMeta.optional(),
-	/** A run: `src` names a role. */
 	invoke: z
 		.strictObject({ src: name, onDone: Transitions.optional(), onError: Transitions.optional() })
 		.optional(),
 	on: z.record(name, Transitions).optional(),
 	always: Transitions.optional(),
-	/** Numeric millisecond keys only: the timeout of a wait. */
 	after: z.record(z.string().regex(/^\d+$/), Transitions).optional(),
 	timeout: z.number().int().positive().optional(),
 	onTimeout: Transitions.optional(),
@@ -247,7 +225,6 @@ const StateNode = z.strictObject({
 });
 
 
-/** A flat XState JSON machine: a version and a state map. */
 const MachineJSON = z.strictObject({
 	id: name,
 	version: name,
@@ -258,7 +235,6 @@ const MachineJSON = z.strictObject({
 type MachineJSON = z.infer<typeof MachineJSON>;
 
 export const Kind = z.strictObject({
-	/** Tier and effort by purpose, role, level and size; an omitted role, level or size matches all, and a row that names the role wins. */
 	tiers: z.array(
 		z.strictObject({
 			purpose: z.enum(PURPOSES),
@@ -269,7 +245,6 @@ export const Kind = z.strictObject({
 			effort: z.enum(EFFORTS),
 		}),
 	),
-	/** Per earlier machine version: renamed or removed states, old name → new name. */
 	stateMap: z.record(name, z.record(name, name)).optional(),
 	machine: MachineJSON,
 });
