@@ -7,7 +7,7 @@ pub struct Naming {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Delivery {
-    Sent,
+    Sent(u32),
     Refused,
 }
 
@@ -21,6 +21,8 @@ pub trait Wiring: Send + Sync {
 
     async fn coordinate(&self, from: Actor, id: String, text: String)
     -> Result<Delivery, RpcError>;
+
+    async fn take_back(&self, message: u32) -> Result<bool, RpcError>;
 
     async fn inbox_listening(&self, id: String) -> bool;
 
@@ -105,10 +107,14 @@ impl Wiring for Quiet {
         Ok(match &self.inbox {
             Some(inbox) => {
                 inbox(id, text);
-                Delivery::Sent
+                Delivery::Sent(0)
             }
             None => Delivery::Refused,
         })
+    }
+
+    async fn take_back(&self, _: u32) -> Result<bool, RpcError> {
+        Ok(false)
     }
 
     async fn inbox_listening(&self, _: String) -> bool {

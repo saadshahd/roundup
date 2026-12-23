@@ -27,6 +27,7 @@ impl crate::Shared {
     ) -> Result<(), crate::steer_error::SteerError> {
         self.coordinate(contracts::Actor::daemon(), id, None, text.to_owned())
             .await
+            .map(drop)
     }
 
     pub(crate) fn session_pending(&self, id: &str) -> bool {

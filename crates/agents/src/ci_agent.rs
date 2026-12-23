@@ -93,20 +93,13 @@ impl Shared {
             finished: "0".into(),
             waiting: None,
         };
-        self.rail_view
-            .moved
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        self.rail_view
-            .statuses
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(id.to_owned(), status.clone());
+        self.rail_view.keep_status(id, Some(status.clone()));
         if let Ok(node) = crate::rail::agent_id(id) {
             let _ = self
                 .rail()
                 .update_ci_link(node, |link| link.status = Some(status.clone()));
         }
-        self.bus.emit(
+        self.announce(
             Actor::daemon(),
             EventData::AgentStatus(Box::new(StatusEvent {
                 end: None,
