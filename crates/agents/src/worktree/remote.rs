@@ -200,6 +200,10 @@ impl Git {
 }
 
 impl Machines for terminal::Terminals {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a plain thread bridges to the runtime until the owner move lands (OC11668d)"
+    )]
     fn exec(
         &self,
         machine: &str,
@@ -221,6 +225,10 @@ impl Machines for terminal::Terminals {
         })
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a plain thread bridges to the runtime until the owner move lands (OC11668d)"
+    )]
     fn read_file(&self, machine: &str, path: &Path) -> std::io::Result<String> {
         let handle = file_runtime()?;
         tokio::task::block_in_place(|| {
@@ -229,6 +237,10 @@ impl Machines for terminal::Terminals {
         .map_err(io_error)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a plain thread bridges to the runtime until the owner move lands (OC11668d)"
+    )]
     fn write_file(&self, machine: &str, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         let handle = file_runtime()?;
         tokio::task::block_in_place(|| {
