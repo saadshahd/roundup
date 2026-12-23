@@ -36,8 +36,9 @@ async fn pv11667a_a_terminal_write_returns_while_runs_is_held() {
     assert!(took < Duration::from_millis(16), "write took {took:?}");
     let asked = dir.path().join("asked");
     let reached = tokio::time::timeout(Duration::from_secs(5), async {
+        let mut every = tokio::time::interval(Duration::from_millis(20));
         while std::fs::read(&asked).unwrap_or_default() != b"k" {
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            every.tick().await;
         }
     })
     .await;
