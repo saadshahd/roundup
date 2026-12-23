@@ -1,4 +1,3 @@
-//! D11: a subscription replays from the log, then streams live, with no gap and no repeat.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -76,7 +75,6 @@ async fn d11_replay_then_live_has_no_gap_and_no_repeat() {
             names: None,
         })
         .unwrap();
-    // Saved while the replay is parked: it is in the ring and must not be sent twice.
     emit(&bus, 3);
     let first = take(&mut sub, 11).await;
     emit(&bus, 2);
@@ -97,7 +95,6 @@ async fn d11_subscribe_without_after_streams_only_new_events() {
 async fn d11_a_slow_subscriber_catches_up_from_the_log() {
     let bus = bus();
     let mut sub = bus.subscribe_after(Default::default()).unwrap();
-    // More than the 1024-Event ring holds, none read.
     emit(&bus, 3000);
     assert_eq!(take(&mut sub, 3000).await, (1..=3000).collect::<Vec<_>>());
     emit(&bus, 1);
