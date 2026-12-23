@@ -1,4 +1,3 @@
-#![allow(clippy::disallowed_methods)]
 use contracts::ActorKind;
 use contracts::github::{
     BranchParams, BranchRules, Issue, Number, Pr, PrCreateParams, PrCreated, SetBodyParams, State,
@@ -866,6 +865,7 @@ pub(crate) mod tests {
         assert_eq!(err.code, code::NOT_FOUND);
     }
 
+    #[allow(clippy::disallowed_methods)]
     #[tokio::test]
     async fn a5168d_no_token_variable_is_set_or_read() {
         let (bin, _project, daemon) = daemon_with_gh(PR_JSON);

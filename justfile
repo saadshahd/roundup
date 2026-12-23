@@ -169,6 +169,7 @@ lint-web base="":
     & just packages typecheck
     loop/rules.sh scenario-ids
     loop/rules.sh principle-gates
+    loop/rules.sh rupd-module-allow
     broken=$(find -L .claude/skills -type l); test -z "$broken" || { echo "broken skill link: $broken"; exit 1; }
     just lint-oxlint {{quote(base)}}
     pnpm lint:styles
