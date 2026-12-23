@@ -59,7 +59,7 @@ impl Config {
         let daemon = Arc::clone(daemon);
         daemon.config.write_agents_md();
         tokio::spawn(async move {
-            let (changes, mut changed) = crate::nudge::nudge(1);
+            let (changes, mut changed) = crate::bell::bell(1);
             let _watch = agents::file_stream::shared().register(
                 &daemon.config.dir,
                 agents::file_stream::Scope::Folder,

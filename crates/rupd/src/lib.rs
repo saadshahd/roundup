@@ -11,6 +11,7 @@ mod attest_tests;
 mod auto;
 #[cfg(test)]
 mod auto_tests;
+mod bell;
 pub mod bridge;
 mod builtin;
 mod call_it_a_day;
@@ -66,7 +67,6 @@ mod made;
 mod memory_guard;
 #[cfg(test)]
 mod naming_tests;
-mod nudge;
 mod observers;
 #[cfg(test)]
 pub(crate) mod oc8734_tests;

@@ -192,7 +192,7 @@ pub async fn run_repair_only(root: PathBuf, socket: PathBuf) {
 async fn run_on(root: PathBuf, socket: PathBuf, watch: bool) {
     const EXPIRY_PASS: std::time::Duration = std::time::Duration::from_secs(60 * 60);
     let queue = rpc::spool::queue(&root, &socket);
-    let (events, mut changed) = crate::nudge::nudge(1);
+    let (events, mut changed) = crate::bell::bell(1);
     // `events` stays alive here, so a stream that never delivers leaves `changed` pending. The
     // stream watches the nearest existing parent until the first spooled line makes the queue.
     let sender = events.clone();
