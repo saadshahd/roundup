@@ -71,6 +71,8 @@ pub mod plugins;
 mod pr_checks;
 pub use pr_checks::split_response;
 mod already_ended;
+#[cfg_attr(not(test), allow(dead_code, unused_macros, unused_imports))]
+mod core;
 mod program_fold;
 mod reach;
 mod screen_ask;
@@ -261,6 +263,8 @@ struct Shared {
     worktree_holds: worktree_hold::Holds,
     signals: lane::Ordered,
     owned_reads: lane::Join<Result<contracts::agent::OwnedChanges, RpcError>>,
+    pings: lane::Join<()>,
+    ping_lane: lane::Lane,
 }
 
 #[async_trait]

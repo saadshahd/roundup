@@ -196,7 +196,7 @@ impl Daemon {
                 match row.entry {
                     Entry::Rail => self.rail_reply().await,
                     Entry::Ping => {
-                        self.agents.wait_unlocked();
+                        self.agents.unlocked().await;
                         Ok(rpc::Reply::Json(builtin::ping_json(self)))
                     }
                     Entry::Routed => {

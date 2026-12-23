@@ -1,0 +1,75 @@
+use std::io;
+use std::time::Duration;
+
+use tokio::sync::{mpsc, oneshot};
+
+#[cfg(test)]
+mod tests;
+
+macro_rules! here {
+    () => {
+        concat!(file!(), ":", line!())
+    };
+}
+pub(crate) use here;
+
+pub(crate) const SLOW: Duration = Duration::from_millis(50);
+
+type Job<S> = (&'static str, Box<dyn FnOnce(&mut S) + Send>);
+
+pub(crate) struct Core<S> {
+    jobs: mpsc::Sender<Job<S>>,
+}
+
+impl<S> Clone for Core<S> {
+    fn clone(&self) -> Self {
+        Self {
+            jobs: self.jobs.clone(),
+        }
+    }
+}
+
+impl<S: Send + 'static> Core<S> {
+    pub(crate) fn start_with(state: S, depth: usize, limit: Option<Duration>) -> io::Result<Self> {
+        let (jobs, queue) = mpsc::channel(depth);
+        std::thread::Builder::new()
+            .name("rupd-core".into())
+            .spawn(move || serve(state, queue, limit))?;
+        Ok(Self { jobs })
+    }
+
+    pub(crate) async fn call<T: Send + 'static>(
+        &self,
+        site: &'static str,
+        work: impl FnOnce(&mut S) -> T + Send + 'static,
+    ) -> T {
+        let (reply, answer) = oneshot::channel();
+        let job: Job<S> = (
+            site,
+            Box::new(move |state| {
+                let _ = reply.send(work(state));
+            }),
+        );
+        let sent = self.jobs.send(job).await;
+        match (sent, answer.await) {
+            (Ok(()), Ok(done)) => done,
+            _ => std::panic::resume_unwind(Box::new(format!(
+                "rupd-core stopped, called from {site}"
+            ))),
+        }
+    }
+}
+
+pub(crate) fn serve<S>(mut state: S, mut queue: mpsc::Receiver<Job<S>>, limit: Option<Duration>) {
+    while let Some((site, work)) = queue.blocking_recv() {
+        let began = std::time::Instant::now();
+        work(&mut state);
+        if let Some(limit) = limit {
+            let took = began.elapsed();
+            assert!(
+                took <= limit,
+                "rupd-core closure from {site} kept the owner {took:?}, over {limit:?}"
+            );
+        }
+    }
+}
