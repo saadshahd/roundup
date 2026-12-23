@@ -233,6 +233,31 @@ fn late_claude(project: &Path) {
     std::fs::write(path, fake).unwrap();
 }
 
+fn deaf_until_its_first_turn(project: &Path) {
+    idle_claude(project);
+    std::fs::write(project.join("channel-deadline-ms"), "100").unwrap();
+    let path = project.join("claude");
+    let mut fake = std::fs::read_to_string(&path).unwrap();
+    for (from, to) in [
+        (
+            "        seen.add(msg['msg_id'])\n",
+            "        seen.add(msg['msg_id'])\n        open('submitted-' + agent + '.log', 'a').write(line.replace('\\n', ' ') + '\\n')\n",
+        ),
+        (
+            "json.dump({'sessionId'",
+            "def listen(): json.dump({'sessionId'",
+        ),
+        (
+            "        hook('Stop', {})\n",
+            "        listen()\n        hook('Stop', {})\n",
+        ),
+    ] {
+        assert_eq!(fake.matches(from).count(), 1, "the fake changed: {from:?}");
+        fake = fake.replace(from, to);
+    }
+    std::fs::write(path, fake).unwrap();
+}
+
 fn submitted(run: &child_run::Run, node: &Value) -> Vec<String> {
     let path = run
         .dir
@@ -369,6 +394,13 @@ async fn u9571e_a_note_read_after_the_grace_takes_one_turn() {
     let run = child_run::Run::start_with(late_claude).await;
     let node = spawn(&run.user, run.dir.path(), "late", "Do the thing").await;
     tokio::time::sleep(Duration::from_secs(3)).await;
+    one_turn(&run, &node, "Do the thing").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u9571e_a_held_note_whose_text_was_typed_is_not_written_later() {
+    let run = child_run::Run::start_with(deaf_until_its_first_turn).await;
+    let node = spawn(&run.user, run.dir.path(), "deaf", "Do the thing").await;
     one_turn(&run, &node, "Do the thing").await;
 }
 

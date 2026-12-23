@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::PoisonError;
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use super::*;
 use crate::id::AgentId;
@@ -133,6 +134,12 @@ pub(super) struct QuietIndex {
     ordered: BTreeSet<(i64, String)>,
 }
 
+struct Queued {
+    moved: u64,
+    actor: Actor,
+    event: EventData,
+}
+
 pub(super) struct State {
     pub(super) locks: Arc<crate::Locks>,
     pub(super) statuses: Mutex<HashMap<String, Status>>,
@@ -142,8 +149,9 @@ pub(super) struct State {
     /// RC8901h: bumps when a `PostCompact` raises an Agent's compaction count.
     pub(super) compactions_rev: AtomicU64,
     pub(super) view: arc_swap::ArcSwapOption<published::RailView>,
-    pub(super) pending: AtomicBool,
+    pub(super) published: AtomicU64,
     pub(super) publishing: Mutex<()>,
+    queued: Mutex<VecDeque<Queued>>,
     /// RC8901h: earliest `quiet_since` across active working runs, or `i64::MAX` when none.
     pub(super) earliest_quiet: AtomicI64,
     pub(super) quiet: Mutex<QuietIndex>,
@@ -163,8 +171,9 @@ impl State {
             moved: AtomicU64::new(0),
             compactions_rev: AtomicU64::new(0),
             view: arc_swap::ArcSwapOption::empty(),
-            pending: AtomicBool::new(true),
+            published: AtomicU64::new(u64::MAX),
             publishing: Mutex::new(()),
+            queued: Default::default(),
             earliest_quiet: AtomicI64::new(i64::MAX),
             quiet: Default::default(),
             opened,
@@ -173,9 +182,29 @@ impl State {
         }
     }
 
-    pub(super) fn touch(&self) {
-        self.moved.fetch_add(1, Ordering::SeqCst);
-        self.pending.store(true, Ordering::SeqCst);
+    pub(super) fn touch(&self) -> u64 {
+        self.moved.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn queue(&self, actor: Actor, event: EventData) {
+        let mut queued = self.queued.lock().unwrap_or_else(PoisonError::into_inner);
+        let moved = self.touch();
+        queued.push_back(Queued {
+            moved,
+            actor,
+            event,
+        });
+    }
+
+    fn send_queued(&self, bus: &Bus, published: u64) {
+        let mut queued = self.queued.lock().unwrap_or_else(PoisonError::into_inner);
+        while let Some(next) = queued.pop_front_if(|next| next.moved <= published) {
+            bus.emit(next.actor, next.event);
+        }
+    }
+
+    fn behind(&self) -> bool {
+        self.moved.load(Ordering::SeqCst) != self.published.load(Ordering::SeqCst)
     }
 
     pub(super) fn keep_status(&self, id: &str, status: Option<Status>) {
@@ -283,8 +312,9 @@ impl Shared {
         if run.ended() || (before.kind, &before.label) == (after.kind, &after.label) {
             return;
         }
-        if let Err(err) = run.publish(&self.bus, Actor::daemon(), wire, after) {
-            log::warn!("agents: could not announce {wire}'s wait: {err}");
+        match run.status_event(wire, after) {
+            Ok(event) => self.announce(Actor::daemon(), event),
+            Err(err) => log::warn!("agents: could not announce {wire}'s wait: {err}"),
         }
     }
 
@@ -598,6 +628,20 @@ impl Shared {
 
     pub(super) fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
         self.view().tree.clone()
+    }
+
+    pub(super) fn settled_tree(&self) -> Result<Vec<RailNode>, RpcError> {
+        self.settle();
+        let view = self.view();
+        let mut nodes = view.tree.clone()?;
+        for node in &mut nodes {
+            if let Some(status) = view.before_first_turn.get(&node.base.id)
+                && let Some(door) = node.role.door_mut()
+            {
+                door.status = Some(status.clone());
+            }
+        }
+        Ok(nodes)
     }
 }
 
@@ -925,7 +969,7 @@ impl Agents {
                 Actor::daemon()
             };
             let sent = shared.coordinate(from, &id, None, text).await;
-            if let (Ok(()), Some(delivery)) = (&sent, &delivery) {
+            if let (Ok(_), Some(delivery)) = (&sent, &delivery) {
                 shared
                     .rail()
                     .instruction_state(delivery, contracts::agent::InstructionState::Submitted)?;

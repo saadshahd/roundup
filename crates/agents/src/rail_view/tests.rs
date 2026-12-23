@@ -292,6 +292,74 @@ fn pv11667c_an_inbox_check_is_published() {
     fresh_matches_the_view(&shared);
 }
 
+#[test]
+fn b56_the_idle_before_the_first_turn_reads_as_working_until_a_turn_ends() {
+    use contracts::Kind;
+    let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    let agents = crate::Agents {
+        shared: Arc::clone(&shared),
+        dir: dir.path().to_owned(),
+        launcher: shared.rail_view.launcher.clone(),
+        forked: false,
+        misconfigured: false,
+    };
+    let kinds_after = |observations: Vec<crate::Observation>| {
+        if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
+            run.first_mut().set_pending(true);
+            for observation in observations {
+                run.observe(observation);
+            }
+        }
+        let digest = shared.settled_tree().unwrap().remove(0);
+        let rail = shared.tree().unwrap().remove(0);
+        [
+            digest.status().unwrap().kind,
+            agents.status_of(&id).unwrap().kind,
+            rail.status().unwrap().kind,
+        ]
+    };
+    let hook = |event: &str| {
+        crate::Observation::Signal(serde_json::json!({ "hook_event_name": event, "prompt": "go" }))
+    };
+    assert_eq!(
+        kinds_after(vec![crate::Observation::Silent]),
+        [Kind::Working, Kind::Working, Kind::Idle]
+    );
+    assert_eq!(
+        kinds_after(vec![hook("UserPromptSubmit"), hook("Stop")]),
+        [Kind::Idle; 3]
+    );
+}
+
+#[test]
+fn pv11667c_a_settled_read_waits_for_a_view_still_being_built() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    shared.settle();
+    let runs = shared.runs.lock().unwrap();
+    shared.rail_view.touch();
+    let (read, reads) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        scope.spawn(|| shared.settle());
+        while shared.rail_view.locks.in_use()[1].waiting == 0 {
+            std::thread::yield_now();
+        }
+        scope.spawn(|| {
+            shared.settled_tree().unwrap();
+            read.send(()).unwrap();
+        });
+        assert!(
+            reads
+                .recv_timeout(std::time::Duration::from_millis(100))
+                .is_err()
+        );
+        drop(runs);
+        reads
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+    });
+}
+
 proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig { cases: 16, ..Default::default() })]
     #[test]
@@ -328,4 +396,57 @@ proptest::proptest! {
             fresh_matches_the_view(&shared);
         }
     }
+}
+
+#[test]
+fn pv11667c_a_status_event_leaves_after_the_view_holds_its_status() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
+        run.observe(crate::Observation::Silent);
+    }
+    let shown = || shared.tree().unwrap()[0].status().unwrap().clone();
+    let before = shown();
+    let mut events = shared.bus.subscribe();
+    let rail = shared.rail();
+    shared.set_wait(&id, Some(4));
+    assert_eq!(shown(), before);
+    assert!(events.try_recv().is_err());
+    drop(rail);
+    let contracts::EventData::AgentStatus(event) = events.try_recv().unwrap().data else {
+        panic!("the wait is announced as a Status");
+    };
+    assert_ne!(event.status, before);
+    assert_eq!(event.status, shown());
+}
+
+#[test]
+fn pv11667c_a_write_that_finds_a_lock_held_is_still_published() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    let round = std::sync::Barrier::new(4);
+    std::thread::scope(|scope| {
+        for writer in 0..3 {
+            let (round, shared, id) = (&round, &shared, &id);
+            scope.spawn(move || {
+                for _ in 0..2000 {
+                    round.wait();
+                    if writer == 0 {
+                        shared.settle();
+                    } else {
+                        assert!(shared.runs().slot_mut(id).is_some());
+                    }
+                    round.wait();
+                }
+            });
+        }
+        let behind = (0..2000)
+            .filter(|_| {
+                round.wait();
+                round.wait();
+                shared.rail_view.behind()
+            })
+            .count();
+        assert_eq!(behind, 0);
+    });
 }

@@ -16,7 +16,7 @@ impl Reader {
 
     pub(crate) async fn rail(&self) -> Result<Vec<contracts::agent::RailNode>, RpcError> {
         if let Some(rail) = &self.rail {
-            return rail.tree();
+            return rail.settled_tree();
         }
         self.call("rail", "rail.tree", Value::Null, Actor::daemon())
             .await

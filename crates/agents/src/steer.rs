@@ -62,14 +62,14 @@ impl Shared {
                 // U9571a: an Agent whose note started no turn gets the prompt typed. The note is
                 // out, so Messages and Steers no longer wait behind it.
                 match noted {
-                    Ok(()) if agent => {
+                    Ok(note) if agent => {
                         shared.settle_first_prompt(&id, &attempt);
                         shared
-                            .type_unread_first_prompt(&id, &attempt, &prompt)
+                            .type_unread_first_prompt(&id, &attempt, &prompt, note)
                             .await
                             .unwrap_or(Ok(()))
                     }
-                    noted => noted,
+                    noted => noted.map(drop),
                 }
             };
             if let Some(delivery) = &delivery {
@@ -106,25 +106,15 @@ impl Shared {
         });
     }
 
-    /// The first prompt's writer of `id`'s `attempt` is done: Messages and Steers wait no more.
-    fn settle_first_prompt(&self, id: &str, attempt: &str) {
-        if let Some(Slot::Running(run)) = self.runs().slot_mut(id)
-            && run.attempt() == attempt
-        {
-            run.first_mut().settle();
-        }
-        self.events.observed.notify_waiters();
-    }
-
     /// A4452a, A4452d: roundup's own text reaches `id` as a Message to its Claude inbox and writes
-    /// no byte to its Terminal. `attempt` fences a stale start.
+    /// no byte to its Terminal. `attempt` fences a stale start. The answer is the Message's id.
     pub(super) async fn coordinate(
         &self,
         from: Actor,
         id: &str,
         attempt: Option<&str>,
         text: String,
-    ) -> Result<(), SteerError> {
+    ) -> Result<u32, SteerError> {
         let name = self
             .rail()
             .name_or_gone(id)
@@ -145,7 +135,7 @@ impl Shared {
             }
         };
         match self.wiring.coordinate(from, id.to_owned(), text).await {
-            Ok(Delivery::Sent) => Ok(()),
+            Ok(Delivery::Sent(message)) => Ok(message),
             Ok(Delivery::Refused) => Err(SteerError::Refused(self.not_accepted(
                 id,
                 name,
@@ -331,6 +321,7 @@ impl Agents {
         self.shared
             .coordinate(Actor::daemon(), id, None, text)
             .await
+            .map(drop)
             .map_err(PromptError::from)
     }
 

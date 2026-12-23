@@ -39,8 +39,19 @@ pub(crate) fn u5503_native_dock_menu_dispatches_the_chosen_action() {
     ] {
         assert!(class.instance_method(selector).is_some());
     }
-    let aux = class.instance_variable(c"auxState").unwrap();
-    let state = unsafe { *aux.load::<*mut std::ffi::c_void>(object) };
+    let own = class.superclass().unwrap().instance_size()..class.instance_size();
+    assert!(
+        !own.is_empty(),
+        "the delegate's own storage follows its superclass's, whatever its owner names the ivars"
+    );
+    let state = || {
+        let start = std::ptr::from_ref(object).cast::<u8>();
+        // SAFETY: the range lies inside the live instance; it is only read, byte by byte.
+        own.clone()
+            .map(|offset| unsafe { start.add(offset).read_volatile() })
+            .collect::<Vec<_>>()
+    };
+    let installed_over = state();
     app.setDelegate(None);
     let refusal = DockMenu::install(Vec::new, |_| {}).err();
     app.setDelegate(Some(&delegate));
@@ -98,7 +109,7 @@ pub(crate) fn u5503_native_dock_menu_dispatches_the_chosen_action() {
             method.name()
         );
     }
-    assert_eq!(state, unsafe { *aux.load::<*mut std::ffi::c_void>(object) });
+    assert_eq!(installed_over, state());
     let before = openings.get();
     let native: Retained<NSMenu> = unsafe { msg_send![object, applicationDockMenu: &*app] };
     assert_eq!(openings.get(), before + 1);
