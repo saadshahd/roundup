@@ -1,7 +1,10 @@
 use std::io;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot};
+
+use crate::Shared;
 
 #[cfg(test)]
 mod tests;
@@ -26,6 +29,25 @@ impl<S> Clone for Core<S> {
         Self {
             jobs: self.jobs.clone(),
         }
+    }
+}
+
+const DEPTH: usize = 1024;
+
+impl Core<()> {
+    pub(crate) fn start(limit: Option<Duration>) -> io::Result<Self> {
+        Self::start_with((), DEPTH, limit)
+    }
+}
+
+impl Shared {
+    pub(crate) async fn on_core<T: Send + 'static>(
+        self: &Arc<Self>,
+        site: &'static str,
+        work: impl FnOnce(&Shared) -> T + Send + 'static,
+    ) -> T {
+        let shared = Arc::clone(self);
+        self.core.call(site, move |()| work(&shared)).await
     }
 }
 
