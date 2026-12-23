@@ -145,6 +145,7 @@ pub(crate) struct FirstSteer {
     completion: Option<watch::Sender<Option<FirstSteerCompletion>>>,
     progress: Option<Progress>,
     lapsed: bool,
+    turn_ended: bool,
 }
 
 impl FirstSteer {
@@ -154,6 +155,7 @@ impl FirstSteer {
             completion: prompt.as_ref().map(|_| watch::channel(None).0),
             progress: None,
             lapsed: false,
+            turn_ended: false,
             prompt,
         }
     }
@@ -171,6 +173,7 @@ impl FirstSteer {
             pending: false,
             completion: None,
             lapsed: false,
+            turn_ended: false,
             progress: Some(if has_prompt {
                 Progress::LaunchSent
             } else {
@@ -185,6 +188,7 @@ impl FirstSteer {
             pending: false,
             completion: None,
             lapsed: false,
+            turn_ended: false,
             progress: Some(Progress::Acknowledged),
         }
     }
@@ -196,6 +200,7 @@ impl FirstSteer {
             pending: false,
             completion: None,
             lapsed: false,
+            turn_ended: false,
             progress: None,
         }
     }
@@ -242,6 +247,7 @@ impl FirstSteer {
 
     pub(crate) fn awaiting_first_turn(&self) -> bool {
         !self.lapsed
+            && !self.turn_ended
             && (self.prompt.is_some()
                 || self.pending
                 || matches!(
@@ -535,7 +541,10 @@ impl Run {
                 _ => None,
             };
         }
+        let counted = matches!(observation, Observation::Finished(_));
+        let finished = self.view().finished;
         let (mut status, completion) = self.fold.observe(observation);
+        self.first.turn_ended |= !counted && self.view().finished > finished;
         if signalled && let Some(end) = &self.end {
             let by = match end.ended_by {
                 EndedBy::UserStop => "stopped by you",
@@ -805,17 +814,22 @@ impl Run {
                 .is_some_and(|status| status.kind == Kind::Idle)
     }
 
+    pub(crate) fn until_first_turn(&self, mut status: Status) -> Status {
+        if status.kind == Kind::Idle && !self.ended() && self.first.awaiting_first_turn() {
+            status.kind = Kind::Working;
+            status.label = "working".into();
+        }
+        status
+    }
+
     pub(crate) fn publish(
         &mut self,
         bus: &Bus,
         actor: Actor,
         id: &str,
-        mut status: Status,
+        status: Status,
     ) -> Result<(), RpcError> {
-        if status.kind == Kind::Idle && !self.ended() && self.first.awaiting_first_turn() {
-            status.kind = Kind::Working;
-            status.label = "working".into();
-        }
+        let status = self.until_first_turn(status);
         self.status_revision = self
             .status_revision
             .next()

@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use super::*;
 use crate::id::AgentId;
@@ -142,7 +142,7 @@ pub(super) struct State {
     /// RC8901h: bumps when a `PostCompact` raises an Agent's compaction count.
     pub(super) compactions_rev: AtomicU64,
     pub(super) view: arc_swap::ArcSwapOption<published::RailView>,
-    pub(super) pending: AtomicBool,
+    pub(super) published: AtomicU64,
     pub(super) publishing: Mutex<()>,
     /// RC8901h: earliest `quiet_since` across active working runs, or `i64::MAX` when none.
     pub(super) earliest_quiet: AtomicI64,
@@ -163,7 +163,7 @@ impl State {
             moved: AtomicU64::new(0),
             compactions_rev: AtomicU64::new(0),
             view: arc_swap::ArcSwapOption::empty(),
-            pending: AtomicBool::new(true),
+            published: AtomicU64::new(u64::MAX),
             publishing: Mutex::new(()),
             earliest_quiet: AtomicI64::new(i64::MAX),
             quiet: Default::default(),
@@ -175,7 +175,10 @@ impl State {
 
     pub(super) fn touch(&self) {
         self.moved.fetch_add(1, Ordering::SeqCst);
-        self.pending.store(true, Ordering::SeqCst);
+    }
+
+    fn behind(&self) -> bool {
+        self.moved.load(Ordering::SeqCst) != self.published.load(Ordering::SeqCst)
     }
 
     pub(super) fn keep_status(&self, id: &str, status: Option<Status>) {
@@ -598,6 +601,20 @@ impl Shared {
 
     pub(super) fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
         self.view().tree.clone()
+    }
+
+    pub(super) fn settled_tree(&self) -> Result<Vec<RailNode>, RpcError> {
+        self.settle();
+        let view = self.view();
+        let mut nodes = view.tree.clone()?;
+        for node in &mut nodes {
+            if let Some(status) = view.before_first_turn.get(&node.base.id)
+                && let Some(door) = node.role.door_mut()
+            {
+                door.status = Some(status.clone());
+            }
+        }
+        Ok(nodes)
     }
 }
 

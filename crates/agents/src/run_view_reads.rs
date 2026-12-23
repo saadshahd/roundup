@@ -25,8 +25,11 @@ impl Agents {
     }
 
     pub fn status_of(&self, id: &str) -> Option<Status> {
-        self.shared.settle();
-        self.shared.node(id).ok()?.status().cloned()
+        let status = self.shared.node(id).ok()?.status().cloned()?;
+        Some(match self.shared.runs().slot(id) {
+            Some(Slot::Running(run)) => run.until_first_turn(status),
+            _ => status,
+        })
     }
 
     pub fn resync_view(&self) {
