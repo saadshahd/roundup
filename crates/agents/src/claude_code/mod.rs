@@ -380,6 +380,7 @@ impl ClaudeCode {
                 if kind == Some(Kind::NeedsYou) {
                     return None;
                 }
+                self.lapsed_start = false;
                 if !self.sheltered() && (kind != Some(Kind::Working) || self.spinner_at.is_some()) {
                     self.spinner_at = Some((self.clock)());
                 }
