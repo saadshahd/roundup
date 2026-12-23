@@ -23,6 +23,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/rupd/src/github_channel.rs` | 5 s while a CI hold is unfinished | none: `gh` sends no event |
 | `crates/rupd/src/pr_watch.rs` | 60 s only while a watched PR has a pending check or armed auto-merge | a held Worktree's `agent.worktreeState`, a new watch, an Agent ending or a Rail change; each read is conditional (`If-None-Match`); none once every PR is settled |
 | `crates/agents/src/events.rs` | one wait to the time the adapter asks | a Terminal title or exit event |
+| `crates/agents/src/steer_wait.rs` | `INTERRUPT_POLL` (at most a tenth of the interrupt bound) while an Agent works after an unacknowledged Interrupt | none: the screen has no event for a prompt that stays quiet |
 | `crates/agents/src/ending.rs` | 600 s low-disk Worktree sweep | none: free disk has no event |
 | `crates/rupd/src/program_status.rs` | one wait to the next due time | the next due time; a Message wakes it first |
 | `crates/rupd/src/resume_turn.rs` | one wait to the next due time | a change to the due time |
