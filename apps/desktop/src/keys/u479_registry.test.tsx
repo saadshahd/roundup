@@ -1,5 +1,6 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { createRoot } from "solid-js";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, onTestFinished } from "vitest";
 import { modalOutside, registerKeys, type KeyScope } from "./registry";
 
 const disposals: (() => void)[] = [];
@@ -111,9 +112,10 @@ it("u479_handled_events_act_once_and_unhandled_events_keep_defaults", () => {
   ]));
   const legacy = () => count++;
 
-  window.addEventListener("keydown", legacy, true);
+  const stopLegacy = makeEventListener(window, "keydown", legacy, true);
+  onTestFinished(stopLegacy);
   expect(press(target).defaultPrevented).toBe(true);
-  window.removeEventListener("keydown", legacy, true);
+  stopLegacy();
   expect(count).toBe(1);
   const native = new KeyboardEvent("keydown", { key: "x", code: "KeyX", bubbles: true, cancelable: true });
   target.dispatchEvent(native);

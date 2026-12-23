@@ -1,7 +1,8 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { isDoor } from "../state/doorNode";
 import { flush } from "solid-js";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, onTestFinished } from "vitest";
 import { RequestedApp as App } from "../testing/requestedApp";
 import { createFakeApp } from "../testing/fakeApp";
 import { door, info, workstream } from "../testing/nodes";
@@ -78,7 +79,8 @@ it.each(["rail", "ask", "other-row"])("u4011_new_workstream_selection_preserves_
   const terminalFocuses: EventTarget[] = [];
   const observe = (event: FocusEvent) => { if (event.target instanceof HTMLElement && event.target.hasAttribute("data-terminal")) terminalFocuses.push(event.target); };
 
-  document.addEventListener("focusin", observe);
+  const stopObserving = makeEventListener(document, "focusin", observe);
+  onTestFinished(stopObserving);
   m.reveal();
   await waitFor(() => expect(m.app.calls.filter(call => call.method === "rail.startDoor")).toHaveLength(1));
   m.finish();
@@ -87,7 +89,7 @@ it.each(["rail", "ask", "other-row"])("u4011_new_workstream_selection_preserves_
   if (choice !== "other-row") await waitFor(() => expect(m.emulators.made.get("t-home")?.host).toBeTruthy());
   await waitFor(() => expect(m.connected.rail.doorPending("made")).toBe(false));
   expect(m.connected.rail.selected()).toBe(choice === "other-row" ? "other" : "made");
-  document.removeEventListener("focusin", observe);
+  stopObserving();
   expect(terminalFocuses).toEqual([]);
   expect(document.activeElement).toBe(newer);
 
