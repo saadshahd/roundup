@@ -177,6 +177,8 @@ impl Agents {
                 resume_effect: None,
                 spares: Default::default(),
                 worktree_holds: Default::default(),
+                signals: Default::default(),
+                owned_reads: Default::default(),
                 steer_bound: events::bound_from_env("ROUNDUP_STEER_BOUND_MS", STEER_BOUND),
                 receipt_bound: events::bound_from_env("ROUNDUP_RECEIPT_BOUND_MS", RECEIPT_BOUND),
                 first_prompt_bound: events::bound_from_env(
@@ -731,6 +733,8 @@ pub(super) mod tests {
             resume_effect: None,
             spares: Default::default(),
             worktree_holds: Default::default(),
+            signals: Default::default(),
+            owned_reads: Default::default(),
             steer_bound: crate::STEER_BOUND,
             receipt_bound: crate::RECEIPT_BOUND,
             first_prompt_bound: crate::FIRST_PROMPT_BOUND,
@@ -846,6 +850,8 @@ pub(super) mod tests {
             resume_effect: None,
             spares: Default::default(),
             worktree_holds: Default::default(),
+            signals: Default::default(),
+            owned_reads: Default::default(),
             steer_bound: crate::STEER_BOUND,
             receipt_bound: crate::RECEIPT_BOUND,
             first_prompt_bound: crate::FIRST_PROMPT_BOUND,
@@ -879,6 +885,17 @@ pub(super) mod tests {
             .runs()
             .put(&id, Slot::Running(Run::fixture(Arc::new(|| 0), true)));
         id
+    }
+
+    pub(crate) fn with_git(shared: Arc<Shared>, git: worktree::Git) -> Arc<Shared> {
+        let Ok(mut shared) = Arc::try_unwrap(shared) else {
+            panic!("a second holder of Shared");
+        };
+        shared.git = git;
+        Arc::new_cyclic(|me| {
+            shared.me = me.clone();
+            shared
+        })
     }
 
     /// `shared`, with the stop judge's model replaced and the handle a spawned judge needs to fold
@@ -953,6 +970,8 @@ pub(super) mod tests {
             resume_effect: None,
             spares: Default::default(),
             worktree_holds: Default::default(),
+            signals: Default::default(),
+            owned_reads: Default::default(),
             steer_bound: crate::STEER_BOUND,
             receipt_bound: crate::RECEIPT_BOUND,
             first_prompt_bound: crate::FIRST_PROMPT_BOUND,

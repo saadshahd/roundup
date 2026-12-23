@@ -19,19 +19,80 @@ pub(super) enum ShellRead {
     Changed(Vec<String>),
 }
 
+pub(super) struct ToolGitPlan {
+    git: crate::worktree::Git,
+    paths: Vec<String>,
+    shell: Option<Shell>,
+    cwd: String,
+    edits: Vec<String>,
+    starts: crate::worktree::Starts,
+    before: Option<(crate::worktree::Before, u64)>,
+    others: HashSet<String>,
+}
+
+impl ToolGitPlan {
+    pub(super) fn read(self) -> ToolGit {
+        let Self {
+            git,
+            paths,
+            shell,
+            cwd,
+            edits,
+            starts,
+            before,
+            others,
+        } = self;
+        let start = paths
+            .iter()
+            .find(|path| {
+                !starts
+                    .iter()
+                    .any(|(top, _)| Path::new(path).starts_with(top))
+            })
+            .and_then(|path| git.start_of(path));
+        let shell = match (shell, before) {
+            (Some(Shell::Started), _) => {
+                ShellRead::Listed(git.list_before(Path::new(&cwd), &edits))
+            }
+            (Some(Shell::Ended), Some((before, _))) => {
+                let mut changed = git.changed_since(&before);
+                changed.retain(|path| !others.contains(path));
+                ShellRead::Changed(changed)
+            }
+            _ => ShellRead::Nothing,
+        };
+        ToolGit { start, shell }
+    }
+}
+
 impl Shared {
     pub(super) fn read_tool_git(&self, id: &str, payload: &serde_json::Value) -> ToolGit {
+        self.plan_tool_git(id, payload)
+            .map(ToolGitPlan::read)
+            .unwrap_or_default()
+    }
+
+    pub(super) async fn read_tool_git_in_lane(
+        &self,
+        id: &str,
+        payload: &serde_json::Value,
+    ) -> ToolGit {
+        match self.plan_tool_git(id, payload) {
+            Some(plan) => crate::lane::git().blocking(move || plan.read()).await,
+            None => ToolGit::default(),
+        }
+    }
+
+    fn plan_tool_git(&self, id: &str, payload: &serde_json::Value) -> Option<ToolGitPlan> {
         let writes = crate::hooks::writes(payload);
         if writes.paths.is_empty() && writes.shell.is_none() {
-            return ToolGit::default();
+            return None;
         }
         let (cwd, edits, starts, before, others) = {
             let mut runs = self.runs();
-            let Some(agent) = runs.agent_mut(id) else {
-                return ToolGit::default();
-            };
+            let agent = runs.agent_mut(id)?;
             let Slot::Running(run) = &agent.slot else {
-                return ToolGit::default();
+                return None;
             };
             let cwd = run.cwd().to_owned();
             let before = (writes.shell == Some(Shell::Ended))
@@ -51,27 +112,16 @@ impl Shared {
                 .unwrap_or_default();
             (cwd, edits, starts, before, others)
         };
-        let start = writes
-            .paths
-            .iter()
-            .find(|path| {
-                !starts
-                    .iter()
-                    .any(|(top, _)| Path::new(path).starts_with(top))
-            })
-            .and_then(|path| self.git.start_of(path));
-        let shell = match (writes.shell, before) {
-            (Some(Shell::Started), _) => {
-                ShellRead::Listed(self.git.list_before(Path::new(&cwd), &edits))
-            }
-            (Some(Shell::Ended), Some((before, _))) => {
-                let mut changed = self.git.changed_since(&before);
-                changed.retain(|path| !others.contains(path));
-                ShellRead::Changed(changed)
-            }
-            _ => ShellRead::Nothing,
-        };
-        ToolGit { start, shell }
+        Some(ToolGitPlan {
+            git: self.git.clone(),
+            paths: writes.paths,
+            shell: writes.shell,
+            cwd,
+            edits,
+            starts,
+            before,
+            others,
+        })
     }
 
     pub(super) fn own_shell_call(agent_facts: &mut agent::Facts, read: ShellRead) {
