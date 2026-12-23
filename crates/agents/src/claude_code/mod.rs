@@ -739,7 +739,7 @@ impl ClaudeCode {
                 self.source.ask(&label);
                 self.settle_counting(Kind::NeedsYou, label, finish)
             }
-            None => self.settle(Kind::Idle, "idle".into()),
+            None => self.settle_counting(Kind::Idle, "idle".into(), finish),
         }
     }
 
@@ -824,7 +824,10 @@ impl ClaudeCode {
                 None
             }
             Observation::Program { status, .. }
-                if self.hooked && self.starting_unsignalled() && status.kind == Kind::Idle =>
+                if self.hooked
+                    && !self.delivered
+                    && self.starting_unsignalled()
+                    && status.kind == Kind::Idle =>
             {
                 self.settle(Kind::Idle, "idle".into())
             }
