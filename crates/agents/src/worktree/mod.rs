@@ -887,7 +887,7 @@ mod saved;
 mod sweep;
 pub use removal::{delete_aside, delete_aside_later};
 pub use saved::saved_ref;
-pub(crate) use spare::old_spare_folder;
+pub(crate) use spare::old_spares_path;
 pub(crate) use sweep::{DISK_FLOOR, Entry, PathVolume};
 mod spare;
 

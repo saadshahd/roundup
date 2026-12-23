@@ -6,7 +6,7 @@ use super::{Git, Provision, failed};
 
 const FILL: std::time::Duration = std::time::Duration::from_secs(120);
 
-pub(crate) fn old_spare_folder(project: &Path) -> PathBuf {
+pub(crate) fn old_spares_path(project: &Path) -> PathBuf {
     project.join(".roundup/spares")
 }
 
@@ -89,7 +89,7 @@ impl Git {
         project: &Path,
         owned: &std::collections::HashSet<PathBuf>,
     ) {
-        let folder = old_spare_folder(project);
+        let folder = old_spares_path(project);
         let Ok(entries) = std::fs::read_dir(&folder) else {
             return;
         };
