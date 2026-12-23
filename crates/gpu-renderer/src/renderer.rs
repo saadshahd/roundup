@@ -35,6 +35,7 @@ pub struct GpuTerminalRenderer {
     cached_atlas_gen: u64,
     cache_invalidated: bool,
     surface_needs_reconfigure: bool,
+    drawables_released: bool,
     last_present_skipped: bool,
     staging_bg: Vec<RectInstance>,
     staging_block_cursor: Vec<RectInstance>,
@@ -96,6 +97,7 @@ impl GpuTerminalRenderer {
             cached_atlas_gen: 0,
             cache_invalidated: true,
             surface_needs_reconfigure: false,
+            drawables_released: false,
             last_present_skipped: false,
             staging_bg: Vec::with_capacity(256),
             staging_block_cursor: Vec::with_capacity(2),
@@ -177,6 +179,7 @@ impl GpuTerminalRenderer {
             cached_atlas_gen: 0,
             cache_invalidated: true,
             surface_needs_reconfigure: false,
+            drawables_released: false,
             last_present_skipped: false,
             staging_bg: Vec::with_capacity(256),
             staging_block_cursor: Vec::with_capacity(2),
@@ -204,6 +207,7 @@ impl GpuTerminalRenderer {
             }
         }
         if size_changed || dpr_changed || self.surface_needs_reconfigure {
+            self.drawables_released = false;
             if let Some(surface_state) = &mut self.surface {
                 surface_state.config.width = width_px;
                 surface_state.config.height = height_px;
@@ -216,7 +220,35 @@ impl GpuTerminalRenderer {
         Ok(())
     }
 
+    pub fn release_drawables(&mut self) {
+        self.offscreen = None;
+        if self.drawables_released {
+            return;
+        }
+        self.drawables_released = true;
+        if let Some(surface_state) = &mut self.surface {
+            surface_state.config.width = 1;
+            surface_state.config.height = 1;
+            surface_state
+                .surface
+                .configure(&self.device, &surface_state.config);
+        }
+    }
+
+    #[must_use]
+    pub fn held_target_px(&self) -> u64 {
+        let offscreen = self.offscreen.as_ref().map_or(0, |target| {
+            let (w, h) = target.dimensions();
+            u64::from(w) * u64::from(h)
+        });
+        let surface = self.surface.as_ref().map_or(0, |state| {
+            u64::from(state.config.width) * u64::from(state.config.height)
+        });
+        offscreen + surface
+    }
+
     pub fn reconfigure_surface(&mut self) {
+        self.drawables_released = false;
         self.cache_invalidated = true;
         self.surface_needs_reconfigure = false;
         if let Some(surface_state) = &mut self.surface {
@@ -299,6 +331,12 @@ impl GpuTerminalRenderer {
             let alpha_mode = alpha_mode_for(snapshot.theme.bg, &surface_state.alpha_modes);
             if surface_state.config.alpha_mode != alpha_mode {
                 surface_state.config.alpha_mode = alpha_mode;
+                self.surface_needs_reconfigure = true;
+            }
+            if self.drawables_released {
+                surface_state.config.width = self.width_px;
+                surface_state.config.height = self.height_px;
+                self.drawables_released = false;
                 self.surface_needs_reconfigure = true;
             }
             if self.surface_needs_reconfigure {

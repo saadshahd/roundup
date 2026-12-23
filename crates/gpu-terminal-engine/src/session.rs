@@ -239,6 +239,7 @@ impl GpuTerminalSession {
         self.visible = effective_visible;
 
         if !effective_visible {
+            renderer.release_drawables();
             if !has_bounds {
                 return Ok(self.size);
             }

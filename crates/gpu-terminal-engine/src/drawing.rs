@@ -121,6 +121,11 @@ impl Drawing<'_> {
         Ok(())
     }
 
+    #[must_use]
+    pub fn held_target_px(&self) -> u64 {
+        self.renderer.held_target_px()
+    }
+
     pub fn render_frame(&mut self) -> Result<(FrameStats, Vec<TerminalEngineEvent>), EngineError> {
         draw_frame(self.session, &mut self.renderer)
     }
