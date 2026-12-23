@@ -276,7 +276,7 @@ impl ClaudeCode {
         let finishes = self
             .status
             .as_ref()
-            .is_some_and(|s| s.kind == Kind::Working)
+            .is_some_and(|s| s.kind == Kind::Working && s.label != "starting")
             && matches!(kind, Kind::Idle | Kind::Done);
         self.settle_counting(kind, label, finishes)
     }
