@@ -18,6 +18,7 @@ import { EmptyState } from "../ink/EmptyState";
 import { Field } from "../ui/Field";
 import type { Glyph } from "@contracts/extension/Glyph";
 import type { Shade } from "@contracts/extension/Shade";
+import { plainFailure } from "../app/refusalCopy";
 import type { AppSeam } from "../app/seam";
 import { copy } from "./copy";
 import { drawStatechart } from "./Statechart";
@@ -631,6 +632,29 @@ export const ExtensionCentre = () => {
 
   const [failure, setFailure] = createSignal<string | null>(null);
   let before: string | undefined;
+  const waiting: { name: string; selected: boolean }[] = [];
+  let draining = false;
+
+  const drain = async () => {
+    if (draining) return;
+
+    draining = true;
+
+    for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
+      try {
+        await tellSelected(app, next.name, next.selected);
+      } catch (error) {
+        setFailure(copy.selectFailed(next.name, plainFailure(error instanceof Error ? error : new Error(String(error)))));
+      }
+    }
+
+    draining = false;
+  };
+
+  const tell = (name: string, selected: boolean) => {
+    waiting.push({ name, selected });
+    void drain();
+  };
 
   createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => setFailure(null) });
 
@@ -641,9 +665,9 @@ export const ExtensionCentre = () => {
 
     setFailure(null);
 
-    if (left !== undefined && left !== name) void tellSelected(app, left, false).catch((error: Error) => setFailure(copy.selectFailed(left, error.message)));
+    if (left !== undefined && left !== name) tell(left, false);
 
-    if (name !== undefined) void tellSelected(app, name, true).catch((error: Error) => setFailure(copy.selectFailed(name, error.message)));
+    if (name !== undefined) tell(name, true);
   });
 
   return <Show when={selected()}>{node => <>
