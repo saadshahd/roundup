@@ -1,0 +1,12 @@
+{
+  "id": "d1",
+  "point": "stopJudge",
+  "state": "{\"hookEvent\":\"Stop\",\"tool\":null,\"backgroundWork\":false,\"closing\":\"Here is what you asked for.\"}",
+  "questions": [
+    {
+      "kind": "yesNo",
+      "id": "asks",
+      "ask": "Does the last message ask the user something?"
+    }
+  ]
+}

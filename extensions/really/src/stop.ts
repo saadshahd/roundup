@@ -2,7 +2,7 @@ import { decision, gate, probability, type Model } from "@saadshahd/really";
 import * as z from "zod";
 import { type Answer, type Frame, LIMIT_MS, within } from "./frame.ts";
 
-const stopAsks = decision({
+export const stopAsks = decision({
   name: "stop-asks@1",
   questions: {
     asks: probability("Does the last message ask the user something?", {
