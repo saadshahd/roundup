@@ -10,8 +10,9 @@ use tokio::sync::{OnceCell, Semaphore};
 pub const GIT_READS: usize = 4;
 pub const FOLDS: usize = 3;
 pub const DELETES: usize = 1;
-pub const UNLANED: usize = 504;
-pub const BLOCKING_THREADS: usize = GIT_READS + FOLDS + DELETES + UNLANED;
+pub const PINGS: usize = 1;
+pub const UNLANED: usize = 503;
+pub const BLOCKING_THREADS: usize = GIT_READS + FOLDS + DELETES + PINGS + UNLANED;
 
 pub struct Lane(pub(crate) Arc<Semaphore>);
 
