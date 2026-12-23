@@ -1,4 +1,5 @@
 use crate::daemon;
+use crate::waiting::until;
 use contracts::{EventData, Kind};
 use serde_json::{Value, json};
 
@@ -6,7 +7,6 @@ use serde_json::{Value, json};
 async fn e6_a_shim_started_at_once_goes_pending_to_up_and_never_missing() {
     use contracts::EventData;
     use contracts::agent::{Channel, RailNode};
-    use std::time::Duration;
 
     let project = daemon::start_real("e6_immediate_shim", &[]);
     let mut events = project.subscribed().await;
@@ -75,17 +75,14 @@ async fn e6_a_shim_started_at_once_goes_pending_to_up_and_never_missing() {
         Some(Channel::Up)
     );
     let model = project.model.as_ref().unwrap();
-    tokio::time::timeout(project.bound(), async {
-        while !model
+    until(project.bound(), "model call from real Claude", || {
+        model
             .journal()
             .iter()
             .any(|entry| entry["body"]["tools"].is_array())
-        {
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
+            .then_some(())
     })
-    .await
-    .expect("real Claude reaches the model");
+    .await;
     model.assert_matched();
 }
 
