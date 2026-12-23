@@ -45,6 +45,7 @@ mod mc73_ssh_hosts;
 mod mc86_install;
 mod pa14_made_records;
 mod pu3_no_note;
+mod pv11667a_terminal_write_returns_while_runs_is_held;
 mod rah2_report_keys;
 mod rcl_report_caveat_length;
 mod rn10730_report_delivery;

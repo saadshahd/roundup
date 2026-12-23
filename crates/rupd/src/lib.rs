@@ -325,6 +325,10 @@ pub struct Conn {
 }
 
 impl Daemon {
+    pub fn while_taking_runs(&self, work: impl FnOnce()) {
+        self.agents.while_taking_runs(work);
+    }
+
     /// T13, T17, P12: after `rail.remove`, the Todos and Pads it orphaned are put right, in the
     /// order `orphans` lists them.
     async fn reset_orphans(&self) -> Result<(), RpcError> {

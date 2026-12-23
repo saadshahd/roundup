@@ -32,10 +32,7 @@ impl Agents {
     }
 
     pub fn undelivered_revision(&self) -> u64 {
-        self.shared
-            .rail_view
-            .undelivered_rev
-            .load(Ordering::Acquire)
+        self.shared.view().undelivered_epoch
     }
 
     pub fn compactions_of(&self, id: &str) -> u64 {

@@ -37,7 +37,10 @@ impl Module for Agents {
                 "the Agents were configured after sharing",
             ));
         }
-        contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value)
+        let reply =
+            contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value);
+        self.shared.settle();
+        reply
     }
 }
 
