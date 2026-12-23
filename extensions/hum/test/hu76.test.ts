@@ -12,7 +12,6 @@ const run = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd,
 
 const ENGINE = shipped.enginePackage;
 
-/** A clone whose branch edits `files` after the base commit holds `base`. */
 const branchWith = (base: Record<string, string>, files: Record<string, string>): string => {
 	const root = mkdtempSync(join(tmpdir(), "hu76-"));
 	const origin = join(root, "origin");

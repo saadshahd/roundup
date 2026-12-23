@@ -1,14 +1,6 @@
 #![allow(clippy::print_stderr)]
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
 
-#[path = "support/fake_github.rs"]
-mod fake_github;
-
+use crate::fake_github;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;

@@ -3,6 +3,7 @@ name = "rup"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+autotests = false
 
 [dependencies]
 time = "0.3.55"
@@ -30,6 +31,42 @@ serde_norway = "0.9"
 sha2 = "0.10"
 tempfile.workspace = true
 tokio = { workspace = true, features = ["process", "test-util"] }
+
+[[test]]
+name = "af26_reports_off"
+path = "tests/af26_reports_off.rs"
+
+[[test]]
+name = "af13_held_calls"
+path = "tests/af13_held_calls.rs"
+
+[[test]]
+name = "i9"
+path = "tests/i9.rs"
+
+[[test]]
+name = "sh13_share_pipe"
+path = "tests/sh13_share_pipe.rs"
+
+[[test]]
+name = "signal"
+path = "tests/signal.rs"
+
+[[test]]
+name = "in_process"
+path = "tests/in_process.rs"
+
+[[test]]
+name = "mcp"
+path = "tests/mcp.rs"
+
+[[test]]
+name = "real_daemon"
+path = "tests/real_daemon.rs"
+
+[[test]]
+name = "reopen"
+path = "tests/reopen.rs"
 
 [lints]
 workspace = true

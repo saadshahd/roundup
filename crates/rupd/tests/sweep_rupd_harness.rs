@@ -1,17 +1,9 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    clippy::disallowed_methods,
-    clippy::duplicate_mod
-)]
+#![allow(clippy::disallowed_methods)]
 
 #[path = "../../../apps/desktop/src-tauri/tests/support/isolated_rupd.rs"]
 mod isolated_rupd;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
 
+use crate::rupd_harness;
 use std::path::Path;
 
 fn is_alive(pid: u32) -> bool {

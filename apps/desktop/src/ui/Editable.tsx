@@ -4,6 +4,7 @@ import { createContext, createEffect, createMemo, createSignal, createUniqueId, 
 import type { JSX } from "@solidjs/web";
 import { captureFocus } from "../keys/focus";
 import { withOptions } from "./primitiveOptions";
+import { selectionOf } from "../state/storage";
 
 type SessionOptions = { current?: () => string; commit?: (text: string) => boolean; disabled?: () => boolean };
 
@@ -129,7 +130,7 @@ const createEditable = (props: RootProps) => {
 
     queueMicrotask(() => permission(() => {
       if (ended) return;
-      const kept = document.activeElement === field ? { start: field.selectionStart ?? 0, end: field.selectionEnd ?? 0, direction: field.selectionDirection ?? "none" } : null;
+      const kept = document.activeElement === field ? selectionOf(field) : null;
 
       unbind = edit.bindInput(field);
 

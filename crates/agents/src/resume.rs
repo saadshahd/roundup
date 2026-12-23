@@ -130,7 +130,7 @@ impl Agents {
         &self,
         ctx: &Ctx,
         id: &str,
-        resumption: Resumption<'_>,
+        mut resumption: Resumption<'_>,
     ) -> Result<RailNode, RpcError> {
         let publication = resumption.publication;
         // LP8753a: a program the core lists live for a node with no live run is that run.
@@ -139,6 +139,12 @@ impl Agents {
                 ctx.emit(EventData::RailChanged);
             }
             return self.shared.node(id);
+        }
+        if self.ended_by_roundup(id) {
+            resumption.prompt = Some(match resumption.prompt.take() {
+                Some(prompt) => format!("{ROUNDUP_STOPPED_LINE}\n\n{prompt}"),
+                None => ROUNDUP_STOPPED_LINE.to_owned(),
+            });
         }
         let mut reserved = self.reserve_resume(id, &resumption)?;
         if publication == RailPublication::Immediate {
@@ -166,6 +172,17 @@ impl Agents {
         self.shared.retry_ends().remove(id);
         self.save_current_owner(id, rpc::socket_path().ok());
         self.shared.node(id)
+    }
+
+    fn ended_by_roundup(&self, id: &str) -> bool {
+        use contracts::agent::EndedBy;
+        matches!(
+            self.shared.runs().slot(id),
+            Some(Slot::Running(run)) if matches!(
+                run.ended_by(),
+                Some(EndedBy::AppQuit | EndedBy::DaemonRestart | EndedBy::Guard | EndedBy::Idle)
+            )
+        )
     }
 
     /// Check the slot, allocate the Attempt and park the old run in `Slot::Resuming`.
@@ -286,7 +303,7 @@ impl Agents {
                 let (git, project) = self
                     .shared
                     .git
-                    .bounded()
+                    .for_spawn_step()
                     .at(worktree.location.as_ref(), self.project_dir());
                 let own = worktree.clone();
                 let followed = tokio::task::spawn_blocking(move || {
@@ -333,6 +350,7 @@ impl Agents {
                 _ => None,
             }
         };
+        self.shared.run_later();
         if let Some(terminal) = stop_terminal {
             self.shared.stop_and_confirm(&terminal).await?;
             if let Some(Slot::Resuming { old: Some(old), .. }) = self.shared.runs().slot_mut(id) {
@@ -519,6 +537,9 @@ impl Agents {
         }
     }
 }
+
+const ROUNDUP_STOPPED_LINE: &str =
+    "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.";
 
 const START_NEVER_ARRIVED: &str = "its SessionStart signal never arrived";
 const START_FOR_OTHER_ATTEMPT: &str = "its SessionStart signal arrived for another Attempt";

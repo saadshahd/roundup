@@ -20,30 +20,21 @@ export type { CiStart, Host, ReadyChange, StepSpawn, TodoText } from "./host.ts"
 
 
 
-/** What the user answered a question with (HU4): a written text, or the label of a choice. */
 export type Answer = { readonly text?: string; readonly choice?: string };
 
-/** The kinds by name, and each role's prompt by the name a step's `invoke.src` gives. */
 export type Library = {
 	readonly kinds: Readonly<Record<string, Kind>>;
 	readonly roles: Readonly<Record<string, string>>;
-	/** The skills each role lists in `defaults/hum.json`, by role name. */
 	readonly skills?: Readonly<Record<string, readonly string[]>>;
-	/** HU67: the config that places a change and picks a model; `defaults/hum.json` where none is given. */
 	readonly config?: Config;
 };
 
-/** What an Agent's `step-ended` report is answered with: the cause when hum refuses it. */
 export type Report = { readonly deny: string } | { readonly done: true };
 
 const COMMIT_TRIES = 3;
 
 const branchOf = (todo: number): string => `hum/${todo}`;
 
-/**
- * hum's runs of the Todos it owns. Each call is an event (`owned`, `ended`); hum sets no timer,
- * so a Todo past the Todos-at-once setting waits in `queue` until an event frees a place.
- */
 export const createRuns = (host: Host, library: Library) => {
 	const runs = new Map<number, Run>();
 	const queue: number[] = [];
@@ -69,7 +60,6 @@ export const createRuns = (host: Host, library: Library) => {
 
 	const nameOf = (kind: Kind): string => Object.entries(library.kinds).find(([, known]) => known === kind)?.[0] ?? "";
 
-	/** HU70: keeps the Todo's run as it is now, or drops the record where hum holds nothing for it. Runs on the runner are its job's, never kept. */
 	const persist = async (id: number): Promise<void> => {
 		const run = runs.get(id) ?? parked.get(id) ?? through.get(id);
 		const wait = open.get(id);
@@ -106,7 +96,6 @@ export const createRuns = (host: Host, library: Library) => {
 
 	const config = library.config ?? Config.parse(shipped);
 
-	/** HU64: a state that invokes `checks` runs the Project's check, never an Agent; a pass is `done`, a failure `error`. */
 	const runChecks = async (id: number, run: Run): Promise<void> => {
 		const stuck = (why: string, brief: string) => park(id, run, "stuck", `${why} Run again, or stop?`, ["Run again", "Stop"], undefined, brief);
 		const command = await host.checkCommand?.();
@@ -149,7 +138,6 @@ export const createRuns = (host: Host, library: Library) => {
 		return advance(id, run, nextStep(run.kind, run.state, "error", reads(run)));
 	};
 
-	/** HU65: `shows-bug` and `bug-gone` run the repro's own check, never an Agent. */
 	const runProof = async (id: number, run: Run, gone: boolean): Promise<void> => {
 		const proof = run.proof ?? (await recalled(host, id));
 		const branch = run.branch ?? branchOf(id);
@@ -195,7 +183,6 @@ export const createRuns = (host: Host, library: Library) => {
 
 	const continuing = new Map<number, Run>();
 
-	/** HU104: one name for every step of the Todo, so its Rail row names the Todo and no step. HU82: the number leads, and the cut falls on the title. */
 	const stepName = (todo: TodoText): string => `#${todo.id} ${todo.title}`.slice(0, 42);
 
 	const startStep = async (id: number, run: Run, answer?: string): Promise<void> => {
@@ -389,7 +376,6 @@ export const createRuns = (host: Host, library: Library) => {
 		}
 	};
 
-	/** HU68: a part whose blockers are all done starts. */
 	const release = async (): Promise<void> => {
 		for (const id of [...waiting]) {
 			if ((await host.todo(id)).blocked !== true && waiting.delete(id)) queue.push(id);
@@ -402,7 +388,6 @@ export const createRuns = (host: Host, library: Library) => {
 		await settle();
 	};
 
-	/** A Todo whose question the user answers next keeps its run but not its place (HU24c), so a waiting Todo starts. */
 	const park = async (id: number, run: Run, held: "stuck" | "cap", text: string, choices: readonly string[], cap?: Wait["cap"], why?: string): Promise<void> => {
 		run.held = held;
 		run.why = why;
@@ -449,7 +434,6 @@ export const createRuns = (host: Host, library: Library) => {
 		return finish(id);
 	};
 
-	/** HU68: files the parts the plan's Pad lists as Todos hum owns, each blocked on the parts it waits on. */
 	const split = async (id: number, run: Run): Promise<void> => {
 		const todo = await host.todo(id);
 		const listed = partsOf(await Promise.all(todo.refs.map((ref) => host.pad(ref))));
@@ -518,7 +502,6 @@ export const createRuns = (host: Host, library: Library) => {
 
 	const tracked = (id: number): boolean => runs.has(id) || parked.has(id) || onCi.has(id) || kindAsked.has(id) || [...inferring.values()].includes(id) || waiting.has(id) || queue.includes(id) || unmoved.has(id);
 
-	/** hum became the Todo's owner (HU4): it starts the kind's first step, or waits its turn. A Todo `restore` took back is no new one, and a record left from an earlier hold is dropped. */
 	const own = async (id: number): Promise<void> => {
 		if (tracked(id)) return;
 
@@ -536,7 +519,6 @@ export const createRuns = (host: Host, library: Library) => {
 		await redraw();
 	};
 
-	/** HU70: takes a Todo back at its saved state, or says it holds none. A step Agent that ended while hum was down is told by the `ended` frame roundup held. */
 	const take = async (id: number, saved: Saved | undefined): Promise<boolean> => {
 		if (saved?.ci !== undefined) {
 			onCi.set(id, saved.ci);
@@ -595,7 +577,6 @@ export const createRuns = (host: Host, library: Library) => {
 		return park(id, run, "stuck", `The Agent of ${run.state} ended (${cause}) before the step finished. Restart, or stop?`, ["Restart", "Stop"], undefined, `the Agent ended: ${cause}`);
 	};
 
-	/** HU115, HU122: hum commits what each step left in its Worktree before the next step starts, retrying a failed commit itself. A commit that still fails leaves the Todo stuck with the cause and asks nothing; false then. */
 	const commitStep = async (id: number, run: Run): Promise<boolean> => {
 		let said = "";
 
@@ -617,7 +598,6 @@ export const createRuns = (host: Host, library: Library) => {
 		return false;
 	};
 
-	/** A step's Agent ended with `result` (HU115: a build step's change is committed first): hum gives it to the kind's machine and starts the next step. */
 	const ended = async (agent: string, result: "done" | "error", committed = false): Promise<void> => {
 		if (await inferred(agent)) return;
 
@@ -645,7 +625,6 @@ export const createRuns = (host: Host, library: Library) => {
 		return advance(id, run, next, waiting);
 	};
 
-	/** The user or an Agent took the Todo back, or its lease lapsed (HU4): roundup stopped the Agents, and hum drops the Todo's run and starts nothing more for it. */
 	const dropped = async (id: number): Promise<void> => {
 		const at = queue.indexOf(id);
 
@@ -668,7 +647,6 @@ export const createRuns = (host: Host, library: Library) => {
 	};
 
 	return {
-		/** HU70: at `register`, hum takes back each open Todo it owns: the runs it saved first, so a run's place counts before a Todo with none starts. */
 		restore: async (): Promise<void> => {
 			const ids = (await host.owned?.()) ?? [];
 			const fresh: number[] = [];
@@ -689,7 +667,6 @@ export const createRuns = (host: Host, library: Library) => {
 			await redraw();
 		},
 
-		/** HU25, on the runner: runs the step the payload names, and `ended` then runs the steps after it in this job until one needs the user or the change is ready to land. */
 		step: async ({ todo: id, step, branch, answer }: CiStart): Promise<void> => {
 			const todo = await host.todo(id);
 			const named = declaredKind(`${todo.title}\n${todo.body}`) ?? takenKind((await host.settings()).defaultKind);
@@ -711,7 +688,6 @@ export const createRuns = (host: Host, library: Library) => {
 			await host.send(resumed, answer ?? "");
 		},
 
-		/** A CI step pushed its branch and could not open the pull request (HU27): roundup opens it through the user's `gh`, and arms auto-merge once it is open. */
 		ready: async (change: ReadyChange): Promise<void> => {
 			const { number } = await host.openPr(change);
 
@@ -720,7 +696,6 @@ export const createRuns = (host: Host, library: Library) => {
 
 		owned: own,
 
-		/** HU68, HU74: the last open blocker of a Todo hum owns is done, so a part that waited starts, one that waited before a restart too, since the frame goes only to its owner. */
 		unblocked: async (id: number): Promise<void> => {
 			if (!waiting.delete(id)) {
 				if (runs.has(id) || queue.includes(id)) return;
@@ -739,7 +714,6 @@ export const createRuns = (host: Host, library: Library) => {
 
 		ended,
 
-		/** HU86: a step's Agent finished its turn: hum commits the change it left, then moves the Todo on as for `done`. */
 		idle: async (agent: string): Promise<void> => {
 			if (await inferred(agent)) return;
 
@@ -754,7 +728,6 @@ export const createRuns = (host: Host, library: Library) => {
 			return ended(agent, "done", true);
 		},
 
-		/** A step's Agent reported `event` (HU62): hum moves the Todo's machine on it and starts what comes next. Only the Todo's current step Agent is heard. */
 		reported: async ({ agent, event, check }: { agent: string; event: string; check?: string }): Promise<Report> => {
 			const found = [...runs].find(([, run]) => run.agent === agent);
 
@@ -784,13 +757,10 @@ export const createRuns = (host: Host, library: Library) => {
 			return { done: true };
 		},
 
-		/** The check command the latest report of the Todo's run gave (HU65). */
 		check: (id: number): string | undefined => (runs.get(id) ?? parked.get(id))?.check,
 
-		/** What the Todo's repro step reported: its check, commit and files (HU65). */
 		proof: (id: number): Proof | undefined => (runs.get(id) ?? parked.get(id))?.proof,
 
-		/** The user answered the question hum asked on the Todo (HU5): a still living waiting Agent gets it as a Message, a new step gets it in its prompt where roundup ended the Agent, and the machine takes its answer event. */
 		answered: async (id: number, answer: Answer): Promise<void> => {
 			const ci = onCi.get(id);
 

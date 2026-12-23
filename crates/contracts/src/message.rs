@@ -380,7 +380,7 @@ pub struct ReportParams {
     )]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[specta(optional)]
-    pub caveats: Vec<crate::Text<256>>,
+    pub caveats: Vec<crate::Text<1024>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
@@ -630,6 +630,14 @@ mod tests {
         ] {
             assert!(parse(json!({"confidence": confidence})).is_err(), "{why}");
         }
+    }
+
+    #[test]
+    fn rcl1_the_report_schema_states_the_caveat_and_key_bounds() {
+        let schema = schemars::schema_for!(ReportParams);
+        let properties = &schema.as_value()["properties"];
+        assert_eq!(properties["caveats"]["items"]["maxLength"], 1024);
+        assert_eq!(properties["key"]["maxLength"], 256);
     }
 
     #[test]

@@ -1,5 +1,4 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
-//! HU21: the file `rup ci setup` writes, parsed as YAML; no workflow runs.
 
 use serde_json::json;
 use serde_norway::Value;

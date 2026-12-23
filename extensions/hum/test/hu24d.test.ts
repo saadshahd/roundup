@@ -35,7 +35,6 @@ const fakeHost = (todosAtOnce = 2) => {
 	return { host, spawns, asks, sent, living };
 };
 
-/** Runs Todo 7 to `objecting`, the fix kind's first state that waits on the owner. */
 const toWait = async () => {
 	const fake = fakeHost();
 	const runs = createRuns(fake.host, library);

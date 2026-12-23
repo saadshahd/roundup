@@ -1,6 +1,3 @@
-//! HL8977: the helpers roundup starts, each recorded with the processes that need it, and ended
-//! when the last of them ends.
-
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -9,7 +6,6 @@ use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 
 const GRACE: Duration = Duration::from_secs(2);
 
-/// A directory of one record per helper: its pid, then the pid of each process that needs it.
 pub struct Registry {
     dir: PathBuf,
 }
@@ -19,16 +15,12 @@ impl Registry {
         Self { dir: dir.into() }
     }
 
-    /// The folder beside the Daemon socket (`crate::socket_path`), so a test or sandbox socket
-    /// has its own registry and the Daemons and App on one socket share one.
     pub fn shared() -> io::Result<Self> {
         let mut dir = crate::socket_path()?.into_os_string();
         dir.push(".helpers");
         Ok(Self::new(dir))
     }
 
-    /// HL8977a: `user` needs the helper named `key`. A live helper of that name gains `user` and
-    /// `spawn` does not run; otherwise `spawn` starts it and returns its pid.
     pub fn start(
         &self,
         key: &str,
@@ -47,9 +39,6 @@ impl Registry {
         Ok(helper)
     }
 
-    /// PH19: ends the live helper named `key` when none of its users is alive, TERM then KILL
-    /// after 2 s, and forgets it, so the next `start` spawns its own. A helper with a live user
-    /// is left alone.
     pub fn end_orphan(&self, key: &str) {
         let Some((helper, users)) = self.read(key) else {
             return;
@@ -67,8 +56,6 @@ impl Registry {
         drop(std::fs::remove_file(self.dir.join(key)));
     }
 
-    /// HL8977b: ends each helper none of whose users is alive, TERM then KILL after 2 s, and
-    /// passes `log` one `info` line with the count. Returns the count.
     pub fn sweep(&self, log: impl FnOnce(&str)) -> usize {
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return 0;
@@ -128,7 +115,6 @@ fn signal(pid: u32, signal: Signal) {
     }
 }
 
-/// Running, and not a zombie awaiting its parent's `wait`.
 fn alive(pid: u32) -> bool {
     let Some(raw) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
         return false;

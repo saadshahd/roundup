@@ -1,17 +1,12 @@
 import * as z from "zod";
 
-/** One `gh` call in the Project folder; its stdout. A test stands in a double that records the calls. */
 export type Gh = (args: readonly string[]) => Promise<string>;
 
-/** What hum keeps in `$.store` for a Todo it made from an issue. */
 type Link = {
 	readonly issue: number;
 	readonly todo: number;
-	/** The open question: the comments after `after` may answer it. */
 	open?: { readonly after: number };
-	/** The id of the last comment applied as an answer. */
 	applied: number;
-	/** The ids of the comments hum posted, which no poll reads back as an answer. */
 	posted: number[];
 };
 
@@ -24,15 +19,11 @@ export type IntakeHost = {
 	readonly ownerLogins: readonly string[];
 	readonly load: () => Promise<Intake | undefined>;
 	readonly save: (state: Intake) => Promise<void>;
-	/** `todo.create`, then `todo.assign` to hum (HU3). */
 	readonly file: (todo: { readonly title: string; readonly body: string }) => Promise<number>;
-	/** `todo.answer {id, text}` (HU7). */
 	readonly answer: (id: number, text: string) => Promise<void>;
-	/** HU116: the id and body of each Todo hum owns, open or done. */
 	readonly earlier: () => Promise<readonly { readonly id: number; readonly body: string }[]>;
 };
 
-/** HU116, HU118: whether a Todo's body opens with the issue's own URL, the one link hum writes (HU101). */
 const links = (body: string, issue: Listed): boolean => body.split("\n", 1)[0]?.trim() === issue.url;
 
 const Listed = z.object({ number: z.number(), title: z.string(), body: z.string(), url: z.string(), author: z.object({ login: z.string(), is_bot: z.boolean().optional() }) });
@@ -41,7 +32,6 @@ type Listed = z.infer<typeof Listed>;
 
 const Comment = z.object({ id: z.number(), login: z.string(), body: z.string() });
 
-/** HU100–HU102: hum's GitHub intake, which does nothing until the Project turns it on. */
 export const createIntake = (host: IntakeHost) => {
 	let state: Promise<Intake> | undefined;
 	let polling: Promise<void> | undefined;
@@ -51,7 +41,6 @@ export const createIntake = (host: IntakeHost) => {
 
 	const owners = async (): Promise<readonly string[]> => (host.ownerLogins.length > 0 ? host.ownerLogins : [(await host.gh(["api", "user", "--jq", ".login"])).trim()]);
 
-	/** L34: the owner's own issue, or a loop App's the owner approved with a thumbs-up. */
 	const trusted = async (issue: Listed, by: readonly string[]): Promise<boolean> => {
 		if (by.includes(issue.author.login)) return true;
 
@@ -101,7 +90,6 @@ export const createIntake = (host: IntakeHost) => {
 	};
 
 	return {
-		/** HU100, HU101: one Todo for each trusted ready issue not yet seen. */
 		poll: (): Promise<void> => {
 			if (polling !== undefined) return polling;
 
@@ -114,7 +102,6 @@ export const createIntake = (host: IntakeHost) => {
 			return run;
 		},
 
-		/** HU102: the question hum asked on the Todo, once, on the issue. */
 		asked: (id: number, text: string, choices: readonly string[]): Promise<void> => {
 			const previous = asking.get(id);
 
@@ -139,7 +126,6 @@ export const createIntake = (host: IntakeHost) => {
 			return run;
 		},
 
-		/** HU102: the user answered in roundup, so the answer goes to the issue once; one that came from the issue already is there. */
 		answered: async (id: number, text: string): Promise<void> => {
 			await asking.get(id)?.catch(() => undefined);
 
@@ -154,7 +140,6 @@ export const createIntake = (host: IntakeHost) => {
 			await post(link, text);
 		},
 
-		/** HU102: the owner's comment after an open question answers it; no other login does. */
 		read: async (): Promise<void> => {
 			if (!(await host.enabled())) return;
 
@@ -188,7 +173,6 @@ export const createIntake = (host: IntakeHost) => {
 			}
 		},
 
-		/** HU101: the line that makes the pull request close the issue; none for a hand-made Todo. */
 		closes: async (id: number): Promise<string | undefined> => {
 			const link = await byTodo(id);
 
@@ -197,7 +181,6 @@ export const createIntake = (host: IntakeHost) => {
 	};
 };
 
-/** HU100: runs `tick` now and every `ms`; the one timer hum has (HU24a). */
 export const pollEvery = (ms: number, tick: () => Promise<void>): void => {
 	let running = false;
 

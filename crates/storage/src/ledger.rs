@@ -1,8 +1,5 @@
-//! P9a, T6a: the one rule by which a deletion key meets its receipt row. A `&Transaction` is the
-//! only way in, so no receipt is read or claimed outside a write transaction.
 use rusqlite::{OptionalExtension, Transaction};
 
-/// A table holding deletion receipts: `operation` (the key), `actor`, then the request and the receipt text.
 #[derive(Clone, Copy, Debug)]
 pub enum Ledger {
     Pads,
@@ -18,19 +15,15 @@ impl Ledger {
     }
 }
 
-/// What the key meant: no row yet, or the first receipt's text.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Retained {
     Fresh,
     Replay(String),
 }
 
-/// Why a taken key refuses.
 #[derive(Debug)]
 pub enum Refusal {
-    /// The key names another request.
     Conflict,
-    /// The key belongs to another Actor.
     Forbidden,
     Sql(rusqlite::Error),
 }
@@ -41,8 +34,6 @@ impl From<rusqlite::Error> for Refusal {
     }
 }
 
-/// `actor` and `request` are the serialized JSON texts stored beside the receipt. The same key,
-/// Actor and request is `Replay` with the first receipt; the caller then writes nothing.
 pub fn retain(
     tx: &Transaction,
     ledger: Ledger,

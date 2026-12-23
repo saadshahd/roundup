@@ -1,16 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/child_run.rs"]
-mod child_run;
-#[path = "support/door_terminals.rs"]
-#[allow(dead_code)]
-mod door_terminals;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+use crate::door_terminals;
 use door_terminals::order_child;
 
 use std::path::Path;

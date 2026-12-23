@@ -1,4 +1,3 @@
-//! R16: isolate line acquisition from parsing, Daemon rendering and socket scheduling.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

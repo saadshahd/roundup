@@ -366,6 +366,37 @@ async fn a8646a_a_bad_check_changes_nothing() {
 }
 
 #[tokio::test]
+async fn a8646e_an_out_of_range_call_names_every_number_and_the_size() {
+    let f = Fixture::running("sleep 30");
+    let (parent, child) = pinned_child(&f).await;
+    let many = json!([
+        {"fact": 1, "kind": "held"},
+        {"fact": 6, "kind": "held"},
+        {"fact": 4, "kind": "held"},
+        {"fact": 5, "kind": "held"},
+    ]);
+    let err = check(&f, &parent, &child, many).await.unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    assert!(
+        err.message
+            .starts_with("pin facts 4, 5, 6 are outside 1 to 3; ")
+            && err.message.ends_with("pin holds 3 facts"),
+        "{}",
+        err.message
+    );
+    let one = json!([{"fact": 4, "kind": "held"}]);
+    let err = check(&f, &parent, &child, one).await.unwrap_err();
+    assert!(
+        err.message.starts_with("pin fact 4 is outside 1 to 3; "),
+        "{}",
+        err.message
+    );
+    assert_eq!(checks(&f, &child).await, Value::Null);
+    let within = json!([{"fact": 3, "kind": "held"}]);
+    check(&f, &parent, &child, within).await.unwrap();
+}
+
+#[tokio::test]
 async fn a8646d_a_repeated_fact_is_refused_and_changes_nothing() {
     let f = Fixture::running("sleep 30");
     let (parent, child) = pinned_child(&f).await;

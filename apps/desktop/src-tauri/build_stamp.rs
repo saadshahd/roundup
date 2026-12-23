@@ -12,8 +12,8 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
     Some(String::from_utf8(out.stdout).ok()?.trim().to_owned())
 }
 
-pub fn stamp(dir: &Path) -> String {
-    git(dir, &["rev-parse", "--short=12", "HEAD"]).unwrap_or_default()
+pub fn stamp(dir: &Path, digits: u8) -> String {
+    git(dir, &["rev-parse", &format!("--short={digits}"), "HEAD"]).unwrap_or_default()
 }
 
 fn git_path(dir: &Path, name: &str) -> Option<PathBuf> {

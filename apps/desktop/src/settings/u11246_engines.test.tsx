@@ -66,7 +66,7 @@ it("u11246b_the_top_line_names_the_pick_and_its_why", async () => {
   page.getByText("91% of its month left, used slower than the month passes.");
 });
 
-it("u11246b_every_plan_out_names_the_free_models", async () => {
+it("u11246b_every_other_engine_out_names_opencode", async () => {
   const { page } = await mount(() => status({ pick: { engine: "opencode", label: "OpenCode free models", why: "Every plan engine is out." } }));
   await page.findByText("New Agents start on OpenCode free models.");
 });
@@ -181,11 +181,12 @@ it("u11246f_the_sections_start_folded_and_open_by_keyboard", async () => {
   }
 });
 
-it("u11246f_how_roundup_picks_lists_the_four_rules", async () => {
+it("u11246f_how_roundup_picks_lists_the_four_rules_and_the_order", async () => {
   const { page } = await mount(() => status());
   fireEvent.click(await page.findByRole("button", { name: "How roundup picks" }));
 
-  for (const rule of ["Most left", "Out means skip", "Free models last", "Off means never"]) expect(await page.findByText(rule)).toBeTruthy();
+  for (const rule of ["Your order", "Out means skip", "OpenCode last", "Off means never"]) expect(await page.findByText(rule)).toBeTruthy();
+  page.getByText(copy.enginesRuleMostLine);
 });
 
 it("u11246f_last_7_days_lists_sessions_per_engine", async () => {
@@ -218,4 +219,20 @@ it("u11246g_the_agents_engine_defaults_to_automatic", async () => {
   expect(panel.queryByRole("button", { name: /^Model / })).toBeNull();
   expect(appSettings().engine).toBe("");
   expect(spawn).not.toHaveBeenCalled();
+});
+
+const ordered = () => status({ engines: [row("claude-code", "Claude Code"), row("codex", "Codex"), row("opencode", "OpenCode", { free: true, limits: [] })] });
+
+it("u11246h_the_rows_follow_the_kept_order_with_opencode_last_and_fixed", async () => {
+  const { page } = await mount(ordered);
+  const names = (await page.findAllByRole("group", { name: /^(Claude Code|Codex|OpenCode)$/ })).map(group => group.getAttribute("aria-label"));
+  expect(names).toEqual(["Claude Code", "Codex", "OpenCode"]);
+  const handles = page.getAllByRole("button", { name: /^Move / }).map(handle => handle.getAttribute("aria-label"));
+  expect(handles).toEqual(["Move Claude Code", "Move Codex"]);
+});
+
+it("u11246h_a_keyboard_move_calls_engines_set_order_once", async () => {
+  const { app, page } = await mount(ordered);
+  fireEvent.keyDown(await page.findByRole("button", { name: "Move Codex" }), { key: "ArrowUp", altKey: true });
+  await waitFor(() => expect(callsTo(app, "engines.setOrder").map(call => call.params)).toEqual([{ order: ["codex", "claude-code", "opencode"] }]));
 });

@@ -50,6 +50,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Channel identity (`contracts::identity`: `ChannelIdentity`, `CHANNELS`, `TakenFork`, the one comparison `same_name` and the refusal text of `data.fork`) | none | — |
 | Channel (`Channel`: `Stable`, `Dev`, `Source`; the build an identifier names) | Stable, Dev | — |
 | Engine (`engine`, `ModelList.engines`) | same | One Engine offer (`EngineOffer`) carries the Engine's own Models and Efforts; a Role or node names the Engine its starts use, `None` keeping the current Adapter. |
+| Engine order (`engines.setOrder`, `SetEngineOrder`, `models::default_order`, `models::ordered`: the one order of the Engines the Daemon keeps for the Mac, which Automatic walks to pick the first Engine that is on and has limit left; `opencode` is always last) | Your order | — |
 | Permission mode (`PermissionMode`, `permissionMode` on launch calls) | same | — |
 | Agent name (`agent_name`) | same | — |
 | Agent | same | bot, worker; and session for an Agent. |
@@ -131,6 +132,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Worktree (a new one lives at `<data>/worktrees/<project name>-<short hash>/agent-<id>`, outside the Project folder; one made before WL8772 stays in `<Project folder>/.roundup/worktrees/`) | Agent folder (shown only as the Agent's own place; never named by its git term) | — |
 | Adopted Worktree (`agent.adopt`, `agent.adoptable`, `Worktree.adopted`) | same | — |
 | Spawn Worktree (`SpawnParams.worktree {branch, base?}`) | same | — |
+| Spawn folder (`SpawnParams.cwd`, optional for an Agent: omitted, the child starts in the caller's own folder; the user and Extensions send it) | same | — |
 | Worktree location (`worktree::WorktreeLocation {machine, repo}`, `Rail::worktree_location`, `worktree::Git::at`: the repository a Worktree was made from and its Machine, absent for the Project's own folder; not on the wire) | none | — |
 | Prepared directory | same | — |
 | Spare Worktree (a roundup Worktree on no Agent's branch, kept in the data folder beside the Agent folders and made ready by the Project's `spare.json` `prepare`; `agent.spawn {worktree: {branch}}` takes one) | same | — |
@@ -247,6 +249,9 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Mark done (`markDone`) | — | — |
 | Waiting record (`WaitingRecord`) | why waiting | — |
 | Weight (`Weight`: `quick`, `deep`) | Quick, Deep | — |
+| Set-aside item (`set-aside`, `Hand`) | — | — |
+
+**Set-aside item.** A Spool item that was in hand when two Daemons died, moved with its bytes unchanged to the queue's `set-aside` folder (`scenarios/spool-in-hand.md`). The Daemon logs it and puts a `needs-you` note on its Agent's row; no pass reads it as owed or deletes it, and the owner may replay the file by hand.
 
 **Mark done.** The owner clears a `needs-you` Status from the attention lists by choice (`scenarios/mark-done.md`): the same dismissal as U5151c, keyed by Agent id, Attempt and Status revision, so the Agent's next `needs-you` shows again. It sends nothing to the Agent.
 
@@ -352,7 +357,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Terminal handle (the number a binary output frame carries for a Terminal; the shell maps it to the Terminal id once when the subscription starts) | same | — |
 | Event log | same | — |
 | Event handler record (`EventHandlers`, `handleEvent`; one handler per Event name) | none | — |
-| Kept Events (`SubscribeParams.kept`) | same | — |
+| Kept Events (`SubscribeParams.kept`; `SubscribeParams.names` limits the replay to listed Event names) | same | — |
 | Rail visibility (`RailVisibility`, `SetVisibilityParams`, `agent.setVisibility`, `agent_set_visibility`) | shown, internal | — |
 | Rail rename (`rail.renamed`, `RailRenamed`) | same | — |
 | Removal failure (`rail.removalFailed`, `RailRemovalFailed`, `causes`, `RemovalCause`, `RemovalStep`) | same | — |
@@ -415,7 +420,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Hook | same | — |
 | Panel (`contracts::extension::Panel`, `Element`: an Extension's data, a root and elements by id, drawn by roundup's own components) | panel | — |
 | Extension capability (`Capability`: `panel`, `service`, `agents.place`, `agents.settings`, `asks`, `todos.own`; an Extension's `uses`, roundup's `hello.offers`) | none | — |
-| Panel catalogue (`contracts::extension::COMPONENTS`, `Element`: the twenty-one kinds a panel names, the first seven and `wait-row`, `step-track`, `decision-head`, `fact-row`, `value-chip`, `choice-row`, `error-excerpt`, `action-bar`, `history-fold`, `sentence`, `statechart`, `columns`, `card`, `sheet`; EP30–EP32's `Column`, `Slot`, `MenuItem`, `SheetSend`, a `menu`, a `sheet`, `slots`, `cards`, `fields`, `send`, an `input`'s `value` and the caps `MAX_COLUMNS`, `MAX_COLUMN_CARDS`, `MAX_SLOTS`, `MAX_MENU_ITEMS`, `MAX_MENU_DEPTH`, `MAX_SHEET_FIELDS`; EP25's `states`, `arrows`, `visits`, `taken`, `current`, `ChartState`, `ChartArrow`, `ChartTone` and the caps `MAX_CHART_STATES`, `MAX_CHART_ARROWS`; EP26–EP29's `skipped`, a `wait-row`'s `track` and `Shade` `accent` and `green`; EP24's `parts`, `SentencePart`, `link` and a `wait-row`'s `chip` and `tone`; their fields `icon`, `selected`, `steps`, `at`, `passed`, `question`, `reason`, `glyph`, `mono`, `note`, `tone`, `pick`, `run`, `beat`, `first`, `hidden`, `full`, `default`, `outcomes`, `recent`, `earlier`; the closed enums `Icon`, `Glyph`, `Shade`, `Settling`; the caps `MAX_EXCERPT`, `MAX_STEPS`, `MAX_OUTCOMES`, `MAX_RECENT`) | none | — |
+| Panel catalogue (`contracts::extension::COMPONENTS`, `Element`: the twenty-one kinds a panel names, the first seven and `wait-row`, `step-track`, `decision-head`, `fact-row`, `value-chip`, `choice-row`, `error-excerpt`, `action-bar`, `history-fold`, `sentence`, `statechart`, `columns`, `card`, `sheet`; EP30–EP32's `Column`, `Slot`, `MenuItem`, `SheetSend`, a `menu`, a `sheet`, `slots`, `cards`, `fields`, `send`, an `input`'s `value` and the caps `MAX_COLUMNS`, `MAX_COLUMN_CARDS`, `MAX_SLOTS`, `MAX_MENU_ITEMS`, `MAX_MENU_DEPTH`, `MAX_SHEET_FIELDS`; EP33's `columns` `drop`; EP25's `states`, `arrows`, `visits`, `taken`, `current`, `ChartState`, `ChartArrow`, `ChartTone` and the caps `MAX_CHART_STATES`, `MAX_CHART_ARROWS`; EP26–EP29's `skipped`, a `wait-row`'s `track` and `Shade` `accent` and `green`; EP24's `parts`, `SentencePart`, `link` and a `wait-row`'s `chip` and `tone`; their fields `icon`, `selected`, `steps`, `at`, `passed`, `question`, `reason`, `glyph`, `mono`, `note`, `tone`, `pick`, `run`, `beat`, `first`, `hidden`, `full`, `default`, `outcomes`, `recent`, `earlier`; the closed enums `Icon`, `Glyph`, `Shade`, `Settling`; the caps `MAX_EXCERPT`, `MAX_STEPS`, `MAX_OUTCOMES`, `MAX_RECENT`) | none | — |
 | Render (`panel.click`, `panel.read`, `panel.changed`, `PanelClick`, `CurrentPanel`, `panel_render`: one drawing of an Extension's panel, numbered from a counter in `project.db` that never repeats; a click names the render it pressed) | none | — |
 | Ask frame (`ToExtension::Ask`, `Placement::Extension`, `asks`, `AskAction`: the `ask` frame rupd writes to an Extension for an Ask the attested App sent to its Mode; the capability `asks`; an `ask` field of a button's action that opens the Ask bar on an item) | none | — |
 | Answer action (`AnswerAction`, `{answer: {todo, choice}}`: an `answer` field of a button's action; the App's press answers the Todo's open question through `todo.answer` and sends no `click` frame; `Modes::answer_open`: an Ask naming a Todo with the Extension's question open answers it) | none | — |
