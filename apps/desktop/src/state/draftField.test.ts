@@ -22,7 +22,7 @@ const field = (drafts: ReturnType<typeof open>) => createRoot(() => createDraftF
 
 const settled = (drafts: ReturnType<typeof open>) => drafts.list().map(draft => [draft.value, draft.status]);
 
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); localStorage.clear(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 it("u2773b_send_settles_the_revision_it_sent_and_clears_only_if_current", async () => {
   const drafts = open("a");
@@ -66,6 +66,25 @@ it("u2773b_no_reply_in_15_s_settles_unknown", async () => {
 
   expect(await sending).toEqual({ kind: "unknown" });
   expect(drafts.list()[0]?.status).toBe("unknown");
+});
+
+it("u2773b_a_rejected_send_is_reported_and_settles_unknown_after_15_s", async () => {
+  vi.useFakeTimers();
+  const report = vi.fn();
+  vi.stubGlobal("reportError", report);
+  const drafts = open("g");
+  const pad = field(drafts);
+  pad.keep({ text: "A" }, null);
+  const bug = new Error("refresh failed");
+  const sending = pad.send(() => Promise.reject(bug));
+  sending.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(14_999);
+  expect(drafts.list()[0]?.status).toBe("pending");
+  await vi.advanceTimersByTimeAsync(1);
+
+  expect(await sending).toEqual({ kind: "unknown" });
+  expect(drafts.list()[0]?.status).toBe("unknown");
+  expect(report).toHaveBeenCalledExactlyOnceWith(bug);
 });
 
 it("u2773a_a_caret_only_change_writes_no_revision", async () => {

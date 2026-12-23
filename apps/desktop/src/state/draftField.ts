@@ -130,7 +130,7 @@ export const createDraftField = <Value extends Stored>(drafts: Drafts, destinati
     if (!submitted) return { kind: "skipped" };
     const { revision } = submitted.draft;
 
-    const reply = await withinReply(call());
+    const reply = await withinReply(new Promise<Applied<R>>(resolve => void call().then(resolve, reason => reportError(reason))));
 
     void drafts.settle(revision, reply?.kind === "applied" ? "acknowledged" : reply?.kind === "refused" ? "failed" : "unknown");
     const outcome: Sent<R> = reply === null ? { kind: "unknown" } : reply.kind === "applied" ? { kind: "applied", result: reply.value } : { kind: "refused", error: reply.error };
