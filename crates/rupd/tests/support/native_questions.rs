@@ -941,7 +941,10 @@ async fn tw2_a_digest_after_a_trust_prompt_wake_says_needs_you() {
         .client
         .request(
             "agent.spawn",
-            json!({"name":"builder","cwd":run.dir.path(),"role":"job","prompt":"Do the one thing."}),
+            json!({
+                "name":"builder","cwd":run.dir.path(),"role":"job","prompt":"Do the one thing.",
+                "order":{"kind":"work","ask":"Do the one thing.","limits":[]},
+            }),
         )
         .await
         .unwrap();
@@ -982,8 +985,9 @@ async fn tw2_a_digest_after_a_trust_prompt_wake_says_needs_you() {
         .iter()
         .find(|c| c["name"] == "builder")
         .unwrap();
-    assert_eq!(
-        (entry["kind"].as_str(), entry["label"].as_str()),
-        (Some("needs-you"), Some(label))
+    assert_eq!(entry["kind"], "needs-you");
+    assert!(
+        entry["last"].as_str().unwrap().starts_with(label),
+        "{entry}"
     );
 }
