@@ -1,12 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/in_process.rs"]
-mod in_process;
-
+use crate::in_process;
 use in_process::{Served, advance};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};

@@ -247,9 +247,32 @@ impl Host {
                     p.render
                 )));
             }
-            let args = Some(action.args.clone())
+            let mut args = Some(action.args.clone())
                 .filter(|args| !args.is_null())
                 .unwrap_or_else(|| json!({}));
+            if let Some(Element::Columns { columns, .. }) = shown.panel.elements.get(&p.element) {
+                let named = |key: &str| inputs.get(key).and_then(Value::as_str);
+                let (Some(card), Some(column)) = (named("card"), named("column")) else {
+                    return Err(invalid(format!(
+                        "element `{}` takes a drop naming `card` and `column`",
+                        p.element
+                    )));
+                };
+                if !columns.iter().any(|each| each.id == column)
+                    || !columns
+                        .iter()
+                        .any(|each| each.cards.iter().any(|id| id == card))
+                {
+                    return Err(invalid(format!(
+                        "element `{}` holds no such card or column",
+                        p.element
+                    )));
+                }
+                if let Value::Object(map) = &mut args {
+                    map.insert("card".into(), json!(card));
+                    map.insert("column".into(), json!(column));
+                }
+            }
             let action = action.name.clone();
             shown.used = true;
             (child, action, args)
@@ -286,6 +309,7 @@ fn pressed<'a>(panel: &'a Panel, element: &str) -> Option<&'a PanelAction> {
     match panel.elements.get(element) {
         Some(Element::Button { action, .. }) => Some(action),
         Some(Element::Sheet { send, .. }) => Some(&send.action),
+        Some(Element::Columns { drop, .. }) => drop.as_ref(),
         Some(_) => None,
         None => panel.elements.values().find_map(|each| match each {
             Element::WaitRow {
@@ -556,7 +580,10 @@ fn menu_cause(
 fn columns_cause(panel: &Panel, element: &Element) -> Option<String> {
     let long = |text: &str| text.chars().count() > MAX_LABEL as usize;
     match element {
-        Element::Columns { columns } => {
+        Element::Columns { columns, drop } => {
+            if drop.as_ref().is_some_and(|drop| !plain(drop)) {
+                return Some("its drop action is empty, too long or not plain".to_owned());
+            }
             if columns.len() > MAX_COLUMNS as usize {
                 return Some(format!("it holds more than {MAX_COLUMNS} columns"));
             }

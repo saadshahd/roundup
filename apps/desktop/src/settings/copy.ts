@@ -233,15 +233,17 @@ export const copy = {
   enginesReadAgain: "Read again",
   enginesReadingNow: "Reading engines…",
   enginesPicks: "How roundup picks",
-  enginesRuleMost: "Most left",
+  enginesRuleMost: "Your order",
   /** @prose */
-  enginesRuleMostLine: "The engine with the most of its plan left starts new Agents.",
+  enginesRuleMostLine: "The first engine in your order with limit left starts new Agents.",
+  enginesMove: sharedCopy.moveItem,
+  enginesMoved: (label: string, place: number, of: number) => `${label} moved to ${place} of ${of}.`,
   enginesRuleOut: "Out means skip",
   /** @prose */
   enginesRuleOutLine: "An engine that is out is skipped until it comes back.",
-  enginesRuleFree: "Free models last",
+  enginesRuleFree: "OpenCode last",
   /** @prose */
-  enginesRuleFreeLine: "Free models start Agents only when every plan engine is out.",
+  enginesRuleFreeLine: "OpenCode starts Agents only when no other engine that is on can.",
   enginesRuleOff: "Off means never",
   /** @prose */
   enginesRuleOffLine: "An engine turned off here never starts an Agent.",
@@ -358,8 +360,6 @@ export const copy = {
   removeExtension: sharedCopy.remove,
   resetExtension: "Reset extension",
   extensionSource: { bundled: "Bundled", installed: "Installed" },
-  extensionOn: "On",
-  extensionOff: "Turned off",
   extensionShadowed: "Not used",
   extensionFacts: (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · "),
   lastAnswer: (last: LastAnswer) => {

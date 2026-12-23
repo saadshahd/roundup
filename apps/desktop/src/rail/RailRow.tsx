@@ -10,7 +10,7 @@ import { copy } from "./copy";
 import { logFailureAs } from "../app/log";
 import { reportsSurface } from "../reports/reportsSurface";
 import { BusyButton } from "../ui/BusyButton";
-import { Show, createEffect, createMemo, lazy, onCleanup } from "solid-js";
+import { Show, createEffect, createMemo, lazy, onSettled } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { IconButton } from "../ui/IconButton";
 import { TreeItem } from "@ui-sdk/solid/tree";
@@ -202,8 +202,7 @@ export const RailRowView = (props: {
 }) => {
   const connected = useConnectedProject(); createRemovalToast(() => props.row.node.id, () => props.onRetryRemoval());
   const copied = createCopyFeedback();
-  const unregisterCopy = props.copyWith?.(copied);
-  onCleanup(() => unregisterCopy?.());
+  onSettled(() => props.copyWith?.(copied));
   let element: HTMLDivElement | undefined;
 
   const closeName = (restore = true) => { props.onEditing(false);

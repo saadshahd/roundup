@@ -164,6 +164,12 @@ pub struct SubscribeParams {
     #[serde(default)]
     #[specta(optional)]
     pub kept: bool,
+    #[schemars(
+        description = "With `kept` or `after`, replay only the saved Events with these names; live Events of every name still follow. Ignored with neither."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub names: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]

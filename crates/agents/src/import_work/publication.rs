@@ -1,5 +1,5 @@
 use super::*;
-use crate::worktree_wiring::{real_paths, reconcile_closed};
+use crate::worktree_wiring::{real_paths, reconcile_closed_between};
 
 impl Agents {
     pub(crate) async fn import_conversation(
@@ -120,14 +120,7 @@ impl Agents {
                     source.to_owned(),
                 );
                 let recovery = tokio::task::spawn_blocking(move || {
-                    reconcile_closed(
-                        &mut shared.rail(),
-                        &shared.git.bounded(),
-                        &shared.project_dir,
-                        &dir,
-                        &launcher,
-                        &source,
-                    )
+                    reconcile_closed_between(&shared, &dir, &launcher, &source)
                 })
                 .await
                 .map_err(RpcError::internal)?;
