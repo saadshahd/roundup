@@ -321,6 +321,7 @@ impl Shared {
     }
 
     #[async_recursion::async_recursion]
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn end_with(
         &self,
         actor: Actor,
@@ -405,6 +406,7 @@ impl Shared {
         } else {
             None
         };
+        self.run_later();
         // RS8854: taken after `runs` is released, as the rail's lock comes first.
         if let Some((attempt, end)) = stopped {
             self.rail()
@@ -879,6 +881,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn dl11566e_a_stop_under_poll_load_replies_within_its_bound() {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();

@@ -57,7 +57,7 @@ impl Launcher {
         if let (Some(ground), Some(first)) = (&checked.ground, plan.argv.first_mut()) {
             first.clone_from(&ground.claude);
         }
-        self.write(&plan, &checked)?;
+        self.write(&plan, &checked, &request.facts.extra_dirs)?;
         Ok(plan.argv)
     }
 
@@ -160,11 +160,11 @@ impl Launcher {
         })
     }
 
-    fn write(&self, plan: &Plan, checked: &Checked) -> Result<(), RpcError> {
+    fn write(&self, plan: &Plan, checked: &Checked, dirs: &[String]) -> Result<(), RpcError> {
         let id = checked.id;
         match &checked.ground {
-            Some(ground) => self.write_remote(ground, plan, checked)?,
-            None => self.write_local(plan, checked)?,
+            Some(ground) => self.write_remote(ground, plan, checked, dirs)?,
+            None => self.write_local(plan, checked, dirs)?,
         }
         self.retained_inboxes
             .lock()
@@ -181,7 +181,7 @@ impl Launcher {
         Ok(())
     }
 
-    fn write_local(&self, plan: &Plan, checked: &Checked) -> Result<(), RpcError> {
+    fn write_local(&self, plan: &Plan, checked: &Checked, dirs: &[String]) -> Result<(), RpcError> {
         let Checked { cwd, paths, .. } = checked;
         replace_file(&paths.settings, &plan.settings).map_err(RpcError::internal)?;
         match &plan.mcp_config {
@@ -195,7 +195,7 @@ impl Launcher {
             None => remove_if_present(&paths.mcp_config)?,
         }
         replace_text(&paths.brief, &plan.brief).map_err(RpcError::internal)?;
-        self.trust(cwd)?;
+        self.trust(cwd, dirs)?;
         if !plan.skills.is_empty() {
             extras::skill_plugin(&paths.extras, &plan.skills)?;
         }

@@ -541,6 +541,7 @@ impl Launcher {
         self.list_once(project, worktrees, window, false).await
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn list_once(
         &self,
         project: &Path,

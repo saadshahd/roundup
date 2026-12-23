@@ -355,6 +355,7 @@ impl Agents {
         self.shared.take_door_interrupt(id)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn hand_over(&self, id: &str, message: u32, text: &str) -> Handover {
         let Ok(agent) = crate::rail::agent_id(id) else {
             return Handover::Typed;
@@ -985,6 +986,7 @@ impl Shared {
                     "agents: {id}: the title did not change after the interrupt; {}",
                     self.screen_tail(&terminal_id)
                 );
+                self.watch_late_prompt(id, &terminal_id);
                 RpcError::new(code::NOT_ACKED, self.unacked_interrupt(id, &name))
             }
         };

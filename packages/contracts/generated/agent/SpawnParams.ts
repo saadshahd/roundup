@@ -14,7 +14,7 @@ export type SpawnParams = {
 	permissionMode?: agent$PermissionMode.PermissionMode,
 	engine?: string,
 	machine?: string,
-	cwd: string,
+	cwd?: string,
 	worktree?: agent$SpawnWorktree.SpawnWorktree,
 	prompt: string | null,
 	role?: agent$SpawnRole.SpawnRole,

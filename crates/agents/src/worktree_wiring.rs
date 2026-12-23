@@ -48,6 +48,7 @@ impl Agents {
     }
 
     /// U2539a, U7672a: what the Agent's Worktree changed against the remote's main. Reads only.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn changed_files(
         &self,
         id: &str,
@@ -68,6 +69,7 @@ impl Agents {
 
     /// The Worktree a read runs on: the Agent's own, or (U7955a) the checkout of `group`, which the
     /// Daemon finds from the Agent's recorded writes as `agent.compareFile` does.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn diff_worktree(
         &self,
         id: &str,
@@ -89,6 +91,7 @@ impl Agents {
 
     /// CP1 to CP7: the languages the Worktree's changes hold, or one language's call paths.
     /// Dropping the call kills the language server, which runs off the async runtime.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn call_paths(
         &self,
         id: &str,
@@ -119,6 +122,7 @@ impl Agents {
 
     /// C7684: where the changed lines of the Agent's Worktree repeat in the repo. Dropping the
     /// call stops the scan, which runs off the async runtime.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn repeat_scan(
         &self,
         id: &str,
@@ -143,6 +147,7 @@ impl Agents {
     }
 
     /// G4: land the Agent's branch on its Base, after the Project's `check` passes in the Worktree.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn land(&self, id: &str) -> Result<Landed, RpcError> {
         let Some(worktree) = self.shared.worktree_of(id)? else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
@@ -161,6 +166,7 @@ impl Agents {
 
     /// Commit provisioning without starting a program. Mark ready before releasing the git
     /// proof so restart completes retention rather than reclaiming the assigned Worktree.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn retain_worktree(&self, id: &str) -> Result<(), RpcError> {
         let pending = self
             .shared
@@ -195,6 +201,7 @@ impl Agents {
 
     /// Undo a Worktree `provision_worktree` made and clear the node's record of it: used when a
     /// later step (the cwd check, or starting the Agent itself) fails.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn discard_worktree(&self, id: &str, worktree: worktree::Worktree) {
         let (git, project) = self
             .shared
@@ -237,33 +244,80 @@ pub(super) fn reconcile_closed(
     launcher: &Launcher,
     source: &str,
 ) -> Result<(), RpcError> {
-    let Some(preparation) = rail
-        .unfinished_closed()?
-        .into_iter()
-        .find(|preparation| preparation.source == source)
-    else {
+    let Some(recovery) = closed_recovery(rail, source) else {
         return Ok(());
     };
+    let result = recovery.run(git, project, dir, launcher);
+    settle_closed(rail, source, result)
+}
+
+pub(super) fn reconcile_closed_between(
+    shared: &Shared,
+    dir: &Path,
+    launcher: &Launcher,
+    source: &str,
+) -> Result<(), RpcError> {
+    let Some(recovery) = closed_recovery(&mut shared.rail(), source) else {
+        return Ok(());
+    };
+    let result = recovery.run(&shared.git.bounded(), &shared.project_dir, dir, launcher);
+    settle_closed(&mut shared.rail(), source, result)
+}
+
+pub(super) struct ClosedRecovery {
+    agent: String,
+    copy: Option<Vec<u8>>,
+    plan: Result<Option<worktree::Provision>, RpcError>,
+}
+
+pub(super) fn closed_recovery(rail: &mut rail::Rail, source: &str) -> Option<ClosedRecovery> {
+    let preparation = rail
+        .unfinished_closed()
+        .ok()?
+        .into_iter()
+        .find(|preparation| preparation.source == source)?;
     let rail::ClosedPreparation { agent, copy, .. } = preparation;
-    let recover = || -> Result<(), RpcError> {
-        if let Some(copy) = copy {
-            launcher.discard_conversation(&copy)?;
-        }
+    let plan = (|| {
         let node = rail.resource_node(crate::rail::agent_id(&agent)?)?;
-        if node.worktree().is_some() {
-            let plan = rail
-                .provisioning()?
-                .into_iter()
-                .find(|(node, _, _)| node.id == agent)
-                .and_then(|(_, plan, _)| plan)
-                .ok_or_else(|| RpcError::internal(UNPROVEN))?;
+        if node.worktree().is_none() {
+            return Ok(None);
+        }
+        rail.provisioning()?
+            .into_iter()
+            .find(|(node, _, _)| node.id == agent)
+            .and_then(|(_, plan, _)| plan)
+            .map(Some)
+            .ok_or_else(|| RpcError::internal(UNPROVEN))
+    })();
+    Some(ClosedRecovery { agent, copy, plan })
+}
+
+impl ClosedRecovery {
+    pub(super) fn run(
+        self,
+        git: &worktree::Git,
+        project: &Path,
+        dir: &Path,
+        launcher: &Launcher,
+    ) -> Result<(), RpcError> {
+        if let Some(copy) = &self.copy {
+            launcher.discard_conversation(copy)?;
+        }
+        if let Some(plan) = self.plan? {
             let (git, project) = git.at(plan.worktree.location.as_ref(), project);
             git.recover(&project, &plan)?;
         }
-        crate::models::discard_launch(dir, &agent).map_err(RpcError::internal)?;
+        crate::models::discard_launch(dir, &self.agent).map_err(RpcError::internal)?;
         Ok(())
-    };
-    match recover() {
+    }
+}
+
+pub(super) fn settle_closed(
+    rail: &mut rail::Rail,
+    source: &str,
+    recovered: Result<(), RpcError>,
+) -> Result<(), RpcError> {
+    match recovered {
         Ok(()) => rail.forget_closed(source),
         Err(error) => {
             rail.refuse_closed(source, &error.message)?;

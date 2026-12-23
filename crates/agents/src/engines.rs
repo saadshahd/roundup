@@ -1,6 +1,7 @@
 use super::*;
 use contracts::engines::{
     EngineLimit, EnginePick, EngineRow, EngineSessions, EngineWait, EnginesStatus, SetEngineOn,
+    SetEngineOrder,
 };
 
 const WEEK_SECS: i64 = 7 * 24 * 60 * 60;
@@ -48,6 +49,10 @@ impl Agents {
         self.shared.wiring.engines_off()
     }
 
+    pub(super) fn engine_order(&self) -> Result<Vec<String>, RpcError> {
+        Ok(models::ordered(&self.shared.wiring.engine_order()?))
+    }
+
     pub(super) fn engine_label(&self, engine: &str) -> String {
         models::list()
             .engines
@@ -82,7 +87,8 @@ impl Agents {
             .rail()
             .route_history(auto_route::WorkClass::Fix.name(), self.now())?;
         let candidates = models::auto_candidates(startable, &history, limits::global());
-        match auto_route::auto_route(auto_route::WorkClass::Fix, &candidates) {
+        let order = self.engine_order()?;
+        match auto_route::auto_route(auto_route::WorkClass::Fix, &order, &candidates) {
             Ok(routed) => {
                 let Some(pick) = candidates.get(routed.index) else {
                     return Ok((None, None));
@@ -105,13 +111,13 @@ impl Agents {
                     "Every plan is out, and free models have no limit.".to_owned()
                 } else if pick.tier == auto_route::Tier::Unread {
                     "Its limit has not been read yet.".to_owned()
-                } else if pick.burn_ratio <= 1.0 {
+                } else if order.last() == Some(&pick.engine) && order.len() > 1 {
+                    "Every other engine is out or off.".to_owned()
+                } else {
                     format!(
-                        "{:.0}% of its {span} left, used slower than the {span} passes.",
+                        "First in your order, with {:.0}% of its {span} left.",
                         pick.headroom.remaining_pct
                     )
-                } else {
-                    format!("{:.0}% of its {span} left.", pick.headroom.remaining_pct)
                 };
                 Ok((
                     Some(EnginePick {
@@ -141,12 +147,20 @@ impl Agents {
         let off = self.engines_off()?;
         let now = self.now();
         let global = limits::global();
-        let mut rows = Vec::new();
-        for offer in models::list()
+        let order = self.engine_order()?;
+        let mut offers: Vec<_> = models::list()
             .engines
             .into_iter()
             .filter(|o| o.id != models::AUTO)
-        {
+            .collect();
+        offers.sort_by_key(|offer| {
+            order
+                .iter()
+                .position(|own| own == &offer.id)
+                .unwrap_or(order.len())
+        });
+        let mut rows = Vec::new();
+        for offer in offers {
             let installed = installed(&offer.id);
             let free = offer.id == opencode::engine().0;
             let groups = global.groups(&offer.id);
@@ -226,6 +240,28 @@ impl Agents {
         Ok(())
     }
 
+    pub(super) async fn engines_set_order(
+        &self,
+        ctx: &Ctx,
+        p: SetEngineOrder,
+    ) -> Result<(), RpcError> {
+        for engine in &p.order {
+            if engine == models::AUTO {
+                return Err(RpcError::new(
+                    code::INVALID_PARAMS,
+                    "Automatic is not an engine to order",
+                ));
+            }
+            models::check_engine(Some(engine))?;
+        }
+        self.shared
+            .wiring
+            .set_engine_order(&models::ordered(&p.order))?;
+        ctx.touch(contracts::Verb::Wrote, "engines:order")?;
+        Ok(())
+    }
+
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn engines_read(&self, _ctx: &Ctx) -> Result<EnginesStatus, RpcError> {
         let global = limits::global();
         global.refresh_all();

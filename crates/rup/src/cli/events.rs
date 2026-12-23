@@ -19,6 +19,9 @@ pub(super) async fn run(spec: &Spec, leaf: &ArgMatches) -> ExitCode {
     };
     let follow = bool_flag(leaf, "follow");
     let kept = bool_flag(leaf, "kept");
+    let names = leaf
+        .get_many::<String>("names")
+        .map(|names| names.cloned().collect::<Vec<_>>());
     let subscribe = async {
         let socket = rpc::socket_path().map_err(|err| Failure::Gone(err.to_string()))?;
         let shown = socket.display().to_string();
@@ -28,7 +31,11 @@ pub(super) async fn run(spec: &Spec, leaf: &ArgMatches) -> ExitCode {
         let answer = client
             .request(
                 spec.offered.method,
-                contracts::SubscribeParams { after, kept },
+                contracts::SubscribeParams {
+                    after,
+                    kept,
+                    names: names.clone().filter(|_| follow),
+                },
             )
             .await
             .map_err(Failure::Rpc)?;
@@ -57,18 +64,28 @@ pub(super) async fn run(spec: &Spec, leaf: &ArgMatches) -> ExitCode {
     let mut out = std::io::stdout().lock();
     while let Some(event) = client.next_event().await {
         let Some(seq) = event.seq else { continue };
-        let written = serde_json::to_string(&event)
-            .map_err(std::io::Error::other)
-            .and_then(|json| writeln!(out, "{json}"))
-            .and_then(|()| out.flush());
+        let listed = names.as_ref().is_none_or(|names| {
+            serde_json::to_value(&event).is_ok_and(|json| {
+                json.get("name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|name| names.iter().any(|listed| listed == name))
+            })
+        });
+        let written = if listed {
+            serde_json::to_string(&event)
+                .map_err(std::io::Error::other)
+                .and_then(|json| writeln!(out, "{json}"))
+                .and_then(|()| out.flush())
+        } else {
+            Ok(())
+        };
         match written {
             Ok(()) => {}
             Err(err) if err.kind() == std::io::ErrorKind::BrokenPipe => {
                 return ExitCode::from(DONE);
             }
             Err(err) => {
-                eprintln!("rup: cannot write to stdout: {err}");
-                return ExitCode::from(FAILED);
+                return super::unreadable(&format!("cannot write to stdout: {err}"));
             }
         }
         last = Some(seq);
@@ -77,6 +94,13 @@ pub(super) async fn run(spec: &Spec, leaf: &ArgMatches) -> ExitCode {
         }
     }
     let at = last.unwrap_or(head);
-    eprintln!("rup: connection lost after event {at}; resume with --after {at}");
+    let message = format!("connection lost after event {at}");
+    let hint = format!("resume with --after {at}");
+    super::report(
+        &format!("rup: {message}; {hint}"),
+        "UNAVAILABLE",
+        &message,
+        &hint,
+    );
     ExitCode::from(FAILED)
 }

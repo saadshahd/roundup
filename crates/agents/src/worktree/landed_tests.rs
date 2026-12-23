@@ -280,6 +280,7 @@ fn lr8672c_state_reads_fetched_upstream_while_a_write_holds() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn lr8672f_state_answers_within_500ms_while_a_removal_holds() {
     use std::os::unix::fs::PermissionsExt;
     let f = fixture();

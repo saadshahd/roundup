@@ -5,7 +5,6 @@ import { Field } from "../ui/Field";
 import { copy } from "./copy";
 import { createSavedSetting } from "./savedSetting";
 
-/** SH12: the relay a shared Workstream's address uses; empty means Tailscale's free relays. */
 export const SharingSettings = (props: { app: App; project: string }) => {
   const calls = () => props.app.forProject(props.project);
   const [typed, setTyped] = createSignal<string | null>(null);

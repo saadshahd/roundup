@@ -217,6 +217,7 @@ printf '{{"structured_output":"ok"}}'"#,
     }
 
     #[tokio::test]
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn dcl7_a_dropped_call_leaves_no_launcher_child_behind() {
         let dir = tempfile::tempdir().unwrap();
         let fifo = dir.path().join("writer");

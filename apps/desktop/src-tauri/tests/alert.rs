@@ -209,6 +209,7 @@ fn answer(fake: &Fake, result: Result<(), String>) {
     *fake.held.as_ref().unwrap().lock().unwrap() = Some(result);
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn raise_two_during_the_prompt(
     fake: &Arc<Fake>,
     result: Result<(), String>,

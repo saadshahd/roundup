@@ -40,6 +40,7 @@ pub struct Served {
 }
 
 impl Served {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn start(fake_claude: &str, extra_env: &[(&str, &str)]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let fake = dir.path().join("fake-claude");

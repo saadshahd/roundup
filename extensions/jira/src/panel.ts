@@ -1,7 +1,9 @@
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
-import { type Filter, laneOf, type Lane, pointsUsed, shows } from "./model.ts";
+import { LANES, laneOf } from "./lane.ts";
+import { type Filter, pointsUsed, shows } from "./model.ts";
 import { type Live, menuOf } from "./menu.ts";
+import { pullName, pullPrompt } from "./pull-prompt.ts";
 import type { Access, Failure, Read, Ticket } from "./rest.ts";
 
 export type Linked = { readonly name: string; readonly state: string };
@@ -9,12 +11,6 @@ export type Linked = { readonly name: string; readonly state: string };
 export type View =
 	| { readonly failure: Failure }
 	| { readonly read: Read; readonly filter: Filter; readonly linked: Readonly<Record<string, Linked>>; readonly ticked: ReadonlySet<string>; readonly agents?: readonly Live[]; notice?: string };
-
-const COLUMNS: readonly { readonly id: Lane; readonly title: string }[] = [
-	{ id: "todo", title: "To do" },
-	{ id: "progress", title: "In progress" },
-	{ id: "review", title: "In review" },
-];
 
 const MAX_ELEMENTS = 500;
 
@@ -133,7 +129,7 @@ export const panelOf = (view: View): Panel => {
 
 	let drawn = 0;
 
-	const columns = COLUMNS.map((column) => ({
+	const columns = LANES.map((column) => ({
 		id: column.id,
 		title: column.title,
 		cards: shown
@@ -145,7 +141,7 @@ export const panelOf = (view: View): Panel => {
 			}),
 	}));
 
-	elements.board = { kind: "columns", columns };
+	elements.board = { kind: "columns", columns, drop: { name: "jira.drop", args: {} } };
 	children.push("board");
 
 	const done = shown.filter((ticket) => laneOf(ticket) === "done").length;
@@ -153,6 +149,14 @@ export const panelOf = (view: View): Panel => {
 	elements.done = { kind: "text", text: `${done} done` };
 	elements["backlog-head"] = { kind: "heading", text: "Backlog" };
 	children.push("done", "backlog-head");
+
+	if (menus.sprinting && read.backlog.length > 0) {
+		elements["pull-name"] = { kind: "input", label: "Name", name: "name", value: pullName };
+		elements["pull-prompt"] = { kind: "input", label: "First prompt", name: "prompt", value: pullPrompt(read) };
+		elements.pull = { kind: "sheet", title: "Ask an Agent to pull", fields: ["pull-name", "pull-prompt"], send: { label: "Start", action: { name: "jira.pull-start", args: {} } } };
+		elements["pull-ask"] = { kind: "button", label: "Ask an Agent to pull", action: { name: "jira.sheet", args: {}, sheet: "pull" } };
+		children.push("pull-ask");
+	}
 
 	let rows = 0;
 

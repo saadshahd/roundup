@@ -7,6 +7,7 @@ impl Agents {
     /// HU8: the Worktree on `branch` for `id`, whatever the Project's `worktrees` setting. A
     /// Worktree an Agent already holds on `branch` is the node's too, and comes back with no
     /// `made` value, so a failed start discards nothing that is shared.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn provision_branch(
         &self,
         id: &str,
@@ -33,12 +34,16 @@ impl Agents {
             if !git.is_dir(Path::new(&existing.path)) {
                 return Err(WorktreeError::Missing(existing.path).into());
             }
+            let shared = contracts::agent::Worktree {
+                adopted: true,
+                ..existing
+            };
             self.shared.rail().set_worktree(
                 crate::rail::agent_id(id)?,
-                &existing,
+                &shared,
                 location.as_ref(),
             )?;
-            return Ok((PathBuf::from(existing.path), None));
+            return Ok((PathBuf::from(shared.path), None));
         }
         let owned: Vec<PathBuf> = self
             .shared
@@ -69,6 +74,7 @@ impl Agents {
         Ok((mapped, Some(made)))
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn unpushed_note(&self, id: &str) -> Option<String> {
         let record = self.shared.worktree_of(id).ok()??;
         let (git, _) = self
@@ -128,7 +134,13 @@ impl Agents {
                             slot.is_starting() && slot.requested_branch().is_none()
                         }),
                     };
-                if same {
+                let dead = node.terminal_id().is_none()
+                    && !self
+                        .shared
+                        .runs()
+                        .slot(&node.id)
+                        .is_some_and(|slot| slot.is_starting());
+                if same && !dead {
                     found = Some(node.id.clone());
                     break;
                 }

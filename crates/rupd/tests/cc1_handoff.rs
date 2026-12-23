@@ -1,17 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/child_run.rs"]
-mod child_run;
-#[allow(dead_code)]
-#[path = "support/door_terminals.rs"]
-mod door_terminals;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
-
+use crate::child_run;
 use child_run::{BOUND, Run};
 use serde_json::{Value, json};
 use std::time::Duration;

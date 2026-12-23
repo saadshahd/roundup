@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LANES, type Lane, laneOf } from "./lane.ts";
 
 export type Ticket = {
 	readonly key: string;
@@ -30,9 +31,14 @@ export type Reply<T> = { readonly ok: true; readonly value: T } | { readonly ok:
 
 export type Read = { readonly sprint: Sprint | null; readonly backlog: readonly Ticket[]; readonly owner: string };
 
+export type Detail = { readonly key: string; readonly status: string; readonly summary: string; readonly description: string };
+
 export type Jira = {
+	readonly view: (key: string) => Promise<Reply<Detail>>;
+	readonly comment: (key: string, text: string) => Promise<Reply<null>>;
 	readonly read: () => Promise<Reply<Read>>;
 	readonly move: (key: string, status: string) => Promise<Reply<null>>;
+	readonly moveToLane: (key: string, lane: Lane) => Promise<Reply<null>>;
 	readonly add: (keys: readonly string[]) => Promise<Reply<null>>;
 };
 
@@ -42,7 +48,7 @@ type Query = Readonly<Record<string, string>>;
 
 type Get = <T>(path: string, schema: z.ZodType<T>, query?: Query) => Promise<Reply<T>>;
 
-type Written = { readonly transition: { readonly id: string } } | { readonly issues: readonly string[] };
+type Written = { readonly transition: { readonly id: string } } | { readonly issues: readonly string[] } | { readonly body: string };
 
 type Post = (path: string, body: Written) => Promise<Reply<null>>;
 
@@ -75,6 +81,11 @@ const Issue = z.object({
 	}),
 });
 
+const Described = z.object({
+	key: z.string(),
+	fields: z.object({ summary: z.string(), status: z.object({ name: z.string() }), description: z.string().nullish().catch(null) }),
+});
+
 const Refusal = z.object({ errorMessages: z.array(z.string()) });
 
 const Thrown = z.object({ message: z.string(), cause: z.object({ message: z.string(), code: z.string().optional().catch(undefined) }).optional().catch(undefined) });
@@ -87,9 +98,15 @@ const BoardPage = Page.extend({ values: z.array(Board) }).transform(({ values, .
 
 const IssuePage = Page.extend({ issues: z.array(Issue) }).transform(({ issues, ...page }) => ({ ...page, items: issues }));
 
-const Transitions = z.object({ transitions: z.array(z.object({ id: z.string(), name: z.string(), to: z.object({ name: z.string() }) })) });
+const Transition = z.object({ id: z.string(), name: z.string(), to: z.object({ name: z.string(), statusCategory: z.object({ key: z.string() }).optional() }) });
+
+type Transition = z.infer<typeof Transition>;
+
+const Transitions = z.object({ transitions: z.array(Transition) });
 
 const SprintPage = z.object({ values: z.array(ActiveSprint) });
+
+const categoryOf = (key: string | undefined): Ticket["category"] => (key === "new" || key === "done" ? key : "indeterminate");
 
 const hostOf = (site: string): string => site.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
 
@@ -271,7 +288,7 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 		return { ok: true, value: { sprint: sprint.value, backlog: backlog.value, owner } };
 	};
 
-	const move = async (key: string, status: string): Promise<Reply<null>> => {
+	const transit = async (key: string, status: string, pick: (transitions: readonly Transition[]) => Transition | undefined): Promise<Reply<null>> => {
 		const opened = await given();
 
 		if (!opened.ok) return opened;
@@ -281,12 +298,18 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 
 		if (!options.ok) return options;
 
-		const wanted = options.value.transitions.find((transition) => transition.to.name === status) ?? options.value.transitions.find((transition) => transition.name === status);
+		const wanted = pick(options.value.transitions);
 
 		if (wanted === undefined) return failed("failed", `${key} cannot move to ${status}; it can move to ${[...new Set(options.value.transitions.map((transition) => transition.to.name))].join(", ")}`);
 
 		return poster(opened.value, send)(path, { transition: { id: wanted.id } });
 	};
+
+	const move = (key: string, status: string): Promise<Reply<null>> =>
+		transit(key, status, (transitions) => transitions.find((transition) => transition.to.name === status) ?? transitions.find((transition) => transition.name === status));
+
+	const moveToLane = (key: string, lane: Lane): Promise<Reply<null>> =>
+		transit(key, LANES.find((each) => each.id === lane)?.title ?? lane, (transitions) => transitions.find((transition) => laneOf({ status: transition.to.name, category: categoryOf(transition.to.statusCategory?.key) }) === lane));
 
 	const add = async (keys: readonly string[]): Promise<Reply<null>> => {
 		const opened = await given();
@@ -309,5 +332,23 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 		return poster(opened.value, send)(`/rest/agile/1.0/sprint/${sprint.id}/issue`, { issues: keys });
 	};
 
-	return { read, move, add };
+	const view = async (key: string): Promise<Reply<Detail>> => {
+		const opened = await given();
+
+		if (!opened.ok) return opened;
+
+		const found = await getter(opened.value, send)(`/rest/api/2/issue/${encodeURIComponent(key)}`, Described, { fields: "summary,status,description" });
+
+		return found.ok ? { ok: true, value: { key: found.value.key, status: found.value.fields.status.name, summary: found.value.fields.summary, description: found.value.fields.description ?? "" } } : found;
+	};
+
+	const comment = async (key: string, text: string): Promise<Reply<null>> => {
+		const opened = await given();
+
+		if (!opened.ok) return opened;
+
+		return poster(opened.value, send)(`/rest/api/2/issue/${encodeURIComponent(key)}/comment`, { body: text });
+	};
+
+	return { read, move, moveToLane, add, view, comment };
 };

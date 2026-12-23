@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -27,55 +27,6 @@ pub enum Outcome {
     Failed(Vec<Failed>),
 }
 
-#[derive(Deserialize)]
-struct Runs {
-    check_runs: Vec<Run>,
-}
-
-#[derive(Deserialize)]
-struct Run {
-    id: u64,
-    name: String,
-    status: String,
-    conclusion: Option<String>,
-    #[serde(default)]
-    html_url: Option<String>,
-    #[serde(default)]
-    details_url: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Statuses {
-    statuses: Vec<Status>,
-}
-
-#[derive(Deserialize)]
-struct Status {
-    context: String,
-    state: String,
-    #[serde(default)]
-    target_url: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Rule {
-    #[serde(rename = "type")]
-    kind: String,
-    #[serde(default)]
-    parameters: Option<RuleParameters>,
-}
-
-#[derive(Deserialize)]
-struct RuleParameters {
-    #[serde(default)]
-    required_status_checks: Vec<RuleCheck>,
-}
-
-#[derive(Deserialize)]
-struct RuleCheck {
-    context: String,
-}
-
 enum Report {
     Pending,
     Passed,
@@ -84,16 +35,9 @@ enum Report {
 }
 
 fn reports(runs: &[u8], statuses: &[u8]) -> Option<BTreeMap<String, Report>> {
-    let runs: Runs = serde_json::from_slice(runs).ok()?;
-    let statuses: Statuses = serde_json::from_slice(statuses).ok()?;
-    let mut latest: BTreeMap<String, Run> = BTreeMap::new();
-    for run in runs.check_runs {
-        if latest.get(&run.name).is_none_or(|kept| kept.id < run.id) {
-            latest.insert(run.name.clone(), run);
-        }
-    }
-    let mut out: BTreeMap<String, Report> = latest
-        .into_values()
+    let (runs, statuses) = pr_checks::reported(runs, statuses)?;
+    let mut out: BTreeMap<String, Report> = runs
+        .into_iter()
         .map(|run| {
             let report = match (run.status.as_str(), run.conclusion.as_deref()) {
                 ("completed", Some("success")) => Report::Passed,
@@ -108,7 +52,7 @@ fn reports(runs: &[u8], statuses: &[u8]) -> Option<BTreeMap<String, Report>> {
             (run.name, report)
         })
         .collect();
-    for status in statuses.statuses {
+    for status in statuses {
         let report = match status.state.as_str() {
             "success" => Report::Passed,
             "failure" | "error" => Report::Failed(Failed {
@@ -124,14 +68,9 @@ fn reports(runs: &[u8], statuses: &[u8]) -> Option<BTreeMap<String, Report>> {
 }
 
 pub fn outcome(runs: &[u8], statuses: &[u8], rules: &[u8]) -> Option<Outcome> {
-    let rules: Vec<Rule> = serde_json::from_slice(rules).ok()?;
-    let required: Vec<String> = rules
-        .into_iter()
-        .filter(|rule| rule.kind == "required_status_checks")
-        .flat_map(|rule| rule.parameters.map(|p| p.required_status_checks))
-        .flatten()
-        .map(|check| check.context)
-        .collect();
+    let mut required = pr_checks::required_names(rules)?;
+    let mut seen = BTreeSet::new();
+    required.retain(|name| seen.insert(name.clone()));
     let mut reports = reports(runs, statuses)?;
     let names = if required.is_empty() {
         reports.keys().cloned().collect()
@@ -327,6 +266,17 @@ mod tests {
         assert!(text.contains("PR #7 at 0123456:"), "{text}");
         assert!(text.contains("- a: failure https://x/a/1"), "{text}");
         assert!(text.contains("- b: timed_out https://x/b/2"), "{text}");
+    }
+
+    #[test]
+    fn a10240c_a_check_two_rules_require_counts_once() {
+        let rule = r#"{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"a"}]}}"#;
+        let passed = runs(&[(1, "a", "completed", "success")]);
+        let rules = format!("[{rule},{rule}]");
+        assert_eq!(
+            outcome(&passed, NONE, rules.as_bytes()),
+            Some(Outcome::Green)
+        );
     }
 
     #[test]

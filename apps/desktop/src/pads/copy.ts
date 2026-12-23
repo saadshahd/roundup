@@ -189,7 +189,7 @@ export const copy = {
   statechartPath: (path: string) => `Path: ${path}`,
   statechartWhyReach: (state: string) => `why can it reach "${state}"?`,
   failed: sharedCopy.failed,
-  moveItem: (name: string) => `Move ${name}`,
+  moveItem: sharedCopy.moveItem,
   blocks: sharedCopy.blocks,
   resume: sharedCopy.resume,
   edit,

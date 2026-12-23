@@ -59,6 +59,7 @@ async fn ate1_a_timeout_names_the_runs_liveness_and_last_output() {
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn ate1_a_timeout_with_no_holder_does_not_blame_one() {
     let f = Fixture::running(&resumed_script("echo boom; sleep 1; exit 1"));
 

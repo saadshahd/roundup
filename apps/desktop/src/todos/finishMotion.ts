@@ -29,7 +29,6 @@ export const createFinishMotion = (input: {
 
   createEffect(input.reduced, (reduced) => { if (reduced) untrack(settle); });
 
-  // A computation installs the fill's transition before the new scale lands; CSS events release the holds without a timer.
   createEffect(() => [input.loaded(), input.key(), input.done(), input.open(), input.reduced()] as const, ([loaded, key, done, open, reduced]) => untrack(() => {
     const was = before;
 

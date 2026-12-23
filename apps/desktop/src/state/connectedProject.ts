@@ -149,7 +149,6 @@ export type ConnectedProject = ProjectView & {
   terminalScheme: Awaited<ReturnType<typeof syncTerminalScheme>>;
 };
 
-// Explicit read allowlist: subscriptions, cursor acknowledgments and commands never replay.
 const reads = new Set<RpcMethodName>([
   "daemon.ping", "daemon.methods", "rail.tree", "terminal.list",
   "terminal.snapshot", "terminal.screen", "terminal.read", "terminal.search",
@@ -213,8 +212,6 @@ export const connectProject = async (
   let ended = false;
   let stopped = false;
 
-  // Connection setup crosses awaits. Register teardown while its owner is still current,
-  // including a tab closed before setup finishes, or its recovery resource would retain it.
   if (getOwner()) onCleanup(() => { ended = true; });
 
   let children: Owner | null = null;

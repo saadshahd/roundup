@@ -36,7 +36,7 @@ pub struct LaunchParams {
     #[specta(optional, type = std::collections::BTreeMap<String, specta_typescript::Unknown>)]
     pub settings: Option<serde_json::Value>,
     #[schemars(
-        description = "SD1: absolute folders the child may use besides its own, each under the system temporary\nfolder or the caller's worktree. They ride the vendor's `--add-dir` (SD2) and are kept for\nevery resume. `rup agent spawn --dir <path>` repeats it."
+        description = "SD1: absolute folders the child may use besides its own, each under the system temporary\nfolder or the caller's worktree. They ride the vendor's `--add-dir` (SD2) and are kept for\nevery resume. On Claude Code the launch records each as trusted, but where the vendor still asks,\nthe child stops on a trust prompt only the user can answer (SD6). `rup agent spawn --dir <path>` repeats it."
     )]
     #[serde(default, rename = "extraDirs", skip_serializing_if = "Vec::is_empty")]
     #[specta(optional, type = Vec<String>)]
@@ -93,6 +93,11 @@ pub struct SpawnParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub machine: Option<String>,
+    #[schemars(
+        description = "CW4: the folder the child starts in. An Agent that omits it starts the child where it is; the user and Extensions send it."
+    )]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[specta(optional, type = String)]
     pub cwd: String,
     #[schemars(
         description = "HU8: start the Agent in a roundup Worktree on this branch, whatever the Project's Worktrees\nsetting; a later spawn naming the same branch starts in the same Worktree."

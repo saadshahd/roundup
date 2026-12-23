@@ -830,6 +830,33 @@ mod update_keeps_runs {
     }
 
     #[tokio::test]
+    async fn ae11666d_owner_file_left_stale_is_repaired_at_start() {
+        let f = Fixture::running(LAUNCHES);
+        let id = f.spawn(None, None).await.unwrap().base.id;
+        ack(&f, &id, "startup").await;
+        let uninterrupted = record(&f, &id);
+        let path = f.dir.path().join("owners").join(format!("{id}.json"));
+        let mut stale = uninterrupted.clone();
+        stale["status"] = serde_json::Value::Null;
+        stale["channel"] = serde_json::Value::Null;
+        std::fs::write(&path, stale.to_string()).unwrap();
+
+        let f = f.reopen_over_core();
+        assert_eq!(f.agents.reattach_owners().await, vec![id.clone()]);
+
+        let repaired = record(&f, &id);
+        assert_eq!(repaired["attempt"], uninterrupted["attempt"]);
+        assert_eq!(repaired["core_id"], uninterrupted["core_id"]);
+        assert_eq!(repaired["input_started"], uninterrupted["input_started"]);
+
+        tokio::time::pause();
+        tokio::time::advance(agents::CHANNEL_DEADLINE + std::time::Duration::from_secs(1)).await;
+        tokio::task::yield_now().await;
+
+        assert_eq!(status_of(&f.tree().await, &id).kind, Kind::Idle);
+    }
+
+    #[tokio::test]
     async fn a8473l_a_saved_starting_status_resolves_to_idle_on_reattach() {
         let f = Fixture::running(LAUNCHES);
         let id = f.spawn(None, None).await.unwrap().base.id;
