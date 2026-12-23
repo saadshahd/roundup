@@ -47,6 +47,7 @@ mod pa14_made_records;
 mod pu3_no_note;
 mod rah2_report_keys;
 mod rcl_report_caveat_length;
+mod rdt_report_field_types;
 mod rn10730_report_delivery;
 mod rr8703a_removed_agent_methods;
 mod rs9995_report_and_socket;
