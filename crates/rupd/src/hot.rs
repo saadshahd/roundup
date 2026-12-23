@@ -197,6 +197,7 @@ pub(crate) fn publish(reading_dir: &Path, percent: f64) {
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub(crate) async fn watch(dir: PathBuf, reading_dir: PathBuf) {
     let mut heat = Heat::default();
     let mut timer = tokio::time::interval(READ_EVERY);

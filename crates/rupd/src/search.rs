@@ -175,6 +175,7 @@ pub(crate) fn find(db: &Connection, params: &FindParams) -> rusqlite::Result<Fou
 }
 
 impl Daemon {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn search_find(
         &self,
         _conn: &mut Conn,

@@ -124,6 +124,7 @@ fn name_holder(lock: &fs::File, socket: &Path) -> io::Result<()> {
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub fn lock_project(
     data: &Path,
     project: &Path,
@@ -383,6 +384,7 @@ pub(crate) fn read_engine_starts(
     .collect()
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub(crate) async fn blocking<T: Send + 'static>(
     path: PathBuf,
     work: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T> + Send + 'static,

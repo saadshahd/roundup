@@ -272,6 +272,7 @@ pub(crate) fn overview_read_observer(observers: &Observers) -> impl Fn() + Send 
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub(crate) fn hold_rail_at_gate(gate: PathBuf, agents: Arc<agents::Agents>) {
     let bound = std::time::Duration::from_secs(30);
     std::thread::spawn(move || {
