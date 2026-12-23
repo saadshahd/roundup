@@ -475,8 +475,12 @@ async fn a16_a_workstreams_failed_delete_leaves_its_children_under_it() {
     assert_eq!(tree[0].parent, None);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn ae11666c_agent_tree_answers_while_removal_git_runs() {
+fn slow_git_removal() -> (
+    tempfile::TempDir,
+    Arc<crate::Shared>,
+    String,
+    tempfile::TempDir,
+) {
     use std::os::unix::fs::PermissionsExt;
     let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
     let tools = tempfile::tempdir().unwrap();
@@ -545,6 +549,12 @@ async fn ae11666c_agent_tree_answers_while_removal_git_runs() {
             None,
         )
         .unwrap();
+    (dir, shared, id, tools)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ae11666c_agent_tree_answers_while_removal_git_runs() {
+    let (dir, shared, id, _tools) = slow_git_removal();
     let db = rusqlite::Connection::open(dir.path().join("agents.db")).unwrap();
     db.execute_batch("CREATE TRIGGER fail_delete BEFORE DELETE ON nodes BEGIN SELECT RAISE(ABORT,'delete refused'); END;").unwrap();
 
@@ -575,4 +585,35 @@ async fn ae11666c_agent_tree_answers_while_removal_git_runs() {
     );
     assert!(slowest < Duration::from_millis(50), "tree took {slowest:?}");
     assert_eq!(shared.tree().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ae11804d_agent_tree_answers_while_removal_succeeds_slowly() {
+    let (_dir, shared, id, _tools) = slow_git_removal();
+    let started = std::time::Instant::now();
+    let mut removal = tokio::spawn({
+        let shared = Arc::clone(&shared);
+        let id = id.clone();
+        async move { shared.remove(Actor::user(), &id).await }
+    });
+    let mut slowest = Duration::ZERO;
+    let mut every = tokio::time::interval(Duration::from_millis(5));
+    let removal = loop {
+        tokio::select! {
+            done = &mut removal => break done,
+            _ = every.tick() => {
+                let asked = std::time::Instant::now();
+                shared.tree().unwrap();
+                slowest = slowest.max(asked.elapsed());
+            }
+        }
+    };
+    removal.unwrap().unwrap();
+
+    assert!(
+        started.elapsed() >= Duration::from_millis(500),
+        "git never ran slow"
+    );
+    assert!(slowest < Duration::from_millis(50), "tree took {slowest:?}");
+    assert!(shared.tree().unwrap().is_empty());
 }

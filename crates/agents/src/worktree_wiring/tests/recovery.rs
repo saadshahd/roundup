@@ -354,3 +354,21 @@ async fn u2875c_recovery_refusal_keeps_user_work_hidden_and_blocks_reuse() {
         }
     }
 }
+
+#[test]
+fn ae11804a_reconcile_closed_read_error_stops_the_import() {
+    let (dir, agents, _) = fixture();
+    rusqlite::Connection::open(dir.path().join("agents.db"))
+        .unwrap()
+        .execute_batch("ALTER TABLE closed_sources RENAME TO closed_sources_gone")
+        .unwrap();
+
+    let error = reconcile_closed_between(&agents.shared, dir.path(), &agents.launcher, "source")
+        .unwrap_err();
+
+    assert!(
+        error.message.contains("closed_sources"),
+        "{}",
+        error.message
+    );
+}
