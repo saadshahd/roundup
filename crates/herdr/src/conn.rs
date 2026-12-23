@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};

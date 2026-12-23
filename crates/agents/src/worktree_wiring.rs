@@ -244,7 +244,7 @@ pub(super) fn reconcile_closed(
     launcher: &Launcher,
     source: &str,
 ) -> Result<(), RpcError> {
-    let Some(recovery) = closed_recovery(rail, source) else {
+    let Some(recovery) = closed_recovery(rail, source)? else {
         return Ok(());
     };
     let result = recovery.run(git, project, dir, launcher);
@@ -257,7 +257,7 @@ pub(super) fn reconcile_closed_between(
     launcher: &Launcher,
     source: &str,
 ) -> Result<(), RpcError> {
-    let Some(recovery) = closed_recovery(&mut shared.rail(), source) else {
+    let Some(recovery) = closed_recovery(&mut shared.rail(), source)? else {
         return Ok(());
     };
     let result = recovery.run(&shared.git.bounded(), &shared.project_dir, dir, launcher);
@@ -270,12 +270,17 @@ pub(super) struct ClosedRecovery {
     plan: Result<Option<worktree::Provision>, RpcError>,
 }
 
-pub(super) fn closed_recovery(rail: &mut rail::Rail, source: &str) -> Option<ClosedRecovery> {
-    let preparation = rail
-        .unfinished_closed()
-        .ok()?
+pub(super) fn closed_recovery(
+    rail: &mut rail::Rail,
+    source: &str,
+) -> Result<Option<ClosedRecovery>, RpcError> {
+    let Some(preparation) = rail
+        .unfinished_closed()?
         .into_iter()
-        .find(|preparation| preparation.source == source)?;
+        .find(|preparation| preparation.source == source)
+    else {
+        return Ok(None);
+    };
     let rail::ClosedPreparation { agent, copy, .. } = preparation;
     let plan = (|| {
         let node = rail.resource_node(crate::rail::agent_id(&agent)?)?;
@@ -289,7 +294,7 @@ pub(super) fn closed_recovery(rail: &mut rail::Rail, source: &str) -> Option<Clo
             .map(Some)
             .ok_or_else(|| RpcError::internal(UNPROVEN))
     })();
-    Some(ClosedRecovery { agent, copy, plan })
+    Ok(Some(ClosedRecovery { agent, copy, plan }))
 }
 
 impl ClosedRecovery {

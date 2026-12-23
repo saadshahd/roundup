@@ -122,59 +122,75 @@ impl Shared {
             let shared = Arc::clone(self);
             let (removal, out) = tokio::task::spawn_blocking(move || {
                 let mut undo = git.prepare_removal(&project, &worktrees)?;
-                let mut rail = shared.rail();
-                // Recheck the judged tree: a spawn or move during the judgement must be retried.
-                let current = rail.tree()?;
-                let mut current_below = Vec::new();
-                collect_below(&current, &id_owned, &mut current_below);
-                let expected: Vec<_> = judged.iter().map(|(n, _)| &n.id).collect();
-                let actual: Vec<_> = current_below
-                    .iter()
-                    .filter(|n| n.kind() == NodeKind::Agent)
-                    .map(|n| &n.id)
-                    .collect();
-                if expected != actual {
-                    return Err(RpcError::conflict(
-                        "Workstream changed during removal judgement",
-                    ));
-                }
-                let mut runs = shared.runs();
-                let current_door = current.iter().find(|n| n.id == id_owned).ok_or_else(|| {
-                    RpcError::not_found("Workstream changed during removal judgement")
-                })?;
-                if current_door.worktree() != door.worktree()
-                    || current_door.attempt() != door.attempt()
-                    || runs
-                        .slot(&id_owned)
-                        .is_some_and(|slot| !matches!(slot, Slot::Running(r) if r.ended()))
-                {
-                    return Err(RpcError::conflict("Door changed during removal judgement"));
-                }
-                for (node, reason) in &judged {
-                    let unchanged = current.iter().any(|n| {
-                        n.id == node.id
-                            && n.parent == node.parent
-                            && n.worktree() == node.worktree()
-                            && n.attempt() == node.attempt()
-                    });
-                    if !unchanged
-                        || (reason.is_none()
-                            && runs
-                                .slot(&node.id)
-                                .is_some_and(|slot| !matches!(slot, Slot::Running(r) if r.ended())))
-                    {
-                        return Err(RpcError::conflict("Agent changed during removal judgement"));
+                let check = |rail: &mut crate::rail::Rail,
+                             runs: &mut crate::rail_view::RunsGuard<'_>|
+                 -> Result<(), RpcError> {
+                    // Recheck the judged tree: a spawn or move during the judgement must be retried.
+                    let current = rail.tree()?;
+                    let mut current_below = Vec::new();
+                    collect_below(&current, &id_owned, &mut current_below);
+                    let expected: Vec<_> = judged.iter().map(|(n, _)| &n.id).collect();
+                    let actual: Vec<_> = current_below
+                        .iter()
+                        .filter(|n| n.kind() == NodeKind::Agent)
+                        .map(|n| &n.id)
+                        .collect();
+                    if expected != actual {
+                        return Err(RpcError::conflict(
+                            "Workstream changed during removal judgement",
+                        ));
                     }
+                    let current_door =
+                        current.iter().find(|n| n.id == id_owned).ok_or_else(|| {
+                            RpcError::not_found("Workstream changed during removal judgement")
+                        })?;
+                    if current_door.worktree() != door.worktree()
+                        || current_door.attempt() != door.attempt()
+                        || runs
+                            .slot(&id_owned)
+                            .is_some_and(|slot| !matches!(slot, Slot::Running(r) if r.ended()))
+                    {
+                        return Err(RpcError::conflict("Door changed during removal judgement"));
+                    }
+                    for (node, reason) in &judged {
+                        let unchanged = current.iter().any(|n| {
+                            n.id == node.id
+                                && n.parent == node.parent
+                                && n.worktree() == node.worktree()
+                                && n.attempt() == node.attempt()
+                        });
+                        if !unchanged
+                            || (reason.is_none()
+                                && runs.slot(&node.id).is_some_and(
+                                    |slot| !matches!(slot, Slot::Running(r) if r.ended()),
+                                ))
+                        {
+                            return Err(RpcError::conflict(
+                                "Agent changed during removal judgement",
+                            ));
+                        }
+                    }
+                    Ok(())
+                };
+                {
+                    let mut rail = shared.rail();
+                    let mut runs = shared.runs();
+                    check(&mut rail, &mut runs)?;
+                }
+                undo.remove(&git, &project)?;
+                let mut rail = shared.rail();
+                let mut runs = shared.runs();
+                if let Err(err) = check(&mut rail, &mut runs) {
+                    drop(runs);
+                    drop(rail);
+                    undo.restore(&git.bounded(), &project)?;
+                    return Err(err);
                 }
                 let result = rail.remove_workstream(
                     crate::rail::agent_id(&id_owned)?,
                     &mut removal,
                     None,
-                    |db, removal| -> Result<_, RpcError> {
-                        let out = apply(db, removal)?;
-                        undo.remove(&git, &project)?;
-                        Ok(out)
-                    },
+                    |db, removal| -> Result<_, RpcError> { apply(db, removal) },
                 );
                 match result {
                     Ok(out) => {

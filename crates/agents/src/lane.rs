@@ -1,21 +1,17 @@
 use std::collections::HashMap;
-use std::convert::Infallible;
 use std::future::Future;
 use std::io;
 use std::path::PathBuf;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, LazyLock, Mutex};
 
-use quick_cache::sync::Cache;
-use tokio::sync::Semaphore;
+use tokio::sync::{OnceCell, Semaphore};
 
 pub const GIT_READS: usize = 4;
 pub const FOLDS: usize = 3;
 pub const DELETES: usize = 1;
 pub const UNLANED: usize = 504;
 pub const BLOCKING_THREADS: usize = GIT_READS + FOLDS + DELETES + UNLANED;
-
-const RUNNING_KEYS: usize = 256;
 
 pub struct Lane(Arc<Semaphore>);
 
@@ -46,28 +42,53 @@ impl Lane {
 }
 
 pub struct Join<V: Clone> {
-    running: Cache<String, V>,
+    running: Arc<Mutex<HashMap<String, Arc<OnceCell<V>>>>>,
 }
 
 impl<V: Clone> Default for Join<V> {
     fn default() -> Self {
         Self {
-            running: Cache::new(RUNNING_KEYS),
+            running: Arc::default(),
+        }
+    }
+}
+
+struct Leave<V> {
+    running: Arc<Mutex<HashMap<String, Arc<OnceCell<V>>>>>,
+    key: String,
+    cell: Arc<OnceCell<V>>,
+}
+
+impl<V> Drop for Leave<V> {
+    fn drop(&mut self) {
+        let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        if running
+            .get(&self.key)
+            .is_some_and(|entry| Arc::ptr_eq(entry, &self.cell))
+        {
+            running.remove(&self.key);
         }
     }
 }
 
 impl<V: Clone> Join<V> {
     pub async fn run(&self, key: &str, work: impl Future<Output = V>) -> V {
-        let done = self
-            .running
-            .get_or_insert_async(key, async { Ok::<V, Infallible>(work.await) })
-            .await;
-        self.running.remove(key);
-        match done {
-            Ok(value) => value,
-            Err(never) => match never {},
-        }
+        let cell = {
+            let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+            Arc::clone(running.entry(key.to_owned()).or_default())
+        };
+        let leave = Leave {
+            running: Arc::clone(&self.running),
+            key: key.to_owned(),
+            cell: Arc::clone(&cell),
+        };
+        cell.get_or_init(|| async {
+            let value = work.await;
+            drop(leave);
+            value
+        })
+        .await
+        .clone()
     }
 }
 
@@ -130,6 +151,11 @@ pub fn deletes() -> &'static Deletes {
     static DELETE_LANE: LazyLock<Deletes> =
         LazyLock::new(|| Deletes::start(|aside| std::fs::remove_dir_all(aside)));
     &DELETE_LANE
+}
+
+pub fn git() -> &'static Lane {
+    static GIT_LANE: LazyLock<Lane> = LazyLock::new(|| Lane::new(GIT_READS));
+    &GIT_LANE
 }
 
 #[cfg(test)]

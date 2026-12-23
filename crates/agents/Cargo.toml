@@ -45,7 +45,6 @@ unicode-normalization = "0.1"
 url = "2"
 time = { version = "0.3.55", features = ["parsing", "formatting"] }
 lsp-server = "0.10.0"
-quick_cache = { version = "0.8.0", default-features = false, features = ["custom-hasher"] }
 arc-swap = "1.9.5"
 
 [target.'cfg(unix)'.dependencies]

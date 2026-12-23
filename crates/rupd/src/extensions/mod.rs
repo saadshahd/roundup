@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 mod action_rows;
 mod approvals;
 mod asks;

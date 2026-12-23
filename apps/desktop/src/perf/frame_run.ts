@@ -1,4 +1,5 @@
 // fallow-ignore-file duplicate-export -- Clock sleeps for the frame driver; state/clock’s Clock reads time. Neither is barrel-exported.
+import { dequal } from "dequal";
 import { createEffect, createMemo, createRoot, onCleanup, type Accessor } from "solid-js";
 import { is, string } from "valibot";
 import { makeEventListener } from "@solid-primitives/event-listener";
@@ -524,7 +525,7 @@ export const fixtureTodos = (app: Pick<AppSeam, "rpc">, fixture: Fixture, contro
         await app.rpc("todo.move", { id: made.id, home: fixture.home });
         const actual = await app.rpc("todo.get", { id: made.id });
 
-        return !actual.done && actual.home === fixture.home && actual.title === "motion insertion" && JSON.stringify(actual.owner) === JSON.stringify(group[0]!.owner);
+        return !actual.done && actual.home === fixture.home && actual.title === "motion insertion" && dequal(actual.owner, group[0]!.owner);
       });
     },
     complete: async id => record("complete", [id], "rpc", async () => {
@@ -543,7 +544,7 @@ export const fixtureTodos = (app: Pick<AppSeam, "rpc">, fixture: Fixture, contro
         const rows = await app.rpc("todo.list", null);
         const ids = rows.filter(row => group.some(target => target.id === row.id)).map(row => row.id);
 
-        return ids[0] === id && ids[1] === before && group.every(target => rows.some(row => row.id === target.id && JSON.stringify(row.blockers) === JSON.stringify(target.blockers) && JSON.stringify(row.owner) === JSON.stringify(target.owner)));
+        return ids[0] === id && ids[1] === before && group.every(target => rows.some(row => row.id === target.id && dequal(row.blockers, target.blockers) && dequal(row.owner, target.owner)));
       });
     },
   };

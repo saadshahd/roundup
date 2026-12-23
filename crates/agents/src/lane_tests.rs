@@ -96,3 +96,69 @@ async fn ln11662a_a_lane_runs_no_more_than_its_permits() {
 
     assert_eq!(peak.load(Ordering::SeqCst), 2);
 }
+
+#[tokio::test]
+async fn jn12130a_a_caller_after_completion_runs_its_own_work() {
+    let join = Join::<usize>::default();
+    let runs = AtomicUsize::new(0);
+    let gate = Semaphore::new(0);
+    let leader = join.run("agent", async {
+        let _ = gate.acquire().await;
+        runs.fetch_add(1, Ordering::SeqCst) + 1
+    });
+    let joiner = join.run("agent", async { unreachable!("a running key is joined") });
+    tokio::pin!(leader, joiner);
+    assert!(poll_once(leader.as_mut()).await.is_none());
+    assert!(poll_once(joiner.as_mut()).await.is_none());
+    gate.add_permits(1);
+    assert_eq!(leader.await, 1);
+
+    let after = join
+        .run("agent", async { runs.fetch_add(1, Ordering::SeqCst) + 1 })
+        .await;
+
+    assert_eq!((after, runs.load(Ordering::SeqCst)), (2, 2));
+}
+
+async fn poll_once<F: Future>(mut fut: std::pin::Pin<&mut F>) -> Option<F::Output> {
+    std::future::poll_fn(|cx| match fut.as_mut().poll(cx) {
+        std::task::Poll::Ready(out) => std::task::Poll::Ready(Some(out)),
+        std::task::Poll::Pending => std::task::Poll::Ready(None),
+    })
+    .await
+}
+
+#[tokio::test]
+async fn jn12130a_callers_during_the_run_share_one_result() {
+    let join = Join::<usize>::default();
+    let runs = AtomicUsize::new(0);
+    let work = || async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        runs.fetch_add(1, Ordering::SeqCst) + 1
+    };
+
+    let (first, second) = tokio::join!(join.run("agent", work()), join.run("agent", work()));
+
+    assert_eq!((first, second, runs.load(Ordering::SeqCst)), (1, 1, 1));
+}
+
+#[tokio::test]
+async fn jn12130a_owned_changes_after_a_write_sees_the_write() {
+    let join = Join::<usize>::default();
+    let tree = AtomicUsize::new(0);
+    let read = || async {
+        let seen = tree.load(Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        seen
+    };
+
+    let earlier = join.run("agent", read());
+    let later = async {
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        tree.store(1, Ordering::SeqCst);
+        join.run("agent", read()).await
+    };
+    let (earlier, later) = tokio::join!(earlier, later);
+
+    assert_eq!((earlier, later), (0, 1));
+}

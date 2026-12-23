@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::*;
 use parking_lot::Mutex;
 use serde_json::{Value, json};

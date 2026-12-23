@@ -243,16 +243,44 @@ impl Shared {
         attempt: &str,
         observation: Observation,
     ) -> Result<Option<i64>, RpcError> {
+        let tool_git = match &observation {
+            Observation::Signal(payload) => self.read_tool_git(id, payload),
+            _ => ToolGit::default(),
+        };
+        self.observe_read(actor, id, attempt, observation, tool_git)
+    }
+
+    pub(super) async fn observe_in_lane(
+        &self,
+        actor: Actor,
+        id: &str,
+        attempt: &str,
+        observation: Observation,
+    ) -> Result<Option<i64>, RpcError> {
+        self.signals
+            .run(id, async {
+                let tool_git = match &observation {
+                    Observation::Signal(payload) => self.read_tool_git_in_lane(id, payload).await,
+                    _ => ToolGit::default(),
+                };
+                self.observe_read(actor, id, attempt, observation, tool_git)
+            })
+            .await
+    }
+
+    fn observe_read(
+        &self,
+        actor: Actor,
+        id: &str,
+        attempt: &str,
+        observation: Observation,
+        tool_git: ToolGit,
+    ) -> Result<Option<i64>, RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let first_prompt = fold::first_prompt(&observation);
         let agy_signal =
             matches!(&observation, Observation::Signal(payload) if self.hooks_wake(id, payload))
                 .then(|| actor.clone());
-        // Git runs before `runs` and `rail` are locked: both gate every Terminal write.
-        let tool_git = match &observation {
-            Observation::Signal(payload) => self.read_tool_git(id, payload),
-            _ => ToolGit::default(),
-        };
         // Taken before `runs`, as every other path does, so a rename and a prompt cannot deadlock.
         // U3566c: any Observation may end a turn, and the finish count is saved with its Status.
         let _after = AfterGuards(self);
@@ -915,6 +943,8 @@ fn tick_after(shared: &Shared, tick_at: Option<i64>) -> Option<Instant> {
 pub(crate) mod a7180_tests;
 #[cfg(test)]
 mod ae11666_tests;
+#[cfg(test)]
+mod ae11804_tests;
 mod inbox;
 mod later;
 pub use inbox::InboxObserver;

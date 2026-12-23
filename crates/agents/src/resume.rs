@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 #![deny(clippy::too_many_lines)]
 
 use super::*;

@@ -160,6 +160,13 @@ impl DecideSlot {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    #[cfg(test)]
+    pub(crate) fn hold_toggles(&self) -> std::sync::RwLockWriteGuard<'_, Toggles> {
+        self.toggles
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     pub(crate) fn screen_ask_wanted(&self) -> bool {
         self.provider.get().is_some() && self.toggles().on_or_shadow(Point::ScreenAsk)
     }
