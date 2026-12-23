@@ -193,7 +193,6 @@ async fn hu9_the_first_turn_on_asks_the_approval_once() {
     let b = home.project("b");
     let before = b.capabilities("one", |_| true).await;
     assert_eq!(before["waiting"], json!(["panel"]));
-    assert_eq!(before["switch"], true);
 
     assert_eq!(a.set_on("one", true).await, json!({"waiting": []}));
     home.written("one", "hello.json", |hello| {

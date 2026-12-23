@@ -22,7 +22,7 @@ const onCi = (id: string, branch: string): RailNode => ({ ...agent(id, "working"
 const setup = async () => {
   const mounted = await mountAskBar([], null, [hum, onBranch("mac", "hum/140"), onCi("ci", "hum/141")]);
 
-  mounted.app.handlers["extension.capabilities"] = () => [{ dir: "/hum", name: "hum", asked: [], granted: ["asks"], waiting: [], switch: false }];
+  mounted.app.handlers["extension.capabilities"] = () => [{ dir: "/hum", name: "hum", asked: [], granted: ["asks"], waiting: [] }];
   mounted.app.handlers["agent.commands"] = ({ id }: { id: string }) => ({ commands: id === "mac" ? MAC : CI });
   mounted.app.handlers["ask.send"] = request => ({ id: "asked", text: request.text, at: 0n, parts: [] });
   await openAsk();

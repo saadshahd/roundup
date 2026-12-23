@@ -20,7 +20,7 @@ const question = (open: boolean): Comment => ({ id: 1, author: HUM, body: "Merge
 const mount = async (owner: Actor | null, runsOn: "This Mac" | "GitHub CI", comments: Comment[] = []) => {
   const m = await mountTodos([todo(1, { owner })], true, [NODE]);
 
-  m.app.handlers["extension.capabilities"] = () => [{ dir: "hum", name: "hum", asked: ["todos.own"], granted: ["todos.own"], waiting: [], switch: false }];
+  m.app.handlers["extension.capabilities"] = () => [{ dir: "hum", name: "hum", asked: ["todos.own"], granted: ["todos.own"], waiting: [] }];
   m.app.handlers["extension.settings"] = () => ({ dir: "hum", on: true, waiting: [], settings: [{ name: "runsOn", label: "Where it runs", type: "choice", default: "This Mac", choices: ["This Mac", "GitHub CI"], value: runsOn }] });
   m.app.handlers["todo.answer"] = () => ({ ...question(false), id: 2, author: USER_ACTOR, body: "ok", question: null });
   m.store.comments?.set(1, comments);

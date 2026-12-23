@@ -1,11 +1,6 @@
-import { copy as sharedCopy, wordsOf } from "../sharedCopy";
-import type { Capability } from "@contracts/extension/Capability";
+import { copy as sharedCopy } from "../sharedCopy";
 
 export const copy = {
-  title: "Allow this Extension?",
-  allow: sharedCopy.allow,
-  cancel: "Not now",
-  message: (dir: string, name: string, waiting: Capability[]) => [`${name} (${dir}) asks to:`, ...waiting.map(each => `• ${wordsOf(each)}`)].join("\n"),
   beforeShow: "This Extension has not shown a panel yet.",
   panel: (name: string) => `${name} panel`,
   waits: "Waits",
@@ -20,5 +15,4 @@ export const copy = {
   beat: (option: string) => `beat ${option}`,
   chart: "Workflow chart",
   chartFailed: "This Todo's chart did not draw.",
-  refused: (message: string) => `Not allowed: ${message}`,
 } as const;

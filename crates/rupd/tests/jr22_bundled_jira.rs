@@ -58,7 +58,6 @@ async fn jr22_bundled_jira_is_off_until_turned_on() {
     let listed = listed(&a).await;
     assert_eq!(listed["source"], "bundled");
     assert_eq!(listed["on"], false);
-    assert_eq!(a.capabilities("jira", |_| true).await["switch"], true);
     assert!(!a.has_mode_node("jira").await);
 
     assert_eq!(a.set_on("jira", true).await, json!({"waiting": []}));

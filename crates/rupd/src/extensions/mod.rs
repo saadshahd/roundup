@@ -110,12 +110,6 @@ struct Loaded {
     bundled: bool,
 }
 
-impl Loaded {
-    fn switch(&self) -> bool {
-        true
-    }
-}
-
 impl Host {
     pub(crate) fn new(dir: PathBuf) -> Self {
         let beside = |name: &str| {

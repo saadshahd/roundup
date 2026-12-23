@@ -222,12 +222,11 @@ impl Host {
                 loaded.description.clone(),
                 loaded.name.clone(),
                 loaded.uses.clone(),
-                loaded.switch(),
             )
         });
-        known.map_or_else(Default::default, |(description, name, uses, switch)| {
+        known.map_or_else(Default::default, |(description, name, uses)| {
             let granted = self.granted(dir, &name, &uses);
-            let waiting = self.added(dir, &name, &uses, &granted, switch);
+            let waiting = self.added(dir, &name, &uses, &granted);
             (description, waiting)
         })
     }
@@ -320,10 +319,6 @@ impl Host {
     ) -> Result<Vec<contracts::extension::SettingDecl>, RpcError> {
         match self.state.lock().loaded.get(dir) {
             None => Err(RpcError::not_found(format!("Extension {dir}"))),
-            Some(loaded) if !loaded.switch() => Err(RpcError::conflict(format!(
-                "{} declares no settings",
-                loaded.name
-            ))),
             Some(loaded) => Ok(loaded.settings.clone()),
         }
     }

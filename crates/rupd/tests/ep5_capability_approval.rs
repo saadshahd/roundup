@@ -130,7 +130,7 @@ async fn ep5_an_extension_asking_panel_is_granted_it_only_after_an_attested_appr
             "run"
         ])
     );
-    let waiting = json!({"dir": "hum", "name": "hum", "asked": ["panel"], "granted": [], "waiting": ["panel"], "switch": true});
+    let waiting = json!({"dir": "hum", "name": "hum", "asked": ["panel"], "granted": [], "waiting": ["panel"]});
     fx.daemon.capabilities("hum", |row| *row == waiting).await;
     fx.daemon.approve("hum", "hum", &["panel"]).await.unwrap();
     fx.hello_granted("hum", &["panel"]).await;
