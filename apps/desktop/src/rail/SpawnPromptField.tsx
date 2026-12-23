@@ -1,4 +1,4 @@
-import { captureFocus } from "../keys/focus";
+import { captureFocus, provideFocusTarget } from "../keys/focus";
 import { copy } from "./copy";
 
 const promptOf = (text: string): string | null => {
@@ -20,7 +20,12 @@ export const SpawnPromptField = (props: {
   onSubmit: (prompt: string | null) => void;
   onCancel: () => void;
   ref: (field: HTMLTextAreaElement) => void;
-}) => (
+}) => {
+  let element: HTMLTextAreaElement | undefined;
+
+  provideFocusTarget("spawn.prompt", () => element);
+
+  return (
   <textarea spellcheck="false" autocorrect="off" autocapitalize="off"
     aria-label={copy.task}
     placeholder={copy.taskHint}
@@ -28,6 +33,7 @@ export const SpawnPromptField = (props: {
     class="spawn-prompt-field field-frame"
     value={props.value}
     ref={(field) => {
+    element = field;
     const focus = captureFocus();
       queueMicrotask(() => {
         focus(() => field.focus());
@@ -52,4 +58,5 @@ export const SpawnPromptField = (props: {
       }
     }}
   />
-);
+  );
+};

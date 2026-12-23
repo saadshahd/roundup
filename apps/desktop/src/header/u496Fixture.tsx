@@ -26,12 +26,14 @@ const connected = await connectProject(app, { path: '/fixture', name: 'Fixture' 
 await connected.rail.settled();
 
 const Fixture = () => {
-  const [tabs, setTabs] = createSignal<StripTab[]>(Array.from({ length: 8 }, (_, at) => ({
+  const initial: StripTab[] = Array.from({ length: 8 }, (_, at) => ({
     path: `/project ${at} 雪`, name: `Project number ${at}`, base: `Project number ${at}`, busy: false, exitText: null,
     causes: [], needsYou: at === 1 ? 1 : 0, error: at === 7 ? 1 : 0, running: ['Authored Agent'],
-  })));
+  }));
 
-  const [active, setActive] = createSignal(tabs()[0]!.path);
+  const [tabs, setTabs] = createSignal(initial);
+
+  const [active, setActive] = createSignal(initial[0]!.path);
   const [marks, setMarks] = createSignal(0);
   const reverse = new URLSearchParams(location.search).has('reverse');
 

@@ -1,3 +1,4 @@
+import { focusTarget } from "../keys/focus";
 import { createEffect, createSignal, untrack, type Accessor } from "solid-js";
 import { createSlideLifetime } from "../ui/slideLifetime";
 import type { Widths } from "../resize/widths";
@@ -16,7 +17,7 @@ const slideOf = (animated: boolean, keyFold: boolean, reduced: boolean, atStart:
   keyFold ? "none" as const : !animated ? undefined : reduced ? "fade" as const : atStart && source === "click" ? "fold" as const : source;
 
 export const createRailSlide = (widths: Widths, reducedMotion: Accessor<boolean>) => {
-  const lifetime = createSlideLifetime(() => [document.querySelector<HTMLElement>(".rail-body") ?? undefined]);
+  const lifetime = createSlideLifetime(() => [focusTarget("rail.body")]);
   const [motion, setMotion] = createSignal<"click" | "key" | "fold" | "fade" | "none">();
 
   createEffect(lifetime.sliding, sliding => { setRailSliding(sliding); });

@@ -2,7 +2,7 @@ import "./ProjectOpening.css";
 import { coreFailureText } from "../coreFailure";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { Dialog } from "../ui/Dialog";
-import { queueFocus } from "../keys/focus";
+import { focusTarget, queueFocus } from "../keys/focus";
 import type { ProjectsState } from "../state/projects";
 import { outcomeOf, RpcError, type ProjectRequest, type ActionReply, type AppSeam } from "../app/seam";
 import { applied } from "../app/pending";
@@ -189,7 +189,7 @@ export const ProjectOpening = (props: { opening: ReturnType<typeof createProject
     return pending && focused instanceof HTMLElement && focused !== document.body && !focused.closest('[role="dialog"]') ? focused : null;
   }, focused => { if (focused) returnFocus = focused; });
 
-  return <Dialog.Root finalFocusEl={() => returnFocus?.isConnected && returnFocus.checkVisibility() ? returnFocus : document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')} open={props.opening.pending() !== undefined} instant onOpenChange={details => {
+  return <Dialog.Root finalFocusEl={() => returnFocus?.isConnected && returnFocus.checkVisibility() ? returnFocus : focusTarget("strip.selected")} open={props.opening.pending() !== undefined} instant onOpenChange={details => {
     const pending = props.opening.pending();
 
     if (details.open || !pending) return;

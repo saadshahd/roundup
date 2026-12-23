@@ -190,7 +190,7 @@ describe("u33 spawn with a prompt", () => {
   });
 
   it("u33_shift_cmd_n_does_nothing_after_the_daemon_exited", async () => {
-    const [exit] = createSignal({ code: 1 });
+    const exit = () => ({ code: 1 });
     await mountRail([workstream("g")], [], exit);
 
     chord("n");

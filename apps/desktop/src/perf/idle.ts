@@ -1,3 +1,5 @@
+import PQueue from "p-queue";
+
 export type IdleEvidence = {
   seq: number;
   at_ms: number;
@@ -19,7 +21,7 @@ export const createIdleEvidence = (doc: Document, view: Window, now: () => numbe
   let pending = 0;
   let failure: string | null = null;
   let stopped = false;
-  let tail = Promise.resolve();
+  const sends = new PQueue({ concurrency: 1 });
 
   const snapshot = (cause: IdleEvidence["cause"]): IdleEvidence => ({
     seq: ++seq, at_ms: now(), cause, visibility: doc.visibilityState, focused: doc.hasFocus(), project, terminal,
@@ -37,7 +39,7 @@ export const createIdleEvidence = (doc: Document, view: Window, now: () => numbe
     const record = snapshot(overflow ? "collection-lost" : cause);
 
     pending += 1;
-    tail = tail.then(() => send(record)).catch(error => { failure = String(error); }).finally(() => { pending -= 1; });
+    void sends.add(() => send(record)).catch(error => { failure = String(error); }).finally(() => { pending -= 1; });
   };
 
   const visibility = () => emit("visibility");
@@ -71,7 +73,7 @@ export const createIdleEvidence = (doc: Document, view: Window, now: () => numbe
     },
     checkpoint() { return { seq, pending, error: failure }; },
     async flush() {
-      await tail;
+      await sends.onIdle();
 
       if (failure !== null) throw new Error(failure);
     },
