@@ -17,6 +17,7 @@ mod a8473j_context_write_locked;
 mod a8535_removed_agent;
 mod a8645g_context_carries_the_pin;
 mod a8646b_drift_note;
+mod ax11690a_text_field_names;
 mod cc6_handoff_start;
 mod cc8_reported_job;
 mod dcl5_facts;

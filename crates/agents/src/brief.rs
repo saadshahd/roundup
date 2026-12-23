@@ -384,7 +384,7 @@ fn with_tools(role: Role, mcp: bool, reports: bool) -> String {
         (
             "Commands",
             "which lists the commands",
-            "You act through `rup` commands, run from your shell. ",
+            "The roundup MCP tools are absent in this session. You act through `rup` commands, run from your shell as `rup <noun> <verb>`; `rup help` lists them. ",
         )
     };
     let mut text = format!(
@@ -432,6 +432,22 @@ fn with_tools(role: Role, mcp: bool, reports: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ax11690c_a_start_context_without_mcp_points_to_rup() {
+        for role in [Role::Agent, Role::Door] {
+            let brief = text(role, false, true);
+            assert!(brief.contains("The roundup MCP tools are absent in this session."));
+            assert!(brief.contains("`rup <noun> <verb>`; `rup help` lists them"));
+        }
+    }
+
+    #[test]
+    fn ax11690c_a_start_context_with_mcp_has_no_such_line() {
+        for role in [Role::Agent, Role::Door] {
+            assert!(!text(role, true, true).contains("MCP tools are absent"));
+        }
+    }
 
     #[test]
     fn o3_the_door_waits_for_the_user_then_hands_the_ask_to_a_child() {

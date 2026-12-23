@@ -883,6 +883,7 @@ async fn i13_agent_spawn_help_example_is_a_minimal_accepted_work_order() {
 }
 
 mod ax11230c;
+mod ax11690b;
 mod cw2_scout_role;
 mod hb3_agent_refs;
 mod i12024;

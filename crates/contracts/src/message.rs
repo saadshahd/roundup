@@ -334,6 +334,9 @@ fn own_agent() -> String {
     "me".into()
 }
 
+pub const REPORT_RESULT_MAX: usize = 8192;
+pub const REPORT_CAVEAT_MAX: usize = 1024;
+
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(
@@ -365,8 +368,8 @@ pub struct ReportParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub output: Option<crate::deliverable::DeliverableId>,
-    pub result: crate::Text<8192>,
-    pub next: crate::Text<8192, { crate::text::BLANK }>,
+    pub result: crate::Text<REPORT_RESULT_MAX>,
+    pub next: crate::Text<REPORT_RESULT_MAX, { crate::text::BLANK }>,
     pub state: ResultState,
     pub check: ResultCheck,
     #[schemars(
@@ -380,7 +383,7 @@ pub struct ReportParams {
     )]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[specta(optional)]
-    pub caveats: Vec<crate::Text<1024>>,
+    pub caveats: Vec<crate::Text<REPORT_CAVEAT_MAX>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
