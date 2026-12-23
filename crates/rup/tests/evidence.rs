@@ -408,6 +408,10 @@ call(3,'message.send',{'to':'you','kind':'note','body':'old-attempt-refused'})
         e.logs.path().join("old-attempt")
     ])
     .to_string();
+    e.client
+        .request("agent.stop", json!({"id":e.report["author"]["id"]}))
+        .await
+        .unwrap();
     e.project.restart(&[
         ("FAKE_CLAUDE_CHILD_PROCESS", &child),
         (
