@@ -113,7 +113,6 @@ const createChangedElsewhereToast = (props: { editing: Editing | null; saving: S
     return started && dismissed() !== started && moved(started) ? copy.changedTodo(props.todo.title) : null; }, dismiss: () => setDismissed(props.editing) });
 };
 
-/** U5631: Crepe closes a block menu while the key is still on its way down, so only a listener ahead of the editor's sees whether Escape found one open: the text box names an open menu in `aria-controls`. */
 const escapeFindsMenu = () => {
   let found = false;
 
@@ -182,7 +181,6 @@ export const EditableText = (props: {
 
     savedFocus = undefined;
 
-    // The value change can run before Solid replaces Add notes with the saved prose.
     queueMicrotask(() => {
       if (alive && (document.activeElement === document.body || document.activeElement === shown()) && connected.drawer.content() === content) focus?.(() => shown()?.focus());
     });
@@ -203,7 +201,6 @@ export const EditableText = (props: {
     if (!alive) return;
     setFailure(null); props.onSaved?.(); markTitle(props.name, props.todo.id);
 
-    // A first body save replaces Add notes with prose after acknowledgement.
     if (restoreFocus && document.activeElement === document.body && connected.drawer.content() === content) retryFocus(() => shown()?.focus());
   };
 
@@ -234,7 +231,6 @@ export const EditableText = (props: {
       return kept;
     };
 
-    // Delayed selection events from an editor that closed must not resurrect a discarded revision.
     let left = false;
     const saver = createBodySaver({ form: started.form, read, props, draft, retain, open: () => !left, alive: () => alive, report: setFailure, track: setSaving, recovered: started.recovered });
     const select = () => { if (!left && element.isConnected && (read() !== started.form.base || started.recovered)) retain(); };
@@ -354,8 +350,6 @@ export const EditableText = (props: {
 
       binding = bound;
 
-      // A press outside names its target even when that target takes no focus. It moves focus once this handler has returned, and a refused
-      // save reopens the field only if nothing outranks it, so the save starts after that move. Escape out of the field closes it like Escape in it.
       const release = bindLayer(field, { onDismiss: (reason, event) => {
         if (reason === "outside-press") { const target = event.target; setTimeout(() => leave(target)); }
         else if (reason === "escape-key") cancel();

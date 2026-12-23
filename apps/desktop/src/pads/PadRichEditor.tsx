@@ -223,7 +223,6 @@ const focusedView = (crepe: CrepeBuilder | undefined) => crepe?.editor.action((c
 const focusAtEnd = (crepe: CrepeBuilder | undefined, event: MouseEvent) => crepe?.editor.action((ctx) => {
   const view = ctx.get(editorViewCtx);
 
-  // A block that opened its text on this click has already left the DOM.
   if (event.target instanceof Node && (view.dom.contains(event.target) || !event.target.isConnected)) return;
   view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
   view.focus();
@@ -245,7 +244,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
   let applying = false;
   let closed = false;
 
-  // The restored selection, kept until the user's first input: Chromium may still hand ProseMirror the caret it adopted at focus.
   let restored: { start: number; end: number; direction: "forward" | "backward" | "none" } | null = null;
   let restoreAgain = () => {};
 
@@ -263,7 +261,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
     }) : false;
   });
 
-  // ProseMirror's own focus writes its selection to the DOM first, so Chromium has no caret of its own to adopt.
   const focusEditor = () => crepe?.editor.action((ctx) => ctx.get(editorViewCtx).focus());
 
   const currentColour = createMemo(() => {
@@ -318,7 +315,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
     const blockConfig = {
       blockHandle: {
         getOffset: () => 0,
-        // Nested node bounds can remain over another list after scrolling; keep controls outside the reading column.
         getPosition: ({ active, editorDom }) => {
           const editor = anchorBox(editorDom);
           const block = anchorBox(active.el) ?? editor;
@@ -693,7 +689,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
     mountExpand?.(undefined);
     menuObserver?.disconnect();
 
-    // Destroying during create schedules a retry that can outlive the host's DOM environment.
     if (crepe) void created?.then(
       () => crepe!.destroy(),
       () => undefined,

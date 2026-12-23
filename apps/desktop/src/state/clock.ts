@@ -13,7 +13,6 @@ export const useDisplayNow = (active: Accessor<boolean>, seconds = false): Acces
 export const createNow = (clock: Clock, isLive: Accessor<boolean> = () => true, visible: Accessor<boolean> = () => true): Accessor<number> & { subscribe: Subscribe } => {
   const [now, setNow] = createSignal(clock());
   const [demands, setDemands] = createSignal(0);
-  // Its own signal: the Worktree cadence follows `now`, and a 1 s read must not speed it up.
   const [fine, setFine] = createSignal(clock());
   const [fineDemand, setFineDemand] = createStore({ count: 0 });
   createEffect(createMemo(() => visible() && (isLive() || demands() > 0)), (live) => {

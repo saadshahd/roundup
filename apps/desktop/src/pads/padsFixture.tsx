@@ -26,7 +26,6 @@ import {
 import { Pads } from "./Pads";
 import { SharingContext, type Sharing } from "../share/sharing";
 import { PadCentre } from "./PadCentre";
-// PadDrawer loads the editor lazily; evaluating it here keeps its cold load (seconds on a loaded CI runner) out of the first test's 5 s.
 import "./PadRichEditor";
 
 Range.prototype.getClientRects ??= () => document.body.getClientRects();

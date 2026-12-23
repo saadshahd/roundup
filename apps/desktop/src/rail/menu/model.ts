@@ -201,7 +201,6 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
         lift();
         acknowledge(row);
       } else {
-        // The row returns first: a failure line about a row the Rail does not show would clear itself.
         lift();
         const failure = storage.undo.failure();
 

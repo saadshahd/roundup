@@ -97,7 +97,6 @@ export const createChangesFold = (changesOpen: Accessor<boolean>, widths: Pick<W
     if (!rail) railSlide.set(true, motionOf(how), false, true);
     frame.fold(how, how !== "key");
 
-    // Recorded once both folds have landed, so the effect they re-run reads no half-made fold as a hand change.
     folds.set(at_, { rail: !rail, bench });
   };
 

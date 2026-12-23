@@ -243,7 +243,6 @@ export const createAsks = (app: AppSeam, events: Events, viewed?: { path: string
         return { kind: "acknowledged", submission, ask };
       } catch (error) {
         const message = plainFailure(error instanceof Error ? error : new Error(String(error)));
-        // INTERNAL and UNKNOWN_OUTCOME can follow committed intake; neither proves refusal.
         const refused = outcomeOf(error) === "failed";
         setIntakeFailure({ ...fail(message), kind: refused ? "refused" : "unknown", submission, destination: captured.workstream ?? null });
 

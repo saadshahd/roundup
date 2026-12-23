@@ -288,8 +288,6 @@ export const Capture = (props: { onFile: (() => void) | undefined; onNativeOpen?
     action: LEADER["leader.capture"],
     capture: () => ({ available: () => !open() && connected.daemonExit() === null, invoke: show }),
   }]);
-  // A request can predate the mounted dialog (a Project chosen while Capture was absent), so the effect starts after mount.
-  // Its first value is read as the dialog mounts, before the previous owner's cleanup closes the request, so apply reads the request again.
   createEffect(createMemo(() => props.open), () => { if (untrack(() => props.open)) untrack(port ? nativeShow : show); });
   onCleanup(() => { if (untrack(() => open() || nativeOpen())) props.onOpenChange?.(false); });
 

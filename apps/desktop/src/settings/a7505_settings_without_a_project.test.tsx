@@ -7,7 +7,6 @@ import { ToastHost } from "../testing/toastHost";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
-// The live-region announcer is always mounted and empty; an error is an alert with text.
 const alerts = () => screen.queryAllByRole("alert").map(alert => alert.textContent?.trim()).filter(Boolean);
 
 const open = async (project: string | null) => {
@@ -62,7 +61,6 @@ it("u11215d_the_permission_choice_reads_ask_for_each_tool_and_sends_the_same_mod
 it.each([null, "/p"])("a7505c_every_settings_tab_shows_no_error_with_project_%s", async project => {
   await open(project);
 
-  // jsdom draws no terminal, so the Terminal tab's preview always fails here.
   for (const tab of screen.getAllByRole("tab").filter(({ textContent }) => textContent !== "Terminal")) {
     fireEvent.click(tab);
     await waitFor(() => expect(tab.getAttribute("aria-selected")).toBe("true"));
