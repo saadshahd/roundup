@@ -1,7 +1,10 @@
 use std::io;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot};
+
+use crate::Shared;
 
 #[cfg(test)]
 mod tests;
@@ -17,25 +20,62 @@ pub(crate) const SLOW: Duration = Duration::from_millis(50);
 
 type Job<S> = (&'static str, Box<dyn FnOnce(&mut S) + Send>);
 
+type Pending<S> = Arc<Mutex<Option<(S, mpsc::Receiver<Job<S>>, Option<Duration>)>>>;
+
 pub(crate) struct Core<S> {
     jobs: mpsc::Sender<Job<S>>,
+    pending: Pending<S>,
 }
 
 impl<S> Clone for Core<S> {
     fn clone(&self) -> Self {
         Self {
             jobs: self.jobs.clone(),
+            pending: Arc::clone(&self.pending),
         }
+    }
+}
+
+const DEPTH: usize = 1024;
+
+impl Core<()> {
+    pub(crate) fn start(limit: Option<Duration>) -> io::Result<Self> {
+        Self::start_with((), DEPTH, limit)
+    }
+}
+
+impl Shared {
+    pub(crate) async fn on_core<T: Send + 'static>(
+        self: &Arc<Self>,
+        site: &'static str,
+        work: impl FnOnce(&Shared) -> T + Send + 'static,
+    ) -> T {
+        let shared = Arc::clone(self);
+        self.core.call(site, move |()| work(&shared)).await
     }
 }
 
 impl<S: Send + 'static> Core<S> {
     pub(crate) fn start_with(state: S, depth: usize, limit: Option<Duration>) -> io::Result<Self> {
         let (jobs, queue) = mpsc::channel(depth);
-        std::thread::Builder::new()
-            .name("rupd-core".into())
-            .spawn(move || serve(state, queue, limit))?;
-        Ok(Self { jobs })
+        let pending = Arc::new(Mutex::new(Some((state, queue, limit))));
+        Ok(Self { jobs, pending })
+    }
+
+    fn wake(&self) {
+        let taken = self
+            .pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some((state, queue, limit)) = taken {
+            let spawned = std::thread::Builder::new()
+                .name("rupd-core".into())
+                .spawn(move || serve(state, queue, limit));
+            if let Err(error) = spawned {
+                std::panic::resume_unwind(Box::new(format!("rupd-core did not start: {error}")));
+            }
+        }
     }
 
     pub(crate) async fn call<T: Send + 'static>(
@@ -43,6 +83,7 @@ impl<S: Send + 'static> Core<S> {
         site: &'static str,
         work: impl FnOnce(&mut S) -> T + Send + 'static,
     ) -> T {
+        self.wake();
         let (reply, answer) = oneshot::channel();
         let job: Job<S> = (
             site,

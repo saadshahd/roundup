@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 use crate::pr_checks::{Conclusion, Evidence, Gap};
 use crate::worktree::WorktreeError;
 use contracts::agent::{
@@ -149,7 +150,11 @@ impl Agents {
         let Some(worktree) = self.shared.worktree_of(id)? else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
-        let check = self.shared.rail().get_worktrees()?.check;
+        let check = self
+            .shared
+            .on_core(here!(), |shared| shared.rail().get_worktrees())
+            .await?
+            .check;
         let (git, project) = self
             .shared
             .git
@@ -164,22 +169,31 @@ impl Agents {
     /// Commit provisioning without starting a program. Mark ready before releasing the git
     /// proof so restart completes retention rather than reclaiming the assigned Worktree.
     pub(super) async fn retain_worktree(&self, id: &str) -> Result<(), RpcError> {
+        let owner = id.to_owned();
         let pending = self
             .shared
-            .rail()
-            .provisioning()?
-            .into_iter()
-            .find(|(node, _, _)| node.id == id);
+            .on_core(here!(), move |shared| {
+                shared
+                    .rail()
+                    .provisioning()
+                    .map(|records| records.into_iter().find(|(node, _, _)| node.id == owner))
+            })
+            .await?;
         if let Some((node, plan, _)) = pending {
             let plan =
                 plan.ok_or_else(|| RpcError::from(WorktreeError::Failed(UNPROVEN.to_string())))?;
-            self.shared.rail().set_worktree(
-                crate::rail::agent_id(id)?,
-                &node
-                    .worktree()
-                    .ok_or_else(|| RpcError::internal("provisioned node has no Worktree"))?,
-                plan.worktree.location.as_ref(),
-            )?;
+            let agent = crate::rail::agent_id(id)?;
+            let worktree = node
+                .worktree()
+                .ok_or_else(|| RpcError::internal("provisioned node has no Worktree"))?;
+            let location = plan.worktree.location.clone();
+            self.shared
+                .on_core(here!(), move |shared| {
+                    shared
+                        .rail()
+                        .set_worktree(agent, &worktree, location.as_ref())
+                })
+                .await?;
             let (git, project) = self
                 .shared
                 .git
@@ -189,9 +203,12 @@ impl Agents {
                 .joined(move || git.finish(&project, &plan))
                 .await
                 .map_err(RpcError::internal)??;
+            let agent = crate::rail::agent_id(id)?;
             self.shared
-                .rail()
-                .clear_provisioning_owner(crate::rail::agent_id(id)?)?;
+                .on_core(here!(), move |shared| {
+                    shared.rail().clear_provisioning_owner(agent)
+                })
+                .await?;
         }
         Ok(())
     }
@@ -204,8 +221,18 @@ impl Agents {
             .git
             .bounded()
             .at(worktree.location.as_ref(), self.project_dir());
-        let pending = match self.shared.rail().provisioning() {
-            Ok(records) => records.into_iter().find(|(node, _, _)| node.id == id),
+        let owner = id.to_owned();
+        let pending = match self
+            .shared
+            .on_core(here!(), move |shared| {
+                shared
+                    .rail()
+                    .provisioning()
+                    .map(|records| records.into_iter().find(|(node, _, _)| node.id == owner))
+            })
+            .await
+        {
+            Ok(pending) => pending,
             Err(err) => {
                 log::warn!("agents: could not read Worktree ownership for {id}: {err}");
                 return;
@@ -223,10 +250,17 @@ impl Agents {
             .map_err(RpcError::internal)
             .and_then(|result| result);
         match undone {
-            Ok(()) => report_undo(
-                "clear the Agent's worktree",
-                crate::rail::agent_id(id).and_then(|id| self.shared.rail().clear_worktree(id)),
-            ),
+            Ok(()) => {
+                let cleared = match crate::rail::agent_id(id) {
+                    Ok(agent) => {
+                        self.shared
+                            .on_core(here!(), move |shared| shared.rail().clear_worktree(agent))
+                            .await
+                    }
+                    Err(err) => Err(err),
+                };
+                report_undo("clear the Agent's worktree", cleared);
+            }
             Err(err) => log::warn!("agents: could not undo Worktree for {id}: {err}"),
         }
         self.shared.keep_spares_later();

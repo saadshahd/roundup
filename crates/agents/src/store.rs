@@ -138,8 +138,11 @@ impl Agents {
                 log::warn!("agents: {}: {}; kept", node.id, error.message);
             }
         }
+        let core = crate::core::Core::start(cfg!(test).then_some(crate::core::SLOW))
+            .map_err(|error| OpenError::from(format!("start the core thread: {error}")))?;
         let agents = Self {
             shared: Arc::new_cyclic(|me| Shared {
+                core,
                 github: crate::github_fold::GithubFold::default(),
                 git,
                 project_dir: project.to_owned(),
@@ -693,6 +696,7 @@ pub(super) mod tests {
         let terminals = Arc::new(Terminals::open(dir.path(), bus.clone()).unwrap());
         let rail = rail::Rail::open(&dir.path().join("agents.db")).unwrap();
         let shared = Arc::new(Shared {
+            core: crate::core::Core::start(Some(crate::core::SLOW)).unwrap(),
             github: crate::github_fold::GithubFold::default(),
             git: worktree::Git::from_env(),
             project_dir: dir.path().to_owned(),
@@ -810,6 +814,7 @@ pub(super) mod tests {
         let bus = Bus::new();
         let rail = rail::Rail::open(&dir.path().join("agents.db")).unwrap();
         Arc::new(Shared {
+            core: crate::core::Core::start(Some(crate::core::SLOW)).unwrap(),
             github: crate::github_fold::GithubFold::default(),
             git: worktree::Git::from_env(),
             project_dir: dir.path().to_owned(),
@@ -930,6 +935,7 @@ pub(super) mod tests {
         let bus = Bus::new();
         let rail = rail::Rail::open(&dir.path().join("agents.db")).unwrap();
         let shared = Arc::new(Shared {
+            core: crate::core::Core::start(Some(crate::core::SLOW)).unwrap(),
             github: crate::github_fold::GithubFold::default(),
             git: worktree::Git::from_env(),
             project_dir: dir.path().to_owned(),
