@@ -33,6 +33,10 @@ fn take_without_waiting<T>(mutex: &Mutex<T>) -> Option<MutexGuard<'_, T>> {
     }
 }
 
+fn held<T>(mutex: &Mutex<T>) -> bool {
+    take_without_waiting(mutex).is_none()
+}
+
 impl Shared {
     pub(super) fn build_view(
         &self,
@@ -89,21 +93,26 @@ impl Shared {
 
     pub(crate) fn publish_if_pending(&self) {
         let state = &self.rail_view;
-        for _ in 0..3 {
-            if !state.behind() {
+        while state.behind() {
+            let Some(gate) = take_without_waiting(&state.publishing) else {
+                return;
+            };
+            let rail = take_without_waiting(&self.rail);
+            let runs = take_without_waiting(&self.runs);
+            if let (Some(rail), Some(runs)) = (rail, runs) {
+                self.store_view(rail, runs);
+                continue;
+            }
+            drop(gate);
+            if held(&self.rail) || held(&self.runs) {
                 return;
             }
-            let Some(_gate) = take_without_waiting(&state.publishing) else {
-                return;
-            };
-            let Some(rail) = take_without_waiting(&self.rail) else {
-                return;
-            };
-            let Some(runs) = take_without_waiting(&self.runs) else {
-                return;
-            };
-            self.store_view(rail, runs);
         }
+    }
+
+    pub(crate) fn announce(&self, actor: Actor, event: EventData) {
+        self.rail_view.queue(actor, event);
+        self.publish_if_pending();
     }
 
     pub(crate) fn settle(&self) {
@@ -114,7 +123,7 @@ impl Shared {
 
     fn publish(&self, needed: impl FnOnce(&State) -> bool) {
         let state = &self.rail_view;
-        let _gate = state
+        let gate = state
             .publishing
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
@@ -123,6 +132,8 @@ impl Shared {
             let runs = state.locks.take_runs(&self.runs);
             self.store_view(rail, runs);
         }
+        drop(gate);
+        self.publish_if_pending();
     }
 
     fn store_view(
@@ -137,6 +148,7 @@ impl Shared {
         drop((runs, rail));
         state.view.store(Some(Arc::new(view)));
         state.published.store(moved, Ordering::SeqCst);
+        state.send_queued(&self.bus, moved);
     }
 
     pub(crate) fn refreshed_tree(&self) -> Result<Vec<RailNode>, RpcError> {
