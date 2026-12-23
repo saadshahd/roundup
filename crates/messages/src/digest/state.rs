@@ -60,6 +60,11 @@ impl DigestNode {
             .is_some_and(|s| matches!(s.kind, Kind::Working | Kind::Blocked | Kind::NeedsYou))
     }
 
+    pub fn is_unsettled(&self) -> bool {
+        self.is_busy()
+            || (self.kind == NodeKind::Agent && !self.is_end() && !self.has_finished_turn())
+    }
+
     pub fn has_finished_turn(&self) -> bool {
         self.status.as_ref().is_some_and(|s| s.finished != "0")
     }
@@ -249,7 +254,7 @@ impl DigestState {
             let Some(node) = self.nodes.get(&id) else {
                 continue;
             };
-            let (busy, finished) = (node.is_busy(), node.has_finished_turn());
+            let (busy, finished) = (node.is_unsettled(), node.has_finished_turn());
             if !busy && !finished {
                 continue;
             }
@@ -333,7 +338,7 @@ impl DigestState {
             let Some(node) = self.nodes.get_mut(&status.id) else {
                 return false;
             };
-            let was_busy = node.is_busy();
+            let was_busy = node.is_unsettled();
             let was_finished = node.has_finished_turn();
             node.status = Some(status.status.clone());
             node.attempt = Some(status.attempt.clone());
@@ -347,7 +352,7 @@ impl DigestState {
             (
                 was_busy,
                 was_finished,
-                node.is_busy(),
+                node.is_unsettled(),
                 node.has_finished_turn(),
                 parent,
             )

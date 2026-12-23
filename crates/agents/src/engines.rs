@@ -261,6 +261,7 @@ impl Agents {
         Ok(())
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn engines_read(&self, _ctx: &Ctx) -> Result<EnginesStatus, RpcError> {
         let global = limits::global();
         global.refresh_all();

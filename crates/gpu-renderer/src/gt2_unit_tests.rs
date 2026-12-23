@@ -286,6 +286,7 @@ fn gt2_shaper_and_atlas_shape_ligatures_bidi_cjk_emoji_and_box_drawing()
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn gt2_shaper_finishes_rows_of_every_box_drawing_char() {
     let (done_tx, done_rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {

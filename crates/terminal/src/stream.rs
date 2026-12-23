@@ -284,6 +284,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn tl8932c_publish_releases_the_screen_lock_before_the_log_append() {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Terminals::open(dir.path(), rpc::Bus::new()).unwrap();
@@ -335,6 +336,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn tl8932e_a_snapshot_cut_never_lies_beyond_the_log() {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Terminals::open(dir.path(), rpc::Bus::new()).unwrap();

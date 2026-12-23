@@ -24,6 +24,43 @@ fn number(value: i32) -> Result<String, RpcError> {
     Ok(value.to_string())
 }
 
+pub(crate) fn pr_alias(method: &str, mut params: Value) -> Result<Value, RpcError> {
+    if !matches!(
+        method,
+        "github.prGet" | "github.prSetBody" | "github.prReady" | "github.prAutoMerge"
+    ) {
+        return Ok(params);
+    }
+    let Some(map) = params.as_object_mut() else {
+        return Ok(params);
+    };
+    let alias = map.remove("pr");
+    if map.contains_key("number") {
+        return Ok(params);
+    }
+    let parsed = match alias {
+        None => {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                "number is required: it is the PR's number, a positive integer",
+            ));
+        }
+        Some(Value::Number(n)) => n.as_i64(),
+        Some(Value::String(s)) => s.trim().parse::<i64>().ok(),
+        Some(_) => None,
+    };
+    match parsed.filter(|n| (1..=i64::from(i32::MAX)).contains(n)) {
+        Some(n) => {
+            map.insert("number".into(), Value::from(n));
+            Ok(params)
+        }
+        None => Err(RpcError::new(
+            code::INVALID_PARAMS,
+            "pr must be a positive integer",
+        )),
+    }
+}
+
 fn first_line(stderr: &str) -> String {
     first_line_hiding(stderr, secret_values())
 }
@@ -508,6 +545,56 @@ pub(crate) mod tests {
 
     fn argv(bin: &tempfile::TempDir) -> String {
         std::fs::read_to_string(bin.path().join("gh.argv")).unwrap_or_default()
+    }
+
+    #[tokio::test]
+    async fn a5168i_pr_as_a_string_runs_the_same_view_as_number() {
+        let (bin, _project, daemon) = daemon_with_gh(PR_JSON);
+        call(&daemon, "github.prGet", json!({"pr": "7"}))
+            .await
+            .unwrap();
+        assert!(argv(&bin).starts_with("pr view 7 --json"));
+    }
+
+    #[tokio::test]
+    async fn a5168i_pr_as_an_integer_runs_auto_merge_once() {
+        let (bin, _project, daemon) = daemon_with_gh(PR_JSON);
+        call(&daemon, "github.prAutoMerge", json!({"pr": 7}))
+            .await
+            .unwrap();
+        assert_eq!(argv(&bin).matches("pr merge 7 --auto --merge").count(), 1);
+    }
+
+    #[tokio::test]
+    async fn a5168i_number_wins_over_pr() {
+        let (bin, _project, daemon) = daemon_with_gh(PR_JSON);
+        call(&daemon, "github.prGet", json!({"number": 7, "pr": 9}))
+            .await
+            .unwrap();
+        assert!(argv(&bin).starts_with("pr view 7 --json"));
+    }
+
+    #[tokio::test]
+    async fn a5168i_a_bad_pr_runs_no_gh() {
+        let (bin, _project, daemon) = daemon_with_gh(PR_JSON);
+        for bad in [json!("x"), json!(0), json!(-3), json!(1.5)] {
+            let err = call(&daemon, "github.prGet", json!({"pr": bad}))
+                .await
+                .unwrap_err();
+            assert_eq!(err.code, code::INVALID_PARAMS);
+        }
+        assert_eq!(argv(&bin), "");
+    }
+
+    #[tokio::test]
+    async fn a5168i_neither_field_names_number() {
+        let (bin, _project, daemon) = daemon_with_gh(PR_JSON);
+        let err = call(&daemon, "github.prReady", json!({}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS);
+        assert!(err.message.contains("number") && err.message.contains("PR's number"));
+        assert_eq!(argv(&bin), "");
     }
 
     #[tokio::test]

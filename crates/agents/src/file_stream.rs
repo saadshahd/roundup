@@ -93,6 +93,7 @@ pub struct Handle {
 }
 
 impl Stream {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub fn new(backend: Box<dyn Backend>, store: Option<PathBuf>) -> Stream {
         let since = store
             .as_ref()
@@ -460,6 +461,7 @@ struct Notify {
 }
 
 impl Backend for Notify {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn start(&self, _since: Option<u64>, sink: Sink) -> bool {
         let (queue, events) = std::sync::mpsc::channel();
         let roots = Arc::clone(&self.roots);

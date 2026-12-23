@@ -112,6 +112,7 @@ pub fn start_for_app(fake: &[(&str, &str)]) -> Project {
     )
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn launch(
     dir: tempfile::TempDir,
     data: tempfile::TempDir,
@@ -367,7 +368,7 @@ impl Project {
             cols: None,
             rows: None,
             permission_mode: None,
-            engine: None,
+            engine: Some("claude-code".into()),
             cwd: self.dir.path().to_string_lossy().into_owned(),
             prompt: None,
             name: None,

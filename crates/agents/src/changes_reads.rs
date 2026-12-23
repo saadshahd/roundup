@@ -3,6 +3,7 @@ use crate::worktree::WorktreeError;
 use contracts::agent::{CompareTarget, OwnedGroupKey};
 
 impl Agents {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn owned_changes(
         &self,
         id: &str,
@@ -45,6 +46,7 @@ impl Agents {
         self.shared.recorded_edits(id)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn compare_file(
         &self,
         id: &str,
@@ -86,6 +88,7 @@ impl Agents {
 }
 
 impl Shared {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn dir_of(&self, id: &str) -> Result<String, RpcError> {
         if let Some(worktree) = self.node(id)?.worktree() {
             return Ok(worktree.path);

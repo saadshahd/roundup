@@ -30,6 +30,7 @@ impl Agents {
         Ok((busy, recorded))
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn adoptable(&self, ctx: &Ctx) -> Result<Vec<Adoptable>, RpcError> {
         if ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(
@@ -43,6 +44,7 @@ impl Agents {
             .map_err(RpcError::internal)?
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn adopt(&self, ctx: &Ctx, params: AdoptParams) -> Result<RailNode, RpcError> {
         if ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden("an Extension may not adopt a worktree"));
