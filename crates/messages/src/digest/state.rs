@@ -61,8 +61,15 @@ impl DigestNode {
     }
 
     pub fn is_unsettled(&self) -> bool {
+        let errored = self
+            .status
+            .as_ref()
+            .is_some_and(|status| status.kind == Kind::Error);
         self.is_busy()
-            || (self.kind == NodeKind::Agent && !self.is_end() && !self.has_finished_turn())
+            || (self.kind == NodeKind::Agent
+                && !self.is_end()
+                && !errored
+                && !self.has_finished_turn())
     }
 
     pub fn has_finished_turn(&self) -> bool {
