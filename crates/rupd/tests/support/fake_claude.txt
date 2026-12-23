@@ -88,7 +88,7 @@ def tool_shell():
 threading.Thread(target=tool_shell, daemon=True).start()
 # A `trust-prompt` marker beside it draws the add-directory question before SessionStart, and holds there until removed.
 if os.path.exists(root + '/trust-prompt'):
-    print('Adding a new directory:\n /tmp/extra\n\nIs this a directory you created or one you trust?', flush=True)
+    print('Adding a new directory:\r\n /tmp/extra\r\n\r\nIs this a directory you created or one you trust?', flush=True)
     while os.path.exists(root + '/trust-prompt'):
         time.sleep(0.05)
 hook('SessionStart', {'session_id': '00000000-0000-4000-8000-000000000050', 'source': 'resume' if '--resume' in sys.argv else 'startup', 'transcript_path': here + '/transcript.jsonl'})
