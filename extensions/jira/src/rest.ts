@@ -31,7 +31,11 @@ export type Reply<T> = { readonly ok: true; readonly value: T } | { readonly ok:
 
 export type Read = { readonly sprint: Sprint | null; readonly backlog: readonly Ticket[]; readonly owner: string };
 
+export type Detail = { readonly key: string; readonly status: string; readonly summary: string; readonly description: string };
+
 export type Jira = {
+	readonly view: (key: string) => Promise<Reply<Detail>>;
+	readonly comment: (key: string, text: string) => Promise<Reply<null>>;
 	readonly read: () => Promise<Reply<Read>>;
 	readonly move: (key: string, status: string) => Promise<Reply<null>>;
 	readonly moveToLane: (key: string, lane: Lane) => Promise<Reply<null>>;
@@ -44,7 +48,7 @@ type Query = Readonly<Record<string, string>>;
 
 type Get = <T>(path: string, schema: z.ZodType<T>, query?: Query) => Promise<Reply<T>>;
 
-type Written = { readonly transition: { readonly id: string } } | { readonly issues: readonly string[] };
+type Written = { readonly transition: { readonly id: string } } | { readonly issues: readonly string[] } | { readonly body: string };
 
 type Post = (path: string, body: Written) => Promise<Reply<null>>;
 
@@ -75,6 +79,11 @@ const Issue = z.object({
 		status: z.object({ name: z.string(), statusCategory: z.object({ key: z.enum(["new", "indeterminate", "done"]).catch("new") }) }),
 		assignee: z.object({ accountId: z.string(), displayName: z.string() }).nullish(),
 	}),
+});
+
+const Described = z.object({
+	key: z.string(),
+	fields: z.object({ summary: z.string(), status: z.object({ name: z.string() }), description: z.string().nullish().catch(null) }),
 });
 
 const Refusal = z.object({ errorMessages: z.array(z.string()) });
@@ -323,5 +332,23 @@ export const createJira = (access: () => Promise<Access>, send: Send): Jira => {
 		return poster(opened.value, send)(`/rest/agile/1.0/sprint/${sprint.id}/issue`, { issues: keys });
 	};
 
-	return { read, move, moveToLane, add };
+	const view = async (key: string): Promise<Reply<Detail>> => {
+		const opened = await given();
+
+		if (!opened.ok) return opened;
+
+		const found = await getter(opened.value, send)(`/rest/api/2/issue/${encodeURIComponent(key)}`, Described, { fields: "summary,status,description" });
+
+		return found.ok ? { ok: true, value: { key: found.value.key, status: found.value.fields.status.name, summary: found.value.fields.summary, description: found.value.fields.description ?? "" } } : found;
+	};
+
+	const comment = async (key: string, text: string): Promise<Reply<null>> => {
+		const opened = await given();
+
+		if (!opened.ok) return opened;
+
+		return poster(opened.value, send)(`/rest/api/2/issue/${encodeURIComponent(key)}/comment`, { body: text });
+	};
+
+	return { read, move, moveToLane, add, view, comment };
 };
