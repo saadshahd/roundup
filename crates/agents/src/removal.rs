@@ -398,7 +398,7 @@ impl Agents {
             shared.guard_reach(&actor, target, false)?;
         }
         let moving = deferred && operation.starts_with(MOVED_OPERATION);
-        let tree = shared.tree()?;
+        let tree = shared.refreshed_tree()?;
         let mut removal = Removal {
             selection: if ids.len() > 1 {
                 ids.clone()

@@ -124,6 +124,12 @@ impl Shared {
         }
     }
 
+    pub(crate) fn refreshed_tree(&self) -> Result<Vec<RailNode>, RpcError> {
+        self.rail_view.pending.store(true, Ordering::SeqCst);
+        self.publish(true);
+        self.view().tree.clone()
+    }
+
     pub(crate) fn view(&self) -> Arc<RailView> {
         if let Some(view) = self.rail_view.view.load_full() {
             return view;
