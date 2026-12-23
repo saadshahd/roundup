@@ -14,6 +14,7 @@
   gap: var(--space-2);
   height: auto;
   white-space: normal;
+  inline-size: 100%;
   min-width: 0;
   padding: var(--space-3);
   overflow: hidden;
@@ -47,14 +48,25 @@
   opacity: var(--press-opacity);
 }
 
+.pick-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .pick-letter {
+  flex: none;
   color: var(--accent);
   font-size: var(--text-small);
   font-weight: 600;
 }
 
 .pick-caption {
-  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  overflow-wrap: break-word;
   font-size: var(--text-small);
 }
 
