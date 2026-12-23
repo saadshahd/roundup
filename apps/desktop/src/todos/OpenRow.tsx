@@ -4,7 +4,7 @@ import { OpenButton } from "../ink/OpenButton";
 import { createCopyFeedback } from "../ui/CopyButton";
 import { NameField } from "../ui/NameField";
 import { RenameMark } from "../ui/RenameShell";
-import { type Accessor, createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { TodoRow } from "@contracts/todo/TodoRow";
 import { createCutTitle } from "../ui/cutTitle";
@@ -85,8 +85,7 @@ export const OpenRow = (props: {
   const connected = useConnectedProject();
   const todos = useTodoList(), sharing = useSharing();
   const copied = createCopyFeedback();
-  const unregisterCopy = untrack(() => props.copyWith?.(copied));
-  onCleanup(() => unregisterCopy?.());
+  onSettled(() => props.copyWith?.(copied));
   const sorted = untrack(() => props.sorted);
   const [editing, setEditing] = createSignal(false);
   const [picked, setPicked] = createSignal(false);
