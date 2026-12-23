@@ -130,6 +130,22 @@ impl Shared {
         self.git.set_occupied(&occupied);
     }
 
+    fn creator_of(&self, adopter: &str, folder: &worktree::Worktree) -> Option<worktree::Worktree> {
+        let rail = self.rail();
+        let runs = self.runs();
+        rail.tree()
+            .ok()?
+            .into_iter()
+            .filter(|node| node.id != adopter)
+            .filter(|node| match runs.slot(&node.id) {
+                None => true,
+                Some(Slot::Running(run)) => run.ended(),
+                Some(_) => false,
+            })
+            .filter_map(|node| rail.worktree_of(&node).ok().flatten())
+            .find(|other| !other.adopted && other.path == folder.path)
+    }
+
     /// AF8717e: save and delete an ended Agent's folder after the end is recorded; a failure
     /// leaves the folder, which a later removal or the low-disk sweep takes.
     pub(super) fn spawn_release_ended(&self, id: &str, worktree: worktree::Worktree) {
@@ -147,6 +163,11 @@ impl Shared {
             // Read on the blocking thread: the end that spawned this still holds the locks.
             let Some(shared) = me.upgrade() else { return };
             shared.refresh_occupied(&id);
+            let worktree = if worktree.adopted {
+                shared.creator_of(&id, &worktree).unwrap_or(worktree)
+            } else {
+                worktree
+            };
             drop(shared);
             match git.release_ended(&project, &worktree) {
                 Ok(Some(aside)) => {
@@ -165,6 +186,10 @@ impl Shared {
             return;
         };
         if worktree.adopted {
+            return;
+        }
+        self.refresh_occupied(id);
+        if self.git.is_occupied(&worktree.path) {
             return;
         }
         self.ending

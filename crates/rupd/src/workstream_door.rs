@@ -137,7 +137,6 @@ for line in sys.stdin:
         .await
         .unwrap();
     let id = workstream["id"].as_str().unwrap();
-    // This Daemon registers no todo module, which Auto (A7718's default) reads.
     client
         .request("workstream.setAuto", json!({"id":id,"auto":false}))
         .await
@@ -159,7 +158,6 @@ for line in sys.stdin:
         .request("agent.stop", json!({"id":id}))
         .await
         .unwrap();
-    // AP2: a stopped (done) Door still receives a Message, which waits pending.
     let waiting = client.request("message.send", send.clone()).await.unwrap();
     assert_eq!(waiting["status"], "pending");
     let second = client
@@ -231,8 +229,6 @@ for line in sys.stdin:
             .unwrap()["parent"],
         id
     );
-    // This subscription and Messages consume the same bus in FIFO order; a current-generation
-    // status plus its dropped Message is the barrier that proves the old event was consumed.
     let barrier = client
         .request(
             "message.send",
@@ -269,7 +265,6 @@ for line in sys.stdin:
         )
         .await
         .unwrap();
-    // A20: the earlier Attempt's Signal is ignored, never an error to the caller.
     assert_eq!(stale, Value::Null);
     let tree = client.request("rail.tree", Value::Null).await.unwrap();
     let nodes = tree.as_array().unwrap();
@@ -281,7 +276,6 @@ for line in sys.stdin:
     serving.abort();
 }
 
-/// Use the real stores, routing, lifecycle fold and vendor socket; only launch is controlled.
 struct IdleDoor {
     _project: tempfile::TempDir,
     daemon: Daemon,
@@ -419,7 +413,6 @@ impl IdleDoor {
             json!({"id":id,"attempt":"1","payload":{"hook_event_name":"Stop"}}),
         )
         .await;
-        // A synchronous send drives the delivery worker through admission, not a timed absence.
         self.daemon
             .agents
             .coordinate(id, format!("automatic readiness note {tick}"))
@@ -454,7 +447,7 @@ async fn o3_an_unordered_workstream_sends_no_input_before_the_user() {
             .unwrap()
             .contains("my first request")
     );
-    assert_eq!(note["status"], "pending"); // Physical delivery is not a transcript receipt.
+    assert_eq!(note["status"], "pending");
     assert!(run.daemon.agents.input_started(&id));
 }
 
@@ -548,7 +541,6 @@ async fn a5556b_automatic_delivery_waits_for_first_user_input() {
             )
             .await;
         pending.push(produced(&mut observed, "[digest]").await);
-        // O13 allows an Agent to change its own order, but that never sends it an instruction.
         run.daemon
             .agents
             .call(
@@ -591,8 +583,6 @@ async fn a5556b_automatic_delivery_waits_for_first_user_input() {
                 .unwrap()
                 .contains("start now")
         );
-        // TS1: the first input is a turn the Agent works until its Stop; the Stop then lets the
-        // pending delivery follow, without another event.
         run.call(
             "agent.signal",
             json!({"id":id,"attempt":"1","payload":{"hook_event_name":"Stop"}}),
@@ -621,7 +611,6 @@ async fn a5556b_automatic_delivery_waits_for_first_user_input() {
             + "\n";
         std::fs::write(&transcript, receipts).unwrap();
         run.call("agent.signal", json!({"id":id,"attempt":"1","payload":{"hook_event_name":"Stop","transcript_path":transcript}})).await;
-        // DTC4: a digest folded into the one catch-up note is dropped as merged; that note is delivered.
         for message in pending {
             let got = run.call("message.get", json!({"id":message})).await;
             assert!(

@@ -449,3 +449,13 @@ Each line is a choice in `apps/desktop` that the code cannot explain by itself.
 - Each queued request gets its own buttons, so one press cannot decide the next, and focus stays on the same choice.
 - A failed open replaces the consent dialog before focus returns, so the connected background target is kept.
 - Editors never mount while saved work is unavailable.
+
+### App process
+
+- A Daemon's stdin is never written: its closing tells the Daemon the App is gone.
+- The start secret stays in memory, so the type holding it has no `Debug`.
+- A grandchild can hold the Daemon's stderr open, so the drain of it is bounded.
+- A start failure leads with the Daemon's last stderr line, since the App shows only the first line.
+- The bound notice only permits a connection; a `daemon.ping` proves the Daemon ready.
+- The App removes its socket file, so a crashed Daemon's leftover never fails the next bind.
+- An installed build's Daemon gets no checkout variables, and Dev's keeps its own herdr-core session.

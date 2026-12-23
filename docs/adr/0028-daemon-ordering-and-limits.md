@@ -27,6 +27,8 @@ Each line is a choice in `crates/rupd` that the code cannot explain by itself.
 - Program status resubscribes before it reads the mirrors, so no change after the snapshot is missed.
 - The phone page holds output that arrives before the open reply names the Terminal, so the resize redraw is not lost.
 - A removal removes ancestors first, because their default cascades may already remove explicit descendants.
+- Stores subscribe their watchers to the Bus at `open`, so no Event before `serve` is lost.
+- A release of a test gate is rechecked on each change of its folder, so one made before the watch is seen.
 
 ### Files and processes
 
@@ -42,6 +44,8 @@ Each line is a choice in `crates/rupd` that the code cannot explain by itself.
 - A reported PR or effect is checked with one GET that follows no redirect, so checking never issues the effect again.
 - The memory guard parks its sampler while no Agent program runs, and an Agent's end wakes it to read what the Agent left.
 - The log never holds a prompt, name or path: it names Agents and Projects by id.
+- A second `action.serve` replaces the first, and only the registered connection's answer counts.
+- A consent question has no deadline; losing that connection ends the wait.
 
 ### Cost
 
@@ -53,6 +57,10 @@ Each line is a choice in `crates/rupd` that the code cannot explain by itself.
 - Idle Agents cost no Resource timer: the pass parks on the event bus.
 - GitHub listings send the last ETag, since a 304 does not count against the user's allowance.
 - Selected Terminal output is queued per Terminal and served in turn, behind replies, so one flood starves nothing.
+- The Daemon holds no action list: `action.list` and `action.run` are relayed live to the App.
+- `daemon.ping` writes only the fingerprint, since the method list made each round trip parse 2.7 KB.
+- A plain Agent id is resolved without reading the Rail.
+- A read of the database runs on the blocking pool, so a busy database stalls neither the runtime nor another Agent's report.
 
 ### Reach and safety
 
@@ -66,9 +74,18 @@ Each line is a choice in `crates/rupd` that the code cannot explain by itself.
 - The phone page sends a key on `touchend`, since iOS Safari drops the click after a prevented `touchstart`.
 - `page/page.css` repeats values of `apps/desktop/src/tokens.css`, which the standalone page cannot import.
 - A wake request of a stopped waiter stays, since a resume of it is the same Agent.
+- `route/policy.rs` is the one table of per-method behaviour; no other file compares a method name.
+- Selectors are canonicalised before any authority check or effect, and only declared reference fields are read.
+- A reserved sender name keeps its meaning even when an Agent shares it.
+- A retained removal receipt keeps its authority and its key-conflict precedence.
+- The App's relayed `link.read` is the one Extension claim a socket may make, and only after `app.attest`.
+- Global preferences live beside `projects/`, never in one Project's database.
+- The Daemon repeats the App's bundle identifier to find the App's data folder.
+- Bundled Extensions are never looked for in a checkout, or every test Daemon under `target/` would load them.
 
 ### Tests
 
 - The wake and idle-end tests yield instead of sleeping, because a paused clock jumps past a timer a sleep waits behind.
 - The digest cost test compares back-to-back 1x and 100x batches and takes the median ratio, which cancels a loaded CI core.
 - The fork tests leave `-shm` out of checksums, since any reader takes a mark in it.
+- A test on one Bus uses a later subscriber's event as proof that an earlier one was consumed, because delivery is in order.

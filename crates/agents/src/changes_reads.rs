@@ -3,18 +3,26 @@ use crate::worktree::WorktreeError;
 use contracts::agent::{CompareTarget, OwnedGroupKey};
 
 impl Agents {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn owned_changes(
+        &self,
+        id: &str,
+    ) -> Result<contracts::agent::OwnedChanges, RpcError> {
+        self.shared
+            .owned_reads
+            .run(id, self.read_owned_changes(id))
+            .await
+    }
+
+    async fn read_owned_changes(
         &self,
         id: &str,
     ) -> Result<contracts::agent::OwnedChanges, RpcError> {
         if let Some(branch) = self.ci_branch(id)? {
             let git = self.shared.git.clone();
             let (dir, agent) = (self.shared.project_dir.clone(), id.to_owned());
-            let group =
-                tokio::task::spawn_blocking(move || git.ci_branch_group(&dir, &agent, &branch))
-                    .await
-                    .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))??;
+            let group = crate::lane::git()
+                .blocking(move || git.ci_branch_group(&dir, &agent, &branch))
+                .await?;
             return Ok(contracts::agent::OwnedChanges {
                 groups: vec![group],
             });
@@ -22,10 +30,9 @@ impl Agents {
         let (edits, starts) = self.shared.recorded_writes(id)?;
         let git = self.shared.git.bounded();
         let project = self.shared.project_dir.clone();
-        let groups =
-            tokio::task::spawn_blocking(move || git.owned_groups_since(&project, &edits, &starts))
-                .await
-                .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?;
+        let groups = crate::lane::git()
+            .blocking(move || git.owned_groups_since(&project, &edits, &starts))
+            .await;
         Ok(contracts::agent::OwnedChanges { groups })
     }
 
@@ -120,3 +127,7 @@ impl Shared {
         Ok(self.recorded_writes(id)?.0)
     }
 }
+
+#[cfg(test)]
+#[path = "changes_reads_tests.rs"]
+mod tests;
