@@ -1,21 +1,7 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/child_run.rs"]
-mod child_run;
-#[path = "af8717_agent_folders/delete_failures.rs"]
 mod delete_failures;
-#[allow(dead_code)]
-#[path = "support/door_terminals.rs"]
-mod door_terminals;
-#[path = "af8717_agent_folders/folder_states.rs"]
 mod folder_states;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
 
+use crate::child_run;
 use child_run::Run;
 use rpc::Client;
 use serde_json::{Value, json};

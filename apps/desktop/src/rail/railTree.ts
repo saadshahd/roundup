@@ -42,11 +42,15 @@ const sameNode = (a: ProjectNode, b: ProjectNode): boolean => {
   return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key]);
 };
 
+type FoldRow = Extract<RailRow, { kind: "fold" }>;
+
+const sameFold = (a: FoldRow, b: FoldRow): boolean => a.depth === b.depth && a.parent === b.parent && a.group === b.group && a.status === b.status && a.count === b.count && a.open === b.open && a.trail === b.trail;
+
 const sameRow = (a: RailRow, b: RailRow): boolean => {
   if (a.kind === "node" && b.kind === "node") return sameNode(a.node, b.node) && a.depth === b.depth && a.children === b.children && a.trail === b.trail
     && (a.collapsed === null ? b.collapsed === null : b.collapsed !== null && sameList(a.collapsed.agents, b.collapsed.agents));
 
-  return a.kind === "fold" && b.kind === "fold" && a.depth === b.depth && a.parent === b.parent && a.group === b.group && a.status === b.status && a.count === b.count && a.open === b.open && a.trail === b.trail;
+  return a.kind === "fold" && b.kind === "fold" && sameFold(a, b);
 };
 
 const cancelTranslates = (row: HTMLElement) => {
@@ -119,7 +123,6 @@ export const createRailTree = (connected: ConnectedProject, unfolded: Accessor<R
     return sectionRows().flatMap(section => section.rows).map(row => stable(before, row));
   });
 
-  // Solid 2's `createDeferred` lags only an async answer; a sync source it serves at once, so the task's wait is a debounce.
   const [lagging, setLagging] = createSignal(untrack(topology));
   const catchUp = debounce((next: ReturnType<typeof topology>) => setLagging(next), 0);
 
@@ -151,12 +154,6 @@ export const createRailTree = (connected: ConnectedProject, unfolded: Accessor<R
     return { topology: topology(), selected, closedFold: foldId !== null && !unfolded().has(foldId) ? foldId : null };
   }, { equals: (a, b) => a.topology === b.topology && a.selected === b.selected && a.closedFold === b.closedFold });
 
-  /**
-   * Section items share the tree's keyboard walk and add one semantic level above their rows.
-   * U3800g: a move shows the same rows in a new order, so the items are rebuilt a task after the redraw: the tree's basis for every row is the larger part of that redraw.
-   * A redraw that shows a row more or a row fewer, as an add, a removal or a fold that opens or closes does, is built at once, and so is the tree a key press finds (`settleItems`).
-   * A redraw that leaves the basis as it was keeps the items, so the tree does not recompute its basis.
-   */
   const built = createMemo<Built>(previous => {
     const live = showing();
 

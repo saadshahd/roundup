@@ -46,7 +46,7 @@ impl Fixture {
         Ok(serde_json::from_value(node).unwrap())
     }
 
-    fn can_resume(&self, tree: &[RailNode], id: &str) -> bool {
+    pub(crate) fn can_resume(&self, tree: &[RailNode], id: &str) -> bool {
         tree.iter().find(|n| n.id == id).expect("node").can_resume()
     }
 
@@ -360,6 +360,7 @@ async fn a22_can_resume_survives_a_reopen() {
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn a22_no_acknowledgement_within_ten_seconds_times_out_and_rolls_back() {
     let f = Fixture::running("sleep 30");
     let node = exited_with_conversation(&f, CONVERSATION).await;
@@ -394,6 +395,7 @@ async fn a22_no_acknowledgement_within_ten_seconds_times_out_and_rolls_back() {
     assert_eq!(after.terminal_id(), None);
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn parked_as_not_the_ack(session_id: &str, source: &str) {
     let f = Fixture::running("sleep 30");
     let node = exited_with_conversation(&f, CONVERSATION).await;

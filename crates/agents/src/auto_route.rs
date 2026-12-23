@@ -159,24 +159,45 @@ fn eligible(class: WorkClass, candidate: &Candidate) -> bool {
         && candidate.outcomes.pass_rate() >= class.min_pass_rate()
 }
 
-pub(crate) fn auto_route(class: WorkClass, candidates: &[Candidate]) -> Result<Routed, Conflict> {
-    for tier in [
-        Tier::Subscription,
-        Tier::Unread,
-        Tier::Free,
-        Tier::PayAsYouGo,
-        Tier::Local,
-    ] {
+pub(crate) fn auto_route(
+    class: WorkClass,
+    order: &[String],
+    candidates: &[Candidate],
+) -> Result<Routed, Conflict> {
+    let last = order.last();
+    let by_engine = order.iter().flat_map(|engine| {
+        [
+            (Some(engine), &[Tier::Subscription, Tier::Unread][..]),
+            (Some(engine), &[Tier::Free][..]),
+        ]
+    });
+    let fallback = [Tier::PayAsYouGo, Tier::Local]
+        .iter()
+        .map(|tier| (None, std::slice::from_ref(tier)));
+    for (engine, tiers) in by_engine.chain(fallback) {
         let best = candidates
             .iter()
             .enumerate()
-            .filter(|(_, c)| c.tier == tier && eligible(class, c))
-            .max_by(|(_, a), (_, b)| score(a).total_cmp(&score(b)));
+            .filter(|(_, c)| {
+                tiers.contains(&c.tier)
+                    && engine.is_none_or(|engine| &c.engine == engine)
+                    && eligible(class, c)
+            })
+            .reduce(|best, next| {
+                if score(next.1).total_cmp(&score(best.1)).is_gt() {
+                    next
+                } else {
+                    best
+                }
+            });
         if let Some((index, c)) = best {
-            let why = match tier {
+            let why = match c.tier {
                 Tier::Free => "every plan is out, so a free model",
-                Tier::Unread => "no limit reading yet, so after every engine with one",
-                _ => "highest pass rate with headroom, cheapest tier",
+                Tier::Unread => "no limit reading yet, so it keeps its place in your order",
+                _ if engine.is_some() && engine == last && order.len() > 1 => {
+                    "no other engine can start, so the last in your order"
+                }
+                _ => "first in your engine order with headroom, highest pass rate",
             };
             let route_reason = format!("{} {} {}: {why}", c.engine, c.model, c.effort);
             return Ok(Routed {
@@ -193,6 +214,10 @@ pub(crate) fn auto_route(class: WorkClass, candidates: &[Candidate]) -> Result<R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ord() -> Vec<String> {
+        vec!["e".into()]
+    }
 
     fn cand(model: &str, tier: Tier, pct: f64, weight: f64, burn: f64, passes: u32) -> Candidate {
         Candidate {
@@ -238,14 +263,19 @@ mod tests {
     }
 
     #[test]
-    fn ar1_auto_picks_the_highest_scoring_eligible_candidate() {
+    fn ar1_auto_picks_the_highest_scoring_eligible_candidate_of_the_first_engine_in_the_order() {
         let pool = [
+            Candidate {
+                engine: "z".into(),
+                ..cand("z", Tier::Subscription, 100.0, 0.5, 1.0, 10)
+            },
             cand("big", Tier::Subscription, 80.0, 5.0, 1.0, 9),
             cand("mid", Tier::Subscription, 80.0, 2.0, 1.0, 8),
             cand("bad", Tier::Subscription, 80.0, 0.5, 1.0, 0),
         ];
-        let routed = auto_route(WorkClass::JobBuild, &pool).unwrap();
-        assert_eq!(routed.index, 1);
+        let order = vec!["e".to_owned(), "z".to_owned()];
+        let routed = auto_route(WorkClass::JobBuild, &order, &pool).unwrap();
+        assert_eq!(routed.index, 2);
         assert!(routed.route_reason.contains("mid"));
         assert!(!routed.route_reason.contains('$'));
         assert!(!routed.route_reason.contains('%'));
@@ -257,14 +287,17 @@ mod tests {
             cand("frontier", Tier::Subscription, 20.0, 5.0, 1.0, 10),
             cand("cheap", Tier::Subscription, 90.0, 1.0, 1.0, 6),
         ];
-        assert_eq!(auto_route(WorkClass::Scout, &pool).unwrap().index, 1);
+        assert_eq!(
+            auto_route(WorkClass::Scout, &ord(), &pool).unwrap().index,
+            1
+        );
     }
 
     #[test]
     fn ar2_a_door_may_use_the_reserve_a_scout_may_not() {
         let pool = [cand("frontier", Tier::Subscription, 20.0, 5.0, 1.0, 10)];
-        assert_eq!(auto_route(WorkClass::Door, &pool).unwrap().index, 0);
-        assert!(auto_route(WorkClass::Scout, &pool).is_err());
+        assert_eq!(auto_route(WorkClass::Door, &ord(), &pool).unwrap().index, 0);
+        assert!(auto_route(WorkClass::Scout, &ord(), &pool).is_err());
     }
 
     #[test]
@@ -273,7 +306,7 @@ mod tests {
             cand("burning", Tier::Subscription, 80.0, 1.0, 3.0, 8),
             cand("paced", Tier::Subscription, 80.0, 1.0, 1.0, 8),
         ];
-        assert_eq!(auto_route(WorkClass::Fix, &pool).unwrap().index, 1);
+        assert_eq!(auto_route(WorkClass::Fix, &ord(), &pool).unwrap().index, 1);
     }
 
     #[test]
@@ -283,18 +316,39 @@ mod tests {
             cand("api", Tier::PayAsYouGo, 100.0, 9.0, 1.0, 8),
             cand("local", Tier::Local, 100.0, 0.1, 1.0, 8),
         ];
-        assert_eq!(auto_route(WorkClass::Scout, &pool).unwrap().index, 1);
         assert_eq!(
-            auto_route(WorkClass::Scout, &pool[..1]),
+            auto_route(WorkClass::Scout, &ord(), &pool).unwrap().index,
+            1
+        );
+        assert_eq!(
+            auto_route(WorkClass::Scout, &ord(), &pool[..1]),
             Err(Conflict {
                 earliest_resets_at: Some(18)
             })
         );
         assert_eq!(
-            auto_route(WorkClass::Scout, &[pool[0].clone(), pool[2].clone()])
+            auto_route(
+                WorkClass::Scout,
+                &ord(),
+                &[pool[0].clone(), pool[2].clone()]
+            )
+            .unwrap()
+            .index,
+            1
+        );
+    }
+
+    #[test]
+    fn ar11_equal_scores_do_not_pick_the_last_listed_model() {
+        let pool = [
+            cand("first", Tier::Subscription, 80.0, 2.0, 1.0, 8),
+            cand("last", Tier::Subscription, 80.0, 2.0, 1.0, 8),
+        ];
+        assert_eq!(
+            auto_route(WorkClass::JobBuild, &ord(), &pool)
                 .unwrap()
                 .index,
-            1
+            0
         );
     }
 
@@ -304,20 +358,11 @@ mod tests {
             cand("a", Tier::Subscription, 80.0, 2.0, 1.0, 8),
             cand("b", Tier::Subscription, 60.0, 1.0, 1.0, 7),
         ];
-        let first = auto_route(WorkClass::JobBuild, &pool);
+        let first = auto_route(WorkClass::JobBuild, &ord(), &pool);
         let start = std::time::Instant::now();
-        let again = auto_route(WorkClass::JobBuild, &pool);
+        let again = auto_route(WorkClass::JobBuild, &ord(), &pool);
         assert!(start.elapsed() < std::time::Duration::from_millis(1));
         assert_eq!(first, again);
-    }
-
-    #[test]
-    fn ar9_a_free_model_is_not_picked_while_a_plan_model_has_headroom() {
-        let pool = [
-            cand("free", Tier::Free, 100.0, 0.1, 1.0, 10),
-            cand("plan", Tier::Subscription, 30.0, 5.0, 1.0, 6),
-        ];
-        assert_eq!(auto_route(WorkClass::Fix, &pool).unwrap().index, 1);
     }
 
     #[test]
@@ -327,18 +372,9 @@ mod tests {
             cand("free", Tier::Free, 100.0, 0.1, 1.0, 6),
             cand("api", Tier::PayAsYouGo, 100.0, 9.0, 1.0, 10),
         ];
-        let routed = auto_route(WorkClass::Fix, &pool).unwrap();
+        let routed = auto_route(WorkClass::Fix, &ord(), &pool).unwrap();
         assert_eq!(routed.index, 1);
         assert!(routed.route_reason.contains("every plan is out"));
-    }
-
-    #[test]
-    fn ar9_the_door_goes_to_a_plan_model_not_a_free_one() {
-        let pool = [
-            cand("free", Tier::Free, 100.0, 0.1, 1.0, 10),
-            cand("plan", Tier::Subscription, 20.0, 5.0, 1.0, 6),
-        ];
-        assert_eq!(auto_route(WorkClass::Door, &pool).unwrap().index, 1);
     }
 
     #[test]
@@ -347,16 +383,144 @@ mod tests {
             cand("a", Tier::Free, 80.0, 5.0, 1.0, 9),
             cand("b", Tier::Free, 80.0, 2.0, 1.0, 8),
         ];
-        assert_eq!(auto_route(WorkClass::JobBuild, &pool).unwrap().index, 1);
+        assert_eq!(
+            auto_route(WorkClass::JobBuild, &ord(), &pool)
+                .unwrap()
+                .index,
+            1
+        );
     }
 
     #[test]
-    fn ar8_an_engine_with_no_reading_sorts_after_every_engine_with_one() {
+    fn ar8_an_engine_with_no_reading_keeps_its_place_in_the_order() {
         let pool = [
-            cand("unread", Tier::Unread, 100.0, 0.1, 1.0, 10),
-            cand("read", Tier::Subscription, 30.0, 5.0, 1.0, 6),
+            on("a", "a1", Tier::Unread, 100.0, 6),
+            on("b", "b1", Tier::Subscription, 90.0, 10),
         ];
-        assert_eq!(auto_route(WorkClass::Fix, &pool).unwrap().index, 1);
-        assert_eq!(auto_route(WorkClass::Fix, &pool[..1]).unwrap().index, 0);
+        let routed = auto_route(WorkClass::Fix, &order_of(&["a", "b"]), &pool).unwrap();
+        assert_eq!(routed.index, 0);
+        let routed = auto_route(WorkClass::Fix, &order_of(&["b", "a"]), &pool).unwrap();
+        assert_eq!(routed.index, 1);
+    }
+
+    fn on(engine: &str, model: &str, tier: Tier, pct: f64, passes: u32) -> Candidate {
+        Candidate {
+            engine: engine.into(),
+            ..cand(model, tier, pct, 1.0, 1.0, passes)
+        }
+    }
+
+    fn order_of(engines: &[&str]) -> Vec<String> {
+        engines.iter().map(|e| (*e).to_owned()).collect()
+    }
+
+    #[test]
+    fn ar12_the_first_engine_in_the_order_that_has_limit_left_wins() {
+        let pool = [
+            on("b", "b1", Tier::Subscription, 30.0, 6),
+            on("a", "a1", Tier::Subscription, 90.0, 10),
+            on("c", "c1", Tier::Subscription, 100.0, 10),
+        ];
+        let routed = auto_route(WorkClass::Fix, &order_of(&["b", "a", "c"]), &pool).unwrap();
+        assert_eq!(routed.index, 0);
+        let routed = auto_route(WorkClass::Fix, &order_of(&["c", "a", "b"]), &pool).unwrap();
+        assert_eq!(routed.index, 2);
+    }
+
+    #[test]
+    fn ar12_an_engine_that_is_out_is_skipped_for_the_next() {
+        let pool = [
+            on("a", "a1", Tier::Subscription, 0.0, 10),
+            on("b", "b1", Tier::Subscription, 20.0, 5),
+        ];
+        let routed = auto_route(WorkClass::Fix, &order_of(&["a", "b"]), &pool).unwrap();
+        assert_eq!(routed.index, 1);
+        let pool = [
+            on("a", "a1", Tier::Subscription, 20.0, 10),
+            on("b", "b1", Tier::Subscription, 90.0, 10),
+        ];
+        let routed = auto_route(WorkClass::Scout, &order_of(&["a", "b"]), &pool).unwrap();
+        assert_eq!(routed.index, 1);
+    }
+
+    #[test]
+    fn ar9_an_opencode_paid_model_is_not_picked_while_another_engine_can_start() {
+        let pool = [
+            on("opencode", "paid", Tier::Subscription, 100.0, 10),
+            on("a", "a1", Tier::Subscription, 25.0, 6),
+        ];
+        let routed = auto_route(WorkClass::Fix, &order_of(&["a", "opencode"]), &pool).unwrap();
+        assert_eq!(routed.index, 1);
+    }
+
+    #[test]
+    fn ar9_a_free_model_is_not_picked_while_another_engine_can_start() {
+        let pool = [
+            on("opencode", "free", Tier::Free, 100.0, 10),
+            on("a", "a1", Tier::Subscription, 25.0, 6),
+        ];
+        let routed = auto_route(WorkClass::Fix, &order_of(&["a", "opencode"]), &pool).unwrap();
+        assert_eq!(routed.index, 1);
+    }
+
+    #[test]
+    fn ar9_opencode_is_picked_when_every_other_engine_is_out_paid_before_free() {
+        let pool = [
+            on("opencode", "free", Tier::Free, 100.0, 10),
+            on("opencode", "paid", Tier::Subscription, 100.0, 6),
+            on("a", "a1", Tier::Subscription, 0.0, 10),
+        ];
+        let order = order_of(&["a", "opencode"]);
+        let routed = auto_route(WorkClass::Fix, &order, &pool).unwrap();
+        assert_eq!(routed.index, 1);
+        assert!(routed.route_reason.contains("last in your order"));
+        assert_eq!(
+            auto_route(WorkClass::Fix, &order, &pool[2..])
+                .unwrap_err()
+                .earliest_resets_at,
+            Some(10)
+        );
+        let free_only = [pool[0].clone(), pool[2].clone()];
+        assert_eq!(
+            auto_route(WorkClass::Fix, &order, &free_only)
+                .unwrap()
+                .index,
+            0
+        );
+    }
+
+    #[test]
+    fn ar9_the_door_goes_to_another_engine_not_opencode() {
+        let pool = [
+            on("opencode", "paid", Tier::Subscription, 100.0, 10),
+            on("a", "a1", Tier::Subscription, 3.0, 6),
+        ];
+        let routed = auto_route(WorkClass::Door, &order_of(&["a", "opencode"]), &pool).unwrap();
+        assert_eq!(routed.index, 1);
+    }
+
+    #[test]
+    fn ar1_a_later_engine_with_more_left_or_a_higher_pass_rate_does_not_jump_ahead() {
+        let pool = [
+            on("b", "b1", Tier::Subscription, 100.0, 10),
+            on("a", "a1", Tier::Subscription, 30.0, 6),
+        ];
+        let routed = auto_route(WorkClass::Fix, &order_of(&["a", "b"]), &pool).unwrap();
+        assert_eq!(routed.index, 1);
+    }
+
+    #[test]
+    fn ar2_a_pool_used_faster_than_its_window_is_not_skipped_for_that() {
+        let pool = [
+            on("a", "a1", Tier::Subscription, 80.0, 8),
+            on("b", "b1", Tier::Subscription, 90.0, 10),
+        ];
+        let burning = Candidate {
+            burn_ratio: 4.0,
+            ..pool[0].clone()
+        };
+        let pool = [burning, pool[1].clone()];
+        let routed = auto_route(WorkClass::Scout, &order_of(&["a", "b"]), &pool).unwrap();
+        assert_eq!(routed.index, 0);
     }
 }

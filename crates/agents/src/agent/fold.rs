@@ -21,6 +21,7 @@ pub(crate) struct Facts {
     pub(crate) over: bool,
     /// A title or a Tick: either may acknowledge an Interrupt (H13).
     pub(crate) acks: bool,
+    pub(crate) quiet: bool,
 }
 
 impl Facts {
@@ -51,6 +52,7 @@ impl Facts {
                 observation,
                 Observation::Title(_) | Observation::Tick | Observation::QuietPrompt
             ),
+            quiet: matches!(observation, Observation::QuietPrompt),
         }
     }
 
@@ -75,7 +77,7 @@ pub(crate) enum Effect {
     /// A Signal moved the Agent on: a Steer whose slash command is written is submitted.
     SettleSteer,
     /// H13, H4702a: the Interrupt's wait ends.
-    AckInterrupt,
+    AckInterrupt(bool),
     /// The Agent's program is gone; its Terminal leaves the Rail.
     Exit,
     /// DCL3c: background work is saved before its Status is published.
@@ -163,7 +165,7 @@ pub(crate) fn decide(
         .as_ref()
         .is_some_and(|status| status.kind == Kind::Idle);
     if dismissed || facts.acks && idle {
-        effects.push(Effect::AckInterrupt);
+        effects.push(Effect::AckInterrupt(facts.quiet && idle));
     }
     if facts.exited {
         effects.push(Effect::Exit);

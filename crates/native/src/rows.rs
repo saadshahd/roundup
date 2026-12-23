@@ -1,6 +1,3 @@
-//! U5959: AppKit rows for the menu-bar and Dock lists. Tauri's and Muda's items take plain text,
-//! so the two-line look (`subtitle`, `badge`, section heads, palette-coloured SF Symbol) is applied
-//! to the live `NSMenu` after Muda builds it. Identity and activation stay Muda's.
 use objc2::{AllocAnyThread, MainThreadMarker, rc::Retained, runtime::NSObjectProtocol, sel};
 use objc2_app_kit::{
     NSApplication, NSColor, NSImage, NSImageSymbolConfiguration, NSMenu, NSMenuItem,
@@ -25,7 +22,6 @@ fn disc(symbol: &str, tone: Tone, dark: bool) -> Option<Retained<NSImage>> {
     )?;
     let (red, green, blue) = tone.srgb(dark);
     let fill = NSColor::colorWithSRGBRed_green_blue_alpha(red, green, blue, 1.0);
-    // Palette layers run glyph first, disc second: a white symbol knocked out of a tone disc.
     let white = NSColor::colorWithSRGBRed_green_blue_alpha(1.0, 1.0, 1.0, 1.0);
     let palette = NSArray::from_slice(&[&*white, &*fill]);
     image.imageWithSymbolConfiguration(&NSImageSymbolConfiguration::configurationWithPaletteColors(
@@ -33,9 +29,6 @@ fn disc(symbol: &str, tone: Tone, dark: bool) -> Option<Retained<NSImage>> {
     ))
 }
 
-/// Style `menu`'s items by position; looks past the last item are ignored, since `itemAtIndex:`
-/// raises for them. Repeatable: the badge, appearance-resolved tone and head are rebuilt each
-/// call, so a refresh at menu opening keeps ages and light/dark current.
 pub fn apply(menu: &NSMenu, looks: &[Look], mtm: MainThreadMarker) {
     let dark = dark(mtm);
     for (index, look) in looks.iter().enumerate() {
@@ -64,7 +57,6 @@ pub fn apply(menu: &NSMenu, looks: &[Look], mtm: MainThreadMarker) {
                 symbol,
                 tone,
             } => {
-                // Older systems lack these selectors; they keep the one-line title.
                 if item.respondsToSelector(sel!(setSubtitle:)) {
                     item.setSubtitle(Some(&NSString::from_str(subtitle)));
                 }
@@ -83,13 +75,8 @@ pub fn apply(menu: &NSMenu, looks: &[Look], mtm: MainThreadMarker) {
     }
 }
 
-/// One tray row for `set_tray_menu`: Muda id, plain title and whether it can be chosen.
 pub type TrayRow = (String, String, bool);
 
-/// Give a Tauri tray icon a menu of `rows`, styled before the tray holds it. The tray attaches its
-/// menu to the status item only while it opens, so styling the status item's menu is too late for
-/// the first opening: AppKit has measured the rows by then and clips the two-line ones (U5959a).
-/// Muda events are global, so Tauri's `on_menu_event` still receives the choices.
 pub fn set_tray_menu<R: tauri::Runtime>(
     tray: &tauri::tray::TrayIcon<R>,
     rows: Vec<TrayRow>,
@@ -112,9 +99,6 @@ pub fn set_tray_menu<R: tauri::Runtime>(
     })?
 }
 
-/// U6994b: tell `changed(true)` when any menu opens and `changed(false)` when it closes, on the main
-/// thread; AppKit closes a menu whose owner replaces it, so the tray waits for the close. One
-/// registration lives for the process; the answer is false off the main thread, where none is made.
 pub fn watch_menu_tracking(changed: impl Fn(bool) + 'static) -> bool {
     use block2::RcBlock;
     use objc2_foundation::{NSNotification, NSNotificationCenter};
@@ -140,14 +124,11 @@ pub fn watch_menu_tracking(changed: impl Fn(bool) + 'static) -> bool {
                 &block,
             )
         };
-        // The observer lives as long as the process.
         std::mem::forget(token);
     }
     true
 }
 
-/// Style the menu of a Tauri tray icon on the main thread; used at each opening, when the status
-/// item holds it: ages and light/dark tones stay current.
 pub fn style_tray<R: tauri::Runtime>(
     tray: &tauri::tray::TrayIcon<R>,
     looks: Vec<Look>,

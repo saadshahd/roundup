@@ -634,6 +634,7 @@ impl ClaudeCode {
                 .as_ref()
                 .is_some_and(|s| s.kind == Kind::Working)
             && !self.after_pre_tool_use
+            && self.open_tools.is_empty()
             && !self.background.holds())
         .then_some(self.active_at)
     }
@@ -831,6 +832,15 @@ impl ClaudeCode {
             Observation::Tick => self.tick(),
             Observation::Processes { root, table } => {
                 self.observe_processes(root, table.as_deref())
+            }
+            Observation::Signal(payload)
+                if self.pre_question
+                    && matches!(
+                        payload.get("hook_event_name").and_then(Value::as_str),
+                        Some("SessionStart" | "SessionEnd" | "Stop")
+                    ) =>
+            {
+                None
             }
             Observation::Signal(payload) => {
                 let answered = self.end_pre_question();

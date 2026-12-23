@@ -59,25 +59,9 @@ const emptyParagraph = (node: DocumentNode) => node.type.name === "paragraph" &&
 
 type Block = { node: DocumentNode; from: number; to: number };
 
-export const sourceForDocument = (
-  originalSource: string,
-  originalDocument: DocumentNode,
-  currentDocument: DocumentNode,
-  ctx: Ctx,
-  caretNodes: WeakSet<DocumentNode>,
-): string | null => {
-  if (currentDocument.eq(originalDocument)) return originalSource;
+const sameNodes = (left: DocumentNode[], right: DocumentNode[]) => left.length === right.length && left.every((node, i) => equal(node, right[i]!));
 
-  const remark = ctx.get(remarkCtx);
-  // SAFETY: Milkdown's configured remark processor returns the MarkdownNode tree consumed by ParserState.
-  const tree = remark.runSync(remark.parse(originalSource), originalSource) as MarkdownNode;
-  const schema = ctx.get(schemaCtx);
-  const newline = originalSource.includes("\r\n") ? "\r\n" : "\n";
-
-  // Milkdown drops a final empty paragraph as a caret target; append one so edited empties serialize too.
-  const serialize = (nodes: DocumentNode[]) => ctx.get(serializerCtx)(schema.topNodeType.create(null, [...nodes, schema.nodes.paragraph!.create()]))
-    .replace(/\n$/, "").replace(/\n/g, newline);
-
+const sourceBlocks = (tree: MarkdownNode, schema: ParserState["schema"]): Block[] | null => {
   const blocks: Block[] = [];
   let previousEnd = 0;
 
@@ -96,6 +80,67 @@ export const sourceForDocument = (
     previousEnd = to;
   }
 
+  return blocks;
+};
+
+const asWritten = (node: DocumentNode, reparsed: DocumentNode | null | undefined, test: (written: DocumentNode) => boolean) =>
+  test(node) || (reparsed?.childCount === 1 && test(reparsed.child(0)));
+
+const alignBlocks = (nodes: DocumentNode[], blocks: Block[], reparse: (node: DocumentNode) => DocumentNode | null | undefined, previousEnd: number, blankSource: boolean): Block[] | null => {
+  let sourceIndex = 0;
+  const aligned: Block[] = [];
+
+  for (const node of nodes) {
+    const block = blocks[sourceIndex];
+    const normalized = !block || !equal(block.node, node) ? reparse(node) : null;
+
+    if (block && asWritten(node, normalized, written => equal(block.node, written))) {
+      aligned.push(block);
+      sourceIndex++;
+    } else if (asWritten(node, normalized, emptyParagraph) && (blocks.length > 0 || blankSource)) {
+      const position = block?.from ?? previousEnd;
+      aligned.push({ node, from: position, to: position });
+    } else return null;
+  }
+
+  return sourceIndex === blocks.length ? aligned : null;
+};
+
+const readsBack = (markdown: string, nodes: DocumentNode[], parse: (markdown: string) => DocumentNode | null | undefined, serialize: (nodes: DocumentNode[]) => string, caretNodes: WeakSet<DocumentNode>) => {
+  const written = (doc: DocumentNode) => children(doc, caretNodes).filter(node => !emptyParagraph(node));
+  const reparsed = parse(markdown);
+
+  if (!reparsed) return false;
+  const reconciled = written(reparsed);
+
+  if (sameNodes(reconciled, nodes.filter(node => !emptyParagraph(node)))) return true;
+  const supported = parse(serialize(nodes));
+
+  return !!supported && sameNodes(reconciled, written(supported));
+};
+
+export const sourceForDocument = (
+  originalSource: string,
+  originalDocument: DocumentNode,
+  currentDocument: DocumentNode,
+  ctx: Ctx,
+  caretNodes: WeakSet<DocumentNode>,
+): string | null => {
+  if (currentDocument.eq(originalDocument)) return originalSource;
+
+  const remark = ctx.get(remarkCtx);
+  // SAFETY: Milkdown's configured remark processor returns the MarkdownNode tree consumed by ParserState.
+  const tree = remark.runSync(remark.parse(originalSource), originalSource) as MarkdownNode;
+  const schema = ctx.get(schemaCtx);
+  const newline = originalSource.includes("\r\n") ? "\r\n" : "\n";
+
+  const serialize = (nodes: DocumentNode[]) => ctx.get(serializerCtx)(schema.topNodeType.create(null, [...nodes, schema.nodes.paragraph!.create()]))
+    .replace(/\n$/, "").replace(/\n/g, newline);
+
+  const blocks = sourceBlocks(tree, schema);
+
+  if (!blocks) return null;
+  const previousEnd = blocks.at(-1)?.to ?? 0;
   const before = children(originalDocument, caretNodes);
   const after = children(currentDocument, caretNodes);
 
@@ -107,24 +152,9 @@ export const sourceForDocument = (
     }
   }
 
-  let sourceIndex = 0;
-  const aligned: Block[] = [];
+  const aligned = alignBlocks(before, blocks, node => ctx.get(parserCtx)(serialize([node])), previousEnd, !originalSource.trim());
 
-  for (const node of before) {
-    const block = blocks[sourceIndex];
-
-    const normalized = !block || !equal(block.node, node) ? ctx.get(parserCtx)(serialize([node])) : null;
-
-    if (block && (equal(block.node, node) || (normalized?.childCount === 1 && equal(block.node, normalized.child(0))))) {
-      aligned.push(block);
-      sourceIndex++;
-    } else if ((emptyParagraph(node) || (normalized?.childCount === 1 && emptyParagraph(normalized.child(0)))) && (blocks.length > 0 || !originalSource.trim())) {
-      const position = block?.from ?? previousEnd;
-      aligned.push({ node, from: position, to: position });
-    } else return null;
-  }
-
-  if (sourceIndex !== blocks.length) return null;
+  if (!aligned) return null;
   blocks.splice(0, blocks.length, ...aligned);
 
   const retained = new Set(after.filter((node) => before.includes(node)));
@@ -229,17 +259,6 @@ export const sourceForDocument = (
   if (ambiguousMove) return null;
 
   result += originalSource.slice(cursor);
-  const reparsed = ctx.get(parserCtx)(result);
 
-  if (!reparsed) return null;
-  const reconciled = children(reparsed, caretNodes).filter(node => !emptyParagraph(node));
-  const exact = after.filter(node => !emptyParagraph(node));
-
-  if (reconciled.length === exact.length && reconciled.every((node, i) => equal(node, exact[i]!))) return result;
-  const supported = ctx.get(parserCtx)(serialize(after));
-
-  if (!supported) return null;
-  const represented = children(supported, caretNodes).filter(node => !emptyParagraph(node));
-
-  return reconciled.length === represented.length && reconciled.every((node, i) => equal(node, represented[i]!)) ? result : null;
+  return readsBack(result, after, markdown => ctx.get(parserCtx)(markdown), serialize, caretNodes) ? result : null;
 };

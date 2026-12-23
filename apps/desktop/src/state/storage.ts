@@ -10,7 +10,6 @@ import { load } from "@tauri-apps/plugin-store";
 
 const schemas = new Map<string, v.GenericSchema>();
 
-/** Register the existing family parser before App initialization validates native records. */
 export const storageSchema = <T extends v.GenericSchema>(family: string, schema: T): T => {
   schemas.set(family, schema);
 
@@ -151,32 +150,36 @@ type Restore<T> =
   | { status: "restored"; value: T }
   | { status: "failed"; cause: "unreadable" | "invalid" };
 
+const readStored = (key: string): Restore<unknown> => {
+  if (browser) {
+    let bytes: string | null;
+
+    try { bytes = browser.getItem(key); } catch { bytes = browser.getItem(key); }
+
+    if (bytes === null) return { status: "missing" };
+
+    try { return { status: "restored", value: JSON.parse(bytes) }; } catch { return { status: "failed", cause: "invalid" }; }
+  }
+
+  if (!restored.has(key)) return { status: "missing" };
+  const record = v.safeParse(recordSchema, restored.get(key));
+
+  if (!record.success) return { status: "failed", cause: "invalid" };
+
+  if ("removed" in record.output) return { status: "missing" };
+
+  return { status: "restored", value: structuredClone(record.output.value) };
+};
+
 export const storedValue = <T>(key: string, schema: v.GenericSchema<unknown, T>, onRetained?: () => void) => {
   const restore = (): Restore<T> => {
     if (!initialized) return { status: "failed", cause: "unreadable" };
 
     try {
-      let value: unknown;
+      const read = readStored(key);
 
-      if (browser) {
-        let bytes: string | null;
-
-        try { bytes = browser.getItem(key); } catch { bytes = browser.getItem(key); }
-
-        if (bytes === null) return { status: "missing" };
-
-        try { value = JSON.parse(bytes); } catch { return { status: "failed", cause: "invalid" }; }
-      } else {
-        if (!restored.has(key)) return { status: "missing" };
-        const record = v.safeParse(recordSchema, restored.get(key));
-
-        if (!record.success) return { status: "failed", cause: "invalid" };
-
-        if ("removed" in record.output) return { status: "missing" };
-        value = structuredClone(record.output.value);
-      }
-
-      const parsed = v.safeParse(schema, value);
+      if (read.status !== "restored") return read;
+      const parsed = v.safeParse(schema, read.value);
 
       return parsed.success ? { status: "restored", value: parsed.output } : { status: "failed", cause: "invalid" };
     } catch {
@@ -229,7 +232,6 @@ export const storedValue = <T>(key: string, schema: v.GenericSchema<unknown, T>,
     };
 
     const attempt = () => queue.add(async (): Promise<SaveOutcome<T>> => {
-      // PQueue starts an idle job synchronously; callers rely on the commit settling a tick later, as the promise chain did.
       await Promise.resolve();
 
       if (revision !== adapterRevision) return { failure: storageCopy.replaced, base: null };
@@ -389,6 +391,9 @@ const unparsable = (drafts: readonly Draft[], parsers: ReadonlyMap<string, v.Gen
   return schema !== undefined && !v.safeParse(schema, draft.value).success;
 });
 
+export const selectionOf = (field: HTMLInputElement | HTMLTextAreaElement) =>
+  ({ start: field.selectionStart ?? 0, end: field.selectionEnd ?? 0, direction: field.selectionDirection ?? "none" });
+
 const retiredSurfaces: ReadonlySet<string> = new Set(["rail-clear", "orders", "terminal_selection"]);
 
 const unshown = (saved: readonly Draft[], project: string): Draft[] => saved.filter((draft, index) => retiredSurfaces.has(draft.destination.surface)
@@ -406,17 +411,6 @@ const withRestored = (inMemory: readonly Draft[], saved: readonly Draft[], retir
 const replacedBy = (target: Destination, revision?: string | null) => (previous: Draft) =>
   previous.status === "draft" && sameDestination(previous.destination, target) && (revision === undefined || previous.revision === revision);
 
-/** One holder per open Project. Owners supply whole forms and original machine identities.
- * Reading/copying never submits, changes the current draft, or resumes autosave.
- * Credential drafts remain memory-only; vendor Terminal buffers must never enter this holder.
- * Values contain named scalar fields/string selections; editor documents remain exact source strings.
- * list()/problem() are reactive; list() returns copies, oldest first; the last draft for a destination is current.
- * submit() marks a snapshot before the owner sends; settle() requires that revision's actual outcome.
- * Unknown acceptance requires reconciliation by the owner, never another submit() here.
- * edit returns recoverable memory and a retained promise; submit awaits its retention result.
- * problem() reports retention and restore failures without claiming pending work durable.
- * retry() retries storage only. Owners render copy/retry/selected discard beside that problem.
- */
 export const draftStorage = (project: string) => {
   const storage = storedValue(`roundup:drafts:${project}`, draftsSchema);
   let inMemory: Draft[] = [];

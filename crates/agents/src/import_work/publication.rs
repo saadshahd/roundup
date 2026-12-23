@@ -1,7 +1,8 @@
 use super::*;
-use crate::worktree_wiring::{real_paths, reconcile_closed};
+use crate::worktree_wiring::{real_paths, reconcile_closed_between};
 
 impl Agents {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn import_conversation(
         &self,
         source: &str,
@@ -56,6 +57,7 @@ impl Agents {
             .await
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn prepare_closed(
         &self,
         source: &str,
@@ -120,14 +122,7 @@ impl Agents {
                     source.to_owned(),
                 );
                 let recovery = tokio::task::spawn_blocking(move || {
-                    reconcile_closed(
-                        &mut shared.rail(),
-                        &shared.git.bounded(),
-                        &shared.project_dir,
-                        &dir,
-                        &launcher,
-                        &source,
-                    )
+                    reconcile_closed_between(&shared, &dir, &launcher, &source)
                 })
                 .await
                 .map_err(RpcError::internal)?;

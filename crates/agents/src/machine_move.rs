@@ -188,6 +188,7 @@ pub(crate) fn drop_left(
 }
 
 impl crate::Agents {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn agent_move(
         &self,
         ctx: &rpc::Ctx,

@@ -5,128 +5,11 @@ import { createBoard, type Host } from "../src/board.ts";
 import { register } from "../src/index.ts";
 import type { MenuItem } from "../../../packages/contracts/generated/extension_board/MenuItem";
 import { panelOf } from "../src/panel.ts";
+import type { Said } from "../src/pull.ts";
 import { type Access, createJira, type Jira, type Send } from "../src/rest.ts";
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
-
-type Raw = { key: string; summary: string; status: string; category: string; points: number | null; assignee: { accountId: string; displayName: string } | null };
-
-const ME = { accountId: "me", displayName: "Mo" };
-
-const raw = (key: string, status: string, category: string, over: Partial<Raw> = {}): Raw => ({ key, summary: `Do ${key}`, status, category, points: 2, assignee: null, ...over });
-
-type RawSprint = { name: string; endDate: string; tickets: Raw[] };
-
-const SPRINT: RawSprint = { name: "Sprint 7", endDate: "2026-12-30T12:00:00.000Z", tickets: [raw("A-1", "To Do", "new", { assignee: ME }), raw("A-2", "Doing", "indeterminate", { assignee: ME }), raw("A-3", "Code Review", "indeterminate"), raw("A-4", "Verify", "indeterminate"), raw("A-5", "Done", "done"), raw("A-6", "To Do", "new", { assignee: { accountId: "other", displayName: "Oz" }, points: 3 })] };
-
-const BACKLOG: Raw[] = [raw("B-1", "To Do", "new"), raw("B-2", "To Do", "new", { assignee: ME, points: null })];
-
-const ACCESS: Access = { site: "https://acme.atlassian.net/", email: "mo@acme.test", projectKey: "a", apiToken: "s3cret-token" };
-
-const BOARD = { id: 12, name: "A board", type: "simple", location: { projectId: 900, projectKey: "A" } };
-
-const POINTS = "customfield_10016";
-
-const SERVER_PAGE = 50;
-
-type Site = { sprints: RawSprint[]; backlog: Raw[]; boards: object[]; configuration: object; fields: object[]; pointsField: string };
-
-const SITE: Site = { sprints: [SPRINT], backlog: BACKLOG, boards: [BOARD], configuration: { id: 12, estimation: { type: "field", field: { fieldId: POINTS, displayName: "Story point estimate" } } }, fields: [], pointsField: POINTS };
-
-const issuesOf = (tickets: Raw[], url: URL, pointsField: string) => {
-	const startAt = Number(url.searchParams.get("startAt"));
-	const asked = url.searchParams.get("fields")?.split(",") ?? [];
-
-	const issues = tickets.slice(startAt, startAt + SERVER_PAGE).map((ticket, index) => {
-		const all = Object.entries({ summary: ticket.summary, assignee: ticket.assignee, status: { name: ticket.status, id: "3", statusCategory: { key: ticket.category, name: ticket.category } }, [pointsField]: ticket.points });
-
-		return { id: `${startAt + index}`, key: ticket.key, fields: Object.fromEntries(all.filter(([name]) => asked.includes(name))) };
-	});
-
-	return { startAt, maxResults: SERVER_PAGE, total: tickets.length, issues };
-};
-
-const answerOf = (site: Site, url: URL): object | undefined => {
-	const sprint = site.sprints[0];
-
-	const answers = new Map<string, () => object>(Object.entries({
-		"/rest/api/3/myself": () => ({ ...ME, emailAddress: ACCESS.email }),
-		"/rest/api/3/field": () => site.fields,
-		"/rest/agile/1.0/board": () => ({ maxResults: SERVER_PAGE, startAt: 0, isLast: true, values: url.searchParams.get("projectKeyOrId") === "A" ? site.boards : [] }),
-		"/rest/agile/1.0/board/12/configuration": () => site.configuration,
-		"/rest/agile/1.0/board/12/sprint": () => ({ maxResults: SERVER_PAGE, startAt: 0, isLast: true, values: url.searchParams.get("state") === "active" && sprint !== undefined ? [{ id: 48, state: "active", name: sprint.name, startDate: "2026-12-16T12:00:00.000Z", endDate: sprint.endDate, goal: "", originBoardId: 12 }] : [] }),
-		"/rest/agile/1.0/sprint/48/issue": () => issuesOf(sprint?.tickets ?? [], url, site.pointsField),
-		"/rest/agile/1.0/board/12/backlog": () => issuesOf(site.backlog, url, site.pointsField),
-	}));
-
-	return answers.get(url.pathname)?.();
-};
-
-type Call = { url: URL; init: RequestInit };
-
-const serve = (over: Partial<Site> = {}): Send & { calls: Call[] } => {
-	const calls: Call[] = [];
-
-	const send: Send = async (to, init) => {
-		const url = new URL(to);
-
-		calls.push({ url, init });
-
-		const answer = answerOf({ ...SITE, ...over }, url);
-
-		return answer === undefined ? Response.json({ errorMessages: [`no ${url.pathname}`] }, { status: 404 }) : Response.json(answer);
-	};
-
-	return Object.assign(send, { calls });
-};
-
-const jiraOf = (send: Send, over: Partial<Access> = {}): Jira => createJira(async () => ({ ...ACCESS, ...over }), send);
-
-const readsOf = (calls: Call[]): number => calls.filter(({ url }) => url.pathname.endsWith("/backlog")).length;
-
-const readOf = async (over: Partial<Site> = {}) => {
-	const read = await jiraOf(serve(over)).read();
-
-	if (!read.ok) throw new Error(JSON.stringify(read.failure));
-
-	return read.value;
-};
-
-const panelFor = async (over: Partial<Site> = {}, filter: "mine" | "all" = "mine"): Promise<Panel> => panelOf({ read: await readOf(over), filter, linked: {}, ticked: new Set() });
-
-const el = <K extends Element["kind"]>(panel: Panel, id: string, kind: K): Extract<Element, { kind: K }> => {
-	const found = panel.elements[id];
-
-	if (found === undefined || !isKind(found, kind)) throw new Error(`${id} is not a ${kind}`);
-
-	return found;
-};
-
-const isKind = <K extends Element["kind"]>(element: Element, kind: K): element is Extract<Element, { kind: K }> => element.kind === kind;
-
-const last = (shown: Panel[]): Panel => {
-	const panel = shown.at(-1);
-
-	if (panel === undefined) throw new Error("nothing shown");
-
-	return panel;
-};
-
-const columnOf = (panel: Panel, key: string): string | undefined => el(panel, "board", "columns").columns.find((column) => column.cards.includes(`card-${key}`))?.title;
-
-const textOf = (panel: Panel): string[] => Object.values(panel.elements).flatMap((element) => (element.kind === "text" || element.kind === "heading" ? [element.text] : []));
-
-type Kept = { filter: "mine" | "all" | null; links: Record<string, string> };
-
-const memory = (kept: Kept = { filter: null, links: {} }, writes: unknown[] = []): Pick<Host, "filter" | "setFilter" | "links" | "setLinks" | "spawn" | "send" | "open"> => ({
-	spawn: async () => ({ id: "new" }),
-	send: async () => undefined,
-	open: async () => undefined,
-	filter: async () => kept.filter,
-	setFilter: async (filter) => void ((kept.filter = filter), writes.push(filter)),
-	links: async () => kept.links,
-	setLinks: async (links) => void ((kept.links = { ...links }), writes.push(links)),
-});
+import { ACCESS, BOARD, columnOf, driven, el, jiraOf, type Kept, last, memory, panelFor, POINTS, type Raw, raw, readOf, readsOf, serve, type Site, SPRINT, textOf, TODOS, writing } from "./site.ts";
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -174,14 +57,14 @@ describe("JR1", () => {
 	it("jr1_the_token_is_read_only_when_jira_is_read", async () => {
 		type Dollar = Parameters<typeof register>[2];
 
-		type Selected = (dollar: Dollar, request: { args: { selected: boolean } }) => Promise<void>;
+		type Selected = (dollar: Dollar, request: { args: { selected: boolean } }) => Promise<Said | void>;
 
 		const send = serve();
 		const secret = vi.fn(async () => ACCESS.apiToken);
 		const { apiToken: _, ...settings } = ACCESS;
-		const $: Dollar = { settings: { get: async () => settings, secret }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }) }, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
+		const $: Dollar = { settings: { get: async () => settings, secret }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }), worktreeState: async () => ({}) }, todos: TODOS, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
 		const hooks: Selected[] = [];
-		const on = (_event: string, _spec: { name: string } | Selected | ((dollar: Dollar, frame: { action: string; args: object }) => Promise<void>), hook?: Selected) => (hook === undefined ? {} : { hooks: hooks.push(hook) });
+		const on = (_event: string, _spec: { name: string } | Selected | ((dollar: Dollar, frame: { action: string; args: object }) => Promise<Said | void>), hook?: Selected) => (hook === undefined ? {} : { hooks: hooks.push(hook) });
 
 		vi.stubGlobal("fetch", send);
 		register(Object.assign(on, { show: async () => {} }), null, $);
@@ -191,6 +74,47 @@ describe("JR1", () => {
 
 		expect(secret).toHaveBeenCalledWith({ name: "apiToken" });
 		expect(new Headers(send.calls[0]?.init.headers).get("authorization")).toBe(`Basic ${btoa("mo@acme.test:s3cret-token")}`);
+	});
+
+	const bundled = (settings: Partial<Access>) => {
+		type Dollar = Parameters<typeof register>[2];
+
+		type Selected = (dollar: Dollar, request: { args: { selected: boolean } }) => Promise<Said | void>;
+
+		const { apiToken, ...rest } = { ...ACCESS, ...settings };
+		const shown: Panel[] = [];
+		const specs: { name: string; args?: unknown }[] = [];
+		const hooks: Selected[] = [];
+		const $: Dollar = { settings: { get: async () => rest, secret: async () => apiToken }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }), worktreeState: async () => ({}) }, todos: TODOS, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
+
+		const on = (_event: string, spec: { name: string; args?: unknown } | Selected | ((dollar: Dollar, frame: { action: string; args: object }) => Promise<Said | void>), hook?: Selected) => {
+			if (hook !== undefined && "name" in spec) specs.push(spec);
+
+			return hook === undefined ? {} : { hooks: hooks.push(hook) };
+		};
+
+		vi.stubGlobal("fetch", serve());
+		register(Object.assign(on, { show: async (panel: Panel) => void shown.push(panel) }), null, $);
+
+		return { shown, specs, select: (selected: boolean) => hooks[0]?.($, { args: { selected } }) };
+	};
+
+	it("jr27_selected_declares_its_boolean_argument", () => {
+		expect(bundled({}).specs).toContainEqual(expect.objectContaining({ name: "jira.selected", args: [{ key: "selected", type: "boolean", required: true }] }));
+	});
+
+	it("jr27_the_first_selection_shows_a_panel", async () => {
+		const ready = bundled({});
+
+		await ready.select(true);
+		expect(ready.shown).toHaveLength(1);
+		expect(JSON.stringify(ready.shown[0])).toContain("A-1");
+
+		const unset = bundled({ site: "" });
+
+		await unset.select(true);
+		expect(unset.shown).toHaveLength(1);
+		expect(JSON.stringify(unset.shown[0])).toContain("site");
 	});
 
 	it("jr1_each_failure_is_named", async () => {
@@ -371,7 +295,7 @@ describe("JR5", () => {
 		const changed = Object.keys(after.elements).filter((id) => !isDeepStrictEqual(after.elements[id], before.elements[id]));
 
 		expect(Object.keys(after.elements).toSorted()).toEqual(Object.keys(before.elements).toSorted());
-		expect(changed.toSorted()).toEqual(["card-A-2", "head"]);
+		expect(changed.toSorted()).toEqual(["card-A-2", "head", "pull-prompt"]);
 	});
 });
 
@@ -543,29 +467,6 @@ describe("JR9", () => {
 	});
 });
 
-const writing = (fail: string | null = null): Send & { calls: string[] } => {
-	const base = serve();
-	const calls: string[] = [];
-	const statuses = ["Doing", "To Do", "Code Review", "Verify", "Done"];
-
-	const send: Send = async (to, init) => {
-		const url = new URL(to);
-		const move = /^\/rest\/api\/3\/issue\/([^/]+)\/transitions$/.exec(url.pathname);
-
-		if (move !== null && init.method !== "POST") return Response.json({ transitions: statuses.map((status) => ({ id: `t-${status}`, name: `Go ${status}`, to: { name: status } })) });
-
-		const call = move !== null ? `move ${move[1]} ${String(JSON.parse(String(init.body)).transition.id).slice(2)}` : url.pathname === "/rest/agile/1.0/sprint/48/issue" && init.method === "POST" ? `add ${JSON.parse(String(init.body)).issues.join(",")}` : null;
-
-		if (call === null) return base(to, init);
-
-		calls.push(call);
-
-		return call.includes(fail ?? "\0") ? Response.json({ errorMessages: ["boom: no such transition"] }, { status: 400 }) : new Response(null, { status: 204 });
-	};
-
-	return Object.assign(send, { calls });
-};
-
 const flat = (items: readonly MenuItem[] | null | undefined): MenuItem[] => (items ?? []).flatMap((item) => (item.kind === "submenu" ? [item, ...flat(item.items)] : [item]));
 
 const menuOf = (panel: Panel, id: string): MenuItem[] => {
@@ -584,27 +485,6 @@ const actionOf = (items: readonly MenuItem[], label: string) => {
 	if (found === undefined || found.kind !== "action") throw new Error(`no ${label}`);
 
 	return found.action;
-};
-
-const driven = (exec: Send, over: Partial<Host> = {}) => {
-	const shown: Panel[] = [];
-	const spawned: { name: string; branch: string; prompt: string }[] = [];
-	const sent: { agent: string; body: string }[] = [];
-	const opened: string[] = [];
-	const store: Kept = { filter: "all", links: {} };
-
-	const board = createBoard({
-		jira: jiraOf(exec),
-		show: async (panel) => void shown.push(panel),
-		agents: async () => [{ id: "ag1", name: "Ada", state: "waiting", branch: "a-9-x" }],
-		...memory(store),
-		spawn: async (params) => (spawned.push(params), { id: "ag1" }),
-		send: async (agent, body) => void sent.push({ agent, body }),
-		open: async (url) => void opened.push(url),
-		...over,
-	});
-
-	return { board, shown, spawned, sent, opened, store };
 };
 
 describe("JR10", () => {
@@ -644,6 +524,23 @@ describe("JR11", () => {
 		const moves = flat(items).find((item) => item.kind === "submenu" && item.label === "Move to");
 
 		expect(moves?.kind === "submenu" ? labels(moves.items) : []).toEqual(["To Do", "Code Review", "Verify", "Done"]);
+	});
+
+	it("jr11_move_to_reads_no_transitions_until_the_move", async () => {
+		const send = serve();
+		const read = await jiraOf(send).read();
+
+		if (!read.ok) throw new Error(JSON.stringify(read.failure));
+
+		menuOf(panelOf({ read: read.value, filter: "all", linked: {}, ticked: new Set() }), "card-A-2");
+
+		expect(send.calls.filter(({ url }) => url.pathname.endsWith("/transitions"))).toEqual([]);
+
+		const exec = writing();
+
+		await jiraOf(exec).move("B-1", "Doing");
+
+		expect(exec.calls).toEqual(["move B-1 Doing"]);
 	});
 
 	it("jr11_move_to_moves_the_ticket", async () => {
@@ -814,5 +711,95 @@ describe("JR15", () => {
 		await board.start("A-3", {});
 
 		expect(exec.calls.filter((call) => call.startsWith("move"))).toEqual([]);
+	});
+});
+
+describe("JR26", () => {
+	const onlyDone = (exec: Send & { calls: string[] }): Send => async (to, init) => {
+		const url = new URL(to);
+
+		if (url.pathname.endsWith('/transitions') && init.method !== "POST") return Response.json({ transitions: [{ id: "t-Done", name: "Go Done", to: { name: "Done", statusCategory: { key: "done" } } }] });
+
+		return exec(to, init);
+	};
+
+	it("jr26_the_board_names_a_drop_action", async () => {
+		expect(el(await panelFor(), "board", "columns").drop).toEqual({ name: "jira.drop", args: {} });
+	});
+
+	it("jr26_a_drop_moves_the_ticket_once", async () => {
+		const exec = writing();
+		const { board } = driven(exec);
+
+		await board.select(true);
+		await board.drop("card-A-1", "progress");
+		await board.drop("card-A-1", "review");
+
+		expect(exec.calls.filter((call) => call.startsWith("move"))).toEqual(["move A-1 Doing", "move A-1 Code Review"]);
+	});
+
+	it("jr26_a_drop_arrives_as_the_extensions_click", async () => {
+		type Dollar = Parameters<typeof register>[2];
+
+		type Hook = (dollar: Dollar, frame: never) => Promise<Said | void>;
+
+		const exec = writing();
+		const $: Dollar = { settings: { get: async () => ({ site: ACCESS.site, email: ACCESS.email, projectKey: ACCESS.projectKey }), secret: async () => ACCESS.apiToken }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }), worktreeState: async () => ({}) }, todos: TODOS, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
+		const hooks = new Map<string, Hook>();
+		const on = (event: string, spec: { name: string; label: string } | Hook, hook?: Hook) => ({ hooks: hooks.has(event) ? hooks : hooks.set(event, hook ?? ("label" in spec ? async () => {} : spec)) });
+
+		vi.stubGlobal("fetch", exec);
+		register(Object.assign(on, { show: async () => {} }), null, $);
+		// SAFETY: the double stores every hook as taking `never`; each frame is the shape that hook reads.
+		await hooks.get("action")?.($, { action: "", args: { selected: true } } as never);
+		// SAFETY: as above, a click frame carries the action and args the click hook reads.
+		await hooks.get("click")?.($, { action: "jira.drop", args: { selected: true, card: "card-A-1", column: "progress" } } as never);
+
+		expect(exec.calls.filter((call) => call.startsWith("move"))).toEqual(["move A-1 Doing"]);
+	});
+
+	it("jr26_a_failed_drop_returns_the_card_and_says_failed", async () => {
+		const { board, shown } = driven(writing("move"));
+
+		await board.select(true);
+		await board.drop("card-A-1", "progress");
+
+		const panel = last(shown);
+
+		expect(columnOf(panel, "A-1")).toBe("To do");
+		expect(textOf(panel).join()).toContain("boom: no such transition");
+	});
+
+	it("jr26_a_drop_no_transition_allows_names_the_options", async () => {
+		const { board, shown } = driven(onlyDone(writing()));
+
+		await board.select(true);
+		await board.drop("card-A-1", "progress");
+
+		const panel = last(shown);
+
+		expect(columnOf(panel, "A-1")).toBe("To do");
+		expect(textOf(panel).join()).toContain("A-1 cannot move to In progress; it can move to Done");
+	});
+
+	it("jr26_a_drop_on_the_own_column_sends_nothing", async () => {
+		const exec = writing();
+		const { board } = driven(exec);
+
+		await board.select(true);
+		await board.drop("card-A-1", "todo");
+
+		expect(exec.calls.filter((call) => call.startsWith("move"))).toEqual([]);
+	});
+
+	it("jr26_no_read_of_transitions_before_the_drop", async () => {
+		const asked: string[] = [];
+		const exec = writing();
+		const { board } = driven(async (to, init) => (asked.push(new URL(to).pathname), exec(to, init)));
+
+		await board.select(true);
+		await board.filter("all");
+
+		expect(asked.filter((path) => path.includes("transitions"))).toEqual([]);
 	});
 });

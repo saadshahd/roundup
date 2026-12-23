@@ -5,7 +5,6 @@ import { HumConfig, Kind } from "../src/schema.ts";
 
 const read = (file: string) => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
 
-/** [state, result, the step the kind names next] */
 const STEPS = {
 	check: [
 		["building", "done", "checking"],

@@ -473,3 +473,105 @@ async fn a16_a_workstreams_failed_delete_leaves_its_children_under_it() {
     assert_eq!(tree[0].id, child);
     assert_eq!(tree[0].parent, None);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ae11666c_agent_tree_answers_while_removal_git_runs() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let tools = tempfile::tempdir().unwrap();
+    let real = String::from_utf8(
+        rpc::busy::command("which")
+            .arg("git")
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let wrapper = tools.path().join("git");
+    std::fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\n\
+             if [ \"$1 $2\" = \"worktree remove\" ]; then sleep 0.6; fi\n\
+             exec {} \"$@\"\n",
+            real.trim()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut path = std::ffi::OsString::from(tools.path());
+    path.push(":");
+    path.push(std::env::var_os("PATH").unwrap());
+    let git = crate::worktree::Git::with_path(path);
+    for args in [
+        vec!["init", "-q", "-b", "main"],
+        vec!["config", "user.email", "ae@example.com"],
+        vec!["config", "user.name", "AE"],
+        vec!["commit", "-q", "--allow-empty", "-m", "AE"],
+    ] {
+        assert!(
+            rpc::busy::command("git")
+                .args(&args)
+                .current_dir(dir.path())
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    let plan = git.plan(dir.path(), "ae").unwrap();
+    let worktree = git.provision(dir.path(), &plan).unwrap();
+    let shared = {
+        let Ok(mut shared) = Arc::try_unwrap(shared) else {
+            panic!("a second holder of Shared");
+        };
+        shared.git = git;
+        Arc::new_cyclic(|me| {
+            shared.me = me.clone();
+            shared
+        })
+    };
+    let id = running_agent(&shared, None);
+    shared
+        .rail()
+        .set_worktree(
+            crate::rail::agent_id(&id).unwrap(),
+            &contracts::agent::Worktree {
+                path: worktree.path.display().to_string(),
+                branch: worktree.branch.clone(),
+                base: worktree.base.clone(),
+                adopted: false,
+            },
+            None,
+        )
+        .unwrap();
+    let db = rusqlite::Connection::open(dir.path().join("agents.db")).unwrap();
+    db.execute_batch("CREATE TRIGGER fail_delete BEFORE DELETE ON nodes BEGIN SELECT RAISE(ABORT,'delete refused'); END;").unwrap();
+
+    let started = std::time::Instant::now();
+    let mut removal = tokio::spawn({
+        let shared = Arc::clone(&shared);
+        let id = id.clone();
+        async move { shared.remove(Actor::user(), &id).await }
+    });
+    let mut slowest = Duration::ZERO;
+    let mut every = tokio::time::interval(Duration::from_millis(5));
+    let removal = loop {
+        tokio::select! {
+            done = &mut removal => break done,
+            _ = every.tick() => {
+                let asked = std::time::Instant::now();
+                assert_eq!(shared.tree().unwrap().len(), 1);
+                slowest = slowest.max(asked.elapsed());
+            }
+        }
+    };
+    let error = removal.unwrap().unwrap_err();
+
+    assert_eq!(error.code, rpc::code::INTERNAL);
+    assert!(
+        started.elapsed() >= Duration::from_millis(500),
+        "the restore never ran slow"
+    );
+    assert!(slowest < Duration::from_millis(50), "tree took {slowest:?}");
+    assert_eq!(shared.tree().unwrap().len(), 1);
+}

@@ -79,6 +79,7 @@ pub fn locked(queue: &Path) -> io::Result<fs::File> {
     Ok(lock)
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub fn lock_within(file: &fs::File) -> io::Result<()> {
     let waiter = file.try_clone()?;
     let (sent, answer) = std::sync::mpsc::channel();
@@ -147,12 +148,56 @@ pub fn pending_of(queue: &Path, mut wanted: impl FnMut(&str) -> bool) -> io::Res
 
 /// MC23: delete item `id`, once whoever applies it has acked.
 pub fn remove(queue: &Path, id: &str) -> io::Result<()> {
+    release(queue, id)?;
     match fs::remove_file(queue.join(id)) {
         Ok(()) => {}
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(err) => return Err(err),
     }
     fs::File::open(queue)?.sync_all()
+}
+
+pub const SET_ASIDE: &str = "set-aside";
+
+const DEATHS: u32 = 2;
+
+fn hand_mark(queue: &Path, id: &str) -> PathBuf {
+    queue.join(format!(".hand.{id}"))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Hand {
+    Marked,
+    SetAside,
+}
+
+pub fn hold(queue: &Path, id: &str) -> io::Result<Hand> {
+    let mark = hand_mark(queue, id);
+    let deaths: u32 = match fs::read_to_string(&mark) {
+        Ok(text) => text.trim().parse().unwrap_or(1),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => 0,
+        Err(err) => return Err(err),
+    };
+    if deaths >= DEATHS {
+        let folder = queue.join(SET_ASIDE);
+        fs::create_dir_all(&folder)?;
+        fs::rename(queue.join(id), folder.join(id))?;
+        fs::remove_file(&mark)?;
+        fs::File::open(queue)?.sync_all()?;
+        return Ok(Hand::SetAside);
+    }
+    let mut file = fs::File::create(&mark)?;
+    file.write_all((deaths + 1).to_string().as_bytes())?;
+    file.sync_data()?;
+    fs::File::open(queue)?.sync_all()?;
+    Ok(Hand::Marked)
+}
+
+pub fn release(queue: &Path, id: &str) -> io::Result<()> {
+    match fs::remove_file(hand_mark(queue, id)) {
+        Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
 }
 
 /// OC8711i: a Spool folder untouched for this long belongs to a Daemon that never came back.
@@ -178,9 +223,22 @@ pub fn expire(root: &Path, own: &Path, window: std::time::Duration) -> io::Resul
             .metadata()
             .and_then(|meta| meta.modified())
             .is_ok_and(|written| written < cutoff);
-        if stale && fs::remove_dir_all(&path).is_ok() {
+        if stale && discard(&path) {
             removed += 1;
         }
     }
     Ok(removed)
+}
+
+fn discard(folder: &Path) -> bool {
+    if !folder.join(SET_ASIDE).is_dir() {
+        return fs::remove_dir_all(folder).is_ok();
+    }
+    let Ok(names) = fs::read_dir(folder) else {
+        return false;
+    };
+    names
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_name() != SET_ASIDE)
+        .all(|entry| fs::remove_file(entry.path()).is_ok())
 }

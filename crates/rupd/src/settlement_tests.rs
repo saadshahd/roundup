@@ -687,3 +687,43 @@ async fn sw11629c_a_reported_job_is_still_cleared_and_stopped() {
             .all(|n| n["id"] != json!(job))
     );
 }
+
+#[tokio::test]
+async fn sc12023a_a_spawned_child_holds_the_settle_until_its_first_turn_ends() {
+    let run = Run::start().await;
+    let done = run.consult().await;
+    run.stop(&done).await;
+    let child = run.consult().await;
+    let attempt = run.attempt(&child).await;
+    call(
+        &run.daemon,
+        "agent.signal",
+        json!({"id": child, "attempt": attempt, "payload": {"hook_event_name":"SessionStart","session_id":CONVERSATION,"source":"startup"}}),
+    )
+    .await;
+    run.pass().await;
+    run.pass().await;
+    assert!(run.notes("[settled]").await.is_empty());
+    assert!(run.notes("[stopped]").await.is_empty());
+    run.stop(&child).await;
+    run.pass().await;
+    run.pass().await;
+    assert_eq!(run.notes("[settled]").await.len(), 1);
+}
+
+#[tokio::test]
+async fn sc12023b_a_child_that_starts_before_the_send_holds_the_note() {
+    let run = Run::start().await;
+    let done = run.consult().await;
+    run.stop(&done).await;
+    let reader = run.daemon.reader();
+    let messages = run.daemon.sender.get().unwrap().clone();
+    let stale = reader.load_state().await.unwrap();
+    let late = run.consult().await;
+    settle_all(&reader, &messages, &run.store, &stale).await;
+    assert!(run.notes("[settled]").await.is_empty());
+    run.stop(&late).await;
+    run.pass().await;
+    run.pass().await;
+    assert_eq!(run.notes("[settled]").await.len(), 1);
+}

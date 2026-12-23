@@ -62,7 +62,6 @@ const setup = (kind: "feature" | "docs", changed: { paths: string[]; size?: numb
 	return { runs: createRuns(host, library), spawns, calls, asks, agent: () => `agent-${at}` };
 };
 
-/** Drives a feature Todo to its checks: ideate, shape, plan, build. */
 const toChecks = async (t: ReturnType<typeof setup>) => {
 	await t.runs.owned(1);
 	await t.runs.reported({ agent: t.agent(), event: "agreed" });

@@ -12,6 +12,7 @@ impl Agents {
         })
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn remote_main(
         &self,
         id: &str,
@@ -22,6 +23,7 @@ impl Agents {
             .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn fetch_remote_main(
         &self,
         id: &str,

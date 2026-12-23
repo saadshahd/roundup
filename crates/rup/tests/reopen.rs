@@ -64,7 +64,7 @@ async fn u4547e_reparenting_survives_reopen() {
         mode_agent
             .request(
                 "agent.spawn",
-                json!({"cwd": project.dir.path(), "name": "Mode child", "prompt": null, "parent": mode.id, "role": "job"}),
+                json!({"cwd": project.dir.path(), "name": "Mode child", "engine": "claude-code", "prompt": null, "parent": mode.id, "role": "job"}),
             )
             .await
             .unwrap(),

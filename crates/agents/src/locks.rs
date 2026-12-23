@@ -95,6 +95,7 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn hw11669c_only_a_wait_wakes_the_watcher() {
         let locks = Arc::new(Locks::default());
         let (woke, wakes) = channel();

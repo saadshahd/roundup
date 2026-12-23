@@ -91,6 +91,7 @@ fn af13_a_call_with_no_daemon_is_held_on_disk() {
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn af13_held_calls_are_handed_over_when_rupd_answers_and_the_file_goes() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
@@ -109,6 +110,7 @@ async fn af13_held_calls_are_handed_over_when_rupd_answers_and_the_file_goes() {
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn af13_a_failed_handover_keeps_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");

@@ -726,14 +726,6 @@ fn repeats_report(child: NodeRef<'_>, meta: &str, from: &impl View, pushed: &Dig
     })
 }
 
-fn is_agent(node: &RailNode) -> bool {
-    match node.kind() {
-        NodeKind::Group | NodeKind::Extension => false,
-        NodeKind::Agent => true,
-        NodeKind::Workstream => node.attempt().is_some(),
-    }
-}
-
 fn entry(
     child: NodeRef<'_>,
     meta: &str,
@@ -746,17 +738,25 @@ fn entry(
     };
     let told = from.latest_message(child.id, meta);
     let end = end && child.is_end();
-    let final_reply = (!end)
-        .then(|| final_text(child, from))
-        .flatten()
-        .filter(|(_, _, ended, _)| told.is_none_or(|message| message.at <= *ended));
+    let final_reply = if end {
+        reply_of(child, from)
+    } else {
+        final_text(child, from)
+    }
+    .filter(|(_, _, ended, _)| told.is_none_or(|message| message.at <= *ended));
     let last = match (told, end) {
         (Some(message), true) => message.body,
-        (None, true) => NO_FINDING,
+        (None, true) => final_reply
+            .and_then(|(_, _, _, text)| text.lines().next())
+            .unwrap_or(NO_FINDING),
         (Some(message), false) => message.body.lines().next().unwrap_or_default(),
         (None, false) => status.label.as_str(),
     };
-    let last = final_reply.map_or(last, |(_, _, _, text)| text.as_str());
+    let last = if end {
+        last
+    } else {
+        final_reply.map_or(last, |(_, _, _, text)| text.as_str())
+    };
     let stuck = (!end)
         .then(|| from.undelivered_of(child.id))
         .flatten()
@@ -849,6 +849,10 @@ fn final_text<'a>(
     if child.is_end() {
         return None;
     }
+    reply_of(child, from)
+}
+
+fn reply_of<'a>(child: NodeRef<'_>, from: &'a impl View) -> Option<&'a (String, i64, i64, String)> {
     let text = from.completed_of(child.id)?;
     if !text.0.starts_with(&format!("{}:", child.attempt?)) {
         return None;
@@ -910,11 +914,17 @@ mod cne1_tests;
 #[cfg(test)]
 mod dtc7_tests;
 #[cfg(test)]
+mod ended_reply_tests;
+#[cfg(test)]
 mod link_tests;
 #[cfg(test)]
 mod reopen_tests;
 #[cfg(test)]
+mod se12064a_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tw2_tests;
 #[cfg(test)]
 mod u7946_tests;
 

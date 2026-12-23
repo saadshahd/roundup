@@ -169,20 +169,23 @@ struct Runs {
     check_runs: Vec<Run>,
 }
 #[derive(Deserialize)]
-struct Run {
+pub(crate) struct Run {
     id: u64,
-    name: String,
-    status: String,
-    conclusion: Option<String>,
+    pub(crate) name: String,
+    pub(crate) status: String,
+    pub(crate) conclusion: Option<String>,
+    pub(crate) html_url: Option<String>,
+    pub(crate) details_url: Option<String>,
 }
 #[derive(Deserialize)]
 struct Statuses {
     statuses: Vec<Status>,
 }
 #[derive(Deserialize)]
-struct Status {
-    context: String,
-    state: String,
+pub(crate) struct Status {
+    pub(crate) context: String,
+    pub(crate) state: String,
+    pub(crate) target_url: Option<String>,
 }
 #[derive(Deserialize)]
 struct Rule {
@@ -201,6 +204,31 @@ struct RuleCheck {
     context: String,
 }
 
+pub(crate) fn reported(runs: &[u8], statuses: &[u8]) -> Option<(Vec<Run>, Vec<Status>)> {
+    let runs: Runs = serde_json::from_slice(runs).ok()?;
+    let statuses: Statuses = serde_json::from_slice(statuses).ok()?;
+    let mut latest: BTreeMap<String, Run> = BTreeMap::new();
+    for run in runs.check_runs {
+        if latest.get(&run.name).is_none_or(|kept| kept.id < run.id) {
+            latest.insert(run.name.clone(), run);
+        }
+    }
+    Some((latest.into_values().collect(), statuses.statuses))
+}
+
+pub(crate) fn required_names(rules: &[u8]) -> Option<Vec<String>> {
+    let rules: Vec<Rule> = serde_json::from_slice(rules).ok()?;
+    Some(
+        rules
+            .into_iter()
+            .filter(|rule| rule.kind == "required_status_checks")
+            .flat_map(|rule| rule.parameters.map(|p| p.required_status_checks))
+            .flatten()
+            .map(|check| check.context)
+            .collect(),
+    )
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Bucket {
     Pass,
@@ -211,16 +239,9 @@ enum Bucket {
 }
 
 fn buckets(runs: &[u8], statuses: &[u8]) -> Result<Vec<(String, Option<Bucket>)>, Gap> {
-    let runs: Runs = serde_json::from_slice(runs).map_err(|_| Gap::ReadFailed)?;
-    let statuses: Statuses = serde_json::from_slice(statuses).map_err(|_| Gap::ReadFailed)?;
-    let mut latest: BTreeMap<String, Run> = BTreeMap::new();
-    for run in runs.check_runs {
-        if latest.get(&run.name).is_none_or(|kept| kept.id < run.id) {
-            latest.insert(run.name.clone(), run);
-        }
-    }
-    let mut buckets: Vec<(String, Option<Bucket>)> = latest
-        .into_values()
+    let (runs, statuses) = reported(runs, statuses).ok_or(Gap::ReadFailed)?;
+    let mut buckets: Vec<(String, Option<Bucket>)> = runs
+        .into_iter()
         .map(|run| {
             let bucket = match (run.status.as_str(), run.conclusion.as_deref()) {
                 ("completed", Some("success")) => Some(Bucket::Pass),
@@ -238,7 +259,7 @@ fn buckets(runs: &[u8], statuses: &[u8]) -> Result<Vec<(String, Option<Bucket>)>
             (run.name, bucket)
         })
         .collect();
-    buckets.extend(statuses.statuses.into_iter().map(|status| {
+    buckets.extend(statuses.into_iter().map(|status| {
         let bucket = match status.state.as_str() {
             "success" => Some(Bucket::Pass),
             "failure" | "error" => Some(Bucket::Fail),
@@ -293,16 +314,9 @@ fn required(
     if pull.head.sha.is_empty() {
         return Err(Gap::ReadFailed);
     }
-    let rules: Vec<Rule> = serde_json::from_slice(rules).map_err(|_| Gap::ReadFailed)?;
-    let names: BTreeSet<String> = rules
+    let names: BTreeSet<String> = required_names(rules)
+        .ok_or(Gap::ReadFailed)?
         .into_iter()
-        .filter(|rule| rule.kind == "required_status_checks")
-        .flat_map(|rule| {
-            rule.parameters
-                .map(|p| p.required_status_checks)
-                .unwrap_or_default()
-        })
-        .map(|check| check.context)
         .collect();
     if names.is_empty() {
         return Err(Gap::NoRequiredChecks);
@@ -396,6 +410,7 @@ fn run(gh: &Path, dir: &Path, args: &[&str], deadline: Instant) -> Result<Output
     rpc::busy::counted(&mut command, |command| wait_for(command, deadline))
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn wait_for(command: &mut Command, deadline: Instant) -> Result<Output, Gap> {
     let mut child = command.spawn().map_err(|err| match err.kind() {
         std::io::ErrorKind::NotFound => Gap::GhMissing,

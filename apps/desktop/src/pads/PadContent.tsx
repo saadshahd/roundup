@@ -201,7 +201,6 @@ const PadBody = (props: {
     actionFailure.clear();
   };
 
-  /** The baseline always moves to the last loaded or saved text, even mid-edit, so a later dirty-check stays correct; the field itself only follows while the user is not typing, or their keystrokes would vanish. */
   const adopt = (next: Pad) => {
     setPad({ ...next });
     sourceRevision = next.revision;
@@ -235,7 +234,6 @@ const PadBody = (props: {
         return;
       }
 
-      // Its RPC reply owns acknowledgement; an echo must not erase an undo back to the old baseline. An unseen outside edit stays a conflict.
       const sending = cycle.send(deleted() && pad().text !== origin() ? { kind: "back", unseen: { actor: "unknown", version: cycle.next() } } : { kind: "back" });
 
       if (current.revision === pad().revision) return;
@@ -255,7 +253,6 @@ const PadBody = (props: {
   );
 
   onCleanup(() => {
-    // Snapshot before the lazy editor is destroyed; any queued write keeps this Pad's name and RPC connection.
     capture();
     finalDraft = currentDraft();
     closed = true;
@@ -265,13 +262,15 @@ const PadBody = (props: {
     if (!deleted() && message) props.onLateFailure(message);
   });
 
+  const report = (message: string, source?: "source-mapping") => {
+    if (closed) props.onLateFailure(message);
+    else actionFailure.show(message, source);
+  };
+
   const act = async (work: () => Promise<void>) => {
     const message = await failureOf(work);
 
-    if (message === null) return;
-
-    if (closed) props.onLateFailure(message);
-    else actionFailure.show(message);
+    if (message !== null) report(message);
   };
 
   const refuse = async (thrown: Error) => {
@@ -300,10 +299,7 @@ const PadBody = (props: {
 
       if (text === null) {
         cycle.send({ kind: "skipped" });
-        const message = copy.padSourceMappingFailed;
-
-        if (closed) props.onLateFailure(message);
-        else actionFailure.show(message, "source-mapping");
+        report(copy.padSourceMappingFailed, "source-mapping");
 
         return;
       }
@@ -378,7 +374,6 @@ const PadBody = (props: {
       actionFailure.clear();
       props.onFailureCleared?.();
       await list.reload();
-      // A deletion event can remove the focused Delete button before its reply closes the Drawer.
       focus(() => { if (document.activeElement === document.body) close?.focus({ preventScroll: true }); });
       props.surface.close(source);
       queueMicrotask(() => connected.drafts.undo.handoff(`pad:${destination.object}`, historyRegion(document.activeElement)));
@@ -437,8 +432,6 @@ const PadBody = (props: {
         return;
       }
 
-      // pad.read identifies the original but cannot acknowledge a particular write.
-      // Even identical current bytes could be another writer's; retain unknown snapshots.
       actionFailure.show(copy.draftStatus.unknown);
 
       return;
@@ -450,7 +443,6 @@ const PadBody = (props: {
   });
 
   const useTheirs = () => {
-    // The draft goes first: settling the editor must not keep a new one for discard to take.
     const discarded = field.discard();
     setInvalid(false); settle(pad());
 

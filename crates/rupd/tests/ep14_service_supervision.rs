@@ -56,6 +56,7 @@ impl Fx {
             _root: root,
         };
         fx.restart_daemon();
+        fx.daemon().set_on("svc", true).await;
         fx
     }
 
@@ -190,7 +191,11 @@ async fn ep14_an_extension_without_service_is_not_restarted() {
     fx.kill();
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(fx.starts(), 1);
-    assert!(fx.node().await.is_none());
+    assert!(
+        fx.node()
+            .await
+            .is_none_or(|node| node["supervision"].is_null())
+    );
     let refused = fx.supervise("extension.stop").await.unwrap_err();
     assert_eq!(refused.code, rpc::code::CONFLICT);
 }

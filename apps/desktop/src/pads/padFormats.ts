@@ -28,34 +28,26 @@ export const calloutKinds = Object.values(copy.calloutKinds);
 
 export const padColours = ["blue", "green", "purple", "red", "amber"] as const;
 
-const transform = (node: MarkdownNode) => {
-  const nodes = node.children;
+const readCallout = (node: MarkdownNode, nodes: MarkdownNode[]) => {
+  const first = nodes[0]?.children?.[0];
 
-  if (!nodes) return;
+  if (first?.type !== "text" || first.value == null) return;
+  const match = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\n|$)/.exec(String(first.value));
 
-  if (node.type === "blockquote") {
-    const first = nodes[0]?.children?.[0];
+  if (!match) return;
+  node.type = "padCallout";
+  node.kind = match[1];
+  first.value = String(first.value).slice(match[0].length);
 
-    if (first?.type === "text" && first.value != null) {
-      const match = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\n|$)/.exec(String(first.value));
+  if (first.value) return;
+  nodes[0]!.children!.shift();
 
-      if (match) {
-        node.type = "padCallout";
-        node.kind = match[1];
-        first.value = String(first.value).slice(match[0].length);
+  if (nodes[0]!.children![0]?.type === "break") nodes[0]!.children!.shift();
 
-        if (!first.value) {
-          nodes[0]!.children!.shift();
+  if (nodes.length > 1 && nodes[0]!.children!.length === 0) nodes.shift();
+};
 
-          // Crepe separates the marker's newline; retaining that break adds a blank line on save.
-          if (nodes[0]!.children![0]?.type === "break") nodes[0]!.children!.shift();
-
-          if (nodes.length > 1 && nodes[0]!.children!.length === 0) nodes.shift();
-        }
-      }
-    }
-  }
-
+const pairInlineFormats = (nodes: MarkdownNode[]) => {
   for (let i = 0; i < nodes.length; i++) {
     const opening = nodes[i];
 
@@ -70,7 +62,15 @@ const transform = (node: MarkdownNode) => {
     if (end < 0) continue;
     nodes.splice(i, end - i + 1, { type: highlight ? "padHighlight" : "padColour", colour: colour?.[1], children: nodes.slice(i + 1, end) });
   }
+};
 
+const transform = (node: MarkdownNode) => {
+  const nodes = node.children;
+
+  if (!nodes) return;
+
+  if (node.type === "blockquote") readCallout(node, nodes);
+  pairInlineFormats(nodes);
   nodes.forEach(transform);
 };
 
