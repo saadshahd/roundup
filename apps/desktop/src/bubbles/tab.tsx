@@ -19,7 +19,7 @@ import { markRenamed, RenameMark, RenameShell } from "../ui/RenameShell";
 import { ProgramStatusMark, tabLabel } from "../terminal/programStatus";
 import { age } from "../shelf/Age";
 import { useDisplayNow } from "../state/clock";
-import { provideFocusTarget } from "../keys/focus";
+import { focusTarget, provideFocusTarget } from "../keys/focus";
 import { copy } from "./copy";
 
 const onWindowBlur = (leave: () => void) => {
@@ -77,13 +77,17 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
   // oxlint-disable-next-line solid/reactivity
   const { props, connected, schema, drafts, records, editing, setEditing, shown, nameFor, placeOf, toggleMinimised, readOnly, rename, setFailure, clearItemFailure, lastTarget, close, bubbleMenus } = tabProps.ctx;
   const { rail, app } = connected;
-  const id = tabProps.id;
+  const id = untrack(() => tabProps.id);
   const terminal = () => shown().find((candidate) => candidate.id === id)!;
 
   const name = () => nameFor(terminal());
   const [nameRef, nameCut] = createCut();
   let closeButton: HTMLButtonElement | undefined;
   provideFocusTarget(`bubble.${id}.close`, () => closeButton);
+  let tabButton: HTMLElement | undefined;
+  provideFocusTarget(`bubble.${id}.tab`, () => tabButton);
+  let pair: HTMLDivElement | undefined;
+  provideFocusTarget(`bubble.${id}.pair`, () => pair);
   let destination = Object.freeze({ surface: "bubbles", object: untrack(() => terminal().incarnation), recipient: id });
   createEffect(createMemo(() => editing()?.id === id), editingHere => editingHere ? drafts.editor(destination) : undefined);
   const current = () => records().filter(draft => draft.destination.object === terminal().incarnation && draft.destination.recipient === id && draft.status === "draft").at(-1);
@@ -167,7 +171,7 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
     return status ? `${tabLabel(name(), status)} · ${age(status.since, now())}` : name();
   };
 
-  const tab = () => document.querySelector<HTMLElement>(`button.terminal-tab[data-bubble="${id}"]`);
+  const tab = () => focusTarget(`bubble.${id}.tab`) ?? null;
 
   const copied = createCopyFeedback();
   createEffect(createMemo(() => terminal().incarnation), copied.reset);
@@ -188,11 +192,11 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
   onCleanup(() => bubbleMenus.delete(id));
 
   return <>
-    <FlatTab class="terminal-tab-pair" onContextMenu={menu} selected={!placeOf(id).min} data-bubble={id}>
+    <FlatTab class="terminal-tab-pair" onContextMenu={menu} selected={!placeOf(id).min} data-bubble={id} ref={(element: HTMLDivElement) => { pair = element; }}>
       <Show when={editing()?.id === id ? editing() : null} keyed fallback={
         <Tip kind="changing" class="ink-tip terminal-tab-tip" content={<span class="terminal-tab-tip-label">{tip()}</span>} cut={() => nameCut() || !!terminal().status}>
           {(trigger) => (
-            <button {...trigger({ onClick: () => toggleMinimised(id) })} type="button" data-button="quiet" data-reads={!placeOf(id).min ? "text" : undefined} class="terminal-tab" data-bubble={id}
+            <button {...trigger({ ref: element => { tabButton = element; }, onClick: () => toggleMinimised(id) })} type="button" data-button="quiet" data-reads={!placeOf(id).min ? "text" : undefined} class="terminal-tab" data-bubble={id}
               aria-label={tabLabel(name(), terminal().status)} aria-describedby={!terminal().status && props.screens.unseen(id) ? `terminal-state-${id}` : undefined} aria-pressed={placeOf(id).min ? "false" : "true"}
               onDblClick={() => start()}>
               <span class="terminal-tab-name" ref={nameRef}>{copied.copied() ? copy.copied : name()}</span>

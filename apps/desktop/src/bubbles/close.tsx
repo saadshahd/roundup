@@ -64,7 +64,7 @@ export const createTerminalClose = (connected: ConnectedProject, shown: Accessor
       if (mounted && controlHadFocus) queueMicrotask(() => focus(() => {
         const remaining = shown();
         const nextId = remaining.find((terminal) => Number(terminal.id) > Number(id))?.id ?? remaining.at(-1)?.id;
-        const control = nextId === undefined ? focusTarget("terminal.new") : document.querySelector<HTMLElement>(`.terminal-tab[data-bubble="${nextId}"]`);
+        const control = nextId === undefined ? focusTarget("terminal.new") : focusTarget(`bubble.${nextId}.tab`);
         control?.focus();
       }));
     } catch (thrown) {
