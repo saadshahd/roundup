@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::agent::{self, fold};
+use crate::core::here;
 use crate::tool_git::ToolGit;
 
 impl Observation {
@@ -72,11 +73,16 @@ impl Drop for State {
 }
 
 impl Shared {
-    pub(super) fn follow_transcript(&self, id: &str, payload: &serde_json::Value) {
+    pub(super) async fn follow_transcript(self: &Arc<Self>, id: &str, payload: &serde_json::Value) {
+        let owner = id.to_owned();
         let accepted = self
-            .runs()
-            .slot(id)
-            .is_some_and(|slot| !matches!(slot, Slot::Gone));
+            .on_core(here!(), move |shared| {
+                shared
+                    .runs()
+                    .slot(&owner)
+                    .is_some_and(|slot| !matches!(slot, Slot::Gone))
+            })
+            .await;
         if accepted {
             let me = self.me.clone();
             self.events.inbox.grown.get_or_init(|| {
@@ -131,19 +137,30 @@ impl Shared {
         }
     }
 
-    pub(super) fn channel_up(&self, actor: &Actor, id: &str) -> Result<(), RpcError> {
-        self.rail().node(crate::rail::agent_id(id)?)?;
-        if actor.kind != ActorKind::Agent || actor.id != id {
-            return Err(RpcError::forbidden(format!(
-                "only {} may report its Channel",
-                self.rail().name_or_gone(id)?
-            )));
-        }
-        let attempt = self.runs().slot(id).map(|slot| slot.attempt().to_owned());
-        if let Some(attempt) = attempt {
-            self.set_channel(actor.clone(), id, &attempt, Channel::Up);
-        }
-        Ok(())
+    pub(super) async fn channel_up(
+        self: &Arc<Self>,
+        actor: &Actor,
+        id: &str,
+    ) -> Result<(), RpcError> {
+        let (actor, id) = (actor.clone(), id.to_owned());
+        self.on_core(here!(), move |shared| {
+            shared.rail().node(crate::rail::agent_id(&id)?)?;
+            if actor.kind != ActorKind::Agent || actor.id != id {
+                return Err(RpcError::forbidden(format!(
+                    "only {} may report its Channel",
+                    shared.rail().name_or_gone(&id)?
+                )));
+            }
+            let attempt = shared
+                .runs()
+                .slot(&id)
+                .map(|slot| slot.attempt().to_owned());
+            if let Some(attempt) = attempt {
+                shared.set_channel(actor, &id, &attempt, Channel::Up);
+            }
+            Ok(())
+        })
+        .await
     }
 
     pub(super) fn channel_pending(&self, id: &str) -> bool {
