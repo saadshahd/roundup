@@ -62,6 +62,11 @@ pub(super) struct ClosedPreparation {
     pub copy: Option<Vec<u8>>,
 }
 
+const UNDELIVERED: &str = "SELECT r.agent,d.cause FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
+     WHERE d.state IN ('refused','uncertain') AND d.cause IS NOT NULL
+     AND d.id=(SELECT MAX(l.id) FROM instruction_deliveries l JOIN instruction_revisions q ON q.revision=l.revision WHERE q.agent=r.agent)
+     ORDER BY d.id";
+
 impl Rail {
     pub fn open(path: &Path) -> Result<Self, OpenError> {
         let mut db = Connection::open(path)?;
@@ -423,12 +428,7 @@ impl Rail {
 
     /// U7946b: Rail id to the cause of its first prompt's delivery, for each one that did not land.
     pub(super) fn undelivered_prompts(&self) -> Result<Vec<(String, String)>, StoreError> {
-        let mut query = self.db.prepare(
-            "SELECT r.agent,d.cause FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
-             WHERE d.state IN ('refused','uncertain') AND d.cause IS NOT NULL
-             AND d.id=(SELECT MAX(l.id) FROM instruction_deliveries l JOIN instruction_revisions q ON q.revision=l.revision WHERE q.agent=r.agent)
-             ORDER BY d.id",
-        )?;
+        let mut query = self.db.prepare_cached(UNDELIVERED)?;
         let rows = query
             .query_map([], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
