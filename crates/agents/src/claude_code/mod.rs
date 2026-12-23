@@ -388,7 +388,10 @@ impl ClaudeCode {
                 self.star_parked_since.get_or_insert(now);
                 None
             }
-            '✳' if kind == Some(Kind::Working) => self.settle(Kind::Idle, "idle".into()),
+            '✳' if kind == Some(Kind::Working) => {
+                self.lapsed_start = self.starting_unsignalled();
+                self.settle(Kind::Idle, "idle".into())
+            }
             _ => None,
         }
     }
@@ -835,10 +838,8 @@ impl ClaudeCode {
             }
             Observation::Signal(payload)
                 if self.pre_question
-                    && matches!(
-                        payload.get("hook_event_name").and_then(Value::as_str),
-                        Some("SessionStart" | "SessionEnd" | "Stop")
-                    ) =>
+                    && payload.get("hook_event_name").and_then(Value::as_str)
+                        != Some("UserPromptSubmit") =>
             {
                 None
             }
