@@ -837,7 +837,7 @@ impl ClaudeCode {
                 if self.pre_question
                     && matches!(
                         payload.get("hook_event_name").and_then(Value::as_str),
-                        Some("SessionStart" | "SessionEnd" | "Stop")
+                        Some("SessionStart" | "SessionEnd" | "Stop" | "PreToolUse" | "PostToolUse")
                     ) =>
             {
                 None
