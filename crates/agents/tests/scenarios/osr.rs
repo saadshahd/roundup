@@ -11,9 +11,9 @@ use crate::common::{Fixture, until_file};
 use crate::ise8838::idle_job;
 use crate::resume::CONVERSATION;
 
-pub(crate) const LINE: &str =
+const LINE: &str =
     "roundup quit and ended your last turn; the user did not interrupt you. Go on with your order.";
-pub(crate) fn first_paste() -> String {
+fn first_paste() -> String {
     format!("\x1b[200~{LINE}\x1b[201~\r")
 }
 
