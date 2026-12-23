@@ -154,7 +154,7 @@ impl Shared {
             retry_enter: true,
         };
         let taken_back = self.wiring.take_back(note).await.unwrap_or_else(|err| {
-            log::warn!("agents: the held note of {id} was not taken back: {err}");
+            log::warn!("agents: the waiting note of {id} was not taken back: {err}");
             false
         });
         let typed = self
