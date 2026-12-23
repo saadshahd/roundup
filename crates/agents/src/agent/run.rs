@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use contracts::agent::{EndedBy, Ordinal, RunEnd, StatusEvent};
 use contracts::{Actor, EventData, Kind, Status};
-use rpc::{Bus, RpcError};
+use rpc::RpcError;
 use serde_json::Value;
 use tokio::sync::{oneshot, watch};
 
@@ -822,30 +822,20 @@ impl Run {
         status
     }
 
-    pub(crate) fn publish(
-        &mut self,
-        bus: &Bus,
-        actor: Actor,
-        id: &str,
-        status: Status,
-    ) -> Result<(), RpcError> {
+    pub(crate) fn status_event(&mut self, id: &str, status: Status) -> Result<EventData, RpcError> {
         let status = self.until_first_turn(status);
         self.status_revision = self
             .status_revision
             .next()
             .ok_or_else(|| RpcError::internal("Status revision exhausted"))?;
-        bus.emit(
-            actor,
-            EventData::AgentStatus(Box::new(StatusEvent {
-                ended: self.ended(),
-                end: self.end.clone(),
-                id: id.to_owned(),
-                attempt: self.attempt.clone(),
-                status_revision: self.status_revision.clone(),
-                status,
-            })),
-        );
-        Ok(())
+        Ok(EventData::AgentStatus(Box::new(StatusEvent {
+            ended: self.ended(),
+            end: self.end.clone(),
+            id: id.to_owned(),
+            attempt: self.attempt.clone(),
+            status_revision: self.status_revision.clone(),
+            status,
+        })))
     }
 
     pub(crate) fn status_revision(&self) -> &Ordinal {
@@ -868,11 +858,7 @@ mod b56_tests {
     }
 
     fn published(run: &mut Run, kind: Kind) -> Kind {
-        let bus = Bus::new();
-        let mut live = bus.subscribe();
-        run.publish(&bus, Actor::daemon(), "1", status(kind))
-            .unwrap();
-        match live.try_recv().unwrap().data {
+        match run.status_event("1", status(kind)).unwrap() {
             EventData::AgentStatus(s) => s.status.kind,
             _ => unreachable!(),
         }

@@ -397,3 +397,56 @@ proptest::proptest! {
         }
     }
 }
+
+#[test]
+fn pv11667c_a_status_event_leaves_after_the_view_holds_its_status() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
+        run.observe(crate::Observation::Silent);
+    }
+    let shown = || shared.tree().unwrap()[0].status().unwrap().clone();
+    let before = shown();
+    let mut events = shared.bus.subscribe();
+    let rail = shared.rail();
+    shared.set_wait(&id, Some(4));
+    assert_eq!(shown(), before);
+    assert!(events.try_recv().is_err());
+    drop(rail);
+    let contracts::EventData::AgentStatus(event) = events.try_recv().unwrap().data else {
+        panic!("the wait is announced as a Status");
+    };
+    assert_ne!(event.status, before);
+    assert_eq!(event.status, shown());
+}
+
+#[test]
+fn pv11667c_a_write_that_finds_a_lock_held_is_still_published() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    let round = std::sync::Barrier::new(4);
+    std::thread::scope(|scope| {
+        for writer in 0..3 {
+            let (round, shared, id) = (&round, &shared, &id);
+            scope.spawn(move || {
+                for _ in 0..2000 {
+                    round.wait();
+                    if writer == 0 {
+                        shared.settle();
+                    } else {
+                        assert!(shared.runs().slot_mut(id).is_some());
+                    }
+                    round.wait();
+                }
+            });
+        }
+        let behind = (0..2000)
+            .filter(|_| {
+                round.wait();
+                round.wait();
+                shared.rail_view.behind()
+            })
+            .count();
+        assert_eq!(behind, 0);
+    });
+}
