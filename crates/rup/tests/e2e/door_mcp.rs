@@ -264,19 +264,6 @@ async fn dcl7_restart_resumes_only_jobs_selected_by_door() {
 }
 
 #[tokio::test]
-async fn raq1_a_door_cut_off_mid_turn_gets_the_line_after_relaunch() {
-    let mut project = daemon::start_real("dcl7_restart_resumes_only_jobs_selected_by_door", &[]);
-    let (door, job, _) = door_with_children(&project, true).await;
-    deliver_stop_note(&project.client().await, &door).await;
-    model_saw(&project, "[stopped]").await;
-    begin_second_turn(&project, &job).await;
-    begin_second_turn(&project, &door).await;
-    quit_and_relaunch(&mut project).await;
-    start_door_again(&project.client().await, &door).await;
-    model_saw(&project, "roundup quit and ended your last turn").await;
-}
-
-#[tokio::test]
 async fn dcr4_relaunch_carries_on_the_cut_off_job_only() {
     let mut project = daemon::start_real("dcr4_relaunch_carries_on_the_cut_off_job_only", &[]);
     let (door, job, _) = door_with_children(&project, false).await;

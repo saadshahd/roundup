@@ -145,6 +145,47 @@ async fn osr4_a_resume_after_a_daemon_restart_still_tells_the_agent_to_go_on() {
     assert!(!typed.contains(LINE), "stale Attempt's end: {typed}");
 }
 
+#[tokio::test]
+async fn raq1_a_door_cut_off_mid_turn_is_ready_for_the_line_once_its_session_starts() {
+    let mut f = Fixture::running("echo $$ > pid; exec sleep 30");
+    let door = f.workstream("team", None).await;
+    f.call("rail.startDoor", json!({"id": door})).await.unwrap();
+    let pid = until_file(&f.dir.path().join("pid")).await;
+    f.session_start(&door, CONVERSATION, "startup")
+        .await
+        .unwrap();
+    crate::steer::signal(&f, &door, "UserPromptSubmit").await;
+    f.agents.note_shutdown(EndedBy::AppQuit);
+    signal("-9", pid.trim());
+    end_of(&mut f, &door).await;
+
+    let before = f.attempt(&door).await;
+    let f = Arc::new(f);
+    let starting = {
+        let (f, id) = (Arc::clone(&f), door.clone());
+        tokio::spawn(async move { crate::resume::door::start_door(&f, &id).await })
+    };
+    f.until_attempt_changed(&door, &before).await;
+    f.session_start(&door, CONVERSATION, "resume")
+        .await
+        .unwrap();
+    starting.await.unwrap().unwrap();
+
+    let sent = f.until_inbox(1).await;
+    assert!(sent[0].1.starts_with(LINE), "{sent:?}");
+    let tree = f.tree().await;
+    assert_eq!(
+        crate::common::status_of(&tree, &door).kind,
+        contracts::Kind::Idle,
+        "Messages are held while the Door reads as starting"
+    );
+    assert_eq!(
+        f.agents.status_of(&door).unwrap().kind,
+        contracts::Kind::Working,
+        "B56a: no reader of a finish sees idle before the first turn"
+    );
+}
+
 fn git(dir: &std::path::Path, args: &[&str]) -> String {
     let out = std::process::Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
