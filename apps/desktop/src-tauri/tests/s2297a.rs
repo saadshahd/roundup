@@ -13,7 +13,8 @@ mod store_durability;
 #[cfg(target_vendor = "apple")]
 fn u3787f_native_integration_keeps_safe_callers() {
     assert!(
-        std::thread::spawn(|| native::Preferences::new().is_none())
+        agents::lane::thread("test", || native::Preferences::new().is_none())
+            .unwrap()
             .join()
             .unwrap()
     );
