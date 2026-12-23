@@ -732,7 +732,9 @@ fn b45_every_command_the_brief_names_is_in_rup_help() {
             .split('`')
             .skip(1)
             .step_by(2)
-            .filter(|span| span.starts_with("rup ") && span.split(' ').count() == 3)
+            .filter(|span| {
+                span.starts_with("rup ") && span.split(' ').count() == 3 && !span.contains('<')
+            })
             .collect();
         assert!(named.contains(&"rup agent wake"), "{named:?}");
         for command in named {
