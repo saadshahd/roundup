@@ -510,3 +510,19 @@ it("pk13_a_failed_change_keeps_the_earlier_pick_marked", async () => {
   await waitFor(() => expect(line()).toContain(copy.notSent("daemon is down")));
   expect(checked()).toEqual(["false", "false", "true"]);
 });
+
+it("pk17_three_options_holding_tables_draw_each_caption_across_its_cell", async () => {
+  const grid = "| | |\n|---|---|\n| Pace | slow |\n| Control | you |\n| Cost | low |\n| Risk | none |";
+  const captions = ["One by one: Tom, then Aisha, then Ben", "You pick: ask or persuade one person", "All at once: one line, three replies"];
+  await mountPad(block("docs", ...captions.map((caption) => option(caption, grid))));
+
+  expect(options()).toHaveLength(3);
+  options().forEach((each, index) => {
+    const caption = each.querySelector(".pick-caption");
+
+    expect(caption?.childNodes).toHaveLength(1);
+    expect(caption?.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    expect(caption?.textContent).toBe(captions[index]);
+    expect([...each.querySelectorAll("table.pick-table tr")].map((row) => row.textContent)).toEqual(expect.arrayContaining(["Paceslow", "Controlyou", "Costlow", "Risknone"]));
+  });
+});
