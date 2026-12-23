@@ -17,6 +17,29 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
+const bundled = (settings: Partial<Access>, send: Send = serve()) => {
+	type Dollar = Parameters<typeof register>[2];
+
+	type Selected = (dollar: Dollar, request: { args: { selected: boolean } }) => Promise<Said | void>;
+
+	const { apiToken, ...rest } = { ...ACCESS, ...settings };
+	const shown: Panel[] = [];
+	const specs: { name: string; args?: unknown }[] = [];
+	const hooks: Selected[] = [];
+	const $: Dollar = { settings: { get: async () => rest, secret: async () => apiToken }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }), worktreeState: async () => ({}) }, todos: TODOS, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
+
+	const on = (_event: string, spec: { name: string; args?: unknown } | Selected | ((dollar: Dollar, frame: { action: string; args: object }) => Promise<Said | void>), hook?: Selected) => {
+		if (hook !== undefined && "name" in spec) specs.push(spec);
+
+		return hook === undefined ? {} : { hooks: hooks.push(hook) };
+	};
+
+	vi.stubGlobal("fetch", send);
+	register(Object.assign(on, { show: async (panel: Panel) => void shown.push(panel) }), null, $);
+
+	return { shown, specs, select: (selected: boolean) => hooks[0]?.($, { args: { selected } }) };
+};
+
 describe("JR1", () => {
 	it("jr1_every_call_is_a_signed_get_to_the_owners_site", async () => {
 		const send = serve();
@@ -75,29 +98,6 @@ describe("JR1", () => {
 		expect(secret).toHaveBeenCalledWith({ name: "apiToken" });
 		expect(new Headers(send.calls[0]?.init.headers).get("authorization")).toBe(`Basic ${btoa("mo@acme.test:s3cret-token")}`);
 	});
-
-	const bundled = (settings: Partial<Access>) => {
-		type Dollar = Parameters<typeof register>[2];
-
-		type Selected = (dollar: Dollar, request: { args: { selected: boolean } }) => Promise<Said | void>;
-
-		const { apiToken, ...rest } = { ...ACCESS, ...settings };
-		const shown: Panel[] = [];
-		const specs: { name: string; args?: unknown }[] = [];
-		const hooks: Selected[] = [];
-		const $: Dollar = { settings: { get: async () => rest, secret: async () => apiToken }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }), worktreeState: async () => ({}) }, todos: TODOS, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
-
-		const on = (_event: string, spec: { name: string; args?: unknown } | Selected | ((dollar: Dollar, frame: { action: string; args: object }) => Promise<Said | void>), hook?: Selected) => {
-			if (hook !== undefined && "name" in spec) specs.push(spec);
-
-			return hook === undefined ? {} : { hooks: hooks.push(hook) };
-		};
-
-		vi.stubGlobal("fetch", serve());
-		register(Object.assign(on, { show: async (panel: Panel) => void shown.push(panel) }), null, $);
-
-		return { shown, specs, select: (selected: boolean) => hooks[0]?.($, { args: { selected } }) };
-	};
 
 	it("jr27_selected_declares_its_boolean_argument", () => {
 		expect(bundled({}).specs).toContainEqual(expect.objectContaining({ name: "jira.selected", args: [{ key: "selected", type: "boolean", required: true }] }));
@@ -849,6 +849,24 @@ describe("JR29", () => {
 		await b.select(false);
 	});
 
+	it("jr29_selecting_the_bundled_mode_with_a_failing_read_leaves_no_unhandled_rejection", async () => {
+		const ready = bundled({}, async () => {
+			throw new Error("network down");
+		});
+
+		const seen: Error[] = [];
+		const listen = (reason: Error) => void seen.push(reason);
+
+		process.on("unhandledRejection", listen);
+		await ready.select(true);
+		await new Promise((resolve) => setImmediate(resolve));
+		process.off("unhandledRejection", listen);
+
+		expect(seen).toEqual([]);
+		expect(JSON.stringify(ready.shown.at(-1))).toContain("network down");
+		await ready.select(false);
+	});
+
 	it("jr29_the_next_read_runs_after_a_failure", async () => {
 		let fail = true;
 		const real = jiraOf(serve());
@@ -862,7 +880,7 @@ describe("JR29", () => {
 		await b.select(false);
 	});
 
-	it("jr29_a_throwing_read_is_not_a_process_exit", async () => {
+	it("jr29_a_synchronously_throwing_read_shows_its_line", async () => {
 		const { board: b, shown } = board({ jira: { ...jiraOf(serve()), read: async () => { throw new Error("sync throw"); } } });
 
 		await expect(b.select(true)).rejects.toThrow("sync throw");
