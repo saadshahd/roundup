@@ -49,6 +49,7 @@ dependencies = [
  "netstat2",
  "nix",
  "notify",
+ "proptest",
  "provenance",
  "pulldown-cmark",
  "regex",

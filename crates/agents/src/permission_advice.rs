@@ -14,6 +14,8 @@ const BOUND: Duration = Duration::from_secs(20);
 
 const WAIT: Duration = Duration::from_millis(2500);
 
+const OFF: &str = "off";
+
 const SURE: f64 = 0.8;
 
 const NOT_PERMISSIONS: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
@@ -137,11 +139,23 @@ fn approves(said: Option<&str>) -> bool {
 }
 
 impl Shared {
-    pub(super) fn advise_permission(&self, open: &mut Vec<Prompt>, id: &str, payload: &Value) {
-        let decider = Decider::slotted(self.decide.clone());
+    pub(super) fn advise_permission(
+        &self,
+        open: &mut Vec<Prompt>,
+        id: &str,
+        payload: &Value,
+    ) -> Option<crate::events::Job> {
+        let mut asked = None;
         let answered = step(open, payload, |tool, input| {
-            (decider.mode(Point::PermissionAdvice) == Some(Mode::On))
-                .then(|| self.verdict(id, tool, input, state(tool, payload)))
+            let key = (id.to_owned(), tool.to_owned(), input.to_owned());
+            let mut advice = self.advice.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(verdict) = advice.get(&key) {
+                return Some(verdict.clone());
+            }
+            let (said, verdict) = watch::channel(None);
+            advice.insert(key, verdict.clone());
+            asked = Some((said, state(tool, payload)));
+            Some(verdict)
         });
         {
             let mut advice = self.advice.lock().unwrap_or_else(PoisonError::into_inner);
@@ -155,34 +169,51 @@ impl Shared {
                 advice.retain(|(agent, _, _), _| agent != id);
             }
         }
-        if answered.is_empty() {
-            return;
+        if asked.is_none() && answered.is_empty() {
+            return None;
         }
-        let Some(shared) = self.me.upgrade() else {
-            return;
-        };
-        let log = decider
-            .log_path()
-            .unwrap_or_else(|| self.rail_view.data_dir.join("decide.log"));
         let id = id.to_owned();
-        tokio::task::spawn_blocking(move || {
-            if shared.is_door(&id) {
-                return;
+        Some(Box::new(move |shared| {
+            let decider = Decider::slotted(shared.decide.clone());
+            if let Some((said, state)) = asked {
+                if decider.mode(Point::PermissionAdvice) == Some(Mode::On) {
+                    shared.ask_advisor(&id, said, state);
+                } else {
+                    said.send_replace(Some(OFF.to_owned()));
+                }
             }
-            for (prompt, answer) in answered {
-                let said = prompt.verdict.borrow().clone();
-                let record = format!(
-                    "agent={id} tool={} input={} answer={answer}",
-                    prompt.tool, prompt.input
-                );
-                log_shadow(
-                    &log,
-                    Point::PermissionAdvice,
-                    &record,
-                    said.as_deref().unwrap_or("late"),
-                );
+            if answered.is_empty() {
+                return Ok(());
             }
-        });
+            let Some(shared) = shared.me.upgrade() else {
+                return Ok(());
+            };
+            let log = decider
+                .log_path()
+                .unwrap_or_else(|| shared.rail_view.data_dir.join("decide.log"));
+            tokio::task::spawn_blocking(move || {
+                if shared.is_door(&id) {
+                    return;
+                }
+                for (prompt, answer) in answered {
+                    let said = prompt.verdict.borrow().clone();
+                    if said.as_deref() == Some(OFF) {
+                        continue;
+                    }
+                    let record = format!(
+                        "agent={id} tool={} input={} answer={answer}",
+                        prompt.tool, prompt.input
+                    );
+                    log_shadow(
+                        &log,
+                        Point::PermissionAdvice,
+                        &record,
+                        said.as_deref().unwrap_or("late"),
+                    );
+                }
+            });
+            Ok(())
+        }))
     }
 
     pub(crate) async fn permission_allowed(&self, id: &str, payload: &Value) -> bool {

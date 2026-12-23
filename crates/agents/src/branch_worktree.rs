@@ -128,7 +128,13 @@ impl Agents {
                             slot.is_starting() && slot.requested_branch().is_none()
                         }),
                     };
-                if same {
+                let dead = node.terminal_id().is_none()
+                    && !self
+                        .shared
+                        .runs()
+                        .slot(&node.id)
+                        .is_some_and(|slot| slot.is_starting());
+                if same && !dead {
                     found = Some(node.id.clone());
                     break;
                 }
