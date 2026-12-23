@@ -19,10 +19,13 @@ async fn ax11690b_report_help_states_each_cap() {
         ("next", "at most"),
         ("caveats", "each at most"),
     ] {
-        let at = text
-            .find(&format!("<{field}>\n"))
-            .unwrap_or_else(|| panic!("{field} in {text}"));
-        let line = text[at..].lines().nth(1).unwrap();
+        let line = text
+            .lines()
+            .skip_while(|l| !l.starts_with("Arguments:"))
+            .collect::<Vec<_>>()
+            .windows(2)
+            .find(|w| w[0].trim_end().ends_with(&format!("<{field}>")))
+            .unwrap_or_else(|| panic!("{field} in {text}"))[1];
         let line_cap = format!("{wanted} {} bytes", cap(&props[field]));
         assert!(line.contains(&line_cap), "{field}: {line}");
     }
