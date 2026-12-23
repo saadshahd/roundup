@@ -19,6 +19,7 @@ import { Field } from "../ui/Field";
 import type { Glyph } from "@contracts/extension/Glyph";
 import type { Shade } from "@contracts/extension/Shade";
 import type { AppSeam } from "../app/seam";
+import { plainFailure } from "../app/refusalCopy";
 import { copy } from "./copy";
 import { drawStatechart } from "./Statechart";
 import { Board } from "./Board";
@@ -643,7 +644,7 @@ export const ExtensionCentre = () => {
       try {
         await tellSelected(app, next.name, next.selected);
       } catch (error) {
-        setFailure(copy.selectFailed(next.name, error instanceof Error ? error.message : String(error)));
+        setFailure(copy.selectFailed(next.name, plainFailure(error instanceof Error ? error : new Error(String(error)))));
       }
     }
 
