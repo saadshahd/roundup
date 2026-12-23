@@ -262,7 +262,7 @@ async fn ep15_after_stop_nothing_restarts_it_also_across_a_rupd_restart_until_st
 }
 
 #[tokio::test]
-async fn ep34_a_process_killed_during_a_run_is_named_with_its_signal() {
+async fn ep36_a_process_killed_during_a_run_is_named_with_its_signal() {
     let fx = Fx::start(&["service"], &[]).await;
     fx.reads("Running").await;
     let refused = fx
@@ -285,7 +285,7 @@ async fn ep34_a_process_killed_during_a_run_is_named_with_its_signal() {
 }
 
 #[tokio::test]
-async fn ep34_a_process_killed_at_its_start_is_named_with_its_signal() {
+async fn ep36_a_process_killed_at_its_start_is_named_with_its_signal() {
     let fx = Fx::start(&["service"], &[]).await;
     fx.reads("Running").await;
     std::fs::write(fx.file("killed-at-start"), "").unwrap();
