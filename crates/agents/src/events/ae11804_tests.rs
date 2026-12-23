@@ -98,7 +98,17 @@ async fn ae11804c_slow_toggles_do_not_stall_other_agents_effects() {
     advising(&shared);
     let slow = running_agent(&shared, None);
     let other = running_agent(&shared, None);
-    let gate = shared.decide.hold_toggles();
+    let (held, holding) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let gate = {
+        let slot = shared.decide.clone();
+        std::thread::spawn(move || {
+            let _held = slot.hold_toggles();
+            held.send(()).unwrap();
+            let _ = released.recv();
+        })
+    };
+    holding.recv().unwrap();
 
     let first = {
         let shared = Arc::clone(&shared);
@@ -132,7 +142,8 @@ async fn ae11804c_slow_toggles_do_not_stall_other_agents_effects() {
         })
     };
     let took = second.await.unwrap();
-    drop(gate);
+    release.send(()).unwrap();
+    gate.join().unwrap();
     first.await.unwrap();
 
     assert!(took < Duration::from_millis(50), "effects took {took:?}");

@@ -169,7 +169,7 @@ impl Shared {
                     crate::rail::agent_id(&id_owned)?,
                     &mut removal,
                     None,
-                    |db, removal| -> Result<_, RpcError> { Ok(apply(db, removal)?) },
+                    |db, removal| -> Result<_, RpcError> { apply(db, removal) },
                 );
                 match result {
                     Ok(out) => {

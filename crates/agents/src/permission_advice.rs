@@ -211,13 +211,13 @@ impl Shared {
             };
             tokio::task::spawn_blocking(move || {
                 let decider = Decider::slotted(shared.decide.clone());
-                if let Some(mut asked) = asked {
-                    if let Some(said) = asked.said.take() {
-                        if decider.mode(Point::PermissionAdvice) == Some(Mode::On) {
-                            shared.ask_advisor(&id, said, std::mem::take(&mut asked.state));
-                        } else {
-                            said.send_replace(Some(OFF.to_owned()));
-                        }
+                if let Some(mut asked) = asked
+                    && let Some(said) = asked.said.take()
+                {
+                    if decider.mode(Point::PermissionAdvice) == Some(Mode::On) {
+                        shared.ask_advisor(&id, said, std::mem::take(&mut asked.state));
+                    } else {
+                        said.send_replace(Some(OFF.to_owned()));
                     }
                 }
                 if answered.is_empty() || shared.is_door(&id) {
