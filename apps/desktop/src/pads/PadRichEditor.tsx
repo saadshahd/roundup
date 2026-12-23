@@ -240,7 +240,7 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
   let crepe: CrepeBuilder | undefined;
   let created: ReturnType<CrepeBuilder["create"]> | undefined;
   const caretNodes = new WeakSet<DocumentNode>();
-  let original = props.text;
+  let original = untrack(() => props.text);
   let applying = false;
   let closed = false;
 

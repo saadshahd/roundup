@@ -25,11 +25,10 @@ const statusOf = (comparison: FileComparison, original: FileComparison, noteCoun
 
 export const NoteForm = (props: { id: string; comparison: FileComparison; notes: Notes; selection: Selection; editing?: LineNote | undefined; recovered?: NoteFormDraft | undefined; close: () => void; focus?: ((active: boolean) => void) | undefined }) => {
   const restored = untrack(() => props.recovered ?? props.notes.form(props.id, props.comparison, props.editing?.id));
-  const comparison = restored?.comparison ?? props.editing?.comparison ?? props.comparison;
+  const { editing, selection, shownComparison } = untrack(() => ({ editing: props.editing, selection: props.selection, shownComparison: props.comparison }));
+  const comparison = restored?.comparison ?? editing?.comparison ?? shownComparison;
   const revision = restored?.revision ?? crypto.randomUUID();
-  const replacing = restored?.replacing ?? props.editing?.id;
-
-  const { editing, selection } = untrack(() => ({ editing: props.editing, selection: props.selection }));
+  const replacing = restored?.replacing ?? editing?.id;
 
   const initial = initialOf(restored, editing, selection);
 

@@ -12,7 +12,7 @@ export const focusPane = (): void => {
 export const bubbleElement = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-bubble="${id}"]`);
 
 export const focusItem = (id: string, place: Place | undefined, screens: Screens): void => {
-  if (place?.min) document.querySelector<HTMLElement>(`.terminal-tab[data-bubble="${id}"]`)?.focus();
+  if (place?.min) focusTarget(`bubble.${id}.tab`)?.focus();
   else screens.emulatorFor(id).focus();
 };
 
@@ -45,7 +45,7 @@ export const onBubbleFocus = (event: FocusEvent, remember: (id: string) => void)
 
   if (id !== undefined) {
     remember(id);
-    document.querySelector<HTMLElement>(`.terminal-tab-pair[data-bubble="${id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    focusTarget(`bubble.${id}.pair`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 };
 
