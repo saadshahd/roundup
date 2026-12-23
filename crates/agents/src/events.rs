@@ -915,6 +915,8 @@ fn tick_after(shared: &Shared, tick_at: Option<i64>) -> Option<Instant> {
 pub(crate) mod a7180_tests;
 #[cfg(test)]
 mod ae11666_tests;
+#[cfg(test)]
+mod ae11804_tests;
 mod inbox;
 mod later;
 pub use inbox::InboxObserver;

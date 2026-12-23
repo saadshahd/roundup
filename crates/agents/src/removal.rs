@@ -169,11 +169,7 @@ impl Shared {
                     crate::rail::agent_id(&id_owned)?,
                     &mut removal,
                     None,
-                    |db, removal| -> Result<_, RpcError> {
-                        let out = apply(db, removal)?;
-                        undo.remove(&git, &project)?;
-                        Ok(out)
-                    },
+                    |db, removal| -> Result<_, RpcError> { Ok(apply(db, removal)?) },
                 );
                 match result {
                     Ok(out) => {
@@ -187,6 +183,12 @@ impl Shared {
                         shared.events.inbox.forget(&id_owned);
                         rail.feedback_forget_agent(&id_owned)?;
                         runs.forget(&id_owned);
+                        drop(runs);
+                        drop(rail);
+                        report_undo(
+                            "remove the Workstream's worktrees",
+                            undo.remove(&git, &project),
+                        );
                         Ok((removal, out))
                     }
                     Err(err) => {
