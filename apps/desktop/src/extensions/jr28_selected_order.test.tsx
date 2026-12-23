@@ -1,5 +1,6 @@
 import { cleanup, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
+import type { RunResult } from "@contracts/action/RunResult";
 import type { ActionRow } from "@contracts/action/ActionRow";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { mountCentre } from "../testing/centreFixture";
@@ -10,7 +11,7 @@ const node = (name: string): RailNode => ({ id: `ext:/${name}`, name, parent: nu
 
 const row = (name: string): ActionRow => ({ name, label: name, keys: "", args: [{ key: "selected", type: "boolean", required: true }], available: true });
 
-const mount = (run: () => Promise<{ status: string }> | { status: string }) => mountCentre([node("jira"), node("hum")], { select: null, prepare: app => {
+const mount = (run: () => Promise<RunResult> | RunResult) => mountCentre([node("jira"), node("hum")], { select: null, prepare: app => {
   app.handlers["action.list"] = () => ["jira.selected", "hum.selected"].map(row);
   app.handlers["action.run"] = run;
   app.handlers["panel.read"] = () => ({ dir: "/jira" });
@@ -31,7 +32,7 @@ const pick = async (connected: { rail: { select: (id: string) => void } }, ...id
 
 const flip = (connected: { rail: { select: (id: string) => void } }) => pick(connected, "ext:/jira", "ext:/hum", "ext:/jira");
 
-const done = () => ({ status: "done" });
+const done = (): RunResult => ({ status: "done" });
 
 it("jr28_selected_calls_reach_the_daemon_in_selection_order", async () => {
   let inflight = 0;
