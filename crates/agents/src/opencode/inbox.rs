@@ -93,14 +93,13 @@ mod tests {
     use super::*;
     use std::os::unix::net::UnixListener;
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn serve(reply: &'static str) -> (tempfile::TempDir, PathBuf, std::thread::JoinHandle<String>) {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         let path = dir.path().join("s.sock");
         let listener = UnixListener::bind(&path).unwrap();
-        let handle = std::thread::spawn(move || {
+        let handle = crate::lane::thread("test", move || {
             let (stream, _) = listener.accept().unwrap();
             let mut request = String::new();
             BufReader::new(&stream).read_line(&mut request).unwrap();
@@ -109,7 +108,8 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(300));
             request
-        });
+        })
+        .unwrap();
         (dir, path, handle)
     }
 

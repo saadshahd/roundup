@@ -1,4 +1,5 @@
 import { decision, gate, probability, type Model } from "@saadshahd/really";
+import * as z from "zod";
 import { type Answer, type Frame, LIMIT_MS, within } from "./frame.ts";
 
 const stopAsks = decision({
@@ -13,14 +14,7 @@ const stopAsks = decision({
 
 const bands = { asks: 0.8, unsure: 0.2, reports: 0 } as const;
 
-const numbered = /^\d+\. /;
-
-const sentences = (frame: Frame): string[] =>
-  frame.questions.flatMap((question) =>
-    question.kind === "choice"
-      ? question.options.map((option) => option.replace(numbered, ""))
-      : [],
-  );
+const State = z.object({ closing: z.string() });
 
 const even = (options: readonly string[]): Record<string, number> =>
   Object.fromEntries(options.map((option) => [option, 1 / options.length]));
@@ -29,13 +23,10 @@ export const answerStop = async (
   model: Model,
   frame: Frame,
 ): Promise<Answer[]> => {
-  const asked = sentences(frame);
-
-  if (asked.length === 0)
-    throw new Error("the frame holds no question sentence");
+  const { closing } = State.parse(JSON.parse(frame.state));
 
   const gated = await within(
-    gate(model, { text: asked.join("\n") }, stopAsks, bands),
+    gate(model, { text: closing }, stopAsks, bands),
     LIMIT_MS,
   );
 

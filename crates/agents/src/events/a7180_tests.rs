@@ -435,15 +435,17 @@ mod decide_tests {
             other => panic!("expected Choice, got {other:?}"),
         }
         let serialized = serde_json::to_string(&req.questions).unwrap();
-        assert!(!req.state.contains("Did you want"));
-        assert!(!req.state.contains("Let me know"));
-        assert!(!req.state.contains("/secret/worktree/file.rs"));
         assert!(!serialized.contains("Let me know"));
         assert!(!serialized.contains("earlier question"));
         assert!(!serialized.contains("/secret/worktree/file.rs"));
         let state: Value = serde_json::from_str(&req.state).unwrap();
         assert_eq!(state["hookEvent"], "Stop");
         assert_eq!(state["backgroundWork"], false);
+        assert_eq!(
+            state["closing"],
+            "Did you want dark mode? Or light mode? Let me know."
+        );
+        assert!(!req.state.contains("/secret/worktree/file.rs"));
     }
 
     #[tokio::test]
@@ -464,8 +466,8 @@ mod decide_tests {
             assert_eq!(requests.len(), 1, "{text}");
             assert_eq!(requests[0].questions.len(), 1, "{text}");
             assert!(matches!(requests[0].questions[0], Question::YesNo { .. }));
-            assert!(!requests[0].state.contains("example.com"), "{text}");
-            assert!(!requests[0].state.contains("asked for"), "{text}");
+            let state: Value = serde_json::from_str(&requests[0].state).unwrap();
+            assert_eq!(state["closing"], text);
             assert_eq!(fixture.calls.load(Ordering::SeqCst), 0, "{text}");
         }
     }
@@ -509,6 +511,21 @@ mod decide_tests {
         assert_eq!(second["hookEvent"], "Stop");
         assert_eq!(second["tool"], Value::Null);
         assert_eq!(second["backgroundWork"], false);
+        assert_eq!(second["closing"], "Let me know if anything else breaks.");
+    }
+
+    #[tokio::test]
+    async fn a7180f_the_closing_paragraph_is_read_from_the_last_4000_bytes() {
+        let fixture = fixture(Err("built-in must not run"), None);
+        let provider = FakeProvider::new(stop_on(), vec![(None, Ok(vec![yes_no(0.1, 0.1)]))]);
+        fixture.shared.decide.publish(provider.toggles);
+        fixture.shared.decide.bind(provider.clone());
+        let tail = format!("{}Tell me which one.", "é".repeat(1991));
+        fixture.turn(&format!("The first line is too old.\n{tail}"));
+        provider.wait_requests(1).await;
+        let state: Value = serde_json::from_str(&provider.recorded()[0].state).unwrap();
+        assert_eq!(state["closing"], tail);
+        assert_eq!(tail.len(), 4000);
     }
 
     #[tokio::test]

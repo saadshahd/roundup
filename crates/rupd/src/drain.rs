@@ -157,6 +157,7 @@ pub async fn run_repair_only(root: PathBuf, socket: PathBuf) {
     run_on(root, socket, false).await;
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn run_on(root: PathBuf, socket: PathBuf, watch: bool) {
     const EXPIRY_PASS: std::time::Duration = std::time::Duration::from_secs(60 * 60);
     let queue = rpc::spool::queue(&root, &socket);

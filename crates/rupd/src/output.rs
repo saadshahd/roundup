@@ -1,4 +1,3 @@
-#![allow(clippy::disallowed_methods)]
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;

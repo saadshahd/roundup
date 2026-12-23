@@ -1,5 +1,3 @@
-#![allow(clippy::disallowed_methods)]
-
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::io;

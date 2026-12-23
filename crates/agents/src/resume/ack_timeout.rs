@@ -61,23 +61,23 @@ impl Agents {
         )))
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn apply_spooled_start(&self, id: &str, attempt: &Ordinal) {
         let agent = id.to_owned();
-        let found = tokio::task::spawn_blocking(move || {
-            let queue = rpc::spool::queue(&rpc::spool::root()?, &rpc::socket_path()?);
-            let items = rpc::spool::pending(&queue)?;
-            Ok::<_, std::io::Error>(
-                items
-                    .into_iter()
-                    .filter(|entry| entry.agent() == agent)
-                    .filter_map(|entry| serde_json::from_str::<Value>(&entry.line().ok()?).ok())
-                    .filter(|line| line.get("method").is_some_and(|m| m == "agent.signal"))
-                    .filter_map(|line| line.get("params").cloned())
-                    .collect::<Vec<_>>(),
-            )
-        })
-        .await;
+        let found = crate::lane::unlaned()
+            .joined(move || {
+                let queue = rpc::spool::queue(&rpc::spool::root()?, &rpc::socket_path()?);
+                let items = rpc::spool::pending(&queue)?;
+                Ok::<_, std::io::Error>(
+                    items
+                        .into_iter()
+                        .filter(|entry| entry.agent() == agent)
+                        .filter_map(|entry| serde_json::from_str::<Value>(&entry.line().ok()?).ok())
+                        .filter(|line| line.get("method").is_some_and(|m| m == "agent.signal"))
+                        .filter_map(|line| line.get("params").cloned())
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .await;
         let Ok(Ok(params)) = found else {
             return;
         };

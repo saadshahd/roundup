@@ -1,6 +1,7 @@
 #![deny(clippy::fn_params_excessive_bools, clippy::too_many_lines)]
 
 use super::*;
+use crate::lane::unlaned;
 
 impl Agents {
     #[async_recursion::async_recursion]
@@ -116,7 +117,6 @@ impl Agents {
         Ok((mcp, self.shared.wiring.automatic_reports()?))
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn start_tui(
         &self,
         adapter: models::Adapter,
@@ -144,7 +144,7 @@ impl Agents {
             NodeKind::Workstream => Role::Door,
             _ => Role::Agent,
         };
-        let (argv, env) = tokio::task::spawn_blocking(move || {
+        let launching = unlaned().joined(move || {
             if adapter == models::Adapter::Agy {
                 return agy::launch(&agy::Request {
                     data: &data,
@@ -197,9 +197,8 @@ impl Agents {
                 permission,
                 machine: machine.as_deref(),
             })
-        })
-        .await
-        .map_err(RpcError::internal)??;
+        });
+        let (argv, env) = launching.await.map_err(RpcError::internal)??;
         self.retain_worktree(id).await?;
         let exec = std::time::Instant::now();
         let spawned = self

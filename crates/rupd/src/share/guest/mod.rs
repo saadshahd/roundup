@@ -1,4 +1,3 @@
-#![allow(clippy::disallowed_methods)]
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};

@@ -292,6 +292,7 @@ impl PrWatches {
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn read(watches: &PrWatches, project: &Path) -> Reads {
     let gh = PathBuf::from(crate::github::program());
     let mut reads = Vec::new();

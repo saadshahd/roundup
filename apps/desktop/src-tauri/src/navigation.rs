@@ -33,7 +33,6 @@ pub(crate) fn check(url: &Url, dev_port: u16) -> Verdict {
     }
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub(crate) fn plugin<R: Runtime>(dev_port: u16) -> TauriPlugin<R> {
     tauri::plugin::Builder::new("navigation-guard")
         .on_navigation(move |_, url| {
@@ -41,7 +40,7 @@ pub(crate) fn plugin<R: Runtime>(dev_port: u16) -> TauriPlugin<R> {
                 Verdict::Allow => return true,
                 Verdict::Refuse => {}
                 Verdict::Open(address) => {
-                    std::thread::spawn(move || {
+                    agents::lane::thread("open-link", move || {
                         let opened = open::check(open::Target::Url { url: address })
                             .and_then(|launch| open::launch(&launch, None));
                         if let Err(error) = opened {

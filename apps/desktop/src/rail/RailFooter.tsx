@@ -77,7 +77,7 @@ export const RailFooter = (props: {
   const choices = [
     { kind: "agent", name: "agent.new" as const, label: copy.addAgentWord.trim(), run: () => props.startAgent(machine()) },
     { kind: "workstream", name: "workstream.new" as const, label: copy.addWorkstreamWord.trim(), run: () => props.createWorkstream() },
-    { kind: "mode", name: "mode.new" as const, label: copy.modeWord, run: props.openCreateMode },
+    { kind: "mode", name: "mode.new" as const, label: copy.modeWord, run: () => props.openCreateMode() },
   ] as const;
 
   const [offers, setOffers] = createSignal<readonly { id: string; label: string }[]>([]);

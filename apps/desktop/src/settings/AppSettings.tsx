@@ -26,6 +26,7 @@ import { clearLegacyGpuTerminalFlag } from "../terminal/lazyEmulator";
 import { AlertSettings } from "./AlertSettings";
 import { chooseIconNames } from "../ui/Tip";
 import { ResetWarnings } from "./ResetWarnings";
+import { focusTarget } from "../keys/focus";
 import { lazyOnIdle } from "../app/idleChunks";
 import { settingsEntries } from "./entries";
 import { markControls } from "./place";
@@ -380,7 +381,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
 
               if (event.key === "ArrowDown" && searching()) {
                 event.preventDefault();
-                document.querySelector<HTMLElement>(".settings-result :is(input, button, [role=combobox], [role=radio], [role=switch], textarea)")?.focus();
+                focusTarget("settings.first-result")?.focus();
               }
             }} />
         </Field.Root>

@@ -35,6 +35,7 @@ pub fn start() -> io::Result<()> {
     outcome
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn run(runtime_ms: f64) -> io::Result<()> {
     let begun = std::time::Instant::now();
     let mut args: Vec<_> = std::env::args_os().skip(1).collect();

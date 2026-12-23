@@ -318,6 +318,7 @@ impl Sampler {
         result
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn sizes(&self, paths: &[&PathBuf]) -> HashMap<PathBuf, Option<u64>> {
         for path in paths {
             let mut disks = self.disks.lock();

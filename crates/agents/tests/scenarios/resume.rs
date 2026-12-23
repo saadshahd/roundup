@@ -360,7 +360,6 @@ async fn a22_can_resume_survives_a_reopen() {
 }
 
 #[tokio::test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn a22_no_acknowledgement_within_ten_seconds_times_out_and_rolls_back() {
     let f = Fixture::running("sleep 30");
     let node = exited_with_conversation(&f, CONVERSATION).await;
@@ -375,7 +374,8 @@ async fn a22_no_acknowledgement_within_ten_seconds_times_out_and_rolls_back() {
         tokio::spawn(async move { f.resume(&id).await })
     };
     f.until_attempt_changed(&id, &old_attempt).await;
-    tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_millis(300)))
+    agents::lane::unlaned()
+        .joined(|| std::thread::sleep(Duration::from_millis(300)))
         .await
         .unwrap();
     tokio::time::advance(Duration::from_secs(11)).await;
@@ -395,7 +395,6 @@ async fn a22_no_acknowledgement_within_ten_seconds_times_out_and_rolls_back() {
     assert_eq!(after.terminal_id(), None);
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn parked_as_not_the_ack(session_id: &str, source: &str) {
     let f = Fixture::running("sleep 30");
     let node = exited_with_conversation(&f, CONVERSATION).await;
@@ -411,7 +410,8 @@ async fn parked_as_not_the_ack(session_id: &str, source: &str) {
     f.until_attempt_changed(&id, &old_attempt).await;
 
     f.session_start(&id, session_id, source).await.unwrap();
-    tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_millis(300)))
+    agents::lane::unlaned()
+        .joined(|| std::thread::sleep(Duration::from_millis(300)))
         .await
         .unwrap();
     tokio::time::advance(Duration::from_secs(11)).await;

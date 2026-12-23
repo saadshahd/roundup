@@ -108,7 +108,6 @@ impl Agents {
         Ok((!prepared.enrolled.is_empty()).then_some(prepared))
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn set_prepared(&self, prepared: Prepared) -> Result<(), RpcError> {
         if prepared.readiness.as_deref() == Some("") || prepared.setup.as_deref() == Some("") {
             return Err(invalid("readiness and setup must not be empty"));
@@ -142,33 +141,34 @@ impl Agents {
             }
         }
         let kept = owned.clone();
-        let canonical = tokio::task::spawn_blocking(move || {
-            let mut canonical: Vec<PathBuf> = Vec::new();
-            for path in &wanted {
-                let path = Path::new(path);
-                if !path.is_absolute() {
-                    return Err(invalid(format!("path {} is not absolute", path.display())));
+        let canonical = crate::lane::unlaned()
+            .joined(move || {
+                let mut canonical: Vec<PathBuf> = Vec::new();
+                for path in &wanted {
+                    let path = Path::new(path);
+                    if !path.is_absolute() {
+                        return Err(invalid(format!("path {} is not absolute", path.display())));
+                    }
+                    let resolved = if parked.iter().any(|parked| Path::new(parked) == path) {
+                        path.canonicalize()
+                            .map_err(|err| invalid(format!("{}: {err}", path.display())))?
+                    } else {
+                        git.check_prepared(&project, path).map_err(|reason| {
+                            invalid(format!("prepared_rejected: {}: {reason}", path.display()))
+                        })?
+                    };
+                    if canonical.contains(&resolved) {
+                        return Err(invalid(format!(
+                            "prepared_rejected: {}: duplicate_path",
+                            path.display()
+                        )));
+                    }
+                    canonical.push(resolved);
                 }
-                let resolved = if parked.iter().any(|parked| Path::new(parked) == path) {
-                    path.canonicalize()
-                        .map_err(|err| invalid(format!("{}: {err}", path.display())))?
-                } else {
-                    git.check_prepared(&project, path).map_err(|reason| {
-                        invalid(format!("prepared_rejected: {}: {reason}", path.display()))
-                    })?
-                };
-                if canonical.contains(&resolved) {
-                    return Err(invalid(format!(
-                        "prepared_rejected: {}: duplicate_path",
-                        path.display()
-                    )));
-                }
-                canonical.push(resolved);
-            }
-            Ok(canonical)
-        })
-        .await
-        .map_err(RpcError::internal)??;
+                Ok(canonical)
+            })
+            .await
+            .map_err(RpcError::internal)??;
         let wanted: Vec<String> = canonical
             .iter()
             .map(|path| path.to_string_lossy().into_owned())
@@ -185,7 +185,6 @@ impl Agents {
         Ok(())
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn prepare_directory(&self, path: &str) -> Result<(), RpcError> {
         let config = self.shared.rail().get_prepared()?;
         let canonical = Path::new(path)
@@ -209,7 +208,8 @@ impl Agents {
             self.project_dir().to_owned(),
             canonical.clone(),
         );
-        tokio::task::spawn_blocking(move || git.check_prepared(&project, &checked))
+        crate::lane::unlaned()
+            .joined(move || git.check_prepared(&project, &checked))
             .await
             .map_err(RpcError::internal)?
             .map_err(|reason| RpcError::conflict(format!("prepared_rejected: {key}: {reason}")))?;
@@ -237,7 +237,6 @@ impl Agents {
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn assign_prepared(
         &self,
         id: &str,
@@ -255,7 +254,8 @@ impl Agents {
             .resource_node(crate::rail::agent_id(id)?)?;
         let (git, plan_project, plan_id) =
             (self.shared.git.bounded(), project.clone(), id.to_owned());
-        let plan = tokio::task::spawn_blocking(move || git.plan(&plan_project, &plan_id))
+        let plan = crate::lane::unlaned()
+            .joined(move || git.plan(&plan_project, &plan_id))
             .await
             .map_err(RpcError::internal)??;
         let mut reasons = Vec::new();
@@ -292,21 +292,20 @@ impl Agents {
             }
             let (git, guarded_project, guarded) =
                 (self.shared.git.bounded(), project.clone(), path.clone());
-            let guard =
-                tokio::task::spawn_blocking(move || git.check_prepared(&guarded_project, &guarded))
-                    .await
-                    .map_err(RpcError::internal)?;
+            let guard = crate::lane::unlaned()
+                .joined(move || git.check_prepared(&guarded_project, &guarded))
+                .await
+                .map_err(RpcError::internal)?;
             if let Err(reason) = guard {
                 reasons.push(release(format!("{dir}: {reason}")));
                 continue;
             }
             let (git, assign_project, assigned) =
                 (self.shared.git.bounded(), project.clone(), plan.clone());
-            let switched = tokio::task::spawn_blocking(move || {
-                git.assign_prepared(&assign_project, &assigned)
-            })
-            .await
-            .map_err(RpcError::internal)?;
+            let switched = crate::lane::unlaned()
+                .joined(move || git.assign_prepared(&assign_project, &assigned))
+                .await
+                .map_err(RpcError::internal)?;
             if let Err(err) = switched {
                 self.undo_prepared(id, &plan).await;
                 return Err(err);
@@ -342,7 +341,6 @@ impl Agents {
         )))
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn undo_prepared(&self, id: &str, plan: &worktree::Provision) {
         let (git, project) = self
             .shared
@@ -350,7 +348,10 @@ impl Agents {
             .bounded()
             .at(plan.worktree.location.as_ref(), self.project_dir());
         let plan = plan.clone();
-        match tokio::task::spawn_blocking(move || git.recover(&project, &plan)).await {
+        match crate::lane::unlaned()
+            .joined(move || git.recover(&project, &plan))
+            .await
+        {
             Ok(Ok(())) => report_undo(
                 "release the prepared directory",
                 crate::rail::agent_id(id).and_then(|id| self.shared.rail().clear_worktree(id)),

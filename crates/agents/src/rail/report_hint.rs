@@ -1,8 +1,12 @@
 use super::*;
 
 fn hint_text(delivery: &str) -> String {
+    let (result, caveat) = (
+        contracts::message::REPORT_RESULT_MAX,
+        contracts::message::REPORT_CAVEAT_MAX,
+    );
     format!(
-        r#"When done, call `message_report` with {{"key":"report-{delivery}","delivery":"{delivery}","target":{{"id":"<what you changed>","revision":"<its revision>"}},"result":"<what you did>","next":"<what comes next, or empty>","state":"reported","check":{{"kind":"unsupported","source":"<what you checked>"}}}}; add `output` only when you published a Deliverable. A key is spent once used: a changed report for the same delivery takes `report-{delivery}-2`, `-3` and so on. Then end."#
+        r#"When done, call `message_report` with {{"key":"report-{delivery}","delivery":"{delivery}","target":{{"id":"<what you changed>","revision":"<its revision>"}},"result":"<what you did>","next":"<what comes next, or empty>","state":"reported","check":{{"kind":"unsupported","source":"<what you checked>"}}}}; add `output` only when you published a Deliverable. `result` and `next` take at most {result} bytes each, and each of `caveats` at most {caveat}; a longer one is refused. A key is spent once used: a changed report for the same delivery takes `report-{delivery}-2`, `-3` and so on. Then end."#
     )
 }
 
@@ -22,7 +26,6 @@ impl Rail {
              AND revision IN (SELECT revision FROM instruction_revisions WHERE agent=?3)",
             params![to, from, agent.to_string()],
         )?;
-        self.undelivered_rev.fetch_add(1, Ordering::Release);
         Ok(())
     }
 
@@ -83,5 +86,20 @@ mod tests {
         assert!(hint.contains(r#""key":"report-7""#));
         assert!(hint.contains("A key is spent once used"));
         assert!(hint.contains("`report-7-2`, `-3` and so on"));
+    }
+
+    #[test]
+    fn ax11690b_the_report_hint_states_the_caps() {
+        let schema = schemars::schema_for!(contracts::message::ReportParams);
+        let props = &schema.as_value()["properties"];
+        let hint = hint_text("7");
+        assert!(hint.contains(&format!(
+            "at most {} bytes each",
+            props["result"]["maxLength"]
+        )));
+        assert!(hint.contains(&format!(
+            "each of `caveats` at most {}",
+            props["caveats"]["items"]["maxLength"]
+        )));
     }
 }

@@ -43,7 +43,6 @@ async fn srr10252a_a_stopped_reviewer_row_survives_a_reread_and_a_reopen() {
     assert_eq!(row(f.tree().await), before);
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn failed_resume() -> (Fixture, String, rpc::RpcError) {
     let f = Fixture::running(FAKE);
     let (id, _) = idle_job(&f, "job").await;
@@ -73,7 +72,8 @@ async fn failed_resume() -> (Fixture, String, rpc::RpcError) {
     };
     f.until_attempt_changed(&id, &old).await;
     assert!(f.tree().await.iter().any(|n| n.id == id));
-    tokio::task::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(300)))
+    agents::lane::unlaned()
+        .joined(|| std::thread::sleep(std::time::Duration::from_millis(300)))
         .await
         .unwrap();
     tokio::time::advance(std::time::Duration::from_secs(11)).await;

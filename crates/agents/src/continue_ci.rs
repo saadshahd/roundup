@@ -36,7 +36,6 @@ impl Agents {
         self.resume(ctx, &agent, None, None).await
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn bring_in(&self, ctx: &Ctx, link: &CiLink) -> Result<String, RpcError> {
         let Place::GithubCi { branch, .. } = &link.place;
         let project = self.project_dir().to_owned();
@@ -46,11 +45,10 @@ impl Agents {
             branch.clone(),
             link.agent.clone(),
         );
-        let (session, records) = tokio::task::spawn_blocking(move || {
-            git.fetch_ci_continue(&fetched_in, &fetched_branch, &key)
-        })
-        .await
-        .map_err(RpcError::internal)??;
+        let (session, records) = crate::lane::unlaned()
+            .joined(move || git.fetch_ci_continue(&fetched_in, &fetched_branch, &key))
+            .await
+            .map_err(RpcError::internal)??;
         let placed = self
             .launcher
             .place_conversation(&project, &session, &records)?;

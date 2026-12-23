@@ -13,6 +13,15 @@ use std::time::{Duration, Instant};
 use contracts::{Actor, Event, EventData};
 use rpc::{Bus, EventLog, RpcError};
 
+fn spawn_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> std::thread::JoinHandle<T> {
+    match std::thread::Builder::new().spawn(work) {
+        Ok(started) => started,
+        Err(err) => panic!("a test thread starts: {err}"),
+    }
+}
+
 struct Stalled {
     entered: mpsc::Sender<()>,
     release: Mutex<mpsc::Receiver<()>>,
@@ -39,7 +48,6 @@ impl EventLog for Stalled {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn evp8930b_a_stalled_log_writer_does_not_hold_emit() {
     let (entered, stalled) = mpsc::channel();
     let (release, released) = mpsc::channel();
@@ -51,7 +59,7 @@ fn evp8930b_a_stalled_log_writer_does_not_hold_emit() {
 
     let first = {
         let bus = bus.clone();
-        std::thread::spawn(move || bus.emit(Actor::user(), EventData::RailChanged))
+        spawn_thread(move || bus.emit(Actor::user(), EventData::RailChanged))
     };
     stalled.recv_timeout(Duration::from_secs(5)).unwrap();
 

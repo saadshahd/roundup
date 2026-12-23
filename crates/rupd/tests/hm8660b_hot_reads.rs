@@ -17,6 +17,7 @@ fn params(method: &str, id: &str) -> Value {
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn answers_while_the_database_is_write_locked(method: &str) {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");

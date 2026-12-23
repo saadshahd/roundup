@@ -22,7 +22,7 @@ const make = (id: string): Model => {
 const frame: Frame = {
   id: "d1",
   point: "stopJudge",
-  state: "{}",
+  state: JSON.stringify({ closing: "Keep the cache?" }),
   questions: [
     {
       kind: "yesNo",

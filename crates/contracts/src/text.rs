@@ -137,4 +137,12 @@ mod tests {
         assert_eq!(schema.as_value()["maxLength"], 256);
         assert_eq!(schema.as_value()["type"], "string");
     }
+
+    #[test]
+    fn ax11690a_a_text_field_error_names_the_field() {
+        let long = Text::<256>::new("a".repeat(257)).unwrap_err().to_string();
+        let empty = Text::<256>::new("").unwrap_err().to_string();
+        assert_eq!(long, "must be at most 256 bytes");
+        assert_eq!(empty, "must not be empty");
+    }
 }

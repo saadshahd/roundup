@@ -138,7 +138,6 @@ impl Agents {
                 log::warn!("agents: {}: {}; kept", node.id, error.message);
             }
         }
-        let undelivered_rev = rail.undelivered_rev();
         let agents = Self {
             shared: Arc::new_cyclic(|me| Shared {
                 github: crate::github_fold::GithubFold::default(),
@@ -167,12 +166,7 @@ impl Agents {
                 channel_wait: std::env::var_os("ROUNDUP_CHANNEL_WAIT").is_none_or(|v| v != "off"),
                 posted: Default::default(),
                 drafts: Default::default(),
-                rail_view: rail_view::State::new(
-                    now_ms().max(0),
-                    dir.to_owned(),
-                    launcher.clone(),
-                    undelivered_rev,
-                ),
+                rail_view: rail_view::State::new(now_ms().max(0), dir.to_owned(), launcher.clone()),
                 me: me.clone(),
                 resume_effect: None,
                 spares: Default::default(),
@@ -693,7 +687,6 @@ pub(super) mod tests {
         let bus = Bus::new();
         let terminals = Arc::new(Terminals::open(dir.path(), bus.clone()).unwrap());
         let rail = rail::Rail::open(&dir.path().join("agents.db")).unwrap();
-        let undelivered_rev = rail.undelivered_rev();
         let shared = Arc::new(Shared {
             github: crate::github_fold::GithubFold::default(),
             git: worktree::Git::from_env(),
@@ -727,7 +720,6 @@ pub(super) mod tests {
                     dir.path().join("rup"),
                     None,
                 ),
-                undelivered_rev,
             ),
             me: std::sync::Weak::new(),
             resume_effect: None,
@@ -810,7 +802,6 @@ pub(super) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let bus = Bus::new();
         let rail = rail::Rail::open(&dir.path().join("agents.db")).unwrap();
-        let undelivered_rev = rail.undelivered_rev();
         Arc::new(Shared {
             github: crate::github_fold::GithubFold::default(),
             git: worktree::Git::from_env(),
@@ -844,7 +835,6 @@ pub(super) mod tests {
                     dir.path().join("rup"),
                     None,
                 ),
-                undelivered_rev,
             ),
             me: std::sync::Weak::new(),
             resume_effect: None,
@@ -930,7 +920,6 @@ pub(super) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let bus = Bus::new();
         let rail = rail::Rail::open(&dir.path().join("agents.db")).unwrap();
-        let undelivered_rev = rail.undelivered_rev();
         let shared = Arc::new(Shared {
             github: crate::github_fold::GithubFold::default(),
             git: worktree::Git::from_env(),
@@ -964,7 +953,6 @@ pub(super) mod tests {
                     dir.path().join("rup"),
                     None,
                 ),
-                undelivered_rev,
             ),
             me: std::sync::Weak::new(),
             resume_effect: None,

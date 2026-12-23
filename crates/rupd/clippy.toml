@@ -1,4 +1,6 @@
 disallowed-methods = [
+    { path = "tokio::task::spawn_blocking", reason = "run blocking work in an `agents::lane` lane, which bounds it (LN11662)" },
+    { path = "std::thread::spawn", reason = "run blocking work in an `agents::lane` lane, which bounds it (LN11662)" },
     { path = "tokio::runtime::Handle::try_current", reason = "a background task starts at the composition root, never by asking whether a runtime is there" },
     { path = "std::env::var", reason = "the Daemon reads its environment once, in Observers::from_env" },
     { path = "std::env::var_os", reason = "the Daemon reads its environment once, in Observers::from_env" },

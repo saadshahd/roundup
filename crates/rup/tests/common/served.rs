@@ -40,7 +40,6 @@ pub struct Served {
 }
 
 impl Served {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn start(fake_claude: &str, extra_env: &[(&str, &str)]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let fake = dir.path().join("fake-claude");
@@ -66,13 +65,14 @@ impl Served {
             .unwrap();
         let stderr = Arc::new(Mutex::new(Vec::new()));
         let (mut pipe, kept) = (child.stderr.take().unwrap(), Arc::clone(&stderr));
-        std::thread::spawn(move || {
+        agents::lane::thread("test", move || {
             let mut chunk = [0; 4096];
             while let Ok(n @ 1..) = pipe.read(&mut chunk) {
                 let _ = std::io::stderr().write_all(&chunk[..n]);
                 kept.lock().unwrap().extend_from_slice(&chunk[..n]);
             }
-        });
+        })
+        .unwrap();
         let served = Self { dir, child, stderr };
         served.wait_ready().await;
         served

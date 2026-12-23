@@ -1,4 +1,4 @@
-import { captureFocus, queueFocus } from "../keys/focus";
+import { captureFocus, focusTarget, queueFocus } from "../keys/focus";
 import { createSignal, untrack, type Accessor } from "solid-js";
 
 export type SettingsViewState = {
@@ -30,7 +30,7 @@ export const createSettingsView = (): SettingsViewState => {
         restore?.();
 
         const focus = () => {
-          const target = opener?.isConnected ? opener : document.querySelector<HTMLElement>(".rail .rail-row");
+          const target = opener?.isConnected ? opener : focusTarget("rail.first");
           target?.focus();
         };
 

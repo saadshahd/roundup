@@ -142,6 +142,7 @@ impl Cli for Binary {
         self.run(&["genkey".into(), format!("--key={key}"), "--delete".into()])
             .map(drop)
     }
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn serve(&self, key: &str) -> Result<Box<dyn Child>, String> {
         let mut command = rpc::busy::command(&self.tailcat);
         command

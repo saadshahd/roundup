@@ -466,7 +466,6 @@ impl Fixture {
             .count()
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn until(&self, done: impl Fn(&[RailNode]) -> bool) -> Vec<RailNode> {
         tokio::time::timeout(PATIENCE, async {
             loop {
@@ -474,11 +473,10 @@ impl Fixture {
                 if done(&tree) {
                     return tree;
                 }
-                tokio::task::spawn_blocking(|| {
-                    std::thread::park_timeout(Duration::from_millis(20))
-                })
-                .await
-                .unwrap();
+                agents::lane::unlaned()
+                    .joined(|| std::thread::park_timeout(Duration::from_millis(20)))
+                    .await
+                    .unwrap();
             }
         })
         .await
@@ -538,9 +536,9 @@ pub fn hold_starts(f: &Fixture) -> std::path::PathBuf {
     config
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub async fn release(config: std::path::PathBuf) {
-    tokio::task::spawn_blocking(move || std::fs::write(config, "{}"))
+    agents::lane::unlaned()
+        .joined(move || std::fs::write(config, "{}"))
         .await
         .unwrap()
         .unwrap();
