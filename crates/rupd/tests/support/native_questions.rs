@@ -57,7 +57,7 @@ async fn peer(run: &Run, name: &str) -> Peer {
 async fn ready_peer(run: &Run, node: Value) -> Peer {
     let id = node["id"].as_str().unwrap().to_owned();
     let dir = run.dir.path().join(&id);
-    until("the fake claude is ready", async || {
+    until_async(BOUND, "the fake claude is ready", async || {
         let screen = run
             .user
             .request("terminal.read", json!({"id":node["terminal_id"],"after":0}))
@@ -111,7 +111,7 @@ async fn a3564c_two_agents_exchange_a_question_and_reply_without_a_view() {
         .await
         .unwrap();
     let asked = u32::try_from(sent["id"].as_u64().unwrap()).unwrap();
-    until("the question entry", async || {
+    until_async(BOUND, "the question entry", async || {
         (!answerer.entries().is_empty()).then_some(())
     })
     .await;
@@ -127,7 +127,7 @@ async fn a3564c_two_agents_exchange_a_question_and_reply_without_a_view() {
     );
     assert!(content.contains("from-name=\"asker\""), "{content}");
     answerer.record(&run, asked).await;
-    until("the question receipt", async || {
+    until_async(BOUND, "the question receipt", async || {
         (run.status(asked).await.0 == "delivered").then_some(())
     })
     .await;
@@ -142,7 +142,7 @@ async fn a3564c_two_agents_exchange_a_question_and_reply_without_a_view() {
         .await
         .unwrap();
     let replied = u32::try_from(sent["id"].as_u64().unwrap()).unwrap();
-    until("the reply entry", async || {
+    until_async(BOUND, "the reply entry", async || {
         (!asker.entries().is_empty()).then_some(())
     })
     .await;
@@ -157,7 +157,7 @@ async fn a3564c_two_agents_exchange_a_question_and_reply_without_a_view() {
         "{content}"
     );
     asker.record(&run, replied).await;
-    until("the reply receipt", async || {
+    until_async(BOUND, "the reply receipt", async || {
         (run.status(replied).await.0 == "delivered").then_some(())
     })
     .await;
@@ -227,7 +227,7 @@ async fn waiting_peer(tool: &str) -> (Run, Peer, usize) {
     let peer = peer(&run, "waiter").await;
     let settled = peer.typed();
     peer.prompts(&run, tool).await;
-    until("the Agent needs the user", async || {
+    until_async(BOUND, "the Agent needs the user", async || {
         let node = run.user.request("rail.tree", json!({})).await.unwrap();
         node.as_array()
             .unwrap()
@@ -286,7 +286,7 @@ async fn native_question_answer(quiet: bool) {
         "a question record or Message exists"
     );
     peer.write(&run.user, "1").await.unwrap();
-    until("the answer reaches the Terminal", async || {
+    until_async(BOUND, "the answer reaches the Terminal", async || {
         (peer.typed() > typed).then_some(())
     })
     .await;
@@ -297,7 +297,7 @@ async fn native_question_answer(quiet: bool) {
         )
         .await
         .unwrap();
-    until("the Agent works again", async || {
+    until_async(BOUND, "the Agent works again", async || {
         let tree = run.user.request("rail.tree", json!({})).await.unwrap();
         tree.as_array()
             .unwrap()
@@ -316,7 +316,7 @@ async fn a3564a_native_prompt_accepts_only_user_input() {
     tokio::time::sleep(Duration::from_millis(600)).await;
     assert_eq!(peer.typed(), typed, "an Agent's bytes reached the prompt");
     peer.write(&run.user, "y").await.unwrap();
-    until("the user's input reaches it", async || {
+    until_async(BOUND, "the user's input reaches it", async || {
         (peer.typed() > typed).then_some(())
     })
     .await;
@@ -368,7 +368,7 @@ async fn signal(run: &Run, peer: &Peer, payload: Value) {
 }
 
 async fn receive(run: &Run, peer: &Peer, id: u32) -> String {
-    let content = until("inbox Message", async || {
+    let content = until_async(BOUND, "inbox Message", async || {
         signal(run, peer, json!({"hook_event_name":"Stop"})).await;
         peer.entries().into_iter().find(|e| {
             e["msg_id"] == format!("00000000-0000-4000-8000-{id:012x}")
@@ -379,7 +379,7 @@ async fn receive(run: &Run, peer: &Peer, id: u32) -> String {
     })
     .await;
     peer.record(run, id).await;
-    until("inbox receipt", async || {
+    until_async(BOUND, "inbox receipt", async || {
         (run.status(id).await.0 == "delivered").then_some(())
     })
     .await;
@@ -438,7 +438,7 @@ async fn choice(owner: bool) {
             rpc::code::FORBIDDEN
         );
         lead.write(&run.user, "5").await.unwrap();
-        until("owner answer only in lead", async || {
+        until_async(BOUND, "owner answer only in lead", async || {
             (lead.typed() == typed.0 + 1).then_some(())
         })
         .await;
@@ -540,7 +540,7 @@ async fn a5482c_plain_text_question_reaches_the_lead_and_gets_an_inbox_answer() 
             .await
             .unwrap();
         let marker = format!("last: {}", &text[..text.len().min(40)]);
-        let entry = until("final text Digest", async || {
+        let entry = until_async(BOUND, "final text Digest", async || {
             run.user
                 .request(
                     "message.send",
@@ -664,7 +664,7 @@ async fn u8030b_an_agent_with_an_open_question_that_receives_a_message_stays_nee
  {
     let (run, lead, child) = family().await;
     child.prompts(&run, "AskUserQuestion").await;
-    until("the Door is told", async || {
+    until_async(BOUND, "the Door is told", async || {
         lead.entries()
             .iter()
             .any(|e| {
@@ -816,7 +816,7 @@ async fn trust_prompt_row(run: &Run, events: &[(&str, &str)]) {
             .unwrap()
             .to_owned()
     };
-    until("the trust prompt needs-you", async || {
+    until_async(BOUND, "the trust prompt needs-you", async || {
         (kind().await == "needs-you").then_some(())
     })
     .await;
@@ -949,7 +949,7 @@ async fn tw2_a_digest_after_a_trust_prompt_wake_says_needs_you() {
         .await
         .unwrap();
     let label = "waiting on a trust prompt for /tmp/extra";
-    until("the trust prompt needs-you", async || {
+    until_async(BOUND, "the trust prompt needs-you", async || {
         let tree = run.user.request("rail.tree", json!({})).await.unwrap();
         tree.as_array()
             .unwrap()
@@ -958,7 +958,7 @@ async fn tw2_a_digest_after_a_trust_prompt_wake_says_needs_you() {
             .then_some(())
     })
     .await;
-    let told = until("the Door is told", async || {
+    let told = until_async(BOUND, "the Door is told", async || {
         let told: Vec<String> = lead
             .entries()
             .iter()

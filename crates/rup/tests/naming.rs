@@ -1,6 +1,7 @@
 use crate::{daemon, waiting};
 use contracts::agent::RailNode;
 use rmcp::ServiceExt;
+use rupd::test_support::{until, until_async};
 use serde_json::{Value, json};
 use std::process::Stdio;
 use std::time::Duration;
@@ -29,7 +30,7 @@ async fn spawn(project: &daemon::Project, client: &rpc::Client) -> RailNode {
 }
 
 async fn prompt(bound: Duration, client: &rpc::Client, id: &str, text: &str) {
-    waiting::until_async(
+    until_async(
         bound,
         "the Agent took its order, so TS19 types the probe",
         || async {
@@ -204,7 +205,7 @@ async fn a4688c_launch_and_spawn_receive_the_guide() {
         "Fix the refresh race in token.ts",
     )
     .await;
-    waiting::until_async(
+    until_async(
         project.bound(),
         "unnamed child uses the first-prompt fallback",
         || async {
@@ -402,7 +403,7 @@ async fn assert_start(
     guide: &str,
     state: &str,
 ) -> String {
-    let report = waiting::until(bound, "SessionStart hook report", || {
+    let report = until(bound, "SessionStart hook report", || {
         std::fs::read(dir.join(format!("{id}.json")))
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())

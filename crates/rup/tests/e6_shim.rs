@@ -1,6 +1,6 @@
 use crate::daemon;
-use crate::waiting::until;
 use contracts::{EventData, Kind};
+use rupd::test_support::until;
 use serde_json::{Value, json};
 
 #[tokio::test]

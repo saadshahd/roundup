@@ -2,7 +2,9 @@ use super::*;
 use crate::import_tests::{
     import_daemon, import_fixture, import_rpc, import_source, import_tree_with_overviews,
 };
+use crate::test_support::until;
 use crate::tests::ask;
+use std::time::Duration;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -91,16 +93,6 @@ fn daemon(project: &Path, launcher: agents::claude_code::Launcher) -> Daemon {
 
 fn gone(pid: &str) -> bool {
     !Path::new("/proc").join(pid.trim()).exists()
-}
-
-async fn eventually_gone(pid: &str) -> bool {
-    for _ in 0..40 {
-        if gone(pid) {
-            return true;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-    false
 }
 
 #[tokio::test]
@@ -346,10 +338,12 @@ async fn u3523f_runtime_is_lazy_bounded_and_reaped() {
     let waited = tokio::time::timeout(std::time::Duration::from_millis(600), list(&hung)).await;
     assert!(waited.is_err(), "the hung sidecar never answers");
     let started = std::fs::read_to_string(&journal).unwrap();
-    assert!(
-        eventually_gone(started.lines().next().unwrap()).await,
-        "a dropped listing reaps its child"
-    );
+    until(
+        Duration::from_secs(2),
+        "child of a dropped listing reaped",
+        || gone(started.lines().next().unwrap()).then_some(()),
+    )
+    .await;
     drop(hung);
 
     let empty_root = tempfile::tempdir().unwrap();

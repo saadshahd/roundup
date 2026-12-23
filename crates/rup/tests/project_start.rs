@@ -1,6 +1,7 @@
 use crate::{common, daemon, waiting};
 use contracts::{Actor, ActorKind, IdentifyParams};
 use rpc::Client;
+use rupd::test_support::until;
 use serde_json::{Value, json};
 
 #[tokio::test]
@@ -168,7 +169,7 @@ async fn a5765a_an_agent_starts_each_kind_in_open_b_and_gets_its_id() {
         assert_eq!(result["id"], made["id"]);
         assert_eq!(result["path"], json!(target.dir.path()));
         assert_eq!(result["kind"], kind);
-        waiting::until(
+        until(
             std::time::Duration::from_secs(15),
             "exact first prompt",
             || {
@@ -449,7 +450,7 @@ async fn a5765b_unopened_c_has_no_effect_until_open() {
             call.await.unwrap(),
             json!({"path":path,"kind":kind,"id":made["id"]})
         );
-        waiting::until(
+        until(
             std::time::Duration::from_secs(15),
             "first prompt after Open",
             || {
@@ -507,7 +508,7 @@ async fn a5765g_each_kind_gets_its_first_turn_with_no_user_input() {
         let prompt = format!("{kind} {index} {body}");
         let request = json!({"id":index,"params":{"kind":kind,"name":format!("g-{kind}-{index}"),"prompt":prompt,"source":"/src","agent":{"id":"a","name":"builder"}}});
         let made = start_target(&client, target.dir.path(), &request, None).await;
-        waiting::until(
+        until(
             std::time::Duration::from_secs(15),
             "first turn input",
             || {

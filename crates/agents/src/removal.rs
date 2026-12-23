@@ -680,8 +680,12 @@ impl Agents {
         let shared = Arc::clone(&self.shared);
         crate::lane::unlaned()
             .joined(move || {
-                let _rail = shared.rail();
-                let result = apply()?;
+                let applied = {
+                    let _rail = shared.rail();
+                    apply()
+                };
+                let _ = shared.refreshed_tree();
+                let result = applied?;
                 shared.bus.emit(actor, EventData::RailChanged);
                 Ok(result)
             })

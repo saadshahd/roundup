@@ -9,7 +9,7 @@ async fn b51_a_note_repeating_the_last_one_is_refused_and_made_no_record() {
                 run.identify_sender(sender).await;
                 run.kind = first_kind;
                 let first = run.note("same").await;
-                until("taken up", async || {
+                until_async(BOUND, "taken up", async || {
                     (run.entries() == [format!("rup-{first}")]).then_some(())
                 })
                 .await;
@@ -28,7 +28,7 @@ async fn b51_a_note_repeating_the_last_one_is_refused_and_made_no_record() {
                     .unwrap();
                 assert_eq!(listed.as_array().unwrap().len(), 1, "no second record");
                 let other = run.note("other").await;
-                until("different entry reached the peer", async || {
+                until_async(BOUND, "different entry reached the peer", async || {
                     run.entries()
                         .contains(&format!("rup-{other}"))
                         .then_some(())
@@ -36,7 +36,7 @@ async fn b51_a_note_repeating_the_last_one_is_refused_and_made_no_record() {
                 .await;
                 run.idle_edge().await;
                 let again = run.note("same").await;
-                until("taken up", async || {
+                until_async(BOUND, "taken up", async || {
                     (run.entries().len() == 3).then_some(())
                 })
                 .await;
@@ -54,11 +54,14 @@ async fn b51_other_senders_and_a_new_attempt_keep_distinct_messages() {
     let mut run = Run::start().await;
     run.kind = "question";
     let first = run.note("same").await;
-    until("first", async || (run.entries().len() == 1).then_some(())).await;
+    until_async(BOUND, "first", async || {
+        (run.entries().len() == 1).then_some(())
+    })
+    .await;
     run.idle_edge().await;
     run.identify_sender("user").await;
     let second = run.note("same").await;
-    until("different sender", async || {
+    until_async(BOUND, "different sender", async || {
         (run.entries().len() == 2).then_some(())
     })
     .await;
@@ -69,7 +72,7 @@ async fn b51_other_senders_and_a_new_attempt_keep_distinct_messages() {
         contracts::Actor::user().id
     );
     run.record(&[first, second]).await;
-    until("receipts", async || {
+    until_async(BOUND, "receipts", async || {
         (run.status(first).await.0 == "delivered" && run.status(second).await.0 == "delivered")
             .then_some(())
     })
@@ -77,7 +80,7 @@ async fn b51_other_senders_and_a_new_attempt_keep_distinct_messages() {
     run.restart().await;
     run.identify_sender("user").await;
     let third = run.note("same").await;
-    until("new Attempt", async || {
+    until_async(BOUND, "new Attempt", async || {
         (run.entries().len() == 1).then_some(())
     })
     .await;
