@@ -155,6 +155,7 @@ impl Host {
             )
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn stage(&self, p: StageParams) -> Result<Staged, RpcError> {
         let (source, installed) = match (p.source, p.dir) {
             (_, Some(dir)) if plain(&dir) => {

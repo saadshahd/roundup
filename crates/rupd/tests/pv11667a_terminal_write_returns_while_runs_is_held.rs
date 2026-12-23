@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::json;
 
+#[allow(clippy::disallowed_methods)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pv11667a_a_terminal_write_returns_while_runs_is_held() {
     let dir = tempfile::tempdir().unwrap();

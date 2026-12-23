@@ -9,6 +9,7 @@ pub(crate) struct LiveMark {
 }
 
 impl LiveMark {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn with_db<T: Send + 'static>(
         &mut self,
         path: PathBuf,

@@ -77,6 +77,7 @@ impl Daemon {
         Self::stamped(conn, frame)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn dispatch_unstamped(
         &self,
         conn: &mut Conn,

@@ -38,6 +38,7 @@ impl Daemon {
         }
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn before_prompt_effect(
         &self,
         actor: &Actor,
