@@ -26,6 +26,7 @@ impl Agents {
         self.stopped_refusal(node, stopped).await
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn stopped_refusal(
         &self,
         node: &RailNode,

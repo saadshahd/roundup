@@ -911,6 +911,7 @@ impl Agents {
         }
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn project_map(&self, _ctx: &Ctx) -> Result<contracts::project::ProjectMap, RpcError> {
         let project = self.shared.project_dir.clone();
         let git = self.shared.git.clone();

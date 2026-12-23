@@ -17,6 +17,7 @@ pub fn start() -> io::Result<()> {
     let started = std::sync::atomic::AtomicUsize::new(0);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(workers)
+        .max_blocking_threads(agents::lane::BLOCKING_THREADS)
         .thread_name_fn(move || {
             let n = started.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if n < workers {

@@ -13,7 +13,6 @@ export type HomeTarget = { element: HTMLElement; home: string | null };
 
 export type OwnerTarget = { element: HTMLElement; attribute: string; owner: Actor | null };
 
-/** A row's top on screen, any slide or drag offset in effect included: the offset parent of a nested row is its own Leaf, so `offsetTop` cannot tell where it is. */
 const positionOf = (el: HTMLElement) => {
   const row = el.getBoundingClientRect();
   const box = row.width > 0 && row.height > 0 ? row : el.closest("[data-shelf-group]")?.querySelector(".shelf-group-head")?.getBoundingClientRect();

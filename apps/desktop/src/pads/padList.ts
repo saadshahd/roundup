@@ -26,7 +26,6 @@ const reordered = (before: readonly PadRow[], after: readonly PadRow[]) => {
 const createPadList = (connected: ConnectedProject): PadList => {
   const [shelf, setShelf] = createStore<PadRow[]>([]);
 
-  // A reconcile keeps the array, so the signal, not the store, tells an observer of the whole list that a reply landed.
   const [rows, setRows] = createSignal<PadRow[] | undefined>(undefined, { equals: false });
   const [failure, setFailure] = createSignal<string | null>(null);
   let reading = true;
@@ -41,7 +40,6 @@ const createPadList = (connected: ConnectedProject): PadList => {
 
   const [asked, ask] = createSignal(0);
 
-  // Equal replies still answer: a handler may return the same array twice.
   // read-guarded: the effect's `error` handler below shows the failure.
   const answer = createMemo(async () => {
     asked();
@@ -86,7 +84,6 @@ const createPadList = (connected: ConnectedProject): PadList => {
     while (patching.size > 0) await Promise.all(patching);
   };
 
-  // The write of an event handler lands before the read it asks for; a burst waits one microtask and shares one read.
   const reload = async (landed?: Landing) => {
     await Promise.resolve();
     landing = landed;
@@ -106,10 +103,8 @@ const createPadList = (connected: ConnectedProject): PadList => {
       await Promise.resolve();
       named.delete(name);
 
-      // A list read already asked may answer after this row's read; it answers first, so it never overwrites the newer row.
       if (reading) await new Promise<void>((resolve) => { waiting.push(resolve); });
 
-      // `reload` waits for every patch, so a patch that falls back to it leaves the set first or it would wait on itself.
       const fallback = () => {
         patching.delete(patched);
 

@@ -67,6 +67,7 @@ pub(crate) async fn update(config: &Config) -> Result<(), String> {
         ))
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn run(config: &Config, args: &[&str], bound: Duration) -> Result<Output, String> {
     let search_path = config.search_path.clone();
     let program = tokio::task::spawn_blocking(move || {
@@ -148,6 +149,7 @@ mod tests {
         serve_with("200 OK", body)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn serve_with(status: &'static str, body: &'static str) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/core/latest.json", listener.local_addr().unwrap());

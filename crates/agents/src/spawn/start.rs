@@ -116,6 +116,7 @@ impl Agents {
         Ok((mcp, self.shared.wiring.automatic_reports()?))
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn start_tui(
         &self,
         adapter: models::Adapter,

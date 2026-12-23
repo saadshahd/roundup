@@ -342,6 +342,7 @@ impl Launcher {
         ground: &Ground,
         plan: &Plan,
         checked: &Checked,
+        dirs: &[String],
     ) -> Result<(), RpcError> {
         let remote = &ground.remote;
         let paths = &checked.paths;
@@ -352,7 +353,7 @@ impl Launcher {
             None => remote.succeeds("rm -f \"$1\"", &[&paths.mcp_config])?,
         }
         remote.put(&paths.brief, plan.brief.as_bytes())?;
-        self.trust_remote(ground, &checked.cwd)?;
+        self.trust_remote(ground, &checked.cwd, dirs)?;
         if !plan.skills.is_empty() {
             let folder = &paths.extras;
             if remote.is_symlink(folder)? {
@@ -406,7 +407,7 @@ impl Launcher {
         Ok(())
     }
 
-    fn trust_remote(&self, ground: &Ground, cwd: &Path) -> Result<(), RpcError> {
+    fn trust_remote(&self, ground: &Ground, cwd: &Path, dirs: &[String]) -> Result<(), RpcError> {
         let remote = &ground.remote;
         let file = ground.home.join(".claude.json");
         let config = match remote.host.read_file(&remote.machine, &file) {
@@ -415,7 +416,7 @@ impl Launcher {
             Err(err) if err.kind() == ErrorKind::NotFound => json!({}),
             Err(err) => return Err(remote.failed(format!("{}: {err}", file.display()))),
         };
-        let config = accept_trust(config, cwd)
+        let config = accept_trust(config, cwd, dirs)
             .map_err(|err| remote.failed(format!("{}: {err}", file.display())))?;
         remote.write(
             &file,

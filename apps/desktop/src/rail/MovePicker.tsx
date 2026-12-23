@@ -38,7 +38,6 @@ export const MovePicker = (props: {
         label={copy.moveTo} placeholder={copy.moveTo} empty={copy.noMatch} row={item => item.label}
         onSelect={parent => {
           close();
-          // Return to the source row after unmount before the move captures focus ownership.
           queueMicrotask(() => props.choose(target.id, parent));
         }} />
     </Popover.Content>

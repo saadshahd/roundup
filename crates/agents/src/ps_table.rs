@@ -56,6 +56,7 @@ impl PsSnapshot {
 }
 
 impl crate::Shared {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn ps_rows(&self, max_age: Duration) -> io::Result<PsSnapshot> {
         let me = self
             .me
