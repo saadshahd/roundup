@@ -30,7 +30,6 @@ pub(super) struct Client {
 }
 
 impl Client {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) fn start(
         program: &Path,
         args: &[&str],
@@ -53,7 +52,7 @@ impl Client {
         let stdin = child.stdin.take().ok_or(Stop::Error("no stdin".into()))?;
         let stdout = child.stdout.take().ok_or(Stop::Error("no stdout".into()))?;
         let (send, inbox) = channel();
-        std::thread::spawn(move || {
+        crate::lane::thread("lsp-read", move || {
             let mut reader = BufReader::new(stdout);
             while let Ok(Some(message)) = Message::read(&mut reader) {
                 if send.send(message).is_err() {

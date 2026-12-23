@@ -47,8 +47,6 @@ use tokio::sync::mpsc;
 
 const BOUND: Duration = Duration::from_secs(20);
 
-// Exercise the production ServerHandler and SDK serialization, without a child,
-// Daemon or PTY. The socket fixture only records the outgoing RPC envelope.
 fn transport(socket: &Path) -> tokio::io::DuplexStream {
     transport_as(socket, "a1", false)
 }
@@ -98,9 +96,9 @@ async fn write_line(to: &mut (impl AsyncWrite + Unpin), message: &Value) {
         .unwrap();
 }
 
-fn fake_daemon(socket: &Path, answered: &'static [&'static str]) -> mpsc::UnboundedReceiver<Value> {
+fn fake_daemon(socket: &Path, answered: &'static [&'static str]) -> mpsc::Receiver<Value> {
     let listener = UnixListener::bind(socket).unwrap();
-    let (seen, requests) = mpsc::unbounded_channel();
+    let (seen, requests) = mpsc::channel(64);
     tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
@@ -114,7 +112,7 @@ fn fake_daemon(socket: &Path, answered: &'static [&'static str]) -> mpsc::Unboun
                         .iter()
                         .any(|method| request["method"] == *method)
                         .then(|| json!({ "jsonrpc": "2.0", "id": request["id"], "result": null }));
-                    let _ = seen.send(request);
+                    let _ = seen.try_send(request);
                     if let Some(reply) = reply {
                         write_line(&mut write, &reply).await;
                     }
@@ -125,26 +123,6 @@ fn fake_daemon(socket: &Path, answered: &'static [&'static str]) -> mpsc::Unboun
     requests
 }
 
-/// The `tools/list` result schema the interactive Claude Code 2.1.288 validates a reply against,
-/// read from its own (minified) source: `ttlMs` a non-negative integer, `cacheScope` the enum
-/// `public`/`private`, `tools` an array, `nextCursor` an optional string. Extracted with:
-///
-///   strings -n 4 ~/.local/share/claude/versions/2.1.288 \
-///     | grep -o '"tools/list":Re({[^}]*}[^)]*)'
-///
-/// which prints (`claude --version` there is `2.1.288 (Claude Code)`):
-///
-///   "tools/list":Re({ttlMs:k().int().min(0),cacheScope:j(["public","private"]),tools:C(Ge),nextCursor:s.optional()})
-///
-/// (`k()` is a bound `z.number()`, `j([...])` is `z.enum([...])`, `C()` is `z.array()`, `s` is a
-/// bound `z.string()`.) The same command against `~/.local/share/claude/versions/2.1.283`
-/// (`claude --version` there is `2.1.283 (Claude Code)`, the headless build M4 says accepts the
-/// older reply) extracts the same schema under other minified names (`cacheScope:G([...])`,
-/// `tools:A(Ge)`), so the two builds differ in what they tolerate, not in what they validate
-/// against. A later `claude` that adds a new required field, narrows `cacheScope`'s enum so it
-/// excludes `public`, or tightens `ttlMs` (a minimum above 0 or a maximum) makes this reply
-/// invalid: `/mcp` reconnecting against the real client (M4's laptop check) would fail while every
-/// test here stayed green, so re-extract the schema and update the copy when `claude` is upgraded.
 fn assert_matches_tools_list_schema(reply: &Value) {
     let ttl_ms = reply
         .get("ttlMs")
@@ -233,7 +211,6 @@ async fn m4_the_full_tools_list_carries_a_numeric_ttl_ms_and_cache_scope() {
     let result = raw_tools_list(&socket, None).await;
 
     assert_matches_tools_list_schema(&result);
-    // M5: one tool for each method of its first list.
     assert_eq!(
         result["tools"].as_array().unwrap().len(),
         tools(false).len()
@@ -310,7 +287,6 @@ async fn a8646a_the_tool_reaches_agent_check_report() {
             .contains("position in the `pin.facts` you passed to `agent_spawn`, counted from 1"),
         "{description}"
     );
-    // A8646c: the clash question's parts, in order.
     let at = |part: &str| {
         description
             .find(part)
@@ -376,8 +352,6 @@ async fn x11_agent_run_over_mcp_runs_under_the_caller() {
     panic!("agent.run was never sent");
 }
 
-// Production SDK -> RPC -> Daemon -> real Todo and Message stores. Only lifecycle
-// observations are controlled: this fixture creates no program, PTY or vendor.
 #[tokio::test]
 async fn u4593_mcp_assignment_connects_context_owner_and_comment() {
     for (kind, parent_kind, door) in [
@@ -638,7 +612,6 @@ async fn t4597_an_unowned_reply_is_readable_and_waits_for_idle() {
             .await
             .unwrap();
         assert_eq!(thread, again, "tool reads preserve read state");
-        // owner_told::SETTLE is 40 ms. This window also proves working Agents get none.
         tokio::time::advance(Duration::from_millis(80)).await;
         assert!(state.entries.lock().is_empty());
         assert!(

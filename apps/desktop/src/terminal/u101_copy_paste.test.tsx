@@ -1,6 +1,7 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { cleanup } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi, onTestFinished } from "vitest";
 import type { DaemonExit } from "../app/seam";
 import { pasteEvent } from "../testing/clipboard";
 import { info, terminal } from "../testing/nodes";
@@ -22,7 +23,7 @@ it("u101_command_c_copies_only_selected_text_and_control_c_still_types", async (
   const emulator = emulators.get("t-a")!;
   const target = container.querySelector("[data-terminal]")!;
   const emulatedKey = vi.fn();
-  target.addEventListener("keydown", emulatedKey);
+  onTestFinished(makeEventListener(target, "keydown", emulatedKey));
   emulator.selectedText = "selected text";
   expect(key(target, "c", { metaKey: true }).defaultPrevented).toBe(true);
   await vi.waitFor(() => expect(app.clipboardWrites).toEqual(["selected text"]));

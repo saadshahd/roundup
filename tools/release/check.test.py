@@ -251,7 +251,6 @@ class Publish(unittest.TestCase):
 
 
     def test_df7078a_bundle_and_publish_survive_a_skipped_first(self):
-        # `first` is skipped on a push; only a status function lets a descendant run (df7078a/b).
         all_jobs = jobs()
         self.assertIn("first", reaches(all_jobs, "publish"))
         for name in ["lanes", "check", "bundle"]:

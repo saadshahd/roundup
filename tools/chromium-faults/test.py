@@ -36,7 +36,6 @@ def line(stream):
 
 @contextmanager
 def file_fixture():
-    # The burst must fault from disk: tmpfs /tmp never waits for file I/O.
     with tempfile.TemporaryDirectory(prefix="u26-fault-", dir=os.environ.get("RUNNER_TEMP", HERE)) as directory:
         root = Path(directory)
         binary = root / "chrome"
@@ -98,14 +97,13 @@ def held_command(binary, mount, endpoint, pressure=""):
 
 @contextmanager
 def artifact_watch(path):
-    # Linux inotify acknowledges artifact writes without a polling sleep.
     libc = ctypes.CDLL(None, use_errno=True)
     descriptor = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
     if descriptor < 0:
         raise OSError(ctypes.get_errno(), "inotify_init1")
     try:
         path.touch()
-        if libc.inotify_add_watch(descriptor, os.fsencode(path), 2) < 0:  # IN_MODIFY
+        if libc.inotify_add_watch(descriptor, os.fsencode(path), 2) < 0:
             raise OSError(ctypes.get_errno(), "inotify_add_watch")
         yield descriptor
     finally:
@@ -128,10 +126,6 @@ def fill_pipe(descriptor):
 
 class FaultTest(unittest.TestCase):
     def test_u26_consumer_hold_preserves_fault_identity_and_lifecycle(self):
-        # Both generations run actual filemap_fault probes. Stop only bpftrace's
-        # userspace consumer; its attached kernel programs continue on one CPU.
-        # Give this saturation probe enough ordinary samples to fill the perf
-        # buffer even on fast disks; the default 64 can fit without any loss.
         with file_fixture() as (root, binary, mount):
             with socket.socket(socket.AF_UNIX) as listener, artifact_watch(root / "trace.jsonl") as watch:
                 listener.bind(str(root / "control"))
@@ -154,11 +148,6 @@ class FaultTest(unittest.TestCase):
 
                         def stop_consumer():
                             subprocess.run(["sudo", "-n", "kill", "-STOP", str(tracer_pid)], check=True, timeout=5)
-                            # waitid cannot reap a non-child: /proc is the
-                            # independent acknowledgement of the stop signal.
-                            # kill returns once SIGSTOP is queued; the thread
-                            # group stops when the target next runs, so poll
-                            # until it does and fail with the last state.
                             deadline = time.monotonic() + 10
                             while True:
                                 state = Path(f"/proc/{tracer_pid}/status").read_text()
@@ -180,8 +169,6 @@ class FaultTest(unittest.TestCase):
                         self.assertEqual(pending["pid"], pid)
                         self.assertEqual(pending["file_basename"], "held")
                         self.assertEqual(pending["inode"], backing.st_ino)
-                        # FUSE has acknowledged the held read, and no VALUE
-                        # acknowledgement can exist before the separate release.
                         self.assertFalse(select.select([connection], [], [], 0)[0])
                         stop_consumer()
                         send("B\n")
@@ -191,8 +178,6 @@ class FaultTest(unittest.TestCase):
                         snapshot = self.artifact_event(root / "trace.jsonl", watch, "live_snapshot", None, after_ns=burst_done)
                         self.assertTrue(snapshot["kernel_integrity"])
                         self.assertIn([tid, pending["entry_ns"]], snapshot["pending"])
-                        # Fill again before completion so its notification,
-                        # too, must survive loss or be reconciled independently.
                         stop_consumer()
                         send("B\n")
                         self.assertEqual(line(control), "BURST")
@@ -213,8 +198,6 @@ class FaultTest(unittest.TestCase):
                     if tracer_pid and Path(f"/proc/{tracer_pid}").exists():
                         subprocess.run(["sudo", "-n", "kill", "-CONT", str(tracer_pid)], timeout=5, check=False)
                     if observer.poll() is None:
-                        # Closing control lets the fixture release FUSE before
-                        # terminating its supervisor could orphan the mount.
                         try:
                             observer.wait(timeout=30)
                         except subprocess.TimeoutExpired:
@@ -273,12 +256,10 @@ class FaultTest(unittest.TestCase):
                         self.assertGreater(pending["entry_ns"], 0)
                         backing = (mount / "held").stat()
                         self.assertEqual(pending["inode"], backing.st_ino)
-                        # Linux s_dev uses dev_t's kernel encoding, not libc st_dev.
                         self.assertEqual(pending["device"], (os.major(backing.st_dev) << 20) | os.minor(backing.st_dev))
                         self.assertEqual(pending["file_basename"], "held")
                         self.assertIn("filemap_fault", pending["stack"])
                         self.assertIn("folio_wait_bit_common", pending["stack"])
-                        # Independently prove the reader has not completed its real load.
                         self.assertIn("D (disk sleep)", Path(f"/proc/{tid}/status").read_text())
                         self.assertIn("D (disk sleep)", Path(f"/proc/{outside_pid}/status").read_text())
                         if backpressure in ("attachment", "capture"):
@@ -345,15 +326,11 @@ class FaultTest(unittest.TestCase):
                 self.assertEqual(line(fuse.stdout), "HELD")
                 pending = self.event(observer.stdout, "pending", reader_tid, int(mapped[3], 16))
                 if tracer_death:
-                    # Kill only this run's tracer after the held fault's live
-                    # acknowledgement. No final kernel snapshot can follow.
                     descendants = [observer.pid]
                     for parent in descendants:
                         descendants.extend(map(int, Path(f"/proc/{parent}/task/{parent}/children").read_text().split()))
                     tracer_pid = next(pid for pid in descendants if Path(f"/proc/{pid}/comm").read_text().strip() == "bpftrace")
                     subprocess.run(["sudo", "-n", "kill", "-KILL", str(tracer_pid)], check=True, timeout=5)
-                # Kill only the command's waiting leader. Its renamed reader
-                # remains in the real kernel fault while the tracer tears down.
                 os.kill(attached["root_pid"], 15)
                 if tracer_death:
                     self.assertEqual(observer.wait(timeout=30), -15)
@@ -370,7 +347,7 @@ class FaultTest(unittest.TestCase):
                 self.assertIn("D (disk sleep)", Path(f"/proc/{reader_tid}/status").read_text())
                 events = [json.loads(row) for row in (root / "trace.jsonl").read_text().splitlines()]
                 retained = [event for event in events if event.get("tid") == reader_tid and event.get("status") == ("unverified" if tracer_death else "pending")]
-                self.assertEqual(len(retained), 1 if tracer_death else 2)  # live and final evidence
+                self.assertEqual(len(retained), 1 if tracer_death else 2)
                 self.assertEqual(retained[-1]["entry_ns"], pending["entry_ns"])
                 self.assertEqual(retained[-1]["address"], int(mapped[3], 16))
                 self.assertIn(str(mount / "held"), retained[-1]["mapping"])
@@ -395,9 +372,6 @@ class FaultTest(unittest.TestCase):
                 fuse.stdout.close()
 
     def test_u26_a_completion_that_trails_the_snapshot_missing_it_is_still_reported(self):
-        # bpftrace reads a printed map when userspace handles it, but a printf
-        # crosses per-CPU buffers: a snapshot can precede the COMPLETED record
-        # of a fault it no longer lists. This stands in for sudo and bpftrace.
         tracer = r"""#!/usr/bin/env python3
 import json, os, signal, sys, time
 def printf(text): print(json.dumps({"type": "printf", "data": text}), flush=True)
@@ -429,12 +403,10 @@ snapshot("FINAL\n", "FINAL_END\n", {}, {})
             self.assertEqual(result.returncode, 0, result.stderr)
             events = [json.loads(row) for row in log.read_text().splitlines()]
             lifecycle = [event["status"] for event in events if "entry_ns" in event]
-            self.assertEqual(lifecycle, ["pending", "resolved", "completed", "completed"], events)  # live and final evidence
+            self.assertEqual(lifecycle, ["pending", "resolved", "completed", "completed"], events)
             self.assertEqual(events[-1]["still_pending"], 0)
 
     def test_u4237_exited_fault_completion_after_absent_snapshot_survives_full_stdout(self):
-        # Control only the tracer transport; run the observer and command intact.
-        # Each snapshot acknowledgement fences all preceding stream records.
         tracer = r"""#!/usr/bin/env python3
 import json, os, signal, socket, sys
 def printf(text): print(json.dumps({"type": "printf", "data": text}), flush=True)
@@ -553,7 +525,6 @@ with socket.socket(socket.AF_UNIX) as connection:
         with selectors.DefaultSelector() as selector:
             selector.register(watch, selectors.EVENT_READ)
             while True:
-                # Only newline-terminated records have been flushed by publish.
                 for row in path.read_bytes().splitlines(keepends=True):
                     if not row.endswith(b"\n"):
                         continue

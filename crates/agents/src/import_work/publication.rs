@@ -2,7 +2,6 @@ use super::*;
 use crate::worktree_wiring::{real_paths, reconcile_closed_between};
 
 impl Agents {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn import_conversation(
         &self,
         source: &str,
@@ -11,8 +10,6 @@ impl Agents {
         resume: Option<&Ctx>,
         _vendor: bool,
     ) -> Result<(String, String), RpcError> {
-        // Published work no longer depends on the external original. Concurrent first
-        // imports still converge under prepare_closed's lifecycle lock after validation.
         if let Some((workstream, agent, true)) = self.shared.rail().closed_source(source)? {
             return Ok((workstream, agent));
         }
@@ -47,17 +44,15 @@ impl Agents {
         let project = self.project_dir().to_owned();
         let launcher = self.launcher.clone();
         let (src, rev) = (source.to_owned(), revision.to_owned());
-        let (candidate, bytes) = tokio::task::spawn_blocking(move || {
-            launcher.read_import_snapshot(&project, &src, &rev, now_ms, listed)
-        })
-        .await
-        .map_err(RpcError::internal)??;
+        let (candidate, bytes) = crate::lane::unlaned()
+            .joined(move || launcher.read_import_snapshot(&project, &src, &rev, now_ms, listed))
+            .await
+            .map_err(RpcError::internal)??;
         let cwd = self.project_dir().join(&candidate.cwd);
         self.prepare_closed(source, &candidate.title, &cwd, &bytes, resume)
             .await
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn prepare_closed(
         &self,
         source: &str,
@@ -121,11 +116,10 @@ impl Agents {
                     self.dir.clone(),
                     source.to_owned(),
                 );
-                let recovery = tokio::task::spawn_blocking(move || {
-                    reconcile_closed_between(&shared, &dir, &launcher, &source)
-                })
-                .await
-                .map_err(RpcError::internal)?;
+                let recovery = crate::lane::unlaned()
+                    .joined(move || reconcile_closed_between(&shared, &dir, &launcher, &source))
+                    .await
+                    .map_err(RpcError::internal)?;
                 if let Err(recovery) = recovery {
                     return Err(RpcError::internal(format!(
                         "{}; recovery refused: {}",
@@ -147,8 +141,6 @@ impl Agents {
                 }
             }
         }
-        // Publication already committed: a release failure must never turn success into a
-        // reclaimable preparation. open_in retries this idempotent release after restart.
         if let Err(error) = self.retain_worktree(&ids.1).await {
             log::warn!(
                 "agents: {}: ownership release deferred: {}",
@@ -156,11 +148,7 @@ impl Agents {
                 error.message
             );
         }
-        // Keep the publication lock through the automatic launch: a concurrent commit
-        // must observe the published source and return it, never launch it a second time.
         if let Some(ctx) = resume {
-            // Only acknowledgement replaces the retained continuation with the live source.
-            // A failed launch must remain resumable after the external original is deleted.
             self.resume_conversation(
                 ctx,
                 &ids.1,
@@ -169,6 +157,7 @@ impl Agents {
                     conversation: Some((source, &effective.to_string_lossy())),
                     fork: false,
                     prompt: None,
+                    tells_own_stop: true,
                     publication: RailPublication::Immediate,
                     mode: None,
                     permission_mode: None,

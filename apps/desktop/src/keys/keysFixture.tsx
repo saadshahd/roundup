@@ -19,8 +19,7 @@ export const mountKeys = async (tree: RailNode[], neighbors: KeysNeighbors = {})
   const app = createFakeApp();
   app.handlers["rail.tree"] = () => tree;
 
-  const [now] = createSignal(NOW);
-  const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, now, () => null);
+  const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => NOW, () => null);
 
   render(() => (
     <ToastHost>

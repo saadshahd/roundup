@@ -1,6 +1,3 @@
-//! NA6–NA9: `action.list` and `action.run` are relayed live to the App that registered with
-//! `action.serve`. The Daemon holds no action list of its own.
-
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,19 +12,16 @@ use tokio::sync::{mpsc, oneshot};
 use crate::connection::Frame;
 use crate::{Conn, Daemon};
 
-/// NA9: how long the Daemon waits for the App's answer.
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
 type Pending = HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>;
 
 struct App {
     frames: mpsc::UnboundedSender<Frame>,
-    /// The App's process, whose own connections keep LK1's `other-project` answer (LK6).
     peer: Option<u32>,
     pending: Pending,
 }
 
-/// The one registered answerer. Dropping it drops its pending senders, which ends those calls as lost.
 #[derive(Default)]
 pub(crate) struct Answerer {
     app: Mutex<Option<App>>,
@@ -50,7 +44,6 @@ impl Answerer {
         }
     }
 
-    /// A second registration replaces the first (NA6 policy).
     fn register(&self, frames: mpsc::UnboundedSender<Frame>, peer: Option<u32>) {
         let previous = self.app.lock().replace(App {
             frames,
@@ -58,19 +51,16 @@ impl Answerer {
             pending: Pending::new(),
         });
         if let Some(previous) = previous {
-            // A closed old connection has no live confirmation left to invalidate.
             let _ = previous
                 .frames
                 .send(json!({"jsonrpc":"2.0", "method":"action.closed"}).into());
         }
     }
 
-    /// Whether `peer` is the process of the registered App.
     pub(crate) fn is_app(&self, peer: Option<u32>) -> bool {
         peer.is_some() && self.app.lock().as_ref().is_some_and(|app| app.peer == peer)
     }
 
-    /// The App's connection closed: its registration ends and its pending calls are lost.
     pub(crate) fn closed(&self, frames: &mpsc::UnboundedSender<Frame>) {
         let mut app = self.app.lock();
         if app
@@ -81,7 +71,6 @@ impl Answerer {
         }
     }
 
-    /// An answer line from `frames`' connection; one from any other connection is ignored.
     pub(crate) fn answer(&self, frames: &mpsc::UnboundedSender<Frame>, line: &Value) {
         let Some(id) = line["id"].as_u64() else {
             return;
@@ -116,7 +105,6 @@ impl Answerer {
             app.pending.insert(id, tx);
         }
         let answer = if method.starts_with("project.") {
-            // Consent has no clock deadline; losing the registered connection ends the wait.
             rx.await.ok()
         } else {
             tokio::time::timeout(self.timeout.unwrap_or(CALL_TIMEOUT), rx)
@@ -147,8 +135,6 @@ fn invalid(message: String) -> RpcError {
     RpcError::new(code::INVALID_PARAMS, message)
 }
 
-/// `action.list` rows as the App answered them, followed by the User actions: the declared
-/// `Vec<ActionRow>` on the wire, with an optional App arg still carrying no `required` key.
 #[derive(serde::Serialize)]
 #[serde(transparent)]
 pub(super) struct ListedRows(Value);
@@ -156,8 +142,6 @@ pub(super) struct ListedRows(Value);
 impl rpc::Declared<Vec<ActionRow>> for ListedRows {}
 
 impl Daemon {
-    /// Validate the folder, relay `method` to the App and answer what the App answered, with the
-    /// folder as resolved here.
     async fn project_relay(
         &self,
         conn: &Conn,
@@ -232,8 +216,6 @@ impl Daemon {
         }
     }
 
-    /// MC30: the folder's canonical path on `machine`, which `machine.list` must name; the folder
-    /// is read where it is, through herdr-core's exec.
     async fn remote_folder(&self, machine: &str, path: &str) -> Result<String, RpcError> {
         let listed = self.terminals.machine_names().await?;
         if !listed.iter().any(|name| name == machine) {
@@ -310,8 +292,6 @@ impl Daemon {
         Ok(started)
     }
 
-    /// X9480a: a Todo call at another Project goes to the App, which makes it on that Project's
-    /// own connection; nothing starts there. `done` is what the App must have answered.
     async fn project_todo(
         &self,
         conn: &Conn,
@@ -354,7 +334,6 @@ impl Daemon {
             return Err(RpcError::forbidden("only the user's App answers actions"));
         }
         self.actions.register(conn.events.clone(), conn.peer);
-        // UA3: the names the App now holds are checked against the User actions.
         self.extensions.app_registered();
         Ok(())
     }
@@ -368,7 +347,6 @@ impl Daemon {
         Ok(self.extensions.rows())
     }
 
-    /// EP5: behind `Gate::Attested`; the Extension reloads to be told what it is now granted.
     pub(super) async fn extension_approve(
         &self,
         conn: &mut Conn,
@@ -389,7 +367,6 @@ impl Daemon {
         self.extensions.settings(self, &p.dir)
     }
 
-    /// HU9: behind `Gate::Attested`, so only the App's connection sets a value.
     pub(super) async fn extension_set_setting(
         &self,
         conn: &mut Conn,
@@ -474,7 +451,6 @@ impl Daemon {
         Ok(self.extensions.list(self))
     }
 
-    /// HU9: behind `Gate::Attested`, like `extension.approve`.
     pub(super) async fn extension_set_on(
         &self,
         conn: &mut Conn,
@@ -487,7 +463,6 @@ impl Daemon {
         Ok(self.extensions.waiting(&p.dir))
     }
 
-    /// EP14: behind `Gate::Attested`, like the Start and Stop beside it.
     pub(super) async fn extension_restart(
         &self,
         conn: &mut Conn,
@@ -518,7 +493,6 @@ impl Daemon {
         self.extensions.stop_stopped(&p.dir).await
     }
 
-    /// EP9: behind `Gate::Attested`, so only the App's connection presses a button.
     pub(super) async fn panel_click(
         &self,
         conn: &mut Conn,
@@ -561,7 +535,6 @@ impl Daemon {
         let mut rows = self.app_list().await?;
         self.ctx(conn.actor.clone())
             .touch(Verb::Read, "action:list")?;
-        // UA1: the User actions follow the App's rows, which stay as the App answered them.
         if let Some(app) = rows.as_array_mut() {
             let names = app
                 .iter()
@@ -578,17 +551,14 @@ impl Daemon {
         run: RunParams,
     ) -> Result<contracts::action::RunResult, RpcError> {
         let ctx = self.ctx(conn.actor.clone());
-        // HU61: an Extension's own `rup` command is the one action an Agent runs too.
         if conn.actor.kind != ActorKind::User && !self.extensions.is_command(&run.name) {
             return Err(RpcError::forbidden(
                 "only the user runs an action; typing and keys stay the user's",
             ));
         }
-        // UA5: a User action runs in the host and does not need the App.
         if let Some(result) = self.extensions.run(self, &run, &conn.actor).await {
             return serde_json::from_value(result?).map_err(RpcError::internal);
         }
-        // Decode-only: the rows are read here, never re-encoded.
         let rows: Vec<ActionRow> =
             serde_json::from_value(self.app_list().await?).map_err(RpcError::internal)?;
         let row = rows
@@ -631,7 +601,6 @@ impl Daemon {
         }
     }
 
-    /// LK6: the one typed read the relay carries, answered by the Daemon of the link's Project.
     pub(crate) async fn relay_link_read(&self, url: &str) -> Result<Value, RpcError> {
         match self.actions.relay("link.read", json!({ "url": url })).await {
             Relay::NoApp => Err(app_closed()),
@@ -643,7 +612,6 @@ impl Daemon {
         }
     }
 
-    /// The App's own list, as it answered.
     pub(crate) async fn app_list(&self) -> Result<Value, RpcError> {
         match self.actions.relay("action.list", Value::Null).await {
             Relay::NoApp | Relay::Lost => Err(app_closed()),

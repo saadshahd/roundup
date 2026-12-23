@@ -8,6 +8,8 @@ pub mod render;
 pub mod state;
 
 #[cfg(test)]
+mod fp11555e_tests;
+#[cfg(test)]
 mod gn1_native_event_tests;
 #[cfg(test)]
 mod gt19_scroll_tests;

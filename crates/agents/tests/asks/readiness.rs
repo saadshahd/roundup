@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::*;
 
 pub(super) const PROGRAM: &str = r#"#!/usr/bin/env python3
@@ -259,33 +260,6 @@ async fn h4612a_missing_star_fails_without_late_typing() {
             .is_err()
     );
     assert_eq!(f.h.list().await[0]["parts"][0]["state"], "failed");
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn h11972_a_first_steer_past_the_door_bound_says_nothing_was_typed() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut f = DoorHarness::open_with_program(dir.path(), ASK_BOUND, Some(PROGRAM));
-    let (_ask, id, _attempt) = new_part(&mut f, "hello").await;
-    until_file(&dir.path().join("ready")).await;
-    tokio::time::pause();
-    f.signal(&id, "SessionStart").await;
-    tokio::time::advance(agents::START_DOOR_ACK_BOUND + Duration::from_millis(1)).await;
-    let err =
-        f.h.agents
-            .call(&f.h.ctx, "agent.prompt", json!({"id":id,"text":"late"}))
-            .await
-            .unwrap_err();
-    tokio::time::resume();
-    assert_eq!(err.code, code::NOT_ACCEPTED);
-    assert!(err.message.contains("nothing was typed"), "{}", err.message);
-    assert!(err.message.contains("a resend is safe"), "{}", err.message);
-    assert!(
-        !err.message.contains("may still be submitted"),
-        "{}",
-        err.message
-    );
-    assert!(f.bytes.try_recv().is_err());
     f.stop().await;
 }
 

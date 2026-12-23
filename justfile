@@ -1,5 +1,4 @@
-# The one definition of "check": CI runs exactly this. Each line runs even after one fails, and the recipe fails naming every failed line (L89).
-# With <base>, the tests run only where the changes since <base> reach; a Builder passes `origin/main` (L89).
+# Everything CI checks; with <base>, tests only what the diff since <base> reaches.
 [script('loop/keep-going.sh')]
 check base="":
     just check-rust {{quote(base)}}
@@ -10,7 +9,7 @@ check-rust base="":
     just lint-rust {{quote(base)}}
     just test-rust-since {{quote(base)}}
 
-# The deterministic checks a Builder run's pushes failed on, run before the push and against origin/main: no browser, no test binary, no real process (L23).
+# The checks to run before a push, against origin/main.
 [script('loop/keep-going.sh')]
 ready:
     just migrations origin/main
@@ -18,7 +17,7 @@ ready:
     just lint-rust origin/main
     python3 loop/app-data.py python3 loop/launch-sites.test.py LaunchSites.test_n7_launch_sites_use_owned_data
 
-# The size, typos and ruff scans cover the whole repo, so the PR that adds a break fails its own `pre` (L5398).
+# The size, typos and ruff scans of the whole repo.
 lint-repo:
     just lint-artifacts
     python3 tools/path-case/guard.py
@@ -54,7 +53,7 @@ if-rust base +cmd:
     fi
     exec "$@"
 
-# The Rust checks that run no test binary; CI runs them in the `lint` job (L89).
+# The Rust checks that run no test binary.
 [script('loop/keep-going.sh')]
 lint-rust base="": lint-repo
     & just proof-lines {{quote(base)}}
@@ -90,20 +89,17 @@ lint-rust base="": lint-repo
     tools/worktree-prefix.sh
     tools/typed-calls/guard.sh
 
-# Lints every target of the workspace; CI runs it on Linux and on macOS, whose `target_os = "macos"` code Linux never compiles (L89).
-# With <base>, it runs only when the diff since <base> reaches a crate (`loop/affected.py`), so a Builder's web-only diff
-# builds no cold Rust before its push (L23).
+# Lints every workspace target; with <base>, only when the diff reaches a crate.
 clippy base="":
     just if-rust {{quote(base)}} cargo clippy --all-targets -- -D warnings
 
-# The Rust tests; CI passes nextest a lane's profile (`ci1` to `ci5`), a thread count or the `mac` profile (L89); `-p <crate> --test <binary>` compiles only that binary (T7188).
+# The Rust tests; <args> go to nextest.
 [script('loop/keep-going.sh')]
 test-rust *args:
     just build-helpers {{args}}
     cargo nextest run {{args}}
     just contracts-fresh
 
-# T7188c: builds `rupd`, `rup` and the `terminal` test core beside the test binaries when a test the `test-rust` <args> select starts one.
 [private]
 build-helpers *args:
     #!/usr/bin/env bash
@@ -114,14 +110,14 @@ build-helpers *args:
         skip) echo "no selected test starts a helper binary: build skipped" ;;
     esac
 
-# T7188a: `test-rust` on the test binaries holding the tests named for <ids> (`loop/affected.py rust-targets`), so cargo compiles only those.
+# The test binaries holding the tests named for <ids>.
 test-rust-ids +ids:
     #!/usr/bin/env bash
     set -euo pipefail
     selection=$(python3 loop/affected.py rust-targets {{ids}})
     exec just test-rust $selection {{ids}}
 
-# L89: `test-rust` on the crates whose tests the diff since <base> reaches (`loop/affected.py`), or only on their test binaries for a diff of test files (T7188b); every crate when <base> is empty.
+# The Rust tests the diff since <base> reaches; all when <base> is empty.
 test-rust-since base *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -132,9 +128,7 @@ test-rust-since base *args:
         *) exec just test-rust $selection --no-tests pass {{args}} ;;
     esac
 
-# L89: a CI lane's Rust tests: the test binaries its nextest <profile> names that the diff since <base> reaches, or every
-# one when <base> is empty, built under `--workspace` with the helper binaries they start (`loop/affected.py rust-lane`).
-# <args> pass to nextest as given, so a filterset needs no second quoting.
+# A CI lane's Rust tests: nextest <profile>, the diff since <base>.
 [positional-arguments]
 test-rust-lane profile base *args:
     #!/usr/bin/env bash
@@ -144,13 +138,13 @@ test-rust-lane profile base *args:
     if [ -z "$selection" ]; then echo "no test of {{profile}} reaches the diff since {{base}}"; exit 0; fi
     exec cargo nextest run $selection --profile {{quote(profile)}} {{ if base == "" { "" } else { "--no-tests pass" } }} "$@"
 
-# The web checks, with the tests the diff since <base> reaches; every test when <base> is empty (L89).
+# The web checks, with the tests the diff since <base> reaches.
 [script('loop/keep-going.sh')]
 check-web base="":
     just lint-web {{quote(base)}}
     just test-web-since {{quote(base)}}
 
-# T6011a: the safe fixes of `lint-web` and `lint-rust`, by Oxlint's and rustfmt's own fix modes on the whole tree; `fix.yml` runs it before any model (L82).
+# The safe lint and format fixes of the whole tree.
 [script('loop/keep-going.sh')]
 fix:
     pnpm exec oxlint --fix
@@ -169,7 +163,7 @@ lint-oxlint base="":
     fi
     exec pnpm lint
 
-# The web checks that run no test; CI runs them in the `lint-web` job (L89).
+# The web checks that run no test.
 [script('loop/keep-going.sh')]
 lint-web base="":
     & just packages typecheck
@@ -182,7 +176,7 @@ lint-web base="":
     pnpm slop
     pnpm lint:cycles
 
-# L89: the web tests the diff since <base> reaches (`loop/affected.py`), through vitest's module graph; every test when <base> is empty. CI passes vitest a shard.
+# The web tests the diff since <base> reaches; all when <base> is empty.
 test-web-since base *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -193,7 +187,7 @@ test-web-since base *args:
         *) pnpm --filter "./extensions/*" --if-present test; exec pnpm --filter desktop exec vitest related --run {{args}} $files ;;
     esac
 
-# L89: rewrites the web shard durations from the vitest reports in the logs of the `web` jobs of one or more full runs of check.yml (pick them with `gh run list --branch main --workflow check.yml`), each file averaged over the runs (CI7295a).
+# Rewrites web shard durations from the logs of full check.yml runs.
 web-durations +runs:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -204,7 +198,7 @@ web-durations +runs:
     done | loop/web-durations.py > apps/desktop/src/testing/shardDurations.json.new
     mv apps/desktop/src/testing/shardDurations.json.new apps/desktop/src/testing/shardDurations.json
 
-# Regenerate every contract surface from its declarations and type metadata.
+# Regenerate every contract surface from its declarations.
 contracts:
     cargo run --quiet -p contracts --features export --bin contracts -- packages/contracts/generated
 
@@ -214,16 +208,16 @@ contracts-test:
 contracts-fresh:
     python3 tools/contracts/fresh.py
 
-# Runs a script in every pnpm workspace package (apps/*, ext/*, extensions/*), passing it <args>; packages without it are skipped, no packages is a pass.
+# Runs a script in every pnpm workspace package that has it.
 packages script *args:
     pnpm -r --if-present {{script}} {{args}}
 
-# Serves the real App on a fake Daemon holding the named seed (U26) and prints the URL (pass another port when 5199 is taken); no Daemon, Tauri or display needed.
+# The App on a fake Daemon with a named seed; prints the URL.
 harness seed="tree-40" port="5199":
     @echo "http://localhost:{{port}}/harness.html?seed={{seed}}"
     pnpm --filter desktop exec vite --port {{port}} --strictPort
 
-# Serves the real App on the running `rupd` of a Project (U144) at http://localhost:<port>/harness.html?daemon=1; start `rupd` first, with RUPD_SOCKET if it has one. Loopback only.
+# The App on a Project's running rupd, at /harness.html?daemon=1.
 harness-real project port="5199":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -231,22 +225,20 @@ harness-real project port="5199":
     echo "http://localhost:{{port}}/harness.html?daemon=1"
     ROUNDUP_REAL_PROJECT="$path" pnpm --filter desktop exec vite --host 127.0.0.1 --port {{port}} --strictPort
 
-# Prepare debug Daemon/CLI binaries and the SDK runtime beside them (A4691a).
+# Debug rupd and rup with the SDK runtime beside them.
 build-debug:
     cargo build -p rupd -p rup -p terminal
     tools/sidecar/bundle.sh target/debug/sidecar --local-node
 
-# Opens the development App only after its imports transform; an HTML response alone can hide a Vite error.
+# Opens the development App on <project>.
 app project:
     #!/usr/bin/env bash
     set -euo pipefail
     path=$(cd {{quote(invocation_directory())}} && realpath -- {{quote(project)}})
-    # Anything already answering on the port would answer the wait below in place of our Vite and the window would open on the wrong webview.
     if [ -n "${ROUNDUP_DEV_PORT:-}" ]; then
         port=$ROUNDUP_DEV_PORT
         ! curl --max-time 1 -sf -o /dev/null "http://localhost:$port" || { echo "something already answers on :$port; stop it first" >&2; exit 1; }
     else
-        # S13: a second checkout takes the next port above the first's.
         port=5173
         while curl --max-time 1 -sf -o /dev/null "http://localhost:$port"; do
             port=$((port + 1))
@@ -261,7 +253,6 @@ app project:
     dev=$!
     set +m
     trap 'kill -- -"$dev" 2>/dev/null || true' EXIT
-    # The window loads devUrl once and does not retry, so it must not open before Vite answers.
     deadline=$((SECONDS + 30))
     while (( SECONDS < deadline )); do
         kill -0 "$dev" 2>/dev/null || { echo "dev server exited before answering on :$port" >&2; exit 1; }
@@ -274,7 +265,7 @@ app project:
     echo "roundup: starting the App"
     cargo run -p desktop -- "$path"
 
-# Builds the webview files, then rupd, rup and the App (custom-protocol, serving apps/desktop/dist) in release mode, and runs the App on them with no dev server. No bundling or signing.
+# Release build of the App with no dev server, then runs it on <project>.
 app-release project:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -285,18 +276,17 @@ app-release project:
     cargo build --release -p desktop --features custom-protocol
     cargo run --release -p desktop --features custom-protocol -- "$path"
 
-# CI: the web dist that `tauri::generate_context!` embeds whole, minus the build reports only the budgets read, so every cargo build of `desktop` finds it.
+# CI: the web dist the App embeds.
 app-bundle-web:
     CI=true pnpm install --frozen-lockfile
     pnpm -r --if-present build
     rm -r apps/desktop/dist/.vite
 
-# CI: the one cargo build of everything the App bundle compiles, run by C9b, `app-bundle` and tauri's runner: a different `-p` list changes cargo feature unification, so every dependency rebuilds.
+# CI: the one cargo build of everything the App bundle compiles.
 app-bundle-cargo targets="--bins":
     #!/usr/bin/env bash
     set -euo pipefail
     triple=$(rustc -vV | sed -n 's/^host: //p')
-    # tauri exports its default minimumSystemVersion to cargo; a build without it recompiles every crate with a C build script.
     export MACOSX_DEPLOYMENT_TARGET=10.13
     if [ -z "${GHOSTTY_VT_LIB_DIR:-}" ]; then
         while IFS='=' read -r k v; do
@@ -307,11 +297,10 @@ app-bundle-cargo targets="--bins":
     fi
     cargo build --locked --release --target "$triple" -p rupd -p rup -p terminal -p desktop {{targets}} --features desktop/custom-protocol,tauri/custom-protocol,desktop/gpu-terminal
 
-# CI: the web dist and the sidecars; C9b runs this and `app-bundle` reuses it. tauri's runner links the App per channel, so linking it here too only slows rupd (run 50366872110).
+# CI: the web dist and the sidecars.
 app-bundle-binaries: app-bundle-web (app-bundle-cargo "--bin rupd --bin rup")
 
-# S1/A12a: assemble a host-architecture macOS App with Tauri. Ordinary Cargo builds use no bundle inputs.
-# CH7077f: `just app-bundle stable <n>` builds Stable 0.1.0-alpha.<n>, `just app-bundle dev <n>` Dev 0.1.0-dev.<n>; with TAURI_SIGNING_PRIVATE_KEY set it also signs the update archive, and APP_BUNDLE_UPDATER=1 writes an unsigned update archive.
+# Assembles the macOS App: `stable <n>` or `dev <n>`.
 app-bundle channel="source" n="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -345,8 +334,6 @@ app-bundle channel="source" n="":
     cp -L "$GHOSTTY_VT_LIB_DIR/libghostty-vt.1.dylib" "target/app-bundle-inputs/libghostty-vt.1.dylib"
     strip -x target/app-bundle-inputs/libghostty-vt.1.dylib
     codesign --force --sign - target/app-bundle-inputs/libghostty-vt.1.dylib
-    # SH12: Tailscale publishes no macOS binary, so the pinned tag is built here. The macOS
-    # runner image puts no Go on PATH: CI takes Homebrew's. The tag list is the one Tailcat's own releases use.
     if [ -z "${APP_BUNDLE_BUILT:-}" ] || [ ! -x "target/app-bundle-inputs/tailcat-$triple" ]; then
         if ! command -v go >/dev/null; then
             [ -n "${CI:-}" ] || { echo "app-bundle builds Tailcat with Go: brew install go" >&2; exit 2; }
@@ -360,7 +347,6 @@ app-bundle channel="source" n="":
     if [ -z "${APP_BUNDLE_BUILT:-}" ] || [ ! -x target/app-bundle-inputs/sidecar/node ]; then
         tools/sidecar/bundle.sh target/app-bundle-inputs/sidecar
     fi
-    # HU29: each built module has its dependencies inlined by esbuild, so these files are all it needs.
     rm -rf target/app-bundle-inputs/extensions
     mkdir -p target/app-bundle-inputs/extensions/hum target/app-bundle-inputs/extensions/really target/app-bundle-inputs/extensions/jira
     cp -R extensions/hum/dist extensions/hum/defaults extensions/hum/rup-extension.json extensions/hum/package.json target/app-bundle-inputs/extensions/hum/
@@ -379,25 +365,24 @@ app-bundle channel="source" n="":
             libdeflate-gzip -12 "${archive%.gz}"
         done
     fi
-    # `--no-sign` skips the update archive's signature too, so the archive is signed on its own. It is signed after libdeflate repacks it; the updater reads only gzip.
     if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
         for archive in ../../../target/"$triple"/release/bundle/macos/*.app.tar.gz; do
             npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri signer sign "$archive"
         done
     fi
 
-# DF7078d-f: ship the Stable bundle built with Dev build <dev version> (`0.1.0-dev.<n>`) to the alpha feed, with the owner's gh and no rebuild.
+# Ship the Stable bundle built with Dev build <dev_version>, with your gh.
 promote dev_version:
     python3 tools/release/promote.py {{quote(dev_version)}}
 
 promote-latest *args:
     python3 tools/release/promote.py --latest --soak {{args}}
 
-# CB8787h: read the CPU time of the App and every rupd for 30 min; exit 1 above the Bar, 2 when a process vanished. `--build` allows the 5% of a `cargo build`.
+# CPU of the App and rupd for 30 min against the Bar.
 soak *args:
     python3 tools/release/soak.py {{args}}
 
-# Observe an already-built App after extraction, including the existing recovery and shutdown proofs.
+# Checks an already built App after extraction.
 [positional-arguments]
 app-bundle-check bundle:
     #!/usr/bin/env python3
@@ -448,13 +433,11 @@ app-bundle-check bundle:
         if version != "v22.23.3":
             raise SystemExit(f"unexpected Node runtime: {version}")
         print(f"pinned Node: {version}", flush=True)
-        # Import from the extracted module tree with the bundled runtime, not the checkout.
         subprocess.run([sidecar / "node", "--input-type=module", "-e",
                         "import {listSessions} from '@anthropic-ai/claude-agent-sdk';"
                         "if(typeof listSessions !== 'function') process.exit(1)"],
                        cwd=sidecar, check=True)
         print(json.dumps({"executables": str(binaries), "sidecar": "SDK import passed"}), flush=True)
-        # HU29, XM2, XM13: each Extension comes built in its own folder and loads with the bundled node.
         shipped = {"hum": ["defaults/hum.json"], "jira": [], "really": []}
         for ext, extra in shipped.items():
             folder = binaries / "extensions" / ext
@@ -477,8 +460,6 @@ app-bundle-check bundle:
         for name in ["ROUNDUP_RUPD_BIN", "ROUNDUP_RUP_BIN", "ROUNDUP_SIDECAR_DIR"]:
             environment.pop(name, None)
         environment["ROUNDUP_TEST_APP_BIN"] = str(binaries)
-        # The App ships no herdr-core (ADR 0012: the machine has one) and this runner has none, so the
-        # test-support core stands in for it as `herdr-core`, as the fake `claude` stands in for the vendor.
         built = subprocess.run([
             "cargo", "build", "-p", "terminal", "--features", "test-support",
             "--bin", "herdr-core-test", "--message-format=json-render-diagnostics",
@@ -494,17 +475,17 @@ app-bundle-check bundle:
             "cargo", "nextest", "run", "-p", "rup", "--test", "reopen", "-E", "binary(reopen)",
         ], env=environment, check=True)
 
-# S12: renders the App's 1024 px Dock icon from the approved artwork; needs macOS's sips.
+# Renders the App's Dock icon (needs macOS sips).
 icon:
     sips -z 1024 1024 apps/desktop/src-tauri/icons/artwork.png --out apps/desktop/src-tauri/icons/icon.png >/dev/null
 
-# Rule 7 as a command: measures a fresh Daemon (median of 11 runs), writes target/perf.json, fails on a miss against crates/perf/budgets.json.
+# Measures a fresh Daemon against crates/perf/budgets.json.
 perf *args:
     cargo build --release -p rupd -p rup -p perf
     tools/sidecar/bundle.sh target/release/sidecar
     ./target/release/perf {{args}}
 
-# Keystroke-to-render p95 in the real App's WKWebView (macOS only; scenarios/perf.md K1-K3, R11). Builds the App with the probe into target/perf-app and opens its window, kept above every other window and Space, for about 40 s per run, and refuses unless ROUNDUP_ALLOW_WINDOW=1.
+# macOS, opens a window: keystroke-to-render p95; needs ROUNDUP_ALLOW_WINDOW=1.
 perf-keystroke *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -531,12 +512,12 @@ perf-keystroke-gpu *args:
     cargo build --release -p perf
     ./target/release/perf-keystroke --app target/perf-app-gpu/release/roundup {{args}}
 
-# The web view's memory after 10 Agents and 10 Terminals were opened once (macOS only; scenarios/terminal-emulator-release.md U8892e): runs `footprint <pid>` of the WebKit content process, saves it for `just perf --webview-footprint` and prints `footprint <pid>: <MB> MB`. Exits 1 above 400 MB and 2 for fewer than 10 of either or no content process. Starts no App.
+# macOS: web view memory against 400 MB; starts no App.
 perf-footprint *args:
     cargo build --release -p perf --bin perf-footprint
     ./target/release/perf-footprint {{args}}
 
-# The frame-interval run of one `docs/motion.md` workload (glyphs, layers or todos) in the real App's WKWebView (macOS only; scenarios/ui-motion.md U3010e, runbook docs/motion-native-runbook.md). Builds the App with the recorder into target/perf-app and opens its window, kept above every other window and Space, for about 100 s, and refuses unless ROUNDUP_ALLOW_WINDOW=1.
+# macOS, opens a window: frame intervals of a docs/motion.md workload.
 perf-frames workload *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -548,15 +529,15 @@ perf-frames workload *args:
     cargo build --release -p perf
     ./target/release/perf-keystroke --frames --out target/perf-frames-{{workload}}.json {{args}}
 
-# P7547c: everystate on the Pad save model; fails on a rule violation or a stale padSave.dump.
+# Model-checks the Pad save flow with everystate.
 pad-save-model:
     python3 apps/desktop/src/pads/padSave.model.py --check
 
-# V1: checksum-checked Bend and Lean v4.34.0 via elan; verify both versions on every setup.
+# Installs the pinned Bend and Lean.
 proofs-setup:
     proofs/setup.sh
 
-# V2: ordinary proof, Lean-checked --verdict, and eight mutation refusals. `just check` runs it.
+# Checks the proofs and their mutants.
 proofs: proofs-setup
     proofs/check.sh
 
@@ -569,11 +550,11 @@ proof-lines base="":
     just if-changed {{quote(base)}} "proofs justfile" just proofs
     just if-changed {{quote(base)}} "proofs/setup.sh proofs/check.sh proofs/proofs.test.sh proofs/messages/mutants/run.sh" just proofs-test
 
-# L105: the web tests with the captures of the named ids (comma-separated, as on the PR's `Scenarios:` line) written to artifacts/ux/<id>/ (images and videos stay untracked: attach them to the PR with `gh pr edit --attach`); `just check` writes none.
+# Web tests that write captures of <ids> to artifacts/ux/.
 capture ids:
     ROUNDUP_CAPTURES={{quote(ids)}} just packages test
 
-# R24: six release idle phases in WKWebView; never run this opt-in from Linux/CI.
+# macOS only, never in CI: release idle phases in WKWebView.
 perf-idle *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -600,12 +581,12 @@ perf-idle *args:
     fi
     ./target/release/perf-idle {{args}}
 
-# B4522: filename-only Git-tree guard and fixtures; no build or dependencies.
+# Guards migration numbering against <base>.
 migrations base="":
     python3 tools/migrations/guard.py {{quote(base)}}
     python3 tools/migrations/guard.test.py
 
-# SZ5455b/d: inspect the index, including force-added output ignored by ordinary staging.
+# Fails on build output tracked by git.
 lint-artifacts:
     #!/usr/bin/env python3
     import subprocess

@@ -321,7 +321,6 @@ impl Terminals {
     }
 
     #[allow(clippy::too_many_arguments)]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn adopt(
         &self,
         conn: Arc<herdr::Conn>,
@@ -447,7 +446,7 @@ impl Terminals {
             }
             shared.mark_stopping(slot, false);
             if let Some(hold) = exit_hold {
-                let _ = tokio::task::spawn_blocking(move || hold()).await;
+                hold().await;
             }
             drop(output);
             stopped(number, "exit not published", shared.finish(number, code));

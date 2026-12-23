@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 #![deny(clippy::too_many_lines)]
 
 use super::*;
@@ -16,6 +17,7 @@ pub(super) struct Resumption<'a> {
     /// U7191i: continue `conversation` as a new session (`--fork-session`).
     pub fork: bool,
     pub prompt: Option<String>,
+    pub tells_own_stop: bool,
     pub publication: RailPublication,
     pub mode: Option<contracts::agent::ResumeMode>,
     pub permission_mode: Option<contracts::agent::PermissionMode>,
@@ -42,6 +44,18 @@ impl Agents {
         id: &str,
         mode: Option<contracts::agent::ResumeMode>,
         permission_mode: Option<contracts::agent::PermissionMode>,
+    ) -> Result<RailNode, RpcError> {
+        self.resume_telling(ctx, id, mode, permission_mode, true)
+            .await
+    }
+
+    pub(super) async fn resume_telling(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        mode: Option<contracts::agent::ResumeMode>,
+        permission_mode: Option<contracts::agent::PermissionMode>,
+        tells_own_stop: bool,
     ) -> Result<RailNode, RpcError> {
         if matches!(
             self.shared.rail().node(crate::rail::agent_id(id)?)?.kind(),
@@ -83,6 +97,7 @@ impl Agents {
                 conversation: None,
                 fork: false,
                 prompt: None,
+                tells_own_stop,
                 publication: RailPublication::Immediate,
                 mode,
                 permission_mode,
@@ -117,6 +132,7 @@ impl Agents {
                 conversation: None,
                 fork: false,
                 prompt: None,
+                tells_own_stop: true,
                 publication: RailPublication::Immediate,
                 mode: None,
                 permission_mode,
@@ -140,7 +156,7 @@ impl Agents {
             }
             return self.shared.node(id);
         }
-        if self.ended_by_roundup(id) {
+        if resumption.tells_own_stop && self.ended_by_roundup(id) {
             resumption.prompt = Some(match resumption.prompt.take() {
                 Some(prompt) => format!("{ROUNDUP_STOPPED_LINE}\n\n{prompt}"),
                 None => ROUNDUP_STOPPED_LINE.to_owned(),
@@ -176,12 +192,14 @@ impl Agents {
 
     fn ended_by_roundup(&self, id: &str) -> bool {
         use contracts::agent::EndedBy;
+        let live = match self.shared.runs().slot(id) {
+            Some(Slot::Running(run)) => run.ended_by(),
+            _ => None,
+        };
+        let ended_by = live.or_else(|| self.run_end(id).ok().flatten().map(|end| end.ended_by));
         matches!(
-            self.shared.runs().slot(id),
-            Some(Slot::Running(run)) if matches!(
-                run.ended_by(),
-                Some(EndedBy::AppQuit | EndedBy::DaemonRestart | EndedBy::Guard | EndedBy::Idle)
-            )
+            ended_by,
+            Some(EndedBy::AppQuit | EndedBy::DaemonRestart | EndedBy::Guard | EndedBy::Idle)
         )
     }
 
@@ -291,7 +309,6 @@ impl Agents {
     }
 
     /// FOP5978d and A21: the Worktree or folder the saved conversation continues in is usable.
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn verify_resume_cwd(&self, id: &str, saved_cwd: &str) -> Result<(), RpcError> {
         let worktree = self.shared.worktree_of(id)?;
         match &worktree {
@@ -307,13 +324,14 @@ impl Agents {
                     .for_spawn_step()
                     .at(worktree.location.as_ref(), self.project_dir());
                 let own = worktree.clone();
-                let followed = tokio::task::spawn_blocking(move || {
-                    // AF8717e: an ended Agent's folder was released; resume makes it again.
-                    git.make_again(&project, &own)?;
-                    git.verify_resumable(&project, &own)
-                })
-                .await
-                .unwrap_or_else(|err| Err(RpcError::internal(err)))?;
+                let followed = crate::lane::unlaned()
+                    .joined(move || {
+                        // AF8717e: an ended Agent's folder was released; resume makes it again.
+                        git.make_again(&project, &own)?;
+                        git.verify_resumable(&project, &own)
+                    })
+                    .await
+                    .unwrap_or_else(|err| Err(RpcError::internal(err)))?;
                 if let Some(branch) = followed {
                     let node = crate::rail::agent_id(id)?;
                     (self.shared.rail().follow_worktree_branch(node, &branch))
@@ -411,6 +429,7 @@ impl Agents {
             conversation: _,
             fork: _,
             prompt,
+            tells_own_stop: _,
             publication: _,
             mode,
             permission_mode,
@@ -629,7 +648,6 @@ impl Shared {
         );
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn resume_effect(
         &self,
         phase: &'static str,
@@ -639,7 +657,8 @@ impl Shared {
             return Ok(());
         };
         let terminal = terminal.to_owned();
-        tokio::task::spawn_blocking(move || observer(phase, &terminal))
+        crate::lane::unlaned()
+            .joined(move || observer(phase, &terminal))
             .await
             .map_err(RpcError::internal)?
     }

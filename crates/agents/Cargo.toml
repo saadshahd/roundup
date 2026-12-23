@@ -12,7 +12,7 @@ async-trait.workspace = true
 contracts = { path = "../contracts" }
 backon = "1"
 getrandom = "0.3"
-sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 notify = "8"
 provenance = { path = "../provenance" }
 storage = { path = "../storage" }
@@ -45,8 +45,6 @@ unicode-normalization = "0.1"
 url = "2"
 time = { version = "0.3.55", features = ["parsing", "formatting"] }
 lsp-server = "0.10.0"
-netstat2 = "0.11"
-quick_cache = "0.8.0"
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.28", default-features = false, features = ["signal", "user"] }
@@ -68,6 +66,7 @@ nix = { version = "0.28", default-features = false, features = ["mman"] }
 terminal = { path = "../terminal", features = ["test-support"] }
 agents = { path = ".", features = ["test-support"] }
 stats_alloc = "0.1"
+schemars = "1"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 messages = { path = "../messages" }
 tokio = { workspace = true, features = ["test-util"] }

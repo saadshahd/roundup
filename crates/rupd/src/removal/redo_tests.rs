@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::{tests::call, *};
 use serde_json::json;
 

@@ -220,7 +220,14 @@ async fn d9_worktree_state_returns_a_daemon_error_before_the_app_bound() {
         std::env::var("PATH").unwrap()
     ));
     let f = Fixture::in_git_project("exec sleep 30", holder);
-    git(f.dir.path(), &["refs", "migrate", "--ref-format=reftable"]);
+    git(
+        f.dir.path(),
+        &["config", "core.repositoryFormatVersion", "1"],
+    );
+    git(
+        f.dir.path(),
+        &["config", "extensions.partialClone", "origin"],
+    );
     let (id, _) = on(&f).await;
     std::fs::write(enabled, "hold").unwrap();
     let result = tokio::time::timeout(Duration::from_secs(8), state(&f, &id)).await;
@@ -319,7 +326,6 @@ async fn g4_the_configured_check_keeps_its_lifetime_beyond_app_git_waits() {
 }
 
 #[tokio::test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn d9_reopening_with_parked_git_preserves_unfinished_provisioning() {
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
@@ -360,9 +366,8 @@ async fn d9_reopening_with_parked_git_preserves_unfinished_provisioning() {
     let dir = f.dir.path().join(".roundup");
     let bin = f.dir.path().join("fake-claude").display().to_string();
     let bus = f.bus.clone();
-    let reopened = tokio::task::spawn_blocking(move || {
-        crate::common::open_in_with_git(&dir, &bus, &bin, holder)
-    });
+    let reopened = agents::lane::unlaned()
+        .joined(move || crate::common::open_in_with_git(&dir, &bus, &bin, holder));
     let (agents, terminals) = tokio::time::timeout(Duration::from_secs(8), reopened)
         .await
         .expect("recovery must not hold Project opening indefinitely")

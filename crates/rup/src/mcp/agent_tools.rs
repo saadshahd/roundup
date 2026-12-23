@@ -1,7 +1,5 @@
-//! The tools whose input the shim fills or reshapes, each built beside its reason.
 use super::*;
 
-/// E4: `agent.context` takes `{id}`; the shim fills it, so the Agent's tool takes no input.
 pub(super) fn agent_context() -> Offered {
     Offered {
         input: Input::OwnId,
@@ -12,7 +10,6 @@ pub(super) fn agent_context() -> Offered {
     }
 }
 
-/// B20: `agent.digest` takes `{id}`; the shim fills it, so a Door's tool takes no input.
 pub(super) fn agent_digest() -> Offered {
     Offered {
         input: Input::OwnId,
@@ -23,7 +20,6 @@ pub(super) fn agent_digest() -> Offered {
     }
 }
 
-/// B41, B56a: ask to be woken when named Agents finish, or after a deadline. The caller is the Agent itself, so `id` is not a parameter.
 pub(super) fn agent_wake() -> Offered {
     offered::<agent::WakeParams>(
         "agent.wake",
@@ -38,7 +34,6 @@ pub(super) fn todo_list() -> Offered {
     )
 }
 
-/// A8646a: the parent's one call per report from a child with a pin, named as the spec names it.
 pub(super) fn agent_check_report() -> Offered {
     Offered {
         tool: Tool::new(
@@ -50,8 +45,6 @@ pub(super) fn agent_check_report() -> Offered {
     }
 }
 
-/// O4, U2773c: the shim fixes the target to the caller's own id while preserving
-/// the Order and optional captured base.
 pub(super) fn agent_set_order() -> Offered {
     with_own_id::<agent::SetOrderParams>(
         "agent.setOrder",
@@ -60,8 +53,6 @@ pub(super) fn agent_set_order() -> Offered {
     )
 }
 
-/// M5159b: a Door's rewind of its children through each provider's own rewind. The shim fills `id`
-/// with the Door's own id.
 pub(super) fn workstream_rewind() -> Offered {
     with_own_id::<workstream::RewindParams>(
         "workstream.rewind",
@@ -70,8 +61,6 @@ pub(super) fn workstream_rewind() -> Offered {
     )
 }
 
-/// SCL8673a: a settled Workstream's Door clears its finished children in one call. The shim fills
-/// `id` with the Door's own id.
 pub(super) fn workstream_clear_finished() -> Offered {
     with_own_id::<workstream::ClearFinishedParams>(
         "workstream.clear_finished",
@@ -92,18 +81,16 @@ fn spawn_description() -> &'static str {
     static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     TEXT.get_or_init(|| {
         format!(
-            "Start a child Agent in a folder of this Project; omit `cwd` to start it where you are. Put a `title` of at most six words, the one-sentence ask (one short line; over 200 characters it is shown cut and the whole text is kept), the done condition and the limits in `order`, and the working detail in `prompt`. The whole order text, `prompt` plus `ask`, `done` and `limits` together, is capped at {cap} bytes and a longer one is refused; put detail beyond it in a Pad and name the Pad in `prompt`. A `prompt` without an `order` is refused. Name its `role`: `job` for one bounded outcome that ends with a report, `consult` for a child that answers questions and rests when idle, `mode` (a root Agent outside any Workstream only) for a Mode beneath you that keeps `prompt` as its saved first prompt, takes no `order`, and asks the user directly; a call without a role is refused. Name the child after its task. The child's Home is you.",
+            "Start a child Agent in a folder of this Project; omit `cwd` to start it where you are. Put a `title` of at most six words, the one-sentence ask (one short line; over 200 characters it is shown cut and the whole text is kept), the done condition and the limits in `order`, which takes a `kind` of `work` (or `clarification`), and the working detail in `prompt`. The whole order text, `prompt` plus `ask`, `done` and `limits` together, is capped at {cap} bytes and a longer one is refused; put detail beyond it in a Pad and name the Pad in `prompt`. A `prompt` without an `order` is refused. Name its `role`: `job` for one bounded outcome that ends with a report, `consult` for a child that answers questions and rests when idle, `mode` (a root Agent outside any Workstream only) for a Mode beneath you that keeps `prompt` as its saved first prompt, takes no `order`, and asks the user directly; a call without a role is refused. Name the child after its task. The child's Home is you.",
             cap = agents::MAX_BODY_BYTES
         )
     })
 }
 
-/// F3, A26: the tool every Agent is offered; its child sits under it.
 pub(super) fn agent_spawn() -> Offered {
     offered::<agent::SpawnParams>("agent.spawn", spawn_description())
 }
 
-/// LC7: the names a Door may give a child, by kind.
 pub(super) fn agent_extras() -> Offered {
     Offered {
         ..offered_without_params(
@@ -113,7 +100,6 @@ pub(super) fn agent_extras() -> Offered {
     }
 }
 
-/// LC8: add extras to a running child.
 pub(super) fn agent_extras_add() -> Offered {
     Offered {
         ..offered::<agent::ExtrasAddParams>(
@@ -123,7 +109,6 @@ pub(super) fn agent_extras_add() -> Offered {
     }
 }
 
-/// U5531a: the id names the child, never the caller.
 pub(super) fn agent_set_visibility() -> Offered {
     let mut offer = offered::<agent::SetVisibilityParams>(
         "agent.setVisibility",

@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use crate::{daemon_run, output};
 use std::path::Path;
 

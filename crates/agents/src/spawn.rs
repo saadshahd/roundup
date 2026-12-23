@@ -10,25 +10,19 @@ mod dirs;
 mod idle_tests;
 mod start;
 
-/// Where a launch's conversation comes from.
 #[derive(Clone, Copy)]
 pub(super) enum Origin<'a> {
     Fresh,
-    /// A22: the saved conversation id, added to argv as `--resume <id>`.
     Resume(&'a str),
-    /// U7191i: the saved conversation continued as a new session, `--resume <id> --fork-session`.
     Offshoot(&'a str),
 }
 
-/// When a launch's Terminal is recorded in the Rail.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Attach {
     Now,
-    /// A22's pending resume must not record a `terminal_id` until its launch is acknowledged.
     AfterAck,
 }
 
-/// One start of Claude Code for node `id`.
 #[derive(Clone, Copy)]
 pub(super) struct Launch<'a> {
     pub id: &'a str,
@@ -38,14 +32,11 @@ pub(super) struct Launch<'a> {
     pub attach: Attach,
     pub permission: Permission,
     pub size: (u16, u16),
-    /// HU8: the branch of the Worktree the Agent starts in.
     pub branch: Option<&'a str>,
     pub base: Option<&'a str>,
-    /// OA2: the opening prompt, for an Adapter whose launch carries it.
     pub prompt: Option<&'a str>,
 }
 
-/// A spawn after parsing: every value the new Agent starts with.
 pub(super) struct SpawnRequest {
     pub(super) given: Option<String>,
     pub(super) parent: Option<String>,
@@ -54,12 +45,9 @@ pub(super) struct SpawnRequest {
     order: Option<Order>,
     spawn_prompt: Option<String>,
     pub(super) spawner: Option<String>,
-    /// U3802: the Engine, Model and Effort the new Agent starts on.
     pair: models::Resolved,
     lean: Option<claude_code::Lean>,
-    /// ST1: the settings the starter sent, kept with the Agent.
     start_settings: Option<serde_json::Value>,
-    /// SD1: the extra folders the starter named, kept with the Agent.
     extra_dirs: Vec<String>,
     start_attribution: Option<contracts::agent::StartAttribution>,
     by_user_named: bool,
@@ -70,11 +58,8 @@ pub(super) struct SpawnRequest {
     base: Option<String>,
     machine: Option<String>,
     pub(super) permission: Permission,
-    /// H7200a: the caller's row, which the new Agent takes the place of.
     before: Option<String>,
-    /// A7494a: a `mode` spawn's saved first prompt.
     mode_prompt: Option<String>,
-    /// A8645e: the pin the parent passed.
     pin: Option<contracts::agent::Pin>,
 }
 
@@ -95,18 +80,14 @@ fn check_pin(pin: Option<&contracts::agent::Pin>) -> Result<(), RpcError> {
 const START_RETRY: std::time::Duration = std::time::Duration::from_millis(250);
 
 impl Agents {
-    /// The Project folder: `.roundup/`'s parent, where its git repository (if any) lives.
     pub fn project_dir(&self) -> &Path {
         &self.shared.project_dir
     }
 
-    /// Put a new Agent in the Rail and start Claude Code for it in a Terminal.
     pub(super) async fn spawn(&self, ctx: &Ctx, params: SpawnParams) -> Result<RailNode, RpcError> {
         self.spawn_in(ctx, params, None).await
     }
 
-    /// `spawn`, taking over the place of `takes` when it names one (H7200a): the new Agent sits
-    /// under that row's parent, ahead of it, and has no spawner.
     pub(super) async fn spawn_in(
         &self,
         ctx: &Ctx,
@@ -137,7 +118,6 @@ impl Agents {
         if let Some(from) = takes.and_then(|takes| takes.inherits.as_deref()) {
             self.move_todos(ctx, from, &id).await;
         }
-        // U6000e: the starting row is published before the worktree, config and launch steps.
         ctx.emit(EventData::RailChanged);
         let launch = || Launch {
             id: &id,
@@ -215,8 +195,6 @@ impl Agents {
         }
     }
 
-    /// Parse `params` and the caller into the values the new Agent starts with, or refuse before
-    /// anything is written.
     pub(super) fn spawn_request(
         &self,
         ctx: &Ctx,
@@ -287,7 +265,6 @@ impl Agents {
             cwd: params.cwd,
             branch: params.worktree.clone().map(|w| w.branch),
             base: params.worktree.and_then(|w| w.base),
-            // MC30: an Agent runs where its Project's folder is, unless the caller says otherwise.
             machine: match params.machine {
                 Some(machine) => Some(machine),
                 None => self.shared.rail().get_machine()?,
@@ -299,8 +276,6 @@ impl Agents {
         })
     }
 
-    /// A7494a: a `mode` spawn is the root Agent's own, outside any Workstream, and gives a name and
-    /// a first prompt, with no order and none of a lean child's choices.
     fn mode_of(&self, ctx: &Ctx, params: &SpawnParams) -> Result<(), RpcError> {
         let refuse = |reason: &str| Err(RpcError::new(code::INVALID_PARAMS, reason.to_owned()));
         let caller = self.shared.node(&ctx.actor.id)?;
@@ -333,7 +308,6 @@ impl Agents {
         Ok(())
     }
 
-    /// A7494a: the nested Mode's row, saved with its first prompt, not yet running; A28 marks a given name.
     fn insert_nested_mode(&self, ctx: &Ctx, request: &SpawnRequest) -> Result<RailNode, RpcError> {
         let mut rail = self.shared.rail();
         let id = self.insert_node(&mut rail, request)?.base.id;
@@ -345,8 +319,6 @@ impl Agents {
         self.shared.node(&id)
     }
 
-    /// Who may start what: start attribution and internal children, and an Agent's child sits
-    /// under it (F3, A26).
     fn check_spawner(&self, ctx: &Ctx, params: &mut SpawnParams) -> Result<(u16, u16), RpcError> {
         if params.start_attribution.is_some() && ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(
@@ -368,8 +340,6 @@ impl Agents {
         self.check_on(params.engine.as_deref())?;
         models::check_permissions(&ctx.actor, params.permission_mode)?;
         if let Some(settings) = &params.launch.settings {
-            // ST4: the Daemon refuses any caller but the user and the program before this; an
-            // Agent never sends them.
             if ctx.actor.kind == ActorKind::Agent {
                 return Err(RpcError::forbidden(
                     "only the user or the Project's program starts an Agent with settings",
@@ -467,7 +437,6 @@ impl Agents {
         Ok(())
     }
 
-    /// SD1: the caller's own worktree, else the folder the child starts in.
     fn dirs_home(&self, ctx: &Ctx, cwd: &str) -> PathBuf {
         let worktree = (ctx.actor.kind == ActorKind::Agent)
             .then(|| self.shared.node(&ctx.actor.id).ok())
@@ -476,7 +445,6 @@ impl Agents {
         PathBuf::from(worktree.map_or_else(|| cwd.to_owned(), |worktree| worktree.path))
     }
 
-    /// LC4, LC7: only an Agent's own start is lean, so only it names a scout or extras.
     fn lean_of(
         &self,
         params: &mut SpawnParams,
@@ -502,7 +470,6 @@ impl Agents {
         Ok(lean)
     }
 
-    /// Write the Agent node of `request`.
     fn insert_node(
         &self,
         rail: &mut rail::Rail,
@@ -528,7 +495,6 @@ impl Agents {
             visibility: request.visibility,
             spawn_prompt: request.spawn_prompt.as_deref(),
             spawner: request.spawner.as_deref(),
-            // A7494a: a Mode is told by its saved prompt, so no role is stored for it.
             role: request
                 .role
                 .filter(|role| *role != contracts::agent::SpawnRole::Mode),
@@ -558,8 +524,6 @@ impl Agents {
         Ok(node)
     }
 
-    /// Write the Agent node and mark its first attempt starting: one insert, so a failed write
-    /// leaves no node.
     pub(super) fn insert_spawned(
         &self,
         request: &SpawnRequest,
@@ -577,7 +541,6 @@ impl Agents {
         Ok((node.base.id, attempt))
     }
 
-    /// X11: start `command` in a Terminal owned by Agent `params.id`; it adds no Rail node.
     pub(super) async fn run(&self, ctx: &Ctx, params: RunParams) -> Result<Opened, RpcError> {
         let RunParams {
             id,
@@ -635,7 +598,6 @@ impl Agents {
         })
     }
 
-    /// X12: start the user's login shell in the owner's folder (LH25), owned by any Agent or the Project.
     pub(super) async fn open_terminal(&self, params: OpenParams) -> Result<Opened, RpcError> {
         let OpenParams {
             workstream,
@@ -667,7 +629,6 @@ impl Agents {
         })
     }
 
-    /// OA4: the Adapter node `id`'s Engine names.
     pub(super) fn adapter_of(&self, id: &str) -> Result<models::Adapter, RpcError> {
         let node = self.shared.rail().node(crate::rail::agent_id(id)?)?;
         models::adapter(node.engine().as_deref())
@@ -680,7 +641,6 @@ impl Agents {
     ) -> Result<(RailNode, Option<String>), RpcError> {
         let mut rail = self.shared.rail();
         let node = rail.node(crate::rail::agent_id(id)?)?;
-        // O2, O3: the first Steer is the node's order, whichever way it was set.
         let spawn_prompt = rail.spawn_prompt(crate::rail::agent_id(id)?)?;
         let mut prompt = order::first_input(
             first,
@@ -701,9 +661,6 @@ impl Agents {
         Ok((node, prompt))
     }
 
-    /// Start Claude Code for node `id`, marked as starting, in a Terminal recorded in the Rail,
-    /// then register and watch it; returns the Terminal's id. Failed cleanup keeps its Worktree
-    /// ownership record so reopening can recover it without deleting unrelated work.
     #[async_recursion::async_recursion]
     pub(super) async fn run_agent<'a: 'async_recursion>(
         &self,
@@ -802,15 +759,12 @@ impl Agents {
         Ok(spawned.id)
     }
 
-    /// Start `command` (the login shell when `None`) in a Terminal and, when `attach` is `Now`,
-    /// record it as the one behind node `id`.
     pub(super) async fn spawn_behind(
         &self,
         id: &str,
         spawn: TerminalSpawn,
         attach: Attach,
     ) -> Result<terminal::Spawned, RpcError> {
-        // MC52: the core's list names this Terminal's Project, Agent and Attempt.
         let attempt = self
             .shared
             .rail()
@@ -848,12 +802,10 @@ impl Agents {
 
 #[cfg(feature = "test-support")]
 impl Agents {
-    /// Controlled launch completion at the production lifecycle seam, without a vendor or PTY.
     pub fn start_for_test(&self, id: &str, first: Option<String>) -> Result<(), RpcError> {
         self.start_in_terminal_for_test(id, "fixture", None, first)
     }
 
-    /// AY12: controlled launch completion attached to `terminal_id` on `engine`, without a PTY.
     pub fn start_in_terminal_for_test(
         &self,
         id: &str,
@@ -897,7 +849,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Isolate the vendor socket in a process-free Daemon observer.
     pub fn with_launcher_for_test(mut self, launcher: Launcher) -> Self {
         self.launcher = launcher;
         self

@@ -12,7 +12,6 @@ ICONS = {
 
 
 def git(*args):
-    # Partial clones must fail on missing objects rather than fetching evidence.
     return subprocess.check_output(
         ["git", *args], stderr=subprocess.PIPE,
         env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_OPTIONAL_LOCKS": "0"},

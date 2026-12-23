@@ -28,6 +28,20 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - A new Ask's first Steer is sent byte for byte, while other starts add the startup Context.
 - `Runs` parses the node id once per call, and a Slot write keeps the Agent's facts, which only a remove forgets.
 - The Channel fact of an earlier Attempt reads as `pending`.
+- A Resume keeps the input the conversation already received as admitted, and a retained Order alone is not input.
+
+### Claude Code Status
+
+- `STAR_HOLD` is 200 ms: across 9 dialogs the star came 18 to 79 ms before its `PermissionRequest`. Shorter flickers `idle` before a dialog; longer delays the `idle` of an Esc during an auto-allowed tool.
+- `SPINNER_HOLD` is 3000 ms, about three times the largest gap between ◐/◑ titles (0.99 s in `spikes/hooks-state/screen*.jsonl`), since Claude Code can draw one spinner after `Stop` with no star after it.
+- `STALL_MS` is 10 minutes: Claude Code redraws its spinner about once a second, so that long a silence means the program sits at its prompt or is hung, and a typed Message is still taken or queued.
+- Claude Code exits on three Ctrl+C presses, which end it from idle, a draft or mid-turn (observed on 2.1.302); two `^C` in one write do not end a turn, so each press waits `EXIT_PRESS_GAP`. A fullscreen session ended another way within 10 s counts as a failed start, and two turn fullscreen off for the whole machine.
+- `MARKERS` are kept from every program the Daemon starts, since a Daemon run inside Claude Code would pass them on and the program would believe itself nested.
+- A spinner never ends `needs-you`, because a denied dialog resumes it with no hook, and a star means `idle` only for a `working` Agent.
+- A title never ends a turn a Message started, since no prompt Signal opened it; only the one star an Esc leaves does, and an Esc on a star already shown is read at the next Tick.
+- A compaction shows a star and restarts the vendor's session inside the turn, so neither ends it, and only the completed-compaction event counts as a compaction.
+- A `Stop` of another turn, a `SessionEnd` with reason `other` and a replayed `Stop` are no evidence the current turn ended, and a tool call after a `Stop` shows the turn still runs.
+- A Clarification order's Steer is no one's ask, so it never names the Agent.
 
 ### agy
 
@@ -88,12 +102,29 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - A saved conversation belongs to its Engine, so a resume naming another Engine is refused rather than restarted fresh.
 - A saved conversation that cannot resume fails and never starts a fresh Door.
 - A program the Terminal core lists live for a node is its run, so none starts beside it.
+- A spawned Mode is told by its saved prompt, so no role is stored for it.
 
 ### Events and names
 
 - A parked Signal whose `rail.rename` write fails must not panic, because a panic would poison the `rail` and `runs` locks.
 - A parked `SessionStart` whose conversation save fails aborts the drain and puts the Agent back as `Running`, so the caller's failed-spawn cleanup still finds its Attempt.
 - A title or Tick never reaches a `Starting` id in production, and if it does it answers not found like any unknown id.
+- The fold decides without reading the clock or taking a lock, and lists its effects in the order they run, stopping at the first failure; background work and finish counts are saved before the Status is published.
+- No title star gates coordination, which waits for `SessionStart`.
+- A waiting prompt that no writer owns is refused, while a released or queued writer publishes its own completion.
+- An Observation from an earlier Attempt is ignored and never an error to its sender.
+- Only an Agent this Daemon accepted starts a transcript watch, receipt scan or link read, so a Signal for another id leaves no thread behind.
+- A hooked Claude Code ignores its Terminal's program status and keeps only its Signals.
+- A Channel that is `up` stays up for its Attempt, and `missing` never replaces it.
+- A conversation is saved before its Signal applies; a failed save fails the call, settles `error` and stops the Terminal, since `agent.spawn` has already returned.
+- Registration applies parked Signals in one `rail`-then-`runs` lock section, so no later Signal overtakes them or finds the Agent missing; a rename and a prompt take the locks in that order too.
+- Only the matching ack of a Resume releases the first prompt; in a Fork that ack is a `SessionStart` with source `fork` and a new conversation id, which becomes the saved one.
+- A `Starting` Slot holds a bounded number of parked Signals and drops the oldest, logged.
+- A submission that arrives after its Steer timed out is still acknowledged, so a coordinator retry need not Resume again.
+- A Status that fails to save is still announced, since only a reopen loses it.
+- Tool calls are announced under the `runs` lock, and an automatic rename publishes under the Rail lock, so both keep order with what else is announced.
+- Project teardown wakes `observed` waiters, since the receiver's shutdown holds only that notification.
+- The Terminal watcher may lag and lose old events but never the exit, which is sent last; a Tick shares the process snapshot, while a Title or Exit needs a fresh one.
 
 ### File stream
 
@@ -108,6 +139,7 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - A first prompt with no receipt within `FIRST_PROMPT_BOUND` turns from `prepared` to `uncertain`; the bound counts from the delivery's saved start time, and a Daemon reopen re-arms it because it drops the timers.
 - The bound reads the Daemon's clock every `BOUND_READ`, so a clock that jumps ahead (a sleeping Mac) ends it without waiting out the timer.
 - An idle Claude Code takes no turn from an inbox note, so the first prompt is typed once when a started session sends no Signal within the grace; each title restarts the grace, since a loading child reads the note late.
+- A delivered Message is the next prompt and the vendor fires no prompt Signal for it, and Claude Code may take inbox entries before they are marked in flight, so the transcript is scanned again.
 
 ### GitHub state
 
@@ -178,6 +210,11 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - A Stop that asked in text leaves the Agent at its prompt, unlike a native question's dialog, so a Message can be written to it and answers it.
 - A repeated log cause rewrites the last line with a count and the latest time, and an empty cause is no failure.
 - The links header preference is stored as "off", so a Daemon that was never told shows it.
+- Model, Effort and Engine ids are opaque outside their Adapter, and an Engine no Adapter offers is refused, never launched as another.
+- A Role's Project default applies only when its Engine is the start's Engine.
+- The launch Engine check reads the call's own parameter, never an Engine roundup filled in.
+- An Agent cannot select broader launch permissions on the user's behalf, and only the user or the program sends start settings.
+- A Builder on its default Model whose PR checks failed moves to Opus, once.
 
 ### Placement
 
@@ -195,6 +232,10 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - A failed or empty `/` command ask still marks the session asked, so it is not asked again.
 - A prompt to a `starting` session waits in its inbox and is never refused as Working.
 - A first-prompt delivery is retried only when the inbox write itself fails, and its count is saved so a reopen continues it.
+- The late permission Notification, the spurious `SubagentStop` and display noise say nothing about an Agent, and an unknown hook event logs its name only, since the payload carries prompts and tool input.
+- A blocking dialog ends only with its own answer, an Esc, a stop or a session boundary.
+- A REPL script's `AskUserQuestion` returns at once with no answer while its dialog still waits; the answer arrives as that call's answered `PostToolUse` or the REPL's `UserPromptSubmit`.
+- Answers are read from the whole `tool_response` or from the mark the cut line keeps in its place.
 
 ### Processes and terminals
 
@@ -218,6 +259,7 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - A node or Project with no Machine is on this Mac.
 - Stored `mode_prompt` stays in the `opening_prompt` column because Project migrations only add.
 - The Rail tree read is held to instruction and allocation budgets: test the closure gate once, keep finish counts beside nodes, reserve from the previous length and reuse the payload buffer.
+- A new Agent and its starting mark are one insert, so a failed write leaves no node.
 
 ### Worktree state and git
 
@@ -333,6 +375,42 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - Claude Code's `installed_plugins.json` holds one object per plugin in version 1 and a list of them in version 2.
 - The moo.md plugins ship inside the binary, byte for byte, for Claude Code and agy: reading them needs no network or user configuration, and every asset is verified against the pinned archive before delivery.
 - A Machine cannot read this Mac's disk, so it is sent the plugin files as bytes.
+
+### Orders, locks and the Wiring seam
+
+- Agents takes the capabilities it cannot build as one `Wiring` trait, so a missing one fails to compile.
+- A failed or timed-out Context read leaves the first Steer unchanged.
+
+### Start, reopen and reattach
+
+- A starting row is announced before its Worktree, config and launch steps run.
+- A failed launch cleanup keeps its Worktree ownership record, so a reopen recovers it and deletes nothing unrelated.
+- A reopened Daemon reattaches an Agent's live program from its owner record, launching nothing and typing nothing, so no rollback can stop the program; a Terminal the client owns directly has no record.
+- A program listed live by the Terminal core outranks a saved end Status, and the Channel read before the exit stands with no new deadline.
+- The reopened Daemon also answers on the sockets retained programs inherited, so their hooks and MCP still reach it.
+- A core that cannot be reached at open leaves each start to read its live list.
+- A reattached run with no saved Status or `starting` has no start ack to wait for, so the Channel deadline settles it to `idle` with a `missing` Channel.
+- A failed Resume still holds its Terminal, so it counts as a live Agent.
+
+### Owned changes
+
+- Owned changes list only written files that differ from the merge base, run no command that writes, and open no path the caller names.
+- A main checkout lists from the recorded start commit, since no Worktree keeps the Agent's commits apart there.
+- An Agent older than recorded starts lists from where the branch stood when its oldest written file was last modified, the first write having left no time.
+
+### Removal, bounds and shared state
+
+- A node is marked `Starting`, and unmarked on failure, in the Rail critical section that creates or reserves it, so `agent.stop` never finds a starting node unmarked.
+- Removal excludes Door starts until its Rail transaction has committed.
+- Adapters stamp Statuses and watchers time Ticks by one clock, so they never disagree about when a hold ends.
+- A kill waits for the Terminal's exit event only so long: a background child that ignores SIGHUP keeps the PTY open, and the wait stays well above the kill grace and the reader thread's delay under load.
+- A clean exit took 0.6 to 2.1 s in every state tried, so a hung or dialog-blocked Claude Code is killed after the longer bound.
+- A Door start waits less for its ack than a Resume does, because the bound on the whole call also covers the rollback.
+- A first prompt's receipt and `prepared` bounds are apart from the Steer bound.
+- An import's publication lock is held through the automatic launch, so a concurrent commit returns the published source instead of launching it twice.
+- A release failure after publication does not undo success, and the next open retries the release.
+- A failed launch of a published import stays resumable after the external original is deleted.
+- The stop-overlap test proves overlap by holding the kill at entry and release, not by how the OS hangs up a PTY, and waits a time bound where a parked shutdown has no completion signal.
 
 ## Why
 

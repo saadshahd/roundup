@@ -95,12 +95,11 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn hw11669c_only_a_wait_wakes_the_watcher() {
         let locks = Arc::new(Locks::default());
         let (woke, wakes) = channel();
         let (ready, started) = channel();
-        let watcher = std::thread::spawn({
+        let watcher = crate::lane::thread("test", {
             let locks = Arc::clone(&locks);
             move || {
                 ready.send(()).unwrap();
@@ -111,7 +110,8 @@ mod tests {
                     }
                 }
             }
-        });
+        })
+        .unwrap();
         started.recv().unwrap();
         locks.watch_from(watcher.thread().clone());
         wakes.recv_timeout(Duration::from_secs(5)).unwrap();

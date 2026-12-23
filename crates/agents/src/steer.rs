@@ -106,8 +106,7 @@ impl Shared {
         });
     }
 
-    /// The first prompt's writer of `id`'s `attempt` is done, so Messages and Steers wait no
-    /// more.
+    /// The first prompt's writer of `id`'s `attempt` is done: Messages and Steers wait no more.
     fn settle_first_prompt(&self, id: &str, attempt: &str) {
         if let Some(Slot::Running(run)) = self.runs().slot_mut(id)
             && run.attempt() == attempt
@@ -355,7 +354,6 @@ impl Agents {
         self.shared.take_door_interrupt(id)
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn hand_over(&self, id: &str, message: u32, text: &str) -> Handover {
         let Ok(agent) = crate::rail::agent_id(id) else {
             return Handover::Typed;
@@ -390,17 +388,18 @@ impl Agents {
             return Handover::Typed;
         };
         let text = text.to_owned();
-        let reply = tokio::task::spawn_blocking(move || {
-            opencode::hand(
-                &socket,
-                message,
-                &text,
-                session.as_deref(),
-                opencode::REPLY_WITHIN,
-            )
-        })
-        .await
-        .unwrap_or_else(|err| opencode::Reply::Unacked(err.to_string()));
+        let reply = crate::lane::unlaned()
+            .joined(move || {
+                opencode::hand(
+                    &socket,
+                    message,
+                    &text,
+                    session.as_deref(),
+                    opencode::REPLY_WITHIN,
+                )
+            })
+            .await
+            .unwrap_or_else(|err| opencode::Reply::Unacked(err.to_string()));
         match reply {
             opencode::Reply::Absent => Handover::Typed,
             opencode::Reply::Acked => Handover::Delivered,

@@ -343,10 +343,9 @@ async fn a39_known_workstreams_can_be_routed_or_candidates() {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn a39_unplaceable_repeated_spans_return_unclear_promptly() {
     let (sent, received) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
+    agents::lane::thread("test", move || {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
@@ -366,7 +365,8 @@ fn a39_unplaceable_repeated_spans_return_unclear_promptly() {
         ];
         let result = runtime.block_on(place(&Answer(parts), "repeated", &request, |_, _| {}));
         let _ = sent.send((request.text, result));
-    });
+    })
+    .unwrap();
     let (text, result) = received
         .recv_timeout(std::time::Duration::from_secs(2))
         .expect("unplaceable repeated spans must finish promptly");

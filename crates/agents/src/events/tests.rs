@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use crate::agent::Runs;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -568,7 +569,6 @@ async fn u5483c_empty_text_without_turn_identity_remains_unknown() {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn b5635a_rescan_and_registry_isolation() {
     use crate::{claude_code, events::InboxState};
     use std::sync::{Barrier, Mutex};
@@ -596,13 +596,14 @@ fn b5635a_rescan_and_registry_isolation() {
     let wait = Arc::clone(&entered);
     let resume = Arc::clone(&release);
     let payload = json!({"transcript_path":path});
-    let worker = std::thread::spawn(move || {
+    let worker = crate::lane::thread("test", move || {
         a.scan_using("a", &payload, |path, from| {
             wait.wait();
             resume.wait();
             claude_code::inbox::recorded(path, from)
         })
-    });
+    })
+    .unwrap();
     entered.wait();
     let other = dir.path().join("b.jsonl");
     std::fs::write(&other, line).unwrap();

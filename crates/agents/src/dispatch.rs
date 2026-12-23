@@ -37,6 +37,9 @@ impl Module for Agents {
                 "the Agents were configured after sharing",
             ));
         }
+        if method == "agent.spawn" {
+            crate::order::check_kind(&value, ctx.actor.kind == ActorKind::Agent)?;
+        }
         contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value)
     }
 }
@@ -133,7 +136,9 @@ impl Agents {
                     || (ctx.actor.kind == ActorKind::Agent && ended())
                     || self.shared.runs().slot(&id).is_none()
                 {
-                    self.resume(ctx, &id, None, None).await?;
+                    let tells_own_stop = ctx.actor.kind != ActorKind::User;
+                    self.resume_telling(ctx, &id, None, None, tells_own_stop)
+                        .await?;
                 }
             }
             self.prompt(&id, steer).await?;
@@ -525,12 +530,14 @@ impl Agents {
             let stop = payload.get("hook_event_name").and_then(|e| e.as_str()) == Some("Stop");
             let agy_stop = crate::agy::owns(&payload)
                 && payload.get("hookEventName").and_then(|e| e.as_str()) == Some("Stop");
-            shared.observe(
-                ctx.actor.clone(),
-                &id,
-                &attempt,
-                Observation::Signal(payload),
-            )?;
+            shared
+                .observe_in_lane(
+                    ctx.actor.clone(),
+                    &id,
+                    &attempt,
+                    Observation::Signal(payload),
+                )
+                .await?;
             if stop {
                 shared.wake_table_read(&id);
             }
@@ -911,17 +918,18 @@ impl Agents {
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn project_map(&self, _ctx: &Ctx) -> Result<contracts::project::ProjectMap, RpcError> {
         let project = self.shared.project_dir.clone();
         let git = self.shared.git.clone();
         // Reads files and runs git: off the async threads, and fresh on each call (P17).
-        let tracked = tokio::task::spawn_blocking(move || git.tracked_lines(&project))
+        let tracked = crate::lane::unlaned()
+            .joined(move || git.tracked_lines(&project))
             .await
             .map_err(|err| RpcError::internal(err.to_string()))?
             .map_err(RpcError::conflict)?;
         let project = self.shared.project_dir.clone();
-        tokio::task::spawn_blocking(move || crate::project_map::build(&project, tracked))
+        crate::lane::unlaned()
+            .joined(move || crate::project_map::build(&project, tracked))
             .await
             .map_err(|err| RpcError::internal(err.to_string()))
     }

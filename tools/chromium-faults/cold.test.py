@@ -13,10 +13,6 @@ from test import line
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 
-# Bound the observer attachment, the explicit 60 s startup cap, and teardown.
-# observe.py may wait 45 s for bpftrace to attach, then the command's 60 s deadline
-# runs, then tracer teardown takes at most 5 s (reader joins) + 10 s (tracer wait)
-# + 5 s (kill-after); the margin covers process start and exit.
 OBSERVER_LIMIT_S = 45 + 60 + 20 + 15
 
 
@@ -31,8 +27,6 @@ def held_startup():
             file = path.open("w+b")
             fcntl.flock(file, fcntl.LOCK_EX)
             locks.append(file)
-        # The private executable redirects only Crashpad's config location.
-        # openPage, its flags, real browser and DevTools pipe are unchanged.
         wrapper = root / "chrome"
         wrapper.write_text('#!/bin/sh\nprintf \"%s\\n\" \"$$\" >> \"$U26_BROWSER_PIDS\"\nexport CHROME_CONFIG_HOME="$U26_HELD_CONFIG"\nexec "$U26_REAL_CHROME" "$@"\n')
         wrapper.chmod(0o755)
@@ -59,7 +53,6 @@ class ColdTest(unittest.TestCase):
                 self.assertEqual(len(starts), 2)
                 self.assertEqual(len(failed), 2)
                 self.assertLess(max(event["elapsed_ms"] for event in starts), min(event["elapsed_ms"] for event in failed))
-                # elapsed_ms starts when cold.mts does, after the observer attached.
                 self.assertLess(max(event["elapsed_ms"] for event in failed), 85_000)
                 for event in failed:
                     self.assertIn("Target.createTarget timed out after 60000 ms", event["error"])
@@ -67,9 +60,6 @@ class ColdTest(unittest.TestCase):
                     self.assertIn("received=0 bytes", event["error"])
                     self.assertIn("threads:\nprocess", event["error"])
                     pid = event["error"].split("Chrome pid=", 1)[1].split(",", 1)[0]
-                    # /proc samples the browser at the deadline: Chrome may be
-                    # runnable even with the lock held. Keep its actual
-                    # state visible rather than requiring one kernel wait site.
                     self.assertRegex(event["error"], rf"{pid} Name:\s+chrome; State:\s+\S+ [^\n]+; wchan=[^;]+; syscall=[^;]+; stat=")
                     self.assertFalse(Path(f"/proc/{pid}").exists(), "owned browser survived failure")
                 faults = [json.loads(row) for row in (root / "faults.jsonl").read_text().splitlines()]
@@ -81,7 +71,6 @@ class ColdTest(unittest.TestCase):
                 pids = (root / "pids").read_text().splitlines()
                 self.assertEqual(len(pids), 2)
                 self.assertTrue(all(not Path(f"/proc/{pid}").exists() for pid in pids))
-                # Locks are still owned here: capture and command failure precede release.
                 self.assertTrue(all(not file.closed for file in locks))
             finally:
                 for file in locks:
@@ -90,7 +79,6 @@ class ColdTest(unittest.TestCase):
     def test_u26_main_warmup_misses_the_original_cold_deadline(self):
         with held_startup() as (root, locks, env):
             baseline = root / "baseline.mts"
-            # Resolve main's extensionless TS import without editing its source.
             baseline.write_text("""
 import { registerHooks } from 'node:module';
 registerHooks({ resolve(specifier, context, next) {
@@ -139,11 +127,10 @@ console.log(JSON.stringify({ status: 'warmed-after-release' }));
             artifact = root / "slow.jsonl"
             child = subprocess.Popen(["node", "--experimental-strip-types", str(HERE / "cold.mts"), str(artifact)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
             try:
-                deadline = time.monotonic() + 60  # setup wait on a loaded runner; the scenario window is the 21 s below
+                deadline = time.monotonic() + 60
                 while not (root / "pids").exists() or len((root / "pids").read_text().splitlines()) < 2:
                     self.assertLess(time.monotonic(), deadline, "both browsers must reach the owned startup hold")
                     time.sleep(.05)
-                # Negative observation window: neither call may fail at the old deadline.
                 time.sleep(21)
                 self.assertIsNone(child.poll(), "slow startup failed before the readiness event")
                 self.assertFalse(any(json.loads(row)["status"] in ("failed", "answered") for row in artifact.read_text().splitlines()))

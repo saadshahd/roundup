@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# V2: check proofs/messages with the pinned Bend. Prints ALL PROOFS CHECK and exits 0 only when bend printed it
-# and no unsafe step, TODO or unproved law is left. Usage: proofs/check.sh [layout-dir]
-# Test hooks: BEND (the bend binary).
 set -uo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -20,7 +17,6 @@ done
 
 out=$("$BEND" "$dir/PROOF.bend" 2>&1) || { printf '%s\n' "$out" >&2; fail "plain Bend check exited non-zero"; }
 grep -qx 'ALL PROOFS CHECK' <<<"$out" || { printf '%s\n' "$out" >&2; fail "plain Bend check did not print ALL PROOFS CHECK"; }
-# The plain check's pass cannot substitute for the kernel's independent pass.
 out=$("$BEND" "$dir/PROOF.bend" --verdict 2>&1) || { printf '%s\n' "$out" >&2; fail "Bend --verdict exited non-zero"; }
 grep -qx 'ALL PROOFS CHECK' <<<"$out" || { printf '%s\n' "$out" >&2; fail "Bend --verdict missing successful kernel result ALL PROOFS CHECK"; }
 [ -x "$dir/mutants/run.sh" ] || fail "missing $dir/mutants/run.sh"

@@ -12,8 +12,16 @@ use std::time::Instant;
 use rpc::Client;
 use serde_json::{Value, json};
 
+fn spawn_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> std::thread::JoinHandle<T> {
+    match std::thread::Builder::new().spawn(work) {
+        Ok(started) => started,
+        Err(err) => panic!("a test thread starts: {err}"),
+    }
+}
+
 #[tokio::main]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn main() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
@@ -34,7 +42,7 @@ async fn main() {
             )
         })
         .collect();
-    let server = std::thread::spawn(move || {
+    let server = spawn_thread(move || {
         let (mut stream, _) = listener.accept().unwrap();
         let mut lines = std::io::BufReader::new(stream.try_clone().unwrap()).lines();
         for frame in frames {

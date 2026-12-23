@@ -1,5 +1,3 @@
-//! N1: Project data placement; N5467b refuses obsolete in-Project application storage.
-
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
@@ -10,10 +8,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sysinfo::{ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 
-/// The App's identifier; its data folder is named by it.
 const IDENTIFIER: &str = "dev.roundup.app";
 
-/// `ROUNDUP_DATA_DIR` when set, else the App's data folder for `dev.roundup.app`.
 #[expect(
     clippy::disallowed_methods,
     reason = "the data folder is resolved before any Daemon, or Observers, exists"
@@ -46,8 +42,6 @@ fn resolve(
     Ok(base.join(IDENTIFIER))
 }
 
-/// `<data>/projects/<key>`: the key is the folder name and the first 16 hex digits of the SHA-256
-/// of the canonical path.
 pub fn project_data(data: &Path, project: &Path) -> io::Result<PathBuf> {
     let canonical = project.canonicalize()?;
     let digest = Sha256::digest(canonical.as_os_str().as_encoded_bytes());
@@ -167,7 +161,6 @@ pub fn lock_project(
     }
 }
 
-/// N5467b: inspect only obsolete application paths, leaving Worktrees and user files untouched.
 pub(crate) fn refuse_old_data(project: &Path) -> Result<(), String> {
     let old = project.join(".roundup");
     if !old.is_dir() {
@@ -193,7 +186,6 @@ pub(crate) fn refuse_old_data(project: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Global preferences live beside `projects/`, never in a selected Project's database.
 pub(crate) fn naming_path(project_data: &Path) -> PathBuf {
     let parent = project_data.parent();
     let root = match parent {
@@ -205,7 +197,6 @@ pub(crate) fn naming_path(project_data: &Path) -> PathBuf {
     root.join("preferences.db")
 }
 
-/// Handle the user's naming and report preferences in the App's global data folder, without a Project.
 pub fn global_settings(
     root: &Path,
     method: &str,
@@ -237,7 +228,6 @@ pub fn global_settings(
     }
 }
 
-/// SQLite owns atomic commits and cross-process visibility for all Project Daemons.
 pub(crate) fn open_naming(path: &Path) -> rusqlite::Result<rusqlite::Connection> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
@@ -309,7 +299,6 @@ pub(crate) fn write_reporting(
     Ok(())
 }
 
-/// SH12: the relay URL of Settings → Sharing; empty when none is saved.
 pub(crate) fn read_relay(db: &rusqlite::Connection) -> rusqlite::Result<String> {
     use rusqlite::OptionalExtension;
     db.query_row("SELECT relay FROM sharing WHERE id = 1", [], |row| {
@@ -394,8 +383,6 @@ pub(crate) fn read_engine_starts(
     .collect()
 }
 
-/// Run `work` on the blocking pool with its own connection to `path`, so a database that is busy
-/// stalls neither the async runtime nor a report of another Agent.
 pub(crate) async fn blocking<T: Send + 'static>(
     path: PathBuf,
     work: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T> + Send + 'static,
@@ -409,7 +396,6 @@ pub(crate) async fn blocking<T: Send + 'static>(
     .unwrap_or_else(|err| Err(rusqlite::Error::ToSqlConversionFailure(Box::new(err))))
 }
 
-/// SCL8775: the number of pads the clear `operation` removed, none when it recorded no count.
 pub(crate) fn read_clear_pads(
     db: &rusqlite::Connection,
     operation: &str,
@@ -424,7 +410,6 @@ pub(crate) fn read_clear_pads(
     .map(|pads| pads.unwrap_or_default().unsigned_abs() as usize)
 }
 
-/// MC20: the Mark of `agent`, 0 when it has reported nothing.
 pub(crate) fn read_mark(db: &rusqlite::Connection, agent: &str) -> rusqlite::Result<u64> {
     use rusqlite::OptionalExtension;
     db.query_row(
@@ -436,7 +421,6 @@ pub(crate) fn read_mark(db: &rusqlite::Connection, agent: &str) -> rusqlite::Res
     .map(|mark| mark.unwrap_or_default().unsigned_abs())
 }
 
-/// MC20: raise the Mark of `agent` to `seq`; it never goes down.
 pub(crate) fn write_mark(db: &rusqlite::Connection, agent: &str, seq: u64) -> rusqlite::Result<()> {
     db.execute(
         "INSERT INTO report_marks VALUES (?1, ?2) ON CONFLICT(agent) DO UPDATE SET seq = max(seq, excluded.seq)",

@@ -1,3 +1,4 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { copy as recoveryCopy } from "../sharedCopy";
 import { flush } from "solid-js";
 import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
@@ -119,10 +120,10 @@ it.each(["double-click", "native Rename"] as const)("u3787c_escape_restores_the_
   const writes = vi.spyOn(Storage.prototype, "setItem");
   const calls = [...mounted.app.calls];
   const underlying = vi.fn();
-  document.addEventListener("keydown", underlying);
+  const stopUnderlying = makeEventListener(document, "keydown", underlying);
 
   try { fireEvent.keyDown(input, { key: "Escape" }); }
-  finally { document.removeEventListener("keydown", underlying); }
+  finally { stopUnderlying(); }
 
   fireEvent.blur(input);
   flush();

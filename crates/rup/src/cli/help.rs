@@ -1,5 +1,3 @@
-//! I2, CL4: `rup help`, its text, and the usage errors clap raises.
-
 use std::process::ExitCode;
 
 use clap::Command;
@@ -24,7 +22,6 @@ fn placeholder(field: &Field) -> String {
     }
 }
 
-/// What the user types before the arguments: `rup pad read`, or `rup events` for a stream.
 fn invocation(spec: &Spec) -> String {
     if spec.is_stream() {
         format!("rup {}", spec.noun)
@@ -33,7 +30,6 @@ fn invocation(spec: &Spec) -> String {
     }
 }
 
-/// The usage line: `rup pad read <name>`.
 fn usage(spec: &Spec) -> String {
     let mut line = invocation(spec);
     for field in &spec.fields {
@@ -96,7 +92,7 @@ pub(super) fn next_step(spec: &Spec, message: &str) -> Option<String> {
     if spec.offered.method != "agent.spawn" {
         return None;
     }
-    if message.contains("missing field `kind`") {
+    if message.contains("`order.kind`") {
         return Some(
             "name the order's `kind`: `work` or `clarification`; see `rup help agent spawn`"
                 .to_owned(),
@@ -214,7 +210,6 @@ const OTHER: &[(&str, &str)] = &[
     ),
 ];
 
-/// I2: what roundup and `rup` are, examples, the commands by noun, the exit codes.
 pub fn help_text() -> String {
     let specs = specs(true);
     let mut text = String::from(
@@ -288,7 +283,6 @@ pub fn help_text() -> String {
     text
 }
 
-/// `rup help`, `rup help <noun>`, `rup help <noun> <verb>`, and the same for `-h` and `--help`.
 pub(super) fn help(root: &mut Command, path: &[String]) -> ExitCode {
     match path {
         [one] if one == "actions" => {
@@ -425,7 +419,6 @@ fn unknown_command(words: &str, close: Option<String>) -> ExitCode {
     }
     hint.push_str(HELP_HINT);
     if !words.contains(' ') && pointer.is_none() {
-        // CL4: an unknown command is followed by who may run what.
         plain.push_str(&format!("\n\n{WHO_MAY_RUN}"));
     }
     report(plain.trim_end_matches('\n'), "USAGE", &message, &hint);

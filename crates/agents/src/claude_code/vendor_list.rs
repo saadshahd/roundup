@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::time::Duration;
 
 use rpc::RpcError;
@@ -49,9 +50,27 @@ pub struct Listing {
     pub sdk: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Sidecar {
-    pub dir: PathBuf,
+    dir: PathBuf,
+    asks: Arc<Asks>,
+}
+
+#[derive(Debug, Default)]
+struct Asks {
+    waiting: Mutex<Vec<Ask>>,
+    turn: Mutex<()>,
+}
+
+#[derive(Debug)]
+struct Ask {
+    config: PathBuf,
+    request: Value,
+    reply: mpsc::Sender<Result<PathBuf, RpcError>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[derive(Deserialize)]
@@ -83,6 +102,17 @@ struct Found {
     commands: Vec<contracts::agent::SessionCommand>,
 }
 
+impl Found {
+    fn accepted(self) -> Result<Self, RpcError> {
+        match self.error {
+            Some(error) => Err(RpcError::conflict(format!(
+                "the Claude Agent SDK refused the listing: {error}; update roundup and Claude Code"
+            ))),
+            None => Ok(self),
+        }
+    }
+}
+
 struct Running {
     child: tokio::process::Child,
     stdin: tokio::process::ChildStdin,
@@ -93,6 +123,10 @@ struct Running {
 
 impl Running {
     async fn ask(&mut self, request: &Value) -> Result<Found, RpcError> {
+        self.exchange(request).await?.accepted()
+    }
+
+    async fn exchange(&mut self, request: &Value) -> Result<Found, RpcError> {
         let mut line = request.to_string();
         line.push('\n');
         let mut reply = String::new();
@@ -106,17 +140,11 @@ impl Running {
             Ok(Ok(0)) | Ok(Err(_)) => return Err(self.died().await),
             Ok(Ok(_)) => {}
         }
-        let found: Found = serde_json::from_str(&reply).map_err(|err| {
+        serde_json::from_str(&reply).map_err(|err| {
             RpcError::internal(format!(
                 "the listing sidecar answered something unreadable ({err}); reinstall roundup"
             ))
-        })?;
-        match found.error {
-            Some(error) => Err(RpcError::conflict(format!(
-                "the Claude Agent SDK refused the listing: {error}; update roundup and Claude Code"
-            ))),
-            None => Ok(found),
-        }
+        })
     }
 
     async fn died(&mut self) -> RpcError {
@@ -163,33 +191,93 @@ fn too_slow() -> RpcError {
 
 impl Sidecar {
     pub(super) fn beside(exe: &Path, var: Option<std::ffi::OsString>) -> Option<Self> {
-        Some(Self {
-            dir: var.map_or_else(|| exe.with_file_name("sidecar"), PathBuf::from),
-        })
+        Some(Self::at(var.map_or_else(
+            || exe.with_file_name("sidecar"),
+            PathBuf::from,
+        )))
+    }
+
+    pub(super) fn at(dir: PathBuf) -> Self {
+        Self {
+            dir,
+            asks: Arc::default(),
+        }
     }
 
     pub(super) fn path(&self, config: &Path, request: Value) -> Result<PathBuf, RpcError> {
+        self.answered(config, &self.queue(config, request))
+    }
+
+    fn queue(&self, config: &Path, request: Value) -> mpsc::Receiver<Result<PathBuf, RpcError>> {
+        let (reply, answer) = mpsc::channel();
+        lock(&self.asks.waiting).push(Ask {
+            config: config.to_owned(),
+            request,
+            reply,
+        });
+        answer
+    }
+
+    fn answered(
+        &self,
+        config: &Path,
+        answer: &mpsc::Receiver<Result<PathBuf, RpcError>>,
+    ) -> Result<PathBuf, RpcError> {
+        let _turn = lock(&self.asks.turn);
+        if let Ok(answer) = answer.try_recv() {
+            return answer;
+        }
+        let asks: Vec<_> = lock(&self.asks.waiting)
+            .extract_if(.., |ask| ask.config == config)
+            .collect();
         std::thread::scope(|scope| {
             scope
                 .spawn(|| {
                     tokio::runtime::Builder::new_current_thread()
                         .enable_all()
                         .build()
-                        .map_err(RpcError::internal)?
-                        .block_on(async {
-                            let mut running = self.start(config, Instant::now() + BUDGET).await?;
-                            let result = running.ask(&request).await;
-                            running.finish().await;
-                            result?.path.ok_or_else(|| {
-                                RpcError::internal(
-                                    "SDK returned no storage path; reinstall roundup",
-                                )
-                            })
-                        })
+                        .map(|runtime| runtime.block_on(self.answer(config, asks)))
+                        .map_err(RpcError::internal)
                 })
                 .join()
-                .map_err(|_| RpcError::internal("SDK storage worker stopped"))?
-        })
+                .map_err(|_| RpcError::internal("SDK storage worker stopped"))
+        })??;
+        answer
+            .try_recv()
+            .map_err(|_| RpcError::internal("SDK storage worker stopped"))?
+    }
+
+    async fn answer(&self, config: &Path, asks: Vec<Ask>) {
+        let mut asks = asks.into_iter();
+        if let Err(error) = self.answer_each(config, &mut asks).await {
+            for ask in asks {
+                let _ = ask.reply.send(Err(error.clone()));
+            }
+        }
+    }
+
+    async fn answer_each(
+        &self,
+        config: &Path,
+        asks: &mut std::vec::IntoIter<Ask>,
+    ) -> Result<(), RpcError> {
+        let mut running = self.start(config, Instant::now() + BUDGET).await?;
+        for ask in asks {
+            running.deadline = Instant::now() + BUDGET;
+            let found = running.exchange(&ask.request).await;
+            let broken = found.as_ref().err().cloned();
+            let path = found.and_then(Found::accepted).and_then(|found| {
+                found.path.ok_or_else(|| {
+                    RpcError::internal("SDK returned no storage path; reinstall roundup")
+                })
+            });
+            let _ = ask.reply.send(path);
+            if let Some(error) = broken {
+                return Err(error);
+            }
+        }
+        running.finish().await;
+        Ok(())
     }
 
     pub(super) async fn saved(&self, config: &Path, id: &str) -> Result<bool, RpcError> {
@@ -498,7 +586,7 @@ fn read_records(
 impl Launcher {
     #[must_use]
     pub fn with_sidecar(mut self, dir: PathBuf) -> Self {
-        self.sidecar = Some(Sidecar { dir });
+        self.sidecar = Some(Sidecar::at(dir));
         self
     }
 
@@ -541,7 +629,6 @@ impl Launcher {
         self.list_once(project, worktrees, window, false).await
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn list_once(
         &self,
         project: &Path,
@@ -645,13 +732,14 @@ impl Launcher {
                 }
             }
         }
-        let (mut listing, reads) = tokio::task::spawn_blocking({
-            let project = project.clone();
-            let roots = roots.clone();
-            move || assemble(files, &project, &roots, eligible, live, now_ms, deadline)
-        })
-        .await
-        .map_err(RpcError::internal)??;
+        let (mut listing, reads) = crate::lane::unlaned()
+            .joined({
+                let project = project.clone();
+                let roots = roots.clone();
+                move || assemble(files, &project, &roots, eligible, live, now_ms, deadline)
+            })
+            .await
+            .map_err(RpcError::internal)??;
         for source in reads {
             let read = running
                 .ask(&json!({"op": "read", "sessionId": source}))
@@ -821,12 +909,15 @@ fn assemble(
 }
 
 #[cfg(test)]
+mod shared_lookup_tests;
+
+#[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::Sidecar;
 
-    fn script(dir: &std::path::Path, name: &str, body: &str) -> std::path::PathBuf {
+    pub(super) fn script(dir: &std::path::Path, name: &str, body: &str) -> std::path::PathBuf {
         let path = dir.join(name);
         std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -842,9 +933,7 @@ mod tests {
             r#"read line; echo '{"sdk":"0.3.309","error":"SDK storage unavailable: Saved identity already exists"}'"#,
         );
         std::fs::write(dir.path().join("list.mjs"), "").unwrap();
-        let sidecar = Sidecar {
-            dir: dir.path().to_owned(),
-        };
+        let sidecar = Sidecar::at(dir.path().to_owned());
         let refused = sidecar
             .saved(dir.path(), "11111111-1111-1111-1111-111111111111")
             .await
@@ -870,9 +959,7 @@ mod tests {
         std::fs::write(&node, "#!/bin/sh\necho 'SDK import failed' >&2\nexit 1\n").unwrap();
         std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::write(dir.path().join("list.mjs"), "").unwrap();
-        let sidecar = Sidecar {
-            dir: dir.path().to_owned(),
-        };
+        let sidecar = Sidecar::at(dir.path().to_owned());
 
         let err = sidecar
             .saved(dir.path(), "11111111-1111-1111-1111-111111111111")

@@ -28,6 +28,9 @@ Each line is a choice in `crates/rup`, `native`, `pads`, `storage`, `rpc` or `pe
 - Secret, plugin and marketplace names are restricted to plain words because they go into YAML and a shell line; a JSON string is used as the double-quoted YAML scalar, so `${{ }}`, `: ` and `#` stay inside it.
 - A repeated text flag is often an argv, so its values may start with `-`.
 - `api.list` and `api.describe` run without an Agent because reading what the Daemon serves touches nothing.
+- An Agent's tool takes no id the shim can fill with the caller's own.
+- `rup actions` and `rup do` check names only for the user, since the Daemon refuses an Agent before it reads the name.
+- The `tools/list` schema in the MCP tests is copied from Claude Code's minified source (`strings` on `~/.local/share/claude/versions/<version>`, grep `"tools/list":`), so extract it again on a `claude` upgrade, or a new required field breaks `/mcp` while the tests pass.
 
 ### Native layer
 
@@ -62,6 +65,7 @@ Each line is a choice in `crates/rup`, `native`, `pads`, `storage`, `rpc` or `pe
 - Names are unique ignoring case and Unicode normalization, because APFS treats both pairs as one file.
 - Only the user's read answers a `read` need, and a need, visibility or Home change leaves the Revision and `updated_at` alone because it is no edit of the text.
 - A publication captures a source in its own transaction, so the capture and the publication commit share one snapshot; a resolver looks up the recorded incarnation and never a reusable name, and an unknown source is never permission to substitute one.
+- A rename removes the old path only in a way a restore can undo, also on a case-insensitive filesystem.
 
 ### Project store
 
@@ -70,6 +74,16 @@ Each line is a choice in `crates/rup`, `native`, `pads`, `storage`, `rpc` or `pe
 - A failed seed costs only the replay, since the migrations build the same database.
 - Saved Modes are converted to root Agents in code, not in a migration, which must stay additive.
 - A deletion receipt is read or claimed only through a `Transaction`.
+- A fresh image has 8 KiB pages, which halve publication writes without a `VACUUM` at run time, and it is saved in WAL mode, so opening it writes nothing.
+- Provenance is append-only: a Touch commits in its caller's transaction, its sequence orders Todo changes against reads even when the clock stands still, and an unknown stored word is an error, never a default.
+
+### App process
+
+- Every open is sent before any is awaited, so a cold start waits for no Daemon and they start in the stored order.
+- Terminal output reaches the webview as raw bytes, never JSON, base64 or text, with a gap as a JSON body in the same order; dropping the connection releases the selection.
+- Closing a Project closes its Daemon's stdin, so an `--attached` Daemon stops its Agents and Terminals.
+- Exit for an update ends no Daemon that way: each must first answer `rail.tree`, which shows its Rail and owner records are written, else nothing ends.
+- A Project's name is taken after `.` and `..` are resolved, since the last part of `/a/b/..` is not its name.
 
 ### RPC client and helpers
 
@@ -79,3 +93,10 @@ Each line is a choice in `crates/rup`, `native`, `pads`, `storage`, `rpc` or `pe
 - A frame's first byte is a mark no JSON line starts with, and a declared length above the cap is treated as a corrupt or hostile stream.
 - Response rows are staged in a bounded prefix, so a small object reserves only its actual size.
 - R16 observer runs keep the whole report in the append-only row before removing scratch output, and a ceiling miss is an observation, never retried into a pass.
+- The Event Bus holds its order lock across numbering and publishing, never across a storage write, so log order is live order and replay meets the live ring with no gap.
+- One thread at a time flushes kept Events, so a stalled write holds back no emit.
+- A replay of retained Events is queued under the append lock, so pruning cannot remove what was accepted.
+- A subscriber does not wait for numbers the log has pruned.
+- A module may answer with written JSON text, which spares a `Value` tree for a large reply.
+- A module that cannot tell its store's revision answers none, and the caller reads.
+- A handler's declared result may be another type when the answerer's wire bytes must stay as sent.

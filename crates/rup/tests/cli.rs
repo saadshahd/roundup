@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use crate::{common, daemon_run, output};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -882,6 +883,7 @@ async fn i13_agent_spawn_help_example_is_a_minimal_accepted_work_order() {
 }
 
 mod ax11230c;
+mod ax11690b;
 mod cw2_scout_role;
 mod hb3_agent_refs;
 mod i12024;

@@ -1,4 +1,3 @@
-// T5456d, T7331c: one judgment of Oxlint's diagnostics against a diff, shared by the commit and push hooks. An error fails when its span meets a line every given diff adds (T8871a); a warning, or an error on an old line, never does.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import parseDiff from "parse-diff";

@@ -130,6 +130,22 @@ impl Shared {
         self.git.set_occupied(&occupied);
     }
 
+    fn creator_of(&self, adopter: &str, folder: &worktree::Worktree) -> Option<worktree::Worktree> {
+        let rail = self.rail();
+        let runs = self.runs();
+        rail.tree()
+            .ok()?
+            .into_iter()
+            .filter(|node| node.id != adopter)
+            .filter(|node| match runs.slot(&node.id) {
+                None => true,
+                Some(Slot::Running(run)) => run.ended(),
+                Some(_) => false,
+            })
+            .filter_map(|node| rail.worktree_of(&node).ok().flatten())
+            .find(|other| !other.adopted && other.path == folder.path)
+    }
+
     /// AF8717e: save and delete an ended Agent's folder after the end is recorded; a failure
     /// leaves the folder, which a later removal or the low-disk sweep takes.
     pub(super) fn spawn_release_ended(&self, id: &str, worktree: worktree::Worktree) {
@@ -147,6 +163,11 @@ impl Shared {
             // Read on the blocking thread: the end that spawned this still holds the locks.
             let Some(shared) = me.upgrade() else { return };
             shared.refresh_occupied(&id);
+            let worktree = if worktree.adopted {
+                shared.creator_of(&id, &worktree).unwrap_or(worktree)
+            } else {
+                worktree
+            };
             drop(shared);
             match git.release_ended(&project, &worktree) {
                 Ok(Some(aside)) => {
@@ -165,6 +186,10 @@ impl Shared {
             return;
         };
         if worktree.adopted {
+            return;
+        }
+        self.refresh_occupied(id);
+        if self.git.is_occupied(&worktree.path) {
             return;
         }
         self.ending
@@ -321,7 +346,6 @@ impl Shared {
     }
 
     #[async_recursion::async_recursion]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn end_with(
         &self,
         actor: Actor,
@@ -435,17 +459,18 @@ impl Shared {
                 .bounded()
                 .at(worktree.location.as_ref(), &self.project_dir);
             self.refresh_occupied(id);
-            let removed = tokio::task::spawn_blocking(move || {
-                if ending == Ending::Discard {
-                    git.discard(&project, &worktree)
-                } else {
-                    // AF8717b: the work is saved to its ref before the directory goes.
-                    git.remove_aside(&project, &worktree, false)
-                        .map(|aside| aside.into_iter().for_each(worktree::delete_aside_later))
-                }
-            })
-            .await
-            .map_err(RpcError::internal)?;
+            let removed = crate::lane::unlaned()
+                .joined(move || {
+                    if ending == Ending::Discard {
+                        git.discard(&project, &worktree)
+                    } else {
+                        // AF8717b: the work is saved to its ref before the directory goes.
+                        git.remove_aside(&project, &worktree, false)
+                            .map(|aside| aside.into_iter().for_each(worktree::delete_aside_later))
+                    }
+                })
+                .await
+                .map_err(RpcError::internal)?;
             if let Err(err) = removed {
                 self.rail().detach_terminal(crate::rail::agent_id(id)?)?;
                 self.release_closing(id, true);
@@ -811,15 +836,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let typed = dir.path().join("typed");
         let (arrived, parked) = tokio::sync::oneshot::channel();
-        let arrived = std::sync::Mutex::new(Some(arrived));
-        let (release, released) = std::sync::mpsc::channel();
-        let released = std::sync::Mutex::new(released);
+        let arrived = Arc::new(std::sync::Mutex::new(Some(arrived)));
+        let (release, released) = tokio::sync::mpsc::channel(1);
+        let released = Arc::new(tokio::sync::Mutex::new(released));
         let terminals = Arc::new(
             Terminals::open(dir.path(), Bus::new())
                 .unwrap()
                 .with_exit_hold(move || {
-                    arrived.lock().unwrap().take().unwrap().send(()).unwrap();
-                    released.lock().unwrap().recv().unwrap();
+                    let arrived = Arc::clone(&arrived);
+                    let released = Arc::clone(&released);
+                    async move {
+                        arrived.lock().unwrap().take().unwrap().send(()).unwrap();
+                        released.lock().await.recv().await.unwrap();
+                    }
                 }),
         );
         let spawned = spawn_raw(
@@ -840,7 +869,7 @@ mod tests {
         parked.await.unwrap();
         // Hold Terminal publication after process exit: cleanup must still await its event.
         let premature = tokio::time::timeout(crate::KILL_WAIT_BOUND / 2, &mut stopping).await;
-        release.send(()).unwrap();
+        release.try_send(()).unwrap();
         assert!(premature.is_err(), "stop returned before Terminal exit");
         stopping.await.unwrap().unwrap();
 
@@ -881,7 +910,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn dl11566e_a_stop_under_poll_load_replies_within_its_bound() {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
@@ -893,7 +921,7 @@ mod tests {
         let polls: Vec<_> = (0..20)
             .map(|_| {
                 let started = started.clone();
-                std::thread::spawn(move || {
+                crate::lane::thread("test", move || {
                     let mut poll = rpc::busy::command("cat");
                     poll.stdin(std::process::Stdio::piped());
                     rpc::busy::counted(&mut poll, |poll| {
@@ -902,6 +930,7 @@ mod tests {
                         child.wait().unwrap()
                     })
                 })
+                .unwrap()
             })
             .collect();
         let inputs: Vec<_> = running.iter().take(20).collect();

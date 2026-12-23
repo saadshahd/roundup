@@ -1,4 +1,3 @@
-// T5456d: the lint-staged task. Oxlint's safe fixes go onto the staged files, then the commit fails on the errors that sit on lines it adds or changes.
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +20,6 @@ function run(command, args, statuses) {
   return result;
 }
 
-// A fix moves lines, so the diagnostics come from a second run over the fixed files.
 run(oxlint, ["--fix", "--no-error-on-unmatched-pattern", "--", ...files], [0, 1]);
 
 const linted = run(oxlint, ["--no-error-on-unmatched-pattern", "-f", "json", "--", ...files], [0, 1]);

@@ -288,7 +288,7 @@ impl Fold {
         (!self.facts.failed().is_empty()).then_some(FACT_RETRY)
     }
 
-    async fn live_status(
+    fn live_status(
         &self,
         reader: &Reader,
         event: &contracts::agent::StatusEvent,
@@ -296,12 +296,7 @@ impl Fold {
         if event.ended {
             return None;
         }
-        let nodes = reader.rail().await.ok()?;
-        let live = nodes
-            .iter()
-            .find(|node| node.id == event.id)?
-            .status()?
-            .clone();
+        let live = reader.agents()?.status_of(&event.id)?;
         (live != event.status).then(|| contracts::agent::StatusEvent {
             status: live,
             ..event.clone()
@@ -359,7 +354,7 @@ impl Fold {
                 settle_doors = self.state.ancestor_doors(&message.to);
             }
             EventData::AgentStatus(status) => {
-                let live = self.live_status(reader, status).await;
+                let live = self.live_status(reader, status);
                 let written = live.as_ref().unwrap_or(status);
                 if self.state.fold_agent_status(written) {
                     if let Some(agents) = reader.agents() {

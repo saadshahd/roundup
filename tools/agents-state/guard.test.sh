@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# am10-agent-entry: the guard passes on one `Mutex<HashMap<AgentId,` in lib.rs and fails on none or two.
 set -euo pipefail
 guard=$(cd "$(dirname "$0")" && pwd)/guard.sh
 tmp=$(mktemp -d)

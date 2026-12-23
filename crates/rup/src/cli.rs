@@ -67,6 +67,7 @@ fn terminal_write_fields(mut fields: Vec<Field>) -> Vec<Field> {
         doc: doc.into(),
         sample: None,
         object: false,
+        max_bytes: None,
     };
     fields.splice(
         at..at,
@@ -111,6 +112,7 @@ fn specs(door: bool) -> Vec<Spec> {
                     doc: "Keep streaming Events as they are saved, after the saved ones.".into(),
                     sample: None,
                     object: false,
+                    max_bytes: None,
                 });
             }
             if offer.method == "terminal.write" {
@@ -125,6 +127,7 @@ fn specs(door: bool) -> Vec<Spec> {
                     doc: "Print only the names.".into(),
                     sample: None,
                     object: false,
+                    max_bytes: None,
                 });
             }
             if offer.method == "agent.wake" {
@@ -139,9 +142,14 @@ fn specs(door: bool) -> Vec<Spec> {
                     field.positional = field.name == "home";
                 }
             }
-            if offer.method == "project.start" {
+            let folder = match offer.method {
+                "project.start" => Some("path"),
+                "agent.spawn" => Some("cwd"),
+                _ => None,
+            };
+            if let Some(folder) = folder {
                 for field in &mut fields {
-                    field.positional = field.name == "path";
+                    field.positional = field.name == folder;
                 }
                 fields.sort_by_key(|field| !field.positional);
             }
@@ -157,6 +165,7 @@ fn specs(door: bool) -> Vec<Spec> {
                         doc: "The Agent that owns it: `me`, a Rail name, `name:<Rail name>` or an Agent id. Leave it out and `--owner` out to unassign.".into(),
                         sample: None,
                         object: false,
+                        max_bytes: None,
                     },
                 );
             }
@@ -180,6 +189,7 @@ fn specs(door: bool) -> Vec<Spec> {
                             .into(),
                         sample: None,
                         object: false,
+                        max_bytes: None,
                     },
                 );
             }
@@ -226,6 +236,13 @@ fn arg_for(field: &Field) -> Arg {
         .trim()
         .to_owned(),
     };
+    let help = match (field.max_bytes, &field.kind) {
+        (Some(max), Kind::Array(_)) => format!("{help} (each at most {max} bytes)"),
+        (Some(max), _) => format!("{help} (at most {max} bytes)"),
+        (None, _) => help,
+    }
+    .trim()
+    .to_owned();
     let help = match &field.kind {
         Kind::Text(choices) if field.name == "role" && choices.iter().any(|c| c == "job") => {
             format!("{help}. `scout` is a flag, not a role: `--scout` starts a read-only scout")

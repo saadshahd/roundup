@@ -237,3 +237,48 @@ async fn spr1_a_mode_spawn_is_never_asked_for_an_order() {
         assert!(!err.message.contains("`order`"), "{}", err.message);
     }
 }
+
+#[tokio::test]
+async fn sok1_an_order_without_kind_is_refused_naming_kind_and_its_values() {
+    let f = Fixture::new();
+    let door = f.spawn(None, None).await.unwrap().base.id;
+    let err = spawn_as_agent(
+        &f,
+        &door,
+        json!({"role": "job", "order": {"ask": "x", "limits": []}}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    for named in ["order.kind", "work", "clarification"] {
+        assert!(err.message.contains(named), "{named}: {}", err.message);
+    }
+    assert_eq!(f.tree().await.len(), 1, "a refused spawn leaves no node");
+}
+
+#[tokio::test]
+async fn sok1_an_order_with_kind_is_accepted() {
+    let f = Fixture::new();
+    let door = f.spawn(None, None).await.unwrap().base.id;
+    spawn_as_agent(
+        &f,
+        &door,
+        json!({"role": "job", "order": {"kind": "work", "ask": "x", "limits": []}}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(f.tree().await.len(), 2);
+}
+
+#[tokio::test]
+async fn sok1_a_spawn_missing_role_and_order_kind_names_both_in_one_refusal() {
+    let f = Fixture::new();
+    let door = f.spawn(None, None).await.unwrap().base.id;
+    let err = spawn_as_agent(&f, &door, json!({"order": {"ask": "x", "limits": []}}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    for named in ["`role`", "order.kind", "clarification"] {
+        assert!(err.message.contains(named), "{named}: {}", err.message);
+    }
+}

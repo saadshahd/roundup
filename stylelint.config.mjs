@@ -14,13 +14,11 @@ const noFocusRing = stylelint.createPlugin(focusRingRule, () => (root, result) =
 
     if (root.source?.input.file?.endsWith('/apps/desktop/src/ui/Field.css') && declaration.prop === 'outline-offset' && declaration.value === 'calc(var(--hairline-width) * -1)') return;
 
-    // U7424a: a heading's fold mark in a Pad or Todo body takes the same ring.
     if (root.source?.input.file?.endsWith('/apps/desktop/src/pads/editor.css') &&
         declaration.parent?.type === 'rule' && declaration.parent.selector === 'details[data-pad-heading] summary:focus-visible' &&
         ((declaration.prop === 'outline' && declaration.value === 'var(--stroke-width) solid var(--accent)') ||
          (declaration.prop === 'outline-offset' && declaration.value === 'var(--stroke-width)'))) return;
 
-    // U4685 allows paint on these region owners only; descendants keep U3528.
     if (root.source?.input.file?.endsWith('/apps/desktop/src/tokens.css') &&
         declaration.parent?.type === 'rule' && ['.drawer:focus-within',
           '.columns:has(> .rail:focus-within)::after,\n.pane:focus-within::after,\n.shelf:focus-within::after,\n.window:has(.shelf-tabs:focus-within) .shelf::after'].includes(declaration.parent.selector) &&
@@ -81,7 +79,6 @@ const tokenElevation = stylelint.createPlugin(elevationRule, () => (root, result
 
 const containerRule = 'roundup/container-token-threshold';
 
-// The built-in unit rule visits media preludes, but not container preludes.
 const containerTokenThreshold = stylelint.createPlugin(containerRule, () => async (root, result) => {
   const queries = [];
   root.walkAtRules(/^container$/i, query => { queries.push(query); });
@@ -103,7 +100,6 @@ const motionRule = 'roundup/compositor-only-motion';
 
 const layoutProps = /^(?:height|width|max-height|top|left|margin(?:-.+)?|padding(?:-.+)?|background-size|stroke-dashoffset)$/i;
 
-// M11: only transform and opacity interpolate, so a keyframe or a transition never names a layout or paint property.
 const compositorOnlyMotion = stylelint.createPlugin(motionRule, () => (root, result) => {
   root.walkDecls((declaration) => {
     const prop = declaration.prop.toLowerCase();

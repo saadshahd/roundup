@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -170,8 +171,6 @@ async fn a3342a_workstream_removal_prunes_only_its_agents() {
     }
 }
 
-/// A Door whose kill fails must not have its children lifted either: `stop` returning
-/// early before it calls `lift_children` is what this proves.
 #[tokio::test]
 async fn a16_a_failed_stop_of_a_door_leaves_its_children_in_place() {
     let shared = shared_with_a_failing_kill();
@@ -251,7 +250,6 @@ async fn d9_workstream_removal_enters_all_sixteen_stops_before_any_is_released()
     let removal =
         shared.remove_workstream_with(Actor::daemon(), &ws, RemoveScope::This, |_, _| Ok(()));
     tokio::pin!(removal);
-    // Entry/release proves overlap without depending on the OS's PTY hangup behavior.
     tokio::time::timeout(Duration::from_secs(5), async {
         for _ in 0..16 {
             tokio::select! {
@@ -333,7 +331,6 @@ async fn a34_a_failed_stop_waits_for_every_accepted_stop_before_returning() {
             result = &mut removal => panic!("accepted stop abandoned: {result:?}"),
         }
     }
-    // There is no completion signal while shutdown is deliberately parked.
     assert!(
         tokio::time::timeout(Duration::from_millis(100), &mut removal)
             .await
@@ -355,9 +352,6 @@ async fn a34_a_failed_stop_waits_for_every_accepted_stop_before_returning() {
         assert!(!run.closing());
     }
 }
-/// The Status a failed stop leaves (`done`, from `agent.stop`'s own Stopped observation, set
-/// before the kill that then fails) is exactly what lets a second `rail.remove` retry and
-/// succeed.
 #[tokio::test]
 async fn a3342a_a_failed_removal_keeps_the_entries() {
     let (_dir, shared) = shared_with_a_flaky_kill();
@@ -377,8 +371,6 @@ async fn a3342a_a_failed_removal_keeps_the_entries() {
     assert!(shared.rail().tree().unwrap().is_empty());
     assert!(tool_calls(&shared).is_empty());
 }
-/// `remove`'s eviction of `id` from `runs` can race a Terminal exit already in flight: the
-/// watcher must end quietly, not panic through `REGISTERED`'s `.expect`.
 #[tokio::test(start_paused = true)]
 async fn a16_a_terminal_exit_after_its_id_is_evicted_from_runs_does_not_panic_the_watcher() {
     let w = Watched::start();
@@ -474,8 +466,12 @@ async fn a16_a_workstreams_failed_delete_leaves_its_children_under_it() {
     assert_eq!(tree[0].parent, None);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn ae11666c_agent_tree_answers_while_removal_git_runs() {
+fn slow_git_removal() -> (
+    tempfile::TempDir,
+    Arc<crate::Shared>,
+    String,
+    tempfile::TempDir,
+) {
     use std::os::unix::fs::PermissionsExt;
     let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
     let tools = tempfile::tempdir().unwrap();
@@ -544,6 +540,12 @@ async fn ae11666c_agent_tree_answers_while_removal_git_runs() {
             None,
         )
         .unwrap();
+    (dir, shared, id, tools)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ae11666c_agent_tree_answers_while_removal_git_runs() {
+    let (dir, shared, id, _tools) = slow_git_removal();
     let db = rusqlite::Connection::open(dir.path().join("agents.db")).unwrap();
     db.execute_batch("CREATE TRIGGER fail_delete BEFORE DELETE ON nodes BEGIN SELECT RAISE(ABORT,'delete refused'); END;").unwrap();
 
@@ -574,4 +576,35 @@ async fn ae11666c_agent_tree_answers_while_removal_git_runs() {
     );
     assert!(slowest < Duration::from_millis(50), "tree took {slowest:?}");
     assert_eq!(shared.tree().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ae11804d_agent_tree_answers_while_removal_succeeds_slowly() {
+    let (_dir, shared, id, _tools) = slow_git_removal();
+    let started = std::time::Instant::now();
+    let mut removal = tokio::spawn({
+        let shared = Arc::clone(&shared);
+        let id = id.clone();
+        async move { shared.remove(Actor::user(), &id).await }
+    });
+    let mut slowest = Duration::ZERO;
+    let mut every = tokio::time::interval(Duration::from_millis(5));
+    let removal = loop {
+        tokio::select! {
+            done = &mut removal => break done,
+            _ = every.tick() => {
+                let asked = std::time::Instant::now();
+                shared.tree().unwrap();
+                slowest = slowest.max(asked.elapsed());
+            }
+        }
+    };
+    removal.unwrap().unwrap();
+
+    assert!(
+        started.elapsed() >= Duration::from_millis(500),
+        "git never ran slow"
+    );
+    assert!(slowest < Duration::from_millis(50), "tree took {slowest:?}");
+    assert!(shared.tree().unwrap().is_empty());
 }

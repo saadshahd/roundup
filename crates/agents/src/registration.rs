@@ -2,13 +2,6 @@ use super::*;
 use crate::id::AgentId;
 
 impl Shared {
-    /// Swap `id` from `Starting` to `Running` (the Run `build` makes, told whether a
-    /// `rail.rename` already settled its name) and apply every Signal parked for it, in arrival
-    /// order, all under one `rail`-then-`runs` lock section: a Signal that arrives once the
-    /// Agent is registered can never be applied ahead of one still parked for it (A14), and
-    /// `agent.signal` never finds `id` missing between the two (it is never `NOT_FOUND` for an
-    /// id that was spawned). Returns the first prompt, if an applied `SessionStart` released it,
-    /// to Steer once the locks are let go.
     pub(super) fn finish_starting(
         &self,
         id: &str,
@@ -42,23 +35,11 @@ impl Shared {
         ));
         let mut prompts = Vec::new();
         for (actor, payload) in parked {
-            // A21: a parked Signal naming a conversation is saved before it is applied, same as a
-            // Running Agent's; here, before `agent.spawn` has returned, a failed save fails the
-            // whole spawn instead, as any other failed spawn does (A14), so the Terminal
-            // `run_agent`'s own cleanup kills is this one, never left running.
             if let Err(err) = save_signal_conversation(&mut rail, &run, id, &payload) {
-                // Put `id` back so the caller's own failed-spawn cleanup (which expects to find
-                // its Attempt still in `runs`) still removes the orphaned node and kills the
-                // Terminal `start` already recorded, exactly as any other failed spawn.
                 runs.put(id, Slot::Running(run));
                 return Err(err);
             }
             let first_prompt = crate::hooks::see(&payload).prompt.map(name::from_prompt);
-            // Logged, not panicked: a panic here would unwind while `rail` and `runs` are both
-            // still locked, poisoning them and taking every later `rail()`/`runs()` call down
-            // with it. `rail.node(id)` itself cannot be `NOT_FOUND` (a Starting id's Rail node is
-            // removed only by its own failed spawn, which never reaches here), but the write a
-            // parked rename makes can still fail on its own account.
             let Some(agent) = runs.agent_mut(id) else {
                 runs.put(id, Slot::Running(run));
                 return Err(RpcError::internal(format!(
@@ -85,13 +66,6 @@ impl Shared {
         Ok(prompts)
     }
 
-    /// A22: `id`'s slot is `Resuming` and `payload` is a Signal (`observe`'s own match already
-    /// checked both). A non-ack Signal is parked exactly as `Starting`'s (A14); so is an ack that
-    /// arrives before `agent.resume` has recorded the Terminal it started (a race only an
-    /// implausibly fast hook could win, but one `promote_resuming` must never be asked to attach
-    /// a Terminal id it does not have): `promote_parked_resume_ack` is what notices, once that id
-    /// is recorded, that the wait is already over. Otherwise the ack — a `SessionStart` naming
-    /// source `resume` and the saved conversation id — promotes it now.
     pub(super) fn finish_resuming(
         &self,
         rail: Option<&mut rail::Rail>,
@@ -121,7 +95,6 @@ impl Shared {
         let (terminal_id, rail) = match (terminal_id, rail) {
             (Some(terminal_id), Some(rail)) if ack => (terminal_id, rail),
             (terminal_id, rail) => {
-                // An ack without the locked Rail is a fault, not a wait: report it, hold nothing.
                 let fault = (ack && terminal_id.is_some() && rail.is_none()).then(|| {
                     RpcError::internal(format!("{id} resume ack arrived without the Rail locked"))
                 });
@@ -166,12 +139,7 @@ impl Shared {
         )
     }
 
-    /// A22: once a pending resume's Terminal id is recorded (`agent.resume`'s own `claimed`
-    /// step), promote it at once if its ack arrived and was parked only because that id was not
-    /// yet known — the one case `finish_resuming` cannot act on by itself — instead of leaving it
-    /// parked until the 10 s timeout rolls a resume back that in fact already succeeded.
     pub(super) fn promote_parked_resume_ack(&self, id: &str) {
-        // AY2, OA10: an Adapter that fires no start Signal for a resume is acknowledged by launch.
         let adapter = self.resume_adapter(id);
         let mut rail = self.rail();
         let mut runs = self.runs();
@@ -243,7 +211,6 @@ impl Shared {
         }
     }
 
-    /// AY2, OA10: `id`'s Adapter, to supply its synthetic resume ack when it fires no start Signal.
     fn resume_adapter(&self, id: &str) -> Option<crate::models::Adapter> {
         crate::rail::agent_id(id)
             .and_then(|agent| self.rail().node(agent))
@@ -251,8 +218,6 @@ impl Shared {
             .and_then(|node| crate::models::adapter(node.engine().as_deref()).ok())
     }
 
-    /// AY8: mark a launch-carried opening prompt `submitted` once the Attempt's first receipt
-    /// Signal arrives, without writing to any inbox.
     pub(super) fn ack_launch_prompt(
         &self,
         rail: Option<&mut rail::Rail>,
@@ -293,11 +258,6 @@ impl Shared {
         error
     }
 
-    /// A22's ack confirmed for `id`: attach the Terminal `agent.resume` started (never before
-    /// this moment), re-save the conversation (A21), apply every earlier parked Signal in arrival
-    /// order and then the ack itself, and wake the pending `agent.resume`. On failure, restore
-    /// `old` only after the failed Attempt's Terminal is confirmed ended. The completion
-    /// sender follows cleanup, so no Resume result can precede its effect.
     #[allow(clippy::too_many_arguments)]
     fn promote_resuming(
         &self,
@@ -334,8 +294,6 @@ impl Shared {
             return Err(err);
         }
         let clock = Arc::clone(&self.clock);
-        // U6260b: a resume continues the conversation, so input it already received stays
-        // admitted; a retained order alone is not input (A5556a).
         let ordered_job = crate::rail::agent_id(id).is_ok_and(|agent| {
             rail.role(agent).ok().flatten() == Some(contracts::agent::SpawnRole::Job)
                 && rail.node(agent).is_ok_and(|node| node.work().is_some())
@@ -343,7 +301,6 @@ impl Shared {
         let continued = ordered_job
             || old.as_ref().is_some_and(|old| old.input_started())
             || self.owner_input_started(id);
-        // `start` refused an Engine no Adapter offers before this launch was acknowledged.
         let adapter = crate::rail::agent_id(id)
             .and_then(|agent| rail.node(agent))
             .ok()
@@ -378,8 +335,6 @@ impl Shared {
         run.observe(Observation::Finished(
             crate::rail_view::finished_of(rail, id).unwrap_or_default(),
         ));
-        // Only the matching ack may release the first prompt; a parked mismatched SessionStart
-        // must not take it before the remembered title is applied below.
         for (parked_actor, parked_payload) in parked {
             let first_prompt = crate::hooks::see(&parked_payload)
                 .prompt
@@ -451,8 +406,6 @@ impl Shared {
     }
 }
 
-/// How many Signals a `Slot::Starting` holds (A14); past this, the oldest is dropped and logged,
-/// as A5 does for a payload the adapter refuses.
 const PARKED_BOUND: usize = 8;
 
 pub(super) fn hold(id: &str, parked: &mut VecDeque<(Actor, Value)>, actor: Actor, payload: Value) {
@@ -466,9 +419,6 @@ pub(super) fn hold(id: &str, parked: &mut VecDeque<(Actor, Value)>, actor: Actor
     parked.push_back((actor, payload));
 }
 
-/// A21: if `payload` is a Signal naming a conversation, save it and `run`'s effective cwd,
-/// replacing any earlier save for `id`. A payload naming none, or one that fails UUID
-/// validation, is a no-op: it never names a conversation at all.
 pub(super) fn save_signal_conversation(
     rail: &mut rail::Rail,
     run: &Run,
@@ -484,8 +434,6 @@ pub(super) fn save_signal_conversation(
     Ok(())
 }
 
-/// A8666a: a Stop whose reply carries a moo card with `asks` replaces the row's Card asks; any
-/// other Signal changes nothing. A failed save is logged, never a failed Signal.
 fn keep_card_asks(rail: &mut rail::Rail, id: &str, payload: &Value) {
     if payload["hook_event_name"].as_str() != Some("Stop") {
         return;
@@ -504,10 +452,6 @@ fn keep_card_asks(rail: &mut rail::Rail, id: &str, payload: &Value) {
     }
 }
 
-/// A22: whether `payload` is the acknowledgement a pending resume waits for: a `SessionStart`
-/// that began with `--resume` and names the saved conversation id. In a Fork the resume carries
-/// `--fork-session` (FOP5978c), so Claude Code sends source `fork` with a new conversation id,
-/// which becomes the Agent's saved conversation (U6266c).
 pub(super) fn is_resume_ack(payload: &Value, conversation_id: &str, forked: bool) -> bool {
     let seen = crate::hooks::see(payload);
     match seen.source {
@@ -640,56 +584,60 @@ mod tests {
             };
             let parked = VecDeque::from([(Actor::daemon(), ask.clone())]);
             let runtime = tokio::runtime::Handle::current();
-            let asking = {
-                let (shared, id) = (Arc::clone(&shared), id.clone());
-                match case {
-                    "finish_starting" => {
-                        shared.mark_starting(&id, Ordinal::parse("1").unwrap());
-                        if let Some(Slot::Starting { parked: gated, .. }) =
-                            shared.runs().slot_mut(&id)
-                        {
-                            *gated = parked;
+            let answered = std::thread::scope(|scope| {
+                let release = release;
+                let asking = {
+                    let (shared, id) = (Arc::clone(&shared), id.clone());
+                    match case {
+                        "finish_starting" => {
+                            shared.mark_starting(&id, Ordinal::parse("1").unwrap());
+                            if let Some(Slot::Starting { parked: gated, .. }) =
+                                shared.runs().slot_mut(&id)
+                            {
+                                *gated = parked;
+                            }
+                            scope.spawn(move || {
+                                let _in = runtime.enter();
+                                shared
+                                    .finish_starting(&id, "1", |named| {
+                                        crate::Run::fixture(Arc::new(|| 0), named)
+                                    })
+                                    .unwrap();
+                            })
                         }
-                        std::thread::spawn(move || {
-                            let _in = runtime.enter();
-                            shared
-                                .finish_starting(&id, "1", |named| {
-                                    crate::Run::fixture(Arc::new(|| 0), named)
-                                })
-                                .unwrap();
-                        })
+                        "finish_resuming" => {
+                            shared.runs().put(&id, resuming(parked));
+                            let ack = ack.clone();
+                            scope.spawn(move || {
+                                let _in = runtime.enter();
+                                shared
+                                    .observe(Actor::daemon(), &id, "2", Observation::Signal(ack))
+                                    .unwrap();
+                            })
+                        }
+                        _ => {
+                            let mut waiting = parked;
+                            waiting.push_back((Actor::daemon(), ack.clone()));
+                            shared.runs().put(&id, resuming(waiting));
+                            scope.spawn(move || {
+                                let _in = runtime.enter();
+                                shared.promote_parked_resume_ack(&id)
+                            })
+                        }
                     }
-                    "finish_resuming" => {
-                        shared.runs().put(&id, resuming(parked));
-                        let ack = ack.clone();
-                        std::thread::spawn(move || {
-                            let _in = runtime.enter();
-                            shared
-                                .observe(Actor::daemon(), &id, "2", Observation::Signal(ack))
-                                .unwrap();
-                        })
-                    }
-                    _ => {
-                        let mut waiting = parked;
-                        waiting.push_back((Actor::daemon(), ack.clone()));
-                        shared.runs().put(&id, resuming(waiting));
-                        std::thread::spawn(move || {
-                            let _in = runtime.enter();
-                            shared.promote_parked_resume_ack(&id)
-                        })
-                    }
-                }
-            };
-            asked_of
-                .recv_timeout(Duration::from_secs(5))
-                .unwrap_or_else(|_| panic!("{case}: no advice ask"));
+                };
+                asked_of
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap_or_else(|_| panic!("{case}: no advice ask"));
 
-            let asked = Instant::now();
-            shared.tree().unwrap();
-            let answered = asked.elapsed();
+                let asked = Instant::now();
+                shared.tree().unwrap();
+                let answered = asked.elapsed();
 
-            release.send(()).unwrap();
-            asking.join().unwrap();
+                release.send(()).unwrap();
+                asking.join().unwrap();
+                answered
+            });
             assert!(
                 answered < Duration::from_millis(50),
                 "{case}: agent.tree took {answered:?} while advice was asked"

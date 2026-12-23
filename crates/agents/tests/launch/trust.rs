@@ -142,7 +142,6 @@ fn a13_a_missing_agents_directory_is_created_as_before() {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn a4_concurrent_spawns_each_get_their_cwd_trusted() {
     let s = setup();
     let launcher = Arc::new(s.launcher());
@@ -163,7 +162,7 @@ fn a4_concurrent_spawns_each_get_their_cwd_trusted() {
         .enumerate()
         .map(|(spawner, mine)| {
             let (launcher, gate, dir) = (Arc::clone(&launcher), Arc::clone(&gate), s.dir.clone());
-            std::thread::spawn(move || {
+            agents::lane::thread("test", move || {
                 gate.wait();
                 for (n, cwd) in mine.iter().enumerate() {
                     launcher
@@ -178,6 +177,7 @@ fn a4_concurrent_spawns_each_get_their_cwd_trusted() {
                         .unwrap();
                 }
             })
+            .unwrap()
         })
         .collect();
     threads.into_iter().for_each(|t| t.join().unwrap());
@@ -306,7 +306,6 @@ fn a4_a_leftover_at_the_old_fixed_temp_path_does_not_stop_trust() {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn a4_trust_waits_while_claude_holds_its_config_lock() {
     let s = setup();
     std::fs::write(&s.claude_json, "{}").unwrap();
@@ -315,9 +314,10 @@ fn a4_trust_waits_while_claude_holds_its_config_lock() {
     let mut saving = read(&s.claude_json);
     let trusting = {
         let (launcher, dir, cwd) = (s.launcher(), s.dir.clone(), s.cwd.clone());
-        std::thread::spawn(move || {
+        agents::lane::thread("test", move || {
             launcher.prepare(folders(&dir), "1", "1", &cwd, None, Role::Agent)
         })
+        .unwrap()
     };
 
     std::thread::sleep(Duration::from_millis(300));

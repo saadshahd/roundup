@@ -1,3 +1,4 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { selectedRailRow } from "../rail/selectedRow";
@@ -135,7 +136,7 @@ const terminalFocus = async (twoProjects = false) => {
   );
 
   opener?.focus();
-  window.addEventListener("keydown", watch);
+  makeEventListener(window, "keydown", watch);
 
   if (!(document.activeElement instanceof HTMLElement)) throw new Error("the Terminal took no focus");
 

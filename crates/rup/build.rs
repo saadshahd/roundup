@@ -1,5 +1,4 @@
-#![allow(clippy::disallowed_methods)] // a build script reads cargo's variables, not the Daemon's
-//! HU21: `rup ci setup` pins the roundup commit rup was built from.
+#![allow(clippy::disallowed_methods)]
 #[path = "../../apps/desktop/src-tauri/build_stamp.rs"]
 mod build_stamp;
 

@@ -1,4 +1,3 @@
-// T7331a-d, T7357a: the pre-push hook. Oxlint without --fix on the web files the push changes, judged on the lines it adds, and the TypeScript 7 check of each project a changed file belongs to. It judges a snapshot of each pushed commit, never the working tree, and writes nothing to the tree.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +28,6 @@ const git = async args => {
   return result.status === 0 ? result.text : null;
 };
 
-// Each pushed ref pairs its commit with bases: the merge-base with the remote's ref, then with origin/main, which a push that merges main needs so lines main holds stay unjudged (T8871a). A new branch or a remote sha this clone lacks has origin/main alone.
 async function bases() {
   const found = [];
 
@@ -52,7 +50,6 @@ async function bases() {
   return found;
 }
 
-// The commit's files in a temp dir, with each package's installed node_modules linked in.
 async function snapshot(local) {
   const dir = mkdtempSync(resolve(tmpdir(), "roundup-pre-push-"));
   const files = ((await git(["ls-tree", "-r", "--name-only", local])) ?? "").split("\n");

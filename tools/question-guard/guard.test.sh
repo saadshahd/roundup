@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
-# A3564f: the guard exits 0 on a clean tree, 1 naming the file and token for each forbidden
-# literal in each root family, and 2 when a root is missing or unreadable.
-# Usage: tools/question-guard/guard.test.sh
 set -uo pipefail
 
 guard=$(cd "$(dirname "$0")" && pwd)/guard.sh
 scratch=$(mktemp -d)
 trap 'chmod -R u+rwx "$scratch" 2>/dev/null; rm -rf "$scratch"' EXIT
 
-layout() { # layout <dir>: one clean file in each root family
+layout() {
   mkdir -p "$1/apps/desktop/src" "$1/apps/desktop/src-tauri/src" "$1/crates/agents/src" "$1/crates/contracts/src"
   for file in apps/desktop/src/app.ts apps/desktop/src-tauri/src/lib.rs crates/agents/src/lib.rs crates/contracts/src/lib.rs; do
     echo "clean" > "$1/$file"
@@ -16,7 +13,7 @@ layout() { # layout <dir>: one clean file in each root family
 }
 
 fails=0
-check() { # check <name> <want-rc> <want-text> <dir>
+check() {
   local out rc
   out=$("$guard" "$4" 2>&1); rc=$?
   if [ "$rc" = "$2" ] && grep -q -- "$3" <<<"$out"; then echo "ok   $1"; else echo "FAIL $1 (rc $rc: $out)"; fails=$((fails + 1)); fi

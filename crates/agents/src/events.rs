@@ -33,22 +33,13 @@ impl Observation {
 
 pub(super) struct State {
     pub(super) later: Later,
-    /// Wake lifecycle observers even when an acknowledgement leaves Status unchanged.
     pub(super) observed: Arc<tokio::sync::Notify>,
-    /// A8473e: Agents whose `SessionStart` arrived for an Attempt other than the one waiting.
     pub(super) foreign_starts: Mutex<std::collections::HashSet<String>>,
-    /// DCL3: each Agent's watcher, woken when a Signal makes it read the process table.
     pub(super) table_reads: Mutex<HashMap<String, Arc<tokio::sync::Notify>>>,
-    /// A8473g: the end cause of each Agent's last failed Retry, until a Retry starts.
     pub(super) retry_ends: Mutex<HashMap<String, String>>,
-    /// E6: how long after a start `agent.channelUp` may take before the Channel is `missing`.
     pub(super) channel_deadline: Duration,
-    /// B39: told each submitted prompt; its answer says whether the hook must drop the prompt.
-    /// B50, B51: what the Claude inbox of each Agent is and what its transcript has recorded.
     pub(super) inbox: Arc<InboxState>,
-    /// A7180b: the one model call that reads a Stop the rules cannot.
     pub(super) stop_model: Arc<dyn crate::StopModel>,
-    /// LH1: the one model call that reads a turn's text for links, and the sets it kept (LH4).
     pub(super) links_model: Arc<dyn crate::LinksModel>,
     pub(super) links: crate::links::Links,
 }
@@ -76,15 +67,11 @@ impl State {
 
 impl Drop for State {
     fn drop(&mut self) {
-        // Receiver shutdown holds only the notification, so Project teardown must wake it.
         self.observed.notify_waiters();
     }
 }
 
 impl Shared {
-    /// SP8684e: the transcript watch, receipt scan and link read start only for an Agent this
-    /// Daemon has accepted; a Signal for any other id (another Project's, a removed Agent's)
-    /// leaves no thread behind and `observe` answers it `not_found`.
     pub(super) fn follow_transcript(&self, id: &str, payload: &serde_json::Value) {
         let accepted = self
             .runs()
@@ -104,7 +91,6 @@ impl Shared {
         }
     }
 
-    /// TS13: whether the Terminal's screen shows Claude Code's prompt with nothing typed.
     fn at_empty_prompt(&self, terminal: &str) -> bool {
         self.terminals
             .read_screen(terminal, None)
@@ -114,8 +100,6 @@ impl Shared {
             })
     }
 
-    /// PS9.2, AY7: Terminal `terminal`'s program status reaches the Agent running in it when its
-    /// Adapter opts into `Observation::Program`; hooked Claude Code keeps only its Signals (PS9.1).
     pub(super) fn observe_program(
         &self,
         terminal: &str,
@@ -147,8 +131,6 @@ impl Shared {
         }
     }
 
-    /// E6: `agent.channelUp` from Agent `id`. Nothing to report when no program of the Agent
-    /// runs, and a second call while the Channel is `up` emits nothing.
     pub(super) fn channel_up(&self, actor: &Actor, id: &str) -> Result<(), RpcError> {
         self.rail().node(crate::rail::agent_id(id)?)?;
         if actor.kind != ActorKind::Agent || actor.id != id {
@@ -164,13 +146,10 @@ impl Shared {
         Ok(())
     }
 
-    /// E6: whether the live Attempt of `id` has not yet reported its Channel or missed the deadline.
     pub(super) fn channel_pending(&self, id: &str) -> bool {
         channel_in(self.runs().agent(id)) == Some(Channel::Pending)
     }
 
-    /// E6: move the Channel of `attempt` to `channel` and say so, unless it is there already or
-    /// the Attempt is no longer the live one.
     pub(super) fn set_channel(&self, by: Actor, id: &str, attempt: &str, channel: Channel) {
         let changed = {
             let mut runs = self.runs();
@@ -178,7 +157,6 @@ impl Shared {
                 .agent_mut(id)
                 .filter(|agent| agent.slot.attempt() == attempt);
             let current = channel_in(agent.as_deref());
-            // `up` is final for an Attempt; `missing` never replaces it.
             let moves = match (current, channel) {
                 (None, _) | (Some(Channel::Up), _) => false,
                 (Some(now), next) => now != next,
@@ -203,7 +181,6 @@ impl Shared {
         }
     }
 
-    /// E6: after `channel_deadline`, an Attempt still `pending` is `missing`.
     pub(super) fn watch_channel(self: &Arc<Self>, id: &str, attempt: &str) {
         let (shared, id, attempt) = (Arc::clone(self), id.to_owned(), attempt.to_owned());
         tokio::spawn(async move {
@@ -212,9 +189,6 @@ impl Shared {
         });
     }
 
-    /// A21: a failed save fails the call, settles the Status to `error` and stops the Terminal,
-    /// since `agent.spawn` has already returned by the time a Running Agent can reach here (the
-    /// parked window's own save is `finish_starting`'s; A22's resuming is `finish_resuming`'s).
     fn fail_conversation_save(
         &self,
         actor: &Actor,
@@ -233,9 +207,6 @@ impl Shared {
         err
     }
 
-    /// Fold `observation` into Agent `id`'s Status. A change is announced as `agent.status`, and
-    /// the first `SessionStart` Steers the prompt the Agent was spawned with. Returns when, on `clock`, the
-    /// adapter wants its next `Observation::Tick`.
     pub(super) fn observe(
         &self,
         actor: Actor,
@@ -243,23 +214,48 @@ impl Shared {
         attempt: &str,
         observation: Observation,
     ) -> Result<Option<i64>, RpcError> {
+        let tool_git = match &observation {
+            Observation::Signal(payload) => self.read_tool_git(id, payload),
+            _ => ToolGit::default(),
+        };
+        self.observe_read(actor, id, attempt, observation, tool_git)
+    }
+
+    pub(super) async fn observe_in_lane(
+        &self,
+        actor: Actor,
+        id: &str,
+        attempt: &str,
+        observation: Observation,
+    ) -> Result<Option<i64>, RpcError> {
+        self.signals
+            .run(id, async {
+                let tool_git = match &observation {
+                    Observation::Signal(payload) => self.read_tool_git_in_lane(id, payload).await,
+                    _ => ToolGit::default(),
+                };
+                self.observe_read(actor, id, attempt, observation, tool_git)
+            })
+            .await
+    }
+
+    fn observe_read(
+        &self,
+        actor: Actor,
+        id: &str,
+        attempt: &str,
+        observation: Observation,
+        tool_git: ToolGit,
+    ) -> Result<Option<i64>, RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let first_prompt = fold::first_prompt(&observation);
         let agy_signal =
             matches!(&observation, Observation::Signal(payload) if self.hooks_wake(id, payload))
                 .then(|| actor.clone());
-        // Git runs before `runs` and `rail` are locked: both gate every Terminal write.
-        let tool_git = match &observation {
-            Observation::Signal(payload) => self.read_tool_git(id, payload),
-            _ => ToolGit::default(),
-        };
-        // Taken before `runs`, as every other path does, so a rename and a prompt cannot deadlock.
-        // U3566c: any Observation may end a turn, and the finish count is saved with its Status.
         let _after = AfterGuards(self);
         let mut rail = Some(self.rail());
         let (prompt, tick_at) = {
             let mut runs = self.runs();
-            // A20: an Observation from an earlier Attempt is ignored, never an error to its sender.
             if runs.slot(id).is_some_and(|slot| slot.attempt() != attempt) {
                 if fold::Facts::of(&observation).session_start {
                     self.events
@@ -288,8 +284,6 @@ impl Shared {
                         Self::own_shell_call(agent_facts, tool_git.shell);
                         return poll::ended_run_answer(&name, &observation);
                     }
-                    // A21: a Signal naming a conversation of the current Attempt saves it
-                    // before being applied (see `fail_conversation_save`).
                     if let Observation::Signal(payload) = &observation
                         && let Some(rail) = rail.as_deref_mut()
                         && let Err(err) = save_signal_conversation(rail, run, id, payload)
@@ -307,9 +301,6 @@ impl Shared {
                         tool_git,
                     )?
                 }
-                // A14: a Signal here is parked, in arrival order, for when the Agent is
-                // registered, instead of `NOT_FOUND`; anything else cannot arrive this early
-                // (`watch` only starts once the Agent is `Running`).
                 Some((Slot::Starting { parked, .. }, agent_facts)) => {
                     let Observation::Signal(payload) = observation else {
                         return Err(RpcError::not_found(&name));
@@ -318,8 +309,6 @@ impl Shared {
                     hold(id, parked, actor, payload);
                     return Ok(None);
                 }
-                // A22: a non-ack Signal is parked exactly as `Starting`'s; the ack promotes to
-                // `Running` and wakes the pending `agent.resume` (`finish_resuming`).
                 Some((Slot::Resuming { starred, .. }, agent_facts)) => {
                     if let Observation::Title(title) = &observation {
                         *starred |= title.starts_with('✳');
@@ -352,8 +341,6 @@ impl Shared {
         Ok(tick_at)
     }
 
-    /// `apply_with` for a caller that holds `runs` and so reads no git for a tool-call Signal: one
-    /// parked while its Agent starts or resumes records its edit, not its start commit or shell listing.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn apply(
         &self,
@@ -377,9 +364,6 @@ impl Shared {
         )
     }
 
-    /// Fold `observation` into `run`, which `observe` has already found `Running`; `rail`, when
-    /// given, is locked by the caller, never here, so a caller draining several Signals under
-    /// one `rail`-then-`runs` lock section (`finish_starting`) is never asked to lock it twice.
     #[allow(clippy::too_many_arguments)]
     fn apply_with(
         &self,
@@ -421,7 +405,6 @@ impl Shared {
         tool_git: ToolGit,
         later: &mut Vec<Job>,
     ) -> Result<Applied, RpcError> {
-        // The caller holds `runs`: a woken observer reads the completed fold after unlock.
         self.events.observed.notify_waiters();
         let facts = fold::Facts::of(&observation);
         if facts.session_start {
@@ -440,7 +423,6 @@ impl Shared {
             }));
             run.start_input();
         }
-        // The payload is borrowed here, before `decide` consumes it, so no Signal is copied.
         if let Observation::Signal(payload) = &observation {
             self.announce_tool_call(agent_facts, actor, id, run.cwd(), payload, tool_git);
             later.extend(self.advise_permission(&mut agent_facts.prompts, id, payload));
@@ -480,7 +462,6 @@ impl Shared {
         Ok((prompt, run.view().next_due))
     }
 
-    /// Announced while `runs` is parked, as the Status is, so calls leave in arrival order.
     fn announce_tool_call(
         &self,
         agent_facts: &mut agent::Facts,
@@ -518,8 +499,6 @@ impl Shared {
         }
     }
 
-    /// Do one `Effect` of `fold::decide` under the locks `apply` holds, leaving in `later` what
-    /// need not wait there.
     #[allow(clippy::too_many_arguments)]
     fn perform(
         &self,
@@ -539,8 +518,6 @@ impl Shared {
                     Some(gate) => slash_gate(gate)?,
                 };
                 if written {
-                    // H12 permits a late submission after refusal. Keep that acknowledgement even
-                    // after the Steer's timeout so a coordinator retry need not Resume again.
                     run.submit_steer();
                 }
             }
@@ -583,7 +560,6 @@ impl Shared {
                     if let Some(end) = run.end() {
                         rail.record_run_end(agent, run.attempt(), end)?;
                     }
-                    // A removal in flight owns the folder; AF8717e releases only an ended Agent's.
                     if !run.closing()
                         && let Some(worktree) = rail.worktree_of(&rail.node(agent)?)?
                     {
@@ -633,8 +609,6 @@ impl Shared {
         Ok(())
     }
 
-    /// Announced while `runs` is parked, so announcements leave in the order the Status
-    /// changed; `emit` never blocks.
     pub(super) fn publish_status(
         &self,
         run: &mut Run,
@@ -643,7 +617,6 @@ impl Shared {
         actor: &Actor,
         status: Status,
     ) -> Result<(), RpcError> {
-        // A failed save only costs the reopen its Status; the announcement still leaves.
         if let Err(err) = self.save_status(id, run.attempt(), &status) {
             log::warn!("agents: could not keep {id}'s Status: {err}");
         }
@@ -658,7 +631,6 @@ impl Shared {
         actor: &Actor,
         status: Status,
     ) -> Result<(), RpcError> {
-        // U6248b: the raw Status moves the resume table before it is announced.
         let resume_moved = resume_wait::fold(&mut agent_facts.resume, &status, (self.clock)());
         let status =
             crate::rail_view::shown_status(&status, agent_facts.wait, agent_facts.ask.as_ref());
@@ -670,8 +642,6 @@ impl Shared {
         Ok(())
     }
 
-    /// A9: Claude Code's first `ai-title` renames the row Automatic naming named, once. The
-    /// transcript is read after the guards drop; the rename takes them again.
     fn name_from_title(
         &self,
         rail: &mut rail::Rail,
@@ -717,7 +687,6 @@ impl Shared {
         Ok(())
     }
 
-    /// Rename `id` to `name`, made unique among its siblings, and announce it.
     fn rename_automatically(
         &self,
         rail: &mut rail::Rail,
@@ -733,7 +702,6 @@ impl Shared {
             .map(|node| node.name.as_str());
         let before = rail.node(crate::rail::agent_id(id)?)?.base.name;
         let node = rail.rename(crate::rail::agent_id(id)?, &name::unique(&name, taken))?;
-        // The Rail lock also orders publication against RPC renames.
         if node.name != before {
             self.bus.emit(
                 actor.clone(),
@@ -747,7 +715,6 @@ impl Shared {
         Ok(())
     }
 
-    /// The first prompt names the Agent, unless a name is settled or automatic naming is off.
     fn name_from_prompt(
         &self,
         rail: &mut rail::Rail,
@@ -764,7 +731,6 @@ impl Shared {
                     && name::is_workstream_placeholder(&node.name)))
             && !rail.user_named(crate::rail::agent_id(id)?)?
         {
-            // A9: whether or not the prompt had words, Claude Code's title may still name the row.
             run.set_title_pending(true);
             if let Some(name) = name {
                 self.rename_automatically(rail, id, actor, name)?;
@@ -774,8 +740,6 @@ impl Shared {
     }
 }
 
-/// E6: the Channel of the live Attempt of `agent`; `None` when no program runs (a Workstream whose
-/// Door never started, an Agent with no live Terminal). An entry of an earlier Attempt reads `pending`.
 pub(super) fn channel_in(agent: Option<&Agent>) -> Option<Channel> {
     let Agent { slot, facts } = agent?;
     let live = match slot {
@@ -789,7 +753,6 @@ pub(super) fn channel_in(agent: Option<&Agent>) -> Option<Channel> {
     })
 }
 
-/// `name` when it is a whole number of milliseconds, else `default`.
 pub(super) fn bound_from_env(name: &str, default: Duration) -> Duration {
     match std::env::var(name) {
         Ok(ms) => ms.parse().map(Duration::from_millis).unwrap_or_else(|_| {
@@ -800,27 +763,22 @@ pub(super) fn bound_from_env(name: &str, default: Duration) -> Duration {
     }
 }
 
-/// E6: `ROUNDUP_CHANNEL_DEADLINE_MS`, else `CHANNEL_DEADLINE`.
 pub(super) fn channel_deadline_from_env() -> Duration {
     bound_from_env("ROUNDUP_CHANNEL_DEADLINE_MS", CHANNEL_DEADLINE)
 }
 
 const START_SCREEN_READ: Duration = Duration::from_millis(500);
 
-/// H13: `ROUNDUP_INTERRUPT_BOUND_MS`, else `INTERRUPT_BOUND`.
 pub(super) fn interrupt_bound_from_env() -> Duration {
     bound_from_env("ROUNDUP_INTERRUPT_BOUND_MS", INTERRUPT_BOUND)
 }
 
-/// Feed one Terminal's titles and its exit to the Agent behind it, and a Tick at the time its
-/// adapter asks for one. Only a parked star asks, so the watcher of an idle Agent never wakes.
 pub(super) async fn watch(
     shared: Arc<Shared>,
     id: String,
     attempt: Ordinal,
     mut events: Receiver<Arc<EventData>>,
 ) {
-    // DCL3c: an Agent reattached after a Daemon reopen may hold work the first Stop left running.
     let mut tick = match shared
         .poll_processes(&id, &attempt, None, Duration::ZERO)
         .await
@@ -845,7 +803,6 @@ pub(super) async fn watch(
                 Some(lines) => Observation::Screen(lines),
                 None => continue,
             },
-            // DCL3, AY12: a Signal (the Stop) or a deferred program status changed what the watcher waits on.
             () = polled.notified() => {
                 match shared.poll_processes(&id, &attempt, None, Duration::ZERO).await {
                     Ok(tick_at) => tick = tick_after(&shared, tick_at),
@@ -865,14 +822,12 @@ pub(super) async fn watch(
                     }
                     Observation::Exit { code: exited.code }
                 }
-                // A lag loses the oldest events, never the exit: it is the last one sent.
                 Ok(_) | Err(RecvError::Lagged(_)) => continue,
                 Err(RecvError::Closed) => return,
             },
             () = sleep_until(tick.unwrap_or_else(Instant::now)), if tick.is_some() => Observation::Tick,
         };
         let exited = matches!(observation, Observation::Exit { .. });
-        // A Tick is the poll the shared snapshot serves; a Title or Exit changed the table since.
         let max_age = if matches!(observation, Observation::Tick | Observation::Screen(_)) {
             ps_table::MAX_AGE
         } else {
@@ -880,8 +835,6 @@ pub(super) async fn watch(
         };
         let tick_at = match shared.observe(Actor::daemon(), &id, &attempt, observation) {
             Ok(tick_at) => tick_at,
-            // `rail.remove` evicts `id` from `runs` once it deletes the node (A16); an Exit
-            // already in flight when that happened has nothing left to watch.
             Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
             Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
         };
@@ -903,7 +856,6 @@ fn slash_gate(gate: &Mutex<bool>) -> Result<bool, RpcError> {
         .map_err(|_| RpcError::internal("slash-command write gate lock is poisoned"))
 }
 
-/// The instant of the adapter's wanted Tick at `tick_at` (Unix milliseconds), if it wants one.
 fn tick_after(shared: &Shared, tick_at: Option<i64>) -> Option<Instant> {
     tick_at.map(|at| {
         let wait = u64::try_from(at - (shared.clock)()).unwrap_or(0);
@@ -915,6 +867,8 @@ fn tick_after(shared: &Shared, tick_at: Option<i64>) -> Option<Instant> {
 pub(crate) mod a7180_tests;
 #[cfg(test)]
 mod ae11666_tests;
+#[cfg(test)]
+mod ae11804_tests;
 mod inbox;
 mod later;
 pub use inbox::InboxObserver;
@@ -927,7 +881,6 @@ mod tests;
 mod u177_tests;
 
 impl Shared {
-    /// DCL3: the wake of Agent `id`'s watcher.
     fn table_read_of(&self, id: &str) -> Arc<tokio::sync::Notify> {
         let mut polls = self
             .events
@@ -937,15 +890,12 @@ impl Shared {
         Arc::clone(polls.entry(id.to_owned()).or_default())
     }
 
-    /// DCL3: ask Agent `id`'s watcher to read the process table now. A Stop is a Signal, which no
-    /// Terminal event follows when the program stays at its prompt.
     pub(super) fn wake_table_read(&self, id: &str) {
         self.table_read_of(id).notify_one();
     }
 }
 
 impl Agents {
-    /// U504: the observed maker turn at publication capture; absence must never be guessed.
     pub fn turn_identity(&self, maker: &str) -> Option<contracts::event::Completion> {
         let runs = self.shared.runs();
         let Slot::Running(run) = runs.slot(maker)? else {

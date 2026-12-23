@@ -1,5 +1,4 @@
 #!/bin/bash
-# CI8179f: rerun check on main once; if that is red too, file the red-main Issue the watcher files for a push.
 set -eo pipefail
 sha=${GITHUB_SHA:0:7}
 title="Red main: check $sha"
@@ -26,5 +25,4 @@ gh issue create --title "$title" --label loop:work --body "$(printf '%s\n' \
   'Scenarios: L123' \
   "Specification: [scenarios/loop-rules.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/scenarios/loop-rules.md)" \
   "Key: red-main-check-$sha" 'Priority: 0' 'Mode: implement')"
-# An Issue a GITHUB_TOKEN opens starts no workflow, so ask for the build here.
 gh workflow run build.yml --ref main

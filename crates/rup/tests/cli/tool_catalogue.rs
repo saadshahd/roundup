@@ -29,7 +29,7 @@ async fn i1_every_mcp_tool_is_a_command_and_no_command_is_extra() {
         .and_then(|rest| rest.split("\n  other\n").next())
         .unwrap();
     assert!(
-        streams.contains("rup events [--after <after>] [--kept] [--follow]")
+        streams.contains("rup events [--after <after>] [--kept] [--name <name>]... [--follow]")
             && streams.contains("Example: rup events --after 12 --follow --json"),
         "{streams}"
     );
@@ -192,7 +192,7 @@ async fn m2219_every_command_the_off_brief_names_is_in_rup_help() {
         let brief = std::fs::read_to_string(data.join("agents/7.brief.md")).unwrap();
         let named: BTreeSet<&str> = brief
             .split('`')
-            .filter(|span| span.starts_with("rup "))
+            .filter(|span| span.starts_with("rup ") && !span.contains('<'))
             .collect();
         assert!(named.len() > 5, "{named:?}");
         for command in named {

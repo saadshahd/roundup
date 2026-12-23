@@ -217,7 +217,6 @@ pub fn u3787f_failed_migration_keeps_recovery_native_partial_write() {
 }
 
 #[cfg(target_os = "linux")]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn traced_save(name: &str, interrupt: bool) {
     use std::{
         io::{BufRead, BufReader},
@@ -260,7 +259,7 @@ fn traced_save(name: &str, interrupt: bool) {
         let mut child = command.stderr(Stdio::piped()).spawn().unwrap();
         let stderr = child.stderr.take().unwrap();
         let (ready, receiver) = std::sync::mpsc::channel();
-        let observer = std::thread::spawn(move || {
+        let observer = agents::lane::thread("test", move || {
             let mut ready = Some(ready);
             for line in BufReader::new(stderr).lines() {
                 if line.unwrap().contains("SIGSTOP")
@@ -269,7 +268,8 @@ fn traced_save(name: &str, interrupt: bool) {
                     ready.send(()).unwrap();
                 }
             }
-        });
+        })
+        .unwrap();
         let reached_commit = receiver.recv_timeout(Duration::from_secs(10));
         if let Ok(pid) = fs::read_to_string(dir.path().join("pid")) {
             assert!(

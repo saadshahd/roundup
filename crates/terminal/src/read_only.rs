@@ -101,26 +101,24 @@ mod tests {
     use super::*;
 
     #[test]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn tl8932e_a_read_only_snapshot_cut_never_lies_beyond_the_log() {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Arc::new(Terminals::open(dir.path(), rpc::Bus::new()).unwrap());
         let id = terminals.open_read_only("owner", 80, 24).unwrap();
         let screen = terminals.screen(&id).unwrap();
-        let appending = {
-            let (terminals, id) = (Arc::clone(&terminals), id.clone());
-            std::thread::spawn(move || {
+        std::thread::scope(|scope| {
+            let appending = scope.spawn(|| {
                 for _ in 0..2000 {
                     terminals.append(&id, b"hello\r\n").unwrap();
                 }
-            })
-        };
-        while !appending.is_finished() {
-            let state = screen.lock().unwrap();
-            let after = Terminals::settled_after(&state).unwrap();
-            assert_eq!(after, state.after);
-            state.log.lock().unwrap().raw(after).unwrap();
-        }
-        appending.join().unwrap();
+            });
+            while !appending.is_finished() {
+                let state = screen.lock().unwrap();
+                let after = Terminals::settled_after(&state).unwrap();
+                assert_eq!(after, state.after);
+                state.log.lock().unwrap().raw(after).unwrap();
+            }
+            appending.join().unwrap();
+        });
     }
 }

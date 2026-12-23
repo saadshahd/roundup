@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# V1: install pinned Bend and verify the exact Lean toolchain on every setup.
-# The download's sha256 must match proofs/BEND_SHA256 (one `<sha256>  <asset>` line per platform);
-# the installed `bend version` must equal the pin. Usage: proofs/setup.sh
-# Test hooks: PROOFS_DIR (holds the pin files and .tools), BEND_BASE_URL (download directory), BEND_ASSET_PLATFORM,
-# PROOFS_RETRY_DELAY (seconds before a download's first retry; it doubles after each).
 set -euo pipefail
 
 dir=${PROOFS_DIR:-$(cd "$(dirname "$0")" && pwd)}
@@ -19,7 +14,6 @@ verify_bend() {
   got=$("$1" version 2>&1) || fail "bend: installed version failed: $got; expected $version"
   [ "$got" = "bend $version" ] || fail "bend: installed version is '$got', expected $version"
 }
-# GitHub's release downloads and releases.lean-lang.org drop or refuse requests at times; try five times before failing.
 retry() {
   local what=$1 delay=${PROOFS_RETRY_DELAY:-10} attempt
   shift
@@ -57,8 +51,6 @@ else
   trap - EXIT
 fi
 
-# Elan manages download, extraction and repeated toolchain installation. Do not
-# select a user default or modify shell startup files.
 lean_version=4.34.0
 lean_toolchain=leanprover/lean4:v$lean_version
 elan_home=${ELAN_HOME:-$HOME/.elan}

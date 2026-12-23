@@ -1,5 +1,6 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, onTestFinished } from "vitest";
 import type { Pad } from "@contracts/pad/Pad";
 import type { Todo } from "@contracts/todo/Todo";
 import { CHORDS, type ChordName, SWITCHER_KEYS } from "../keys/chords";
@@ -42,7 +43,7 @@ const terminalField = () => {
   const reached: string[] = [];
 
   textarea.className = "xterm-helper-textarea";
-  textarea.addEventListener("keydown", event => reached.push(event.code));
+  onTestFinished(makeEventListener(textarea, "keydown", event => reached.push(event.code)));
   textarea.focus();
 
   return { textarea, reached };

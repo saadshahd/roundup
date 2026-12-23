@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use std::collections::VecDeque;
 
 use bytes::Bytes;
@@ -577,6 +578,87 @@ mod tests {
             got.iter().map(|(seq, _)| *seq).collect::<Vec<_>>(),
             (1..=9).collect::<Vec<_>>()
         );
+    }
+
+    fn listed_event(n: u64) -> EventData {
+        let message = || {
+            Box::new(contracts::message::Message {
+                id: 1,
+                from: Actor::user(),
+                to: "1".into(),
+                kind: contracts::message::MessageKind::Note,
+                body: String::new(),
+                reply_to: None,
+                status: contracts::message::MessageStatus::Delivered,
+                reason: None,
+                waiting: None,
+                resent: false,
+                at: 0,
+            })
+        };
+        match n % 3 {
+            0 => EventData::MessageDelivered(message()),
+            1 => EventData::MessageDropped(message()),
+            _ => EventData::AgentStatus(Box::new(contracts::agent::StatusEvent {
+                ended: false,
+                end: None,
+                id: "1".into(),
+                attempt: contracts::agent::Ordinal::first(),
+                status_revision: contracts::agent::Ordinal::first(),
+                status: contracts::common::Status {
+                    kind: contracts::common::Kind::Error,
+                    label: String::new(),
+                    since: 0,
+                    finished: "0".into(),
+                    waiting: None,
+                },
+            })),
+        }
+    }
+
+    #[tokio::test]
+    async fn ern11665d_a_named_replay_counts_only_the_listed_kinds() {
+        let dir = project();
+        let bus = open(dir.path());
+        for n in 0..EVENT_WINDOW {
+            if n % 25 == 0 {
+                bus.emit(Actor::user(), listed_event(n / 25));
+            } else {
+                bus.emit(Actor::user(), EventData::PhoneChanged);
+            }
+        }
+        let count = |names: Option<Vec<String>>| {
+            let mut sub = bus
+                .subscribe_after(contracts::SubscribeParams {
+                    after: None,
+                    kept: true,
+                    names,
+                })
+                .unwrap();
+            let head = sub.head();
+            async move {
+                let mut seen = 0;
+                while seen < head {
+                    let Ok(Some(event)) =
+                        tokio::time::timeout(std::time::Duration::from_millis(200), sub.next())
+                            .await
+                    else {
+                        break;
+                    };
+                    seen += 1;
+                    let _ = event;
+                }
+                seen
+            }
+        };
+        let before = count(None).await;
+        let after = count(names(&[
+            "agent.status",
+            "message.delivered",
+            "message.dropped",
+        ]))
+        .await;
+        assert_eq!((before, after), (10_000, 400));
     }
 
     #[test]

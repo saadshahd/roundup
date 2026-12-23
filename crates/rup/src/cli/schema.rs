@@ -26,6 +26,7 @@ pub(super) struct Field {
     pub(super) doc: String,
     pub(super) sample: Option<String>,
     pub(super) object: bool,
+    pub(super) max_bytes: Option<u64>,
 }
 
 impl Field {
@@ -88,13 +89,12 @@ pub(super) fn kind_of(node: &Value, root: &Value) -> (Kind, bool) {
         if let [only] = rest[..] {
             return (kind_of(only, root).0, nullable);
         }
-        let id_like = !rest.is_empty()
-            && rest.iter().all(|branch| {
-                matches!(
-                    branch.get("type").and_then(Value::as_str),
-                    Some("string" | "integer")
-                )
-            });
+        let is =
+            |branch: &&Value, name: &str| branch.get("type").and_then(Value::as_str) == Some(name);
+        let id_like = rest.iter().any(|branch| is(branch, "integer"))
+            && rest
+                .iter()
+                .all(|branch| is(branch, "integer") || is(branch, "string"));
         if id_like {
             return (Kind::Text(Vec::new()), nullable);
         }
@@ -229,6 +229,15 @@ pub(super) fn sample_of(node: &Value, root: &Value, name: &str) -> Value {
     }
 }
 
+fn max_bytes_of(node: &Value, root: &Value) -> Option<u64> {
+    let node = resolve(node, root);
+    let cap = |node: &Value| node.get("maxLength").and_then(Value::as_u64);
+    cap(node).or_else(|| {
+        let items = node.get("items")?;
+        cap(resolve(items, root))
+    })
+}
+
 /// I1: a required string or integer is a positional argument in schema order; every other field is a flag.
 pub(super) fn fields_of(schema: &JsonObject) -> Vec<Field> {
     let root = Value::Object(schema.clone());
@@ -277,6 +286,7 @@ pub(super) fn fields_of(schema: &JsonObject) -> Vec<Field> {
                 doc,
                 sample,
                 object,
+                max_bytes: max_bytes_of(node, &root),
             }
         })
         .collect();

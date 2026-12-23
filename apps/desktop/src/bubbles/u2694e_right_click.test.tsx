@@ -1,3 +1,4 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { flush } from "solid-js";
 import { questionDialog, answerQuestion } from "../shelf/bulkQuestionHarness";
 import { RequestedApp as App } from "../testing/requestedApp";
@@ -8,7 +9,7 @@ import { message } from "../testing/centreFixture";
 import { fakeEmulators } from "../terminal/paneHarness";
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi, onTestFinished } from "vitest";
 import { mountBubbles } from "./bubblesFixture";
 import { openFoldedRail } from "../testing/showEverything";
 
@@ -155,7 +156,7 @@ it.each(["agent", "door", "bubble"] as const)("u3529a_terminal_selection_and_rig
   const menus = app.shownMenus.length;
   const delivered: string[] = [];
 
-  for (const type of ["mousedown", "mouseup"]) target.addEventListener(type, () => delivered.push(type));
+  for (const type of ["mousedown", "mouseup"]) onTestFinished(makeEventListener(target, type, () => delivered.push(type)));
 
   fireEvent.pointerDown(target, { button: 0, buttons: 1 });
   flush();

@@ -88,7 +88,7 @@ export const captureFocus = (choose = false): ((move: () => void) => boolean) & 
   });
 };
 
-export type FocusTarget = `bubble.${string}` | "terminal.new" | "pane.terminal" | "thread.composer" | "ask.input" | "shelf.tabs" | "shelf.first" | "rail.selected" | `changes.icon.${string}` | "pad.changes" | `project.tab.${string}`;
+export type FocusTarget = `bubble.${string}` | "terminal.new" | "pane.terminal" | "thread.composer" | "ask.input" | "shelf.tabs" | "shelf.first" | "rail.selected" | "rail.region" | "rail.body" | "rail.first" | "shelf.region" | "strip.selected" | "strip.add" | "spawn.prompt" | "settings.first-result" | `changes.icon.${string}` | "pad.changes" | `project.tab.${string}`;
 
 type Provided = HTMLElement | (() => HTMLElement | null | undefined);
 

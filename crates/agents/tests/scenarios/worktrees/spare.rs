@@ -432,6 +432,19 @@ async fn wl8847d_old_clean_spares_go_and_a_dirty_one_stays() {
     assert!(!project.join(".roundup").exists(), "emptied folders go");
 }
 
+#[tokio::test]
+async fn wl8847d_a_spare_in_the_folder_still_in_use_is_not_an_old_one() {
+    use std::os::unix::fs::MetadataExt as _;
+    let (f, _log) = kept(Some(r#"{"count": 1}"#), None);
+    f.agents.keep_spares().await;
+    let folder = f.dir.path().join(".roundup/spares/spare-1");
+    let made = std::fs::metadata(&folder).unwrap().ino();
+
+    f.agents.keep_spares().await;
+
+    assert_eq!(std::fs::metadata(&folder).unwrap().ino(), made);
+}
+
 fn spare_folder_count(f: &Fixture) -> usize {
     std::fs::read_dir(f.dir.path().join(".roundup/spares"))
         .into_iter()
