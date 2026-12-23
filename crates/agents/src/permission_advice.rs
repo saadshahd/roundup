@@ -34,6 +34,32 @@ pub(crate) struct Prompt {
     verdict: Verdict,
 }
 
+struct Asked {
+    said: Option<watch::Sender<Option<String>>>,
+    state: String,
+    key: Key,
+    shared: std::sync::Weak<Shared>,
+}
+
+impl Drop for Asked {
+    fn drop(&mut self) {
+        if self.said.is_none() {
+            return;
+        }
+        if let Some(shared) = self.shared.upgrade() {
+            shared
+                .advice
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&self.key);
+        }
+    }
+}
+
+fn tool_name(payload: &Value) -> String {
+    prompted(payload).unwrap_or_default().to_owned()
+}
+
 fn hash(input: &Value) -> String {
     let digest = Sha256::digest(input.to_string().as_bytes());
     digest
@@ -173,28 +199,33 @@ impl Shared {
             return None;
         }
         let id = id.to_owned();
+        let asked = asked.map(|(said, state)| Asked {
+            said: Some(said),
+            state,
+            key: (id.clone(), tool_name(payload), hash(&payload["tool_input"])),
+            shared: self.me.clone(),
+        });
         Some(Box::new(move |shared| {
-            let decider = Decider::slotted(shared.decide.clone());
-            if let Some((said, state)) = asked {
-                if decider.mode(Point::PermissionAdvice) == Some(Mode::On) {
-                    shared.ask_advisor(&id, said, state);
-                } else {
-                    said.send_replace(Some(OFF.to_owned()));
-                }
-            }
-            if answered.is_empty() {
-                return Ok(());
-            }
             let Some(shared) = shared.me.upgrade() else {
                 return Ok(());
             };
-            let log = decider
-                .log_path()
-                .unwrap_or_else(|| shared.rail_view.data_dir.join("decide.log"));
             tokio::task::spawn_blocking(move || {
-                if shared.is_door(&id) {
+                let decider = Decider::slotted(shared.decide.clone());
+                if let Some(mut asked) = asked {
+                    if let Some(said) = asked.said.take() {
+                        if decider.mode(Point::PermissionAdvice) == Some(Mode::On) {
+                            shared.ask_advisor(&id, said, std::mem::take(&mut asked.state));
+                        } else {
+                            said.send_replace(Some(OFF.to_owned()));
+                        }
+                    }
+                }
+                if answered.is_empty() || shared.is_door(&id) {
                     return;
                 }
+                let log = decider
+                    .log_path()
+                    .unwrap_or_else(|| shared.rail_view.data_dir.join("decide.log"));
                 for (prompt, answer) in answered {
                     let said = prompt.verdict.borrow().clone();
                     if said.as_deref() == Some(OFF) {
