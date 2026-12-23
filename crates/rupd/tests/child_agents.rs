@@ -36,6 +36,7 @@ mod door_actions;
 mod door_writes;
 mod drl11082_lost_children;
 mod eo1b_unread_answer;
+mod eo2c_resend_after_restart;
 mod fp11764a_prompt_fanout;
 mod ga11166_gone_agent_calls;
 mod ga11166d_stop_no_op_log;
