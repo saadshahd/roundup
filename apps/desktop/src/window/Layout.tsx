@@ -17,6 +17,7 @@ import { setResizeDragging } from "../resize/dragging";
 import type { Widths } from "../resize/widths";
 import { bindSurface } from "../state/surfaceStack";
 import { createCentreRide, railView } from "../rail/slide";
+import { provideFocusTarget } from "../keys/focus";
 import { RailToggle } from "../rail/RailToggle";
 
 const StripHead = (props: { toggle: { collapsed: boolean; onToggle: () => void } | undefined }) => (
@@ -64,6 +65,15 @@ export const Layout = (props: {
   const railMode = () => railView(props.widths, props.railPeeking);
 
   let windowElement: HTMLDivElement | undefined;
+  let railElement: HTMLElement | undefined;
+  let railBody: HTMLDivElement | undefined;
+  let shelfSection: HTMLElement | undefined;
+
+  provideFocusTarget("rail.region", () => railElement);
+  provideFocusTarget("rail.body", () => railBody);
+  provideFocusTarget("rail.first", () => railElement?.querySelector<HTMLElement>(".rail-row"));
+  provideFocusTarget("shelf.region", () => shelfSection);
+
   const [centreElement, setCentreElement] = createSignal<HTMLElement>();
   const [measured, setMeasured] = createSignal<"reserved" | "overlay">("reserved");
   const mode = () => placement().covering ? "overlay" : measured();
@@ -133,12 +143,12 @@ export const Layout = (props: {
     <header class="header">{props.header}</header>
     <div {...props.tabs} inert={coveredInert()} style={{ display: "grid", "grid-area": "2 / 1", "min-height": "0", "min-width": "0" }}>
     <div class="columns" style={{ "grid-area": "1 / 1" }}>
-      <section class="rail" aria-busy={props.busy ? "true" : undefined} data-collapsed={railMode().strip ? "true" : undefined} data-peek={railMode().peek ? "true" : undefined} data-slide={props.railSlide} data-layout-panel="rail" aria-label={copy.rail}>
+      <section class="rail" ref={railElement} aria-busy={props.busy ? "true" : undefined} data-collapsed={railMode().strip ? "true" : undefined} data-peek={railMode().peek ? "true" : undefined} data-slide={props.railSlide} data-layout-panel="rail" aria-label={copy.rail}>
         <Show when={railMode().strip}>
           <Show when={!railMode().peek}><StripHead toggle={props.railToggle} /></Show>
           {props.railStrip}
         </Show>
-        <div class="rail-body" inert={(props.widths?.collapsed() && !props.railPeeking) || undefined} aria-hidden={props.widths?.collapsed() && !props.railPeeking ? "true" : undefined}>
+        <div class="rail-body" ref={railBody} inert={(props.widths?.collapsed() && !props.railPeeking) || undefined} aria-hidden={props.widths?.collapsed() && !props.railPeeking ? "true" : undefined}>
           {props.rail}
         </div>
       </section>
@@ -159,7 +169,7 @@ export const Layout = (props: {
       data-animated={String(placement().animated)}
       hidden={!placement().rendered}
       inert={shelfInert()}
-      ref={element => untrack(placement).attach?.(element)}
+      ref={element => { shelfSection = element; untrack(placement).attach?.(element); }}
     >
       {props.shelfTabs}
       <div class="shelf-controls">

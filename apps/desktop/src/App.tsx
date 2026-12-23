@@ -1,6 +1,6 @@
 import pRetry from "p-retry";
 import { createProjectOpening, ProjectOpening } from "./window/ProjectOpening";
-import { isTextEntry } from "./keys/focus";
+import { isTextEntry, focusTarget } from "./keys/focus";
 import { focusPane } from "./bubbles/focus";
 import { LinksHeader } from "./links/LinksHeader";
 import { ResumeBar } from "./continuation/ResumeBar";
@@ -249,7 +249,7 @@ export const App = (props: {
       && connection.rail.nodes.some((node) => isDoor(node) && node.status?.kind === "working");
   });
 
-  const now = createNow(props.clock, isWorking, visible);
+  const now = createNow(() => props.clock(), isWorking, visible);
   const pollingNow = createMemo<number>((previous) => visible() && isWorking() ? now() : previous ?? untrack(now));
   const [jumpFailure, setJumpFailure] = createSignal<string | null>(null);
   const [windowFailure, setWindowFailure] = createSignal<string | null>(null);
@@ -350,8 +350,8 @@ export const App = (props: {
 
   createEffect(() => props.prepareIdle && activeConnection(), open => { if (open) untrack(() => props.prepareIdle?.(open)); });
 
-  const shelfElement = () => document.querySelector<HTMLElement>(".shelf");
-  const frame = createShelfFrame(projects.active, props.reducedMotion, () => void shelfElement()?.offsetWidth, props.initialShelfOpen ?? false);
+  const shelfElement = () => focusTarget("shelf.region") ?? null;
+  const frame = createShelfFrame(projects.active, () => props.reducedMotion(), () => void shelfElement()?.offsetWidth, props.initialShelfOpen ?? false);
 
   const openShelf: ShelfRequest = (tab) => {
     frame.setTab(tab);
@@ -368,7 +368,7 @@ export const App = (props: {
   }) }]);
   createChangesFold(() => activeConnection()?.hasView("changes") === true, widths, railSlide, frame, () => activeConnection()?.viewSource() ?? "pointer", projects.active);
   const railToggle = () => projects.tabs().length > 0 ? { collapsed: widths.collapsed(), onToggle: () => railSlide.set(!widths.collapsed(), "click") } : undefined;
-  const railPeeking = createRailPeek(widths.collapsed, () => document.querySelector(".rail"));
+  const railPeeking = createRailPeek(widths.collapsed, () => focusTarget("rail.region") ?? null);
   const shelfTabs = createShelfTabs(frame);
   const shelfFocus = shelfKeys({ frame, shelf: shelfElement, connection: activeConnection });
   createEdgePeek({ edge: "trailing", region: shelfElement, state: frame, promote: (target) => { if (!target.closest(".shelf-tabs")) frame.promote(); } });

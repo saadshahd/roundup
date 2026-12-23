@@ -1,5 +1,4 @@
 import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
-import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { RpcError } from "../app/seam";
 import { agent, workstream } from "../testing/nodes";
@@ -36,7 +35,7 @@ describe("u32 spawn shortcuts and pinned actions", () => {
   });
 
   it("u32_the_chords_do_nothing_after_the_daemon_exited", async () => {
-    const [exit] = createSignal({ code: 1 });
+    const exit = () => ({ code: 1 });
     const mounted = await mountRail([workstream("g")], [], exit);
 
     chord("n");

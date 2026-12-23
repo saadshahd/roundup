@@ -1,5 +1,6 @@
 import type { App } from "../app/seam";
 import { copy } from "./copy";
+import { focusTarget } from "../keys/focus";
 import { NativeAlert } from "../ui/NativeAlert";
 import type { StripTab } from "./tab";
 
@@ -13,5 +14,5 @@ const runningText = (names: readonly string[]): string => {
 export const CloseDialog = (props: { app: Pick<App, "ask">; tab: StripTab | undefined; opener: HTMLElement | undefined; onCancel: () => void; onStop: () => void | Promise<void> }) => (
   <NativeAlert app={props.app} key="close-project" open={!!props.tab}
     question={{ title: props.tab ? copy.closeQuestion(props.tab.name) : "", message: props.tab ? `${runningText(props.tab.running)}\n${copy.closingStopsThem}` : "", okLabel: copy.stopAndClose, cancelLabel: copy.keep }}
-    onConfirm={props.onStop} onCancel={props.onCancel} finalFocus={() => props.opener?.isConnected && props.opener !== document.body ? props.opener : document.querySelector<HTMLElement>('.strip [role="tab"][aria-selected="true"]') ?? document.querySelector<HTMLElement>(".strip-add")} />
+    onConfirm={props.onStop} onCancel={props.onCancel} finalFocus={() => props.opener?.isConnected && props.opener !== document.body ? props.opener : focusTarget("strip.selected") ?? focusTarget("strip.add") ?? null} />
 );
