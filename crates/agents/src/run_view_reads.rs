@@ -25,7 +25,12 @@ impl Agents {
     }
 
     pub fn status_of(&self, id: &str) -> Option<Status> {
+        self.shared.settle();
         self.shared.node(id).ok()?.status().cloned()
+    }
+
+    pub fn resync_view(&self) {
+        let _ = self.shared.refreshed_tree();
     }
 
     pub fn compactions_revision(&self) -> u64 {
