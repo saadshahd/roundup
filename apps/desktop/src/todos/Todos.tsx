@@ -56,10 +56,8 @@ import { TodoDrawer } from "./TodoDrawer";
 import { shownTodos } from "./shownTodos";
 import { doneTodos, nowTodos, offeredAsBlockers, planDrop, rowTopology, treeRows, type NestedRow } from "./todoView";
 
-/** U3513a: the keys the quiet footer shows; Help lists the rest. */
 const QUIET_KEYS: readonly ChordName[] = ["todo.triage-move", "todo.triage-assign", "todo.triage-done"];
 
-/** The tree role a row takes at `level`. */
 const rowAttributes = (level: number): JSX.HTMLAttributes<HTMLElement> => ({ role: "treeitem", "aria-level": level });
 
 export const Todos = () => {
@@ -121,9 +119,9 @@ export const Todos = () => {
   const finishing = createFinishMotion({
     loaded: () => todos.isLoaded() && active(),
     key: () => connected.rail.selected() ?? "overview",
-    done: createMemo(() => new Set(inScope().filter((todo) => todo.done).map((todo) => todo.id))),
+    done: () => new Set(inScope().filter((todo) => todo.done).map((todo) => todo.id)),
     reduced: connected.reducedMotion,
-    open: createMemo(() => open().map(todo => todo.id)),
+    open: () => open().map(todo => todo.id),
     shown: (id, wasDone) => {
       if (wasDone && !memberIds().has(id)) return dependency.visible(id) && unfolded();
       const todo = inScope().find(todo => todo.id === id);
@@ -171,7 +169,6 @@ export const Todos = () => {
 
   const { hidden, openOrder } = createListModel({ rows: dependencyRows, visible: id => dependency.visible(id), closedGroups, groupOf });
 
-  // U3770: a Todo ticked in the open list stays in it, drawn done, until its motion ends, then moves to the done fold.
   const finishingRow = (todo: TodoRow) => todo.done && finishing.row(todo.id);
 
   const listed = createMemo(() => {
@@ -205,7 +202,6 @@ export const Todos = () => {
 
       return todos.failure();
     },
-    // The caller reads the targets next: they include the done rows once this returns.
     reveal: () => { setUnfolded(true); flush(); },
   });
 
@@ -261,7 +257,6 @@ export const Todos = () => {
 
   onCleanup(todos.onContradicted((id, message) => sorted.show(id, message)));
 
-  // U138, U3709: reordering retained DOM nodes can lose native focus without mounting a new button.
   let nestFocus: number | null = null;
   let nestPermission = captureFocus();
 
@@ -277,7 +272,6 @@ export const Todos = () => {
     });
   });
 
-  /** U3709, U3711: Tab nests a row under the one above it and ⇧Tab un-nests it, each one `todo.setBlockers`; the Daemon refuses a cycle (T4). */
   const nestOf = (todo: TodoRow, parent: number | null, above: TodoRow | null, first: boolean) => {
     const call = (blockers: number[]) => async () => {
       sorted.stop();
@@ -299,7 +293,6 @@ export const Todos = () => {
     };
   };
 
-  /** U3710, U3711: a drop sets blockers, then order once that resolves; a refusal shows on the row and the Daemon's list stays. */
   const dropOf = async (rows: NestedRow[], flat: TodoRow[], id: number, parent: number | null, index: number) => {
     const plan = planDrop(rows, flat, todos.all(), id, parent, index);
 
@@ -346,7 +339,6 @@ export const Todos = () => {
     connected.finishPadsRequest();
   });
 
-  /** U3720: the owner list closes with focus back on the row, found again after the refetch. */
   const stopPicking = () => {
     const id = picking()?.id;
 
@@ -354,8 +346,6 @@ export const Todos = () => {
     setChoosing(null);
     queueFocus(() => rowButtonOf(id)?.focus());
   };
-
-  // U3720: a chosen Todo moves to its new group's row once `todo.updated` has refetched, which replaces the row that had focus.
 
   const { revealed, arrivals, setRevealed, setRegrouped, assign } = createOwnerAssignment({
     connected, todos, advance: () => advanceOf("owner"), fail: (id, message) => pickFails.get(id)?.show(message),
@@ -372,10 +362,6 @@ export const Todos = () => {
 
   const offers = createOwnersToOffer(connected, () => todos.byId().get(picking()?.id ?? -1));
 
-  // U138: a completed Todo leaves the open list only once its `todo.updated` Event has refetched it, so the row to focus
-  // is saved here until this list no longer carries `id`, then it is given to that target, else to the `+` button — but
-  // only while focus is still unclaimed (null or the page body), so a request that outlives the user moving focus
-  // elsewhere (typing in U16's field, Tab into the pane) never yanks it back.
   const rows = { get: rowButtonOf };
   const [awaitingFocus, setAwaitingFocus] = createSignal<{ id: number; target: number | null; reopening: boolean; focus: ReturnType<typeof captureFocus> }[]>([]);
 
@@ -410,7 +396,6 @@ export const Todos = () => {
   });
 
 
-  // U153: a row is selected while the Drawer it opened is the one open.
   const [shown, setShown] = createSignal<{ id: number; content: () => JSX.Element } | null>(null);
   const selectedId = () => (shown() !== null && connected.drawer.content() === shown()?.content ? shown()?.id : undefined);
 
@@ -429,7 +414,6 @@ export const Todos = () => {
     connected.drawer.open(content, source, { kind: "todo", project: connected.project.path });
   };
 
-  // U5240b: the Switcher opens a Todo through its Rail row, so the row reads as selected. U3721a: `⌘K B` opens the focused row, or the first selected one.
   onCleanup(registerOpener("todo", id => {
     const todo = todos.byId().get(Number(id));
 
@@ -455,11 +439,9 @@ export const Todos = () => {
     return message;
   };
 
-  // U3751 to U3754: Todo triage mode. One flag; every key runs today's action on the focused row.
   let section: HTMLElement | undefined;
   const triageButton = () => section?.closest(".shelf")?.querySelector<HTMLButtonElement>("[data-triage-toggle]") ?? section?.querySelector<HTMLButtonElement>("[data-triage-toggle]");
 
-  // U3474b: retain rendered order before a picker, editor or mutation can move the row.
   const captureAdvance = (id: number) => {
     if (!triage.on()) return undefined;
     const focus = captureFocus();
@@ -469,7 +451,6 @@ export const Todos = () => {
       await todos.reload();
 
       if (triage.on()) finishing.settle();
-      // The regrouped tree reconciles and the picker dismisses before the next paint.
       requestAnimationFrame(() => permission(() => {
         if (!triage.on() || !section?.isConnected || todos.failure() !== null) return;
         const kept = document.activeElement;
@@ -495,7 +476,6 @@ export const Todos = () => {
     queueFocus(() => focusRow(id));
   };
 
-  // U6236b: a picker whose Todo is gone has no row to sit against, so it closes.
   const rowOf = (target: { id: number } | null) => target && rowButtonOf(target.id);
   const gone = (target: { id: number } | null) => target && !todos.byId().has(target.id);
 
@@ -522,7 +502,6 @@ export const Todos = () => {
     if (start === undefined || !focusRow(start)) triageButton()?.focus();
   };
 
-  /** U3751: the row that had focus at entry, else the nearest open one in the order the list had then. */
   const leaveTriage = () => {
     const kept = entry;
 
@@ -614,7 +593,6 @@ export const Todos = () => {
     }),
   ]);
 
-  /** U2694b: Complete (only for open Todos), Send to Agent ▸, Copy Link, Delete, as the system menu of a row; Delete asks as U461 does. */
   const todoMenu = (event: MouseEvent) => {
     const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-todo]") : null;
     const todo = row ? todos.byId().get(Number(row.dataset.todo)) : undefined;
@@ -705,7 +683,6 @@ export const Todos = () => {
                   event.stopPropagation();
                   dependency.setExpanded(todo.id, !open);
 
-                  // A toggle writes every group of this owner as shown: the explicit-fold cache then holds what the user sees, not the automatic defaults.
                   for (const id of branches()) if (id !== todo.id) dependency.setExpanded(id, dependency.expanded(id));
                 }}><Icon name={dependency.expanded(todo.id) ? "down" : "right"} /></IconButton></Show>}
               aggregateMotion={dependency.strike(todo.id)}
@@ -768,7 +745,6 @@ export const Todos = () => {
           },
           nests: () => true,
           onMove: (move) => dropOf(tree(), group().items.filter(todo => !pending().includes(todo)), Number(move.id), move.parent === null ? null : Number(move.parent), move.index),
-          // A drop lands as shown only if its plan changes something and the Todo then nests under the parent shown: a nest that makes a cycle, or one under another first blocker, does not.
           accepts: (move) => {
             const id = Number(move.id), parent = move.parent === null ? null : Number(move.parent);
             const items = group().items.filter(todo => !pending().includes(todo));
@@ -795,7 +771,6 @@ export const Todos = () => {
 
         setChoosing(null);
 
-        // U3743, U138: the Todo is the new Door's, so its row is found again once `todo.updated` has refetched it.
         if (made) {
           setRevealed("unassigned");
           setRegrouped({ id, owner: { kind: "agent", id: made.id, parent: null }, focus });

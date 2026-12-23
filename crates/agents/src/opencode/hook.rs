@@ -1,16 +1,8 @@
-//! A9254c, SCW1: OpenCode plugin and tool-hook payloads, read once where they enter. Vendor
-//! facts: opencode 1.16.2 (2026-12-09) and 2.5.1 (2026-12-13), from real runs.
+use serde_json::{Value, json};
 
-use std::path::Path;
-
-use serde_json::{Map, Value, json};
-
-use crate::hooks::{Shell, Writes};
+use crate::hooks::{LAUNCH_MARK, Writes, heads, resumed, text};
 use crate::{Seen, Source};
 
-const LAUNCH_MARK: &str = "roundupLaunch";
-
-/// OpenCode plugin events this Adapter owns; only `chat.message` carries a user prompt.
 const EVENTS: [&str; 6] = [
     "session.error",
     "chat.message",
@@ -23,18 +15,11 @@ const BEFORE: &str = "tool.execute.before";
 const AFTER: &str = "tool.execute.after";
 const WRITERS: [&str; 3] = ["write", "edit", "patch"];
 const SHELL: &str = "shell";
-/// An event, tool or status name.
 const SHORT: usize = 64;
 const PATH: usize = 1024;
 const FILES: usize = 256;
-/// The head of the user's text; `name::from_prompt` reads its first words.
 const PROMPT: usize = 1024;
 
-fn text<'a>(payload: &'a Value, field: &str) -> Option<&'a str> {
-    payload.get(field).and_then(Value::as_str)
-}
-
-/// Whether `payload` came from OpenCode's plugin rather than another Engine's hook.
 pub(crate) fn owns(payload: &Value) -> bool {
     payload.get("hook_event_name").is_none()
         && payload.get("hookEventName").is_none()
@@ -97,13 +82,12 @@ fn session_id(payload: &Value) -> Option<&str> {
         .filter(|id| is_session_id(id))
 }
 
-/// What the supervisor reads from one of OpenCode's payloads; `None` when it is not one.
 pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
     if !owns(payload) {
         return None;
     }
     let name = text(payload, "type")?;
-    let resumed = text(payload, LAUNCH_MARK) == Some("resume");
+    let resumed = resumed(payload);
     Some(Seen {
         name,
         prompt: (name == "chat.message")
@@ -129,15 +113,7 @@ pub(crate) fn writes(payload: &Value) -> Writes {
     let event = text(payload, "type");
     let tool = text(payload, "tool").unwrap_or_default();
     if tool == SHELL {
-        let shell = match event {
-            Some(BEFORE) => Some(Shell::Started),
-            Some(AFTER) => Some(Shell::Ended),
-            _ => None,
-        };
-        return Writes {
-            paths: Vec::new(),
-            shell,
-        };
+        return Writes::shell(event, BEFORE, AFTER);
     }
     if event != Some(AFTER)
         || !WRITERS.contains(&tool)
@@ -145,7 +121,6 @@ pub(crate) fn writes(payload: &Value) -> Writes {
     {
         return Writes::default();
     }
-    let directory = text(payload, "directory").map(Path::new);
     let named = text(payload, "path").into_iter();
     let files = payload
         .get("files")
@@ -153,34 +128,14 @@ pub(crate) fn writes(payload: &Value) -> Writes {
         .into_iter()
         .flatten()
         .filter_map(Value::as_str);
-    let mut paths: Vec<String> = named
-        .chain(files)
-        .filter_map(|path| {
-            let path = Path::new(path);
-            let absolute = if path.is_absolute() {
-                path.to_path_buf()
-            } else {
-                directory.filter(|dir| dir.is_absolute())?.join(path)
-            };
-            Some(absolute.to_string_lossy().into_owned())
-        })
-        .collect();
-    paths.sort();
-    paths.dedup();
-    Writes { paths, shell: None }
+    Writes::files(named.chain(files), text(payload, "directory"))
 }
 
-/// `payload` with only the fields the Daemon reads, each cut where its reader cuts it (A8473m).
 pub(crate) fn cut(payload: &Value) -> Value {
-    let mut kept = Map::new();
-    for (field, max) in [("type", SHORT), ("tool", SHORT), ("status", SHORT)] {
-        if let Some(value) = text(payload, field) {
-            kept.insert(
-                field.to_owned(),
-                Value::from(value.chars().take(max).collect::<String>()),
-            );
-        }
-    }
+    let mut kept = heads(
+        payload,
+        &[("type", SHORT), ("tool", SHORT), ("status", SHORT)],
+    );
     for field in ["directory", "path"] {
         if let Some(path) = text(payload, field).filter(|path| path.len() <= PATH) {
             kept.insert(field.to_owned(), Value::from(path));

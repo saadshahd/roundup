@@ -93,6 +93,47 @@ async fn ise8838a_a_reported_idle_job_ends_after_ten_minutes() {
 }
 
 #[tokio::test]
+async fn sw11629b_a_background_task_makes_the_row_and_digest_working_and_holds_the_idle_end() {
+    let f = Fixture::running("echo $$ > pid; sleep 300");
+    let (id, pid) = idle_job(&f, "job").await;
+    let attempt = f.attempt(&id).await;
+    let signal = |event: &'static str| {
+        let (f, id, attempt) = (&f, id.clone(), attempt.clone());
+        async move {
+            f.signal_payload(
+                &id,
+                &attempt,
+                json!({"hook_event_name": event, "agent_id": "bg1"}),
+            )
+            .await
+            .unwrap();
+        }
+    };
+    let kind = || async {
+        let node = f.tree().await.into_iter().find(|n| n.id == id).unwrap();
+        node.status().unwrap().kind
+    };
+    signal("UserPromptSubmit").await;
+    signal("SubagentStart").await;
+    signal("Stop").await;
+    assert_eq!(kind().await, contracts::Kind::Working);
+    let (mut watch, t0) = (IdleWatch::default(), Instant::now());
+    for at in [t0, t0 + IDLE_END_AFTER * 2] {
+        assert!(pass(&f, &mut watch, &id, at).await.is_empty());
+    }
+    assert!(alive(&pid));
+
+    signal("SubagentStop").await;
+    assert_eq!(kind().await, contracts::Kind::Idle);
+    let t1 = t0 + IDLE_END_AFTER * 2;
+    assert!(pass(&f, &mut watch, &id, t1).await.is_empty());
+    assert_eq!(
+        pass(&f, &mut watch, &id, t1 + IDLE_END_AFTER).await,
+        std::slice::from_ref(&id)
+    );
+}
+
+#[tokio::test]
 async fn ise8838a_an_open_job_is_never_ended() {
     let f = Fixture::running("echo $$ > pid; sleep 300");
     let (_, pid) = idle_job(&f, "job").await;
@@ -284,8 +325,10 @@ async fn ise8870a_a_user_prompt_to_an_idle_ended_job_resumes_it() {
     f.until_attempt_changed(&id, &old).await;
     f.session_start(&id, CONVERSATION, "resume").await.unwrap();
 
+    crate::steer::until_typed(&f, crate::osr::first_paste().len()).await;
+    crate::steer::signal(&f, &id, "UserPromptSubmit").await;
     let text = crate::steer::paste("carry on");
-    let typed = crate::steer::until_typed(&f, text.len()).await;
+    let typed = crate::steer::until_typed(&f, crate::osr::first_paste().len() + text.len()).await;
     assert_eq!(typed.matches("carry on").count(), 1, "{typed:?}");
     crate::steer::signal(&f, &id, "UserPromptSubmit").await;
     call.await.unwrap().unwrap();

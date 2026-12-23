@@ -1,6 +1,27 @@
 use super::*;
 
 impl Shared {
+    pub(super) fn screen_tail(&self, terminal_id: &str) -> String {
+        let Ok(screen) = self.terminals.read_screen(terminal_id, None) else {
+            return "the screen could not be read".to_owned();
+        };
+        let mut rows: Vec<&str> = screen
+            .lines
+            .iter()
+            .rev()
+            .map(|line| line.trim())
+            .filter(|line| !line.is_empty())
+            .take(5)
+            .collect();
+        rows.reverse();
+        let tail = rows.join(" / ");
+        let end = (0..=tail.len().min(500))
+            .rev()
+            .find(|&end| tail.is_char_boundary(end))
+            .unwrap_or(0);
+        format!("screen: {}", tail.get(..end).unwrap_or_default())
+    }
+
     pub(super) fn quiet_prompt_ends_turn(&self, id: &str, terminal_id: &str) -> bool {
         let attempt = match self.runs().slot(id) {
             Some(Slot::Running(run)) => run.attempt().to_owned(),
@@ -26,6 +47,46 @@ impl Shared {
             run.take_interrupt();
         }
         idle
+    }
+
+    pub(super) fn watch_late_prompt(&self, id: &str, terminal_id: &str) {
+        let Some(shared) = self.me.upgrade() else {
+            return;
+        };
+        let (attempt, finished) = {
+            let runs = self.runs();
+            let Some(Slot::Running(run)) = runs.slot(id) else {
+                return;
+            };
+            let finished = run
+                .view()
+                .status
+                .as_ref()
+                .map(|status| status.finished.clone());
+            (run.attempt().to_owned(), finished)
+        };
+        let (id, terminal_id) = (id.to_owned(), terminal_id.to_owned());
+        let poll = crate::INTERRUPT_POLL.min(shared.steer.interrupt_bound / 10);
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(poll);
+            loop {
+                tick.tick().await;
+                let watching = match shared.runs().slot(&id) {
+                    Some(Slot::Running(run)) => {
+                        !run.ended()
+                            && run.attempt() == attempt
+                            && run.view().status.as_ref().is_some_and(|status| {
+                                status.kind == Kind::Working
+                                    && Some(&status.finished) == finished.as_ref()
+                            })
+                    }
+                    _ => false,
+                };
+                if !watching || shared.quiet_prompt_ends_turn(&id, &terminal_id) {
+                    return;
+                }
+            }
+        });
     }
 
     pub(super) async fn await_interrupt(

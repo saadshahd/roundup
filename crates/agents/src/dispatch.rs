@@ -151,7 +151,9 @@ impl Agents {
         {
             let NodeId { id } = p;
             self.may_steer(&ctx.actor, &id, "Interrupt")?;
-            shared.interrupt(&id).await?;
+            shared
+                .interrupt(&id, ctx.actor.kind != ActorKind::User)
+                .await?;
             Self::touch_rail(ctx, &id)?;
             Ok(())
         }
@@ -909,6 +911,7 @@ impl Agents {
         }
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn project_map(&self, _ctx: &Ctx) -> Result<contracts::project::ProjectMap, RpcError> {
         let project = self.shared.project_dir.clone();
         let git = self.shared.git.clone();

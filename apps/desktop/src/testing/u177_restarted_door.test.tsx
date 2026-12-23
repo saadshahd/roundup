@@ -17,7 +17,6 @@ describe("u177 a stopped Door starts again on the real Daemon", () => {
   let real: StartedDaemon;
 
   beforeEach(async () => {
-    // E10: the Door's Claude is the pinned one, its model aimock serving this file's turns.
     real = await startRealDaemon({}, false, undefined, resolve(process.cwd(), "src/testing/fixtures/u177_restarted_door.json"));
   }, 120_000);
 
@@ -46,7 +45,6 @@ describe("u177 a stopped Door starts again on the real Daemon", () => {
 
     const messages = async (app: AppSeam) => (await app.rpc("message.list", { to: null, status: null })).filter(message => message.from.kind === "user").map((message) => [message.body, message.status]);
 
-    // U467: the user types to the Door in its Terminal; the Message is the same Daemon delivery without the keystrokes.
     const send = async (app: AppSeam, body: string) => {
       const workstream = (await app.rpc("rail.tree", null)).find((node) => node.kind === "workstream")!;
 

@@ -29,6 +29,7 @@ pub(crate) fn invoke_handler<R: Runtime>()
         open_project,
         canonical_project_path,
         close_project,
+        stop_stuck_daemon,
         exit_for_update,
         updates,
         check_updates,
@@ -104,6 +105,11 @@ async fn open_project<R: Runtime>(
     path: String,
 ) -> Result<Project, RpcError> {
     state.open_project(&app, Path::new(&path)).await
+}
+
+#[tauri::command]
+async fn stop_stuck_daemon(state: State<'_, AppState>, path: String) -> Result<(), RpcError> {
+    state.stop_stuck_daemon(Path::new(&path)).await
 }
 
 #[tauri::command(async)]
@@ -203,6 +209,7 @@ async fn update_core<R: Runtime>(
 
 /// FS5979: the branch the live App's source checkout is on.
 #[tauri::command]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn fork_branch() -> Result<String, RpcError> {
     tokio::task::spawn_blocking(|| fork::branch(&fork::checkout()))
         .await
@@ -217,6 +224,7 @@ fn fork_colour(identity: State<'_, fork_app::Identity>) -> Option<contracts::dat
 
 /// AI7152d, AI7152e: the Forks under `$ROUNDUP_HOME/forks` with the App each collides with.
 #[tauri::command]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn fork_list() -> Result<Vec<contracts::identity::ForkListed>, RpcError> {
     let home = fork::home(|name| std::env::var_os(name))
         .ok_or_else(|| RpcError::internal("no home folder for the Fork"))?;
@@ -226,6 +234,7 @@ async fn fork_list() -> Result<Vec<contracts::identity::ForkListed>, RpcError> {
 }
 
 /// AI7152e: rewrite one Fork's `fork.json` and remake its `.app`; its data is untouched.
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn edit_fork(
     path: String,
     name: Option<String>,
@@ -268,6 +277,7 @@ async fn fork_recolour(path: String, colour: contracts::data::ForkColour) -> Res
 
 /// FS5979: makes the Fork with `data.fork` through an open Project's Daemon, then starts the branch's App on it.
 #[tauri::command]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn fork_make(
     state: State<'_, AppState>,
     name: String,

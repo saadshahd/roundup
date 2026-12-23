@@ -1,17 +1,11 @@
-//! HU33: Continue here takes a CI Agent's work onto this Mac. The run is stopped as Stop does, the
-//! branch and the saved conversation come from origin, and the conversation resumes through
-//! `agent.resume` in a Worktree on that branch.
-
 use contracts::agent::{Place, RailNode};
 use contracts::project::{ImportCommitParams, ImportDiscoverParams, ImportPeriod, ImportSelection};
 
 use super::*;
 use crate::rail::{CiLink, Rail};
 
-/// The setting of an Extension that switches Continue here on (`extensions/hum/rup-extension.json`).
 const SWITCH: &str = "continueCiOnMac";
 
-/// Whether the Extension in folder `dir` has the switch on in this Project.
 pub(crate) fn switched_on(rail: &Rail, dir: &Option<String>) -> Result<bool, RpcError> {
     let Some(dir) = dir.as_deref() else {
         return Ok(false);
@@ -42,7 +36,7 @@ impl Agents {
         self.resume(ctx, &agent, None, None).await
     }
 
-    /// The Agent of the CI Agent's conversation, in a Worktree on its branch.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn bring_in(&self, ctx: &Ctx, link: &CiLink) -> Result<String, RpcError> {
         let Place::GithubCi { branch, .. } = &link.place;
         let project = self.project_dir().to_owned();
@@ -92,7 +86,6 @@ impl Agents {
             .into_iter()
             .find_map(|outcome| outcome.agent.filter(|_| outcome.error.is_none()))
             .ok_or_else(|| RpcError::conflict("the saved conversation could not be imported"))?;
-        // The Adapter keeps one saved identity per session: the import is the copy that stays.
         std::fs::remove_file(&placed).map_err(RpcError::internal)?;
         let (worktree, _) = self
             .provision_branch(&agent, &project, branch, None)

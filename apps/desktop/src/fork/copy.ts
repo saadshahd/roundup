@@ -1,6 +1,5 @@
 import { copy as sharedCopy } from "../sharedCopy";
 
-/** FS5979: the words of the Fork sheet. */
 export const forkCopy = {
   making: "Making…",
   name: sharedCopy.name,

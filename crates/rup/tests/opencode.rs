@@ -1,16 +1,10 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#![allow(dead_code)]
-
-#[path = "e2e/daemon.rs"]
-mod daemon;
-
-use daemon::start;
+use crate::daemon;
+use daemon::Project;
 use serde_json::{Value, json};
+
+fn start(fake: &[(&str, &str)]) -> Project {
+    daemon::start(&[&[daemon::FAKE_OPENCODE], fake].concat())
+}
 
 #[tokio::test]
 async fn oa2_an_opencode_agent_starts_through_the_daemon_on_its_own_launch() {

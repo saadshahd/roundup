@@ -1,7 +1,3 @@
-//! U3523a, U3523f: the Project's saved and live Claude Code sessions, listed through the bundled
-//! Node sidecar (TypeScript Agent SDK) and `claude agents --json`. Vendor storage and paths stay
-//! here (P4). The sidecar runs only while a listing does and is reaped when it ends or is dropped.
-
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -23,11 +19,9 @@ use crate::worktree::canonical_path;
 const BUDGET: Duration = Duration::from_secs(18);
 const MAX_RECORD: u64 = 8 * 1024 * 1024;
 const MAX_CWDS: usize = 64;
-/// How much of an unrelated-Project session with no SDK cwd is read to find one (U3523h).
 const PROBE_BYTES: u64 = 256 * 1024;
 const MAX_NOTICE_BYTES: u64 = 64 * 1024;
 
-/// A running program `claude agents --json` reported; each field only when it supplied one.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Live {
     pub pid: Option<u32>,
@@ -37,12 +31,10 @@ pub struct Live {
     pub started_at_ms: Option<i64>,
 }
 
-/// One session offered once. `revision` binds an approval to the source file facts listed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
     pub source: String,
     pub title: String,
-    /// The first recorded directory inside the Project, relative to it.
     pub cwd: PathBuf,
     pub last_activity_ms: i64,
     pub revision: String,
@@ -51,15 +43,12 @@ pub struct Listed {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Listing {
-    /// Newest first, equal times by source identity.
     pub candidates: Vec<Listed>,
     pub excluded: Vec<ImportExclusion>,
-    /// What the sidecar printed on stderr, kept for the reader.
     pub notices: Vec<String>,
     pub sdk: String,
 }
 
-/// The bundled runtime: `<dir>/node` and `<dir>/list.mjs` beside its `node_modules`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sidecar {
     pub dir: PathBuf,
@@ -94,12 +83,10 @@ struct Found {
     commands: Vec<contracts::agent::SessionCommand>,
 }
 
-/// The sidecar child: killed if dropped, so a cancelled or superseded listing reaps it.
 struct Running {
     child: tokio::process::Child,
     stdin: tokio::process::ChildStdin,
     stdout: tokio::io::BufReader<tokio::process::ChildStdout>,
-    /// Taken by the first reader of the notices; a JoinHandle answers once.
     notices: Option<tokio::task::JoinHandle<Vec<String>>>,
     deadline: Instant,
 }
@@ -145,7 +132,6 @@ impl Running {
         ))
     }
 
-    /// End the child by closing its input; the notices it printed come back.
     async fn finish(self) -> Vec<String> {
         let Self {
             mut child,
@@ -176,14 +162,12 @@ fn too_slow() -> RpcError {
 }
 
 impl Sidecar {
-    /// `ROUNDUP_SIDECAR_DIR`, else the `sidecar` folder beside the running Daemon.
     pub(super) fn beside(exe: &Path, var: Option<std::ffi::OsString>) -> Option<Self> {
         Some(Self {
             dir: var.map_or_else(|| exe.with_file_name("sidecar"), PathBuf::from),
         })
     }
 
-    /// Synchronous conversation/Mark callers share the bounded, reaped sidecar transport.
     pub(super) fn path(&self, config: &Path, request: Value) -> Result<PathBuf, RpcError> {
         std::thread::scope(|scope| {
             scope
@@ -208,8 +192,6 @@ impl Sidecar {
         })
     }
 
-    /// U8825b: whether the SDK finds a saved transcript for session `id`; one that Claude Code
-    /// never wrote is `false`, any other failure of the lookup is an error.
     pub(super) async fn saved(&self, config: &Path, id: &str) -> Result<bool, RpcError> {
         let mut running = self.start(config, Instant::now() + BUDGET).await?;
         let found = running
@@ -233,8 +215,6 @@ impl Sidecar {
         Ok(found?.released.unwrap_or(false))
     }
 
-    /// HU34: the `/` commands and skills of the session `cwd` and `settings` start, from the SDK's
-    /// initialize handshake alone, which sends the Model no turn.
     pub(super) async fn commands(
         &self,
         config: &Path,
@@ -271,7 +251,6 @@ impl Sidecar {
             .find(|p| p.components().count() > 1 && !p.is_file())
         {
             let repair = if cfg!(debug_assertions) {
-                // Shell quoting keeps the repair usable for checkout paths containing spaces.
                 let dir = self.dir.to_string_lossy().replace('\'', "'\"'\"'");
                 format!(
                     "from the checkout root run `pnpm install` then `tools/sidecar/bundle.sh '{dir}' --local-node`"
@@ -312,7 +291,6 @@ impl Sidecar {
                 .take(MAX_NOTICE_BYTES)
                 .read_to_end(&mut text)
                 .await;
-            // Keep draining so a chatty SDK never blocks on a full pipe.
             let _ = tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await;
             String::from_utf8_lossy(&text)
                 .lines()
@@ -330,7 +308,6 @@ impl Sidecar {
     }
 }
 
-/// `claude agents --json --cwd <path>`: the running programs started under `path`.
 async fn live_rows(
     bin: &str,
     path: &Path,
@@ -410,14 +387,10 @@ async fn live_rows(
         .collect())
 }
 
-/// `cwd` below `root` by path components (never string prefixes), as a path relative to it.
 fn below<'a>(cwd: &'a Path, root: &Path) -> Option<&'a Path> {
     cwd.strip_prefix(root).ok()
 }
 
-/// Where a recorded directory lands in the Project: the folder itself or a descendant, or the
-/// same place under one of the Project's registered Worktrees. roundup's own `.roundup/` is
-/// never a place. The folder need not exist.
 fn map_into_project(
     cwd: &Path,
     project: &Path,
@@ -438,8 +411,6 @@ fn map_into_project(
         .map(Path::to_path_buf))
 }
 
-/// Worktree folders the Project's Git still records but that no longer exist: the one place a
-/// session's SDK cwd is gone yet its records may hold a later cwd inside the Project (U3523b).
 fn removed_worktrees(project: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(project.join(".git/worktrees")) else {
         return Vec::new();
@@ -452,7 +423,6 @@ fn removed_worktrees(project: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The directories one saved session recorded, in order, and what else decides eligibility.
 struct Records {
     cwds: Vec<PathBuf>,
     sidechain: bool,
@@ -487,7 +457,6 @@ fn read_records(
             return Ok(out);
         }
         if line.len() as u64 > MAX_RECORD {
-            // A record this long carries a payload, not the few fields read here; skip its rest.
             while line.last() != Some(&b'\n') {
                 line.clear();
                 let more = reader
@@ -501,7 +470,6 @@ fn read_records(
             }
             continue;
         }
-        // Only a record naming a directory or a subagent matters; the rest is never parsed.
         let mentions = |needle: &[u8]| line.windows(needle.len()).any(|w| w == needle);
         if !(mentions(b"\"cwd\"") || mentions(b"\"isSidechain\"") || mentions(b"\"sessionId\"")) {
             continue;
@@ -528,16 +496,12 @@ fn read_records(
 }
 
 impl Launcher {
-    /// The bundled sidecar, found beside the running Daemon unless `ROUNDUP_SIDECAR_DIR` says.
     #[must_use]
     pub fn with_sidecar(mut self, dir: PathBuf) -> Self {
         self.sidecar = Some(Sidecar { dir });
         self
     }
 
-    /// The Project's sessions active in `[now_ms - period_ms, now_ms]`: saved ones from the SDK,
-    /// live ones from `claude agents --json`, merged on session id. `worktrees` are the Project's
-    /// registered Worktree roots. A missing runtime or CLI is an error, never an empty list.
     pub async fn list_vendor(
         &self,
         project: &Path,
@@ -554,8 +518,6 @@ impl Launcher {
         window: (i64, i64),
         include_live: bool,
     ) -> Result<Listing, RpcError> {
-        // One listing is active: a newer one drops this one, which reaps its child, so a late
-        // result never arrives.
         let mut mine = 0;
         self.listings.send_modify(|count| {
             *count += 1;
@@ -570,7 +532,6 @@ impl Launcher {
         }
     }
 
-    /// Commit rechecks saved membership without requiring the external live program to remain.
     pub(crate) async fn list_saved(
         &self,
         project: &Path,
@@ -580,6 +541,7 @@ impl Launcher {
         self.list_once(project, worktrees, window, false).await
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn list_once(
         &self,
         project: &Path,
@@ -616,7 +578,6 @@ impl Launcher {
                 "op": "list",
                 "dirs": roots.iter().map(|root| root.to_string_lossy()).collect::<Vec<_>>(),
                 "since": now_ms.saturating_sub(period_ms),
-                // A running program is listed however long ago its file last changed.
                 "include": live.keys().collect::<Vec<_>>(),
             }))
             .await?;
@@ -691,7 +652,6 @@ impl Launcher {
         })
         .await
         .map_err(RpcError::internal)??;
-        // A session the compatibility projection admitted must also be readable through the SDK.
         for source in reads {
             let read = running
                 .ask(&json!({"op": "read", "sessionId": source}))
@@ -714,8 +674,6 @@ impl Launcher {
     }
 }
 
-/// Decide each SDK row against the Project. Returns the listing and the sources the compatibility
-/// projection admitted, which the SDK is then asked to read.
 fn assemble(
     files: HashMap<String, Vec<PathBuf>>,
     project: &Path,
@@ -746,7 +704,6 @@ fn assemble(
         let path = match paths {
             [path] => path,
             [] => {
-                // A session the SDK read from elsewhere than local files cannot be retained.
                 if scoped {
                     exclude(
                         &mut out,
@@ -782,16 +739,11 @@ fn assemble(
             .iter()
             .filter_map(|l| l.cwd.as_deref())
             .map(PathBuf::from);
-        // The SDK's own cwd decides a session its directory query found; only a session it
-        // omitted, or whose first cwd maps nowhere, has its records read for a later cwd.
         let (mut relative, mut internal) =
             map(&mut row.cwd.iter().map(PathBuf::from).chain(live_cwd.clone()));
         let mut sidechain = false;
         let mut foreign_identity = false;
         let mut revision = source_revision(&before);
-        // An unrelated Project's session whose cwd the SDK reported and which still exists is
-        // decided without opening it; one with no cwd, or started in a since-deleted folder (a
-        // removed Worktree, U3523b), is probed only at its start (U3523h).
         let placed = row.cwd.as_deref().is_some_and(|cwd| {
             Path::new(cwd).exists() || !removed_worktrees.contains(&canonical_path(Path::new(cwd)))
         }) || live_cwd.clone().next().is_some();
@@ -852,7 +804,6 @@ fn assemble(
             live: live_row,
         });
     }
-    // A running program with no saved records yet cannot be imported; say so.
     for (source, _) in live {
         out.excluded.push(ImportExclusion {
             source,

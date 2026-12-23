@@ -24,7 +24,6 @@ const first = (cards: HTMLElement[]): HTMLElement => {
 
 const names = (cards: HTMLElement[]) => cards.map((card) => card.textContent?.trim());
 
-/** A busy flag the test turns off, as the user stopping would. */
 const busyFlag = () => {
   let busy = true;
 
@@ -51,7 +50,6 @@ describe("u9681a while the user is busy in the centre, one Toast shows", () => {
     app.emit(status("d", "error"));
     await settle();
 
-    // The first event found the centre free of cards, so it shows; the rest wait with no stack and no summary.
     expect(toasts()).toHaveLength(1);
 
     const seen: (string | undefined)[] = [];
@@ -116,7 +114,7 @@ describe("u9681a while the user is busy in the centre, one Toast shows", () => {
     expect(screen.queryAllByRole("alert").some((node) => !node.hasAttribute("data-ui-sdk-announcer"))).toBe(true);
 
     app.emit(status("b", "needs-you"));
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(9000);
     await settle();
     expect(toasts()).toHaveLength(0);
 

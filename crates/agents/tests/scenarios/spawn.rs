@@ -7,7 +7,9 @@ use rpc::Module;
 use rpc::code;
 use serde_json::{Value, json};
 
-use crate::common::{Fixture, PATIENCE, hold_starts, release, status_of, until_file};
+use crate::common::{
+    Fixture, PATIENCE, hold_starts, log_to_stderr, logged, release, status_of, until_file,
+};
 use crate::worktrees::{git_state, set_worktrees, wrapped_git};
 
 #[tokio::test]
@@ -481,6 +483,36 @@ async fn sw10496b_slow_planning_then_a_busy_checkout_stays_within_the_call_bound
 }
 
 #[tokio::test]
+async fn sw11749a_a_spawn_out_of_git_time_names_the_step_that_spent_it() {
+    log_to_stderr();
+    let wrapper = tempfile::tempdir().unwrap();
+    let git = slow_plan_git(wrapper.path(), 3)
+        .with_bound(std::time::Duration::from_secs(1))
+        .with_spawn_bounds(
+            std::time::Duration::from_secs(2),
+            std::time::Duration::from_secs(4),
+        );
+    let f = Fixture::in_git_project("sleep 30", git);
+    set_worktrees(&f, true, None).await;
+
+    let err = f.spawn(None, None).await.unwrap_err();
+
+    assert!(
+        err.message
+            .starts_with("worktree_failed: Git deadline exceeded in plan after "),
+        "{}",
+        err.message
+    );
+    assert!(err.message.ends_with(" ms"), "{}", err.message);
+    let failed = logged()
+        .into_iter()
+        .filter(|line| line.contains("stage=plan ") && line.ends_with("failed=true"))
+        .count();
+    assert_eq!(failed, 1);
+    assert!(f.tree().await.is_empty());
+}
+
+#[tokio::test]
 #[ignore = "run by tp11049b_a_spawn_test_never_reaches_the_live_session"]
 async fn tp11049b_inner_program_env() {
     let f = Fixture::running("env > \"$(dirname \"$0\")/env\"; sleep 30");
@@ -609,4 +641,19 @@ async fn until_holds_dir(f: &Fixture, want: &Path) {
         })
     })
     .await;
+}
+
+#[tokio::test]
+async fn mi11680a_a_full_id_passes_to_the_launch_as_given() {
+    let f = Fixture::running("echo \"$@\" > \"$(dirname \"$0\")/argv\"; sleep 30");
+    let cwd = f.dir.path().to_string_lossy().into_owned();
+    f.call(
+        "agent.spawn",
+        json!({"cwd": cwd, "engine": "claude-code", "model": "claude-opus-5-6"}),
+    )
+    .await
+    .unwrap();
+
+    let argv = until_file(&f.dir.path().join("argv")).await;
+    assert!(argv.contains("--model claude-opus-5-6"), "{argv}");
 }

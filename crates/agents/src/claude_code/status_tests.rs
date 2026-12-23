@@ -28,6 +28,13 @@ impl Clocked {
         self.at(ms, Observation::Signal(json!({ "hook_event_name": event })))
     }
 
+    fn signal_tool(&mut self, ms: i64, event: &str, tool: &str) -> Option<Kind> {
+        self.at(
+            ms,
+            Observation::Signal(json!({ "hook_event_name": event, "tool_use_id": tool })),
+        )
+    }
+
     fn title(&mut self, ms: i64, title: &str) -> Option<Kind> {
         self.at(ms, Observation::Title(title.into()))
     }
@@ -146,6 +153,66 @@ fn dcl5_inactive_turn_stalls_but_live_background_work_does_not() {
 }
 
 #[test]
+fn dsg2_a_signal_restarts_the_ten_minute_window() {
+    let mut a = Clocked::new();
+    a.signal(0, "UserPromptSubmit");
+    assert_eq!(a.adapter.tick_at(), Some(STALL_MS));
+    a.signal(STALL_MS - 1, "PostToolUse");
+    assert_eq!(a.adapter.tick_at(), Some(2 * STALL_MS - 1));
+    a.now.store(STALL_MS, Ordering::SeqCst);
+    assert!(!a.adapter.stalled(STALL_MS));
+    a.now.store(2 * STALL_MS - 1, Ordering::SeqCst);
+    assert!(a.adapter.stalled(STALL_MS));
+}
+
+#[test]
+fn dsg2_a_note_taken_then_quiet_gives_one_stalled_note_per_ten_minutes() {
+    let mut a = Clocked::new();
+    a.signal(0, "UserPromptSubmit");
+    assert_eq!(a.at(STALL_MS, Observation::Tick), Some(Kind::Working));
+    assert_eq!(a.adapter.view().status.unwrap().label, STALLED);
+    assert_eq!(a.adapter.tick_at(), None);
+    a.at(STALL_MS + 60_000, Observation::Tick);
+    assert_eq!(a.adapter.view().status.unwrap().label, STALLED);
+    a.signal(STALL_MS + 61_000, "PostToolUse");
+    assert_eq!(a.adapter.view().status.unwrap().label, "working");
+    assert_eq!(a.adapter.tick_at(), Some(2 * STALL_MS + 61_000));
+    a.at(2 * STALL_MS + 60_000, Observation::Tick);
+    assert_eq!(a.adapter.view().status.unwrap().label, "working");
+    assert_eq!(
+        a.at(2 * STALL_MS + 61_000, Observation::Tick),
+        Some(Kind::Working)
+    );
+    assert_eq!(a.adapter.view().status.unwrap().label, STALLED);
+}
+
+#[test]
+fn dsg2_a_running_tool_call_is_not_a_stall() {
+    let mut a = Clocked::new();
+    a.signal(0, "UserPromptSubmit");
+    a.signal(1000, "PreToolUse");
+    a.now.store(5 * STALL_MS, Ordering::SeqCst);
+    assert!(!a.adapter.stalled(STALL_MS));
+    assert_eq!(a.adapter.tick_at(), None);
+    a.signal(5 * STALL_MS, "PostToolUse");
+    assert_eq!(a.adapter.tick_at(), Some(6 * STALL_MS));
+}
+
+#[test]
+fn dsg2_a_running_tool_call_is_not_a_stall_after_a_parallel_call_ends() {
+    let mut a = Clocked::new();
+    a.signal(0, "UserPromptSubmit");
+    a.signal_tool(1000, "PreToolUse", "t1");
+    a.signal_tool(2000, "PreToolUse", "t2");
+    a.signal_tool(3000, "PostToolUse", "t1");
+    a.now.store(5 * STALL_MS, Ordering::SeqCst);
+    assert!(!a.adapter.stalled(STALL_MS));
+    assert_eq!(a.adapter.tick_at(), None);
+    a.signal_tool(5 * STALL_MS, "PostToolUse", "t2");
+    assert_eq!(a.adapter.tick_at(), Some(6 * STALL_MS));
+}
+
+#[test]
 fn b56_the_session_start_of_a_prompted_spawn_is_not_a_finish() {
     let mut a = Clocked::new();
     a.adapter = ClaudeCode::starting(|| 0);
@@ -169,5 +236,29 @@ fn u9571f_a_question_drawn_after_the_silent_lapse_is_needs_you_then_idle() {
     .map(String::from)
     .to_vec();
     assert_eq!(a.at(2, Observation::Screen(question)), Some(Kind::NeedsYou));
-    assert_eq!(a.at(3, Observation::Screen(vec![])), Some(Kind::Idle));
+    assert_eq!(a.at(3, Observation::Screen(vec![])), Some(Kind::NeedsYou));
+    assert_eq!(
+        a.at(4, Observation::Screen(vec!["│ ❯ │".into()])),
+        Some(Kind::Idle)
+    );
+}
+
+#[test]
+fn sw11629b_a_tool_run_with_no_post_event_keeps_a_star_working_until_it_ends() {
+    let mut a = Clocked::new();
+    let tool = |a: &mut Clocked, ms: i64, event: &str| {
+        a.at(
+            ms,
+            Observation::Signal(json!({"hook_event_name": event, "tool_use_id": "t1"})),
+        )
+    };
+    a.signal(0, "UserPromptSubmit");
+    tool(&mut a, 100, "PreToolUse");
+    assert_eq!(a.title(200, "✳"), Some(Kind::Working));
+    assert_eq!(
+        a.at(200 + STAR_HOLD * 2, Observation::Tick),
+        Some(Kind::Working)
+    );
+    tool(&mut a, 300 + STAR_HOLD * 2, "PostToolUse");
+    assert_eq!(a.title(400 + STAR_HOLD * 2, "✳"), Some(Kind::Idle));
 }

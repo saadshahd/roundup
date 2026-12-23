@@ -1,7 +1,6 @@
 use super::*;
 
 impl Shared {
-    /// F5: scan Door `id`, whose program's arguments hold `marker`, from the next tick on.
     pub(super) fn scan_door(self: &Arc<Self>, id: &str, marker: String) -> Result<(), RpcError> {
         self.scan
             .doors
@@ -12,17 +11,45 @@ impl Shared {
             return Ok(());
         }
         let (me, interval) = (self.me.clone(), self.scan.interval);
+        let observed = Arc::clone(&self.events.observed);
         tokio::spawn(async move {
+            let mut settling = false;
             loop {
+                let woken = observed.notified();
+                tokio::pin!(woken);
+                woken.as_mut().enable();
+                let Some(shared) = me.upgrade() else { break };
+                let wanted = shared.scan_wanted();
+                drop(shared);
+                if !wanted && !settling {
+                    woken.await;
+                    continue;
+                }
                 tokio::time::sleep(interval).await;
                 let Some(shared) = me.upgrade() else { break };
+                settling = shared.scan_wanted();
                 shared.scan_once().await;
             }
         });
         Ok(())
     }
 
-    /// F5: read the process table once if a Door runs, and announce each Door whose strays changed.
+    fn scan_wanted(&self) -> bool {
+        let runs = self.runs();
+        let Ok(doors) = self.scan.doors.lock() else {
+            return false;
+        };
+        let may_start = |id: &String| match runs.slot(id) {
+            Some(Slot::Running(run)) if !run.ended() && !run.closing() => {
+                !run.view().status.as_ref().is_some_and(|status| {
+                    matches!(status.kind, Kind::Idle | Kind::NeedsYou | Kind::Done)
+                })
+            }
+            _ => false,
+        };
+        doors.keys().any(may_start) || runs.iter().any(|(_, agent)| !agent.facts.strays.is_empty())
+    }
+
     pub(super) async fn scan_once(&self) {
         let live: Vec<(String, String)> = {
             let runs = self.runs();
@@ -87,12 +114,17 @@ impl Shared {
     }
 }
 
+pub(super) enum First {
+    Saved,
+    Prompt(String),
+    Reserved(String),
+}
+
 impl Agents {
-    /// A4452c: type the reserved user text only into the matching fresh, idle Mode Agent.
-    /// The coordinator persists its Typing fence before calling; never retry this effect.
     pub async fn mode_prompt(&self, id: &str, attempt: &str, text: &str) -> Result<(), RpcError> {
-        // A7498a: only this wait ends as a known failure; nothing is typed until it is over.
-        let signalless = self.signalless(id);
+        if self.adapter_of(id)?.delivers_prompt() {
+            return Ok(());
+        }
         let ready = async {
             loop {
                 let observed = self.shared.events.observed.notified();
@@ -102,7 +134,7 @@ impl Agents {
                         Some(Slot::Running(run))
                             if run.attempt() == attempt && !run.ended() && !run.closing() =>
                         {
-                            if (run.session_started().is_some() || signalless)
+                            if run.session_started().is_some()
                                 && !run.first().pending()
                                 && run
                                     .view()
@@ -153,48 +185,23 @@ impl Agents {
             })
     }
 
-    fn signalless(&self, id: &str) -> bool {
-        let engine = self.shared.node(id).ok().and_then(|node| node.engine());
-        matches!(
-            crate::models::adapter(engine.as_deref()),
-            Ok(crate::models::Adapter::Codex)
-        )
+    pub fn mode_start_bound(&self) -> Duration {
+        self.shared.first_prompt_bound
     }
 
-    pub fn mode_start_bound(&self, id: &str, engine: Option<&str>) -> std::time::Duration {
-        let named = engine.map(|engine| {
-            matches!(
-                crate::models::adapter(Some(engine)),
-                Ok(crate::models::Adapter::Codex)
-            )
-        });
-        if named.unwrap_or_else(|| self.signalless(id)) {
-            std::time::Duration::from_secs(15)
-        } else {
-            crate::events::bound_from_env(
-                "ROUNDUP_FIRST_PROMPT_BOUND_MS",
-                crate::FIRST_PROMPT_BOUND,
-            )
-        }
-    }
-
-    /// Stop the program before a fresh Mode Agent run.
     pub async fn stop_before_restart(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
         self.shared.stop(actor, id).await
     }
 
-    /// A4452c: start a fresh Mode Agent run and await SessionStart within `bound`.
-    /// A4665: a failed start is retryable only after no launched program remains;
-    /// unconfirmed cleanup returns UNKNOWN_OUTCOME to keep the coordinator's fence.
     pub async fn restart_mode(
         &self,
         ctx: &Ctx,
         params: &contracts::agent::ModeRestartParams,
+        prompt: &str,
         bound: Duration,
     ) -> Result<RailNode, RpcError> {
         let id = params.id.as_str();
         let parked = self.shared.node(id)?;
-        // A7494c: a nested Mode restarts as a root Mode does.
         let under_root = parked.parent.as_deref().is_none_or(|parent| {
             self.shared
                 .node(parent)
@@ -219,20 +226,16 @@ impl Agents {
             permission_mode: params
                 .permission_mode
                 .or_else(|| self.launcher.selected_permission_mode(id)),
-            // U3802: the Engine the call names; a start naming none keeps the one the Mode
-            // parked, in `start_with_role`.
             engine: params.engine.clone(),
             cols: None,
             rows: None,
         };
-        // A failed launch can have crossed the program boundary before its Rail attachment
-        // failed. Only an authoritative Terminal snapshot can rule out that orphan.
         let before = self.shared.terminals.list().await;
         let node = match self
             .start_with_role(
                 ctx,
                 params,
-                Some(String::new()),
+                First::Reserved(prompt.to_owned()),
                 true,
                 Role::Agent,
                 NodeKind::Agent,
@@ -255,14 +258,16 @@ impl Agents {
             .attempt()
             .map(|attempt| attempt.to_string())
             .unwrap_or_default();
-        let signalless = self.signalless(id);
+        let carried = self
+            .adapter_of(id)
+            .is_ok_and(models::Adapter::delivers_prompt);
         let started = async {
             loop {
                 let observed = self.shared.events.observed.notified();
                 let seen = matches!(
                     self.shared.runs().slot(id),
                     Some(Slot::Running(run)) if run.attempt() == attempt
-                        && (run.session_started().is_some() || (signalless && run.shows_idle_prompt()))
+                        && if carried { run.answers_launch() } else { run.session_started().is_some() }
                 );
                 if seen {
                     return;
@@ -297,9 +302,6 @@ impl Agents {
         })
     }
 
-    /// A7: start a Workstream's Door. A23: a Door with A21 data resumes that conversation exactly as
-    /// `resume` does (so a saved conversation that cannot resume fails and never starts fresh);
-    /// any other Door, its first start included, starts fresh.
     pub(super) async fn start_door(
         &self,
         ctx: &Ctx,
@@ -310,12 +312,11 @@ impl Agents {
                 "an Extension may not supply a Door first prompt",
             ));
         }
-        let first = params.prompt.take();
+        let first = params.prompt.take().map_or(First::Saved, First::Prompt);
         self.start_with_role(ctx, params, first, true, Role::Door, NodeKind::Workstream)
             .await
     }
 
-    /// `first` requests a fresh conversation, replacing the saved order as its first prompt.
     #[async_recursion::async_recursion]
     pub(super) async fn start_with_role(
         &self,
@@ -330,7 +331,7 @@ impl Agents {
             cols,
             rows,
         }: StartDoorParams,
-        first: Option<String>,
+        first: First,
         startup_context: bool,
         role: Role,
         kind: NodeKind,
@@ -351,13 +352,10 @@ impl Agents {
             rail.has_conversation(crate::rail::agent_id(id)?)?
         };
         let own = model.is_some() || effort.is_some();
-        // A5214b: a Mode Agent starts on the Model its Mode parked.
         let named_engine = engine;
         let parked = self.shared.rail().node(crate::rail::agent_id(id)?)?;
-        // U3802: a fresh start runs the Engine the call names, else the one the node parked;
-        // a saved conversation resumes on the Engine it parked, a call naming another refused
-        // below.
-        let engine = if saved && first.is_none() {
+        let resumes = saved && matches!(first, First::Saved);
+        let engine = if resumes {
             parked.engine()
         } else {
             named_engine.clone().or_else(|| parked.engine())
@@ -368,14 +366,11 @@ impl Agents {
             (model, effort)
         };
         let pair = self.choose(role, engine, model, effort)?;
-        if saved && first.is_none() {
-            // A36: a resume takes the pair the Door parked; one the call names replaces it.
+        if resumes {
             if own {
                 let current = models::current();
                 let parked_engine = parked.engine();
                 let parked_engine = parked_engine.as_deref().unwrap_or(&current);
-                // U3802: a saved conversation is its Engine's; a resume naming another Engine is
-                // refused rather than restarted on a fresh one.
                 if let Some(named) = named_engine.as_deref()
                     && named != parked_engine
                 {
@@ -395,7 +390,12 @@ impl Agents {
                 .resume_saved(ctx, id, START_DOOR_ACK_BOUND, permission_mode, size)
                 .await;
         }
-        // LP8753a: a program the core lists live for this node is its run; none starts beside it.
+        let carried = models::adapter(Some(&pair.engine))?.delivers_prompt();
+        let first = match first {
+            First::Saved => None,
+            First::Reserved(_) if !carried => Some(String::new()),
+            First::Prompt(text) | First::Reserved(text) => Some(text),
+        };
         if self.attach_live(id).await {
             ctx.emit(EventData::RailChanged);
             return self.shared.node(id);
@@ -449,7 +449,6 @@ impl Agents {
             );
             attempt
         };
-        // U6000e: the starting row is published before the launch steps.
         ctx.emit(EventData::RailChanged);
         let project = self.project_dir().to_owned();
         if let Err(err) = self
@@ -486,15 +485,10 @@ impl Agents {
     }
 }
 
-/// F5: what the scan of the Doors' process trees keeps.
 pub(super) struct Scan {
-    /// How long between two reads of the process table.
     pub(super) interval: Duration,
-    /// The scan loop starts with the first Door and ends with the Daemon.
     pub(super) started: AtomicBool,
-    /// Each started Door's marker: the path its program's arguments hold.
     pub(super) doors: Mutex<HashMap<String, String>>,
-    /// DS9740a: the one snapshot every reader of the process table shares.
     pub(super) table: ps_table::PsTable,
 }
 
@@ -509,7 +503,6 @@ impl Scan {
     }
 }
 
-/// F5: `ROUNDUP_SCAN_MS` when it is a positive whole number of milliseconds, else `SCAN_INTERVAL`.
 pub(super) fn scan_interval_from_env() -> Duration {
     match std::env::var("ROUNDUP_SCAN_MS") {
         Ok(ms) => match ms.parse::<u64>() {

@@ -60,6 +60,22 @@ pub fn start(fake: &[(&str, &str)]) -> Project {
     )
 }
 
+#[allow(dead_code)]
+pub const FAKE_OPENCODE: (&str, &str) = (
+    "ROUNDUP_OPENCODE_BIN",
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/e2e/fake_opencode.py"),
+);
+#[allow(dead_code)]
+pub const FAKE_CODEX: (&str, &str) = (
+    "ROUNDUP_CODEX_BIN",
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/e2e/fake_codex.py"),
+);
+#[allow(dead_code)]
+pub const FAKE_AGY: (&str, &str) = (
+    "ROUNDUP_AGY_BIN",
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/e2e/fake_agy.py"),
+);
+
 pub const CORE_PERSIST: &str = "ROUNDUP_TEST_CORE_PERSIST";
 
 #[allow(dead_code)]
@@ -96,6 +112,7 @@ pub fn start_for_app(fake: &[(&str, &str)]) -> Project {
     )
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn launch(
     dir: tempfile::TempDir,
     data: tempfile::TempDir,
@@ -142,18 +159,9 @@ fn launch(
                 "ROUNDUP_CLAUDE_BIN",
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/e2e/fake_claude.py"),
             )
-            .env(
-                "ROUNDUP_OPENCODE_BIN",
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/e2e/fake_opencode.py"),
-            )
-            .env(
-                "ROUNDUP_CODEX_BIN",
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/e2e/fake_codex.py"),
-            )
-            .env(
-                "ROUNDUP_AGY_BIN",
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/e2e/fake_agy.py"),
-            )
+            .env("ROUNDUP_OPENCODE_BIN", dir.path().join("opencode"))
+            .env("ROUNDUP_CODEX_BIN", dir.path().join("codex"))
+            .env("ROUNDUP_AGY_BIN", dir.path().join("agy"))
             .env_remove("CODEX_HOME")
             .env("ROUNDUP_CHANNEL_WAIT", "off")
             .envs(fake.iter().copied())
@@ -360,7 +368,7 @@ impl Project {
             cols: None,
             rows: None,
             permission_mode: None,
-            engine: None,
+            engine: Some("claude-code".into()),
             cwd: self.dir.path().to_string_lossy().into_owned(),
             prompt: None,
             name: None,

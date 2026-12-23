@@ -137,6 +137,7 @@ pub(super) struct QuietIndex {
 }
 
 pub(super) struct State {
+    pub(super) locks: Arc<crate::Locks>,
     pub(super) statuses: Mutex<HashMap<String, Status>>,
     /// OC8734a: how many times `runs` was taken to write or a Status was shown, which no store of
     /// `agents.db` sees.
@@ -165,6 +166,7 @@ impl State {
     ) -> Self {
         crate::model_listing::keep_in(&data_dir);
         Self {
+            locks: Default::default(),
             statuses: Default::default(),
             moved: AtomicU64::new(0),
             compactions_rev: AtomicU64::new(0),
@@ -221,10 +223,6 @@ pub(super) fn finished_of(rail: &rail::Rail, wire: &str) -> Result<u64, RpcError
 }
 
 impl Shared {
-    pub(super) fn rail(&self) -> MutexGuard<'_, rail::Rail> {
-        agent_lock(&self.rail).unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
     pub(super) fn undelivered_prompts(&self) -> HashMap<String, String> {
         let state = &self.rail_view;
         let revision = state.undelivered_rev.load(Ordering::Acquire);
@@ -410,7 +408,7 @@ impl Shared {
 
     pub(super) fn runs(&self) -> RunsGuard<'_> {
         RunsGuard {
-            guard: agent_lock(&self.runs).unwrap_or_else(std::sync::PoisonError::into_inner),
+            guard: self.rail_view.locks.take_runs(&self.runs),
             rail_view: &self.rail_view,
         }
     }
@@ -451,17 +449,20 @@ impl Shared {
         drafts: &HashMap<String, u32>,
         finished: u64,
     ) -> Result<RailNode, RpcError> {
+        let mut ci = None;
         // A5287: the guards of `agent.makeWorkstream` and `agent.saveAsMode`.
         if let Role::Agent(agent) = &mut node.role {
-            agent.can_make_workstream = agent.mode_prompt.is_none()
-                && node.base.parent.is_none()
-                && rail.has_conversation(crate::rail::agent_id(&node.base.id)?)?;
+            agent.can_make_workstream =
+                agent.mode_prompt.is_none() && node.base.parent.is_none() && agent.door.can_resume;
             agent.can_save_as_mode = agent.mode_prompt.is_none()
                 && matches!(
                     Launcher::load_lean(&self.rail_view.data_dir, &node.base.id),
                     Ok(Some(_))
                 );
-            agent.can_continue_here = match rail.ci_link(crate::rail::agent_id(&node.base.id)?)? {
+            if agent.place.is_some() {
+                ci = rail.ci_link(crate::rail::agent_id(&node.base.id)?)?;
+            }
+            agent.can_continue_here = match &ci {
                 Some(link) => crate::continue_ci::switched_on(rail, &link.dir)?,
                 None => false,
             };
@@ -543,10 +544,7 @@ impl Shared {
         {
             door.status = Some(status.clone());
             door.status_revision = Some(Ordinal::first());
-        } else if let Some(status) = rail
-            .ci_link(crate::rail::agent_id(id)?)?
-            .and_then(|link| link.status)
-        {
+        } else if let Some(status) = ci.and_then(|link| link.status) {
             door.status = Some(status);
             door.status_revision = Some(Ordinal::first());
         }
@@ -808,19 +806,15 @@ impl Agents {
             .rail()
             .pin(id)?
             .ok_or_else(|| invalid(format!("{} has no pin", node.name)))?;
+        if let Some(message) = crate::pin_range::refusal(&node.name, pin.facts.len(), &verdicts) {
+            return Err(invalid(message));
+        }
         let mut named = std::collections::HashSet::new();
         for verdict in &verdicts {
             if !named.insert(verdict.fact) {
                 return Err(invalid(format!(
                     "pin fact {} is named more than once",
                     verdict.fact
-                )));
-            }
-            if verdict.fact == 0 || verdict.fact as usize > pin.facts.len() {
-                return Err(invalid(format!(
-                    "pin fact {} is outside 1 to {}",
-                    verdict.fact,
-                    pin.facts.len()
                 )));
             }
             if verdict.kind != PinCheckKind::Held

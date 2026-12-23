@@ -121,6 +121,7 @@ impl Daemon {
                     .is_some_and(|who| who.kind == ActorKind::Agent)))
         .then(|| agents::call_input(&params));
         let pad_read = policy::read_pad_name(method, &params);
+        let agent_refs = policy::agent_refs(method, &params);
         // Only a method the table knows is counted, so a stream of made-up names grows nothing.
         let counted = row.is_some();
         let work = Box::pin(self.answer(conn, row, actor, method, params));
@@ -133,6 +134,10 @@ impl Daemon {
             && conn.actor.kind == ActorKind::Agent
             && self.automatic_reports()
             && !refused_while_stopping(method, err)
+            && !(err.code == code::NOT_FOUND
+                && agent_refs
+                    .iter()
+                    .any(|text| self.agents.names_removed_agent(text)))
             && !(err.code == code::NOT_FOUND
                 && pad_read
                     .as_deref()
@@ -199,6 +204,7 @@ impl Daemon {
                     Entry::Rail => self.rail_reply().await,
                     Entry::Ping => {
                         // Every guard in `route_inner` passes a ping.
+                        self.agents.wait_unlocked();
                         Ok(rpc::Reply::Json(builtin::ping_json(self)))
                     }
                     Entry::Routed => {
@@ -316,14 +322,12 @@ impl Daemon {
                 && agent.place.is_some()
             {
                 agent.takes_notes = Some(takes_notes);
-            }
-        }
-        for node in &nodes {
-            if node.parent.is_none()
-                && let Some(link) = self.agents.ci_link_of(&node.id)?
-                && let Some(dir) = link.dir
-            {
-                self.extensions.placed_if_new(&node.id, &dir);
+                if node.base.parent.is_none()
+                    && let Some(link) = self.agents.ci_link_of(&node.base.id)?
+                    && let Some(dir) = link.dir
+                {
+                    self.extensions.placed_if_new(&node.base.id, &dir);
+                }
             }
         }
         Ok(self.extensions.on_rail(nodes))
@@ -333,7 +337,7 @@ impl Daemon {
         &self,
         conn: &mut Conn,
         method: &str,
-        params: Value,
+        mut params: Value,
     ) -> Result<Value, RpcError> {
         let row = policy(method).ok_or_else(|| RpcError::method_not_found(method))?;
         let namespace = method.split('.').next().unwrap_or_default();
@@ -372,6 +376,12 @@ impl Daemon {
             .ok_or_else(|| RpcError::method_not_found(method))?;
         match row.gate {
             Gate::Workstream => self.require_workstream(&params).await?,
+            Gate::OwnWorkstream => {
+                if conn.actor.kind == ActorKind::Agent {
+                    params = self.board_home_of(&conn.actor, params).await?;
+                }
+                self.require_workstream(&params).await?;
+            }
             Gate::Owner => self.require_owner(&params).await?,
             Gate::UserOrAsker => self.require_user_or_asker(&conn.actor, &params)?,
             Gate::Terminal | Gate::ChildRead => {
@@ -396,7 +406,7 @@ impl Daemon {
             Gate::Open => self.guard_terminal_open(&conn.actor, &params)?,
             Gate::RouteSet => self.guard_route_set(&conn.actor, &params)?,
             Gate::TerminalResize => {
-                self.guard_terminal_read(&conn.actor, false, &params)
+                self.guard_terminal(&conn.actor, false, &params, true)
                     .await?;
                 if conn.actor.kind == ActorKind::User
                     && let Some(phone) = self.phone.get()
@@ -479,6 +489,9 @@ impl Daemon {
         } else {
             None
         };
+        if let Some(first) = self.resent_after_restart(conn, row.after, &params)? {
+            return first;
+        }
         let ctx = self.ctx(conn.actor.clone());
         if row.after == After::PromptQueue
             && params.get("id").and_then(Value::as_str).is_some_and(|id| {
@@ -517,7 +530,11 @@ impl Daemon {
             After::PromptQueue
                 if let Err(refused) = &outcome
                     && refused.code == code::NOT_ACCEPTED
-                    && refused.message.contains(agents::TYPED_NOTE) =>
+                    && refused
+                        .message
+                        .lines()
+                        .next()
+                        .is_some_and(|line| line.contains(agents::TYPED_NOTE)) =>
             {
                 return self.hold_typed_prompt(conn, &params, refused).await;
             }

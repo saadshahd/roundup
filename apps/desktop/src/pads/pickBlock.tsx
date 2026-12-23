@@ -6,7 +6,7 @@ import type { ToggleChoice } from "../ui/ToggleChoices";
 import { DeliveryLine } from "./blockSend";
 import type { BlockPick, BlockSend, Delivery } from "./blockSend";
 import { copy } from "./copy";
-import { showUnreadable } from "./visualBlocks";
+import { element, showUnreadable } from "./visualBlocks";
 import type { VisualKind, VisualMount } from "./visualBlocks";
 
 type PickOption = { letter: string; caption: string; kind: string; body: string };
@@ -15,10 +15,8 @@ type Parsed = { agent: string | null; options: PickOption[] } | { error: string 
 
 const FENCE = /^(`{3,}|~{3,})\s*(\S*)\s*$/;
 
-/** A table's `|---|---|` line, which draws no row. */
 const isRule = (line: string) => line.includes("-") && /^\s*\|?[\s:|-]+\|?\s*$/.test(line);
 
-/** The option's content as one block: a fence (its info string is the kind) or a table. */
 const contentOf = (content: string): { kind: string; body: string } | null => {
   const lines = content.split("\n");
   const open = FENCE.exec(lines[0] ?? "");
@@ -36,7 +34,6 @@ const contentOf = (content: string): { kind: string; body: string } | null => {
   return lines.every((line) => line.trim().startsWith("|")) && !lines.every(isRule) ? { kind: "table", body: content } : null;
 };
 
-/** PK1: the block's text as 2 to 6 options, or the first failure in words. */
 export const readPick = (text: string): Parsed => {
   const lines = text.split("\n");
   const agent = /^agent:\s*(.+?)\s*$/.exec(lines[0] ?? "")?.[1] ?? null;
@@ -68,16 +65,6 @@ export const readPick = (text: string): Parsed => {
   return { agent, options };
 };
 
-const element = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, className?: string, text?: string) => {
-  const node = document.createElement(tag);
-
-  if (className) node.className = className;
-
-  if (text !== undefined) node.textContent = text;
-
-  return node;
-};
-
 const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
 
 const tableOf = (body: string) => {
@@ -93,7 +80,6 @@ const tableOf = (body: string) => {
   return table;
 };
 
-/** PK1 to PK3, PK10: the options of a `pick` block in one row, one click picks and sends, a click on another changes the pick. `kinds` draws each option's content as the Pad draws it alone. */
 export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: BlockSend, record?: BlockPick): VisualMount => (host, { text, place }) => {
   const parsed = readPick(text);
 

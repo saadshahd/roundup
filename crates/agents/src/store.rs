@@ -63,11 +63,13 @@ impl Agents {
             }
         }
         let launcher = launcher.with_read_cache(dir);
-        let mut rail = rail::Rail::open(&dir.join(if dir.join("project.db").exists() {
+        let db = dir.join(if dir.join("project.db").exists() {
             "project.db"
         } else {
             "agents.db"
-        }))?;
+        });
+        let mut rail = rail::Rail::open(&db)?;
+        git.keep_facts(&db);
         let enrolled = rail.get_prepared()?.enrolled;
         git.set_enrolled(&enrolled.iter().map(PathBuf::from).collect::<Vec<_>>());
         git.set_host(Arc::clone(&terminals) as Arc<dyn worktree::Machines>);
@@ -176,7 +178,7 @@ impl Agents {
                 spares: Default::default(),
                 worktree_holds: Default::default(),
                 steer_bound: events::bound_from_env("ROUNDUP_STEER_BOUND_MS", STEER_BOUND),
-                receipt_bound: crate::RECEIPT_BOUND,
+                receipt_bound: events::bound_from_env("ROUNDUP_RECEIPT_BOUND_MS", RECEIPT_BOUND),
                 first_prompt_bound: events::bound_from_env(
                     "ROUNDUP_FIRST_PROMPT_BOUND_MS",
                     crate::FIRST_PROMPT_BOUND,
@@ -191,17 +193,11 @@ impl Agents {
                     before_steer: None,
                     interrupt_bound: interrupt_bound_from_env(),
                 },
-                events: events::State {
-                    observed: Default::default(),
-                    foreign_starts: Default::default(),
-                    table_reads: Default::default(),
-                    retry_ends: Default::default(),
-                    channel_deadline: channel_deadline_from_env(),
-                    inbox: Default::default(),
-                    stop_model: Arc::new(launcher.stop_judge()),
-                    links_model: Arc::new(launcher.links_call()),
-                    links: Default::default(),
-                },
+                events: events::State::new(
+                    channel_deadline_from_env(),
+                    Arc::new(launcher.stop_judge()),
+                    Arc::new(launcher.links_call()),
+                ),
                 scan: Scan::new(scan_interval_from_env()),
                 wiring,
             }),
@@ -452,12 +448,14 @@ impl Agents {
         notes: &[claude_code::inbox::Entry],
     ) -> Result<(), contracts::agent::Inbox> {
         let launcher = self.inbox_launcher(id);
-        let runs = self.shared.runs();
+        let mut runs = self.shared.runs();
         let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
         let read_to = self.shared.events.inbox.read_to(id);
-        launcher.inbox_write(id, notes, yolo).inspect_err(|state| {
-            self.shared.events.inbox.set(id, *state);
-        })?;
+        crate::steer::inbox_write_lined(&launcher, &mut runs, id, notes, yolo).inspect_err(
+            |state| {
+                self.shared.events.inbox.set(id, *state);
+            },
+        )?;
         let attempt = matches!(runs.slot(id), Some(Slot::Running(_)))
             .then(|| runs.slot(id).map(|slot| slot.attempt().to_string()))
             .flatten();
@@ -743,17 +741,11 @@ pub(super) mod tests {
                 before_steer: None,
                 interrupt_bound: crate::INTERRUPT_BOUND,
             },
-            events: events::State {
-                observed: Default::default(),
-                foreign_starts: Default::default(),
-                table_reads: Default::default(),
-                retry_ends: Default::default(),
-                channel_deadline: crate::CHANNEL_DEADLINE,
-                inbox: Default::default(),
-                stop_model: Arc::new(crate::stop_judge::Absent),
-                links_model: Arc::new(crate::links::Absent),
-                links: Default::default(),
-            },
+            events: events::State::new(
+                crate::CHANNEL_DEADLINE,
+                Arc::new(crate::stop_judge::Absent),
+                Arc::new(crate::links::Absent),
+            ),
             scan: crate::Scan::new(crate::SCAN_INTERVAL),
             wiring: crate::Quiet::default().shared(),
         });
@@ -864,17 +856,11 @@ pub(super) mod tests {
                 before_steer: None,
                 interrupt_bound: crate::INTERRUPT_BOUND,
             },
-            events: events::State {
-                observed: Default::default(),
-                foreign_starts: Default::default(),
-                table_reads: Default::default(),
-                retry_ends: Default::default(),
-                channel_deadline: crate::CHANNEL_DEADLINE,
-                inbox: Default::default(),
-                stop_model: Arc::new(crate::stop_judge::Absent),
-                links_model: Arc::new(crate::links::Absent),
-                links: Default::default(),
-            },
+            events: events::State::new(
+                crate::CHANNEL_DEADLINE,
+                Arc::new(crate::stop_judge::Absent),
+                Arc::new(crate::links::Absent),
+            ),
             scan: crate::Scan::new(crate::SCAN_INTERVAL),
             wiring: crate::Quiet::default().shared(),
         })
@@ -977,17 +963,11 @@ pub(super) mod tests {
                 before_steer: None,
                 interrupt_bound: crate::INTERRUPT_BOUND,
             },
-            events: events::State {
-                observed: Default::default(),
-                foreign_starts: Default::default(),
-                table_reads: Default::default(),
-                retry_ends: Default::default(),
-                channel_deadline: crate::CHANNEL_DEADLINE,
-                inbox: Default::default(),
-                stop_model: Arc::new(crate::stop_judge::Absent),
-                links_model: Arc::new(crate::links::Absent),
-                links: Default::default(),
-            },
+            events: events::State::new(
+                crate::CHANNEL_DEADLINE,
+                Arc::new(crate::stop_judge::Absent),
+                Arc::new(crate::links::Absent),
+            ),
             scan: crate::Scan::new(crate::SCAN_INTERVAL),
             wiring: crate::Quiet::default().shared(),
         });

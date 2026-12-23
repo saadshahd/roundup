@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use contracts::agent::{CompareTarget, FileComparison, OwnedGroup, OwnedGroupKey};
 use rpc::RpcError;
 
+use super::landed::{checkout_of, main_checkout};
 use super::{Git, Worktree, failed, invalid};
 
 /// A repository's main checkout and the checkout of one of its git worktrees (`top`), keyed to the
@@ -169,7 +170,7 @@ impl Git {
     /// no Worktree keeps the Agent's branch apart, so its committed writes still list.
     fn shared_start(&self, top: &Path, starts: &[(PathBuf, String)]) -> Option<String> {
         let start = starts.iter().find(|(each, _)| each == top)?.1.clone();
-        (self.common_root(top).as_deref() == Some(top)).then_some(start)
+        (main_checkout(top).as_deref() == Some(top)).then_some(start)
     }
 
     /// U8041a: for an Agent that started before starts were recorded, the commit `branch` stood at
@@ -205,7 +206,7 @@ impl Git {
         let mut tops = HashMap::new();
         edits.iter().rev().find_map(|edit| {
             let (top, _) = self.locate(Path::new(edit), &mut tops)?;
-            let linked = self.common_root(&top).is_some_and(|common| common != top);
+            let linked = main_checkout(&top).is_some_and(|common| common != top);
             (linked && top.is_dir()).then_some(top)
         })
     }
@@ -219,7 +220,7 @@ impl Git {
             if let Some((top, rel)) = self.locate(Path::new(edit), &mut tops) {
                 let common = commons
                     .entry(top.clone())
-                    .or_insert_with(|| self.common_root(&top).unwrap_or_else(|| top.clone()))
+                    .or_insert_with(|| main_checkout(&top).unwrap_or_else(|| top.clone()))
                     .clone();
                 sites.entry((common, top)).or_default().insert(rel);
             }
@@ -238,11 +239,7 @@ impl Git {
         let parent = path.ancestors().skip(1).find(|dir| dir.is_dir())?;
         let top = tops
             .entry(parent.to_path_buf())
-            .or_insert_with(|| {
-                self.run(parent, &["rev-parse", "--show-toplevel"])
-                    .ok()
-                    .and_then(|top| std::fs::canonicalize(top).ok())
-            })
+            .or_insert_with(|| checkout_of(parent))
             .clone()?;
         let dir = std::fs::canonicalize(parent).ok()?;
         let rel = if parent == path.parent()? {
@@ -255,21 +252,7 @@ impl Git {
         Some((top, rel))
     }
 
-    /// The main checkout of the repository `top` belongs to, shared by all its git worktrees.
-    fn common_root(&self, top: &Path) -> Option<PathBuf> {
-        let common = self
-            .run(
-                top,
-                &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-            )
-            .ok()?;
-        let common = std::fs::canonicalize(common).ok()?;
-        (common.file_name()? == ".git")
-            .then(|| common.parent().map(Path::to_path_buf))
-            .flatten()
-    }
-
-    /// The repository's default branch: `origin/HEAD`, else `main`, else `master`.
+    /// The repository's default branch: `origin/HEAD`, else `main`, else `master`, local then on `origin`.
     pub(super) fn default_branch(&self, top: &Path) -> Option<(String, String)> {
         if let Ok(full) = self.run(
             top,
@@ -279,10 +262,19 @@ impl Git {
         {
             return Some((name.to_owned(), full));
         }
-        ["main", "master"].iter().find_map(|name| {
-            self.commit_at(top, &format!("refs/heads/{name}"))
-                .map(|_| ((*name).to_owned(), (*name).to_owned()))
-        })
+        ["main", "master"]
+            .iter()
+            .find_map(|name| {
+                self.commit_at(top, &format!("refs/heads/{name}"))
+                    .map(|_| ((*name).to_owned(), (*name).to_owned()))
+            })
+            .or_else(|| {
+                ["main", "master"].iter().find_map(|name| {
+                    let full = format!("origin/{name}");
+                    self.commit_at(top, &format!("refs/remotes/{full}"))
+                        .map(|_| ((*name).to_owned(), full))
+                })
+            })
     }
 
     fn owned_group(

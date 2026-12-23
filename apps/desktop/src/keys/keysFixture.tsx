@@ -13,10 +13,8 @@ import { ToastHost } from "../testing/toastHost";
 import { Pane } from "../terminal/Pane";
 import type { EmulatorFactory } from "../terminal/emulator";
 
-/** What else to mount alongside the Rail and `Keys`: a Pane (an `EmulatorFactory` gives it a focusable screen) or the DrawerHost. */
 type KeysNeighbors = { pane?: EmulatorFactory; drawer?: boolean };
 
-/** The Rail on a fake Daemon whose tree is `tree`, as `railFixture`'s `mountRail` sets up for U31 and U32. */
 export const mountKeys = async (tree: RailNode[], neighbors: KeysNeighbors = {}) => {
   const app = createFakeApp();
   app.handlers["rail.tree"] = () => tree;
@@ -46,7 +44,6 @@ export const mountKeys = async (tree: RailNode[], neighbors: KeysNeighbors = {})
 };
 
 
-/** Isolated registry consumer: the menu retains dismissal and focus return; the Drawer binds only its own Escape. */
 export const mountRegistryLayers = (reverse: boolean, nested: boolean, editors = false) => {
   const [drawerOpen, setDrawerOpen] = createSignal(true);
   const [dialogOpen, setDialogOpen] = createSignal(false);
@@ -102,7 +99,6 @@ export const mountRegistryLayers = (reverse: boolean, nested: boolean, editors =
     {reverse && <Top />}
     {nested ? <main><section aria-label="Drawer region"><Drawer /></section></main> : <section aria-label="Drawer region"><Drawer /></section>}
     {!reverse && <Top />}
-    {/* ui-sdk renders a popup beside its trigger unless it is given a container: the menu mounts here so the top layer is no DOM descendant of the Drawer below it. */}
     <div ref={setLayers} data-registry-layers />
   </div>, { container: document.body });
 };

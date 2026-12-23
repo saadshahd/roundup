@@ -1,12 +1,9 @@
-//! A4452c: Mode restarts retain the root Agent and A35's input reservation.
 use crate::*;
 use contracts::agent::ModeRestartParams;
 use contracts::agent::{NodeKind, RailNode};
 use messages::restart::SessionRestart;
 
 impl Daemon {
-    /// A7494a: start the nested Mode that `agent.spawn` saved, through the same reservation as a
-    /// Restart, so its first prompt is typed once.
     pub(crate) async fn start_nested_mode(
         &self,
         saved: serde_json::Value,
@@ -37,7 +34,6 @@ impl Daemon {
             .iter()
             .find(|n| n.id == p.id)
             .ok_or_else(|| RpcError::not_found(&p.id))?;
-        // A7494c: a nested Mode restarts as a root Mode does.
         let under_root = node.parent.as_deref().is_none_or(|parent| {
             nodes
                 .iter()
@@ -59,10 +55,7 @@ impl Daemon {
             .get()
             .ok_or_else(|| RpcError::internal("Messages unavailable"))?;
         let key = format!("mode:{}", p.request);
-        // A retry reads the originally reserved text, even after the setting has changed.
         if messages.session_restart(&p.id, &key)?.is_none() {
-            // U7191d: this Restart stops the old program first, so a hold another key left guards
-            // nothing; it ends here, whether it came from a failure, an App reload or a Daemon restart.
             messages.take_over_restart(&p.id, &key).await?;
             messages
                 .reserve_restart(&p.id, &key, node.mode_prompt().as_deref())
@@ -72,21 +65,23 @@ impl Daemon {
             .session_restart(&p.id, &key)?
             .ok_or_else(|| RpcError::conflict("restart not reserved"))?;
         if matches!(state, SessionRestart::Reserved) {
-            let bound = self.agents.mode_start_bound(&p.id, p.engine.as_deref());
+            let bound = self.agents.mode_start_bound();
             self.agents
                 .stop_before_restart(actor.clone(), &p.id)
                 .await?;
             messages.set_session_restart(&p.id, &key, SessionRestart::Starting)?;
             let fresh = match self
                 .agents
-                .restart_mode(&self.ctx(actor.clone()), &p, bound)
+                .restart_mode(
+                    &self.ctx(actor.clone()),
+                    &p,
+                    prompt.as_deref().unwrap_or_default(),
+                    bound,
+                )
                 .await
             {
                 Ok(fresh) => fresh,
                 Err(error) => {
-                    // The lifecycle result confirms cleanup; an interrupted/unknown launch
-                    // keeps Starting. Any other failure typed nothing: the hold goes back to
-                    // Reserved with its original prompt (A4665), and a new Restart takes it over.
                     if error.code != code::UNKNOWN_OUTCOME {
                         messages.set_session_restart(&p.id, &key, SessionRestart::Reserved)?;
                     }
@@ -111,8 +106,6 @@ impl Daemon {
                     },
                 )?;
                 if let Err(error) = self.agents.mode_prompt(&p.id, attempt, prompt).await {
-                    // U7191d: only an unknown outcome may have typed; any other failure typed
-                    // nothing, so the hold frees at once.
                     if error.code != code::UNKNOWN_OUTCOME {
                         messages.free_restart(&p.id, &key).await?;
                     }
@@ -154,7 +147,6 @@ impl Daemon {
             .ok_or_else(|| RpcError::not_found(p.id))
     }
 
-    /// U7191f: the Agent, its Attempt and its Terminal's herdr-core address.
     fn failure_subject(&self, node: &RailNode, attempt: Option<&str>) -> String {
         let (id, name) = (&node.id, &node.name);
         let terminal = node
@@ -167,8 +159,6 @@ impl Daemon {
         )
     }
 
-    /// U7191f: `error` naming the Agent, its Terminal address and the core error code, with one
-    /// line in the Daemon's log.
     fn named_failure(
         &self,
         node: &RailNode,
@@ -186,7 +176,6 @@ impl Daemon {
     }
 }
 
-/// The herdr-core error code (`core_closed`, `core_silent`, ...) a message carries.
 fn core_code(message: &str) -> Option<&str> {
     let start = message.find("core_")?;
     let rest = &message[start..];

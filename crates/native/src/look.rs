@@ -1,6 +1,3 @@
-//! U5959: the platform-free description of a native menu row.
-
-/// The Kind Glyph tones of `apps/desktop/src/ink/glyph.ts` (`tokens.css`, `--amber`, `--red`, `--accent`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     Amber,
@@ -24,11 +21,9 @@ impl Tone {
     }
 }
 
-/// How one native row looks; the index matches the Muda item at the same position.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Look {
     Plain,
-    /// A grey system section header.
     Head,
     Agent {
         subtitle: String,

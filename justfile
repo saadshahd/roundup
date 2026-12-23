@@ -26,10 +26,11 @@ lint-repo:
     python3 packages/lint/setup.py web
     python3 packages/lint/scan.py web
 
-[private]
+[private, positional-arguments]
 if-changed base paths +cmd:
     #!/usr/bin/env bash
     set -euo pipefail
+    shift 2
     if [ -n "{{base}}" ]; then
         mb=$(git merge-base {{quote(base)}} HEAD 2>/dev/null || echo {{quote(base)}})
         if [ -z "$(git diff --name-only "$mb" HEAD -- {{paths}})" ] && [ -z "$(git ls-files --others --exclude-standard -- {{paths}})" ]; then
@@ -37,12 +38,13 @@ if-changed base paths +cmd:
             exit 0
         fi
     fi
-    exec {{cmd}}
+    exec "$@"
 
-[private]
+[private, positional-arguments]
 if-rust base +cmd:
     #!/usr/bin/env bash
     set -euo pipefail
+    shift
     if [ -n "{{base}}" ]; then
         crates=$(python3 loop/affected.py rust {{quote(base)}})
         if [ -z "$crates" ]; then
@@ -50,7 +52,7 @@ if-rust base +cmd:
             exit 0
         fi
     fi
-    exec {{cmd}}
+    exec "$@"
 
 # The Rust checks that run no test binary; CI runs them in the `lint` job (L89).
 [script('loop/keep-going.sh')]
@@ -64,7 +66,7 @@ lint-rust base="": lint-repo
     just clippy {{quote(base)}}
     just if-rust {{quote(base)}} cargo machete crates apps/desktop/src-tauri
     just if-rust {{quote(base)}} bash -c 'python3 packages/lint/setup.py rust && python3 packages/lint/scan.py rust'
-    just if-changed {{quote(base)}} "loop packages/lint" python3 loop/lint-repo.test.py
+    just if-changed {{quote(base)}} "justfile loop packages/lint" python3 loop/lint-repo.test.py
     just if-changed {{quote(base)}} "loop/affected.py loop/affected.test.py .config/nextest.toml" python3 loop/affected.test.py
     just if-changed {{quote(base)}} "loop/cache-sweep.py loop/cache-sweep.test.py" python3 loop/cache-sweep.test.py
     just if-changed {{quote(base)}} "loop/carry.py loop/carry.test.py" python3 loop/carry.test.py
@@ -173,7 +175,7 @@ lint-web base="":
     & just packages typecheck
     loop/rules.sh scenario-ids
     loop/rules.sh principle-gates
-    test -z "$(find .claude/skills -xtype l)"
+    broken=$(find -L .claude/skills -type l); test -z "$broken" || { echo "broken skill link: $broken"; exit 1; }
     just lint-oxlint {{quote(base)}}
     pnpm lint:styles
     pnpm typecheck

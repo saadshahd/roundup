@@ -1,4 +1,3 @@
-// U7283a: first, so the list loads before any component imports its own sheet.
 import "../sheets";
 import { Menu } from "../ui/Menu";
 import type { MenuItem } from "../app/seam";
@@ -30,15 +29,12 @@ import "./todoWorstCase.styles.css";
 declare global {
   interface Window {
     __fake: Controls;
-    /** U6244: the Rail has no Overview row, so a lane clears the selection through the open Project. */
     __select: (id: string | null) => void;
     __question: typeof questionProbe;
     __terminals: Map<string, Emulator>;
-    /** U463: cancel only the next isolated choice; no caller-supplied path. */
     __firstRun?: { cancelNextChoice: () => void };
     __checks: () => Checks;
     __axe: () => Promise<AxeResult>;
-    /** Solid's `flush`: a lane that holds the page's microtasks runs the update a write queued, as a synchronous one would. */
     __flush: () => void;
   }
 }
@@ -54,8 +50,6 @@ if (!root) throw new Error("harness.html has no #root element");
 
 const query = new URLSearchParams(location.search);
 
-// N5467b's isolated native boundary fixture uses the official plugin JS adapter and
-// production gate. This in-memory map makes no native filesystem claim.
 if (query.has("storage-recovery")) {
   const disk = new Map<string, unknown>();
   let cache = new Map<string, unknown>();
@@ -99,7 +93,6 @@ const mount = (app: AppSeam) => {
     window.__fake.app.opened.project = { ...source, name: "Payments and reconciliation workspace" };
   }
 
-  // Chromium has no native host menu; expose that same seam with the installed Ark primitive.
   const [nativeMenu, setNativeMenu] = createSignal<{ items: MenuItem[]; x: number; y: number; answer: (id: string | null) => void } | null>(null);
 
   if (query.get("menu") === "1") app.showContextMenu = (items, x, y) => new Promise(resolve => setNativeMenu({ items, x, y, answer: resolve }));
@@ -119,7 +112,6 @@ const mount = (app: AppSeam) => {
   window.__terminals = new Map();
   const requested = new Set<string>();
 
-  // The query is read once: prepareIdle runs in an effect, which owns no computation.
   const inspection = (open: import("../state/connectedProject").ConnectedProject) => {
     if (query.get("tabs") === "1") open.showView("terminal-tabs");
   };
@@ -169,7 +161,6 @@ window.__axe = () => runAxe();
 window.__flush = flush;
 
 if (query.get("daemon") === "1") {
-  // `just harness-real` (U144): the same App on a running `rupd`, so there is no `window.__fake`.
   if (query.get("seed") === "first-run") {
     let cancel = false;
 

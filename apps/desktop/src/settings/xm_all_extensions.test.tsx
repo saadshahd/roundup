@@ -5,11 +5,11 @@ import { ConnectedProjectContext } from "../state/connectedProject";
 import { ToastHost } from "../testing/toastHost";
 import { mountRail, railCallsTo, settled } from "../rail/railFixture";
 import { copy } from "./copy";
-import { AllExtensions } from "./AllExtensions";
+import { AllExtensions, createExtensionRows } from "./AllExtensions";
 
 afterEach(cleanup);
 
-const row = (over: Partial<ExtensionRow>): ExtensionRow => ({ dir: "really", name: "really", source: "bundled", version: "0.1.0", on: false, chosen: true, ...over });
+const row = (over: Partial<ExtensionRow>): ExtensionRow => ({ dir: "really", name: "really", source: "bundled", version: "0.1.0", on: false, chosen: true, appWide: false, ...over });
 
 const addButton = (index: number) => {
   const found = screen.getAllByRole("button", { name: copy.addExtension })[index];
@@ -30,7 +30,9 @@ const mount = async (rows: ExtensionRow[]) => {
   mounted.app.handlers["extension.update"] = () => first;
   mounted.app.handlers["extension.remove"] = () => null;
 
-  render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}><AllExtensions connection={mounted.connected} /></ConnectedProjectContext></ToastHost>);
+  const Listed = () => <AllExtensions connection={mounted.connected} extensions={createExtensionRows(() => mounted.connected)} />;
+
+  render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}><Listed /></ConnectedProjectContext></ToastHost>);
   await screen.findByText(first.name);
 
   const answer = async (accepted: boolean) => {
@@ -103,4 +105,34 @@ it("xm10_reset_a_bundled_extension_leaves_it_listed_and_off", async () => {
 
   await waitFor(() => expect(railCallsTo(app, "extension.remove")).toEqual([{ dir: "really" }]));
   expect(asked.title).toBe(copy.resetTitle("really"));
+});
+
+it("xm27_an_installed_extension_row_holds_a_switch_that_calls_set_on", async () => {
+  const { app } = await mount([row({ dir: "needs-me", name: "needs-me", source: "installed", on: false }), row({ on: true })]);
+  const calls: unknown[] = [];
+
+  app.handlers["extension.setOn"] = params => { calls.push(params);
+
+ return { waiting: [] }; };
+
+  const off = screen.getByRole("switch", { name: "needs-me" });
+  const bundled = screen.getByRole("switch", { name: "really" });
+
+  expect(off.getAttribute("aria-checked")).toBe("false");
+  expect(bundled.getAttribute("aria-checked")).toBe("true");
+  expect(screen.queryByText(/Turned off/)).toBeNull();
+
+  fireEvent.click(off);
+  await waitFor(() => expect(calls).toEqual([{ dir: "needs-me", on: true }]));
+});
+
+it("xm27_a_failed_set_on_leaves_the_switch_and_shows_the_error", async () => {
+  const { app } = await mount([row({ dir: "needs-me", name: "needs-me", source: "installed", on: false })]);
+
+  app.handlers["extension.setOn"] = () => { throw new Error("needs-me cannot turn on"); };
+
+  fireEvent.click(screen.getByRole("switch", { name: "needs-me" }));
+
+  await screen.findByText(/needs-me cannot turn on/);
+  expect(screen.getByRole("switch", { name: "needs-me" }).getAttribute("aria-checked")).toBe("false");
 });

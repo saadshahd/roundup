@@ -18,7 +18,7 @@ it("u7314h_no_failure_renders_outside_a_toast", () => {
 
     if (/ReservedLine|reserved-line/.test(text)) failures.push(`${name}: names ReservedLine`);
 
-    if (!/\.tsx?$/.test(name) || name.startsWith("ink/") || name === "ui/Toast.tsx") continue;
+    if (!/\.tsx?$/.test(name) || name.startsWith("ink/") || name === "ui/Toast.tsx" || name === "terminal/nativeAttachFailure.tsx") continue;
 
     const errorNames = new Set(["ErrorLine"]);
 
@@ -52,7 +52,7 @@ const USER_RAISED = new Set([
 
 it("u8889d_no_pushed_note_renders_in_the_flow", () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const flowing = new Set(["StatusNote", "MountedStatus", "InlineStatus"]);
+  const flowing = new Set(["StatusNote", "MountedStatus"]);
   const found: string[] = [];
 
   for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {

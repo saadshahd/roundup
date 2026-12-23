@@ -14,9 +14,7 @@ import { createSavedFailure } from "./EditableText";
 
 const ids = (list: number[]) => [...list].sort((a, b) => a - b).map((id) => `#${id}`).join(", ");
 
-/** U3728: one past-tense line per change made, the actor named only when it is not the user. */
-const lines = (change: Change, agentName: (id: string) => string, now: number): string[] => {
-  const { before, after } = change;
+const contentLines = ({ before, after }: Change): string[] => {
   const text: string[] = [];
 
   if (!before) text.push(copy.changeCreated(after.title));
@@ -26,36 +24,45 @@ const lines = (change: Change, agentName: (id: string) => string, now: number): 
 
   if (before && before.done !== after.done) text.push(after.done ? copy.changeDone : copy.changeReopened);
 
+  return text;
+};
+
+const blockerLines = ({ before, after }: Change): string[] => {
   const added = after.blockers.filter((id) => !before?.blockers.includes(id));
   const removed = before?.blockers.filter((id) => !after.blockers.includes(id)) ?? [];
+  const text: string[] = [];
 
   if (added.length) text.push(copy.changeWaitsOn(ids(added)));
 
   if (removed.length) text.push(copy.changeStoppedWaitingOn(ids(removed)));
 
+  return text;
+};
+
+const ownerLines = ({ before, after }: Change, agentName: (id: string) => string): string[] => {
   const ownerId = (owner: Change["after"]["owner"]) => (owner ? `${owner.kind}:${owner.id}` : null);
 
-  if (ownerId(before?.owner ?? null) !== ownerId(after.owner) && (before || after.owner)) {
-    text.push(after.owner ? copy.changeAssigned(after.owner.kind === "agent" ? agentName(after.owner.id) : copy.me) : copy.changeUnassigned);
-  }
+  if (ownerId(before?.owner ?? null) === ownerId(after.owner) || (!before && !after.owner)) return [];
 
-  // T26: a hand-off is the Daemon's, so its line names the Agent handed to, not the writer.
+  return [after.owner ? copy.changeAssigned(after.owner.kind === "agent" ? agentName(after.owner.id) : copy.me) : copy.changeUnassigned];
+};
+
+const lines = (change: Change, agentName: (id: string) => string, now: number): string[] => {
+  const text = [...contentLines(change), ...blockerLines(change), ...ownerLines(change, agentName)];
+
   if (change.handed) text.push(copy.changeHandedTo(agentName(change.handed.id)));
 
   const actor = change.actor && change.actor.kind !== "user" && !change.handed ? agentName(change.actor.id) : null;
 
   const named = actor ? text.map((line) => copy.changeByActor(line, actor)) : text;
 
-  // History recorded before the Daemon kept a time has none to show.
   return change.changed_at === null ? named : named.map((line) => copy.changeAt(line, copy.commentTime(change.changed_at!, now)));
 };
 
-/** Deleting a blocker changes surviving Todos' history without changing their own fields in that Event. */
 const changesHistory = (event: Event, id: number) =>
   (event.name === "todo.updated" || event.name === "todo.unblocked") && event.data.id === id
   || (event.name === "todo.restored" || event.name === "todo.deleted") && event.data.id !== id;
 
-/** History loads with the Drawer, but entries render and the read is sent only once the user opens the line. */
 export const createTodoHistory = (props: { id: number; saved?: (() => number) | undefined; onCapture?: ((change: Change | undefined) => void) | undefined; exposed: () => boolean }) => {
   const { app, events, drawer, rail, now } = useConnectedProject();
   const content = untrack(drawer.content);
@@ -64,7 +71,6 @@ export const createTodoHistory = (props: { id: number; saved?: (() => number) | 
   const loaded = () => history.error() ? undefined : history.reply();
   const firstSeq = createMemo<number | null>(previous => previous ?? loaded()?.changes.at(-1)?.seq ?? (loaded() ? 0 : null));
 
-  // The opened section reads the entries it showed on opening, once per Drawer: closing it again does not read twice.
   const opened = createMemo<boolean>(previous => previous || props.exposed() && drawer.content() === content);
 
   const read = createReply(
@@ -91,7 +97,6 @@ export const createTodoHistory = (props: { id: number; saved?: (() => number) | 
     if (changesHistory(event, props.id)) history.refetch();
   }));
 
-  // U7310d: a failed read or copy shows as a toast.
   createMessageToast({ started: true, get message() { return copyFailure() ?? failure(); }, dismiss: () => { failCopy(null); dismiss(problem()); }, recover: { run: () => { history.refetch(); read.refetch(); }, label: copy.retryHistory } });
 
   return {

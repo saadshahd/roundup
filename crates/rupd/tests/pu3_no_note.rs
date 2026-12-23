@@ -1,43 +1,21 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-use std::os::unix::fs::PermissionsExt;
+use crate::in_process;
+use in_process::{HOLDS_ITS_TERMINAL, Served};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use rpc::Client;
 use serde_json::json;
-use tokio::net::UnixListener;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn pu3_an_agent_that_writes_no_note_keeps_running() {
     let dir = tempfile::tempdir().unwrap();
     let project = dir.path();
-    let fake = project.join("fake-claude");
-    std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile read line; do :; done\n").unwrap();
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let rup = project.join("rup");
-    std::fs::write(&rup, "").unwrap();
-    let launcher = agents::claude_code::Launcher::new(
-        fake.to_str().unwrap(),
-        project.join("claude.json"),
-        rup,
-        None,
-    );
     let now = Arc::new(AtomicI64::new(1));
     let clock = Arc::clone(&now);
-    let (daemon, watchers) = rupd::test_support::daemon_with_clock(
-        project,
-        &project.join("data"),
-        launcher,
-        move || clock.load(Ordering::SeqCst),
-    );
-    let daemon = Arc::new(daemon);
-    let socket = project.join("rupd.sock");
-    let _server = tokio::spawn(rupd::serve(
-        UnixListener::bind(&socket).unwrap(),
-        Arc::clone(&daemon),
-        watchers,
-    ));
-    let mut client = Client::connect(&socket).await.unwrap();
+    let served = Served::start(project, HOLDS_ITS_TERMINAL, move || {
+        clock.load(Ordering::SeqCst)
+    })
+    .await;
+    let mut client = served.client;
     client.request("events.subscribe", ()).await.unwrap();
     let node = client
         .request("agent.spawn", json!({"name":"worker","cwd":project}))

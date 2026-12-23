@@ -1,6 +1,3 @@
-//! A5168a to A5168d: the GitHub tools. Each runs the `gh` on the Daemon's `PATH` in the Project's
-//! folder with the Daemon's own environment, so the owner's login decides what it may do.
-
 use contracts::ActorKind;
 use contracts::github::{
     BranchParams, BranchRules, Issue, Number, Pr, PrCreateParams, PrCreated, SetBodyParams, State,
@@ -27,8 +24,43 @@ fn number(value: i32) -> Result<String, RpcError> {
     Ok(value.to_string())
 }
 
-/// A5168c: `gh`'s first stderr line, at most 200 bytes, with the value of any secret-looking
-/// environment variable and any header line left out.
+pub(crate) fn pr_alias(method: &str, mut params: Value) -> Result<Value, RpcError> {
+    if !matches!(
+        method,
+        "github.prGet" | "github.prSetBody" | "github.prReady" | "github.prAutoMerge"
+    ) {
+        return Ok(params);
+    }
+    let Some(map) = params.as_object_mut() else {
+        return Ok(params);
+    };
+    let alias = map.remove("pr");
+    if map.contains_key("number") {
+        return Ok(params);
+    }
+    let parsed = match alias {
+        None => {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                "number is required: it is the PR's number, a positive integer",
+            ));
+        }
+        Some(Value::Number(n)) => n.as_i64(),
+        Some(Value::String(s)) => s.trim().parse::<i64>().ok(),
+        Some(_) => None,
+    };
+    match parsed.filter(|n| (1..=i64::from(i32::MAX)).contains(n)) {
+        Some(n) => {
+            map.insert("number".into(), Value::from(n));
+            Ok(params)
+        }
+        None => Err(RpcError::new(
+            code::INVALID_PARAMS,
+            "pr must be a positive integer",
+        )),
+    }
+}
+
 fn first_line(stderr: &str) -> String {
     first_line_hiding(stderr, secret_values())
 }
@@ -79,7 +111,6 @@ pub(crate) async fn gh(
     run(&program(), dir, args, stdin).await
 }
 
-/// HU97: `gh` acting as the bearer of `token`, which is set in `gh`'s environment only.
 pub(crate) async fn gh_as(
     token: &str,
     dir: &std::path::Path,
@@ -89,7 +120,6 @@ pub(crate) async fn gh_as(
     run_with(&program(), dir, args, stdin, Some(token)).await
 }
 
-/// The `gh` on the Daemon's `PATH`; a test names a fake on its own thread.
 pub(crate) fn program() -> std::ffi::OsString {
     #[cfg(test)]
     if let Some(fake) = tests::FAKE.with(|fake| fake.borrow().clone()) {
@@ -98,7 +128,6 @@ pub(crate) fn program() -> std::ffi::OsString {
     "gh".into()
 }
 
-/// `program` is `gh` itself; a test names a fake.
 pub(crate) async fn run(
     program: &std::ffi::OsStr,
     dir: &std::path::Path,
@@ -280,7 +309,6 @@ impl Daemon {
         issue_in(&self.project, number).await
     }
 
-    /// A5168a, A5168b: a Door (or the user) calls these; no other Agent does.
     async fn github_caller(&self, conn: &Conn) -> Result<(), RpcError> {
         if conn.actor.kind == ActorKind::Agent {
             self.require_door(&conn.actor).await?;
@@ -357,7 +385,6 @@ impl Daemon {
         self.pr_watches.watching(pr.number, &conn.actor.id, door);
     }
 
-    /// HU26: open a PR; `gh` prints its URL, which names the number.
     pub(crate) async fn github_pr_create(
         &self,
         conn: &mut Conn,
@@ -419,7 +446,6 @@ impl Daemon {
         Ok(PrCreated { pr, missing_labels })
     }
 
-    /// HU26: the rules that apply to `branch`, from one `gh api` read.
     pub(crate) async fn github_branch_rules(
         &self,
         conn: &mut Conn,
@@ -457,7 +483,6 @@ impl Daemon {
         Ok(rules)
     }
 
-    /// Mark a draft PR ready (`ready`) or enable auto-merge on it; one already so is left as it is.
     async fn change_pr(&self, n: &str, ready: bool) -> Result<Pr, RpcError> {
         let before = self.pr_now(n).await?;
         if before.state != State::Open {
@@ -491,8 +516,6 @@ pub(crate) mod tests {
 
     const PR_JSON: &str = r#"{"number":7,"url":"https://github.com/o/r/pull/7","title":"T","body":"B","state":"OPEN","isDraft":true,"autoMergeRequest":null,"headRefOid":"abc","mergedAt":null}"#;
 
-    /// A Daemon whose Project folder is `project` and whose `gh` is a fake that prints `view` for
-    /// `pr view` and `issue view`; returns the fake's folder to read its argv.
     fn daemon_with_gh(view: &str) -> (tempfile::TempDir, tempfile::TempDir, Daemon) {
         let bin = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
@@ -522,6 +545,56 @@ pub(crate) mod tests {
 
     fn argv(bin: &tempfile::TempDir) -> String {
         std::fs::read_to_string(bin.path().join("gh.argv")).unwrap_or_default()
+    }
+
+    #[tokio::test]
+    async fn a5168i_pr_as_a_string_runs_the_same_view_as_number() {
+        let (bin, _project, daemon) = daemon_with_gh(PR_JSON);
+        call(&daemon, "github.prGet", json!({"pr": "7"}))
+            .await
+            .unwrap();
+        assert!(argv(&bin).starts_with("pr view 7 --json"));
+    }
+
+    #[tokio::test]
+    async fn a5168i_pr_as_an_integer_runs_auto_merge_once() {
+        let (bin, _project, daemon) = daemon_with_gh(PR_JSON);
+        call(&daemon, "github.prAutoMerge", json!({"pr": 7}))
+            .await
+            .unwrap();
+        assert_eq!(argv(&bin).matches("pr merge 7 --auto --merge").count(), 1);
+    }
+
+    #[tokio::test]
+    async fn a5168i_number_wins_over_pr() {
+        let (bin, _project, daemon) = daemon_with_gh(PR_JSON);
+        call(&daemon, "github.prGet", json!({"number": 7, "pr": 9}))
+            .await
+            .unwrap();
+        assert!(argv(&bin).starts_with("pr view 7 --json"));
+    }
+
+    #[tokio::test]
+    async fn a5168i_a_bad_pr_runs_no_gh() {
+        let (bin, _project, daemon) = daemon_with_gh(PR_JSON);
+        for bad in [json!("x"), json!(0), json!(-3), json!(1.5)] {
+            let err = call(&daemon, "github.prGet", json!({"pr": bad}))
+                .await
+                .unwrap_err();
+            assert_eq!(err.code, code::INVALID_PARAMS);
+        }
+        assert_eq!(argv(&bin), "");
+    }
+
+    #[tokio::test]
+    async fn a5168i_neither_field_names_number() {
+        let (bin, _project, daemon) = daemon_with_gh(PR_JSON);
+        let err = call(&daemon, "github.prReady", json!({}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS);
+        assert!(err.message.contains("number") && err.message.contains("PR's number"));
+        assert_eq!(argv(&bin), "");
     }
 
     #[tokio::test]
@@ -674,7 +747,6 @@ pub(crate) mod tests {
         assert!(!argv(&bin).contains("pr merge"));
     }
 
-    /// A fake `gh` that records its argv, directory and stdin, then runs `body`.
     pub(crate) fn fake_gh(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
         let script = dir.join("gh");
         std::fs::write(

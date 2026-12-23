@@ -10,7 +10,6 @@ test("r8935a_the_first_rail_tree_paints_before_the_project_settles", async () =>
   const inFlight = new Set<string>();
   const ping = await app.rpc("daemon.ping", null);
 
-  // Two start steps are pending so the ones asked before any answer can be counted.
   const pending = <T>(name: string, answer: T) => () => {
     inFlight.add(name);
 
@@ -20,7 +19,6 @@ test("r8935a_the_first_rail_tree_paints_before_the_project_settles", async () =>
   app.handlers["daemon.ping"] = pending("daemon.ping", ping);
   app.handlers["terminal.scheme"] = pending("terminal.scheme", null);
   app.handlers["rail.tree"] = () => [workstream("w1", { name: "First" })];
-  // The Project settles only once terminals answer, which is unanswered.
   let answerTerminals!: () => void;
   app.handlers["terminal.list"] = () => new Promise(resolve => { answerTerminals = () => resolve([]); });
 

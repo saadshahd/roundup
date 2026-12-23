@@ -1,17 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/child_run.rs"]
-mod child_run;
-#[allow(dead_code)]
-#[path = "support/door_terminals.rs"]
-mod door_terminals;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
-
+use crate::child_run;
 use child_run::{BOUND, Run};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -184,10 +171,22 @@ async fn hb2_a_handoff_leaves_no_ended_note_about_the_todos_it_handed_over() {
     .await;
     let old = call(
         "agent.spawn",
-        json!({"name": "worker", "cwd": run.dir.path(), "parent": door}),
+        json!({"name": "worker", "cwd": run.dir.path(), "parent": door, "engine": "claude-code"}),
     )
     .await;
     let a = old["id"].as_str().unwrap().to_owned();
+    tokio::time::timeout(BOUND, async {
+        let screen = json!({"id": old["terminal_id"], "after": 0});
+        while !call("terminal.read", screen.clone()).await["text"]
+            .as_str()
+            .unwrap()
+            .contains("READY")
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the worker takes typing before its Stop");
     let todo = call("todo.create", json!({"title": "t"})).await["id"].clone();
     call(
         "todo.assign",

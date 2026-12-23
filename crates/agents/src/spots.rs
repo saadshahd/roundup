@@ -1,6 +1,3 @@
-//! C7704: the Spots tools post on an Agent's files, kept in memory: a restart
-//! drops them and a tool's next post brings them back.
-
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -9,12 +6,10 @@ use super::*;
 use crate::worktree::PlacedSpot;
 use contracts::agent::{CompareTarget, OwnedGroupKey, PostSpotsParams, Spots};
 
-/// The posted Spots of each Agent, by source.
 #[derive(Default)]
 pub(crate) struct Posted(Mutex<HashMap<String, BTreeMap<String, Vec<PlacedSpot>>>>);
 
 impl Posted {
-    /// `source`'s Spots for `id` become `spots`; none removes the source.
     fn replace(&self, id: &str, source: String, spots: Vec<PlacedSpot>) {
         let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let sources = all.entry(id.to_owned()).or_default();
@@ -36,9 +31,7 @@ impl Posted {
 }
 
 impl Agents {
-    /// C7704b, C7704c: replace the Spots `source` posted for the Agent, after checking each. Paths
-    /// are read from the Agent's Worktree, else from its folder, and must sit in the Worktree or in
-    /// a checkout the Agent wrote in (C7704f).
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn post_spots(&self, p: PostSpotsParams) -> Result<(), RpcError> {
         let source = p.source.trim().to_owned();
         if source.is_empty() || source.chars().count() > 40 {
@@ -79,8 +72,7 @@ impl Agents {
         Ok(())
     }
 
-    /// C7704b, C7704d: the Spots tools posted that sit in the Agent's Worktree, or in the checkout
-    /// of `group` for an Agent with no Worktree (C7704f), with the stale ones marked.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn spots(
         &self,
         id: &str,

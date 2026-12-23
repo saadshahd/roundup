@@ -89,6 +89,7 @@ pub struct SendParams {
     )]
     #[serde(default = "note_kind")]
     pub kind: MessageKind,
+    #[schemars(description = "The Message's words. Named `body`, not `text` or `message`.")]
     pub body: String,
     #[serde(rename = "replyTo", default)]
     pub reply_to: Option<u32>,
@@ -227,15 +228,106 @@ pub enum ConfidenceLevel {
     Low,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type, JsonSchema)]
 #[schemars(
+    deny_unknown_fields,
     description = "How far to trust a result that rests on something its Agent could not check."
 )]
 pub struct ResultConfidence {
     pub level: ConfidenceLevel,
     #[schemars(description = "What the result rests on that the Agent could not check.")]
     pub reason: crate::Text<1024>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename = "ResultConfidence")]
+struct ResultConfidenceShape {
+    level: ConfidenceLevel,
+    reason: crate::Text<1024>,
+}
+
+const CONFIDENCE_SHAPE: &str =
+    "confidence must be an object {\"level\": \"medium\" or \"low\", \"reason\": text}";
+
+impl<'de> Deserialize<'de> for ResultConfidence {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Shape;
+        impl<'de> serde::de::Visitor<'de> for Shape {
+            type Value = ResultConfidence;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(CONFIDENCE_SHAPE)
+            }
+
+            fn visit_str<E: serde::de::Error>(self, _: &str) -> Result<Self::Value, E> {
+                Err(E::custom(CONFIDENCE_SHAPE))
+            }
+
+            fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<Self::Value, E> {
+                Err(E::custom(CONFIDENCE_SHAPE))
+            }
+
+            fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<Self::Value, E> {
+                Err(E::custom(CONFIDENCE_SHAPE))
+            }
+
+            fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Self::Value, E> {
+                Err(E::custom(CONFIDENCE_SHAPE))
+            }
+
+            fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<Self::Value, E> {
+                Err(E::custom(CONFIDENCE_SHAPE))
+            }
+
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                _: A,
+            ) -> Result<Self::Value, A::Error> {
+                Err(serde::de::Error::custom(CONFIDENCE_SHAPE))
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                map: A,
+            ) -> Result<Self::Value, A::Error> {
+                let shape = ResultConfidenceShape::deserialize(
+                    serde::de::value::MapAccessDeserializer::new(map),
+                )?;
+                Ok(ResultConfidence {
+                    level: shape.level,
+                    reason: shape.reason,
+                })
+            }
+        }
+        deserializer.deserialize_any(Shape)
+    }
+}
+
+fn delivery_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "description": "The delivered instruction revision this report answers.",
+        "oneOf": [{"type": "string"}, {"type": "integer", "minimum": 0}]
+    })
+}
+
+fn delivery_id<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    struct Id;
+    impl serde::de::Visitor<'_> for Id {
+        type Value = String;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("delivery must be a delivery id: a non-negative integer or a string")
+        }
+
+        fn visit_u64<E: serde::de::Error>(self, id: u64) -> Result<String, E> {
+            Ok(id.to_string())
+        }
+
+        fn visit_str<E: serde::de::Error>(self, id: &str) -> Result<String, E> {
+            Ok(id.to_owned())
+        }
+    }
+    deserializer.deserialize_any(Id)
 }
 
 fn own_agent() -> String {
@@ -259,7 +351,12 @@ pub struct ReportParams {
     #[serde(default = "own_agent")]
     pub id: String,
     pub key: crate::Text<256>,
-    #[schemars(description = "The delivered instruction revision this report answers.")]
+    #[schemars(
+        description = "The delivered instruction revision this report answers.",
+        schema_with = "delivery_schema"
+    )]
+    #[serde(deserialize_with = "delivery_id")]
+    #[specta(type = String)]
     pub delivery: String,
     pub target: ResultTarget,
     #[schemars(
@@ -283,7 +380,7 @@ pub struct ReportParams {
     )]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[specta(optional)]
-    pub caveats: Vec<crate::Text<256>>,
+    pub caveats: Vec<crate::Text<1024>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
@@ -536,6 +633,25 @@ mod tests {
     }
 
     #[test]
+    fn rcl1_the_report_schema_states_the_caveat_and_key_bounds() {
+        let schema = schemars::schema_for!(ReportParams);
+        let properties = &schema.as_value()["properties"];
+        assert_eq!(properties["caveats"]["items"]["maxLength"], 1024);
+        assert_eq!(properties["key"]["maxLength"], 256);
+    }
+
+    #[test]
+    fn u11822a_a_bare_string_confidence_is_refused_naming_level_and_reason() {
+        let error = parse(json!({"confidence": "medium"}))
+            .expect_err("a bare string is refused")
+            .to_string();
+        assert!(
+            error.contains("level") && error.contains("reason"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn u7287b_a_report_without_a_limit_carries_no_caveats() {
         for extra in [json!({}), json!({"caveats": []})] {
             let wire = serde_json::to_value(parse(extra).expect("parses")).expect("serializes");
@@ -565,6 +681,11 @@ mod tests {
         says("id", &["Agent", "never a Message id"]);
         says("project", &["Project key", "Worktrees"]);
         says("delivery", &["delivered instruction revision"]);
+        let kinds = schema["properties"]["delivery"]["oneOf"].to_string();
+        assert!(
+            kinds.contains("integer") && kinds.contains("string"),
+            "{kinds}"
+        );
         says("output", &["deliverable_publish", "never a Pad name"]);
     }
 

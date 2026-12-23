@@ -32,7 +32,7 @@ impl Agents {
                 Role::Agent => auto_route::WorkClass::Fix,
                 Role::Scout => auto_route::WorkClass::Scout,
             };
-            return self.choose_auto(class, model, effort, |id| startable(id));
+            return self.choose_auto(class, false, model, effort, |id| startable(id));
         }
         models::check_listed(engine.as_deref(), model.as_deref(), effort.as_deref())?;
         Ok(models::resolve(
@@ -47,19 +47,62 @@ impl Agents {
     fn choose_auto(
         &self,
         class: auto_route::WorkClass,
+        builder: bool,
         model: Option<String>,
         effort: Option<String>,
         only: impl Fn(&str) -> bool,
     ) -> Result<models::Resolved, RpcError> {
+        let lists =
+            |id: &str| models::check_listed(Some(id), model.as_deref(), effort.as_deref()).is_ok();
+        let listed = models::list()
+            .engines
+            .iter()
+            .any(|offer| only(&offer.id) && lists(&offer.id));
+        if !listed {
+            models::check_listed(
+                Some(&models::current()),
+                model.as_deref(),
+                effort.as_deref(),
+            )?;
+        }
         let history = self.shared.rail().route_history(class.name(), self.now())?;
-        let routed = models::route_auto(class, only, &history, limits::global())?;
-        let mut pair = self.choose(
-            Role::Agent,
-            Some(routed.engine),
-            model.or(routed.model),
-            effort.or(routed.effort),
+        let routed = models::route_auto(
+            class,
+            &self.engine_order()?,
+            |id| only(id) && lists(id),
+            &history,
+            limits::global(),
         )?;
-        pair.route_reason = routed.route_reason;
+        let on_claude_code = claude_code::engines()
+            .iter()
+            .any(|(id, _)| *id == routed.engine);
+        let (model, effort) = if class == auto_route::WorkClass::Door {
+            (model, effort)
+        } else if builder
+            && on_claude_code
+            && !history.exhausted.contains_key(&(
+                routed.engine.clone(),
+                models::default_for(models::Work::Builder).0.to_owned(),
+            ))
+        {
+            let (default_model, default_effort) = models::default_for(models::Work::Builder);
+            (
+                model.or_else(|| Some(default_model.to_owned())),
+                effort.or_else(|| Some(default_effort.to_owned())),
+            )
+        } else {
+            (model.or(routed.model), effort.or(routed.effort))
+        };
+        let mut pair = self.choose(Role::Agent, Some(routed.engine), model, effort)?;
+        pair.route_reason = routed.route_reason.map(|reason| {
+            let why = reason.split_once(": ").map_or("", |(_, why)| why);
+            format!(
+                "{} {} {}: {why}",
+                pair.engine,
+                pair.model.as_deref().unwrap_or_default(),
+                pair.effort.as_deref().unwrap_or_default()
+            )
+        });
         Ok(pair)
     }
 
@@ -112,11 +155,18 @@ impl Agents {
             let startable = self.startable()?;
             let off = self.engines_off()?;
             let named = engine.is_some();
-            return self.choose_auto(class, launch.model.take(), launch.effort.take(), |id| {
-                (!scout || claude_code::engines().iter().any(|(own, _)| *own == id))
-                    && !off.iter().any(|own| own == id)
-                    && (named || startable(id))
-            });
+            let builder = !scout && lean.is_some();
+            return self.choose_auto(
+                class,
+                builder,
+                launch.model.take(),
+                launch.effort.take(),
+                |id| {
+                    (!scout || claude_code::engines().iter().any(|(own, _)| *own == id))
+                        && !off.iter().any(|own| own == id)
+                        && (named || startable(id))
+                },
+            );
         }
         let pair = self.choose(
             Role::Agent,

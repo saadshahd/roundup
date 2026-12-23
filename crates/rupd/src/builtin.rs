@@ -1,6 +1,8 @@
 //! Methods the Daemon answers itself: `daemon.*`, `events.*`, `provenance.*`.
 
-use contracts::describe::{self, DescribeParams};
+use std::io::{BufRead, BufReader};
+
+use contracts::describe::{self, DescribeParams, MethodDescription};
 use contracts::methods;
 use contracts::{
     AttestParams, HistoryParams, IdentifyParams, SubscribeParams, SubscribeResult, TouchedParams,
@@ -10,8 +12,25 @@ use serde_json::json;
 
 use crate::{Conn, Daemon};
 
+const DESCRIBED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/methods.gz"));
+
+fn described(method: &str) -> Result<Option<MethodDescription>, RpcError> {
+    for line in BufReader::new(flate2::read::GzDecoder::new(DESCRIBED)).lines() {
+        let line = line.map_err(RpcError::internal)?;
+        if let Some((name, description)) = line.split_once('\t')
+            && name == method
+        {
+            return serde_json::from_str(description)
+                .map(Some)
+                .map_err(RpcError::internal);
+        }
+    }
+    Ok(None)
+}
+
 impl Daemon {
     pub(crate) async fn daemon_ping(&self, _conn: &mut Conn) -> Result<contracts::Ping, RpcError> {
+        self.agents.wait_unlocked();
         serde_json::from_str(&ping_json(self)).map_err(RpcError::internal)
     }
 
@@ -40,9 +59,11 @@ impl Daemon {
         &self,
         _conn: &mut Conn,
         p: DescribeParams,
-    ) -> Result<describe::MethodDescription, RpcError> {
-        let is_method = describe::describe(&p.method).is_ok();
-        if !is_method && describe::EVENT_NAMES.contains(&p.method.as_str()) {
+    ) -> Result<MethodDescription, RpcError> {
+        if let Some(found) = described(&p.method)? {
+            return Ok(found);
+        }
+        if describe::EVENT_NAMES.contains(&p.method.as_str()) {
             return Err(RpcError::new(
                 rpc::code::METHOD_NOT_FOUND,
                 format!(
@@ -51,13 +72,12 @@ impl Daemon {
                 ),
             ));
         }
-        describe::describe(&p.method).map_err(|closest| {
-            let hint = closest.map_or_else(String::new, |name| format!("; closest: {name}"));
-            RpcError::new(
-                rpc::code::METHOD_NOT_FOUND,
-                format!("method not found: {}{hint}", p.method),
-            )
-        })
+        let hint = describe::closest(&p.method)
+            .map_or_else(String::new, |name| format!("; closest: {name}"));
+        Err(RpcError::new(
+            rpc::code::METHOD_NOT_FOUND,
+            format!("method not found: {}{hint}", p.method),
+        ))
     }
 
     pub(crate) async fn daemon_identify(

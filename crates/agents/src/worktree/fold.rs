@@ -1,13 +1,6 @@
-//! WF8928a–c: a Worktree's git state folded in process with `git2` from the change stream. The fold
-//! reads its status in full once, then only the paths, index, HEAD and refs a change names, and
-//! starts no child. It answers what `Git::state` answers (G3, LR8672a, LR8672b); `Git::state` stays
-//! the reader where `git2` cannot open the repository (a reftable one,
-//! `docs/evidence/crates/agents/evidence/z3802d/README.md`) or the Project is on a Machine.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 
 use contracts::agent::{ChangedStatus, WorktreeState};
 use git2::{
@@ -15,20 +8,14 @@ use git2::{
     StatusShow, Tree,
 };
 
-use hashlink::LruCache;
-
 use super::landed::JUDGED;
 use super::removal::made_record;
 use super::{Git, Worktree, canonical_path};
+use facts::Commits;
 
-/// More changed paths than this at once read the whole status, once, in place of a read each.
 const PATHS: usize = 64;
-const PATCH_IDS: usize = 4096;
-const SHAPES: usize = 16_384;
 const UPSTREAM: usize = 2048;
 
-/// One entry as `git status --porcelain -z` prints it: its index and working letters, and the path
-/// a rename came from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Entry {
     pub(crate) index: char,
@@ -36,16 +23,11 @@ pub(crate) struct Entry {
     pub(crate) from: Option<String>,
 }
 
-/// What changed in a Worktree since its last fold, as the change stream named it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Changes {
-    /// Changed files and folders under the Worktree's folder.
     pub(crate) paths: BTreeSet<PathBuf>,
-    /// The index changed: any path's staged state may have moved.
     pub(crate) index: bool,
-    /// HEAD or a ref the counts read moved.
     pub(crate) refs: bool,
-    /// The stream lost track of the folder, or a reader asked for a fresh read.
     pub(crate) rescan: bool,
 }
 
@@ -57,113 +39,35 @@ impl Changes {
     }
 }
 
-/// What a fold has read since it opened, for the tests that count it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Reads {
-    /// Full status scans of the folder.
     pub(crate) scans: usize,
-    /// Changed paths read alone.
     pub(crate) paths: usize,
-    /// Ahead and behind counted again.
     pub(crate) counts: usize,
     pub(crate) patches: usize,
     pub(crate) shapes: usize,
+    pub(crate) integrated: usize,
 }
 
-/// A Worktree's status entries, ahead and behind, and which of its changes the Base's upstream
-/// holds, kept as its changes arrive.
 pub(crate) struct Fold {
     worktree: Worktree,
-    /// The folder as the change stream names it.
     root: PathBuf,
     entries: BTreeMap<String, Entry>,
-    /// LR8672b: whether the Base's upstream holds each judged entry's change.
     landed: BTreeMap<String, bool>,
     head_tree: Option<Oid>,
     branch: Option<Oid>,
-    /// The commits counted: the branch, the made branch and HEAD.
     tips: Vec<Oid>,
     base: Option<Oid>,
     upstream: Option<Oid>,
     behind: u32,
     ahead: u32,
-    /// U7371b: the branch holds commits beyond the Base's upstream (else the Base), and each one's
-    /// change is already there.
     integrated: bool,
     unread: usize,
     reads: Reads,
     commits: Arc<Commits>,
 }
 
-pub(crate) struct Commits(Mutex<Known>);
-
-struct Known {
-    shapes: LruCache<Oid, Option<u64>>,
-    patch_ids: LruCache<Oid, Option<Oid>>,
-}
-
-impl Default for Commits {
-    fn default() -> Self {
-        Self(Mutex::new(Known {
-            shapes: LruCache::new(SHAPES),
-            patch_ids: LruCache::new(PATCH_IDS),
-        }))
-    }
-}
-
-impl Commits {
-    fn shape(
-        &self,
-        repo: &Repository,
-        oid: Oid,
-        reads: &mut Reads,
-    ) -> Result<Option<u64>, git2::Error> {
-        self.known(
-            oid,
-            |known| &mut known.shapes,
-            &mut reads.shapes,
-            || shape(repo, oid),
-        )
-    }
-
-    fn patch_id(
-        &self,
-        repo: &Repository,
-        oid: Oid,
-        reads: &mut Reads,
-    ) -> Result<Option<Oid>, git2::Error> {
-        self.known(
-            oid,
-            |known| &mut known.patch_ids,
-            &mut reads.patches,
-            || patch_id(repo, oid),
-        )
-    }
-
-    fn known<T: Copy>(
-        &self,
-        oid: Oid,
-        table: fn(&mut Known) -> &mut LruCache<Oid, T>,
-        read_count: &mut usize,
-        read: impl FnOnce() -> Result<T, git2::Error>,
-    ) -> Result<T, git2::Error> {
-        if let Some(fact) = table(&mut self.lock()).get(&oid) {
-            return Ok(*fact);
-        }
-        let fact = read()?;
-        *read_count += 1;
-        table(&mut self.lock()).insert(oid, fact);
-        Ok(fact)
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Known> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
-    }
-}
-
 impl Git {
-    /// WF8928: the Worktree's fold, read in full once; the error says why `git2` cannot read it
-    /// here, where `Git::state` reads it instead.
     pub(crate) fn fold(&self, worktree: &Worktree) -> Result<Fold, String> {
         if !matches!(self.remote(), Ok(None)) {
             return Err("the Project is on a Machine".into());
@@ -199,9 +103,6 @@ impl Fold {
         Ok(fold)
     }
 
-    /// Folds `changes`: a ref change counts ahead and behind again when a counted commit, the Base
-    /// or its upstream moved (always with no Base, whose count reads every ref); a moved index or HEAD tree, a
-    /// lost track or many paths read the whole status; otherwise each changed path is read alone.
     pub(crate) fn apply(&mut self, changes: &Changes) -> Result<(), git2::Error> {
         if *changes == Changes::default() {
             return Ok(());
@@ -248,7 +149,6 @@ impl Fold {
         Ok(())
     }
 
-    /// What the fold holds, as `Git::state` answers it.
     pub(crate) fn state(&self) -> WorktreeState {
         let mut landed = Vec::new();
         let mut pending = 0;
@@ -271,7 +171,6 @@ impl Fold {
         }
     }
 
-    /// The commit the recorded branch is at.
     pub(crate) fn branch_tip(&self) -> Option<String> {
         self.branch.map(|oid| oid.to_string())
     }
@@ -281,7 +180,6 @@ impl Fold {
         self.reads
     }
 
-    /// Reads one changed path, and the other side of a rename it is part of, so git2 pairs it again.
     fn read_path(&mut self, repo: &Repository, path: &Path) -> Result<(), git2::Error> {
         let Ok(relative) = path
             .strip_prefix(&self.root)
@@ -326,7 +224,6 @@ impl Fold {
         Ok(())
     }
 
-    /// G3, G5, LR8672a: `Git::commits` read in process.
     fn count(&mut self, repo: &Repository) -> Result<(), git2::Error> {
         self.reads.counts += 1;
         let tips = &self.tips;
@@ -358,7 +255,8 @@ impl Fold {
         };
         self.integrated = match (self.branch, self.upstream.or(self.base)) {
             (Some(branch), Some(target)) => {
-                integrated(repo, &self.commits, &mut self.reads, branch, target)?
+                self.commits
+                    .integrated(repo, &mut self.reads, branch, target)?
             }
             _ => false,
         };
@@ -372,7 +270,6 @@ impl Fold {
         Ok(())
     }
 
-    /// LR8672b: judges each entry with no verdict yet, as `Git::leftovers` does.
     fn judge(&mut self, repo: &Repository) {
         let entries: Vec<(&String, &Entry)> = self
             .entries
@@ -415,7 +312,6 @@ impl Fold {
         self.landed.extend(judged);
     }
 
-    /// How an entry reads in the working copy, as `Git::dirty_entries` names it.
     fn kind(&self, path: &str, entry: &Entry) -> ChangedStatus {
         if entry.index == '?' {
             ChangedStatus::Untracked
@@ -426,7 +322,6 @@ impl Fold {
         }
     }
 
-    /// LR8672b: `Git::file_landed` for the working copy, read in process.
     fn file_landed(
         &self,
         repo: &Repository,
@@ -453,13 +348,15 @@ impl Fold {
     }
 }
 
-/// Whether the working copy's diff of `path` from `base` reverse-applies on `upstream`.
 fn reverse_applies(repo: &Repository, base: &Tree<'_>, upstream: &Tree<'_>, path: &str) -> bool {
     let mut options = DiffOptions::new();
+    if options.pathspec(path).is_err() {
+        return false;
+    }
     options
-        .pathspec(path)
         .disable_pathspec_match(true)
-        .reverse(true);
+        .reverse(true)
+        .update_index(false);
     let Ok(diff) = repo.diff_tree_to_workdir_with_index(Some(base), Some(&mut options)) else {
         return false;
     };
@@ -472,8 +369,6 @@ fn reverse_applies(repo: &Repository, base: &Tree<'_>, upstream: &Tree<'_>, path
     diff.deltas().len() > 0 && text && repo.apply_to_tree(upstream, &diff, None).is_ok()
 }
 
-/// The status entries under `specs` (each a literal path or folder), or of the whole folder when
-/// there are none, as `git status --porcelain -z --untracked-files=all` prints them.
 fn scan(repo: &Repository, specs: &[String]) -> Result<BTreeMap<String, Entry>, git2::Error> {
     let mut options = StatusOptions::new();
     options
@@ -481,9 +376,10 @@ fn scan(repo: &Repository, specs: &[String]) -> Result<BTreeMap<String, Entry>, 
         .include_untracked(true)
         .recurse_untracked_dirs(true)
         .include_ignored(false)
-        .renames_head_to_index(true);
+        .renames_head_to_index(true)
+        .update_index(false);
     for spec in specs {
-        options.pathspec(spec);
+        options.pathspec(spec)?;
     }
     options.disable_pathspec_match(!specs.is_empty());
     let statuses = repo.statuses(Some(&mut options))?;
@@ -528,7 +424,6 @@ fn lossy(path: Option<&Path>) -> String {
         .unwrap_or_default()
 }
 
-/// The two letters of an entry that is not a conflict.
 fn letters(flags: Status) -> (char, char) {
     let staged = Status::INDEX_NEW
         | Status::INDEX_MODIFIED
@@ -563,7 +458,6 @@ fn letters(flags: Status) -> (char, char) {
     (pick(&index), pick(&work))
 }
 
-/// The letters git prints for each unmerged path, from which stages the index holds.
 fn conflict_letters(repo: &Repository) -> Result<HashMap<String, (char, char)>, git2::Error> {
     let mut letters = HashMap::new();
     for conflict in repo.index()?.conflicts()? {
@@ -586,13 +480,11 @@ fn conflict_letters(repo: &Repository) -> Result<HashMap<String, (char, char)>, 
     Ok(letters)
 }
 
-/// `path` is `spec` or below it.
 fn under(path: &str, spec: &str) -> bool {
     path.strip_prefix(spec)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-/// A path under `.roundup/`, which roundup writes and the user does not own.
 fn is_roundup(path: &str) -> bool {
     path.starts_with(".roundup/")
 }
@@ -601,7 +493,6 @@ fn number(count: usize) -> u32 {
     count.try_into().unwrap_or(u32::MAX)
 }
 
-/// A lookup's value, none when git has no such thing.
 fn found<T>(result: Result<T, git2::Error>) -> Result<Option<T>, git2::Error> {
     match result {
         Ok(value) => Ok(Some(value)),
@@ -612,25 +503,21 @@ fn found<T>(result: Result<T, git2::Error>) -> Result<Option<T>, git2::Error> {
     }
 }
 
-/// The commit the ref `name` resolves to.
 fn reference(repo: &Repository, name: &str) -> Result<Option<Oid>, git2::Error> {
     Ok(found(repo.find_reference(name).and_then(|r| r.resolve()))?.and_then(|r| r.target()))
 }
 
-/// The commit `name` names, or nothing when git cannot resolve it.
 fn commit(repo: &Repository, name: &str) -> Option<Oid> {
     repo.revparse_single(&format!("{name}^{{commit}}"))
         .ok()
         .map(|object| object.id())
 }
 
-/// The commit of the remote-tracking ref the local branch `base` tracks.
 fn upstream(repo: &Repository, base: &str) -> Option<Oid> {
     let branch = repo.find_branch(base, BranchType::Local).ok()?;
     Some(branch.upstream().ok()?.get().peel_to_commit().ok()?.id())
 }
 
-/// `Git::tips`: the recorded branch, the branch roundup made and the folder's HEAD, each once.
 fn tips(
     repo: &Repository,
     worktree: &Worktree,
@@ -650,7 +537,6 @@ fn tips(
     Ok(tips)
 }
 
-/// The commits reachable from `from` and from none of `not`, as `rev-list from --not not` lists.
 fn walk(repo: &Repository, from: &[Oid], not: &[Oid]) -> Result<Vec<Oid>, git2::Error> {
     let mut walk = repo.revwalk()?;
     for oid in from {
@@ -662,7 +548,6 @@ fn walk(repo: &Repository, from: &[Oid], not: &[Oid]) -> Result<Vec<Oid>, git2::
     walk.collect()
 }
 
-/// With no Base: the commits of `tips` that no other branch, remote or tag holds.
 fn beyond_every_ref(repo: &Repository, branch: &str, tips: &[Oid]) -> Result<usize, git2::Error> {
     let mut walk = repo.revwalk()?;
     for oid in tips {
@@ -682,9 +567,7 @@ fn beyond_every_ref(repo: &Repository, branch: &str, tips: &[Oid]) -> Result<usi
     Ok(walk.count())
 }
 
-/// U7371b: `branch` has commits `target` lacks, and their change is already in `target`: each one's
-/// patch is there, or merging `branch` into `target` changes nothing (a squash).
-fn integrated(
+pub(super) fn integrated(
     repo: &Repository,
     commits: &Commits,
     reads: &mut Reads,
@@ -705,7 +588,6 @@ fn integrated(
     if merged.has_conflicts() {
         return Ok(false);
     }
-    // Compared in memory: the fold writes no object.
     let changed = repo.diff_tree_to_index(Some(&ours.tree()?), Some(&merged), None)?;
     Ok(changed.deltas().len() == 0)
 }
@@ -716,8 +598,6 @@ struct Unlanded {
     unread: usize,
 }
 
-/// LR8672a: `rev-list --right-only --cherry-pick upstream...tip`, the commits of `tip` whose patch
-/// `upstream` lacks, reading only the oldest `UPSTREAM` commits `upstream` holds (LR8672i).
 fn unlanded_commits(
     repo: &Repository,
     commits: &Commits,
@@ -758,15 +638,14 @@ fn unlanded_commits(
     })
 }
 
-/// A commit's patch id; none for a merge, which git never matches by patch.
-fn patch_id(repo: &Repository, oid: Oid) -> Result<Option<Oid>, git2::Error> {
+pub(super) fn patch_id(repo: &Repository, oid: Oid) -> Result<Option<Oid>, git2::Error> {
     let mut options = DiffOptions::new();
     options.show_binary(true);
     let diff = commit_diff(repo, oid, &mut options)?;
     diff.map(|diff| diff.patchid(None)).transpose()
 }
 
-fn shape(repo: &Repository, oid: Oid) -> Result<Option<u64>, git2::Error> {
+pub(super) fn shape(repo: &Repository, oid: Oid) -> Result<Option<u64>, git2::Error> {
     let commit = repo.find_commit(oid)?;
     let parent = match commit.parent_count() {
         0 => None,
@@ -781,9 +660,13 @@ fn shape(repo: &Repository, oid: Oid) -> Result<Option<u64>, git2::Error> {
         &mut Vec::new(),
         &mut paths,
     )?;
-    let mut hasher = DefaultHasher::new();
-    paths.hash(&mut hasher);
-    Ok(Some(hasher.finish()))
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for path in &paths {
+        for byte in path.iter().chain(&[0]) {
+            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    Ok(Some(hash))
 }
 
 fn changed_paths(
@@ -844,6 +727,9 @@ fn commit_diff<'repo>(
     repo.diff_tree_to_tree(parent.as_ref(), Some(&commit.tree()?), Some(options))
         .map(Some)
 }
+
+#[path = "facts.rs"]
+pub(super) mod facts;
 
 #[cfg(test)]
 #[path = "fold_tests.rs"]

@@ -1,4 +1,3 @@
-//! FK5977a–FK5977e: `data.fork` on real SQLite files in a temporary data folder.
 use super::*;
 use crate::tests::ask;
 use rusqlite::Connection;
@@ -9,7 +8,6 @@ use std::path::PathBuf;
 struct Live {
     _tmp: tempfile::TempDir,
     data: PathBuf,
-    /// The two Projects' keys.
     keys: [String; 2],
     daemon: Daemon,
     _others: Vec<Daemon>,
@@ -84,7 +82,6 @@ fn live() -> Live {
         daemons.push(opened);
     }
     let keys = [keys.remove(0), keys.remove(0)];
-    // Let each Daemon's startup writes land: the checksums below are taken with them idle.
     std::thread::sleep(std::time::Duration::from_millis(500));
     Live {
         _tmp: tmp,
@@ -115,9 +112,7 @@ fn count(db: &Path, table: &str) -> i64 {
         .unwrap()
 }
 
-/// Every file under `root` with its checksum.
 fn same(a: &BTreeMap<PathBuf, String>, b: &BTreeMap<PathBuf, String>, when: &str) {
-    // `-shm` is SQLite's shared-memory index, which any reader takes a read mark in; it holds no data.
     let changed: Vec<_> = a
         .keys()
         .chain(b.keys())
@@ -167,7 +162,6 @@ async fn fk5977a_the_full_copy_reads_back_through_a_second_daemon() {
         );
         assert_eq!(std::fs::read_dir(to.join("agents")).unwrap().count(), 2);
     }
-    // The same Project folder opens its copy.
     let second = Daemon::open(&folder.join("projects").join(&live.keys[0]))
         .unwrap()
         .0;
@@ -241,7 +235,6 @@ async fn fk5977b_each_pick_leaves_out_exactly_what_it_names() {
     let files: Vec<_> = std::fs::read_dir(to.join("agents")).unwrap().collect();
     assert_eq!(files.len(), 1);
 
-    // An unpicked Agent has no row, launch file or Message.
     let folder = live.fork_dir("one-agent");
     let reply = fork(
         &live,
@@ -256,8 +249,6 @@ async fn fk5977b_each_pick_leaves_out_exactly_what_it_names() {
     assert_eq!(count(&db, "todos"), 1);
 }
 
-/// A Fork of the first live Project keeping only its first Agent, after `extra` ran on the live
-/// folder; returns the live folder, the copied database and the kept Agent's id.
 async fn fork_keeping_first(extra: &str) -> (Live, PathBuf, i64) {
     let live = live();
     let key = &live.keys[0];
@@ -354,7 +345,6 @@ async fn fk5977b_an_unknown_key_or_agent_is_refused_and_writes_nothing() {
 async fn fk5977c_a_fork_racing_a_writer_is_whole_and_holds_every_finished_row() {
     let live = live();
     let db = live.project(&live.keys[0]).join("project.db");
-    // Kept open without checkpoints, so the WAL holds committed rows the main file lacks.
     let pinned = Connection::open(&db).unwrap();
     pinned.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
     pinned
@@ -446,7 +436,6 @@ async fn fk5977d_a_bad_colour_or_name_is_refused_with_nothing_written() {
 #[tokio::test]
 async fn fk5977d_a_failed_copy_removes_the_folder_it_made() {
     let live = live();
-    // A database the copy cannot read.
     std::fs::write(
         live.project(&live.keys[1]).join("broken.db"),
         "not sqlite at all",
@@ -460,7 +449,6 @@ async fn fk5977d_a_failed_copy_removes_the_folder_it_made() {
 
 #[tokio::test]
 async fn fk5977e_the_live_folder_is_unchanged_by_a_fork_and_by_a_write_in_it() {
-    // No Daemon is open on the live folder: its own writes are not the Fork's.
     let live = live();
     let Live {
         data,
@@ -516,7 +504,6 @@ async fn fk5977f_a_database_at_rest_gains_no_wal_or_shm_from_a_fork() {
         _others,
     } = live();
     drop((daemon, _others));
-    // Checkpoint and close every database so only the `.db` files remain.
     let mut dbs = vec![];
     for key in &keys {
         for entry in std::fs::read_dir(data.join("projects").join(key)).unwrap() {
@@ -530,7 +517,6 @@ async fn fk5977f_a_database_at_rest_gains_no_wal_or_shm_from_a_fork() {
         let conn = Connection::open(db).unwrap();
         conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
             .unwrap();
-        // The Daemon's handles outlive its drop here; the truncated side files hold nothing.
         for suffix in ["-wal", "-shm"] {
             let mut side = db.as_os_str().to_owned();
             side.push(suffix);
@@ -619,7 +605,6 @@ async fn ai7152c_data_fork_refuses_a_name_or_colour_another_app_has_and_writes_n
     assert_eq!(checksums(&live.data), before);
     let free = fork(&live, &second, json!({"name":"Other","colour":"green"})).await;
     assert!(free.get("error").is_none(), "{free}");
-    // Dev's own first make takes `Dev` and `violet`; a second, elsewhere, is refused.
     let dev = live.fork_dir("dev");
     let made = fork(&live, &dev, json!({"name":"Dev","colour":"violet"})).await;
     assert!(made.get("error").is_none(), "{made}");
@@ -632,13 +617,10 @@ async fn ai7152c_data_fork_refuses_a_name_or_colour_another_app_has_and_writes_n
     assert_eq!(again["error"]["code"], rpc::code::INVALID_PARAMS, "{again}");
 }
 
-/// Make `key`'s `project.db` one `storage::connect` refuses: a newer `user_version` missing a table, or a column
-/// the migrations do not build.
 fn refuse(live: &Live, key: &str, newer: bool) {
     let db = Connection::open(live.project(key).join("project.db")).unwrap();
     db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
     if newer {
-        // A newer build's database that lacks what this build needs.
         db.execute_batch("DROP TABLE touches").unwrap();
         db.pragma_update(None, "user_version", 9999).unwrap();
     } else {
@@ -663,7 +645,6 @@ fn folder_keys(root: &Path) -> Vec<String> {
 async fn fk7159a_a_refused_project_is_left_out_and_listed() {
     let live = live();
     let [open, other] = live.keys.clone();
-    // Two more Projects, each refused for its own cause.
     let mut refused = Vec::new();
     for (n, newer) in [(0, true), (1, false)] {
         let key = format!("zz-refused-{n}");
@@ -758,7 +739,6 @@ async fn fk7159b_a_picked_refused_project_fails_the_call() {
     );
 }
 
-/// Four Projects in the live folder, with a `projects.json` over them and two paths the Fork lacks.
 fn with_projects_json(live: &Live) -> (Vec<String>, Vec<Daemon>) {
     let mut paths: Vec<String> = ["alpha", "beta"]
         .iter()
@@ -795,7 +775,6 @@ async fn fk5977g_the_fork_keeps_the_open_projects_in_live_order_with_their_names
     let full = live.fork_dir("full");
     assert!(fork(&live, &full, json!({})).await["result"].is_object());
     let got = read_json(&full.join("projects.json"));
-    // Only the Project the Fork lacks (`gone`) drops out; every other entry keeps its place.
     assert_eq!(got["open"], json!([paths[2], paths[0], paths[3], paths[1]]));
     assert_eq!(
         got["recent"],

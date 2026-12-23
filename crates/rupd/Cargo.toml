@@ -3,6 +3,7 @@ name = "rupd"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
+autotests = false
 
 [features]
 test-support = ["agents/test-support", "terminal/test-support"]
@@ -16,6 +17,7 @@ agents = { path = "../agents" }
 base64.workspace = true
 boards = { path = "../boards" }
 contracts = { path = "../contracts" }
+flate2 = "1"
 memchr = "2"
 parking_lot = "0.12"
 messages = { path = "../messages" }
@@ -42,7 +44,7 @@ cap-std = "4"
 thiserror.workspace = true
 walkdir = "2"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
-rustix = { version = "1", features = ["fs", "time"] }
+rustix = { version = "1", features = ["fs", "process", "time"] }
 pprof = { version = "0.15", default-features = false }
 findshlibs = "0.10"
 reflink-copy = "0.1.32"
@@ -66,10 +68,11 @@ security-framework = "3"
 libproc = "0.15"
 
 [build-dependencies]
+contracts = { path = "../contracts" }
 flate2 = "1"
+serde_json.workspace = true
 
 [dev-dependencies]
-flate2 = "1"
 rusqlite = { workspace = true, features = ["trace"] }
 stats_alloc = "0.1"
 notify = "8"
@@ -82,6 +85,54 @@ tokio = { workspace = true, features = ["test-util"] }
 agents = { path = "../agents", features = ["test-support"] }
 jsonschema = { version = "0.60.2", default-features = false }
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+
+[[test]]
+name = "amg13_idle_helper"
+path = "tests/amg13_idle_helper.rs"
+
+[[test]]
+name = "b21_stopped_door"
+path = "tests/b21_stopped_door.rs"
+
+[[test]]
+name = "b6_cleanup_completion"
+path = "tests/b6_cleanup_completion.rs"
+
+[[test]]
+name = "child_agents"
+path = "tests/child_agents.rs"
+
+[[test]]
+name = "extension_host"
+path = "tests/extension_host.rs"
+
+[[test]]
+name = "hd8493h_sample_memory"
+path = "tests/hd8493h_sample_memory.rs"
+
+[[test]]
+name = "in_process_daemon"
+path = "tests/in_process_daemon.rs"
+
+[[test]]
+name = "n7_data"
+path = "tests/n7_data.rs"
+
+[[test]]
+name = "sp8684b_owed_tick"
+path = "tests/sp8684b_owed_tick.rs"
+
+[[test]]
+name = "spawned_daemon"
+path = "tests/spawned_daemon.rs"
+
+[[test]]
+name = "srr1_reported_job_no_replacement"
+path = "tests/srr1_reported_job_no_replacement.rs"
+
+[[test]]
+name = "tp11049a"
+path = "tests/tp11049a.rs"
 
 [lints]
 workspace = true

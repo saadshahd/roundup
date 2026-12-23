@@ -7,11 +7,6 @@ import { expect, it, vi } from "vitest";
 import { captureDir } from "../testing/captures";
 import { shelfBrowser } from "../shelf/u371Browser";
 
-/**
- * U3010b's rendered observer: the Inbox Drawer pointer open, reversal at 50% displaced, reopen at 50% of the return, then Escape,
- * in dark 1512×950 on `tree-40`. Raw timestamped boxes go to `captureDir("U3010b")` for the design critic; docs/motion.md
- * names the protocol. Quarter speed is `Animation.playbackRate`, never a longer Token.
- */
 vi.setConfig({ testTimeout: 60_000 });
 
 const art = captureDir("U3010b");
@@ -20,10 +15,7 @@ const rendered = art ? it : it.skip;
 
 const { browser, evaluate, settle, rig, openShelf } = shelfBrowser();
 
-// Ordinary CI observers use the same isolated browser as the optional critic traces below.
-// The fixture exercises the public Drawer actions and the real DrawerHost, with browser-owned animations.
 const mountDrawer = async () => {
-  // These lifetime probes mount their own DrawerHost; the dense App remains in the capture and resize observers.
   await browser("set", "media", "dark");
   await browser("open", `${rig.server.resolvedUrls.local[0]}harness.html?view=workstreams&seed=empty-project`);
   await browser("wait", ".window .overlay");
@@ -117,7 +109,6 @@ it("u3010b_latest_action_owns_layer_lifetime", { retry: 0 }, async () => {
   expect(await evaluate("window.__drawerObserver.exit")).toMatchObject({ open: false, retained: true, inert: true, sliding: true });
   expect(await drawerState()).toMatchObject({ open: true, retained: true, sliding: false, focused: true, incarnation: "2" });
   await browser("press", "Escape");
-  // A key close slides in the key duration (U6837a): focus is back by the next frame, the exit content goes when that slide ends.
   expect(await evaluate("window.__drawerObserver.escape")).toMatchObject({ open: false, returned: true });
   await waitForDrawer();
   expect(await drawerState()).toMatchObject({ open: false, retained: false, sliding: false, returned: true });
@@ -128,8 +119,6 @@ it("u3010b_stale_completion_has_no_new_layer_effect", { retry: 0 }, async () => 
   await browser("click", "#drawer-trigger");
   await waitForDrawer();
 
-  // Retarget within a real animation frame, so CLI round-trips cannot turn the reversal into two settled slides.
-  // Calling the public actions in one browser task guarantees an interrupted exit.
   const result = await evaluate(`(async () => {
     const o = window.__drawerObserver;
     o.drawer.close();
@@ -233,7 +222,6 @@ it("u5_a_closed_drawer_unmounts_its_content_when_the_slide_out_ends", { retry: 0
 
 it("u3010b_preference_change_preserves_destination_and_focus", { retry: 0 }, async () => {
   await mountDrawer();
-  // Pause actual browser animations so the preference interrupts a slide rather than CLI startup consuming it.
   await evaluate("(() => { window.__drawerObserver.hold = true; return true; })()");
   await browser("click", "#drawer-trigger");
   await browser("set", "media", "dark", "reduced-motion");
@@ -268,7 +256,6 @@ it("u3010b_preference_change_preserves_destination_and_focus", { retry: 0 }, asy
   ]);
 });
 
-// U7638a: a Todo takes the main area, so the Terminal behind it is hidden and sent no resize by opening or closing it.
 it("u7638a_a_hidden_terminal_keeps_its_output_and_gets_no_resize", { retry: 0 }, async () => {
   await openShelf("tree-40", 288, 320, 1512, "dark");
   await browser("set", "viewport", "1512", "950");
@@ -292,8 +279,6 @@ it("u7638a_a_hidden_terminal_keeps_its_output_and_gets_no_resize", { retry: 0 },
   expect(await evaluate("[document.querySelector('.centre').checkVisibility({ visibilityProperty: true }), document.querySelector('.xterm-screen') === window.__terminal, window.__drawerResizes.length]")).toEqual([true, true, 0]);
 });
 
-// Trusted input observes the actual hairline target; padding is not a dismissal target.
-// Hit testing belongs to this rendered observer, rather than the behavioral App tests.
 for (const mode of ["reserved", "overlay"]) for (const rate of [1, 0.25]) {
 rendered(`u3010b_pointer_targets_remain_reachable_during_reversal_${mode}_${rate}`, { retry: 0, timeout: 180_000 }, async () => {
   const directory = join(art!, "hairline");
@@ -309,7 +294,6 @@ rendered(`u3010b_pointer_targets_remain_reachable_during_reversal_${mode}_${rate
     await browser("wait", ".shelf-tabs");
 
     if (mode === "overlay") {
-      // U371's full-viewport fixture needs a resize after the floor changes so Layout measures its placement.
       await evaluate("document.documentElement.style.setProperty('--centre-min-width', String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--space-6')) * 42) + 'px')");
       await browser("set", "viewport", "1512", "949");
       await browser("set", "viewport", "1512", "950");
@@ -323,7 +307,6 @@ rendered(`u3010b_pointer_targets_remain_reachable_during_reversal_${mode}_${rate
     await browser("click", '.shelf [data-todo="1"] .todo-row-button');
     await settle();
     expect(await evaluate("matchMedia('(prefers-color-scheme: dark)').matches")).toBe(true);
-    // Load the Todo's lazy content before measuring a reversal; capture still records the complete measured cycle below.
     await browser("click", '.shelf [data-todo="1"] .todo-row-button');
     await browser("press", "Enter");
     await settle();
@@ -364,10 +347,8 @@ rendered(`u3010b_pointer_targets_remain_reachable_during_reversal_${mode}_${rate
 
     if (!stream) throw new Error("agent-browser input stream unavailable");
 
-    // Record the existing screencast once. Page.captureScreenshot's second 100 ms loop can hide an entire half-crossing.
     const frames = mkdtempSync(join(tmpdir(), "drawer-frames-"));
 
-    // A Node process owns the stream: jsdom's Event realm cannot receive Node WebSocket events.
     const recording = spawn(process.execPath, ["--input-type=module", "-e", `
       import { writeFileSync } from 'node:fs';
       import { join } from 'node:path';
@@ -513,13 +494,11 @@ rendered(`u3010b_pointer_targets_remain_reachable_during_reversal_${mode}_${rate
       await once(recording, "exit");
       execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(frames, "frames.txt"), "-fps_mode", "vfr", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", join(directory, `${name}.webm`)]);
       rmSync(frames, { recursive: true });
-      // openShelf navigates to a fresh fixture; the file hook closes its isolated browser.
     }
   }
 });
 }
 
-// The Shelf's reserved mode: pointer close, reversal at 50% of its width, then the same close left to run; reduced motion settles it.
 const shelfTrace = (rate: number) => `(async () => {
   const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const shelf = document.querySelector('.shelf');
@@ -562,7 +541,6 @@ for (const variant of [{ name: "normal", rate: 1, reduced: false }, { name: "qua
 
       writeFileSync(join(directory, `shelf-${variant.name}-run${run}.json`), JSON.stringify(result));
 
-      // The reversal ends at the open edge, never restarting from an endpoint.
       expect(result.samples.at(-1)!.left).toBe(result.openLeft);
     }
   }, 180_000);

@@ -1,5 +1,4 @@
-//! U3787f: actual AppKit panel operations through the same safe interface as production.
-//! Kept in s2297a's main-thread harness; libtest worker threads cannot own AppKit.
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub fn u3787f_panel_does_not_activate_main_window() {
     use tauri::Manager;
 
@@ -26,8 +25,6 @@ pub fn u3787f_panel_does_not_activate_main_window() {
                 tauri::WebviewUrl::External("about:blank".parse().unwrap()),
             )
             .unwrap();
-            // Real OS registration, replacement, invalid-input refusal and release share the
-            // production plugin. No synthetic registry stands in for native acknowledgment.
             panel.configure(Some("Super+Shift+KeyT")).unwrap();
             use tauri_plugin_global_shortcut::GlobalShortcutExt;
             handle.global_shortcut().register("Super+Alt+KeyY").unwrap();
@@ -54,7 +51,6 @@ pub fn u3787f_panel_does_not_activate_main_window() {
             assert!(!main.is_focused().unwrap());
             panel.release().unwrap();
         }));
-        // End the real event loop even if an assertion failed; nextest owns the process bound.
         handle.exit(i32::from(outcome.is_err()));
         outcome
     });

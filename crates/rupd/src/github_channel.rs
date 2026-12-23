@@ -1,10 +1,3 @@
-//! HU12a: the GitHub channel's read side. It lists `refs/roundup/runs/` through the user's `gh`
-//! with the last ETag, fetches a changed run's refs by git, and hands each CI report to the apply
-//! function in `seq` order. It reads on opening and then every `EVERY` while a hold has unfinished
-//! CI work; a 304 answer reads nothing, and GitHub does not count it against the user's allowance.
-//! HU12b: `apply` is the function it hands each report to, and `read_before_lapse` reads before
-//! a lease is judged.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -21,7 +14,6 @@ use todos::{Lease, Reports, Writer};
 use crate::data::{read_mark, write_mark};
 use crate::github;
 
-/// The wait between two listings while a hold has unfinished CI work.
 pub const EVERY: Duration = Duration::from_secs(5);
 
 const RUNS: &str = "refs/roundup/runs/";
@@ -39,24 +31,19 @@ struct Object {
     sha: String,
 }
 
-/// One repo's channel: the Project's folder, whose `origin` and `gh` repo are the same.
 pub struct Channel {
     dir: PathBuf,
     gh: OsString,
     every: Duration,
-    /// The last ETag of each listing, by its path under `RUNS`: empty for the whole listing.
     etags: BTreeMap<String, String>,
-    /// OC8711d: the remote refs whose last report has not applied, and those whose has.
     open: BTreeSet<String>,
     closed: BTreeSet<String>,
-    /// The holds a report has applied for, so each is known to have a run key in `open`.
     seen_holds: BTreeSet<String>,
     applied_sha: BTreeMap<String, String>,
     applied_seq: BTreeMap<String, u64>,
     unfinished: BTreeSet<String>,
 }
 
-/// A report that ends its hold's CI work once applied.
 fn last(kind: &CiKind) -> bool {
     matches!(
         kind,
@@ -109,7 +96,6 @@ pub(crate) async fn git(
 }
 
 impl Channel {
-    /// A channel running `gh` as `gh` and listing every `every`; a test names a fake.
     pub fn with_gh(dir: PathBuf, gh: OsString, every: Duration) -> Self {
         Self {
             dir,
@@ -125,13 +111,11 @@ impl Channel {
         }
     }
 
-    /// A hold with CI work: reading goes on until its last report applies.
     pub fn watch(&mut self, hold: &str) {
         self.seen_holds.remove(hold);
         self.unfinished.insert(hold.to_owned());
     }
 
-    /// The hold ended with no run left, so it has no report to wait for.
     pub fn ended(&mut self, hold: &str) {
         self.unfinished.remove(hold);
     }
@@ -140,8 +124,6 @@ impl Channel {
         !self.unfinished.is_empty()
     }
 
-    /// Reads once, as on opening, then every `every` while a hold is unfinished. A listing that
-    /// fails is tried again at the next tick; the first failure is what it returns at the end.
     pub async fn run(
         &mut self,
         apply: &mut impl FnMut(&CiReport) -> Result<(), RpcError>,
@@ -160,8 +142,6 @@ impl Channel {
         failed.map_or(Ok(()), Err)
     }
 
-    /// OC8711d: the listings one poll makes. Once every watched hold has reported, only the run
-    /// keys with a ref still unfinished are listed; until then the whole `RUNS` is, to find them.
     fn targets(&self) -> Vec<String> {
         let known = self.unfinished.iter().all(|h| self.seen_holds.contains(h));
         if !known || self.open.is_empty() {
@@ -175,9 +155,6 @@ impl Channel {
         keys.into_iter().map(|k| format!("{k}/")).collect()
     }
 
-    /// One listing per target, and for a changed ref its fetch and the apply of each new report.
-    /// Anything that fails leaves the ETag as it was, so the next listing answers 200 and reads
-    /// it again.
     pub async fn poll(
         &mut self,
         apply: &mut impl FnMut(&CiReport) -> Result<(), RpcError>,
@@ -267,31 +244,21 @@ impl Channel {
     }
 }
 
-/// HU14: what a CI report shows of its Agent on the Rail.
 pub struct Shown {
-    /// The Extension that holds the Todo, whose Mode the Agent sits under.
     pub holder: Actor,
     pub agent: String,
     pub hold: String,
     pub todo: u32,
     pub place: Place,
     pub status: Option<(Kind, String)>,
-    /// HU17: the raw bytes of a `terminal` report.
     pub terminal: Option<Vec<u8>>,
-    /// HU35: the list of a `commands` report.
     pub commands: Option<Vec<contracts::agent::SessionCommand>>,
 }
 
-/// HU14: where a CI Agent's node is made, once the report that names it has committed.
 pub trait CiRail: Sync {
     fn show(&self, ctx: &Ctx, shown: &Shown) -> Result<(), RpcError>;
 }
 
-/// HU12b: applies `report` of Todo `todo` and raises its Mark in one database transaction on the
-/// one connection of `reports`, which the Todo, comment, Pad and Mark writes all go through; so a
-/// failure anywhere leaves neither effect nor Mark, and a report at or below the Mark is skipped
-/// (OnceEach). Only a report of the Todo's current hold changes anything; an ended hold's posts
-/// its text on the thread (LeaseOnlyHum, TakeBackWins).
 pub fn apply(
     reports: &Reports,
     rail: &dyn CiRail,
@@ -395,8 +362,6 @@ fn apply_to(
     Ok(Some(lease.holder))
 }
 
-/// HU14: the place a report's Agent shows, from the run the Mac started (repo and branch) and the
-/// run id the first report carried.
 fn shown_of(
     db: &rusqlite::Connection,
     holder: Actor,
@@ -443,7 +408,6 @@ fn shown_of(
     })
 }
 
-/// What a report that changes nothing leaves on the thread.
 fn thread_text(kind: &CiKind) -> Option<String> {
     match kind {
         CiKind::Status { label, .. } => Some(label.clone()),
@@ -456,9 +420,6 @@ fn thread_text(kind: &CiKind) -> Option<String> {
     }
 }
 
-/// HU3, ReportsBeforeLapse: reads GitHub once and applies every report waiting for a lease whose
-/// time is up, so judging the lease afterwards sees each renewal. A report of a hold that is not
-/// in `due` carries no Todo here and waits.
 pub async fn read_before_lapse(
     channel: &mut Channel,
     reports: &Reports,

@@ -30,6 +30,7 @@ impl Model {
         )
     }
 
+    #[allow(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub fn start_at(fixture: &Path) -> Self {
         let mut command = Command::new(package_bin("llmock"));
         command

@@ -556,3 +556,109 @@ async fn lr8672e_remove_with_an_unlanded_file_saves_it_and_not_what_landed() {
     let held = format!("refs/roundup/saved/{saved}:mine.txt");
     assert_eq!(git(f.dir.path(), &["show", &held]), "y");
 }
+
+fn fake_login_shell(dir: &Path, bin: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let shell = dir.join("login-shell");
+    std::fs::write(
+        &shell,
+        format!(
+            "#!/bin/sh\nshift\nPATH={}:\"$PATH\"; export PATH\nexec sh \"$@\"\n",
+            bin.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+    shell
+}
+
+fn login_fixture() -> (Fixture, tempfile::TempDir) {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let bin = home.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let stub = bin.join("stub-program");
+    std::fs::write(&stub, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let shell = fake_login_shell(home.path(), &bin);
+    (
+        Fixture::in_git_project("sleep 30", Git::from_env().with_shell(shell)),
+        home,
+    )
+}
+
+#[tokio::test]
+async fn g19_the_check_finds_a_program_on_the_login_shell_path() {
+    let (f, _home) = login_fixture();
+    let (id, path, _branch) = on(&f, Some("stub-program")).await;
+    commit_file(&path, "agent.txt", "a");
+    land(&f, &id).await.unwrap();
+    assert!(f.dir.path().join("agent.txt").exists());
+}
+
+#[tokio::test]
+async fn g19_a_missing_program_is_named_with_the_path_searched() {
+    let (f, _home) = login_fixture();
+    let (id, path, branch) = on(&f, Some("no-such-program")).await;
+    commit_file(&path, "agent.txt", "a");
+    let before = snapshot(&f, &path, &branch);
+    let err = land(&f, &id).await.unwrap_err();
+    assert_refused(&err, code::CONFLICT, "check_failed");
+    assert!(
+        err.message
+            .contains("no-such-program: command not found; searched PATH="),
+        "{}",
+        err.message
+    );
+    assert_eq!(snapshot(&f, &path, &branch), before);
+}
+
+fn picky_login_shell(dir: &Path, bin: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let shell = dir.join("picky-shell");
+    std::fs::write(
+        &shell,
+        format!(
+            "#!/bin/sh\ncase \"$*\" in *'eval'*|*'$'*|*';'*) echo 'syntax error' >&2; exit 2;; esac\necho {}:\"$PATH\"\n",
+            bin.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+    shell
+}
+
+fn picky_fixture() -> (Fixture, tempfile::TempDir) {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let bin = home.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let stub = bin.join("stub-program");
+    std::fs::write(&stub, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let shell = picky_login_shell(home.path(), &bin);
+    (
+        Fixture::in_git_project("sleep 30", Git::from_env().with_shell(shell)),
+        home,
+    )
+}
+
+#[tokio::test]
+async fn g20_a_non_posix_login_shell_still_runs_the_check() {
+    let (f, _home) = picky_fixture();
+    let (id, path, _branch) = on(&f, Some("stub-program && true")).await;
+    commit_file(&path, "agent.txt", "a");
+    land(&f, &id).await.unwrap();
+    assert!(f.dir.path().join("agent.txt").exists());
+}
+
+#[tokio::test]
+async fn g20_a_failing_check_under_such_a_shell_is_check_failed() {
+    let (f, _home) = picky_fixture();
+    let (id, path, branch) = on(&f, Some("false")).await;
+    commit_file(&path, "agent.txt", "a");
+    let before = snapshot(&f, &path, &branch);
+    let err = land(&f, &id).await.unwrap_err();
+    assert_refused(&err, code::CONFLICT, "check_failed");
+    assert_eq!(snapshot(&f, &path, &branch), before);
+}

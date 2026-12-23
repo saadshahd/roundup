@@ -1,4 +1,3 @@
-//! U3787f's native prerequisite only; nine-family migration is #4023.
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
@@ -58,7 +57,7 @@ pub fn u3787f_interrupted_migration_preserves_both_stores_native_reopen() {
             json!({"project":"/original/project", "recipient":"agent-original", "revision":8, "text":"exact newer text\n雪"})
         )
     );
-    store.set("draft", json!({"revision":9})); // No explicit acknowledgement: reopen must still see 8.
+    store.set("draft", json!({"revision":9}));
     drop(store);
     drop(app);
     let app = test_app(dir.path());
@@ -76,7 +75,6 @@ pub fn u3787f_interrupted_migration_preserves_both_stores_native_reopen() {
 pub fn u3787f_failed_migration_keeps_recovery_native_invalid_existing() {
     let dir = tempfile::tempdir().unwrap();
     let app = test_app(dir.path());
-    // A genuinely absent file may use defaults.
     assert_eq!(
         app.store_builder("absent.json")
             .disable_auto_save()
@@ -145,7 +143,6 @@ pub fn u3787f_failed_migration_keeps_recovery_native_invalid_existing() {
         assert!(app.store_builder("dangling.json").build().is_err());
         assert!(dir.path().join("dangling.json").is_symlink());
     }
-    // Explicit repair of the bytes permits a retry; a failed load registered no defaults.
     fs::write(dir.path().join("invalid.json"), COMMITTED).unwrap();
     assert_eq!(
         app.store_builder("invalid.json")
@@ -193,7 +190,6 @@ fn child_save(dir: &Path, builder: StoreBuilder<MockRuntime>) {
         "{error}"
     );
     assert_eq!(store.get("draft").unwrap()["revision"], 8);
-    // No private contents are printed by the plugin or this observer.
     println!("save refused: {error}");
     assert_eq!(fs::read(dir.join("legacy.json")).unwrap(), LEGACY);
 }
@@ -208,7 +204,6 @@ pub fn u3787f_failed_migration_keeps_recovery_native_partial_write() {
     }
     let dir = tempfile::tempdir().unwrap();
     seed(dir.path());
-    // Limit only this child. The OS allows a real partial write, then returns EFBIG.
     let output = std::process::Command::new("python3").args(["-c", "import os,resource,signal,sys; signal.signal(signal.SIGXFSZ,signal.SIG_IGN); resource.setrlimit(resource.RLIMIT_FSIZE,(128,128)); os.execv(sys.argv[1],sys.argv[1:])"])
         .arg(std::env::current_exe().unwrap()).args(["--exact", NAME])
         .env("ROUNDUP_STORE_CHILD", dir.path()).output().unwrap();
@@ -222,6 +217,7 @@ pub fn u3787f_failed_migration_keeps_recovery_native_partial_write() {
 }
 
 #[cfg(target_os = "linux")]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn traced_save(name: &str, interrupt: bool) {
     use std::{
         io::{BufRead, BufReader},
@@ -266,7 +262,6 @@ fn traced_save(name: &str, interrupt: bool) {
         let (ready, receiver) = std::sync::mpsc::channel();
         let observer = std::thread::spawn(move || {
             let mut ready = Some(ready);
-            // Closing this pipe lets strace detach and resume the stopped writer before it is killed.
             for line in BufReader::new(stderr).lines() {
                 if line.unwrap().contains("SIGSTOP")
                     && let Some(ready) = ready.take()
@@ -275,7 +270,6 @@ fn traced_save(name: &str, interrupt: bool) {
                 }
             }
         });
-        // Wait for the actual syscall stop, never elapsed time or a guessed stage.
         let reached_commit = receiver.recv_timeout(Duration::from_secs(10));
         if let Ok(pid) = fs::read_to_string(dir.path().join("pid")) {
             assert!(
@@ -326,7 +320,6 @@ pub fn u3787f_failed_migration_keeps_recovery_native_readback() {
     if let Some(dir) = std::env::var_os("ROUNDUP_STORE_CHILD") {
         let dir = Path::new(&dir);
         let app = test_app(dir);
-        // Skip the opening read so the injected EIO selects only independent readback.
         child_save(dir, app.store_builder("records.json").create_new());
         return;
     }
@@ -351,7 +344,6 @@ pub fn u3787f_failed_migration_keeps_recovery_native_readback() {
     );
     assert!(fs::read_to_string(trace).unwrap().contains("EIO"));
     assert!(String::from_utf8_lossy(&output.stdout).contains("read back"));
-    // Replacement already committed: no acknowledgement, but valid new records remain recoverable.
     let app = test_app(dir.path());
     let store = app
         .store_builder("records.json")
@@ -394,7 +386,6 @@ pub fn u3787f_store_migrates_all_key_families_native_reopen() {
         }
         store.save().unwrap();
     }
-    // A new App and store, not a read of the writer's plugin cache.
     {
         let app = test_app(path);
         let store = app
@@ -405,7 +396,6 @@ pub fn u3787f_store_migrates_all_key_families_native_reopen() {
         for (key, value) in records.as_object().unwrap() {
             assert_eq!(store.get(key), Some(value.clone()));
         }
-        // Tombstones must survive reopen too: old legacy values cannot revive a clear.
         store.set("roundup:open-tab", json!({"version":1,"removed":true}));
         store.save().unwrap();
     }

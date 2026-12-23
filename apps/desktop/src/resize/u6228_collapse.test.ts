@@ -4,7 +4,6 @@ import { createWidths, STRIP_WIDTH } from "./widths";
 
 afterEach(() => localStorage.clear());
 
-/** The widths live in a root of their own; a user writes them from outside any owner, as a handler does. */
 const mountWidths = (initial: string | null) => createRoot((dispose) => {
   const [path, setPath] = createSignal(initial);
 

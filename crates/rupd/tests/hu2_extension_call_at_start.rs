@@ -4,11 +4,12 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+#[path = "support/attested.rs"]
+mod attested;
+
+use attested::Attested;
 
 use serde_json::{Value, json};
-use std::path::PathBuf;
 use std::time::Duration;
 
 fn write_ext(extensions: &std::path::Path, folder: &str, permissions: &[&str]) {
@@ -42,13 +43,13 @@ async fn seen(permissions: &[&str]) -> Value {
     std::fs::create_dir_all(&extensions).unwrap();
     std::fs::create_dir_all(base.join("data")).unwrap();
     write_ext(&extensions, "early", permissions);
-    let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
-    let _daemon = rupd_harness::start(&bin, &project, true, |cmd| {
+    let daemon = Attested::start_with(&project, |cmd| {
         cmd.env("HOME", &home)
             .env("ROUNDUP_SIDECAR_DIR", base.join("unused-sidecar"))
             .env("CLAUDE_CONFIG_DIR", base.join("config"))
             .env("ROUNDUP_DATA_DIR", base.join("data"));
     });
+    daemon.set_on("early", true).await;
     let file = extensions.join("early/seen.json");
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     for _ in 0..400 {

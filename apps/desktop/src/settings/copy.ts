@@ -233,15 +233,17 @@ export const copy = {
   enginesReadAgain: "Read again",
   enginesReadingNow: "Reading engines…",
   enginesPicks: "How roundup picks",
-  enginesRuleMost: "Most left",
+  enginesRuleMost: "Your order",
   /** @prose */
-  enginesRuleMostLine: "The engine with the most of its plan left starts new Agents.",
+  enginesRuleMostLine: "The first engine in your order with limit left starts new Agents.",
+  enginesMove: sharedCopy.moveItem,
+  enginesMoved: (label: string, place: number, of: number) => `${label} moved to ${place} of ${of}.`,
   enginesRuleOut: "Out means skip",
   /** @prose */
   enginesRuleOutLine: "An engine that is out is skipped until it comes back.",
-  enginesRuleFree: "Free models last",
+  enginesRuleFree: "OpenCode last",
   /** @prose */
-  enginesRuleFreeLine: "Free models start Agents only when every plan engine is out.",
+  enginesRuleFreeLine: "OpenCode starts Agents only when no other engine that is on can.",
   enginesRuleOff: "Off means never",
   /** @prose */
   enginesRuleOffLine: "An engine turned off here never starts an Agent.",
@@ -253,7 +255,8 @@ export const copy = {
   categoryProject: (name: string) => `Project · ${name}`,
   categoryLook: "Look and type",
   categoryDevices: "Other devices",
-  categoryExtensions: (count: number) => `Extensions (${count})`,
+  categoryAppExtensions: (count: number) => `Extensions · everywhere (${count})`,
+  categoryProjectExtensions: (project: string, count: number) => `Extensions · ${project} (${count})`,
   categoryRoundup: sharedCopy.roundup,
   settingsTerminal: sharedCopy.terminal,
   settingsEditor: "Editor",
@@ -340,6 +343,13 @@ export const copy = {
   numberHint: "A whole number, 1 or more.",
   capRefusal: "Enter a whole number, 1 or more.",
   allExtensions: "All extensions",
+  extensionLoading: "Loading…",
+  /** @prose */
+  extensionNotLoaded: "This extension is not loaded yet. Open this page again in a moment.",
+  /** @prose */
+  extensionNoSettings: "No settings.",
+  /** @prose */
+  extensionUnread: "Its settings could not be read.",
   availableExtensions: "Available",
   addSource: "Extension source",
   addExtension: "Add extension",
@@ -350,8 +360,6 @@ export const copy = {
   removeExtension: sharedCopy.remove,
   resetExtension: "Reset extension",
   extensionSource: { bundled: "Bundled", installed: "Installed" },
-  extensionOn: "On",
-  extensionOff: "Turned off",
   extensionShadowed: "Not used",
   extensionFacts: (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · "),
   lastAnswer: (last: LastAnswer) => {

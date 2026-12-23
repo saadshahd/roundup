@@ -1,10 +1,8 @@
 import type { KeystrokeSample } from "@contracts/terminal/KeystrokeSample";
 import type { Calibration } from "./calibration";
 
-/** How long a key may take to come back as a rendered echo before its sample is dropped. */
 export const PATIENCE_MS = 500;
 
-/** Keys typed and thrown away first, so the first renders (font load, glyph atlas) do not count. */
 export const WARMUP_KEYS = 100;
 
 export type Summary = { n: number; dropped: number } & (
@@ -12,7 +10,6 @@ export type Summary = { n: number; dropped: number } & (
   | { error: string; p50: null; p95: null; p99: null; max: null }
 );
 
-/** Nearest rank, the same rule as `crates/perf`. */
 export const percentile = (sorted: number[], share: number): number => {
   const value = sorted[Math.max(Math.ceil(share * sorted.length), 1) - 1];
 
@@ -22,7 +19,6 @@ export const percentile = (sorted: number[], share: number): number => {
   return value;
 };
 
-/** Daemon marks are converted with retained calibration before any cross-clock subtraction. */
 export const BOUNDARIES = ["keydown", "input", "encoding", "encoded", "dispatched", "received", "written", "read", "replied", "arrived", "parsed", "rendered"] as const;
 
 type Boundary = (typeof BOUNDARIES)[number];
@@ -33,7 +29,6 @@ export type HopSummary = { n: number; p50: number | null; p95: number | null };
 
 type Pending = { key: number; at: number; echoed: boolean; counted: () => void; marks: Marks };
 
-/** Keydown to the target Terminal's first render that shows its echo. Other Terminals and renders before its echo reaches the buffer cannot finish a sample. */
 export const createKeystrokeProbe = (now: () => number, typed: string, target: () => string | null, run?: string) => {
   const latencies: { key: number; ms: number }[] = [];
   const finished: { key: number; marks: Marks }[] = [];
@@ -63,7 +58,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
 
       if (end <= previous) continue;
 
-      // Duplicate identity is ambiguous; it cannot supply a complete chain.
       if (record.marks[boundary] !== undefined) {
         delete record.marks.dispatched;
         continue;
@@ -83,7 +77,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
   let unsent = 0;
 
   return {
-    /** Resolves when the key's echo has been rendered, or at `abandon`. */
     keydown: (): Promise<void> =>
       new Promise((resolve) => {
         if (pending) {
@@ -97,10 +90,8 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
         records.set(marker(keys), pending);
         keys += 1;
       }),
-    /** Only the opt-in raw echo workload gets an invisible identity; ordinary input is untouched. */
     frame: (text: string, id: string): string =>
       run !== undefined && id === target() && pending && text === typed ? marker(pending.key) : text,
-    /** Called with each chunk the emulator has parsed. Only the typed character itself is the echo; anything else is the program's own output. */
     written: (bytes: Uint8Array, id: string) => {
       if (id !== target()) return;
 
@@ -115,13 +106,11 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
         pending.marks.parsed ??= now();
       }
     },
-    /** xterm's `onData` for the pending key. */
     input: (id: string) => {
       if (id !== target()) return;
 
       if (pending) pending.marks.input ??= now();
     },
-    /** The previous reply has released this input batch for byte preparation and base64 encoding. */
     encoding: (id: string, bytes?: readonly number[]) => {
       if (id !== target()) return;
 
@@ -129,7 +118,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
 
       for (const record of batch(bytes)) if (record.marks.input !== undefined) record.marks.encoding ??= at;
     },
-    /** The input queue's current batch has finished base64 encoding; includes any wait for the previous reply. */
     encoded: (id: string, bytes?: readonly number[]) => {
       if (id !== target()) return;
 
@@ -137,7 +125,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
 
       for (const record of batch(bytes)) if (record.marks.input !== undefined) record.marks.encoded ??= at;
     },
-    /** `terminal.write` called and, later, answered. */
     dispatched: (id: string, bytes?: readonly number[]) => {
       if (id !== target()) return;
 
@@ -159,7 +146,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
       } else if (dispatched && dispatched.replied === undefined) dispatched.replied = now();
       dispatched = null;
     },
-    /** Attach independently collected Daemon stamps only to the identical input token. */
     daemon: (samples: KeystrokeSample[], calibration: Calibration) => {
       for (const sample of samples) {
         for (const record of matching(sample.token)) {
@@ -170,7 +156,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
         }
       }
     },
-    /** The output event carrying the typed character reached the webview, before `emulator.write`. */
     arrived: (bytes: Uint8Array, id: string) => {
       if (id !== target()) return;
 
@@ -200,7 +185,6 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
       pending.counted();
       pending = null;
     },
-    /** p50/p95 of each hop over the measured keys that carry both of its boundaries. */
     hops: (skip: number) => {
       const sample = (from: Boundary, to: Boundary): HopSummary => {
         const spans = finished
@@ -234,11 +218,9 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
         write_reply: sample("dispatched", "replied"),
       };
     },
-    /** Keys the run's time ran out before it typed: dropped, never skipped. */
     unsent: (count: number) => {
       unsent += count;
     },
-    /** Warm-up latency samples are excluded, but every dropped key fails R21. An empty sample retains counts alongside an error and null percentiles. */
     summary: (skip: number): Summary => {
       const sorted = latencies
         .flatMap(({ key, ms }) => (key >= skip ? [ms] : []))
@@ -265,16 +247,13 @@ export const createKeystrokeProbe = (now: () => number, typed: string, target: (
 
 export type KeystrokeProbe = ReturnType<typeof createKeystrokeProbe>;
 
-/** What the driver needs from its surroundings; the browser run supplies the DOM, tests supply a fake clock. */
 export type Surroundings = {
   press(): void;
   sleep(ms: number): Promise<void>;
   random(): number;
-  /** True once the run's time is spent: the keys not yet typed are counted as dropped and the run reports. */
   expired(): boolean;
 };
 
-/** Types `count` keys one at a time, 20 to 40 ms apart so the key's phase against the display frame is not constant. Stops when time is spent, so a run of dropped keys still ends in a report. */
 export const typeKeys = async (
   probe: KeystrokeProbe,
   surroundings: Surroundings,

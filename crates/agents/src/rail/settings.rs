@@ -1,4 +1,3 @@
-//! Stored Project configuration for Worktrees, MCP and Models.
 use super::*;
 
 pub(crate) fn merge_worktrees_in(
@@ -47,8 +46,6 @@ impl Rail {
             .ok_or_else(|| StoreError::not_found(GONE_AGENT))
     }
 
-    /// The Project's `worktrees` setting; `{on: false, check: null}` for a Project that never
-    /// had it set (G1).
     pub fn get_worktrees(&self) -> Result<Worktrees, StoreError> {
         Ok(self
             .db
@@ -81,7 +78,6 @@ impl Rail {
         Ok(())
     }
 
-    /// M2219: the Project's `mcp` setting; `{on: true}` for a Project that never set it.
     pub fn get_mcp(&self) -> Result<Mcp, StoreError> {
         Ok(self
             .db
@@ -101,7 +97,6 @@ impl Rail {
         Ok(())
     }
 
-    /// HU9: whether the Extension in folder `dir` is on in this Project; off until turned on.
     pub fn get_extension_on(&self, dir: &str) -> Result<bool, StoreError> {
         Ok(self
             .db
@@ -121,7 +116,6 @@ impl Rail {
         Ok(())
     }
 
-    /// HU9: the values this Project set for the Extension in folder `dir`, by setting name.
     pub fn get_extension_settings(
         &self,
         dir: &str,
@@ -154,7 +148,6 @@ impl Rail {
         Ok(())
     }
 
-    /// MC30: the Machine the Project's folder is on; `None` is this Mac.
     pub fn get_machine(&self) -> Result<Option<String>, StoreError> {
         Ok(self
             .db
@@ -174,7 +167,6 @@ impl Rail {
         Ok(())
     }
 
-    /// G2542: the Project's prepared-directory configuration; empty for a Project that never set it.
     pub fn get_prepared(&self) -> Result<Prepared, StoreError> {
         let (readiness, timeout_ms, setup) = self
             .db
@@ -199,7 +191,6 @@ impl Rail {
         })
     }
 
-    /// Replace the configuration in one transaction; a directory kept keeps its unavailable mark.
     pub fn set_prepared(&mut self, prepared: &Prepared) -> Result<(), StoreError> {
         let tx = self.db.transaction()?;
         tx.execute(
@@ -225,7 +216,6 @@ impl Rail {
         Ok(tx.commit()?)
     }
 
-    /// Why an enrolled directory is unavailable, or `None` when it is not.
     pub fn prepared_unavailable(&self, path: &str) -> Result<Option<String>, StoreError> {
         Ok(self
             .db
@@ -250,7 +240,6 @@ impl Rail {
         Ok(())
     }
 
-    /// The node that holds `path` as its Worktree, whatever its state.
     pub fn worktree_owner_of(&self, path: &str) -> Result<Option<String>, StoreError> {
         Ok(self
             .db
@@ -262,8 +251,6 @@ impl Rail {
             .optional()?)
     }
 
-    /// G2542c: persist `plan` for `id` only if no node holds its directory and the directory is
-    /// available, in one statement, so two starts never both win. `false` when taken.
     pub fn reserve_prepared(
         &mut self,
         id: AgentId,
@@ -293,8 +280,6 @@ impl Rail {
         Ok(changed == 1)
     }
 
-    /// A36: the Models and Efforts set per Role, one entry for each of `roles` in order (`None`s
-    /// for one never set), and the Models a Door may use.
     pub fn get_models(&self, roles: &[&str]) -> Result<ProjectModels, StoreError> {
         let mut set = self
             .db
@@ -326,7 +311,6 @@ impl Rail {
         Ok(ProjectModels { roles })
     }
 
-    /// A36: replace the Project's Models whole.
     pub fn set_models(&mut self, models: &ProjectModels) -> Result<(), StoreError> {
         let tx = self.db.transaction()?;
         tx.execute("DELETE FROM role_models", [])?;
@@ -339,7 +323,6 @@ impl Rail {
         Ok(tx.commit()?)
     }
 
-    /// A36, U3802: store the Engine, Model and Effort node `id` runs on.
     pub fn set_pair(
         &mut self,
         id: AgentId,

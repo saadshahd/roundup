@@ -1,7 +1,3 @@
-//! SH5 to SH9: the knock. A Share link takes a Knock, hands back a one-time nonce bound to the
-//! caller's peer nodekey, and `prove` admits the login only when a key GitHub lists for it signed
-//! the message that names every party. The owner's own App accepts a proven Knock by an attested click.
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -27,7 +23,6 @@ pub const LINK_DAYS_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 pub const NONCE_MS: i64 = 5 * 60 * 1000;
 pub const QUEUE_MAX: usize = 20;
 
-/// Why the owner's Mac refused a call.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ShareError {
     #[error("the Share link is closed")]
@@ -62,7 +57,6 @@ pub enum ShareError {
     RandomSource,
 }
 
-/// The keys GitHub lists for a login, as `ssh-<algorithm> <base64>` lines: the owner's own `gh api users/<login>/keys`.
 pub trait GithubKeys: Send + Sync {
     fn keys(&self, login: &str) -> Result<Vec<String>, String>;
 
@@ -71,7 +65,6 @@ pub trait GithubKeys: Send + Sync {
     }
 }
 
-/// The owner's `gh`, through the Daemon's own environment.
 pub struct Gh;
 
 impl GithubKeys for Gh {
@@ -105,7 +98,6 @@ impl GithubKeys for Gh {
     }
 }
 
-/// EP1's proof in hand: only a connection that sent the start's secret holds one.
 pub struct Attestation(());
 
 impl Attestation {
@@ -115,7 +107,6 @@ impl Attestation {
     }
 }
 
-/// A person the owner accepted: the login, the key GitHub listed and the Tailcat key of their Mac.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Guest {
     pub login: String,
@@ -200,7 +191,6 @@ impl Share {
         }
     }
 
-    /// Serve each shared Workstream through one Tailcat child; its full address heads the link.
     #[must_use]
     pub fn with_tailcat(mut self, tailcat: Arc<tailcat::Tailcat>) -> Self {
         self.tailcat = Some(tailcat);
@@ -247,7 +237,6 @@ impl Share {
             .collect()
     }
 
-    /// The relay URL of Settings → Sharing; empty means Tailscale's free relays. A Workstream already shared keeps its key's relay.
     pub fn set_relay(&self, relay: &str) {
         relay.clone_into(&mut self.relay.lock());
     }
@@ -256,7 +245,6 @@ impl Share {
         !link.revoked && (self.clock)() < link.made_at + LINK_DAYS_MS
     }
 
-    /// `share.start`: the live Share link of `workstream`, made when it has none.
     pub fn start(&self, workstream: &str) -> Result<ShareLink, ShareError> {
         let base = match &self.tailcat {
             Some(tailcat) => {
@@ -295,7 +283,6 @@ impl Share {
         })
     }
 
-    /// `share.revoke`: the link takes no new knock; accepted Guests stay.
     pub fn revoke(&self, workstream: &str) {
         let mut state = self.state.lock();
         for link in &mut state.links {
@@ -306,7 +293,6 @@ impl Share {
         self.save(&state);
     }
 
-    /// `share.stop`: the link is gone; accepted Guests stay.
     pub fn stop(&self, workstream: &str) {
         if let Some(tailcat) = &self.tailcat {
             tailcat.stop(workstream);
@@ -316,7 +302,6 @@ impl Share {
         self.save(&state);
     }
 
-    /// `share.knock`: queue a Knock and hand back its nonce, bound to the connection's `peer` nodekey.
     pub fn knock(
         &self,
         link: &str,
@@ -370,7 +355,6 @@ impl Share {
         })
     }
 
-    /// The bytes a Guest signs: every party and the nonce, in one fixed order.
     pub fn signed_message(
         &self,
         workstream: &str,
@@ -382,7 +366,6 @@ impl Share {
         message(workstream, link, &self.owner_key, guest_key, login, nonce)
     }
 
-    /// `share.prove` on the connection whose peer nodekey is `peer`.
     pub fn prove(&self, peer: &str, params: &ProveParams) -> Result<Knock, ShareError> {
         let login = params.login.to_ascii_lowercase();
         if login.is_empty() || !login.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
@@ -451,7 +434,6 @@ impl Share {
         Ok(pending.knock.clone())
     }
 
-    /// `share.knocks`: the Knocks of one shared Workstream.
     pub fn knocks(&self, workstream: &str) -> Vec<Knock> {
         self.state
             .lock()
@@ -462,7 +444,6 @@ impl Share {
             .collect()
     }
 
-    /// `share.accept`: the owner's attested click on a proven Knock of a live link.
     pub fn accept(&self, _attested: &Attestation, knock: &str) -> Result<Guest, ShareError> {
         let mut state = self.state.lock();
         let at = state
@@ -498,14 +479,12 @@ impl Share {
         Ok(guest)
     }
 
-    /// The Workstream `knock` asked to join.
     pub fn workstream_of(&self, knock: &str) -> Option<String> {
         let state = self.state.lock();
         let pending = state.knocks.iter().find(|k| k.knock.id == knock)?;
         Some(pending.knock.workstream.clone())
     }
 
-    /// `share.deny`: the owner's attested refusal of an open Knock; the person stays out.
     pub fn deny(&self, _attested: &Attestation, knock: &str) -> Result<(), ShareError> {
         let mut state = self.state.lock();
         let pending = state
@@ -520,7 +499,6 @@ impl Share {
         Ok(())
     }
 
-    /// `share.remove`: the Guest `login` leaves `workstream`'s roster; returns the Guest cut off.
     pub fn remove(
         &self,
         _attested: &Attestation,
@@ -539,7 +517,6 @@ impl Share {
         Ok(guests.remove(at))
     }
 
-    /// The login of the first `waiting` Knock of each Workstream whose link still stands.
     pub fn waiting(&self) -> std::collections::BTreeMap<String, String> {
         let state = self.state.lock();
         let mut out = std::collections::BTreeMap::new();
@@ -560,7 +537,6 @@ impl Share {
         out
     }
 
-    /// The Guests accepted into `workstream`.
     pub fn guests(&self, workstream: &str) -> Vec<Guest> {
         self.state
             .lock()

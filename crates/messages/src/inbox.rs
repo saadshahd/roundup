@@ -113,19 +113,24 @@ async fn load<'a>(
     state: Inbox,
 ) -> Result<Result<(Batch<'a>, String), Plan>, Error> {
     let asked: Vec<u32> = notes.iter().map(|m| m.id).collect();
+    let (mut rewrite, mut restored) = <(crate::runtime::IdSet, crate::runtime::IdSet)>::default();
     let notes = {
         let store = lock(&inner.store);
         let mut keep = Vec::with_capacity(notes.len());
         for m in notes {
+            let written = lock(&inner.inbox_written).get(&m.id).copied();
+            if written.is_some_and(|attempt| attempt != at.0) {
+                rewrite.insert(m.id);
+            }
             if store.in_flight(m.id)? {
-                if lock(&inner.inbox_written).contains(&m.id)
-                    || failure::awaits_receipt(inner, agent, m.id)
-                {
+                if written == Some(at.0) || failure::awaits_receipt(inner, agent, m.id) {
                     continue;
                 }
-                if failure::has_receipt_record(inner, agent, at, m.id) {
-                    failure::hold(inner, &[m.id], Some(failure::UNCONFIRMED));
-                    failure::record(inner, agent, failure::UNCONFIRMED);
+                if failure::unconfirm(inner, agent, at, m.id) {
+                    continue;
+                }
+                if failure::restore(inner, &store, agent, at, m.id, &mut restored)? {
+                    keep.push(m);
                     continue;
                 }
             }
@@ -228,7 +233,8 @@ async fn load<'a>(
         generation_ok,
         names,
         previous,
-        rewrite: lock(&inner.rewrite).clone(),
+        rewrite,
+        restored,
         quiet,
         snapshot,
         render: Box::new(move |entry| inbox.content(agent, entry)),
@@ -297,12 +303,6 @@ fn commit(
         Some(inbox) if !said.is_empty() => inbox.write(agent, said),
         _ => Ok(()),
     };
-    {
-        let mut rewrite = lock(&inner.rewrite);
-        for id in &ids {
-            rewrite.remove(id);
-        }
-    }
     if written.is_ok() && !said.is_empty() {
         failure::wrote(inner, agent);
     }
@@ -333,7 +333,7 @@ fn commit(
             }
             for entry in said {
                 if store.in_flight(entry.id)? {
-                    lock(&inner.inbox_written).insert(entry.id);
+                    lock(&inner.inbox_written).insert(entry.id, at.0);
                 }
             }
         }

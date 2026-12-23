@@ -31,13 +31,22 @@ fn open(dir: &std::path::Path) -> (Messages, Arc<Gated>, Arc<AtomicI64>) {
 }
 
 fn open_on(dir: &std::path::Path, bus: Bus) -> (Messages, Arc<Gated>, Arc<AtomicI64>) {
+    open_attempt(dir, bus, (1, 2))
+}
+
+fn open_attempt(
+    dir: &std::path::Path,
+    bus: Bus,
+    (attempt, revision): (i64, i64),
+) -> (Messages, Arc<Gated>, Arc<AtomicI64>) {
     let rail = Arc::new(BatchRail::default());
     let mut node = live("m");
     node.door_mut().unwrap().status = Some(Status {
         kind: Kind::Idle,
         ..node.status().cloned().expect("live node has a Status")
     });
-    lock(&rail.nodes).push(node);
+    let node = crate::tests::node::at(node, &attempt.to_string(), &revision.to_string());
+    lock(&rail.nodes).push(node.clone());
     let now = Arc::new(AtomicI64::new(100_000));
     let clock = now.clone();
     let env = Env {
@@ -48,17 +57,29 @@ fn open_on(dir: &std::path::Path, bus: Bus) -> (Messages, Arc<Gated>, Arc<Atomic
     let messages = Messages::open_with(dir, bus, rail, env).unwrap();
     let inbox = Arc::new(Gated::default());
     messages.set_inbox(inbox.clone());
-    lock(&messages.inner.store)
-        .set_generation(
-            "m",
-            crate::store::ReceiverState {
-                attempt: 1,
-                revision: 2,
-                closed_revision: -1,
-                closed: false,
-            },
-        )
-        .unwrap();
+    {
+        let mut store = lock(&messages.inner.store);
+        let ended = store
+            .generation("m")
+            .unwrap()
+            .is_some_and(|state| state.attempt < attempt);
+        if !ended {
+            store
+                .set_generation(
+                    "m",
+                    crate::store::ReceiverState {
+                        attempt,
+                        revision,
+                        closed_revision: -1,
+                        closed: false,
+                    },
+                )
+                .unwrap();
+        } else {
+            crate::delivery::reconcile_node_into(&mut store, &node, false, &mut Vec::new())
+                .unwrap();
+        }
+    }
     (messages, inbox, now)
 }
 
@@ -88,7 +109,7 @@ async fn u6248a_waiting_messages_are_not_delivery_failures() {
 }
 
 #[tokio::test]
-async fn u6248a_redelivery_backs_off_and_shows_after_four_misses() {
+async fn eo1a_a_note_is_written_once_in_an_attempt_and_shows_after_four_waits() {
     let dir = tempfile::tempdir().unwrap();
     let (messages, inbox, now) = open(dir.path());
     inbox.input_started.store(true, Ordering::SeqCst);
@@ -96,52 +117,40 @@ async fn u6248a_redelivery_backs_off_and_shows_after_four_misses() {
     let note = pending(&messages, &Actor::daemon(), "from daemon");
     let inner = &messages.inner;
     crate::delivery::deliver_pending(inner, "m").await;
-    assert_eq!(writes(&inbox).len(), 1);
-    let mut at = Vec::new();
-    let mut shown_after = None;
     let start = now.load(Ordering::SeqCst);
-    while now.load(Ordering::SeqCst) - start < 40 * 60_000 && at.len() < 6 {
+    let mut shown = None;
+    while now.load(Ordering::SeqCst) - start < 40 * 60_000 {
         now.fetch_add(1_000, Ordering::SeqCst);
         failure::sweep(inner).await;
-        if writes(&inbox).len() > at.len() + 1 {
-            at.push(now.load(Ordering::SeqCst) - start);
-            if shown_after.is_none() && messages.delivery_failure("m").is_some() {
-                shown_after = Some(at.len());
-            }
-        }
-        if at.len() < 4 {
-            assert_eq!(messages.delivery_failure("m"), None);
+        if shown.is_none() && messages.delivery_failure("m").is_some() {
+            shown = Some(now.load(Ordering::SeqCst) - start);
         }
     }
-    assert_eq!(shown_after, Some(4));
-    assert!(writes(&inbox).iter().all(|batch| batch == &vec![note.id]));
-    let steps = [30_000, 60_000, 120_000, 240_000];
-    let mut last = 0;
-    for (wait, step) in at.iter().zip(steps) {
-        let gap = wait - last;
-        assert!((step..=2 * step + 1_000).contains(&gap), "{gap} for {step}");
-        last = *wait;
-    }
+    let shown = shown.expect("a note with no receipt shows");
+    let waits = 30_000 + 60_000 + 120_000 + 240_000;
+    assert!(
+        (waits..=2 * waits + 4_000).contains(&shown),
+        "shown after {shown} ms"
+    );
+    messages.retry_delivery("m").await;
+    assert_eq!(writes(&inbox), vec![vec![note.id]]);
     messages.confirm_inbox("m", &[note.id]);
     assert_eq!(messages.delivery_failure("m"), None);
 }
 
 #[tokio::test]
-async fn u6248a_a_receipt_after_the_second_miss_keeps_the_line_empty() {
+async fn eo1a_a_note_the_ended_attempt_never_took_is_written_to_the_next_one() {
     let dir = tempfile::tempdir().unwrap();
-    let (messages, inbox, now) = open(dir.path());
+    let (messages, inbox, _) = open(dir.path());
     inbox.input_started.store(true, Ordering::SeqCst);
     let note = pending(&messages, &Actor::daemon(), "from daemon");
     let inner = &messages.inner;
     crate::delivery::deliver_pending(inner, "m").await;
+    lock(&inner.inbox_written).insert(note.id, 0);
     for _ in 0..2 {
-        now.fetch_add(480_000, Ordering::SeqCst);
-        failure::sweep(inner).await;
-        assert_eq!(messages.delivery_failure("m"), None);
+        crate::delivery::deliver_pending(inner, "m").await;
     }
-    assert_eq!(writes(&inbox).len(), 3);
-    messages.confirm_inbox("m", &[note.id]);
-    assert_eq!(messages.delivery_failure("m"), None);
+    assert_eq!(writes(&inbox), vec![vec![note.id], vec![note.id]]);
 }
 
 #[tokio::test]
@@ -173,4 +182,56 @@ async fn u177_a_message_waits_for_the_channel_event_then_is_written() {
         }
     }
     assert_eq!(writes(&inbox), vec![vec![note.id]]);
+}
+
+#[tokio::test]
+async fn eo2a_a_note_in_flight_in_a_running_attempt_is_not_written_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let (messages, inbox, _) = open(dir.path());
+    inbox.input_started.store(true, Ordering::SeqCst);
+    let note = pending(&messages, &Actor::daemon(), "from daemon");
+    crate::delivery::deliver_pending(&messages.inner, "m").await;
+    assert_eq!(writes(&inbox), vec![vec![note.id]]);
+    drop(messages);
+
+    let (messages, inbox, now) = open(dir.path());
+    inbox.input_started.store(true, Ordering::SeqCst);
+    let inner = &messages.inner;
+    let start = now.load(Ordering::SeqCst);
+    while now.load(Ordering::SeqCst) - start < 40 * 60_000 {
+        now.fetch_add(1_000, Ordering::SeqCst);
+        failure::sweep(inner).await;
+        crate::delivery::deliver_pending(inner, "m").await;
+    }
+    messages.retry_delivery("m").await;
+    assert!(writes(&inbox).is_empty());
+    assert_eq!(messages.delivery_failure("m"), Some(failure::UNCONFIRMED));
+    messages.confirm_inbox("m", &[note.id]);
+    assert_eq!(messages.delivery_failure("m"), None);
+    let delivered = lock(&inner.store).get(note.id).unwrap().unwrap();
+    assert_eq!(delivered.status, MessageStatus::Delivered);
+}
+
+#[tokio::test]
+async fn eo2b_a_note_whose_attempt_ended_is_written_once_to_the_next_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let (messages, inbox, _) = open(dir.path());
+    inbox.input_started.store(true, Ordering::SeqCst);
+    let note = pending(&messages, &Actor::daemon(), "from daemon");
+    crate::delivery::deliver_pending(&messages.inner, "m").await;
+    assert_eq!(writes(&inbox), vec![vec![note.id]]);
+    drop(messages);
+
+    let (messages, inbox, _) = open_attempt(dir.path(), Bus::new(), (2, 2));
+    inbox.input_started.store(true, Ordering::SeqCst);
+    crate::observe_rail_nodes(&messages.inner).await.unwrap();
+    crate::delivery::deliver_pending(&messages.inner, "m").await;
+    assert_eq!(writes(&inbox), vec![vec![note.id]]);
+    drop(messages);
+
+    let (messages, inbox, _) = open_attempt(dir.path(), Bus::new(), (2, 2));
+    inbox.input_started.store(true, Ordering::SeqCst);
+    crate::delivery::deliver_pending(&messages.inner, "m").await;
+    assert!(writes(&inbox).is_empty());
+    assert!(lock(&messages.inner.store).in_flight(note.id).unwrap());
 }

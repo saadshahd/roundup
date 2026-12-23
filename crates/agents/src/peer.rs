@@ -1,34 +1,23 @@
-//! H21: which Agent a calling process is, from its place in the process tree and never from what
-//! it claims. A process is an Agent when one of its ancestors, itself included, is the `claude`
-//! the Daemon spawned for that Agent and that `claude` still runs.
-
 use std::collections::HashMap;
 
-/// A parent chain longer than this is not a real one.
 const MAX_DEPTH: usize = 128;
 
-/// Parent lookups made so far, for the test that counts them per write.
 #[cfg(feature = "test-support")]
 static LOOKUPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// Classifications of a caller made so far, one per `agent_above`, whether or not it read the kernel.
 #[cfg(feature = "test-support")]
 static CLASSIFIED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// Classifications of a caller made so far in this process.
 #[cfg(feature = "test-support")]
 pub fn classifications() -> usize {
     CLASSIFIED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Parent lookups made so far in this process.
 #[cfg(feature = "test-support")]
 pub fn parent_lookups() -> usize {
     LOOKUPS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// The parent of process `pid`, or `None` when it cannot be read or is the root. Reads the kernel
-/// directly and never starts a process: a spawn per ancestor costs a frame on every Terminal write.
 pub(crate) fn parent_of(pid: u32) -> Option<u32> {
     #[cfg(feature = "test-support")]
     LOOKUPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -46,7 +35,6 @@ fn native_parent(pid: u32) -> Option<u32> {
 
 #[cfg(not(target_vendor = "apple"))]
 fn native_parent(pid: u32) -> Option<u32> {
-    // `pid (comm) state ppid …`: `comm` may hold spaces and parentheses, so cut after its last `)`.
     std::fs::read_to_string(format!("/proc/{pid}/stat"))
         .ok()?
         .rsplit_once(')')?
@@ -57,7 +45,6 @@ fn native_parent(pid: u32) -> Option<u32> {
         .ok()
 }
 
-/// The Agent whose `claude` pid is `pid` or an ancestor of it, given `claudes` (pid to Agent id).
 pub(crate) fn agent_above(
     pid: u32,
     claudes: &HashMap<u32, String>,
@@ -65,7 +52,6 @@ pub(crate) fn agent_above(
 ) -> Option<String> {
     #[cfg(feature = "test-support")]
     CLASSIFIED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    // No `claude` runs: no ancestor can match, so skip the /proc reads every Terminal write would pay.
     if claudes.is_empty() {
         return None;
     }
@@ -119,7 +105,6 @@ mod tests {
             );
             return;
         }
-        // Re-run this test with a `ps` shim first on `PATH`, which marks the file if it runs.
         let dir = tempfile::tempdir().unwrap();
         let ran = dir.path().join("ran");
         let shim = dir.path().join("ps");

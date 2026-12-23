@@ -141,6 +141,8 @@ impl Daemon {
             me: Default::default(),
             attest_secret: Default::default(),
             handoffs: Default::default(),
+            unread: Default::default(),
+            started_ms: provenance::now_ms(),
             context: Default::default(),
             reports: Default::default(),
             guests: Default::default(),
@@ -498,6 +500,14 @@ impl agents::Wiring for DaemonWiring {
         data::write_engine_off(&self.naming.lock(), engine, off).map_err(RpcError::internal)
     }
 
+    fn engine_order(&self) -> Result<Vec<String>, RpcError> {
+        data::read_engine_order(&self.naming.lock()).map_err(RpcError::internal)
+    }
+
+    fn set_engine_order(&self, order: &[String]) -> Result<(), RpcError> {
+        data::write_engine_order(&self.naming.lock(), order).map_err(RpcError::internal)
+    }
+
     fn note_start(&self, engine: &str, at: i64) -> Result<(), RpcError> {
         data::write_engine_start(&self.naming.lock(), engine, at).map_err(RpcError::internal)
     }
@@ -544,6 +554,13 @@ impl agents::Wiring for DaemonWiring {
             )
             .await
             .map(|_| agents::Delivery::Sent)
+    }
+
+    async fn inbox_listening(&self, id: String) -> bool {
+        match self.messages.get() {
+            Some(messages) => messages.inbox_listening(&id).await,
+            None => false,
+        }
     }
 
     async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError> {

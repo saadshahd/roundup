@@ -44,6 +44,10 @@ const rowList = (items: readonly Row[]) => {
     has: (value: string) => values.includes(value),
     getNextValue: (value: string) => neighbour(value, 1),
     getPreviousValue: (value: string) => neighbour(value, -1),
+    getValueForKey: (value: string, key: string) => key === "Home" ? values[0] ?? null
+      : key === "End" ? values.at(-1) ?? null
+      : key === "ArrowUp" ? neighbour(value, -1)
+      : key === "ArrowDown" ? neighbour(value, 1) : undefined,
     getValueRange: (from: string, to: string) => {
       const start = values.indexOf(from);
       const end = values.indexOf(to);
@@ -68,7 +72,9 @@ const createRowSelection = (): RowSelection => {
   };
 };
 
-export const createRowCollection = (items: () => Row[], interaction?: { onFocus?: (value: string) => void; onActivate: (value: string) => void }, retained?: RowSelection) => {
+type Interaction = { onFocus?: (value: string) => void; onActivate: (value: string) => void };
+
+export const createRowCollection = (items: () => Row[], interaction?: Interaction, retained?: RowSelection) => {
   const [mounted, setMounted] = createSignal(false);
   onSettled(() => { setMounted(true); });
   const collection = () => rowList(mounted() ? items() : []);
@@ -138,14 +144,13 @@ export const createRowCollection = (items: () => Row[], interaction?: { onFocus?
     focusRow(value);
   };
 
-  const key = (event: KeyboardEvent) => {
-    const value = targetRow(event)?.dataset.collectionValue;
+  const actOnRow = (event: KeyboardEvent, value: string) => {
+    const claim = () => { event.preventDefault(); event.stopPropagation(); };
 
-    if (!interaction || value === undefined || event.ctrlKey || event.altKey || event.isComposing) return false;
     const visible = collection();
 
     if (event.metaKey && event.key.toLowerCase() === "a") {
-      event.preventDefault(); event.stopPropagation();
+      claim();
       selection.setSelectedValues(visible.getValues());
 
       return true;
@@ -153,19 +158,16 @@ export const createRowCollection = (items: () => Row[], interaction?: { onFocus?
 
     if (event.metaKey) return false;
 
-    const next = event.key === "Home" ? visible.firstValue
-      : event.key === "End" ? visible.lastValue
-      : event.key === "ArrowUp" ? visible.getPreviousValue(value)
-      : event.key === "ArrowDown" ? visible.getNextValue(value) : undefined;
+    const next = visible.getValueForKey(value, event.key);
 
     if (next !== undefined) {
-      event.preventDefault(); event.stopPropagation(); focusRow(next);
+      claim(); focusRow(next);
 
       return true;
     }
 
     if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault(); event.stopPropagation();
+      claim();
 
       if (visible.has(value)) interaction?.onActivate(value);
 
@@ -175,13 +177,21 @@ export const createRowCollection = (items: () => Row[], interaction?: { onFocus?
     const match = search(event);
 
     if (match !== null) {
-      event.preventDefault(); event.stopPropagation();
+      claim();
       selection.replace(match); focusRow(match);
 
       return true;
     }
 
     return false;
+  };
+
+  const key = (event: KeyboardEvent) => {
+    const value = targetRow(event)?.dataset.collectionValue;
+
+    if (!interaction || value === undefined || event.ctrlKey || event.altKey || event.isComposing) return false;
+
+    return actOnRow(event, value);
   };
 
   onCleanup(() => { pending = null; typeahead.reset(); });
@@ -202,4 +212,28 @@ export const createRowCollection = (items: () => Row[], interaction?: { onFocus?
       }
     },
   };
+};
+
+export const createMountedRows = (items: () => readonly Row[], interaction: Interaction, retained?: RowSelection) => {
+  const mounted = new Map<string, HTMLElement>();
+
+  const content = createRowCollection(() => items().filter(({ value }) => {
+    const row = mounted.get(value);
+
+    return row && !row.closest("[hidden], [inert], [disabled], [aria-disabled=true]");
+  }), interaction, retained);
+
+  const track = (value: string) => {
+    let current: HTMLElement | undefined;
+
+    onCleanup(() => { if (current && mounted.get(value) === current) mounted.delete(value); });
+
+    return (row: HTMLElement) => {
+      current = row;
+      mounted.set(value, row);
+      content.register(row, value);
+    };
+  };
+
+  return { ...content, track, focus: (value: string) => mounted.get(value)?.focus() };
 };

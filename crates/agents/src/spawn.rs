@@ -92,6 +92,8 @@ fn check_pin(pin: Option<&contracts::agent::Pin>) -> Result<(), RpcError> {
     }
 }
 
+const START_RETRY: std::time::Duration = std::time::Duration::from_millis(250);
+
 impl Agents {
     /// The Project folder: `.roundup/`'s parent, where its git repository (if any) lives.
     pub fn project_dir(&self) -> &Path {
@@ -137,26 +139,24 @@ impl Agents {
         }
         // U6000e: the starting row is published before the worktree, config and launch steps.
         ctx.emit(EventData::RailChanged);
-        let failed = match self
-            .run_agent(
-                Launch {
-                    id: &id,
-                    attempt: &attempt,
-                    cwd: Path::new(&request.cwd),
-                    origin: Origin::Fresh,
-                    attach: Attach::Now,
-                    permission: request.permission,
-                    size: request.size,
-                    branch: request.branch.as_deref(),
-                    base: request.base.as_deref(),
-                    prompt: None,
-                },
-                None,
-                true,
-            )
-            .await
-            .map(drop)
-        {
+        let launch = || Launch {
+            id: &id,
+            attempt: &attempt,
+            cwd: Path::new(&request.cwd),
+            origin: Origin::Fresh,
+            attach: Attach::Now,
+            permission: request.permission,
+            size: request.size,
+            branch: request.branch.as_deref(),
+            base: request.base.as_deref(),
+            prompt: None,
+        };
+        let mut started = self.run_agent(launch(), None, true).await.map(drop);
+        if started.is_err() && request.branch.is_some() && self.shared.worktree_of(&id)?.is_some() {
+            tokio::time::sleep(START_RETRY).await;
+            started = self.run_agent(launch(), None, true).await.map(drop);
+        }
+        let failed = match started {
             Ok(()) => None,
             Err(mut err) => {
                 let mut rail = self.shared.rail();
@@ -406,6 +406,18 @@ impl Agents {
     }
 
     fn read_relative_cwd(&self, ctx: &Ctx, params: &mut SpawnParams) -> Result<(), RpcError> {
+        if params.cwd.is_empty() {
+            if ctx.actor.kind != ActorKind::Agent {
+                return Err(RpcError::new(
+                    code::INVALID_PARAMS,
+                    format!(
+                        "cwd is required; use the project folder {}",
+                        self.project_dir().display()
+                    ),
+                ));
+            }
+            params.cwd = ".".to_owned();
+        }
         let given = Path::new(&params.cwd);
         if given.is_absolute() || ctx.actor.kind != ActorKind::Agent {
             return Ok(());
@@ -656,7 +668,7 @@ impl Agents {
     }
 
     /// OA4: the Adapter node `id`'s Engine names.
-    fn adapter_of(&self, id: &str) -> Result<models::Adapter, RpcError> {
+    pub(super) fn adapter_of(&self, id: &str) -> Result<models::Adapter, RpcError> {
         let node = self.shared.rail().node(crate::rail::agent_id(id)?)?;
         models::adapter(node.engine().as_deref())
     }

@@ -1,7 +1,3 @@
-//! B19 to B21, RC8901h: the Daemon folds Rail, Todo, Pad and Message events into one digest state
-//! in O(1) per event — with no world snapshot, no revision cache and no 30 s rebuild — to push a
-//! child's change to its Door and answer `agent.digest`.
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::path::PathBuf;
@@ -19,8 +15,6 @@ use tokio::sync::broadcast::error::RecvError;
 
 mod rail;
 
-/// The modules a digest reads from as the Daemon or the user, so reading changes nothing and logs
-/// no Touch. Holds no snapshot and no cache (RC8901h).
 #[derive(Clone)]
 pub struct Reader {
     agents: Option<Arc<agents::Agents>>,
@@ -57,7 +51,6 @@ impl Reader {
         }
     }
 
-    /// The revisions of the Rail and the Messages, or `None` when either answers none.
     pub(crate) fn revisions(&self) -> Option<[u64; 2]> {
         Some([
             self.modules.get("rail")?.revision()?,
@@ -100,7 +93,6 @@ impl Reader {
         self.agents.as_ref()
     }
 
-    /// B21's isolated observer acknowledges the comparison only after every push was judged.
     fn observed(&self, state: &DigestState) {
         if let Some(path) = &self.observer {
             let todos: Vec<Value> = state.todo_ids().map(|id| json!({"id": id})).collect();
@@ -117,7 +109,6 @@ impl Reader {
                 });
             match written {
                 Ok(()) => {
-                    // The count keeps the log's repeat collapsing from merging acknowledgements.
                     static COMPLETED: std::sync::atomic::AtomicU64 =
                         std::sync::atomic::AtomicU64::new(0);
                     let n = COMPLETED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
@@ -148,7 +139,6 @@ impl Reader {
         serde_json::from_value(value).map_err(RpcError::internal)
     }
 
-    /// Read one Pad row by name without logging a Touch (RC8901h).
     async fn pad_row(&self, name: &str) -> Result<Option<contracts::pad::PadRow>, RpcError> {
         if let Some(pads) = &self.pads {
             return Ok(pads.get(name)?.map(Into::into));
@@ -168,14 +158,8 @@ impl Reader {
         }
     }
 
-    /// Fresh full build of [`DigestState`] from the stores (startup, lag recovery, explicit
-    /// `agent.digest`, Wake fire, and fresh-build verification).
     pub(crate) async fn load_state(&self) -> Result<DigestState, RpcError> {
         let daemon = Actor::daemon;
-        // A Stop records a turn's final text and moves its Status in one step. The text is read
-        // before the Rail, so the Rail is never older than the text read with it: a `working`
-        // child never carries the `last` of the turn that just ended, which B35 would keep as its
-        // entry because the `idle` that follows changes nothing.
         let completed = self
             .agents
             .as_ref()
@@ -194,7 +178,6 @@ impl Reader {
                     .map_err(RpcError::internal)?,
             );
         }
-        // The user sees every Message; `message.list` shows the Daemon only its own.
         let messages: Vec<Message> = self
             .call("message", "message.list", json!({}), Actor::user())
             .await?;
@@ -225,8 +208,6 @@ impl Reader {
     }
 }
 
-/// Event-folded digest driver: seeds once from the stores, then folds each event in O(1) without
-/// rebuilding a snapshot or running a 30 s timer.
 pub(crate) struct Fold {
     state: DigestState,
     facts: Facts,
@@ -258,7 +239,6 @@ impl Fold {
         &self.state
     }
 
-    /// Full comparison after startup (when `door_told` already holds facts) or bus lag.
     pub(crate) async fn resync(
         &mut self,
         reader: &Reader,
@@ -284,7 +264,6 @@ impl Fold {
         Ok(self.record_quiet(quiet)).map(|wait| soonest(wait, self.fact_retry()))
     }
 
-    /// Settle only the Doors whose quiet deadline just elapsed.
     pub(crate) async fn settle_quiet(
         &mut self,
         reader: &Reader,
@@ -305,13 +284,30 @@ impl Fold {
         soonest(self.record_quiet(quiet), self.fact_retry())
     }
 
-    /// A fact its Door refused is offered again after this wait, since no event follows a refusal.
     fn fact_retry(&self) -> Option<Duration> {
         (!self.facts.failed().is_empty()).then_some(FACT_RETRY)
     }
 
-    /// RC8901h: fold one Bus event into `state` in O(1), push only affected children, settle only
-    /// affected Doors, and publish facts only for affected children.
+    async fn live_status(
+        &self,
+        reader: &Reader,
+        event: &contracts::agent::StatusEvent,
+    ) -> Option<contracts::agent::StatusEvent> {
+        if event.ended {
+            return None;
+        }
+        let nodes = reader.rail().await.ok()?;
+        let live = nodes
+            .iter()
+            .find(|node| node.id == event.id)?
+            .status()?
+            .clone();
+        (live != event.status).then(|| contracts::agent::StatusEvent {
+            status: live,
+            ..event.clone()
+        })
+    }
+
     pub(crate) async fn apply_event(
         &mut self,
         reader: &Reader,
@@ -363,9 +359,10 @@ impl Fold {
                 settle_doors = self.state.ancestor_doors(&message.to);
             }
             EventData::AgentStatus(status) => {
-                if self.state.fold_agent_status(status) {
+                let live = self.live_status(reader, status).await;
+                let written = live.as_ref().unwrap_or(status);
+                if self.state.fold_agent_status(written) {
                     if let Some(agents) = reader.agents() {
-                        // Preserve B35: never pull a newer Stop's text into an earlier Working status.
                         if status.status.kind != Kind::Working {
                             self.state
                                 .set_completed(&status.id, agents.completed_text_of(&status.id));
@@ -429,8 +426,6 @@ impl Fold {
             _ => return Ok(None),
         }
 
-        // O(1) adapter-side checks for signals that emit no Bus event of their own (PostCompact,
-        // instruction refusal, clock-driven stall crossing STALL_MS).
         if let Some(agents) = reader.agents() {
             let comp_rev = agents.compactions_revision();
             if comp_rev != self.compactions_rev {
@@ -552,7 +547,6 @@ impl Fold {
     }
 }
 
-/// How long a refused fact waits before it is offered again.
 const FACT_RETRY: Duration = Duration::from_millis(500);
 
 fn soonest(a: Option<Duration>, b: Option<Duration>) -> Option<Duration> {
@@ -568,7 +562,6 @@ fn push_unique(list: &mut Vec<String>, value: &str) {
     }
 }
 
-/// B21, RC8901h: whether `data` folds into the digest state.
 fn moves_an_entry(data: &EventData) -> bool {
     matches!(
         data,
@@ -590,8 +583,6 @@ fn moves_an_entry(data: &EventData) -> bool {
     )
 }
 
-/// B21, RC8901h: on each event that changes the digest state, fold that event into the parts and
-/// push any affected child's entry to its Door. Runs until the Bus closes; no 30 s rebuild runs.
 pub async fn push_changes(
     reader: Reader,
     messages: Arc<messages::Messages>,
@@ -600,8 +591,6 @@ pub async fn push_changes(
     tell: Option<Arc<crate::workstream_state::Tell>>,
     mut events: rpc::Live,
 ) {
-    // DCL4: a change told before the Daemon ended and never queued is queued now, once; the
-    // ledger's write removes its intent.
     for intent in seen.intents() {
         for _ in 0..intent.weight {
             messages
@@ -609,9 +598,6 @@ pub async fn push_changes(
                 .await;
         }
     }
-    // DCL10: a stored told book is compared with the Rail, so a fact told before the stop stays
-    // told and one changed while stopped is queued once. With none, what is there is not news:
-    // record it as told before the first event is judged.
     let mut fold = match Fold::seed(&reader).await {
         Ok(fold) => fold,
         Err(err) => {
@@ -638,8 +624,6 @@ pub async fn push_changes(
         seen.baseline_state(&fold.state);
         reader.observed(&fold.state);
     }
-    // DCL6: a Door's quiet period ends here, so its settled note does not wait for an event. No
-    // periodic rebuild timer runs when nothing changes (RC8901h).
     loop {
         enum Wake {
             Quiet,
@@ -679,8 +663,6 @@ pub async fn push_changes(
             Ok(None) => {}
             Err(err) => log::warn!("rupd: digest push failed: {err}"),
         }
-        // U6243a: a push moves a waiting count and sends no event, so the pass that read the
-        // count before it lands is asked to read again.
         if let Some(tell) = &tell {
             tell.recheck.notify_one();
         }
@@ -769,8 +751,6 @@ mod tests {
         );
     }
 
-    /// One Daemon life on a runtime of its own: dropping it ends every task at its next await
-    /// with nothing flushed, as a kill does, while storage keeps what was committed.
     struct Life {
         rt: tokio::runtime::Runtime,
         daemon: crate::Daemon,
@@ -780,8 +760,6 @@ mod tests {
     }
 
     impl Life {
-        /// The Door "1" with `children` children, idle, `kill_at` naming the Messages operation
-        /// at which the life ends.
         fn open(
             dir: &std::path::Path,
             clock: &Arc<std::sync::atomic::AtomicI64>,
@@ -839,7 +817,6 @@ mod tests {
                 if let Some(door) = node.door_mut() {
                     door.terminal_id = Some(format!("t-c{i}"));
                 }
-                // An error is news: a quiet digest would wait in the inbox queue unwritten (B5168f).
                 node.door_mut().unwrap().status = Some(contracts::Status {
                     kind: contracts::Kind::Error,
                     label: String::new(),
@@ -858,9 +835,7 @@ mod tests {
                 .unwrap()
         }
 
-        /// What the Door's digests account for: each kept digest weighs the changes it holds.
         async fn accounted(&self) -> u32 {
-            // Not through `dispatch`, which would start the Daemon's own push watcher beside this one.
             let listed = self
                 .messages
                 .call(
@@ -870,7 +845,6 @@ mod tests {
                 )
                 .await
                 .unwrap();
-            // A rollup or merge states its count first; a plain push stands for one; `None`: no digest.
             let weight = |m: &Value| -> Option<u32> {
                 let body = m["body"].as_str()?.strip_prefix("[digest] ")?;
                 Some(
@@ -885,13 +859,11 @@ mod tests {
                 .filter(|m| m["status"] != "dropped")
                 .filter_map(weight)
                 .sum();
-            // `waiting_counts` weighs a pending Message that is no digest as one.
             let pending: u32 = digests
                 .iter()
                 .filter(|m| m["status"] == "pending")
                 .map(|m| weight(m).unwrap_or(1))
                 .sum();
-            // DTC2: a quiet change waits in the ledger for the Door's next turn; it is accounted for.
             let waiting = self
                 .messages
                 .waiting_counts()
@@ -904,17 +876,13 @@ mod tests {
         }
     }
 
-    /// DCL4: a Daemon killed at each delivery boundary of a burst recovers every child fact once,
-    /// with no event after the reopen.
     #[test]
     fn dcl4_burst_crash_at_each_delivery_boundary_replays_all_facts() {
         use std::sync::atomic::AtomicI64;
         const FACTS: usize = 100;
-        // (a) told, not queued; (b) queued, not written to the inbox; (c) written, no receipt.
         for kill_at in [Some("push.queue"), Some("push"), None] {
             let dir = tempfile::tempdir().unwrap();
             let clock = Arc::new(AtomicI64::new(1000));
-            // The first life records `c0` as told: a later start then compares with it.
             let first = Life::open(dir.path(), &clock, None, 1);
             first.rt.block_on(async {
                 while first.told_rows() == 0 {
@@ -923,11 +891,9 @@ mod tests {
             });
             drop(first.rt);
             drop(first.daemon);
-            // The stored facts arrive in a life that is killed while it delivers them.
             let second = Life::open(dir.path(), &clock, kill_at, 1);
             second.add_children(1, FACTS + 1);
             second.rt.block_on(async {
-                // DTC2: the changes are quiet, so a Message the Door takes carries them out.
                 if kill_at != Some("push.queue") {
                     second
                         .messages
@@ -942,7 +908,6 @@ mod tests {
                 let reached = tokio::time::timeout(Duration::from_secs(5), async {
                     match kill_at {
                         Some("push.queue") => second.killed.notified().await,
-                        // The Door's next idle takes the pending digests to its inbox.
                         _ => loop {
                             second.state.status("1", contracts::Kind::Working);
                             second.state.status("1", contracts::Kind::Idle);
@@ -968,7 +933,6 @@ mod tests {
             });
             drop(second.rt);
             drop(second.daemon);
-            // The same Project reopens and no event follows: its start recovers every fact.
             let third = Life::open(dir.path(), &clock, None, FACTS + 1);
             let accounted = third.rt.block_on(async {
                 tokio::time::timeout(Duration::from_secs(5), async {
@@ -985,7 +949,6 @@ mod tests {
                 .unwrap_or(0)
             });
             assert_eq!(accounted, 100, "kill at {kill_at:?}");
-            // Further passes duplicate nothing.
             third.rt.block_on(async {
                 clock.fetch_add(60_001, Ordering::SeqCst);
                 for _ in 0..1000 {

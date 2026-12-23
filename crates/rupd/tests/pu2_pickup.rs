@@ -1,17 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/child_run.rs"]
-mod child_run;
-#[allow(dead_code)]
-#[path = "support/door_terminals.rs"]
-mod door_terminals;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
-
+use crate::child_run;
 use child_run::{BOUND, Run};
 use serde_json::{Value, json};
 
@@ -344,8 +331,17 @@ impl Handed {
 #[tokio::test]
 async fn hb5_a_pickup_after_the_ended_note_was_sent_leaves_it_as_sent() {
     let h = ended_with_open_todo().await;
-    h.tick().await;
-    let sent = h.owning_notes().await;
+    let sent = tokio::time::timeout(BOUND, async {
+        loop {
+            h.tick().await;
+            let notes = h.owning_notes().await;
+            if !notes.is_empty() {
+                break notes;
+            }
+        }
+    })
+    .await
+    .unwrap();
     assert_eq!(sent.len(), 1, "{sent:?}");
     let b = h
         .run

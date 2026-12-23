@@ -1,6 +1,3 @@
-//! U7210c to U7210e (`scenarios/send-feedback.md`): the Daemon files the owner's feedback as an
-//! Issue with the owner's `gh`, and tells the dialog whether `gh` can.
-
 use contracts::ActorKind;
 use contracts::feedback::{
     Check, Draft, DraftId, DraftMerge, DraftParams, Drafted, DraftsOf, Failed, Filed, Gh,
@@ -65,7 +62,6 @@ fn redacted(line: &str) -> String {
         .join(" ")
 }
 
-/// FB11: the last `LOG_LINES` lines of `log`, redacted.
 fn log_tail(log: &str) -> Vec<String> {
     let mut tail: Vec<String> = log.lines().rev().take(LOG_LINES).map(redacted).collect();
     tail.reverse();
@@ -82,7 +78,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// U7210e: the `gh --version` text, or `None` when `gh` cannot run.
     async fn gh_version(&self) -> Option<String> {
         gh(&self.project, &["--version"], None).await.ok()
     }
@@ -102,8 +97,6 @@ impl Daemon {
         })
     }
 
-    /// FB11: the Rail state and the recent log lines of this Daemon, as Markdown lines. The log names
-    /// Agents and Projects by id only (S8888d); redaction covers a path or token that slipped in.
     fn diagnostics(&self) -> String {
         let log = self
             .data_dir
@@ -120,7 +113,6 @@ impl Daemon {
         )
     }
 
-    /// AF4: the comment on Issue `number`, or `None` when that Issue has closed since the draft.
     async fn comment_on_issue(&self, number: u64, body: &str) -> Result<Option<Filed>, RpcError> {
         let id = number.to_string();
         let view = gh(
@@ -173,7 +165,7 @@ impl Daemon {
         Self::agent_only(conn, "feedback.draft")?;
         if !self.automatic_reports() {
             return Err(RpcError::new(
-                code::INVALID_PARAMS,
+                code::CONFLICT,
                 "Automatic reports are off in Settings; draft nothing",
             ));
         }

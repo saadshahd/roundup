@@ -73,6 +73,8 @@ mod open;
 mod output;
 mod owner_told;
 mod phone;
+#[cfg(test)]
+mod ping_tests;
 mod pr_checks;
 mod pr_watch;
 mod program_status;
@@ -106,8 +108,10 @@ mod rewind;
 mod search;
 mod todo_pr;
 mod todo_refs;
+mod unread;
 mod waits;
 mod wake;
+mod watchdog;
 mod workstream_state;
 
 use connection::{Frame, failure};
@@ -164,6 +168,8 @@ pub struct Daemon {
     attest_secret: std::sync::OnceLock<Vec<u8>>,
     /// H7200b: handoffs whose caller ends after its reply.
     handoffs: parking_lot::Mutex<Vec<handoff::Pending>>,
+    unread: unread::Unread,
+    started_ms: i64,
     /// CC1: each Agent's latest context size, and the Agents mid hand-off.
     context: Arc<context_handoff::ContextWatch>,
     reports: route::marks::Marks,

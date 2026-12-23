@@ -20,6 +20,7 @@ fn share_pipe(socket: &std::path::Path) -> Command {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn sh13_a_peer_key_reaches_rupd() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");

@@ -37,7 +37,8 @@ import { ProjectContent, ProjectTab } from "./ProjectPage";
 import { EnginesSettings } from "./EnginesSettings";
 import { createSettingsSearch } from "./search";
 import { createViewedProject } from "./viewedProject";
-import { createExtensionEntries, ExtensionContents, ExtensionTabs } from "./ExtensionPage";
+import { ExtensionContents, ExtensionTabs } from "./ExtensionPage";
+import { createExtensionRows } from "./AllExtensions";
 
 const MachinesSettings = lazyOnIdle("settings.machines", () => import("./MachinesSettings").then(module => module.MachinesSettings));
 
@@ -52,6 +53,10 @@ const SegmentGroup = <V extends string>(props: Parameters<typeof import("../ui/S
 /** U7650a: Hide, Show once or Always show for the tooltips that only name an icon. */
 const IconNames = (props: { onFailure: (failure: string | null) => void }) => (
   <SegmentGroup label={copy.iconNamesLabel} segments={[{ value: "hide", label: copy.iconNamesHide }, { value: "once", label: copy.iconNamesOnce }, { value: "always", label: copy.iconNamesAlways }]} value={appSettings().iconNames} onValueChange={choice => { if (choice === "hide" || choice === "once" || choice === "always") void chooseIconNames(choice).then(props.onFailure); }} />
+);
+
+const NeedsProject = (props: { project: string | null; children: (project: () => string) => JSX.Element }) => (
+  <Show when={props.project} fallback={<p class="settings-hint settings-machines-note">{copy.openProjectFirst}</p>}>{project => props.children(project)}</Show>
 );
 
 const GpuTerminalSwitch = (props: { onSave: (gpuTerminal: boolean) => void }) => (
@@ -79,7 +84,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
   const [section, setSection] = createSignal<string>(copy.settingsAgents);
   const [failure, setFailure] = createSignal<string | null>(null);
   const { viewed, connection: viewedConnection, setNamed } = createViewedProject(props, () => { if (section() === copy.settingsProjectPage) setSection(copy.settingsAgents); });
-  const extensions = createExtensionEntries(viewedConnection); const [numericFailure, setNumericFailure] = createSignal<Record<string, string | null>>({});
+  const extensions = createExtensionRows(() => view.open() ? viewedConnection() : undefined); const [numericFailure, setNumericFailure] = createSignal<Record<string, string | null>>({});
   const drafts = draftStorage("app-settings");
   const offeredLine = dismissable(() => offered()?.failure);
   const conflictLine = dismissable(() => numericFields.some(({ name }) => conflicted(name)) ? copy.settingsConflict : null);
@@ -109,9 +114,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     const draft = current(name);
     const revision = draft?.revision;
 
-    if (conflicted(name)) {
-      return;
-    }
+    if (conflicted(name)) return;
 
     ownSaves.set(name, { from: String(draft?.value.saved ?? appSettings()[name]), to: String(value) });
 
@@ -300,7 +303,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
             items={[...defaults, ...((offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models ?? []).map(item => ({ value: item.id, label: item.label }))]}
             onSelect={model => save({ model, modelLabel: (offered()?.list?.engines.find(item => item.id === appSettings().engine) ?? offered()?.list?.engines[0])?.models.find(item => item.id === model)?.label ?? "" })} /><Field.HelperText>{copy.modelHint}</Field.HelperText></Field.Root></Show>
     ),
-    engines: () => <EnginesSettings app={props.app} />, naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
+    engines: () => <NeedsProject project={props.project()}>{project => <EnginesSettings app={props.app} project={project()} />}</NeedsProject>, naming: () => <Deferred load={() => import("./NamingSettings")} label={copy.automaticRenaming}>{module => <module.NamingSettings app={props.app} />}</Deferred>,
     reports: () => <Deferred load={() => import("./ReportingSettings")} label={copy.automaticReports}>{module => <module.ReportingSettings app={props.app} />}</Deferred>,
     codeEditor: () => {
       const saved = appSettings().codeEditor, installed = editors() ?? [];
@@ -360,6 +363,8 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
 
   for (const program of ["roundup", "core", "check", "earlier"] as const) createMessageToast({ started: true, get message() { return program === "check" ? (updates.checkFailed() ? copy.updateCheckFailed : null) : program === "earlier" ? (updates.earlierFailed() ? copy.earlierFailed : null) : updateFailure(updates, program); }, dismiss: () => program === "check" ? updates.dismissCheck() : program === "earlier" ? updates.dismissEarlier() : updates.dismiss(program) });
 
+  const projectName = () => viewedConnection()?.project?.name ?? viewed()?.split("/").findLast(Boolean) ?? "";
+
   const entries = (path: string | null = viewed()) => settingsEntries({ viewed: () => path, updates, numericFields });
   const { query, setQuery, searching, results } = createSettingsSearch(entries, { setProject: setNamed, setSection, show: () => show() });
 
@@ -394,7 +399,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
           <Tabs.Trigger value="Agents">{copy.settingsAgents}</Tabs.Trigger>
           <Tabs.Trigger value="Engines">{copy.settingsEngines}</Tabs.Trigger>
           <Tabs.Trigger value="Alerts">{copy.settingsAlerts}</Tabs.Trigger>
-          <ProjectTab viewed={viewed()} name={viewedConnection()?.project?.name ?? viewed()?.split("/").findLast(Boolean) ?? ""} />
+          <ProjectTab viewed={viewed()} name={projectName()} />
           <div class="settings-category" aria-hidden="true">{copy.categoryLook}</div>
           <Tabs.Trigger value="Appearance">{copy.settingsAppearance}</Tabs.Trigger>
           <Tabs.Trigger value="Terminal">{copy.settingsTerminal}</Tabs.Trigger>
@@ -403,7 +408,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
           <Tabs.Trigger value="Shortcuts">{copy.settingsShortcuts}</Tabs.Trigger>
           <div class="settings-category" aria-hidden="true">{copy.categoryDevices}</div>
           <Tabs.Trigger value="Machines">{copy.settingsMachines}</Tabs.Trigger><Tabs.Trigger value="Phone">{copy.settingsPhone}</Tabs.Trigger><Tabs.Trigger value="Sharing">{copy.settingsSharing}</Tabs.Trigger>
-          <ExtensionTabs entries={extensions()} />
+          <ExtensionTabs entries={extensions.entries()} project={projectName()} />
           <div class="settings-category" aria-hidden="true">{copy.categoryRoundup}</div>
           <Tabs.Trigger value="Updates">{copy.settingsUpdates}</Tabs.Trigger>
         </Tabs.List>
@@ -435,8 +440,8 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         </section>
         {controls.focusMarkers()}<IconNames onFailure={setFailure} />
       </SettingsGroup></Tabs.Content>
-      <Tabs.Content value="Machines"><Loading><MachinesSettings app={props.app} project={props.project} /></Loading></Tabs.Content><Tabs.Content value="Phone"><SettingsGroup hideHeading name={copy.settingsPhone}><Loading><PhoneSettings app={props.app} project={props.project} connectionOf={props.connectionOf} /></Loading></SettingsGroup></Tabs.Content><Tabs.Content value="Sharing"><SettingsGroup hideHeading name={copy.settingsSharing}><Loading><SharingSettings app={props.app} project={props.project} /></Loading></SettingsGroup></Tabs.Content>
-      <Tabs.Content value="Pads"><SettingsGroup name={copy.settingsPads}>{controls.padWidth()}</SettingsGroup></Tabs.Content><ExtensionContents entries={extensions()} connection={viewedConnection()} />
+      <Tabs.Content value="Machines"><Loading><MachinesSettings app={props.app} project={props.project} /></Loading></Tabs.Content><Tabs.Content value="Phone"><SettingsGroup hideHeading name={copy.settingsPhone}><Loading><NeedsProject project={props.project()}>{project => <PhoneSettings app={props.app} project={project()} connectionOf={props.connectionOf} />}</NeedsProject></Loading></SettingsGroup></Tabs.Content><Tabs.Content value="Sharing"><SettingsGroup hideHeading name={copy.settingsSharing}><Loading><NeedsProject project={props.project()}>{project => <SharingSettings app={props.app} project={project()} />}</NeedsProject></Loading></SettingsGroup></Tabs.Content>
+      <Tabs.Content value="Pads"><SettingsGroup name={copy.settingsPads}>{controls.padWidth()}</SettingsGroup></Tabs.Content><ExtensionContents extensions={extensions} connection={viewedConnection()} />
       <Tabs.Content value="Updates"><SettingsGroup name={copy.settingsUpdates} action={<BusyButton kind="icon" aria-label={copy.checkForUpdates} busyLabel={copy.checkingForUpdates} busy={updates.checking()} onClick={() => updates.check()}><Icon name="rotate-cw" /></BusyButton>}>
         <Show when={updates.facts()}>{controls.lookForUpdates()}</Show>
         <Show when={updates.facts()?.roundup}>{controls.updateRoundup()}</Show>

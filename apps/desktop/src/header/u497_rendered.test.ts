@@ -17,7 +17,6 @@ const contrast = process.env.ROUNDUP_CONTRAST ?? 'normal';
 for (const seed of ['tabs-8', 'tree-40']) for (const width of [1280, 1440]) for (const scheme of ['light', 'dark']) {
   rendered(`u497_rendered_checks_and_failures_${seed}_${width}_${scheme}_${contrast}`, async () => {
 
-    // Each case starts a fresh browser and profile; increased contrast needs forced-colours-free high-contrast mode (as u481).
     await browser('close');
     await browser('--profile', mkdtempSync(join(tmpdir(), 'u497-')), ...(contrast === 'more' ? ['--args', '--force-high-contrast,--disable-blink-features=ForcedColors'] : []), 'open', url('/harness.html?seed=tabs-8'));
 
@@ -67,7 +66,6 @@ for (const seed of ['tabs-8', 'tree-40']) for (const width of [1280, 1440]) for 
       await wait(`!window.__question.shown && document.body.textContent.includes(${JSON.stringify(failure)})`);
       expect(await read<boolean>(`[...document.querySelectorAll('[role=alert]')].some(e => e.textContent.includes(${JSON.stringify(failure)}) && e.checkVisibility())`)).toBe(true);
       await record('rejected-close');
-      // `tabs-8`'s first Project answers no Todo calls; its second is the one with a Shelf Store.
       const drawerAt = seed === 'tabs-8' ? 1 : 0;
       await browser('eval', `document.querySelectorAll('.project-tab [role=tab]')[${drawerAt}].click()`);
       await wait(`document.querySelectorAll('.project-tab')[${drawerAt}].dataset.selected === 'true'`);

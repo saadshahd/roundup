@@ -10,6 +10,7 @@ import { createDraftField } from "../state/draftField";
 import { copy } from "./copy";
 import { Editable } from "./Editable";
 import { markRenamed, RenameShell } from "./RenameShell";
+import { selectionOf } from "../state/storage";
 
 const nameSchema = v.strictObject({ text: v.string(), base: v.string(), version: v.optional(v.nullable(v.string()), null) });
 
@@ -54,9 +55,8 @@ export const NameField = (props: {
     return value !== "" && value !== props.name && !conflict();
   };
 
-  const caretOf = (field: HTMLInputElement) => ({ start: field.selectionStart ?? 0, end: field.selectionEnd ?? 0, direction: field.selectionDirection ?? "none" });
 
-  const capture = (field: HTMLInputElement) => draft.keep({ text: field.value, base, version: version() }, caretOf(field));
+  const capture = (field: HTMLInputElement) => draft.keep({ text: field.value, base, version: version() }, selectionOf(field));
 
   const submit = async (field: HTMLInputElement) => {
     if (!ready()) await loading;

@@ -12,7 +12,6 @@ import { Collapsible } from "../ui/Collapsible";
 import { TargetText } from "../terminal/TargetText";
 import { useConnectedProject } from "../state/connectedProject";
 
-/** One entry: an Agent's `node`, or a Terminal whose program reported (PS11.1). */
 export type AgentRow = { key: string; arrived: boolean } & ({ node: DoorNode; terminal?: undefined } | { terminal: TerminalInfo; node?: undefined });
 
 export type RowActions = {
@@ -23,7 +22,6 @@ export type RowActions = {
   dismiss(row: AgentRow): void;
 };
 
-/** U3770b: one Agent's row. Any row opens in place to the Agent's last step and the one action that fits its state. */
 export const InboxRow = (props: { rolled?: boolean; row: AgentRow; open: boolean; selected: boolean; toggle(): void; actions: RowActions; head(element: HTMLElement): void }) => {
   const { project, rail } = useConnectedProject();
   const name = createUniqueId();

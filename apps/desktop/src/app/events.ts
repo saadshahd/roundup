@@ -1,40 +1,31 @@
 import type { Event as DaemonEvent } from "@contracts/Event";
 import type { AppSeam, Unsubscribe } from "./seam";
 
+export const REPLAYED_EVENTS = ["agent.status", "message.delivered", "message.dropped"] as const;
+
+export type ReplayedName = (typeof REPLAYED_EVENTS)[number];
+
+const isReplayed = (name: string): name is ReplayedName => REPLAYED_EVENTS.some(replayed => replayed === name);
+
 export type Events = {
-  /**
-   * Listeners hear every Event from the moment they subscribe, in the Daemon's order.
-   * With `replay`, a listener also hears the saved Events from before the App connected (D11), once each, ahead of the live ones.
-   */
-  subscribe(listener: (event: DaemonEvent) => void, options?: { replay?: boolean }): Unsubscribe;
+  subscribe(listener: (event: DaemonEvent) => void, options?: { replay?: readonly ReplayedName[] }): Unsubscribe;
 };
 
-/** One handler per Event name, each typed by the Event of that name; a name with no row is ignored. */
 export type EventHandlers = { [Name in DaemonEvent["name"]]?: (event: Extract<DaemonEvent, { name: Name }>) => void };
 
-/** Runs the handler `handlers` holds for `event`'s name, if any. */
 export const handleEvent = (handlers: EventHandlers, event: DaemonEvent): void => {
   // SAFETY: `handlers` is keyed by Event name, so the row under `event.name` takes this Event.
   (handlers[event.name] as ((event: DaemonEvent) => void) | undefined)?.(event);
 };
 
-/**
- * Opens the single Daemon subscription, replaying every Event the log still keeps (`kept: true`), and fans it out; resolves once the Daemon is sending, so a caller that fetches next misses nothing.
- * The Daemon answers its `head`: an Event numbered at or below it was saved before the subscription and is replay, which only a `replay` listener hears.
- */
 export const connectEvents = async (app: AppSeam): Promise<Events> => {
-  const listeners = new Map<(event: DaemonEvent) => void, boolean>();
+  const listeners = new Map<(event: DaemonEvent) => void, readonly string[] | undefined>();
   let head: number | null = null;
-  // Every saved Event but a superseded `agent.resourcesChanged`, kept so each `replay` listener hears them, whenever it subscribes (U504); a later one of an Agent replaces its earlier one (FP11555a).
-  const kept = new Map<string, DaemonEvent>();
-  let sequence = 0;
+  const kept: DaemonEvent[] = [];
   let pending = true;
 
   const keep = (event: DaemonEvent) => {
-    const key = event.name === "agent.resourcesChanged" ? `resources:${event.data.id}` : `event:${sequence++}`;
-
-    kept.delete(key);
-    kept.set(key, event);
+    if (isReplayed(event.name)) kept.push(event);
   };
 
   const isReplay = (event: DaemonEvent) => head !== null && event.seq !== undefined && event.seq <= head;
@@ -42,7 +33,7 @@ export const connectEvents = async (app: AppSeam): Promise<Events> => {
   const deliver = (event: DaemonEvent) => {
     const replayed = isReplay(event);
 
-    for (const [listener, replay] of listeners) if (replay || !replayed) listener(event);
+    for (const [listener, replay] of listeners) if (!replayed || replay?.includes(event.name)) listener(event);
   };
 
   const onEvent = (event: DaemonEvent) => {
@@ -59,16 +50,16 @@ export const connectEvents = async (app: AppSeam): Promise<Events> => {
     deliver(event);
   };
 
-  head = await app.subscribe(onEvent, { kept: true });
+  head = await app.subscribe(onEvent, { kept: true, names: [...REPLAYED_EVENTS] });
 
   return {
     subscribe: (listener, options) => {
-      listeners.set(listener, options?.replay === true);
+      listeners.set(listener, options?.replay);
 
-      if (options?.replay === true) {
+      if (options?.replay) {
         pending = false;
 
-        for (const event of kept.values()) listener(event);
+        for (const event of kept) if (isReplayed(event.name) && options.replay.includes(event.name)) listener(event);
       }
 
       return () => listeners.delete(listener);

@@ -1,10 +1,3 @@
-//! HU11a: `rupd --ci --run <run key>` runs one step of a Todo headless on a CI runner. It reads
-//! the run's payload from `origin`, seeds a scratch Project from it, loads the Extension the
-//! payload names with the capabilities it granted and lets that Extension start the step's Agent.
-//! The log holds the run key, step names and errors, never Todo text or Agent output. HU20a: a
-//! finished step pushes each Agent's saved conversation, and a payload with `resume_of` continues
-//! the conversation the run it names saved instead of starting the Extension's step.
-
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -28,16 +21,12 @@ mod outbox;
 
 pub use after::{After, after};
 
-/// How long the Extension has to load before the step is given up.
 const LOAD_BOUND: Duration = Duration::from_secs(30);
 
-/// The action every CI-capable Extension declares; its args are the step's context.
 const STEP_ACTION: &str = "ci.step";
 const LAND_ACTION: &str = "ci.land";
 const LAND_FILE: &str = "land.jsonl";
 
-/// IC8900g: the Agents' Terminals are read when one prints; this pass keeps a read the signal
-/// missed. The outbox pushes what was read every `PUSH_EVERY`.
 const REPAIR_EVERY: Duration = Duration::from_secs(5);
 
 enum Due {
@@ -45,7 +34,6 @@ enum Due {
     Repair,
 }
 
-/// When the Terminals are read: on a Terminal's output, or on the repair pass.
 struct Pace {
     output: Arc<tokio::sync::Notify>,
     repair: tokio::time::Interval,
@@ -73,8 +61,6 @@ impl Pace {
         }
     }
 
-    /// Signals on the output of each Terminal not watched yet. What such a Terminal printed
-    /// before the subscription is read by the signal this raises.
     async fn watch(&mut self, daemon: &Daemon) {
         for info in daemon.terminals.list().await {
             if self.watching.contains(&info.id) {
@@ -95,7 +81,6 @@ impl Pace {
     }
 }
 
-/// How a step ended.
 enum Ended {
     Done,
     Question { agent: String, text: String },
@@ -113,7 +98,6 @@ fn git(args: &[&str]) -> io::Result<std::process::Output> {
     rpc::busy::command("git").args(args).output()
 }
 
-/// A key or hold id goes into a ref name; anything else could name another ref.
 pub(crate) fn ref_safe(part: &str) -> bool {
     !part.is_empty()
         && part
@@ -156,7 +140,6 @@ fn read_payload(run_key: &str) -> io::Result<CiPayload> {
     Ok(payload)
 }
 
-/// StopEndsRuns: `refs/roundup/stop/<hold>` on `origin` means no step runs.
 fn stopped(hold: &str) -> io::Result<bool> {
     let listed = git(&[
         "ls-remote",
@@ -171,8 +154,6 @@ fn stopped(hold: &str) -> io::Result<bool> {
     }
 }
 
-/// HU16: moves what each Terminal printed since the last read into the outbox, raw. Nothing goes
-/// to the job's stdout or stderr. `read` holds, per Terminal, the offset the next read starts at.
 async fn tap(daemon: &Daemon, outbox: &mut Outbox, read: &mut BTreeMap<String, u64>) {
     for info in daemon.terminals.list().await {
         let after = read.get(&info.id).copied().unwrap_or(0);
@@ -199,9 +180,6 @@ async fn tap(daemon: &Daemon, outbox: &mut Outbox, read: &mut BTreeMap<String, u
     }
 }
 
-/// HU35: reads each step Agent's `/` list from the runner's own session (HU34) and reports it when
-/// it is the first non-empty one or differs from the last reported. `listed` holds, per Agent, the
-/// list last reported.
 async fn commands(
     daemon: &Daemon,
     outbox: &mut Outbox,
@@ -253,7 +231,6 @@ async fn call(daemon: &Daemon, method: &str, params: Value) -> io::Result<Value>
     Ok(reply.get("result").cloned().unwrap_or(Value::Null))
 }
 
-/// The scratch Project holds the Todo, its comment thread and its Pads as the payload read them.
 async fn seed(daemon: &Daemon, payload: &CiPayload) -> io::Result<u64> {
     let todo = call(
         daemon,
@@ -304,8 +281,6 @@ fn step_args(payload: &CiPayload, project: &Path, scratch_todo: u64) -> Value {
     })
 }
 
-/// HU32: the Agent's turn ended; each note the user sent to the run goes to it as a Message,
-/// once. True when it was given any, so its next turn is the step's end instead of this one.
 async fn hand_over_notes(
     daemon: &Daemon,
     run_key: &str,
@@ -331,8 +306,6 @@ async fn hand_over_notes(
     }
 }
 
-/// HU20a: each step Agent's saved conversation goes to origin and is reported. A conversation
-/// that cannot be saved costs only the resume from it, never the step.
 fn save_conversations(
     daemon: &Daemon,
     outbox: &mut Outbox,
@@ -351,7 +324,6 @@ fn save_conversations(
     }
 }
 
-/// HU20a: the conversations `resume_of` last saved, as (session, records).
 fn fetch_conversations(resume_of: &str) -> io::Result<Vec<(String, Vec<u8>)>> {
     let pattern = format!("{}{resume_of}/*", outbox::CONVERSATIONS);
     let listed = git(&["ls-remote", "origin", &pattern])?;
@@ -386,9 +358,6 @@ fn fetch_conversations(resume_of: &str) -> io::Result<Vec<(String, Vec<u8>)>> {
     Ok(found)
 }
 
-/// HU20a: puts the conversations `resume_of` saved where the Adapter looks, brings each in as an
-/// Agent of the scratch Project and continues it with `agent.resume`; the user's `answer`, when the
-/// payload carries one, reaches each as a roundup Message (HU25).
 async fn resume(
     daemon: &Daemon,
     project: &Path,
@@ -447,8 +416,6 @@ async fn resume(
     Ok(())
 }
 
-/// Waits for the step's Agent to finish or to need the user, whichever comes first, and queues a
-/// report for each effect on the way. The step's last report goes in last.
 async fn wait_for_end(
     mut events: rpc::Live,
     daemon: &Daemon,
@@ -578,7 +545,6 @@ async fn wait_for_end(
     }
 }
 
-/// HU39b: the event's base (a `pull_request` run) wins over the payload's; with neither, nothing lands.
 fn landing_base(event: Option<String>, payload: &CiPayload) -> Option<String> {
     event.or_else(|| payload.base.clone())
 }
@@ -590,8 +556,6 @@ fn no_base_question() -> CiKind {
     }
 }
 
-/// HU39: a step that ended done lands its change through the Extension's `ci.land`, whose report
-/// lines become outbox reports; the outbox adds the hold and the report id.
 async fn land(
     daemon: &Daemon,
     name: &str,
@@ -660,8 +624,6 @@ fn record(out: &Path, payload: &CiPayload, ended: Result<&Ended, ()>) -> io::Res
     std::fs::write(out.join("outcome.json"), serde_json::to_vec(&body)?)
 }
 
-/// HU71: the folder of the bundled Extension `name`, in the roundup checkout the runner built rupd
-/// from (`$RUNNER_TEMP/roundup`).
 fn bundled(name: &str, runner_temp: Option<&Path>) -> io::Result<PathBuf> {
     let plain = !name.is_empty() && !name.contains(['/', '\\']) && !name.starts_with('.');
     let checkout = runner_temp.map(|temp| temp.join("roundup"));
@@ -673,7 +635,6 @@ fn bundled(name: &str, runner_temp: Option<&Path>) -> io::Result<PathBuf> {
         .canonicalize()
 }
 
-/// Runs the step `run_key` names. The scratch Project and `outcome.json` live in `out`.
 pub async fn run(run_key: &str, out: &Path) -> io::Result<()> {
     log(&format!("run {run_key}"));
     let payload = read_payload(run_key)?;
@@ -703,8 +664,8 @@ pub async fn run(run_key: &str, out: &Path) -> io::Result<()> {
     let (daemon, watchers) = Daemon::open_observed(&project, &out.join("data"), observers)
         .map_err(|err| fail(&format!("the scratch Project did not open: {err}")))?;
     daemon
-        .agents
-        .set_extension_on(&name, true)
+        .extensions
+        .keep_on(&daemon, &name, true)
         .map_err(|_| fail("the Extension could not be turned on"))?;
     daemon
         .extensions
@@ -723,7 +684,6 @@ pub async fn run(run_key: &str, out: &Path) -> io::Result<()> {
     let daemon = Arc::new(daemon);
     let events = daemon.subscribe().0;
     let serving = tokio::spawn(crate::serve(listener, Arc::clone(&daemon), watchers));
-    // A8473b: the step's hooks only write the Spool; this applies it.
     tokio::spawn(crate::drain::run(rpc::spool::root()?, socket.clone()));
 
     let mut outbox = Outbox::new(&payload, run_id, std::env::current_dir()?);

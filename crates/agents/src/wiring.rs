@@ -35,11 +35,17 @@ pub trait Wiring: Send + Sync {
     async fn coordinate(&self, from: Actor, id: String, text: String)
     -> Result<Delivery, RpcError>;
 
+    async fn inbox_listening(&self, id: String) -> bool;
+
     async fn hand_over_todos(&self, by: Actor, from: String, to: String) -> Result<(), RpcError>;
 
     fn engines_off(&self) -> Result<Vec<String>, RpcError>;
 
     fn set_engine_off(&self, engine: &str, off: bool) -> Result<(), RpcError>;
+
+    fn engine_order(&self) -> Result<Vec<String>, RpcError>;
+
+    fn set_engine_order(&self, order: &[String]) -> Result<(), RpcError>;
 
     fn note_start(&self, engine: &str, at: i64) -> Result<(), RpcError>;
 
@@ -52,11 +58,11 @@ pub trait Wiring: Send + Sync {
 #[derive(Default)]
 pub struct Quiet {
     renaming: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
-    reports: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     context: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     inbox: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     todos: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     off: std::sync::Mutex<Vec<String>>,
+    order: std::sync::Mutex<Vec<String>>,
     starts: std::sync::Mutex<Vec<(String, i64)>>,
 }
 
@@ -65,12 +71,6 @@ impl Quiet {
     #[must_use]
     pub fn with_renaming(mut self, read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         self.renaming = Some(Arc::new(read));
-        self
-    }
-
-    #[must_use]
-    pub fn with_reports(mut self, read: impl Fn() -> bool + Send + Sync + 'static) -> Self {
-        self.reports = Some(Arc::new(read));
         self
     }
 
@@ -94,16 +94,6 @@ impl Quiet {
     }
 
     #[must_use]
-    pub fn with_off(self, engines: &[&str]) -> Self {
-        *self
-            .off
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            engines.iter().map(|id| (*id).to_owned()).collect();
-        self
-    }
-
-    #[must_use]
     pub fn shared(self) -> Arc<dyn Wiring> {
         Arc::new(self)
     }
@@ -120,7 +110,7 @@ impl Wiring for Quiet {
     }
 
     fn automatic_reports(&self) -> Result<bool, RpcError> {
-        Ok(self.reports.as_ref().is_some_and(|read| read()))
+        Ok(false)
     }
 
     async fn context(&self, _: Vec<RailNode>, _: String) -> Result<Option<String>, RpcError> {
@@ -135,6 +125,10 @@ impl Wiring for Quiet {
             }
             None => Delivery::Refused,
         })
+    }
+
+    async fn inbox_listening(&self, _: String) -> bool {
+        true
     }
 
     async fn hand_over_todos(&self, _: Actor, from: String, to: String) -> Result<(), RpcError> {
@@ -161,6 +155,22 @@ impl Wiring for Quiet {
         if off {
             kept.push(engine.to_owned());
         }
+        Ok(())
+    }
+
+    fn engine_order(&self) -> Result<Vec<String>, RpcError> {
+        Ok(self
+            .order
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone())
+    }
+
+    fn set_engine_order(&self, order: &[String]) -> Result<(), RpcError> {
+        *self
+            .order
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = order.to_vec();
         Ok(())
     }
 

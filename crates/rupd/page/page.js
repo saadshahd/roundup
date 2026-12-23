@@ -1,4 +1,3 @@
-// The Phone page: the list, the live Terminal with its key row, and Start.
 import { Terminal } from "./vendor/xterm.mjs";
 import { FitAddon } from "./vendor/addon-fit.mjs";
 import { createOutput, createState } from "./state.js";
@@ -77,7 +76,6 @@ async function refresh() {
   drawTitle();
 }
 
-/** PH4: the Terminal comes again, with its screen, for the Agent the phone has open. */
 async function resume() {
   const id = model.state.open;
 
@@ -104,12 +102,10 @@ function connect() {
     drawLink();
     refresh().catch(fail);
 
-    // PH4: a dropped connection took the phone's output with it.
     if (reconnected) resume();
     reconnected = true;
   };
 
-  // The stream gives no status: a 401 shows on the next call, and then the page is signed out.
   events.onerror = () => {
     model.connection(false);
     render();
@@ -144,13 +140,11 @@ async function back() {
   await refresh().catch(fail);
 }
 
-/** The Terminal takes the phone's columns once; the keyboard never resizes it. */
 function mount(container) {
   const fit = new FitAddon();
   term = new Terminal({ fontSize: 13, scrollback: 0, disableStdin: false });
   term.loadAddon(fit);
   term.open(container);
-  // xterm blocks a touch on its screen, so no mousedown follows a tap and nothing would focus it.
   container.addEventListener("pointerup", event => {
     if (event.pointerType === "touch") term.focus();
   });

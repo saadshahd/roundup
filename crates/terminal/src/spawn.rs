@@ -321,6 +321,7 @@ impl Terminals {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn adopt(
         &self,
         conn: Arc<herdr::Conn>,

@@ -1,10 +1,7 @@
-//! DCL2: a Workstream's state is derived from its Door and every Agent below it, and the Door
-//! keeps its own Kind.
 use super::*;
 
 fn seed(daemon: &Daemon, dir: &Path, door: contracts::Kind, kinds: [contracts::Kind; 2]) {
     let db = rusqlite::Connection::open(dir.join("project.db")).unwrap();
-    // 2 is a child of the Door; 3 is its internal child's own child.
     db.execute_batch(
         "INSERT INTO nodes(id,kind,name,parent,ord,attempt,terminal_id) VALUES
          (1,'workstream','Work',NULL,0,1,'door-terminal'),
@@ -42,8 +39,6 @@ async fn door_node(daemon: &Daemon) -> Value {
 #[tokio::test]
 async fn dcl2_urgency_is_derived_without_overwriting_door_kind() {
     use contracts::Kind::*;
-    // The Door idles throughout; the more urgent of its two descendants decides the state, and a
-    // nested one counts as much as a direct child.
     let cases = [
         ([Idle, Idle], "idle"),
         ([Idle, Blocked], "waiting"),

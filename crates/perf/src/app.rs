@@ -1,4 +1,3 @@
-//! Run-owned App profile, fake vendor and child cleanup shared by native observers.
 use crate::launch;
 use crate::webview::failure;
 use std::{
@@ -14,11 +13,8 @@ pub enum Workload {
     Frames,
     Idle,
 }
-/// Starts the Terminal's program: a raw tty, a `ready` line, then `cat`, so each typed byte comes back only through the program.
 const SHELL: &str = "#!/bin/sh\nstty raw -echo\necho ready\nexec cat\n";
 
-/// Only the explicit flood build uses this dispatcher. The first warm-up byte selects raw cat;
-/// the other Terminal requests yes before any measured input. exec keeps ownership in the PTY child.
 const FLOOD_SHELL: &str = r#"#!/bin/sh
 stty raw -echo
 echo ready
@@ -42,7 +38,6 @@ os.execlp("cat", "cat")
 '
 "#;
 
-/// Every perf-created Workstream, including the keystroke run's, uses this fake vendor; no model call.
 const DISCLAIMED_LAUNCH: &str = "import ctypes,os,sys\nc=ctypes.CDLL('/usr/lib/libSystem.B.dylib')\na=ctypes.c_void_p()\nfor r in (c.posix_spawnattr_init(ctypes.byref(a)),c.responsibility_spawnattrs_setdisclaim(ctypes.byref(a),1),c.posix_spawnattr_setflags(ctypes.byref(a),ctypes.c_short(0x40))):\n    if r: sys.exit('disclaimed launch: '+os.strerror(r))\nargv=(ctypes.c_char_p*len(sys.argv))(*[x.encode() for x in sys.argv[1:]],None)\nenv=[f'{k}={v}'.encode() for k,v in os.environ.items()]\nenvp=(ctypes.c_char_p*(len(env)+1))(*env,None)\nr=c.posix_spawn(None,argv[0],None,ctypes.byref(a),argv,envp)\nsys.exit('disclaimed launch: '+os.strerror(r))";
 const FAKE_CLAUDE: &[u8] = include_bytes!("../../rup/tests/e2e/fake_claude.py");
 
@@ -61,9 +56,6 @@ fn stage_claude(dir: &Path) -> io::Result<PathBuf> {
     Ok(claude)
 }
 
-/// The frame run's program: the Terminal stream of `docs/motion.md`, 64 lines of 128 bytes with CRLF every 125 ms (64 KiB/s), and whatever is written to the tty echoed back for the report.
-// One writer owns stdout: a background cat could splice a stream burst into a large JSON line.
-// Python 3 is already required by the native workload drivers; select keeps stdin in the foreground.
 pub const FRAMES_SHELL: &str = r#"#!/bin/sh
 stty raw -echo
 exec python3 -c '
@@ -118,7 +110,6 @@ pub async fn run<T>(
     let daemon = std::path::absolute(app)?.with_file_name("rupd");
     let wrapper = dir.path().join("rupd");
     let logs = std::path::absolute(evidence.unwrap_or(dir.path()))?;
-    // The App supplies its own data override; reset it at the executable boundary as well.
     std::fs::write(
         &wrapper,
         daemon_script(&data, &daemon, &logs.join("daemon.stderr.log"))?,
@@ -164,7 +155,6 @@ pub async fn run<T>(
         command.args(["-NSAppSleepDisabled", "YES"]);
     }
     if workload == Workload::Idle {
-        // Inherited controls can run arbitrary fixture programs; this idle workload owns them.
         for (key, _) in std::env::vars_os() {
             if key.to_string_lossy().starts_with("FAKE_CLAUDE_") {
                 command.env_remove(key);
@@ -285,6 +275,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn r10921b_lifecycle_evidence_names_the_daemon_socket_and_probe() {
         let stub = |name: &str, logs_probe: bool| {
             let dir = tempfile::tempdir().unwrap();
@@ -359,6 +350,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn r11183e_fake_vendor_finds_its_launch_log_from_any_directory() {
         let dir = tempfile::tempdir().unwrap();
         let app = dir.path().join("app");

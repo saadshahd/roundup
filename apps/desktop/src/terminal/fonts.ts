@@ -10,7 +10,6 @@ const token = (name: string): string => {
   return value;
 };
 
-/** `tokens.css` parsed once: xterm needs resolved values rather than CSS var references. */
 export const terminalTokens = {
   family: token("font-terminal"),
   mono: token("font-mono"),
@@ -22,7 +21,6 @@ export const terminalTokens = {
 const loadStyles = (styles: string[], size: number, family: string): Promise<FontFace[][]> =>
   Promise.all(styles.map(style => document.fonts.load(`${style} ${size}px ${family}`)));
 
-/** The default styles load even with a custom preference, so clearing it never fits a fallback face. */
 export const loadDefaultFaces = (): Promise<void> =>
   loadStyles(["normal 400", "normal 700", "italic 400", "italic 700"], DEFAULT_FONT_SIZE, terminalTokens.family).then(() => undefined);
 
@@ -32,7 +30,6 @@ const stylesOf = ({ fontWeight, fontWeightBold }: Terminal["options"]): string[]
 const effectiveFontLoaded = ({ options }: Pick<Terminal, "options">): boolean =>
   !document.fonts || stylesOf(options).every(style => document.fonts.check(`${style} ${options.fontSize ?? DEFAULT_FONT_SIZE}px ${options.fontFamily ?? terminalTokens.family}`));
 
-/** Loads the faces `terminal` now asks for, again while its size or family changes underneath the wait. */
 export const loadEffectiveFont = async (terminal: Pick<Terminal, "options">, stopped: () => boolean): Promise<void> => {
   if (!document.fonts) return;
 
@@ -49,7 +46,6 @@ export const loadEffectiveFont = async (terminal: Pick<Terminal, "options">, sto
   } while (!stopped() && (fontSize !== terminal.options.fontSize || fontFamily !== terminal.options.fontFamily));
 };
 
-/** xterm caches cell metrics at open. Changing its public font option remeasures the loaded face. */
 export const remeasure = (terminal: Pick<Terminal, "options" | "clearTextureAtlas">, family = terminal.options.fontFamily ?? terminalTokens.family): void => {
   terminal.options.fontFamily = terminalTokens.mono;
   terminal.options.fontFamily = family;

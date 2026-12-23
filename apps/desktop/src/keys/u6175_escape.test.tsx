@@ -6,16 +6,12 @@ import { mountNavigation } from "../testing/navigationFixture";
 
 const railRow = () => selectedRailRow()!;
 
-/** Every floating surface the App can open from a selected Agent: how to open it, and what shows it open. A new floating surface adds its row here. */
 const surfaces: {
   name: string;
-  /** Where focus is before the surface opens; the Agent's Terminal when absent. */
   from?: () => HTMLElement;
-  /** The Agent to select and the App to open it in; a second Project is needed for the Project picker. */
   twoProjects?: true;
   open: () => boolean | void | Promise<void>;
   shown: () => Element | null;
-  /** A peek slides in without taking focus, so focus stays where it was. */
   focusStays?: true;
 }[] = [
   {
@@ -93,7 +89,6 @@ const surfaces: {
   },
 ];
 
-/** A mouse at rest on the window's edge for the peek's dwell; a jsdom window is 0 px wide, so its leading and trailing edges are both at x 0. */
 const restAtEdge = async () => {
   document.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", buttons: 0, clientX: 0, clientY: 100, bubbles: true }));
   await new Promise((done) => setTimeout(done, 400));
@@ -115,7 +110,6 @@ const key = (name: string, init: KeyboardEventInit = {}) =>
     }),
   );
 
-/** Escapes still bubbling at the window after every layer has run: the ones the Terminal would see. */
 const reached: Event[] = [];
 
 const watch = (event: Event) => {
@@ -161,7 +155,6 @@ describe("u6175 Esc and floating surfaces", () => {
       await waitFor(() => expect(shown()).not.toBeNull());
 
       if (!focusStays) await waitFor(() => expect(shown()?.contains(document.activeElement)).toBe(true));
-      // Ark's dismissable layer registers a tick after the surface mounts.
       await new Promise((done) => setTimeout(done, 50));
       reached.length = 0;
 
@@ -170,7 +163,6 @@ describe("u6175 Esc and floating surfaces", () => {
       await waitFor(() => expect(shown()).toBeNull());
       expect(escape).toBe(false);
       await waitFor(() => expect(document.activeElement).toBe(origin));
-      // The library's focus trap deactivates a tick after its surface closes.
       await new Promise((done) => setTimeout(done, 50));
     },
   );

@@ -1,13 +1,9 @@
 //! Canonicalize Agent and Workstream inputs before authority checks and effects.
 use super::*;
 use crate::field::Field;
-use crate::route::policy::{Inputs, policy};
+use crate::route::policy::policy;
 use contracts::agent::{NodeKind, RailNode};
-
-fn is_agent(node: &RailNode) -> bool {
-    node.kind() == NodeKind::Agent
-        || (node.kind() == NodeKind::Workstream && node.attempt().is_some())
-}
+use contracts::{Inputs, agent_inputs};
 
 fn select(
     nodes: &[RailNode],
@@ -19,7 +15,7 @@ fn select(
     let (label, accepts): (&str, fn(&RailNode) -> bool) = match kind {
         NodeKind::Group => ("Group", |node| node.kind() == NodeKind::Group),
         NodeKind::Extension => ("Extension", |node| node.kind() == NodeKind::Extension),
-        NodeKind::Agent => ("Agent", is_agent),
+        NodeKind::Agent => ("Agent", RailNode::is_agent),
         NodeKind::Workstream => ("Workstream", |node| node.kind() == NodeKind::Workstream),
     };
     let explicit = text.strip_prefix("name:");
@@ -46,10 +42,25 @@ fn select(
         }
     }
     let name = explicit.unwrap_or(text);
-    let matches: Vec<_> = nodes
+    let mut matches: Vec<_> = nodes
         .iter()
         .filter(|n| accepts(n) && n.name == name)
         .collect();
+    if matches.is_empty() && explicit.is_none() {
+        matches = nodes
+            .iter()
+            .filter(|n| {
+                let mut rest = n.name.as_str();
+                while let Some(tail) = rest.strip_prefix("Continues ") {
+                    rest = tail;
+                    if accepts(n) && rest == name {
+                        return true;
+                    }
+                }
+                false
+            })
+            .collect();
+    }
     match matches.as_slice() {
         [node] => Ok(node.id.clone()),
         [] => {
@@ -130,9 +141,8 @@ impl Daemon {
         method: &str,
         mut params: Value,
     ) -> Result<Value, RpcError> {
-        let inputs = policy(method)
-            .ok_or_else(|| RpcError::method_not_found(method))?
-            .inputs;
+        policy(method).ok_or_else(|| RpcError::method_not_found(method))?;
+        let inputs = agent_inputs(method);
         if inputs == Inputs::StartDoor
             && let Some(id) = params.field("id").as_str()
         {
@@ -164,42 +174,35 @@ impl Daemon {
             return Ok(params);
         }
         // Only declared reference fields are interpreted; ids of other objects and prose are untouched.
-        let mut fields: Vec<(&str, bool)> = Vec::new();
-        match inputs {
-            Inputs::Spawn if actor.kind == ActorKind::Agent => {
-                if let Some(parent) = params.get_mut("parent") {
-                    *parent = json!(actor.id);
-                }
-            }
-            Inputs::Spawn => fields.push(("parent", false)),
-            Inputs::Move => {
-                fields.push(("id", false));
-                fields.push(("parent", false));
-            }
-            Inputs::Id | Inputs::Remove => fields.push(("id", false)),
-            Inputs::Hand => fields.push(("agent", false)),
-            Inputs::To => fields.push(("to", true)),
-            Inputs::RouteSet => {
-                // Reserved sender identities keep their meaning even when an Agent shares the name.
-                if !params
-                    .field("from")
-                    .as_str()
-                    .is_some_and(|from| from == Actor::daemon().id || from.starts_with("ext:"))
-                {
-                    fields.push(("from", true));
-                }
-                fields.push(("to", true));
-            }
-            Inputs::Maker => fields.push(("maker", true)),
-            Inputs::Provenance
-                if params.field("actor_id").as_str() != Some(Actor::daemon().id.as_str()) =>
-            {
-                fields.push(("actor_id", true))
-            }
-            Inputs::Reader if params.field("after").is_null() => fields.push(("reader", false)),
-            Inputs::Agent => fields.push(("agent", false)),
-            _ => {}
+        let spawned_by_agent = inputs == Inputs::Spawn && actor.kind == ActorKind::Agent;
+        if spawned_by_agent && let Some(parent) = params.get_mut("parent") {
+            *parent = json!(actor.id);
         }
+        let may_name_non_agent = matches!(
+            inputs,
+            Inputs::To | Inputs::RouteSet | Inputs::Maker | Inputs::Provenance
+        );
+        let fields: Vec<(&str, bool)> = match inputs {
+            Inputs::Owner | Inputs::Wake | Inputs::Rewind | Inputs::Clear => Vec::new(),
+            Inputs::Spawn if spawned_by_agent => Vec::new(),
+            Inputs::Reader if !params.field("after").is_null() => Vec::new(),
+            _ => inputs
+                .params()
+                .iter()
+                .filter(|&&field| match (inputs, field) {
+                    // Reserved sender identities keep their meaning even when an Agent shares the name.
+                    (Inputs::RouteSet, "from") => !params
+                        .field("from")
+                        .as_str()
+                        .is_some_and(|from| from == Actor::daemon().id || from.starts_with("ext:")),
+                    (Inputs::Provenance, _) => {
+                        params.field(field).as_str() != Some(Actor::daemon().id.as_str())
+                    }
+                    _ => true,
+                })
+                .map(|&field| (field, may_name_non_agent))
+                .collect(),
+        };
         let has_owner = inputs == Inputs::Owner;
         let has_list = matches!(inputs, Inputs::Wake | Inputs::Rewind | Inputs::Clear);
         if !has_owner
@@ -291,13 +294,33 @@ impl Daemon {
         if inputs == Inputs::Clear
             && let Some(Value::Array(agents)) = params.get_mut("agents")
         {
-            for agent in agents.iter_mut() {
-                if let Err(error) = string(&nodes, actor, last_id, agent, false)
-                    && error.code != code::NOT_FOUND
-                {
-                    return Err(error);
+            let mut resolved: Vec<Value> = Vec::new();
+            for mut agent in std::mem::take(agents) {
+                let parts = match string(&nodes, actor, last_id, &mut agent, false) {
+                    Ok(()) => vec![agent],
+                    Err(error) if error.code != code::NOT_FOUND => return Err(error),
+                    Err(_) => match agent.as_str() {
+                        Some(text) if text.contains(',') => text
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|part| !part.is_empty())
+                            .map(|part| Value::String(part.to_owned()))
+                            .collect(),
+                        _ => vec![agent],
+                    },
+                };
+                for mut part in parts {
+                    if let Err(error) = string(&nodes, actor, last_id, &mut part, false)
+                        && error.code != code::NOT_FOUND
+                    {
+                        return Err(error);
+                    }
+                    if !resolved.contains(&part) {
+                        resolved.push(part);
+                    }
                 }
             }
+            *agents = resolved;
         }
         if inputs == Inputs::Rewind
             && let Some(Value::Array(turns)) = params.get_mut("turns")

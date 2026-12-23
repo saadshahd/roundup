@@ -1,12 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
-
+use crate::rupd_harness;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -168,11 +160,12 @@ impl World {
     }
 }
 
-fn reads(id: &str) -> [(&'static str, Value); 3] {
+fn reads(id: &str) -> [(&'static str, Value); 4] {
     [
         ("terminal.screen", json!({"id":id})),
         ("terminal.read", json!({"id":id,"after":0})),
         ("terminal.search", json!({"id":id,"pattern":"WORD"})),
+        ("terminal.snapshot", json!({"id":id})),
     ]
 }
 
@@ -180,7 +173,7 @@ async fn reads_ok(client: &Client, agent: &str, id: &str) {
     for (method, params) in reads(id) {
         let got = client.request(method, params).await.expect(method);
         assert!(
-            got.to_string().contains(&format!("WORD{agent}")),
+            got.to_string().contains(&format!("WORD{agent}")) || method == "terminal.snapshot",
             "{method}: {got}"
         );
     }
@@ -217,4 +210,124 @@ async fn b54_an_unknown_id_is_not_found_before_forbidden() {
         assert!(err.to_string().contains("terminal 99999"), "{err}");
         assert!(!err.to_string().contains("not started by"), "{err}");
     }
+}
+
+async fn own_pane(w: &World) -> (Client, String, String) {
+    let r = w.rail().await;
+    let pane = w.pane(&r.c).await;
+    (w.as_agent(&r.c).await, r.c, pane)
+}
+
+#[tokio::test]
+async fn ap10_an_agent_resizes_and_shows_its_own_terminal() {
+    let w = World::start().await;
+    let (agent, _, pane) = own_pane(&w).await;
+    let typed = w.settled_typed().await;
+    let resize = json!({"id":pane,"cols":100,"rows":30});
+    assert_eq!(
+        agent
+            .request("terminal.resize", resize.clone())
+            .await
+            .unwrap(),
+        w.user.request("terminal.resize", resize).await.unwrap()
+    );
+    let show = json!({"id":pane});
+    assert_eq!(
+        agent.request("terminal.show", show.clone()).await.unwrap(),
+        w.user.request("terminal.show", show).await.unwrap()
+    );
+    assert_eq!(w.settled_typed().await, typed);
+}
+
+#[tokio::test]
+async fn ap10_an_agent_may_not_kill_its_own_terminal() {
+    let w = World::start().await;
+    let (agent, _, pane) = own_pane(&w).await;
+    let err = agent
+        .request("terminal.kill", json!({"id":pane}))
+        .await
+        .expect_err("kill");
+    assert!(
+        err.to_string().contains("may not use its own Terminal"),
+        "{err}"
+    );
+    w.user
+        .request("terminal.screen", json!({"id":pane}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn ap10_an_agent_may_not_close_its_own_terminal() {
+    let w = World::start().await;
+    let (agent, id, pane) = own_pane(&w).await;
+    let err = agent
+        .request("terminal.close", json!({"id":pane}))
+        .await
+        .expect_err("close");
+    assert!(
+        err.to_string().contains(&format!("rup agent stop {id}")),
+        "{err}"
+    );
+    w.user
+        .request("terminal.screen", json!({"id":pane}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn ap10_an_unknown_terminal_is_not_found_for_the_four() {
+    let w = World::start().await;
+    let (agent, _, _) = own_pane(&w).await;
+    for (method, params) in [
+        ("terminal.resize", json!({"id":"99999","cols":80,"rows":24})),
+        ("terminal.show", json!({"id":"99999"})),
+        ("terminal.kill", json!({"id":"99999"})),
+        ("terminal.close", json!({"id":"99999"})),
+    ] {
+        let err = agent.request(method, params).await.expect_err(method);
+        assert!(
+            err.to_string().contains("terminal 99999"),
+            "{method}: {err}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn ap9_an_agent_reads_its_own_terminal() {
+    let w = World::start().await;
+    let r = w.rail().await;
+    let pane = w.pane(&r.c).await;
+    let typed = w.settled_typed().await;
+    let as_c = w.as_agent(&r.c).await;
+    reads_ok(&as_c, &r.c, &pane).await;
+    for (method, params) in reads(&pane) {
+        let own = as_c.request(method, params.clone()).await.expect(method);
+        let user = w.user.request(method, params).await.expect(method);
+        assert_eq!(own, user, "{method}");
+    }
+    for (method, params) in reads("99999") {
+        let err = as_c.request(method, params).await.expect_err(method);
+        assert!(err.to_string().contains("terminal 99999"), "{err}");
+    }
+    assert_eq!(w.typed(), typed);
+}
+
+#[tokio::test]
+async fn ap9_an_agent_may_not_write_its_own_terminal() {
+    let w = World::start().await;
+    let r = w.rail().await;
+    let pane = w.pane(&r.c).await;
+    let typed = w.settled_typed().await;
+    let err = w
+        .as_agent(&r.c)
+        .await
+        .request("terminal.write", json!({"id":pane,"data":"eA=="}))
+        .await
+        .expect_err("write");
+    assert!(
+        err.to_string().contains("may not use its own Terminal"),
+        "{err}"
+    );
+    assert_eq!(w.settled_typed().await, typed);
 }

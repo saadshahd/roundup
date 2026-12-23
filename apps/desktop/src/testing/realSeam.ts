@@ -1,9 +1,8 @@
-import { projectMenu } from "./menuProbe";
 import * as v from "valibot";
 import type { SpawnParams } from "@contracts/agent/SpawnParams";
 import type { Event as DaemonEvent } from "@contracts/Event";
-import { INTERNAL_CODE, appSettingsPageSchema, projectSchema, rpcFailureSchema, RpcError } from "../app/seam";
-import { probeMenu, probeQuestion, probeRemovalQuestion } from "./menuProbe";
+import { INTERNAL_CODE, projectSchema, rpcFailureSchema, RpcError } from "../app/seam";
+import { probeMenu, probeQuestion, probeRemovalQuestion, hostCommandSeam } from "./menuProbe";
 import type { AppSeam, DaemonExited, OutputSubscription } from "../app/seam";
 
 const outcomeSchema = v.union([
@@ -20,11 +19,6 @@ const frameSchema = v.union([
   v.object({ exited: v.nullable(v.number()) }),
 ]);
 
-/**
- * The AppSeam of `harness.html?daemon=1` (U144): `rpc` and `subscribe` go to the dev server's `/__daemon/` routes,
- * which relay them to a running `rupd`; the default choosers answer `null` and the Dock badge does nothing.
- * U463 opts into first-run with a choice callback; it can only choose the configured Project or cancel.
- */
 export const createServedApp = (base: string, choice?: () => "choose" | "cancel"): AppSeam => {
   const page = typeof window === "undefined" ? undefined : window;
   let projectOpened = choice === undefined;
@@ -143,7 +137,6 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
             await release();
             fail(error instanceof RpcError ? error : new RpcError(INTERNAL_CODE, error instanceof Error ? error.message : String(error)));
           } else {
-            // A relay gap requires a fresh selection; its offset tells the listener what was skipped.
             void start();
           }
         }
@@ -173,6 +166,9 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
       }),
     closeProject: async () => {
       throw new RpcError(-32003, "the served Daemon cannot be closed");
+    },
+    stopStuckDaemon: async () => {
+      throw new RpcError(-32003, "the served Daemon cannot be stopped");
     },
     renameProject: (path, name, base) =>
       reach(async () => {
@@ -215,7 +211,6 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
     setDockBadge: async () => {},
     stateAlert: async () => {},
     onStateAlertClicked: () => () => {},
-    // The isolated browser has no native window; these calls never move or rename a host window.
     setWindowTitle: async () => {},
     dragWindow: async () => {},
     zoomWindow: async () => {},
@@ -320,42 +315,7 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
             void start();
           }),
       ),
-    selectProjectMenu: async (path, items) => { projectMenu.path = path; projectMenu.items = items ?? []; },
-    onProjectPage: (listener) => {
-      const receive = (event: Event) => { if (event instanceof CustomEvent) listener(event.detail); };
-
-      window.addEventListener("open-project-page", receive);
-
-      return () => window.removeEventListener("open-project-page", receive);
-    },
-    forkBranch: async () => "fork",
-    forkColour: async () => null,
-    forkMake: async () => {},
-    forkList: async () => [],
-    forkRename: async () => {},
-    forkRecolour: async () => {},
-    onForkSheet: (listener) => {
-      window.addEventListener("open-fork-sheet", listener);
-
-      return () => window.removeEventListener("open-fork-sheet", listener);
-    },
-    onFeedback: (listener) => {
-      window.addEventListener("open-feedback", listener);
-
-      return () => window.removeEventListener("open-feedback", listener);
-    },
-    onDockReopen: (listener) => {
-      window.addEventListener("dock-reopen", listener);
-
-      return () => window.removeEventListener("dock-reopen", listener);
-    },
-    onAppSettings: (listener) => {
-      const receive = (event: Event) => listener(v.parse(appSettingsPageSchema, event instanceof CustomEvent ? event.detail : undefined) ?? null);
-
-      window.addEventListener("open-app-settings", receive);
-
-      return () => window.removeEventListener("open-app-settings", receive);
-    },
+    ...hostCommandSeam,
     onFileDrop: () => () => {},
     onDaemonExited: (listener) => {
       exits.add(listener);
@@ -369,10 +329,8 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
   return app;
 };
 
-/** E10: the question the model fixtures answer; a spawn without a prompt types nothing (A9), so a fixture's Agent is spawned with it as its first prompt. */
 const FIXTURE_PROMPT = "What should this Agent do?";
 
-/** Spawn an Agent under `parent` whose first prompt is `FIXTURE_PROMPT`; its turns then play the fixture's entry. */
 export const spawnPrompted = (app: AppSeam, cwd: string, parent: string, name?: string) => {
   const params: SpawnParams = { cwd, prompt: FIXTURE_PROMPT, parent };
 

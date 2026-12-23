@@ -43,7 +43,6 @@ Starting values. The thresholds in the checks are fixed; a value that fails a th
 | `--scrim` | `rgba(0,0,0,.40)` | same | darkens the centre beneath an overlay Shelf |
 | `--text` | `var(--gray-12)` | `var(--gray-12)` | body text |
 | `--grey` | `var(--gray-11)` | `var(--gray-11)` | secondary text, Glyph tone of `blocked`, `idle`, `done` |
-| `--cache-write` | `var(--gray-9)` | `var(--gray-9)` | Measurement cache-write segment and swatch |
 | `--disabled` | `#707070` | `#999999` | the label of a button that cannot act (4.5:1 on `--ground` and `--sunken`) |
 | `--press-opacity` | `0.9` | same | immediate button feedback, including filled buttons and independently coloured Glyphs |
 | `--accent` | `#b23300` | `#fc6a3e` | Glyph tone of `working`, the primary action |
@@ -72,7 +71,7 @@ Starting values. The thresholds in the checks are fixed; a value that fails a th
 | `--hairline-width` / `--stroke-width` / `--tick-border-width` | `1px` / `2px` / `1.5px` | same | hairlines, placement marks and the Ask tick |
 | `--scrollbar-thumb-width` | `6px` | same | xterm scrollbar thumb width |
 | `--window-header-height` / `--drawer-min-width` | `38px` / `560px` | same | existing header and Drawer geometry |
-| `--rail-menu-min-width` / `--rail-menu-max-width` | `132px` / `252px` | same | Rail context menu limits |
+| `--rail-menu-min-width` | `132px` | same | Rail context menu limit |
 | `--ask-width` / `--ask-menu-width` | `640px` / `320px` | same | Ask field and its picker |
 | `--pad-editor-height` | `360px` | same | Pad editor preview height |
 | `--pad-chart-height` | `240px` | same | Height of a Mermaid chart's plot (U7312c) |
@@ -223,6 +222,19 @@ Each rule of `web.css` that moves a computed style of an element the App renders
 - `[data-slot="tree"]`: `display: flex` in a column, the layout the Rail and Shelf trees build on; its gap, width, padding, font size and colour are overridden in `ui/Tree.css`.
 - `[data-slot="tree-indicator"]`: `display: inline-flex` and `flex-shrink: 0`, the chevron's box; its colour and rotation are overridden in `ui/Tree.css`.
 - `[data-slot="toast-list"]`: the stack's flex column, zero margin and padding and no list marker; its gap is overridden in `ui/Toast.css`.
+
+### Library overrides in Pad and Todo sheets
+
+- Crepe and ProseMirror themes are not imported: their literal declarations enter D1 even when a later rule overrides them.
+- Some rules stay unlayered or carry extra specificity, to win over library and reading sheets whatever the chunk load order.
+- Crepe's inline heading menu is clipped by a scroll container, so opening it releases the overflow.
+- Excalidraw's z-indexed layers are stacked inside the surface, so Edit and the box buttons still take clicks.
+- Excalidraw 0.18.1 draws its compact bottom bar on short canvases with no prop to drop it, and its button colour rule outranks the quiet ink.
+- Crepe shows the block menu before floating-ui places it, so it stays hidden until placed, or a resting pointer picks an item.
+- Crepe's reset replaces native text selection with its object-selection wash.
+- The active-row slot has a fixed width, because a `ch` width grows with the row's bold face.
+- ui-sdk gives every radio slot a fixed control height with no wrapping, which clips a pick cell to one letter.
+- Todo drawer rows inherit one font size, so the `ch`-based reading width resolves to the same edge.
 
 ### Icon meaning and inventory (U4898)
 

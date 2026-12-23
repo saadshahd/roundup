@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 
-/// Why the App could not resolve its startup configuration.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("cannot find the App's own executable: IO {0:?}")]

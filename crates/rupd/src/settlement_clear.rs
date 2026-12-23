@@ -1,7 +1,3 @@
-//! SCL8673: a settled Workstream's Door names the children it thinks are finished in one call; the
-//! Daemon checks each against the rule and removes the ones that meet it as the user's own
-//! restorable removal, so `rail.restore` and `todo.restore` bring them back.
-
 use std::collections::HashSet;
 
 use contracts::agent::NodeKind;
@@ -9,7 +5,7 @@ use contracts::workstream::{
     ClearFinished, ClearFinishedParams, ClearItem, ClearKind, ClearRefusal,
 };
 use contracts::{Actor, ActorKind};
-use rpc::{RpcError, code};
+use rpc::RpcError;
 use serde_json::json;
 
 use crate::rewind::belongs;
@@ -24,7 +20,6 @@ fn item(kind: ClearKind, id: impl ToString, name: &str, reason: Option<ClearRefu
     }
 }
 
-/// The count line of the Door's summary: a kind with none is left out.
 fn summary(cleared: &[ClearItem], restore: &str) -> String {
     let counts: Vec<String> = [(ClearKind::Agent, "Agent"), (ClearKind::Todo, "Todo")]
         .into_iter()
@@ -71,12 +66,6 @@ impl Daemon {
                 "only the Door of a Workstream clears its finished work",
             ));
         }
-        if agents.is_empty() && todos.is_empty() {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                "name at least one child to clear",
-            ));
-        }
         let open_jobs: HashSet<String> = {
             let messages = self
                 .sender
@@ -121,11 +110,9 @@ impl Daemon {
                 refused.push(named(Some(ClearRefusal::NotInWorkstream)));
                 continue;
             }
-            let stopped = node.door().and_then(|door| door.ended_by)
-                == Some(contracts::agent::EndedBy::UserStop);
             let adopted = adopted_by_another(&nodes, node);
-            let reason = if open_jobs.contains(&node.id) && !stopped {
-                Some(ClearRefusal::NotFinished)
+            let reason = if open_jobs.contains(&node.id) {
+                Some(ClearRefusal::Unreported)
             } else {
                 self.agents.clear_refusal(node, adopted).await?
             };

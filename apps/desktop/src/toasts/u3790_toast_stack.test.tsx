@@ -24,7 +24,6 @@ const bar = (card: HTMLElement) => card.querySelector<HTMLElement>(".app-toast-b
 
 const hover = (on: boolean) => fireEvent[on ? "pointerEnter" : "pointerLeave"](region());
 
-/** The stack is fanned out into a list while hovered or focused, and folded into a pile otherwise. */
 const fanned = (card: HTMLElement) => card.hasAttribute("data-expanded");
 
 const index = (card: HTMLElement) => card.style.getPropertyValue("--toast-index");
@@ -48,14 +47,23 @@ describe("u3790 every Toast has a time and shows it", () => {
     expect(cards(view)).toHaveLength(0);
   });
 
-  it("u3790_a_failure_toast_has_no_time_and_closes_on_dismissal", async () => {
+  it("u3790_a_failure_toast_hides_at_ten_seconds_or_on_dismissal", async () => {
     const { app, view } = await mountToasts(tree(), { unreadable: true });
 
-    app.emit(by(AGENT, { name: "todo.updated", data: todo(7, USER) }));
-    await settle();
-    fireEvent.click(screen.getByRole("button", { name: /Changed Todo/ }));
-    await settle();
-    await vi.advanceTimersByTimeAsync(60_000);
+    const fail = async () => {
+      app.emit(by(AGENT, { name: "todo.updated", data: todo(7, USER) }));
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: /Changed Todo/ }));
+      await settle();
+    };
+
+    await fail();
+    await vi.advanceTimersByTimeAsync(9900);
+    expect(alerts()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(alerts()).toHaveLength(0);
+
+    await fail();
     expect(alerts()).toHaveLength(1);
     fireEvent.click(within(alerts()[0]!.closest<HTMLElement>(".app-toast")!).getByRole("button", { name: "Dismiss" }));
     await vi.advanceTimersByTimeAsync(400);
@@ -68,7 +76,6 @@ describe("u3790 every Toast has a time and shows it", () => {
 
     app.emit(status("a", "needs-you"));
     await settle();
-    // The bar spans the whole time, so a paused timer and a paused bar stand at the same share.
     expect(bar(cards(view)[0]!).style.getPropertyValue("--toast-time")).toBe("5000ms");
     expect(bar(cards(view)[0]!).style.animationPlayState).toBe("running");
     expect(bar(cards(view)[0]!).getAttribute("aria-hidden")).toBe("true");
@@ -109,13 +116,28 @@ describe("u3791 the time pauses and resumes", () => {
     await pausedAt(() => hover(true), () => hover(false));
   });
 
-  it("u3791_focus_in_the_stack_pauses_it", async () => {
-    const button = () => actions()[0]!;
+  const runsOn = async (change: () => void) => {
+    const { app, view } = await mountToasts(tree());
 
-    await pausedAt(() => button().focus(), () => button().blur());
+    app.emit(status("a", "needs-you"));
+    await settle();
+    await vi.advanceTimersByTimeAsync(3000);
+    change();
+    await vi.advanceTimersByTimeAsync(1900);
+    expect(cards(view)).toHaveLength(1);
+    expect(bar(cards(view)[0]!).style.animationPlayState).toBe("running");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(cards(view)).toHaveLength(0);
+  };
+
+  it("u3791_focus_in_the_stack_pauses_nothing", async () => {
+    await runsOn(() => actions()[0]!.focus());
   });
 
-  it("u3791_a_hidden_window_pauses_it", async () => {
+  it("u3791_a_window_in_the_background_pauses_nothing", async () => {
+    await runsOn(() => fireEvent(window, new Event("blur")));
+    cleanup();
+
     const visibility = (value: "hidden" | "visible") => {
       Object.defineProperty(document, "visibilityState", { configurable: true, value });
       document.dispatchEvent(new Event("visibilitychange"));
@@ -123,7 +145,7 @@ describe("u3791 the time pauses and resumes", () => {
     };
 
     try {
-      await pausedAt(() => visibility("hidden"), () => visibility("visible"));
+      await runsOn(() => visibility("hidden"));
     } finally {
       Reflect.deleteProperty(document, "visibilityState");
     }
@@ -135,7 +157,6 @@ describe("u3791 the time pauses and resumes", () => {
     app.emit(status("a", "needs-you"));
     await settle();
     hover(true);
-    // The library's own announcement timers run out within 300 ms; the card's time must not be among the rest.
     await vi.advanceTimersByTimeAsync(300);
     expect(vi.getTimerCount()).toBe(0);
     expect(bar(cards(view)[0]!).style.animationPlayState).toBe("paused");

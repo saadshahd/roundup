@@ -1,17 +1,9 @@
-//! OA2, OA10, OA11: what an Agent's OpenCode is started with: its project as the TUI's
-//! positional, optional `--standalone`/`--auto` on 2.x, `--session` on resume, the opening prompt
-//! as `--prompt`, and roundup's own settings in `OPENCODE_CONFIG_CONTENT`, which the vendor merges
-//! over the user's config instead of replacing it (P4).
-
 use super::user_moo;
 use crate::Role;
 use crate::brief;
 use crate::claude_code::Permission;
-use crate::guard::marks::PROJECT_DATA;
 use crate::id::AgentId;
-use crate::launch_files::{
-    discard_dir, is_symlink, path_with, replace_file, replace_text, resolve,
-};
+use crate::launch_files::{Bin, Start, discard_dir, is_symlink, replace_file, replace_text};
 use crate::plugins::{PLUGINS, materialize_selected};
 use contracts::agent::PermissionMode;
 use rpc::{RpcError, code};
@@ -20,22 +12,22 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-const BIN_VARIABLE: &str = "ROUNDUP_OPENCODE_BIN";
-/// Every plugin of the pinned bundle carries this manifest, so it checks the pinned versions.
+pub(crate) const BIN: Bin = Bin {
+    variable: "ROUNDUP_OPENCODE_BIN",
+    name: "opencode",
+    product: "OpenCode",
+};
 const MANIFEST: &str = ".claude-plugin/plugin.json";
-/// The Brief's file in the plugin folder, so `discard` takes it away with the folder.
 const BRIEF: &str = "brief.md";
 
 #[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
-    /// The Project's data folder (N1), where the plugin folder goes.
     pub data: &'a Path,
     pub id: &'a str,
     pub attempt: &'a str,
     pub cwd: &'a Path,
     pub prompt: Option<&'a str>,
     pub model: Option<&'a str>,
-    /// M2219: whether the `roundup` MCP server is configured.
     pub mcp: bool,
     pub reports: bool,
     pub role: Role,
@@ -45,23 +37,10 @@ pub(crate) struct Request<'a> {
     pub machine: Option<&'a str>,
 }
 
-/// `ROUNDUP_OPENCODE_BIN`, else `opencode`; a variable set to nothing counts as unset.
-pub(super) fn bin(var: impl Fn(&str) -> Option<OsString>) -> OsString {
-    var(BIN_VARIABLE)
-        .filter(|bin| !bin.is_empty())
-        .unwrap_or_else(|| "opencode".into())
-}
-
-#[cfg(not(any(test, feature = "test-support")))]
-pub(super) fn env_bin() -> OsString {
-    bin(|name| std::env::var_os(name))
-}
-
 fn agents_dir(data: &Path) -> PathBuf {
     data.join("agents")
 }
 
-/// The folder of the naming plugin, a package the config's `plugin` list names by path.
 fn plugin_dir(data: &Path, id: AgentId) -> PathBuf {
     agents_dir(data).join(format!("{id}.opencode"))
 }
@@ -87,12 +66,10 @@ fn socket_folder(socket: &Path) -> bool {
         && std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700)).is_ok()
 }
 
-/// Where the pinned moo.md plugin unpacks, inside the naming plugin's folder so `discard` removes both.
 fn moo_dir(plugin_dir: &Path) -> PathBuf {
     plugin_dir.join("moo")
 }
 
-/// OA2: the argv and environment of one launch, after its plugin folder is written.
 pub(crate) fn launch(
     request: &Request<'_>,
 ) -> Result<(Vec<String>, BTreeMap<String, String>), RpcError> {
@@ -116,28 +93,18 @@ pub(super) fn launch_with(
             "{conversation:?} is not an OpenCode session id"
         )));
     }
-    let id = AgentId::parse(request.id)
-        .ok_or_else(|| invalid(format!("{:?} is not a node id", request.id)))?;
-    let program = resolve(&bin(&var), var("PATH").as_ref(), "OpenCode", BIN_VARIABLE)?;
-    let cwd = request
-        .cwd
-        .canonicalize()
-        .map_err(|err| invalid(format!("cwd {} is unusable: {err}", request.cwd.display())))?;
-    if !cwd.is_dir() {
-        return Err(invalid(format!("cwd {} is not a folder", cwd.display())));
-    }
-    let rup_dir = request
-        .rup
-        .parent()
-        .filter(|dir| request.rup.is_absolute() && dir.is_absolute())
-        .ok_or_else(|| {
-            RpcError::internal(format!(
-                "rup is not at an absolute path: {}",
-                request.rup.display()
-            ))
-        })?;
-    // A13: a symlinked agents folder, or one where the plugin folder goes, could land a write
-    // anywhere, so refuse before anything is written.
+    let Start {
+        id,
+        program,
+        cwd,
+        mut env,
+    } = Start::checked(
+        &BIN,
+        &var,
+        (request.id, request.data),
+        request.cwd,
+        request.rup,
+    )?;
     let agents = agents_dir(request.data);
     let dir = plugin_dir(request.data, id);
     let moo = moo_dir(&dir);
@@ -200,8 +167,6 @@ pub(super) fn launch_with(
     )
     .map_err(RpcError::internal)?;
     replace_text(&dir.join("index.js"), &plugin).map_err(RpcError::internal)?;
-    // moo's plugin reads every plugin folder and `package.json` beside `opencode/`; it has no
-    // dependency to install.
     if bundle_moo {
         let names: Vec<&str> = PLUGINS
             .iter()
@@ -221,7 +186,6 @@ pub(super) fn launch_with(
         program.to_string_lossy().into_owned(),
         cwd.to_string_lossy().into_owned(),
     ];
-    // 2.x uses a shared service ignoring OPENCODE_CONFIG_CONTENT; 1.x rejects --standalone/--auto.
     let two_x = major_version(&program).is_some_and(|major| major >= 2);
     if two_x {
         argv.push("--standalone".to_owned());
@@ -235,22 +199,10 @@ pub(super) fn launch_with(
     if let Some(prompt) = request.prompt {
         argv.extend(["--prompt".to_owned(), prompt.to_owned()]);
     }
-    // A43: the folder of `rup`, then the `PATH` this process has.
-    let path = path_with(rup_dir, var("PATH"));
-    let mut env = BTreeMap::from([
-        (
-            "OPENCODE_CONFIG_CONTENT".to_owned(),
-            Value::Object(config).to_string(),
-        ),
-        ("ROUNDUP_AGENT_ID".to_owned(), id.to_string()),
-        ("ROUNDUP_AGENT".to_owned(), id.to_string()),
-        (
-            PROJECT_DATA.to_owned(),
-            request.data.to_string_lossy().into_owned(),
-        ),
-        ("PATH".to_owned(), path),
-    ]);
-    // AMG7: the guard marks an Agent's processes by its Daemon's socket, set or default.
+    env.insert(
+        "OPENCODE_CONFIG_CONTENT".to_owned(),
+        Value::Object(config).to_string(),
+    );
     if let Ok(socket) = rpc::socket_path() {
         env.insert(
             "RUPD_SOCKET".to_owned(),
@@ -305,13 +257,6 @@ fn major_version(program: &Path) -> Option<u32> {
         .ok()
 }
 
-/// A9254c, SCW1: zero-dependency OpenCode plugin that pipes each first user prompt and, on 2.x,
-/// each writing or shell call's paths to `rup signal`; it swallows errors. 1.x runs the named
-/// export's `chat.message` hook; 2.x ignores V1 plugins and runs the default export's `prompt`
-/// hook, which may repeat a prompt, so the plugin sends each text once. On 2.x the shared service
-/// ignores the launch's `model` config once it has run any session, and the TUI re-asserts its own
-/// selection before each prompt, so the hook pins the launch's model on every prompt admission,
-/// and the `experimental.model.resolve` hook pins it once more as the model resolves.
 fn plugin_script(
     rup: &str,
     id: AgentId,
@@ -452,7 +397,6 @@ fn plugin_script(
     ))
 }
 
-/// Delete what `launch` wrote for Agent `id`, and nothing beside it.
 pub(crate) fn discard(data: &Path, id: &str) -> std::io::Result<()> {
     let Some(id) = AgentId::parse(id) else {
         return Ok(());

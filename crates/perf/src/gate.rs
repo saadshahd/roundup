@@ -4,7 +4,6 @@ use std::path::Path;
 use crate::budget::{Budgets, Miss, Outcome, Report, judge_all, load_per_cpu, median};
 use crate::machine::Class;
 
-/// Reads `budgets.json`-shaped files; the error names the file.
 pub fn read_budgets(path: &Path) -> Result<Budgets, Box<dyn std::error::Error>> {
     serde_json::from_slice(
         &std::fs::read(path).map_err(|err| format!("{}: {err}", path.display()))?,
@@ -12,7 +11,6 @@ pub fn read_budgets(path: &Path) -> Result<Budgets, Box<dyn std::error::Error>> 
     .map_err(|err| format!("{}: {err}", path.display()).into())
 }
 
-/// What one metric's line says about its judgement: a plain pass or fail, and (R13) the load that stopped its regression test being compared at all.
 fn verdict(name: &str, outcome: &Outcome) -> String {
     let miss = outcome
         .misses
@@ -41,7 +39,6 @@ fn verdict(name: &str, outcome: &Outcome) -> String {
     }
 }
 
-/// Every printed line, in order: one per metric, the run summary, and (R13) the skip summary when at least one metric's regression test was skipped.
 pub fn render(result: &Report, outcome: &Outcome, out: &Path) -> Vec<String> {
     let mut lines: Vec<String> = result
         .metrics
@@ -98,7 +95,6 @@ pub fn render(result: &Report, outcome: &Outcome, out: &Path) -> Vec<String> {
     lines
 }
 
-/// Takes the median of each metric over its runs, writes the report to `out`, prints each metric against its budget and returns whether every one passed.
 pub fn conclude(
     per_run: BTreeMap<String, Vec<f64>>,
     loads: Vec<f64>,

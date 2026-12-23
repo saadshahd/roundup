@@ -1,4 +1,3 @@
-// The CLI's stderr is its output, not a log (S8888e).
 #![allow(clippy::print_stderr)]
 
 use std::io::Read;
@@ -9,7 +8,6 @@ use contracts::agent::{Brief, NodeId, SignalParams};
 use contracts::{Actor, ActorKind};
 use serde_json::{Value, json};
 
-/// How long `rup context` waits for the Daemon: inside the 5 s Claude Code gives a hook.
 const CONTEXT_DEADLINE: Duration = Duration::from_secs(4);
 const PERMISSION_DEADLINE: Duration = Duration::from_secs(3);
 
@@ -23,14 +21,11 @@ mod seq;
 mod share_pipe;
 mod stop_handover;
 
-/// What comes before the command.
 #[derive(Default)]
 struct Options {
     json: bool,
 }
 
-/// H15: `rup` never runs more than one task at a time, so one OS thread is enough; the thread test in
-/// `crates/rup/tests/signal.rs` fails if tokio starts a second.
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -75,13 +70,13 @@ async fn main() -> ExitCode {
             )
         )
     {
-        eprintln!(
-            "rup: --json applies to ping and the commands of rup help; mcp owns stdout for the protocol"
+        cli::report_failure(
+            true,
+            "--json applies to ping and the commands of rup help; mcp owns stdout for the protocol",
         );
         return ExitCode::from(2);
     }
     let outcome = match command[..] {
-        // MC25: the Mac compares this line with the one a machine's `rup` prints.
         ["--version" | "-V"] => {
             println!("rup {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
@@ -92,7 +87,6 @@ async fn main() -> ExitCode {
         ["ping"] => ping(&options).await,
         ["busy"] => busy(&options).await,
         ["signal", agent_id] if !agent_id.starts_with('-') => signal(agent_id),
-        // Exit 2 would tell Claude Code to block its tool call or prompt; `signal` fails only with 1.
         ["signal", ..] => Err("usage: rup signal <agent-id>".into()),
         ["agy-approve", ref flags @ ..] => agy_approve::run(flags).await,
         ["stop-handover", agent_id] if !agent_id.starts_with('-') => {
@@ -101,7 +95,6 @@ async fn main() -> ExitCode {
         }
         ["stop-handover", ..] => Err("usage: rup stop-handover <agent-id>".into()),
         ["context", agent_id] if !agent_id.starts_with('-') => return context(agent_id).await,
-        // As for `signal`: only exit 1, never 2.
         ["context", ..] => Err("usage: rup context <agent-id>".into()),
         ["urgent", agent_id] if !agent_id.starts_with('-') => return urgent(agent_id).await,
         ["urgent", ..] => Err("usage: rup urgent <agent-id>".into()),
@@ -122,19 +115,17 @@ async fn main() -> ExitCode {
             print!("{}", cli::help_text());
             return ExitCode::SUCCESS;
         }
-        // I1-I8 own every other command and the help of a noun or verb; they read the arguments as given.
         _ => return cli::run(args).await,
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("rup: {err}");
+            cli::report_failure(options.json, &err);
             ExitCode::FAILURE
         }
     }
 }
 
-/// CL1: one line naming the Daemon that answered, or with `--json` `{actor, socket, result}`.
 async fn ping(options: &Options) -> Result<(), String> {
     let socket = rpc::socket_path().map_err(|err| err.to_string())?;
     let client = rpc::Client::connect(&socket)
@@ -162,7 +153,6 @@ async fn ping(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// HD8493c: what the Daemon did since it started, busiest first.
 async fn busy(options: &Options) -> Result<(), String> {
     let socket = rpc::socket_path().map_err(|err| err.to_string())?;
     let client = rpc::Client::connect(&socket)
@@ -176,7 +166,6 @@ async fn busy(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// Claude Code runs this as the Agent's command hook: one payload on stdin is one Signal.
 fn signal(agent_id: &str) -> Result<(), String> {
     let attempt =
         std::env::var("ROUNDUP_ATTEMPT").map_err(|_| "ROUNDUP_ATTEMPT is required".to_owned())?;
@@ -189,8 +178,6 @@ fn signal(agent_id: &str) -> Result<(), String> {
         .map_err(|err| format!("cannot read the payload: {err}"))?;
     let payload: Value =
         serde_json::from_str(&input).map_err(|err| format!("the payload is not JSON: {err}"))?;
-    // A8473a: the report waits in the Spool and the Daemon drains it; a hook never waits for the
-    // Daemon, which may be slow, away or mid-update.
     machine::spool(agent_id, "agent.signal", |report| {
         json!(SignalParams {
             id: agent_id.to_owned(),
@@ -203,9 +190,6 @@ fn signal(agent_id: &str) -> Result<(), String> {
     .map_err(|err| format!("cannot spool the report: {err}"))
 }
 
-/// E3: Claude Code runs this as the Agent's second `SessionStart` hook. It prints what the Daemon's
-/// `agent.brief` returns, extended with the launch Brief when the Adapter requests it.
-/// Failures report on stderr and exit 0, so the Agent still starts.
 async fn context(agent_id: &str) -> ExitCode {
     let told = tokio::time::timeout(CONTEXT_DEADLINE, brief(agent_id)).await;
     match told {
@@ -325,7 +309,6 @@ async fn brief(agent_id: &str) -> Result<Brief, String> {
     serde_json::from_value(reply).map_err(|err| format!("the reply is unreadable: {err}"))
 }
 
-/// A connection that closed with no reply: nothing more will come.
 fn hung_up(err: rpc::RpcError) -> String {
     match err.code {
         rpc::code::UNKNOWN_OUTCOME => "rupd did not answer".to_owned(),
@@ -333,7 +316,6 @@ fn hung_up(err: rpc::RpcError) -> String {
     }
 }
 
-/// Connect and identify as Agent `agent_id`.
 async fn identified(agent_id: &str) -> Result<rpc::Client, String> {
     let socket = rpc::socket_path().map_err(|err| err.to_string())?;
     identified_at(&socket, agent_id).await
@@ -355,8 +337,6 @@ async fn identified_at(socket: &std::path::Path, agent_id: &str) -> Result<rpc::
     Ok(client)
 }
 
-/// Identify as Agent `agent_id` and hand the Daemon its Signal.
-// N7: in-process MCP observers compose production stores only with owned test data here.
 #[cfg(test)]
 fn test_daemon(data: &std::path::Path) -> (std::sync::Arc<rupd::Daemon>, rupd::Watchers) {
     assert!(data.is_absolute());
@@ -374,7 +354,6 @@ fn serve_test_daemon(
     tokio::spawn(rupd::serve(listener, daemon, watchers))
 }
 
-// Daemon setup belongs to the composition root; MCP tests use its isolated socket.
 #[cfg(test)]
 use rupd::test_support::ReplyState;
 

@@ -1,12 +1,9 @@
-//! FS5979: the host side of `fork_branch` and `fork_make`.
-
 use contracts::data::{ForkAgents, ForkColour, ForkParams, ForkProject};
 use rpc::{RpcError, code};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// One pick as the sheet sends it: `key` is the Project's folder, which the host turns into the data key.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pick {
@@ -14,7 +11,6 @@ pub struct Pick {
     pub agents: ForkAgents,
 }
 
-/// The branch the source checkout is on, or `fork` when it has none.
 pub(crate) fn branch(checkout: &Path) -> String {
     Command::new("git")
         .arg("-C")
@@ -29,12 +25,10 @@ pub(crate) fn branch(checkout: &Path) -> String {
         .unwrap_or_else(|| "fork".into())
 }
 
-/// The checkout the live App runs from: the working folder.
 pub(crate) fn checkout() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
-/// FS5979f: the folder must hold a source checkout (a `.git` and the `justfile` with `app`) before `just app` runs in it.
 pub(crate) fn require_checkout(folder: &Path) -> Result<(), RpcError> {
     if folder.join(".git").exists() && folder.join("justfile").is_file() {
         return Ok(());
@@ -45,14 +39,12 @@ pub(crate) fn require_checkout(folder: &Path) -> Result<(), RpcError> {
     )))
 }
 
-/// Where Forks live: `$ROUNDUP_HOME`, or `~/.roundup`, from the variables `var` reads.
 pub(crate) fn home(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
     var("ROUNDUP_HOME")
         .map(PathBuf::from)
         .or_else(|| var("HOME").map(|home| Path::new(&home).join(".roundup")))
 }
 
-/// `data.fork`'s key of the Project folder `path`: its data folder's name.
 fn data_key(path: &str) -> Result<String, RpcError> {
     rupd::data::project_data(Path::new(""), Path::new(path))
         .ok()
@@ -68,7 +60,6 @@ fn data_key(path: &str) -> Result<String, RpcError> {
         })
 }
 
-/// The `data.fork` params for the sheet's picks, with the Fork in `folder`.
 pub(crate) fn params(
     name: String,
     colour: ForkColour,
@@ -97,7 +88,6 @@ pub(crate) fn params(
     })
 }
 
-/// A new folder name for the Fork under `$ROUNDUP_HOME/forks`.
 pub(crate) fn fork_path(home: &Path, name: &str) -> PathBuf {
     let slug: String = name
         .chars()
@@ -129,14 +119,10 @@ pub(crate) fn fork_path(home: &Path, name: &str) -> PathBuf {
     }
 }
 
-/// The line `just app` prints once everything is built and only the App's launch is left.
 pub(crate) const STARTED: &str = "roundup: starting the App";
 
-/// The live App's per-instance variables: the Fork's App takes its own, never these.
 const LIVE_ONLY: [&str; 2] = ["ROUNDUP_DEV_PORT", "ROUNDUP_RUPD_BIN"];
 
-/// U6266a: the command that starts the branch's App on the Fork from the source checkout, with an
-/// environment of its own: the Fork's data folder and none of the live App's per-instance variables.
 fn command(checkout: &Path, fork: &Path, project: &str) -> Command {
     let mut command = Command::new("just");
     command
@@ -150,8 +136,7 @@ fn command(checkout: &Path, fork: &Path, project: &str) -> Command {
     command
 }
 
-/// Runs `command` until it prints `STARTED`; it fails with the last line it wrote to stderr
-/// when it exits non-zero first. The child keeps running after a start.
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn start(mut command: Command) -> Result<(), RpcError> {
     use std::io::{BufRead, BufReader};
     use std::sync::mpsc;
@@ -205,7 +190,6 @@ enum Event {
     Exited(bool, Option<String>),
 }
 
-/// Starts the branch's App on the Fork, opening the first picked Project; returns once it has started.
 pub(crate) fn open(checkout: &Path, fork: &Path, project: &str) -> Result<(), RpcError> {
     start(command(checkout, fork, project))
 }

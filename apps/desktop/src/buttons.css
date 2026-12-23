@@ -1,8 +1,4 @@
-/* The five button kinds (docs/design-system.md, "Click targets"; U170, U171). Every `button` takes its look from here and from no other stylesheet: a component sets layout and, through the `--button-*` hooks below, a rest surface, an inline pad and a radius. */
-
-/* Any button, including the buttons inside a row (a Rail or Shelf row, a Todo's title), which U172 draws and which take no `data-button`: plain text on no surface. */
 button {
-  /* The hooks a component or a kind may set: the surface at rest, the inline pad, the leading pad and the radius. */
   --button-surface: var(--transparent);
   --button-inline: 0;
   --button-lead: var(--button-inline);
@@ -22,13 +18,11 @@ button {
   cursor: pointer;
 }
 
-/* U6264a: an action caption stays on one line at its own width; the message or name beside it gives way. */
 [data-button] {
   flex-shrink: 0;
   white-space: nowrap;
 }
 
-/* U8079a, U8079c: a button that holds a row's content wraps; its height is its 18 px lines plus equal block padding, so rows sit 12 px apart whatever their line count. */
 [data-button][data-wrap] {
   flex-shrink: 1;
   white-space: normal;
@@ -39,19 +33,16 @@ button {
   gap: var(--space-2);
 }
 
-/* primary: the one action of a state. */
 [data-button="primary"] {
   color: var(--accent);
 }
 
-/* quiet: a grey label, no surface at rest. */
 [data-button="quiet"] {
   --button-radius: 0;
   gap: var(--space-1);
   color: var(--grey);
 }
 
-/* add: a `+` mark and a label, trailing a list or group. */
 [data-button="add"] {
   display: inline-flex;
   --button-radius: 0;
@@ -60,7 +51,6 @@ button {
   color: var(--grey);
 }
 
-/* row action: a word or mark a row shows on hover, focus or selection. */
 [data-button="row-action"] {
   display: inline-flex;
   gap: var(--space-1);
@@ -71,7 +61,6 @@ button {
   color: var(--grey);
 }
 
-/* icon button: a 16 px mark in a 24 px square. */
 [data-button="icon"] {
   --button-radius: 0;
   display: inline-flex;
@@ -84,13 +73,11 @@ button {
   color: var(--grey);
 }
 
-/* A button that reads as the text it sits in (a folded body); a selected tab. */
 [data-button][data-reads="text"],
 [data-button][aria-selected="true"] {
   color: var(--text);
 }
 
-/* The Ink tones of U132 on a button (a strip edge). */
 [data-button][data-tone="amber"] {
   color: var(--amber);
 }
@@ -99,7 +86,6 @@ button {
   color: var(--red);
 }
 
-/* U7310f: keyboard focus shows the hover ink; no control draws a ring (U3528). */
 button:is(:hover, :focus-visible):not([aria-disabled="true"]),
 [data-button="quiet"]:is(:hover, :focus-visible):not([aria-disabled="true"]),
 [data-button="row-action"]:is(:hover, :focus-visible):not([aria-disabled="true"]),
@@ -108,16 +94,12 @@ button:is(:hover, :focus-visible):not([aria-disabled="true"]),
   color: var(--text);
 }
 
-/* Every button answers with ink only: no fill, box or padding on hover, and a press dims the ink (U510). */
-/* Opacity also reaches independently coloured Glyphs and filled controls whose label overrides the pressed ink (U133). */
-/* Sortable ends the transient press when dragging begins, leaving only the row's selected wash. */
 :is(button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="treeitem"])[data-pressed="true"]:not(input, :disabled, [aria-disabled="true"], [data-disabled]):where(:not([data-dnd-dragging], [data-dnd-dragging] *)) {
   color: var(--ink-pressed);
   opacity: var(--press-opacity);
   transition: scale var(--duration-press) var(--easing-out);
 }
 
-/* U523: ink feedback, for a button on a floating panel: hover and press change the ink and paint no box. */
 button[data-feedback="ink"]:hover:not([aria-disabled="true"]) {
   color: var(--text);
   background-color: var(--transparent);
@@ -127,13 +109,11 @@ button[data-feedback="ink"][data-pressed="true"]:not([aria-disabled="true"]) {
   color: var(--ink-pressed);
 }
 
-/* U470: an icon toggle keeps its library mark and shows its state on a persistent selected surface; hover and press add no fill (U510). */
 [data-button="icon"][aria-pressed="true"] {
   --button-surface: var(--selected);
   color: var(--text);
 }
 
-/* U510: a toggled control rests one ink step below hover, which reaches --text; a press dims to --ink-pressed. */
 :is([data-button="icon"])[aria-pressed="true"]:not([data-pressed="true"], [aria-disabled="true"]) {
   color: var(--ink-rest-selected);
 }
@@ -142,13 +122,11 @@ button[data-feedback="ink"][data-pressed="true"]:not([aria-disabled="true"]) {
   color: var(--text);
 }
 
-/* Disabled stays focusable and keeps `aria-disabled`, so its reason can be read as its `title` (U171). */
 button[aria-disabled="true"] {
   color: var(--disabled);
   cursor: default;
 }
 
-/* U2233: a control inside a flat tab (ui/flat-tab.styles.css) takes the tab's ink; the flat `+` is grey and takes --text on hover; a press dims the ink (U510). */
 [data-flat-tab] button:not([data-button="icon"], [aria-disabled="true"]) {
   color: inherit;
 }
@@ -163,12 +141,10 @@ button[aria-disabled="true"] {
   color: var(--ink-pressed);
 }
 
-/* The strip's edge cap keeps its opaque rest surface and answers with ink only; its nested mark owns the Ink tone. */
 .strip-edge[data-tone]:where(:not([aria-disabled="true"])) {
   color: var(--grey);
 }
 
-/* U3512c: the existing kinds gain filled variants only on floating surfaces. */
 :is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .empty-state) button[data-button] {
   --button-radius: var(--radius-pill);
   --button-inline: var(--space-3);
@@ -207,25 +183,21 @@ button[aria-disabled="true"] {
   background-color: var(--button-surface);
 }
 
-/* Disabled floating actions keep readable ink on a neutral surface. */
 :is(.app-dialog:not(.project-opening), .app-popover, .app-menu) button[data-button][aria-disabled="true"] {
   --button-surface: var(--button-neutral);
   color: var(--grey);
 }
 
-/* Native visible inputs retain their own hit area and activation. */
 input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-disabled="true"]) {
   opacity: var(--press-opacity);
   transition: none;
 }
 
-/* U5557c: action captions share mono; content rows and names retain UI type. */
 [data-button], [data-button] *,
 .hint-line .hint-action, .hint-action * {
   font-family: var(--font-mono); /* taste-skill-ignore: design-system.md requires mono for action captions. */
 }
 
-/* A content name keeps the same face inside an action or navigation control; U7310b narrows U5557c the same way for a Todo's meta values, Pad names and change count, and a Toast's message, which is content and no action caption. */
 .tab-name, .tab-name *, .app-picker-value, .shelf-group-name, .overview-name,
 .todo-meta, .todo-meta *,
 [data-button].todo-ref-link, [data-button].todo-ref-link *,
@@ -234,19 +206,16 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   font-family: var(--font-ui);
 }
 
-/* Project consent keeps its actions unboxed; only the Dialog is rounded. */
 .project-opening button[data-button] {
   --button-radius: 0;
 }
 
-/* U6264a covers captions only: a button that holds a row's content keeps wrapping and shrinking. */
 [data-button].made-open,
 [data-button].todo-ref-link {
   flex-shrink: 1;
   white-space: normal;
 }
 
-/* U8070: an Extension panel's one default action wears the filled primary; every other panel action stays quiet. */
 .extension-panel button[data-button="primary"] {
   --button-radius: var(--radius-pill);
   --button-inline: var(--space-3);

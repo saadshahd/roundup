@@ -105,7 +105,7 @@ it("gt7_hovering_a_gpui_command_row_shows_its_play_mark", async () => {
   const mounted = await mountGpuPane({
     nodes: [node("a")],
     terminals: [info("t-a")],
-    playLines: () => [{ row: 5, span: 1, command: FIRST }],
+    playLines: () => [{ row: 5, column: 2, span: 1, command: FIRST }],
   });
 
   mounted.app.handlers["agent.printedCommands"] = () => ({ commands: [FIRST], read_at: 1_700_000_000 });
@@ -162,7 +162,7 @@ it("gt7_clicking_a_gpui_play_mark_runs_the_command_without_forwarding_mouse_to_s
   const mounted = await mountGpuPane({
     nodes: [node("a")],
     terminals: [info("t-a")],
-    playLines: () => [{ row: 5, span: 1, command: FIRST }],
+    playLines: () => [{ row: 5, column: 2, span: 1, command: FIRST }],
   });
 
   mounted.app.handlers["agent.printedCommands"] = () => ({ commands: [FIRST] });
@@ -225,7 +225,7 @@ it("gt7_unmounted_play_marks_stop_querying_play_lines_on_parked_gpui_terminal", 
       // SAFETY: `gpu_terminal_play_lines` passes `{ printed: string[] }`.
       const printed = (args as { printed: string[] }).printed;
 
-      return printed.map((command, row) => ({ row, span: 1, command }));
+      return printed.map((command, row) => ({ row, column: 2, span: 1, command }));
     },
   });
 
@@ -289,7 +289,7 @@ it("gt7_play_lines_retries_after_ipc_failure_and_clears_when_printed_empties", a
 
       if (attempts === 1) return Promise.reject(new Error("session not ready"));
 
-      return [{ row: 2, span: 1, command: FIRST }];
+      return [{ row: 2, column: 2, span: 1, command: FIRST }];
     }
 
     return null;
@@ -305,7 +305,7 @@ it("gt7_play_lines_retries_after_ipc_failure_and_clears_when_printed_empties", a
   await new Promise<void>(resolve => setTimeout(resolve, 10));
 
   emulator.playLines?.([FIRST]);
-  await waitFor(() => expect(emulator.playLines?.([FIRST])).toEqual([{ row: 2, span: 1, command: FIRST }]));
+  await waitFor(() => expect(emulator.playLines?.([FIRST])).toEqual([{ row: 2, column: 2, span: 1, command: FIRST }]));
   expect(attempts).toBe(2);
 
   expect(emulator.playLines?.([])).toEqual([]);

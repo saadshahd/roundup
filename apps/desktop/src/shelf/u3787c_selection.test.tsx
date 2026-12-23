@@ -10,7 +10,6 @@ import { USER } from "../testing/nodes";
 import { fakeEmulators } from "../terminal/paneHarness";
 import { showEverythingInApp } from "../testing/showEverything";
 
-// Mounted inventory: Project → Work items tab → Unassigned disclosure → row.
 const inventory = [
   { tab: "Todos", selector: ".todo-row-button" },
   { tab: "Pads", selector: ".pad-name" },
@@ -18,7 +17,6 @@ const inventory = [
 
 const names = ["Alpha", "長い名前 é 🧭 ".repeat(10), "same", "same", "Éclair", "Zulu", "hidden", "disabled"];
 
-// Dispose the App together so each row registration cannot rebuild the native menu during teardown.
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 const mount = async (entry: typeof inventory[number]) => {
@@ -31,7 +29,6 @@ const mount = async (entry: typeof inventory[number]) => {
   await screen.findByLabelText("Rail", { selector: '[role="tree"]' });
   await showEverythingInApp(/backend/, entry.tab);
 
-  // The Todos list sits in a disclosure; the Pads list is flat once its search is open (PA5).
   if (entry.tab === "Todos") {
     const group = await waitFor(() => {
       const row = document.querySelector<HTMLElement>('.todos-tab [data-shelf-group="unassigned"] .shelf-group-control');
@@ -59,7 +56,6 @@ const mount = async (entry: typeof inventory[number]) => {
 
 it.each(inventory)("u3787c_each_list_navigates_visible_rows $tab", async entry => {
   const { rows, app, before } = await mount(entry);
-  // DOM order, rather than fixture insertion order, is the visible list order.
   const eligible = rows.filter(row => !row.hidden && !row.disabled);
   const first = eligible[0]!;
   const last = eligible.at(-1)!;

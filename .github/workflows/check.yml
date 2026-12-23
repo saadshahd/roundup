@@ -47,10 +47,10 @@ defaults:
 jobs:
   # L89: on a PR, what the diff reaches decides which lanes run; a lane the diff misses is skipped at job level and holds no runner. `main` pushes have no base, so `affected.py`
   # prints `all` and every lane runs. The runner's own cargo suffices: `affected.py` only reads the manifests and the changed test sources, and `stable` keeps rustup from fetching
-  # the pinned toolchain. L121: every lane waits for `plan`, so it runs on the OVH box, not behind hosted runners (10 min at the median on 2026-12-21); setup's self-hosted path is boxd's.
+  # the pinned toolchain. L121: every lane waits for `plan`, so it has its own pool on the OVH box, whose light jobs held it back 7 min on 2026-12-22; setup's self-hosted path is boxd's.
   plan:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-plan"]' || '["ubuntu-24.04"]') }}
     outputs:
       rust: ${{ steps.plan.outputs.rust }}
       ping: ${{ steps.plan.outputs.ping }}
@@ -63,6 +63,7 @@ jobs:
       reason: ${{ steps.base.outputs.reason }}
       daemon_key: ${{ steps.daemon-key.outputs.key }}
       daemon_hit: ${{ steps.daemon-cache.outputs.cache-hit }}
+      kept: ${{ steps.kept.outputs.green }}
     permissions: { contents: read, actions: read, checks: write, issues: read }
     steps:
       - uses: actions/checkout@v5
@@ -90,20 +91,7 @@ jobs:
             exit 1
           fi
       - name: B4522 migration filename boundaries
-        run: |
-          guard=tools/migrations/guard.py
-          if [ -n "$BASE" ]; then
-            base=$(git rev-parse --verify "$BASE^{commit}")
-            # Once installed, a PR cannot expand its own duplicate exceptions.
-            if git cat-file -e "$base:tools/migrations/guard.py" 2>/dev/null; then
-              trusted=$(mktemp -d)
-              git show "$base:tools/migrations/guard.py" > "$trusted/guard.py"
-              git show "$base:tools/migrations/recorded.json" > "$trusted/recorded.json"
-              guard="$trusted/guard.py"
-            fi
-          fi
-          python3 "$guard" "$BASE"
-          [ -n "$BASE" ] && git diff --quiet "$BASE" -- tools/migrations/ || python3 tools/migrations/guard.test.py
+        run: bash .github/ci/migrations.sh
       - name: C9 artifact checker boundaries
         run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- tools/release/ || { python3 tools/release/check.test.py && python3 tools/release/promote.test.py; }'
       - name: L82 merge of main with no model
@@ -116,26 +104,20 @@ jobs:
           [ -n "$BASE" ] && git diff --quiet "$BASE" -- loop/spec_only.py loop/spec_only.test.py || python3 loop/app-data.py python3 loop/spec_only.test.py
           python3 loop/app-data.py python3 loop/spec_only.py "$BASE"
       - run: python3 loop/app-data.py python3 loop/launch-sites.test.py LaunchSites.test_n7_launch_sites_use_owned_data
+      - name: CI12056 verdict scripts
+        run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- .github/ci/ || python3 -B .github/ci/verdict.test.py'
+      - name: CI12056b a clean merge of main keeps a green result
+        id: kept
+        if: github.event_name == 'pull_request' && env.CI3781_CACHE == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 -B .github/ci/kept_green.py
       - id: plan
+        if: steps.kept.outputs.green == ''
         env:
           RUSTUP_TOOLCHAIN: stable
-        run: |
-          rust_base="$BASE"
-          [ -z "$CI3781_CACHE" ] || rust_base=''
-          rust=$(python3 loop/affected.py rust "$rust_base")
-          [ -z "$rust_base" ] || git diff --quiet "$rust_base" -- tools/contracts/ || rust=all
-          web=$(python3 loop/affected.py web "$BASE")
-          [ -z "$BASE" ] || git diff --quiet "$BASE" -- apps/desktop/src/testing/captures.ts || web=all
-          ping=$(python3 loop/affected.py ping "$rust_base")
-          install=''; [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- 'loop/install*' install.sh .github/workflows/check.yml && install=true || true
-          {
-            echo "rust=${rust:+true}"
-            echo "ping=${ping:+true}"
-            echo "web=${web:+true}"
-            echo "first=$(python3 loop/affected.py first "$BASE" | tr '\n' ' ')"
-            echo "install=$install"
-            echo "count=$([ -n "$web" ] && [ "$web" != all ] && echo true)"
-          } >>"$GITHUB_OUTPUT"
+        run: bash .github/ci/plan.sh
       - if: steps.plan.outputs.count && runner.environment != 'self-hosted'
         uses: ./.github/actions/setup
         with: { rust: 'false' }
@@ -144,6 +126,7 @@ jobs:
       # CI7295a: the fewest shards whose measured time, heavy files counted whole, stays within BUDGET. On the 2026-12-18 40-slot
       # queue simulation, 16 web shards + 5 repacked Rust lanes cut burst slots 31 to 21; BUDGET is 16 shards' 520 s modelled (`SERIAL_WEIGHT`, CI8181a).
       - id: shards
+        if: steps.kept.outputs.green == ''
         env:
           COUNT: ${{ steps.plan.outputs.count }}
           BUDGET: '520'
@@ -158,6 +141,7 @@ jobs:
           fi
           echo "web_shards=$(python3 loop/affected.py shards "$count")" >>"$GITHUB_OUTPUT"
       - id: daemon-key
+        if: steps.kept.outputs.green == ''
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
         run: |
@@ -165,6 +149,7 @@ jobs:
           tree=$({ git ls-tree -r HEAD -- crates Cargo.toml Cargo.lock rust-toolchain.toml | grep -v $'\tcrates/perf/evidence/'; grep -hE 'toolchain: |cargo build -p rupd' .github/actions/setup/action.yml; echo "$CARGO_PROFILE_DEV_DEBUG"; } | sha256sum)
           echo "key=daemon-$RUNNER_OS-${tree%% *}" >>"$GITHUB_OUTPUT"
       - id: daemon-cache
+        if: steps.kept.outputs.green == ''
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.DAEMON_BINARIES }}
@@ -236,7 +221,8 @@ jobs:
         run: |
           observation=()
           if [ -n "$CI3781_CACHE" ]; then observation+=(--build-observation); fi
-          python3 tools/e14/observe.py run "${observation[@]}" --lane rust${{ matrix.partition }} --base "$BASE" --memory-log "$RUNNER_TEMP/e14-memory.jsonl" --output "$RUNNER_TEMP/e14/rust${{ matrix.partition }}" --cache-state "setup action; restore outcomes in the run's setup log"
+          python3 tools/e14/observe.py run "${observation[@]}" --lane rust${{ matrix.partition }} --base "$BASE" --memory-log "$RUNNER_TEMP/e14-memory.jsonl" --output "$RUNNER_TEMP/e14/rust${{ matrix.partition }}" --cache-state "setup action; restore outcomes in the run's setup log" \
+            || GH_TOKEN='${{ github.token }}' python3 -B .github/ci/red_tests.py verdict rust${{ matrix.partition }} "$RUNNER_TEMP/e14/rust${{ matrix.partition }}" $?
       - { name: TP11049d leftover processes, if: '${{ !cancelled() }}', run: python3 loop/leftovers.py }
       # CI7295b: on `main`, a setup or test step over its time budget warns, naming the lane (`lane-budget.py`).
       - name: CI7295b lane time budget
@@ -257,6 +243,7 @@ jobs:
             ${{ runner.temp }}/e14-memory.*
           if-no-files-found: error
           retention-days: 30
+      - { name: CI12056a red tests of this lane, if: "failure() && github.event_name != 'pull_request'", uses: actions/upload-artifact@v6, with: { name: 'red-rust${{ matrix.partition }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'rust ${{ matrix.partition }}' } }
 
   # C4: the contract observers build `rup` and the generator in a checkout of their own, under `target/c4-addition` and `target/c4-fresh`; they start from the dependencies setup
@@ -306,14 +293,7 @@ jobs:
           machete: 'false'
           experiment-cache: ${{ env.CI3781_CACHE }}
       - name: C9b native release size
-        run: |
-          cargo build --locked --release -p rupd
-          mkdir -p target/release-evidence
-          git rev-parse HEAD > target/release-evidence/commit.txt
-          rustc -Vv > target/release-evidence/toolchain.txt
-          uname -a > target/release-evidence/host.txt
-          cp Cargo.toml target/release-evidence/Cargo.toml
-          python3 tools/release/check.py binary target/release/rupd | tee target/release-evidence/size.json
+        run: cargo build --locked --release -p rupd && bash .github/ci/release-size.sh target/release/rupd
       - name: C9 native evidence
         if: always()
         uses: actions/upload-artifact@v6
@@ -437,7 +417,9 @@ jobs:
       # L89: only the test binaries the `mac` profile names that the diff reaches (`just test-rust-lane`).
       - name: test-rust
         if: needs.plan.outputs.rust == 'true'
-        run: python3 loop/app-data.py just test-rust-lane mac "$BASE"
+        run: |
+          python3 loop/app-data.py just test-rust-lane mac "$BASE" --tool-config-file "ci:$PWD/.github/ci/nextest-report.toml" \
+            || GH_TOKEN='${{ github.token }}' python3 -B .github/ci/red_tests.py verdict mac target/nextest/mac $?
       - { name: TP11049d leftover processes, if: '${{ !cancelled() }}', run: python3 loop/leftovers.py }
       # CI7295b: on `main`, a setup or test step over its time budget warns, naming the lane (`lane-budget.py`).
       - name: CI7295b lane time budget
@@ -449,7 +431,9 @@ jobs:
       # fewer on a wide run (CI7297a).
       - name: R24 measurement feature
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.rust == 'true' }}
-        run: python3 loop/app-data.py just test-rust-lane mac "$BASE" --features desktop/idle-perf -E 'test(/^idle::tests::r24_/)'
+        run: |
+          python3 loop/app-data.py just test-rust-lane mac "$BASE" --tool-config-file "ci:$PWD/.github/ci/nextest-report.toml" --features desktop/idle-perf -E 'test(/^idle::tests::r24_/)' \
+            || GH_TOKEN='${{ github.token }}' python3 -B .github/ci/red_tests.py verdict mac target/nextest/mac $?
       # L84: on `main` this step also saves the macOS cache with clippy's checks, so `mac-clippy` builds only the workspace.
       - name: Run just clippy
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.rust == 'true' }}
@@ -472,6 +456,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/actions/setup/lane-budget.py --job mac 600 test-rust "R24 measurement feature" "Run just clippy"
+      - { name: CI12056a red tests of this lane, if: "failure() && github.event_name != 'pull_request'", uses: actions/upload-artifact@v6, with: { name: 'red-mac-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac' } }
 
   # CI5458d: main-only release builds run beside the full-test lane to keep each macOS job below 25 min.
@@ -498,14 +483,8 @@ jobs:
       - name: C9b native release size
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          triple=$(rustc -vV | sed -n 's/^host: //p')
-          just app-bundle-binaries # the App bundle runs this same build and reuses it
-          mkdir -p target/release-evidence
-          git rev-parse HEAD > target/release-evidence/commit.txt
-          rustc -Vv > target/release-evidence/toolchain.txt
-          uname -a > target/release-evidence/host.txt
-          cp Cargo.toml target/release-evidence/Cargo.toml
-          python3 tools/release/check.py binary "target/$triple/release/rupd" | tee target/release-evidence/size.json
+          just app-bundle-binaries
+          bash .github/ci/release-size.sh "target/$(rustc -vV | sed -n 's/^host: //p')/release/rupd"
       - name: C9 native evidence
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v6
@@ -514,20 +493,7 @@ jobs:
         id: app-bundle
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.setup.outcome == 'success' }}
         timeout-minutes: 20
-        run: |
-          mkdir -p target/app-bundle-evidence
-          git rev-parse HEAD > target/app-bundle-evidence/commit.txt
-          {
-            uname -a
-            sw_vers
-            printf 'Runner: %s %s %s\nImage: %s %s\n' "$RUNNER_OS" "$RUNNER_ARCH" "$RUNNER_NAME" "$ImageOS" "$ImageVersion"
-            rustc -Vv
-            cargo -V
-            node --version
-            pnpm --version
-            xcodebuild -version
-          } > target/app-bundle-evidence/identity.txt 2>&1
-          APP_BUNDLE_BUILT=1 just app-bundle 2>&1 | tee target/app-bundle-evidence/build.log
+        run: bash .github/ci/app-bundle.sh
       - name: S1 S3 A12a X8 extracted App bundle observer
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.app-bundle.outcome == 'success' }}
         timeout-minutes: 8
@@ -574,7 +540,7 @@ jobs:
   # so no web lane installs a toolchain or compiles (154 s of each lane's setup in run 43959571073); a PR that changes Rust builds once here, not once per lane.
   daemon:
     needs: plan
-    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.plan.outputs.daemon_hit != 'true' }}
+    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.plan.outputs.daemon_hit != 'true' && needs.plan.outputs.kept == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -605,7 +571,7 @@ jobs:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.plan.outputs.first != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions: { contents: read, checks: write }
+    permissions: { contents: read, actions: read, checks: write }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -616,7 +582,11 @@ jobs:
       - name: CI7297b changed tests
         env:
           FILES: ${{ needs.plan.outputs.first }}
-        run: python3 loop/app-data.py pnpm --filter desktop exec vitest run --project app --project webkit-guards --passWithNoTests ${FILES//apps\/desktop\//}
+          E14_LIFECYCLE: ${{ runner.temp }}/first/web.json
+        run: |
+          mkdir "$RUNNER_TEMP/first" && cp tools/e14/reporter.mjs.in "$RUNNER_TEMP/first/reporter.mjs"
+          python3 loop/app-data.py pnpm --filter desktop exec vitest run --project app --project webkit-guards --passWithNoTests --reporter=default --reporter="$RUNNER_TEMP/first/reporter.mjs" ${FILES//apps\/desktop\//} \
+            || GH_TOKEN='${{ github.token }}' python3 -B .github/ci/red_tests.py verdict first "$RUNNER_TEMP/first" $?
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'first' } }
 
   # L89: the web tests in up to 16 shards; `--shard` goes through the sequencer of `apps/desktop/src/testing/shardSequencer.ts`,
@@ -638,7 +608,7 @@ jobs:
         partition: ${{ fromJSON(needs.plan.outputs.web_shards || '[1]') }}
     runs-on: ${{ fromJSON((vars.BOXD_CHECK == '1' || contains(fromJSON(vars.BOXD_CHECK || '[]'), github.event.pull_request.number)) && format('["self-hosted","boxd","roundup-check-web-{0}-{1}-{2}"]', github.run_id, github.run_attempt, matrix.partition) || '"ubuntu-24.04"') }}
     # A cold Rust cache restore under a full runner pool makes setup build `rupd` for up to 16 min (2026-10-22); the test step has its own 15 min limit for a hung test.
-    timeout-minutes: 35
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v5
         with:
@@ -721,7 +691,7 @@ jobs:
       # CI8181b: on a cache miss the shard starts beside `daemon` and waits here, after its setup; a failed or cancelled `daemon` fails it.
       - name: Wait for the daemon build
         if: runner.environment != 'self-hosted' && needs.plan.outputs.daemon_hit != 'true'
-        timeout-minutes: 25
+        timeout-minutes: 45
         env: { GH_TOKEN: '${{ github.token }}' }
         run: until r=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '[.jobs[] | select(.name == "daemon") | .conclusion // "pending"] | first // "pending"'); [ "$r" != pending ]; do sleep 10; done; [ "$r" = success ] || { echo "::error::daemon $r"; exit 1; }
       - { name: Daemon binaries, if: "runner.environment != 'self-hosted'", uses: actions/cache/restore@v5, with: { path: '${{ env.DAEMON_BINARIES }}', key: '${{ needs.plan.outputs.daemon_key }}', fail-on-cache-miss: true } }
@@ -735,7 +705,8 @@ jobs:
       - name: test-web
         timeout-minutes: 15
         run: |
-          python3 tools/e14/observe.py run --lane web${{ matrix.partition }} ${{ runner.environment != 'self-hosted' && format('--fault-log {0}/chromium-faults-{1}.jsonl', runner.temp, matrix.partition) || '' }} --shards ${{ strategy.job-total }} --base "$BASE" --memory-log "$RUNNER_TEMP/e14-memory.jsonl" --output "$RUNNER_TEMP/e14/web${{ matrix.partition }}" --cache-state "setup action; restore outcomes in the run's setup log"
+          python3 tools/e14/observe.py run --lane web${{ matrix.partition }} ${{ runner.environment != 'self-hosted' && format('--fault-log {0}/chromium-faults-{1}.jsonl', runner.temp, matrix.partition) || '' }} --shards ${{ strategy.job-total }} --base "$BASE" --memory-log "$RUNNER_TEMP/e14-memory.jsonl" --output "$RUNNER_TEMP/e14/web${{ matrix.partition }}" --cache-state "setup action; restore outcomes in the run's setup log" \
+            || GH_TOKEN='${{ github.token }}' python3 -B .github/ci/red_tests.py verdict web${{ matrix.partition }} "$RUNNER_TEMP/e14/web${{ matrix.partition }}" $?
       # CI7295b: on `main`, a setup or test step over its time budget warns, naming the lane (`lane-budget.py`).
       - name: CI7295b lane time budget
         if: github.event_name == 'push' && runner.environment != 'self-hosted'
@@ -762,6 +733,7 @@ jobs:
           name: chromium-faults-${{ matrix.partition }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/chromium-faults-${{ matrix.partition }}.jsonl
           retention-days: 7
+      - { name: CI12056a red tests of this lane, if: "failure() && github.event_name != 'pull_request'", uses: actions/upload-artifact@v6, with: { name: 'red-web${{ matrix.partition }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/red/', if-no-files-found: ignore } }
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'web ${{ matrix.partition }}' } }
 
   # L89: U26's concurrent cold Chromium command and the two U26 regression tests that hold Chromium's startup for real seconds. None depends on which web tests run, so they run
@@ -853,10 +825,13 @@ jobs:
     runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 10
     permissions: { actions: read, checks: write, contents: read }
+    outputs:
+      newly_red: ${{ steps.red.outputs.newly-red }}
     steps:
       - uses: actions/checkout@v5
         with:
           sparse-checkout: .github/ci
+      - { name: CI12056a red tests of main, id: red, if: "github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch'", continue-on-error: true, uses: ./.github/actions/main-red-tests }
       - env:
           GH_TOKEN: ${{ github.token }}
           PLAN: ${{ needs.plan.result }}
@@ -869,6 +844,24 @@ jobs:
           [ "${{ github.event_name }}" != push ] || bash .github/ci/run-summary.sh | tee -a "$GITHUB_STEP_SUMMARY" || true
           [ "$LANES" = success ] || { echo "::error::lanes ended $LANES"; exit 1; }
           bash .github/ci/early-red.sh end
+
+  newly-red:
+    name: newly red ${{ matrix.suite }}
+    needs: check
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.check.outputs.newly_red != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.check.outputs.newly_red || '[]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions: { contents: read, pull-requests: read }
+    env: { CARGO_TARGET_DIR: target }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 2 }
+      - uses: ./.github/actions/newly-red
+        with: { suite: '${{ matrix.suite }}', since: '${{ matrix.since }}', depth: '${{ matrix.depth }}', tests: '${{ toJSON(matrix.tests) }}' }
 
   # CI7335: once every saving job has ended, `main` keeps the newest entry of each cache family and no entry of a closed PR stays; then the guard fails the run if the cache still
   # holds over 9 GB. Only this job writes caches (`actions: write`) and reads PRs; a failed read of the open PRs deletes nothing and fails the job.

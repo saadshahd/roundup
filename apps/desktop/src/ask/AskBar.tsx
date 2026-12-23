@@ -1,3 +1,5 @@
+import type { RailNode } from "@contracts/agent/RailNode";
+import { dequal } from "dequal";
 import { plainFailure } from "../app/refusalCopy";
 import { doorStatus } from "../state/doorNode";
 import "../ui/Row.css";
@@ -42,12 +44,26 @@ import "./styles.css";
 
 const optionalViews = ["made"];
 
-/** U504, U6244c: the Ask bar and its rows. Only `⌘/` opens it, over whatever the centre shows; Escape closes it and returns focus. Requested lists show while nothing is selected. */
-
 const followScroll = (field: HTMLTextAreaElement) => {
   const tint = field.previousElementSibling;
 
   if (tint) tint.scrollTop = field.scrollTop;
+};
+
+const startsMention = (text: string, name: string) => text.toLowerCase().startsWith(`@${name.toLowerCase()} `);
+
+const addressee = (nodes: readonly RailNode[], value: string, recipient: string | undefined, previous: { workstream: unknown; name: unknown; text: string }) => {
+  const captured = v.safeParse(v.string(), previous.workstream);
+  const previousName = v.safeParse(v.string(), previous.name);
+
+  const named = recipient === undefined
+    ? nodes.filter(node => node.kind === "workstream" && startsMention(value, node.name)).sort((a, b) => b.name.length - a.name.length)[0]
+    : nodes.find(node => node.kind === "workstream" && node.id === recipient);
+
+  const keep = recipient === undefined && captured.success && previousName.success && startsMention(value, previousName.output)
+    && !(named && named.name.length > previousName.output.length && !startsMention(previous.text, named.name));
+
+  return { workstream: keep ? captured.output : named?.id ?? null, name: keep ? previousName.output : named?.name ?? null };
 };
 
 export const AskBar = () => {
@@ -80,7 +96,6 @@ export const AskBar = () => {
     return !connected.drawer.content() && own ? found : null;
   };
 
-  // Recovered edits remain selectable without displacing the ordinary current work.
   const ordinary = () => records().filter(draft => draft.value.recovered !== true).at(-1);
 
   const current = () => {
@@ -99,20 +114,7 @@ export const AskBar = () => {
 
   const setText = (value: string, recipient?: string) => {
     const previous = current();
-    const captured = v.safeParse(v.string(), previous?.value.workstream);
-    const previousName = v.safeParse(v.string(), previous?.value.name);
-    const starts = (text: string, name: string) => text.toLowerCase().startsWith(`@${name.toLowerCase()} `);
-
-    const named = recipient === undefined
-      ? rail.nodes.filter(node => node.kind === "workstream" && starts(value, node.name)).sort((a, b) => b.name.length - a.name.length)[0]
-      : rail.nodes.find(node => node.kind === "workstream" && node.id === recipient);
-
-    // Newly typed longer names are a new choice; a replacement matching unchanged text is not.
-    const keep = recipient === undefined && captured.success && previousName.success && starts(value, previousName.output)
-      && !(named && named.name.length > previousName.output.length && !starts(text(), named.name));
-
-    const workstream = keep ? captured.output : named?.id ?? null;
-    const name = keep ? previousName.output : named?.name ?? null;
+    const { workstream, name } = addressee(rail.nodes, value, recipient, { workstream: previous?.value.workstream, name: previous?.value.name, text: text() });
 
     const recovering = selected() !== null;
 
@@ -135,13 +137,12 @@ export const AskBar = () => {
     if (!draft || !field?.isConnected) return;
     const selection = { start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection };
 
-    if (JSON.stringify(draft.selection) !== JSON.stringify(selection)) drafts.setSelection(draft.revision, selection);
+    if (!dequal(draft.selection, selection)) drafts.setSelection(draft.revision, selection);
   };
 
   const restoreSelection = (element: HTMLTextAreaElement) => {
     field = element;
 
-    // Read once the writes that chose the current draft have settled.
     queueMicrotask(() => {
       const caret = current()?.selection;
 
@@ -149,7 +150,6 @@ export const AskBar = () => {
     });
   };
 
-  // P3557c: a refused send belongs to its draft and leaves with it.
   const refusals = createItemFailures<string>(() => records().map(draft => draft.revision));
   const failure = (): string | undefined => records().flatMap(draft => refusals.failure(draft.revision) ?? []).at(-1);
   const [dismissed, setDismissed] = createSignal(false);
@@ -193,7 +193,6 @@ export const AskBar = () => {
       ?? selectedRailRow()
     : null;
 
-  // Requested lists show with nothing selected; the Made list shows over any selection.
   const listed = () => optionalViews.some(connected.hasView) || rail.selected() === null && (connected.hasView("attention") || connected.hasView("workstreams"));
 
   createEffect(createMemo(over), open => open ? drafts.editor(destination) : undefined);
@@ -256,7 +255,6 @@ export const AskBar = () => {
     if (value.trim() === "") return;
 
     const draft = current();
-    // Read before the submit makes the draft pending and empties the field.
     const placement = projectPick.request();
 
     if (!draft || !(await drafts.submit(draft.revision))) return;
@@ -283,7 +281,6 @@ export const AskBar = () => {
     const written = replaceToken(text(), token, `${token.sigil}${pick.name} `);
 
     setText(written.text, token.start === 0 && pick.id !== undefined && rail.nodes.some(node => node.id === pick.id) ? pick.id : undefined);
-    // The field and the stored selection below read the completed text.
     flush();
     field?.focus({ preventScroll: true });
     field?.setSelectionRange(written.caret, written.caret);
@@ -368,18 +365,15 @@ export const AskBar = () => {
   </>);
 };
 
-/** A requested list keeps its selection while another is up: it mounts on the first request and then only hides. */
 const OnDemand = (props: { present: boolean; children: JSX.Element }) => {
   const requested = createMemo<boolean>(was => was === true || props.present);
 
   return <Show when={requested()}><div hidden={!props.present}>{props.children}</div></Show>;
 };
 
-/** On-demand lists: Made, the full attention inspection and the Workstreams view (U504). Each closes back to the Ask input. */
 const RequestedViews = (props: { ready: boolean; deliverables: ReturnType<typeof createDeliverables> }) => {
   const connected = useConnectedProject();
 
-  // A request made from a Terminal brings the Overview forward first, as the Project menu's Made does.
   createEffect(createMemo(() => connected.hasView("attention") || connected.hasView("made")), requested => { if (requested) connected.rail.select(null); });
 
   const wanted = (id: string) => connected.hasView(id) && (id === "made" || !connected.hasView("made"));

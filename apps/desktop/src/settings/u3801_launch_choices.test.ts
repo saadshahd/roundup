@@ -4,7 +4,6 @@ import { connectProject } from "../state/connectedProject";
 import { createFakeApp } from "../testing/fakeApp";
 import { saveAppSettings } from "./preferences";
 
-// These cross the same connected App seam that every user launch control calls.
 afterEach(() => localStorage.clear());
 
 const connect = async (path = "/p", resume = false) => {
@@ -81,11 +80,11 @@ it("u8335_a_start_that_names_an_engine_keeps_it_over_the_app_default", async () 
 it("u3806_every_open_tab_sees_a_change", async () => {
   const first = await connect();
   const second = await connect("/other-project");
-  await saveAppSettings({ permissionMode: "auto", model: "chosen" });
+  await saveAppSettings({ permissionMode: "auto", engine: "chosen-engine", model: "chosen" });
   await first.connected.app.rpc("rail.startDoor", { id: "first" });
   await second.connected.app.rpc("rail.startDoor", { id: "second" });
-  expect(first.app.calls.at(-1)?.params).toEqual({ id: "first", permissionMode: "auto", model: "chosen" });
-  expect(second.app.calls.at(-1)?.params).toEqual({ id: "second", permissionMode: "auto", model: "chosen" });
+  expect(first.app.calls.at(-1)?.params).toEqual({ id: "first", engine: "chosen-engine", permissionMode: "auto", model: "chosen" });
+  expect(second.app.calls.at(-1)?.params).toEqual({ id: "second", engine: "chosen-engine", permissionMode: "auto", model: "chosen" });
   first.connected.stopTerminalScheme();
   second.connected.stopTerminalScheme();
 });

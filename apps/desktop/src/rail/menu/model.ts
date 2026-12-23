@@ -24,15 +24,11 @@ import { createModeRestart } from "./modeRestart";
 import { createAgentRestart } from "./agentRestart";
 import type { Candidate } from "./entries";
 
-/** Runs as the rows leave; what it returns, if anything, undoes it when the removal fails and the rows return. */
 export type Removed = () => (() => void) | void;
 
-/** What the Rail's confirm is about, with the data its answer needs. A removal's consequences are read before anything is asked. */
 export type Confirming =
   | { kind: "stop"; node: RailNode; exit: ExitState | null }
-  /** U7191b: Restart of a Door that is mid-turn asks as Stop does. */
   | { kind: "restart"; node: RailNode; exit: ExitState | null }
-  /** U367: `removal` is what removing a Workstream goes and stays, `"reading"` while it is read; an Agent has none. */
   | { kind: "remove"; node: RailNode; exit: ExitState | null; removal: Removal | "reading" | null; losses: string[]; removed?: Removed | undefined }
   | { kind: "reading-selection" }
   | { kind: "remove-selection"; nodes: [RailNode, ...RailNode[]]; summary: string; removed: Removed };
@@ -57,18 +53,15 @@ type RailMenuDeps = {
   machines?: () => readonly string[];
 };
 
-/** The `rail.remove` call a confirmed removal makes: "all" is a Workstream's U4461 scope; no call carries a choice about a folder (AF8717a). */
 const removeParams = ({ node: { id } }: Removing, scope: "this" | "all") => scope === "all" ? { id, scope } : { id };
 
 const needsConfirmation = (node: RailNode, exit: ExitState | null) =>
   isDoor(node) && isRunning(node, exit) &&
   (node.status?.kind === "working" || node.status?.kind === "needs-you" || node.status?.kind === "blocked");
 
-/** H7200f: an Agent that is idle or needs you may be handed off; a Door never is. */
 const canHandOff = (node: RailNode, exit: ExitState | null) =>
   node.kind === "agent" && exit === null && (node.status?.kind === "idle" || node.status?.kind === "needs-you");
 
-/** H7200f, H7200g: the user's own `/handoff`, typed into the Agent; the Agent then calls `agent.handoff` itself. An Agent that turned working sends nothing, and a `waiting` reply is shown as the same failure. */
 const handOff = async ({ app, rail }: Pick<RailMenuDeps, "app" | "rail">, node: RailNode) => {
   const refuse = () => {
     rail.commandFailure.show(copy.handOffWorking, node.id, "rail", null, false);
@@ -87,7 +80,6 @@ const handOff = async ({ app, rail }: Pick<RailMenuDeps, "app" | "rail">, node: 
   if (outcome.kind === "applied" && outcome.value.waiting === true) refuse();
 };
 
-/** PH8, PH9: No phone access on any node, and Disconnect phone on an Agent a phone has open. */
 const phoneEntries = (phone: RailMenuDeps["phone"], node: RailNode): Candidate[] => {
   const phoneId = node.kind === "agent" ? phone.lookOf(node.id)?.phone : undefined;
 
@@ -99,7 +91,6 @@ const phoneEntries = (phone: RailMenuDeps["phone"], node: RailNode): Candidate[]
 
 type DayDeps = Pick<RailMenuDeps, "app" | "rail" | "onFailure" | "acknowledge">;
 
-/** PU7: one call with the row's id or scope, typing nothing into any Agent; a failure shows as any row action's. */
 const dayCall = ({ onFailure, acknowledge }: DayDeps, node: RailNode, call: () => Promise<void>) => async () => {
   const failed = await failureOf(call);
 
@@ -107,7 +98,6 @@ const dayCall = ({ onFailure, acknowledge }: DayDeps, node: RailNode, call: () =
   else onFailure(failed, node.id);
 };
 
-/** PU7: an exited Agent offers Pick up; a Workstream offers Call it a day while a live Agent is under it, Pick up while an exited one is. */
 const dayEntries = (deps: DayDeps, node: RailNode): Candidate[] => {
   const scoped = node.kind === "workstream";
   const agents = scoped ? descendantsOf(deps.rail.nodes, node.id).filter(each => each.kind === "agent") : node.kind === "agent" ? [node] : [];
@@ -120,13 +110,10 @@ const dayEntries = (deps: DayDeps, node: RailNode): Candidate[] => {
   ];
 };
 
-/** IA8643d: the row and its children leave now, whatever the Daemon runs before it answers. */
 const hiddenBy = (current: Removing) => [current.node.id, ...(current.removal && current.removal !== "reading" ? current.removal.removedIds : [])];
 
-/** An Agent as the user sees it: a run with a status; a plain terminal has none. */
 const isAgentRow = (node: RailNode) => node.kind === "agent" && node.status !== null;
 
-/** U4461: what a Workstream's or a terminal's removal stops; an Agent's removal asks nothing (AF8717a). */
 const lossesOf = (rail: RailMenuDeps["rail"], chosen: readonly RailNode[]) => chosen.filter(node => !isAgentRow(node)).flatMap(node =>
   (isDoor(node) && node.terminal_id !== null && rail.exitOf(node) === null) || rail.terminals().some(t => t.running && t.owner === node.id) ? [copy.removeProcessLoss(node.name)] : []);
 
@@ -155,17 +142,13 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
   const close = () => setState(null);
 
-  /** U2694g: pointer menus address their row without activating it. */
   const open = (node: RailNode, exit: ExitState | null, x: number, y: number, removed?: Removed) => contextMenu(app, entries(node, exit, removed), x, y);
 
-  /** One stop path: the menu's item, the Rail's icon and the confirm's answer all end here. */
   const stopNow = (node: RailNode) => {
     close();
-    // U5991a: the row shows stopped now; the Daemon's reply or failure lifts the pending change.
     void railCommand(rail, { item: node.id, draw: () => rail.drawExit(node.id, { kind: "signal" }), call: () => app.rpc("agent.stop", { id: node.id }), terminals: true });
   };
 
-  /** U428, U7191b: Stop and Restart end the run, so a `working`, `needs-you` or `blocked` Agent asks first and any other Agent acts at once. */
   const askFirst = (kind: "stop" | "restart", now: (node: RailNode) => void | Promise<void>) => (node: RailNode, exit: ExitState | null) => {
     if (state() !== null) return;
 
@@ -173,14 +156,12 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     else void now(node);
   };
 
-  /** U7191a: Restart resumes the same conversation in the mode it ran in, through the one `agent.resume` path. */
   const restartNow = (node: RailNode) => {
     close();
 
     return restart(node, isYolo(node) ? "yolo" : "normal");
   };
 
-  /** U428: the Rail's stop icon. */
   const requestStop = askFirst("stop", stopNow);
   const requestRestart = askFirst("restart", restartNow);
 
@@ -206,7 +187,6 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     acknowledge(id);
   };
 
-  /** U5991a: the rows leave at once; the call, its receipt and a failure's return of the rows follow in the queue. */
   const removeAtOnce = (current: Removing | Selecting, leaving?: string[]) => {
     const nodes: [RailNode, ...RailNode[]] = current.kind === "remove" ? [current.node] : current.nodes;
     const ids = nodes.map(node => node.id), row = nodes[0].id;
@@ -214,7 +194,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     const lift = rail.hide(leaving ?? ids);
     close();
 
-    void storage.undo.removeRailSelection(ids, nodes.map(node => node.name).join(", "), "rail").then(async done => {
+    void storage.undo.removeRailSelection(ids, nodes[0].name + (nodes.length > 1 ? copy.andMore(nodes.length - 1) : ""), "rail").then(async done => {
       if (done) {
         rail.keepRemoved(leaving ?? ids);
         await rail.refresh();
@@ -225,7 +205,6 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
         lift();
         const failure = storage.undo.failure();
 
-        // A row the Daemon no longer holds leaves with this read, and no line is said about it.
         await rail.refresh();
         putBack?.();
 
@@ -235,11 +214,9 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
   };
 
   const judge = async (current: Removing) => {
-    // An Agent's folder is saved by the Daemon: nothing is read and nothing is asked (AF8717a).
     if (isAgentRow(current.node)) return removeAtOnce({ ...current, removal: null });
 
     setState(current);
-    // The confirm opens now: the read below ends it with a question or a clean removal.
     flush();
     const removal = current.node.kind === "workstream" ? await judgeRemoval(app, rail.nodes, current.node.id, new Set(), known()) : null;
 
@@ -253,11 +230,9 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
       return;
     }
 
-    // Clean: the Workstream and what goes with it leave now; Agents that stay keep their rows.
     removeAtOnce({ ...current, removal }, [current.node.id, ...(removal?.removedIds ?? [])]);
   };
 
-  /** Menu and key capture the same row before consequence judgement. */
   const requestRemove = (node: RailNode, exit: ExitState | null, removed?: Removed) => {
     if (state() !== null) return;
     void judge({ kind: "remove", node: { ...node }, exit, removal: "reading", losses: [], removed });
@@ -310,12 +285,10 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
     if (state() !== reading) return;
 
-    // AF8717a: a selection that loses nothing the user could not undo asks nothing.
     if (losses.length === 0 && stillUnread.length === 0 && judgments.every(({ removal }) => !staysLine(removal))) return removeAtOnce({ kind: "remove-selection", nodes: chosen, removed, summary });
     setState({ kind: "remove-selection", nodes: chosen, removed, summary });
   };
 
-  /** The answer to the open confirm: each kind of question has its own call. */
   const confirm = (scope: "this" | "all") => {
     const current = state();
 
@@ -330,7 +303,6 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     }
   };
 
-  /** A5214a: `agent.makeWorkstream`; the row then shows as a Workstream, or the Daemon's message shows. */
   const makeWorkstream = (node: RailNode) => {
     close();
 
@@ -353,7 +325,6 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
   const renameEntry = (node: RailNode): MenuEntry => ({ id: "rename", label: copy.rename, shortcut: copy.renameChord, run: () => rename(node.id) });
 
-  /** A row waiting on a Todo offers the Queue's own choices; each is one call, and a failure shows as any row action's. */
   const queuedEntries = (node: RailNode): Candidate[] => {
     const call = (run: () => Promise<void>) => async () => {
       const failed = await failureOf(run);
@@ -377,14 +348,12 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
       renameEntry(node), ...dayEntries({ app, rail, onFailure, acknowledge }, node),
       { when: hasConversation(node) || isMode(node), id: "restart", label: copy.restart, shortcut: isMode(node) ? "R" : undefined, run: () => { if (isMode(node)) restartRow(node.id); else requestRestart(node, exit); } },
       { when: isYolo(node) && !isMode(node) && running, id: "normal", label: copy.startNormal, run: () => restart(node, "normal") },
-      // A5213: the Daemon takes `mode` for a live row, or an exited one holding a saved conversation.
       { when: !isYolo(node) && (running || (isDoor(node) && node.can_resume)), id: "yolo", label: copy.startYolo, run: () => restart(node, "yolo") },
       { when: canHandOff(node, exit), id: "hand-off", label: copy.handOff, run: () => handOff({ app, rail }, node) },
       { when: running, id: "stop", label: copy.stop, run: () => requestStop(node, exit) },
     ];
   };
 
-  /** U2694b: a row's items in the table's order; a Group (a Workstream with no Agent at it) offers Rename and the extras only. */
   const entries = (node: RailNode, exit: ExitState | null, removed?: Removed): MenuEntry[] => {
     if (node.kind === "extension" || node.kind === "group") return offered([renameEntry(node), ...(node.kind === "group" ? phoneEntries(phone, node) : []), ...extra(node)]);
     const remove: MenuEntry = { id: "remove", label: copy.remove, shortcut: "⇧⌘⌫", run: () => requestRemove(node, exit, removed) };

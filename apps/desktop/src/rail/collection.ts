@@ -3,7 +3,6 @@ import { copy } from "./copy";
 import { isWorkstream } from "../state/railTopology";
 import type { RailRow } from "./layout";
 
-/** U520: the rows of an unfolded layout (every Workstream and idle branch open) as the nested items the tree walks, with its keys by name (typeahead jumps by it). A Workstream is a branch even with no children. */
 export const railItems = (rows: readonly RailRow[]): TreeItemData[] => {
   const root: TreeItemData = { value: "", label: "", children: [] };
   const path: TreeItemData[] = [root];
@@ -33,7 +32,6 @@ export const railItems = (rows: readonly RailRow[]): TreeItemData[] => {
   return root.children ?? [];
 };
 
-/** The values of the items that have children or may have, in order. */
 export const branchesOf = (items: readonly TreeItemData[]): string[] =>
   items.flatMap((item) =>
     item.children ? [item.value, ...branchesOf(item.children)] : [],

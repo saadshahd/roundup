@@ -41,11 +41,12 @@ it.each(["Engine", "Model"])("u3756d_settings_picker_escape_returns_focus_%s", a
   await browser("set", "viewport", "1512", "950");
   await browser("set", "media", "dark");
   await browser("open", url("/harness.html?seed=tree-40"));
+  await read(`localStorage.setItem("roundup:app-settings", JSON.stringify({ engine: "chosen-engine" }))`);
+  await browser("open", url("/harness.html?seed=tree-40"));
   await wait("!!window.__fake && !!document.querySelector('.rail-row')");
   await browser("press", "Meta+Comma");
   await wait("!!document.querySelector('.settings-view')");
   await read(`window.pickerTrigger = [...document.querySelectorAll('.app-select-trigger')].find(button => button.getAttribute('aria-labelledby')?.split(' ').map(id => document.getElementById(id)?.textContent ?? '').join(' ').startsWith('${label}'))`);
-  // A person opens the picker with the key on its focused trigger; ui-sdk returns a programmatic opening to whatever had focus before it.
   await read("window.pickerTrigger.focus()");
   await browser("press", "Enter");
   await wait("document.activeElement?.matches('.app-combobox-input')");

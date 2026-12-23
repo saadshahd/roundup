@@ -48,7 +48,6 @@ it.each(["Agent", "Door", "Bubble"].flatMap(host => [false, true].map(webgl => (
     removeListener: (listener: () => void) => media.delete(listener),
     addEventListener() {}, removeEventListener() {},
   }));
-  // Only the measurement boundary is doubled; real xterm owns DPR notifications and redraw.
   let cols = 100;
   let rows = 30;
   vi.spyOn(FitAddon.prototype, "proposeDimensions").mockImplementation(() => ({ cols, rows }));
@@ -90,7 +89,6 @@ it.each(["Agent", "Door", "Bubble"].flatMap(host => [false, true].map(webgl => (
   const [place, setPlace] = createSignal({ x: 0, y: 0, w: 800, h: 500, min: false });
   let screens!: Screens;
 
-  // U7314b: the Pane and the Bubble show their failures in the App's Toast region.
   const mounted = render(() => createComponent(ToastHost, { get children() {
     if (hostKind !== "Bubble") return createComponent(ConnectedProjectContext, {
       value: connected,
@@ -121,7 +119,6 @@ it.each(["Agent", "Door", "Bubble"].flatMap(host => [false, true].map(webgl => (
   const terminal = created.mock.instances[0];
 
   if (!terminal) throw new Error("xterm not created");
-  // Keep the initial snapshot out of the scale sequence.
   await vi.waitFor(() => expect(app.calls.some(call => call.method === "terminal.snapshot")).toBe(true));
   await new Promise<void>(resolve => terminal.write("", resolve));
   vi.advanceTimersToNextFrame();
@@ -172,14 +169,12 @@ it.each(["Agent", "Door", "Bubble"].flatMap(host => [false, true].map(webgl => (
   expect(callsTo(app, "terminal.resize")).toEqual([{ id: "t-a", cols: 90, rows: 25 }]);
   notify(2);
   expect(callsTo(app, "terminal.resize")).toHaveLength(1);
-  // Host-only and font-family changes do not require a DPR notification.
   cols = 85;
   [...hostObservers].forEach(changed => changed());
   vi.advanceTimersToNextFrame();
   expect(callsTo(app, "terminal.resize").at(-1)).toEqual({ id: "t-a", cols: 85, rows: 25 });
   cols = 82;
   saveAppSettings({ fontFamily: "monospace" });
-  // The font effect loads the face, then fits once; a render alone no longer refits.
   await vi.waitFor(() => expect(callsTo(app, "terminal.resize").at(-1)).toEqual({ id: "t-a", cols: 82, rows: 25 }));
   vi.advanceTimersToNextFrame();
   expect(content()).toEqual(before);
@@ -189,7 +184,7 @@ it.each(["Agent", "Door", "Bubble"].flatMap(host => [false, true].map(webgl => (
   expect(created).toHaveBeenCalledTimes(1);
   expect(app.calls.filter(call => call.method === "terminal.spawn" || call.method === "terminal.open")).toEqual([]);
 
-  if (hostKind === "Bubble") setPlace({ ...place(), min: true });
+  if (hostKind === "Bubble") setPlace(was => ({ ...was, min: true }));
   else connected.rail.select(null);
   flush();
   cols = 80; rows = 20;
@@ -202,9 +197,8 @@ it.each(["Agent", "Door", "Bubble"].flatMap(host => [false, true].map(webgl => (
   vi.spyOn(terminal, "focus").mockImplementation(() => { focused.push({ cols: terminal.cols, rows: terminal.rows }); focus(); });
 
   if (hostKind === "Bubble") {
-    setPlace({ ...place(), min: false });
+    setPlace(was => ({ ...was, min: false }));
     flush();
-    // Input can arrive before Bubble's queued frame. Its resize must already precede this deliberate input.
     terminal.focus();
     terminal.input("resume", true);
     expect(app.calls.filter(call => call.method === "terminal.resize" || call.method === "terminal.write").slice(-2).map(call => call.method))

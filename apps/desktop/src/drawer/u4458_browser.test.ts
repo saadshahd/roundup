@@ -5,7 +5,6 @@ import { captureDir } from "../testing/captures";
 import { openLane } from "../todos/laneBrowser";
 import type { LaneBrowser } from "../todos/laneBrowser";
 
-// Solid 2 reads lag writes until the microtask flush: two clicks in one task would each compute the Tree's next fold set from the same stale set, so the second undoes the first.
 const clickEach = (selector: string) => `(async () => { for (const el of document.querySelectorAll('${selector}')) { el.click(); await Promise.resolve(); } })()`;
 
 const cycle = async (lane: LaneBrowser, covered: boolean, shelf: boolean) => {
@@ -18,21 +17,17 @@ const cycle = async (lane: LaneBrowser, covered: boolean, shelf: boolean) => {
 
   const quote = (expression: string) => "eval '" + expression.replaceAll("'", "'\\''") + "'";
 
-  // CI5527b: one CLI connection for the two folds, so the first key's focus and start reading follow without a spawn each.
   await run(
     quote(clickEach(".rail .section-head[aria-expanded=true]")),
     quote(clickEach(".shelf .shelf-group-control[aria-expanded=true]")),
     quote("window.__cycle = { nodes: [], regions: [], ends: [] }")
   );
 
-  // Milkdown owns Tab inside its editor. Opposite sweeps meet there without editing the item.
   for (const key of covered ? ["Tab", "Shift+Tab"] : ["Tab"]) {
     await run(`focus '${covered ? ".rail .section-head" : ".rail-actions button:last-of-type"}'`, quote("window.__cycle.start = document.activeElement"));
     let complete = false;
 
     for (let step = 0; step < 160; step++) {
-      // CI5527e: 131832 ms on the rejected head. Keep each real key and its
-      // observation sequential while avoiding a second CLI connection per step.
       const expression = `(() => {
         const el = document.activeElement;
         const cycle = window.__cycle;
@@ -71,10 +66,8 @@ const cycle = async (lane: LaneBrowser, covered: boolean, shelf: boolean) => {
   if (covered) expect(await lane.evaluate("window.__cycle.regions")).toEqual(expect.arrayContaining(shelf ? ["rail", "drawer", "shelf"] : ["rail", "drawer"]));
 };
 
-// CI5527b: four cases at three slots ran in two waves (50 s, then 39 s); four slots run them in one.
 vi.setConfig({ maxConcurrency: 4 });
 
-// One case per background state; a Pad opens in the centre (PA8), so only a Todo fills the Drawer. Each case costs ~50 s of per-key browser round trips.
 const backgrounds = ["save", "project-failure"] as const;
 
 it.concurrent.each(backgrounds)(
@@ -102,7 +95,6 @@ it.concurrent.each(backgrounds)(
     await lane.until("!!document.querySelector('.rail-scroll')");
     await lane.openAsk();
     await lane.browser("fill", ".ask-input", "  Original unsent work 雪\nkeep this exact draft  ");
-    // U6244c: the Ask is a modal layer that makes the Drawer and Shelf inert, so the draft waits behind Escape.
     await lane.browser("press", "Escape");
     await lane.until("!document.querySelector('.ask-input')");
     let target = ".app-toast .message-actions > button:not([data-dismiss-failure])";
@@ -137,6 +129,9 @@ it.concurrent.each(backgrounds)(
 
     await lane.until(`!!document.querySelector(${JSON.stringify(target)})`);
     await lane.evaluate(`(() => {
+      const restPointer = () => document.querySelector('.app-toasts').dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+      restPointer();
+      addEventListener('blur', restPointer);
       window.__covered = { centre: document.querySelector('.centre'), button: document.querySelector(${JSON.stringify(target)}), writes: window.__writes, actions:0 };
       window.__covered.text = window.__covered.button.parentElement.textContent;
       window.__covered.button.addEventListener('click', () => window.__covered.actions++);
@@ -155,7 +150,6 @@ it.concurrent.each(backgrounds)(
       await lane.until("!!document.querySelector('.drawer[data-open=true]')");
       await lane.until("!!document.querySelector('.drawer .todo-detail-title')");
 
-      // A title on two lines pushes the editor toolbar down; the Toast stack must still leave Restore and Maximise clear.
       await lane.evaluate("document.querySelector('.drawer .todo-detail-title p[tabindex]').textContent = 'a very long todo title that goes on and on past the width of the shelf column and wraps onto a second line of the Drawer head'");
 
       await lane.until("!!document.querySelector('.drawer[data-fill=true]')");
@@ -186,10 +180,9 @@ it.concurrent.each(backgrounds)(
     await lane.browser("focus", target);
     await lane.browser("press", "Enter");
 
-    if (background === "save") {
-      await lane.until("!document.querySelector('.app-toast [role=alert]')");
-      expect(await lane.evaluate("(async () => (await import('/src/settings/preferences.ts')).appSettings().fontFamily)()")).toBe("Original font 雪");
-    } else await lane.until(`!document.querySelector(${JSON.stringify(target)})`);
+    await lane.until(`!document.querySelector(${JSON.stringify(target)})`);
+
+    if (background === "save") expect(await lane.evaluate("(async () => (await import('/src/settings/preferences.ts')).appSettings().fontFamily)()")).toBe("Original font 雪");
   } finally {
     try { if (recording) await lane.browser("record", "stop"); }
     finally { await lane.close(); }

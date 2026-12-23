@@ -48,9 +48,7 @@ it("u5991b_ten_removals_and_an_undo_reach_the_daemon_once_in_order", async () =>
 
   for (let index = 0; index < all.length; index++) {
     await waitFor(() => expect(finish).toHaveLength(index + 1));
-    // The next call has not been sent while this one is pending.
     expect(railCallsTo(app, "rail.remove")).toHaveLength(index + 1);
-    // The undo waits in the queue for every removal's receipt.
     expect(app.calls.filter(call => call.method === "rail.restore")).toHaveLength(0);
     finish[index]!();
   }
@@ -117,7 +115,6 @@ it("u4461_a_running_child_asks_before_the_optimistic_removal", async () => {
   app.emit(event({ name: "todo.updated", data: todo(1, { home: "chosen" }) }));
   app.emit(event({ name: "pad.changed", data: { name: "n" } }));
   await settled();
-  // The App holds the lists and the children's state: the Daemon is asked for none of it.
   const never = () => new Promise<never>(() => undefined);
   app.handlers["todo.list"] = never;
   app.handlers["pad.list"] = never;
@@ -249,7 +246,6 @@ it("af8717h_removing_unsaved_work_shows_nothing_and_undo_returns_it", async () =
   await waitFor(() => expect(rowOf("probe")).toBeTruthy());
 });
 
-/** The Daemon's rows once each creating action has landed: the original tree plus the row the action made. */
 const landed = {
   "new Agent": base => [...base, agent("made", "working", "starting", { order: 1 })],
   "new Workstream": base => [...base, workstream("made", { order: 1 })],
@@ -257,7 +253,6 @@ const landed = {
   "make Workstream": base => [workstream("made", { order: 0 }), ...base.map(node => ({ ...node, parent: "made" }))],
 } satisfies Record<string, (base: RailNode[]) => RailNode[]>;
 
-/** U5991f: the Daemon's Event can come before the call's reply, after it, or not at all. */
 const arrivals = ["event before reply", "event after reply", "no event"] as const;
 
 // SAFETY: `Object.keys` of a literal returns exactly its keys.

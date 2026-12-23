@@ -81,7 +81,6 @@ it("u2742c_round_trips_type_only_into_the_focused_terminal", async () => {
 
 it("u2742c_targets_stay_eligible_in_the_current_project", async () => {
   await start();
-  // A focused tab takes precedence over the newest-started fallback (103).
   await read(`document.querySelector('button.terminal-tab[data-bubble="101"]').focus()`);
   await key();
   await wait(focused("101"));
@@ -89,13 +88,11 @@ it("u2742c_targets_stay_eligible_in_the_current_project", async () => {
   await wait(`!!document.activeElement?.closest('.pane-screen')`);
   await key();
   await wait(focused("101"));
-  // Removing the last-used target leaves the newest eligible Terminal as fallback.
   await read(`window.__fake.app.rpc('terminal.close', {id:'101'})`);
   await wait(`!document.querySelector('button.terminal-tab[data-bubble="101"]')`);
   await read(`document.querySelector('.pane-screen textarea').focus()`);
   await key();
   await wait(focused("103"));
-  // The dense sibling has eight private Terminals; none is eligible from runner.
   expect(await read(`([...document.querySelectorAll('.terminal-tab')].map(e => e.dataset.bubble))`)).toEqual(["102", "103"]);
   await read(`window.__fake.app.exitDaemon({code:1})`);
   await wait(`document.body.textContent.includes(${JSON.stringify(appCopy.daemonExit("exited 1"))})`);
@@ -108,7 +105,6 @@ it("u2742d_switch_respects_repeat_modifiers_and_focus_ownership", async () => {
   await start();
   await key();
   await wait(focused("103"));
-  // Repeats may arrive after focus moved; they must not switch it back or reach xterm.
   await read(`(() => {
     const press = init => document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'b',code:'KeyB',metaKey:true,bubbles:true,cancelable:true,...init}));
     window.__repeatTaken = !press({repeat:true});
@@ -122,7 +118,6 @@ it("u2742d_switch_respects_repeat_modifiers_and_focus_ownership", async () => {
   await browser("press", "Escape");
   await wait(`window.__fake.app.calls.some(c => c.method === 'terminal.write' && c.params.id === '103' && atob(c.params.data) === '\\x1b')`);
 
-  // Requested navigation and the window title still receive an outside press.
   for (const target of [".traffic-lights", ".project-tab[data-selected] .tab-name-button"]) {
 
     await read(`(() => {
@@ -141,7 +136,6 @@ it("u2742d_switch_respects_repeat_modifiers_and_focus_ownership", async () => {
     await wait(focused("103"));
   }
 
-  // The real tab rename field owns ⌘B; it must never be mistaken for a Terminal tab.
   await read(`document.querySelector('.terminal-tab[data-bubble="103"] .terminal-tab-name').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
   await wait(`!!document.querySelector('.terminal-tab-editor input')`);
   await key();

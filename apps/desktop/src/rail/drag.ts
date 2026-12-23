@@ -1,14 +1,13 @@
 import { createEffect, createSignal } from "solid-js";
+import { makeEventListener } from "@solid-primitives/event-listener";
 import type { ConnectedProject } from "../state/connectedProject";
 import { ROW } from "./rows";
 
 export const createRailDrag = (rail: ConnectedProject["rail"], container: () => HTMLElement | undefined, openRow: (id: string) => void) => {
-  /** One indent step (--rail-step) in pixels: how far sideways the pointer goes to change the drop's depth. */
   const [railStep, setRailStep] = createSignal(1);
 
   let pointerAt: { x: number; y: number } | null = null;
 
-  /** Whether the release fell outside the Rail, kept from `pointerup` until the next press or key: the move runs after the drop's glide, when the pointer may be elsewhere. */
   let released: boolean | null = null;
 
   const outside = (point: { x: number; y: number }) => {
@@ -44,7 +43,6 @@ export const createRailDrag = (rail: ConnectedProject["rail"], container: () => 
 
     const follow = (event: PointerEvent) => { pointerAt = { x: event.clientX, y: event.clientY }; };
 
-    // U31: Enter on a row selects it.
     const enter = (key: KeyboardEvent) => {
       if (key.key !== "Enter" || key.metaKey || key.ctrlKey || key.altKey || key.shiftKey || !(key.target instanceof HTMLElement) || !key.target.matches(ROW)) return;
 
@@ -56,20 +54,15 @@ export const createRailDrag = (rail: ConnectedProject["rail"], container: () => 
       openRow(id);
     };
 
-    window.addEventListener("pointerdown", press, { capture: true });
-    window.addEventListener("pointermove", follow, { capture: true });
-    window.addEventListener("pointerup", release, { capture: true });
-    window.addEventListener("keydown", clear, { capture: true });
-    // listener-owner: this effect's cleanup removes it with the window listeners when the tree element changes.
-    tree.addEventListener("keydown", enter, { capture: true });
+    const stops = [
+      makeEventListener(window, "pointerdown", press, { capture: true }),
+      makeEventListener(window, "pointermove", follow, { capture: true }),
+      makeEventListener(window, "pointerup", release, { capture: true }),
+      makeEventListener(window, "keydown", clear, { capture: true }),
+      makeEventListener(tree, "keydown", enter, { capture: true }),
+    ];
 
-    return () => {
-      window.removeEventListener("pointerdown", press, { capture: true });
-      window.removeEventListener("pointermove", follow, { capture: true });
-      window.removeEventListener("pointerup", release, { capture: true });
-      window.removeEventListener("keydown", clear, { capture: true });
-      tree.removeEventListener("keydown", enter, { capture: true });
-    };
+    return () => stops.forEach(stop => stop());
   });
 
   return { railStep, pointerOutside };

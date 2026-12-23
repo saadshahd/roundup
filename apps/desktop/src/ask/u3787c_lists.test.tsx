@@ -39,7 +39,6 @@ const mount = async (command: string | null, selector: string) => {
   if (command === "view:made") openProjectPage(command, "/p");
   await waitFor(() => expect(document.querySelectorAll(selector).length).toBe(command === "view:workstreams" ? 9 : 8));
   const rows = [...document.querySelectorAll<HTMLButtonElement>(selector)];
-  // Nested attention rows remain eligible even when their Rail Home is collapsed.
   const eligible = rows.slice(0, -3);
   rows.at(-3)!.hidden = true;
   rows.at(-2)!.disabled = true;
@@ -108,7 +107,6 @@ it.each(["Enter", " "])("u3787c_Made_activation_resolves_the_original_identity_%
   expect(app.calls.filter(call => call.method === "deliverable.resolve").map(call => call.params)).toEqual([{ project: "original-project", id: "record-2" }]);
 });
 
-// U6244a: Made no longer shares a mounted home with the Overview, so its rows live only while the list is open; the Made variant retires.
 it.each(inventory.filter(entry => entry.command !== "view:made"))("u3787c_reopening_keeps_the_existing_list_lifetime $opening", async ({ command, selector }) => {
   const { app, rows } = await mount(command, selector);
   fireEvent.click(rows[1]!, { metaKey: true });

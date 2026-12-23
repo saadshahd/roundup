@@ -585,7 +585,6 @@ fn u7210a_the_application_menu_holds_send_feedback_and_emits_open_feedback() {
 
 #[test]
 fn u7887d_the_project_menu_holds_the_ten_actions_and_no_settings_id() {
-    // The ten actions are `u5919a_native_project_menu_has_two_groups`'s; `project-settings` is no Project command.
     assert!(matches!(
         MenuCommand::parse("project-settings"),
         MenuCommand::Choice

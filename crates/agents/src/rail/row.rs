@@ -1,4 +1,3 @@
-//! The one typed mapping of a `nodes` row: `NodeRow` reads it, `NewAgent` writes an Agent.
 use super::*;
 use contracts::agent::{
     AgentNode, DoorFacts, NodeBase, Ordinal, RailVisibility, Role, SpawnRole, WorkstreamNode,
@@ -10,7 +9,6 @@ use rusqlite::{
 use serde::de::{DeserializeOwned, IntoDeserializer, value::StrDeserializer};
 use serde::{Deserialize, Serialize};
 
-/// A column holding one serde word of `T`; a stored text `T` does not name fails the read.
 pub(super) struct Word<T>(pub T);
 
 impl<T: DeserializeOwned> FromSql for Word<T> {
@@ -23,7 +21,6 @@ impl<T: DeserializeOwned> FromSql for Word<T> {
     }
 }
 
-/// A column holding one JSON document; a document `T` does not read fails the read.
 struct Json<T>(T);
 
 impl<T: DeserializeOwned> FromSql for Json<T> {
@@ -34,7 +31,6 @@ impl<T: DeserializeOwned> FromSql for Json<T> {
     }
 }
 
-/// The stored spelling of a unit enum: its serde word.
 fn word(value: &impl serde::Serialize) -> Result<String, StoreError> {
     match serde_json::to_value(value)? {
         serde_json::Value::String(word) => Ok(word),
@@ -42,13 +38,10 @@ fn word(value: &impl serde::Serialize) -> Result<String, StoreError> {
     }
 }
 
-/// The columns `load_with` selects, in `NodeRow::read`'s order. The `opening_prompt` column holds a
-/// Mode's `mode_prompt`: Project migrations only add (MG1), so the column keeps its first name.
 pub(super) const COLUMNS: &str = "SELECT id, kind, name, parent, ord, attempt, terminal_id,
                 worktree_path, worktree_branch, worktree_base, work, model, effort, engine,
                 conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, card_asks, route_reason, later FROM nodes";
 
-/// One stored node, before live Agent facts are applied.
 pub(super) struct NodeRow {
     id: i64,
     kind: NodeKind,
@@ -100,7 +93,6 @@ impl NodeRow {
             attempt: row.get(5)?,
             terminal_id: row.get(6)?,
             worktree,
-            // An unreadable stored Order reads as none, as before.
             work: row
                 .get_ref(10)?
                 .as_str_or_null()?
@@ -108,9 +100,6 @@ impl NodeRow {
             model: row.get(11)?,
             effort: row.get(12)?,
             engine: row.get(13)?,
-            // R3696c: SQL null predicates cost 280 extra VM steps per forty nodes.
-            // Borrow the fields without copying conversation text; presentation gates
-            // availability on the live Attempt (R16).
             can_resume: !matches!(row.get_ref(14)?, ValueRef::Null)
                 && !matches!(row.get_ref(15)?, ValueRef::Null),
             auto: row.get(16)?,
@@ -124,7 +113,6 @@ impl NodeRow {
                 .transpose()?,
             visibility: row.get::<_, Word<RailVisibility>>(21)?.0,
             machine: row.get(22)?,
-            // An unreadable stored link reads as none, as an Order does.
             ci: row
                 .get_ref(24)?
                 .as_str_or_null()?
@@ -177,7 +165,6 @@ impl NodeRow {
             ended_by: None,
         };
         let role = match self.kind {
-            // An Extension's node is built by the Daemon, never stored.
             NodeKind::Group | NodeKind::Extension => Role::Group,
             NodeKind::Workstream => Role::Workstream(WorkstreamNode {
                 door: door(Some(self.work.unwrap_or_else(workstream_order))),
@@ -203,23 +190,19 @@ impl NodeRow {
     }
 }
 
-/// HU14: what a CI Agent's node keeps of the report that made it: the agent key of its reports,
-/// the hold and Todo they name, and where it runs.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CiLink {
     pub agent: String,
     pub hold: String,
     pub todo: u32,
     pub place: contracts::agent::Place,
-    /// HU41, HU33: the Extension folder whose Mode the node sits under.
     #[serde(default)]
     pub dir: Option<String>,
-    /// HU41: the last Status a report set, which a restart reads back.
     #[serde(default)]
     pub status: Option<contracts::Status>,
 }
 
-/// A new Agent, every column it starts with.
+#[derive(Default)]
 pub struct NewAgent<'a> {
     pub name: &'a str,
     pub parent: Option<&'a str>,
@@ -227,18 +210,14 @@ pub struct NewAgent<'a> {
     pub start_attribution: Option<&'a StartAttribution>,
     pub visibility: RailVisibility,
     pub spawn_prompt: Option<&'a str>,
-    /// O13: the Agent that started it.
     pub spawner: Option<&'a str>,
     pub role: Option<SpawnRole>,
-    /// U3802: the Engine the Agent starts; `None` keeps the current Adapter.
     pub engine: Option<&'a str>,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
     pub route_reason: Option<&'a str>,
     pub mode_prompt: Option<&'a str>,
-    /// A8645e: the pin its parent wrote, kept as given.
     pub pin: Option<&'a contracts::agent::Pin>,
-    /// MC13: the Machine it runs on; `None` is this Mac.
     pub machine: Option<&'a str>,
 }
 
@@ -252,8 +231,6 @@ impl Rail {
         )?)
     }
 
-    /// Append an Agent with all its columns in one statement and one transaction; a failed write
-    /// leaves no node.
     pub fn insert_agent(&mut self, new: NewAgent<'_>) -> Result<RailNode, StoreError> {
         let work = new.work.map(serde_json::to_string).transpose()?;
         let start_attribution = new
@@ -297,8 +274,6 @@ impl Rail {
 }
 
 impl Rail {
-    /// HU14: the node of CI Agent `link.agent` of `link.hold`, made once; a node that is there is
-    /// returned as it stands. A CI Agent is a root Agent with no Terminal.
     pub fn ensure_ci_agent(
         &mut self,
         name: &str,
@@ -335,7 +310,6 @@ impl Rail {
         Ok((self.node(agent_id(&id.to_string())?)?, made))
     }
 
-    /// HU41: rewrites the link of CI Agent `id`'s node through `change`; a node with no link stays.
     pub fn update_ci_link(
         &mut self,
         id: AgentId,
@@ -351,7 +325,6 @@ impl Rail {
         Ok(())
     }
 
-    /// HU14: the link of a CI Agent's node; `None` for any other node.
     pub fn ci_link(&self, id: AgentId) -> Result<Option<CiLink>, StoreError> {
         Ok(self
             .db

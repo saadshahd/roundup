@@ -1,22 +1,16 @@
-//! OA1: the Models this Adapter offers: what `opencode models` lists, else a built-in one.
-
-/// `(id, label)`: the Engine's own identity.
 pub(crate) fn engine() -> (&'static str, &'static str) {
     ("opencode", "OpenCode")
 }
 
-/// `(id, label)`: stands in until a read names others, and when none can be read.
 const BUILTIN: [(&str, &str); 1] = [("opencode/big-pickle", "Big Pickle")];
 
 #[cfg(not(any(test, feature = "test-support")))]
 static LISTING: crate::model_listing::Listing =
     crate::model_listing::Listing::new("opencode-models.tsv");
 
-/// OA1: the Models offered. Never reads the vendor on the caller's path: the first call starts
-/// the one background read, and a call before it ends sees the built-in list.
 pub(crate) fn models() -> Vec<(String, String)> {
     #[cfg(not(any(test, feature = "test-support")))]
-    if let Some(read) = LISTING.discovered(super::launch::env_bin, parse) {
+    if let Some(read) = LISTING.discovered(|| super::launch::BIN.chosen(), parse) {
         return read;
     }
     builtin()
@@ -36,9 +30,6 @@ fn builtin() -> Vec<(String, String)> {
         .collect()
 }
 
-/// OA1: each `provider/model` line of `opencode models`' output, once; anything else (a banner,
-/// a blank, a line with a space) is dropped. `None` when it names nothing, so the built-in list
-/// stays in force.
 #[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
 pub(super) fn parse(output: &str) -> Option<Vec<(String, String)>> {
     let mut models: Vec<(String, String)> = Vec::new();

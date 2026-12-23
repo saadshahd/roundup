@@ -1,12 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
-
+use crate::rupd_harness;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -469,4 +461,46 @@ async fn b56b_the_deadline_note_is_outside_b22_and_b1s_32() {
             .all(|n| n["body"].as_str().unwrap().starts_with("[wake] deadline"))
     );
     let _ = (&s.dir, &s.door);
+}
+
+#[tokio::test]
+async fn dsg1_a_short_within_on_a_long_working_child_does_not_fire_at_once() {
+    let s = Scene::start(1_000).await;
+    s.set_clock(1_000 + 90 * MINUTE_MS);
+    let reply = s
+        .as_w
+        .request("agent.wake", json!({ "ids": [s.a], "within": 5 }))
+        .await
+        .unwrap();
+    assert_eq!(reply["fired"], false);
+    assert!(reply["why"].as_str().is_some());
+    s.still_wake_notes(&s.w, 0).await;
+
+    s.set_clock(1_000 + 600 * MINUTE_MS);
+    let reply = s
+        .as_w
+        .request("agent.wake", json!({ "ids": [s.b] }))
+        .await
+        .unwrap();
+    assert_eq!(reply["fired"], false);
+    s.still_wake_notes(&s.w, 1).await;
+}
+
+#[tokio::test]
+async fn dsg1_the_deadline_fires_once_at_the_request_plus_within() {
+    let s = Scene::start(1_000).await;
+    s.set_clock(1_000 + 90 * MINUTE_MS);
+    s.as_w
+        .request("agent.wake", json!({ "ids": [s.a], "within": 5 }))
+        .await
+        .unwrap();
+    s.set_clock(1_000 + 94 * MINUTE_MS);
+    s.still_wake_notes(&s.w, 0).await;
+
+    s.set_clock(1_000 + 95 * MINUTE_MS);
+    let notes = s.wait_wake_notes(&s.w, 1).await;
+    let body = notes[0]["body"].as_str().unwrap();
+    assert!(body.starts_with("[wake] deadline\n"), "{body}");
+    assert!(body.contains("held: 95m"), "{body}");
+    s.still_wake_notes(&s.w, 1).await;
 }

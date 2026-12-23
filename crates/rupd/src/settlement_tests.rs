@@ -1,4 +1,3 @@
-//! DCL6 through a real Daemon: the Rail, the Agents, `message.send` and the stored marker answer.
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -91,7 +90,6 @@ impl Run {
             .to_owned()
     }
 
-    /// The Agent takes a prompt and finishes that turn.
     async fn stop(&self, id: &str) {
         let node = call(&self.daemon, "rail.tree", Value::Null).await;
         let attempt = serde_json::to_value(&node)
@@ -109,7 +107,6 @@ impl Run {
         }
     }
 
-    /// The Job's report of its current Attempt, with no output.
     async fn report_without_output(&self, id: &str) {
         let tree = call(&self.daemon, "rail.tree", Value::Null).await;
         let attempt = tree
@@ -139,12 +136,10 @@ impl Run {
     }
 
     async fn pass(&self) {
-        // The Door has taken in the Daemon's own digests of the children's changes.
         self.take_in(&self.notes("[digest]").await).await;
         self.settle().await;
     }
 
-    /// One settlement pass as `push_changes` runs it, the Door having taken nothing in.
     async fn settle(&self) {
         let reader = self.daemon.reader();
         let messages = self.daemon.sender.get().unwrap().clone();
@@ -163,7 +158,6 @@ impl Run {
             .collect()
     }
 
-    /// The Door's transcript receipt, written to the store as the inbox's confirmation does.
     async fn take_in(&self, notes: &[Value]) {
         let db = Connection::open(self.dir.path().join("data/project.db")).unwrap();
         db.busy_timeout(std::time::Duration::from_secs(5)).unwrap();
@@ -181,7 +175,6 @@ impl Run {
 async fn dcl6_quiescence_with_idle_consult_costs_one_door_turn() {
     let run = Run::start().await;
     let consult = run.consult().await;
-    // A child that never finished a turn changed nothing worth settling.
     run.pass().await;
     assert!(run.notes("[settled]").await.is_empty());
     run.stop(&consult).await;
@@ -190,11 +183,9 @@ async fn dcl6_quiescence_with_idle_consult_costs_one_door_turn() {
     let first = run.notes("[settled]").await;
     assert_eq!(first.len(), 1, "one note for the whole change period");
     run.take_in(&first).await;
-    // The note's delivery and the Door's reply change no child: no second note.
     run.stop(&run.door).await;
     run.pass().await;
     assert_eq!(run.notes("[settled]").await.len(), 1);
-    // A later child change followed by rest settles exactly once more.
     run.stop(&consult).await;
     run.pass().await;
     run.pass().await;
@@ -209,7 +200,6 @@ async fn dcl6_door_reply_and_restart_do_not_rearm_settlement() {
     run.pass().await;
     let first = run.notes("[settled]").await;
     run.take_in(&first).await;
-    // A restart reopens the stored marker; the Door's reply is no child change.
     let reopened = Settlements::open(&run.dir.path().join("settled.db"))
         .unwrap()
         .without_quiet();
@@ -228,7 +218,6 @@ async fn dcl6_open_job_blocks_settlement_until_door_decides() {
     let job = run.job().await;
     run.stop(&job).await;
     run.pass().await;
-    // The unreported Job is not counted complete: the Door gets the stop note, not a settled one.
     assert!(run.notes("[settled]").await.is_empty());
     let stop = run.notes("[stopped]").await;
     assert_eq!(stop.len(), 1);
@@ -316,11 +305,7 @@ async fn scl9784d_a_reported_job_is_cleared_and_an_unreported_one_is_not_finishe
         .map(|i| (i["id"].clone(), i["reason"].clone()))
         .collect();
     assert_eq!(cleared, [json!(reported)], "{result}");
-    assert_eq!(
-        refused,
-        [(json!(silent), json!("not_finished"))],
-        "{result}"
-    );
+    assert_eq!(refused, [(json!(silent), json!("unreported"))], "{result}");
 }
 
 #[tokio::test]
@@ -338,8 +323,9 @@ async fn scl9919a_a_stopped_job_is_not_in_the_settlement_stop() {
         json!({"id": run.door, "agents": [job]}),
     )
     .await;
-    assert_eq!(result["cleared"][0]["id"], json!(job), "{result}");
-    assert_eq!(result["refused"], json!([]), "{result}");
+    assert_eq!(result["cleared"], json!([]), "{result}");
+    assert_eq!(result["refused"][0]["id"], json!(job), "{result}");
+    assert_eq!(result["refused"][0]["reason"], "unreported", "{result}");
 }
 
 #[tokio::test]
@@ -399,8 +385,6 @@ async fn scl9919b_a_resumed_order_carries_the_key_and_delivery() {
     assert!(text.contains(&format!("\"report-{id}\"")), "{text}");
 }
 
-/// DTC2: a digest no inbox write carries waits for a Message that is no quiet digest, so the stop
-/// note is not delayed by it and the Door's next turn holds both.
 #[tokio::test]
 async fn dtc2_a_deferred_digest_does_not_hold_back_the_stop_note() {
     let run = Run::start().await;
@@ -421,7 +405,6 @@ async fn dtc2_a_deferred_digest_does_not_hold_back_the_stop_note() {
     assert_eq!(run.notes("[stopped]").await.len(), 1);
 }
 
-/// A8666a: the Agent's Stop reply carries a moo card listing `asks`.
 async fn card(run: &Run, id: &str, asks: &[&str]) {
     let list: String = asks.iter().map(|a| format!("  - ask: {a}\n")).collect();
     let text = format!("```card\nasks:\n{list}```");
@@ -613,4 +596,134 @@ async fn scl11244c_once_the_job_has_reported_the_next_settle_clears_its_pad() {
     run.stop(&job).await;
     run.pass().await;
     assert!(run.pad_names().await.is_empty());
+}
+
+#[tokio::test]
+async fn sw11629a_a_starting_child_holds_the_settle() {
+    let run = Run::start().await;
+    let done = run.consult().await;
+    run.stop(&done).await;
+    let starting = run.consult().await;
+    let tree = call(&run.daemon, "rail.tree", Value::Null).await;
+    let node = tree
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == starting)
+        .unwrap();
+    assert_eq!(node["status"]["label"], "starting");
+    run.pass().await;
+    run.pass().await;
+    assert!(run.notes("[settled]").await.is_empty());
+    run.stop(&starting).await;
+    run.pass().await;
+    run.pass().await;
+    assert_eq!(run.notes("[settled]").await.len(), 1);
+}
+
+#[tokio::test]
+async fn sw11629c_a_job_with_no_report_is_kept_by_the_settle_clear() {
+    let run = Run::start().await;
+    let silent = run.job().await;
+    run.stop(&silent).await;
+    call(&run.daemon, "agent.stop", json!({"id": silent})).await;
+    let result = as_door(
+        &run.daemon,
+        &run.door,
+        "workstream.clear_finished",
+        json!({"id": run.door, "agents": [silent]}),
+    )
+    .await;
+    assert_eq!(result["cleared"], json!([]), "{result}");
+    assert_eq!(result["refused"][0]["reason"], "unreported", "{result}");
+}
+
+#[tokio::test]
+async fn sw11629b_such_an_agent_does_not_let_a_workstream_settle() {
+    let run = Run::start().await;
+    let done = run.consult().await;
+    run.stop(&done).await;
+    let busy = run.consult().await;
+    let attempt = run.attempt(&busy).await;
+    let signal = |payload: Value| {
+        call(
+            &run.daemon,
+            "agent.signal",
+            json!({"id": busy, "attempt": attempt, "payload": payload}),
+        )
+    };
+    signal(json!({"hook_event_name":"UserPromptSubmit","prompt":"go"})).await;
+    signal(json!({"hook_event_name":"SubagentStart","agent_id":"bg1"})).await;
+    signal(json!({"hook_event_name":"Stop"})).await;
+    run.pass().await;
+    run.pass().await;
+    assert!(run.notes("[settled]").await.is_empty());
+    signal(json!({"hook_event_name":"SubagentStop","agent_id":"bg1"})).await;
+    run.pass().await;
+    run.pass().await;
+    assert_eq!(run.notes("[settled]").await.len(), 1);
+}
+
+#[tokio::test]
+async fn sw11629c_a_reported_job_is_still_cleared_and_stopped() {
+    let run = Run::start().await;
+    let job = run.job().await;
+    run.stop(&job).await;
+    run.report_without_output(&job).await;
+    let result = as_door(
+        &run.daemon,
+        &run.door,
+        "workstream.clear_finished",
+        json!({"id": run.door, "agents": [job]}),
+    )
+    .await;
+    assert_eq!(result["cleared"][0]["id"], json!(job), "{result}");
+    assert_eq!(result["refused"], json!([]), "{result}");
+    let tree = call(&run.daemon, "rail.tree", Value::Null).await;
+    assert!(
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .all(|n| n["id"] != json!(job))
+    );
+}
+
+#[tokio::test]
+async fn sc12023a_a_spawned_child_holds_the_settle_until_its_first_turn_ends() {
+    let run = Run::start().await;
+    let done = run.consult().await;
+    run.stop(&done).await;
+    let child = run.consult().await;
+    let attempt = run.attempt(&child).await;
+    call(
+        &run.daemon,
+        "agent.signal",
+        json!({"id": child, "attempt": attempt, "payload": {"hook_event_name":"SessionStart","session_id":CONVERSATION,"source":"startup"}}),
+    )
+    .await;
+    run.pass().await;
+    run.pass().await;
+    assert!(run.notes("[settled]").await.is_empty());
+    assert!(run.notes("[stopped]").await.is_empty());
+    run.stop(&child).await;
+    run.pass().await;
+    run.pass().await;
+    assert_eq!(run.notes("[settled]").await.len(), 1);
+}
+
+#[tokio::test]
+async fn sc12023b_a_child_that_starts_before_the_send_holds_the_note() {
+    let run = Run::start().await;
+    let done = run.consult().await;
+    run.stop(&done).await;
+    let reader = run.daemon.reader();
+    let messages = run.daemon.sender.get().unwrap().clone();
+    let stale = reader.load_state().await.unwrap();
+    let late = run.consult().await;
+    settle_all(&reader, &messages, &run.store, &stale).await;
+    assert!(run.notes("[settled]").await.is_empty());
+    run.stop(&late).await;
+    run.pass().await;
+    run.pass().await;
+    assert_eq!(run.notes("[settled]").await.len(), 1);
 }

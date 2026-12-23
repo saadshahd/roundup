@@ -3,7 +3,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use super::{BAD_USAGE, DONE, FAILED, Failure, bad_usage, connect};
+use super::{DONE, FAILED, bad_usage, connect};
 use crate::mcp::CALL_TIMEOUT;
 
 pub(super) const EXT_HELP: &str = "\
@@ -14,9 +14,11 @@ Usage:
   rup ext add <npm|git|path> [--yes]
   rup ext update <extension> [--yes]
   rup ext remove <extension>
+  rup ext on <extension> [--yes]
+  rup ext off <extension>
   rup ext key <extension> <setting> [--stdin]
 
-`add` and `update` fetch to a staging folder and read the manifest only; nothing runs. They print the source, the version and the capabilities asked, and install after you answer y, or at once with `--yes`. An added Extension is off until you turn its switch on.
+`add` and `update` fetch to a staging folder and read the manifest only; nothing runs. They print the source, the version and the capabilities asked, and install after you answer y, or at once with `--yes`. An added Extension is off until you turn its switch on in Settings or with rup ext on.
 `key` prints `set` or `not set`; with `--stdin` it keeps the value read from standard input in the Keychain, and it is never read back.
 
 Example:
@@ -34,13 +36,22 @@ async fn call(client: &rpc::Client, method: &str, params: Value) -> Result<Value
     match tokio::time::timeout(CALL_TIMEOUT, client.request(method, params)).await {
         Ok(Ok(result)) => Ok(result),
         Ok(Err(err)) => {
-            eprintln!("rup: {} ({})", err.message, super::code_name(err.code));
+            let name = super::code_name(err.code);
+            super::report(
+                &format!("rup: {} ({name})", err.message),
+                name,
+                &err.message,
+                "",
+            );
             Err(ExitCode::from(FAILED))
         }
         Err(_) => {
-            eprintln!(
-                "rup: no answer within {} s (UNKNOWN_OUTCOME)",
-                CALL_TIMEOUT.as_secs()
+            let message = format!("no answer within {} s", CALL_TIMEOUT.as_secs());
+            super::report(
+                &format!("rup: {message} (UNKNOWN_OUTCOME)"),
+                "UNKNOWN_OUTCOME",
+                &message,
+                "",
             );
             Err(ExitCode::from(FAILED))
         }
@@ -89,14 +100,7 @@ pub(super) async fn run(args: &[String]) -> ExitCode {
     }
     let client = match connect(&contracts::Actor::user()).await {
         Ok(client) => client,
-        Err(Failure::Gone(why) | Failure::Usage(why)) => {
-            eprintln!("rup: {why}");
-            return ExitCode::from(FAILED);
-        }
-        Err(Failure::Rpc(err)) => {
-            eprintln!("rup: {}", err.message);
-            return ExitCode::from(FAILED);
-        }
+        Err(failure) => return super::side_failure(&failure),
     };
     let done = match words.as_slice() {
         ["list"] => call(&client, "extension.list", json!({}))
@@ -106,6 +110,10 @@ pub(super) async fn run(args: &[String]) -> ExitCode {
             commit(&client, json!({"source": source}), "extension.install", yes).await
         }
         ["update", dir] => commit(&client, json!({"dir": dir}), "extension.update", yes).await,
+        ["on", dir] => turn_on(&client, dir, yes).await,
+        ["off", dir] => call(&client, "extension.setOn", json!({"dir": dir, "on": false}))
+            .await
+            .map(|_| println!("off")),
         ["remove", dir] => call(&client, "extension.remove", json!({"dir": dir}))
             .await
             .map(|_| ()),
@@ -139,8 +147,7 @@ pub(super) async fn run(args: &[String]) -> ExitCode {
                 println!("{shown}");
             }),
         _ => {
-            eprintln!("rup: see `rup ext --help`");
-            return ExitCode::from(BAD_USAGE);
+            return bad_usage("see `rup ext --help`");
         }
     };
     match done {
@@ -157,10 +164,44 @@ async fn commit(
 ) -> Result<(), ExitCode> {
     let staged = call(client, "extension.stage", stage).await?;
     if !confirmed(&staged, yes) {
-        eprintln!("rup: not installed");
+        super::report("rup: not installed", "INTERNAL", "not installed", "");
         return Err(ExitCode::from(FAILED));
     }
     let row = call(client, method, json!({"id": staged.get("id")})).await?;
     println!("{row:#}");
+    Ok(())
+}
+
+async fn turn_on(client: &rpc::Client, dir: &str, yes: bool) -> Result<(), ExitCode> {
+    let listed = call(client, "extension.capabilities", json!({})).await?;
+    let found = listed
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|row| row["dir"] == dir);
+    if let Some(row) = found {
+        let asked = row["asked"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default();
+        println!("{}\nasks: {asked}", row["name"].as_str().unwrap_or(dir));
+        if !yes {
+            eprint!("Turn on? [y/N] ");
+            let mut answer = String::new();
+            let said = std::io::stdin().read_line(&mut answer).is_ok()
+                && answer.trim().eq_ignore_ascii_case("y");
+            if !said {
+                eprintln!("rup: not turned on");
+                return Err(ExitCode::from(FAILED));
+            }
+        }
+    }
+    call(client, "extension.setOn", json!({"dir": dir, "on": true})).await?;
+    println!("on");
     Ok(())
 }

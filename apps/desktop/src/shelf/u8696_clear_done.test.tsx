@@ -14,7 +14,6 @@ const WRITER = { kind: "agent", id: "writer", parent: null } as const;
 
 const done = (count: number) => Array.from({ length: count }, (_, at) => todo(at + 1, { done: true, owner: at === 0 ? WRITER : null }));
 
-/** The fake Daemon's own `todo.delete`, so a test can hold or refuse it and still pass the call on. */
 const deleting = (app: Awaited<ReturnType<typeof mountTodos>>["app"]) => {
   const handler = app.handlers["todo.delete"];
 
@@ -33,7 +32,6 @@ it("u8696a_clear_done_shows_no_owner_or_warning_text", async () => {
 
   fireEvent.click(await screen.findByRole("button", { name: "Clear done" }));
   await waitFor(() => expect(todoCallsTo(app, "todo.delete")).toHaveLength(1));
-  // The owner list, the writer warning and the status all lived in the Shelf's deletion bar.
   expect(document.querySelector(".shelf-bulk")).toBeNull();
   answer.resolve(null);
   await questionClosed();
@@ -66,7 +64,6 @@ it("u8696a_bulk_delete_of_open_todos_asks_no_question_and_warns_of_no_writer", a
   fireEvent.click(await screen.findByRole("button", { name: /^(?:Idle|Blocked|Done) #1 / }), { metaKey: true });
   fireEvent.click(screen.getByRole("button", { name: /^(?:Idle|Blocked|Done) #2 / }), { metaKey: true });
   fireEvent.click(screen.getByRole("button", { name: "Delete 2" }));
-  // The call goes out with no question; the bar holds only its own controls, no owner or warning line.
   await waitFor(() => expect(todoCallsTo(app, "todo.delete")).toHaveLength(1));
   expect(document.querySelectorAll(".shelf-bulk p")).toHaveLength(0);
   answer.resolve(null);
@@ -93,7 +90,6 @@ const refusedClearDone = async () => {
 it("u8696b_a_refused_delete_restores_rows_with_one_retry", async () => {
   await refusedClearDone();
   expect(document.querySelector(".shelf-done-line")).not.toBeNull();
-  // getByRole throws unless exactly one Retry shows.
   screen.getByRole("button", { name: "Retry" });
 });
 
@@ -107,7 +103,6 @@ it("u8696b_retry_deletes_the_restored_rows", async () => {
  return remove(params); };
 
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  // The rows leave in the click's frame, while the Daemon still holds its answer.
   await waitFor(() => expect(document.querySelector(".shelf-done-line")).toBeNull());
   expect(todoCallsTo(app, "todo.delete")).toHaveLength(2);
   answer.resolve(null);

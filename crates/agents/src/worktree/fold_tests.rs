@@ -1,4 +1,3 @@
-//! WF8928a, WF8928c: the fold reads each changed path alone, and its entries equal git's own.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeMap;
@@ -18,10 +17,9 @@ fn spawn_calls() -> u64 {
         .sum()
 }
 
-/// A repository on `main` with one commit, made in process.
 pub(crate) fn repository(dir: &Path) -> Repository {
-    let repo =
-        Repository::init_opts(dir, RepositoryInitOptions::new().initial_head("main")).unwrap();
+    let mut options = RepositoryInitOptions::new();
+    let repo = Repository::init_opts(dir, options.initial_head("main").unwrap()).unwrap();
     std::fs::write(dir.join("a.txt"), "a\n").unwrap();
     let mut index = repo.index().unwrap();
     index.add_all(["*"], IndexAddOption::DEFAULT, None).unwrap();
@@ -34,7 +32,7 @@ pub(crate) fn repository(dir: &Path) -> Repository {
     repo
 }
 
-fn worktree(path: &Path, branch: &str) -> Worktree {
+pub(crate) fn worktree(path: &Path, branch: &str) -> Worktree {
     Worktree {
         path: path.to_owned(),
         branch: branch.into(),
@@ -114,7 +112,6 @@ fn ok(dir: &Path, args: &[&str]) {
     );
 }
 
-/// The entries `git status --porcelain -z` prints, read as the fold keeps them.
 fn porcelain(dir: &Path) -> BTreeMap<String, Entry> {
     let out = git(
         dir,
@@ -173,9 +170,18 @@ fn wf8928c_git2_status_equals_porcelain_z_on_rename_untracked_submodule_conflict
     write("new.txt", "new\n");
     write("dir/nested.txt", "nested\n");
 
+    std::fs::File::options()
+        .write(true)
+        .open(project.join("renamed.txt"))
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH)
+        .unwrap();
+    let index = || std::fs::read(project.join(".git/index")).unwrap();
+    let before = index();
     let mut fold = Git::with_path("")
         .fold(&worktree(&project, "main"))
         .unwrap();
+    assert!(index() == before, "a read leaves the user's index alone");
     let expected = porcelain(&project);
     for (path, letters) in [
         ("renamed.txt", "R "),
@@ -216,7 +222,7 @@ fn fe8927_a_burst_of_paths_keeps_one_past_the_limit() {
     assert_eq!(changes.paths.len(), super::PATHS + 1);
 }
 
-fn commit_file(
+pub(crate) fn commit_file(
     repo: &Repository,
     parent: git2::Oid,
     name: &str,

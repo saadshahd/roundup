@@ -10,7 +10,6 @@ const READ_RETRY_MS: i64 = 5_000;
 
 pub(crate) const UNREADABLE: &str = "transcript unreadable";
 pub(crate) const WRITE_FAILED: &str = "inbox write failed";
-pub(crate) const NO_RECEIPT: &str = "no receipt after four writes";
 pub(crate) const AWAITING_INPUT: &str =
     "held until the user's first input in this Attempt; only the user's input releases it";
 pub(crate) const INBOX_NOT_READY: &str = "held until the receiver's inbox is ready";
@@ -150,6 +149,33 @@ pub(crate) fn wrote(inner: &Inner, agent: &str) {
     let mut failures = lock(&inner.failures);
     failures.since.insert(agent.to_owned(), now);
     failures.written.insert(agent.to_owned());
+}
+
+pub(crate) fn unconfirm(inner: &Inner, agent: &str, at: store::Binding, id: u32) -> bool {
+    let held = has_receipt_record(inner, agent, at, id);
+    if held {
+        hold(inner, &[id], Some(UNCONFIRMED));
+        record(inner, agent, UNCONFIRMED);
+    }
+    held
+}
+
+pub(crate) fn restore(
+    inner: &Inner,
+    store: &store::Store,
+    agent: &str,
+    at: store::Binding,
+    id: u32,
+    restored: &mut crate::runtime::IdSet,
+) -> Result<bool, Error> {
+    if lock(&inner.inbox_written).contains_key(&id) || !store.written_in_live(agent, id, at)? {
+        return Ok(false);
+    }
+    restored.insert(id);
+    lock(&inner.inbox_written).insert(id, at.0);
+    wrote(inner, agent);
+    typed_unreceipted(inner, agent, at, &[id]);
+    Ok(true)
 }
 
 pub(crate) fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
@@ -322,7 +348,7 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
                         let misses = failures.misses.entry(agent.clone()).or_insert(0);
                         *misses += 1;
                         if *misses >= SHOWN_AFTER_MISSES {
-                            failures.cause.entry(agent.clone()).or_insert(NO_RECEIPT);
+                            failures.cause.entry(agent.clone()).or_insert(UNCONFIRMED);
                         }
                     }
                     true
@@ -335,7 +361,6 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
             }
         };
         if due {
-            rearm_written(inner, &agent)?;
             delivery::deliver_pending(inner, &agent).await;
         }
         if eligible {
@@ -351,17 +376,6 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
         *lock(&inner.sweep_quiet) = Some((changes, stamp));
     }
     Ok(next)
-}
-
-fn rearm_written(inner: &Inner, agent: &str) -> Result<(), Error> {
-    let store = lock(&inner.store);
-    for message in store.list_pending_to(agent)? {
-        if lock(&inner.inbox_written).remove(&message.id) {
-            store.clear_flight(message.id)?;
-            lock(&inner.rewrite).insert(message.id);
-        }
-    }
-    Ok(())
 }
 
 impl Messages {

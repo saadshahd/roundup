@@ -2,7 +2,6 @@ import { labels, copy as sharedCopy, type CopyValue } from "../sharedCopy";
 
 export const storageCopy = {
   saveRetry: "Retry saving",
-  // U8909b: names what is unsaved and what to do; the cause goes to the App log, never here.
   /** @prose */
   failure: (problems: readonly { key: string }[]) => {
     const work = [...new Set(problems.map(problem => labels.get(problem.key.split(":")[1] ?? "") ?? "your changes"))];
@@ -22,13 +21,9 @@ export const copy = {
   rpcFailure: sharedCopy.rpcFailure,
   captureOff: (cause: string) => `Quick capture could not start. ${cause}`,
   resources: sharedCopy.resources,
-  switchProject: sharedCopy.switchProject,
-  closeView: sharedCopy.closeView,
   deliverables: sharedCopy.deliverables,
-  dismissFailure: sharedCopy.dismissFailure,
   openDraft: sharedCopy.openDraft,
   alertAgentGone: sharedCopy.alertAgentGone,
-  openEvidence: sharedCopy.openEvidence,
   recoverNotes: sharedCopy.recoverNotes,
   todoDeleteRetry: sharedCopy.todoDeleteRetry,
   quitAndRunJustAppAgainToRebuild: "Quit and run `just app` again to rebuild it.",
@@ -36,11 +31,8 @@ export const copy = {
   theDaemonIsNewerThanTheApp: (value1: CopyValue) => `This App is older than the connected version. ${value1}`,
   theAppAndTheDaemonDiffer: (value1: CopyValue) => `The versions differ. ${value1}`,
   theAppAndTheDaemonDiffer2: (value1: CopyValue, value2: CopyValue) => `${value1}: The versions differ. ${value2}`,
-  captureATodo: sharedCopy.captureATodo,
   retry: sharedCopy.retry,
   start: sharedCopy.start,
-  switcherPlaceholder: sharedCopy.switcherPlaceholder,
-  noMatch: sharedCopy.noMatch,
   pasteFailedTheClipboardHoldsAnImageWhich: "Paste failed: The clipboard contains an image instead of text. Save the image, then drop its file on the pane.",
   failed: sharedCopy.failed,
   paste: "Paste",
@@ -51,6 +43,7 @@ export const copy = {
   clipboardCopyRetry: "Try again, or select text and use the context menu.",
   copy: sharedCopy.copy,
   daemonExit: (exit: string) => `Disconnected: ${exit}`,
+  daemonNotResponding: "Daemon not responding",
   coreFailure_core_missing: "Terminals are not available on this Mac.",
   coreFailure_unsupported_generation: "Terminals need an update before they can start.",
   coreFailure_core_closed: "The Terminal connection was lost.",
@@ -69,12 +62,9 @@ export const copy = {
   clipboardLog: (verb: string) => `${verb} failed`,
 } as const;
 
-/** G16: what a coded Daemon refusal says. */
 export const refusalWords = {
   generic: "That did not work. Retry it.",
-  /** AF8717g: every code about an Agent's folder, as what happened to the Agent. */
   folder: "This Agent could not be set up. Retry it.",
-  /** AF8717k: an adopted Agent's work is gone; only Remove helps. */
   gone: "This Agent's work is no longer here. Remove it.",
   unreachable: "The remote did not answer. Retry when it does.",
   fileMissing: "This file is no longer here.",

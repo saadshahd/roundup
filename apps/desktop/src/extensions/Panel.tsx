@@ -1,5 +1,5 @@
 import "./styles.css";
-import { createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Element } from "@contracts/extension/Element";
 import type { Panel } from "@contracts/extension/Panel";
@@ -17,8 +17,10 @@ import { EmptyState } from "../ink/EmptyState";
 import { Field } from "../ui/Field";
 import type { Glyph } from "@contracts/extension/Glyph";
 import type { Shade } from "@contracts/extension/Shade";
+import type { AppSeam } from "../app/seam";
 import { copy } from "./copy";
 import { drawStatechart } from "./Statechart";
+import { Board } from "./Board";
 import { PanelMenu, panelMenu } from "./PanelMenu";
 import { PanelSheet, type Entry, type Sheet } from "./PanelSheet";
 import type { MenuItem } from "@contracts/extension_board/MenuItem";
@@ -158,7 +160,6 @@ const valueOf = (panel: Panel | undefined, sheet: Sheet, name: string): string =
 
 const NUMBERED = /^(#\d+)\s+(.*)$/;
 
-/** A title that opens with `#<n> `, its number drawn quiet. */
 const numbered = (title: string): JSX.Element => {
   const split = NUMBERED.exec(title);
 
@@ -215,17 +216,8 @@ const drawCard = (element: Of<"card">, id: string, context: Context): JSX.Elemen
     </span>
   </button>;
 
-const drawColumns = (element: Of<"columns">, _id: string, context: Context): JSX.Element =>
-  <div class="panel-columns">
-    <For each={element.columns}>{column => <section class="panel-column" aria-label={column.title}>
-      <header class="panel-column-head">
-        <Show when={column.glyph}>{shade => <span class="panel-column-glyph" data-shade={shade()} aria-hidden="true" />}</Show>
-        <h3 class="panel-column-title">{column.title}</h3>
-        <span class="panel-column-count">{column.cards.length}</span>
-      </header>
-      <div class="panel-column-cards">{drawAll(column.cards, context)}</div>
-    </section>}</For>
-  </div>;
+const drawColumns = (element: Of<"columns">, id: string, context: Context): JSX.Element =>
+  <Board columns={element.columns} render={context.render} draggable={element.drop != null && !off(context)} draw={card => draw(card, context)} onDrop={(card, column) => { if (element.drop) act(element.drop, id, context, { card, column }); }} />;
 
 const drawLead = (element: Of<"heading">): JSX.Element =>
   element.tone ? <h2 class="panel-lead" data-shade={element.tone}>{element.text}</h2> : <h2 class="panel-title">{numbered(element.text)}</h2>;
@@ -246,7 +238,6 @@ const drawRow = (element: Of<"row">, _id: string, context: Context): JSX.Element
 
 const asking = (element: Of<"button">): boolean => element.action.name === "ask" || element.action.name === "answer";
 
-/** EP20, HU7: an ask button opens the Ask bar on its item and an answer button calls `todo.answer`; neither calls `panel.click`. EP32: an action that names a sheet opens it and calls nothing. */
 const act = (action: PanelAction, id: string, context: Context, inputs?: Record<string, string>): void => {
   if (action.sheet) {
     if (!context.down) context.sheet(action.sheet);
@@ -283,7 +274,6 @@ const opens = (element: Of<"button">): boolean => element.action.open != null;
 
 const sheets = (element: Of<"button">): boolean => element.action.sheet != null;
 
-/** EP24: an `open` press runs in the App and spends no render, so only the panel being down stops it. */
 const blocked = (element: Of<"button">, context: Context): boolean => sheets(element) ? context.down : opens(element) ? false : off(context);
 
 const drawButton = (element: Of<"button">, id: string, context: Context): JSX.Element =>
@@ -453,7 +443,6 @@ const drawn = (element: Element, id: string, context: Context): JSX.Element => {
   return drawer(element, id, context);
 };
 
-/** The element id the chosen wait's action bar names as its default. */
 const defaultOf = (panel: Panel, chosen: string | undefined): string | undefined => {
   const wait = chosen === undefined ? undefined : panel.elements[chosen];
 
@@ -472,8 +461,7 @@ const defaultOf = (panel: Panel, chosen: string | undefined): string | undefined
   return undefined;
 };
 
-/** U8069: the centre of an Extension's Mode: the panel the Daemon last read for it, its waits on one side and the open wait on the other. While the node is down the last panel stays, dimmed, with its controls off. */
-const ExtensionPanel = (props: { id: string; name: string; down: boolean; health: string | null | undefined }) => {
+const ExtensionPanel = (props: { id: string; name: string; down: boolean; health: string | null | undefined; failure?: string | null }) => {
   const { panels, app, rail, project } = useConnectedProject();
   const dir = () => dirOf(props.id);
   const [focused, setFocused] = createSignal(false);
@@ -615,6 +603,7 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
     }}
     onFocusIn={() => setFocused(true)} onFocusOut={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
     <Show when={props.down && drawing()}><p class="panel-health">{props.health}</p></Show>
+    <Show when={props.failure}>{line => <p class="panel-empty" role="alert">{line()}</p>}</Show>
     <Show when={drawing()} keyed fallback={<Show when={props.down} fallback={<p class="panel-empty">{copy.beforeShow}</p>}><EmptyState art="sitting-reading" {...{ title: copy.off(props.name, project.name) }} line={copy.turnItOn} action={<BusyButton kind="primary" busyLabel={copy.sending} onClick={() => app.rpc("extension.setOn", { dir: dir(), on: true })}>{copy.turnOn(props.name)}</BusyButton>} /></Show>}>
       {({ panel, render }) => draw(panel.root, contextOf({ panel, render }))}
     </Show>
@@ -623,9 +612,14 @@ const ExtensionPanel = (props: { id: string; name: string; down: boolean; health
   </section>;
 };
 
-/** U8069: the panel of the selected Extension's Mode, over the centre's Terminal panes; nothing for any other selection. */
+const tellSelected = async (app: AppSeam, name: string, selected: boolean) => {
+  const rows = await app.rpc("action.list", null);
+
+  if (rows.some(row => row.name === `${name}.selected`)) await app.rpc("action.run", { name: `${name}.selected`, args: [{ key: "selected", value: String(selected) }] });
+};
+
 export const ExtensionCentre = () => {
-  const { rail } = useConnectedProject();
+  const { rail, app } = useConnectedProject();
 
   const selected = createMemo(() => {
     const node = rail.nodes.find(each => each.id === rail.selected());
@@ -633,5 +627,24 @@ export const ExtensionCentre = () => {
     return node?.kind === "extension" ? node : undefined;
   });
 
-  return <Show when={selected()}>{node => <ExtensionPanel id={node().id} name={node().name} down={node().state === "stopped"} health={node().health} />}</Show>;
+  const live = createMemo(() => selected()?.state === "stopped" ? undefined : selected()?.name);
+
+  const [failure, setFailure] = createSignal<string | null>(null);
+  let before: string | undefined;
+
+  createEffect(live, name => {
+    const left = before;
+
+    before = name;
+
+    setFailure(null);
+
+    if (left !== undefined && left !== name) void tellSelected(app, left, false).catch((error: Error) => setFailure(copy.selectFailed(left, error.message)));
+
+    if (name !== undefined) void tellSelected(app, name, true).catch((error: Error) => setFailure(copy.selectFailed(name, error.message)));
+  });
+
+  return <Show when={selected()}>{node => <>
+    <ExtensionPanel id={node().id} name={node().name} down={node().state === "stopped"} health={node().health} failure={failure()} />
+  </>}</Show>;
 };

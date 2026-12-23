@@ -1,5 +1,7 @@
 import { copy as sharedCopy, type CopyValue } from "../sharedCopy";
 
+const edit = "Edit";
+
 export const copy = {
   back: "Back",
   pickupNote: (agent: string) => `Pickup note · ${agent}`,
@@ -80,7 +82,7 @@ export const copy = {
   languages: { typescript: sharedCopy.typescript, javascript: "JavaScript", python: "Python", diff: sharedCopy.diff },
   callouts: "Callouts",
   drawingItem: "Drawing",
-  editDrawing: sharedCopy.editAction,
+  editDrawing: edit,
   exportDiagramLabel: "Diagram",
   bold: sharedCopy.bold,
   italic: sharedCopy.italic,
@@ -187,11 +189,10 @@ export const copy = {
   statechartPath: (path: string) => `Path: ${path}`,
   statechartWhyReach: (state: string) => `why can it reach "${state}"?`,
   failed: sharedCopy.failed,
-  moveItem: (name: string) => `Move ${name}`,
+  moveItem: sharedCopy.moveItem,
   blocks: sharedCopy.blocks,
   resume: sharedCopy.resume,
-  edit: sharedCopy.editAction,
-  saving: sharedCopy.saving,
+  edit,
   done: sharedCopy.done,
   walkNext: "Next",
   walkFinish: "Finish",

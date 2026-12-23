@@ -1,4 +1,3 @@
-//! Scenario IP7168c (`scenarios/idle-power.md`): the idle window of `just perf`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -12,6 +11,7 @@ use perf::measure::idle_window;
 use rusqlite::Connection;
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn ip7168c_the_idle_window_sees_a_write_and_the_cpu() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("project.db");

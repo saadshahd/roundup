@@ -8,7 +8,6 @@ declare global {
   }
 }
 
-/** How each surface opens in the harness (a double click, as `OpenRow` and `Pads` listen) and what its final layout is. */
 const OPEN: Record<Surface, { target: string; ready: string; event: "dblclick" | "click"; prepare: "todos" | "pads" | "changes" }> = {
   todo: { target: '.todo-row[data-todo="1"]', ready: ".todo-detail", event: "dblclick", prepare: "todos" },
   pad: { target: "[data-shelf-row][data-pad]", ready: "[data-walk], .ProseMirror", event: "dblclick", prepare: "pads" },
@@ -17,7 +16,6 @@ const OPEN: Record<Surface, { target: string; ready: string; event: "dblclick" |
 
 const HARNESS = "harness.html?seed=tree-40&view=workstreams&items=1&tabs=1";
 
-/** Click to the first layout read of the ready element: the click dispatches in the page, so no DevTools round trip is in the time. */
 const timeOpen = (page: Page, { target, ready, event }: (typeof OPEN)[Surface]) => page.evaluate(({ target, ready, event }) => new Promise<number>((resolve, reject) => {
   const element = document.querySelector(target);
 
@@ -52,14 +50,12 @@ const PROBE = () => {
   }).observe(document, { childList: true, subtree: true });
 };
 
-/** Opens the surface for the first time, once its shelf tab or the fake Daemon's change list has been set up. */
 const openSurface = async (page: Page, surface: Surface) => {
   const { prepare } = OPEN[surface];
 
   if (prepare !== "changes") await page.evaluate(tab => document.querySelector<HTMLElement>(`#shelf-tab-${tab}`)?.click(), prepare);
 
   if (prepare === "pads") {
-    // The merge base lists Pad rows at once; the head lists them once the count line opens the search (PA6).
     await page.waitForSelector(".pads-count-line, [data-shelf-row][data-pad]", { state: "attached" });
     await page.evaluate(() => document.querySelector<HTMLElement>(".pads-count-line[aria-expanded=false]")?.click());
   }
@@ -76,7 +72,6 @@ const openSurface = async (page: Page, surface: Surface) => {
   return timeOpen(page, OPEN[surface]);
 };
 
-/** One fresh page start in a warm browser cache (the App's files are local), then, once idle has passed, the first open of each surface on that page: they share the start's cost, so one start reads every surface. */
 const measureLoad = async (context: BrowserContext, origin: string) => {
   const page = await context.newPage();
 
@@ -100,7 +95,6 @@ const measureLoad = async (context: BrowserContext, origin: string) => {
   }
 };
 
-/** R8935d: `loads` page starts in Chromium against the built harnesses of the merge-base and of head, one warm-up start of each first, the two interleaved, the order swapped on each load (base, head, head, base, …) so neither side always follows the other's page close and a slow stretch of the host weighs on both. Each start reads the first Rail row and the first open of every surface. */
 export const measureStart = async (browser: Browser, origins: { base: string; head: string }, loads: number): Promise<StartPair> => {
   const context = await browser.newContext({ viewport: { width: 1512, height: 950 } });
   const empty = (): StartReadings => ({ firstRailRowMs: [], clickToLayoutMs: { pad: [], todo: [], changes: [] } });

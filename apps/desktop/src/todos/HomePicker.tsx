@@ -5,14 +5,9 @@ import { copy } from "./copy";
 import { pickerAnchor } from "./pickerAnchor";
 import type { Home } from "./homes";
 
-/**
- * U3753: the one list of Homes a triage row's `w` key opens below the row, as OwnerPicker does for owners.
- * `close` runs after every dismissal so the caller returns focus to that row.
- */
 export const HomePicker = (props: {
   target: Accessor<{ id: number; anchor: HTMLElement; focus?: ReturnType<typeof captureFocus> } | null>;
   offers: Accessor<readonly Home[]>;
-  /** U6236b: the live row of a Todo whose element a re-render replaced. */
   replacement?: () => HTMLElement | null | undefined;
   choose: (id: number, home: string | null) => void;
   close: () => void;

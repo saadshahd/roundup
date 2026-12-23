@@ -35,7 +35,7 @@ import {
   type DialogFinalFocus,
   type DialogInitialFocus,
 } from "@ui-sdk/solid/dialog";
-import { modalOutside, modalOutsideTracked, registerKeys } from "../keys/registry";
+import { modalOutside, registerKeys } from "../keys/registry";
 import "./Dialog.css";
 
 type Owner = {
@@ -62,15 +62,13 @@ export const createFloatingControl = (
   const [dismissed, setDismissed] = createSignal(false, { ownedWrite: true });
   const requested = () => props.open ?? local();
 
-  const outside = (excluded: (owner: HTMLElement | undefined) => boolean) =>
+  const blocked = () =>
     owner
-      ? owner.element() !== undefined && excluded(owner.element())
-      : excluded(element());
-
-  const blocked = () => outside(modalOutsideTracked);
+      ? owner.element() !== undefined && modalOutside(owner.element())
+      : modalOutside(element());
 
   const change = (details: { open: boolean }) => {
-    if (details.open && outside(modalOutside)) return;
+    if (details.open && blocked()) return;
     setDismissed(false);
     setLocal(details.open);
     props.onOpenChange?.(details);

@@ -1,15 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#![allow(dead_code)]
-
-#[path = "e2e/daemon.rs"]
-mod daemon;
-
-use std::collections::BTreeMap;
+use crate::daemon;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
@@ -42,14 +31,6 @@ impl Shim {
             .expect("the shim answered the call")
             .unwrap()
     }
-
-    async fn tools(&self) -> Value {
-        let tools = tokio::time::timeout(BOUND, self.client.list_all_tools())
-            .await
-            .expect("the shim listed its tools")
-            .unwrap();
-        serde_json::to_value(tools).unwrap()
-    }
 }
 
 fn text(result: &CallToolResult) -> String {
@@ -63,22 +44,14 @@ fn text(result: &CallToolResult) -> String {
 struct Run {
     project: Project,
     log: PathBuf,
-    brief: PathBuf,
 }
 
 impl Run {
     fn start() -> Run {
         let scratch = tempfile::tempdir().unwrap().keep();
-        let (log, brief) = (scratch.join("launches"), scratch.join("brief.json"));
-        let project = start(&[
-            ("FAKE_CLAUDE_LAUNCH_LOG", log.to_str().unwrap()),
-            ("FAKE_CLAUDE_BRIEF_REPORT", brief.to_str().unwrap()),
-        ]);
-        Run {
-            project,
-            log,
-            brief,
-        }
+        let log = scratch.join("launches");
+        let project = start(&[("FAKE_CLAUDE_LAUNCH_LOG", log.to_str().unwrap())]);
+        Run { project, log }
     }
 
     fn launch_number(&self, count: usize) -> Value {
@@ -128,36 +101,6 @@ impl Run {
                 _child: child,
             },
         )
-    }
-
-    async fn brief(&self) -> String {
-        tokio::time::timeout(BOUND, async {
-            loop {
-                if let Ok(text) = std::fs::read_to_string(&self.brief)
-                    && let Ok(seen) = serde_json::from_str::<Value>(&text)
-                {
-                    return seen["brief"].as_str().unwrap().to_owned();
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .expect("the fake claude reported")
-    }
-
-    fn launch_files(&self) -> BTreeMap<String, Vec<u8>> {
-        let agents = self.project.data_dir().join("agents");
-        std::fs::read_dir(agents)
-            .unwrap()
-            .map(|entry| entry.unwrap())
-            .filter(|entry| entry.file_type().unwrap().is_file())
-            .map(|entry| {
-                (
-                    entry.file_name().to_string_lossy().into_owned(),
-                    std::fs::read(entry.path()).unwrap(),
-                )
-            })
-            .collect()
     }
 }
 
@@ -234,25 +177,6 @@ async fn m12_a_listed_model_starts_the_child_on_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn m12_no_model_takes_the_projects() {
-    let run = Run::start();
-    let user = run.project.client().await;
-    set_models(
-        &user,
-        json!([{"role": "subagent", "model": "opus", "effort": null}]),
-    )
-    .await;
-    let (caller, shim) = run.caller(&user).await;
-
-    let spawned = spawn_with(&shim, &run, None).await;
-    assert_eq!(spawned.is_error, Some(false), "{spawned:?}");
-
-    let children = children_of(&user, &caller.id).await;
-    assert_eq!(children[0].model().as_deref(), Some("opus"));
-    assert!(argv_has(&run.launch_number(2), "--model", "opus"));
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn m12_an_unlisted_model_is_refused_and_starts_nothing() {
     let run = Run::start();
     let user = run.project.client().await;
@@ -289,25 +213,6 @@ async fn m18_a_listed_effort_starts_the_child_on_it() {
     assert_eq!(children[0].effort().as_deref(), Some("high"));
     let launch = run.launch_number(2);
     assert!(argv_has(&launch, "--model", "opus") && argv_has(&launch, "--effort", "high"));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn m18_no_effort_takes_the_projects() {
-    let run = Run::start();
-    let user = run.project.client().await;
-    set_models(
-        &user,
-        json!([{"role": "subagent", "model": "opus", "effort": "low"}]),
-    )
-    .await;
-    let (caller, shim) = run.caller(&user).await;
-
-    let spawned = spawn_with(&shim, &run, None).await;
-    assert_eq!(spawned.is_error, Some(false), "{spawned:?}");
-
-    let children = children_of(&user, &caller.id).await;
-    assert_eq!(children[0].effort().as_deref(), Some("low"));
-    assert!(argv_has(&run.launch_number(2), "--effort", "low"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

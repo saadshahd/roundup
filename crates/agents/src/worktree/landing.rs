@@ -1,5 +1,3 @@
-//! G4: Landing, the one way a Worktree's branch reaches its Base.
-
 use std::path::Path;
 use std::process::Stdio;
 
@@ -7,10 +5,35 @@ use rpc::RpcError;
 
 use super::{Git, Worktree, WorktreeError, failed, remote};
 
+const CHECK_SCRIPT: &str = "exec 2>&1; eval \"$1\"; s=$?; [ $s = 127 ] && printf '\\n\\001searched PATH=%s\\n' \"$PATH\"; exit $s";
+const PATH_MARK: &str = "\u{1}searched PATH=";
+
+fn missing_program(text: &str) -> Option<String> {
+    let (body, path) = text.rsplit_once(PATH_MARK)?;
+    let line = body.lines().find(|l| l.contains("not found"))?;
+    let program = match line.split_once("command not found: ") {
+        Some((_, program)) => program,
+        None => line
+            .split_once(": command not found")
+            .or_else(|| line.split_once(": not found"))?
+            .0
+            .rsplit(": ")
+            .next()?,
+    };
+    Some(format!(
+        "{}: command not found; searched PATH={}",
+        program.trim(),
+        path.trim()
+    ))
+}
+
 impl Git {
-    /// G4: rebase the branch onto the Base, run `check` in the Worktree, fast-forward the Base.
-    /// Every failure leaves the branch, the Worktree and the Base as they were. The checks run in
-    /// the order the scenario lists, so one code wins when several hold.
+    #[must_use]
+    pub fn with_shell(mut self, shell: impl Into<std::ffi::OsString>) -> Self {
+        self.shell = Some(shell.into());
+        self
+    }
+
     pub fn land(
         &self,
         project: &Path,
@@ -73,19 +96,28 @@ impl Git {
 
         let output = match self.remote().map_err(|err| undo(failed(err)))? {
             Some(machine) => {
-                let command = remote::argv(["sh", "-c", "exec 2>&1; eval \"$1\"", "sh", check]);
+                let command = remote::argv(["sh", "-c", CHECK_SCRIPT, "sh", check]);
                 self.exec_on(&machine, &worktree.path, &command, remote::CHECK_LIMIT)
             }
-            None => rpc::busy::command("sh")
-                .current_dir(&worktree.path)
-                .args(["-c", "exec 2>&1; eval \"$1\"", "sh", check])
-                .stdin(Stdio::null())
-                .output()
-                .map_err(|err| err.to_string()),
+            None => {
+                let mut command = rpc::busy::command("sh");
+                if let Some(path) = self.shell.as_deref().and_then(login_path) {
+                    command.env("PATH", path);
+                }
+                command
+                    .current_dir(&worktree.path)
+                    .args(["-c", CHECK_SCRIPT, "sh", check])
+                    .stdin(Stdio::null())
+                    .output()
+                    .map_err(|err| err.to_string())
+            }
         }
         .map_err(|err| undo(failed(err)))?;
         if !output.status.success() {
             let text = String::from_utf8_lossy(&output.stdout);
+            if let Some(missing) = missing_program(&text) {
+                return Err(undo(RpcError::conflict(format!("check_failed: {missing}"))));
+            }
             let lines: Vec<&str> = text.lines().collect();
             let skip = lines.len().saturating_sub(20);
             let tail = lines
@@ -139,4 +171,19 @@ impl Git {
         }
         self.run(project, &["rev-parse", &base_ref]).map_err(failed)
     }
+}
+
+fn login_path(shell: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
+    let output = rpc::busy::command(shell)
+        .args(["-l", "-c", "printenv PATH"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let line = text.lines().rev().find(|l| !l.trim().is_empty())?;
+    Some(line.trim().into())
 }

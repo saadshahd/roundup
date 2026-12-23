@@ -1,8 +1,5 @@
-//! PH2: the name a phone reaches this Mac by, and the Bonjour record that answers to it.
-
 use std::net::IpAddr;
 
-/// `roundup.<user>.local`, the account name made URL-safe: `saad.shahd` is `saad-shahd`.
 pub(crate) fn host_name(account: &str) -> Option<String> {
     let mut slug = String::new();
     for ch in account.chars().flat_map(char::to_lowercase) {
@@ -16,8 +13,6 @@ pub(crate) fn host_name(account: &str) -> Option<String> {
     (!slug.is_empty()).then(|| format!("roundup.{slug}.local"))
 }
 
-/// The Mac account that owns `dir`, read from its home path (`/Users/<account>/…`), since the
-/// Daemon reads its environment only in `Observers::from_env`.
 pub(crate) fn account_of(dir: &std::path::Path) -> Option<String> {
     let mut parts = dir.components().map(|part| part.as_os_str());
     parts.find(|part| *part == "Users" || *part == "home")?;
@@ -28,12 +23,8 @@ pub(crate) fn host_of(dir: &std::path::Path) -> Option<String> {
     host_name(&account_of(dir)?)
 }
 
-/// Answers for `host` on the local network until dropped. The Mac's own `mDNSResponder` does
-/// it, asked through `dns-sd -P`, so no second responder fights it for port 5353.
 pub(crate) struct Bonjour(std::process::Child);
 
-/// PH18: runs the command and ends it when its stdin closes, which happens when the Daemon
-/// ends however it does, since `dns-sd` itself never reads stdin.
 const WATCH: &str = r#""$@" & c=$!; cat >/dev/null; kill "$c""#;
 
 impl Bonjour {
@@ -42,8 +33,6 @@ impl Bonjour {
         Self::publish_via(&registry, &["dns-sd"], host, ip, port)
     }
 
-    /// PH19: an orphaned helper for this name is ended first, so the helper that answers is
-    /// this Daemon's own. `command` is the helper's program and leading arguments.
     fn publish_via(
         registry: &rpc::helper::Registry,
         command: &[&str],
@@ -88,9 +77,6 @@ impl Drop for Bonjour {
     }
 }
 
-/// PH18: the pids in a `ps -axo pid=,ppid=,command=` listing that are a `dns-sd -P roundup`
-/// whose parent is launchd (1): a helper a killed Daemon left. A live Daemon's helper has the
-/// Daemon's shell as its parent, so it is never listed.
 fn strays(listing: &str) -> Vec<u32> {
     listing
         .lines()
@@ -107,7 +93,6 @@ fn strays(listing: &str) -> Vec<u32> {
         .collect()
 }
 
-/// PH18: ends the helpers a killed Daemon left, before this one publishes.
 pub(crate) fn reap_strays() {
     let listing = rpc::busy::command("ps")
         .args(["-axo", "pid=,ppid=,command="])
@@ -119,12 +104,8 @@ pub(crate) fn reap_strays() {
     }
 }
 
-/// PH16: how often the Mac's address is looked at.
 pub(super) const LOOK: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// PH16: keeps `publish` answering with the address `address` reports now, publishing again
-/// when it changes and withdrawing the name while there is none. `None` when `host` is `None`:
-/// with the switch off nothing is published or watched.
 pub(super) fn follow<G: Send + 'static>(
     host: Option<&str>,
     address: impl Fn() -> Option<IpAddr> + Send + 'static,
@@ -235,7 +216,6 @@ mod tests {
         !stat.trim().is_empty() && !stat.trim().starts_with('Z')
     }
 
-    /// Runs as the parent process of the helper in the test below.
     #[test]
     fn ph18_parent() {
         if std::env::var_os("PH18_PARENT").is_none() {

@@ -1,17 +1,8 @@
-//! AY2: what an Agent's agy is started with. agy reads hooks and MCP servers only from a
-//! customization root (a project's `.agents/`, the user's `~/.gemini/config/`) and takes no
-//! launch flag for either, nor for standing instructions (its `rules/`), so a launch carries them
-//! in a workspace of roundup's own, added with `--add-dir`; the Agent's project and the user's agy
-//! setup are never written.
-
 use crate::Role;
 use crate::brief;
 use crate::claude_code::Permission;
-use crate::guard::marks::PROJECT_DATA;
 use crate::id::{AgentId, is_uuid};
-use crate::launch_files::{
-    discard_dir, is_symlink, path_with, replace_file, replace_text, resolve,
-};
+use crate::launch_files::{Bin, Start, discard_dir, is_symlink, replace_file, replace_text};
 use crate::plugins::{PLUGINS, materialize_selected};
 use contracts::agent::PermissionMode;
 use rpc::{RpcError, code};
@@ -22,9 +13,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-const BIN_VARIABLE: &str = "ROUNDUP_AGY_BIN";
-/// AY7: enables agy 1.5.27's OSC 7501 status reports without waiting on the startup probe,
-/// unless the user already configured it in their environment (P4).
+pub(crate) const BIN: Bin = Bin {
+    variable: "ROUNDUP_AGY_BIN",
+    name: "agy",
+    product: "agy",
+};
 const OSC7501_VARIABLE: &str = "AGY_CLI_OSC7501";
 const MANIFEST: &str = ".antigravity-plugin/plugin.json";
 const USER_MANIFESTS: [&str; 5] = [
@@ -37,51 +30,28 @@ const USER_MANIFESTS: [&str; 5] = [
 
 pub(super) const CLI_FALLBACK: &str = "\n\nIf no `roundup` tools are listed, run each as a command in your shell: `agent_context` is `rup agent context`, `message_list` is `rup message list`, `agent_digest` is `rup agent digest`, `agent_spawn` is `rup agent spawn`, `todo_create` is `rup todo create`, `pad_create` is `rup pad create`, and so on for every tool; `rup help` lists them. If `rup` reports that the sandbox denied the socket, run it outside the sandbox. When you await the user's pick among options, call `ask_question`; a plain-text question is read only by the screen.\n";
 
-/// The events whose hooks move an Agent's Kind (AY3).
 const EVENTS: [&str; 3] = ["SessionStart", "PreInvocation", "Stop"];
 
 #[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
-    /// The Project's data folder (N1), which names the launch folder so Projects' ids never meet.
     pub data: &'a Path,
     pub id: &'a str,
     pub attempt: &'a str,
     pub cwd: &'a Path,
-    /// The opening prompt, when one is owed.
     pub prompt: Option<&'a str>,
     pub model: Option<&'a str>,
     pub chosen: bool,
-    /// The Effort roundup resolved; AY5 turns it into the level of a tier's Gemini id.
     pub effort: Option<&'a str>,
-    /// M2219: whether the `roundup` MCP server is configured.
     pub mcp: bool,
     pub reports: bool,
     pub rup: &'a Path,
-    /// The saved conversation this launch continues.
     pub resume: Option<&'a str>,
     pub machine: Option<&'a str>,
-    /// AY11: the permission mode this launch runs in.
     pub permission: Permission,
     pub role: Role,
-    /// SD2: the folders the starter named, each a further `--add-dir` and a trusted workspace.
     pub extra_dirs: &'a [String],
 }
 
-/// `ROUNDUP_AGY_BIN`, else `agy`; a variable set to nothing counts as unset.
-pub(super) fn bin(var: impl Fn(&str) -> Option<OsString>) -> OsString {
-    var(BIN_VARIABLE)
-        .filter(|bin| !bin.is_empty())
-        .unwrap_or_else(|| "agy".into())
-}
-
-/// [`bin`] as this process's environment has it.
-#[cfg(not(any(test, feature = "test-support")))]
-pub(super) fn env_bin() -> OsString {
-    bin(|name| std::env::var_os(name))
-}
-
-/// The folder an Agent's launch files go in: in the temp folder, whose path sorts after any
-/// Agent's cwd (see `launch`), named by its Project and id.
 fn launch_dir(var: &impl Fn(&str) -> Option<OsString>, data: &Path, id: AgentId) -> PathBuf {
     let digest = Sha256::digest(data.as_os_str().as_encoded_bytes());
     let project: String = digest
@@ -97,7 +67,6 @@ fn launch_dir(var: &impl Fn(&str) -> Option<OsString>, data: &Path, id: AgentId)
         .join(format!("roundup-agy-{project}-{id}"))
 }
 
-/// AY2: the argv and environment of one launch, after its launch files are written.
 pub(crate) fn launch(
     request: &Request<'_>,
 ) -> Result<(Vec<String>, BTreeMap<String, String>), RpcError> {
@@ -121,28 +90,18 @@ pub(super) fn launch_with(
             "{conversation:?} is not a conversation id"
         )));
     }
-    let id = AgentId::parse(request.id)
-        .ok_or_else(|| invalid(format!("{:?} is not a node id", request.id)))?;
-    let program = resolve(&bin(&var), var("PATH").as_ref(), "agy", BIN_VARIABLE)?;
-    let cwd = request
-        .cwd
-        .canonicalize()
-        .map_err(|err| invalid(format!("cwd {} is unusable: {err}", request.cwd.display())))?;
-    if !cwd.is_dir() {
-        return Err(invalid(format!("cwd {} is not a folder", cwd.display())));
-    }
-    let rup_dir = request
-        .rup
-        .parent()
-        .filter(|dir| request.rup.is_absolute() && dir.is_absolute())
-        .ok_or_else(|| {
-            RpcError::internal(format!(
-                "rup is not at an absolute path: {}",
-                request.rup.display()
-            ))
-        })?;
-    // agy runs the Agent in the first of its workspace folders in sorted order, and ours must
-    // not be it: refuse a cwd our folder does not sort after, never run in the wrong folder.
+    let Start {
+        id,
+        program,
+        cwd,
+        mut env,
+    } = Start::checked(
+        &BIN,
+        &var,
+        (request.id, request.data),
+        request.cwd,
+        request.rup,
+    )?;
     let dir = launch_dir(&var, request.data, id);
     if dir.as_os_str() <= cwd.as_os_str() {
         return Err(RpcError::conflict(format!(
@@ -191,27 +150,14 @@ pub(super) fn launch_with(
         argv.extend(["--conversation".to_owned(), conversation.to_owned()]);
     }
     if let Some(prompt) = request.prompt {
-        // `=` keeps a prompt that starts with a dash from reading as a flag.
         argv.push(format!("--prompt-interactive={prompt}"));
     }
-    let mut env = BTreeMap::from([
-        ("ROUNDUP_AGENT_ID".to_owned(), id.to_string()),
-        ("ROUNDUP_AGENT".to_owned(), id.to_string()),
-        (
-            PROJECT_DATA.to_owned(),
-            request.data.to_string_lossy().into_owned(),
-        ),
-        ("PATH".to_owned(), path_with(rup_dir, var("PATH"))),
-    ]);
     if var(OSC7501_VARIABLE).is_none_or(|value| value.is_empty()) {
         env.insert(OSC7501_VARIABLE.to_owned(), "on".to_owned());
     }
     Ok((argv, env))
 }
 
-/// The Brief as an always-on rule, the hooks that report to `rup signal`, the pinned moo.md plugins that the user has not
-/// installed and enabled in agy (Q11, AY6, LC5), and when the Project's MCP is on the plugin that
-/// starts `rup mcp`, all in `dir`'s `.agents/` (agy's own customization root).
 fn write_launch_files(
     dir: &Path,
     request: &Request<'_>,
@@ -224,7 +170,7 @@ fn write_launch_files(
             format!("{} is a symlink", dir.display()),
         ));
     }
-    remove(dir).map_err(RpcError::internal)?;
+    discard_dir(dir).map_err(RpcError::internal)?;
     let quoted = |text: &str| try_quote(text).map(|text| text.into_owned());
     let (rup, id_text, attempt) = (
         request
@@ -239,8 +185,6 @@ fn write_launch_files(
         quoted(&id_text).map_err(RpcError::internal)?,
         quoted(attempt).map_err(RpcError::internal)?,
     );
-    // The hook answers `{}`: agy reads its stdout as JSON, and a `rup signal` that fails must not
-    // fail the Agent's turn.
     let handler = json!([{
         "type": "command",
         "command": format!("ROUNDUP_ATTEMPT={attempt} {rup} signal {id_arg} 2>/dev/null; echo '{{}}'"),
@@ -287,8 +231,6 @@ fn write_launch_files(
     let root = dir.join(".agents");
     replace_file(&root.join("hooks.json"), &json!({ "roundup": hooks }))
         .map_err(RpcError::internal)?;
-    // AY2: an `always_on` rule is agy's seam for standing instructions; this folder is roundup's
-    // own, so the user's project and `~/.gemini` hold none of it.
     replace_text(
         &root.join("rules").join("roundup.md"),
         &format!(
@@ -334,9 +276,6 @@ fn write_launch_files(
     Ok(())
 }
 
-/// LC5, AY6: names of plugins installed and enabled in the user's `~/.gemini/config/plugins/`.
-/// Read-only: never writes under `~/.gemini`. `config.json` `plugins.<dir>.enabled` overrides a
-/// manifest's `disabled` flag; absent entries default to enabled.
 fn user_enabled_plugins(home: Option<&Path>) -> BTreeSet<String> {
     let Some(home) = home else {
         return BTreeSet::new();
@@ -391,14 +330,6 @@ fn user_enabled_plugins(home: Option<&Path>) -> BTreeSet<String> {
     enabled
 }
 
-fn remove(path: &Path) -> std::io::Result<()> {
-    match std::fs::remove_dir_all(path) {
-        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
-        _ => Ok(()),
-    }
-}
-
-/// Delete what `launch` wrote for Agent `id`, and nothing beside it.
 pub(crate) fn discard(data: &Path, id: &str) -> std::io::Result<()> {
     discard_with(|name| std::env::var_os(name), data, id)
 }

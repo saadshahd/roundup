@@ -1,25 +1,20 @@
-//! Prepare an Agent launch: check the request, read what the plan needs, make the plan and write
-//! it. The decisions are `plan`'s; this shell only touches the disk.
 #![deny(clippy::fn_params_excessive_bools, clippy::too_many_lines)]
 
 use super::plan::{self, Facts, Plan, Spec};
 use super::remote::Ground;
 use super::*;
 use crate::id::AgentId;
+use crate::launch_files::{node_id, usable_cwd};
 
-/// A request whose folders exist and hold together.
 pub(super) struct Checked {
     pub id: AgentId,
     pub cwd: PathBuf,
     pub project: PathBuf,
     pub paths: Paths,
-    /// MC78: what the launch found on its Machine; `None` on this Mac.
     pub ground: Option<Ground>,
 }
 
 impl Launcher {
-    /// Prepare launch files and argv, trusting only a cwd inside the Project.
-    /// A22: `resume` continues the saved conversation; `None` starts fresh.
     pub fn prepare(
         &self,
         folders: Folders<'_>,
@@ -40,7 +35,6 @@ impl Launcher {
         })
     }
 
-    /// Like `prepare`, on `request.facts` (A36): `--model` and `--effort` for each value that is set.
     pub fn prepare_on(&self, request: &Request<'_>) -> Result<Vec<String>, RpcError> {
         let checked = self.check(request)?;
         let lean = lean_of(request.role, request.facts);
@@ -77,15 +71,8 @@ impl Launcher {
             data: dir,
             adopted,
         } = request.folders;
-        let id = AgentId::parse(request.id)
-            .ok_or_else(|| invalid(format!("{:?} is not a node id", request.id)))?;
-        let cwd = request
-            .cwd
-            .canonicalize()
-            .map_err(|err| invalid(format!("cwd {} is unusable: {err}", request.cwd.display())))?;
-        if !cwd.is_dir() {
-            return Err(invalid(format!("cwd {} is not a folder", cwd.display())));
-        }
+        let id = node_id(request.id)?;
+        let cwd = usable_cwd(request.cwd)?;
         if self
             .home
             .as_ref()
@@ -117,9 +104,6 @@ impl Launcher {
                 self.rup.display()
             )));
         }
-        // Refuse a symlinked agents directory (A13) before writing anything, through the
-        // link or beside it: the Project's own files are not ours to trust, and a link
-        // could land a write anywhere.
         let paths = Paths::new(&dir, id);
         if is_symlink(&paths.agents) {
             return Err(invalid(format!("{} is a symlink", paths.agents.display())));
@@ -133,7 +117,6 @@ impl Launcher {
         })
     }
 
-    /// Everything the plan reads from the disk and the environment.
     fn read_facts(
         &self,
         request: &Request<'_>,
@@ -177,7 +160,6 @@ impl Launcher {
         })
     }
 
-    /// Put the plan on disk, then in the Launcher's notes.
     fn write(&self, plan: &Plan, checked: &Checked) -> Result<(), RpcError> {
         let id = checked.id;
         match &checked.ground {
@@ -189,7 +171,6 @@ impl Launcher {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id.to_string());
         if checked.ground.is_some() {
-            // MC83: notes for this Agent go to the socket on its Machine.
             self.reattach_inbox(&id.to_string(), &plan.socket);
         }
         let mut modes = self.modes.lock().unwrap_or_else(PoisonError::into_inner);
@@ -211,7 +192,6 @@ impl Launcher {
                     format!("{} is a symlink", paths.mcp_config.display()),
                 ));
             }
-            // An earlier launch with MCP on left its config; the Agent must not find it.
             None => remove_if_present(&paths.mcp_config)?,
         }
         replace_text(&paths.brief, &plan.brief).map_err(RpcError::internal)?;

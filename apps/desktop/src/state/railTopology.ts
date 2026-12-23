@@ -1,5 +1,6 @@
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { RailSection } from "./railStorage";
+import { afterElseBefore } from "../keys/survivor";
 
 const parentsOf = (nodes: readonly RailNode[], index: ReadonlyMap<string, number>): number[] => {
   const parent = Array<number>(nodes.length);
@@ -13,9 +14,6 @@ const parentsOf = (nodes: readonly RailNode[], index: ReadonlyMap<string, number
   return parent;
 };
 
-/** U5645: one revision's dense indices. Slot 0 holds roots; slot i + 1 holds node i's children.
- * The old 400-node layout read parent 160,400 times before section ancestry searches.
- * Source records stay intact; only structural fields are read while building this index. */
 export const railTopology = (source: readonly RailNode[]) => {
   const nodes = [...source];
   const index = new Map<string, number>();
@@ -79,17 +77,13 @@ export const inheritLater = (nodes: readonly RailNode[]): readonly RailNode[] =>
 
 export const isWorkstream = (node: RailNode): boolean => node.kind === "workstream";
 
-/** U4547a, A7494a: a Mode is an Agent holding a nonblank Mode prompt, at the root or under its starter. */
 export const isMode = (node: RailNode): boolean => node.kind === "agent" && !!node.mode_prompt?.trim();
 
-/** U7594a: the rows whose fold arrow hides their children. */
 export const isFoldable = (node: RailNode): boolean => isWorkstream(node) || node.kind === "group" || isMode(node);
 
-/** U6119: an Agent whose parent is a Workstream is the Door's to handle, so it draws no unseen marker of its own. */
 export const isWorkstreamChild = (nodes: readonly RailNode[], node: RailNode): boolean =>
   node.kind === "agent" && node.parent !== null && nodes.some((each) => each.id === node.parent && isWorkstream(each));
 
-/** U145's resolution: `selected` when it is a Workstream, else the nearest Workstream above it, else `null`. */
 export const resolvedWorkstream = (nodes: readonly RailNode[], selected: string | null): string | null => {
   const node = nodes.find((candidate) => candidate.id === selected);
 
@@ -104,7 +98,6 @@ export const indexed = (source: RailSource): RailTopology => "nodes" in source ?
 
 export const childrenOf = (tree: RailTopology, parent: number): number[] => tree.children.slice(tree.starts[parent + 1], tree.starts[parent + 2]);
 
-/** The children of `parent` (`null` is the top level) by `order`. */
 export const siblingsOf = (source: RailSource, parent: string | null): RailNode[] => {
   const tree = indexed(source);
   const at = parent === null ? -1 : tree.index.get(parent);
@@ -112,7 +105,6 @@ export const siblingsOf = (source: RailSource, parent: string | null): RailNode[
   return at === undefined ? [] : childrenOf(tree, at).map(child => tree.nodes[child]!);
 };
 
-/** The ids of every node above `id`, nearest first. */
 export const ancestorsOf = (source: RailSource, id: string): string[] => {
   const tree = indexed(source);
   const ids: string[] = [];
@@ -126,7 +118,29 @@ export const ancestorsOf = (source: RailSource, id: string): string[] => {
   return ids;
 };
 
-/** Every node below `id`, each parent before its children. */
+export const rowAfterRemoval = (nodes: readonly RailNode[], order: readonly string[], open: string | null, gone: string, kept: (id: string) => boolean): string | undefined => {
+  const tree = railTopology(nodes);
+  const above = ancestorsOf(tree, gone);
+  const workstreams = new Set(nodes.flatMap(node => isWorkstream(node) ? [node.id] : []));
+
+  if (open !== null && kept(open) && resolvedWorkstream(nodes, open) !== (above.find(id => workstreams.has(id)) ?? null)) return open;
+
+  const home = above.find(id => workstreams.has(id) && kept(id));
+
+  if (home === undefined) return undefined;
+
+  return afterElseBefore(order, gone, id => kept(id) && (id === home || ancestorsOf(tree, id).includes(home))) ?? home;
+};
+
+export const selectionAfterRemoval = (nodes: readonly RailNode[], order: readonly string[], open: string | null, chosen: readonly RailNode[]) => (kept: (id: string) => boolean): string | undefined => {
+  const home = resolvedWorkstream(nodes, open);
+  const inHome = chosen.filter(node => resolvedWorkstream(nodes, node.parent) === home);
+  const last = Math.max(...(inHome.length ? inHome : chosen).map(node => order.indexOf(node.id)));
+  const gone = order[last] ?? "";
+
+  return rowAfterRemoval(nodes, order, open, gone, kept) ?? afterElseBefore(order, gone, kept);
+};
+
 export const descendantsOf = (source: RailSource, id: string): RailNode[] => {
   const tree = indexed(source);
   const result: RailNode[] = [];
@@ -147,7 +161,6 @@ export const descendantsOf = (source: RailSource, id: string): RailNode[] => {
   return result;
 };
 
-/** Every Project node in Rail order, including children of collapsed Workstreams. */
 export const railOrder = (source: RailSource): RailNode[] => {
   const tree = indexed(source);
 

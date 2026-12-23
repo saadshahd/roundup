@@ -35,9 +35,9 @@ impl Host {
                 if dir.starts_with('.') {
                     continue;
                 }
-                let (name, version, value) = manifest::read(&folder).map_or_else(
-                    |_| (dir.clone(), None, None),
-                    |(_, m)| (m.name, m.version, m.value),
+                let (name, version, value, app_wide) = manifest::read(&folder).map_or_else(
+                    |_| (dir.clone(), None, None, false),
+                    |(_, m)| (m.name, m.version, m.value, m.app_wide),
                 );
                 rows.push(ExtensionRow {
                     on: Self::is_on(daemon, &dir),
@@ -47,14 +47,14 @@ impl Host {
                     source,
                     version,
                     value,
+                    app_wide,
                 });
             }
         }
         rows
     }
 
-    pub(crate) fn set_secret(&self, p: &SetSecretParams) -> Result<JoinHandle<()>, RpcError> {
-        let daemon = self.daemon()?;
+    pub(crate) fn set_secret(&self, p: &SetSecretParams) -> Result<(), RpcError> {
         let (name, declared) = self.declared_in(&p.dir)?;
         let kind = declared
             .iter()
@@ -99,7 +99,12 @@ impl Host {
             self.secrets.set(&account, &kept, &note)
         }
         .map_err(RpcError::internal)?;
-        Ok(self.rescan(daemon, &p.dir))
+        if let Some(loaded) = self.state.lock().loaded.get_mut(&p.dir)
+            && matches!(loaded.last_answer, LastAnswer::Failed { .. })
+        {
+            loaded.last_answer = LastAnswer::Unasked;
+        }
+        Ok(())
     }
 
     pub(crate) fn remove(&self, p: &RemoveParams) -> Result<JoinHandle<()>, RpcError> {
@@ -144,7 +149,7 @@ impl Host {
                 .delete(&secrets::account(&name, &decl.name))
                 .map_err(RpcError::internal)?;
         }
-        daemon.agents.set_extension_on(&p.dir, false)?;
+        self.drop_state(&daemon, &p.dir)?;
         Ok(self.rescan(daemon, &p.dir))
     }
 

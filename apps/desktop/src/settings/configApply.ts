@@ -5,7 +5,6 @@ import { setFileKeys, setFileLook } from "./configFile";
 import { copy } from "./copy";
 import { checkFilePress } from "./shortcutRules";
 
-/** MC41: why `keys` cannot apply whole, or null; the Daemon already checked each press parses. */
 export const refuseKeys = (keys: Readonly<Record<string, string>>): string | null => {
   const names = new Set(CHORD_ROWS.filter(recordable).map(chord => chord.name));
   const taken = new Map<string, string>();
@@ -23,7 +22,6 @@ export const refuseKeys = (keys: Readonly<Record<string, string>>): string | nul
   return null;
 };
 
-/** MC40, MC41: read the Daemon's Config and apply it at once; keys the App refuses leave the last good keys, which the caller shows. */
 export const applyConfig = async (app: AppSeam, refused: (file: string, cause: string) => void): Promise<void> => {
   const state = await app.rpc("config.read", null).catch((error: Error) => {
     logFailure("config.read", error);

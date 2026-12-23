@@ -1,18 +1,43 @@
-import { createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { logFailure } from "../app/log";
 import type { AvailableExtension } from "@contracts/extension_install/AvailableExtension";
 import type { ExtensionRow } from "@contracts/extension_install/ExtensionRow";
 import { answerOf } from "../app/seam";
 import { failureOf } from "../app/failureOf";
 import { BusyButton } from "../ui/BusyButton";
 import { Icon } from "../ink/Icon";
+import { Switch } from "../ui/Switch";
 import { SettingsGroup } from "./SettingsShell";
 import { createMessageToast } from "../ink/messageToast";
 import type { ConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
 
-export const AllExtensions = (props: { connection: ConnectedProject }) => {
-  const { app } = untrack(() => props.connection);
+export const createExtensionRows = (connection: () => ConnectedProject | undefined) => {
   const [rows, setRows] = createSignal<ExtensionRow[]>([]);
+
+  const read = async () => {
+    const open = untrack(connection);
+
+    if (!open) return;
+
+    const found = await open.app.rpc("extension.list", null);
+
+    if (untrack(connection) === open) setRows(found);
+  };
+
+  createEffect(connection, () => {
+    setRows([]);
+    void read().catch((error: Error) => logFailure("extension.list", error));
+  });
+
+  return { rows, entries: () => rows().filter(row => row.chosen), read };
+};
+
+export type ExtensionRows = ReturnType<typeof createExtensionRows>;
+
+export const AllExtensions = (props: { connection: ConnectedProject; extensions: ExtensionRows }) => {
+  const { app } = untrack(() => props.connection);
+  const { rows, read: readRows } = untrack(() => props.extensions);
   const [available, setAvailable] = createSignal<AvailableExtension[]>([]);
   const [source, setSource] = createSignal("");
   const [sourceOpen, setSourceOpen] = createSignal(false);
@@ -22,7 +47,7 @@ export const AllExtensions = (props: { connection: ConnectedProject }) => {
   createMessageToast({ started: true, notice: true, get message() { return refused() && refused() !== dismissed() ? refused() : null; }, dismiss: () => setDismissed(refused()) });
 
   const read = async () => {
-    setRows(await app.rpc("extension.list", null));
+    await readRows();
     setAvailable(await app.rpc("extension.available", null));
   };
 
@@ -61,6 +86,10 @@ export const AllExtensions = (props: { connection: ConnectedProject }) => {
     await app.rpc("extension.update", { id: staged.id });
   });
 
+  const turn = (row: ExtensionRow, on: boolean) => run(async () => {
+    await app.rpc("extension.setOn", { dir: row.dir, on });
+  });
+
   const clear = (row: ExtensionRow) => run(async () => {
     const bundled = row.source === "bundled";
 
@@ -73,13 +102,13 @@ export const AllExtensions = (props: { connection: ConnectedProject }) => {
     <SettingsGroup name={copy.allExtensions} action={<BusyButton kind="icon" class="word" aria-label={copy.addExtension} aria-expanded={sourceOpen() ? "true" : "false"} busyLabel={copy.addingExtension} onClick={addOrOpen}><Icon name="plus" /></BusyButton>}>
       <For each={rows()} keyed={false}>{row => <div class="extension-row">
         <div class="extension-head">
-          <span>{row().name}</span>
+          <Switch checked={row().on} onCheckedChange={on => void turn(row(), on)}>{row().name}</Switch>
           <span>
             <Show when={row().source === "installed" && row().chosen}><BusyButton kind="icon" class="word" aria-label={copy.updateExtension} busyLabel={copy.updatingExtension} onClick={() => update(row())}><Icon name="download" /></BusyButton></Show>
             <BusyButton kind="icon" class="word" aria-label={row().source === "bundled" ? copy.resetExtension : copy.removeExtension} busyLabel={copy.removing} onClick={() => clear(row())}><Icon name={row().source === "bundled" ? "rotate-ccw" : "trash"} /></BusyButton>
           </span>
         </div>
-        <p class="extension-description">{copy.extensionFacts(copy.extensionSource[row().source], row().version, row().on ? copy.extensionOn : copy.extensionOff, row().chosen ? null : copy.extensionShadowed)}</p>
+        <p class="extension-description">{copy.extensionFacts(copy.extensionSource[row().source], row().version, row().chosen ? null : copy.extensionShadowed)}</p>
         <Show when={row().value}>{line => <p class="extension-description">{line()}</p>}</Show>
       </div>}</For>
       <Show when={sourceOpen()}><div class="extension-row">

@@ -116,8 +116,8 @@ const revealCause = (rail: ConnectedProject["rail"], path: string, id: string) =
   if (terminal) queueMicrotask(() => revealTerminal(rail, path, terminal));
 };
 
-const daemonExitText = ({ code, recovery, cause }: DaemonExit): string | null =>
-  recovery ? null : cause ?? copy.daemonExit(exitText(code === null ? { kind: "signal" } : { kind: "code", code }));
+const daemonExitText = ({ code, recovery, cause, reason }: DaemonExit): string | null =>
+  reason ? copy.daemonNotResponding : recovery ? null : cause ?? copy.daemonExit(exitText(code === null ? { kind: "signal" } : { kind: "code", code }));
 
 const stripTabOf = (tab: OpenTab, rail: ConnectedProject["rail"] | undefined, base: StripTab["base"], busy: boolean): StripTab => {
   const nodes = rail?.nodes ?? [];
@@ -146,7 +146,6 @@ const linkedWalk = (content: Extract<LinkContent, { kind: "pad" }>, path: string
 
 const RUNNING = new Set(["working", "needs-you", "blocked"]);
 
-// The fold helper loads after mount so Motion's layout projection stays out of the entry bundle (R3800).
 const documentMotion = (reducedMotion: Accessor<boolean>) => {
   const fold = new Promise<void>(whenIdle).then(() => import("./ui/fold")).then(({ foldMotion }) => foldMotion(document, reducedMotion));
 
@@ -166,9 +165,7 @@ export const App = (props: {
   prepareIdle?: ((project: ConnectedProject) => void) | undefined;
   initialShelfOpen?: boolean;
   observeTerminal?: ((project: string | null, id: string | null) => void) | undefined;
-  /** U410: the Toast sound; the webview's own by default. */
   chime?: Chime | undefined;
-  /** App-run draft authority; embedding callers may supply the same holder to surface owners. */
   drafts?: ReturnType<typeof createProjectDrafts>;
   guest?: Guest | undefined;
 }) => {
@@ -176,7 +173,6 @@ export const App = (props: {
 
     if (event.button !== 0 || event.ctrlKey) return;
 
-    // Crepe owns its selection while a formatting control runs.
     if (event.target instanceof Element && event.target.closest(".pad-rich-editor")) return;
 
     window.getSelection()?.removeAllRanges();
@@ -219,14 +215,11 @@ export const App = (props: {
   const tabsId = createUniqueId();
   const { focus, setFocus, menuFocus, visible } = createWindowFocus();
 
-  // U413: roundup is in front while its window has focus and is visible.
   const inFront = () => document.hasFocus() && document.visibilityState === "visible";
   const toasts = createToastQueue(inFront, untrack(() => props.chime) ?? webChime(), Date.now, createBusy()), writing = createWriting(inFront);
-  /** U6249d: a failure of OS integration (Dock badge, State alert, menu bar) is not the user's to act on; the log holds its cause and the screen shows nothing. */
   const hide = (cause: string) => logFailure(copy.osIntegrationLog, cause);
   const alerts = createStateAlerts(alert => props.app.stateAlert(alert), inFront, cause => { if (cause !== null) hide(cause); });
   const projectAlerts = createProjectAlerts();
-  // U348: a drag of files over the window; the Projects' regions hear the drops it lets through.
   const dropTargets = createDropTargets(props.app, { rail: () => railOf(projects.active() ?? ""), select: projects.select });
   onCleanup(dropTargets.start());
 
@@ -257,18 +250,15 @@ export const App = (props: {
   });
 
   const now = createNow(props.clock, isWorking, visible);
-  // Display demand must not enable the Worktree RPC cadence.
   const pollingNow = createMemo<number>((previous) => visible() && isWorking() ? now() : previous ?? untrack(now));
   const [jumpFailure, setJumpFailure] = createSignal<string | null>(null);
   const [windowFailure, setWindowFailure] = createSignal<string | null>(null);
-  // U5541: a failed publication read keeps its line; the menu bar's own refusals go to the log.
   const [menuBarFailure, setMenuBarFailure] = createSignal<string | null>(null);
   const railFailure = () => windowFailure() ?? (activeTab()?.exit ? activeTab()?.reopenFailure ?? daemonExitText(activeTab()!.exit!) : null) ?? (projects.tabs().length > 0 ? projects.failure() : null) ?? menuBarFailure();
   const railLine = dismissable(railFailure);
   const storageLine = dismissable(() => storageFailures().length > 0 ? storageCopy.failure(storageFailures()) : null);
   const capture = props.app.capture;
   onSettled(() => {
-    // U6249d: C1 retries twice, at 0.5 s and 2 s, then goes to the log.
     if (capture) void pRetry(() => capture.configure(appSettings().quickAddAnywhere || null), { retries: 2, minTimeout: 500, factor: 4 }).catch(error => hide(String(error)));
   });
   onCleanup(() => { void capture?.configure(null); });
@@ -287,7 +277,6 @@ export const App = (props: {
   let nativeHandler: Promise<(request: OpenRequest) => void> | undefined;
   const routeNativeOpen = (request: OpenRequest) => void nativeHandler?.then(handle => handle(request)).catch(error => failNative(String(error)));
   const owner = getOwner();
-  // The module can load after the App has gone; a gone App watches nothing.
   onSettled(() => {
     const app = props.app;
 
@@ -339,7 +328,6 @@ export const App = (props: {
 
   registerKeys({ kind: "app" }, [{ action: CHORDS["tab.reopen"], capture: () => ({ available: () => true, invoke: () => void projects.reopenClosed() }) }]);
 
-  // The quick-add press is a setting: the registration follows it.
   createEffect(() => chordsOf(CHORDS["todo.capture"]), chords => runWithOwner(owner, () => createRoot(dispose => {
     registerKeys({ kind: "app" }, [{
       action: CHORDS["todo.capture"],
@@ -362,7 +350,6 @@ export const App = (props: {
 
   createEffect(() => props.prepareIdle && activeConnection(), open => { if (open) untrack(() => props.prepareIdle?.(open)); });
 
-  // U370, U373, U4457: the Shelf's open state and open tab, kept per Project.
   const shelfElement = () => document.querySelector<HTMLElement>(".shelf");
   const frame = createShelfFrame(projects.active, props.reducedMotion, () => void shelfElement()?.offsetWidth, props.initialShelfOpen ?? false);
 
@@ -374,7 +361,6 @@ export const App = (props: {
 
   const widths = createWidths(projects.active);
 
-  // U6228: the Rail folds to a strip of Workstream marks; focus follows the control the user pressed, and `⌘K R` toggles it.
   const railSlide = createRailSlide(widths, () => props.reducedMotion());
 
   registerKeys({ kind: "leader" }, [{ action: LEADER["leader.rail"], capture: () => ({
@@ -385,7 +371,6 @@ export const App = (props: {
   const railPeeking = createRailPeek(widths.collapsed, () => document.querySelector(".rail"));
   const shelfTabs = createShelfTabs(frame);
   const shelfFocus = shelfKeys({ frame, shelf: shelfElement, connection: activeConnection });
-  // U6224: the bar tabs promote through their own click; counting their press as use would let that click close what it just opened.
   createEdgePeek({ edge: "trailing", region: shelfElement, state: frame, promote: (target) => { if (!target.closest(".shelf-tabs")) frame.promote(); } });
 
   const views = [
@@ -417,13 +402,11 @@ export const App = (props: {
     } else captureActions(menuFocus()).find(action => action.value === command && action.available())?.run();
   })));
 
-  // FS5979a: one sheet, and only with a Project open; a second request while it is open changes nothing.
   const [forkOpen, setForkOpen] = createSignal(false);
   const [forkAsked, setForkAsked] = createSignal(false);
   onCleanup(untrack(() => props.app.onForkSheet(() => { if (projects.tabs().length > 0) { setForkAsked(true); setForkOpen(true); } })));
   const forkSources = () => projects.tabs().map(tab => ({ path: tab.project.path, name: tab.project.name, nodes: railOf(tab.project.path)?.nodes ?? [] }));
 
-  /** U181, U180: that Project opens and the first cause of its mark is reached by its own route: an Agent's row selected, a Terminal's Bubble, an exit's `Reopen`. */
   const jumpTo = (path: string) => {
     const rail = railOf(path);
     const first = stripTabs().find(tab => tab.path === path)?.causes[0];
@@ -434,7 +417,6 @@ export const App = (props: {
     if (rail && first?.kind === "terminal") revealCause(rail, path, first.id);
   };
 
-  // U5232e: a click on a State alert opens that Agent in its Project, as a click on its Rail row does.
   onCleanup(untrack(() => props.app.onStateAlertClicked(agent => {
     const path = [...connections().keys()].find(each => railOf(each)?.nodes.some(node => node.id === agent));
 
@@ -453,9 +435,8 @@ export const App = (props: {
     arrival: projects.arrival, focusPane, notice: jumpFailure, openObject: (url, surface) => routeNativeOpen({ kind: "link", url, surface }), over: active => <ResumeBar notify={toasts.notify} active={active} projects={() => connectedEntries(connections()).map(([, connection]) => connection)} />, header: active => <LinksHeader active={active} />,
   });
 
-  // U7314g: the window's failures show in the Toast queue this component provides, so the queue is passed, not read from context.
   createMessageToast({ started: true, get message() { return railLine.message(); }, dismiss: railLine.dismiss, get recover() { return projects.readFailure() && projects.tabs().length > 0 && !windowFailure() && !activeTab()?.exit ? { run: () => projects.reload() } : undefined; },
-    get action() { return <Show when={activeTab()?.exit && !activeTab()?.exit?.recovery}><Reopen onReopen={() => void projects.reopen(activeTab()!.project.path)} busy={projects.reopening()} /></Show>; } }, toasts);
+    get action() { return <Show when={activeTab()?.exit && !activeTab()?.exit?.recovery}><Reopen onReopen={() => void projects.reopen(activeTab()!.project.path)} busy={projects.reopening()} stuck={activeTab()?.exit?.reason === "stuck"} /></Show>; } }, toasts);
 
   createMessageToasts(keys, path => {
     const failure = () => connectionOf(path)?.rail.commandFailure;

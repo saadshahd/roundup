@@ -1,7 +1,3 @@
-//! LH1–LH4: each Agent's link set for its header. At a turn stop an adapter reads the turn text;
-//! text that may hold a link runs one model call, and an accepted answer replaces the Agent's
-//! set. Vendor-neutral: the adapter owns the transcript and the call.
-
 use async_trait::async_trait;
 use contracts::links::{LinkSet, LinksEvent};
 use contracts::{Actor, EventData};
@@ -14,14 +10,11 @@ use std::{
 
 use crate::{Shared, claude_code};
 
-/// The one model call: the links the turn text holds, given the Agent's last set.
 #[async_trait]
 pub trait LinksModel: Send + Sync {
-    /// An answer that does not parse as a `LinkSet`, or a call that fails, is an `Err`.
     async fn links(&self, text: &str, last: &LinkSet) -> Result<LinkSet, String>;
 }
 
-/// No model: every call fails. The default of a test `Shared`.
 #[cfg(test)]
 pub(crate) struct Absent;
 
@@ -33,17 +26,13 @@ impl LinksModel for Absent {
     }
 }
 
-/// LH4: the last set of each Agent, and how far each Agent's transcript has been read.
 #[derive(Default)]
 pub(crate) struct Links {
-    /// LH30: the App's `Links header` preference, kept as Off so a Daemon that was never told reads On.
     header_off: std::sync::atomic::AtomicBool,
     sets: Mutex<HashMap<String, LinkSet>>,
     read: Mutex<HashMap<String, (PathBuf, u64)>>,
 }
 
-/// TR8929c: the transcript and offset an Agent's last links read ended at, kept with the Agent so a
-/// restart reads only after it.
 #[derive(Serialize, Deserialize)]
 struct Cursor {
     path: PathBuf,
@@ -73,7 +62,6 @@ impl Cursor {
         ) else {
             return;
         };
-        // A cursor that cannot be written only costs the next restart a bounded read.
         let _ = crate::launch_files::replace_file(&file, &value);
     }
 }
@@ -88,7 +76,6 @@ impl Links {
             .unwrap_or_default()
     }
 
-    /// The set lives as long as the Agent's record.
     pub(crate) fn forget(&self, id: &str) {
         self.sets
             .lock()
@@ -100,7 +87,6 @@ impl Links {
             .remove(id);
     }
 
-    /// The turn text since this Agent's last stop, and the cursor moved past it.
     fn turn_text(&self, dir: &Path, id: &str, path: PathBuf) -> String {
         let mut read = self.read.lock().unwrap_or_else(|e| e.into_inner());
         let known = match read.get(id) {
@@ -119,11 +105,8 @@ impl Links {
     }
 }
 
-/// LH17: the most lines `links.log` keeps.
 const LOG_LINES: usize = 200;
 
-/// SN3: the cause a line names: the child's first stderr line, never an exit status alone. `None`
-/// for an empty cause, which is no failure.
 fn named_cause(cause: &str) -> Option<String> {
     let cause = cause.split_whitespace().collect::<Vec<_>>().join(" ");
     if cause.is_empty() {
@@ -144,15 +127,12 @@ fn named_cause(cause: &str) -> Option<String> {
     })
 }
 
-/// The `x<n>` count a line ends with, and the line without it.
 fn counted(line: &str) -> (&str, usize) {
     line.rsplit_once(" x")
         .and_then(|(rest, n)| Some((rest, n.parse().ok()?)))
         .unwrap_or((line, 1))
 }
 
-/// SN2, SN3: log one failure of `id` as a line of the log at `path`, on stderr too. The same cause
-/// as the log's last line, for the same Agent, rewrites that line with a count and the latest time.
 pub(crate) fn log_failure(path: &Path, id: &str, name: &str, effect: &str, cause: &str) {
     let Some(cause) = named_cause(cause) else {
         return;
@@ -197,9 +177,7 @@ impl Links {
 }
 
 impl Shared {
-    /// LH1: at an Agent's Stop, read the turn text and, for link-like text, run the call off every
-    /// lock. A turn that runs no call, a failed call or an unparsable answer keeps the set and
-    /// emits nothing (LH4); the log says why a call failed.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) fn read_links(&self, id: &str, payload: &serde_json::Value) {
         let seen = crate::hooks::see(payload);
         let (Some(path), "Stop") = (seen.transcript, seen.name) else {
@@ -252,8 +230,6 @@ impl Shared {
 }
 
 impl Shared {
-    /// LH17: the failed call's time, the Agent's id and name and the cause, on stderr and as a
-    /// line of `links.log` in the state directory. None of the turn text is in it.
     pub(crate) fn log_links_failure(&self, id: &str, cause: &str) {
         let name = self.rail().name_or_gone(id).unwrap_or_default();
         log_failure(

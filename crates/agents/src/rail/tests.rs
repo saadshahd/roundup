@@ -48,7 +48,6 @@ fn u2875c_each_reservation_write_rolls_back_without_a_partial_rail_entry() {
         rail.db.execute_batch(failure).unwrap();
         assert!(rail.reserve_closed("failed", "hidden").is_err());
         assert!(rail.tree().unwrap().is_empty());
-        // A reopen refuses a schema that differs from the migrations' (N5420a).
         rail.db.execute_batch("DROP TRIGGER fail").unwrap();
         drop(rail);
         let mut rail = Rail::open(&dir.path().join("agents.db")).unwrap();
@@ -69,7 +68,6 @@ fn u2875c_final_commit_failure_keeps_both_nodes_unpublished() {
         "/project",
     )
     .unwrap();
-    // A deferred FK failure happens at COMMIT, after every publication statement ran.
     rail.db.execute_batch("PRAGMA foreign_keys=ON;
         CREATE TABLE commit_guard (source TEXT REFERENCES closed_sources(source) DEFERRABLE INITIALLY DEFERRED);
         CREATE TRIGGER fail AFTER UPDATE OF published ON closed_sources WHEN NEW.published=1
@@ -84,7 +82,6 @@ fn u2875c_final_commit_failure_keeps_both_nodes_unpublished() {
         rail.has_conversation(crate::rail::agent_id(&agent).unwrap())
             .is_err()
     );
-    // A reopen refuses a schema that differs from the migrations' (N5420a).
     rail.db
         .execute_batch("DROP TRIGGER fail; DROP TABLE commit_guard;")
         .unwrap();
@@ -294,10 +291,6 @@ fn a6_removing_a_node_closes_the_gap_among_its_siblings() {
     assert_eq!(rest, [("a", 0), ("c", 1)]);
 }
 
-/// A16: moving a Workstream's children and deleting the Workstream are one transaction. A trigger
-/// that only rejects the delete (the updates `place` runs are untouched) tells this apart
-/// from a mutant that commits the move before deleting in a second transaction: there, the
-/// move would survive even though the delete failed.
 #[test]
 fn a16_a_groups_delete_failing_after_a_successful_move_rolls_both_back() {
     let (_dir, mut rail) = rail();
@@ -323,7 +316,6 @@ fn a16_a_groups_delete_failing_after_a_successful_move_rolls_both_back() {
     assert_eq!(found.parent.as_deref(), Some(group.id.as_str()));
 }
 
-/// U6550c: the App reads `apps/desktop/src/rail/placement.json` to show only drops the Daemon takes; it agrees with `check_parent` for every kind pair.
 #[test]
 fn u6550c_placement_table_is_check_parent() {
     let table: serde_json::Value = serde_json::from_str(include_str!(
@@ -359,7 +351,6 @@ fn u6550c_placement_table_is_check_parent() {
             );
         }
     }
-    // "chain": a Workstream under a Group takes it only while every ancestor of that Group is a Group.
     let (_dir, mut rail) = rail();
     let workstream = make(&mut rail, NodeKind::Workstream, "holder");
     let group = make(&mut rail, NodeKind::Group, "inner");
@@ -400,20 +391,8 @@ fn mc13_an_agent_records_its_machine_across_a_reopen() {
     let (dir, mut rail) = rail();
     let new = |name, machine| super::NewAgent {
         name,
-        parent: None,
-        work: None,
-        start_attribution: None,
-        visibility: contracts::agent::RailVisibility::default(),
-        spawn_prompt: None,
-        spawner: None,
-        role: None,
-        engine: None,
-        model: None,
-        effort: None,
-        route_reason: None,
-        mode_prompt: None,
-        pin: None,
         machine,
+        ..Default::default()
     };
     let remote = rail.insert_agent(new("remote", Some("build-box"))).unwrap();
     let local = rail.insert_agent(new("local", None)).unwrap();

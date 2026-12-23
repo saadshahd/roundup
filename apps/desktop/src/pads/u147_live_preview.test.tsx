@@ -20,7 +20,6 @@ describe("u147 the Pad is one live-preview surface", () => {
     fireEvent.focusOut(field);
     connected.padCentre.close();
 
-    // Observe past the autosave deadline: closing must cancel the timer too.
     await vi.advanceTimersByTimeAsync(1000);
     expect(writes(app.calls)).toHaveLength(1);
   });

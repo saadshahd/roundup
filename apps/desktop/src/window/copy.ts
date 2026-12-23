@@ -6,7 +6,6 @@ export const linkCopy = {
   walkFinished: (pad: string, link: string) => `The user finished the walk of the Pad ${pad}: ${link}`,
   /** @prose */
   notOpened: (url: string, cause: string) => `link not opened: ${url}: ${cause}`,
-  /** The digest the Daemon hashes a Project path with; not shown. */
   keyDigest: "SHA-256",
   /** @prose */
   noOwner: "no running Project owns it",
@@ -80,6 +79,7 @@ export const copy = {
   todos: sharedCopy.todos,
   pads: sharedCopy.pads,
   reopen: sharedCopy.reopen,
+  stopStuckDaemon: "Stop the stuck Daemon and open",
   /** @prose */
   projectStartRecovery: (name: string, stage: string, cause: string) => `${name}: ${stage} failed: ${cause}. Inspect it before retrying.`,
   openProjectUnknown: "Outcome unknown",
@@ -91,7 +91,7 @@ export const copy = {
   /** @prose */
   projectStartFailed: (path: string, id: string, stage: string, cause: string) => `${path}: row ${id} was created; ${stage} failed: ${cause}. Inspect it before retrying.`,
   close: sharedCopy.close,
-  closeShelf: sharedCopy.closeShelf,
+  closeShelf: "Close the Bench",
   maximise: sharedCopy.maximise,
   restore: sharedCopy.restore,
   newAgent: sharedCopy.newAgent,

@@ -160,6 +160,7 @@ fn osw3_a_listing_spawns_no_git_per_changed_file() {
             spawned("git hash-object") - before.1,
         )
     };
+    spawns(1);
     let few = spawns(1);
     let many = spawns(9);
     assert_eq!(few, many, "rev-parse and hash-object children per listing");
@@ -186,6 +187,7 @@ fn slow_git(bin: &Path, marker: &Path) -> Git {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn osw4_a_signal_reading_git_never_holds_up_the_lookup_every_terminal_write_makes() {
     let bin = tempfile::tempdir().unwrap();
     let marker = bin.path().join("slow");

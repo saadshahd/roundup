@@ -1,17 +1,8 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/child_run.rs"]
-mod child_run;
-#[path = "support/door_terminals.rs"]
-mod door_terminals;
+#[path = "support/mode_engines.rs"]
+mod mode_engines;
 #[path = "support/mode_prompt.rs"]
 mod mode_prompt;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+use crate::{child_run, door_terminal, door_terminals, idle, rupd_harness, user_steer};
 use child_run::BOUND;
 use door_terminals::{order_child, recorded_bytes};
 
@@ -20,16 +11,10 @@ use rpc::Client;
 use serde_json::json;
 use std::time::Duration;
 
-#[path = "support/idle.rs"]
-mod idle;
 use idle::idle;
 
-#[path = "support/user_steer.rs"]
-mod user_steer;
 use user_steer::user_steer;
 
-#[path = "support/door_terminal.rs"]
-mod door_terminal;
 use door_terminal::door_terminal;
 
 #[tokio::test]

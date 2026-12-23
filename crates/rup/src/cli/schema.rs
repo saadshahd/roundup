@@ -34,6 +34,9 @@ impl Field {
         if self.name == "extraDirs" {
             return "dir".to_owned();
         }
+        if self.name == "names" {
+            return "name".to_owned();
+        }
         kebab(&self.name)
     }
 }
@@ -84,6 +87,16 @@ pub(super) fn kind_of(node: &Value, root: &Value) -> (Kind, bool) {
         nullable |= !nulls.is_empty();
         if let [only] = rest[..] {
             return (kind_of(only, root).0, nullable);
+        }
+        let id_like = !rest.is_empty()
+            && rest.iter().all(|branch| {
+                matches!(
+                    branch.get("type").and_then(Value::as_str),
+                    Some("string" | "integer")
+                )
+            });
+        if id_like {
+            return (Kind::Text(Vec::new()), nullable);
         }
         let choices: Option<Vec<String>> = rest
             .iter()
@@ -239,11 +252,21 @@ pub(super) fn fields_of(schema: &JsonObject) -> Vec<Field> {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            let (sample, object) = match kind {
+            let (sample, object) = match &kind {
                 Kind::Json => (
                     Some(sample_of(node, &root, name).to_string()),
                     is_object(node, &root),
                 ),
+                Kind::Array(item) if **item == Kind::Json => {
+                    let items = resolve(node, &root).get("items");
+                    match items.filter(|items| is_object(items, &root)) {
+                        Some(items) => (
+                            Some(Value::Array(vec![sample_of(items, &root, name)]).to_string()),
+                            false,
+                        ),
+                        None => (None, false),
+                    }
+                }
                 _ => (None, false),
             };
             Field {

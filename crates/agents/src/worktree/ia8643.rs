@@ -1,4 +1,3 @@
-//! IA8643a and IA8643b: reads skip the writers' turn, and a queued write's bound starts with it.
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,8 +9,6 @@ struct Fixture {
     git: Git,
 }
 
-/// A `git` wrapper on `PATH`: a `worktree remove` or `branch` waits while `hold` exists, then
-/// for `pause` seconds, and logs when it starts and ends; every other command reaches real git.
 fn fixture(pause: &str) -> Fixture {
     let tools = tempfile::tempdir().unwrap();
     let real = String::from_utf8(
@@ -61,6 +58,7 @@ fn worktree(f: &Fixture, id: &str) -> Worktree {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn ia8643a_a_status_read_answers_while_a_removal_holds() {
     let f = fixture("0");
     let (gone, other) = (worktree(&f, "gone"), worktree(&f, "other"));
@@ -92,6 +90,7 @@ fn ia8643a_a_status_read_answers_while_a_removal_holds() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn ia8643a_two_writes_still_run_in_turn() {
     let f = fixture("0.3");
     let writers: Vec<_> = ["one", "two"]
@@ -112,6 +111,7 @@ fn ia8643a_two_writes_still_run_in_turn() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn ia8643b_a_queued_removal_spends_its_bound_only_while_it_runs() {
     let f = fixture("0.5");
     let git = f.git.clone().with_bound(Duration::from_secs(2));
@@ -139,6 +139,7 @@ fn ia8643b_a_queued_removal_spends_its_bound_only_while_it_runs() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn ia8643e_ten_large_worktrees_are_gone_within_ten_seconds() {
     let f = fixture("0.5");
     std::fs::write(f.dir.path().join(".git/info/exclude"), "target\n").unwrap();

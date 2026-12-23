@@ -1,12 +1,9 @@
-//! U7186a, U2540a: the reads the Changes view makes of an Agent's files: what it owns against its
-//! default branch, and one file compared with its Base.
-
 use super::*;
 use crate::worktree::WorktreeError;
 use contracts::agent::{CompareTarget, OwnedGroupKey};
 
 impl Agents {
-    /// U7186a: what the Agent's recorded file writes leave changed against the default branch.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn owned_changes(
         &self,
         id: &str,
@@ -32,7 +29,6 @@ impl Agents {
         Ok(contracts::agent::OwnedChanges { groups })
     }
 
-    /// HU19: the branch a CI Agent pushed, which its Changes read in place of a Worktree.
     fn ci_branch(&self, id: &str) -> Result<Option<String>, RpcError> {
         Ok(match self.shared.node(id)?.role {
             contracts::agent::Role::Agent(agent) => agent
@@ -42,18 +38,15 @@ impl Agents {
         })
     }
 
-    /// LH25: the folder of a Rail node.
     pub(super) async fn dir_of(&self, id: &str) -> Result<String, RpcError> {
         self.shared.dir_of(id).await
     }
 
-    /// The absolute paths the Agent's file-writing tool calls recorded.
     pub(super) fn recorded_edits(&self, id: &str) -> Result<Vec<String>, RpcError> {
         self.shared.recorded_edits(id)
     }
 
-    /// U2540a: read one comparison within the assigned Worktree, or (U7853a) within the checkout
-    /// of the owned `group`, which an Agent with no Worktree is read through.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn compare_file(
         &self,
         id: &str,
@@ -95,8 +88,7 @@ impl Agents {
 }
 
 impl Shared {
-    /// LH25: the folder of a Rail node: its Worktree record, else the linked git worktree of its
-    /// newest recorded write, else the Project folder.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn dir_of(&self, id: &str) -> Result<String, RpcError> {
         if let Some(worktree) = self.node(id)?.worktree() {
             return Ok(worktree.path);
@@ -112,7 +104,6 @@ impl Shared {
             .into_owned())
     }
 
-    /// U8041a: the recorded edits with the start commit of each checkout they sit in.
     pub(crate) fn recorded_writes(
         &self,
         id: &str,

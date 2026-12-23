@@ -9,7 +9,7 @@ use tokio::net::unix::pipe::Sender;
 use tokio::net::{UnixListener, UnixStream};
 
 const SHUTDOWN_BOUND: Duration = Duration::from_secs(6);
-const LOCK_WAIT: Duration = Duration::from_secs(3);
+const LOCK_WAIT: Duration = Duration::from_secs(9);
 
 pub fn start() -> io::Result<()> {
     let begun = std::time::Instant::now();
@@ -17,6 +17,7 @@ pub fn start() -> io::Result<()> {
     let started = std::sync::atomic::AtomicUsize::new(0);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(workers)
+        .max_blocking_threads(agents::lane::BLOCKING_THREADS)
         .thread_name_fn(move || {
             let n = started.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if n < workers {
@@ -53,7 +54,8 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
         .first()
         .map_or_else(std::env::current_dir, |dir| Ok(PathBuf::from(dir)))?;
     let data = crate::data::data_dir()?;
-    let _project_lock = match crate::data::lock_project(&data, &project, LOCK_WAIT) {
+    let path = rpc::socket_path()?;
+    let _project_lock = match crate::data::lock_project(&data, &project, &path, LOCK_WAIT) {
         Ok(lock) => lock,
         Err(err) => {
             let _ = writeln!(io::stderr(), "rupd: refusing to start: {err}");
@@ -135,7 +137,6 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
         }
     }
 
-    let path = rpc::socket_path()?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -160,6 +161,16 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
     } else {
         None
     };
+    let watchdog = crate::watchdog::Watchdog::start(
+        daemon.agents.locks(),
+        daemon
+            .observers
+            .hang_bound
+            .unwrap_or(crate::watchdog::BOUND),
+    )?;
+    if let Some(gate) = daemon.observers.rail_gate.clone() {
+        crate::observers::hold_rail_at_gate(gate, Arc::clone(&daemon.agents));
+    }
     let daemon = Arc::new(daemon);
     daemon.start_idle_end();
     daemon.start_limits();
@@ -197,8 +208,11 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
                     io::Error::new(io::ErrorKind::TimedOut, "startup notification timed out")
                 })??;
         }
-        let stdin_closed =
-            tokio::task::spawn_blocking(|| io::copy(&mut io::stdin().lock(), &mut io::sink()));
+        let stdin_closed = tokio::task::spawn_blocking(move || {
+            let closed = io::copy(&mut io::stdin().lock(), &mut io::sink());
+            watchdog.stdin_closed();
+            closed
+        });
         tokio::select! {
             served = crate::serve(listener, Arc::clone(&daemon), watchers) => {
                 by = contracts::agent::EndedBy::DaemonRestart;

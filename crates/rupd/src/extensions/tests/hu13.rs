@@ -1,5 +1,3 @@
-//! HU13: `$.ci.start` is for an Extension granted `ci`, and a public repo is refused.
-
 use std::time::Duration;
 
 use contracts::extension::{ApproveParams, Capability, SetOnParams};
@@ -30,6 +28,7 @@ fn manifest(granted: Vec<Capability>) -> super::super::manifest::Manifest {
         dir: "hum".into(),
         granted,
         settings: Vec::new(),
+        app_wide: false,
         description: None,
         commands: Vec::new(),
         version: None,
@@ -185,8 +184,6 @@ fn ci_payload(hold: &str) -> contracts::ci::CiPayload {
     }
 }
 
-/// A Daemon whose Project is a git clone of a bare origin, and whose `gh` is a fake; `hold` 5 has a
-/// CI run with the first report `777` when `reported`.
 fn ci_daemon(
     root: &std::path::Path,
     bin: &std::path::Path,

@@ -7,11 +7,9 @@ import type { OutputMessage, OutputSubscription } from "../app/seam";
 import type { ConnectedProject } from "../state/connectedProject";
 import { isDoor } from "../state/doorNode";
 
-/** One Terminal's output subscription that exists only to learn that bytes came: the first one ends it. */
 type Watch = { open: boolean; subscription: OutputSubscription | null };
 
 export type Watches = {
-  /** U6249b: subscribing is a read, so it retries like one; a subscription nobody wants any more ends the retries (`null`). */
   subscribe(id: string, listener: (message: OutputMessage) => void, wanted: () => boolean): Promise<OutputSubscription | null>;
   stop(id: string): Promise<void>;
   watching(id: string): boolean;
@@ -27,12 +25,10 @@ type Deps = {
   connected: ConnectedProject;
   exited: (id: string) => boolean;
   streaming: (id: string) => boolean;
-  /** The offset up to which a Terminal's output was shown, kept when its stream is released. */
   shownTo: { get(id: string): number | undefined };
   disposed: () => boolean;
 };
 
-/** U6119c: a plain Terminal no one is streaming is watched until output arrives, and then it is unseen. */
 export const createWatches = ({ connected, exited, streaming, shownTo, disposed }: Deps): Watches => {
   const { app, rail } = connected;
   const watches = new Map<string, Watch>();
@@ -40,7 +36,6 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
   const [unseenIds, setUnseen] = createStore<Record<string, true | undefined>>({});
 
   const markUnseen = (id: string, on: boolean): void => {
-    // U6119c: a Workstream child's Terminals, its own and those it owns, draw no unseen output.
     const owner = rail.terminals().find((terminal) => terminal.id === id)?.owner;
 
     if (on && rail.nodes.some((node) => ((isDoor(node) && node.terminal_id === id) || node.id === owner) && isWorkstreamChild(rail.nodes, node))) return;
@@ -65,7 +60,6 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
     }
   };
 
-  /** The first try is made at once and counts as the read's first attempt, so a subscription that works is placed with no extra wait. */
   const subscribe: Watches["subscribe"] = (id, listener, wanted) => {
     if (!wanted() || refusedForNoId("terminal.output", id)) return Promise.resolve(null);
 
@@ -80,7 +74,6 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
     }));
   };
 
-  /** Bytes the watch missed between the stream's release and its own start (`offset` past `shownTo`) count as unseen too. */
   const start = (id: string): void => {
     const watch: Watch = { open: true, subscription: null };
     const seen = shownTo.get(id);
@@ -111,13 +104,11 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
       } catch (thrown) {
         if (!(thrown instanceof Error)) throw thrown;
 
-        // The watch only learns that bytes came: nothing here is the user's to act on.
         if (watch.open) console.warn(appCopy.terminalOutputNotWatched(thrown.message));
       }
     })();
   };
 
-  /** A plain Terminal no one is streaming gets a watch until it is unseen; a Door's or Agent's Terminal, an exited one and one already unseen get none. */
   const plan = () => {
     const panes = new Set(rail.nodes.flatMap((node) => isDoor(node) && node.terminal_id !== null ? [node.terminal_id] : []));
     const wanted = new Set(rail.terminals().filter((terminal) => !panes.has(terminal.id)).map((terminal) => terminal.id));

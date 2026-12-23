@@ -1,16 +1,21 @@
 import { flush } from "solid-js";
-import { projectMenu } from "./menuProbe";
 import type { SubscribeParams } from "@contracts/SubscribeParams";
 import type { Event as DaemonEvent } from "@contracts/Event";
 import type { RpcMethodName, RpcMethods } from "@contracts/methods";
 import { isDoor } from "../state/doorNode";
 import { OWN_CONTRACT } from "../app/contractMatch";
-import * as v from "valibot";
-import { RpcError, appSettingsPageSchema } from "../app/seam";
-import { menuProbe, probeQuestion, probeRemovalQuestion, questionProbe } from "./menuProbe";
+import { RpcError } from "../app/seam";
+import { menuProbe, probeQuestion, probeRemovalQuestion, questionProbe, hostCommandSeam } from "./menuProbe";
 import type { ActionRequest, ActionReply, ProjectCalls, AppSeam, RemovalQuestion, RemovalAnswer, NativeOpen, NativeQuestion, DaemonExit, DaemonExited, FileDrop, MenuItem, OpenTarget, EditorChoice, UpdateFacts, EarlierVersion, UpdateProgress, OutputMessage, PastedImage, Project, StateAlert, MenuBar, MenuBarAction } from "../app/seam";
 
 const CONFLICT = -32003;
+
+const GLOBAL_SETTINGS = new Set<string>(["daemon.getNaming", "daemon.setNaming", "daemon.getReporting", "daemon.setReporting"]);
+
+const withoutProject = (app: FakeApp): FakeApp => ({
+  ...app,
+  rpc: (method, params) => GLOBAL_SETTINGS.has(method) ? app.rpc(method, params) : Promise.reject(new RpcError(CONFLICT, "Open a Project first")),
+});
 
 const METHOD_NOT_FOUND = -32601;
 
@@ -193,6 +198,7 @@ export type FakeApp = AppSeam & {
   clickStateAlert(agent: string): void;
   /** The first open Project (setting it makes it the only one open), or the error `open_project` fails with. */
   opened: { project: Project | null; failure: RpcError | null };
+  stoppedDaemons: string[];
   /** Opens another Project beside those open, as `open_project` does, and returns its name and path. */
   add(path: string, name?: string): Project;
   /** The fake Daemon of one open Project: `app` itself for the first, and one with its own calls, handlers, events for any other (S8). */
@@ -342,6 +348,7 @@ export const createFakeApp = (): FakeApp => {
     menuLabels: () => (app.shownMenus.at(-1)?.items ?? []).map((item) => item.label),
     saveImageFailure: null,
     savedImagePath: "/Users/me/Library/Caches/roundup-pasted/pasted-1-abcd1234.png",
+    stoppedDaemons: [],
     opened: {
       get project() {
         return open[0] ?? null;
@@ -412,6 +419,10 @@ export const createFakeApp = (): FakeApp => {
       open = open.filter((project) => project.path !== path);
       exited.delete(path);
     },
+    stopStuckDaemon: async (path) => {
+      app.stoppedDaemons.push(path);
+      app.opened.failure = null;
+    },
     renameProject: async (path, name, base) => {
       if (!open.some((project) => project.path === path)) throw new RpcError(CONFLICT, `${path} is not open`);
 
@@ -447,6 +458,7 @@ export const createFakeApp = (): FakeApp => {
         add: app.add,
         openProject: app.openProject,
         closeProject: app.closeProject,
+        stopStuckDaemon: app.stopStuckDaemon,
         renameProject: app.renameProject,
         of: app.of,
         forProject: app.forProject,
@@ -484,7 +496,7 @@ export const createFakeApp = (): FakeApp => {
 
       return other;
     },
-    forProject: (path) => app.of(path),
+    forProject: (path) => path === "" ? withoutProject(app) : app.of(path),
     removalQuestions: [],
     answerRemoval: undefined,
     askRemoval: async question => {
@@ -674,42 +686,7 @@ export const createFakeApp = (): FakeApp => {
 
       return () => dropListeners.delete(listener);
     },
-    selectProjectMenu: async (path, items) => { projectMenu.path = path; projectMenu.items = items ?? []; },
-    onProjectPage: (listener) => {
-      const receive = (event: Event) => { if (event instanceof CustomEvent) listener(event.detail); };
-
-      window.addEventListener("open-project-page", receive);
-
-      return () => window.removeEventListener("open-project-page", receive);
-    },
-    forkBranch: async () => "fork",
-    forkColour: async () => null,
-    forkMake: async () => {},
-    forkList: async () => [],
-    forkRename: async () => {},
-    forkRecolour: async () => {},
-    onForkSheet: (listener) => {
-      window.addEventListener("open-fork-sheet", listener);
-
-      return () => window.removeEventListener("open-fork-sheet", listener);
-    },
-    onFeedback: (listener) => {
-      window.addEventListener("open-feedback", listener);
-
-      return () => window.removeEventListener("open-feedback", listener);
-    },
-    onDockReopen: (listener) => {
-      window.addEventListener("dock-reopen", listener);
-
-      return () => window.removeEventListener("dock-reopen", listener);
-    },
-    onAppSettings: (listener) => {
-      const receive = (event: Event) => listener(v.parse(appSettingsPageSchema, event instanceof CustomEvent ? event.detail : undefined) ?? null);
-
-      window.addEventListener("open-app-settings", receive);
-
-      return () => window.removeEventListener("open-app-settings", receive);
-    },
+    ...hostCommandSeam,
     onDaemonExited: (listener) => {
       exitListeners.add(listener);
 

@@ -1,6 +1,7 @@
 import { createSignal, untrack, For, onSettled, Show } from "solid-js";
 import type { EnginesStatus } from "@contracts/engines/EnginesStatus";
 import type { EngineRow } from "@contracts/engines/EngineRow";
+import type { JSX } from "@solidjs/web";
 import type { App } from "../app/seam";
 import { failureOf } from "../app/failureOf";
 import { createMessageToast } from "../ink/messageToast";
@@ -9,6 +10,7 @@ import { BusyButton } from "../ui/BusyButton";
 import { Disclosure } from "../ui/Disclosure";
 import { Progress } from "../ui/Progress";
 import { Switch } from "../ui/Switch";
+import { Sortable } from "../ui/sortable";
 import { copy } from "./copy";
 import { SettingsGroup } from "./SettingsShell";
 
@@ -33,8 +35,8 @@ const Body = (props: { row: EngineRow }) => (
   </Show>
 );
 
-export const EnginesSettings = (props: { app: App }) => {
-  const calls = () => untrack(() => props.app.forProject(""));
+export const EnginesSettings = (props: { app: App; project: string }) => {
+  const calls = () => untrack(() => props.app.forProject(props.project));
   const [status, setStatus] = createSignal<EnginesStatus | null>(null);
   const [failure, setFailure] = createSignal<string | null>(null);
   const [reading, setReading] = createSignal(false);
@@ -63,6 +65,39 @@ export const EnginesSettings = (props: { app: App }) => {
 
   createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => setFailure(null) });
 
+  const [moved, setMoved] = createSignal("");
+
+  const reorder = async (ids: string[], engine: string) => {
+    const current = status();
+    const row = current?.engines.find(own => own.engine === engine);
+
+    if (!current || !row) return;
+
+    const order = [...ids, ...current.engines.filter(own => !ids.includes(own.engine)).map(own => own.engine)];
+    const message = await failureOf(() => calls().rpc("engines.setOrder", { order }));
+
+    if (message !== null) return setFailure(message);
+
+    await take(() => calls().rpc("engines.status", null));
+    setMoved(copy.enginesMoved(row.label, order.indexOf(engine) + 1, order.length));
+  };
+
+  const step = (event: KeyboardEvent, ids: string[], engine: string) => {
+    const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+    const from = ids.indexOf(engine);
+    const to = from + by;
+
+    if (!event.altKey || by === 0 || to < 0 || to >= ids.length) return;
+
+    event.preventDefault();
+
+    const next = [...ids];
+
+    next.splice(from, 1);
+    next.splice(to, 0, engine);
+    void reorder(next, engine);
+  };
+
   const labelOf = (engine: string) => status()?.engines.find(row => row.engine === engine)?.label ?? engine;
 
   return <Show when={status()}>{current => <>
@@ -76,14 +111,30 @@ export const EnginesSettings = (props: { app: App }) => {
           <p class="settings-hint">{pick().why}</p>
         </>}</Show>
       </div>
-      <For each={current().engines}>{row => <div class="settings-engine-row" role="group" aria-label={row.label}>
-        <div class="settings-engine-head">
-          <span class="settings-engine-name">{row.label}</span>
-          <span class="settings-engine-plan">{row.plan}</span>
-          <Switch checked={row.on} disabled={!row.installed} onCheckedChange={on => void turn(row.engine, on)}><span class="settings-visually-hidden">{copy.enginesSwitch(row.label)}</span></Switch>
-        </div>
-        <Body row={row} />
-      </div>}</For>
+      {(() => {
+        const movable = () => current().engines.filter(row => !row.free);
+        const ids = () => movable().map(row => row.engine);
+
+        const card = (row: EngineRow, handle?: JSX.Element) => <>
+          <div class="settings-engine-head">
+            {handle}
+            <span class="settings-engine-name">{row.label}</span>
+            <span class="settings-engine-plan">{row.plan}</span>
+            <Switch checked={row.on} disabled={!row.installed} onCheckedChange={on => void turn(row.engine, on)}><span class="settings-visually-hidden">{copy.enginesSwitch(row.label)}</span></Switch>
+          </div>
+          <Body row={row} />
+        </>;
+
+        return <>
+          <Sortable.Root plain ids={ids()} onOrderChange={(next, engine) => void reorder(next, engine)}>
+            <For each={movable()}>{(row, at) => <Sortable.Item id={row.engine} index={at()}>{sort => <div class="settings-engine-row" role="group" aria-label={row.label} ref={sort.ref}>
+              {card(row, <button type="button" class="settings-engine-handle" aria-label={copy.enginesMove(row.label)} ref={sort.handleRef} onKeyDown={event => step(event, ids(), row.engine)}><Icon name="equal" /></button>)}
+            </div>}</Sortable.Item>}</For>
+          </Sortable.Root>
+          <For each={current().engines.filter(row => row.free)}>{row => <div class="settings-engine-row" role="group" aria-label={row.label}>{card(row)}</div>}</For>
+          <p class="settings-visually-hidden" role="status" aria-live="polite">{moved()}</p>
+        </>;
+      })()}
       <div class="settings-engines-read">
         <span>{copy.enginesRead(current().read_at)}</span>
         <BusyButton kind="icon" aria-label={copy.enginesReadAgain} busyLabel={copy.enginesReadingNow} busy={reading()} onClick={() => void readAgain()}><Icon name="rotate-cw" /></BusyButton>

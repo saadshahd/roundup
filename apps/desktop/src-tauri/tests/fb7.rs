@@ -1,4 +1,3 @@
-//! FB7: the build id is the commit the App was built from (`scenarios/feedback-facts.md`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -50,10 +49,10 @@ fn fb7_the_stamp_follows_head_after_a_commit() {
         &["worktree", "add", "-q", tree.to_str().unwrap()],
     );
     for dir in [repo.path(), tree.as_path()] {
-        let before = build_stamp::stamp(dir);
+        let before = build_stamp::stamp(dir, 12);
         assert_eq!(before, head(dir));
         git(dir, &["commit", "-q", "--allow-empty", "-m", "next"]);
-        let after = build_stamp::stamp(dir);
+        let after = build_stamp::stamp(dir, 12);
         assert_eq!(after, head(dir));
         assert_ne!(before, after);
     }
@@ -62,7 +61,7 @@ fn fb7_the_stamp_follows_head_after_a_commit() {
 #[test]
 fn fb7_no_git_checkout_stamps_empty_and_builds() {
     let dir = tempfile::tempdir().unwrap();
-    assert_eq!(build_stamp::stamp(dir.path()), "");
+    assert_eq!(build_stamp::stamp(dir.path(), 12), "");
     assert!(build_stamp::rerun_paths(dir.path()).is_empty());
 }
 

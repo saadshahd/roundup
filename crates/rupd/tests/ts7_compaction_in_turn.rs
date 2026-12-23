@@ -1,94 +1,23 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-use std::os::unix::fs::PermissionsExt;
-use std::sync::Arc;
+use crate::in_process;
+use in_process::{HOLDS_ITS_TERMINAL, Served};
 
-use rpc::Client;
 use serde_json::{Value, json};
-use tokio::net::UnixListener;
 
-struct Run {
-    client: Client,
-    door: String,
-}
-
-impl Run {
-    async fn call(&self, method: &str, params: Value) -> Value {
-        self.client.request(method, params).await.unwrap()
-    }
-
-    async fn kind(&self, id: &str) -> Value {
-        let tree = self.call("rail.tree", Value::Null).await;
-        let node = tree
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|n| n["id"] == id)
-            .unwrap()
-            .clone();
-        node["status"]["kind"].clone()
-    }
-
-    async fn signal(&self, id: &str, payload: Value) {
-        let tree = self.call("rail.tree", Value::Null).await;
-        let attempt = tree
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|n| n["id"] == id)
-            .unwrap()["attempt"]
-            .clone();
-        self.call(
-            "agent.signal",
-            json!({"id":id,"attempt":attempt,"payload":payload}),
-        )
-        .await;
-    }
+async fn kind(served: &Served, id: &str) -> Value {
+    served.node(id).await.unwrap()["status"]["kind"].clone()
 }
 
 #[tokio::test]
 async fn ts7_a_compaction_inside_a_turn_leaves_the_agent_working() {
     let dir = tempfile::tempdir().unwrap();
     let project = dir.path();
-    let fake = project.join("fake-claude");
-    std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile read line; do :; done\n").unwrap();
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let rup = project.join("rup");
-    std::fs::write(&rup, "").unwrap();
-    let launcher = agents::claude_code::Launcher::new(
-        fake.to_str().unwrap(),
-        project.join("claude.json"),
-        rup,
-        None,
-    );
-    let (daemon, watchers) =
-        rupd::test_support::daemon_with_clock(project, &project.join("data"), launcher, || 1);
-    let daemon = Arc::new(daemon);
-    let socket = project.join("rupd.sock");
-    let server = tokio::spawn(rupd::serve(
-        UnixListener::bind(&socket).unwrap(),
-        Arc::clone(&daemon),
-        watchers,
-    ));
-    let mut run = Run {
-        client: Client::connect(&socket).await.unwrap(),
-        door: String::new(),
-    };
-    run.door = run
-        .call("rail.createWorkstream", json!({"name":"Ship"}))
-        .await["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    run.call("rail.startDoor", json!({"id":run.door})).await;
-    let child = run
+    let served = Served::start(project, HOLDS_ITS_TERMINAL, || 1).await;
+    let door = served.workstream("Ship").await;
+    served.call("rail.startDoor", json!({"id":door})).await;
+    let child = served
         .call(
             "agent.spawn",
-            json!({"name":"worker","parent":run.door,"cwd":project}),
+            json!({"name":"worker","parent":door,"cwd":project}),
         )
         .await["id"]
         .as_str()
@@ -104,15 +33,15 @@ async fn ts7_a_compaction_inside_a_turn_leaves_the_agent_working() {
     ];
     for payload in steps {
         let event = payload["hook_event_name"].clone();
-        run.signal(&child, payload).await;
-        assert_eq!(run.kind(&child).await, "working", "after {event}");
+        served.signal(&child, payload).await;
+        assert_eq!(kind(&served, &child).await, "working", "after {event}");
     }
-    let digest = run.call("agent.digest", json!({"id":run.door})).await;
+    let digest = served.call("agent.digest", json!({"id":door})).await;
     assert_eq!(digest["children"][0]["kind"], "working", "{digest}");
 
-    run.signal(&child, json!({"hook_event_name":"Stop","prompt_id":"p1"}))
+    served
+        .signal(&child, json!({"hook_event_name":"Stop","prompt_id":"p1"}))
         .await;
-    assert_eq!(run.kind(&child).await, "idle");
-    server.abort();
-    daemon.stop_terminals().await.unwrap();
+    assert_eq!(kind(&served, &child).await, "idle");
+    served.stop().await;
 }

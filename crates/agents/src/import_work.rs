@@ -1,8 +1,7 @@
-//! U2875a, U2875b: the user's import of recent Claude Code conversations into this Project.
-
 mod publication;
 
 use super::*;
+use crate::claude_code::{Listed, Listing};
 use contracts::project::{
     ImportCandidate, ImportCommitParams, ImportDiscoverParams, ImportDiscovery, ImportDisposition,
     ImportExclusion, ImportExclusionCause, ImportFailure, ImportList, ImportListParams,
@@ -10,7 +9,6 @@ use contracts::project::{
 };
 
 const DAY_MS: i64 = 86_400_000;
-/// Selections one confirmation may carry; more are refused, never silently dropped.
 const MAX_SELECTIONS: usize = 50;
 
 fn extension_refused(ctx: &Ctx) -> Result<(), RpcError> {
@@ -32,30 +30,17 @@ fn period_ms(period: ImportPeriod) -> i64 {
 }
 
 impl Agents {
-    /// U3523a: read-only. Any caller may list; listing starts nothing and commits nothing, and
-    /// the sidecar behind it runs only for this call.
-    pub(super) async fn import_list(
-        &self,
-        ctx: &Ctx,
-        params: ImportListParams,
-    ) -> Result<ImportList, RpcError> {
-        // A Project that is not a repository has no registered Worktrees to add.
-        let worktrees = self
-            .shared
+    fn worktree_paths(&self) -> Vec<std::path::PathBuf> {
+        self.shared
             .git
             .registered_worktrees(self.project_dir())
             .unwrap_or_default()
             .into_iter()
             .map(|(path, _)| path)
-            .collect::<Vec<_>>();
-        let found = self
-            .launcher
-            .list_vendor(
-                self.project_dir(),
-                &worktrees,
-                ((self.shared.clock)(), period_ms(params.period)),
-            )
-            .await?;
+            .collect()
+    }
+
+    fn import_listing(&self, found: Listing) -> Result<ImportList, RpcError> {
         let rail = self.shared.rail();
         let mut out = ImportList {
             candidates: Vec::new(),
@@ -97,7 +82,23 @@ impl Agents {
                 title: None,
                 last_activity_ms: e.modified_ms,
             }));
-        drop(rail);
+        Ok(out)
+    }
+
+    pub(super) async fn import_list(
+        &self,
+        ctx: &Ctx,
+        params: ImportListParams,
+    ) -> Result<ImportList, RpcError> {
+        let found = self
+            .launcher
+            .list_vendor(
+                self.project_dir(),
+                &self.worktree_paths(),
+                ((self.shared.clock)(), period_ms(params.period)),
+            )
+            .await?;
+        let out = self.import_listing(found)?;
         if ctx.actor.kind == ActorKind::Agent {
             let node = self
                 .shared
@@ -139,73 +140,49 @@ impl Agents {
         params: ImportDiscoverParams,
     ) -> Result<ImportDiscovery, RpcError> {
         extension_refused(ctx)?;
-        if let Some(agent) = &params.agent {
-            let listed = self.import_agent_list(agent)?;
-            return Ok(ImportDiscovery {
-                candidates: listed
+        let listed = if let Some(agent) = &params.agent {
+            self.import_agent_list(agent)?
+        } else {
+            let found = self
+                .launcher
+                .discover_recent(
+                    self.project_dir(),
+                    &self.worktree_paths(),
+                    (self.shared.clock)(),
+                    period_ms(params.period),
+                )
+                .await?;
+            self.import_listing(Listing {
+                candidates: found
                     .candidates
                     .into_iter()
-                    .map(|c| ImportCandidate {
+                    .map(|c| Listed {
                         source: c.source,
                         title: c.title,
                         cwd: c.cwd,
                         last_activity_ms: c.last_activity_ms,
                         revision: c.revision,
+                        live: None,
                     })
                     .collect(),
-                excluded: listed.excluded,
-            });
-        }
-        let worktrees = self
-            .shared
-            .git
-            .registered_worktrees(self.project_dir())
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(path, _)| path)
-            .collect::<Vec<_>>();
-        let found = self
-            .launcher
-            .discover_recent(
-                self.project_dir(),
-                &worktrees,
-                (self.shared.clock)(),
-                period_ms(params.period),
-            )
-            .await?;
-        let rail = self.shared.rail();
-        let mut out = ImportDiscovery {
-            candidates: Vec::new(),
-            excluded: Vec::new(),
+                excluded: found.excluded,
+                ..Default::default()
+            })?
         };
-        for c in found.candidates {
-            if rail.represents_source(&c.source)? {
-                out.excluded.push(ImportExclusion {
-                    source: c.source,
-                    cause: ImportExclusionCause::AlreadyImported,
-                    reason: "already in this Project".into(),
-                    title: Some(c.title),
-                    last_activity_ms: Some(c.last_activity_ms),
-                });
-            } else {
-                out.candidates.push(ImportCandidate {
+        Ok(ImportDiscovery {
+            candidates: listed
+                .candidates
+                .into_iter()
+                .map(|c| ImportCandidate {
                     source: c.source,
                     title: c.title,
-                    cwd: c.cwd.to_string_lossy().into_owned(),
+                    cwd: c.cwd,
                     last_activity_ms: c.last_activity_ms,
                     revision: c.revision,
-                });
-            }
-        }
-        out.excluded
-            .extend(found.excluded.into_iter().map(|e| ImportExclusion {
-                source: e.source,
-                cause: e.cause,
-                reason: e.reason,
-                title: None,
-                last_activity_ms: e.modified_ms,
-            }));
-        Ok(out)
+                })
+                .collect(),
+            excluded: listed.excluded,
+        })
     }
 
     pub(super) async fn import_commit(
@@ -264,7 +241,6 @@ impl Agents {
                     }
                 }
                 Err(err) => {
-                    // Launch can fail after publication; expose the retained Agent for Resume.
                     let published = self
                         .shared
                         .rail()

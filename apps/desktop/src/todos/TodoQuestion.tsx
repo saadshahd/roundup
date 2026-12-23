@@ -8,7 +8,6 @@ import { icons as factIcons } from "../extensions/icons";
 
 type Question = NonNullable<Comment["question"]>;
 
-/** HU5, HU6: a question on the thread, with its facts and, while open, its choices; once answered, what answered it. */
 export const TodoQuestion = (props: { comment: Comment; question: Question; author: string; time: string; answered: string | undefined; disabled: boolean; choose: (choice: string) => void }) => {
   const parts = () => {
     const [first = "", ...rest] = props.comment.body.split("\n");

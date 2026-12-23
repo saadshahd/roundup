@@ -6,7 +6,6 @@ import { railCommand } from "../railCommands";
 import type { AppSeam } from "../../app/seam";
 import type { ExitState, RailState } from "../../state/rail";
 
-/** A Mode's Restart. Restart always runs the saved-prompt restart (`agent.restartMode`, U7493a), with one request id per Mode until the Daemon acknowledges it. */
 export const createModeRestart = (app: AppSeam, rail: RailState, resume: (node: RailNode, exit: ExitState | null) => void) => {
   const [restarts, setRestarts] = createStore<Record<string, { request: string; pending: boolean } | undefined>>({});
 
@@ -23,7 +22,6 @@ export const createModeRestart = (app: AppSeam, rail: RailState, resume: (node: 
         call: () => app.rpc("agent.restartMode", { id, request }),
         terminals: true,
         retry: () => { void restartMode(id); },
-        // Safe to repeat: the Daemon answers the same request id with the first outcome.
         retryUnknown: () => { void restartMode(id); },
       });
 
@@ -39,10 +37,8 @@ export const createModeRestart = (app: AppSeam, rail: RailState, resume: (node: 
     }
   };
 
-  /** U7493a: Restart, whether or not a conversation is saved. */
   const restartRow = (id: string) => { void restartMode(id); };
 
-  /** U7493a: a stopped Mode's play icon resumes its saved conversation; a Mode with none has no play icon. */
   const playRow = (id: string) => {
     const node = rail.nodes.find(candidate => candidate.id === id);
 

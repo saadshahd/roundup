@@ -13,7 +13,6 @@ it("u7978c_retired_order_drafts_are_dropped_and_never_sent", async () => {
 
   cleanup();
 
-  // mountApp clears storage only between tests, so this mount reads the persisted revision.
   const { app, drafts } = await mountApp();
 
   expect(drafts("/p").list()).toEqual([]);

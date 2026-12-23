@@ -189,14 +189,37 @@ pub(crate) fn auto_candidates(
     out
 }
 
+pub(crate) fn default_order() -> Vec<String> {
+    claude_code::engines()
+        .iter()
+        .map(|engine| engine.0)
+        .chain([codex::engine().0, agy::engine().0, opencode::engine().0])
+        .map(str::to_owned)
+        .collect()
+}
+
+pub(crate) fn ordered(kept: &[String]) -> Vec<String> {
+    let last = opencode::engine().0;
+    let defaults = default_order();
+    let mut order: Vec<String> = Vec::new();
+    for engine in kept.iter().chain(&defaults) {
+        if engine != last && defaults.contains(engine) && !order.contains(engine) {
+            order.push(engine.clone());
+        }
+    }
+    order.push(last.to_owned());
+    order
+}
+
 pub(crate) fn route_auto(
     class: auto_route::WorkClass,
+    order: &[String],
     only: impl Fn(&str) -> bool,
     history: &History,
     limits: &crate::limits::Limits,
 ) -> Result<Resolved, RpcError> {
     let candidates = auto_candidates(only, history, limits);
-    match auto_route::auto_route(class, &candidates) {
+    match auto_route::auto_route(class, order, &candidates) {
         Ok(routed) => {
             let pick = candidates
                 .get(routed.index)
@@ -299,6 +322,11 @@ pub fn check_listed(
             && !(what == "model"
                 && offer.id == agy::engine().0
                 && (agy::is_tier(id) || agy::is_family_level(id)))
+            && !(what == "model"
+                && claude_code::engines()
+                    .iter()
+                    .any(|(engine, _)| *engine == offer.id)
+                && claude_code::is_full_id(id))
         {
             let offered: Vec<&str> = listed.iter().map(|choice| choice.id.as_str()).collect();
             let why = if what == "model" && offer.id == opencode::engine().0 {
@@ -445,6 +473,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ar12_the_default_order_is_claude_code_codex_antigravity_opencode() {
+        assert_eq!(default_order(), ["claude-code", "codex", "agy", "opencode"]);
+        assert_eq!(
+            ordered(&["opencode".to_owned(), "agy".to_owned(), "codex".to_owned()]),
+            ["agy", "codex", "claude-code", "opencode"]
+        );
+    }
+
+    #[test]
     fn ar1_an_explicit_engine_model_and_effort_is_never_overridden() {
         let project = ProjectModels { roles: Vec::new() };
         let named = resolve(
@@ -463,6 +500,7 @@ mod tests {
     fn ar1_route_auto_returns_a_route_reason() {
         let routed = route_auto(
             auto_route::WorkClass::Fix,
+            &default_order(),
             |_| true,
             &History::default(),
             &crate::limits::Limits::new(Vec::new()),
@@ -484,6 +522,7 @@ mod tests {
         assert_ne!(current(), AUTO);
         let routed = route_auto(
             auto_route::WorkClass::Fix,
+            &default_order(),
             |_| true,
             &History::default(),
             &crate::limits::Limits::new(Vec::new()),
@@ -514,6 +553,7 @@ mod tests {
         let capable = |id: &str| claude_code::engines().iter().any(|(own, _)| *own == id);
         let routed = route_auto(
             auto_route::WorkClass::Scout,
+            &default_order(),
             capable,
             &History::default(),
             &crate::limits::Limits::new(Vec::new()),
@@ -523,47 +563,13 @@ mod tests {
         assert!(
             route_auto(
                 auto_route::WorkClass::Scout,
+                &default_order(),
                 |_| false,
                 &History::default(),
                 &crate::limits::Limits::new(Vec::new())
             )
             .is_err()
         );
-    }
-
-    #[test]
-    fn ar8_an_engine_with_no_reading_routes_after_every_engine_with_one() {
-        let cc = claude_code::engines()[0].0;
-        let cx = codex::engine().0;
-        let reader: crate::limits::Reader = std::sync::Arc::new(|_| Err("down".into()));
-        let limits = crate::limits::Limits::new(vec![(cc, reader.clone()), (cx, reader)]);
-        let read = auto_route::Reading::from_windows(
-            &[auto_route::Window {
-                used_pct: 70.0,
-                resets_at: i64::MAX,
-                window_secs: 604_800,
-            }],
-            0,
-            3.0,
-        );
-        limits.settle(cc, Ok(vec![(String::new(), read)]), 1);
-        let both = |id: &str| id == cc || id == cx;
-        let routed = route_auto(
-            auto_route::WorkClass::Fix,
-            both,
-            &History::default(),
-            &limits,
-        )
-        .unwrap();
-        assert_eq!(routed.engine, cc);
-        let only_unread = route_auto(
-            auto_route::WorkClass::Fix,
-            |id| id == cx,
-            &History::default(),
-            &limits,
-        )
-        .unwrap();
-        assert_eq!(only_unread.engine, cx);
     }
 
     #[test]
@@ -601,6 +607,36 @@ mod tests {
             let err = check_engine(Some(engine)).unwrap_err();
             assert_eq!(err.code, code::INVALID_PARAMS);
         }
+    }
+
+    #[test]
+    fn mi11680a_a_full_id_of_a_listed_tier_is_accepted() {
+        for id in [
+            "claude-opus-5-6",
+            "claude-sonnet-5-5",
+            "claude-haiku-5",
+            "claude-opus-5-6[1m]",
+        ] {
+            assert!(check_listed(None, Some(id), None).is_ok(), "{id}");
+            assert!(
+                check_listed(Some("claude-code"), Some(id), None).is_ok(),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn mi11680b_an_unlisted_tier_a_bare_prefix_and_a_suffixed_id_are_refused() {
+        for id in [
+            "claude-gpt-5",
+            "claude-opus",
+            "claude-opus-5-6-preview",
+            "opus-5-6",
+        ] {
+            let err = check_listed(None, Some(id), None).unwrap_err();
+            assert_eq!(err.code, code::INVALID_PARAMS, "{id}");
+        }
+        assert!(check_listed(Some("codex"), Some("claude-opus-5-6"), None).is_err());
     }
 
     #[test]

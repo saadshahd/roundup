@@ -1,10 +1,5 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-use std::os::unix::fs::PermissionsExt;
+use crate::in_process;
+use in_process::{HOLDS_ITS_TERMINAL, Served, launcher};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -12,9 +7,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use contracts::EventData;
 use contracts::links::{LinkEntry, LinkKind, LinkSet};
-use rpc::Client;
-use serde_json::{Value, json};
-use tokio::net::UnixListener;
+use serde_json::json;
 
 const BOUND: Duration = Duration::from_secs(5);
 const PR: &str = "https://github.com/acme/app/pull/7";
@@ -44,7 +37,7 @@ impl agents::LinksModel for Model {
 }
 
 struct Run {
-    client: Client,
+    served: Served,
     events: rpc::Live,
     agent: String,
     dir: tempfile::TempDir,
@@ -56,17 +49,7 @@ impl Run {
     async fn start(fail: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let project = dir.path();
-        let fake = project.join("fake-claude");
-        std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile read line; do :; done\n").unwrap();
-        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let rup = project.join("rup");
-        std::fs::write(&rup, "").unwrap();
-        let launcher = agents::claude_code::Launcher::new(
-            fake.to_str().unwrap(),
-            project.join("claude.json"),
-            rup,
-            None,
-        );
+        let launcher = launcher(project, HOLDS_ITS_TERMINAL);
         let calls = Arc::new(AtomicUsize::new(0));
         let (daemon, watchers, bus) = rupd::test_support::daemon_with_links(
             project,
@@ -77,39 +60,21 @@ impl Run {
                 fail,
             },
         );
-        let daemon = Arc::new(daemon);
-        let socket = project.join("rupd.sock");
-        tokio::spawn(rupd::serve(
-            UnixListener::bind(&socket).unwrap(),
-            Arc::clone(&daemon),
-            watchers,
-        ));
-        let client = Client::connect(&socket).await.unwrap();
+        let served = Served::serve(project, (daemon, watchers)).await;
         let events = bus.subscribe();
-        let door = client
-            .request("rail.createWorkstream", json!({"name":"Ship"}))
-            .await
-            .unwrap()["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        client
-            .request("rail.startDoor", json!({"id":door}))
-            .await
-            .unwrap();
-        let agent = client
-            .request(
+        let door = served.workstream("Ship").await;
+        served.call("rail.startDoor", json!({"id": door})).await;
+        let agent = served
+            .call(
                 "agent.spawn",
                 json!({"name":"a","parent":door,"cwd":project}),
             )
-            .await
-            .unwrap()["id"]
+            .await["id"]
             .as_str()
             .unwrap()
             .to_owned();
-        std::mem::forget(daemon);
         Self {
-            client,
+            served,
             events,
             agent,
             dir,
@@ -127,30 +92,19 @@ impl Run {
         ));
         self.lines += 1;
         std::fs::write(&path, body).unwrap();
-        let tree = self.client.request("rail.tree", Value::Null).await.unwrap();
-        let attempt = tree
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|n| n["id"] == self.agent.as_str())
-            .unwrap()["attempt"]
-            .clone();
-        self.client
-            .request(
-                "agent.signal",
-                json!({"id":self.agent,"attempt":attempt,"payload":{
-                    "hook_event_name":"Stop","transcript_path":path,"last_assistant_message":text}}),
+        self.served
+            .signal(
+                &self.agent,
+                json!({"hook_event_name":"Stop","transcript_path":path,"last_assistant_message":text}),
             )
-            .await
-            .unwrap();
+            .await;
     }
 
     async fn links(&self) -> LinkSet {
         let set = self
-            .client
-            .request("agent.links", json!({"id":self.agent}))
-            .await
-            .unwrap();
+            .served
+            .call("agent.links", json!({"id":self.agent}))
+            .await;
         serde_json::from_value(set).unwrap()
     }
 

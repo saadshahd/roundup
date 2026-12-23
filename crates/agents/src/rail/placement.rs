@@ -1,8 +1,6 @@
-//! Explicit Rail placement.
 use super::*;
 
 impl Rail {
-    /// Put `id` at `index` among the children of `parent`, closing the gap it leaves behind.
     pub fn move_node(
         &mut self,
         id: AgentId,
@@ -18,7 +16,6 @@ impl Rail {
         let nodes = load(&tx)?;
         let node = find(&nodes, id)?;
         check_parent(&nodes, node.kind(), parent)?;
-        // U4547e, A7494a: a Mode stays where it started, at the root or under its starter.
         if node.mode_prompt().is_some() && (parent.is_some() || node.parent.is_some()) {
             return Err(StoreError::conflict(format!(
                 "Mode {} must stay where it started",
@@ -32,7 +29,6 @@ impl Rail {
         {
             check_parent(&nodes, NodeKind::Workstream, parent)?;
         }
-        // Only a start nests an Agent under an Agent (A6, A26).
         if let Some(under) = parent_id.map(|id| find(&nodes, id)).transpose()?
             && node.kind() == NodeKind::Agent
             && under.kind() == NodeKind::Agent
@@ -63,8 +59,6 @@ impl Rail {
                 &without(node.parent.as_deref()),
             )?;
         }
-        // Explicit moves supersede this surviving node's retained placement, even if
-        // a later move returns it to the same parent and index.
         let retained: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='rail_deletions')",
             [],
@@ -78,7 +72,6 @@ impl Rail {
 }
 
 impl Rail {
-    /// U5690c: collect identities in one transaction, using the pre-action tree order.
     pub fn group(&mut self, ids: &[String]) -> Result<RailNode, StoreError> {
         let tx = self.db.transaction()?;
         let nodes = load(&tx)?;
@@ -89,7 +82,6 @@ impl Rail {
         if chosen.len() < 2 {
             return Err(StoreError::invalid("select at least two Rail rows"));
         }
-        // Walk existing sibling ordinals, independent of request/click order.
         fn walk(
             nodes: &[RailNode],
             parent: Option<&str>,
@@ -118,8 +110,6 @@ impl Rail {
                         .all(|selected| is_within(&nodes, selected, &above.id))
             })
             .map(|above| above.id.as_str());
-        // Selected nodes become direct children; unselected descendants stay attached.
-        // The destination is a strict unselected ancestor, so this cannot create a cycle.
         let branch = std::iter::once(first)
             .chain(first.ancestors(&nodes))
             .find(|node| node.parent.as_deref() == destination)
@@ -151,7 +141,6 @@ impl Rail {
             place(&tx, parent, &remaining)?;
         }
         place(&tx, Some(&group), &selected)?;
-        // A user grouping supersedes retained undo placement just as an explicit move does.
         let retained: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='rail_deletions')",
             [],
@@ -168,28 +157,15 @@ impl Rail {
 }
 
 impl Rail {
-    /// H7200a: put `id` among the children of `of`'s parent, at `of`'s index, so it stands there
-    /// once `of` goes. Unlike `move_node` it nests under an Agent when `of` does.
     pub fn take_place(&mut self, id: AgentId, of: AgentId) -> Result<(), StoreError> {
-        let (moved, of) = (id.to_string(), of.to_string());
-        let tx = self.db.transaction()?;
-        let nodes = load(&tx)?;
-        let parent = find_stored(&nodes, &of)?.parent.clone();
-        let mut ids = siblings(&nodes, parent.as_deref());
-        ids.retain(|sibling| *sibling != moved);
-        let at = ids
-            .iter()
-            .position(|sibling| *sibling == of)
-            .ok_or_else(|| StoreError::invalid("Rail row is not among its siblings"))?;
-        ids.insert(at, moved);
-        place(&tx, parent.as_deref(), &ids)?;
-        Ok(tx.commit()?)
+        self.put_beside(id, of, 0)
     }
-}
 
-impl Rail {
-    /// U7191i: put `id` among the children of `of`'s parent, right after `of`.
     pub fn place_after(&mut self, id: AgentId, of: AgentId) -> Result<(), StoreError> {
+        self.put_beside(id, of, 1)
+    }
+
+    fn put_beside(&mut self, id: AgentId, of: AgentId, after: usize) -> Result<(), StoreError> {
         let (moved, of) = (id.to_string(), of.to_string());
         let tx = self.db.transaction()?;
         let nodes = load(&tx)?;
@@ -200,7 +176,7 @@ impl Rail {
             .iter()
             .position(|sibling| *sibling == of)
             .ok_or_else(|| StoreError::invalid("Rail row is not among its siblings"))?;
-        ids.insert(at + 1, moved);
+        ids.insert(at + after, moved);
         place(&tx, parent.as_deref(), &ids)?;
         Ok(tx.commit()?)
     }

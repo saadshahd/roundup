@@ -636,9 +636,12 @@ fn oa7_user_installed_or_disabled_moo_omits_the_bundled_copy() {
 #[test]
 fn oa2_the_bin_comes_from_the_roundup_override() {
     let set = |name: &str| (name == "ROUNDUP_OPENCODE_BIN").then(|| "/opt/oc".into());
-    assert_eq!(launch::bin(set), Path::new("/opt/oc"));
-    assert_eq!(launch::bin(|_| None), Path::new("opencode"));
-    assert_eq!(launch::bin(|_| Some("".into())), Path::new("opencode"));
+    assert_eq!(launch::BIN.named(set), Path::new("/opt/oc"));
+    assert_eq!(launch::BIN.named(|_| None), Path::new("opencode"));
+    assert_eq!(
+        launch::BIN.named(|_| Some("".into())),
+        Path::new("opencode")
+    );
 }
 
 #[test]
@@ -699,7 +702,6 @@ fn a9254c_only_a_user_chat_message_with_words_carries_a_prompt() {
     );
     assert_eq!(crate::hooks::see(&cut_chat).name, "chat.message");
 
-    // Non-prompt events and non-user / empty / synthetic parts carry no prompt.
     for raw in [SESSION_CREATED, SESSION_UPDATED] {
         let payload = recorded(raw);
         assert!(owns(&payload));
@@ -724,7 +726,6 @@ fn a9254c_only_a_user_chat_message_with_words_carries_a_prompt() {
     ]);
     assert_eq!(see(&synthetic).unwrap().prompt, Some("real user prompt"));
 
-    // Foreign payloads stay owned by their own Adapters.
     assert!(!owns(
         &serde_json::json!({"hook_event_name": "UserPromptSubmit", "prompt": "hi"})
     ));
@@ -732,14 +733,12 @@ fn a9254c_only_a_user_chat_message_with_words_carries_a_prompt() {
         &serde_json::json!({"hookEventName": "PreInvocation", "lastUserInput": "hi"})
     ));
 
-    // A8473m: a huge prompt cuts to a small Spool line while keeping its head.
     let mut huge = chat.clone();
     huge["output"]["parts"][0]["text"] = serde_json::json!("x".repeat(100_000));
     let small = cut(&huge);
     assert!(serde_json::to_vec(&small).unwrap().len() < 16 * 1024);
     assert_eq!(see(&small).unwrap().prompt.unwrap().len(), 1024);
 
-    // OA3: Status and Kind still fold nothing from an OpenCode Signal.
     let (mut adapter, _) = fold();
     adapter.observe(Observation::Program {
         status: status(Kind::Idle),
@@ -765,7 +764,6 @@ fn a9254c_launch_installs_chat_message_plugin_calling_rup_signal() {
     assert!(source.contains("[\"signal\", \"7\"]"));
     assert!(source.contains("ROUNDUP_ATTEMPT: \"3\""));
 
-    // A13: a symlinked plugin folder is refused.
     let elsewhere = fx.data.join("elsewhere");
     std::fs::create_dir_all(&elsewhere).unwrap();
     std::fs::remove_dir_all(fx.data.join("agents/7.opencode")).unwrap();

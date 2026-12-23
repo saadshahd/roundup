@@ -1,4 +1,3 @@
-//! DV1–DV4: publication in the existing Project database. No authoring or discovery UI.
 #![cfg_attr(not(test), deny(clippy::too_many_lines))]
 use crate::{Conn, Daemon};
 use capture::{Root, hash};
@@ -12,7 +11,6 @@ mod capture;
 mod store;
 pub(crate) use store::{clear_home_in, clear_retained_homes_in};
 
-/// A publication call refused or failed; it keeps its kind until the RPC edge.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum DeliverableError {
     #[error("{0}")]
@@ -104,13 +102,10 @@ impl Publications {
             Err(e) => Err(e.into()),
         }
     }
-    /// The Project identity its removal receipts carry.
     pub(crate) fn project(&self) -> std::result::Result<String, RpcError> {
         store::project_in(&self.db.lock()).map_err(RpcError::internal)
     }
 
-    /// LH19: every live publication an Agent made that is a file or a Pad revision (a link is not),
-    /// as `(maker, id, title)` in publication order.
     pub(crate) fn made_files(
         &self,
     ) -> std::result::Result<Vec<(String, String, String)>, RpcError> {
@@ -144,7 +139,6 @@ impl Publications {
     }
 
     pub(crate) fn open(data: &Path) -> Result<Self, rpc::OpenError> {
-        // Cached files are never authoritative and are not retained across a restart.
         let cache = data.join("deliverables");
         if cache.exists() {
             std::fs::remove_dir_all(&cache)?;
@@ -152,10 +146,7 @@ impl Publications {
         let db = Connection::open(data.join("project.db"))?;
         db.pragma_update(None, "synchronous", "FULL")?;
         db.pragma_update(None, "journal_mode", "WAL")?;
-        // SQLite uses the stronger device flush on platforms that support it.
         db.pragma_update(None, "fullfsync", true)?;
-        // R5457: only test-support builds accept a Project-local fixture limit. Keeping it
-        // beside this Project's database preserves it across restart without ambient state.
         #[cfg(feature = "test-support")]
         let quota = match std::fs::read_to_string(data.join("test-publication-quota")) {
             Ok(value) => value.trim().parse::<i64>().map_err(std::io::Error::other)?,
@@ -186,7 +177,6 @@ fn open_directory(
     .into())
 }
 
-// This is part of the existing publication owner: SQLite alone selects live identities.
 impl Publications {
     fn directory(&self, create: bool) -> std::io::Result<std::fs::File> {
         use rustix::fs::{CWD, Mode};
@@ -201,7 +191,6 @@ impl Publications {
                 Ok(()) | Err(rustix::io::Errno::EXIST) => {}
                 Err(e) => return Err(e.into()),
             }
-            // Also retry a prior failed parent flush; existence alone proves no durability.
             fault("parent_sync")?;
             rustix::fs::fsync(&parent)?;
             observe("parent_synced").map_err(std::io::Error::other)?;
@@ -243,7 +232,6 @@ impl Publications {
         file.write_all(bytes)?;
         observe("before_file_sync").map_err(std::io::Error::other)?;
         fault("file_sync")?;
-        // Rust uses F_FULLFSYNC on macOS here; directory fsync persists namespace entries.
         file.sync_all()?;
         observe("after_file_sync").map_err(std::io::Error::other)?;
         rustix::fs::fsync(&pending)?;
@@ -296,7 +284,6 @@ impl Publications {
                     return Err("more than one pending allocation".into());
                 }
                 if !store::file_retained_in(db, id)? {
-                    // A link collision never authorizes deleting the other inode.
                     match statat(dir, id, AtFlags::SYMLINK_NOFOLLOW) {
                         Ok(final_stat) => {
                             let staged = statat(&pending, id, AtFlags::SYMLINK_NOFOLLOW)?;
@@ -317,7 +304,6 @@ impl Publications {
                 fault("cleanup_sync")?;
                 rustix::fs::fsync(&pending)?;
             } else {
-                // A failed unlink flush must be retried even if its entry is already absent.
                 rustix::fs::fsync(&pending)?;
             }
         }
@@ -346,7 +332,6 @@ fn allocation_id(id: &str) -> std::io::Result<()> {
         ))
     }
 }
-// Faults are opt-in, isolated-process observers like the capture/commit cuts below.
 #[expect(
     clippy::disallowed_methods,
     reason = "an isolated-process fault probe, absent in normal operation"
@@ -361,9 +346,7 @@ fn fault(operation: &str) -> std::io::Result<()> {
     }
 }
 
-/// The finished call: what to reply and what to announce after the commit.
 enum Done<R> {
-    /// A replayed publish answers from the stored record and commits nothing.
     Replayed(R),
     Applied {
         reply: R,
@@ -382,7 +365,6 @@ impl<R> Done<R> {
     }
 }
 
-/// What every handler reads: the caller, the one open transaction and the resolved maker.
 struct Call<'a> {
     daemon: &'a Daemon,
     conn: &'a Conn,
@@ -424,7 +406,6 @@ impl Daemon {
         self.resolve_deliverable(conn, p)
     }
 
-    /// `deliverable.get` for a caller that holds the connection by shared reference.
     pub(crate) fn read_deliverable(
         &self,
         conn: &Conn,
@@ -433,7 +414,6 @@ impl Daemon {
         Ok(self.deliver(conn, "deliverable.get", p, |call, p, _| get(call, p))?)
     }
 
-    /// `deliverable.resolve` for a caller that holds the connection by shared reference.
     pub(crate) fn resolve_deliverable(
         &self,
         conn: &Conn,
@@ -467,7 +447,6 @@ impl Daemon {
         args: P,
         run: impl FnOnce(&Call, P, Option<contracts::event::Completion>) -> Ret<Done<R>>,
     ) -> Ret<R> {
-        // Read the run before taking SQLite's writer lock: completion folds may save the Rail.
         let completion = if method == "deliverable.publish" && conn.actor.kind == ActorKind::Agent {
             self.agents.turn_identity(&conn.actor.id)
         } else {
@@ -535,7 +514,6 @@ impl Daemon {
     }
 }
 
-/// The refusal of a publish request that needs no database: who may publish.
 fn check_publish(actor: ActorKind) -> Ret<()> {
     if actor == ActorKind::Ext {
         return Err(DeliverableError::Forbidden(
@@ -708,7 +686,6 @@ fn resolve_call(call: &Call, p: DeliverableId) -> Ret<Done<Resolution>> {
 const MAX_BYTES: usize = 32 * 1024 * 1024;
 const QUOTA: i64 = 1024 * 1024 * 1024;
 
-/// Why a retained publication cannot be served, decided before any file is read.
 fn source_gate(
     db: &Connection,
     record: &Deliverable,
@@ -769,7 +746,6 @@ fn resolve(db: &Connection, publications: &Publications, record: &Deliverable) -
 }
 
 impl Publications {
-    /// Write a read-only cache copy; a failed write is "unavailable", not an error.
     fn materialize(&self, record: &Deliverable, bytes: &[u8], sha256: String) -> Ret<Resolution> {
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
@@ -782,14 +758,12 @@ impl Publications {
         };
         let path = directory.join(filename);
         std::fs::create_dir_all(&directory)?;
-        // The caller invalidated this identity's previous cache before checking authority.
         let write = || -> std::io::Result<()> {
             let mut file = std::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .mode(0o400)
                 .open(&path)?;
-            // A cache copy is never authoritative and is dropped on restart; only the retained file syncs.
             file.write_all(bytes)
         };
         if write().is_err() {
@@ -807,8 +781,6 @@ impl Publications {
     }
 }
 
-// Isolated Daemon observer; absent in normal operation. A file acknowledgement, not a sleep,
-// tells the probe exactly which side of the commit/capture it may interrupt.
 #[expect(
     clippy::disallowed_methods,
     reason = "an isolated-process observer, absent in normal operation"
@@ -864,7 +836,6 @@ fn pad_state(
     if id.to_string() != incarnation {
         return Ok(pads::PadSourceState::Unknown);
     }
-    // Restoring source data never grants access to an explicitly revoked publication.
     if store::revoked_in(db, publication)? {
         return Ok(pads::PadSourceState::Deleted(pads::PadDeletion::User));
     }

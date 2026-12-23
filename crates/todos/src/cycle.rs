@@ -1,9 +1,5 @@
-//! Blocker-cycle detection, kept pure so it can be tested without a database.
-
 use std::collections::{HashMap, HashSet};
 
-/// Would giving `id` the blocker list `new` make `id` (transitively) block itself?
-/// `blockers_of` holds the current blocker list of every Todo.
 pub(crate) fn creates_cycle(blockers_of: &HashMap<u32, Vec<u32>>, id: u32, new: &[u32]) -> bool {
     let Ok(cycle) = creates_cycle_with(id, new, |next| {
         Ok::<Vec<u32>, std::convert::Infallible>(
@@ -13,8 +9,6 @@ pub(crate) fn creates_cycle(blockers_of: &HashMap<u32, Vec<u32>>, id: u32, new: 
     cycle
 }
 
-/// Would giving `id` the blocker list `new` make `id` (transitively) block itself, reading only
-/// reachable blocker lists on demand?
 pub(crate) fn creates_cycle_with<E>(
     id: u32,
     new: &[u32],

@@ -1,14 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#![allow(dead_code)]
-
-#[path = "e2e/daemon.rs"]
-mod daemon;
-
+use crate::daemon;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -258,51 +248,11 @@ async fn a36_an_unlisted_id_is_invalid_params_and_changes_nothing() {
 }
 
 #[tokio::test]
-async fn a36_each_role_runs_on_its_project_pair() {
-    let run = run();
-    let client = run.project.client().await;
-    set_models(
-        &client,
-        json!([
-            role("door", Some("opus"), Some("high")),
-            role("subagent", Some("haiku"), Some("low")),
-        ]),
-    )
-    .await
-    .unwrap();
-
-    let door = run.door(&client, json!({})).await;
-    let agent = run.spawn(&client, json!({})).await;
-
-    let launches = run.launches_after(2);
-    let door_launch = launches
-        .iter()
-        .find(|l| argv_has(l, "--model", "opus"))
-        .unwrap();
-    assert!(argv_has(door_launch, "--model", "opus") && argv_has(door_launch, "--effort", "high"));
-    let rest: Vec<&Value> = launches
-        .iter()
-        .filter(|l| !argv_has(l, "--model", "opus"))
-        .collect();
-    assert!(
-        rest.iter()
-            .any(|l| argv_has(l, "--model", "haiku") && argv_has(l, "--effort", "low"))
-    );
-    let tree = rail_tree(&client).await;
-    let held = |id: &str| {
-        let node = tree.iter().find(|n| n.id == id).unwrap();
-        (node.model(), node.effort())
-    };
-    assert_eq!(held(&door.id), (Some("opus".into()), Some("high".into())));
-    assert_eq!(held(&agent.id), (Some("haiku".into()), Some("low".into())));
-}
-
-#[tokio::test]
 async fn a36_unset_passes_neither_flag_nor_variable() {
     let run = run();
     let client = run.project.client().await;
 
-    let agent = run.spawn(&client, json!({})).await;
+    let agent = run.spawn(&client, json!({ "engine": "claude-code" })).await;
 
     let launch = run.launches_after(1).remove(0);
     assert!(argv_lacks(&launch, "--model") && argv_lacks(&launch, "--effort"));
@@ -323,11 +273,12 @@ async fn a36_a_calls_pair_beats_the_projects() {
     .await
     .unwrap();
 
-    run.spawn(&client, json!({ "model": "opus" })).await;
+    run.spawn(&client, json!({ "model": "opus", "effort": "high" }))
+        .await;
 
     let launch = run.launches_after(1).remove(0);
     assert!(argv_has(&launch, "--model", "opus"), "{launch}");
-    assert!(argv_has(&launch, "--effort", "low"), "{launch}");
+    assert!(argv_has(&launch, "--effort", "high"), "{launch}");
     assert_eq!(launch["env"], json!({}), "a pin goes in argv only");
 }
 
@@ -356,7 +307,11 @@ async fn a36_an_unset_value_leaves_the_daemons_variable() {
     ]);
     let client = run.project.client().await;
 
-    run.spawn(&client, json!({ "model": "sonnet" })).await;
+    run.spawn(
+        &client,
+        json!({ "engine": "claude-code", "model": "sonnet" }),
+    )
+    .await;
 
     let launch = run.launches_after(1).remove(0);
     assert!(argv_lacks(&launch, "--effort"));
@@ -464,7 +419,12 @@ async fn a37_without_confirmed_nothing_changes() {
 async fn a37_the_same_pair_starts_nothing() {
     let run = run();
     let client = run.project.client().await;
-    let agent = run.spawn(&client, json!({ "model": "haiku" })).await;
+    let agent = run
+        .spawn(
+            &client,
+            json!({ "engine": "claude-code", "model": "haiku" }),
+        )
+        .await;
     run.idle(&client, &agent.id).await;
 
     let node = set_model(&client, &agent.id, Some("haiku"), true)

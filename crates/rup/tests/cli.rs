@@ -1,13 +1,7 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
+use crate::{common, daemon_run, output};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::{Output, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use rmcp::ServiceExt;
@@ -17,93 +11,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::sync::mpsc;
 
-#[path = "common/served.rs"]
-mod common;
-
-use common::Served;
-
-const BOUND: Duration = Duration::from_secs(30);
-
-struct Run {
-    socket: PathBuf,
-    agent: Option<String>,
-    stdin: Option<Vec<u8>>,
-}
-
-fn on(socket: &Path) -> Run {
-    Run {
-        socket: socket.to_owned(),
-        agent: Some("a1".into()),
-        stdin: None,
-    }
-}
-
-impl Run {
-    fn acting_as(self, agent: Option<&str>) -> Self {
-        Run {
-            agent: agent.map(str::to_owned),
-            ..self
-        }
-    }
-
-    fn with_stdin(self, stdin: &[u8]) -> Self {
-        Run {
-            stdin: Some(stdin.to_vec()),
-            ..self
-        }
-    }
-
-    async fn rup(&self, args: &[&str]) -> Output {
-        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_rup"));
-        command
-            .args(args)
-            .env("RUPD_SOCKET", &self.socket)
-            .env_remove("ROUNDUP_AGENT")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        if let Some(agent) = &self.agent {
-            command.env("ROUNDUP_AGENT", agent);
-        }
-        let mut child = command.spawn().unwrap();
-        let mut stdin = child.stdin.take().unwrap();
-        if let Some(bytes) = &self.stdin {
-            stdin.write_all(bytes).await.unwrap();
-        }
-        drop(stdin);
-        tokio::time::timeout(BOUND, child.wait_with_output())
-            .await
-            .expect("rup ended")
-            .unwrap()
-    }
-}
-
-fn out(output: &Output) -> String {
-    String::from_utf8(output.stdout.clone()).unwrap()
-}
-
-fn err(output: &Output) -> String {
-    String::from_utf8(output.stderr.clone()).unwrap()
-}
-
-fn code(output: &Output) -> i32 {
-    output.status.code().unwrap()
-}
-
-struct Project {
-    _served: Served,
-    socket: PathBuf,
-}
-
-async fn start_daemon() -> Project {
-    let served = Served::start("#!/bin/sh\nexit 0\n", &[]).await;
-    let socket = served.socket();
-    Project {
-        _served: served,
-        socket,
-    }
-}
+use daemon_run::{BOUND, Run, on, start_daemon};
+use output::{code, err, out};
 
 fn stand_in(
     socket: &Path,
@@ -327,7 +236,7 @@ async fn i3_json_prints_the_result_alone() {
     let list = out(&run.rup(&["--json", "pad", "list"]).await);
     assert!(serde_json::from_str::<Value>(&list).unwrap().is_array());
     let failed = run.rup(&["pad", "read", "missing", "--json"]).await;
-    assert!(out(&failed).is_empty() && err(&failed).starts_with("rup: "));
+    assert!(out(&failed).is_empty() && err(&failed).starts_with("{\"error\":"));
 }
 
 #[tokio::test]
@@ -906,7 +815,6 @@ async fn a2693a_cli_and_mcp_forward_the_resume_mode() {
         assert_eq!(request, json!({"id":"child","mode":mode}));
     }
 }
-#[path = "cli/rail_names.rs"]
 mod rail_names;
 #[tokio::test]
 async fn t21_the_cli_comment_is_the_same_call() {
@@ -923,14 +831,10 @@ async fn t21_the_cli_comment_is_the_same_call() {
     assert_eq!(comment["body"], "which branch?");
 }
 
-#[path = "cli/tool_catalogue.rs"]
 mod tool_catalogue;
 
-#[path = "cli/boards.rs"]
 mod boards;
-#[path = "cli/kill_fields.rs"]
 mod kill_fields;
-#[path = "cli/pads.rs"]
 mod pads;
 
 #[tokio::test]
@@ -977,11 +881,9 @@ async fn i13_agent_spawn_help_example_is_a_minimal_accepted_work_order() {
     assert_eq!(code(&output), 0, "{}", err(&output));
 }
 
-#[path = "cli/ax11230c.rs"]
 mod ax11230c;
-#[path = "cli/cw2_scout_role.rs"]
 mod cw2_scout_role;
-#[path = "cli/hb3_agent_refs.rs"]
 mod hb3_agent_refs;
-#[path = "cli/json_flag_help.rs"]
+mod i12024;
+mod i12067;
 mod json_flag_help;

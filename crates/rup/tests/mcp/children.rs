@@ -119,11 +119,18 @@ async fn b11446_the_send_schema_makes_kind_optional() {
 async fn b11635_a_reply_without_a_kind_is_a_note_over_the_mcp_transport() {
     let fx = b53_fixture().await;
     let shim = spawn_shim(&fx.served.socket(), &fx.door).await;
-    let asked = fx
-        .user
+    let asker = rpc::Client::connect(&fx.served.socket()).await.unwrap();
+    asker
+        .request(
+            "daemon.identify",
+            json!({"actor": {"kind": "agent", "id": fx.child}}),
+        )
+        .await
+        .unwrap();
+    let asked = asker
         .request(
             "message.send",
-            json!({"to": fx.child, "kind": "question", "body": "q"}),
+            json!({"to": fx.door, "kind": "question", "body": "q"}),
         )
         .await
         .unwrap();
@@ -131,15 +138,20 @@ async fn b11635_a_reply_without_a_kind_is_a_note_over_the_mcp_transport() {
     let sent = shim
         .call(
             "message_send",
-            json!({"to": "user", "body": "a", "replyTo": asked["id"]}),
+            json!({"to": fx.child, "body": "a", "replyTo": asked["id"]}),
         )
         .await;
 
     assert_eq!(sent.is_error, Some(false), "{sent:?}");
     let listed = fx.user.request("message.list", json!({})).await.unwrap();
-    let last = listed.as_array().unwrap().last().unwrap();
-    assert_eq!(last["kind"], "note");
-    assert_eq!(last["replyTo"], asked["id"]);
+    let kinds: Vec<_> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|message| message["replyTo"] == asked["id"])
+        .map(|message| &message["kind"])
+        .collect();
+    assert_eq!(kinds, ["note"], "{listed}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -657,4 +669,22 @@ async fn u5531c_promotion_stays_shown_until_a_new_safe_door_choice() {
         door.request("agent.setVisibility", choose).await.unwrap()["visibility"],
         "internal"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn b11734_message_send_over_the_mcp_transport_says_to_pass_body() {
+    let fx = b53_fixture().await;
+    let shim = spawn_shim(&fx.served.socket(), &fx.door).await;
+
+    let refused = shim
+        .call("message_send", json!({"to": fx.child, "text": "hi"}))
+        .await;
+
+    assert_eq!(refused.is_error, Some(true));
+    let text = refused.content[0].as_text().unwrap().text.clone();
+    assert!(text.contains("missing field `body`"), "{text}");
+    assert!(text.contains("-32602"), "{text}");
+    assert!(text.contains("words go in `body`"), "{text}");
+    let listed = fx.user.request("message.list", json!({})).await.unwrap();
+    assert!(listed.as_array().unwrap().is_empty());
 }
