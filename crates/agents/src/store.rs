@@ -490,8 +490,11 @@ impl Agents {
             let Some(status) = run.view().status.as_ref().cloned() else {
                 return;
             };
-            if let Err(err) = run.publish(&self.shared.bus, Actor::daemon(), id, status) {
-                log::warn!("agents: could not announce {id}'s admitted input: {err}");
+            match run.status_event(id, status) {
+                Ok(event) => self.shared.announce(Actor::daemon(), event),
+                Err(err) => {
+                    log::warn!("agents: could not announce {id}'s admitted input: {err}");
+                }
             }
         }
     }

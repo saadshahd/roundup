@@ -171,7 +171,7 @@ impl Shared {
             if let Err(error) = self.save_channel(id, attempt, channel) {
                 log::warn!("agents: could not save {id}'s Channel: {error}");
             }
-            self.bus.emit(
+            self.announce(
                 by,
                 EventData::AgentChannel(ChannelEvent {
                     id: id.to_owned(),
@@ -199,9 +199,11 @@ impl Shared {
         self.events.observed.notify_waiters();
         if let (Some(status), _) = run.observe(Observation::Failed(format!(
             "cannot save conversation: {err}"
-        ))) && let Err(publish) = run.publish(&self.bus, actor.clone(), id, status)
-        {
-            log::warn!("agents: could not announce {id}'s failed save: {publish}");
+        ))) {
+            match run.status_event(id, status) {
+                Ok(event) => self.announce(actor.clone(), event),
+                Err(err) => log::warn!("agents: could not announce {id}'s failed save: {err}"),
+            }
         }
         self.spawn_kill(run.terminal_id().to_owned());
         err
@@ -489,7 +491,7 @@ impl Shared {
             if claude_code::toolcall::ran_gh(&tracked.call) {
                 self.worktree_holds.ask(id);
             }
-            self.bus.emit(
+            self.announce(
                 actor.clone(),
                 EventData::AgentToolCall(Box::new(contracts::agent::ToolCallEvent {
                     id: id.to_owned(),
@@ -530,13 +532,13 @@ impl Shared {
                         contracts::agent::RailVisibility::Shown,
                     )?
                 {
-                    self.bus.emit(actor.clone(), EventData::RailChanged);
+                    self.announce(actor.clone(), EventData::RailChanged);
                 }
             }
-            Effect::RailChanged => self.bus.emit(actor.clone(), EventData::RailChanged),
-            Effect::Completed(completion) => self
-                .bus
-                .emit(actor.clone(), EventData::AgentCompleted(completion)),
+            Effect::RailChanged => self.announce(actor.clone(), EventData::RailChanged),
+            Effect::Completed(completion) => {
+                self.announce(actor.clone(), EventData::AgentCompleted(completion))
+            }
             Effect::SettleSteer => {
                 let written = match run.steer().and_then(|steer| steer.slash_written.as_ref()) {
                     None => false,
@@ -635,9 +637,9 @@ impl Shared {
         let status =
             crate::rail_view::shown_status(&status, agent_facts.wait, agent_facts.ask.as_ref());
         let status = resume_wait::resuming(&status, agent_facts.resume.as_ref());
-        run.publish(&self.bus, actor.clone(), id, status)?;
+        self.announce(actor.clone(), run.status_event(id, status)?);
         if resume_moved {
-            self.bus.emit(Actor::daemon(), EventData::RailChanged);
+            self.announce(Actor::daemon(), EventData::RailChanged);
         }
         Ok(())
     }
@@ -703,7 +705,7 @@ impl Shared {
         let before = rail.node(crate::rail::agent_id(id)?)?.base.name;
         let node = rail.rename(crate::rail::agent_id(id)?, &name::unique(&name, taken))?;
         if node.name != before {
-            self.bus.emit(
+            self.announce(
                 actor.clone(),
                 EventData::RailRenamed {
                     id: node.base.id,
@@ -711,7 +713,7 @@ impl Shared {
                 },
             );
         }
-        self.bus.emit(actor.clone(), EventData::RailChanged);
+        self.announce(actor.clone(), EventData::RailChanged);
         Ok(())
     }
 

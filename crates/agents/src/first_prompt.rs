@@ -108,11 +108,21 @@ impl Shared {
         }
     }
 
+    pub(super) fn settle_first_prompt(&self, id: &str, attempt: &str) {
+        if let Some(Slot::Running(run)) = self.runs().slot_mut(id)
+            && run.attempt() == attempt
+        {
+            run.first_mut().settle();
+        }
+        self.events.observed.notify_waiters();
+    }
+
     pub(super) async fn type_unread_first_prompt(
         &self,
         id: &str,
         attempt: &str,
         text: &str,
+        note: u32,
     ) -> Option<Result<(), SteerError>> {
         let started = self.until_start(id, attempt, |now| now.is_none_or(|(started, ..)| started));
         let _ = tokio::time::timeout(self.first_prompt_bound, started).await;
@@ -143,10 +153,20 @@ impl Shared {
             written: None,
             retry_enter: true,
         };
-        Some(
-            self.prompt(id, text, Some(attempt), true, false, Some(record))
-                .await,
-        )
+        let taken_back = self.wiring.take_back(note).await.unwrap_or_else(|err| {
+            log::warn!("agents: the held note of {id} was not taken back: {err}");
+            false
+        });
+        let typed = self
+            .prompt(id, text, Some(attempt), true, false, Some(record))
+            .await;
+        if taken_back && matches!(typed, Err(SteerError::Refused(_))) {
+            let again = self
+                .coordinate(Actor::daemon(), id, Some(attempt), text.to_owned())
+                .await;
+            return Some(again.map(drop));
+        }
+        Some(typed)
     }
 
     fn start_of(&self, id: &str, attempt: &str) -> Option<(bool, u64, u64)> {
