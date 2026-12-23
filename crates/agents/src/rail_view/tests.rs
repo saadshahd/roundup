@@ -268,6 +268,30 @@ fn pv11667c_a_write_is_visible_in_its_own_reply() {
     assert!(!shared.undelivered_prompts().contains_key(&refused));
 }
 
+#[test]
+fn pv11667c_a_write_through_a_shared_rail_guard_is_published() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    shared.view();
+    let agent = crate::rail::agent_id(&id).unwrap();
+    for visibility in [
+        contracts::agent::RailVisibility::Internal,
+        contracts::agent::RailVisibility::Shown,
+    ] {
+        assert!(shared.rail().set_visibility(agent, visibility).unwrap());
+        fresh_matches_the_view(&shared);
+    }
+}
+
+#[test]
+fn pv11667c_an_inbox_check_is_published() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    shared.view();
+    shared.keep_inbox(&id, contracts::agent::Inbox::Mismatch);
+    fresh_matches_the_view(&shared);
+}
+
 proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig { cases: 16, ..Default::default() })]
     #[test]

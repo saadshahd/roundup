@@ -63,6 +63,7 @@ impl Backoff {
     }
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn drain_agent(
     queue: &Path,
     socket: &Path,

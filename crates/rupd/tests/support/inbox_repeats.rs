@@ -245,7 +245,7 @@ async fn b5763b_identical_daemon_digests_write_once() {
         if batch {
             h.edge().await;
         }
-        until("digest repeat closes", async || {
+        until_async(BOUND, "digest repeat closes", async || {
             (h.get(second).await["reason"] == "repeat of last inbox entry").then_some(())
         })
         .await;
@@ -337,7 +337,7 @@ async fn b5763c_restart_closes_a_dropped_inflight_repeat() {
         h.reopen();
         let mut events = h.ctx.bus.subscribe();
         h.edge().await;
-        until("recovered flight closes", async || {
+        until_async(BOUND, "recovered flight closes", async || {
             (h.get(repeat).await["reason"] == "repeat of last inbox entry").then_some(())
         })
         .await;
@@ -428,7 +428,7 @@ async fn b5763b_unavailable_repeats_wait_for_a_passing_check() {
     assert_eq!(h.writes(), [first]);
     *h.peer.state.lock() = Inbox::Ok;
     h.edge().await;
-    until("available repeat closes", async || {
+    until_async(BOUND, "available repeat closes", async || {
         (h.get(repeat).await["reason"] == "repeat of last inbox entry").then_some(())
     })
     .await;
@@ -440,7 +440,7 @@ async fn b5763d_committed_todo_handoff_shares_the_repeat_rule() {
     {
         let mut run = Run::start().await;
         let first = run.note("seed sender address").await;
-        until("seed entry", async || {
+        until_async(BOUND, "seed entry", async || {
             (!run.entries().is_empty()).then_some(())
         })
         .await;
@@ -488,7 +488,7 @@ async fn b5763d_committed_todo_handoff_shares_the_repeat_rule() {
         drop(db);
         let before = run.entries();
         run.idle_edge().await;
-        let repeat = until("producer repeat is final", async || {
+        let repeat = until_async(BOUND, "producer repeat is final", async || {
             let listed = run
                 .user
                 .request("message.list", json!({"to":run.child}))
@@ -548,7 +548,7 @@ async fn b5763c_an_unwritten_note_still_requires_its_own_receipt() {
     assert!(!h.flight(id));
     h.reopen();
     h.edge().await;
-    until("ordinary delivery", async || {
+    until_async(BOUND, "ordinary delivery", async || {
         (h.writes() == [id]).then_some(())
     })
     .await;
@@ -602,7 +602,7 @@ async fn b5168f_a_held_quiet_digest_rides_the_next_delivery_once() {
             assert_eq!(h.get(held).await["status"], "pending");
         }
         let next = h.send("note", "hello").await;
-        until("both taken up", async || {
+        until_async(BOUND, "both taken up", async || {
             (h.writes() == [held, next]).then_some(())
         })
         .await;

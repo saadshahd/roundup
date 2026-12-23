@@ -13,7 +13,7 @@ impl Run {
         )
         .await;
         if input == "creation" {
-            let id = until("creation prompt reaches the inbox", async || {
+            let id = until_async(BOUND, "creation prompt reaches the inbox", async || {
                 run.received().iter().find_map(|entry| {
                     entry["message"]["content"]
                         .as_str()
@@ -35,7 +35,7 @@ impl Run {
             })
             .await;
             run.record(&[id]).await;
-            until("creation prompt receipt", async || {
+            until_async(BOUND, "creation prompt receipt", async || {
                 (run.status(id).await.0 == "delivered").then_some(())
             })
             .await;
@@ -51,12 +51,12 @@ impl Run {
                 .await
                 .unwrap();
             let id = user["id"].as_u64().unwrap() as u32;
-            until("explicit user entry", async || {
+            until_async(BOUND, "explicit user entry", async || {
                 (run.entries() == [format!("rup-{id}")]).then_some(())
             })
             .await;
             run.record(&[id]).await;
-            until("explicit input receipt", async || {
+            until_async(BOUND, "explicit input receipt", async || {
                 (run.status(id).await.0 == "delivered").then_some(())
             })
             .await;
@@ -203,7 +203,7 @@ async fn a5717a_surviving_attempt_retains_automatic_message_admission() {
                 before.push(run.message(*id).await);
             }
             received.extend(ids.iter().map(|id| format!("rup-{id}")));
-            until("recovered automatic batch", async || {
+            until_async(BOUND, "recovered automatic batch", async || {
                 run.idle_edge().await;
                 (run.entries() == received).then_some(())
             })
@@ -225,7 +225,7 @@ async fn a5717a_surviving_attempt_retains_automatic_message_admission() {
                 assert_eq!(message["to"], run.child);
             }
             run.record(&ids).await;
-            until("all transcript receipts", async || {
+            until_async(BOUND, "all transcript receipts", async || {
                 for id in &ids {
                     if run.status(*id).await.0 != "delivered" {
                         return None;
@@ -284,7 +284,7 @@ async fn a5717b_surviving_attempt_without_input_keeps_waiting() {
         .await
         .unwrap();
     let user = sent["id"].as_u64().unwrap() as u32;
-    until("user before automatic input", async || {
+    until_async(BOUND, "user before automatic input", async || {
         (!run.entries().is_empty()).then_some(())
     })
     .await;
@@ -292,13 +292,13 @@ async fn a5717b_surviving_attempt_without_input_keeps_waiting() {
     run.idle_edge().await;
     let mut expected = vec![format!("rup-{user}")];
     expected.extend(ids.iter().map(|id| format!("rup-{id}")));
-    until("automatic input after user", async || {
+    until_async(BOUND, "automatic input after user", async || {
         (run.entries() == expected).then_some(())
     })
     .await;
     ids.push(user);
     run.record(&ids).await;
-    until("all receipts", async || {
+    until_async(BOUND, "all receipts", async || {
         for id in &ids {
             if run.status(*id).await.0 != "delivered" {
                 return None;
@@ -337,7 +337,7 @@ async fn a5717c_explicit_resume_and_restart_require_fresh_input() {
         run.idle_edge().await;
         let ids = run.automatic(0).await;
         let expected: Vec<String> = ids.iter().map(|id| format!("rup-{id}")).collect();
-        until("automatic input after resume", async || {
+        until_async(BOUND, "automatic input after resume", async || {
             run.idle_edge().await;
             (run.entries() == expected).then_some(())
         })
