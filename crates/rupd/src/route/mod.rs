@@ -489,6 +489,9 @@ impl Daemon {
         } else {
             None
         };
+        if let Some(first) = self.resent_after_restart(conn, row.after, &params)? {
+            return first;
+        }
         let ctx = self.ctx(conn.actor.clone());
         if row.after == After::PromptQueue
             && params.get("id").and_then(Value::as_str).is_some_and(|id| {
