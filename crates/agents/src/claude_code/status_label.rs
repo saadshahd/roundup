@@ -1,14 +1,8 @@
-//! What a hook payload means to the owner: its Kind and the cause-and-next-step labels (U5151b, U5151d).
-
 use contracts::Kind;
 use serde_json::Value;
 
-/// What one hook payload says about the Agent. `None` for events that say nothing: the late
-/// permission Notification, the spurious `SubagentStop` and display noise; an unknown event also
-/// goes to stderr.
 pub(super) fn hook_status(payload: &Value) -> Option<(Kind, String)> {
     let text = |field: &str| payload[field].as_str().map(str::to_owned);
-    // Only the event name is logged: the rest of a payload carries prompts and tool input.
     let Some(event) = payload["hook_event_name"].as_str() else {
         log::warn!("agents: ignoring a hook payload with no event name");
         return None;
@@ -31,8 +25,6 @@ pub(super) fn hook_status(payload: &Value) -> Option<(Kind, String)> {
     }
 }
 
-/// U5151d: what a `SessionEnd` reason means to the owner. An unrecognised reason is kept
-/// verbatim; a missing or empty one reads as plain `done`.
 fn session_end_label(reason: Option<&str>) -> String {
     match reason.map(str::trim).unwrap_or_default() {
         "" | "other" => "done".into(),
@@ -50,9 +42,6 @@ fn session_end_label(reason: Option<&str>) -> String {
     }
 }
 
-/// U5151b: the cause and next step for a `StopFailure` code. An unrecognised code is kept
-/// verbatim; a missing or empty one says Claude gave no reason. The next turn's status replaces
-/// the failure mark (U5151c).
 fn failure_label(code: Option<&str>) -> String {
     let (cause, next) = match code.map(str::trim).unwrap_or_default() {
         "rate_limit" => (
@@ -111,8 +100,6 @@ fn failure_label(code: Option<&str>) -> String {
     format!("{cause}; {next}.")
 }
 
-/// U6248b: the cause of a `StopFailure` label that waiting can heal (`overloaded`, `rate_limit`,
-/// `server_error`); `None` for every other label.
 pub fn transient_cause(label: &str) -> Option<&'static str> {
     [
         "Claude's request limit was reached",
@@ -123,7 +110,6 @@ pub fn transient_cause(label: &str) -> Option<&'static str> {
     .find(|cause| label.starts_with(cause))
 }
 
-/// The question being asked; else the tool name, with its command when it has one.
 pub(super) fn permission_label(payload: &Value) -> String {
     let text = |pointer: &str| payload.pointer(pointer).and_then(Value::as_str);
     let tool = text("/tool_name").unwrap_or("tool");
@@ -137,7 +123,6 @@ pub(super) fn permission_label(payload: &Value) -> String {
     }
 }
 
-/// What the MCP server asks; else the server's name.
 fn elicitation_label(payload: &Value) -> String {
     let text = |field: &str| payload[field].as_str().filter(|text| !text.is_empty());
     text("message")
@@ -146,9 +131,6 @@ fn elicitation_label(payload: &Value) -> String {
         .to_owned()
 }
 
-/// RQ4: a REPL script's `AskUserQuestion` returns at once with no answer while its dialog still
-/// waits; the answer then arrives as that call's answered `PostToolUse` or the `UserPromptSubmit`
-/// of the REPL's own event.
 fn unanswered_repl_question(payload: &Value) -> bool {
     payload["tool_name"] == "AskUserQuestion"
         && payload["tool_use_id"]
@@ -157,8 +139,6 @@ fn unanswered_repl_question(payload: &Value) -> bool {
         && !answered(payload)
 }
 
-/// RQ3: whether a `PostToolUse` carries the user's answers: in its whole `tool_response`, or as
-/// the mark the cut line keeps in its place (A8473m spools only a preview of the response).
 pub(super) fn answered(payload: &Value) -> bool {
     payload[super::cut::ANSWERED] == true
         || payload
@@ -167,17 +147,12 @@ pub(super) fn answered(payload: &Value) -> bool {
             .is_some_and(|answers| !answers.is_empty())
 }
 
-/// U8030a: a dialog the vendor blocks on. Only its own answer, an Esc, a stop or a session
-/// boundary ends it; every other Signal leaves the Agent `needs-you`.
 pub(super) struct Wait {
-    /// The tool the dialog is for; `None` for an MCP elicitation, answered through an MCP tool.
     tool: Option<String>,
-    /// The subagent that asked; `None` for the main thread.
     agent_id: Option<String>,
 }
 
 impl Wait {
-    /// The wait `payload` opens, if it is one.
     pub(super) fn opened_by(payload: &Value) -> Option<Self> {
         match payload["hook_event_name"].as_str()? {
             "PermissionRequest" => Some(Self {
@@ -192,7 +167,6 @@ impl Wait {
         }
     }
 
-    /// Whether `payload` is the wait's end or a new dialog replacing it.
     pub(super) fn ends_with(&self, payload: &Value) -> bool {
         let tool = payload["tool_name"].as_str();
         match payload["hook_event_name"].as_str() {

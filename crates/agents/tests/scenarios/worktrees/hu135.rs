@@ -4,6 +4,15 @@ use rpc::{Module, RpcError};
 
 use super::provisioning::spawn_on;
 
+fn assert_reused(again: &RailNode, earlier: &RailNode) {
+    let (again, earlier) = (again.worktree().unwrap(), earlier.worktree().unwrap());
+    assert_eq!(
+        (&again.path, &again.branch, &again.base),
+        (&earlier.path, &earlier.branch, &earlier.base)
+    );
+    assert!(again.adopted);
+}
+
 fn holding_git(dir: &Path) -> (Git, PathBuf) {
     let broken = dir.join("broken");
     std::fs::write(&broken, "").unwrap();
@@ -53,7 +62,7 @@ async fn hu135_a_spawn_after_a_terminal_that_never_started_starts_a_new_terminal
 
     assert_ne!(again.id, dead[0].id);
     assert!(again.terminal_id().is_some());
-    assert_eq!(again.worktree(), dead[0].worktree());
+    assert_reused(&again, &dead[0]);
 }
 
 #[tokio::test]
@@ -99,5 +108,5 @@ async fn hu135_an_ended_agent_on_the_branch_does_not_block_a_new_spawn() {
     let second = spawn_on(&f, "audit-3").await;
 
     assert_ne!(second.id, first.id);
-    assert_eq!(second.worktree(), first.worktree());
+    assert_reused(&second, &first);
 }

@@ -172,7 +172,7 @@ Each line is a choice in `apps/desktop` that the code cannot explain by itself.
 - Opening the release fifo blocks until the fake reads it, so a fake that died first would hang the test.
 - On Linux, Tauri creates webview data folders in the real App data folder, so tests point every App folder at the fixture.
 - The restart test changes only the child Daemon's PATH and Claude configuration, never the test process's or the user's.
-- A reftable repository cannot be opened by libgit2, so it still reads through git and keeps the App's time bound.
+- libgit2 cannot open a repository that sets `extensions.partialClone`, so it still reads through git and keeps the App's time bound.
 - The Spare Worktree is off where the call under test must add its own Worktree through the wrapper.
 - The update-exit tests leave the herdr-core session running after the Daemon goes, which a quit does not.
 

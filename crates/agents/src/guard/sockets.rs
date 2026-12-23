@@ -68,8 +68,8 @@ pub fn tcp() -> Option<Vec<Socket>> {
     )
 }
 
-#[cfg(all(test, unix))]
 #[allow(clippy::unwrap_used)]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::net::{TcpListener, TcpStream};
