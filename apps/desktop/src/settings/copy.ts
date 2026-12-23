@@ -11,7 +11,7 @@ const dayAndTime = (at: number) => new Date(at * 1000).toLocaleString("en-GB", {
 export const copy = {
   adding: "Adding…",
   allowing: "Allowing…",
-  allow: sharedCopy.allow,
+  allow: "Allow",
   added: "Now asks to:",
   addedList: (waiting: Capability[]) => waiting.map(wordsOf).join("; "),
   removing: sharedCopy.removing,
