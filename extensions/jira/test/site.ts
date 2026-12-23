@@ -127,7 +127,7 @@ export const memory = (kept: Kept = { filter: null, links: {} }, writes: unknown
 	setLinks: async (links) => void ((kept.links = { ...links }), writes.push(links)),
 });
 
-export const TODOS = { create: async () => ({ id: 1 }), assign: async () => ({}), ask: async () => ({}), comment: async () => ({}), complete: async () => ({}), list: async () => [] };
+export const TODOS = { create: async () => ({ id: 1 }), assign: async () => ({}), ask: async () => ({}), update: async () => ({}), comments: async () => [], comment: async () => ({}), complete: async () => ({}), list: async () => [] };
 
 export const writing = (fail: string | null = null): Send & { calls: string[] } => {
 	const base = serve();
