@@ -1,13 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
-#[path = "support/fake_github.rs"]
-mod fake_github;
-
+use crate::fake_github;
 use contracts::ci::{CiExtension, CiKind, CiPayload, CiReport, CiTodo};
 use fake_github::{FakeGithub, git, report};
 use rupd::ci::{After, after};
