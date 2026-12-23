@@ -147,7 +147,7 @@ async fn osr4_a_resume_after_a_daemon_restart_still_tells_the_agent_to_go_on() {
 
 #[tokio::test]
 async fn raq1_a_door_cut_off_mid_turn_is_ready_for_the_line_once_its_session_starts() {
-    let mut f = Fixture::running("echo $$ > pid; exec sleep 30");
+    let mut f = Fixture::running("echo $$ > \"$(dirname \"$0\")/pid\"; exec sleep 30");
     let door = f.workstream("team", None).await;
     f.call("rail.startDoor", json!({"id": door})).await.unwrap();
     let pid = until_file(&f.dir.path().join("pid")).await;
