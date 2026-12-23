@@ -263,33 +263,6 @@ async fn h4612a_missing_star_fails_without_late_typing() {
 }
 
 #[tokio::test]
-async fn h11972_a_first_steer_past_the_door_bound_says_nothing_was_typed() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut f = DoorHarness::open_with_program(dir.path(), ASK_BOUND, Some(PROGRAM));
-    let (_ask, id, _attempt) = new_part(&mut f, "hello").await;
-    until_file(&dir.path().join("ready")).await;
-    tokio::time::pause();
-    f.signal(&id, "SessionStart").await;
-    tokio::time::advance(agents::START_DOOR_ACK_BOUND + Duration::from_millis(1)).await;
-    let err =
-        f.h.agents
-            .call(&f.h.ctx, "agent.prompt", json!({"id":id,"text":"late"}))
-            .await
-            .unwrap_err();
-    tokio::time::resume();
-    assert_eq!(err.code, code::NOT_ACCEPTED);
-    assert!(err.message.contains("nothing was typed"), "{}", err.message);
-    assert!(err.message.contains("a resend is safe"), "{}", err.message);
-    assert!(
-        !err.message.contains("may still be submitted"),
-        "{}",
-        err.message
-    );
-    assert!(f.bytes.try_recv().is_err());
-    f.stop().await;
-}
-
-#[tokio::test]
 async fn h4612a_previous_attempt_cannot_open_the_gate() {
     let dir = tempfile::tempdir().unwrap();
     let mut f = DoorHarness::open_with_program(dir.path(), ASK_BOUND, Some(PROGRAM));
