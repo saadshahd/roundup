@@ -15,7 +15,6 @@ const run = (app, library = '') => {
       writeFileSync(join(root, path), source);
     }
 
-    // The sheets resolve postcss from the real desktop package.
     writeFileSync(join(root, 'apps/desktop/package.json'), '{}');
 
     return spawnSync(process.execPath, [fileURLToPath(new URL('./row-heights.mjs', import.meta.url)), root], { encoding: 'utf8', timeout: 10000, env: { ...process.env, NODE_PATH: join(process.cwd(), '../../apps/desktop/node_modules') } });

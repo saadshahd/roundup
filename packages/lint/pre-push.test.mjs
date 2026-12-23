@@ -36,7 +36,6 @@ const clean = "export const first: number = 1;\n\nexport const second: number = 
 
 const lintError = "export const bad = Reflect.apply(Math.max, undefined, [1]);\n";
 
-// A clone with the real hook configuration and a bare remote that already holds `main`.
 function fixture(t) {
   const base = mkdtempSync(resolve(tmpdir(), "roundup-pre-push-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
@@ -120,7 +119,6 @@ test("t7331c_push_ignores_a_lint_error_on_a_line_it_does_not_add", t => {
   assert.equal(remoteHasFeature(remote), true);
 });
 
-// The branch is on the remote, then main gains an error line and the branch merges it.
 function mergedMain(t) {
   const { cwd, remote } = fixture(t);
   commit(cwd, "src/old.ts", lintError + "\nexport const tail = 3;\n");
@@ -151,7 +149,6 @@ test("t8871a_push_that_merges_main_fails_on_an_error_on_its_own_line", t => {
 
 test("t7331d_push_hook_leaves_the_tree_as_it_was", t => {
   const { cwd } = fixture(t);
-  // The spacing fix is safe to apply, so a hook that ran --fix would rewrite this file.
   const unfixed = "export function answer() {\n  const value = 42;\n  return value;\n}\n";
   commit(cwd, "src/unfixed.ts", unfixed);
   write(cwd, "src/staged.ts", unfixed);

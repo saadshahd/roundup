@@ -2,7 +2,6 @@ import { defineRule } from "@oxlint/plugins";
 
 const READERS = new Set(["getAnchorRect", "getPosition"]);
 
-/** U6236c: a floating surface reads its anchor box through `ui/anchorBox.ts`, which refuses a detached element. */
 export const noRawAnchorBoxRule = defineRule({
   meta: {
     type: "problem",

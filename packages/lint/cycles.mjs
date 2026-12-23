@@ -36,7 +36,6 @@ try {
 
   const cycles = graph.circular();
 
-  // Directory mode: no two top-level directories import each other. Production files only, so a test or a harness may cross directories.
   const directory = (file) => (file.includes('/') ? file.split('/')[0] : null);
   const edges = new Set();
 

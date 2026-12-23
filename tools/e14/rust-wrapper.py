@@ -10,7 +10,6 @@ import time
 output = Path(os.environ["E14_RUST_EVENTS"]) / f"{os.getpid()}.json"
 row = dict(id=os.environ["NEXTEST_BINARY_ID"] + "::" + os.environ["NEXTEST_TEST_NAME"],
            start=time.time_ns() / 1_000_000)
-# A killed wrapper leaves an incomplete record, which report validation rejects.
 with output.open("x") as stream:
     json.dump(row, stream)
 result = subprocess.run(sys.argv[1:])

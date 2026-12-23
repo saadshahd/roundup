@@ -1,6 +1,5 @@
 import { defineRule } from "@oxlint/plugins";
 
-/** U3791c: a production rejection must reach its owning recovery line. */
 export const noSwallowedCatchRule = defineRule({
   meta: {
     type: "problem",

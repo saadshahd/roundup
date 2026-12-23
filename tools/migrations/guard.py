@@ -9,7 +9,6 @@ import shlex
 import subprocess
 import sys
 
-# Exact applied collisions only. A base tree cannot grant additional exceptions.
 RECORDED = {
     (row["directory"].encode(), row["prefix"]): {name.encode() for name in row["members"]}
     for row in json.loads(Path(__file__).with_name("recorded.json").read_text())
@@ -33,7 +32,6 @@ def entries(revision):
         if header.split()[1] != b"blob":
             continue
         parts = path.split(b"/")
-        # Discover sets beneath every literal migrations component, including nested sets.
         if b"migrations" not in parts[:-1]:
             continue
         directory, name = path.rsplit(b"/", 1)
@@ -93,12 +91,10 @@ def renames(before, after):
             target = str(number).zfill(width).encode() + name[len(prefixes[name]):]
             repaired[directory].add(target)
             if target != name:
-                # Move the whole numbered directory, including any down.sql.
                 moves[directory + b"/" + name.removesuffix(b"/up.sql")] = directory + b"/" + target.removesuffix(b"/up.sql")
     errors = audit(before, repaired)
     if errors:
         raise ValueError("cannot repair by renaming additions: " + "; ".join(errors))
-    # Vacate destinations first, e.g. 0043-x -> 0044-x before 0042-x -> 0043-x.
     ordered = []
     while moves:
         ready = sorted(source for source, target in moves.items() if target not in moves)

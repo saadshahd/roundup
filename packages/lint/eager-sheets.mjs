@@ -3,8 +3,6 @@ import ts from 'typescript';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 
-// U4709d: every App stylesheet loads at start, except one listed with the library stylesheet that loads in the same lazy chunk.
-// Static reading of the import graph with the TypeScript parser: no build, browser or test run.
 const root = resolve(process.argv[2] ?? '.');
 
 const src = resolve(root, 'apps/desktop/src');
@@ -45,7 +43,6 @@ const read = (file) => {
   return edges;
 };
 
-// A `?inline` sheet is a string, not a loaded stylesheet.
 const isSheet = (specifier) => specifier.endsWith('.css');
 
 const local = (specifier) => specifier.startsWith('.');

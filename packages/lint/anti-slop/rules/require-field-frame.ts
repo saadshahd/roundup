@@ -1,15 +1,9 @@
 import { defineRule } from "@oxlint/plugins";
 
-/** U6545c: the shared frame classes of `ui/Field.css`. */
 const FRAME_CLASSES = ["field-frame", "field-inline"];
 
-/** Inputs that are not text fields. */
 const NON_TEXT_TYPES = new Set(["checkbox", "radio", "number", "range", "hidden", "file", "button", "submit", "color"]);
 
-/**
- * The only exceptions, each with its reason: the hidden inputs behind a control that draws its own
- * mark. A new entry needs a reason a reviewer accepts.
- */
 const EXEMPT_FILES: Record<string, string> = {
   "/apps/desktop/src/ui/Switch.tsx": "the switch's hidden checkbox input",
   "/apps/desktop/src/ui/Checkbox.tsx": "the checkbox's hidden input",
@@ -43,7 +37,6 @@ const staticText = (attribute: any): string => {
   return "";
 };
 
-/** U6545c: a text field wears the shared frame, as `Field.Input`, `Field.Textarea` or a frame class. */
 export const requireFieldFrameRule = defineRule({
   meta: {
     type: "problem",

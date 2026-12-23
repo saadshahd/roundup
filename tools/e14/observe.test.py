@@ -146,7 +146,6 @@ class E14(unittest.TestCase):
             self.assertEqual(rows[0]["id"], observer.RUST_SUITES["required_test_prefix"] + "observer_fixture")
             self.assertTrue(rows[0]["real"])
             self.assertGreater(rows[0]["end"], rows[0]["start"])
-            # The same wrapper must execute the real command when it fails too.
             (directory / "tests" / f"{binary}.rs").write_text(f'#[test] fn {prefix}observer_fixture() {{ panic!("expected failure"); }}')
             for trace in (directory / "rust-events").iterdir():
                 trace.unlink()
@@ -179,7 +178,6 @@ class E14(unittest.TestCase):
                     child.wait(timeout=5)
 
     def test_e14_before_after_report_requires_every_full_lane(self):
-        # Synthetic evidence exercises report assembly, not the benchmark itself.
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             for side in ("baseline", "head"):
@@ -360,7 +358,6 @@ class CI3781(unittest.TestCase):
     def test_ci3781_interrupted_collection_stops_only_its_build_descendants(self):
         import psutil
         marker = self.root / 'child-pid'
-        # Publish readiness only after the PID is complete, before interrupting Cargo.
         (self.root / 'build.rs').write_text('''fn main() {
     let marker = std::path::PathBuf::from(std::env::var("CI3781_CHILD_PID").unwrap());
     let pending = marker.with_extension("pending");
@@ -419,7 +416,6 @@ class CI3781Reports(unittest.TestCase):
             self.assertEqual([row['executable'] for row in links], ['/bin/ld'])
 
     def test_ci3781_missing_or_invalid_raw_build_evidence_never_supplies_a_gain(self):
-        # The report seam needs no compiler for malformed, lost or incomplete collector files.
         spec = importlib.util.spec_from_file_location('build', Path(__file__).with_name('build.py'))
         build = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(build)

@@ -1,6 +1,5 @@
 import { defineRule } from "@oxlint/plugins";
 
-/** Keep App tooltips on the shared anchor contract. */
 export const noTooltipBypassRule = defineRule({
   meta: {
     type: "problem",
