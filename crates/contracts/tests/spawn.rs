@@ -78,3 +78,13 @@ fn g10_spawn_and_adopt_share_launch_params() {
         serde_json::to_value(&adopt.launch).unwrap()
     );
 }
+
+#[test]
+fn sd6_the_extra_dirs_description_names_the_trust_prompt() {
+    let schema = serde_json::to_value(schemars::schema_for!(SpawnParams)).unwrap();
+    let description = schema.to_string();
+    assert!(
+        description.contains("trust prompt only the user can answer"),
+        "{description}"
+    );
+}

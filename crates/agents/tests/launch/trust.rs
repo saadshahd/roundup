@@ -441,3 +441,39 @@ fn a4_a_symlink_planted_where_a_file_goes_is_replaced_not_written_through() {
     assert!(read(&agents.join("1.settings.json"))["hooks"]["Stop"].is_array());
     assert!(read(&agents.join("1.mcp.json"))["mcpServers"]["roundup"].is_object());
 }
+
+#[test]
+fn sd6_four_launches_with_one_extra_dir_record_its_trust_once() {
+    let s = setup();
+    std::fs::write(
+        &s.claude_json,
+        json!({"projects": {"/other": {"allowedTools": ["x"]}}}).to_string(),
+    )
+    .unwrap();
+    let facts = agents::claude_code::LaunchFacts {
+        extra_dirs: vec!["/tmp/zstack.shared".into()],
+        ..Default::default()
+    };
+    for id in ["1", "2", "3", "4"] {
+        s.launcher()
+            .prepare_on(&agents::claude_code::Request {
+                folders: folders(&s.dir),
+                id,
+                attempt: "1",
+                cwd: &s.cwd,
+                resume: None,
+                role: Role::Agent,
+                facts: &facts,
+            })
+            .unwrap();
+    }
+    let config = read(&s.claude_json);
+    let projects = config["projects"].as_object().unwrap();
+    assert_eq!(projects.len(), 3);
+    assert_eq!(
+        projects["/tmp/zstack.shared"],
+        json!({"hasTrustDialogAccepted": true})
+    );
+    assert_eq!(projects["/other"], json!({"allowedTools": ["x"]}));
+    assert_eq!(projects[&s.real(&s.cwd)]["hasTrustDialogAccepted"], true);
+}
