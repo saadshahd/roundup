@@ -259,6 +259,8 @@ struct Shared {
     resume_effect: Option<ResumeEffect>,
     spares: spare::Spares,
     worktree_holds: worktree_hold::Holds,
+    signals: lane::Ordered,
+    owned_reads: lane::Join<Result<contracts::agent::OwnedChanges, RpcError>>,
 }
 
 #[async_trait]

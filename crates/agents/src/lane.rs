@@ -132,6 +132,11 @@ pub fn deletes() -> &'static Deletes {
     &DELETE_LANE
 }
 
+pub fn git() -> &'static Lane {
+    static GIT_LANE: LazyLock<Lane> = LazyLock::new(|| Lane::new(GIT_READS));
+    &GIT_LANE
+}
+
 #[cfg(test)]
 #[path = "lane_tests.rs"]
 mod tests;
