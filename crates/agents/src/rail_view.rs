@@ -597,7 +597,7 @@ impl Shared {
     }
 
     pub(super) fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
-        self.view().tree.clone()
+        self.refreshed_tree()
     }
 }
 
