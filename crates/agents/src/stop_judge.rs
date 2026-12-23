@@ -6,7 +6,7 @@ use rpc::code;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::claude_code::decide::{Mode, log_shadow};
+use crate::claude_code::decide::{MIDDLE_CAUSE, Mode, log_shadow};
 use crate::claude_code::{Decider, Point};
 use crate::{Observation, Shared};
 
@@ -292,8 +292,6 @@ fn pick_choice_sentence(
     let index = winner.parse::<usize>().ok()?.checked_sub(1)?;
     sentences.get(index).cloned()
 }
-
-const MIDDLE_CAUSE: &str = "between 0.2 and 0.8";
 
 fn outcome(answer: &Result<Option<String>, String>) -> &'static str {
     match answer {

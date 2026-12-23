@@ -7,7 +7,7 @@ use contracts::{Kind, Status};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
-use crate::common::{Fixture, status_of};
+use crate::common::{Fixture, log_to_stderr, logged, status_of};
 
 const ON: Toggles = Toggles {
     stop_judge: false,
@@ -254,6 +254,16 @@ async fn ps14_a_confident_no_and_the_middle_band_keep_the_programs_report() {
         assert_eq!(r.kind().await.0, Kind::Working);
         tokio::time::resume();
     }
+}
+
+#[tokio::test]
+async fn ed11b_a_middle_band_screen_answer_logs_no_failure() {
+    log_to_stderr();
+    let r = rig(ON, yes(0.5)).await;
+    r.say("Which one?").await;
+    quiet(3).await;
+    assert_eq!(r.fake.asked(), 1);
+    assert!(!logged().iter().any(|l| l.contains("is unanswered")));
 }
 
 #[tokio::test]
