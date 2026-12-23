@@ -1,0 +1,24 @@
+#![allow(
+    clippy::duplicate_mod,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+#[path = "support/attested.rs"]
+mod attested;
+
+mod ep12_extension_mode_node;
+mod ep14_service_supervision;
+mod ep19_ask_to_extension;
+mod ep1_attested;
+mod ep23_extension_store;
+mod ep30_board_panel;
+mod ep5_capability_approval;
+mod ep8_panel_host;
+mod ext_fixtures;
+mod hu29_hum_bundled;
+mod hu91_hum_restart;
+mod hu9_extension_settings;
+mod jr22_bundled_jira;

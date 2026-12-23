@@ -440,7 +440,7 @@ it.each([
     const [all, setAll] = createSignal(list);
 
     const groups = createDependencyGroups({ project: {}, key: () => "one",
-      loaded: () => true, rows: createMemo(() => treeRows(all())), playing: () => false, reduced: () => true, shown: () => true, group: () => "one", focusAfterClose: () => {} });
+      loaded: () => true, rows: () => treeRows(all()), playing: () => false, reduced: () => true, shown: () => true, group: () => "one", focusAfterClose: () => {} });
 
     return { setAll, groups, dispose };
   });

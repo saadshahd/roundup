@@ -52,7 +52,7 @@ async fn af22_with_reports_off_no_call_makes_a_draft_or_a_count() {
     )
     .await
     .unwrap_err();
-    assert_eq!(refused.code, code::INVALID_PARAMS);
+    assert_eq!(refused.code, code::CONFLICT);
     assert!(drafts(&s).await.is_empty());
     assert_eq!(count(&s, &id).await, 0);
 }
@@ -92,4 +92,41 @@ async fn af22_only_the_user_switches_reports() {
         .unwrap_err();
         assert_eq!(refused.code, code::FORBIDDEN, "{method}");
     }
+}
+
+#[tokio::test]
+async fn af26_reports_off_answers_conflict_not_invalid_params() {
+    let s = fresh_daemon_with_default_reports();
+    let id = mode(&s).await;
+    let refused = call_as(
+        &s.daemon,
+        agent_actor(&id),
+        "feedback.draft",
+        json!({"text": "probe"}),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(refused.code, code::CONFLICT);
+    assert!(
+        refused
+            .message
+            .contains("Automatic reports are off in Settings")
+    );
+    assert!(drafts(&s).await.is_empty());
+}
+
+#[tokio::test]
+async fn af26_reports_on_a_missing_text_is_still_invalid_params() {
+    let s = fresh_daemon_with_default_reports();
+    let id = mode(&s).await;
+    call(
+        &s.daemon,
+        "daemon.setReporting",
+        json!({"automaticReports": true}),
+    )
+    .await;
+    let refused = call_as(&s.daemon, agent_actor(&id), "feedback.draft", json!({}))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, code::INVALID_PARAMS);
 }

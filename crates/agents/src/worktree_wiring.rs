@@ -244,33 +244,80 @@ pub(super) fn reconcile_closed(
     launcher: &Launcher,
     source: &str,
 ) -> Result<(), RpcError> {
-    let Some(preparation) = rail
-        .unfinished_closed()?
-        .into_iter()
-        .find(|preparation| preparation.source == source)
-    else {
+    let Some(recovery) = closed_recovery(rail, source) else {
         return Ok(());
     };
+    let result = recovery.run(git, project, dir, launcher);
+    settle_closed(rail, source, result)
+}
+
+pub(super) fn reconcile_closed_between(
+    shared: &Shared,
+    dir: &Path,
+    launcher: &Launcher,
+    source: &str,
+) -> Result<(), RpcError> {
+    let Some(recovery) = closed_recovery(&mut shared.rail(), source) else {
+        return Ok(());
+    };
+    let result = recovery.run(&shared.git.bounded(), &shared.project_dir, dir, launcher);
+    settle_closed(&mut shared.rail(), source, result)
+}
+
+pub(super) struct ClosedRecovery {
+    agent: String,
+    copy: Option<Vec<u8>>,
+    plan: Result<Option<worktree::Provision>, RpcError>,
+}
+
+pub(super) fn closed_recovery(rail: &mut rail::Rail, source: &str) -> Option<ClosedRecovery> {
+    let preparation = rail
+        .unfinished_closed()
+        .ok()?
+        .into_iter()
+        .find(|preparation| preparation.source == source)?;
     let rail::ClosedPreparation { agent, copy, .. } = preparation;
-    let recover = || -> Result<(), RpcError> {
-        if let Some(copy) = copy {
-            launcher.discard_conversation(&copy)?;
-        }
+    let plan = (|| {
         let node = rail.resource_node(crate::rail::agent_id(&agent)?)?;
-        if node.worktree().is_some() {
-            let plan = rail
-                .provisioning()?
-                .into_iter()
-                .find(|(node, _, _)| node.id == agent)
-                .and_then(|(_, plan, _)| plan)
-                .ok_or_else(|| RpcError::internal(UNPROVEN))?;
+        if node.worktree().is_none() {
+            return Ok(None);
+        }
+        rail.provisioning()?
+            .into_iter()
+            .find(|(node, _, _)| node.id == agent)
+            .and_then(|(_, plan, _)| plan)
+            .map(Some)
+            .ok_or_else(|| RpcError::internal(UNPROVEN))
+    })();
+    Some(ClosedRecovery { agent, copy, plan })
+}
+
+impl ClosedRecovery {
+    pub(super) fn run(
+        self,
+        git: &worktree::Git,
+        project: &Path,
+        dir: &Path,
+        launcher: &Launcher,
+    ) -> Result<(), RpcError> {
+        if let Some(copy) = &self.copy {
+            launcher.discard_conversation(copy)?;
+        }
+        if let Some(plan) = self.plan? {
             let (git, project) = git.at(plan.worktree.location.as_ref(), project);
             git.recover(&project, &plan)?;
         }
-        crate::models::discard_launch(dir, &agent).map_err(RpcError::internal)?;
+        crate::models::discard_launch(dir, &self.agent).map_err(RpcError::internal)?;
         Ok(())
-    };
-    match recover() {
+    }
+}
+
+pub(super) fn settle_closed(
+    rail: &mut rail::Rail,
+    source: &str,
+    recovered: Result<(), RpcError>,
+) -> Result<(), RpcError> {
+    match recovered {
         Ok(()) => rail.forget_closed(source),
         Err(error) => {
             rail.refuse_closed(source, &error.message)?;

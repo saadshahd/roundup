@@ -1,19 +1,6 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/child_run.rs"]
-mod child_run;
-#[path = "support/door_terminals.rs"]
-mod door_terminals;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+use crate::{door_terminals, user_steer};
 use door_terminals::{order_child, recorded_bytes};
 
-#[path = "support/user_steer.rs"]
-mod user_steer;
 use user_steer::user_steer;
 
 #[tokio::test]

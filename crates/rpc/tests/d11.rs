@@ -73,6 +73,7 @@ async fn d11_replay_then_live_has_no_gap_and_no_repeat() {
         .subscribe_after(contracts::SubscribeParams {
             after: Some(12),
             kept: false,
+            names: None,
         })
         .unwrap();
     // Saved while the replay is parked: it is in the ring and must not be sent twice.
@@ -109,6 +110,7 @@ async fn d11_kept_on_an_empty_log_streams_new_events() {
     let mut sub = bus
         .subscribe_after(contracts::SubscribeParams {
             kept: true,
+            names: None,
             after: None,
         })
         .unwrap();

@@ -305,6 +305,11 @@ async fn a8646a_the_tool_reaches_agent_check_report() {
         .unwrap();
     let description = tool.description.clone().unwrap_or_default();
     assert!(description.contains("once on each report"), "{description}");
+    assert!(
+        description
+            .contains("position in the `pin.facts` you passed to `agent_spawn`, counted from 1"),
+        "{description}"
+    );
     // A8646c: the clash question's parts, in order.
     let at = |part: &str| {
         description
@@ -981,4 +986,15 @@ fn pd11239d_no_agent_tool_requires_project_unless_allowed() {
         .filter(|name| !CROSS_PROJECT_TOOLS.contains(&name.as_str()))
         .collect();
     assert!(requiring.is_empty(), "{requiring:?}");
+}
+
+#[test]
+fn bd4_the_shim_marks_board_read_home_optional() {
+    let offered = tools(false)
+        .into_iter()
+        .find(|o| o.tool.name == "board_read");
+    let schema = &offered.expect("board_read").tool.input_schema;
+    let required = schema.get("required").and_then(|r| r.as_array());
+    assert!(!required.is_some_and(|r| r.iter().any(|name| name == "home")));
+    assert!(schema["properties"].get("home").is_some());
 }

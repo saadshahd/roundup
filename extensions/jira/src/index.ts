@@ -20,11 +20,11 @@ type Settings = { readonly site: string; readonly email: string; readonly projec
 
 type Hello = { readonly granted: readonly string[] };
 
-type Click = { readonly action: string; readonly args: { readonly key?: string; readonly keys?: readonly string[]; readonly status?: string; readonly agent?: string; readonly filter?: Filter }; readonly inputs?: unknown };
+type Click = { readonly action: string; readonly args: { readonly key?: string; readonly card?: string; readonly column?: string; readonly keys?: readonly string[]; readonly status?: string; readonly agent?: string; readonly filter?: Filter }; readonly inputs?: unknown };
 
 type On = {
 	show(panel: Panel): Promise<void>;
-	(event: "action", spec: { name: string; label: string }, hook: (dollar: Dollar, request: { args: { readonly selected: boolean } }) => Promise<void>): object;
+	(event: "action", spec: { name: string; label: string; args?: readonly { key: string; type: "boolean"; required: boolean }[] }, hook: (dollar: Dollar, request: { args: { readonly selected: boolean } }) => Promise<void>): object;
 	(event: "click", hook: (dollar: Dollar, frame: Click) => Promise<void>): object;
 };
 
@@ -48,7 +48,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		open: async (url) => void execFile(process.platform === "darwin" ? "open" : "xdg-open", [url], () => undefined),
 	});
 
-	on("action", { name: "jira.selected", label: "Tell Jira whether its Mode is selected" }, async (_dollar, { args }) => {
+	on("action", { name: "jira.selected", label: "Tell Jira whether its Mode is selected", args: [{ key: "selected", type: "boolean", required: true }] }, async (_dollar, { args }) => {
 		await board.select(args.selected);
 	});
 
@@ -56,6 +56,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 		if (frame.action === "jira.filter" && frame.args.filter !== undefined) await board.filter(frame.args.filter);
 		else if (frame.action === "jira.tick" && frame.args.key !== undefined) await board.tick(frame.args.key);
 		else if (frame.action === "jira.move" && frame.args.key !== undefined && frame.args.status !== undefined) await board.move(frame.args.key, frame.args.status);
+		else if (frame.action === "jira.drop" && frame.args.card !== undefined && frame.args.column !== undefined) await board.drop(frame.args.card, frame.args.column);
 		else if (frame.action === "jira.add" && frame.args.keys !== undefined) await board.add(frame.args.keys);
 		else if (frame.action === "jira.start" && frame.args.key !== undefined) await board.start(frame.args.key, Inputs.parse(frame.inputs));
 		else if (frame.action === "jira.send" && frame.args.key !== undefined && frame.args.agent !== undefined) await board.send(frame.args.key, frame.args.agent, Inputs.parse(frame.inputs));

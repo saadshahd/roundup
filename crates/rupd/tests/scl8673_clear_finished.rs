@@ -1,11 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-mod clear_door;
-
+use crate::clear_door;
 use clear_door::*;
 use rpc::Client;
 use serde_json::{Value, json};

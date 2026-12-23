@@ -1,0 +1,26 @@
+name: main-red-tests
+description: Publish the failing tests of this finished `main` check (CI12056a) and name those the previous list lacks (CI12056c).
+outputs:
+  newly-red:
+    description: One matrix row per suite with newly red tests, or empty.
+    value: ${{ steps.newly-red.outputs.matrix }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 -B .github/ci/red_tests.py publish "$RUNNER_TEMP/red-tests.json"
+    - uses: actions/upload-artifact@v6
+      with:
+        name: main-red-tests
+        path: ${{ runner.temp }}/red-tests.json
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 30
+    - id: newly-red
+      if: github.event_name == 'push'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 -B .github/ci/red_tests.py newly-red "$RUNNER_TEMP/red-tests.json"
