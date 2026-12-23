@@ -220,7 +220,14 @@ async fn d9_worktree_state_returns_a_daemon_error_before_the_app_bound() {
         std::env::var("PATH").unwrap()
     ));
     let f = Fixture::in_git_project("exec sleep 30", holder);
-    git(f.dir.path(), &["refs", "migrate", "--ref-format=reftable"]);
+    git(
+        f.dir.path(),
+        &["config", "core.repositoryFormatVersion", "1"],
+    );
+    git(
+        f.dir.path(),
+        &["config", "extensions.partialClone", "origin"],
+    );
     let (id, _) = on(&f).await;
     std::fs::write(enabled, "hold").unwrap();
     let result = tokio::time::timeout(Duration::from_secs(8), state(&f, &id)).await;
