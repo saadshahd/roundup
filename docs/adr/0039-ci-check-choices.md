@@ -1,0 +1,98 @@
+# CI check choices
+
+Status: Accepted
+
+## Decision
+
+### `check.yml`: what runs
+
+- A draft run is named `Draft check`, so trusted downstream workflows can tell a skipped draft event apart after the PR becomes ready.
+- A draft head is skipped because its Builder is still pushing red tests; `ready_for_review` checks the finished head.
+- A newer push cancels an older PR run, but a running `main` run finishes (`scenarios/ci-mac.md`).
+- PR lanes start with the push, beside `pre` and both reviews; merge waits for `check`, `rules`, `review` and `critic`, so no head merges unreviewed.
+- A PR tests what its diff reaches, a `main` push what changed since the newest green `main` commit (a replaced or red run leaves that commit behind), and an empty base, the nightly's, everything.
+- `plan` uses the runner's own cargo (`stable`), because `affected.py` only reads manifests and test sources; it has its own OVH pool because light jobs once held it back 7 min.
+- `plan` checks out depth 2 and deepens a push run to its base: a full fetch of every branch took 1 to 47 min.
+- A branch revived from before the 2026-11-03 history rewrite is refused, since it holds the old history.
+- A red nightly is rerun once as a dispatch and filed if red again, because `watch.yml` reads only `push` runs, a run in progress cannot rerun itself and a dispatch writes no cache.
+
+### `check.yml`: lanes and time
+
+- Rust runs in five lanes with one test thread per vCPU: more threads starve the timed waits of daemons, fake Claude and sqlite.
+- Each Rust lane builds only the binaries its `.config/nextest.toml` profile names, under `--workspace`, so it restores what `cache` built and a test stays in its lane across commits.
+- Web shards are the fewest that keep each within the time budget on measured durations, heavy files counted whole (16 shards and 5 Rust lanes cut burst slots from 31 to 21).
+- The test sequencer gives each file, longest first, to the shard it makes finish soonest.
+- Rust and web jobs allow long timeouts because a cold cache under a full runner pool makes setup build `rupd` for up to 16 min.
+- A PR's changed web tests run first, in the projects that start no Chrome or daemon, so their author reads their own failure early.
+- `rupd`, `rup` and the test core for web shards are built once per Rust source tree and cached, so a PR with no Rust change compiles nothing.
+- A shard that misses that cache starts beside `daemon` and waits for it after setup.
+- Only shard 1 installs WebKit, since the sequencer pins `*_webkit.test.*` there.
+- U26's concurrent cold Chromium run and its two real-time regression tests run once on their own runner, and it must be that runner's first browser command.
+- Support tests run once there too, not about 10 s in every shard.
+- On a PR, Clippy for macOS runs inside `mac`, so one macOS runner and cache serve both; a push keeps `mac-clippy` beside it, which reuses the cache `mac` saves.
+- The cold desktop build (330 s) observes `main` pushes only; on a PR, `just clippy` in `mac` catches the deprecation warning it looks for.
+- R24's opt-in producer builds in `mac` so the saved cache holds it, without a second macOS job.
+- Sparse checkouts skip 2.3 GB of perf evidence that no command there reads.
+- `mac` installs no Node packages (44 s install, 50 s cache save); packaging installs them in `mac-package`.
+- Main-only release builds run beside the full tests to keep each macOS job short; that job's 75 min allows C9b and S1 in a row.
+
+### `check.yml`: results
+
+- A failed lane turns `check` red at once through a failed check run named `check` carrying the run's id, which `check` clears once every lane passes, in any attempt.
+- A draft run's skipped `check` takes another name: GitHub counts a skipped required check as passed, which once let a red head merge (#5430).
+- A PR, push or nightly accepts planned lane skips; failed or cancelled lanes never pass.
+- A push run that skips a main-only job after its lanes passed fails, naming the job.
+- Only `cache-sweep` writes caches and reads PRs: it keeps `main`'s newest entry per family, fails over 9 GB and deletes nothing when it cannot read the open PRs.
+- A failed publish leaves `check` as it was, and `publish` uploads the Dev feed before the Stable artifact.
+- `publish` needs a status function in its condition because `first` is skipped on a push and the skip reaches every descendant.
+- The workflow's default token is read-only; only `publish` widens it.
+
+### Runners and caches (`.github/actions/setup`)
+
+- Unused toolchains are deleted only when the image has under 40 GB free, in the background, since deleting takes over 3 min.
+- Browser and apt downloads run in the background and later steps join them; `--with-deps` runs only when `ldd` finds a library missing, because its mirror once took 22 min.
+- The browser package installs before `setup-node`, into its own prefix.
+- Downloaded Tauri `.deb` files are cached under a key that changes with `action.yml`, with older entries still restored.
+- Linux builds omit debug symbols (target once grew to 37 GB and filled the disk); every job that restores the cache sets the same values, since its key hashes them.
+- macOS builds the workspace crates with line tables only, set in `$CARGO_HOME` so it stays out of the cache key.
+- One cache key per OS serves every workspace build; only a job that builds the whole workspace saves it, and experiment PRs use their own namespace.
+- On macOS a file holding the build plan's hash steers rust-cache's key and is removed after the restore, so `affected.py` does not count it.
+- rust-cache stores no path dependency, so `vendor/` builds have their own cache, and their sources take a fixed old mtime so cargo calls them fresh.
+- `node_modules`, `postinstall` output included, restores as one entry keyed by every install input; only `main` saves it, and only jobs it helps opt in.
+- `setup-node` v5 would turn on a pnpm store cache a hit never uses, so it is off.
+- `gh pr edit --attach` needs gh 2.102.0.
+- The prepared boxd image holds only agent-browser's Chrome, so it is linked onto the system path; `AGENT_BROWSER_EXECUTABLE_PATH` would relaunch profile sessions on a blank page.
+- boxd starts jobs without `SHELL`, so lanes name the login shell as a user's session does.
+- U26's file-fault tracer needs kernel features boxd lacks, so only hosted shards run it.
+
+### Nextest
+
+- A failing test stops no other, and a flaky one is retried once and listed in the job summary.
+- A test that bounds real elapsed time runs alone and first, and is never retried: a slow run is what it exists to catch.
+- AppKit observers share one group because full screen on one changes the others' work area.
+- The `mac` profile holds the tests that take a macOS path and B6's cleanup tests, whose exit confirmation differs by host PTY; Linux runs the whole suite.
+- CPU-heavy daemon tests sit in separate lanes; a test no lane names runs in `ci1`, or `ci5` for B21's.
+- Real-Claude tests are capped because each uses up to 370 MB, and B21 reserves the group so its 8 s bound holds.
+
+### Chromium fault tracer (`tools/chromium-faults/observe.py`)
+
+- The tracer outlives the 35-minute web job, or a passing test leaves incomplete evidence.
+- Console output is one nonblocking write that is disabled after a short one, on a reopened descriptor, so a full pipe never blocks or replaces the command's exit status.
+- A snapshot cannot prove a fault completed, because completion records cross per-CPU buffers; only a vanished task proves termination.
+- `sudo` already forwards signals, so `timeout` must not send a second INT: bpftrace takes it as a hard stop and drops its final evidence.
+- A lost-event count or a kernel error invalidates the evidence even past the diagnostic cap.
+
+### Lint exclusions (`packages/lint/typos.toml`)
+
+- `debt.json`, perf observations, patches, vendored rmcp and the Phone page's xterm.js hold exact tool output or minified names that are not our spelling.
+- `edn` names a data notation and `nwe` is a deliberate misspelling a Daemon test quotes.
+
+### Other tools
+
+- `install.sh` sends `GITHUB_TOKEN` to the release API call only, which rate-limits shared addresses, and reads JSON with `sed` because a clean Mac has no `jq`.
+- The sidecar (`packages/sidecar/list.mjs`) lists all sessions too, since the SDK's directory queries miss subfolder-only and deleted-Worktree ones.
+- Its `destination` with `prepare` releases the SDK's empty reservation, after publication has recorded ownership, so the no-clobber writer can use the path.
+- E14's collector must outlive the longest job, keeps samples in memory until the lane ends (a write can block for over a second) and samples in the supervising process so an error is not lost; its lane list is a copy because it also runs outside the checkout.
+- The migration guard allows only the exact recorded collisions, whatever the base tree holds.
+- The web-assertion baseline is approved by independent review and then only shrinks, or swaps an identity one-to-one.
+- The pre-push hook judges a snapshot of each pushed commit, against both the remote's merge base and `origin/main`, so merged-in lines stay unjudged.

@@ -16,13 +16,9 @@ from pathlib import Path
 
 RUST_SUITES = json.loads(Path(__file__).with_name("rust-suites.json").read_text())
 
-# The collector starts before CI setup, which can run 28 minutes on a cold cache, so it must outlive the longest job
-# (`timeout-minutes` in check.yml) or it dies before the lane ends and the lane fails with its tests green.
 MEMORY_LIMIT_SECONDS = 40 * 60
 WEB_BUDGET_SECONDS = 720
 
-# A full run's lanes: check.yml's rust matrix (`ci1` to `ci5` of .config/nextest.toml) and its full web matrix,
-# `MAX_SHARDS` in loop/affected.py. A copy, since this file also runs from a copy outside the checkout (README).
 LANES = [f"rust{i}" for i in range(1, 6)] + [f"web{i}" for i in range(1, 17)]
 
 
@@ -35,7 +31,7 @@ def overlap(rows):
         if row["real"] and end > start:
             events.extend([(start, 1), (end, -1)])
     active = peak = 0
-    for _, delta in sorted(events):  # Half-open intervals: an end precedes a simultaneous start.
+    for _, delta in sorted(events):
         active += delta
         peak = max(peak, active)
     if peak > 4:
@@ -53,14 +49,12 @@ def rust_rows(path):
             raise ValueError(f"failed Rust test: {case.attrib}")
         suite, name = case.attrib["classname"], case.attrib["name"]
         start = datetime.fromisoformat(case.attrib["timestamp"]).timestamp() * 1000
-        # Conservatively include every test in the real-Claude test files, including B21.
         test = f"{suite}::{name}"
         real = test.startswith(tuple(RUST_SUITES["real_test_prefixes"]))
         rows.append(dict(id=test, start=start, end=start + float(case.attrib["time"]) * 1000, real=real))
     if len(rows) != int(report.attrib["tests"]):
         raise ValueError("incomplete Rust lifecycle report")
     executions = [json.loads(p.read_text()) for p in (path.parent / "rust-events").glob("*.json")]
-    # L122: a retried test has one interval per attempt; the last attempt is the one that passed.
     by_id = {r["id"]: r for r in sorted(executions, key=lambda r: r["start"])}
     if set(by_id) != {r["id"] for r in rows} or len(executions) - len(by_id) != len(flaky_rust(path)):
         raise ValueError("missing or duplicate Rust execution intervals")
@@ -137,7 +131,6 @@ def evidence(directory):
         raise ValueError(f"{directory}: memory observation is not ordered in time")
     if any(r["start"] < metadata["started"] - 1 or r["end"] > metadata["ended"] + 1 for r in rows):
         raise ValueError(f"{directory}: lifecycle outside measured lane")
-    # A late sample means the runner stalled the sampler, not that memory went unobserved: report it, never fail on it.
     gap = max(b["at"] - a["at"] for a, b in zip(samples, samples[1:]))
     return metadata | {"peak_runner_bytes": max(s["used"] for s in samples), "max_sample_gap_ms": gap, "overlap": peak, "tests": len(rows)}
 
@@ -186,8 +179,6 @@ def report_budget_failure(headline, lines):
 
 
 def run(args):
-    # This is the first operation in test-web: include dependency setup and all reporting,
-    # rather than only the child command's E14 interval.
     started = time.monotonic()
     if args.install_dependencies:
         subprocess.run([sys.executable, "-m", "pip", "install", "-r", "tools/e14/requirements.txt"], check=True, timeout=120)
@@ -222,7 +213,7 @@ def run(args):
 
 
 def observe_lane(args):
-    import psutil  # Installed only for observation, not for report validation.
+    import psutil
 
     root = Path.cwd()
     if args.build_observation and (args.base or not args.lane.startswith("rust") or platform.system() != "Linux" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"):
@@ -230,7 +221,7 @@ def observe_lane(args):
     if args.fault_log and not args.lane.startswith("web"):
         raise ValueError("the Chromium fault log observes a web lane")
     output = args.output.resolve()
-    output.mkdir(parents=True, exist_ok=False)  # Never reuse stale passing evidence.
+    output.mkdir(parents=True, exist_ok=False)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     if subprocess.check_output(["git", "status", "--porcelain"], text=True).strip():
         raise ValueError("measurement requires a clean checkout and output outside the repository")
@@ -268,9 +259,6 @@ def observe_lane(args):
         metadata["runner"].update(architecture=platform.machine(), cpu_model=json.loads((output / "build/facts.json").read_text())["cpu_model"],
                                   repository=os.environ.get("GITHUB_REPOSITORY"), job=os.environ.get("GITHUB_JOB"), workflow_sha=os.environ.get("GITHUB_SHA"),
                                   run_url=f"{os.environ.get('GITHUB_SERVER_URL')}/{os.environ.get('GITHUB_REPOSITORY')}/actions/runs/{os.environ.get('GITHUB_RUN_ID')}")
-    # Sampling in the supervising process means an observer error cannot be lost in a thread. Samples stay in
-    # memory until the lane ends: a write() during the build's debug-info flood blocks in the kernel's dirty-page
-    # throttle for over a second, and the gap check would then fail the lane for the disk, not the sampler.
     samples = []
 
     def sample():

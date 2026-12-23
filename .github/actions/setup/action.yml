@@ -46,15 +46,11 @@ inputs:
 runs:
   using: composite
   steps:
-    # CI5330: setup unpacks the Rust cache (1.9 GB compressed), pnpm and a browser into a 14 GB runner; free the image's unused toolchains.
-    # T7295: the deletion took 201 s of a web lane's setup (run 43959571073): it runs in the background, and only a job that
-    # restores the Rust cache waits for it (`Wait for runner disk`); a lane that restores none fits the 14 GB.
     - if: runner.environment != 'self-hosted' && runner.os == 'Linux'
       name: Start freeing runner disk
       shell: bash
       run: |
         setsid bash -c 'bash "$1" free; echo $? >"$2"' _ "${{ github.action_path }}/disk.sh" "$RUNNER_TEMP/disk.status" >"$RUNNER_TEMP/disk.log" 2>&1 </dev/null &
-    # T7295: U26's packages take 10 to 30 s of apt; they install in the background and `Wait for tracer packages` joins them.
     - if: runner.environment != 'self-hosted' && runner.os == 'Linux' && inputs.tracer == 'true'
       name: Start tracer packages
       shell: bash
@@ -68,10 +64,6 @@ runs:
       name: Verify prepared boxd toolchain
       shell: bash
       run: python3 /opt/roundup-ci/image.py verify "${{ github.action_path }}/action.yml"
-    # The browser downloads and its system packages install in about 30 s of waiting on the network: where no Tauri
-    # install holds apt's lock, they run in the background while the toolchain, caches and Node install, and `Wait for
-    # browser` joins them. Chrome's system libraries are preinstalled on the runner image: `--with-deps` (apt-get update plus
-    # installs from a mirror that once served 51 kB/s for 22 min) runs only when `ldd` finds one missing. The package goes to its own prefix: this runs before `setup-node`, on the runner's own Node.
     - if: runner.environment != 'self-hosted' && inputs.browser == 'true' && inputs.rust != 'true'
       name: Start browser install
       shell: bash
@@ -79,11 +71,6 @@ runs:
         prefix="$HOME/.agent-browser-npm"
         echo "$prefix/bin" >>"$GITHUB_PATH"
         setsid bash -c 'npm install -g --prefix "$1" agent-browser@0.27.0 && PATH="$1/bin:$PATH" && agent-browser install && { [ "$(uname)" != Linux ] || ! ldd "$HOME"/.agent-browser/browsers/chrome-*/chrome | grep -q "not found" || agent-browser install --with-deps; }; echo $? >"$2"' _ "$prefix" "$RUNNER_TEMP/browser.status" >"$RUNNER_TEMP/browser.log" 2>&1 </dev/null &
-    # The 184 packages download and unpack for about 35 s with nothing else to wait on: they install in the background
-    # while the toolchain, caches and Node install, and `Wait for Tauri packages` joins them before anything else takes apt's lock or builds.
-    # The 61 MB of packages come from a slow mirror (25 s): a cache of the downloaded archives leaves only the
-    # unpacking. The key changes with this file, which names the packages; apt downloads any package the cache holds an older version of,
-    # so an older entry restores under `restore-keys` and an edit here never leaves every lane downloading all 61 MB.
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'Linux'
       id: apt-archives
       uses: actions/cache@v5
@@ -100,10 +87,6 @@ runs:
         # A mirror that crawls at 40 kB/s (26 min for these packages) is not a stall `Acquire::http::Timeout` catches: each
         # attempt gets 3 min, and the next resumes the partial downloads, usually from a faster mirror connection.
         setsid sudo bash -c 'e=${APT_ETC:-/etc/apt}; for f in $e/sources.list $e/sources.list.d/*.list; do [ -f $f ] && sed -i /packages[.]microsoft[.]com/d $f; done; for f in $e/sources.list.d/*.sources; do [ -f $f ] && awk -v RS= -v ORS="\n\n" "!/packages[.]microsoft[.]com/" $f >$f.new && mv $f.new $f; done; bash "$3" "dpkg --configure -a && apt-get update && apt-get install -y -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Dir::Cache::archives=$1 libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev jq"; echo $? >"$2"' _ "$HOME/apt-archives" "$RUNNER_TEMP/apt.status" "${{ github.action_path }}/apt-retry.sh" >"$RUNNER_TEMP/apt.log" 2>&1 </dev/null &
-    # CI5330e/f: run 41421700034 grew target from 12 GB to 37 GB and filled rust 3's 72 GB disk compiling a32_removed.
-    # Omit debug symbols from both runtime and test builds; debug assertions, overflow checks and test selection stay
-    # enabled. Every Linux job that restores the Rust cache sets the same values before it, since its key hashes them, so
-    # `pre`'s `lint` restores the dependencies `check` saved (L84). `build` restores none and keeps its job's own.
     - if: runner.environment != 'self-hosted' && runner.os == 'Linux' && inputs.rust == 'true'
       name: Rust build profile
       shell: bash
@@ -116,11 +99,6 @@ runs:
       with:
         toolchain: 1.99.0
         components: clippy, rustfmt
-    # One key per OS for every job that builds the workspace. `check-<OS>` is the check job's own key, so Builders
-    # restore the entries main's check saved on their OS (L84). CI3781 opt-in PRs use a separate namespace
-    # and may save it on Linux; GitHub scopes those entries to the PR merge ref, inaccessible from main.
-    # The first job to save a key keeps it, so a job that builds only part of the workspace never saves.
-    # Hash the complete namespace: punctuation stays distinct without entering cache keys.
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'Linux'
       name: Wait for runner disk
       shell: bash
@@ -135,10 +113,6 @@ runs:
       run: |
         digest=$(printf '%s' "$NAMESPACE" | sha256sum)
         echo "namespace=${digest%% *}" >>"$GITHUB_OUTPUT"
-    # CI7295o: rust-cache keeps the first entry saved under a key, and hashes a root `.cargo/config.toml` into the key's
-    # last part. This file holds the hash of the macOS jobs' build plan, so a changed plan saves a fresh entry on `main`
-    # while a restore still falls back to the newest one. The step after the restore removes it: rust-cache's post step
-    # reads its saved state, and `affected.py` would count the file as a change.
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS'
       name: Rust cache key holds the build plan
       shell: bash
@@ -156,8 +130,6 @@ runs:
       name: Remove the build plan key
       shell: bash
       run: rm -r .cargo
-    # The build takes about 150 s from cold: it runs in the background while Node installs, and `Wait for daemon build`
-    # joins it. Only check's `daemon` job builds this way, once per Rust source tree (T7295).
     - if: runner.environment != 'self-hosted' && inputs.rust == 'build'
       name: Start daemon build
       shell: bash
@@ -173,12 +145,6 @@ runs:
         python-version: '3.12'
     - if: runner.environment != 'self-hosted' && inputs.node != 'false'
       uses: pnpm/action-setup@v5
-    # CI7325: every workspace package's `node_modules`, the `postinstall` output (`claude.exe`) included, restores from one
-    # entry whose key hashes every input of the install (CI7325b): the lockfile, the workspace file with its overrides,
-    # `patches/`, every workspace `package.json`, Node's major, the OS and the architecture. Only `main` saves, right after
-    # the install, before a lane's tests write caches into the tree. A hit runs neither the pnpm store's restore nor `pnpm install`.
-    # Run 44143327846 (a hit) timed the restore at 17 to 22 s for 790 MB, so beside today's 22 s `web`, `rust`, `chromium`
-    # and `observers` gain under 5 s or lose; only `contracts` (27 s before, 18 s after) and `mac-package` set `node-cache` (CI7325e).
     - if: runner.environment != 'self-hosted' && inputs.node != 'false' && inputs.node-cache == 'true'
       id: node-modules
       name: Restore node_modules
@@ -197,7 +163,6 @@ runs:
       uses: actions/setup-node@v5
       with:
         node-version: 22
-        # v5 turns the pnpm store cache on by itself when `packageManager` names pnpm; a hit installs nothing from it (CI7325a).
         package-manager-cache: false
     - if: runner.environment != 'self-hosted' && inputs.node != 'false' && steps.node-modules.outputs.cache-hit != 'true'
       uses: actions/setup-node@v5
@@ -210,10 +175,6 @@ runs:
       run: |
         brew install coreutils jq
         echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
-    # On macOS, where the cached dependencies keep full debug info, the workspace's own crates build with line tables only
-    # in every build: backtraces keep file and line, and the 3-core build takes a quarter less (run 43982531080). Linux
-    # lanes build with none (CI5330e/f); line tables there cost rust 1 44% more build time. `$CARGO_HOME` holds the
-    # setting, outside the cache key, so the cached dependencies stay valid.
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS'
       name: Workspace crates keep line tables
       shell: bash
@@ -222,12 +183,6 @@ runs:
         for crate in $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name'); do
           printf '[profile.%s.package.%s]\ndebug = "line-tables-only"\n' dev "$crate" test "$crate"
         done >>"$CARGO_HOME/config.toml"
-    # CI7323: rust-cache stores no path dependency's build, so the path crates in
-    # `vendor/` compiled on every macOS lane. This entry holds their artifacts for one profile. Cargo calls a
-    # path crate fresh when its dep-info is newer than its sources, so the sources take a fixed old mtime before the build
-    # (a checkout stamps them with now). The key hashes the vendored trees, `Cargo.lock`, the manifest's profiles, the
-    # toolchain, the profile and the cargo config the line-tables step wrote; a feature set it does not name changes
-    # the artifacts' hashes, so cargo misses them and builds, as today.
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS' && inputs.vendored-cache != ''
       id: vendored
       name: Vendored crates' cache key
@@ -265,7 +220,6 @@ runs:
       with:
         path: ${{ steps.vendored.outputs.paths }}
         key: ${{ steps.vendored.outputs.key }}
-    # The post step saves on a miss and logs the entry's size (CI7323c).
     - if: steps.vendored.outcome == 'success' && inputs.save-vendored == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
       name: Restore vendored crates' build, saved after the job
       uses: actions/cache@v5
@@ -329,7 +283,6 @@ runs:
         until [ -s "$RUNNER_TEMP/browser.status" ]; do sleep 1; done
         cat "$RUNNER_TEMP/browser.log"
         [ "$(cat "$RUNNER_TEMP/browser.status")" = 0 ]
-    # `gh pr edit --attach` (a run attaches its rendered captures to its PR, `.agents/data/harness.md`) needs gh 2.102.0.
     - if: runner.environment != 'self-hosted' && inputs.builder == 'true' && runner.os == 'Linux'
       name: GitHub CLI 2.102.0 or later
       shell: bash
@@ -342,7 +295,6 @@ runs:
           sudo install "$RUNNER_TEMP/$dir/bin/gh" /usr/local/bin/gh
         fi
         gh --version
-    # Codex, and Claude Code at the version claude-code-action 1 pins.
     - if: runner.environment != 'self-hosted' && inputs.builder == 'true'
       shell: bash
       run: |

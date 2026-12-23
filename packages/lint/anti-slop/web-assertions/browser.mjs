@@ -1,6 +1,5 @@
 import { createRequire } from "node:module";
 
-// Desktop already depends on Babel; use its parser for browser expressions in strings.
 const requireDesktop = createRequire(new URL("../../../../apps/desktop/package.json", import.meta.url));
 const { parseExpression } = requireDesktop("@babel/parser");
 const { VISITOR_KEYS } = requireDesktop("@babel/types");

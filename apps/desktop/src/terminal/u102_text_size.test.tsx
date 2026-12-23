@@ -1,6 +1,7 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { cleanup, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi, onTestFinished } from "vitest";
 import type { DaemonExit } from "../app/seam";
 import { info, terminal } from "../testing/nodes";
 import { callsTo, mountPane, subscribed } from "./paneHarness";
@@ -40,7 +41,7 @@ it.each([
 ])("u102_command_%s_shift_%s_changes_size_by_%s", async (key, shiftKey, delta) => {
   const { emulator, target, app } = await mount();
   const typed = vi.fn();
-  target.addEventListener("keydown", typed);
+  onTestFinished(makeEventListener(target, "keydown", typed));
   expect(press(target, key, { shiftKey }).defaultPrevented).toBe(true);
   vi.advanceTimersToNextFrame();
   expect(emulator.fontSize).toBe(DEFAULT_FONT_SIZE + Number(delta));

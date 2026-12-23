@@ -10,7 +10,6 @@ const directory = fileURLToPath(new URL("./", import.meta.url));
 const repo = resolve(directory, "../../../..");
 const args = process.argv.slice(2);
 const root = process.cwd();
-// The ordinary gate runs the fixtures; a targeted lint invocation runs only its requested lint.
 if (!args.length && process.env.LINT_SKIP_FIXTURES !== "1") {
   const fixtures = spawnSync(process.execPath, ["--test", resolve(directory, "assertions.test.mjs"), resolve(directory, "../../pre-commit.test.mjs"), resolve(directory, "../rules/u3791c-swallowed-catch.test.mjs"), resolve(directory, "../rules/u7776b-unguarded-async-read.test.mjs"), resolve(directory, "../rules/u6416-state-holders.test.mjs"), resolve(directory, "../web-timeout/timeout.test.mjs")], { stdio: "inherit" });
   if (fixtures.status !== 0) process.exit(fixtures.status ?? 1);
@@ -20,7 +19,6 @@ const ratcheted = code => /^solid\(|^typescript\(switch-exhaustiveness-check\)$|
 const lint = spawnSync(resolve(repo, "node_modules/.bin/oxlint"), args.length ? args : ["-f", "json"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 if (lint.error) throw lint.error;
 if (!args.length && [0, 1].includes(lint.status)) {
-  // `packages/lint/scan.py oxlint` holds the Solid and exhaustiveness findings as exact debt; they never reach this status; so do the state-holder lints.
   const report = JSON.parse(lint.stdout);
   report.diagnostics = report.diagnostics.filter(item => !ratcheted(item.code));
   report.number_of_errors = report.diagnostics.filter(item => item.severity === "error").length;
@@ -43,7 +41,6 @@ const entryText = entry => `${entry.file} test ${entry.test} identity ${entry.id
 const python = spawnSync("python3", [resolve(directory, "python-audit.py"), root], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 if (python.status !== 0) throw new Error(python.stderr);
 const baselined = new Set(baselineEntries(root).map(assertionKey));
-// Rows the head's baseline does not hold, and its entries no row matches: an edit to an owning test leaves both.
 const fresh = [];
 const stale = [];
 const observedPython = new Set();

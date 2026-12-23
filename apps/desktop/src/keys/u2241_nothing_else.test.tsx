@@ -1,5 +1,6 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { cleanup } from "@solidjs/testing-library";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, onTestFinished } from "vitest";
 import { openTabs } from "../header/stripFixture";
 import { agent } from "../testing/nodes";
 import { pressOf, CHORD_ROWS } from "./chords";
@@ -25,7 +26,7 @@ it("u2241_no_other_chord_is_taken_at_app_scope", async () => {
   const reached: string[] = [];
 
   terminal.className = "xterm-helper-textarea";
-  terminal.addEventListener("keydown", (press) => reached.push(pressOf(press)));
+  onTestFinished(makeEventListener(terminal, "keydown", (press) => reached.push(pressOf(press))));
   terminal.focus();
 
   const sent: string[] = [];

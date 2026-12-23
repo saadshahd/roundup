@@ -1,7 +1,8 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { answerQuestion } from "../shelf/bulkQuestionHarness";
 import { flush } from "solid-js";
 import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished } from "vitest";
 import { event } from "../testing/nodes";
 import { bubbleCalls, mountBubbles } from "./bubblesFixture";
 
@@ -30,7 +31,7 @@ it.each([".pane", ".terminal-new", ".rail-row"])("u2307a_an_outside_press_minimi
   const outside = document.querySelector<HTMLElement>(target)!;
   let reached = 0;
 
-  outside.addEventListener("pointerdown", () => reached++);
+  onTestFinished(makeEventListener(outside, "pointerdown", () => reached++));
   fireEvent.pointerDown(outside, { button: 0, pointerType: "mouse" });
   flush();
   await waitFor(() => expect(bubble()).toBeNull());

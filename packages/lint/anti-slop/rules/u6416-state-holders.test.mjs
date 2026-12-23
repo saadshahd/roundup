@@ -9,7 +9,6 @@ import { test } from "node:test";
 const repo = fileURLToPath(new URL("../../../../", import.meta.url));
 
 test("u6416_state_holder_lints", () => {
-  // The rules match the path segment /apps/desktop/src/, so the cases live in a mirror of it under the OS temp dir: no tsc, lint or test glob of the repo sees them.
   const root = mkdtempSync(resolve(tmpdir(), "u6416-"));
   const dir = resolve(root, "apps/desktop/src");
 

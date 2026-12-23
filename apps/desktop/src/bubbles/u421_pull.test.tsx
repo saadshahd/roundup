@@ -1,7 +1,8 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { cleanup, render, screen, waitFor } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { Menu } from "../ui/Menu";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { placesStorage } from "./places";
 import { bubbleCalls, bubbleNames, mountBubbles } from "./bubblesFixture";
 
@@ -202,12 +203,13 @@ describe("u421 a right-button drag pulls a bubble out", () => {
     let heard = 0;
     const count = () => heard++;
 
-    document.body.addEventListener("pointermove", count);
+    const stopCounting = makeEventListener(document.body, "pointermove", count);
+    onTestFinished(stopCounting);
     press(document.body, 400, 300);
     drag({ x: 450, y: 300 }, document.body);
     expect(heard).toBe(0);
     release(450, 300);
-    document.body.removeEventListener("pointermove", count);
+    stopCounting();
   });
 
   it("u421_esc_ends_the_pull_in_place", async () => {

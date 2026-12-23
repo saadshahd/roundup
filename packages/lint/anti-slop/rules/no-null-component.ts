@@ -10,7 +10,6 @@ const isNull = (node: ESTree.Expression | null | undefined): boolean => node?.ty
 
 const isComponentName = (name: string | null): name is string => name !== null && /^[A-Z]/.test(name);
 
-/** Ban a component whose every return is `null`: it hosts effects, and a lifetime per key is `mapArray`. */
 export const noNullComponentRule = defineRule({
   meta: {
     type: "problem",

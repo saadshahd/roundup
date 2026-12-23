@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Z3742p: exercise the real source guard without starting an App or Daemon.
 set -euo pipefail
 guard=$(cd "$(dirname "$0")" && pwd)/library-reuse.sh
 tmp=$(mktemp -d)
@@ -23,7 +22,6 @@ z3742p_guard_rejects_each_telltale() {
     printf '%s\n' 'fn clean() { child.try_wait(); thread::sleep(delay); println!("SystemTime::now()"); }' > "$tmp/tree/crates/one/src/a.rs"
     expect_exit 0 "$tmp/tree"
 
-    # Ignore files cannot hide owned source; generated/dependency trees are outside the scan.
     echo 'apps/desktop/src/a.ts' > "$tmp/tree/.ignore"
     echo 'const copy = element.cloneNode();' > "$tmp/tree/apps/desktop/src/a.ts"
     expect_exit 1 "$tmp/tree"
