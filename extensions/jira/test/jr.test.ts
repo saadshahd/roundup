@@ -803,3 +803,70 @@ describe("JR26", () => {
 		expect(asked.filter((path) => path.includes("transitions"))).toEqual([]);
 	});
 });
+
+describe("JR29", () => {
+	const board = (host: Partial<Host>) => {
+		const shown: Panel[] = [];
+
+		return { shown, board: createBoard({ jira: jiraOf(serve()), show: async (panel) => void shown.push(panel), agents: async () => [], ...memory(), ...host }) };
+	};
+
+	const unhandled: Error[] = [];
+	const catcher = (reason: Error) => void unhandled.push(reason);
+
+	it("jr29_a_failed_first_read_leaves_the_process_running", async () => {
+		const { board: b, shown } = board({ jira: { ...jiraOf(serve()), read: async () => Promise.reject(new Error("boom")) } });
+
+		await expect(b.select(true)).rejects.toThrow("boom");
+		expect(JSON.stringify(shown.at(-1))).toContain("boom");
+		await b.select(false);
+	});
+
+	it("jr29_a_failed_timer_read_leaves_the_process_running", async () => {
+		vi.useFakeTimers();
+		process.on("unhandledRejection", catcher);
+
+		let fail = false;
+		const real = jiraOf(serve());
+		const { board: b, shown } = board({ jira: { ...real, read: async () => (fail ? Promise.reject(new Error("tick")) : real.read()) } });
+
+		await b.select(true);
+		fail = true;
+		await vi.advanceTimersByTimeAsync(60_000);
+		process.off("unhandledRejection", catcher);
+
+		expect(unhandled).toEqual([]);
+		expect(JSON.stringify(shown.at(-1))).toContain("tick");
+		await b.select(false);
+	});
+
+	it("jr29_a_failed_draw_after_a_read_shows_failed_and_leaves_the_process_running", async () => {
+		let calls = 0;
+		const { board: b, shown } = board({ agents: async () => (++calls === 1 ? Promise.reject(new Error("rail down")) : []) });
+
+		await expect(b.select(true)).rejects.toThrow("rail down");
+		expect(JSON.stringify(shown.at(-1))).toContain("rail down");
+		await b.select(false);
+	});
+
+	it("jr29_the_next_read_runs_after_a_failure", async () => {
+		let fail = true;
+		const real = jiraOf(serve());
+		const { board: b, shown } = board({ jira: { ...real, read: async () => (fail ? Promise.reject(new Error("once")) : real.read()) } });
+
+		await expect(b.select(true)).rejects.toThrow("once");
+		await b.select(false);
+		fail = false;
+		await b.select(true);
+		expect(JSON.stringify(shown.at(-1))).toContain("A-1");
+		await b.select(false);
+	});
+
+	it("jr29_a_throwing_read_is_not_a_process_exit", async () => {
+		const { board: b, shown } = board({ jira: { ...jiraOf(serve()), read: async () => { throw new Error("sync throw"); } } });
+
+		await expect(b.select(true)).rejects.toThrow("sync throw");
+		expect(JSON.stringify(shown.at(-1))).toContain("Jira could not be read: sync throw");
+		await b.select(false);
+	});
+});
