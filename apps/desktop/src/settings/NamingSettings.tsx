@@ -4,6 +4,7 @@ import * as v from "valibot";
 import type { App } from "../app/seam";
 import { copy } from "./copy";
 import { draftStorage } from "../state/storage";
+import { createDraftField } from "../state/draftField";
 import { Field } from "../ui/Field";
 import { Switch } from "../ui/Switch";
 import { dismissable } from "../ink/recovery";
@@ -16,7 +17,7 @@ export const NamingSettings = (props: { app: App }) => {
   const draftLine = dismissable(() => drafts.problem() ? copy.draftRetention(copy.settings, copy.namingGuide, drafts.problem()!.cause) : null);
   drafts.validate("settings", v.object({ text: v.string() }));
   const destination = { surface: "settings", object: "namingGuide", recipient: null };
-  const draft = () => drafts.list().findLast(item => item.destination.object === "namingGuide");
+  const field = createDraftField(drafts, destination, v.object({ text: v.string() }));
   const settings = createSavedSetting(() => calls.rpc("daemon.getNaming", null), { retry: true });
 
   createMessageToast({
@@ -26,7 +27,7 @@ export const NamingSettings = (props: { app: App }) => {
     recover: { run: () => drafts.retry(), label: copy.storageRetry },
   });
 
-  const text = () => String(draft()?.value.text ?? settings.value()?.namingGuide ?? "");
+  const text = () => String(field.draft()?.value.text ?? settings.value()?.namingGuide ?? "");
 
   const save = (automaticRenaming: boolean, guide: string, revision?: string) => {
     if (!guide.trim()) { settings.refuse(copy.namingGuideRefusal);
@@ -46,10 +47,10 @@ export const NamingSettings = (props: { app: App }) => {
         <Field.Label>{copy.namingGuide}</Field.Label>
         <Field.Textarea rows={4} spellcheck="false" autocorrect="off" autocapitalize="off" defaultValue={text()} onInput={event => {
           const input = event.currentTarget;
-          drafts.edit(destination, { text: input.value }, { start: input.selectionStart, end: input.selectionEnd, direction: input.selectionDirection }, "ordinary");
+          field.keep({ text: input.value }, { start: input.selectionStart, end: input.selectionEnd, direction: input.selectionDirection });
         }} />
         <Field.HelperText>{copy.namingGuideHint}</Field.HelperText>
-        <BusyButton kind="quiet" class="word" busyLabel={copy.saving} busy={settings.saving()} onClick={() => save(value().automaticRenaming, text(), draft()?.revision)}>{copy.save}</BusyButton>
+        <BusyButton kind="quiet" class="word" busyLabel={copy.saving} busy={settings.saving()} onClick={() => save(value().automaticRenaming, text(), field.draft()?.revision)}>{copy.save}</BusyButton>
       </Field.Root>
     </>}</Show>
   </>;
