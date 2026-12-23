@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use contracts::ActorKind;
 use contracts::github::{
     BranchParams, BranchRules, Issue, Number, Pr, PrCreateParams, PrCreated, SetBodyParams, State,

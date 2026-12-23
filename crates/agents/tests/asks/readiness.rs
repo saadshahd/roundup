@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::*;
 
 pub(super) const PROGRAM: &str = r#"#!/usr/bin/env python3

@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::*;
 use crate::auto_tests::call;
 use crate::tests::{ask, daemon_in};

@@ -66,6 +66,7 @@ mod made;
 mod memory_guard;
 #[cfg(test)]
 mod naming_tests;
+mod nudge;
 mod observers;
 #[cfg(test)]
 pub(crate) mod oc8734_tests;

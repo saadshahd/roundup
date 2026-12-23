@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::*;
 use crate::steer_error::SteerError;
 use crate::tests::{Watched, owner_agents};

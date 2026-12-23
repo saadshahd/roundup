@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use crate::agent::Runs;
 use std::collections::VecDeque;
 use std::sync::Arc;

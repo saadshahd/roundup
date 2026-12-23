@@ -98,9 +98,9 @@ async fn write_line(to: &mut (impl AsyncWrite + Unpin), message: &Value) {
         .unwrap();
 }
 
-fn fake_daemon(socket: &Path, answered: &'static [&'static str]) -> mpsc::UnboundedReceiver<Value> {
+fn fake_daemon(socket: &Path, answered: &'static [&'static str]) -> mpsc::Receiver<Value> {
     let listener = UnixListener::bind(socket).unwrap();
-    let (seen, requests) = mpsc::unbounded_channel();
+    let (seen, requests) = mpsc::channel(64);
     tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
@@ -114,7 +114,7 @@ fn fake_daemon(socket: &Path, answered: &'static [&'static str]) -> mpsc::Unboun
                         .iter()
                         .any(|method| request["method"] == *method)
                         .then(|| json!({ "jsonrpc": "2.0", "id": request["id"], "result": null }));
-                    let _ = seen.send(request);
+                    let _ = seen.try_send(request);
                     if let Some(reply) = reply {
                         write_line(&mut write, &reply).await;
                     }

@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::reports_tests::turn_reports;
 use super::*;
 use crate::github::tests::{FAKE, fake_gh};

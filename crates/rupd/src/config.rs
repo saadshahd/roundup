@@ -7,7 +7,6 @@ use std::time::Duration;
 use contracts::config::{ConfigProblem, ConfigState};
 use contracts::{Actor, EventData};
 use serde_json::Value;
-use tokio::sync::mpsc;
 
 use crate::Daemon;
 
@@ -60,12 +59,12 @@ impl Config {
         let daemon = Arc::clone(daemon);
         daemon.config.write_agents_md();
         tokio::spawn(async move {
-            let (changes, mut changed) = mpsc::unbounded_channel();
+            let (changes, mut changed) = crate::nudge::nudge(1);
             let _watch = agents::file_stream::shared().register(
                 &daemon.config.dir,
                 agents::file_stream::Scope::Folder,
                 move |_| {
-                    let _ = changes.send(());
+                    changes.send();
                 },
             );
             daemon.config.reload(&daemon);

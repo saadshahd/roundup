@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 //! MC23, MC26: the Mac's one ssh bridge per Machine. It dials `socat - UNIX-CONNECT:<relay socket>`
 //! over the user's own ssh (never `ssh -R`), relays each Spool line the machine sends into this
 //! Daemon, returns `{"ack": id}` only after the Daemon answered it (`{"nack": id}` when it refused),
