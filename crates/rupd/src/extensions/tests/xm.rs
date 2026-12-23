@@ -869,7 +869,7 @@ async fn xm28_an_installed_off_extension_without_settings_has_a_page_and_a_switc
     assert!(!page.on);
     assert!(page.settings.is_empty());
     let caps = host.capabilities();
-    assert!(caps.iter().any(|row| row.dir == "needs-me" && row.switch));
+    assert!(caps.iter().any(|row| row.dir == "needs-me"));
     host.set_on(&SetOnParams {
         dir: "needs-me".into(),
         on: true,

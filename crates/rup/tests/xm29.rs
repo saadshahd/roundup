@@ -99,7 +99,7 @@ fn stand_in(socket: &Path, replies: Vec<(&'static str, Value)>) -> mpsc::Unbound
 }
 
 fn capabilities() -> Value {
-    json!([{"dir":"needs-me","name":"needs-me","asked":["decide"],"granted":[],"waiting":[],"switch":true}])
+    json!([{"dir":"needs-me","name":"needs-me","asked":["decide"],"granted":[],"waiting":[]}])
 }
 
 #[tokio::test]

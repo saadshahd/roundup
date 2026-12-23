@@ -112,10 +112,6 @@ pub struct ExtensionCapabilities {
     pub asked: Vec<Capability>,
     pub granted: Vec<Capability>,
     pub waiting: Vec<Capability>,
-    #[schemars(
-        description = "It declares settings or ships with roundup, so its page has the switch that grants its set; no alert asks for it."
-    )]
-    pub switch: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

@@ -11,7 +11,7 @@ const dayAndTime = (at: number) => new Date(at * 1000).toLocaleString("en-GB", {
 export const copy = {
   adding: "Adding…",
   allowing: "Allowing…",
-  allow: sharedCopy.allow,
+  allow: "Allow",
   added: "Now asks to:",
   addedList: (waiting: Capability[]) => waiting.map(wordsOf).join("; "),
   removing: sharedCopy.removing,
@@ -345,7 +345,6 @@ export const copy = {
   /** @prose */
   extensionNotLoaded: "This extension is not loaded yet. Open this page again in a moment.",
   /** @prose */
-  extensionNoSettings: "No settings.",
   /** @prose */
   extensionUnread: "Its settings could not be read.",
   availableExtensions: "Available",

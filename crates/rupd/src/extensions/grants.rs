@@ -20,13 +20,8 @@ impl Host {
         name: &str,
         uses: &[Capability],
         granted: &[Capability],
-        switch: bool,
     ) -> Vec<Capability> {
-        let before = if switch {
-            self.approvals.approved_uses(folder, name)
-        } else {
-            Vec::new()
-        };
+        let before = self.approvals.approved_uses(folder, name);
         approvals::waiting(uses, granted)
             .into_iter()
             .filter(|capability| !before.contains(capability))
@@ -43,13 +38,7 @@ impl Host {
                 loaded.name == p.name
                     && (loaded.uses == uses
                         || approvals::waiting(&loaded.uses, &loaded.granted) == uses
-                        || self.added(
-                            &p.dir,
-                            &loaded.name,
-                            &loaded.uses,
-                            &loaded.granted,
-                            loaded.switch(),
-                        ) == uses)
+                        || self.added(&p.dir, &loaded.name, &loaded.uses, &loaded.granted) == uses)
             });
             let Some(shown) = shown else {
                 return Err(RpcError::conflict(format!(
@@ -80,22 +69,20 @@ impl Host {
                     loaded.name.clone(),
                     loaded.uses.clone(),
                     loaded.granted.clone(),
-                    loaded.switch(),
                 )
             })
             .collect();
         let mut stale = false;
         let listed = known
             .into_iter()
-            .map(|(dir, name, asked, granted, switch)| {
+            .map(|(dir, name, asked, granted)| {
                 stale |= self.granted(&dir, &name, &asked) != granted;
                 ExtensionCapabilities {
-                    waiting: self.added(&dir, &name, &asked, &granted, switch),
+                    waiting: self.added(&dir, &name, &asked, &granted),
                     dir,
                     name,
                     asked,
                     granted,
-                    switch,
                 }
             })
             .collect();

@@ -7,5 +7,4 @@ export type ExtensionCapabilities = {
 	asked: extension$Capability.Capability[],
 	granted: extension$Capability.Capability[],
 	waiting: extension$Capability.Capability[],
-	switch: boolean,
 };

@@ -30,7 +30,7 @@ const setup = async (granted: Capability[] = ["asks"], tree: RailNode[] = [door(
   const routing = { app: { forProject: () => createFakeApp() }, open: () => projects, nodes: () => [], show: () => undefined };
   const mounted = await mountAskBar([], null, tree, false, `/ask-${crypto.randomUUID()}`, false, () => true, routing);
 
-  mounted.app.handlers["extension.capabilities"] = () => tree.flatMap(node => node.kind === "extension" ? [{ dir: node.id.slice(4), name: node.name, asked: [], granted: node.name === "hum" ? granted : [], waiting: [], switch: false }] : []);
+  mounted.app.handlers["extension.capabilities"] = () => tree.flatMap(node => node.kind === "extension" ? [{ dir: node.id.slice(4), name: node.name, asked: [], granted: node.name === "hum" ? granted : [], waiting: [] }] : []);
   mounted.app.handlers["action.list"] = () => [];
   mounted.app.handlers["panel.read"] = () => panel;
   mounted.app.handlers["panel.click"] = () => null;

@@ -11,7 +11,7 @@ import { Switch } from "../ui/Switch";
 import { Select } from "../ui/Select";
 import { createMessageToast } from "../ink/messageToast";
 import { failureOf } from "../app/failureOf";
-import { CONFLICT_CODE, NOT_FOUND_CODE, RpcError } from "../app/seam";
+import { NOT_FOUND_CODE, RpcError } from "../app/seam";
 import type { ConnectedProject } from "../state/connectedProject";
 import { AllExtensions, type ExtensionRows } from "./AllExtensions";
 
@@ -79,8 +79,6 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
       const code = failure instanceof RpcError ? failure.code : null;
 
       if (code === NOT_FOUND_CODE) return void setAbsent(copy.extensionNotLoaded);
-
-      if (code === CONFLICT_CODE) return void setAbsent(copy.extensionNoSettings);
 
       setAbsent(copy.extensionUnread);
 
