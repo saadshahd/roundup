@@ -136,6 +136,7 @@ pub async fn click_latencies(rupd: &Path, clicks: usize, discarded: usize) -> io
             json!({ "dir": DIR, "name": ECHO, "uses": ["panel"] }),
         )
         .await?;
+        ask(&app, "extension.setOn", json!({ "dir": DIR, "on": true })).await?;
         let mut render = render_after(&app, None).await?;
 
         ask(&app, "events.subscribe", json!({})).await?;

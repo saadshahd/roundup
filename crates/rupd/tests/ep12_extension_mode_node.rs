@@ -30,6 +30,15 @@ impl Fx {
             write_ext(&extensions, &project, folder, uses);
         }
         let daemon = Attested::start(&base, "proj", |command| fake_claude(command, &base));
+        for (folder, _) in folders {
+            daemon.capabilities(folder, |_| true).await;
+            daemon
+                .app()
+                .await
+                .request("extension.setOn", json!({"dir": folder, "on": true}))
+                .await
+                .unwrap();
+        }
         Self {
             daemon,
             project,
@@ -83,8 +92,6 @@ impl Fx {
     }
 
     async fn granted(&self, folder: &str, uses: &[&str]) {
-        self.hello_granted(folder, &[]).await;
-        self.daemon.approve(folder, folder, uses).await.unwrap();
         self.hello_granted(folder, uses).await;
     }
 
@@ -129,7 +136,7 @@ async fn ep12_a_panel_extension_appears_once_in_the_rail_as_a_mode_keyed_by_its_
 
 #[tokio::test]
 async fn ep12_an_extension_granted_nothing_has_no_node() {
-    let fx = Fx::start(&[("hum", &["panel"])]).await;
+    let fx = Fx::start(&[("hum", &[])]).await;
     fx.hello_granted("hum", &[]).await;
     assert!(fx.extension_nodes().await.is_empty());
 }
@@ -184,8 +191,8 @@ async fn ep13_a_spawn_from_an_extension_granted_agents_place_sits_under_its_node
 
 #[tokio::test]
 async fn ep13_without_the_grant_the_agent_goes_to_the_project_root() {
-    let fx = Fx::start(&[("hum", &["panel", "agents.place"])]).await;
-    fx.hello_granted("hum", &[]).await;
+    let fx = Fx::start(&[("hum", &["panel"])]).await;
+    fx.hello_granted("hum", &["panel"]).await;
     let named = fx.spawn_as("hum", &json!({})).await;
     assert!(named["error"].is_null(), "{named}");
     let tree = fx.daemon.tree().await;
@@ -261,8 +268,6 @@ async fn hu82_a_step_agent_sits_under_hums_mode() {
     let uses = hum_uses();
     let uses: Vec<&str> = uses.iter().map(String::as_str).collect();
     let fx = Fx::start(&[("hum", &uses)]).await;
-    fx.hello_granted("hum", &["service"]).await;
-    fx.daemon.approve("hum", "hum", &uses).await.unwrap();
     fx.hello_granted("hum", &uses).await;
     let started = fx
         .spawn_as("hum", &json!({"name": "#243 Fix · building"}))

@@ -73,7 +73,7 @@ Policy: the implementation names M1 (at-most-once delivery), M4 (write order), M
 On a prepared checkout, run the changed Daemon test file and the offline Adapter fixture replay, followed by the proof observer:
 
 ```sh
-cargo nextest run -p rupd --test b50_note_inbox
+cargo nextest run -p rupd b50_note_inbox::
 cargo nextest run -p agents --test inbox b5763a_
 just proofs
 ```

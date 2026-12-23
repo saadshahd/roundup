@@ -1,0 +1,37 @@
+name: newly-red
+description: Re-run the newly red tests of one suite and name the PR that broke each (CI12056c).
+inputs:
+  suite:
+    description: rust, mac or web.
+    required: true
+  since:
+    description: The commit of the previous list, which passed these tests.
+    required: true
+  depth:
+    description: How many commits of `main` to fetch.
+    required: true
+  tests:
+    description: The test names, as a JSON array.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup
+      with:
+        machete: 'false'
+        browser: ${{ inputs.suite == 'web' }}
+    - uses: actions/cache@v5
+      with:
+        path: ~/.cache/roundup/ghostty-vt
+        key: ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}
+    - if: inputs.suite == 'rust'
+      shell: bash
+      run: sudo apt-get update -qq && sudo apt-get install -y -o DPkg::Lock::Timeout=300 strace
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SUITE: ${{ inputs.suite }}
+        SINCE: ${{ inputs.since }}
+        DEPTH: ${{ inputs.depth }}
+        TESTS: ${{ inputs.tests }}
+      run: python3 -B .github/ci/blame.py

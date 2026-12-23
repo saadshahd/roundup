@@ -216,7 +216,7 @@ def run(args):
         report_budget_failure(f"{args.lane}: {elapsed:.3f} seconds exceeds {WEB_BUDGET_SECONDS}-second budget; slowest files:",
                               [f"  {path}: {duration:g} ms" for path, duration in slowest])
         result = result or 1
-    metadata.update(web_step_elapsed_seconds=elapsed, exit_code=result)
+    metadata.update(web_step_elapsed_seconds=elapsed, over_budget=elapsed > WEB_BUDGET_SECONDS, exit_code=result)
     metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
     return result
 

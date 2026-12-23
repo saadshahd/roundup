@@ -15,6 +15,7 @@ impl Shared {
         attempt: &str,
         build: impl FnOnce(bool) -> Run,
     ) -> Result<Vec<String>, RpcError> {
+        let _after = crate::events::AfterGuards(self);
         let mut rail = self.rail();
         let mut runs = self.runs();
         if !matches!(runs.slot(id), Some(Slot::Starting { attempt: active, .. }) if active.as_str() == attempt)
@@ -232,6 +233,7 @@ impl Shared {
         );
         drop(runs);
         drop(rail);
+        self.run_later();
         match promoted {
             Ok((Some(prompt), _)) => self.steer_first_prompt(id, &attempt, prompt),
             Ok((None, _)) => {}
@@ -544,5 +546,161 @@ mod tests {
         let saved = "11111111-1111-4111-8111-111111111111";
         assert!(super::is_resume_ack(&fork, saved, true));
         assert!(!super::is_resume_ack(&fork, saved, false));
+    }
+
+    struct Gated {
+        entered: std::sync::Mutex<std::sync::mpsc::Sender<()>>,
+        gate: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+
+    #[async_trait::async_trait]
+    impl crate::claude_code::Provider for Gated {
+        async fn answer(
+            &self,
+            _: crate::claude_code::Point,
+            _: &str,
+            _: &str,
+            _: &[u8],
+            _: std::time::Duration,
+        ) -> Result<serde_json::Value, String> {
+            Err("gated".into())
+        }
+
+        async fn decide(
+            &self,
+            _: crate::claude_code::Point,
+            _: String,
+            _: Vec<contracts::decide::Question>,
+            _: std::time::Duration,
+        ) -> Result<Vec<contracts::decide::Answer>, String> {
+            let _ = self.entered.lock().unwrap().send(());
+            let _ = self.gate.lock().unwrap().recv();
+            Err("gated".into())
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn ae11666b_agent_tree_answers_while_advice_is_asked() {
+        use std::collections::VecDeque;
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        use contracts::Actor;
+        use contracts::agent::{NodeKind, Ordinal};
+        use serde_json::json;
+
+        use crate::agent::Runs;
+        use crate::{Agent, Observation, Slot};
+
+        let conversation = "00000000-0000-4000-8000-000000000001";
+        let ask = json!({"hook_event_name": "PermissionRequest", "tool_name": "Bash",
+            "tool_input": {"command": "ls"}});
+        let ack = json!({"hook_event_name": "SessionStart", "source": "resume",
+            "session_id": conversation});
+        for case in ["finish_starting", "finish_resuming", "promote_resuming"] {
+            let (_dir, _bus, shared) = crate::tests::shared_over_temp_dir(Arc::new(|| 0));
+            let Ok(mut shared) = Arc::try_unwrap(shared) else {
+                panic!("a second holder of Shared");
+            };
+            let shared = Arc::new_cyclic(|me| {
+                shared.me = me.clone();
+                shared
+            });
+            let (release, gate) = std::sync::mpsc::channel();
+            let (entered, asked_of) = std::sync::mpsc::channel();
+            let gated = Arc::new(Gated {
+                entered: std::sync::Mutex::new(entered),
+                gate: std::sync::Mutex::new(gate),
+            });
+            shared.decide.bind(gated.clone());
+            shared.decide.publish(crate::claude_code::Toggles {
+                permission_advice: true,
+                ..Default::default()
+            });
+            let id = shared
+                .rail()
+                .insert(NodeKind::Agent, "a", None, Some("1"))
+                .unwrap()
+                .base
+                .id;
+            let attempt = Ordinal::parse("2").unwrap();
+            let resuming = |parked: VecDeque<(Actor, serde_json::Value)>| Slot::Resuming {
+                mode: Default::default(),
+                attempt: attempt.clone(),
+                since: 0,
+                old: None,
+                conversation_id: conversation.into(),
+                fork: false,
+                cwd: "/".into(),
+                prompt: None,
+                starred: false,
+                terminal_id: Some("fixture".into()),
+                parked,
+                done: tokio::sync::oneshot::channel().0,
+            };
+            let parked = VecDeque::from([(Actor::daemon(), ask.clone())]);
+            let runtime = tokio::runtime::Handle::current();
+            let asking = {
+                let (shared, id) = (Arc::clone(&shared), id.clone());
+                match case {
+                    "finish_starting" => {
+                        shared.mark_starting(&id, Ordinal::parse("1").unwrap());
+                        if let Some(Slot::Starting { parked: gated, .. }) =
+                            shared.runs().slot_mut(&id)
+                        {
+                            *gated = parked;
+                        }
+                        std::thread::spawn(move || {
+                            let _in = runtime.enter();
+                            shared
+                                .finish_starting(&id, "1", |named| {
+                                    crate::Run::fixture(Arc::new(|| 0), named)
+                                })
+                                .unwrap();
+                        })
+                    }
+                    "finish_resuming" => {
+                        shared.runs().put(&id, resuming(parked));
+                        let ack = ack.clone();
+                        std::thread::spawn(move || {
+                            let _in = runtime.enter();
+                            shared
+                                .observe(Actor::daemon(), &id, "2", Observation::Signal(ack))
+                                .unwrap();
+                        })
+                    }
+                    _ => {
+                        let mut waiting = parked;
+                        waiting.push_back((Actor::daemon(), ack.clone()));
+                        shared.runs().put(&id, resuming(waiting));
+                        std::thread::spawn(move || {
+                            let _in = runtime.enter();
+                            shared.promote_parked_resume_ack(&id)
+                        })
+                    }
+                }
+            };
+            asked_of
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap_or_else(|_| panic!("{case}: no advice ask"));
+
+            let asked = Instant::now();
+            shared.tree().unwrap();
+            let answered = asked.elapsed();
+
+            release.send(()).unwrap();
+            asking.join().unwrap();
+            assert!(
+                answered < Duration::from_millis(50),
+                "{case}: agent.tree took {answered:?} while advice was asked"
+            );
+            assert!(matches!(
+                shared.runs().agent(&id),
+                Some(Agent {
+                    slot: Slot::Running(_),
+                    ..
+                })
+            ));
+        }
     }
 }

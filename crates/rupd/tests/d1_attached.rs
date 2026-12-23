@@ -1,10 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
+use crate::rupd_harness;
 use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::Path;
@@ -16,9 +10,6 @@ use base64::engine::general_purpose::STANDARD;
 use contracts::terminal::{SpawnParams, TerminalId};
 use serde_json::json;
 use wait_timeout::ChildExt as _;
-
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
 
 const EXIT_BOUND: Duration = Duration::from_secs(15);
 const RL1_BOUND: Duration = Duration::from_secs(8);

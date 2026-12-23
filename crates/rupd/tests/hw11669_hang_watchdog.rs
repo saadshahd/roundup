@@ -1,19 +1,10 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
+use crate::rupd_harness;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::time::Duration;
 
 use wait_timeout::ChildExt as _;
-
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
 
 const HANG_BOUND_MS: &str = "600";
 const END_BOUND: Duration = Duration::from_secs(15);

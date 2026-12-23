@@ -4,10 +4,11 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
+#[path = "support/attested.rs"]
+mod attested;
 
-use std::path::PathBuf;
+use attested::Attested;
+
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
@@ -40,8 +41,7 @@ async fn jr25_an_extension_uses_the_proxy_and_the_system_certificates() {
     let proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", proxy.local_addr().unwrap());
 
-    let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
-    let _daemon = rupd_harness::start(&bin, &project, true, |cmd| {
+    let daemon = Attested::start_with(&project, |cmd| {
         cmd.env("HOME", &home)
             .env("ROUNDUP_SIDECAR_DIR", base.join("unused-sidecar"))
             .env("CLAUDE_CONFIG_DIR", base.join("config"))
@@ -51,6 +51,7 @@ async fn jr25_an_extension_uses_the_proxy_and_the_system_certificates() {
             .env_remove("https_proxy")
             .env("HTTPS_PROXY", &address);
     });
+    daemon.set_on("net", true).await;
 
     let (connection, _) = tokio::time::timeout(Duration::from_secs(20), proxy.accept())
         .await
