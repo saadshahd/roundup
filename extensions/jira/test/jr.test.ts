@@ -193,6 +193,47 @@ describe("JR1", () => {
 		expect(new Headers(send.calls[0]?.init.headers).get("authorization")).toBe(`Basic ${btoa("mo@acme.test:s3cret-token")}`);
 	});
 
+	const bundled = (settings: Partial<Access>) => {
+		type Dollar = Parameters<typeof register>[2];
+
+		type Selected = (dollar: Dollar, request: { args: { selected: boolean } }) => Promise<void>;
+
+		const { apiToken, ...rest } = { ...ACCESS, ...settings };
+		const shown: Panel[] = [];
+		const specs: { name: string; args?: unknown }[] = [];
+		const hooks: Selected[] = [];
+		const $: Dollar = { settings: { get: async () => rest, secret: async () => apiToken }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }) }, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
+
+		const on = (_event: string, spec: { name: string; args?: unknown } | Selected | ((dollar: Dollar, frame: { action: string; args: object }) => Promise<void>), hook?: Selected) => {
+			if (hook !== undefined && "name" in spec) specs.push(spec);
+
+			return hook === undefined ? {} : { hooks: hooks.push(hook) };
+		};
+
+		vi.stubGlobal("fetch", serve());
+		register(Object.assign(on, { show: async (panel: Panel) => void shown.push(panel) }), null, $);
+
+		return { shown, specs, select: (selected: boolean) => hooks[0]?.($, { args: { selected } }) };
+	};
+
+	it("jr27_selected_declares_its_boolean_argument", () => {
+		expect(bundled({}).specs).toEqual([expect.objectContaining({ name: "jira.selected", args: [{ key: "selected", type: "boolean", required: true }] })]);
+	});
+
+	it("jr27_the_first_selection_shows_a_panel", async () => {
+		const ready = bundled({});
+
+		await ready.select(true);
+		expect(ready.shown).toHaveLength(1);
+		expect(JSON.stringify(ready.shown[0])).toContain("A-1");
+
+		const unset = bundled({ site: "" });
+
+		await unset.select(true);
+		expect(unset.shown).toHaveLength(1);
+		expect(JSON.stringify(unset.shown[0])).toContain("site");
+	});
+
 	it("jr1_each_failure_is_named", async () => {
 		const answering = (status: number, body: string) => jiraOf(async () => new Response(body, { status })).read();
 
