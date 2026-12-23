@@ -53,7 +53,9 @@ async fn ended_by(f: &mut Fixture, by: EndedBy) -> String {
     f.session_start(&id, CONVERSATION, "startup").await.unwrap();
     match by {
         EndedBy::AppQuit | EndedBy::DaemonRestart => {
-            f.agents.note_shutdown(by);
+            crate::steer::signal(f, &id, "UserPromptSubmit").await;
+            let spare = f.agents.note_shutdown(by);
+            assert!(spare.is_empty(), "SAC2 spares only a waiting Agent");
             signal("-9", &pid);
         }
         EndedBy::Guard => {
