@@ -6,7 +6,6 @@ type Rules = Pick<HumConfig, "loosenedCheck" | "enginePackage" | "lockfiles">;
 
 const git = (args: readonly string[], cwd: string): string => execFileSync("git", [...args], { cwd, encoding: "utf8" }).trim();
 
-/** HU67, HU76: what the branch at `cwd` changed against its merge-base with `origin/HEAD`. */
 export const readChange = (cwd: string, { loosenedCheck, enginePackage, lockfiles }: Rules): Change => {
 	const base = git(["merge-base", "HEAD", "origin/HEAD"], cwd);
 	const lines = git(["diff", "--numstat", base, "HEAD"], cwd).split("\n").filter((line) => line !== "").map((line) => line.split("\t"));

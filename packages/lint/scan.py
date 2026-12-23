@@ -11,13 +11,11 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 DEBT = 'packages/lint/debt.json'
-# Function-size rules measured per production function; a row's ceiling is the measured value (T3797a).
 FUNCTION_RULES = {
     'eslint(complexity)': r'complexity of (\d+)',
     'sonarjs(cognitive-complexity)': r'from (\d+) to',
     'eslint(max-lines-per-function)': r'\((\d+)\)',
 }
-# State-holder lints (U6416): existing sites are exact debt; later Issues move them to a store or a queue.
 HOLDER_RULES = ('anti-slop(no-signal-poke)', 'anti-slop(no-promise-chain-queue)', 'anti-slop(no-draft-bypass)', 'anti-slop(no-raw-listener)', 'anti-slop(no-document-query)', 'anti-slop(no-repair-effect)', 'anti-slop(no-json-equality)', 'anti-slop(no-null-component)', 'anti-slop(no-stale-counter)')
 TESTS = re.compile(r'\.test\.tsx?$|/testing/|/perf/')
 SECTIONS = {'web': ['size', 'ast', 'typos', 'ruff', 'comments'], 'rust': ['dependencies']}
@@ -43,10 +41,9 @@ def tracked(root):
 
 
 def is_generated(root, path, data, attributes):
-    # Same predicate as Check 3's generated(), using the checked tree, not staged changes.
     name = Path(path).name
     lock = re.search(r'\.lock($|b$|\.)|-lock\.', name) or name in ('npm-shrinkwrap.json', 'Package.resolved', 'go.sum')
-    return (path == 'packages/lint/debt.json'  # the recorded inventory itself, rewritten by --record
+    return (path == 'packages/lint/debt.json'
             or '/vendor/' in f'/{path}' or '/node_modules/' in f'/{path}' or lock
             or attributes.get(path, False)
             or re.search(rb'@generated|Code generated .*DO NOT EDIT', b'\n'.join(data.split(b'\n')[:5])))
@@ -98,16 +95,12 @@ def inventory(section, root):
         rules = json.loads((HERE / 'rules.json').read_text())
         attrs = attributes(root, paths)
         rows = []
-        # B6506: a Message's kind is its `payload`, so the messages crate never reads it back out of a body prefix.
-        # N22: a store crate never names the Project file, probes `sqlite_schema` or opens a schema itself.
-        # Todos, Pads and Messages join the list as their Issues (#6538, #6539, #6540) land.
         owned = tuple(f'crates/{crate}/src/' for crate in ('provenance',))
         for ext, language, ids, scope in [('.rs', 'Rust', ['sleep-poll'], ''), ('.rs', 'Rust', ['prefix-read'], 'crates/messages/src/'), ('.rs', 'Rust', ['one-schema-owner'], owned), ('.ts', 'TypeScript', ['dom-clone', 'style-override'], ''), ('.tsx', 'Tsx', ['dom-clone', 'style-override'], '')]:
             files = [p for p in paths if p.endswith(ext) and p.startswith(scope) and (root / p).is_file() and not is_generated(root, p, (root / p).read_bytes(), attrs)]
             if not files:
                 continue
             config = '\n---\n'.join(json.dumps({'id': key, 'language': language, 'message': key, 'severity': 'error', 'rule': rules[key]}) for key in ids).replace('$CSS_PROPERTY', json.dumps(css)[1:-1])
-            # Bound argv size without changing which tracked files are scanned.
             for start in range(0, len(files), 150):
                 output = run([HERE.parent.parent / 'node_modules/.bin/ast-grep', 'scan', '--inline-rules', config, '--json=compact', '--no-ignore=hidden', '--no-ignore=dot', '--no-ignore=exclude', '--no-ignore=global', '--no-ignore=parent', '--no-ignore=vcs', '--', *files[start:start+150]], root, (0, 1))
                 for match in json.loads(output.stdout):
@@ -139,7 +132,6 @@ def inventory(section, root):
             rows.append((match['code'], path, source, f'{match["location"]["column"]}:{match["end_location"]["column"]}', str(match['location']['row']) + ':' + str(match['location']['column'])))
         return occurrences(rows)
     if section == 'oxlint':
-        # The same configured run as `pnpm lint`; only the Solid and exhaustiveness diagnostics are debt here.
         os.environ.setdefault('OXLINT_TSGOLINT_PATH', str(HERE.parent.parent / 'node_modules/.bin/tsgolint'))
         output = run([HERE.parent.parent / 'node_modules/.bin/oxlint', '--type-aware', '-A', 'correctness', '-f', 'json', 'apps/desktop/src'], root, (0, 1))
         rows = []
@@ -160,7 +152,6 @@ def inventory(section, root):
             span = match['labels'][0]['span']
             lines.setdefault(match['filename'], (root / match['filename']).read_text().split('\n'))
             rows.append((match['code'], match['filename'], lines[match['filename']][span['line'] - 1].strip(), '', f'{span["line"]}:{span["column"]}', int(re.search(FUNCTION_RULES[match['code']], match['message'])[1])))
-        # The measured value is the ceiling, never part of the identity.
         return result + occurrences(rows)
     if section == 'comments':
         import comments
@@ -212,7 +203,6 @@ def advisory_excuse(root, base):
     def excused(kind, row):
         if not row.get('rule', '').startswith('RUSTSEC-'):
             return False
-        # A stale row goes when the lock is unchanged; a changed lock must drop it or keep it matched.
         return unchanged or (kind == 'new' and (row['crate'], row['version']) in on_base)
     return excused
 
@@ -254,12 +244,10 @@ def main():
     base = run(['git', 'merge-base', 'HEAD', args.base], root).stdout.strip()
     names = run(['git', 'ls-tree', '--name-only', base, DEBT], root).stdout.strip()
     errors = []
-    # A lint the merge base never recorded has no base inventory to be a subset of; its first PR records it.
     unrecorded = set(LATE) if not names else {late for late in LATE if late not in json.loads(run(['git', 'show', f'{base}:{DEBT}'], root).stdout)}
     if names:
         old = load(run(['git', 'show', f'{base}:{DEBT}'], root).stdout)
     else:
-        # Bootstrap is proved by scanning the actual unchanged merge base, never by trusting a snapshot.
         with tempfile.TemporaryDirectory(prefix='lint-base-') as directory:
             checkout = Path(directory).resolve() / 'base'
             run(['git', 'worktree', 'add', '--detach', checkout, base], root)
@@ -267,10 +255,8 @@ def main():
                 old = {section: inventory(section, checkout) for section in sections if section not in unrecorded}
             finally:
                 run(['git', 'worktree', 'remove', '--force', checkout], root)
-    # A file the PR renamed keeps its debt: compare the merge base's rows at their new paths.
     renames = dict(line.split('\t')[1:] for line in run(['git', 'diff', '--name-status', '-M', base], root).stdout.splitlines() if line.startswith('R'))
     old = {section: [{**row, 'path': renames.get(row['path'], row['path'])} if 'path' in row else row for row in rows] for section, rows in old.items()}
-    # A function renamed within its file keeps its row: a merge-base row of the same rule and path, with a ceiling no lower, stands for it.
     for section, rows in debt.items():
         base_rows = old.get(section, [])
         known = {identity(row) for row in base_rows}
@@ -286,7 +272,6 @@ def main():
                 base_rows[base_rows.index(stand)] = {**stand, 'source': row['source']}
                 known.add(identity(row))
 
-    # Likewise a function-size rule the merge base holds no row of: its first PR records it.
     first = {rule for rule in (*FUNCTION_RULES, *HOLDER_RULES) if not any(row.get('rule') == rule for row in old.get('oxlint', []))}
     import comments as comment_lint
     first_lines = 'comments' in old and not any(comment_lint.leader(row['path']) for row in old['comments'])

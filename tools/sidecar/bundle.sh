@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# U3523f: assembles the listing sidecar folder the Daemon finds beside its executable:
-# the pinned Node binary (stripped, exported symbols kept for native addons), list.mjs, the SDK file it imports, and NOTICES.md.
-# Usage: bundle.sh <dest-dir> [--local-node]   (run after `pnpm install`)
 set -euo pipefail
 
 NODE_VERSION=22.23.3
-# From https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt
 SHA_darwin_arm64=23b25245dcfb9af7262f8ff142e9e2e0af025368117329e7a7458a51e5922f53
 SHA_darwin_x64=8a677b0219178efd6eb0e475457c4afb452b521a92f6e67845a73bd85727f2a8
 SHA_linux_x64=df450af89261115ef9f9e3830c3eeb2cc9213b63c720b1af623cb5dcbe2e02de
@@ -14,8 +10,6 @@ dest=${1:?usage: bundle.sh <dest-dir>}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 src=$root/packages/sidecar
 
-# Test Daemons use the installed runtime and SDK without a network download. Each
-# fixture owns its destination; symlinks keep parallel fixtures from copying the SDK.
 if [ "${2:-}" = --local-node ]; then
     node=$(node -p 'process.execPath')
     test -d "$src/node_modules/@anthropic-ai/claude-agent-sdk"

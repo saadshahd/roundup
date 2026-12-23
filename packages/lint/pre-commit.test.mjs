@@ -49,7 +49,6 @@ function fixture(t, config = readFileSync(resolve(repo, "lefthook.yml"), "utf8")
     cpSync(resolve(repo, path), target, { recursive: true });
   }
 
-  // This isolated repository has no legacy assertions to grandfather.
   rmSync(resolve(cwd, "packages/lint/anti-slop/web-assertions/baseline.jsonl"));
   symlinkSync(resolve(repo, "node_modules"), resolve(cwd, "node_modules"), "dir");
   write(cwd, "lefthook.yml", config);
@@ -252,13 +251,11 @@ test("t6011b_builder_merge_commits_main_as_it_is", t => {
   const cwd = fixture(t);
   git(cwd, "switch", "--quiet", "-c", "build/fixture");
   git(cwd, "switch", "--quiet", "-");
-  // main holds a file over the size cap, as one merged past `pre` would.
   write(cwd, "main.ts", fixed + "\n".repeat(996));
   git(cwd, "add", "main.ts");
   git(cwd, "commit", "--quiet", "--no-verify", "-m", "Main grows a file past the cap");
   git(cwd, "switch", "--quiet", "build/fixture");
   builder(t, cwd);
-  // A merge git makes runs no pre-commit hook; one a run finishes by `git commit`, as after a conflict, does.
   git(cwd, "merge", "--quiet", "--no-ff", "--no-commit", "-");
   const merged = run(cwd, "git", ["commit", "--no-edit"]);
   assert.equal(merged.status, 0, merged.stdout + merged.stderr);

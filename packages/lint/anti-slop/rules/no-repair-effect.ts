@@ -1,7 +1,6 @@
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree } from "@oxlint/plugins";
 
-/** The calls a body makes as statements, or null when a statement does anything but read, branch, declare or call. */
 function statementCalls(node: ESTree.Node): ESTree.CallExpression[] | null {
   switch (node.type) {
     case "BlockStatement":
@@ -26,7 +25,6 @@ function statementCalls(node: ESTree.Node): ESTree.CallExpression[] | null {
   }
 }
 
-/** The callback of `createEffect(() => …)` or `createEffect(on(deps, () => …))`, and whether `on` wraps it. */
 function callbackOf(node: ESTree.CallExpression): { callback: ESTree.Node | undefined; viaOn: boolean } {
   const [first] = node.arguments;
 
@@ -37,10 +35,8 @@ function callbackOf(node: ESTree.CallExpression): { callback: ESTree.Node | unde
   return { callback: undefined, viaOn: false };
 }
 
-/** An effect that reads its previous run (`on(deps, (value, previous) => …)`, `createEffect(previous => …)`) is a latch or an accumulator. */
 const readsPrevious = (callback: ESTree.ArrowFunctionExpression, viaOn: boolean): boolean => callback.params.length > (viaOn ? 1 : 0);
 
-/** An effect never writes a signal from other signals: that is a memo of its source, or a store the item's presence filters. */
 export const noRepairEffectRule = defineRule({
   meta: {
     type: "problem",
@@ -50,7 +46,6 @@ export const noRepairEffectRule = defineRule({
     },
   },
   createOnce(context) {
-    // Only a setter this file made from `createSignal` and the like writes a signal the effect derives; an imported one reaches an outside system.
     const setters = new Set<string>();
 
     return {

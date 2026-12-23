@@ -7,8 +7,6 @@ inputs:
 runs:
   using: composite
   steps:
-    # The PR head carries the required `check`; a PR run's `github.sha` is the merge ref. `check` ends this run's red runs
-    # on a pass, so a rerun that passes leaves none (`.github/ci/early-red.sh`).
     - shell: bash
       env:
         GH_TOKEN: ${{ github.token }}

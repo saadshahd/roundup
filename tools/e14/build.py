@@ -61,7 +61,6 @@ def _executions(directory):
     links = []
     for trace in sorted(directory.glob('trace.*')):
         text = trace.read_text()
-        # -xx represents every byte as hex, avoiding C-string/locale ambiguities in argv.
         executions = list(re.finditer(r'(?m)^(\d+\.\d+) execve\("((?:\\x[0-9a-f]{2})*)", \[(.*?)\], .*?\) = (.*)$', text))
         if 'execveat(' in text or len(executions) != text.count('execve('):
             raise ValueError(f'unsupported or truncated exec record: {trace}')
@@ -95,14 +94,11 @@ def _links(executions):
 def _proxy():
     env = os.environ.copy()
     args = sys.argv[1:]
-    # Direct nextest invocation preserves CARGO for its internal `cargo test --no-run`.
-    # Cargo's external-subcommand dispatch would replace it with the unobserved Cargo executable.
     if args[:2] == ['nextest', 'run']:
         os.execvpe(env['E14_REAL_NEXTEST'], [env['E14_REAL_NEXTEST'], *args, '--timings'], env)
     builds = ('build', 'test', 'run', 'rustc')
     if not any(arg in builds for arg in args):
         os.execvpe(env['E14_REAL_CARGO'], [env['E14_REAL_CARGO'], *args], env)
-    # A cargo test that executes tests under ptrace would break E12's own tracing. nextest only builds here.
     if 'test' in args and '--no-run' not in args:
         raise ValueError('build observation requires nextest to execute tests outside strace')
     directory = Path(tempfile.mkdtemp(prefix='cargo-', dir=env['E14_BUILD_OUTPUT']))
@@ -125,7 +121,6 @@ def _proxy():
         signal.signal(signum, interrupt)
     try:
         with (directory / 'strace.stderr').open('w') as errors, (directory / 'cargo.stdout').open('wb') as messages:
-            # Forward Cargo's complete JSON stream unchanged after the build, before nextest can execute tests.
             child = subprocess.Popen(traced, env=env, stdout=messages, stderr=errors, start_new_session=True)
             code = child.wait(timeout=15 * 60)
         record.update(end=time.time(), exit_code=code)
@@ -145,7 +140,6 @@ def _proxy():
                     child.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     pass
-                # The tracer can exit before a descendant that ignores TERM. Kill the whole owned group.
                 try:
                     os.killpg(child.pid, signal.SIGKILL)
                 except ProcessLookupError:
@@ -228,7 +222,6 @@ def report(output):
             for link in row['links']:
                 linked_output = Path(link['output'])
                 for expected in outputs:
-                    # Cargo copies unhashed binaries out of deps/build dirs after rustc links their hashed outputs.
                     name = re.escape(expected.stem.replace('-', '_')) + r'(?:-[0-9a-f]+)?' + re.escape(expected.suffix)
                     if linked_output == expected or (linked_output.parent in (expected.parent, expected.parent / 'deps') and re.fullmatch(name, linked_output.name)):
                         matched.append(link)

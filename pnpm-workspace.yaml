@@ -5,16 +5,11 @@ packages:
   - "loop/agent-runners"
 
 overrides:
-  # #10, #11, #15 to #20: @excalidraw/excalidraw and @excalidraw/mermaid-to-excalidraw pin nanoid 3.3.3 and 4.0.2.
   "nanoid@<3.4": "^3.3.19"
   "nanoid@>=4 <5.1.16": "^5.1.16"
-  # #12, #13, #14: chevrotain 11.0.3 pins lodash-es 4.17.21.
   "lodash-es@<4.18": "^4.18.1"
-  # #9: mermaid, micromark-extension-math pin katex 0.16.
   "katex@<0.18.2": "^0.18.10"
-  # C9e: Excalidraw's converter pins mermaid 11.17.2; one Mermaid copy saves ~1.5 MB of dist.
   "@excalidraw/mermaid-to-excalidraw>mermaid": "12.1.0"
-  # Z4503: patched transitive resolutions authorized independently of parent releases.
   "dompurify@<3.4.17": "^3.4.17"
   "fast-uri@<3.1.9": "^3.1.9"
   "undici@<8.12.2": "^8.12.2"
@@ -45,7 +40,6 @@ packageExtensions:
   "tunnel-rat@0.1.2":
     peerDependencies:
       react: "*"
-  # Their .d.ts files import types they do not declare, which fails the desktop typecheck.
   "@lucide/solid":
     peerDependencies:
       "@solidjs/web": "*"

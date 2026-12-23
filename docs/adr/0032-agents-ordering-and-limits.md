@@ -30,6 +30,19 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - The Channel fact of an earlier Attempt reads as `pending`.
 - A Resume keeps the input the conversation already received as admitted, and a retained Order alone is not input.
 
+### Claude Code Status
+
+- `STAR_HOLD` is 200 ms: across 9 dialogs the star came 18 to 79 ms before its `PermissionRequest`. Shorter flickers `idle` before a dialog; longer delays the `idle` of an Esc during an auto-allowed tool.
+- `SPINNER_HOLD` is 3000 ms, about three times the largest gap between ◐/◑ titles (0.99 s in `spikes/hooks-state/screen*.jsonl`), since Claude Code can draw one spinner after `Stop` with no star after it.
+- `STALL_MS` is 10 minutes: Claude Code redraws its spinner about once a second, so that long a silence means the program sits at its prompt or is hung, and a typed Message is still taken or queued.
+- Claude Code exits on three Ctrl+C presses, which end it from idle, a draft or mid-turn (observed on 2.1.302); two `^C` in one write do not end a turn, so each press waits `EXIT_PRESS_GAP`. A fullscreen session ended another way within 10 s counts as a failed start, and two turn fullscreen off for the whole machine.
+- `MARKERS` are kept from every program the Daemon starts, since a Daemon run inside Claude Code would pass them on and the program would believe itself nested.
+- A spinner never ends `needs-you`, because a denied dialog resumes it with no hook, and a star means `idle` only for a `working` Agent.
+- A title never ends a turn a Message started, since no prompt Signal opened it; only the one star an Esc leaves does, and an Esc on a star already shown is read at the next Tick.
+- A compaction shows a star and restarts the vendor's session inside the turn, so neither ends it, and only the completed-compaction event counts as a compaction.
+- A `Stop` of another turn, a `SessionEnd` with reason `other` and a replayed `Stop` are no evidence the current turn ended, and a tool call after a `Stop` shows the turn still runs.
+- A Clarification order's Steer is no one's ask, so it never names the Agent.
+
 ### agy
 
 - agy's hook and launch facts were recorded from real sessions of agy 1.5.25 to 1.5.27 (2026-12).
@@ -100,6 +113,18 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - No title star gates coordination, which waits for `SessionStart`.
 - A waiting prompt that no writer owns is refused, while a released or queued writer publishes its own completion.
 - An Observation from an earlier Attempt is ignored and never an error to its sender.
+- Only an Agent this Daemon accepted starts a transcript watch, receipt scan or link read, so a Signal for another id leaves no thread behind.
+- A hooked Claude Code ignores its Terminal's program status and keeps only its Signals.
+- A Channel that is `up` stays up for its Attempt, and `missing` never replaces it.
+- A conversation is saved before its Signal applies; a failed save fails the call, settles `error` and stops the Terminal, since `agent.spawn` has already returned.
+- Registration applies parked Signals in one `rail`-then-`runs` lock section, so no later Signal overtakes them or finds the Agent missing; a rename and a prompt take the locks in that order too.
+- Only the matching ack of a Resume releases the first prompt; in a Fork that ack is a `SessionStart` with source `fork` and a new conversation id, which becomes the saved one.
+- A `Starting` Slot holds a bounded number of parked Signals and drops the oldest, logged.
+- A submission that arrives after its Steer timed out is still acknowledged, so a coordinator retry need not Resume again.
+- A Status that fails to save is still announced, since only a reopen loses it.
+- Tool calls are announced under the `runs` lock, and an automatic rename publishes under the Rail lock, so both keep order with what else is announced.
+- Project teardown wakes `observed` waiters, since the receiver's shutdown holds only that notification.
+- The Terminal watcher may lag and lose old events but never the exit, which is sent last; a Tick shares the process snapshot, while a Title or Exit needs a fresh one.
 
 ### File stream
 
@@ -385,6 +410,7 @@ Each line is a choice in `crates/agents` that the code cannot explain by itself.
 - An import's publication lock is held through the automatic launch, so a concurrent commit returns the published source instead of launching it twice.
 - A release failure after publication does not undo success, and the next open retries the release.
 - A failed launch of a published import stays resumable after the external original is deleted.
+- The stop-overlap test proves overlap by holding the kill at entry and release, not by how the OS hangs up a PTY, and waits a time bound where a parked shutdown has no completion signal.
 
 ## Why
 

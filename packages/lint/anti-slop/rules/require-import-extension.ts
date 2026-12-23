@@ -2,7 +2,6 @@ import { defineRule } from "@oxlint/plugins";
 
 const EXTENSION = /\.[cm]?[jt]sx?$|\.json$/;
 
-/** Require a file extension on relative imports, as Node's native config loader does. */
 export const requireImportExtensionRule = defineRule({
   meta: {
     type: "problem",
