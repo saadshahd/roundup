@@ -1,6 +1,3 @@
-//! FK5977d: `rup data fork <folder> --name <n> --colour <c> [--project <key>[:agents=<id,..>][:no-todos]…]…`
-//! sends `data.fork` once and prints what it copied.
-
 use std::process::ExitCode;
 
 use contracts::ActorKind;
@@ -21,7 +18,6 @@ Example:
   rup data fork ~/forks/login --name Login --colour teal --project app-1a2b3c4d5e6f7a8b:agents=3,4:no-history
 ";
 
-/// `rup data fork …`: the words after `data fork`, when the arguments are one.
 pub(super) fn command(args: &[String]) -> Option<Vec<String>> {
     match args {
         [data, fork, rest @ ..] if data == "data" && fork == "fork" => Some(rest.to_vec()),

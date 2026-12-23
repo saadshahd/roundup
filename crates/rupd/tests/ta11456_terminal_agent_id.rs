@@ -218,6 +218,22 @@ async fn ta11685_a_gone_terminal_id_says_to_read_the_rail_again() {
 }
 
 #[tokio::test]
+async fn ta11986_id_zero_is_answered_like_any_unknown_id() {
+    let w = World::start().await;
+    let m = w.workstream("w1").await;
+    w.agent_clear_of_terminals(&w.user, &m).await;
+    let terminals = w.terminal_ids().await;
+    for method in TOOLS {
+        let zero = failure(&w.user, method, "0").await;
+        let unused = failure(&w.user, method, "99999").await;
+        assert!(zero.contains("-32001"), "{method}: {zero}");
+        assert!(zero.contains("read rail.tree again"), "{method}: {zero}");
+        assert_eq!(zero, unused.replace("99999", "0"), "{method}");
+        assert_eq!(w.terminal_ids().await, terminals, "{method}");
+    }
+}
+
+#[tokio::test]
 async fn ta11456a_an_agent_id_names_that_agents_terminal() {
     let w = World::start().await;
     let m = w.workstream("w1").await;
@@ -261,6 +277,26 @@ async fn ta11456a_an_agent_outside_reach_is_not_named() {
         let message = failure(&as_m, method, &stranger).await;
         assert!(message.contains("rail.tree"), "{method}: {message}");
         assert!(!message.contains("terminal_id is"), "{method}: {message}");
+    }
+}
+
+#[tokio::test]
+async fn ta11748_an_agent_outside_reach_gets_the_message_of_an_unknown_id() {
+    let w = World::start().await;
+    let m = w.workstream("w1").await;
+    let other = w.workstream("w2").await;
+    let watcher = w.spawn(&w.user, &m).await;
+    let stranger = w.agent_clear_of_terminals(&w.user, &other).await;
+    let as_m = w.as_agent(&watcher).await;
+    for method in TOOLS {
+        let outside = failure(&as_m, method, &stranger)
+            .await
+            .replace(&stranger, "<id>");
+        let unknown = failure(&as_m, method, "99999")
+            .await
+            .replace("99999", "<id>");
+        assert_eq!(outside, unknown, "{method}");
+        assert!(outside.contains("read rail.tree again"), "{method}");
     }
 }
 

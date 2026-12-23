@@ -726,14 +726,6 @@ fn repeats_report(child: NodeRef<'_>, meta: &str, from: &impl View, pushed: &Dig
     })
 }
 
-fn is_agent(node: &RailNode) -> bool {
-    match node.kind() {
-        NodeKind::Group | NodeKind::Extension => false,
-        NodeKind::Agent => true,
-        NodeKind::Workstream => node.attempt().is_some(),
-    }
-}
-
 fn entry(
     child: NodeRef<'_>,
     meta: &str,
@@ -927,6 +919,8 @@ mod ended_reply_tests;
 mod link_tests;
 #[cfg(test)]
 mod reopen_tests;
+#[cfg(test)]
+mod se12064a_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

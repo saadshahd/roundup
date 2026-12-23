@@ -184,7 +184,7 @@ it.each(["Agent", "Door", "Bubble"].flatMap(host => [false, true].map(webgl => (
   expect(created).toHaveBeenCalledTimes(1);
   expect(app.calls.filter(call => call.method === "terminal.spawn" || call.method === "terminal.open")).toEqual([]);
 
-  if (hostKind === "Bubble") setPlace({ ...place(), min: true });
+  if (hostKind === "Bubble") setPlace(was => ({ ...was, min: true }));
   else connected.rail.select(null);
   flush();
   cols = 80; rows = 20;
@@ -197,7 +197,7 @@ it.each(["Agent", "Door", "Bubble"].flatMap(host => [false, true].map(webgl => (
   vi.spyOn(terminal, "focus").mockImplementation(() => { focused.push({ cols: terminal.cols, rows: terminal.rows }); focus(); });
 
   if (hostKind === "Bubble") {
-    setPlace({ ...place(), min: false });
+    setPlace(was => ({ ...was, min: false }));
     flush();
     terminal.focus();
     terminal.input("resume", true);

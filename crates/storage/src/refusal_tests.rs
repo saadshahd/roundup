@@ -1,4 +1,3 @@
-//! N5088a, N5420a, N5467a, P9b: what a Project database refuses or converts on open.
 use crate::project::{added_at, connect, migrations};
 use rusqlite::Connection;
 use rusqlite_migration::{M, Migrations};
@@ -147,7 +146,6 @@ mod retirement_tests {
 mod client_deletion_key_tests {
     use rusqlite::Connection;
 
-    /// P9b: a receipt stored under a bare client key moves to `client:`; Daemon-named keys stay.
     #[test]
     fn p9b_stored_client_receipts_move_under_the_client_prefix() {
         let db = Connection::open_in_memory().unwrap();

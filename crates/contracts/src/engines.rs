@@ -76,6 +76,15 @@ pub struct EnginesStatus {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(
+    description = "U11246h: `engines.setOrder`, the owner's engine order for this Mac; Automatic takes the first Engine in it that is on and has limit left. OpenCode stays last."
+)]
+pub struct SetEngineOrder {
+    pub order: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(description = "U11246e: `engines.setOn`, turn one Engine on or off for this Mac.")]
 pub struct SetEngineOn {
     pub engine: String,

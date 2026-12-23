@@ -121,6 +121,7 @@ impl Daemon {
                     .is_some_and(|who| who.kind == ActorKind::Agent)))
         .then(|| agents::call_input(&params));
         let pad_read = policy::read_pad_name(method, &params);
+        let agent_refs = policy::agent_refs(method, &params);
         // Only a method the table knows is counted, so a stream of made-up names grows nothing.
         let counted = row.is_some();
         let work = Box::pin(self.answer(conn, row, actor, method, params));
@@ -133,6 +134,10 @@ impl Daemon {
             && conn.actor.kind == ActorKind::Agent
             && self.automatic_reports()
             && !refused_while_stopping(method, err)
+            && !(err.code == code::NOT_FOUND
+                && agent_refs
+                    .iter()
+                    .any(|text| self.agents.names_removed_agent(text)))
             && !(err.code == code::NOT_FOUND
                 && pad_read
                     .as_deref()
@@ -332,7 +337,7 @@ impl Daemon {
         &self,
         conn: &mut Conn,
         method: &str,
-        params: Value,
+        mut params: Value,
     ) -> Result<Value, RpcError> {
         let row = policy(method).ok_or_else(|| RpcError::method_not_found(method))?;
         let namespace = method.split('.').next().unwrap_or_default();
@@ -371,6 +376,12 @@ impl Daemon {
             .ok_or_else(|| RpcError::method_not_found(method))?;
         match row.gate {
             Gate::Workstream => self.require_workstream(&params).await?,
+            Gate::OwnWorkstream => {
+                if conn.actor.kind == ActorKind::Agent {
+                    params = self.board_home_of(&conn.actor, params).await?;
+                }
+                self.require_workstream(&params).await?;
+            }
             Gate::Owner => self.require_owner(&params).await?,
             Gate::UserOrAsker => self.require_user_or_asker(&conn.actor, &params)?,
             Gate::Terminal | Gate::ChildRead => {
@@ -478,6 +489,9 @@ impl Daemon {
         } else {
             None
         };
+        if let Some(first) = self.resent_after_restart(conn, row.after, &params)? {
+            return first;
+        }
         let ctx = self.ctx(conn.actor.clone());
         if row.after == After::PromptQueue
             && params.get("id").and_then(Value::as_str).is_some_and(|id| {

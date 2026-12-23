@@ -280,6 +280,23 @@ impl Daemon {
         )))
     }
 
+    pub(crate) async fn board_home_of(
+        &self,
+        actor: &Actor,
+        mut params: Value,
+    ) -> Result<Value, RpcError> {
+        if params.get("home").is_some_and(|home| !home.is_null()) {
+            return Ok(params);
+        }
+        let nodes = self.rail().await?;
+        if let Some(door) = RailIndex::new(&nodes).workstream_of(&actor.id)
+            && let Some(fields) = params.as_object_mut()
+        {
+            fields.insert("home".into(), Value::String(door.id.clone()));
+        }
+        Ok(params)
+    }
+
     pub(crate) async fn require_workstream(&self, params: &Value) -> Result<(), RpcError> {
         let home: Option<String> = rpc::params::<HomeOnly>(params.clone())?.home;
         let Some(home) = home else { return Ok(()) };

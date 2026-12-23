@@ -1,18 +1,11 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
 #[path = "../../rup/tests/e2e/aimock.rs"]
 #[allow(dead_code)]
 mod aimock;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
 #[path = "support/transcripts.rs"]
 #[allow(dead_code)]
 mod transcripts;
 
+use crate::rupd_harness;
 use std::path::Path;
 use std::time::Duration;
 

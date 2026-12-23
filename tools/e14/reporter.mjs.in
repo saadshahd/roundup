@@ -1,5 +1,7 @@
 import { writeFileSync, readFileSync } from "node:fs";
 
+const messages = (errors = []) => errors.map((error) => error.message);
+
 // The JSON reporter omits per-test startTime. Public diagnostics retain the
 // worker's timestamps even when reporter callbacks are delivered in a batch.
 export default class LifecycleReporter {
@@ -19,10 +21,19 @@ export default class LifecycleReporter {
           retries: diagnostic?.retryCount,
           repeats: diagnostic?.repeatCount,
           real,
+          errors: messages(test.result().errors),
         };
       });
 
-      return { id: module.relativeModuleId, state: module.state(), duration_ms: module.diagnostic().duration, tests };
+      const suites = [module, ...module.children.allSuites()];
+
+      return {
+        id: module.relativeModuleId,
+        state: module.state(),
+        duration_ms: module.diagnostic().duration,
+        errors: suites.flatMap((suite) => messages(suite.errors())),
+        tests,
+      };
     });
 
     writeFileSync(process.env.E14_LIFECYCLE, JSON.stringify({ modules: report, errors }, null, 2) + "\n");

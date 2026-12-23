@@ -1,16 +1,7 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
+use crate::attested;
 use std::io::Read;
 
 use serde_json::json;
-
-#[path = "support/attested.rs"]
-mod attested;
 
 use attested::Attested;
 

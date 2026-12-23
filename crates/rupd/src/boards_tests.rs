@@ -198,3 +198,53 @@ async fn sb5_read_presence_serves_user_and_agent_presence_for_a_workstream() {
     assert_eq!(actors[1]["acting"], json!("drawing"));
     assert!(actors[1]["age_ms"].is_u64());
 }
+
+#[tokio::test]
+async fn bd4a_an_agent_reads_its_own_workstreams_board_without_a_home() {
+    let (daemon, _dir, home) = daemon_with_workstream().await;
+    let named = call(&daemon, agent(&home), "board.read", json!({"home": home}))
+        .await
+        .unwrap();
+    let bare = call(&daemon, agent(&home), "board.read", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(bare, named);
+    assert_eq!(bare["revision"], 1);
+
+    let missing = call(&daemon, agent(&home), "board.read", json!({"home": "nope"}))
+        .await
+        .unwrap_err();
+    assert_eq!(missing.code, code::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn bd4c_a_read_with_no_home_and_no_workstream_names_home() {
+    let (daemon, _dir, _home) = daemon_with_workstream().await;
+    for actor in [Actor::user(), agent("stray")] {
+        let err = call(&daemon, actor, "board.read", json!({}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS);
+        assert!(
+            err.message.contains("`home` names the Workstream"),
+            "{}",
+            err.message
+        );
+    }
+}
+
+#[tokio::test]
+async fn bd4d_edit_still_requires_a_home() {
+    let (daemon, _dir, home) = daemon_with_workstream().await;
+    for method in ["board.edit", "board.presence"] {
+        let err = call(
+            &daemon,
+            agent(&home),
+            method,
+            json!({"expectedRevision": 1, "ops": []}),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code, code::INVALID_PARAMS, "{method}");
+    }
+}

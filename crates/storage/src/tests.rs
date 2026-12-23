@@ -38,7 +38,6 @@ fn r3696c_a_fresh_project_db_equals_the_migrated_one_with_its_own_identity() {
     );
 }
 
-// Real production prefixes; no owner data or copied migration inventory.
 fn saved_prefix() -> (tempfile::TempDir, Connection, usize) {
     saved_prefix_behind(1)
 }
@@ -220,8 +219,6 @@ fn n2705a_updated_names_survive_project_reopen() {
 #[path = "tests/migration_files.rs"]
 mod migration_files;
 
-/// N17: a data folder from before `project.db` still holds per-store databases, one of them
-/// in a column order no current build writes. They are not read, so they cannot block startup.
 #[test]
 fn n17_old_store_files_never_block_the_open() {
     let dir = tempfile::tempdir().unwrap();
