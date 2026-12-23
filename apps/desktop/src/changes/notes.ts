@@ -161,7 +161,7 @@ export const notesFor = (app: AppSeam, project: string, drafts?: ReturnType<type
 
 export const reply = async <T>(call: () => Promise<T>): Promise<{ kind: "ok"; value: T } | { kind: "failed" | "unknown"; text: string }> => {
   try {
-    const answered = await withinReply(call().then(value => ({ kind: "ok" as const, value })));
+    const answered = await withinReply(() => call().then(value => ({ kind: "ok" as const, value })));
 
     return answered ?? { kind: "unknown", text: copy.notesNoReply };
   } catch (error) {

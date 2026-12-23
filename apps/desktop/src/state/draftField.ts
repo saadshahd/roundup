@@ -15,16 +15,16 @@ type Caret = Parameters<Drafts["edit"]>[2];
 
 const NO_REPLY_MS = 15_000;
 
-export const withinReply = <R>(call: Promise<R>): Promise<R | null> => new Promise((resolve, reject) => {
+export const withinReply = <R>(call: () => Promise<R>, failed?: NonNullable<Parameters<Promise<R>["then"]>[1]>): Promise<R | null> => new Promise((resolve, reject) => {
   const timer = setTimeout(() => resolve(null), NO_REPLY_MS);
 
-  void call.then(answer => {
+  void call().then(answer => {
     clearTimeout(timer);
     resolve(answer);
-  }, reason => {
+  }, failed ?? (reason => {
     clearTimeout(timer);
     reject(reason);
-  });
+  }));
 });
 
 export type Sent<R> = { kind: "applied"; result: R } | { kind: "refused"; error: Error } | { kind: "unknown" } | { kind: "skipped" };
@@ -130,7 +130,7 @@ export const createDraftField = <Value extends Stored>(drafts: Drafts, destinati
     if (!submitted) return { kind: "skipped" };
     const { revision } = submitted.draft;
 
-    const reply = await withinReply(new Promise<Applied<R>>(resolve => void call().then(resolve, reason => reportError(reason))));
+    const reply = await withinReply(call, reason => reportError(reason));
 
     void drafts.settle(revision, reply?.kind === "applied" ? "acknowledged" : reply?.kind === "refused" ? "failed" : "unknown");
     const outcome: Sent<R> = reply === null ? { kind: "unknown" } : reply.kind === "applied" ? { kind: "applied", result: reply.value } : { kind: "refused", error: reply.error };
