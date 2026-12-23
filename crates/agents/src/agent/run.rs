@@ -872,28 +872,4 @@ mod b56_tests {
         run.first_mut().refuse_unwritten();
         assert_eq!(published(&mut run, Kind::Idle), Kind::Idle);
     }
-
-    #[test]
-    fn b56_the_session_start_of_a_prompted_resume_is_not_a_finish() {
-        let mut run = Run::resumed(
-            Adapter::ClaudeCode,
-            std::sync::Arc::new(|| 0),
-            false,
-            Ordinal::parse("2").unwrap(),
-            "1".into(),
-            "/".into(),
-            Some("go on".into()),
-            true,
-        );
-        let mut read = |event: &str| {
-            run.observe(Observation::Signal(
-                serde_json::json!({"hook_event_name": event}),
-            ));
-            let status = run.view().status.clone().unwrap();
-            (run.until_first_turn(status).kind, run.view().finished)
-        };
-        assert_eq!(read("SessionStart"), (Kind::Working, 0));
-        assert_eq!(read("UserPromptSubmit"), (Kind::Working, 0));
-        assert_eq!(read("Stop"), (Kind::Idle, 1));
-    }
 }

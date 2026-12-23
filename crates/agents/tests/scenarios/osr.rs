@@ -179,10 +179,11 @@ async fn raq1_a_door_cut_off_mid_turn_is_ready_for_the_line_once_its_session_sta
         contracts::Kind::Idle,
         "Messages are held while the Door reads as starting"
     );
+    let read = f.agents.status_of(&door).unwrap();
     assert_eq!(
-        f.agents.status_of(&door).unwrap().kind,
-        contracts::Kind::Working,
-        "B56a: no reader of a finish sees idle before the first turn"
+        (read.kind, read.finished.as_str()),
+        (contracts::Kind::Working, "0"),
+        "B56a: no reader of a finish sees one before the first turn"
     );
 }
 
