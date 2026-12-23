@@ -568,6 +568,7 @@ async fn u5483c_empty_text_without_turn_identity_remains_unknown() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn b5635a_rescan_and_registry_isolation() {
     use crate::{claude_code, events::InboxState};
     use std::sync::{Barrier, Mutex};

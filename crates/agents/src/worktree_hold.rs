@@ -320,6 +320,7 @@ impl Shared {
         }
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn on_fold<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> T + Send + 'static,
@@ -362,6 +363,7 @@ impl Shared {
             .ok())
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn compute_worktree_state(
         &self,
         id: &str,
@@ -639,6 +641,7 @@ impl Shared {
             .collect()
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn start_asks(&self) {
         let holds = &self.worktree_holds;
         let asks = std::mem::take(&mut *holds.asks.lock().unwrap_or_else(|e| e.into_inner()));

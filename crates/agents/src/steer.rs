@@ -355,6 +355,7 @@ impl Agents {
         self.shared.take_door_interrupt(id)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn hand_over(&self, id: &str, message: u32, text: &str) -> Handover {
         let Ok(agent) = crate::rail::agent_id(id) else {
             return Handover::Typed;

@@ -13,6 +13,7 @@ use rpc::Client;
 use serde_json::{Value, json};
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn r16_client_preserves_json_values_and_object_order_after_malformed_frames() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
@@ -81,6 +82,7 @@ fn r16_reply_preserves_every_rail_field_in_row_order() {
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn r16_client_preserves_complete_results_for_concurrent_replies() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
@@ -122,6 +124,7 @@ async fn r16_client_preserves_complete_results_for_concurrent_replies() {
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn r16_client_preserves_error_replies_including_malformed_error_fallback() {
     for (error, expected) in [
         (
@@ -181,6 +184,7 @@ async fn r16_client_preserves_error_replies_including_malformed_error_fallback()
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn r16_client_preserves_event_notifications_without_reply_ids() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
@@ -215,6 +219,7 @@ async fn r16_client_preserves_event_notifications_without_reply_ids() {
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn r16_client_preserves_missing_and_null_payload_fallbacks() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
@@ -257,6 +262,7 @@ async fn r16_client_preserves_missing_and_null_payload_fallbacks() {
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn r16_client_keeps_recursion_limit_and_duplicate_keys_across_object_growth() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
@@ -299,6 +305,7 @@ async fn r16_client_keeps_recursion_limit_and_duplicate_keys_across_object_growt
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn r16_client_preserves_deep_objects_below_the_recursion_limit() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");

@@ -151,6 +151,7 @@ async fn a2703a_prompt_errors_use_rail_names() {
     assert!(!gone.to_string().contains("8013"));
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn plugin_on(
     watched: &Watched,
     replies: Vec<&'static str>,

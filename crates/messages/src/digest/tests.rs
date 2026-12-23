@@ -72,7 +72,7 @@ pub(super) fn rail() -> Vec<RailNode> {
     ]
 }
 
-fn ask(
+pub(super) fn ask(
     seen: &Seen,
     nodes: &[RailNode],
     todos: &[TodoRow],

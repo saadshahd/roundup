@@ -112,6 +112,7 @@ pub fn start_for_app(fake: &[(&str, &str)]) -> Project {
     )
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn launch(
     dir: tempfile::TempDir,
     data: tempfile::TempDir,

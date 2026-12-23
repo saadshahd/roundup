@@ -141,6 +141,7 @@ impl Core {
         self.send(&frame(0, DATA, body.to_string().as_bytes()));
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn run(self: &Arc<Self>, params: &Value) -> Result<Value, Value> {
         let bad = |what: &str| failure("invalid_params", "see terminal.run", what.to_owned());
         if std::env::var_os("TMPDIR").is_some_and(|tmp| {
@@ -409,6 +410,7 @@ impl Core {
         Ok(())
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn call(self: &Arc<Self>, msg: &Value) {
         let id = msg.get("id").cloned().unwrap_or(Value::Null);
         let params = msg.get("params").cloned().unwrap_or(Value::Null);
@@ -676,6 +678,7 @@ fn new_core(out: Box<dyn Write + Send>, store: Arc<Store>) -> Arc<Core> {
 struct Queued(std::sync::mpsc::Sender<Vec<u8>>);
 
 impl Queued {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn new(mut out: impl Write + Send + 'static) -> Self {
         let (tx, queued) = std::sync::mpsc::channel::<Vec<u8>>();
         std::thread::spawn(move || {
@@ -751,6 +754,7 @@ fn tmp_refuse(upgrade: &std::path::Path) -> std::path::PathBuf {
     upgrade.with_file_name("herdr-core-refuse-saves")
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn listen(tmp: &std::path::Path) -> io::Result<()> {
     let marker = tmp.join("herdr-core-persist");
     let upgrade = tmp.join("herdr-core-upgrade");
@@ -802,6 +806,7 @@ fn listen(tmp: &std::path::Path) -> io::Result<()> {
     Ok(())
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn proxy(tmp: &std::path::Path) -> io::Result<()> {
     use std::os::unix::process::CommandExt;
     let socket = tmp.join("herdr-core.sock");
