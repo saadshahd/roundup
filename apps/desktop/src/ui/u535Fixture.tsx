@@ -1,3 +1,4 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { createSignal, For } from "solid-js";
 import { render } from "@solidjs/web";
 import { Sortable, type SortableMove } from "./sortable";
@@ -28,7 +29,7 @@ const u535Fixture = () => {
   };
 
 
-  document.addEventListener("click", () => click(clicks() + 1), { capture: true });
+  makeEventListener(document, "click", () => click(clicks() + 1), { capture: true });
 
   return <>
     <Sortable.Root ids={rows().map((row) => row.id)} aria-label="Tree rows" class="sortable-fixture"

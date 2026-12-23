@@ -1,6 +1,5 @@
 import { defineRule } from "@oxlint/plugins";
 
-/** A listener that lives as long as its owner is attached through `makeEventListener`, which the owner disposes. */
 export const noRawListenerRule = defineRule({
   meta: {
     type: "problem",

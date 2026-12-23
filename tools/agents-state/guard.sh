@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# A fact that exists only while an Agent is known lives in that Agent's entry in `runs`, so
-# crates/agents/src/lib.rs holds exactly one `Mutex<HashMap<AgentId,` (am10-agent-entry).
-# Usage: guard.sh [root]
 set -euo pipefail
 root=${1:-$(cd "$(dirname "$0")/../.." && pwd)}
 n=$(grep -c 'Mutex<HashMap<AgentId,' "$root/crates/agents/src/lib.rs" || true)

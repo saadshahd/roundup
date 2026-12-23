@@ -1,5 +1,3 @@
-//! NA11–NA13: `rup actions` lists the App's named actions, `rup do <name> key=value…` runs one.
-
 use std::process::ExitCode;
 
 use contracts::action::{
@@ -32,7 +30,6 @@ Example:
   rup do agent.new-with-prompt prompt=\"Fix login\"
 ";
 
-/// What `rup actions` and `rup do` take apart from the arguments themselves.
 struct Parsed {
     json: bool,
     agent: Option<String>,
@@ -64,7 +61,6 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
     Ok(parsed)
 }
 
-/// The command word after the options that may precede it, when it is one of ours.
 pub(super) fn command(args: &[String]) -> Option<(&'static str, Vec<String>)> {
     let mut words = args.iter().enumerate();
     while let Some((at, word)) = words.next() {
@@ -111,7 +107,6 @@ fn actor(parsed: &Parsed) -> Actor {
     caller(parsed.agent.clone())
 }
 
-/// The Agent named by `agent` or by `ROUNDUP_AGENT`, else the user.
 pub(super) fn caller(agent: Option<String>) -> Actor {
     let agent = agent
         .or_else(|| std::env::var("ROUNDUP_AGENT").ok())
@@ -126,7 +121,6 @@ pub(super) fn caller(agent: Option<String>) -> Actor {
     }
 }
 
-/// I3: what went wrong, then what to do.
 fn refused(err: &RpcError) -> ExitCode {
     match err.code {
         rpc::code::APP_CLOSED => {
@@ -250,7 +244,6 @@ async fn list(parsed: &Parsed) -> ExitCode {
     }
 }
 
-/// Bad usage before the Daemon: `name` then `key=value` pairs, each key once.
 fn pairs(words: &[String]) -> Result<(String, Vec<ActionPair>), Usage> {
     let Some((name, rest)) = words.split_first() else {
         return Err(Usage("rup do needs an action name".into()));
@@ -291,7 +284,6 @@ fn known(row: &ActionRow) -> String {
     }
 }
 
-/// The first reason the pairs do not fit the action's arguments, when one does not.
 pub(super) fn misfit(row: &ActionRow, given: &[ActionPair]) -> Option<String> {
     if let Some(pair) = given
         .iter()
@@ -360,7 +352,6 @@ async fn act(parsed: &Parsed) -> ExitCode {
         Ok(client) => client,
         Err(failure) => return gone(failure),
     };
-    // The Daemon refuses an Agent before it looks at the name, so only the user's run is checked here.
     if actor.kind == ActorKind::User {
         let rows = match request(&client, "action.list", Value::Null).await {
             Ok(rows) => rows,
@@ -396,7 +387,6 @@ async fn act(parsed: &Parsed) -> ExitCode {
     run_named(&client, name, args, parsed.json).await
 }
 
-/// Runs the action `name` and prints how it ended.
 pub(super) async fn run_named(
     client: &rpc::Client,
     name: String,

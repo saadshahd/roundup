@@ -7,21 +7,18 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::Touches;
 
 impl Touches {
-    /// The Project database in `dir`, through `storage::connect` (N22).
     pub fn open(dir: &Path) -> rusqlite::Result<Self> {
         Ok(Self {
             db: Mutex::new(storage::connect(dir)?),
         })
     }
 
-    /// A private in-memory database with the Project schema.
     pub fn in_memory() -> rusqlite::Result<Self> {
         Ok(Self {
             db: Mutex::new(storage::memory()?),
         })
     }
 
-    /// OC8734a: moves on every write to the Project database, and on no read.
     pub fn revision(&self) -> rusqlite::Result<u64> {
         storage::revision(&*self.db()?)
     }
@@ -30,7 +27,6 @@ impl Touches {
         self.record_revision(actor, verb, item, None)
     }
 
-    /// The history sequence belongs to this read Touch, not to a separate read flag.
     pub fn record_todo_read(
         &self,
         actor: &Actor,
@@ -40,7 +36,6 @@ impl Touches {
         self.record_revision(actor, Verb::Read, item, Some(through))
     }
 
-    /// Orders Todo changes against reads even when the wall clock does not advance.
     pub fn sequence(&self) -> rusqlite::Result<i64> {
         self.db()?
             .query_row("SELECT COALESCE(MAX(seq), 0) FROM touches", [], |row| {
@@ -48,7 +43,6 @@ impl Touches {
             })
     }
 
-    /// Last read by this Actor: Touch order and, when known, the history it actually fetched.
     pub fn todo_read(
         &self,
         actor: &Actor,
@@ -76,12 +70,10 @@ impl Touches {
         Ok(())
     }
 
-    /// Oldest first.
     pub fn history(&self, item: &str) -> rusqlite::Result<Vec<Touch>> {
         self.query("WHERE item = ?1", item)
     }
 
-    /// Oldest first.
     pub fn touched(&self, actor_id: &str) -> rusqlite::Result<Vec<Touch>> {
         self.query("WHERE actor_id = ?1", actor_id)
     }
@@ -120,7 +112,6 @@ fn kind_str(kind: ActorKind) -> &'static str {
     }
 }
 
-/// A stored word no variant has is an error, never a default.
 fn parse_kind(text: &str) -> rusqlite::Result<ActorKind> {
     match text {
         "user" => Ok(ActorKind::User),
@@ -154,7 +145,6 @@ fn unknown(column: usize, text: &str) -> rusqlite::Error {
     )
 }
 
-/// Record a Touch inside the caller's transaction, so it commits or rolls back with it.
 pub fn record_in(db: &Connection, actor: &Actor, verb: Verb, item: &str) -> rusqlite::Result<()> {
     db.execute(
         "INSERT INTO touches (actor_kind, actor_id, actor_parent, verb, item, at, todo_revision) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)",

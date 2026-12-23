@@ -32,7 +32,6 @@ die() {
   exit 1
 }
 
-# One https download into $2.
 fetch() {
   case "$1" in
     https://*) ;;
@@ -51,7 +50,6 @@ verify() {
   [ "$(sha256 "$1")" = "$2" ] || die "the SHA-256 of $3 does not match the release"
 }
 
-# JSON on one line, read with sed (no jq on a clean Mac).
 flat() { tr -d '\n\r\t ' <"$1"; }
 
 [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ] ||
@@ -70,11 +68,9 @@ case "$url" in
   *) die "latest.json names the non-https address $url" ;;
 esac
 
-# The digest GitHub reports for the bundle's asset, from the release the URL names.
 tag="$(printf '%s' "$url" | sed -n 's#^https://[^/]*/[^/]*/[^/]*/releases/download/\([^/]*\)/.*#\1#p')"
 asset="$(basename "$url")"
 [ -n "$tag" ] || die "latest.json names a download outside a GitHub release"
-# The release API rate-limits shared addresses; a GITHUB_TOKEN, when set, goes to this one call only.
 if [ -n "${GITHUB_TOKEN:-}" ]; then
   printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" >"$tmp/curl.conf"
   curl -fL -K "$tmp/curl.conf" "$api/$tag" -o "$tmp/release.json" 2>/dev/null || die "downloading $api/$tag failed"

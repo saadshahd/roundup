@@ -3,7 +3,6 @@ import type { ESTree } from "@oxlint/plugins";
 
 const isParameter = (node: ESTree.Node | null | undefined, name: string) => node?.type === "Identifier" && node.name === name;
 
-/** A setter callback that only re-triggers readers: `x + 1`, `[...x]`, or a whole Set or Map copy of `x`. */
 function isPoke(body: ESTree.Node, name: string): boolean {
   if (body.type === "BinaryExpression") return body.operator === "+" && isParameter(body.left, name) && body.right.type === "Literal" && body.right.value === 1;
   if (body.type === "ArrayExpression") {
@@ -20,7 +19,6 @@ function isPoke(body: ESTree.Node, name: string): boolean {
   return false;
 }
 
-/** One store per holder: a setter given `x => x + 1` or a whole copy of `x` pokes a signal beside a mutable holder. */
 export const noSignalPokeRule = defineRule({
   meta: {
     type: "problem",

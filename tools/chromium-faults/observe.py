@@ -26,8 +26,6 @@ import time
 
 HERE = Path(__file__).resolve().parent
 
-# check.yml permits 35-minute web jobs. The tracer must outlive their command
-# or successful tests leave incomplete fault evidence.
 TRACER_LIMIT_MINUTES = 40
 
 
@@ -53,11 +51,7 @@ def main():
     output_fd = None
     output_error = None
     try:
-        # Reopen rather than dup: O_NONBLOCK must not alter the caller's or
-        # command's shared file description. No Python buffer can later flush
-        # a failed write during shutdown and replace the command's exit status.
         if stat.S_ISREG(os.fstat(1).st_mode):
-            # Preserve the shared offset when stdout is already a file.
             output_fd = os.dup(1)
         else:
             output_fd = os.open("/proc/self/fd/1", os.O_WRONLY | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOCTTY)
@@ -78,9 +72,6 @@ def main():
                     log_failure = json.dumps({"status": "error", "detail": f"fault log write: {error}"}) + "\n"
             if output_fd is not None:
                 try:
-                    # One nonblocking attempt, no queue or retry. A short write
-                    # loses the remainder too; disable output before another
-                    # record could be appended to that incomplete JSON line.
                     payload = ((log_failure or "") + value).encode("utf-8")
                     written = os.write(output_fd, payload)
                     if written != len(payload):
@@ -91,8 +82,6 @@ def main():
                     os.close(output_fd)
                     output_fd = None
             if output_error:
-                # Artifact only: never report a failed output through itself.
-                # Emit once; all subsequent console records are suppressed.
                 if log:
                     try:
                         log.write(json.dumps({"status": "error", "detail": f"fault stdout disabled; console records lost; artifact capture continues: {output_error}"}) + "\n")
@@ -104,8 +93,6 @@ def main():
     if log_error:
         publish({"status": "error", "detail": f"fault log unavailable: {log_error}"})
 
-    # The pipe gates exec, not browser readiness. All probes attach before the
-    # unchanged command runs with the caller's uid, environment and arguments.
     read_fd, write_fd = os.pipe()
     gate = "import os,sys; os.read(int(sys.argv[1]),1); os.close(int(sys.argv[1])); os.execvp(sys.argv[2],sys.argv[2:])"
     child = subprocess.Popen([sys.executable, "-c", gate, str(read_fd), *command], pass_fds=(read_fd,))
@@ -117,8 +104,6 @@ def main():
     tracer = None
     readers = []
     pending = {}
-    # Faults a snapshot found absent whose COMPLETED record is still in flight:
-    # the snapshot reads the map when handled, the printf crosses per-CPU buffers.
     resolved = {}
     longest = []
     reports = 0
@@ -156,8 +141,6 @@ def main():
         if status == "pending":
             event["stack"] = stack[:8192]
             try:
-                # Resolve only the faulted data address. Kernel VMA, inode,
-                # device and basename survive even an immediate unmap/exit.
                 mapping = "mapping no longer present"
                 with open(f"/proc/{pid}/maps") as maps:
                     for row in maps:
@@ -206,8 +189,6 @@ def main():
             keys.add((tid, entry))
             stack = stacks.get(f"{tid},{entry}")
             if stack is None:
-                # A live traversal races completion. Never join another fault's
-                # stack; the next snapshot recovers a fault that remains held.
                 if final:
                     invalidate("final live fault missing its kernel wait stack", kernel=True)
                 continue
@@ -218,14 +199,9 @@ def main():
                     event = pending.pop(key)
                     reported = event.get("reported", False)
                     alive = Path(f"/proc/{key[0]}").exists()
-                    # Task exit cannot order per-CPU completion delivery. Keep
-                    # the identity and live-report state until its notification
-                    # arrives, even when the task has already vanished.
                     resolved[key] = event
                     if len(resolved) > 1024:
                         del resolved[next(iter(resolved))]
-                    # A vanished task independently establishes termination;
-                    # otherwise the kernel map establishes only absence now.
                     event = dict(event, status="resolved" if alive else "terminated", resolution="absent from kernel live-fault map")
                     event.pop("reported", None)
                     event.pop("quiet", None)
@@ -297,16 +273,12 @@ def main():
     def stderr():
         nonlocal kernel_error, history_complete, loss_summary
         for number, raw in enumerate(tracer.stderr):
-            # 0.25 repeats stdout's structured loss count at shutdown. Retain
-            # it as an error and reconcile the total after both readers finish;
-            # a matching history gap does not invalidate independent kernel maps.
             prefix = "WARNING: Total lost event count: "
             count = raw.removeprefix(prefix).strip()
             if raw.startswith(prefix) and count.isdecimal() and loss_summary is None:
                 loss_summary = int(count)
                 history_complete = False
             elif any(word in raw for word in ("ERROR", "error:", "Lost", "WARNING")):
-                # Even beyond the diagnostic cap, failure invalidates evidence.
                 kernel_error = True
                 history_complete = False
             if number < 16:
@@ -330,12 +302,9 @@ def main():
                         if reports > 256:
                             event["quiet"] = True
                 deadline = min((event["entry_ns"] + 100_000_000 for event in due), default=now + 1_000_000_000)
-                # This timer reduces reporting noise; tests coordinate on the
-                # report acknowledgement, never a sleep or a Chrome delay.
                 condition.wait(max(0.001, (deadline - time.monotonic_ns()) / 1e9))
 
     def interrupted(signum, _frame):
-        # Cancellation targets this run's command, never a host browser.
         if child.poll() is None:
             child.send_signal(signum)
 
@@ -343,10 +312,6 @@ def main():
     signal.signal(signal.SIGINT, interrupted)
     result = 1
     try:
-        # sudo already forwards signals to its command's process group. Keep
-        # timeout from forwarding a second INT: bpftrace treats it as a hard
-        # stop and omits END's final evidence. Preserve the tracer's exit status
-        # rather than timeout's 124 for an externally requested graceful stop.
         tracer = subprocess.Popen(["sudo", "-n", "--", "env", "BPFTRACE_MAX_MAP_KEYS=4096", "BPFTRACE_PERF_RB_PAGES=64", "timeout", "--foreground", "--preserve-status", "--signal=INT", "--kill-after=5s", f"{TRACER_LIMIT_MINUTES}m", "bpftrace", "--no-warnings", "-f", "json", "-B", "line", str(HERE / "faults.bt"), str(child.pid), str(os.sysconf("SC_PAGE_SIZE")), str(options.samples)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
         readers = [threading.Thread(target=target, daemon=True) for target in (consume, stderr, announce)]
         for reader in readers:
@@ -368,9 +333,6 @@ def main():
         if write_fd is not None:
             os.close(write_fd)
         if tracer and tracer.poll() is None:
-            # sudo forwards to the timeout supervisor, which owns only this
-            # tracer. TERM also reaches bpftrace when INT was inherited ignored.
-            # Its watchdog also bounds a lost control channel.
             try:
                 subprocess.run(["sudo", "-n", "kill", "-TERM", str(tracer.pid)], timeout=5, check=False)
                 tracer.wait(timeout=10)
@@ -424,8 +386,6 @@ def main():
         if output_fd is not None:
             os.close(output_fd)
     if result < 0:
-        # SIGKILL cannot have a handler; every terminating signal still has
-        # to reach the caller as a signal rather than a fabricated exit code.
         if -result != signal.SIGKILL:
             signal.signal(-result, signal.SIG_DFL)
         os.kill(os.getpid(), -result)

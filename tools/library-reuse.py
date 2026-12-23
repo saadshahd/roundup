@@ -20,7 +20,6 @@ def named(kind, name="name"):
 
 
 def macro_call(name, pattern):
-    # Macro arguments have token nodes; requiring the identifier excludes string-only mentions.
     return {"all": [
         {"kind": "token_tree"}, {"regex": pattern},
         {"has": {"kind": "identifier", "regex": f"^{name}$", "stopBy": "end"}},
@@ -29,7 +28,6 @@ def macro_call(name, pattern):
 
 def rules():
     here = Path(__file__).resolve().parent
-    # Reuse the existing lint's call/style rules, including its CSS property catalogue.
     existing = (here.parent / "packages/lint/rules.json").read_text()
     properties = json.loads((here.parent / "node_modules/mdn-data/css/properties.json").read_text())
     names = list(properties) + [re.sub(r"-([a-z])", lambda match: match[1].upper(), name) for name in properties]
@@ -57,7 +55,6 @@ def rules():
             rule("cloneNode", language, existing["dom-clone"]),
             rule("important-style", language, existing["style-override"]),
         ]
-    # Each document has its own language; duplicate metadata ids are intentionally shared.
     return "\n---\n".join(json.dumps(item) for item in result)
 
 
@@ -111,7 +108,6 @@ def main():
     paths = [path for path in (root / "apps/desktop/src", root / "apps/desktop/src-tauri", root / "crates") if path.is_dir()]
     if not paths:
         raise ValueError("root has no App or crate source")
-    # os.walk raises through onerror, including inaccessible subtrees that ast-grep might skip.
     def unreadable(error):
         raise error
     for path in paths:

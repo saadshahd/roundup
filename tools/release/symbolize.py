@@ -47,7 +47,7 @@ def pack(release, out):
         return 1
     dsym = (
         dsym.resolve()
-    )  # `split-debuginfo = "packed"` leaves a symlink into deps/; tar.add would store the link
+    )
     if not any(
         p.is_file() for p in (dsym / "Contents" / "Resources" / "DWARF").glob("*")
     ):

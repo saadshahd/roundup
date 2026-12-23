@@ -1,4 +1,3 @@
-//! OC8734a: the Pads' revision moves on a write and not on a read.
 #![allow(clippy::unwrap_used)]
 use std::sync::Arc;
 

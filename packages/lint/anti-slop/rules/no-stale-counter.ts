@@ -6,7 +6,6 @@ const FLAG = "alive";
 
 const isName = (node: ESTree.Node | null | undefined, name: string) => node?.type === "Identifier" && node.name === name;
 
-/** A hand-kept guard against a stale answer: a `latest` counter or an `alive` flag, flagged where it is declared. */
 export const noStaleCounterRule = defineRule({
   meta: {
     type: "problem",

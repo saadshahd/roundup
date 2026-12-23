@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# A3564f: no source under the App, a crate's `src` or `crates/contracts` names the custom question
-# path. Exits 0 when clean, 1 naming each file and token found, 2 when a scan root is missing or
-# unreadable. Usage: tools/question-guard/guard.sh [repo-root]
-# The tokens are written in two halves so this file never holds one whole.
 set -uo pipefail
 
 root=${1:-$(cd "$(dirname "$0")/../.." && pwd)}

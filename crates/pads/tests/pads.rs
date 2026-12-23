@@ -34,7 +34,6 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use tempfile::TempDir;
 
-/// APFS caps a file name at 255 characters (bytes on other file systems).
 const BEYOND_NAME_MAX: usize = 300;
 
 const NOT_UTF8: [u8; 2] = [0xff, 0xfe];
@@ -88,7 +87,6 @@ impl Rig {
         std::fs::read_to_string(self.dir.path().join("pads").join(name)).unwrap()
     }
 
-    /// A row written straight to the database, bypassing name validation.
     fn store_row(&self, name: &str) {
         rusqlite::Connection::open(self.dir.path().join("project.db"))
             .unwrap()
@@ -265,7 +263,6 @@ fn user() -> Actor {
     Actor::user()
 }
 
-// Rule 10: p7_pads_keep_home_and_text_after_reopening proves the single-Pad reopen too.
 #[tokio::test]
 async fn p7_pads_keep_home_and_text_after_reopening() {
     let dir = TempDir::new().unwrap();
@@ -628,8 +625,6 @@ async fn p5_a_name_the_file_system_refuses_is_invalid_params() {
     assert_eq!(err.code, code::INVALID_PARAMS);
 }
 
-// Rule 10: replaces p1_names_are_unique_ignoring_case;
-// p1_every_method_resolves_other_spellings_to_the_same_pad proves its read-back clause.
 #[tokio::test]
 async fn p1_names_that_fold_or_normalize_together_conflict() {
     let rig = Rig::new();
@@ -799,7 +794,6 @@ async fn p8_flip_back_validates_before_reading_any_file() {
     assert_eq!(err.code, code::INVALID_PARAMS);
 }
 
-/// Makes the next update of `name` delete the row first, as a concurrent Daemon's delete would.
 fn delete_row_before_update_of(rig: &Rig, name: &str) {
     rusqlite::Connection::open(rig.dir.path().join("project.db"))
         .unwrap()
@@ -944,7 +938,6 @@ async fn u149_a_drawing_survives_files_export_and_reopening_byte_exact() {
     );
 }
 
-// P2 now proves writes for every Actor, including the former user exception.
 #[tokio::test]
 async fn p16_any_actor_renames_any_pad() {
     for files in [false, true] {

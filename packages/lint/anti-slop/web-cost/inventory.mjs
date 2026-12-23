@@ -31,15 +31,12 @@ function route(module, roots, visited = new Set()) {
   return null;
 }
 
-/** Inventory static fixture consumers without evaluating their modules or hooks. */
 export async function inventory(source = join(repo, "apps/desktop/src")) {
   source = resolve(source);
   const roots = fixtureRoots.values().map(file => join(source, file)).filter(existsSync).toArray();
 
   if (!roots.length) throw new Error("No known real-Daemon fixture root found");
 
-  // No App config: its global setup warms Chromium. Use only the installed
-  // Solid transform; discovery and static parsing never collect/run a test.
   const vitest = await createVitest({
     root: source,
     config: false,
@@ -80,7 +77,6 @@ export async function inventory(source = join(repo, "apps/desktop/src")) {
 
     const evidence = [...new Set(consumers.flatMap(consumer => consumer.path))].sort();
 
-    // Hash every source module Vite inspected, not only the example paths.
     const files = [...new Set(specs.flatMap(spec => [...spec.project.vite.environments.ssr.moduleGraph.idToModuleMap.values()]
       .flatMap(module => module.file && module.file.startsWith(source + "/") && existsSync(module.file) ? [module.file] : [])))].sort();
 
