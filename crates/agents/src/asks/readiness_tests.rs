@@ -263,3 +263,36 @@ async fn tg5_blocked_never_typed() {
     );
     assert!(input.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn h11972_a_first_steer_past_the_door_bound_says_nothing_was_typed() {
+    let (w, _asks, _ctx, mut input) = fixture().await;
+    tokio::time::pause();
+    let started = serde_json::json!({"hook_event_name":"SessionStart"});
+    w.shared
+        .observe(Actor::daemon(), "7013", "1", Observation::Signal(started))
+        .unwrap();
+    tokio::time::advance(START_DOOR_ACK_BOUND + Duration::from_millis(1)).await;
+    let first = PromptRecord {
+        attempt: Some("1".into()),
+        revision: None,
+        written: None,
+        retry_enter: true,
+    };
+    let refused = w
+        .shared
+        .prompt("7013", "late", None, true, false, Some(first))
+        .await
+        .unwrap_err();
+    let err = RpcError::from(PromptError::from(refused));
+    assert_eq!(err.code, rpc::code::NOT_ACCEPTED);
+    assert!(err.message.contains("sad"), "{}", err.message);
+    assert!(err.message.contains("nothing was typed"), "{}", err.message);
+    assert!(err.message.contains("a resend is safe"), "{}", err.message);
+    assert!(
+        !err.message.contains("may still be submitted"),
+        "{}",
+        err.message
+    );
+    assert!(input.try_recv().is_err());
+}
