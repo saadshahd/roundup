@@ -139,3 +139,45 @@ async fn sf8922a_a_deferred_removal_leaves_a_folder_taken_after_the_last_refresh
     );
     assert!(git(f.dir.path(), &["for-each-ref", "refs/roundup/saved"]).is_empty());
 }
+
+#[tokio::test]
+async fn sf12118a_the_adopter_ending_releases_the_folder_after_the_creator_row_is_removed() {
+    let script = "G=$(git rev-parse --path-format=absolute --git-common-dir)\n\
+        while [ ! -e \"$G/end\" ]; do sleep 0.1; done";
+    let mut f = Fixture::in_git_project(script, Git::from_env());
+    f.call("project.setWorktrees", json!({"on": true, "check": null}))
+        .await
+        .unwrap();
+    let cwd = f.dir.path().to_string_lossy().into_owned();
+    let mut spawned = Vec::new();
+    for _ in 0..2 {
+        let node = f
+            .call(
+                "agent.spawn",
+                json!({"cwd": cwd, "worktree": {"branch": "shared"}}),
+            )
+            .await
+            .unwrap();
+        spawned.push(serde_json::from_value::<RailNode>(node).unwrap());
+    }
+    let (a, b) = (&spawned[0], &spawned[1]);
+    let folder = folder_of(a);
+    assert!(b.worktree().unwrap().adopted);
+
+    f.call("rail.remove", json!({"id": a.id})).await.unwrap();
+    assert!(folder.exists());
+    assert!(git(f.dir.path(), &["for-each-ref", "refs/heads/shared"]).contains("shared"));
+
+    std::fs::write(f.dir.path().join(".git/end"), "").unwrap();
+    end_of(&mut f, &b.id).await;
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while folder.exists() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    assert!(!git(f.dir.path(), &["worktree", "list"]).contains(folder.to_str().unwrap()));
+    assert!(!git(f.dir.path(), &["for-each-ref", "refs/heads"]).contains("refs/heads/shared"));
+}
