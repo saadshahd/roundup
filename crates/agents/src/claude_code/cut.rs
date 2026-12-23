@@ -11,7 +11,7 @@ const SUMMARY_FIELDS: [&str; 3] = ["pattern", "query", "url"];
 pub const ARGUMENTS: &str = "roundup_arguments";
 pub const ANSWERED: &str = "roundup_answered";
 
-pub fn usage_total(usage: &Value) -> Option<u64> {
+fn usage_total(usage: &Value) -> Option<u64> {
     let count = |key: &str| usage.get(key).and_then(Value::as_u64);
     count("input_tokens")?
         .checked_add(count("cache_read_input_tokens").unwrap_or(0))?

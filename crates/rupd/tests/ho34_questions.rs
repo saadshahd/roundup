@@ -3,19 +3,9 @@ use child_run::{BOUND, Run};
 use rpc::Client;
 use rupd::test_support::Call;
 use serde_json::{Value, json};
-use std::time::Duration;
 
 async fn within<T>(what: &str, wait: impl std::future::Future<Output = T>) -> T {
     rupd::test_support::within(what, BOUND, wait).await
-}
-
-fn typed(screen: &str) -> String {
-    let bytes: Vec<u8> = screen
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("BYTE:"))
-        .filter_map(|hex| u8::from_str_radix(hex.trim(), 16).ok())
-        .collect();
-    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 struct Scene {
@@ -196,39 +186,18 @@ impl Scene {
             .to_owned()
     }
 
-    async fn stop_over_threshold(&self) {
-        self.run
+    async fn called_it_a_day_asks_the_job(&self) -> bool {
+        let day = self
+            .run
             .user
-            .call(
-                "agent.signal",
-                json!({"id":self.run.child,"attempt":self.run.attempt,"payload":{
-                    "hook_event_name":"Stop","usage":{"input_tokens":125000}}}),
-            )
+            .call("agent.callItADay", json!({"scope":"project"}))
             .await
             .unwrap();
-    }
-
-    async fn screen_has_note_ask(&self) -> bool {
-        let pad = format!("note-{}", self.run.child);
-        typed(&self.run.screen().await).contains(&pad)
-    }
-
-    async fn note_ask_shown(&self) {
-        within("the note ask on the screen", async {
-            while !self.screen_has_note_ask().await {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await;
-    }
-
-    async fn finished(&self) -> Value {
-        let rail = self.rail().await;
-        let worker = rail.iter().find(|n| n["id"] == self.run.child).unwrap();
-        match worker["status"]["kind"] == "idle" {
-            true => worker["status"]["finished"].clone(),
-            false => Value::Null,
-        }
+        day["asked"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|id| *id == self.run.child)
     }
 
     async fn rail(&self) -> Vec<Value> {
@@ -289,18 +258,12 @@ async fn ho3_the_cut_drops_the_oldest_questions_first() {
 }
 
 #[tokio::test]
-async fn ho4_a_job_with_an_unread_reply_is_not_handed_off() {
+async fn ho4_a_job_with_an_unread_reply_is_not_asked_by_call_it_a_day() {
     let s = scene().await;
     let q = s.ask("Which picker colour?").await;
     s.hold_replies();
     s.reply(q, "Blue").await;
-    let before = s.rail().await.len();
-    s.stop_over_threshold().await;
-    tokio::time::sleep(Duration::from_millis(400)).await;
-    assert!(!s.screen_has_note_ask().await);
-    let rail = s.rail().await;
-    assert_eq!(rail.len(), before);
-    assert!(rail.iter().any(|n| n["id"] == s.run.child));
+    assert!(!s.called_it_a_day_asks_the_job().await);
 }
 
 #[tokio::test]
@@ -320,20 +283,12 @@ async fn ho4_call_it_a_day_skips_a_job_waiting_for_a_reply() {
 }
 
 #[tokio::test]
-async fn ho4_a_read_reply_lets_the_hand_off_run() {
+async fn ho4_a_read_reply_lets_call_it_a_day_ask() {
     let s = scene().await;
     let q = s.ask("Which picker colour?").await;
-    let before = s.finished().await;
     let r = s.reply(q, "Blue").await;
     s.delivered(r).await;
-    within("the job's finished time to change", async {
-        while matches!(s.finished().await, Value::Null) || s.finished().await == before {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await;
-    s.stop_over_threshold().await;
-    s.note_ask_shown().await;
+    assert!(s.called_it_a_day_asks_the_job().await);
 }
 
 #[tokio::test]
@@ -358,8 +313,7 @@ async fn ho5_a_question_to_a_non_door_peer_does_not_hold_the_job() {
         )
         .await
         .unwrap();
-    s.stop_over_threshold().await;
-    s.note_ask_shown().await;
+    assert!(s.called_it_a_day_asks_the_job().await);
 }
 
 #[tokio::test]
@@ -383,17 +337,6 @@ async fn ho6_a_full_note_still_names_the_pad_for_the_questions() {
     assert!(p.contains(&format!("Pad `note-{}`", s.run.child)), "{p}");
     assert!(!p.contains("Which picker colour?"), "{p}");
     assert!(p.len() < 36 * 1024, "{}", p.len());
-}
-
-#[tokio::test]
-async fn ho5_a_conflict_failed_reply_lets_the_hand_off_run() {
-    let s = scene().await;
-    let q = s.ask("Which picker colour?").await;
-    s.hold_replies();
-    let r = s.failed_reply(q).await;
-    assert_eq!(s.status(r).await, "dropped");
-    s.stop_over_threshold().await;
-    s.note_ask_shown().await;
 }
 
 #[tokio::test]

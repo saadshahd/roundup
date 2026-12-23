@@ -26,7 +26,7 @@ mod ax11208d_prompt_to_a_long_turn;
 mod ax11230b_continuation_todos;
 mod ax11270a_urgent_restart;
 mod ax11771a_door_interrupt_line;
-mod cc1_handoff;
+mod cc10_no_handover;
 mod cc2_builder_to_opus;
 mod cc7_child_has_enter_worktree;
 mod cn1_cn2_continues_start;
