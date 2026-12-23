@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::guest::cut_signal;
 use super::*;
 use crate::auto_tests::call as owner_call;

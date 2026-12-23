@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use std::sync::Arc;
 
 use serde_json::{Value, json};

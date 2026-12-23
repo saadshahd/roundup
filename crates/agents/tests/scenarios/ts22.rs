@@ -140,6 +140,8 @@ async fn tw1_no_other_event_ends_an_open_trust_prompt() {
     f.agents.deliver_for_test(&id).unwrap();
     for payload in [
         serde_json::json!({"hook_event_name":"SessionStart","source":"startup"}),
+        serde_json::json!({"hook_event_name":"PreToolUse","tool_name":"Bash"}),
+        serde_json::json!({"hook_event_name":"PostToolUse","tool_name":"Bash"}),
         serde_json::json!({"hook_event_name":"Stop"}),
         serde_json::json!({"hook_event_name":"SessionEnd"}),
     ] {
