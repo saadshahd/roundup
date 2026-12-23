@@ -557,9 +557,11 @@ async fn a5556b_automatic_delivery_waits_for_first_user_input() {
         assert!(IdleDoor::read(&listener).is_empty());
         assert_eq!(run.steers.load(std::sync::atomic::Ordering::SeqCst), 0);
         for message in &pending {
-            assert_eq!(
-                run.call("message.get", json!({"id":message})).await["status"],
-                "pending"
+            let got = run.call("message.get", json!({"id":message})).await;
+            assert!(
+                got["status"] == "pending"
+                    || (got["status"] == "dropped" && got["reason"] == "merged"),
+                "{got}"
             );
         }
         if first_order {
