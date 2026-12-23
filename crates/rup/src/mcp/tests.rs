@@ -1,5 +1,42 @@
 use super::*;
 
+#[test]
+fn bd1_the_shim_offers_the_board_tools_and_no_presence() {
+    let names: Vec<String> = tools(false)
+        .into_iter()
+        .map(|offered| offered.tool.name.to_string())
+        .collect();
+    assert!(names.iter().any(|name| name == "board_read"), "{names:?}");
+    assert!(names.iter().any(|name| name == "board_edit"), "{names:?}");
+    assert!(!names.iter().any(|name| name.contains("presence")));
+}
+
+#[test]
+fn o9_the_brief_and_the_tool_description_name_order_and_prompt() {
+    let description = agent_spawn()
+        .tool
+        .description
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        description.contains("`order`") && description.contains("`prompt`"),
+        "{description}"
+    );
+}
+
+#[test]
+fn o22_the_spawn_description_says_a_long_ask_is_shown_cut() {
+    let description = agent_spawn()
+        .tool
+        .description
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        description.contains("over 200 characters it is shown cut"),
+        "{description}"
+    );
+}
+
 use rmcp::model::ProtocolVersion;
 use rmcp::service::{RoleClient, RunningService};
 use serde_json::json;
