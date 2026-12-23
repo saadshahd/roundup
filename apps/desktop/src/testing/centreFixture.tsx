@@ -46,6 +46,8 @@ export const mountCentre = async (tree: RailNode[], options: Options = {}) => {
   app.handlers["todo.list"] = () => [{ id: 1, title: "todo 1", body: "", done: false, revision: 1, blockers: [], blocked: false, created_at: 0, updated_at: 0, creator: USER, home, owner: null, refs: [], priority: null, pr: null }];
   app.handlers["pad.list"] = () => [{ incarnation: "fixture-1", name: "notes",  text: "", updated_at: 0, revision: 1, home, creator: { kind: "user" as const, id: "you", parent: null }, visibility: "shown" as const }];
 
+  app.handlers["action.list"] = () => [];
+
   options.prepare?.(app);
 
   const reduced = options.reducedMotion ?? false;
