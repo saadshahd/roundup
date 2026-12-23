@@ -1,3 +1,4 @@
+import { dequal } from "dequal";
 import * as v from "valibot";
 import { caseFold } from "unicode-case-folding";
 import type { Actor } from "@contracts/Actor";
@@ -54,7 +55,7 @@ const recordChanges = (store: TodoStore, before: Todo[], actor: Actor | null) =>
     const prior = before.find((old) => old.id === todo.id);
     const after = values(todo);
 
-    if (prior && JSON.stringify(values(prior)) === JSON.stringify(after)) continue;
+    if (prior && dequal(values(prior), after)) continue;
     const changes = store.changes?.get(todo.id) ?? [];
 
     if (!prior && changes.length) continue;
@@ -114,9 +115,9 @@ const todoMethods = (store: TodoStore, announce: Announce, actor: () => Actor): 
   "todo.list": () => store.todos.map(({ body: _body, ...row }) => row),
   "todo.listHanded": () => store.todos.flatMap((todo) => {
     const last = store.changes?.get(todo.id)?.findLast(change => change.handed
-      || JSON.stringify(change.before?.owner ?? null) !== JSON.stringify(change.after.owner ?? null));
+      || !dequal(change.before?.owner ?? null, change.after.owner ?? null));
 
-    return todo.owner?.kind === "agent" && last?.handed && JSON.stringify(last.handed) === JSON.stringify(todo.owner)
+    return todo.owner?.kind === "agent" && last?.handed && dequal(last.handed, todo.owner)
       ? [{ todo: todo.id, owner: todo.owner, seq: last.seq }] : [];
   }).toSorted((a, b) => a.seq - b.seq),
   "todo.get": ({ id }) => {
