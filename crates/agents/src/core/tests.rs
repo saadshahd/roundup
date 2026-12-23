@@ -39,7 +39,9 @@ async fn oc11668c_a_full_queue_awaits_and_a_slow_closure_panics_in_test_builds()
     assert_eq!(waiting.await.unwrap(), 11, "no call is dropped");
 
     let (jobs, queue) = tokio::sync::mpsc::channel(1);
-    let owner = std::thread::spawn(move || serve((), queue, Some(super::SLOW)));
+    let owner = std::thread::Builder::new()
+        .spawn(move || serve((), queue, Some(super::SLOW)))
+        .unwrap();
     let site = here!();
     let slow: super::Job<()> = (
         site,
