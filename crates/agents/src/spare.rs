@@ -236,9 +236,11 @@ impl Shared {
             return;
         }
         let _one = self.spares.gate.lock().await;
-        let owned = self.owned_spares();
-        self.read_git(move |git, project| git.retire_old_spares(project, &owned))
-            .await;
+        if self.spare_folder() != crate::worktree::old_spare_folder(&self.project_dir) {
+            let owned = self.owned_spares();
+            self.read_git(move |git, project| git.retire_old_spares(project, &owned))
+                .await;
+        }
         let settings = self.spare_settings();
         self.refresh_spares(&settings).await;
         self.fill_spares(&settings).await;

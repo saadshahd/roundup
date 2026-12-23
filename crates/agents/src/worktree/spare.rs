@@ -6,6 +6,10 @@ use super::{Git, Provision, failed};
 
 const FILL: std::time::Duration = std::time::Duration::from_secs(120);
 
+pub(crate) fn old_spare_folder(project: &Path) -> PathBuf {
+    project.join(".roundup/spares")
+}
+
 impl Git {
     pub(crate) fn keeps_spares(&self) -> bool {
         !self.is_forked() && matches!(self.remote(), Ok(None))
@@ -85,8 +89,7 @@ impl Git {
         project: &Path,
         owned: &std::collections::HashSet<PathBuf>,
     ) {
-        let roundup = project.join(".roundup");
-        let folder = roundup.join("spares");
+        let folder = old_spare_folder(project);
         let Ok(entries) = std::fs::read_dir(&folder) else {
             return;
         };
@@ -109,7 +112,7 @@ impl Git {
             }
         }
         let _ = std::fs::remove_dir(&folder);
-        let _ = std::fs::remove_dir(&roundup);
+        let _ = std::fs::remove_dir(project.join(".roundup"));
     }
 
     fn old_spare_is_clean(&self, path: &Path, base: &str) -> bool {
