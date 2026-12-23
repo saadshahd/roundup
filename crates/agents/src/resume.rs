@@ -16,6 +16,7 @@ pub(super) struct Resumption<'a> {
     /// U7191i: continue `conversation` as a new session (`--fork-session`).
     pub fork: bool,
     pub prompt: Option<String>,
+    pub tells_own_stop: bool,
     pub publication: RailPublication,
     pub mode: Option<contracts::agent::ResumeMode>,
     pub permission_mode: Option<contracts::agent::PermissionMode>,
@@ -42,6 +43,18 @@ impl Agents {
         id: &str,
         mode: Option<contracts::agent::ResumeMode>,
         permission_mode: Option<contracts::agent::PermissionMode>,
+    ) -> Result<RailNode, RpcError> {
+        self.resume_telling(ctx, id, mode, permission_mode, true)
+            .await
+    }
+
+    pub(super) async fn resume_telling(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        mode: Option<contracts::agent::ResumeMode>,
+        permission_mode: Option<contracts::agent::PermissionMode>,
+        tells_own_stop: bool,
     ) -> Result<RailNode, RpcError> {
         if matches!(
             self.shared.rail().node(crate::rail::agent_id(id)?)?.kind(),
@@ -83,6 +96,7 @@ impl Agents {
                 conversation: None,
                 fork: false,
                 prompt: None,
+                tells_own_stop,
                 publication: RailPublication::Immediate,
                 mode,
                 permission_mode,
@@ -117,6 +131,7 @@ impl Agents {
                 conversation: None,
                 fork: false,
                 prompt: None,
+                tells_own_stop: true,
                 publication: RailPublication::Immediate,
                 mode: None,
                 permission_mode,
@@ -140,7 +155,7 @@ impl Agents {
             }
             return self.shared.node(id);
         }
-        if self.ended_by_roundup(id) {
+        if resumption.tells_own_stop && self.ended_by_roundup(id) {
             resumption.prompt = Some(match resumption.prompt.take() {
                 Some(prompt) => format!("{ROUNDUP_STOPPED_LINE}\n\n{prompt}"),
                 None => ROUNDUP_STOPPED_LINE.to_owned(),
@@ -413,6 +428,7 @@ impl Agents {
             conversation: _,
             fork: _,
             prompt,
+            tells_own_stop: _,
             publication: _,
             mode,
             permission_mode,
