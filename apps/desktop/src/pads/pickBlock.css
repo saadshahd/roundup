@@ -15,6 +15,7 @@
   height: auto;
   white-space: normal;
   min-width: 0;
+  width: 100%;
   padding: var(--space-3);
   overflow: hidden;
   background: var(--ground);
@@ -54,7 +55,8 @@
 }
 
 .pick-caption {
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow-wrap: break-word;
   font-size: var(--text-small);
 }
 
