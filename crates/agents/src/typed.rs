@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use super::*;
 
 pub trait RailRead: Send + Sync {
@@ -19,6 +21,21 @@ impl RailRead for Agents {
 }
 
 impl Agents {
+    pub async fn reading_own_write<T>(&self, request: impl Future<Output = T>) -> T {
+        let moved = || self.shared.rail_view.moved.load(Ordering::SeqCst);
+        let before = moved();
+        let reply = request.await;
+        if moved() != before {
+            self.shared.settle();
+        }
+        reply
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn hold_publishing(&self) -> impl Sized + '_ {
+        self.shared.rail_view.publishing.lock()
+    }
+
     pub async fn unlocked(&self) {
         let shared = Arc::clone(&self.shared);
         let take = move || {
