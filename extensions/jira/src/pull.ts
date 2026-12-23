@@ -7,9 +7,11 @@ const NO = "No";
 
 export type Todos = {
 	readonly create: (title: string, body: string) => Promise<number>;
+	readonly retitle: (id: number, title: string, body: string) => Promise<void>;
 	readonly ask: (id: number, text: string, choices: readonly string[]) => Promise<void>;
 	readonly finish: (id: number, note: string | null) => Promise<void>;
-	readonly open: () => Promise<readonly number[]>;
+	readonly held: () => Promise<readonly number[]>;
+	readonly asking: (id: number) => Promise<boolean>;
 };
 
 export type Pulling = {
@@ -29,10 +31,9 @@ export const createPulling = (host: Pulling) => ({
 	ask: async (keys: readonly string[]): Promise<Said> => {
 		if (keys.length === 0) return { deny: "Name the backlog tickets to pull, such as rup jira pull B-1 B-2" };
 
-		const open = new Set(await host.todos.open());
-		const pending = Object.fromEntries(Object.entries(await host.pending()).filter(([id]) => open.has(Number(id))));
+		const saved = Object.keys(await host.pending()).map(Number);
 
-		if (Object.keys(pending).length > 0) return { deny: "A pull question is already waiting for the owner" };
+		if ((await Promise.all(saved.map(host.todos.asking))).includes(true)) return { deny: "A pull question is already waiting for the owner" };
 
 		const read = await host.jira.read();
 
@@ -53,7 +54,13 @@ export const createPulling = (host: Pulling) => ({
 		if (sprint === undefined) return { deny: "There is no active sprint to add to" };
 
 		const list = chosen.map(sayOf).join(", ");
-		const id = await host.todos.create(`Add ${chosen.length} ticket${chosen.length === 1 ? "" : "s"} to ${sprint}?`, list);
+		const title = `Add ${chosen.length} ticket${chosen.length === 1 ? "" : "s"} to ${sprint}?`;
+		const held = new Set(await host.todos.held());
+		const unasked = saved.find((todo) => held.has(todo));
+
+		if (unasked !== undefined) await host.todos.retitle(unasked, title, list);
+
+		const id = unasked ?? (await host.todos.create(title, list));
 
 		await host.setPending({ [id]: chosen.map((ticket) => ticket.key).join(",") });
 		await host.todos.ask(id, `Add ${list} to ${sprint}?`, [YES, NO]);

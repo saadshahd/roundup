@@ -57,39 +57,58 @@ describe("JR16", () => {
 	});
 });
 
-const pulled = (open: number[] = []) => {
+const pulled = (faults = 0) => {
 	const log: string[] = [];
 	const exec = writing();
+	const held = new Set<number>();
+	const asking = new Set<number>();
 	const kept = { pending: Object.fromEntries(new Map<string, string>()) };
 
 	const pulling = createPulling({
 		jira: jiraOf(exec),
 		todos: {
-			create: async (title, body) => (log.push(`create ${title} | ${body}`), 7),
-			ask: async (id, text, choices) => void log.push(`ask ${id} ${text} [${choices.join("/")}]`),
+			create: async (title, body) => (log.push(`create ${title} | ${body}`), held.add(7), 7),
+			retitle: async (id, title, body) => void log.push(`retitle ${id} ${title} | ${body}`),
+			ask: async (id, text, choices) => {
+				if (faults-- > 0) throw new Error("stopped");
+
+				held.delete(id);
+				asking.add(id);
+				log.push(`ask ${id} ${text} [${choices.join("/")}]`);
+			},
 			finish: async (id, note) => void log.push(`finish ${id} ${note ?? ""}`.trim()),
-			open: async () => open,
+			held: async () => [...held],
+			asking: async (id) => asking.has(id),
 		},
 		pending: async () => kept.pending,
 		setPending: async (next) => void (kept.pending = { ...next }),
 	});
 
-	return { pulling, log, exec, open };
+	return { pulling, log, exec, kept };
 };
 
 const adds = (exec: { calls: string[] }) => exec.calls.filter((call) => call.startsWith("add"));
 
 describe("JR17", () => {
 	it("jr17_the_agent_asks_one_todo_question_before_adding", async () => {
-		const { pulling, log, open } = pulled();
+		const { pulling, log } = pulled();
 
 		expect(await pulling.ask(["B-1", "B-2"])).toMatchObject({ done: true });
 		expect(log.filter((line) => line.startsWith("ask"))).toEqual(["ask 7 Add B-1 (2 pts), B-2 (no points) to Sprint 7? [Yes/No]"]);
 
-		open.push(7);
-
 		expect(await pulling.ask(["B-1"])).toHaveProperty("deny");
 		expect(log.filter((line) => line.startsWith("create"))).toHaveLength(1);
+	});
+
+	it("jr17_a_stop_before_the_question_asks_it_on_the_same_todo", async () => {
+		const { pulling, log, kept } = pulled(1);
+
+		await expect(pulling.ask(["B-1", "B-2"])).rejects.toThrow("stopped");
+
+		expect(await pulling.ask(["B-1"])).toMatchObject({ done: true });
+		expect(log.filter((line) => !line.startsWith("create"))).toEqual(["retitle 7 Add 1 ticket to Sprint 7? | B-1 (2 pts)", "ask 7 Add B-1 (2 pts) to Sprint 7? [Yes/No]"]);
+		expect(log.filter((line) => line.startsWith("create"))).toHaveLength(1);
+		expect(kept.pending).toEqual({ 7: "B-1" });
 	});
 
 	it("jr17_no_ticket_joins_the_sprint_before_the_answer", async () => {
