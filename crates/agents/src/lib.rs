@@ -71,6 +71,8 @@ pub mod plugins;
 mod pr_checks;
 pub use pr_checks::split_response;
 mod already_ended;
+#[cfg_attr(not(test), allow(dead_code, unused_macros, unused_imports))]
+mod core;
 mod program_fold;
 mod reach;
 mod screen_ask;
