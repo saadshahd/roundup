@@ -177,7 +177,6 @@ impl Links {
 }
 
 impl Shared {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) fn read_links(&self, id: &str, payload: &serde_json::Value) {
         let seen = crate::hooks::see(payload);
         let (Some(path), "Stop") = (seen.transcript, seen.name) else {
@@ -190,11 +189,12 @@ impl Shared {
         tokio::spawn(async move {
             let reader = Arc::clone(&shared);
             let name = id.clone();
-            let Ok(text) = tokio::task::spawn_blocking(move || {
-                let dir = reader.rail_view.data_dir.clone();
-                reader.events.links.turn_text(&dir, &name, path)
-            })
-            .await
+            let Ok(text) = crate::lane::unlaned()
+                .joined(move || {
+                    let dir = reader.rail_view.data_dir.clone();
+                    reader.events.links.turn_text(&dir, &name, path)
+                })
+                .await
             else {
                 return;
             };

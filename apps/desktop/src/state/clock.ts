@@ -12,10 +12,9 @@ export const useDisplayNow = (active: Accessor<boolean>, seconds = false): Acces
 
 export const createNow = (clock: Clock, isLive: Accessor<boolean> = () => true, visible: Accessor<boolean> = () => true): Accessor<number> & { subscribe: Subscribe } => {
   const [now, setNow] = createSignal(clock());
-  const [demands, setDemands] = createSignal(0);
   const [fine, setFine] = createSignal(clock());
-  const [fineDemand, setFineDemand] = createStore({ count: 0 });
-  createEffect(createMemo(() => visible() && (isLive() || demands() > 0)), (live) => {
+  const [demand, setDemand] = createStore({ coarse: 0, fine: 0 });
+  createEffect(createMemo(() => visible() && (isLive() || demand.coarse > 0)), (live) => {
     if (!live) return;
 
     setNow(clock());
@@ -24,7 +23,7 @@ export const createNow = (clock: Clock, isLive: Accessor<boolean> = () => true, 
     return () => clearInterval(timer);
   });
 
-  createEffect(createMemo(() => visible() && fineDemand.count > 0), (live) => {
+  createEffect(createMemo(() => visible() && demand.fine > 0), (live) => {
     if (!live) return;
 
     setFine(clock());
@@ -37,15 +36,10 @@ export const createNow = (clock: Clock, isLive: Accessor<boolean> = () => true, 
     createEffect(active, (live) => {
       if (!live) return;
 
-      if (seconds) {
-        setFineDemand((demand) => { demand.count += 1; });
+      const grain = seconds ? "fine" : "coarse";
+      setDemand((state) => { state[grain] += 1; });
 
-        return () => setFineDemand((demand) => { demand.count -= 1; });
-      }
-
-      setDemands((count) => count + 1);
-
-      return () => setDemands((count) => count - 1);
+      return () => setDemand((state) => { state[grain] -= 1; });
     });
 
     return seconds ? fine : now;

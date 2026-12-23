@@ -44,7 +44,6 @@ class Lints(unittest.TestCase):
 
     def baseline(self, section):
         result = self.scan(section, 0, '--record')
-        # stderr's tool identity follows stdout; parse only the JSON document.
         rows = json.JSONDecoder().raw_decode(result)[0][section]
         debt = json.loads((self.root / 'packages/lint/debt.json').read_text())
         debt[section] = [dict(row, reason=row.get('reason', 'Existing fixture occurrence')) for row in rows]
@@ -265,7 +264,6 @@ class Lints(unittest.TestCase):
         self.commit()
         self.write('packages/lint/debt.json', json.dumps(EMPTY))
         self.baseline('ruff')
-        # Exercise bootstrap against the commit without any baseline, not this new fixture commit.
         base = self.git('rev-parse', 'HEAD^').strip()
         self.scan('ruff', 0, '--base', base)
         self.write('loop/a.py', 'import os\nimport sys\n')

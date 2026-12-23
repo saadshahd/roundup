@@ -43,7 +43,6 @@ def job_time(lane, bound, step_names):
     for job in lane_steps(lane)[:1]:
         steps = {s["name"]: s for s in job["steps"]}
         now = datetime.now(timezone.utc).isoformat()
-        # The jobs API sometimes returns a running step's `started_at` as null: the step is this one, so it starts now.
         start = job.get("started_at") or now
         end = steps.get(f"CI7297e {lane} job time", {}).get("started_at") or now
         seconds = seconds_between(start, end)

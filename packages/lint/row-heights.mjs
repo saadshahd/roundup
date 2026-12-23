@@ -2,8 +2,6 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-// U8027c: a list or tree row grows with its text, so no row's height is a fixed length.
-// Static reading of the App's sheets and the library's: no build, browser or test run.
 const root = resolve(process.argv[2] ?? '.');
 
 const desktop = join(root, 'apps/desktop');

@@ -1,3 +1,4 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { KeyHint } from "./KeyHint";
 import {
   createEffect,
@@ -145,26 +146,23 @@ export const HintLine = () => {
     },
   );
 
+  const sync = () =>
+    queueMicrotask(() => {
+      if (!line?.contains(document.activeElement))
+        setFocus(document.activeElement);
+    });
+
+  makeEventListener(document, "focusin", sync);
+  makeEventListener(document, "focusout", sync);
+
   onSettled(() => {
     const resize = new ResizeObserver(fit);
 
     if (line) resize.observe(line);
 
-    const sync = () =>
-      queueMicrotask(() => {
-        if (!line?.contains(document.activeElement))
-          setFocus(document.activeElement);
-      });
-
-    document.addEventListener("focusin", sync);
-    document.addEventListener("focusout", sync);
     sync();
 
-    return () => {
-      resize.disconnect();
-      document.removeEventListener("focusin", sync);
-      document.removeEventListener("focusout", sync);
-    };
+    return () => resize.disconnect();
   });
 
   const choices = (keys: string) =>

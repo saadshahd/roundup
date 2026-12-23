@@ -22,7 +22,6 @@ impl Agents {
         self.provision_on(id, cwd, None, None).await.map(Some)
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn provision_on(
         &self,
         id: &str,
@@ -43,14 +42,15 @@ impl Agents {
         let branch = branch.map(str::to_owned);
         let from = base.map(str::to_owned);
         let planning = std::time::Instant::now();
-        let plan = tokio::task::spawn_blocking(move || match elsewhere {
-            Some(machine) => {
-                unbounded.plan_in_clone(&plan_project, machine, &plan_id, branch.as_deref())
-            }
-            None => git.plan_from(&plan_project, &plan_id, branch.as_deref(), from.as_deref()),
-        })
-        .await
-        .map_err(RpcError::internal)?;
+        let plan = crate::lane::unlaned()
+            .joined(move || match elsewhere {
+                Some(machine) => {
+                    unbounded.plan_in_clone(&plan_project, machine, &plan_id, branch.as_deref())
+                }
+                None => git.plan_from(&plan_project, &plan_id, branch.as_deref(), from.as_deref()),
+            })
+            .await
+            .map_err(RpcError::internal)?;
         let mut plan = worktree::spawn_stage(id, "plan", planning, plan)?;
         let spare = match plan.worktree.location {
             None => self.shared.claim_spare(),
@@ -74,12 +74,13 @@ impl Agents {
             plan.clone(),
         );
         let taken = spare.clone();
-        let made = match tokio::task::spawn_blocking(move || match &taken {
-            Some(spare) => git.provision_from(&repo, &provisioning_plan, spare),
-            None => git.provision(&repo, &provisioning_plan),
-        })
-        .await
-        .map_err(RpcError::internal)?
+        let made = match crate::lane::unlaned()
+            .joined(move || match &taken {
+                Some(spare) => git.provision_from(&repo, &provisioning_plan, spare),
+                None => git.provision(&repo, &provisioning_plan),
+            })
+            .await
+            .map_err(RpcError::internal)?
         {
             Ok(made) => {
                 if let Some(spare) = &spare {
@@ -96,12 +97,11 @@ impl Agents {
                         .at(plan.worktree.location.as_ref(), self.project_dir()),
                     plan.clone(),
                 );
-                if tokio::task::spawn_blocking(move || {
-                    git.recover(&recovery_project, &recovery_plan)
-                })
-                .await
-                .map_err(RpcError::internal)?
-                .is_ok()
+                if crate::lane::unlaned()
+                    .joined(move || git.recover(&recovery_project, &recovery_plan))
+                    .await
+                    .map_err(RpcError::internal)?
+                    .is_ok()
                 {
                     self.shared
                         .rail()

@@ -410,7 +410,6 @@ fn run(gh: &Path, dir: &Path, args: &[&str], deadline: Instant) -> Result<Output
     rpc::busy::counted(&mut command, |command| wait_for(command, deadline))
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn wait_for(command: &mut Command, deadline: Instant) -> Result<Output, Gap> {
     let mut child = command.spawn().map_err(|err| match err.kind() {
         std::io::ErrorKind::NotFound => Gap::GhMissing,
@@ -422,23 +421,25 @@ fn wait_for(command: &mut Command, deadline: Instant) -> Result<Output, Gap> {
         let _ = child.wait();
         return Err(Gap::ReadFailed);
     };
-    let reader = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let _ = stdout.take(LIMIT + 1).read_to_end(&mut bytes);
-        bytes
+    let (status, bytes) = std::thread::scope(|scope| {
+        let reader = scope.spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = stdout.take(LIMIT + 1).read_to_end(&mut bytes);
+            bytes
+        });
+        let status = child
+            .wait_timeout(deadline.saturating_duration_since(Instant::now()))
+            .ok()
+            .flatten();
+        if let Some(pid) = i32::try_from(child.id())
+            .ok()
+            .and_then(rustix::process::Pid::from_raw)
+        {
+            let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
+        }
+        let _ = child.wait();
+        (status, reader.join().unwrap_or_default())
     });
-    let status = child
-        .wait_timeout(deadline.saturating_duration_since(Instant::now()))
-        .ok()
-        .flatten();
-    if let Some(pid) = i32::try_from(child.id())
-        .ok()
-        .and_then(rustix::process::Pid::from_raw)
-    {
-        let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
-    }
-    let _ = child.wait();
-    let bytes = reader.join().unwrap_or_default();
     let Some(status) = status else {
         return Err(Gap::TimedOut);
     };

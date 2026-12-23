@@ -18,7 +18,6 @@ export function baselineEntries(root) {
   return cache.get(root);
 }
 
-/** Independent review approves the first baseline; every later head must only shrink it, or swap an identity one-to-one (swap.mjs). */
 export function baselineErrors(root) {
   const entries = baselineEntries(root);
   const errors = [];
@@ -50,13 +49,11 @@ function mergeBase(root) {
   return { sha, entries: present.status === 0 ? readBaseline(execFileSync("git", ["show", object], { cwd: root, encoding: "utf8" })) : null };
 }
 
-/** Head entries the merge base lacks and base entries the head dropped; null when there is no base to compare. */
 export function baselineChanges(root) {
   const base = mergeBase(root);
   if (base.error || !base.entries) return null;
   const head = baselineEntries(root);
   const headKeys = new Set(head.map(assertionKey));
-  // A test file the PR renamed keeps its entry at the new path.
   const renames = new Map(execFileSync("git", ["diff", "--name-status", "-M", base.sha, "HEAD"], { cwd: root, encoding: "utf8" }).split("\n")
     .filter(line => line.startsWith("R")).map(line => line.split("\t").slice(1)));
   const baseKeys = new Set(base.entries.map(entry => assertionKey({ ...entry, file: renames.get(entry.file) ?? entry.file })));

@@ -1,3 +1,4 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import { agent, terminal, workstream } from "../testing/nodes";
@@ -44,10 +45,10 @@ it.each(kinds.flatMap(make => ["F2", "double-click"].map(open => ({ make, open }
   await waitFor(() => expect(document.activeElement).toBe(field));
   fireEvent.input(field, { target: { value: "  e\u0301 🧭 終  " } });
   const underlying = vi.fn();
-  document.addEventListener("keydown", underlying);
+  const stopUnderlying = makeEventListener(document, "keydown", underlying);
 
   try { fireEvent.keyDown(field, { key: "Escape" }); }
-  finally { document.removeEventListener("keydown", underlying); }
+  finally { stopUnderlying(); }
 
   await waitFor(() => expect(document.activeElement).toBe(rowOf("Original")));
   expect(underlying).not.toHaveBeenCalled();

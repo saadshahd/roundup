@@ -1,5 +1,4 @@
 #!/bin/bash
-# CI8179a: sets BASE for the later steps of `plan`, and its outputs base, depth and reason.
 set -eo pipefail
 base=
 reason=
@@ -25,4 +24,3 @@ fi
   echo "depth=$depth"
   echo "reason=$reason"
 } >>"$GITHUB_OUTPUT"
-# SZ5455h: a branch revived from a PR closed before the 2026-11-03 history rewrite holds the old history.

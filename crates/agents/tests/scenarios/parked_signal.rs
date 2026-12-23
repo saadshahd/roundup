@@ -120,7 +120,6 @@ async fn a14_a_signal_for_an_id_that_was_never_spawned_is_still_not_found() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn a14_a_failed_spawn_discards_the_signals_it_parked() {
     let f = Arc::new(Fixture::running("sleep 30"));
     let mut events = f.bus.subscribe();
@@ -133,13 +132,14 @@ async fn a14_a_failed_spawn_discards_the_signals_it_parked() {
     let id = tree[0].id.clone();
 
     let parked = signal(&f, &id, "Stop").await;
-    tokio::task::spawn_blocking({
-        let config = config.clone();
-        move || std::fs::write(config, "{ not json")
-    })
-    .await
-    .unwrap()
-    .unwrap();
+    agents::lane::unlaned()
+        .joined({
+            let config = config.clone();
+            move || std::fs::write(config, "{ not json")
+        })
+        .await
+        .unwrap()
+        .unwrap();
 
     let err = spawning.await.unwrap().unwrap_err();
 

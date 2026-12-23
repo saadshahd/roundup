@@ -25,7 +25,6 @@ function member(node) {
   return node.computed ? node.property.value : node.property.name;
 }
 
-// A test's timeout is not part of what its assertions prove: editing it must not re-key them.
 function ownerText(source, owner) {
   const text = source.getText(owner);
   if (owner.type !== "CallExpression") return text;
@@ -64,7 +63,6 @@ function wording(source, node, seen = new Set()) {
   if (node.regex) return node.regex.pattern.startsWith("^") && node.regex.pattern.endsWith("$");
   if (node.type !== "Identifier") return false;
   const variable = resolveVariable(source, node);
-  // A value delivered through an input/write action is user content, not pinned App copy.
   const supplied = variable?.references.some(ref => {
     for (let parent = ref.identifier.parent; parent && parent.type !== "Program"; parent = parent.parent) {
       if (parent.type === "CallExpression" && ["input", "change", "type", "fill", "write", "setValue", "paste", "rpc"].includes(member(parent.callee) ?? parent.callee.name)) return true;
@@ -129,7 +127,6 @@ return defineRule({
   create(context) {
     if (!/\.[cm]?[jt]sx?$/.test(context.filename)) return {};
     const source = context.sourceCode;
-    // A path through a symlink, as macOS's /var to /private/var, names the same file as the real cwd.
     const file = relative(realpathSync(context.cwd), realpathSync(context.filename)).replaceAll("\\", "/");
     const remaining = new Map((enforce ? baselineEntries(context.cwd) : []).filter(entry => entry.file === file).map(entry => [assertionKey(entry), entry]));
 
@@ -163,7 +160,6 @@ return defineRule({
             : node.arguments[0];
           if (wording(source, argument)) found.add("text-query");
           scan(argument, keys, embedded);
-          // A named ancestor locates the query's scope; it is not the asserted copy.
           return;
         }
         if (node.type === "CallExpression" && (node.callee.name === "getComputedStyle" || member(node.callee) === "getComputedStyle")) found.add("appearance");
@@ -216,8 +212,6 @@ return defineRule({
         if (!kinds.length) return;
         const assertion = source.getText(node);
         const dependencies = [...new Set([...observed.dependencies, ...evidence(expected).dependencies])].sort();
-        // Pin the enclosing function as well: duplicating, editing or moving an assertion
-        // must never spend another assertion's permission, even for identical wording.
         let owner = node;
         for (let parent = node.parent; parent; parent = parent.parent) {
           owner = parent;

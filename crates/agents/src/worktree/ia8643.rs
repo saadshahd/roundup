@@ -58,7 +58,6 @@ fn worktree(f: &Fixture, id: &str) -> Worktree {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn ia8643a_a_status_read_answers_while_a_removal_holds() {
     let f = fixture("0");
     let (gone, other) = (worktree(&f, "gone"), worktree(&f, "other"));
@@ -75,7 +74,7 @@ fn ia8643a_a_status_read_answers_while_a_removal_holds() {
     );
     let removing = {
         let (git, project) = (f.git.bounded(), f.dir.path().to_owned());
-        std::thread::spawn(move || git.remove_landed(&project, &gone))
+        crate::lane::thread("test", move || git.remove_landed(&project, &gone)).unwrap()
     };
     std::fs::read_to_string(&started).unwrap();
     let started = Instant::now();
@@ -90,14 +89,16 @@ fn ia8643a_a_status_read_answers_while_a_removal_holds() {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn ia8643a_two_writes_still_run_in_turn() {
     let f = fixture("0.3");
     let writers: Vec<_> = ["one", "two"]
         .into_iter()
         .map(|name| {
             let (git, project) = (f.git.clone(), f.dir.path().to_owned());
-            std::thread::spawn(move || git.run(&project, &["branch", name]).unwrap())
+            crate::lane::thread("test", move || {
+                git.run(&project, &["branch", name]).unwrap()
+            })
+            .unwrap()
         })
         .collect();
     for writer in writers {
@@ -111,7 +112,6 @@ fn ia8643a_two_writes_still_run_in_turn() {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn ia8643b_a_queued_removal_spends_its_bound_only_while_it_runs() {
     let f = fixture("0.5");
     let git = f.git.clone().with_bound(Duration::from_secs(2));
@@ -122,12 +122,13 @@ fn ia8643b_a_queued_removal_spends_its_bound_only_while_it_runs() {
         .into_iter()
         .map(|worktree| {
             let (git, project, failed) = (git.bounded(), f.dir.path().to_owned(), failed.clone());
-            std::thread::spawn(move || {
+            crate::lane::thread("test", move || {
                 if git.remove_landed(&project, &worktree).is_err() {
                     failed.store(true, Ordering::SeqCst);
                 }
                 worktree
             })
+            .unwrap()
         })
         .collect();
     for removal in removals {
@@ -139,7 +140,6 @@ fn ia8643b_a_queued_removal_spends_its_bound_only_while_it_runs() {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn ia8643e_ten_large_worktrees_are_gone_within_ten_seconds() {
     let f = fixture("0.5");
     std::fs::write(f.dir.path().join(".git/info/exclude"), "target\n").unwrap();
@@ -159,7 +159,7 @@ fn ia8643e_ten_large_worktrees_are_gone_within_ten_seconds() {
         .into_iter()
         .map(|worktree| {
             let (git, project) = (f.git.bounded(), f.dir.path().to_owned());
-            std::thread::spawn(move || {
+            crate::lane::thread("test", move || {
                 let aside = git
                     .remove_aside(&project, &worktree, false)
                     .unwrap()
@@ -167,6 +167,7 @@ fn ia8643e_ten_large_worktrees_are_gone_within_ten_seconds() {
                 assert!(!worktree.path.exists());
                 aside
             })
+            .unwrap()
         })
         .collect();
     let asides: Vec<_> = removals.into_iter().map(|r| r.join().unwrap()).collect();

@@ -1,7 +1,8 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { ToastHost } from "../testing/toastHost";
 import { flush } from "solid-js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { RpcError } from "../app/seam";
 import { ConnectedProjectContext, connectProject } from "../state/connectedProject";
 import { agent, workstream } from "../testing/nodes";
@@ -108,7 +109,7 @@ it("u3738_the_chord_writes_nothing_to_the_terminal_and_focus_returns_on_escape",
 
   const reached: string[] = [];
 
-  terminal.addEventListener("keydown", (event) => reached.push(pressOf(event)));
+  onTestFinished(makeEventListener(terminal, "keydown", (event) => reached.push(pressOf(event))));
   terminal.focus();
 
   chord(terminal);

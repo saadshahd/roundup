@@ -12,7 +12,6 @@ function unwrap(node) {
   return node ? unwrapArrayExpression(node) : node;
 }
 
-// Const binds the object identity, not its properties. Reject writes through local aliases.
 function changedObject(source, binding, seen = new Set()) {
   if (!binding || seen.has(binding)) return false;
   seen.add(binding);
@@ -25,7 +24,6 @@ function changedObject(source, binding, seen = new Set()) {
     if (parent?.type === "VariableDeclarator" && parent.init === node && parent.id.type === "Identifier") {
       return changedObject(source, resolveVariable(source, parent.id), seen);
     }
-    // Calling a method can mutate `this`; passing the object to unknown code can mutate it too.
     if (parent?.type !== "CallExpression") return false;
     if (parent.callee === node) return true;
     if (!parent.arguments.includes(node)) return false;
@@ -134,7 +132,6 @@ function registration(source, node, seen = new Set()) {
   if (node.type === "MemberExpression") {
     const kind = registration(source, node.object, seen);
     const property = member(source, node);
-    // Vitest exposes suite collectors on test APIs, including fixture builders.
     if (kind === "test" && ["describe", "suite"].includes(property?.name)) return "suite";
     return kind;
   }
@@ -146,7 +143,6 @@ function registration(source, node, seen = new Set()) {
   return null;
 }
 
-// Vitest project/config helpers and Vite defineConfig return options unchanged; none mutate them.
 function isConfigDefinition(source, node) {
   return ["defineConfig", "defineProject"].includes(imported(source, node));
 }
@@ -199,7 +195,6 @@ function isConfig(source, call) {
   return imported(source, call.callee) === "setConfig";
 }
 
-/** Opt-in until the exact existing-test exceptions have been justified. No file-wide exemption exists. */
 export const boundedTestTimeoutRule = defineRule({
   meta: {
     type: "problem",
@@ -215,14 +210,12 @@ export const boundedTestTimeoutRule = defineRule({
   },
   create(context) {
     const source = context.sourceCode;
-    // A path through a symlink, as macOS's /var to /private/var, names the same file as the real cwd.
     const file = relative(realpathSync(context.cwd), realpathSync(context.filename)).replaceAll("\\", "/");
     const exceptions = context.options[0]?.exceptions ?? [];
     const calls = [];
     const configs = [];
     const defaults = new Set();
 
-    // Inline projects have their own inherited default, including computed keys and spreads.
     function configuration(node) {
       node = resolved(source, node);
       if (node?.type === "CallExpression" && isConfigDefinition(source, node.callee)) node = node.arguments[0];
@@ -248,7 +241,6 @@ export const boundedTestTimeoutRule = defineRule({
       for (const project of node.elements) {
         if (!project) continue;
         if (project.type === "SpreadElement") projectList(project.argument, seen);
-        // Inline projects cannot contain projects; string paths are linted at their declarations.
         else if (typeof value(source, project) !== "string") configuration(project);
       }
     }
@@ -290,7 +282,6 @@ export const boundedTestTimeoutRule = defineRule({
             context.report({ node: program, messageId: "exception", data: { test: String(entry.test) } });
           }
         }
-        // A global over-limit default would authorize tests with no exact entry.
         for (const node of defaults) if (!configs.includes(node)) check(node, "configured default", limit);
         for (const call of calls) {
           if (call.kind !== "test") continue;

@@ -114,7 +114,6 @@ fn a2b_a_signal_drops_the_spinner_hold() {
     a.title(1000, "◐");
     assert!(a.adapter.tick_at().is_some());
     assert_eq!(a.signal(1100, "PostToolUse"), Some(Kind::Working));
-    // Only the stall (TS9) is left to tick for: no spinner hold.
     assert_eq!(a.adapter.tick_at(), Some(1100 + STALL_MS));
     assert_eq!(a.at(60_000, Observation::Tick), Some(Kind::Working));
 
@@ -138,11 +137,9 @@ fn dcl5_inactive_turn_stalls_but_live_background_work_does_not() {
     assert!(a.adapter.stalled(ten));
     a.signal(ten, "PostToolUse");
     assert!(!a.adapter.stalled(ten), "activity clears the stall");
-    // A foreground tool call that has not returned is running work.
     a.signal(ten, "PreToolUse");
     a.now.store(4 * ten, Ordering::SeqCst);
     assert!(!a.adapter.stalled(ten));
-    // A Stop that leaves a background Agent open keeps Working: not a stall either.
     a.at(
         4 * ten,
         Observation::Signal(json!({"hook_event_name":"SubagentStart","agent_id":"b"})),

@@ -1,4 +1,5 @@
 use crate::daemon;
+use crate::waiting::until_async;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -97,19 +98,13 @@ impl Run {
     }
 
     async fn idle(&self, client: &Client, id: &str) -> RailNode {
-        let deadline = Instant::now() + BOUND;
-        while Instant::now() < deadline {
-            let node = rail_tree(client)
+        until_async(BOUND, &format!("{id} idle"), async || {
+            rail_tree(client)
                 .await
                 .into_iter()
-                .find(|node| node.id == id)
-                .unwrap();
-            if node.status().is_some_and(|s| s.kind == Kind::Idle) {
-                return node;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        panic!("{id} never went idle");
+                .find(|node| node.id == id && node.status().is_some_and(|s| s.kind == Kind::Idle))
+        })
+        .await
     }
 }
 

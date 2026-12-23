@@ -38,7 +38,6 @@ class Addition(unittest.TestCase):
                 declaration.write_text(original.replace("    todos_methods[\"todo\"] {\n", "    todos_methods[\"todo\"] {\n" + DECLARATION))
                 handler = checkout / "crates/todos/src/dispatch.rs"
                 handler.write_text(handler.read_text() + HANDLER)
-                # A new method needs its policy row too: the table has no default row.
                 policy = checkout / "crates/rupd/src/route/policy.rs"
                 table = policy.read_text()
                 self.assertIn(ANCHOR, table)
@@ -46,7 +45,6 @@ class Addition(unittest.TestCase):
                 integration = checkout / "crates/rup/tests/mcp.rs"
                 integration.write_text(integration.read_text() + '\n#[allow(dead_code)]\n#[path = "../src/mcp/c4_adapter.rs"]\nmod c4_adapter;\n#[allow(dead_code)]\n#[path = "../src/machine.rs"]\nmod machine;\n#[allow(dead_code)]\n#[path = "../src/seq.rs"]\nmod seq;\n#[allow(dead_code)]\n#[path = "../src/pending.rs"]\nmod pending;\n')
                 adapter = checkout / "crates/rup/src/mcp.rs"
-                # The integration crate supplies its own real Daemon; binary-unit helpers are unavailable here.
                 production = adapter.read_text().replace("#[cfg(test)]\nmod tests;", "")
                 (adapter.parent / "mcp/c4_adapter.rs").write_text(production + "\n#[cfg(test)]\nmod c4_addition;\n")
                 (adapter.parent / "mcp/c4_addition.rs").write_bytes((ROOT / "tools/contracts/fixtures/addition.rs").read_bytes())

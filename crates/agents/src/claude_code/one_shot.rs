@@ -217,7 +217,6 @@ printf '{{"structured_output":"ok"}}'"#,
     }
 
     #[tokio::test]
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn dcl7_a_dropped_call_leaves_no_launcher_child_behind() {
         let dir = tempfile::tempdir().unwrap();
         let fifo = dir.path().join("writer");
@@ -231,12 +230,13 @@ printf '{{"structured_output":"ok"}}'"#,
         let (opened_tx, opened) = tokio::sync::oneshot::channel();
         let (closed_tx, closed) = tokio::sync::oneshot::channel();
         let reader = fifo.clone();
-        std::thread::spawn(move || {
+        crate::lane::thread("test", move || {
             let mut file = std::fs::File::open(reader).unwrap();
             let _ = opened_tx.send(());
             let mut rest = Vec::new();
             let _ = closed_tx.send(std::io::Read::read_to_end(&mut file, &mut rest).map(drop));
-        });
+        })
+        .unwrap();
         let body = format!("sleep 30 3>{} &\nwait", fifo.display());
         let launcher = launcher(dir.path(), &body);
         tokio::select! {

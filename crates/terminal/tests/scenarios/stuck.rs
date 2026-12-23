@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::sync::Arc;
 
 use crate::common::{PATIENCE, open, sh, until_printed};
 use rpc::{Bus, code};
@@ -58,12 +59,15 @@ fn x9_a_write_that_cannot_be_queued_is_conflict() {
 #[tokio::test]
 async fn x9_a_killed_program_is_gone_and_a_second_kill_is_not_found() {
     let dir = tempfile::tempdir().unwrap();
-    let (release, held) = std::sync::mpsc::channel::<()>();
-    let held = std::sync::Mutex::new(held);
+    let (release, held) = tokio::sync::mpsc::channel::<()>(1);
+    let held = Arc::new(tokio::sync::Mutex::new(held));
     let terminals = Terminals::open(dir.path(), Bus::new())
         .unwrap()
         .with_exit_hold(move || {
-            let _ = held.lock().unwrap().recv();
+            let held = Arc::clone(&held);
+            async move {
+                let _ = held.lock().await.recv().await;
+            }
         });
     let mut spawned = terminals
         .spawn(sh(dir.path(), "trap '' HUP; echo ready; exec cat"))
@@ -72,6 +76,6 @@ async fn x9_a_killed_program_is_gone_and_a_second_kill_is_not_found() {
     until_printed(&mut spawned.output, "ready").await;
     terminals.kill(&spawned.id).await.unwrap();
     let again = terminals.kill(&spawned.id).await;
-    release.send(()).unwrap();
+    release.try_send(()).unwrap();
     assert_eq!(again.unwrap_err().code, code::NOT_FOUND);
 }
