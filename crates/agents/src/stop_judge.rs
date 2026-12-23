@@ -293,11 +293,13 @@ fn pick_choice_sentence(
     sentences.get(index).cloned()
 }
 
+const MIDDLE_CAUSE: &str = "between 0.2 and 0.8";
+
 fn outcome(answer: &Result<Option<String>, String>) -> &'static str {
     match answer {
         Ok(Some(question)) if readable(question).is_some() => "asks",
         Ok(None) => "reports",
-        Err(cause) if cause.contains("between 0.2 and 0.8") => "middle",
+        Err(cause) if cause.contains(MIDDLE_CAUSE) => "middle",
         Err(cause) if cause.contains("no answer in") => "late",
         Ok(Some(_)) | Err(_) => "error",
     }
@@ -380,6 +382,7 @@ impl Shared {
                     None => return shared.log_stop_failure(&id, "answer is no question"),
                 },
                 Ok(None) => return,
+                Err(err) if err.contains(MIDDLE_CAUSE) => return,
                 Err(err) => return shared.log_stop_failure(&id, &err),
             };
             let judged = Observation::Judged {

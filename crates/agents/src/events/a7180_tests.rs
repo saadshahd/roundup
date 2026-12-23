@@ -604,6 +604,27 @@ mod decide_tests {
     }
 
     #[tokio::test]
+    async fn ed11b_a_middle_band_answer_keeps_idle_and_logs_no_failure() {
+        let fixture = fixture(Err("built-in must not run"), None);
+        let provider = FakeProvider::new(stop_on(), vec![(None, Ok(vec![yes_no(0.25, 0.25)]))]);
+        fixture.shared.decide.publish(provider.toggles);
+        fixture.shared.decide.bind(provider);
+        fixture.turn("Keep the cache? Let me know.");
+        for _ in 0..200 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(fixture.status()["kind"], "idle");
+        assert!(
+            !fixture
+                .shared
+                .rail_view
+                .data_dir
+                .join("stop-check.log")
+                .exists()
+        );
+    }
+
+    #[tokio::test]
     async fn a7180i_an_agreeing_answer_acts_as_a7180g_says() {
         let fixture = fixture(Err("built-in must not run"), None);
         let provider = FakeProvider::new(
@@ -646,29 +667,6 @@ mod decide_tests {
                     .exists()
             );
         }
-    }
-
-    #[tokio::test]
-    async fn a7180g_a_middle_band_answer_keeps_the_rules_verdict() {
-        let fixture = fixture(Err("built-in must not run"), None);
-        let provider = FakeProvider::new(
-            stop_on(),
-            vec![(
-                None,
-                Ok(vec![
-                    yes_no(0.5, 0.5),
-                    choice(&[("1. Did you want dark mode?", 0.9)], 0.9),
-                ]),
-            )],
-        );
-        fixture.shared.decide.publish(provider.toggles);
-        fixture.shared.decide.bind(provider.clone());
-        fixture.turn("Did you want dark mode? Let me know.");
-        let log = read_log(&fixture.shared.rail_view.data_dir.join("stop-check.log")).await;
-        assert_eq!(fixture.status()["kind"], "idle");
-        assert!(log.contains(&fixture.id), "{log}");
-        assert!(log.contains("confidence"), "{log}");
-        assert!(!log.contains("dark mode"), "{log}");
     }
 
     #[tokio::test(start_paused = true)]

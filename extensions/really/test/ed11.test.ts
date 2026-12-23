@@ -68,10 +68,18 @@ describe("ED11 the Extension answers the stop question with a gated decision", (
     });
   });
 
-  it("ed11_a_middle_band_gate_answers_an_error", async () => {
-    await expect(
-      answerStop(scoring(0.5), frame(["1. Keep the cache?"])),
-    ).rejects.toThrow("between 0.2 and 0.8");
+  it("ed11b_a_middle_band_gate_answers_decided_with_its_confidence", async () => {
+    const [yesNo] = await answerStop(
+      scoring(0.25),
+      frame(["1. Keep the cache?"]),
+    );
+
+    expect(yesNo).toEqual({
+      kind: "yesNo",
+      id: "asks",
+      yes: 0.25,
+      confidence: 0.25,
+    });
   });
 
   it("ed11_the_model_gets_the_closing_paragraph", async () => {
