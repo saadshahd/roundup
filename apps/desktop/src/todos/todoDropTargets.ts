@@ -2,7 +2,7 @@ import type { ConnectedProject } from "../state/connectedProject";
 import type { TodosState } from "./state";
 import { ownersOnRail, sameOwner } from "../shelf/scope";
 
-export const todoDropTargets = (connected: ConnectedProject, todos: TodosState) => ({
+export const todoDropTargets = (connected: ConnectedProject, todos: TodosState, section: () => HTMLElement | undefined) => ({
   home: (id: number, x: number, y: number) => {
     const current = todos.byId().get(id)?.home;
     const rail = document.querySelector(".rail");
@@ -26,7 +26,7 @@ export const todoDropTargets = (connected: ConnectedProject, todos: TodosState) 
   owner: (id: number, x: number, y: number) => {
     const own = todos.byId().get(id);
 
-    for (const element of document.querySelectorAll<HTMLElement>(".todos-tab [data-shelf-group]")) {
+    for (const element of section()?.querySelectorAll<HTMLElement>("[data-shelf-group]") ?? []) {
       const box = element.getBoundingClientRect();
 
       if (x < box.left || x >= box.right || y < box.top || y >= box.bottom) continue;

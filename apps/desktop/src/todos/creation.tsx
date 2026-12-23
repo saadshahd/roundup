@@ -55,6 +55,8 @@ export const createTodoCreation = (inputs: {
     run: () => setCreateFailure(copy.draftStatus[creation()?.status ?? "unknown"]),
   }]);
 
+  const entryField = () => creationRow?.querySelector<HTMLInputElement>(".entry-field");
+
   const retainCreation = (field: HTMLInputElement) => {
     const caret = selectionOf(field);
     const kept = draft().value();
@@ -76,7 +78,7 @@ export const createTodoCreation = (inputs: {
     const kept = draft();
 
     if (!homeExists(home)) return;
-    const field = document.querySelector<HTMLInputElement>(".todos-tab .entry-field");
+    const field = entryField();
     kept.save();
     const sent = await kept.send(() => applying(() => connected.app.rpc("todo.create", owner === null ? { title, body: null, blockers: null } : { title, body: null, blockers: null, owner })));
 
@@ -101,7 +103,7 @@ export const createTodoCreation = (inputs: {
     setCreateFailure(null);
 
     if (typing()) {
-      document.querySelector<HTMLInputElement>(".todos-tab .entry-field")?.focus();
+      entryField()?.focus();
 
       return;
     }

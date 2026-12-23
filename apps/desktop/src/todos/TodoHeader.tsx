@@ -1,6 +1,6 @@
 import { plainFailure } from "../app/refusalCopy";
 import { applied } from "../app/pending";
-import { createSignal } from "solid-js";
+import { createSignal, onSettled } from "solid-js";
 import { captureFocus, returnFocus } from "../keys/focus";
 import type { TodoRow } from "@contracts/todo/TodoRow";
 import { Icon } from "../ink/Icon";
@@ -37,7 +37,7 @@ export const TodoHeader = (props: {
   let trigger: HTMLButtonElement | undefined;
   const assign = (anchor: HTMLButtonElement) => { if (!props.todo.done) { setAgentsOnly(false); setPicking({ id: props.todo.id, anchor }); } };
 
-  props.registerOwner(assign);
+  onSettled(() => { props.registerOwner(assign); });
   const extensionOwners = createExtensionOwners(connected);
   const offers = () => ownersToOffer(connected, props.todo, agentsOnly() ? [] : extensionOwners()).filter(owner => !agentsOnly() || owner.actor?.kind === "agent");
   const at = () => props.order.indexOf(props.todo.id);
