@@ -150,7 +150,6 @@ const colgroupOf = (table: HTMLTableElement) => {
   return first instanceof HTMLTableColElement && first.nodeName === "COLGROUP" ? first : null;
 };
 
-/** The colgroup Crepe's table lacks, so the drag's own preview and the saved widths draw on the same columns; a table with no widths keeps it empty, so the preview never writes into the table body. */
 const draw = (view: EditorView, missingOnly = false) => {
   for (const { node, pos } of tables(view.state.doc)) {
     const table = tableOf(view, pos);
@@ -224,7 +223,6 @@ const columns = () => {
     view: (view) => {
       current = view;
       draw(view);
-      // The table block's Vue app replaces its `table` element after content changes, taking the colgroup with it.
       const observer = new MutationObserver(() => draw(view, true));
 
       observer.observe(view.dom, { childList: true, subtree: true });
@@ -305,10 +303,8 @@ const resizing = $prose(() => columnResizing({ cellMinWidth: minimum, defaultCel
 
 const columnsPlugin = $prose(columns);
 
-/** P9640a: Crepe's table view has no colgroup, so the library's drag preview would write its columns into the table body; this swaps in the same `columnResizing` with a readable minimum and gives the table the colgroup first. */
 export const tableWidths = (crepe: CrepeBuilder): CrepeBuilder => {
   for (const plugin of [columnResizingPlugin, tableCellSchema, tableHeaderSchema]) void crepe.editor.remove(plugin);
-  // One instance each: an editor mounted twice (U6249d) must not add a second keyed `columnResizing`.
   crepe.editor.use(widthCell).use(widthHeader).use(tableWidthsRemark).use(resizing).use(columnsPlugin);
 
   return crepe;

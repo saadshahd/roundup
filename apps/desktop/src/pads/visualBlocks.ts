@@ -114,7 +114,6 @@ const wheelOnFocus = (host: HTMLElement, free: () => boolean) => {
     },
     { capture: true, passive: true },
   );
-  // Capture: a pan-zoom library cancels its own press, which keeps the browser from moving focus here.
   // listener-owner: as above.
   host.addEventListener(
     "pointerdown",
@@ -132,7 +131,6 @@ const wheelOnFocus = (host: HTMLElement, free: () => boolean) => {
 
 export const visualBlocks = (kinds: ReadonlyMap<string, VisualKind>, readonly: () => boolean) => {
   const slots = new Map<number, { loaded: string; own: string }>();
-  // The editor's own first focus puts the cursor in a leading block; only the user's key or pointer opens a block's text.
   let armed = false;
 
   const arm = () => {
