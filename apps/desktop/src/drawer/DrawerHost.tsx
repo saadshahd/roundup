@@ -61,7 +61,7 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
   let openingSelection: string | null | undefined;
   const [mounted, setMounted] = createSignal<DrawerContent | null>(null);
   const [panel, setPanel] = createSignal<HTMLElement>();
-  const frame = createShelfFrame(() => props.drawer.surface()?.project ?? null, props.reducedMotion, undefined, undefined, () => props.drawer.surface()?.kind ?? "drawer", fillsCentre);
+  const frame = createShelfFrame(() => props.drawer.surface()?.project ?? null, () => props.reducedMotion(), undefined, undefined, () => props.drawer.surface()?.kind ?? "drawer", fillsCentre);
   const mainArea = createMemo(() => fillsCentre(props.drawer.surface()?.kind));
   const shownMaximised = createMemo(() => mainArea() || frame.maximised());
   const maximiseSlide = createMaximiseSlide(panel, () => props.drawer.content() !== null && !props.reducedMotion() && !mainArea());

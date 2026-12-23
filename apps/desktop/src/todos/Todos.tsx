@@ -236,7 +236,7 @@ export const Todos = () => {
 
   const pickFails = new Map<number, { show: (message: string | null) => void; message: () => string | null; rename: () => void }>();
 
-  const targets = todoDropTargets(connected, todos);
+  const targets = todoDropTargets(connected, todos, () => section);
 
   const sorted = createSortedList({
     ids: () => open().map((todo) => todo.id),
