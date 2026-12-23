@@ -6,6 +6,7 @@ disallowed-methods = [
     { path = "tokio::task::spawn_blocking", reason = "run blocking work in an `agents::lane` lane, which bounds it (LN11662)" },
     { path = "std::thread::spawn", reason = "run blocking work in an `agents::lane` lane, which bounds it (LN11662)" },
     { path = "tauri::async_runtime::block_on", reason = "setup, commands and menu callbacks run on the AppKit main thread, which must not wait on a Daemon or lock; `spawn` and answer by event (R1)" },
+    { path = "tokio::runtime::Handle::block_on", reason = "the rupd-core owner must never wait on the runtime; await `Core::call` instead (OC11668d)" },
     { path = "tokio::sync::mpsc::unbounded_channel", reason = "a full channel must never make an owner wait: `mpsc::channel(N)`, `try_send`, count the drop (ERN11665c)" },
 ]
 

@@ -472,6 +472,7 @@ async fn p2544d_two_connections_have_one_winner() {
                     let incarnation = incarnation.clone();
                     let barrier = &barrier;
                     let runtime = &runtime;
+                    #[expect(clippy::disallowed_methods, reason="a plain thread bridges to the runtime until the owner move lands (OC11668d)")]
                     scope.spawn(move || {
                         barrier.wait();
                         runtime.block_on(pads.call(

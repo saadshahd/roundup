@@ -46,6 +46,10 @@ trait Connect {
 }
 
 impl Connect for tokio::runtime::Handle {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a plain thread bridges to the runtime until the owner move lands (OC11668d)"
+    )]
     fn block_on_connect(&self, socket: &std::path::Path) -> Client {
         tokio::task::block_in_place(|| self.block_on(Client::connect(socket))).unwrap()
     }

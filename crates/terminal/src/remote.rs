@@ -341,6 +341,10 @@ mod tests {
                     .unwrap();
             }
         });
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a plain thread bridges to the runtime until the owner move lands (OC11668d)"
+        )]
         let conn = tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current().block_on(herdr::Conn::over(
                 mac_r,
