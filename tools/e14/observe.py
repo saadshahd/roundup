@@ -53,9 +53,10 @@ def rust_rows(path):
             raise ValueError(f"failed Rust test: {case.attrib}")
         suite, name = case.attrib["classname"], case.attrib["name"]
         start = datetime.fromisoformat(case.attrib["timestamp"]).timestamp() * 1000
-        # Conservatively include every test in the real-Claude binaries, including B21.
-        real = suite in RUST_SUITES["real_suites"]
-        rows.append(dict(id=f"{suite}::{name}", start=start, end=start + float(case.attrib["time"]) * 1000, real=real))
+        # Conservatively include every test in the real-Claude test files, including B21.
+        test = f"{suite}::{name}"
+        real = test.startswith(tuple(RUST_SUITES["real_test_prefixes"]))
+        rows.append(dict(id=test, start=start, end=start + float(case.attrib["time"]) * 1000, real=real))
     if len(rows) != int(report.attrib["tests"]):
         raise ValueError("incomplete Rust lifecycle report")
     executions = [json.loads(p.read_text()) for p in (path.parent / "rust-events").glob("*.json")]
@@ -215,7 +216,7 @@ def run(args):
         report_budget_failure(f"{args.lane}: {elapsed:.3f} seconds exceeds {WEB_BUDGET_SECONDS}-second budget; slowest files:",
                               [f"  {path}: {duration:g} ms" for path, duration in slowest])
         result = result or 1
-    metadata.update(web_step_elapsed_seconds=elapsed, exit_code=result)
+    metadata.update(web_step_elapsed_seconds=elapsed, over_budget=elapsed > WEB_BUDGET_SECONDS, exit_code=result)
     metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
     return result
 

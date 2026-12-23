@@ -757,6 +757,8 @@ export type board_EditResult = { revision: number, };
 
 export type board_PresenceParams = { home: string, holding: Array<string>, acting?: string | null, };
 
+export type board_BoardReadParams = { home?: string, };
+
 export type board_ReadParams = { home: string, };
 
 
@@ -874,6 +876,7 @@ export type Before = {
   "board/EditParams": board_EditParams;
   "board/EditResult": board_EditResult;
   "board/PresenceParams": board_PresenceParams;
+  "board/BoardReadParams": board_BoardReadParams;
   "board/ReadParams": board_ReadParams;
   "deliverable/Deliverable": deliverable_Deliverable;
   "deliverable/DeliverableId": deliverable_DeliverableId;
@@ -1031,7 +1034,7 @@ export type BeforeRpcMethods = {
   "ask.list": { params: null; result: ask_Ask[] };
   "ask.pick": { params: ask_PickParams; result: ask_Ask };
   "daemon.ping": { params: null; result: { pong: true, pid: number, project: string, projectKey: string, contract: { fingerprint: string } } };
-  "board.read": { params: board_ReadParams; result: board_Board };
+  "board.read": { params: board_BoardReadParams; result: board_Board };
   "board.edit": { params: board_EditParams; result: board_EditResult };
   "board.presence": { params: board_PresenceParams; result: null };
   "daemon.methods": { params: null; result: string[] };

@@ -1,13 +1,5 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "evidence_support/mod.rs"]
-#[allow(dead_code)]
-mod evidence_support;
-use evidence_support::{Evidence, Source, daemon, receipt};
+use crate::{daemon, evidence_support};
+use evidence_support::{Evidence, Source, receipt};
 use serde_json::{Value, json};
 
 #[tokio::test]

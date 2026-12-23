@@ -18,9 +18,6 @@ const NEED_WHY_MAX: usize = 80;
 use crate::{Pads, files, name, pick, reference, section};
 
 impl Pads {
-    /// PU1, PU9: only the Agent whose id follows `note-` rewrites its pickup note (the user may too).
-    /// Names compare through `store::key`, as the store does, so `NOTE-A1` is the note of `a1`.
-    /// A suffix that is the id of no Agent on the Rail names an ordinary Pad.
     pub(crate) fn guard_note(&self, ctx: &Ctx, name: &str) -> Result<(), Error> {
         let key = crate::store::key(name);
         match key.strip_prefix("note-") {
@@ -37,7 +34,6 @@ impl Pads {
         }
     }
 
-    /// The Daemon says which ids are Agents on the Rail; until it does, every suffix counts as one.
     pub fn set_roster(&self, agent_ids: impl Fn() -> Vec<String> + Send + Sync + 'static) {
         let _ = self.roster.set(Box::new(agent_ids));
     }
@@ -48,7 +44,6 @@ impl Pads {
             .is_none_or(|agent_ids| agent_ids().iter().any(|id| crate::store::key(id) == key))
     }
 
-    /// `dir` is the Project's data folder (N1). `bus` is for events no call caused.
     pub fn open(dir: &Path, _bus: Bus) -> Result<Self, OpenError> {
         Ok(Self {
             store: Mutex::new(Store::open(dir)?),
@@ -71,14 +66,13 @@ impl Pads {
         name::validate(&p.name)?;
         self.guard_note(ctx, &p.name)?;
         let pad = Pad {
-            incarnation: String::new(), // Assigned by the existing source-creation trigger.
+            incarnation: String::new(),
             name: p.name,
             text: p.text.unwrap_or_default(),
             updated_at: now_ms().max(0),
             revision: 1,
             home: None,
             creator: ctx.actor.clone(),
-            // P7499a: an Agent's Pad starts internal; the user's and an Extension's start shown.
             visibility: p.visibility.unwrap_or(match ctx.actor.kind {
                 ActorKind::Agent => RailVisibility::Internal,
                 _ => RailVisibility::Shown,
@@ -104,7 +98,6 @@ impl Pads {
         Ok(pad)
     }
 
-    /// T27: whether the Pad `link` names, and its section, exist now. It logs no Touch.
     pub fn holds(&self, link: &reference::PadRef) -> Result<bool, Error> {
         let store = self.store()?;
         let pad = match get(&store, &link.name) {
@@ -140,7 +133,6 @@ impl Pads {
                     .set_used(&pad.name, self.now())
                     .map_err(Error::internal)?;
             }
-            // PA2: only the user's read answers a `read` need.
             let answered = ctx.actor.kind == ActorKind::User
                 && p.revision.is_none()
                 && pad
@@ -220,7 +212,6 @@ impl Pads {
         get(&store, &pad.name)
     }
 
-    /// P15: the revision check, the insertion and the write happen in one transaction, so of two callers with one expected revision only one succeeds.
     pub(super) async fn append_section(
         &self,
         ctx: &Ctx,
@@ -314,7 +305,6 @@ impl Pads {
         Ok(pad)
     }
 
-    /// The Daemon has checked `home` against the Rail (P12). A move to the Home it has changes nothing.
     pub(super) async fn move_to(&self, ctx: &Ctx, p: MoveParams) -> Result<Pad, Error> {
         self.guard_note(ctx, &p.name)?;
         let store = self.store()?;
@@ -330,7 +320,6 @@ impl Pads {
         })
     }
 
-    /// P7499a: any Actor sets it. Revision and `updated_at` stay; the same value is silent.
     pub(super) async fn set_visibility(
         &self,
         ctx: &Ctx,
@@ -347,7 +336,6 @@ impl Pads {
         get(&store, &pad.name)
     }
 
-    /// PA1: any Actor sets or clears it. Revision and `updated_at` stay; no Touch is logged, so a need is not a write in Provenance.
     pub(super) async fn need(&self, ctx: &Ctx, p: NeedParams) -> Result<Pad, Error> {
         self.guard_note(ctx, &p.name)?;
         let need = match p.kind {
@@ -519,7 +507,6 @@ impl Pads {
         Ok(())
     }
 
-    /// Writes the file while file storage is on. Callers do this inside `Store::atomically`, so a failure rolls the database change back.
     pub(crate) fn mirror(&self, store: &Store, name: &str, text: &str) -> Result<(), Error> {
         if store.files().map_err(Error::internal)? {
             files::write(&self.files_dir, name, text)?;
@@ -534,7 +521,6 @@ impl Pads {
     }
 }
 
-/// Validates the name, then looks the Pad up.
 pub(super) fn get(store: &Store, name: &str) -> Result<Pad, Error> {
     name::validate(name)?;
     store
@@ -569,7 +555,6 @@ pub(super) fn missing(db: &rusqlite::Connection, name: &str) -> Error {
     Error::not_found(format!("pad {name}{hint}"))
 }
 
-/// An update that touched no row means another Daemon deleted the Pad since we looked.
 pub(super) fn found(updated: rusqlite::Result<bool>, name: &str) -> Result<(), Error> {
     match updated.map_err(Error::internal)? {
         true => Ok(()),

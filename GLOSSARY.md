@@ -50,6 +50,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Channel identity (`contracts::identity`: `ChannelIdentity`, `CHANNELS`, `TakenFork`, the one comparison `same_name` and the refusal text of `data.fork`) | none | — |
 | Channel (`Channel`: `Stable`, `Dev`, `Source`; the build an identifier names) | Stable, Dev | — |
 | Engine (`engine`, `ModelList.engines`) | same | One Engine offer (`EngineOffer`) carries the Engine's own Models and Efforts; a Role or node names the Engine its starts use, `None` keeping the current Adapter. |
+| Engine order (`engines.setOrder`, `SetEngineOrder`, `models::default_order`, `models::ordered`: the one order of the Engines the Daemon keeps for the Mac, which Automatic walks to pick the first Engine that is on and has limit left; `opencode` is always last) | Your order | — |
 | Permission mode (`PermissionMode`, `permissionMode` on launch calls) | same | — |
 | Agent name (`agent_name`) | same | — |
 | Agent | same | bot, worker; and session for an Agent. |
@@ -247,6 +248,9 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Mark done (`markDone`) | — | — |
 | Waiting record (`WaitingRecord`) | why waiting | — |
 | Weight (`Weight`: `quick`, `deep`) | Quick, Deep | — |
+| Set-aside item (`set-aside`, `Hand`) | — | — |
+
+**Set-aside item.** A Spool item that was in hand when two Daemons died, moved with its bytes unchanged to the queue's `set-aside` folder (`scenarios/spool-in-hand.md`). The Daemon logs it and puts a `needs-you` note on its Agent's row; no pass reads it as owed or deletes it, and the owner may replay the file by hand.
 
 **Mark done.** The owner clears a `needs-you` Status from the attention lists by choice (`scenarios/mark-done.md`): the same dismissal as U5151c, keyed by Agent id, Attempt and Status revision, so the Agent's next `needs-you` shows again. It sends nothing to the Agent.
 

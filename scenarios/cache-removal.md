@@ -31,7 +31,7 @@ A cache hides a slow read or a rebuild. Each row names why the uncached path is 
 
 **DC9841f no picture cache.** Given a Terminal with pictures, then a reconcile reuses the element already mounted for a slice by its key in the DOM, no element map or FIFO eviction exists, and the picture extent is kept as the scrollback grows, never scanned from the whole scrollback (`dc9841f_a_reconcile_reuses_the_mounted_picture_element`, `dc9841f_the_extent_grows_with_the_scrollback_without_a_scan`).
 
-**DC9841g no modal memo.** Given open modals, then `modalOutsideTracked` reads the top modal directly, with no memo whose only job is to cache one call (`dc9841g_the_top_modal_is_read_without_a_memo`).
+**DC9841g no modal memo.** Given open modals, then `modalOutside` reads the top modal directly, with no memo whose only job is to cache one call (`dc9841g_the_top_modal_is_read_without_a_memo`).
 
 **DC9841h no drop index cache.** Given a drag, when the pointer moves, then the legal index is computed from the pointer and the tree's index without a single-entry cache, in the same result as before (`dc9841h_a_pointer_move_finds_the_legal_index_without_a_cache`).
 

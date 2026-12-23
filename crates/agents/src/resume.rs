@@ -286,7 +286,7 @@ impl Agents {
                 let (git, project) = self
                     .shared
                     .git
-                    .bounded()
+                    .for_spawn_step()
                     .at(worktree.location.as_ref(), self.project_dir());
                 let own = worktree.clone();
                 let followed = tokio::task::spawn_blocking(move || {
@@ -333,6 +333,7 @@ impl Agents {
                 _ => None,
             }
         };
+        self.shared.run_later();
         if let Some(terminal) = stop_terminal {
             self.shared.stop_and_confirm(&terminal).await?;
             if let Some(Slot::Resuming { old: Some(old), .. }) = self.shared.runs().slot_mut(id) {
