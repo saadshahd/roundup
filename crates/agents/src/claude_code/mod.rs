@@ -177,6 +177,7 @@ pub struct ClaudeCode {
     interrupted: bool,
     /// The last title was a ✳.
     star_showing: bool,
+    repaint_due: bool,
     /// TS1: between `PreCompact` and `PostCompact` the vendor shows a star with the turn running.
     compacting: bool,
     /// DCL3: work still running after the foreground turn.
@@ -231,6 +232,7 @@ impl ClaudeCode {
             spun_at: None,
             interrupted: false,
             star_showing: false,
+            repaint_due: false,
             compacting: false,
             background: Box::default(),
             compactions: 0,
@@ -358,6 +360,10 @@ impl ClaudeCode {
         let first = title.chars().next()?;
         let mut esc = false;
         let interrupted = self.interrupted;
+        let repaint = std::mem::take(&mut self.repaint_due);
+        if repaint && first == '✳' && self.prompted && !interrupted {
+            return None;
+        }
         self.star_showing = first == '✳';
         if first == '✳' {
             self.spinner_at = None;
@@ -912,6 +918,7 @@ impl ClaudeCode {
                 None
             }
             Observation::Restored(status) => {
+                self.repaint_due = true;
                 self.status = Some(Status {
                     finished: self.finished.to_string(),
                     ..status
