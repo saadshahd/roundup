@@ -1,6 +1,6 @@
 # The App's footprint stays bounded while it idles (FP11555)
 
-Module: `apps/desktop/src` (`app/events.ts`, `scrollHover.ts`, `terminal/`, `state/`). Ids: FP11555a–FP11555d. Work order: [#11555](https://github.com/saadshahd/roundup/issues/11555) (extends IP7168, U8892, CB8787). Terms: Daemon, Project, Agent, Terminal (`GLOSSARY.md`). Rule 7 holds.
+Module: `apps/desktop/src` (`app/events.ts`, `scrollHover.ts`, `terminal/`, `state/`). Ids: FP11555a–FP11555e. Work order: [#11555](https://github.com/saadshahd/roundup/issues/11555) (extends IP7168, U8892, CB8787). Terms: Daemon, Project, Agent, Terminal (`GLOSSARY.md`). Rule 7 holds.
 
 Observed on `Roundup.app` `0.1.0-alpha.35538` after 22 min: the App and its WebContent held 1.26 GB (468 MB `IOSurface`, 463 MB `WebKit Malloc`, 69 `RemoteImageBufferSetProxy`), `requestAnimationFrame` ran in 30 of 36 timer ticks while idle, `work.json` held 185 `roundup:terminal-scrollback` entries (2.08 MB) and the Event replay held all 10,964 saved Events. No RPC or contract change.
 
@@ -12,10 +12,13 @@ Observed on `Roundup.app` `0.1.0-alpha.35538` after 22 min: the App and its WebC
 
 **FP11555d the owner's Mac holds under the Bar after 30 min (observer).** Given a promoted build with 10 Agents in 3 Projects, one Terminal shown and the rest hidden (U8892), when the App runs idle for 30 min, then `footprint <pid>` for the App and WebContent together reads under 600 MB and the `IOSurface` regions under 150 MB, and a shown-hidden-shown Terminal cycle adds none after the first. The implementation PR first records on #11555 which of the Terminal's WebGL canvases, the WebView's layers and the `kept` Events own the `IOSurface` and `WebKit Malloc` bytes, comparing one variable at a time; it does not lower a cap to hide the cause. Observer: the user on the Mac, reading `footprint` after the promote; policy.
 
+**FP11555e a hidden GPU Terminal gives up its drawables and keeps its session.** Given a GPU Terminal shown with output on its screen, when it is hidden (U8892g), then once the hide has returned its native surface holds no drawable and no render target for its surface id, its engine session is still held, and its screen is unchanged; and when it is shown again, then it draws from that session and `gpu_terminal_attach` replays no snapshot. Given 10 GPU Terminals in 4 Projects with one shown, then the drawables held are those of the shown Terminal alone, whatever `MAX_LIVE_EMULATORS` (U8892j) is. Tests: `fp11555e_a_hidden_gpu_terminal_holds_no_drawable_and_keeps_its_session` in `apps/desktop/src-tauri/src/gpu_terminal/tests.rs` (fake surface counting live drawables per surface id, as U8892k does; reads 0 after a hide, fails when the session is dropped), and `fp11555e_showing_a_hidden_gpu_terminal_replays_no_snapshot` in `apps/desktop/src/terminal/nativeEmulator.test.tsx` (fake caller; fails when a show sends a snapshot or a second attach). The cap is not lowered to pass.
+
 ## Verification
 
 | Command | Pass | Failure row, one per failure |
 |---|---|---|
-| `pnpm --filter desktop exec vitest run -t fp11555` | exit 0, FP11555b–c selected | command, exit code, failed test or missing selection |
+| `pnpm --filter desktop exec vitest run -t fp11555` | exit 0, FP11555b–c and FP11555e web test selected | command, exit code, failed test or missing selection |
+| `cargo nextest run -p desktop fp11555e` | exit 0, FP11555e selected | command, exit code, failed test or missing selection |
 | `loop/rules.sh scenario-ids` | exit 0 | command, exit code, duplicate heading |
 | `loop/rules.sh vocab` | exit 0 | command, exit code, offending name |
