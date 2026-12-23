@@ -139,9 +139,14 @@ fn specs(door: bool) -> Vec<Spec> {
                     field.positional = field.name == "home";
                 }
             }
-            if offer.method == "project.start" {
+            let folder = match offer.method {
+                "project.start" => Some("path"),
+                "agent.spawn" => Some("cwd"),
+                _ => None,
+            };
+            if let Some(folder) = folder {
                 for field in &mut fields {
-                    field.positional = field.name == "path";
+                    field.positional = field.name == folder;
                 }
                 fields.sort_by_key(|field| !field.positional);
             }
