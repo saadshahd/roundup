@@ -16,6 +16,7 @@
   white-space: normal;
   inline-size: 100%;
   min-width: 0;
+  width: 100%;
   padding: var(--space-3);
   overflow: hidden;
   background: var(--ground);
