@@ -6,7 +6,7 @@ use rpc::code;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::claude_code::decide::{Mode, log_shadow};
+use crate::claude_code::decide::{MIDDLE_CAUSE, Mode, log_shadow};
 use crate::claude_code::{Decider, Point};
 use crate::{Observation, Shared};
 
@@ -297,7 +297,7 @@ fn outcome(answer: &Result<Option<String>, String>) -> &'static str {
     match answer {
         Ok(Some(question)) if readable(question).is_some() => "asks",
         Ok(None) => "reports",
-        Err(cause) if cause.contains("between 0.2 and 0.8") => "middle",
+        Err(cause) if cause.contains(MIDDLE_CAUSE) => "middle",
         Err(cause) if cause.contains("no answer in") => "late",
         Ok(Some(_)) | Err(_) => "error",
     }
@@ -380,6 +380,7 @@ impl Shared {
                     None => return shared.log_stop_failure(&id, "answer is no question"),
                 },
                 Ok(None) => return,
+                Err(err) if err.contains(MIDDLE_CAUSE) => return,
                 Err(err) => return shared.log_stop_failure(&id, &err),
             };
             let judged = Observation::Judged {

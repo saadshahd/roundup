@@ -1,4 +1,5 @@
 use serde::{Deserialize, de::DeserializeOwned};
+
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -7,6 +8,8 @@ use std::{
 
 use contracts::decide::Answer;
 use contracts::extension::DecideVerdict;
+
+pub(crate) const MIDDLE_CAUSE: &str = "between 0.2 and 0.8";
 
 use super::Launcher;
 
@@ -197,7 +200,7 @@ impl DecideSlot {
         let confidence = answer.get("confidence").and_then(serde_json::Value::as_f64);
         match (asks, confidence) {
             (Some(asks), Some(c)) => match screen_verdict(asks, c) {
-                DecideVerdict::Unsure => Err(format!("confidence {c} is between 0.2 and 0.8")),
+                DecideVerdict::Unsure => Err(format!("confidence {c} is {MIDDLE_CAUSE}")),
                 verdict => Ok(verdict == DecideVerdict::Asks),
             },
             _ => Err("malformed answer".into()),
@@ -382,7 +385,7 @@ fn confident(mut answer: serde_json::Value) -> Result<serde_json::Value, String>
         .and_then(|value| value.as_f64());
     match confidence {
         Some(c) if c >= 0.8 || c <= 0.2 => Ok(answer),
-        Some(c) => Err(format!("confidence {c} is between 0.2 and 0.8")),
+        Some(c) => Err(format!("confidence {c} is {MIDDLE_CAUSE}")),
         None => Err("answer holds no confidence".into()),
     }
 }

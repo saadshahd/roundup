@@ -154,6 +154,7 @@ impl Shared {
                 .screen_ask(&word, input.as_bytes(), BOUND)
                 .await;
             match answer {
+                Err(cause) if cause.contains(crate::claude_code::decide::MIDDLE_CAUSE) => {}
                 Err(cause) => {
                     log::warn!("agents: {id}: the screen's question is unanswered: {cause}")
                 }
