@@ -108,8 +108,10 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: Bl
       return ["pick-option", picked() === null ? "" : picked() === option.letter ? "is-picked" : "is-unpicked"].join(" ").trim();
     },
     content: <>
-      <span class="pick-letter">{option.letter}</span>
-      <span class="pick-caption">{option.caption}</span>
+      <span class="pick-head">
+        <span class="pick-letter">{option.letter}</span>
+        <span class="pick-caption">{option.caption}</span>
+      </span>
       <div class="pick-content" ref={mountContent(option)} />
     </>,
   }));

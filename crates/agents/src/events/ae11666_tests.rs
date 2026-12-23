@@ -31,9 +31,8 @@ fn ae11666a_agent_tree_answers_while_the_owner_file_is_written() {
     let id = running_agent(&shared, None);
     let idle = idle_tree_time(&shared);
     let entered = slow_owner_writes(&shared);
-    let signalled = {
-        let (shared, id) = (Arc::clone(&shared), id.clone());
-        thread::spawn(move || {
+    thread::scope(|scope| {
+        scope.spawn(|| {
             shared
                 .observe(
                     Actor::daemon(),
@@ -44,19 +43,18 @@ fn ae11666a_agent_tree_answers_while_the_owner_file_is_written() {
                     ),
                 )
                 .unwrap();
-        })
-    };
-    entered
-        .recv_timeout(Duration::from_secs(5))
-        .expect("the effect never started");
+        });
+        entered
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the effect never started");
 
-    let answered = idle_tree_time(&shared);
+        let answered = idle_tree_time(&shared);
 
-    assert!(
-        answered < Duration::from_millis(50),
-        "agent.tree took {answered:?} (idle {idle:?}) while the owner file was written"
-    );
-    signalled.join().unwrap();
+        assert!(
+            answered < Duration::from_millis(50),
+            "agent.tree took {answered:?} (idle {idle:?}) while the owner file was written"
+        );
+    });
 }
 
 fn hook(name: usize) -> serde_json::Value {
