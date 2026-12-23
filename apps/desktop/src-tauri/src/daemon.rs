@@ -2,6 +2,7 @@ use crate::Unpoisoned;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -121,6 +122,10 @@ fn command(config: &Config, project: &Path, socket: &Path, data_dir: Option<&Pat
     command
 }
 
+const STEP_CONNECT: u8 = 1;
+const STEP_ATTEST: u8 = 2;
+const STEP_PING: u8 = 3;
+
 pub async fn start(
     config: &Config,
     project: &Path,
@@ -146,15 +151,16 @@ pub async fn start(
     let tail = StderrTail::default();
     let drain = tauri::async_runtime::spawn(drain(stderr, tail.clone()));
 
+    let step = Arc::new(AtomicU8::new(0));
     let failure = tokio::select! {
         status = child.wait() => match status {
             Ok(status) => format!("exited before it answered ({})", describe(status)),
             Err(err) => format!("could not be waited on: {err}"),
         },
-        ready = timeout(config.ready_bound, connect_after_bound(stdout, socket)) => match ready {
+        ready = timeout(config.ready_bound, connect_after_bound(stdout, socket, &step)) => match ready {
             Ok(Ok((client, secret))) => return Ok(Started { client, stdin, child, socket: owned_socket, secret }),
             Ok(Err(failure)) => failure,
-            Err(_) => format!("did not answer daemon.ping within {:?}", config.ready_bound),
+            Err(_) => stalled(step.load(Ordering::Relaxed), config.ready_bound),
         },
     };
     if let Err(err) = child.kill().await {
@@ -164,10 +170,34 @@ pub async fn start(
     Err(RpcError::internal(failure_text(&failure, &tail.text())))
 }
 
+fn stalled(step: u8, bound: Duration) -> String {
+    let name = match step {
+        STEP_CONNECT => "connect",
+        STEP_ATTEST => "attest",
+        STEP_PING => "daemon.ping",
+        _ => return format!("did not answer daemon.ping within {bound:?}"),
+    };
+    format!("did not answer daemon.ping within {bound:?} (stalled at {name})")
+}
+
+fn routine(line: &str) -> bool {
+    let line = line.trim();
+    line.starts_with("info:")
+        || line.starts_with("rupd: info:")
+        || line.starts_with("rupd: serving ")
+}
+
 fn failure_text(failure: &str, tail: &str) -> String {
-    match tail.lines().rev().find(|line| !line.trim().is_empty()) {
+    if tail.trim().is_empty() {
+        return format!("rupd {failure}");
+    }
+    match tail
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty() && !routine(line))
+    {
         Some(last) => format!("{}; rupd {failure}\n{tail}", last.trim()),
-        None => format!("rupd {failure}"),
+        None => format!("rupd {failure}\n{tail}"),
     }
 }
 
@@ -227,6 +257,7 @@ fn describe(status: ExitStatus) -> String {
 async fn connect_after_bound(
     mut stdout: ChildStdout,
     socket: &Path,
+    step: &AtomicU8,
 ) -> Result<(Client, Secret), String> {
     let mut signal = [0; BOUND_LINE];
     stdout
@@ -235,13 +266,16 @@ async fn connect_after_bound(
         .map_err(|err| format!("could not read bound notification: {err}"))?;
     let secret = Secret::parse(&signal)?;
     drop(stdout);
+    step.store(STEP_CONNECT, Ordering::Relaxed);
     let client = Client::connect(socket)
         .await
         .map_err(|err| format!("could not connect after bound notification: {err}"))?;
+    step.store(STEP_ATTEST, Ordering::Relaxed);
     let client = secret
         .attest(client)
         .await
         .map_err(|err| format!("could not connect after bound notification: {err}"))?;
+    step.store(STEP_PING, Ordering::Relaxed);
     client
         .request("daemon.ping", Value::Null)
         .await
@@ -271,6 +305,7 @@ async fn drain(stderr: ChildStderr, tail: StderrTail) {
 #[cfg(test)]
 pub(crate) mod tests {
     use std::path::Path;
+    use std::sync::atomic::AtomicU8;
 
     #[tokio::test]
     async fn ep1_the_client_attests_first_after_parsing_the_bound_line() {
@@ -304,7 +339,9 @@ pub(crate) mod tests {
             .spawn()
             .unwrap();
         let stdout = child.stdout.take().unwrap();
-        super::connect_after_bound(stdout, &socket).await.unwrap();
+        super::connect_after_bound(stdout, &socket, &AtomicU8::new(0))
+            .await
+            .unwrap();
         let seen = fake.await.unwrap();
         assert_eq!(seen[0]["method"], "app.attest");
         assert_eq!(seen[0]["params"], serde_json::json!({ "secret": secret }));
