@@ -134,7 +134,6 @@ export const sourceForDocument = (
   const schema = ctx.get(schemaCtx);
   const newline = originalSource.includes("\r\n") ? "\r\n" : "\n";
 
-  // Milkdown drops a final empty paragraph as a caret target; append one so edited empties serialize too.
   const serialize = (nodes: DocumentNode[]) => ctx.get(serializerCtx)(schema.topNodeType.create(null, [...nodes, schema.nodes.paragraph!.create()]))
     .replace(/\n$/, "").replace(/\n/g, newline);
 

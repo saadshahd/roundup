@@ -18,7 +18,6 @@ export const SaveAsMode = (props: { id: string; onClose: () => void; finalFocus:
   const [failure, setFailure] = createSignal<string | null>(null);
   const [unconfirmed, setUnconfirmed] = createSignal<string | null>(null);
 
-  // The Rail unmounts this Dialog at once, which ends ui-sdk's own return of focus: the row takes it back here, as the opening prompt's Dialog does.
   const close = () => {
     const row = props.finalFocus;
 
@@ -48,7 +47,6 @@ export const SaveAsMode = (props: { id: string; onClose: () => void; finalFocus:
 
     if (!(outcome.thrown instanceof Error)) throw outcome.thrown;
 
-    // An unknown outcome leaves the button disabled, not busy: a second submit could save the Mode twice; the Rail read settles it.
     if (outcome.kind === "pending") {
       setUnconfirmed(unknownOutcomeLine(outcome.error));
       setBusy(false);

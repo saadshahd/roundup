@@ -11,7 +11,6 @@ const failed = "Failed";
 const word = { name: "Name", ask: "Ask", terminal: "Terminal", done: "Done", text: "Text", pad: "Pad", todo: "Todo", agent: "Agent", title: "Title", start: "Start", retry: "Retry", copied: "Copied", assign: "Assign", stop: "Stop", error: "Error", bench: "Bench", firstPrompt: "First prompt", newMode: "New Mode", todos: "Todos", pads: "Pads", workstream: "Workstream", githubCi: "GitHub CI", thisMac: "This Mac" } as const;
 
 
-/** The time of day a line names, as 24-hour hours and minutes whatever the locale. */
 export const clockTime = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit", minute: "2-digit", hourCycle: "h23", numberingSystem: "latn",
 });
@@ -89,7 +88,6 @@ export const copy = {
   },
   dismissFailure: dismiss,
   moveToLater: "Move to Later",
-  /** AF5: opens Send feedback with the error text. */
   report: "Report…",
   reports: "Reports",
   dismissedFailure: (label: string) => `Dismissed: ${label}`,
@@ -171,7 +169,6 @@ export const copy = {
   pad: word.pad,
   padName: "Pad name",
   retry: word.retry,
-  /** U170: busy labels, the verb in -ing form and an ellipsis, shown while a button's work runs. */
   details: "Details",
   retrying: "Retrying…",
   saving: "Saving…",

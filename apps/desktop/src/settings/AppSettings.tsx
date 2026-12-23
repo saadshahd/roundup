@@ -46,11 +46,9 @@ const PhoneSettings = lazyOnIdle("settings.phone", () => import("./PhoneSettings
 
 const SharingSettings = lazyOnIdle("settings.sharing", () => import("./SharingSettings").then(module => module.SharingSettings));
 
-/** The segment control loads with the first page that shows one, not with the App. */
 const SegmentGroup = <V extends string>(props: Parameters<typeof import("../ui/SegmentGroup").SegmentGroup<V>>[0]) =>
   <Deferred load={() => import("../ui/SegmentGroup")} label={props.label}>{module => <module.SegmentGroup {...props} />}</Deferred>;
 
-/** U7650a: Hide, Show once or Always show for the tooltips that only name an icon. */
 const IconNames = (props: { onFailure: (failure: string | null) => void }) => (
   <SegmentGroup label={copy.iconNamesLabel} segments={[{ value: "hide", label: copy.iconNamesHide }, { value: "once", label: copy.iconNamesOnce }, { value: "always", label: copy.iconNamesAlways }]} value={appSettings().iconNames} onValueChange={choice => { if (choice === "hide" || choice === "once" || choice === "always") void chooseIconNames(choice).then(props.onFailure); }} />
 );
@@ -77,7 +75,6 @@ const closeOnOutsideChange = (props: { project: () => string | null; navigation?
   }, { defer: true });
 };
 
-/** One App-wide center view, available even before a Project is open. */
 export const AppSettings = (props: { app: App; project: () => string | null; connectionOf?: (path: string) => ConnectedProject | undefined; onOpenChange?: (open: boolean) => void; view?: SettingsViewState; navigation?: () => string }) => {
   const view = props.view ?? createSettingsView();
   const updates = useUpdates();
@@ -131,7 +128,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
       drafts.edit(destination(name), { ...newer.value, saved: String(value) }, newer.selection, "ordinary", newer.revision);
   };
 
-  // U5242c: what Back closed, until another view opens; Forward reopens it as `⌘,` does.
   const [forward, setForward] = createSignal(false);
 
   const close = () => { props.onOpenChange?.(false); view.close(); };
@@ -140,7 +136,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
 
   closeOnOutsideChange(props, view, () => setForward(false));
 
-  /** U7208f: a named page shows whether Settings is closed, open on another page or showing a search. */
   const show = (page?: AppSettingsPage | null) => {
     if (page === "updates") { setQuery(""); setSection(copy.settingsUpdates); }
 
@@ -177,7 +172,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     }
   };
 
-  // Closed, the last answer stays; each opening of the view asks again.
   const offered = createMemo<Awaited<ReturnType<typeof listModels>> | undefined>(previous => {
     const path = view.open() && props.project();
 
@@ -246,7 +240,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
 
   const defaults = [{ value: "", label: copy.modelDefault }];
 
-  // U5242d: the draft value is the one clicked until its save settles; the real App changes only when it commits.
   const [pendingAppearance, setPendingAppearance] = createSignal<{ mode?: ReturnType<typeof appSettings>["mode"]; interfaceScale?: ReturnType<typeof appSettings>["interfaceScale"] }>({});
 
   const chooseAppearance = async (patch: ReturnType<typeof pendingAppearance>) => {
@@ -281,7 +274,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         </Field.Root>
   </>;
 
-  // Each setting has one control; a page or a search result mounts it, never both (U5243b).
   const fontSizeControl = () => numericControl("fontSize", copy.fontSize, copy.fontSizeHint);
   const lineHeightControl = () => numericControl("lineHeight", copy.lineHeight, copy.lineHeightHint);
   const letterSpacingControl = () => numericControl("letterSpacing", copy.letterSpacing, copy.letterSpacingHint);
@@ -351,7 +343,6 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
     ),
   });
 
-  // U7314e: every failure of this screen is a Toast, whichever page or search result holds its field.
   createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => setFailure(null) });
   createMessageToast({ started: true, get message() { return offeredLine.message(); }, dismiss: offeredLine.dismiss, recover: { run: () => refresh(offered), label: copy.storageRetry } });
   createMessageToast({ started: true, get message() { return draftLine.message(); }, dismiss: draftLine.dismiss, recover: { run: () => drafts.retry(), label: copy.storageRetry } });

@@ -72,7 +72,6 @@ export const inkOn = (fill: Rgb): string => {
   return hex(contrast(best, fill) >= 4.5 ? best : contrast([0, 0, 0], fill) >= contrast([255, 255, 255], fill) ? [0, 0, 0] : [255, 255, 255]);
 };
 
-/** Excalidraw's dark canvas draws through `invert(93%) hue-rotate(180deg)`. */
 const FILTER = [
   [-0.574, 1.43, 0.144],
   [0.426, 0.43, 0.144],
