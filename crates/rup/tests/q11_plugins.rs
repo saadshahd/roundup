@@ -4,7 +4,8 @@ use serde_json::{Value, json};
 use doors::child_of;
 use launch_gate::Gate;
 use plugin_fixture::plugin_fixture;
-use waiting::{idle, until};
+use rupd::test_support::until;
+use waiting::idle;
 
 #[tokio::test]
 async fn q11_plugins_survive_real_daemon_launch_and_resume() {

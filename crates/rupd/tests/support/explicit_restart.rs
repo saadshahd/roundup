@@ -42,19 +42,19 @@ async fn b52_a_restart_with_a_sent_note_delivers_it_once() {
         let mut run = Run::start().await;
         run.kind = kind;
         let id = run.note("once").await;
-        until("taken up", async || {
+        until_async(BOUND, "taken up", async || {
             (!run.entries().is_empty()).then_some(())
         })
         .await;
         assert_eq!(run.taken(), [format!("rup-{id}")]);
         run.restart().await;
         run.idle_edge().await;
-        until("taken up again", async || {
+        until_async(BOUND, "taken up again", async || {
             (run.entries() == [format!("rup-{id}")]).then_some(())
         })
         .await;
         run.record(&[id]).await;
-        until("delivered", async || {
+        until_async(BOUND, "delivered", async || {
             (run.status(id).await.0 == "delivered").then_some(())
         })
         .await;

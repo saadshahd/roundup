@@ -68,17 +68,17 @@ async fn dtc1_a_user_assigned_todo_is_still_handed_to_the_door() {
             .unwrap();
     }
     run.idle_edge().await;
-    until("the Door takes the Assigned note", async || {
+    until_async(BOUND, "the Door takes the Assigned note", async || {
         (!run.entries().is_empty()).then_some(())
     })
     .await;
     run.idle_edge().await;
-    until("the user's assignment is handed", async || {
+    until_async(BOUND, "the user's assignment is handed", async || {
         (handed_changes(&run, id).await == 1).then_some(())
     })
     .await;
     let body = format!("Next: #{id} Review changes");
-    until("the Door is told", async || {
+    until_async(BOUND, "the Door is told", async || {
         let listed = run
             .user
             .request("message.list", json!({"to":run.child}))
@@ -92,7 +92,7 @@ async fn dtc1_a_user_assigned_todo_is_still_handed_to_the_door() {
             .then_some(())
     })
     .await;
-    until("the note reaches its transcript", async || {
+    until_async(BOUND, "the note reaches its transcript", async || {
         (!run.entries().is_empty()).then_some(())
     })
     .await;

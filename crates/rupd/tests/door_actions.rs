@@ -4,6 +4,7 @@ use door_terminals::recorded_bytes;
 use idle::idle;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
+use rupd::test_support::until_async;
 use serde_json::{Value, json};
 
 fn not_deferred(method: &str, reply: &Value) {
@@ -16,13 +17,11 @@ fn not_deferred(method: &str, reply: &Value) {
 }
 
 async fn stopped(run: &child_run::Run, what: &str) {
-    tokio::time::timeout(child_run::BOUND, async {
-        while terminal_running(run).await {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
+    let what = format!("Terminal stopped by {what}");
+    until_async(child_run::BOUND, &what, async || {
+        (!terminal_running(run).await).then_some(())
     })
-    .await
-    .unwrap_or_else(|_| panic!("{what} left the Terminal running"));
+    .await;
 }
 
 async fn terminal_running(run: &child_run::Run) -> bool {
