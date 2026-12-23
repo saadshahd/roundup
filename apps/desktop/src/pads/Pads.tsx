@@ -168,9 +168,8 @@ export const Pads = () => {
   const homeName = (pad: PadRow) => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === pad.home)?.name ?? connected.project.name;
   const search = createPadSearch(others, homeName, () => connected.rail.nodes);
   const walked = () => search.searching() ? search.found() : [];
-  const rowButtons = new Map<string, HTMLButtonElement>();
 
-  const selection = createSelection(() => walked().map((pad) => pad.incarnation), () => connected.rail.selected() ?? "overview", incarnation => shownButton(rowButtons.get(incarnation)));
+  const selection = createSelection(() => walked().map((pad) => pad.incarnation), () => connected.rail.selected() ?? "overview");
 
   const openPad = (pad: PadRow) => {
     const name = pad.name;
@@ -249,7 +248,7 @@ export const Pads = () => {
       <OtherPads
         search={search}
         count={others().length}
-        rows={{ selection, bulk, pads, found: search.found, homeName, onItemFailure: reportItemFailure, rowButtons, open: openPad }}
+        rows={{ selection, bulk, pads, found: search.found, homeName, onItemFailure: reportItemFailure, open: openPad }}
       />
       <Show when={naming()}>
         <div class="shelf-list">
@@ -345,7 +344,6 @@ const PadRows = (props: {
   found: Accessor<readonly PadRow[]>;
   homeName: (pad: PadRow) => string;
   onItemFailure: (pad: PadRow, message: string | null, action: string) => void;
-  rowButtons: Map<string, HTMLButtonElement>;
   open: (pad: PadRow, source: "key" | "pointer") => void;
 }) => {
   const picked = createProjection(() => Object.fromEntries(props.selection.selected().map(incarnation => [incarnation, true])));
@@ -357,8 +355,6 @@ const PadRows = (props: {
     </div>
   );
 };
-
-const shownButton = (button: HTMLButtonElement | undefined) => button?.isConnected ? button : null;
 
 const selectedPad = (selection: Parameters<typeof PadRows>[0]["selection"], incarnation: string, name: string) => (selection.focused() ?? selection.selected()[0]) === incarnation ? name : undefined;
 
@@ -464,8 +460,6 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
                 row = element;
                 props.selection.register(pad.incarnation, element);
                 setRowField(element);
-
-                props.rowButtons.set(pad.incarnation, element);
               }}
               onDblClick={() => open("pointer")}
               onClick={(event) => { if (!props.bulk.pending()) props.selection.click(pad.incarnation, event); row?.focus(); }}
