@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::*;
 use std::time::Duration;
 use tokio::sync::Semaphore;

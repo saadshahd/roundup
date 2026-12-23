@@ -1,3 +1,4 @@
+import { dequal } from "dequal";
 import type { Actor } from "@contracts/Actor";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { AppSeam } from "../app/seam";
@@ -111,7 +112,7 @@ export const prepareFixture = async (app: Pick<AppSeam, "rpc">, cwd: string, ter
     const actual = actualTodos.find(other => other.id === row.id);
 
     return actual && !actual.done && actual.home === home.id && actual.title === row.title && bodies.get(actual.id) === "body text"
-      && JSON.stringify(actual.owner) === JSON.stringify(row.owner) && JSON.stringify(actual.blockers) === JSON.stringify(row.blockers);
+      && dequal(actual.owner, row.owner) && dequal(actual.blockers, row.blockers);
   }) && actualPads.length === 4 && description.pads.every(row => actualPads.some(pad => pad.name === row.name && texts.get(pad.name) === row.text && pad.home === home.id))
     && fixture.working.every(id => actualTree.some(node => node.id === id && isDoor(node) && node.status?.kind === "working"))
     && terminals.some(row => row.id === terminal && row.running);

@@ -11,6 +11,7 @@ mod attest_tests;
 mod auto;
 #[cfg(test)]
 mod auto_tests;
+mod bell;
 pub mod bridge;
 mod builtin;
 mod call_it_a_day;

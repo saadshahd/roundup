@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use std::process::Stdio;
 use std::time::Duration;
 

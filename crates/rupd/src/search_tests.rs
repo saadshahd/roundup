@@ -1,3 +1,4 @@
+#![allow(clippy::disallowed_methods)]
 use super::*;
 
 async fn call_as(daemon: &Daemon, actor: Actor, params: Value) -> Result<Value, RpcError> {
