@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::claude_code::decide::{Point, Provider, Toggles};
 use crate::events::Job;
+use crate::lane::Lane;
 use crate::tests::*;
 use crate::{Observation, Shared};
 
@@ -82,9 +83,7 @@ async fn ae11804b_failed_effect_drops_its_advice_entry() {
     shared.events.later.push(vec![failing, advice]);
 
     let run = Arc::clone(&shared);
-    tokio::task::spawn_blocking(move || run.run_later())
-        .await
-        .unwrap();
+    Lane::new(1).blocking(move || run.run_later()).await;
 
     assert!(shared.advice.lock().unwrap().is_empty());
     assert!(shared.permission_allowed(&id, &payload).await);
@@ -98,21 +97,22 @@ async fn ae11804c_slow_toggles_do_not_stall_other_agents_effects() {
     advising(&shared);
     let slow = running_agent(&shared, None);
     let other = running_agent(&shared, None);
-    let (held, holding) = std::sync::mpsc::channel();
+    let lane: &'static Lane = Box::leak(Box::new(Lane::new(3)));
+    let (locked, locking) = std::sync::mpsc::channel();
     let (release, released) = std::sync::mpsc::channel::<()>();
     let gate = {
         let slot = shared.decide.clone();
-        std::thread::spawn(move || {
-            let _held = slot.hold_toggles();
-            held.send(()).unwrap();
+        tokio::spawn(lane.blocking(move || {
+            let _guard = slot.hold_toggles();
+            locked.send(()).unwrap();
             let _ = released.recv();
-        })
+        }))
     };
-    holding.recv().unwrap();
+    locking.recv().unwrap();
 
     let first = {
         let shared = Arc::clone(&shared);
-        tokio::task::spawn_blocking(move || {
+        tokio::spawn(lane.blocking(move || {
             shared
                 .observe(
                     Actor::daemon(),
@@ -121,12 +121,12 @@ async fn ae11804c_slow_toggles_do_not_stall_other_agents_effects() {
                     Observation::Signal(permission_request()),
                 )
                 .unwrap();
-        })
+        }))
     };
     tokio::time::sleep(Duration::from_millis(100)).await;
     let second = {
         let shared = Arc::clone(&shared);
-        tokio::task::spawn_blocking(move || {
+        tokio::spawn(lane.blocking(move || {
             let started = Instant::now();
             shared
                 .observe(
@@ -139,11 +139,11 @@ async fn ae11804c_slow_toggles_do_not_stall_other_agents_effects() {
                 )
                 .unwrap();
             started.elapsed()
-        })
+        }))
     };
     let took = second.await.unwrap();
     release.send(()).unwrap();
-    gate.join().unwrap();
+    gate.await.unwrap();
     first.await.unwrap();
 
     assert!(took < Duration::from_millis(50), "effects took {took:?}");
