@@ -168,8 +168,9 @@ export const Pads = () => {
   const homeName = (pad: PadRow) => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === pad.home)?.name ?? connected.project.name;
   const search = createPadSearch(others, homeName, () => connected.rail.nodes);
   const walked = () => search.searching() ? search.found() : [];
+  const rowButtons = new Map<string, HTMLButtonElement>();
 
-  const selection = createSelection(() => walked().map((pad) => pad.incarnation), () => connected.rail.selected() ?? "overview", incarnation => document.querySelector<HTMLButtonElement>(`.pads-tab [data-incarnation="${CSS.escape(incarnation)}"] .pad-name`));
+  const selection = createSelection(() => walked().map((pad) => pad.incarnation), () => connected.rail.selected() ?? "overview", incarnation => shownButton(rowButtons.get(incarnation)));
 
   const openPad = (pad: PadRow) => {
     const name = pad.name;
@@ -209,8 +210,6 @@ export const Pads = () => {
     },
     remove: name => bulk.ask(false, name),
   });
-
-  const rowButtons = new Map<string, HTMLButtonElement>();
 
   useCreation("pad", targetHome => {
     if (kept() && home !== targetHome) forget();
@@ -359,11 +358,13 @@ const PadRows = (props: {
   );
 };
 
+const shownButton = (button: HTMLButtonElement | undefined) => button?.isConnected ? button : null;
+
 const selectedPad = (selection: Parameters<typeof PadRows>[0]["selection"], incarnation: string, name: string) => (selection.focused() ?? selection.selected()[0]) === incarnation ? name : undefined;
 
 const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected: (incarnation: string) => boolean }) => {
   const connected = useConnectedProject();
-  const pad = props.pad;
+  const pad = untrack(() => props.pad);
   const copied = createCopyFeedback();
   const useList = usePadList();
   const [editing, setEditing] = createSignal(false);
@@ -394,7 +395,7 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
 
   const closeName = (restore = true) => { setEditing(false);
 
- if (restore) queueMicrotask(() => document.querySelector<HTMLElement>(`[data-incarnation="${CSS.escape(pad.incarnation)}"] .pad-name`)?.focus()); };
+ if (restore) queueMicrotask(() => row?.focus()); };
 
   const open = (source: "key" | "pointer") => props.open(pad, source);
 
@@ -464,8 +465,7 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
                 props.selection.register(pad.incarnation, element);
                 setRowField(element);
 
-                if (element) props.rowButtons.set(pad.name, element);
-                else props.rowButtons.delete(pad.name);
+                props.rowButtons.set(pad.incarnation, element);
               }}
               onDblClick={() => open("pointer")}
               onClick={(event) => { if (!props.bulk.pending()) props.selection.click(pad.incarnation, event); row?.focus(); }}
