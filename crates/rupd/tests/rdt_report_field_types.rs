@@ -1,4 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use contracts::message::ReportParams;
 use rpc::code;
 use serde_json::{Value, json};
