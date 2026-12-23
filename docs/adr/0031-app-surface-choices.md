@@ -449,3 +449,19 @@ Each line is a choice in `apps/desktop` that the code cannot explain by itself.
 - Each queued request gets its own buttons, so one press cannot decide the next, and focus stays on the same choice.
 - A failed open replaces the consent dialog before focus returns, so the connected background target is kept.
 - Editors never mount while saved work is unavailable.
+
+### App process
+
+- The senders of the Projects' tasks are the one list of open Projects; a task that ended is left out of every read.
+- A launch sends every Project's open before it awaits any, to keep cold start short.
+- A Project whose Daemon fails to start at launch stays listed as not running.
+- An update ends each Daemon without closing its stdin, so no Agent is stopped, and only after every Daemon answered `rail.tree`, which shows its records are saved.
+- A Daemon's stdin is never written: its closing tells the Daemon the App is gone.
+- The start secret stays in memory, so the type holding it has no `Debug`.
+- A grandchild can hold the Daemon's stderr open, so the drain of it is bounded.
+- A start failure leads with the Daemon's last stderr line, since the App shows only the first line.
+- The bound notice only permits a connection; a `daemon.ping` proves the Daemon ready.
+- The App removes its socket file, so a crashed Daemon's leftover never fails the next bind.
+- An installed build's Daemon gets no checkout variables, and Dev's keeps its own herdr-core session.
+- Terminal bytes cross to the webview as raw bodies, never JSON or base64.
+- `link_read` runs as an Extension Actor, which has no Reach on the Project.

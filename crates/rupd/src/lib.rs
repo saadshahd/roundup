@@ -1,6 +1,3 @@
-//! The Daemon: every other part of roundup is a client of it.
-//! It owns the connection loop, the module router, the event bus and the Provenance log.
-
 #![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod actions;
@@ -141,7 +138,6 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::mpsc;
 
-/// How many list-and-kill rounds shutdown makes before it gives up on a stream of new Terminals.
 const STOP_ROUNDS: usize = 5;
 
 pub struct Daemon {
@@ -150,90 +146,55 @@ pub struct Daemon {
     bus: Bus,
     todos: Arc<todos::Todos>,
     pads: Arc<pads::Pads>,
-    /// A31: the Project folder, where the Skills of an Agent with no Worktree are read.
     project: std::path::PathBuf,
-    /// LK1: the Project's key, the name of its data folder (`data::project_data`).
     project_key: String,
-    /// FK5977: this Project's data folder, `<data>/projects/<key>`.
     data_dir: std::path::PathBuf,
     touches: Arc<Touches>,
-    /// B19: which Pads each Door's earlier digests already named.
     digests: Arc<messages::digest::Seen>,
-    /// B21, B22: where a push is sent from, once `open` has made it.
     sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
     restarting: tokio::sync::Mutex<()>,
-    /// IA8643d: the Daemon itself, for the stops and deletions that run after a removal's reply.
     me: std::sync::OnceLock<std::sync::Weak<Daemon>>,
-    /// EP1: the secret this start wrote to the App's stdout; unset when no App started it.
     attest_secret: std::sync::OnceLock<Vec<u8>>,
-    /// H7200b: handoffs whose caller ends after its reply.
     handoffs: parking_lot::Mutex<Vec<handoff::Pending>>,
     unread: unread::Unread,
     started_ms: i64,
-    /// CC1: each Agent's latest context size, and the Agents mid hand-off.
     context: Arc<context_handoff::ContextWatch>,
     reports: route::marks::Marks,
-    /// A3196: what the Workstream Queue remembers between passes.
     queue: Arc<queue::Memory>,
-    /// SH14: the Guests the owner accepted; a Guest call is served only while its row is here.
     guests: route::guest::GuestRoster,
-    /// SH18: the Knocks this Mac opened as a Guest.
     opened: share::guest::open::Opened,
-    /// SH12: the Share of this Daemon; unset in a build without the Tailcat sidecar.
     share: std::sync::OnceLock<Arc<share::Share>>,
     auto: auto::Auto,
-    /// U6243a: the derived Rail values last told, shared with the watcher that tells them.
     rail_told: Arc<workstream_state::Tell>,
     observers: Observers,
-    /// B41: serialises the decisions on Wake requests.
     wake_gate: Arc<tokio::sync::Mutex<wake::Gate>>,
-    /// B56b: wakes the single Wake deadline timer when a request is added or changed.
     wake_notify: Arc<tokio::sync::Notify>,
-    /// H21: knows the Agent behind a calling process.
     agents: Arc<agents::Agents>,
-    /// Where the Daemon reads the Rail; the Agents, except in the Messages reply tests.
     rail: Arc<dyn agents::RailRead>,
-    /// X14: where a connection's selected output streams come from.
     terminals: Arc<terminal::Terminals>,
-    /// PS8: each Terminal's program status.
     program_statuses: Arc<program_status::Statuses>,
-    /// D8: samples only inside `project.resources`.
     resources: resources::Sampler,
     publications: Arc<deliverables::Publications>,
-    /// LH19, LH20: what each Agent made for the user.
     made: Arc<made::Made>,
     pr_watches: Arc<pr_watch::PrWatches>,
-    /// An isolated observer pauses a guarded call before its effect; absent in production.
     prompt_effect_gate: Option<std::path::PathBuf>,
-    /// NA6: the App that answers `action.list` and `action.run`.
     actions: actions::Answerer,
-    /// UA1: the owner's Extensions, started once the socket is served.
     extensions: extensions::Host,
-    /// EP19: where the Extension host is bound for the Asks sent to an Extension's Mode.
     ask_extensions: agents::ExtensionSlot,
-    /// MC40, MC41: the owner's look and keys files.
     config: config::Config,
-    /// MC1: how a call reaches herdr-core; a connection opens only when a Machine method asks.
     machine_core: machines::Core,
-    /// MC26: the one ssh bridge to each Machine.
     bridges: bridge::Bridges,
-    /// PH1: the phone server, made when `start_phone` runs.
     phone: std::sync::OnceLock<Arc<phone::Phone>>,
     refused: Arc<parking_lot::Mutex<Vec<contracts::guard::Program>>>,
 }
 
-/// What `rail.remove` left dangling.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Orphan {
-    /// T13: a Todo whose Home left the Rail.
     TodoHome(u32),
-    /// T17: a Todo whose owner Agent left the Rail.
     TodoOwner(u32),
-    /// P12: a Pad whose Home left the Rail.
     PadHome(String),
 }
 
-/// RE9260: Worktree paths keyed by node id from a Rail snapshot.
 fn worktrees_of(
     nodes: &[contracts::agent::RailNode],
 ) -> std::collections::HashMap<String, std::path::PathBuf> {
@@ -249,7 +210,6 @@ fn worktrees_of(
         .collect()
 }
 
-/// RE9260: the subset of `running` whose Rail status is `working`.
 fn working_in(
     running: &[(String, u32)],
     nodes: &[contracts::agent::RailNode],
@@ -269,8 +229,6 @@ fn working_in(
         .collect()
 }
 
-/// Every Todo Home, then every Todo owner in id order, then every Pad Home that names a node
-/// not on the Rail.
 pub(crate) fn orphans(
     rail: &[contracts::agent::RailNode],
     todos: &[contracts::todo::Todo],
@@ -303,30 +261,19 @@ pub(crate) fn orphans(
     out
 }
 
-/// Per-connection state.
 #[derive(Clone)]
 pub struct Conn {
     actor: Actor,
-    /// EP1: set by `app.attest` with the start's secret; never cleared.
     attested: bool,
-    /// EP7: set only on the host's own connection for an Extension granted `agents.settings`; no
-    /// socket client can set it, whatever `ext:` name it claims.
     settings_granted: bool,
-    /// SH14: set once a member joins; every call then runs under `route::guest`'s table.
     guest: Option<route::guest::Session>,
-    /// H21: the pid of the process on the other end, as the OS reports it.
     peer: Option<u32>,
-    /// SH13: the Tailcat node key `rup share-pipe` named in its first line; such a connection
-    /// serves `share.knock`, `share.prove` and `share.join` until it joins.
     peer_key: Option<String>,
     events: mpsc::UnboundedSender<Frame>,
-    /// X14: where this connection's selected Terminal output goes; `None` for a call with no socket.
     output: Option<output::Port>,
 }
 
 impl Daemon {
-    /// T13, T17, P12: after `rail.remove`, the Todos and Pads it orphaned are put right, in the
-    /// order `orphans` lists them.
     async fn reset_orphans(&self) -> Result<(), RpcError> {
         let rail = self.rail().await?;
         let todos = self.todos.list_all()?;
@@ -348,9 +295,6 @@ impl Daemon {
         Ok(())
     }
 
-    /// D8, RE9131, RE9260: the Resource use of one running Agent, reading only its process tree
-    /// and walking only its Worktree. The Rail is read as the Daemon, so the call changes nothing
-    /// and logs no Touch.
     async fn project_resources(
         &self,
         _conn: &mut Conn,
@@ -383,7 +327,6 @@ impl Daemon {
         Ok(agent)
     }
 
-    /// RE9260: whether any running Agent currently has status `working`.
     pub(crate) fn has_working_agent(&self) -> bool {
         let running = self.agents.running_programs();
         if running.is_empty() {
@@ -395,8 +338,6 @@ impl Daemon {
         !working_in(&running, &nodes).is_empty()
     }
 
-    /// RE9023, RE9260: sample working Agents only, then push `agent.resourcesChanged` for each
-    /// whose numbers moved since last seen. Reads no process while every Agent is idle.
     pub(crate) async fn push_resource_changes(&self) {
         let running = self.agents.running_programs();
         if running.is_empty() {
@@ -424,14 +365,11 @@ impl Daemon {
         self.rail.tree()
     }
 
-    /// E2, E3: the Context of an Agent, or its Brief. The Rail and the Todos are read as the
-    /// Daemon, so the call changes nothing and logs no Touch.
     async fn awareness(
         &self,
         conn: &Conn,
         NodeId { id }: NodeId,
     ) -> Result<(contracts::agent::Context, Vec<contracts::agent::RailNode>), RpcError> {
-        // A8473j: a write on `project.db` delays only this call's database work, never the runtime.
         let rail = Arc::clone(&self.rail);
         let (nodes, todos) = data::blocking(self.data_dir.join("project.db"), move |db| {
             Ok(rail
@@ -458,7 +396,6 @@ impl Daemon {
                 self.agents.rail_name(&id)?
             )));
         }
-        // A8645g: the pin is on the row alone, which no Terminal event writes.
         context.this.pin = self.agents.pin(&id)?;
         Ok((context, nodes))
     }
@@ -493,8 +430,6 @@ impl Daemon {
         })
     }
 
-    /// A31: the Skills of an Agent, or of a Workstream's Door, read from the vendor's folders at
-    /// each call. The Rail is read as the Daemon, so the call changes nothing and logs no Touch.
     async fn agent_skills(
         &self,
         _conn: &mut Conn,
@@ -514,8 +449,6 @@ impl Daemon {
         Ok(contracts::agent::Skills { skills })
     }
 
-    /// B19, B20: the digest of a Door's children. Everything is read as the user or the
-    /// Daemon, so the call changes nothing and logs no Touch.
     async fn agent_digest(
         &self,
         conn: &mut Conn,
@@ -533,19 +466,16 @@ impl Daemon {
         }
     }
 
-    /// SH12: serves `share.start` and `share.stop` through `share`; the first call wins.
     pub fn set_share(&self, share: Arc<share::Share>) {
         let _ = self.share.set(share);
     }
 
-    /// Loads Extensions from `dir` instead of the Daemon's own default (UA1).
     #[must_use]
     pub fn with_extensions(mut self, dir: &Path) -> Self {
         self.extensions = extensions::Host::new(dir.to_path_buf());
         self
     }
 
-    /// HU29: loads the Extensions that come with roundup from `folder`, run by `node` when given.
     #[must_use]
     pub fn with_bundled_extensions(mut self, folder: &Path, node: Option<&Path>) -> Self {
         self.extensions
@@ -553,26 +483,16 @@ impl Daemon {
         self
     }
 
-    /// Reads `look.json` and `keys.json` from `dir` instead of the Daemon's own default (MC40).
     #[must_use]
     pub fn with_config(mut self, dir: &Path) -> Self {
         self.config = config::Config::new(dir.to_path_buf());
         self
     }
 
-    /// Observe future events directly on this Daemon's global Bus, with its retained-event
-    /// capacity. The caller controls reads: falling behind returns Tokio's structured
-    /// `RecvError::Lagged`, without pausing producers or other subscribers. No forwarding
-    /// queue is created. Dropping the receiver detaches only this observer.
     pub fn subscribe(&self) -> (rpc::Live, usize) {
         (self.bus.subscribe(), self.bus.capacity())
     }
 
-    /// Stop every running Terminal's program, Agents' included, and return once none is running.
-    /// Each Agent's Claude Code is first asked to end itself, so Claude Code counts the end as a
-    /// clean one. A program that ignores SIGHUP is killed by the Terminal module's own kill step. A
-    /// Terminal spawned while this runs is caught by the next round, up to [`STOP_ROUNDS`]; past
-    /// that the caller gets an error rather than a loop that never ends.
     pub async fn stop_terminals(&self) -> Result<(), RpcError> {
         self.stop_terminals_by(contracts::agent::EndedBy::AppQuit)
             .await
@@ -580,7 +500,6 @@ impl Daemon {
 
     pub async fn stop_terminals_by(&self, by: contracts::agent::EndedBy) -> Result<(), RpcError> {
         let spare = self.agents.note_shutdown(by);
-        // DCR1: record the Jobs this quit cuts off before any program ends.
         if let Some(messages) = self.sender.get() {
             let marked = self.agents.mark_cut_off(|id| {
                 Ok(messages
@@ -609,7 +528,6 @@ impl Daemon {
         )))
     }
 
-    /// One round: kill every Terminal listed as running, concurrently. Returns how many kills stopped a program; one that had already ended does not count.
     async fn stop_running_terminals(
         &self,
         spare: &std::collections::HashSet<String>,
@@ -638,7 +556,6 @@ impl Daemon {
         }
         let mut stopped = 0;
         while let Some(joined) = set.join_next().await {
-            // A program that ended on its own between the list and the kill is already stopped.
             match joined.map_err(RpcError::internal)? {
                 Ok(_) => stopped += 1,
                 Err(err) if err.code != code::NOT_FOUND => return Err(err),
@@ -676,8 +593,6 @@ mod search_tests;
 #[cfg(test)]
 mod todo_deletion_tests;
 
-// N7: keep in-process test launches at the audited composition root. Callers own
-// the temporary data directory and must never fall back to the user's data.
 #[cfg(test)]
 fn test_daemon(dir: &Path) -> Result<Daemon, OpenError> {
     assert!(dir.is_absolute(), "test data directory must be absolute");
@@ -693,7 +608,6 @@ fn test_daemon_with_agents(
     Daemon::open_stores_idle(dir, dir, configure)
 }
 
-/// Process-free domain fixture, using the existing lifecycle and inbox traits.
 #[cfg(any(test, feature = "test-support"))]
 #[allow(
     clippy::unwrap_used,

@@ -1,4 +1,3 @@
-//! Canonicalize Agent and Workstream inputs before authority checks and effects.
 use super::*;
 use crate::field::Field;
 use crate::route::policy::policy;
@@ -123,7 +122,6 @@ fn owner(
         let id = select(nodes, actor, last_id, text, NodeKind::Agent)?;
         *value = json!({"kind":"agent", "id":id, "parent":null});
     } else if value["kind"] == "agent" {
-        // Explicit Actors retain opaque stored identities, including retired owners.
         if value["id"].as_str().is_some_and(|id| {
             id != "me" && !id.starts_with("name:") && !nodes.iter().any(|n| n.name == id)
         }) {
@@ -157,7 +155,6 @@ impl Daemon {
         if inputs == Inputs::Wake {
             wake::parse_request(params.clone())?;
         }
-        // Provenance also filters historical user/Extension Actors and retired Agent identities.
         if inputs == Inputs::Provenance
             && let Some(id) = params.field("actor_id").as_str()
             && id != "me"
@@ -173,7 +170,6 @@ impl Daemon {
         {
             return Ok(params);
         }
-        // Only declared reference fields are interpreted; ids of other objects and prose are untouched.
         let spawned_by_agent = inputs == Inputs::Spawn && actor.kind == ActorKind::Agent;
         if spawned_by_agent && let Some(parent) = params.get_mut("parent") {
             *parent = json!(actor.id);
@@ -190,7 +186,6 @@ impl Daemon {
                 .params()
                 .iter()
                 .filter(|&&field| match (inputs, field) {
-                    // Reserved sender identities keep their meaning even when an Agent shares the name.
                     (Inputs::RouteSet, "from") => !params
                         .field("from")
                         .as_str()
@@ -214,7 +209,6 @@ impl Daemon {
             return Ok(params);
         }
         let last_id = self.agents.rail_last_id()?;
-        // RT8881b: a plain Agent id needs no name lookup, so it must not read the whole Rail.
         let by_id = !has_owner
             && !has_list
             && inputs != Inputs::Remove
@@ -233,7 +227,6 @@ impl Daemon {
         } else {
             self.rail().await?
         };
-        // Retained removal receipts keep their authority and key-conflict precedence.
         if inputs == Inputs::Remove
             && let Some(operation) = params.field("operation").as_str()
         {

@@ -1,6 +1,3 @@
-//! Which Projects are open, in the order they were opened (S8), and the task that owns each
-//! one's Daemon (S6505a).
-
 use crate::Unpoisoned;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -31,7 +28,6 @@ pub struct Project {
     pub path: String,
 }
 
-/// One entry of `projects` (S8): `running` is false once its Daemon exited or gave up starting.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Listed {
     pub name: String,
@@ -39,7 +35,6 @@ pub struct Listed {
     pub running: bool,
 }
 
-/// The longest name `rename_project` stores (S10).
 const NAME_LIMIT: usize = 40;
 
 struct Slot {
@@ -47,9 +42,6 @@ struct Slot {
     running: watch::Receiver<bool>,
 }
 
-/// The senders of the Projects' tasks, in open order; the one list of Projects the App keeps.
-/// A task that ended (its Project closed, the App leaving, a failed `User` open) has a closed
-/// sender, which is left out of every read.
 #[derive(Default)]
 struct Projects {
     slots: Mutex<IndexMap<String, Slot>>,
@@ -60,7 +52,6 @@ impl Projects {
         self.slots.lock().unpoisoned()
     }
 
-    /// Path and whether its Daemon runs, in open order.
     fn listed(&self) -> Vec<(String, bool)> {
         self.slots()
             .iter()
@@ -77,7 +68,6 @@ impl Projects {
             .collect()
     }
 
-    /// `CONFLICT` at once when no task serves `path`.
     fn send(&self, path: &str, command: Command) -> Result<(), RpcError> {
         match self.slots().get(path) {
             Some(slot) => slot.commands.send(command).map_err(|_| not_open(path)),
@@ -85,8 +75,6 @@ impl Projects {
         }
     }
 
-    /// Sends `open` to the task serving `path`, or to a new one that `spawn` starts and that
-    /// joins the end of the order (S8).
     fn open(
         &self,
         path: &str,
@@ -129,8 +117,6 @@ type Opening = Result<oneshot::Receiver<Result<Project, RpcError>>, RpcError>;
 
 pub(crate) struct Restoring(Vec<(PathBuf, Opening)>);
 
-/// Which Projects are open, and the task serving each; the only state the App holds besides what
-/// `Store` keeps.
 pub struct AppState {
     shared: Arc<Shared>,
     output_window: Arc<tokio::sync::Semaphore>,
@@ -148,7 +134,6 @@ impl AppState {
         }
     }
 
-    /// The folder the App keeps names and the open list in, unless `Config` already named one.
     pub fn use_data_dir(&self, dir: PathBuf) -> Result<(), RpcError> {
         self.shared.store.use_dir(dir);
         self.shared.store.load()
@@ -189,8 +174,6 @@ impl AppState {
             .collect()
     }
 
-    /// A Project whose Daemon runs is returned as it is and nothing starts; one whose Daemon
-    /// exited reopens (S5); any other path starts a Daemon and joins the end of `projects` (S8).
     pub async fn open_project<R: Runtime>(
         &self,
         app: &AppHandle<R>,
@@ -200,8 +183,6 @@ impl AppState {
         self.finish_open(path, OpenCause::User, answer).await
     }
 
-    /// The launch's reopening of the stored list (S10): a Daemon that fails to start leaves its
-    /// Project listed as not running instead of dropping it.
     pub async fn restore<R: Runtime>(
         &self,
         app: &AppHandle<R>,
@@ -211,8 +192,6 @@ impl AppState {
         self.finish_restore(begun, feedback).await
     }
 
-    /// Sends every open before any is awaited (S6505a, cold start); nothing waits, so setup runs
-    /// it and the Daemons start in the stored order.
     pub(crate) fn begin_restore<R: Runtime>(
         &self,
         app: &AppHandle<R>,
@@ -312,8 +291,6 @@ impl AppState {
         }
     }
 
-    /// Sends `command` to the task serving `path` and waits for its answer; a task that has
-    /// ended answers `CONFLICT` at once.
     async fn ask<T>(
         &self,
         path: &str,
@@ -328,7 +305,6 @@ impl AppState {
         self.ask(path, |reply| Command::Access { reply }).await
     }
 
-    /// Whether the task kept `what`; one that did not (the Daemon went away) drops and so ends it.
     async fn attach(&self, path: &str, run: Option<u64>, what: Attachment) -> bool {
         let (reply, answer) = oneshot::channel();
         let command = Command::Attach { run, what, reply };
@@ -353,7 +329,6 @@ impl AppState {
         result
     }
 
-    /// LK6: `link.read` of `url` on the Project's Daemon as an Ext Actor, which has no Reach there.
     pub async fn link_read(&self, path: &str, url: &str) -> Result<Value, RpcError> {
         let Access { socket, secret, .. } = self.access(path).await?;
         let client = secret
@@ -375,8 +350,6 @@ impl AppState {
         .await
     }
 
-    /// Sends every Event of the Project's Daemon to `channel`, in the Daemon's order, until the Daemon or the webview goes away.
-    /// With `after`, it replays above that number; with `kept`, it replays every retained Event (D11). Answers the Daemon's `head`: the highest Event number saved when it accepted.
     pub async fn subscribe(
         &self,
         path: &str,
@@ -439,11 +412,6 @@ impl AppState {
         }
     }
 
-    /// X14: selects one Terminal's output on its own connection to the Project's Daemon and sends
-    /// its bytes to `channel` as raw bodies: bytes are never JSON, base64 or text. A gap, whether
-    /// the Daemon reported it or this App's intake lagged, goes as the JSON body `{"gap":{"from","to"}}`
-    /// in the same order. Answers the offset of the first byte. A later call for the same Terminal
-    /// replaces the earlier subscription.
     pub async fn terminal_output(
         &self,
         path: &str,
@@ -479,7 +447,6 @@ impl AppState {
         let window = Arc::new(Window::new(Arc::clone(&self.output_window)));
         let relayed = Arc::clone(&window);
         let pump = Pump(tauri::async_runtime::spawn(async move {
-            // Dropping the client at the end closes the socket, which releases the selection.
             let _client = client;
             relay(frames, handle, first, &relayed, |body| {
                 channel.send(body).is_ok()
@@ -506,8 +473,6 @@ impl AppState {
         }
     }
 
-    /// NA6: registers the webview as the Project's action answerer (`action.serve`) and sends each
-    /// request line the Daemon relays to `channel`; `action_answer` writes the answer. A second call replaces the first.
     pub async fn action_serve(
         &self,
         path: &str,
@@ -530,7 +495,6 @@ impl AppState {
                     return;
                 }
             }
-            // A closed webview channel has no live confirmation to invalidate.
             let _ = channel.send(serde_json::json!({"method":"action.closed"}));
         }));
         if self
@@ -543,7 +507,6 @@ impl AppState {
         }
     }
 
-    /// NA6: the webview's answer to a request `action_serve` delivered.
     pub async fn action_answer(
         &self,
         path: &str,
@@ -574,14 +537,11 @@ impl AppState {
             .ok();
     }
 
-    /// X14: releases the App's selection of one Terminal; the other Terminals' streams go on.
     pub fn terminal_output_stop(&self, path: &str, id: &str) -> Result<(), RpcError> {
         self.projects
             .send(path, Command::StopOutput { id: id.to_owned() })
     }
 
-    /// Ends the Project's task, and with it its Daemon by closing its stdin, so a Daemon started
-    /// with `--attached` stops its Agents and Terminals and exits (S3); the other Projects go on.
     pub fn close_project(&self, path: &str) -> Result<(), RpcError> {
         let commands = self.projects.remove(path).ok_or_else(|| not_open(path))?;
         let (done, _) = std::sync::mpsc::channel();
@@ -593,7 +553,6 @@ impl AppState {
         self.shared.stop_stuck_daemon(path).await
     }
 
-    /// Stores `name` for the open Project, trimmed; an empty name removes it (S10).
     pub fn rename_project(
         &self,
         path: &str,
@@ -622,10 +581,6 @@ impl AppState {
         })
     }
 
-    /// Ends every Daemon without the stdin-close shutdown, so no Agent or Terminal owner is
-    /// stopped (S5981a). The Daemon writes each Rail and owner record as it changes (D6), so a
-    /// `rail.tree` answered within `UPDATE_BOUND` after every earlier call shows them saved; if one
-    /// Daemon does not answer, nothing is ended and the call fails naming its Project.
     pub async fn exit_for_update(&self) -> Result<(), RpcError> {
         let open = self.projects.commands();
         for (path, commands) in &open {
@@ -641,7 +596,6 @@ impl AppState {
                         err.message
                     )));
                 }
-                // The task ended since: nothing of it is left to save.
                 Ok(Err(_)) => {}
                 Err(_) => {
                     return Err(RpcError::internal(format!(
@@ -664,7 +618,6 @@ impl AppState {
         Ok(())
     }
 
-    /// Ends every task, which closes every Daemon's stdin (S3), and waits a moment for them to.
     pub fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);
         let (done, ended) = std::sync::mpsc::channel::<()>();
@@ -672,7 +625,6 @@ impl AppState {
             let _ = commands.send(Command::Close { done: done.clone() });
         }
         drop(done);
-        // Nothing is ever sent: this returns when every task dropped its sender, or at the bound.
         let _ = ended.recv_timeout(self.shared.config.close_bound + Duration::from_secs(1));
     }
 
@@ -703,10 +655,6 @@ impl AppState {
     }
 }
 
-/// TF8931b: one frame of a Terminal's output on its way to the App. A frame's bytes move into the
-/// channel body as they are. A gap, whether the Daemon reported it or the offset jumped, goes first
-/// as the JSON body `{"gap":{"from","to"}}`. `send` answers `false` once the App's channel is gone,
-/// and so does a frame of another Terminal's handle: neither goes on.
 async fn relay(
     mut frames: mpsc::Receiver<BinaryFrame>,
     handle: u32,
@@ -749,7 +697,6 @@ fn hand_on(
     send(InvokeResponseBody::Raw(bytes))
 }
 
-/// Methods that write nothing: a timeout on one leaves no outcome unknown (U5301b).
 fn writes_nothing(method: &str) -> bool {
     const READS: [&str; 20] = [
         "list",
@@ -795,7 +742,6 @@ pub(crate) fn not_open(path: &str) -> RpcError {
     RpcError::conflict(format!("no Project is open at {path}"))
 }
 
-/// Resolves `.` and `..` first: the last component of `/a/b/..` is not the Project's name.
 pub(crate) fn named_after(path: &Path) -> String {
     let reached = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     reached.file_name().map_or_else(
