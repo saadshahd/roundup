@@ -1,4 +1,5 @@
 use crate::daemon;
+use crate::waiting::until;
 use contracts::{EventData, Kind};
 
 use serde_json::{Value, json};
@@ -19,20 +20,13 @@ async fn e3_real_claude_runs_both_session_start_commands_and_reads_the_context()
         .await
         .unwrap();
     let model = project.model.as_ref().unwrap();
-    let request = tokio::time::timeout(project.bound(), async {
-        loop {
-            if let Some(entry) = model
-                .journal()
-                .into_iter()
-                .find(|entry| entry["body"]["tools"].is_array())
-            {
-                return entry;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
+    let request = until(project.bound(), "first work turn from real Claude", || {
+        model
+            .journal()
+            .into_iter()
+            .find(|entry| entry["body"]["tools"].is_array())
     })
-    .await
-    .expect("real Claude requests its first work turn");
+    .await;
     let messages = request["body"]["messages"]
         .as_array()
         .unwrap()

@@ -1,4 +1,5 @@
 use crate::daemon;
+use crate::waiting::until_async;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -20,22 +21,23 @@ async fn read(client: &Client, url: &str) -> Result<Value, rpc::RpcError> {
 }
 
 async fn screen_with(client: &Client, id: &str, text: &str) -> Value {
-    for _ in 0..200 {
-        let screen = client
-            .request("terminal.screen", json!({ "id": id }))
-            .await
-            .unwrap();
-        let lines = screen["lines"].as_array().unwrap();
-        if lines
-            .iter()
-            .position(|l| l == text)
-            .is_some_and(|at| at + 1 < lines.len())
-        {
-            return screen;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("the Terminal never showed {text}");
+    until_async(
+        Duration::from_secs(10),
+        &format!("Terminal showing {text}"),
+        async || {
+            let screen = client
+                .request("terminal.screen", json!({ "id": id }))
+                .await
+                .unwrap();
+            let lines = screen["lines"].as_array().unwrap();
+            lines
+                .iter()
+                .position(|l| l == text)
+                .is_some_and(|at| at + 1 < lines.len())
+                .then_some(screen)
+        },
+    )
+    .await
 }
 
 async fn rail(client: &Client) -> Vec<Value> {

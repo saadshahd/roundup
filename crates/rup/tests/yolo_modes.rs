@@ -2,8 +2,7 @@ use crate::{daemon, doors, waiting};
 use contracts::{EventData, Kind};
 use doors::{conversation_entries, user_texts};
 use serde_json::json;
-use std::time::Duration;
-use waiting::turn_done;
+use waiting::{turn_done, until};
 
 #[tokio::test]
 async fn a2693a_real_claude_resumes_yolo_and_restarts_normal() {
@@ -42,24 +41,16 @@ async fn a2693a_real_claude_resumes_yolo_and_restarts_normal() {
                 .unwrap();
             turn_done(project.bound(), model, &client, id, prompt).await;
         }
-        let entry = tokio::time::timeout(project.bound(), async {
-            loop {
-                if let Some(entry) =
-                    conversation_entries(&project)
-                        .into_iter()
-                        .rev()
-                        .find(|entry| {
-                            entry["type"] == "user"
-                                && entry["message"]["content"].to_string().contains(prompt)
-                        })
-                {
-                    break entry;
-                }
-                tokio::time::sleep(Duration::from_millis(25)).await;
-            }
+        let entry = until(project.bound(), "user turn Claude records", || {
+            conversation_entries(&project)
+                .into_iter()
+                .rev()
+                .find(|entry| {
+                    entry["type"] == "user"
+                        && entry["message"]["content"].to_string().contains(prompt)
+                })
         })
-        .await
-        .expect("Claude records its user turn");
+        .await;
         assert_eq!(entry["permissionMode"], expected);
         let current = entry["sessionId"].as_str().unwrap();
         if let Some(session) = &session {

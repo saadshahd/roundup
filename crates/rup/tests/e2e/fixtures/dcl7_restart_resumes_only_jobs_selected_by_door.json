@@ -94,6 +94,15 @@
       "response": {
         "content": "Noted."
       }
+    },
+    {
+      "match": {
+        "userMessage": "roundup quit and ended your last turn",
+        "hasToolResult": false
+      },
+      "response": {
+        "content": "Finished."
+      }
     }
   ]
 }
