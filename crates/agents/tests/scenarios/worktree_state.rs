@@ -326,7 +326,6 @@ async fn g4_the_configured_check_keeps_its_lifetime_beyond_app_git_waits() {
 }
 
 #[tokio::test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn d9_reopening_with_parked_git_preserves_unfinished_provisioning() {
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
@@ -367,9 +366,8 @@ async fn d9_reopening_with_parked_git_preserves_unfinished_provisioning() {
     let dir = f.dir.path().join(".roundup");
     let bin = f.dir.path().join("fake-claude").display().to_string();
     let bus = f.bus.clone();
-    let reopened = tokio::task::spawn_blocking(move || {
-        crate::common::open_in_with_git(&dir, &bus, &bin, holder)
-    });
+    let reopened = agents::lane::unlaned()
+        .joined(move || crate::common::open_in_with_git(&dir, &bus, &bin, holder));
     let (agents, terminals) = tokio::time::timeout(Duration::from_secs(8), reopened)
         .await
         .expect("recovery must not hold Project opening indefinitely")

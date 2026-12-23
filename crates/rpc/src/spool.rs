@@ -79,13 +79,14 @@ pub fn locked(queue: &Path) -> io::Result<fs::File> {
     Ok(lock)
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub fn lock_within(file: &fs::File) -> io::Result<()> {
     let waiter = file.try_clone()?;
     let (sent, answer) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = sent.send(flock(&waiter, FlockOperation::LockExclusive));
-    });
+    std::thread::Builder::new()
+        .name("spool-lock".into())
+        .spawn(move || {
+            let _ = sent.send(flock(&waiter, FlockOperation::LockExclusive));
+        })?;
     match answer.recv_timeout(LOCK_BOUND) {
         Ok(locked) => locked.map_err(io::Error::from),
         Err(_) => Err(io::Error::new(

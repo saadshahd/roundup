@@ -30,7 +30,6 @@ impl Agents {
         Ok((busy, recorded))
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn adoptable(&self, ctx: &Ctx) -> Result<Vec<Adoptable>, RpcError> {
         if ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(
@@ -39,12 +38,12 @@ impl Agents {
         }
         let (busy, recorded) = self.adoption_claims().await?;
         let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
-        tokio::task::spawn_blocking(move || git.adoptable(&project, &busy, &recorded))
+        crate::lane::unlaned()
+            .joined(move || git.adoptable(&project, &busy, &recorded))
             .await
             .map_err(RpcError::internal)?
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn adopt(&self, ctx: &Ctx, params: AdoptParams) -> Result<RailNode, RpcError> {
         if ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden("an Extension may not adopt a worktree"));
@@ -56,12 +55,13 @@ impl Agents {
         } = params;
         let (busy, recorded) = self.adoption_claims().await?;
         let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
-        let checked = tokio::task::spawn_blocking({
-            let path = PathBuf::from(&path);
-            move || git.adopt_check(&project, &path, &branch, &busy, &recorded)
-        })
-        .await
-        .map_err(RpcError::internal)??;
+        let checked = crate::lane::unlaned()
+            .joined({
+                let path = PathBuf::from(&path);
+                move || git.adopt_check(&project, &path, &branch, &busy, &recorded)
+            })
+            .await
+            .map_err(RpcError::internal)??;
         let spawn: contracts::agent::SpawnParams = serde_json::from_value(serde_json::json!({
             "cwd": checked.path.to_string_lossy(),
             "prompt": null,

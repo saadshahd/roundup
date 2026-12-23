@@ -151,7 +151,6 @@ async fn a2703a_prompt_errors_use_rail_names() {
     assert!(!gone.to_string().contains("8013"));
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn plugin_on(
     watched: &Watched,
     replies: Vec<&'static str>,
@@ -176,7 +175,7 @@ fn plugin_on(
     let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
     let taken = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let count = taken.clone();
-    std::thread::spawn(move || {
+    crate::lane::thread("test", move || {
         for reply in replies {
             let Ok((stream, _)) = listener.accept() else {
                 return;
@@ -188,7 +187,8 @@ fn plugin_on(
                 .unwrap();
             (&stream).write_all(reply.as_bytes()).unwrap();
         }
-    });
+    })
+    .unwrap();
     (socket, taken)
 }
 

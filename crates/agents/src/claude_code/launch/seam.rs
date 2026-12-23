@@ -68,7 +68,6 @@ impl Launcher {
         Ok(command)
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn launch_on(
         &self,
         request: &Request<'_>,
@@ -99,23 +98,24 @@ impl Launcher {
             None => profile(Role::Agent).bundled_plugins,
             Some(lean) => profile(if lean.scout { Role::Scout } else { role }).bundled_plugins,
         };
-        let command = tokio::task::spawn_blocking(move || {
-            launcher.command_on(&Request {
-                folders: Folders {
-                    project: &project,
-                    data: &data,
-                    adopted: adopted.as_deref(),
-                },
-                id: &id,
-                attempt: &attempt,
-                cwd: &cwd,
-                resume: resume.as_deref(),
-                role,
-                facts: &pair,
+        let command = crate::lane::unlaned()
+            .joined(move || {
+                launcher.command_on(&Request {
+                    folders: Folders {
+                        project: &project,
+                        data: &data,
+                        adopted: adopted.as_deref(),
+                    },
+                    id: &id,
+                    attempt: &attempt,
+                    cwd: &cwd,
+                    resume: resume.as_deref(),
+                    role,
+                    facts: &pair,
+                })
             })
-        })
-        .await
-        .map_err(RpcError::internal)??;
+            .await
+            .map_err(RpcError::internal)??;
         let mut argv = std::iter::once(command.get_program())
             .chain(command.get_args())
             .map(|arg| arg.to_string_lossy().into_owned())
@@ -145,7 +145,6 @@ impl Launcher {
         Ok((argv, env, unset))
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn bundle(
         &self,
         folders: Folders<'_>,
@@ -159,7 +158,8 @@ impl Launcher {
             .plugins
             .get_or_try_init(|| async {
                 let dir = data.clone();
-                let plugins = tokio::task::spawn_blocking(move || plugins::materialize(&dir))
+                let plugins = crate::lane::unlaned()
+                    .joined(move || plugins::materialize(&dir))
                     .await
                     .map_err(RpcError::internal)?
                     .map_err(RpcError::internal)?;
