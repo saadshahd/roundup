@@ -1,14 +1,14 @@
-import { createEffect, createSignal, type Accessor } from "solid-js";
+import { createEffect, createStore, type Accessor } from "solid-js";
 
-const [count, setCount] = createSignal(0);
+const [surfaces, setSurfaces] = createStore({ count: 0 });
 
-export const surfaceOpen = (): boolean => count() > 0;
+export const surfaceOpen = (): boolean => surfaces.count > 0;
 
 export const trackSurface = (open: Accessor<boolean>): void => {
   createEffect(open, (opened) => {
     if (!opened) return;
-    setCount((value) => value + 1);
+    setSurfaces((state) => { state.count += 1; });
 
-    return () => setCount((value) => value - 1);
+    return () => setSurfaces((state) => { state.count -= 1; });
   });
 };
