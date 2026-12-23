@@ -741,7 +741,7 @@ describe("JR26", () => {
 	it("jr26_a_drop_arrives_as_the_extensions_click", async () => {
 		type Dollar = Parameters<typeof register>[2];
 
-		type Hook = (dollar: Dollar, frame: { id?: number; event?: string; answer?: string | null; action?: string; args?: { selected?: boolean; card?: string; column?: string } }) => Promise<Said | void>;
+		type Hook = (dollar: Dollar, frame: never) => Promise<Said | void>;
 
 		const exec = writing();
 		const $: Dollar = { settings: { get: async () => ({ site: ACCESS.site, email: ACCESS.email, projectKey: ACCESS.projectKey }), secret: async () => ACCESS.apiToken }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }), worktreeState: async () => ({}) }, todos: TODOS, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
@@ -750,8 +750,10 @@ describe("JR26", () => {
 
 		vi.stubGlobal("fetch", exec);
 		register(Object.assign(on, { show: async () => {} }), null, $);
-		await hooks.get("action")?.($, { action: "", args: { selected: true } });
-		await hooks.get("click")?.($, { action: "jira.drop", args: { selected: true, card: "card-A-1", column: "progress" } });
+		// SAFETY: the double stores every hook as taking `never`; each frame is the shape that hook reads.
+		await hooks.get("action")?.($, { action: "", args: { selected: true } } as never);
+		// SAFETY: as above, a click frame carries the action and args the click hook reads.
+		await hooks.get("click")?.($, { action: "jira.drop", args: { selected: true, card: "card-A-1", column: "progress" } } as never);
 
 		expect(exec.calls.filter((call) => call.startsWith("move"))).toEqual(["move A-1 Doing"]);
 	});
