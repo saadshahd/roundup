@@ -92,9 +92,16 @@ async fn eo2c_a_message_resent_after_a_restart_is_one_message() {
 
 #[tokio::test]
 async fn eo2c_a_resend_after_a_restart_with_no_saved_row_runs_as_a_new_call() {
-    let mut run = child_run::Run::start().await;
+    let mut run = child_run::Run::start_with(|project| {
+        let core_tmp = project.join("core-tmp");
+        std::fs::create_dir_all(&core_tmp).unwrap();
+        std::fs::write(core_tmp.join("herdr-core-persist"), "").unwrap();
+        std::fs::write(project.join("order-submit"), "").unwrap();
+    })
+    .await;
     working(&run).await;
     restarted(&mut run).await;
+    working(&run).await;
     let prompt = json!({"id":run.child,"text":TEXT});
     let again = run.user.request("agent.prompt", &prompt).await.unwrap();
     assert_eq!(again["waiting"], true, "{again}");
