@@ -7,7 +7,7 @@ use contracts::agent::RailNode;
 use serde_json::json;
 
 use crate::a8473e::end_of;
-use crate::common::{Fixture, until_file};
+use crate::common::{Fixture, until_file, until_holds};
 use crate::resume::CONVERSATION;
 
 const CLAUDE: &str = "G=$(git rev-parse --path-format=absolute --git-common-dir)\n\
@@ -170,13 +170,7 @@ async fn sf12118a_the_adopter_ending_releases_the_folder_after_the_creator_row_i
 
     std::fs::write(f.dir.path().join(".git/end"), "").unwrap();
     end_of(&mut f, &b.id).await;
-    tokio::time::timeout(Duration::from_secs(20), async {
-        while folder.exists() {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .unwrap();
+    until_holds("the adopter's folder is released", || !folder.exists()).await;
 
     assert!(!git(f.dir.path(), &["worktree", "list"]).contains(folder.to_str().unwrap()));
     assert!(!git(f.dir.path(), &["for-each-ref", "refs/heads"]).contains("refs/heads/shared"));
