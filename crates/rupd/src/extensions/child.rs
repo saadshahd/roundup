@@ -1,6 +1,7 @@
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::ffi::OsStr;
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -51,12 +52,39 @@ pub(super) struct Child {
     deciding: Mutex<HashMap<String, Deciding>>,
     next: AtomicU64,
     stop: Notify,
-    gone: tokio::sync::watch::Sender<bool>,
+    gone: tokio::sync::watch::Sender<Option<Exit>>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Exit {
+    Code(i32),
+    Signal(i32),
+    Unknown,
+}
+
+impl From<std::process::ExitStatus> for Exit {
+    fn from(status: std::process::ExitStatus) -> Self {
+        match (status.code(), status.signal()) {
+            (Some(code), _) => Self::Code(code),
+            (None, Some(signal)) => Self::Signal(signal),
+            (None, None) => Self::Unknown,
+        }
+    }
+}
+
+impl std::fmt::Display for Exit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Code(code) => write!(f, "exited ({code})"),
+            Self::Signal(signal) => write!(f, "was killed (signal {signal})"),
+            Self::Unknown => write!(f, "ended"),
+        }
+    }
 }
 
 pub(super) struct Ended {
     pub in_flight: usize,
-    pub code: Option<i32>,
+    pub exit: Exit,
 }
 
 pub(super) struct Started {
@@ -91,12 +119,10 @@ impl Child {
             .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()?;
+        let log = log.and_then(fresh_log);
+        let mut last_line = log.as_ref().and_then(|file| file.try_clone().ok());
         if let Some(stderr) = process.stderr.take() {
-            let file = log.and_then(|path| {
-                std::fs::create_dir_all(path.parent()?).ok()?;
-                std::fs::File::create(path).ok()
-            });
-            tokio::spawn(keep_log(stderr, file));
+            tokio::spawn(keep_log(stderr, log));
         }
         let stdin = process
             .stdin
@@ -113,7 +139,7 @@ impl Child {
             deciding: Mutex::default(),
             next: AtomicU64::new(1),
             stop: Notify::new(),
-            gone: tokio::sync::watch::channel(false).0,
+            gone: tokio::sync::watch::channel(None).0,
         });
         let (registered_tx, registered) = oneshot::channel();
         let (calls_tx, calls) = mpsc::unbounded_channel();
@@ -158,16 +184,20 @@ impl Child {
                     Err(err) => driven.refuse_malformed_show(&line, &err).await,
                 }
             }
-            let code = match tokio::time::timeout(EXIT_WAIT, process.wait()).await {
-                Ok(Ok(status)) => status.code(),
+            let exit = match tokio::time::timeout(EXIT_WAIT, process.wait()).await {
+                Ok(Ok(status)) => Exit::from(status),
                 _ => {
                     let _ = process.kill().await;
-                    None
+                    Exit::Unknown
                 }
             };
+            if let (Exit::Signal(_), Some(log)) = (exit, last_line.as_mut()) {
+                use std::io::Write;
+                let _ = writeln!(log, "roundup: the process {exit}");
+            }
+            driven.gone.send_replace(Some(exit));
             let in_flight = std::mem::take(&mut *driven.pending.lock()).len();
-            driven.gone.send_replace(true);
-            let _ = ended_tx.send(Ended { in_flight, code });
+            let _ = ended_tx.send(Ended { in_flight, exit });
         });
         Ok(Started {
             child,
@@ -399,18 +429,33 @@ impl Child {
         self.stop.notify_one();
     }
 
+    pub(super) async fn exit(&self) -> Exit {
+        let mut gone = self.gone.subscribe();
+        let ended = tokio::time::timeout(EXIT_WAIT * 2, gone.wait_for(Option::is_some)).await;
+        match ended {
+            Ok(Ok(exit)) => exit.unwrap_or(Exit::Unknown),
+            _ => Exit::Unknown,
+        }
+    }
+
     pub(super) async fn end(&self, reason: StopReason) {
         let _ = self.send(&ToExtension::Stop { reason }).await;
         let _ = self.stdin.lock().await.shutdown().await;
         let mut gone = self.gone.subscribe();
-        if tokio::time::timeout(GRACE, gone.wait_for(|gone| *gone))
+        if tokio::time::timeout(GRACE, gone.wait_for(Option::is_some))
             .await
             .is_err()
         {
             self.stop();
-            let _ = gone.wait_for(|gone| *gone).await;
+            let _ = gone.wait_for(Option::is_some).await;
         }
     }
+}
+
+fn fresh_log(path: &Path) -> Option<std::fs::File> {
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    std::fs::File::create(path).ok()?;
+    std::fs::OpenOptions::new().append(true).open(path).ok()
 }
 
 async fn keep_log(mut stderr: tokio::process::ChildStderr, mut file: Option<std::fs::File>) {
