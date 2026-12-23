@@ -29,6 +29,11 @@ Each line is a choice in `crates/rupd` that the code cannot explain by itself.
 - A removal removes ancestors first, because their default cascades may already remove explicit descendants.
 - Stores subscribe their watchers to the Bus at `open`, so no Event before `serve` is lost.
 - A release of a test gate is rechecked on each change of its folder, so one made before the watch is seen.
+- Each Agent's Spool lines apply in `seq` order with a worker of its own, so a slow report holds no other Agent's; a line leaves only once a Daemon answered it with a result, since another Project's Daemon may own the Agent, and the Mark makes a replay a no-op.
+- A `not_found` drops a Spool line only when its code names that Agent and a Rail that lists nodes holds none or lists it done; an empty Rail or no answer may still be starting.
+- A refused line is retried ever less often, since each try costs a reply and a Rail read, and a slow repair read catches a dropped filesystem event.
+- Before the first line makes the queue its nearest existing parent is watched, and a socket path that fails to bind gets no drain.
+- Only `agent.signal` takes a `report` id that moves the Mark; the Message methods' `report` is another thing.
 
 ### Files and processes
 
@@ -61,6 +66,8 @@ Each line is a choice in `crates/rupd` that the code cannot explain by itself.
 - `daemon.ping` writes only the fingerprint, since the method list made each round trip parse 2.7 KB.
 - A plain Agent id is resolved without reading the Rail.
 - A read of the database runs on the blocking pool, so a busy database stalls neither the runtime nor another Agent's report.
+- Only a method the route table knows is counted, so a stream of made-up names grows nothing.
+- A stalled Door shows its stall on its row and is sent no Message about it.
 
 ### Reach and safety
 
@@ -82,6 +89,11 @@ Each line is a choice in `crates/rupd` that the code cannot explain by itself.
 - Global preferences live beside `projects/`, never in one Project's database.
 - The Daemon repeats the App's bundle identifier to find the App's data folder.
 - Bundled Extensions are never looked for in a checkout, or every test Daemon under `target/` would load them.
+- A child's Terminal keystrokes that claim `user` never become the user's answer.
+- Run target and actor guards come before any Message evidence is read.
+- A Machine's bridge is the user's own `ssh` running `socat`, never `ssh -R`; it holds no queue, and it acks a line only after the Daemon answered, so a refused one stays in the machine's Spool.
+- A bridge is up once a connect is quiet for `SETTLE` by this Mac's clock, and a link that carried anything resets the backoff, so one that keeps dying mid-drain does not back off.
+- A live call of a machine has its own connection, so its identity and events stay its own, and it is answered with an error when the Daemon is away, so the caller never hangs.
 
 ### Tests
 

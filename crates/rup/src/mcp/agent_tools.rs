@@ -1,7 +1,5 @@
-//! The tools whose input the shim fills or reshapes, each built beside its reason.
 use super::*;
 
-/// E4: `agent.context` takes `{id}`; the shim fills it, so the Agent's tool takes no input.
 pub(super) fn agent_context() -> Offered {
     Offered {
         input: Input::OwnId,
@@ -12,7 +10,6 @@ pub(super) fn agent_context() -> Offered {
     }
 }
 
-/// B20: `agent.digest` takes `{id}`; the shim fills it, so a Door's tool takes no input.
 pub(super) fn agent_digest() -> Offered {
     Offered {
         input: Input::OwnId,
@@ -23,7 +20,6 @@ pub(super) fn agent_digest() -> Offered {
     }
 }
 
-/// B41, B56a: ask to be woken when named Agents finish, or after a deadline. The caller is the Agent itself, so `id` is not a parameter.
 pub(super) fn agent_wake() -> Offered {
     offered::<agent::WakeParams>(
         "agent.wake",
@@ -38,7 +34,6 @@ pub(super) fn todo_list() -> Offered {
     )
 }
 
-/// A8646a: the parent's one call per report from a child with a pin, named as the spec names it.
 pub(super) fn agent_check_report() -> Offered {
     Offered {
         tool: Tool::new(
@@ -50,8 +45,6 @@ pub(super) fn agent_check_report() -> Offered {
     }
 }
 
-/// O4, U2773c: the shim fixes the target to the caller's own id while preserving
-/// the Order and optional captured base.
 pub(super) fn agent_set_order() -> Offered {
     with_own_id::<agent::SetOrderParams>(
         "agent.setOrder",
@@ -60,8 +53,6 @@ pub(super) fn agent_set_order() -> Offered {
     )
 }
 
-/// M5159b: a Door's rewind of its children through each provider's own rewind. The shim fills `id`
-/// with the Door's own id.
 pub(super) fn workstream_rewind() -> Offered {
     with_own_id::<workstream::RewindParams>(
         "workstream.rewind",
@@ -70,8 +61,6 @@ pub(super) fn workstream_rewind() -> Offered {
     )
 }
 
-/// SCL8673a: a settled Workstream's Door clears its finished children in one call. The shim fills
-/// `id` with the Door's own id.
 pub(super) fn workstream_clear_finished() -> Offered {
     with_own_id::<workstream::ClearFinishedParams>(
         "workstream.clear_finished",
@@ -98,12 +87,10 @@ fn spawn_description() -> &'static str {
     })
 }
 
-/// F3, A26: the tool every Agent is offered; its child sits under it.
 pub(super) fn agent_spawn() -> Offered {
     offered::<agent::SpawnParams>("agent.spawn", spawn_description())
 }
 
-/// LC7: the names a Door may give a child, by kind.
 pub(super) fn agent_extras() -> Offered {
     Offered {
         ..offered_without_params(
@@ -113,7 +100,6 @@ pub(super) fn agent_extras() -> Offered {
     }
 }
 
-/// LC8: add extras to a running child.
 pub(super) fn agent_extras_add() -> Offered {
     Offered {
         ..offered::<agent::ExtrasAddParams>(
@@ -123,7 +109,6 @@ pub(super) fn agent_extras_add() -> Offered {
     }
 }
 
-/// U5531a: the id names the child, never the caller.
 pub(super) fn agent_set_visibility() -> Offered {
     let mut offer = offered::<agent::SetVisibilityParams>(
         "agent.setVisibility",

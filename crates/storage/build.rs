@@ -1,5 +1,4 @@
-#![allow(clippy::disallowed_methods)] // a build script reads cargo's variables, not the Daemon's
-//! N21: every `migrations/project/<NNNN>-<name>.sql` is a Project migration after the frozen head.
+#![allow(clippy::disallowed_methods)]
 use std::{env, error::Error, fs, path::Path, path::PathBuf};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -47,7 +46,6 @@ fn main() -> Result<(), Box<dyn Error>> {
 use rusqlite::Connection;
 use rusqlite_migration::{M, Migrations};
 
-/// The frozen head of `storage.rs`, in order.
 const HEAD: [&str; 10] = [
     "migrations/001/up.sql",
     "../agents/migrations/003/up.sql",
@@ -65,7 +63,6 @@ const PLACEHOLDER_ID: &str = "00000000000000000000000000000001";
 
 const SHORTEST_DROPPED_ZERO_RUN: usize = 32;
 
-/// R3696c: a fresh `project.db` is copied from this migrated image, not replayed through every migration.
 fn fresh_image(root: &Path, dir: &Path, added: &[String]) -> Result<(), Box<dyn Error>> {
     let mut sources = Vec::new();
     for path in HEAD
@@ -82,7 +79,6 @@ fn fresh_image(root: &Path, dir: &Path, added: &[String]) -> Result<(), Box<dyn 
         let _ = fs::remove_file(f);
     }
     let mut db = Connection::open(&work)?;
-    // DV2: 8 KiB pages halve publication write calls; build them here to avoid runtime VACUUM.
     db.pragma_update(None, "page_size", 8192)?;
     let migrations: Vec<M> = sources.iter().map(|s| M::up(s)).collect();
     Migrations::new(migrations).to_latest(&mut db)?;
@@ -91,7 +87,6 @@ fn fresh_image(root: &Path, dir: &Path, added: &[String]) -> Result<(), Box<dyn 
         .to_str()
         .ok_or_else(|| format!("{}: the image path is not UTF-8", image.display()))?;
     db.execute("VACUUM INTO ?1", [image_path])?;
-    // The WAL mode is kept in the file, so `storage::open` finds it set and writes nothing.
     let image_db = Connection::open(&image)?;
     image_db.pragma_update(None, "journal_mode", "WAL")?;
     drop(image_db);

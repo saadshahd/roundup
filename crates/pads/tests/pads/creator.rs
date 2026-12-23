@@ -13,7 +13,6 @@ async fn lh19_a_pad_keeps_its_creator() {
         read["creator"],
         json!({"kind": "agent", "id": "a", "parent": null})
     );
-    // Another Actor's edit and a read of the list leave the creator alone.
     rig.ok(
         &agent("b"),
         "pad.write",
@@ -31,6 +30,5 @@ async fn lh19_a_pad_keeps_its_creator() {
             .clone()
     };
     assert_eq!(by("notes")["creator"]["id"], "a");
-    // A Pad from before the creator was kept reads as the user's.
     assert_eq!(by("older")["creator"]["kind"], "user");
 }
