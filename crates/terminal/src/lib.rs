@@ -384,9 +384,9 @@ impl Terminals {
         self
     }
 
-    pub fn with_exit_hold<Held>(mut self, hold: impl Fn() -> Held + Send + Sync + 'static) -> Self
+    pub fn with_exit_hold<Fut>(mut self, hold: impl Fn() -> Fut + Send + Sync + 'static) -> Self
     where
-        Held: std::future::Future<Output = ()> + Send + 'static,
+        Fut: std::future::Future<Output = ()> + Send + 'static,
     {
         self.exit_hold = Some(Arc::new(move || Box::pin(hold())));
         self
