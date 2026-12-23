@@ -421,7 +421,7 @@ fn pv11667c_a_status_event_leaves_after_the_view_holds_its_status() {
 }
 
 #[test]
-fn pv11667c_a_write_that_finds_a_lock_held_is_still_published() {
+fn pv11667c_a_write_that_finds_a_lock_taken_is_still_published() {
     let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
     let id = running_agent(&shared, None);
     let round = std::sync::Barrier::new(4);
