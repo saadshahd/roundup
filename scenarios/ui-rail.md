@@ -179,7 +179,7 @@ Tests (`u149_`, Vitest against the fake App): the fixture renders its rectangle,
 - Loading, focusing and leaving the Drawing write nothing: the stored text stays the Mermaid source byte-for-byte (`u7416a_an_unedited_mermaid_block_keeps_its_source_byte_for_byte`). The user's first edit stores the full Excalidraw scene as U149's single `pad.write`, replacing only that block (`u7416a_the_first_edit_stores_the_full_scene_in_one_write`).
 - A body that is neither a scene, a skeleton nor Mermaid the converter accepts shows the block's text and exactly one error line, "This file is not an Excalidraw scene. Choose another." (`apps/desktop/src/pads/copy.ts`, `notAnExcalidrawScene`), never a blank canvas; the rest of the Pad edits and leaving writes nothing for it (`u7416a_a_malformed_block_shows_the_not_a_scene_line_never_a_blank_canvas`).
 - The converter loads only with a Drawing whose body is Mermaid; a Pad without one, and a Drawing holding JSON, never request it, and rule 7 holds (`u7416a_the_converter_loads_only_for_a_mermaid_body`).
-- A Mermaid Drawing is Pad text, so P5, P6 and P7 carry it byte-exact (`crates/rup/tests/mcp.rs`, Rust case `u7416a_a_mermaid_drawing_written_through_the_tools_is_stored_byte_exact`).
+- A Mermaid Drawing is Pad text, so P5, P6 and P7 carry it byte-exact (`crates/rup/tests/mcp/byte_exact.rs`, Rust case `u7416a_a_mermaid_drawing_written_through_the_tools_is_stored_byte_exact`).
 
 Observer: isolated agent-browser at 1280 by 800 of a flowchart, a sequence diagram and a malformed block, in dark. Drawings show clean until Edit (#7414). Owns `apps/desktop/src/pads/**` and the desktop package and lock files. Moves: D2, D5, D6.
 
