@@ -107,6 +107,42 @@ async fn osr1_a_resume_after_a_roundup_stop_tells_the_agent_to_go_on() {
     }
 }
 
+#[tokio::test]
+async fn osr4_a_resume_after_a_daemon_restart_still_tells_the_agent_to_go_on() {
+    for (by, told) in [
+        (EndedBy::AppQuit, true),
+        (EndedBy::DaemonRestart, true),
+        (EndedBy::Guard, true),
+        (EndedBy::Idle, true),
+        (EndedBy::UserStop, false),
+        (EndedBy::AgentExit, false),
+        (EndedBy::HostDied, false),
+    ] {
+        let mut f = Fixture::running(PROGRAM);
+        let id = ended_by(&mut f, by).await;
+        let f = f.reopen();
+        let typed = resumed_typed(f, &id, told).await;
+        assert_eq!(typed.contains(LINE), told, "{by:?}: {typed}");
+    }
+
+    let mut f = Fixture::running(PROGRAM);
+    let id = ended_by(&mut f, EndedBy::AppQuit).await;
+    let before = f.attempt(&id).await;
+    let f = Arc::new(f);
+    let resuming = {
+        let (f, id) = (Arc::clone(&f), id.clone());
+        tokio::spawn(async move { f.call("agent.resume", json!({"id": id})).await })
+    };
+    f.until_attempt_changed(&id, &before).await;
+    f.session_start(&id, CONVERSATION, "resume").await.unwrap();
+    crate::steer::until_typed(&f, first_paste().len()).await;
+    crate::steer::signal(&f, &id, "UserPromptSubmit").await;
+    resuming.await.unwrap().unwrap();
+    let f = Arc::into_inner(f).unwrap().reopen();
+    let typed = resumed_typed(f, &id, false).await;
+    assert!(!typed.contains(LINE), "stale Attempt's end: {typed}");
+}
+
 fn git(dir: &std::path::Path, args: &[&str]) -> String {
     let out = std::process::Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])

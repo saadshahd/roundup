@@ -176,12 +176,14 @@ impl Agents {
 
     fn ended_by_roundup(&self, id: &str) -> bool {
         use contracts::agent::EndedBy;
+        let stored = self.run_end(id).ok().flatten().map(|end| end.ended_by);
+        let ended_by = stored.or_else(|| match self.shared.runs().slot(id) {
+            Some(Slot::Running(run)) => run.ended_by(),
+            _ => None,
+        });
         matches!(
-            self.shared.runs().slot(id),
-            Some(Slot::Running(run)) if matches!(
-                run.ended_by(),
-                Some(EndedBy::AppQuit | EndedBy::DaemonRestart | EndedBy::Guard | EndedBy::Idle)
-            )
+            ended_by,
+            Some(EndedBy::AppQuit | EndedBy::DaemonRestart | EndedBy::Guard | EndedBy::Idle)
         )
     }
 
