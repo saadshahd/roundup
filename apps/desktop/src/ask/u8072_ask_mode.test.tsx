@@ -7,6 +7,7 @@ import { ConnectedProjectContext } from "../state/connectedProject";
 import { ExtensionCentre } from "../extensions/Panel";
 import { createFakeApp } from "../testing/fakeApp";
 import { door, workstream } from "../testing/nodes";
+import { ToastHost } from "../testing/toastHost";
 import { mountAskBar, input, openAsk, press } from "./askFixture";
 
 afterEach(cleanup);
@@ -30,6 +31,7 @@ const setup = async (granted: Capability[] = ["asks"], tree: RailNode[] = [door(
   const mounted = await mountAskBar([], null, tree, false, `/ask-${crypto.randomUUID()}`, false, () => true, routing);
 
   mounted.app.handlers["extension.capabilities"] = () => tree.flatMap(node => node.kind === "extension" ? [{ dir: node.id.slice(4), name: node.name, asked: [], granted: node.name === "hum" ? granted : [], waiting: [], switch: false }] : []);
+  mounted.app.handlers["action.list"] = () => [];
   mounted.app.handlers["panel.read"] = () => panel;
   mounted.app.handlers["panel.click"] = () => null;
 
@@ -103,7 +105,7 @@ const mountPanel = async (draft?: string) => {
   const mounted = await setup(["asks"], [door("lead", "idle", "idle", { name: "lead" }), mode("hum")]);
   const { connected } = mounted;
 
-  render(() => <ConnectedProjectContext value={connected}><ExtensionCentre /></ConnectedProjectContext>);
+  render(() => <ToastHost><ConnectedProjectContext value={connected}><ExtensionCentre /></ConnectedProjectContext></ToastHost>);
   connected.rail.select("ext:/hum");
 
   if (draft !== undefined) {

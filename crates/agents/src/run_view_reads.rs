@@ -24,6 +24,10 @@ impl Agents {
         }
     }
 
+    pub fn status_of(&self, id: &str) -> Option<Status> {
+        self.shared.node(id).ok()?.status().cloned()
+    }
+
     pub fn compactions_revision(&self) -> u64 {
         self.shared
             .rail_view

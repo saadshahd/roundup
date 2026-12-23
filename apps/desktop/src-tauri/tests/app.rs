@@ -433,7 +433,9 @@ fn worktree_git_fixture(command: &str) -> Fixture {
     std::fs::write(&fake, format!("#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile [ -d '{}' ]; do sleep 0.1; done\n", fx.dir.path().display())).unwrap();
     std::fs::set_permissions(fake, std::fs::Permissions::from_mode(0o755)).unwrap();
     for args in [
-        vec!["init", "-q", "-b", "main", "--ref-format=reftable"],
+        vec!["init", "-q", "-b", "main"],
+        vec!["config", "core.repositoryFormatVersion", "1"],
+        vec!["config", "extensions.partialClone", "origin"],
         vec!["config", "user.email", "roundup@example.com"],
         vec!["config", "user.name", "roundup"],
         vec!["commit", "--allow-empty", "-q", "-m", "init"],
