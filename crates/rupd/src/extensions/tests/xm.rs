@@ -879,3 +879,28 @@ async fn xm28_an_installed_off_extension_without_settings_has_a_page_and_a_switc
     .unwrap();
     assert!(host.settings(&fx.daemon, "needs-me").unwrap().on);
 }
+
+#[tokio::test]
+async fn ed11a_a_changed_module_reloads_the_bundled_extension() {
+    let fx = with(|_| {}).await;
+    let bundled = tempfile::tempdir().unwrap();
+    let folder = bundled.path().join("really");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("rup-extension.json"),
+        json!({"name": "really", "module": "index.mjs", "permissions": [], "version": "0.3.0"})
+            .to_string(),
+    )
+    .unwrap();
+    std::fs::write(folder.join("index.mjs"), "export function register() {}").unwrap();
+    let host = host_with_bundle(&fx, bundled.path());
+    let before = host.discover()["really"].1.clone();
+    assert_eq!(host.discover()["really"].1, before);
+
+    std::fs::write(
+        folder.join("index.mjs"),
+        "export function register() { return 1; }",
+    )
+    .unwrap();
+    assert_ne!(host.discover()["really"].1, before);
+}

@@ -469,6 +469,21 @@ mod decide_tests {
             let state: Value = serde_json::from_str(&requests[0].state).unwrap();
             assert_eq!(state["closing"], text);
             assert_eq!(fixture.calls.load(Ordering::SeqCst), 0, "{text}");
+            if text == "Here is what you asked for." {
+                let frame = json!({
+                    "id": "d1",
+                    "point": "stopJudge",
+                    "state": requests[0].state,
+                    "questions": requests[0].questions,
+                });
+                let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../extensions/really/test/frames/stop-no-question-sentence.json");
+                let body = format!("{}\n", serde_json::to_string_pretty(&frame).unwrap());
+                if std::fs::read_to_string(&path).ok().as_deref() != Some(body.as_str()) {
+                    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                    std::fs::write(&path, body).unwrap();
+                }
+            }
         }
     }
 
