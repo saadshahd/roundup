@@ -244,7 +244,7 @@ pub(crate) fn open_naming(path: &Path) -> rusqlite::Result<rusqlite::Connection>
             .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
     }
     let db = rusqlite::Connection::open(path)?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS naming (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_renaming INTEGER NOT NULL, naming_guide TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sharing (id INTEGER PRIMARY KEY CHECK(id = 1), relay TEXT NOT NULL); CREATE TABLE IF NOT EXISTS engines_off (engine TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS engine_starts (engine TEXT NOT NULL, at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS reporting (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_reports INTEGER NOT NULL)")?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS naming (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_renaming INTEGER NOT NULL, naming_guide TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sharing (id INTEGER PRIMARY KEY CHECK(id = 1), relay TEXT NOT NULL); CREATE TABLE IF NOT EXISTS engines_off (engine TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS engines_order (pos INTEGER PRIMARY KEY, engine TEXT NOT NULL); CREATE TABLE IF NOT EXISTS engine_starts (engine TEXT NOT NULL, at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS reporting (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_reports INTEGER NOT NULL)")?;
     Ok(db)
 }
 
@@ -344,6 +344,27 @@ pub(crate) fn write_engine_off(
         db.execute("DELETE FROM engines_off WHERE engine = ?1", [engine])?;
     }
     Ok(())
+}
+
+pub(crate) fn read_engine_order(db: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
+    db.prepare("SELECT engine FROM engines_order ORDER BY pos")?
+        .query_map([], |row| row.get(0))?
+        .collect()
+}
+
+pub(crate) fn write_engine_order(
+    db: &rusqlite::Connection,
+    order: &[String],
+) -> rusqlite::Result<()> {
+    let tx = db.unchecked_transaction()?;
+    tx.execute("DELETE FROM engines_order", [])?;
+    for (pos, engine) in order.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO engines_order VALUES (?1, ?2)",
+            rusqlite::params![pos as i64, engine],
+        )?;
+    }
+    tx.commit()
 }
 
 pub(crate) fn write_engine_start(

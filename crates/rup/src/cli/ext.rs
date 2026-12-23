@@ -14,9 +14,11 @@ Usage:
   rup ext add <npm|git|path> [--yes]
   rup ext update <extension> [--yes]
   rup ext remove <extension>
+  rup ext on <extension> [--yes]
+  rup ext off <extension>
   rup ext key <extension> <setting> [--stdin]
 
-`add` and `update` fetch to a staging folder and read the manifest only; nothing runs. They print the source, the version and the capabilities asked, and install after you answer y, or at once with `--yes`. An added Extension is off until you turn its switch on.
+`add` and `update` fetch to a staging folder and read the manifest only; nothing runs. They print the source, the version and the capabilities asked, and install after you answer y, or at once with `--yes`. An added Extension is off until you turn its switch on in Settings or with rup ext on.
 `key` prints `set` or `not set`; with `--stdin` it keeps the value read from standard input in the Keychain, and it is never read back.
 
 Example:
@@ -106,6 +108,10 @@ pub(super) async fn run(args: &[String]) -> ExitCode {
             commit(&client, json!({"source": source}), "extension.install", yes).await
         }
         ["update", dir] => commit(&client, json!({"dir": dir}), "extension.update", yes).await,
+        ["on", dir] => turn_on(&client, dir, yes).await,
+        ["off", dir] => call(&client, "extension.setOn", json!({"dir": dir, "on": false}))
+            .await
+            .map(|_| println!("off")),
         ["remove", dir] => call(&client, "extension.remove", json!({"dir": dir}))
             .await
             .map(|_| ()),
@@ -162,5 +168,39 @@ async fn commit(
     }
     let row = call(client, method, json!({"id": staged.get("id")})).await?;
     println!("{row:#}");
+    Ok(())
+}
+
+async fn turn_on(client: &rpc::Client, dir: &str, yes: bool) -> Result<(), ExitCode> {
+    let listed = call(client, "extension.capabilities", json!({})).await?;
+    let found = listed
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|row| row["dir"] == dir);
+    if let Some(row) = found {
+        let asked = row["asked"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default();
+        println!("{}\nasks: {asked}", row["name"].as_str().unwrap_or(dir));
+        if !yes {
+            eprint!("Turn on? [y/N] ");
+            let mut answer = String::new();
+            let said = std::io::stdin().read_line(&mut answer).is_ok()
+                && answer.trim().eq_ignore_ascii_case("y");
+            if !said {
+                eprintln!("rup: not turned on");
+                return Err(ExitCode::from(FAILED));
+            }
+        }
+    }
+    call(client, "extension.setOn", json!({"dir": dir, "on": true})).await?;
+    println!("on");
     Ok(())
 }

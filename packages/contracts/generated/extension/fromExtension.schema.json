@@ -372,6 +372,16 @@
               },
               "maxItems": 12
             },
+            "drop": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PanelAction"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "kind": {
               "type": "string",
               "const": "columns"

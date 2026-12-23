@@ -43,6 +43,10 @@ pub trait Wiring: Send + Sync {
 
     fn set_engine_off(&self, engine: &str, off: bool) -> Result<(), RpcError>;
 
+    fn engine_order(&self) -> Result<Vec<String>, RpcError>;
+
+    fn set_engine_order(&self, order: &[String]) -> Result<(), RpcError>;
+
     fn note_start(&self, engine: &str, at: i64) -> Result<(), RpcError>;
 
     fn starts_since(&self, since: i64) -> Result<Vec<(String, u32)>, RpcError>;
@@ -58,6 +62,7 @@ pub struct Quiet {
     inbox: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     todos: Option<Arc<dyn Fn(String, String) + Send + Sync>>,
     off: std::sync::Mutex<Vec<String>>,
+    order: std::sync::Mutex<Vec<String>>,
     starts: std::sync::Mutex<Vec<(String, i64)>>,
 }
 
@@ -150,6 +155,22 @@ impl Wiring for Quiet {
         if off {
             kept.push(engine.to_owned());
         }
+        Ok(())
+    }
+
+    fn engine_order(&self) -> Result<Vec<String>, RpcError> {
+        Ok(self
+            .order
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone())
+    }
+
+    fn set_engine_order(&self, order: &[String]) -> Result<(), RpcError> {
+        *self
+            .order
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = order.to_vec();
         Ok(())
     }
 

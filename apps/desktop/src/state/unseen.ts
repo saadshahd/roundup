@@ -65,7 +65,7 @@ export const createUnseen = (
       const node = nodes().find(node => node.id === event.data.id);
 
       if (node && BigInt(event.data.status.finished) <= finishes(node)) retainFinish(node.id, event.data.status);
-    }, { replay: true });
+    }, { replay: ["agent.status"] });
 
     onCleanup(stop);
   }
