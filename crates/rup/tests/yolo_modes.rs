@@ -1,8 +1,9 @@
 use crate::{daemon, doors, waiting};
 use contracts::{EventData, Kind};
 use doors::{conversation_entries, user_texts};
+use rupd::test_support::until;
 use serde_json::json;
-use waiting::{turn_done, until};
+use waiting::turn_done;
 
 #[tokio::test]
 async fn a2693a_real_claude_resumes_yolo_and_restarts_normal() {

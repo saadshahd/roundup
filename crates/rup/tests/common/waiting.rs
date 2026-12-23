@@ -2,19 +2,8 @@ use crate::daemon::{aimock, rail_tree_within};
 
 use contracts::Kind;
 
+use rupd::test_support::{until, until_async};
 use std::time::Duration;
-
-pub async fn until<T>(bound: Duration, what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
-    rupd::test_support::within(what, bound, async {
-        loop {
-            if let Some(found) = probe() {
-                return found;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-    })
-    .await
-}
 
 pub async fn idle(bound: Duration, client: &rpc::Client, id: &str) {
     until_async(bound, &format!("{id} idle"), || async {
@@ -27,22 +16,6 @@ pub async fn idle(bound: Duration, client: &rpc::Client, id: &str) {
             .then_some(())
     })
     .await;
-}
-
-pub async fn until_async<T>(
-    bound: Duration,
-    what: &str,
-    mut probe: impl AsyncFnMut() -> Option<T>,
-) -> T {
-    rupd::test_support::within(what, bound, async {
-        loop {
-            if let Some(found) = probe().await {
-                return found;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-    })
-    .await
 }
 
 pub async fn received(bound: Duration, model: &aimock::Model, needle: &str) {

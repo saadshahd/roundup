@@ -7,7 +7,7 @@ mod terminals;
 mod wake;
 
 use crate::daemon;
-use crate::waiting::{until, until_async};
+use rupd::test_support::{until, until_async};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;

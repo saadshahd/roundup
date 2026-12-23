@@ -1,5 +1,5 @@
 use crate::daemon;
-use crate::waiting::until;
+use rupd::test_support::until;
 use serde_json::{Value, json};
 use std::io::Write;
 use std::process::{Command, Stdio};

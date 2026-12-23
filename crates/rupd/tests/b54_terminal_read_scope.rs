@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rpc::Client;
+use rupd::test_support::until_async;
 use serde_json::{Value, json};
 
 const BOUND: Duration = Duration::from_secs(30);
@@ -117,21 +118,18 @@ impl World {
 
     async fn pane(&self, agent: &str) -> String {
         let id = self.terminal_of(agent).await;
-        tokio::time::timeout(BOUND, async {
-            loop {
-                let screen = self
-                    .user
-                    .request("terminal.screen", json!({"id":id}))
-                    .await
-                    .unwrap();
-                if screen.to_string().contains(&format!("WORD{agent}")) {
-                    return id.clone();
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
+        until_async(BOUND, "word printed in the pane", async || {
+            let screen = self
+                .user
+                .request("terminal.screen", json!({"id":id}))
+                .await
+                .unwrap();
+            screen
+                .to_string()
+                .contains(&format!("WORD{agent}"))
+                .then(|| id.clone())
         })
         .await
-        .expect("the pane printed its word")
     }
 
     fn typed(&self) -> String {
