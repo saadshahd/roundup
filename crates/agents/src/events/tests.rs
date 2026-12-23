@@ -73,7 +73,7 @@ async fn a2703a_errors_use_rail_names() {
             _ => {}
         }
         let error = if case == "channel" {
-            shared.channel_up(&Actor::user(), "7013").unwrap_err()
+            shared.channel_up(&Actor::user(), "7013").await.unwrap_err()
         } else {
             shared
                 .observe(

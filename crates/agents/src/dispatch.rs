@@ -496,7 +496,7 @@ impl Agents {
         let shared = &self.shared;
         {
             let NodeId { id } = p;
-            shared.channel_up(&ctx.actor, &id)?;
+            shared.channel_up(&ctx.actor, &id).await?;
             Ok(())
         }
     }
@@ -529,7 +529,7 @@ impl Agents {
                 payload,
                 report: _,
             } = p;
-            shared.follow_transcript(&id, &payload);
+            shared.follow_transcript(&id, &payload).await;
             let stop = payload.get("hook_event_name").and_then(|e| e.as_str()) == Some("Stop");
             let agy_stop = crate::agy::owns(&payload)
                 && payload.get("hookEventName").and_then(|e| e.as_str()) == Some("Stop");
