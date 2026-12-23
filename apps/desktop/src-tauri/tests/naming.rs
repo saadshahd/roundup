@@ -1,4 +1,3 @@
-//! Global preferences remain available before opening any Project.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

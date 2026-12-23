@@ -79,3 +79,10 @@ Each line is a choice in `crates/rup`, `native`, `pads`, `storage`, `rpc` or `pe
 - A frame's first byte is a mark no JSON line starts with, and a declared length above the cap is treated as a corrupt or hostile stream.
 - Response rows are staged in a bounded prefix, so a small object reserves only its actual size.
 - R16 observer runs keep the whole report in the append-only row before removing scratch output, and a ceiling miss is an observation, never retried into a pass.
+- The Event Bus holds its order lock across numbering and publishing, never across a storage write, so log order is live order and replay meets the live ring with no gap.
+- One thread at a time flushes kept Events, so a stalled write holds back no emit.
+- A replay of retained Events is queued under the append lock, so pruning cannot remove what was accepted.
+- A subscriber does not wait for numbers the log has pruned.
+- A module may answer with written JSON text, which spares a `Value` tree for a large reply.
+- A module that cannot tell its store's revision answers none, and the caller reads.
+- A handler's declared result may be another type when the answerer's wire bytes must stay as sent.
