@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::here;
 
 #[async_trait]
 impl Module for Agents {
@@ -68,8 +69,13 @@ impl Agents {
             ));
         }
         self.shared
-            .rail()
-            .set_alert_level(crate::rail::agent_id(&choice.id)?, choice.level)?;
+            .on_core(here!(), move |shared| {
+                shared
+                    .rail()
+                    .set_alert_level(crate::rail::agent_id(&choice.id)?, choice.level)
+                    .map_err(RpcError::from)
+            })
+            .await?;
         ctx.emit(EventData::RailChanged);
         Ok(())
     }
@@ -178,7 +184,14 @@ impl Agents {
             if let Some(ended) = shared.already_ended(&ctx.actor, &id)? {
                 return Ok(ended);
             }
-            let ci = shared.rail().ci_link(crate::rail::agent_id(&id)?)?;
+            let ci = {
+                let id = id.clone();
+                shared
+                    .on_core(here!(), move |shared| {
+                        Ok::<_, RpcError>(shared.rail().ci_link(crate::rail::agent_id(&id)?)?)
+                    })
+                    .await?
+            };
             if let Some(link) = ci {
                 self.stop_ci(ctx, &id, &link).await?;
                 return Ok(contracts::agent::StopReply::default());
@@ -418,17 +431,29 @@ impl Agents {
                 permission_mode,
             } = p;
             shared.guard_reach(&ctx.actor, &id, false)?;
-            let before = match shared.runs().slot(&id) {
-                Some(Slot::Running(run)) => Some(run.attempt().to_owned()),
-                _ => None,
+            let before = {
+                let id = id.clone();
+                shared
+                    .on_core(here!(), move |shared| match shared.runs().slot(&id) {
+                        Some(Slot::Running(run)) => Some(run.attempt().to_owned()),
+                        _ => None,
+                    })
+                    .await
             };
             let node = self
                 .resume_or_start_fresh(ctx, &id, mode, permission_mode)
                 .await?;
-            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id)
-                && before.as_deref() != Some(run.attempt())
             {
-                run.note_resumed_cold();
+                let id = id.clone();
+                shared
+                    .on_core(here!(), move |shared| {
+                        if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id)
+                            && before.as_deref() != Some(run.attempt())
+                        {
+                            run.note_resumed_cold();
+                        }
+                    })
+                    .await;
             }
             Self::touch_rail(ctx, &id)?;
             Ok(node)
@@ -595,10 +620,14 @@ impl Agents {
             if ctx.actor.kind != ActorKind::User {
                 shared.guard_reach(&ctx.actor, &id, true)?;
             }
-            Ok(shared.rail().instructions(
-                crate::rail::agent_id(&id)?,
-                &shared.project_dir.to_string_lossy(),
-            )?)
+            shared
+                .on_core(here!(), move |shared| {
+                    Ok(shared.rail().instructions(
+                        crate::rail::agent_id(&id)?,
+                        &shared.project_dir.to_string_lossy(),
+                    )?)
+                })
+                .await
         }
     }
 
@@ -661,11 +690,15 @@ impl Agents {
         {
             let NodeId { id } = p;
             shared.guard_reach(&ctx.actor, &id, true)?;
-            let rail = shared.rail();
-            Ok(contracts::agent::SpawnPrompt {
-                prompt: rail.spawn_prompt(crate::rail::agent_id(&id)?)?,
-                role: rail.role(crate::rail::agent_id(&id)?)?,
-            })
+            shared
+                .on_core(here!(), move |shared| {
+                    let rail = shared.rail();
+                    Ok(contracts::agent::SpawnPrompt {
+                        prompt: rail.spawn_prompt(crate::rail::agent_id(&id)?)?,
+                        role: rail.role(crate::rail::agent_id(&id)?)?,
+                    })
+                })
+                .await
         }
     }
 
@@ -688,7 +721,13 @@ impl Agents {
             ));
         }
         let selection: contracts::agent::GroupParams = p;
-        let node = self.shared.rail().group(&selection.ids)?;
+        let ids = selection.ids.clone();
+        let node = self
+            .shared
+            .on_core(here!(), move |shared| {
+                shared.rail().group(&ids).map_err(RpcError::from)
+            })
+            .await?;
         Self::touch_rail(ctx, &node.id)?;
         for id in selection
             .ids
@@ -748,146 +787,6 @@ impl Agents {
         p: contracts::terminal::OpenParams,
     ) -> Result<contracts::terminal::Opened, RpcError> {
         self.open_terminal(p).await
-    }
-
-    async fn project_set_worktrees(
-        &self,
-        _ctx: &Ctx,
-        p: contracts::project::SetWorktrees,
-    ) -> Result<(), RpcError> {
-        let shared = &self.shared;
-        {
-            let contracts::project::SetWorktrees { on, check, project } = p;
-            if check.as_deref() == Some("") {
-                return Err(RpcError::new(
-                    code::INVALID_PARAMS,
-                    "check must not be empty",
-                ));
-            }
-            if let Some(key) = project
-                .as_deref()
-                .filter(|key| self.dir.file_name().is_none_or(|own| own != *key))
-            {
-                let unknown = || {
-                    RpcError::new(
-                        code::INVALID_PARAMS,
-                        format!("unknown_project: {key} is not a Project key"),
-                    )
-                };
-                let folder = self.dir.parent().ok_or_else(unknown)?.join(key);
-                let named = std::path::Path::new(key).components().count() == 1
-                    && !matches!(key, "." | "..");
-                let db = folder.join("project.db");
-                if !named || !db.is_file() {
-                    return Err(unknown());
-                }
-                crate::rail::merge_worktrees_in(&db, on, check)?;
-                return Ok(());
-            }
-            let current = shared.rail().get_worktrees()?;
-            let was_on = current.on;
-            let on = on.unwrap_or(was_on);
-            let check = check.or(current.check);
-            shared.rail().set_worktrees(&Worktrees { on, check })?;
-            if on && !was_on {
-                shared.refresh_remote_later();
-            }
-            Ok(())
-        }
-    }
-
-    /// MC30: the Project's folder is on a Machine herdr-core lists, or on this Mac.
-    async fn project_set_machine(
-        &self,
-        _ctx: &Ctx,
-        p: contracts::project::SetMachine,
-    ) -> Result<(), RpcError> {
-        let shared = &self.shared;
-        if let Some(name) = &p.machine {
-            let listed = shared.terminals.machine_names().await?;
-            if !listed.contains(name) {
-                return Err(RpcError::new(
-                    code::INVALID_PARAMS,
-                    format!("unknown_machine: {name} is not in the Machine list"),
-                ));
-            }
-        }
-        shared.rail().set_machine(p.machine.as_deref())?;
-        shared.git.set_machine(p.machine);
-        Ok(())
-    }
-
-    async fn project_set_mcp(
-        &self,
-        _ctx: &Ctx,
-        p: contracts::project::Mcp,
-    ) -> Result<(), RpcError> {
-        let shared = &self.shared;
-        {
-            let mcp: Mcp = p;
-            shared.rail().set_mcp(&mcp)?;
-            Ok(())
-        }
-    }
-
-    async fn project_set_prepared(
-        &self,
-        _ctx: &Ctx,
-        p: contracts::project::Prepared,
-    ) -> Result<(), RpcError> {
-        {
-            self.set_prepared(p).await?;
-            Ok(())
-        }
-    }
-
-    async fn project_import_discover(
-        &self,
-        ctx: &Ctx,
-        p: contracts::project::ImportDiscoverParams,
-    ) -> Result<contracts::project::ImportDiscovery, RpcError> {
-        {
-            let params: contracts::project::ImportDiscoverParams = p;
-            self.import_discover(ctx, params).await
-        }
-    }
-
-    async fn project_import_commit(
-        &self,
-        ctx: &Ctx,
-        p: contracts::project::ImportCommitParams,
-    ) -> Result<contracts::project::ImportResult, RpcError> {
-        {
-            let params: contracts::project::ImportCommitParams = p;
-            self.import_commit(ctx, params).await
-        }
-    }
-
-    async fn project_prepare_directory(
-        &self,
-        _ctx: &Ctx,
-        p: contracts::project::PrepareParams,
-    ) -> Result<(), RpcError> {
-        {
-            let PrepareParams { path } = p;
-            self.prepare_directory(&path).await?;
-            Ok(())
-        }
-    }
-
-    async fn project_set_models(
-        &self,
-        ctx: &Ctx,
-        p: contracts::project::ProjectModels,
-    ) -> Result<(), RpcError> {
-        let shared = &self.shared;
-        {
-            let settings: ProjectModels = p;
-            models::check_settings(&settings)?;
-            shared.rail().set_models(&settings)?;
-            ctx.touch(contracts::Verb::Wrote, "project:models")?;
-            Ok(())
-        }
     }
 
     async fn engines_status(
@@ -969,11 +868,17 @@ impl Agents {
         {
             let MoveParams { id, parent, index } = p;
             shared.guard_reach(&ctx.actor, &id, false)?;
-            shared.rail().move_node(
-                crate::rail::agent_id(&id)?,
-                parent.as_deref().map(crate::rail::agent_id).transpose()?,
-                index,
-            )?;
+            let moved = id.clone();
+            shared
+                .on_core(here!(), move |shared| {
+                    shared.rail().move_node(
+                        crate::rail::agent_id(&moved)?,
+                        parent.as_deref().map(crate::rail::agent_id).transpose()?,
+                        index,
+                    )?;
+                    Ok::<_, RpcError>(())
+                })
+                .await?;
             Self::touch_rail(ctx, &id)?;
             ctx.emit(EventData::RailChanged);
             Ok(())
