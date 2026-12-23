@@ -1,7 +1,6 @@
 import { render } from "@solidjs/web";
 import { saveAppSettings } from "../settings/preferences";
 import { BusyButton } from "../ui/BusyButton";
-import { copy as sharedCopy } from "../sharedCopy";
 import { copy } from "./copy";
 
 export const showAttachFailure = (host: HTMLElement, retryAttach: () => void): void => {
@@ -26,7 +25,7 @@ export const showAttachFailure = (host: HTMLElement, retryAttach: () => void): v
       <p>{copy.gpuTerminalFailed}</p>
       <div class="gpu-terminal-failed-actions">
         <button type="button" data-button="primary" onClick={() => { leave(); retryAttach(); }}>{copy.retryGpuTerminal}</button>
-        <BusyButton kind="quiet" busyLabel={sharedCopy.saving} onClick={standard}>{copy.useStandardTerminal}</BusyButton>
+        <BusyButton kind="quiet" busyLabel={copy.saving} onClick={standard}>{copy.useStandardTerminal}</BusyButton>
       </div>
     </div>
   ), mount);
