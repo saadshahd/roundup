@@ -168,7 +168,6 @@ export const copy = {
   checkingForUpdates: sharedCopy.checking,
   updateCheckFailed: "Couldn't reach the update feed. Try again.",
   updateRoundupHint: "Installs the new version and reopens roundup.",
-  /** U7208b: why Update roundup failed, one sentence per kind the App leads its failure with. */
   updateFailures: {
     unreachable: "Couldn't reach the update server. Check your connection.",
     no_build: "There is no build for this Mac yet. Try again later.",
@@ -199,7 +198,6 @@ export const copy = {
   reset: "Reset",
   dontAskAgain: sharedCopy.dontAskAgain,
   resetWarnings: "Reset warnings",
-  /** U7489c */
   iconNamesHide: "Hide",
   iconNamesOnce: "Show once",
   iconNamesAlways: "Always show",
@@ -397,6 +395,5 @@ export const copy = {
   save: sharedCopy.save,
 } as const;
 
-/** The Rail's word for an Agent's state, as the Alerts group and the banner body show it. */
 export const stateLabel = (state: Exclude<Kind, "idle">): string =>
   ({ working: copy.working, blocked: copy.blocked, "needs-you": copy.needsYou, error: copy.error, done: copy.done })[state];
