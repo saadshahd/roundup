@@ -80,25 +80,22 @@ pub fn locked(queue: &Path) -> io::Result<fs::File> {
 }
 
 pub fn lock_within(file: &fs::File) -> io::Result<()> {
-    let began = std::time::Instant::now();
-    loop {
-        match flock(file, FlockOperation::NonBlockingLockExclusive) {
-            Ok(()) => return Ok(()),
-            Err(rustix::io::Errno::WOULDBLOCK) => {
-                if began.elapsed() >= LOCK_BOUND {
-                    return Err(io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        "the Spool is locked",
-                    ));
-                }
-                std::thread::sleep(LOCK_POLL);
-            }
-            Err(err) => return Err(io::Error::from(err)),
-        }
+    let waiter = file.try_clone()?;
+    let (sent, answer) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("spool-lock".into())
+        .spawn(move || {
+            let _ = sent.send(flock(&waiter, FlockOperation::LockExclusive));
+        })?;
+    match answer.recv_timeout(LOCK_BOUND) {
+        Ok(locked) => locked.map_err(io::Error::from),
+        Err(_) => Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "the Spool is locked",
+        )),
     }
 }
 
-const LOCK_POLL: std::time::Duration = std::time::Duration::from_millis(2);
 const LOCK_BOUND: std::time::Duration = std::time::Duration::from_millis(700);
 
 /// Queue `line` as item `id`, fsynced before it is visible.
