@@ -345,7 +345,6 @@ export const copy = {
   /** @prose */
   extensionNotLoaded: "This extension is not loaded yet. Open this page again in a moment.",
   /** @prose */
-  extensionNoSettings: "No settings.",
   /** @prose */
   extensionUnread: "Its settings could not be read.",
   availableExtensions: "Available",

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import type { ExtensionRow } from "@contracts/extension_install/ExtensionRow";
-import { CONFLICT_CODE, NOT_FOUND_CODE, RpcError } from "../app/seam";
+import { NOT_FOUND_CODE, RpcError } from "../app/seam";
 import { ConnectedProjectContext } from "../state/connectedProject";
 import { ToastHost } from "../testing/toastHost";
 import { isChecked } from "../testing/checked";
@@ -25,7 +25,7 @@ it("xm1b_the_settings_list_names_every_listed_extension_even_one_not_loaded", as
     // SAFETY: extension.settings is only ever called with the dir it reads.
     const { dir } = params as { dir: string };
 
-    if (dir === "plain") throw new RpcError(CONFLICT_CODE, "plain declares no settings");
+    if (dir === "plain") return { dir, on: false, waiting: [], settings: [] };
 
     if (!loaded) throw new RpcError(NOT_FOUND_CODE, `Extension ${dir}`);
 
@@ -50,7 +50,8 @@ it("xm1b_the_settings_list_names_every_listed_extension_even_one_not_loaded", as
   await screen.findByText(copy.extensionNotLoaded);
 
   fireEvent.click(screen.getByRole("tab", { name: "plain" }));
-  await screen.findByText(copy.extensionNoSettings);
+  expect(isChecked(await screen.findByRole("switch", { name: "plain" }))).toBe(false);
+  expect(screen.getAllByRole("switch")).toHaveLength(1);
 
   loaded = true;
   fireEvent.click(screen.getByRole("tab", { name: "really" }));
