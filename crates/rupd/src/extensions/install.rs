@@ -155,6 +155,10 @@ impl Host {
             )
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a fetch waits on the network; a lane would queue other work behind it"
+    )]
     pub(crate) async fn stage(&self, p: StageParams) -> Result<Staged, RpcError> {
         let (source, installed) = match (p.source, p.dir) {
             (_, Some(dir)) if plain(&dir) => {
