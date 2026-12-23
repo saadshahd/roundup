@@ -631,6 +631,29 @@ export const ExtensionCentre = () => {
 
   const [failure, setFailure] = createSignal<string | null>(null);
   let before: string | undefined;
+  const waiting: { name: string; selected: boolean }[] = [];
+  let draining = false;
+
+  const drain = async () => {
+    if (draining) return;
+
+    draining = true;
+
+    for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
+      try {
+        await tellSelected(app, next.name, next.selected);
+      } catch (error) {
+        setFailure(copy.selectFailed(next.name, error instanceof Error ? error.message : String(error)));
+      }
+    }
+
+    draining = false;
+  };
+
+  const tell = (name: string, selected: boolean) => {
+    waiting.push({ name, selected });
+    void drain();
+  };
 
   createEffect(live, name => {
     const left = before;
@@ -639,9 +662,9 @@ export const ExtensionCentre = () => {
 
     setFailure(null);
 
-    if (left !== undefined && left !== name) void tellSelected(app, left, false).catch((error: Error) => setFailure(copy.selectFailed(left, error.message)));
+    if (left !== undefined && left !== name) tell(left, false);
 
-    if (name !== undefined) void tellSelected(app, name, true).catch((error: Error) => setFailure(copy.selectFailed(name, error.message)));
+    if (name !== undefined) tell(name, true);
   });
 
   return <Show when={selected()}>{node => <>
