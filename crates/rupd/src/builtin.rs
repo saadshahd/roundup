@@ -28,7 +28,7 @@ fn described(method: &str) -> Result<Option<MethodDescription>, RpcError> {
 
 impl Daemon {
     pub(crate) async fn daemon_ping(&self, _conn: &mut Conn) -> Result<contracts::Ping, RpcError> {
-        self.agents.wait_unlocked();
+        self.agents.unlocked().await;
         serde_json::from_str(&ping_json(self)).map_err(RpcError::internal)
     }
 

@@ -261,6 +261,8 @@ struct Shared {
     worktree_holds: worktree_hold::Holds,
     signals: lane::Ordered,
     owned_reads: lane::Join<Result<contracts::agent::OwnedChanges, RpcError>>,
+    pings: lane::Join<()>,
+    ping_lane: lane::Lane,
 }
 
 #[async_trait]
