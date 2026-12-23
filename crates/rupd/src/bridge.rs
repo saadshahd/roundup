@@ -1,3 +1,10 @@
+//! MC23, MC26: the Mac's one ssh bridge per Machine. It dials `socat - UNIX-CONNECT:<relay socket>`
+//! over the user's own ssh (never `ssh -R`), relays each Spool line the machine sends into this
+//! Daemon, returns `{"ack": id}` only after the Daemon answered it (`{"nack": id}` when it refused),
+//! and relays a live call and its reply. It holds no queue and no state beyond whether it is up:
+//! the Spool is on the machine and its replay is the machine's. A Machine with no bridge up is
+//! Away, a status the Machine's Agents' rows show, with no alert.
+
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::io;
@@ -15,22 +22,30 @@ use tokio::sync::mpsc;
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::Instant;
 
+/// The wait before the first reconnect; it doubles up to [`CAP`] and resets after a success.
 pub const FIRST: Duration = Duration::from_millis(300);
+/// The longest wait between two connects.
 pub const CAP: Duration = Duration::from_secs(30);
+/// A bridge is up once a connect has been quiet this long with nothing in flight: the machine's
+/// Spool has drained into this Daemon. It counts this Mac's own clock, never the machine's.
 const SETTLE: Duration = Duration::from_millis(500);
 
+/// One connection to a machine's relay socket.
 pub struct Link {
     pub read: Box<dyn AsyncRead + Send + Unpin>,
     pub write: Box<dyn AsyncWrite + Send + Unpin>,
+    /// What ends the connection when dropped: the ssh child.
     pub hold: Box<dyn Send>,
 }
 
 type Dial = dyn Fn(String) -> Pin<Box<dyn Future<Output = io::Result<Link>> + Send>> + Send + Sync;
 
+/// The bridges this Daemon holds, one per Machine.
 #[derive(Clone)]
 pub struct Bridges {
     dial: Arc<Dial>,
     kept: Arc<Mutex<BTreeMap<String, Kept>>>,
+    /// The Daemon's own socket, once it serves one; no bridge starts before.
     socket: Arc<Mutex<Option<PathBuf>>>,
 }
 
@@ -51,6 +66,7 @@ impl Default for Bridges {
     }
 }
 
+/// The user's own `ssh`; the remote shell expands `$HOME`, as `rup` does for its default socket.
 fn ssh(host: String) -> Pin<Box<dyn Future<Output = io::Result<Link>> + Send>> {
     Box::pin(async move {
         let mut child = rpc::busy::async_command("ssh")
@@ -98,6 +114,8 @@ impl Stderr {
 
 pub type Dialled = io::Result<(Link, Stderr)>;
 
+/// SH18: `tailcat --key <file> <address>` as a child, the Link a Guest's Daemon reaches the owner's
+/// Mac by, with the child's last stderr line kept for a failed dial's cause (SH36).
 pub fn tailcat(
     program: &Path,
     address: &str,
@@ -148,6 +166,7 @@ pub fn tailcat(
     })
 }
 
+/// An ssh name is one word that no option can pass for.
 fn is_name(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with('-')
@@ -155,6 +174,7 @@ fn is_name(name: &str) -> bool {
 }
 
 impl Bridges {
+    /// Bridges that connect through `dial` instead of ssh.
     pub fn with_dial(
         dial: impl Fn(String) -> Pin<Box<dyn Future<Output = io::Result<Link>> + Send>>
         + Send
@@ -168,10 +188,14 @@ impl Bridges {
         }
     }
 
+    /// The socket the bridges relay into, the one this Daemon serves.
     pub fn serving(&self, socket: &Path) {
         *self.socket.lock() = Some(socket.to_owned());
     }
 
+    /// MC26: exactly one bridge for each of `machines`, to the Daemon at `socket`. Each is a listed
+    /// name and the host ssh dials for it (MC77). A Machine already kept keeps its bridge, one no
+    /// longer listed loses it, and its Spool stays on it.
     pub fn sync(&self, machines: &[(String, String)]) {
         let Some(socket) = self.socket.lock().clone() else {
             return;
@@ -193,6 +217,7 @@ impl Bridges {
         }
     }
 
+    /// Whether the bridge to `machine` is down; `None` when this Daemon holds none for it.
     pub fn away(&self, machine: &str) -> Option<bool> {
         self.kept
             .lock()
@@ -201,6 +226,8 @@ impl Bridges {
     }
 }
 
+/// MC26: connect, serve until the connection ends, wait, and again; the wait is [`FIRST`], doubling
+/// to [`CAP`], and starts over after a connect that came up.
 async fn supervise(host: String, dial: Arc<Dial>, socket: PathBuf, away: Arc<AtomicBool>) {
     let mut wait = FIRST;
     loop {
@@ -216,12 +243,15 @@ async fn supervise(host: String, dial: Arc<Dial>, socket: PathBuf, away: Arc<Ato
     }
 }
 
+/// Serve one connection. Returns whether it succeeded: it came up (quiet, nothing in flight, for
+/// [`SETTLE`]) or the machine sent it something, so a link that keeps dying mid-drain does not back off.
 async fn session(link: Link, socket: &Path, away: &AtomicBool) -> bool {
     let Link { read, write, hold } = link;
     let _hold = hold;
     let mut write = write;
     let mut lines = BufReader::new(read).lines();
     let (out, mut frames) = mpsc::unbounded_channel::<Value>();
+    // Reports in flight: the drain is over when none is and the machine has gone quiet.
     let mut reports = JoinSet::new();
     let mut live: HashMap<u64, mpsc::UnboundedSender<Value>> = HashMap::new();
     let mut lives = JoinSet::new();
@@ -264,6 +294,7 @@ async fn session(link: Link, socket: &Path, away: &AtomicBool) -> bool {
     up || heard
 }
 
+/// Call `method` on the Daemon as `agent`: `None` when no answer came, else the reply to the call.
 async fn call_as(agent: &str, method: Value, params: Value, socket: &Path) -> Option<Value> {
     let mut stream = UnixStream::connect(socket).await.ok()?;
     let identify = json!({"jsonrpc": "2.0", "id": 1, "method": "daemon.identify",
@@ -282,6 +313,8 @@ async fn call_as(agent: &str, method: Value, params: Value, socket: &Path) -> Op
     }
 }
 
+/// Hand one Spool line to the Daemon as its Agent: `None` when no answer came, else whether the
+/// Daemon replied with a result (`Ok`) or an error (`Err`, with its code and text).
 pub(crate) async fn apply(line: &Value, socket: &Path) -> Option<Result<(), rpc::RpcError>> {
     let id = line.get("id").and_then(Value::as_str).unwrap_or_default();
     let agent = id.rsplit_once(':').map_or("", |(agent, _)| agent);
@@ -315,6 +348,10 @@ pub(crate) async fn note_set_aside(line: &Value, id: &str, socket: &Path) {
     let _ = call_as(agent, json!("agent.signal"), params, socket).await;
 }
 
+/// A8551, SP8684k: whether no later try can apply `agent`'s lines. The Rail has listed nodes and
+/// holds none for `agent`, or its node's Status is `done`: the Run has ended, and a resume starts a
+/// new Attempt that ignores this one's lines. A Rail with no node yet, or no answer, is still
+/// starting, so it says nothing about the Agent.
 pub(crate) async fn agent_over(agent: &str, socket: &Path) -> bool {
     let Some(reply) = call_as(agent, json!("rail.tree"), Value::Null, socket).await else {
         return false;
@@ -332,6 +369,8 @@ pub(crate) async fn agent_over(agent: &str, socket: &Path) -> bool {
         .is_none_or(|node| node.pointer("/status/kind").and_then(Value::as_str) == Some("done"))
 }
 
+/// MC23: hand one Spool line to the Daemon as its Agent and answer the machine: `ack` once the
+/// Daemon replied with a result, `nack` for an error or no answer, so the line stays in the Spool.
 async fn report(line: Value, socket: PathBuf, out: mpsc::UnboundedSender<Value>) {
     let id = line
         .get("id")
@@ -346,6 +385,8 @@ async fn report(line: Value, socket: PathBuf, out: mpsc::UnboundedSender<Value>)
     let _ = out.send(json!({ key: id }));
 }
 
+/// A live call of the machine: its own connection to the Daemon, so its identity and events stay its
+/// own; each line the Daemon sends back goes to the machine as `{"c": n, "d": line}`.
 async fn live_call(
     n: u64,
     socket: PathBuf,
@@ -353,6 +394,7 @@ async fn live_call(
     out: mpsc::UnboundedSender<Value>,
 ) {
     let Ok(stream) = UnixStream::connect(&socket).await else {
+        // The Daemon is not there: answer each request with an error, so the caller does not hang.
         while let Some(d) = inbox.recv().await {
             let error = json!({"jsonrpc": "2.0", "id": d.get("id").cloned().unwrap_or_default(),
                 "error": {"code": -32603, "message": "the Daemon did not answer"}});
@@ -379,10 +421,12 @@ async fn live_call(
 
 #[cfg(test)]
 mod tests {
+    //! MC23 and MC26 against a fake relay (the machine's side of the frames) and a fake Daemon.
     use super::*;
     use tokio::io::{DuplexStream, duplex};
     use tokio::net::UnixListener;
 
+    /// A Daemon at a socket that records each request it gets and answers with `reply`.
     fn fake_rupd(
         dir: &Path,
         reply: impl Fn(&Value) -> Option<Value> + Send + Sync + 'static,
@@ -417,6 +461,7 @@ mod tests {
         (socket, seen)
     }
 
+    /// The machine's end of one link: lines it sends, lines the bridge sent back.
     struct Machine {
         to_bridge: DuplexStream,
         from_bridge: tokio::io::Lines<BufReader<DuplexStream>>,
@@ -470,6 +515,7 @@ mod tests {
         assert_eq!(requests[0]["params"]["actor"]["id"], "a1");
         assert_eq!(requests[1]["params"]["report"], "a1:1");
         drop(machine);
+        // The link ended before it settled, but the machine had sent it a report: no backoff.
         assert!(task.await.unwrap());
     }
 
@@ -504,6 +550,7 @@ mod tests {
         machine.send(line("a1:1")).await;
         let none = tokio::time::timeout(Duration::from_millis(300), machine.next()).await;
         assert!(none.is_err(), "no ack while the Daemon has not answered");
+        // The Daemon answers a retry: the machine replays the line on its next connect.
         *release.lock() = Some(Value::Null);
         machine.send(line("a1:1")).await;
         assert_eq!(machine.next().await, json!({"ack": "a1:1"}));
@@ -534,6 +581,8 @@ mod tests {
             .collect()
     }
 
+    /// MC79: the report `rup` on `m` spools for a `PermissionRequest` hook reaches a real Daemon
+    /// through the bridge, which acks it, and the Agent's row turns needs-you.
     #[tokio::test]
     async fn mc79_a_remote_needs_you_reaches_the_row() {
         use crate::dcl5_tests::{Run, call};
@@ -575,6 +624,7 @@ mod tests {
 
     type Dials = Arc<Mutex<Vec<(String, Instant)>>>;
 
+    /// A dial that counts its calls and gives each a link that ends at once, or a kept one.
     fn counting(quick: bool) -> (Bridges, Dials, Arc<Mutex<Vec<Machine>>>) {
         let dials = Arc::new(Mutex::new(Vec::new()));
         let machines = Arc::new(Mutex::new(Vec::new()));
@@ -637,6 +687,7 @@ mod tests {
         assert_eq!(bridges.away("box"), Some(true), "still draining");
         tokio::time::sleep(Duration::from_millis(600)).await;
         assert_eq!(bridges.away("box"), Some(false));
+        // The link ends: away again.
         machines.lock().clear();
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(bridges.away("box"), Some(true));
