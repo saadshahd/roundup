@@ -89,13 +89,12 @@ pub(super) fn kind_of(node: &Value, root: &Value) -> (Kind, bool) {
         if let [only] = rest[..] {
             return (kind_of(only, root).0, nullable);
         }
-        let id_like = !rest.is_empty()
-            && rest.iter().all(|branch| {
-                matches!(
-                    branch.get("type").and_then(Value::as_str),
-                    Some("string" | "integer")
-                )
-            });
+        let is =
+            |branch: &&Value, name: &str| branch.get("type").and_then(Value::as_str) == Some(name);
+        let id_like = rest.iter().any(|branch| is(branch, "integer"))
+            && rest
+                .iter()
+                .all(|branch| is(branch, "integer") || is(branch, "string"));
         if id_like {
             return (Kind::Text(Vec::new()), nullable);
         }

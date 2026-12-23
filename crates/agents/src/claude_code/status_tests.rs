@@ -244,6 +244,31 @@ fn u9571f_a_question_drawn_after_the_silent_lapse_is_needs_you_then_idle() {
 }
 
 #[test]
+fn u9571f_a_program_read_does_not_end_a_turn_opened_after_the_first_star() {
+    for opened in [
+        Observation::Title("◐ Claude Code".into()),
+        Observation::Delivered,
+    ] {
+        let mut a = Clocked::new();
+        a.adapter = ClaudeCode::starting(|| 0);
+        assert_eq!(a.title(1, "✳"), Some(Kind::Idle));
+        assert_eq!(a.at(2, opened), Some(Kind::Working));
+        let status = Status {
+            kind: Kind::Idle,
+            label: "idle".into(),
+            since: 0,
+            finished: "0".into(),
+            waiting: None,
+        };
+        let read = Observation::Program {
+            status,
+            blocked: None,
+        };
+        assert_eq!(a.at(3, read), Some(Kind::Working));
+    }
+}
+
+#[test]
 fn sw11629b_a_tool_run_with_no_post_event_keeps_a_star_working_until_it_ends() {
     let mut a = Clocked::new();
     let tool = |a: &mut Clocked, ms: i64, event: &str| {
@@ -261,4 +286,34 @@ fn sw11629b_a_tool_run_with_no_post_event_keeps_a_star_working_until_it_ends() {
     );
     tool(&mut a, 300 + STAR_HOLD * 2, "PostToolUse");
     assert_eq!(a.title(400 + STAR_HOLD * 2, "✳"), Some(Kind::Idle));
+}
+
+fn reattached(kind: Kind) -> Clocked {
+    let mut a = Clocked::new();
+    a.at(
+        0,
+        Observation::Restored(Status {
+            kind,
+            label: "restored".into(),
+            since: 0,
+            finished: "0".into(),
+            waiting: None,
+        }),
+    );
+    a
+}
+
+#[test]
+fn na11639a_a_repainted_star_does_not_end_the_turn_a_prompt_opened_after_the_reattach() {
+    let mut a = reattached(Kind::Idle);
+    a.signal(10, "UserPromptSubmit");
+    assert_eq!(a.title(20, "✳ Ready"), Some(Kind::Working));
+    a.title(30, "◐ Ready");
+    assert_eq!(a.title(40, "✳ Ready"), Some(Kind::Idle));
+}
+
+#[test]
+fn na11639a_a_repainted_star_with_no_signal_since_reads_idle() {
+    let mut a = reattached(Kind::Working);
+    assert_eq!(a.title(20, "✳ Ready"), Some(Kind::Idle));
 }

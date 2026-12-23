@@ -36,6 +36,7 @@ mod tp11049c;
 mod wl10755f;
 mod x14;
 mod xm12;
+mod xm29;
 
 #[test]
 fn l89_every_test_file_runs_in_a_program() {
