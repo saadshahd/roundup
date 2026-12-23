@@ -2,11 +2,19 @@ use super::*;
 
 pub trait RailRead: Send + Sync {
     fn tree(&self) -> Result<Vec<RailNode>, RpcError>;
+
+    fn settled_tree(&self) -> Result<Vec<RailNode>, RpcError> {
+        self.tree()
+    }
 }
 
 impl RailRead for Agents {
     fn tree(&self) -> Result<Vec<RailNode>, RpcError> {
         Agents::tree(self)
+    }
+
+    fn settled_tree(&self) -> Result<Vec<RailNode>, RpcError> {
+        self.shared.settled_tree()
     }
 }
 
