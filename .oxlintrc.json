@@ -95,7 +95,8 @@
           "listen",
           "commit",
           "dismissable",
-          "makeEventListener"
+          "makeEventListener",
+          "subscribe"
         ]
       }
     ],
