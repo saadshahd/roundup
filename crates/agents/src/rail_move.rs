@@ -363,7 +363,7 @@ impl Agents {
     }
 
     pub async fn release_shared_copies(&self, sessions: Vec<(String, String, std::path::PathBuf)>) {
-        let on_rail: Vec<String> = match self.shared.tree() {
+        let on_rail: Vec<String> = match self.shared.settled_tree() {
             Ok(tree) => tree.iter().map(|node| node.id.clone()).collect(),
             Err(error) => {
                 log::warn!("agents: kept moved conversations' old copies: {error}");
@@ -386,4 +386,53 @@ struct Made {
     ids: Vec<MovedId>,
     worktrees: Vec<worktree::Worktree>,
     transcripts: Vec<std::path::PathBuf>,
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::store::tests::{owner_agents, shared_over_temp_dir};
+
+    #[tokio::test]
+    async fn rm9814i_a_removed_agents_copy_leaves_while_the_shown_rail_still_lists_it() {
+        let (dir, _bus, shared) = shared_over_temp_dir(std::sync::Arc::new(|| 0));
+        let agents = owner_agents(shared, dir.path());
+        let id = agents
+            .shared
+            .rail()
+            .insert_ordered(
+                contracts::agent::NodeKind::Agent,
+                "first",
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+            .id
+            .clone();
+        let session = "00000000-0000-4000-8000-000000000006";
+        let from = dir.path().join("from");
+        let source = agents
+            .launcher
+            .save_for_test(&from, session, b"{}\n")
+            .unwrap();
+        let target = agents
+            .launcher
+            .place_moved_conversation(&dir.path().join("to"), session, b"{}\n", &source)
+            .unwrap();
+        agents.shared.refreshed_tree().unwrap();
+        {
+            let _busy = agents.shared.runs.lock().unwrap();
+            let row = crate::rail::agent_id(&id).unwrap();
+            agents.shared.rail().remove(row).unwrap();
+        }
+        assert!(agents.shared.tree().unwrap().iter().any(|n| n.id == id));
+
+        agents
+            .release_shared_copies(vec![(id, session.into(), from)])
+            .await;
+
+        assert!(!source.exists(), "the source kept its copy");
+        assert!(target.is_file(), "the target lost its copy");
+    }
 }
