@@ -110,7 +110,6 @@ impl std::ops::DerefMut for RailGuard<'_> {
 
 impl Shared {
     pub(crate) fn rail(&self) -> RailGuard<'_> {
-        self.rail_view.touch();
         RailGuard {
             guard: self.rail_view.locks.take_rail(&self.rail),
             shared: self,
