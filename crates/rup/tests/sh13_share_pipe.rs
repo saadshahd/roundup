@@ -20,12 +20,11 @@ fn share_pipe(socket: &std::path::Path) -> Command {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn sh13_a_peer_key_reaches_rupd() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
     let listener = UnixListener::bind(&socket).unwrap();
-    let daemon = std::thread::spawn(move || {
+    let daemon = agents::lane::thread("test", move || {
         let (mut conn, _) = listener.accept().unwrap();
         let mut got = Vec::new();
         conn.read_to_end(&mut got).unwrap();
@@ -33,7 +32,8 @@ fn sh13_a_peer_key_reaches_rupd() {
         drop(conn);
         listener.set_nonblocking(true).unwrap();
         (got, listener.accept().is_err())
-    });
+    })
+    .unwrap();
     let mut child = share_pipe(&socket)
         .env("TAILCAT_PEER_KEY", "nodekey:abc")
         .spawn()

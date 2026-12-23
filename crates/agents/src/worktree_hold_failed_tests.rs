@@ -22,17 +22,17 @@ async fn wf8928m_a_failed_first_read_opens_no_second_fold_for_the_waiters() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn wf8928j_a_fourth_fold_waits_while_three_run() {
+async fn ln11662c_three_folds_run_at_once_over_the_lane() {
     let fixture = Fixture::new(1, no_pull(), false).await;
     let holds = &fixture.shared.worktree_holds;
-    let three = u32::try_from(FOLDS).unwrap();
-    let running = holds.folds.0.clone().acquire_many_owned(three).await;
+    let three = u32::try_from(crate::lane::FOLDS).unwrap();
+    let running = holds.folds.0.0.clone().acquire_many_owned(three).await;
     let before = holds.opens.load(SeqCst);
     let opened = || holds.opens.load(SeqCst) - before;
     let (shared, id) = (fixture.shared.clone(), fixture.ids[0].clone());
     let read = tokio::spawn(async move { shared.first_worktree_state(&id, false).await.is_ok() });
     spin(Duration::from_millis(300)).await;
-    assert_eq!(opened(), 0, "a fold opened while {FOLDS} ran");
+    assert_eq!(opened(), 0, "a fold opened while {three} ran");
     drop(running);
     assert!(read.await.unwrap());
     assert_eq!(opened(), 1);

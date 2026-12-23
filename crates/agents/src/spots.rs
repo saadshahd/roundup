@@ -31,7 +31,6 @@ impl Posted {
 }
 
 impl Agents {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn post_spots(&self, p: PostSpotsParams) -> Result<(), RpcError> {
         let source = p.source.trim().to_owned();
         if source.is_empty() || source.chars().count() > 40 {
@@ -59,20 +58,20 @@ impl Agents {
                 format!("no_folder: {} has no folder to read paths from", p.id),
             ));
         };
-        let placed = tokio::task::spawn_blocking(move || {
-            let roots = match worktree {
-                Some(path) => std::fs::canonicalize(path).into_iter().collect(),
-                None => git.written_tops(&edits),
-            };
-            git.place_spots(&roots, &folder, &p.spots)
-        })
-        .await
-        .map_err(|err| RpcError::from(worktree::WorktreeError::Failed(err.to_string())))??;
+        let placed = crate::lane::unlaned()
+            .joined(move || {
+                let roots = match worktree {
+                    Some(path) => std::fs::canonicalize(path).into_iter().collect(),
+                    None => git.written_tops(&edits),
+                };
+                git.place_spots(&roots, &folder, &p.spots)
+            })
+            .await
+            .map_err(|err| RpcError::from(worktree::WorktreeError::Failed(err.to_string())))??;
         self.shared.posted.replace(&p.id, source, placed);
         Ok(())
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn spots(
         &self,
         id: &str,
@@ -86,16 +85,17 @@ impl Agents {
             .bounded()
             .at(worktree.location.as_ref(), self.project_dir());
         let top = worktree.path;
-        let spots = tokio::task::spawn_blocking(move || {
-            let top = std::fs::canonicalize(top).map_err(|err| err.to_string())?;
-            Ok::<_, String>(git.read_spots(
-                &top,
-                posted.iter().map(|(source, spot)| (source.as_str(), spot)),
-            ))
-        })
-        .await
-        .map_err(|err| RpcError::from(worktree::WorktreeError::Failed(err.to_string())))?
-        .map_err(|err| RpcError::from(worktree::WorktreeError::Failed(err)))?;
+        let spots = crate::lane::unlaned()
+            .joined(move || {
+                let top = std::fs::canonicalize(top).map_err(|err| err.to_string())?;
+                Ok::<_, String>(git.read_spots(
+                    &top,
+                    posted.iter().map(|(source, spot)| (source.as_str(), spot)),
+                ))
+            })
+            .await
+            .map_err(|err| RpcError::from(worktree::WorktreeError::Failed(err.to_string())))?
+            .map_err(|err| RpcError::from(worktree::WorktreeError::Failed(err)))?;
         Ok(Spots { spots })
     }
 }

@@ -136,7 +136,6 @@ fn command(checkout: &Path, fork: &Path, project: &str) -> Command {
     command
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn start(mut command: Command) -> Result<(), RpcError> {
     use std::io::{BufRead, BufReader};
     use std::sync::mpsc;
@@ -152,23 +151,23 @@ fn start(mut command: Command) -> Result<(), RpcError> {
         return Err(RpcError::internal("just: its pipes are missing"));
     };
     let started = tx.clone();
-    std::thread::spawn(move || {
+    agents::lane::thread("fork-stdout", move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if line.trim() == STARTED {
                 let _ = started.send(Event::Started);
             }
         }
     });
-    let errors = std::thread::spawn(move || {
+    let errors = agents::lane::thread("fork-stderr", move || {
         BufReader::new(stderr)
             .lines()
             .map_while(Result::ok)
             .filter(|line| !line.trim().is_empty())
             .last()
     });
-    std::thread::spawn(move || {
+    agents::lane::thread("fork-wait", move || {
         let status = child.wait();
-        let last = errors.join().ok().flatten();
+        let last = errors.and_then(|errors| errors.join().ok()).flatten();
         let _ = tx.send(Event::Exited(
             status.map(|s| s.success()).unwrap_or(false),
             last,

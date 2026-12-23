@@ -283,40 +283,34 @@ fn gt5_gt7_session_turns_pictures_and_link_click() -> TestResult {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn gt3c_engine_calls_return_while_a_frame_draws() -> TestResult {
     let terminal = Arc::new(make_terminal(40, 8)?);
     let (held_tx, held_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel::<()>();
-    let drawer = {
-        let terminal = Arc::clone(&terminal);
-        thread::spawn(move || {
+    let (answered_tx, answered_rx) = mpsc::channel();
+    let terminal = &*terminal;
+    thread::scope(|scope| -> TestResult {
+        scope.spawn(move || {
             let _drawing = terminal.drawing();
             let _ = held_tx.send(());
             let _ = release_rx.recv();
-        })
-    };
-    held_rx.recv_timeout(Duration::from_secs(5))?;
+        });
+        held_rx.recv_timeout(Duration::from_secs(5))?;
 
-    let (answered_tx, answered_rx) = mpsc::channel();
-    let engine = {
-        let terminal = Arc::clone(&terminal);
-        thread::spawn(move || {
+        scope.spawn(move || {
             terminal.session().write(b"typed while a frame draws");
             let _ = answered_tx.send(terminal.session().frame().is_ok());
-        })
-    };
-    let engine_answered = answered_rx.recv_timeout(Duration::from_millis(100));
-    let main_thread_gave_up = terminal
-        .try_drawing_for(Duration::from_millis(16))
-        .is_none();
+        });
+        let engine_answered = answered_rx.recv_timeout(Duration::from_millis(100));
+        let main_thread_gave_up = terminal
+            .try_drawing_for(Duration::from_millis(16))
+            .is_none();
 
-    release_tx.send(())?;
-    drawer.join().map_err(|_| "drawer panicked")?;
-    engine.join().map_err(|_| "engine caller panicked")?;
-    assert_eq!(engine_answered, Ok(true));
-    assert!(main_thread_gave_up);
-    Ok(())
+        release_tx.send(())?;
+        assert_eq!(engine_answered, Ok(true));
+        assert!(main_thread_gave_up);
+        Ok(())
+    })
 }
 
 #[test]

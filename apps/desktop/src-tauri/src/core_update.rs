@@ -67,16 +67,16 @@ pub(crate) async fn update(config: &Config) -> Result<(), String> {
         ))
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn run(config: &Config, args: &[&str], bound: Duration) -> Result<Output, String> {
     let search_path = config.search_path.clone();
-    let program = tokio::task::spawn_blocking(move || {
-        which::which_in(PROGRAM, Some(search_path), std::env::current_dir().ok()?).ok()
-    })
-    .await
-    .ok()
-    .flatten()
-    .ok_or_else(|| "herdr-core was not found".to_owned())?;
+    let program = agents::lane::unlaned()
+        .joined(move || {
+            which::which_in(PROGRAM, Some(search_path), std::env::current_dir().ok()?).ok()
+        })
+        .await
+        .ok()
+        .flatten()
+        .ok_or_else(|| "herdr-core was not found".to_owned())?;
     let command = Command::new(program)
         .args(args)
         .env("PATH", &config.search_path)
@@ -149,11 +149,10 @@ mod tests {
         serve_with("200 OK", body)
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn serve_with(status: &'static str, body: &'static str) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/core/latest.json", listener.local_addr().unwrap());
-        std::thread::spawn(move || {
+        agents::lane::thread("update-server", move || {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
                 let _ = stream.read(&mut [0; 1024]);

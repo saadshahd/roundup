@@ -1,4 +1,5 @@
 use crate::daemon;
+use crate::waiting::until;
 use serde_json::{Value, json};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -97,18 +98,15 @@ async fn a3516b_relaunch_keeps_hook_and_tool_identity() {
     let project = daemon::start(&[("FAKE_CLAUDE_RELAUNCH_REPORT", report.to_str().unwrap())]);
     let client = project.client().await;
     let agent = project.spawn_agent(&client).await;
-    let seen = tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            if let Ok(bytes) = std::fs::read(&report)
-                && let Ok(seen) = serde_json::from_slice::<Vec<Value>>(&bytes)
-            {
-                break seen;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("fake vendor's two real hook/MCP rounds");
+    let seen = until(
+        Duration::from_secs(5),
+        "two real hook/MCP rounds from the fake vendor",
+        || {
+            let bytes = std::fs::read(&report).ok()?;
+            serde_json::from_slice::<Vec<Value>>(&bytes).ok()
+        },
+    )
+    .await;
     assert_eq!(seen.len(), 2);
     for round in seen {
         assert_eq!(round["context"]["self"]["id"], agent.id);

@@ -397,7 +397,6 @@ async fn wf8928f_other_tool_worktrees_are_never_read() {
 }
 
 #[tokio::test(start_paused = true)]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn wf8928h_user_actions_run_git_without_waiting_for_the_fold() {
     let fixture = Fixture::new(1, no_pull(), false).await;
     fixture
@@ -417,11 +416,12 @@ async fn wf8928h_user_actions_run_git_without_waiting_for_the_fold() {
     let fold = fixture.fold(id);
     let before = spawn_calls();
     let (parked, release) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
-    let busy = std::thread::spawn(move || {
+    let busy = crate::lane::thread("test", move || {
         let _busy = fold.lock().unwrap();
         parked.0.send(()).unwrap();
         release.1.recv().unwrap();
-    });
+    })
+    .unwrap();
     parked.1.recv().unwrap();
     let changed = fixture
         .agents

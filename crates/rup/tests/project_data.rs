@@ -1,4 +1,5 @@
 use crate::daemon;
+use crate::waiting::until_async;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -393,19 +394,20 @@ async fn n1_fallback_uses_a_nested_temporary_home() {
             .spawn()
             .unwrap(),
     };
-    tokio::time::timeout(Duration::from_secs(15), async {
-        loop {
+    until_async(
+        Duration::from_secs(15),
+        "daemon.ping answer from the fallback Daemon",
+        async || {
             if let Ok(client) = rpc::Client::connect(&socket).await
                 && client.request("daemon.ping", ()).await.is_ok()
             {
-                break;
+                return Some(());
             }
             assert!(daemon.child.try_wait().unwrap().is_none());
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("fallback Daemon answered daemon.ping");
+            None
+        },
+    )
+    .await;
     let root = if cfg!(target_os = "macos") {
         home.join("Library/Application Support/dev.roundup.app")
     } else {

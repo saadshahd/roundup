@@ -43,15 +43,15 @@ pub struct GhStatus {
     signed_in: bool,
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub async fn gh_status(config: &Config) -> Option<GhStatus> {
     let search_path = config.search_path.clone();
     tokio::time::timeout(BINARY_BOUND, async {
-        let path = tokio::task::spawn_blocking(move || {
-            which::which_in("gh", Some(search_path), std::env::current_dir().ok()?).ok()
-        })
-        .await
-        .ok()??;
+        let path = agents::lane::unlaned()
+            .joined(move || {
+                which::which_in("gh", Some(search_path), std::env::current_dir().ok()?).ok()
+            })
+            .await
+            .ok()??;
         let status = Command::new(&path)
             .args(["auth", "status"])
             .env("PATH", &config.search_path)
@@ -71,15 +71,15 @@ pub async fn gh_status(config: &Config) -> Option<GhStatus> {
     .flatten()
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn lookup(config: &Config, name: std::ffi::OsString) -> Option<(PathBuf, String)> {
     let search_path = config.search_path.clone();
     tokio::time::timeout(BINARY_BOUND, async {
-        let path = tokio::task::spawn_blocking(move || {
-            which::which_in(name, Some(search_path), std::env::current_dir().ok()?).ok()
-        })
-        .await
-        .ok()??;
+        let path = agents::lane::unlaned()
+            .joined(move || {
+                which::which_in(name, Some(search_path), std::env::current_dir().ok()?).ok()
+            })
+            .await
+            .ok()??;
         let mut child = Command::new(&path)
             .arg("--version")
             .env("PATH", &config.search_path)

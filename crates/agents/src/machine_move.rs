@@ -188,7 +188,6 @@ pub(crate) fn drop_left(
 }
 
 impl crate::Agents {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn agent_move(
         &self,
         ctx: &rpc::Ctx,
@@ -228,22 +227,23 @@ impl crate::Agents {
             session.clone(),
             PathBuf::from(&saved_cwd),
         );
-        let carried = tokio::task::spawn_blocking(move || {
-            carry(
-                &git,
-                &launcher,
-                &project,
-                &moved_id,
-                (moved_from, &moved_worktree),
-                &Conversation {
-                    session: &moved_session,
-                    cwd: &moved_cwd,
-                },
-                to,
-            )
-        })
-        .await
-        .map_err(RpcError::internal)??;
+        let carried = crate::lane::unlaned()
+            .joined(move || {
+                carry(
+                    &git,
+                    &launcher,
+                    &project,
+                    &moved_id,
+                    (moved_from, &moved_worktree),
+                    &Conversation {
+                        session: &moved_session,
+                        cwd: &moved_cwd,
+                    },
+                    to,
+                )
+            })
+            .await
+            .map_err(RpcError::internal)??;
         self.shared.rail().move_to(
             agent,
             carried.to.as_deref(),
@@ -264,33 +264,35 @@ impl crate::Agents {
                     .rail()
                     .move_to(agent, from.as_deref(), &worktree, &saved_cwd)?;
                 ctx.emit(contracts::EventData::RailChanged);
-                tokio::task::spawn_blocking(move || carried.undo(&git, &project))
+                crate::lane::unlaned()
+                    .joined(move || carried.undo(&git, &project))
                     .await
                     .map_err(RpcError::internal)?;
                 return Err(err);
             }
         };
-        tokio::task::spawn_blocking(move || {
-            let cwd = PathBuf::from(&saved_cwd);
-            let conversation = Conversation {
-                session: &session,
-                cwd: &cwd,
-            };
-            carried.keep(&git, &project).and_then(|()| {
-                drop_left(
-                    &git,
-                    &launcher,
-                    &project,
-                    (from.as_deref(), &worktree),
-                    &conversation,
-                )
+        crate::lane::unlaned()
+            .joined(move || {
+                let cwd = PathBuf::from(&saved_cwd);
+                let conversation = Conversation {
+                    session: &session,
+                    cwd: &cwd,
+                };
+                carried.keep(&git, &project).and_then(|()| {
+                    drop_left(
+                        &git,
+                        &launcher,
+                        &project,
+                        (from.as_deref(), &worktree),
+                        &conversation,
+                    )
+                })
             })
-        })
-        .await
-        .map_err(RpcError::internal)?
-        .unwrap_or_else(|err| {
-            log::warn!("agents: {id} moved, but what it left was not dropped: {err}")
-        });
+            .await
+            .map_err(RpcError::internal)?
+            .unwrap_or_else(|err| {
+                log::warn!("agents: {id} moved, but what it left was not dropped: {err}")
+            });
         Self::touch_rail(ctx, id)?;
         Ok(node)
     }

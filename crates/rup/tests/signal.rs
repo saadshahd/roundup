@@ -152,20 +152,20 @@ fn a8473a_signal_spools_and_exits_0_with_no_daemon() {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn a8473a_signal_spools_and_exits_0_with_a_slow_daemon() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("silent.sock");
     let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
     let connected = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let seen = std::sync::Arc::clone(&connected);
-    std::thread::spawn(move || {
+    agents::lane::thread("test", move || {
         let mut held = vec![];
         for stream in listener.incoming() {
             seen.store(true, std::sync::atomic::Ordering::SeqCst);
             held.push(stream);
         }
-    });
+    })
+    .unwrap();
     let started = Instant::now();
     for _ in 0..2 {
         let out = rup(
@@ -221,17 +221,17 @@ fn os_threads(pid: u32) -> usize {
 }
 
 #[test]
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn h15_rup_signal_never_runs_more_than_one_os_thread() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("silent.sock");
     let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-    std::thread::spawn(move || {
+    agents::lane::thread("test", move || {
         let mut held = vec![];
         for stream in listener.incoming() {
             held.push(stream);
         }
-    });
+    })
+    .unwrap();
 
     let mut child = Command::new(env!("CARGO_BIN_EXE_rup"))
         .args(["signal", "1"])

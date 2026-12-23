@@ -53,7 +53,6 @@ impl Agents {
         self.shared.recorded_edits(id)
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn compare_file(
         &self,
         id: &str,
@@ -65,20 +64,18 @@ impl Agents {
         if let Some(branch) = self.ci_branch(id)? {
             let git = self.shared.git.clone();
             let (dir, agent) = (self.shared.project_dir.clone(), id.to_owned());
-            return tokio::task::spawn_blocking(move || {
-                git.compare_ci_file(&dir, &agent, &branch, &path)
-            })
-            .await
-            .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?;
+            return crate::lane::unlaned()
+                .joined(move || git.compare_ci_file(&dir, &agent, &branch, &path))
+                .await
+                .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?;
         }
         let git = self.shared.git.bounded();
         let read = match group {
             Some(group) => {
                 let (edits, starts) = self.shared.recorded_writes(id)?;
-                tokio::task::spawn_blocking(move || {
-                    git.compare_group_file(&edits, &group, &path, to, &starts)
-                })
-                .await
+                crate::lane::unlaned()
+                    .joined(move || git.compare_group_file(&edits, &group, &path, to, &starts))
+                    .await
             }
             None => {
                 let worktree = self
@@ -86,7 +83,8 @@ impl Agents {
                     .worktree_of(id)?
                     .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")))?;
                 let (git, _) = git.at(worktree.location.as_ref(), self.project_dir());
-                tokio::task::spawn_blocking(move || git.compare_file(&worktree.path, &path, to))
+                crate::lane::unlaned()
+                    .joined(move || git.compare_file(&worktree.path, &path, to))
                     .await
             }
         };
@@ -95,14 +93,14 @@ impl Agents {
 }
 
 impl Shared {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn dir_of(&self, id: &str) -> Result<String, RpcError> {
         if let Some(worktree) = self.node(id)?.worktree() {
             return Ok(worktree.path);
         }
         let edits = self.recorded_edits(id)?;
         let git = self.git.bounded();
-        let newest = tokio::task::spawn_blocking(move || git.newest_checkout(&edits))
+        let newest = crate::lane::unlaned()
+            .joined(move || git.newest_checkout(&edits))
             .await
             .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?;
         Ok(newest

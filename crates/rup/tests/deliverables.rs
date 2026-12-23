@@ -1,3 +1,4 @@
+use crate::waiting::{until, until_async};
 use crate::{common, common::QuotaProject, daemon};
 use serde_json::{Value, json};
 mod publication;
@@ -212,21 +213,19 @@ async fn dv1_only_explicit_publication() {
     let t = call(&c, "todo.create", json!({"title":"scratch"})).await;
     call(&c, "todo.complete", json!({"id":t["id"]})).await;
     let terminal=call(&c,"terminal.spawn",json!({"cwd":a.dir.path(),"command":["/bin/sh","-c","printf 'unpublished result'"],"env":{},"cols":80,"rows":24})).await;
-    tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        loop {
+    until_async(
+        std::time::Duration::from_secs(10),
+        "unregistered output from the Terminal",
+        async || {
             let output = call(&c, "terminal.read", json!({"id":terminal["id"],"after":0})).await;
-            if output["text"]
+            output["text"]
                 .as_str()
                 .unwrap()
                 .contains("unpublished result")
-            {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("Terminal emitted its unregistered output");
+                .then_some(())
+        },
+    )
+    .await;
     assert_eq!(list_all(&c).await, json!([]));
     call(
         &c,
@@ -238,13 +237,12 @@ async fn dv1_only_explicit_publication() {
 }
 
 async fn reached(path: &std::path::Path) {
-    tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        while !path.exists() {
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("Daemon acknowledged publication boundary");
+    until(
+        std::time::Duration::from_secs(10),
+        "acknowledged publication boundary",
+        || path.exists().then_some(()),
+    )
+    .await;
 }
 
 async fn crash_replay(stages: &[&str], committed: bool) {

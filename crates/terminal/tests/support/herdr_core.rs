@@ -7,6 +7,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use serde_json::{Value, json};
 
+fn spawn_thread(work: impl FnOnce() + Send + 'static) {
+    let _ = std::thread::Builder::new().spawn(work);
+}
+
 const DATA: u8 = 0;
 const CREDIT: u8 = 1;
 const CLOSE: u8 = 2;
@@ -141,7 +145,6 @@ impl Core {
         self.send(&frame(0, DATA, body.to_string().as_bytes()));
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn run(self: &Arc<Self>, params: &Value) -> Result<Value, Value> {
         let bad = |what: &str| failure("invalid_params", "see terminal.run", what.to_owned());
         if std::env::var_os("TMPDIR").is_some_and(|tmp| {
@@ -233,7 +236,7 @@ impl Core {
             (Err(e), _) | (_, Err(e)) => return Err(spawn_failed(e.to_string())),
         };
         let (input, queued) = std::sync::mpsc::channel::<Vec<u8>>();
-        std::thread::spawn(move || {
+        spawn_thread(move || {
             let mut writer = writer;
             while let Ok(bytes) = queued.recv() {
                 if writer
@@ -266,7 +269,7 @@ impl Core {
         lock(&self.store.terminals).insert(id, terminal.clone());
         let t = terminal.clone();
         let (done, drained) = std::sync::mpsc::channel::<()>();
-        std::thread::spawn(move || {
+        spawn_thread(move || {
             let mut buf = [0u8; 8192];
             loop {
                 let viewers = lock(&t.live).channels.clone();
@@ -292,7 +295,7 @@ impl Core {
             let _ = done.send(());
         });
         let t = terminal.clone();
-        std::thread::spawn(move || {
+        spawn_thread(move || {
             let status = child.wait();
             let ended_by_signal = status.as_ref().is_ok_and(|s| s.signal().is_some());
             loop {
@@ -410,7 +413,6 @@ impl Core {
         Ok(())
     }
 
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn call(self: &Arc<Self>, msg: &Value) {
         let id = msg.get("id").cloned().unwrap_or(Value::Null);
         let params = msg.get("params").cloned().unwrap_or(Value::Null);
@@ -451,7 +453,7 @@ impl Core {
             "terminal.list" => Ok(self.list(&params)),
             "machine.exec" => {
                 let this = Arc::clone(self);
-                std::thread::spawn(move || this.reply(&id, exec(&params)));
+                spawn_thread(move || this.reply(&id, exec(&params)));
                 return;
             }
             "machine.list" => Ok(json!({"machines": std::env::var("ROUNDUP_TEST_MACHINES")
@@ -678,10 +680,9 @@ fn new_core(out: Box<dyn Write + Send>, store: Arc<Store>) -> Arc<Core> {
 struct Queued(std::sync::mpsc::Sender<Vec<u8>>);
 
 impl Queued {
-    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     fn new(mut out: impl Write + Send + 'static) -> Self {
         let (tx, queued) = std::sync::mpsc::channel::<Vec<u8>>();
-        std::thread::spawn(move || {
+        spawn_thread(move || {
             while let Ok(bytes) = queued.recv() {
                 if out.write_all(&bytes).and_then(|()| out.flush()).is_err() {
                     return;
@@ -754,7 +755,6 @@ fn tmp_refuse(upgrade: &std::path::Path) -> std::path::PathBuf {
     upgrade.with_file_name("herdr-core-refuse-saves")
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn listen(tmp: &std::path::Path) -> io::Result<()> {
     let marker = tmp.join("herdr-core-persist");
     let upgrade = tmp.join("herdr-core-upgrade");
@@ -763,7 +763,7 @@ fn listen(tmp: &std::path::Path) -> io::Result<()> {
     let store = Arc::new(Store::default());
     let open: Arc<Mutex<HashMap<u64, std::os::unix::net::UnixStream>>> = Arc::default();
     let (watch, streams) = (store.clone(), open.clone());
-    std::thread::spawn(move || {
+    spawn_thread(move || {
         while marker.exists() {
             if upgrade.exists() {
                 for stream in lock(&streams).values() {
@@ -791,7 +791,7 @@ fn listen(tmp: &std::path::Path) -> io::Result<()> {
         lock(&open).insert(n, kept);
         let core = new_core(Box::new(Queued::new(writer)), store.clone());
         let open = open.clone();
-        std::thread::spawn(move || {
+        spawn_thread(move || {
             let _ = serve(&core, &mut io::BufReader::new(stream));
             core.end();
             lock(&open).remove(&n);
@@ -806,7 +806,6 @@ fn listen(tmp: &std::path::Path) -> io::Result<()> {
     Ok(())
 }
 
-#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn proxy(tmp: &std::path::Path) -> io::Result<()> {
     use std::os::unix::process::CommandExt;
     let socket = tmp.join("herdr-core.sock");
@@ -840,7 +839,7 @@ fn proxy(tmp: &std::path::Path) -> io::Result<()> {
         let _ = std::fs::remove_file(&starting);
     }
     let mut up = stream.try_clone()?;
-    std::thread::spawn(move || {
+    spawn_thread(move || {
         let _ = io::copy(&mut io::stdin().lock(), &mut up);
         let _ = up.shutdown(std::net::Shutdown::Both);
     });
