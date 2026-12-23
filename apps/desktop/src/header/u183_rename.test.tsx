@@ -1,3 +1,4 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { settled } from "../rail/railFixture";
 import { cleanup, render, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -230,10 +231,10 @@ it.each(["F2", "double-click", "native Rename"] as const)("u3787c_escape_restore
   fireEvent.select(input);
   flush();
   const underlying = vi.fn();
-  document.addEventListener("keydown", underlying);
+  const stopUnderlying = makeEventListener(document, "keydown", underlying);
 
   try { press("Escape"); }
-  finally { document.removeEventListener("keydown", underlying); }
+  finally { stopUnderlying(); }
 
   expect(tab("api").textContent).toBe(saved);
   expect(document.activeElement).toBe(tab("api"));

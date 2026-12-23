@@ -1,3 +1,4 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { copy } from "../continuation/copy";
@@ -40,7 +41,7 @@ it("u3791b_thrown_outcome_preserves_uncertainty", () => {
 it.each(["opaque details", "refused; retry refresh choose"])("u3791b_copy_depends_on_codes_not_messages_clipboard_%s", async message => {
   const target = document.createElement("div");
   let reading!: ReturnType<typeof readPaste>;
-  target.addEventListener("paste", event => { reading = readPaste(event); });
+  makeEventListener(target, "paste", event => { reading = readPaste(event); });
   pasteEvent(target, "", [imageFile("image/bmp")]);
 
   const failure = await reading.then(() => null, thrown => {

@@ -1,6 +1,7 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { flush } from "solid-js";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi, onTestFinished } from "vitest";
 import type { Status } from "@contracts/Status";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { agent, event, info, NOW } from "../testing/nodes";
@@ -55,7 +56,8 @@ it("ps11_needs_you_lists_needs_you_and_error_terminals_with_their_names", async 
 it("ps11_open_focuses_the_reporting_terminal", async () => {
   const m = await mount(TERMINALS);
   const revealed = vi.fn();
-  window.addEventListener(REVEAL_BUBBLE, revealed);
+  const stopRevealed = makeEventListener(window, REVEAL_BUBBLE, revealed);
+  onTestFinished(stopRevealed);
 
   const row = document.querySelector<HTMLElement>('[data-row="a:terminal:2"]')!;
 
@@ -64,7 +66,7 @@ it("ps11_open_focuses_the_reporting_terminal", async () => {
   expect(revealed).toHaveBeenCalledTimes(1);
   expect(revealed).toHaveBeenCalledWith(expect.objectContaining({ detail: "2" }));
   expect(m.connected.rail.selected()).toBeNull();
-  window.removeEventListener(REVEAL_BUBBLE, revealed);
+  stopRevealed();
 });
 
 it("ps11_routine_kinds_add_no_entry_and_no_interruption", async () => {

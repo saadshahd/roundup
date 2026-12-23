@@ -1,7 +1,8 @@
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { chooseFooter } from "../rail/railFixture";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import { openTabs, projectTabs, rowSelected, tab } from "../header/stripFixture";
 import { agent } from "../testing/nodes";
 import { callsTo } from "../terminal/paneHarness";
@@ -106,7 +107,7 @@ describe("u2239 the leader takes the next key", () => {
     const terminal = document.body.appendChild(document.createElement("textarea"));
     const reached: KeyboardEvent[] = [];
 
-    terminal.addEventListener("keydown", (press) => reached.push(press));
+    onTestFinished(makeEventListener(terminal, "keydown", (press) => reached.push(press)));
     terminal.focus();
 
     const calls = app.of("/Users/me/web").calls.length;
