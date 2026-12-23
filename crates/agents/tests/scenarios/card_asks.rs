@@ -56,7 +56,7 @@ fn ask(said: &str, at: Option<&str>, proof: Option<&str>) -> CardAsk {
 
 #[tokio::test]
 async fn a8666a_the_last_card_with_asks_replaces_the_list() {
-    let f = Fixture::new();
+    let f = Fixture::running("sleep 30");
     let (id, attempt) = started(&f).await;
     let first = card(r##"{"asks":[{"ask":"land it","where":"#12","proof":null}]}"##);
     let second = format!(
@@ -88,7 +88,7 @@ async fn a8666a_the_last_card_with_asks_replaces_the_list() {
 
 #[tokio::test]
 async fn a8666a_a_card_without_asks_and_plain_text_change_nothing() {
-    let f = Fixture::new();
+    let f = Fixture::running("sleep 30");
     let (id, attempt) = started(&f).await;
     stop(
         &f,
@@ -110,7 +110,7 @@ async fn a8666a_a_card_without_asks_and_plain_text_change_nothing() {
 
 #[tokio::test]
 async fn a8666a_a_broken_card_changes_nothing() {
-    let f = Fixture::new();
+    let f = Fixture::running("sleep 30");
     let (id, attempt) = started(&f).await;
     stop(
         &f,
@@ -132,7 +132,7 @@ async fn a8666a_a_broken_card_changes_nothing() {
 
 #[tokio::test]
 async fn a8666a_an_empty_asks_list_clears_the_row() {
-    let f = Fixture::new();
+    let f = Fixture::running("sleep 30");
     let (id, attempt) = started(&f).await;
     stop(
         &f,
@@ -153,7 +153,7 @@ async fn a8666a_an_empty_asks_list_clears_the_row() {
 
 #[tokio::test]
 async fn a8666a_the_list_survives_clear_resume_and_reopen() {
-    let f = Fixture::new();
+    let f = Fixture::running("sleep 30");
     let (id, attempt) = started(&f).await;
     stop(
         &f,
@@ -182,7 +182,7 @@ async fn a8666a_the_list_survives_clear_resume_and_reopen() {
 
 #[tokio::test]
 async fn a8666a_an_agent_without_a_card_has_no_field() {
-    let f = Fixture::new();
+    let f = Fixture::running("sleep 30");
     let (id, attempt) = started(&f).await;
     stop(&f, &id, &attempt, "t1", "just words").await;
     let raw = f.call("rail.tree", serde_json::Value::Null).await.unwrap();
