@@ -7,6 +7,7 @@ mod terminals;
 mod wake;
 
 use crate::daemon;
+use crate::waiting::{until, until_async};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -121,19 +122,12 @@ async fn interrupted_worktree(workstream: bool) {
                 .await
         })
     };
-    let pid = tokio::time::timeout(Duration::from_secs(10), async {
-        loop {
-            if let Some(pid) = std::fs::read_to_string(&marker)
-                .ok()
-                .and_then(|pid| pid.trim().parse::<u32>().ok())
-            {
-                break pid;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+    let pid = until(Duration::from_secs(10), "the Agent's pid", || {
+        std::fs::read_to_string(&marker)
+            .ok()
+            .and_then(|pid| pid.trim().parse::<u32>().ok())
     })
-    .await
-    .unwrap();
+    .await;
     project.crash();
     assert!(
         Command::new("kill")
@@ -178,26 +172,16 @@ async fn interrupted_worktree(workstream: bool) {
 }
 
 async fn seen_at(report: &std::path::Path) -> Seen {
-    tokio::time::timeout(Duration::from_secs(30), async {
-        loop {
-            if let Ok(text) = std::fs::read_to_string(report)
-                && let Ok(seen) = serde_json::from_str::<serde_json::Value>(&text)
-            {
-                return Seen {
-                    brief: seen["brief"].as_str().unwrap().to_owned(),
-                    tools: seen["tools"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(|name| name.as_str().unwrap().to_owned())
-                        .collect(),
-                };
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("the fake claude reported")
+    let seen = json_file(report).await;
+    Seen {
+        brief: seen["brief"].as_str().unwrap().to_owned(),
+        tools: seen["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| name.as_str().unwrap().to_owned())
+            .collect(),
+    }
 }
 
 async fn push_where(
@@ -230,31 +214,24 @@ async fn settled(client: &rpc::Client, to: &str) -> usize {
 }
 
 async fn json_file(path: &std::path::Path) -> Value {
-    tokio::time::timeout(Duration::from_secs(30), async {
-        loop {
-            if let Ok(text) = std::fs::read_to_string(path)
-                && let Ok(value) = serde_json::from_str(&text)
-            {
-                return value;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
+    until(
+        Duration::from_secs(30),
+        "report from the fake claude",
+        || {
+            let text = std::fs::read_to_string(path).ok()?;
+            serde_json::from_str(&text).ok()
+        },
+    )
     .await
-    .expect("the fake claude wrote its report")
 }
 
 async fn json_file_text(path: &std::path::Path) -> String {
-    tokio::time::timeout(Duration::from_secs(30), async {
-        loop {
-            match std::fs::read_to_string(path) {
-                Ok(text) if text.ends_with('\n') => return text,
-                _ => tokio::time::sleep(Duration::from_millis(20)).await,
-            }
-        }
+    until(Duration::from_secs(30), "written file", || {
+        std::fs::read_to_string(path)
+            .ok()
+            .filter(|text| text.ends_with('\n'))
     })
     .await
-    .expect("the file was written")
 }
 
 #[tokio::test]
@@ -360,8 +337,10 @@ async fn x12_open_write_close(project_owned: bool) {
         .request("terminal.write", json!({"id": id, "data": data}))
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(30), async {
-        loop {
+    until_async(
+        Duration::from_secs(30),
+        "answer from the shell",
+        async || {
             let snapshot = client
                 .request("terminal.snapshot", json!({"id": id}))
                 .await
@@ -369,14 +348,12 @@ async fn x12_open_write_close(project_owned: bool) {
             let screen = base64::engine::general_purpose::STANDARD
                 .decode(snapshot["data"].as_str().unwrap())
                 .unwrap();
-            if String::from_utf8_lossy(&screen).contains("42") {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .expect("the shell printed its answer");
+            String::from_utf8_lossy(&screen)
+                .contains("42")
+                .then_some(())
+        },
+    )
+    .await;
 
     client
         .request("terminal.close", json!({"id": id}))
@@ -394,16 +371,21 @@ async fn x12_open_write_close(project_owned: bool) {
 }
 
 async fn m13_until_read(shim: &mut Shim, id: &str, needle: &str) {
-    for _ in 0..200 {
-        let read = shim
-            .call("terminal_read", json!({ "id": id, "after": 0 }))
-            .await;
-        if read["text"].as_str().unwrap().contains(needle) {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("{needle} was never readable");
+    until_async(
+        Duration::from_secs(10),
+        &format!("{needle} to read"),
+        async || {
+            let read = shim
+                .call("terminal_read", json!({ "id": id, "after": 0 }))
+                .await;
+            read["text"]
+                .as_str()
+                .unwrap()
+                .contains(needle)
+                .then_some(())
+        },
+    )
+    .await;
 }
 
 async fn d8_resources_until(
@@ -438,15 +420,15 @@ async fn x16_a_shims_reads_are_a_delta_per_agent() {
     let mut door = Shim::start(&project, &rail.m).await;
     let mut other = Shim::start(&project, &rail.b).await;
 
-    let mut first = door.call("terminal_read", json!({ "id": run })).await;
-    for _ in 0..200 {
-        if first["text"].as_str().unwrap().contains("ZEBRA") {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        first = door.call("terminal_read", json!({ "id": run })).await;
-    }
-    assert!(first["text"].as_str().unwrap().contains("ZEBRA"));
+    until_async(Duration::from_secs(10), "ZEBRA to read", async || {
+        let first = door.call("terminal_read", json!({ "id": run })).await;
+        first["text"]
+            .as_str()
+            .unwrap()
+            .contains("ZEBRA")
+            .then_some(())
+    })
+    .await;
     let again = door.call("terminal_read", json!({ "id": run })).await;
     assert_eq!(again["text"], "");
     let theirs = other.call("terminal_read", json!({ "id": run })).await;
