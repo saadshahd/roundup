@@ -20,7 +20,7 @@ impl InboxState {
         facts.get(agent).copied()
     }
 
-    pub(crate) fn set(&self, agent: &str, state: contracts::agent::Inbox) {
+    fn set(&self, agent: &str, state: contracts::agent::Inbox) -> bool {
         let mut facts = self.facts.lock().unwrap_or_else(|e| e.into_inner());
         let before = facts.insert(agent.to_owned(), state);
         if state == contracts::agent::Inbox::Mismatch && before != Some(state) {
@@ -28,6 +28,7 @@ impl InboxState {
                 "agents: Agent {agent}: its Claude Code speaks a messaging protocol this build does not; notes to it stay pending"
             );
         }
+        before != Some(state)
     }
 
     pub(crate) fn forget(&self, agent: &str) {
@@ -127,6 +128,15 @@ impl InboxState {
         }
         if let Some(grown) = self.grown.get() {
             grown(agent, &path);
+        }
+    }
+}
+
+impl Shared {
+    pub(crate) fn keep_inbox(&self, agent: &str, state: contracts::agent::Inbox) {
+        if self.events.inbox.set(agent, state) {
+            self.rail_view.touch();
+            self.publish_if_pending();
         }
     }
 }
