@@ -137,7 +137,7 @@ export const RailFooter = (props: {
             armStartEngine(choice ? startMethod[choice.kind] : null, engine());
             choice?.run();
           }}>
-            <Menu.Trigger onPointerDown={() => setPointer(true)} onKeyDown={() => setPointer(false)} onClick={event => setPointer(activationSource(event) === "pointer")} data-button="add" aria-label={copy.create} aria-disabled={canSpawn() ? undefined : "true"}><Icon name="plus" /></Menu.Trigger>
+            <Menu.Trigger onPointerDown={() => setPointer(true)} onKeyDown={() => setPointer(false)} onClick={event => setPointer(activationSource(event) === "pointer")} data-button="add" aria-label={copy.create} aria-disabled={props.canSpawn() ? undefined : "true"}><Icon name="plus" /></Menu.Trigger>
             <Menu.Content side="top" align="start" anchor={failure.surface() === "rail" && failure.retry() && footer ? footer : null} aria-label={copy.create} class="rail-create-menu" data-pointer={pointer() ? "true" : undefined}>
               <For each={choices}>{choice => {
                 const chord = () => CHORDS[choice.name];
