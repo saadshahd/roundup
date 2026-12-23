@@ -89,6 +89,18 @@ impl Agents {
         ctx: &Ctx,
         request: contracts::agent::RemoveParams,
     ) -> Result<Option<contracts::agent::Removal>, RpcError> {
+        let removed = self.remove_node_unsettled(ctx, request).await;
+        if removed.is_err() {
+            let _ = self.shared.refreshed_tree();
+        }
+        removed
+    }
+
+    async fn remove_node_unsettled(
+        &self,
+        ctx: &Ctx,
+        request: contracts::agent::RemoveParams,
+    ) -> Result<Option<contracts::agent::Removal>, RpcError> {
         let shared = &self.shared;
         let contracts::agent::RemoveParams {
             id,

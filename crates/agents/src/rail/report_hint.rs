@@ -26,7 +26,6 @@ impl Rail {
              AND revision IN (SELECT revision FROM instruction_revisions WHERE agent=?3)",
             params![to, from, agent.to_string()],
         )?;
-        self.undelivered_rev.fetch_add(1, Ordering::Release);
         Ok(())
     }
 

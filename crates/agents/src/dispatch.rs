@@ -40,7 +40,10 @@ impl Module for Agents {
         if method == "agent.spawn" {
             crate::order::check_kind(&value, ctx.actor.kind == ActorKind::Agent)?;
         }
-        contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value)
+        let reply =
+            contracts::agents_methods!(rpc::dispatch_methods, Agents, self, ctx, method, value);
+        self.shared.settle();
+        reply
     }
 }
 
