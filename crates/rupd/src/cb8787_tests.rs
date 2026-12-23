@@ -165,7 +165,10 @@ mod reads {
             "agent.worktreeState",
             Some(("one Rail load per node lookup", 10)),
         ),
-        ("agent.signal", None),
+        (
+            "agent.signal",
+            Some(("one node per Rail row, republished", 10)),
+        ),
         ("todo.list", Some(("one Todo per row", 100))),
         (
             "todo.listHanded",

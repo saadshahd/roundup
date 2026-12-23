@@ -98,6 +98,7 @@ impl Daemon {
         RpcError::new(rpc::code::INVALID_PARAMS, err.to_string())
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn share_start(
         &self,
         _conn: &mut Conn,
@@ -115,6 +116,7 @@ impl Daemon {
         .map_err(Self::share_failure)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn share_stop(
         &self,
         _conn: &mut Conn,
@@ -175,6 +177,7 @@ impl Daemon {
             .map_err(Self::share_failure)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn share_prove(
         &self,
         conn: &mut Conn,
@@ -393,6 +396,7 @@ impl Daemon {
             .map_err(RpcError::internal)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn data_fork(
         &self,
         conn: &mut Conn,

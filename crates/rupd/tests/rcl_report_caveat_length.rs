@@ -105,6 +105,7 @@ impl Run {
         }
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn answer(&self) -> Value {
         let (stream, _) = self.reports.accept().await.unwrap();
         let mut stream = stream.into_std().unwrap();

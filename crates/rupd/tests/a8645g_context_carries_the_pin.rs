@@ -8,9 +8,10 @@ async fn context_of(pin: Option<&str>) -> serde_json::Value {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
     let (daemon, watchers) = rupd::Daemon::open(dir.path()).unwrap();
+    let daemon = Arc::new(daemon);
     let server = tokio::spawn(rupd::serve(
         UnixListener::bind(&socket).unwrap(),
-        Arc::new(daemon),
+        daemon.clone(),
         watchers,
     ));
     rusqlite::Connection::open(dir.path().join("project.db"))
@@ -20,6 +21,7 @@ async fn context_of(pin: Option<&str>) -> serde_json::Value {
             [pin],
         )
         .unwrap();
+    daemon.resync_view();
     let agent = Client::connect(&socket).await.unwrap();
     agent
         .request(

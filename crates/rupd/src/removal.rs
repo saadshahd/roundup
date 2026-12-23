@@ -726,6 +726,7 @@ mod tests {
         method: &str,
         params: Value,
     ) -> Result<Value, RpcError> {
+        daemon.resync_view();
         let (events, _) = mpsc::unbounded_channel();
         let mut conn = Conn {
             attested: false,
