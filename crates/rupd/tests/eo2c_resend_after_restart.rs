@@ -1,17 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/child_run.rs"]
-mod child_run;
-#[path = "support/idle.rs"]
-mod idle;
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
-
-use idle::idle;
+use crate::{child_run, idle::idle, rupd_harness};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
@@ -105,9 +92,16 @@ async fn eo2c_a_message_resent_after_a_restart_is_one_message() {
 
 #[tokio::test]
 async fn eo2c_a_resend_after_a_restart_with_no_saved_row_runs_as_a_new_call() {
-    let mut run = child_run::Run::start().await;
+    let mut run = child_run::Run::start_with(|project| {
+        let core_tmp = project.join("core-tmp");
+        std::fs::create_dir_all(&core_tmp).unwrap();
+        std::fs::write(core_tmp.join("herdr-core-persist"), "").unwrap();
+        std::fs::write(project.join("order-submit"), "").unwrap();
+    })
+    .await;
     working(&run).await;
     restarted(&mut run).await;
+    working(&run).await;
     let prompt = json!({"id":run.child,"text":TEXT});
     let again = run.user.request("agent.prompt", &prompt).await.unwrap();
     assert_eq!(again["waiting"], true, "{again}");

@@ -38,6 +38,7 @@ mod swb11068b_retried_spawn;
 mod sweep_rupd_harness;
 mod t9432_kill_date;
 mod ta11456_terminal_agent_id;
+mod tis_todo_id_as_text;
 mod ts16_wake_on_starting;
 mod u10290a_door_relays_child_prompt;
 mod u11246_engines;
