@@ -12,7 +12,7 @@ async-trait.workspace = true
 contracts = { path = "../contracts" }
 backon = "1"
 getrandom = "0.3"
-sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 notify = "8"
 provenance = { path = "../provenance" }
 storage = { path = "../storage" }
