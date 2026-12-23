@@ -75,7 +75,7 @@ export function register(on: On, _hello: Hello | null, $: Dollar): void {
 
 				await $.todos.complete({ id });
 			},
-			held: async () => (await $.todos.list()).filter((todo) => todo.owner?.id === SELF && !todo.done).map((todo) => todo.id),
+			open: async () => (await $.todos.list()).filter((todo) => !todo.done).map((todo) => ({ id: todo.id, held: todo.owner?.id === SELF })),
 			asking: async (id) => (await $.todos.comments({ id })).some((comment) => comment.question?.open === true),
 		},
 		pending: async () => Links.catch({}).parse(await $.store.get({ key: "pulls" })),

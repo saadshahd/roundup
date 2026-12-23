@@ -10,7 +10,7 @@ export type Todos = {
 	readonly retitle: (id: number, title: string, body: string) => Promise<void>;
 	readonly ask: (id: number, text: string, choices: readonly string[]) => Promise<void>;
 	readonly finish: (id: number, note: string | null) => Promise<void>;
-	readonly held: () => Promise<readonly number[]>;
+	readonly open: () => Promise<readonly { readonly id: number; readonly held: boolean }[]>;
 	readonly asking: (id: number) => Promise<boolean>;
 };
 
@@ -32,8 +32,9 @@ export const createPulling = (host: Pulling) => ({
 		if (keys.length === 0) return { deny: "Name the backlog tickets to pull, such as rup jira pull B-1 B-2" };
 
 		const saved = Object.keys(await host.pending()).map(Number);
+		const open = (await host.todos.open()).filter((todo) => saved.includes(todo.id));
 
-		if ((await Promise.all(saved.map(host.todos.asking))).includes(true)) return { deny: "A pull question is already waiting for the owner" };
+		if ((await Promise.all(open.map((todo) => host.todos.asking(todo.id)))).includes(true)) return { deny: "A pull question is already waiting for the owner" };
 
 		const read = await host.jira.read();
 
@@ -55,8 +56,7 @@ export const createPulling = (host: Pulling) => ({
 
 		const list = chosen.map(sayOf).join(", ");
 		const title = `Add ${chosen.length} ticket${chosen.length === 1 ? "" : "s"} to ${sprint}?`;
-		const held = new Set(await host.todos.held());
-		const unasked = saved.find((todo) => held.has(todo));
+		const unasked = open.find((todo) => todo.held)?.id;
 
 		if (unasked !== undefined) await host.todos.retitle(unasked, title, list);
 
