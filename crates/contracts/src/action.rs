@@ -96,4 +96,7 @@ pub enum RunStatus {
 )]
 pub struct RunResult {
     pub status: RunStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = "JR18: what an Extension's `rup` command says to its caller.")]
+    pub say: Option<String>,
 }

@@ -107,7 +107,6 @@ export const Todos = () => {
 
   const now = createMemo(() => nowTodos(inScope(), todos.handed() ?? [], new Set(connected.rail.nodes.filter(node => node.kind === "agent").map(node => node.id))));
 
-  // U362 Chromium profile: per-row ownerGroups rebuilt Rail order for 7 s on 200 Todos.
   const owners = createMemo(() => ownersOnRail(connected));
   const groupOf = (todo: TodoRow) => owners().find(owner => sameOwner(owner.actor, todo.owner))?.id ?? "unassigned";
 
@@ -374,7 +373,6 @@ export const Todos = () => {
       waiting.filter((request) => {
         if (remains(request)) return true;
 
-        // The row leaves the page one round after the lists this effect reads change; the move waits for it.
         queueMicrotask(() => request.focus(() => {
           if (document.activeElement === null || document.activeElement === document.body) {
             const target = request.target !== null ? rows.get(request.target) : undefined;
@@ -667,7 +665,6 @@ export const Todos = () => {
             const row = { get level() { return placeOf(todo.id).level; }, get parent() { return placeOf(todo.id).parent; }, get trail() { return this.level > 1 ? trailWith(trail(), this.level - 2, sibling() < children().length - 1) : 0; } };
 
             return <Sortable.Item id={String(todo.id)} index={at()}>{parts => {
-            // Each drawn row keeps its own record: a leaf becoming a branch draws a second row, and the first one's cleanup must not remove its successor.
             const draw = (itemProps: () => JSX.HTMLAttributes<HTMLElement>) => {
             let registered: HTMLButtonElement | null = null;
 

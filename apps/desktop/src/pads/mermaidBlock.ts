@@ -41,7 +41,6 @@ export const renderMermaid = async (mermaid: MermaidApi, text: string) => {
       textColor: tokenColour("--text"),
       fontFamily: tokenValue("--font-ui"),
       ...Object.fromEntries(padTones.map((tone, at) => [`pie${at + 1}`, tokenColour(tone)])),
-      // Mermaid draws slices at 0.7 opacity by default, which dulls the Pad colours.
       pieOpacity: "1",
       pieStrokeColor: tokenColour("--ground"),
       pieOuterStrokeColor: hairline,
@@ -66,7 +65,6 @@ export const renderMermaid = async (mermaid: MermaidApi, text: string) => {
     },
     xyChart: { height: chartHeight },
   });
-  // `parse` first: a failed `render` leaves its error diagram in the document.
   const drawn = mapMermaidColours(drawnSource(text), appDark() ? "dark" : "light");
 
   await mermaid.parse(drawn);
@@ -134,7 +132,6 @@ const pick = (host: HTMLElement, text: string) => {
     node.setAttribute("aria-label", node.textContent?.trim() || id);
     node.classList.add("box-target", "mermaid-box");
 
-    // Mermaid's `#<svg id> .node rect` outranks any class rule, so the ground draws the node's `color`, which the hover and focus rules set.
     const ground = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     const box = node.getBBox?.();
 
@@ -164,7 +161,6 @@ export const mountMermaid = (mermaid: MermaidApi): VisualMount => (host, { text 
   host.classList.add("visual-mermaid");
   void renderMermaid(mermaid, text).then(
     (svg) => {
-      // Mermaid's `strict` level has already sanitized the SVG.
       if (!live) return;
       host.innerHTML = svg;
       pick(host, text);

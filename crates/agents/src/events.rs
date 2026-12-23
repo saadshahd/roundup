@@ -569,9 +569,9 @@ impl Shared {
                     let _ = steer.submitted.send(());
                 }
             }
-            Effect::AckInterrupt => {
-                if let Some(waiting) = run.take_interrupt() {
-                    let _ = waiting.send(());
+            Effect::AckInterrupt(late_prompt) => {
+                let acked = run.take_interrupt().map(|w| w.send(())).is_some();
+                if acked || late_prompt {
                     claude_code::toolcall::interrupt(&mut agent_facts.tool_call, (self.clock)());
                 }
             }

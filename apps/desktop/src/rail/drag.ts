@@ -22,7 +22,6 @@ export const createRailDrag = (rail: ConnectedProject["rail"], container: () => 
     if (!tree) return;
 
     if (tree) {
-      // --rail-step is a calc(), so a probe resolves it to pixels once.
       const probe = tree.appendChild(document.createElement("span"));
       probe.style.display = "inline-block";
       probe.style.width = "var(--rail-step)";

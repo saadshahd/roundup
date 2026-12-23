@@ -34,6 +34,9 @@ impl Shared {
                 }
                 started = (shared.clock)();
             }
+            if shared.stopped_by_door(&id, &attempt) {
+                return;
+            }
             let cause = format!(
                 "no receipt within {} s of the spawn",
                 shared.first_prompt_bound.as_secs_f64()
@@ -51,6 +54,12 @@ impl Shared {
                 Err(err) => log::warn!("agents: delivery bound of {id}: {err}"),
             }
         });
+    }
+
+    fn stopped_by_door(&self, id: &str, attempt: &str) -> bool {
+        matches!(self.runs().slot(id), Some(Slot::Running(run))
+            if run.attempt() == attempt
+                && run.view().status.as_ref().is_some_and(|s| s.kind == Kind::Done && s.label == "stopped"))
     }
 
     fn asking_before_start(&self, id: &str, attempt: &str) -> bool {

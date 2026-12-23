@@ -14,7 +14,6 @@ export const createAgentPads = () => {
     const byCreator = new Map<string, { done: number; total: number }>();
 
     for (const todo of todos.all()) {
-      // The shared list reconciles records in place: completion is also a Todo revision, and a Solid 2 key read tracks only which keys a record has, so `deep` follows every value.
       deep(todo);
       const creator = todo.creator;
 
@@ -35,7 +34,6 @@ export const createAgentPads = () => {
   return (agent: string) => counts().get(agent) ?? { done: 0, total: 0 };
 };
 
-/** An empty `title` ends the row's native name at this control, which keeps its own tooltip (U2228a); its name shows in the shared Tooltip, as `done/total Todos` (U7488c). */
 const NO_NATIVE_TITLE = { title: "" };
 
 export const PadsControl = (props: { todos: { done: number; total: number }; agent: string }) => {

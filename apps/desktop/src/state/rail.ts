@@ -365,7 +365,6 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
 
   const reconcileAsked = (tree: readonly RailNode[]) => settleAsked(tree, unconfirmed, id => setAsked(draft => { delete draft[id]; }), commandFailure);
 
-  /** Fetches run one after another, and Events that arrive meanwhile wait behind them: the answer may predate them. */
   const queue = new PQueue({ concurrency: 1 });
   const [fetchingNow, setFetchingNow] = createSignal(false, { ownedWrite: true });
 

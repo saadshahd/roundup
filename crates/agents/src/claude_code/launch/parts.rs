@@ -3,7 +3,7 @@
 use super::*;
 
 impl Launcher {
-    pub(super) fn trust(&self, cwd: &Path) -> Result<(), RpcError> {
+    pub(super) fn trust(&self, cwd: &Path, dirs: &[String]) -> Result<(), RpcError> {
         let _serial = TRUSTING.lock().unwrap_or_else(PoisonError::into_inner);
         let _lock = ConfigLock::take(&self.claude_json).map_err(RpcError::internal)?;
         let config = match std::fs::read_to_string(&self.claude_json) {
@@ -11,7 +11,7 @@ impl Launcher {
             Err(err) if err.kind() == ErrorKind::NotFound => json!({}),
             Err(err) => return Err(self.unreadable(err)),
         };
-        let config = accept_trust(config, cwd).map_err(|err| self.unreadable(err))?;
+        let config = accept_trust(config, cwd, dirs).map_err(|err| self.unreadable(err))?;
         replace_file(
             &landing(&self.claude_json).map_err(RpcError::internal)?,
             &config,
@@ -39,13 +39,21 @@ impl Launcher {
     }
 }
 
-pub(super) fn accept_trust(mut config: Value, cwd: &Path) -> Result<Value, &'static str> {
+pub(super) fn accept_trust(
+    mut config: Value,
+    cwd: &Path,
+    dirs: &[String],
+) -> Result<Value, &'static str> {
     let projects = object(&mut config)
         .and_then(|root| object(root.entry("projects").or_insert_with(|| json!({}))))?;
-    let project = projects
-        .entry(cwd.to_string_lossy().nfc().collect::<String>())
-        .or_insert_with(|| json!({}));
-    object(project)?.insert("hasTrustDialogAccepted".into(), true.into());
+    let folders =
+        std::iter::once(cwd.to_string_lossy()).chain(dirs.iter().map(|d| d.as_str().into()));
+    for folder in folders {
+        let project = projects
+            .entry(folder.nfc().collect::<String>())
+            .or_insert_with(|| json!({}));
+        object(project)?.insert("hasTrustDialogAccepted".into(), true.into());
+    }
     Ok(config)
 }
 

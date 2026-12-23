@@ -165,6 +165,7 @@ fn approves(said: Option<&str>) -> bool {
 }
 
 impl Shared {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) fn advise_permission(
         &self,
         open: &mut Vec<Prompt>,

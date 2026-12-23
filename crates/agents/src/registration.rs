@@ -640,56 +640,60 @@ mod tests {
             };
             let parked = VecDeque::from([(Actor::daemon(), ask.clone())]);
             let runtime = tokio::runtime::Handle::current();
-            let asking = {
-                let (shared, id) = (Arc::clone(&shared), id.clone());
-                match case {
-                    "finish_starting" => {
-                        shared.mark_starting(&id, Ordinal::parse("1").unwrap());
-                        if let Some(Slot::Starting { parked: gated, .. }) =
-                            shared.runs().slot_mut(&id)
-                        {
-                            *gated = parked;
+            let answered = std::thread::scope(|scope| {
+                let release = release;
+                let asking = {
+                    let (shared, id) = (Arc::clone(&shared), id.clone());
+                    match case {
+                        "finish_starting" => {
+                            shared.mark_starting(&id, Ordinal::parse("1").unwrap());
+                            if let Some(Slot::Starting { parked: gated, .. }) =
+                                shared.runs().slot_mut(&id)
+                            {
+                                *gated = parked;
+                            }
+                            scope.spawn(move || {
+                                let _in = runtime.enter();
+                                shared
+                                    .finish_starting(&id, "1", |named| {
+                                        crate::Run::fixture(Arc::new(|| 0), named)
+                                    })
+                                    .unwrap();
+                            })
                         }
-                        std::thread::spawn(move || {
-                            let _in = runtime.enter();
-                            shared
-                                .finish_starting(&id, "1", |named| {
-                                    crate::Run::fixture(Arc::new(|| 0), named)
-                                })
-                                .unwrap();
-                        })
+                        "finish_resuming" => {
+                            shared.runs().put(&id, resuming(parked));
+                            let ack = ack.clone();
+                            scope.spawn(move || {
+                                let _in = runtime.enter();
+                                shared
+                                    .observe(Actor::daemon(), &id, "2", Observation::Signal(ack))
+                                    .unwrap();
+                            })
+                        }
+                        _ => {
+                            let mut waiting = parked;
+                            waiting.push_back((Actor::daemon(), ack.clone()));
+                            shared.runs().put(&id, resuming(waiting));
+                            scope.spawn(move || {
+                                let _in = runtime.enter();
+                                shared.promote_parked_resume_ack(&id)
+                            })
+                        }
                     }
-                    "finish_resuming" => {
-                        shared.runs().put(&id, resuming(parked));
-                        let ack = ack.clone();
-                        std::thread::spawn(move || {
-                            let _in = runtime.enter();
-                            shared
-                                .observe(Actor::daemon(), &id, "2", Observation::Signal(ack))
-                                .unwrap();
-                        })
-                    }
-                    _ => {
-                        let mut waiting = parked;
-                        waiting.push_back((Actor::daemon(), ack.clone()));
-                        shared.runs().put(&id, resuming(waiting));
-                        std::thread::spawn(move || {
-                            let _in = runtime.enter();
-                            shared.promote_parked_resume_ack(&id)
-                        })
-                    }
-                }
-            };
-            asked_of
-                .recv_timeout(Duration::from_secs(5))
-                .unwrap_or_else(|_| panic!("{case}: no advice ask"));
+                };
+                asked_of
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap_or_else(|_| panic!("{case}: no advice ask"));
 
-            let asked = Instant::now();
-            shared.tree().unwrap();
-            let answered = asked.elapsed();
+                let asked = Instant::now();
+                shared.tree().unwrap();
+                let answered = asked.elapsed();
 
-            release.send(()).unwrap();
-            asking.join().unwrap();
+                release.send(()).unwrap();
+                asking.join().unwrap();
+                answered
+            });
             assert!(
                 answered < Duration::from_millis(50),
                 "{case}: agent.tree took {answered:?} while advice was asked"
