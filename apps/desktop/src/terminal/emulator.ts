@@ -469,6 +469,11 @@ const createWebglLoader = (load: () => void, isRecentPark: () => boolean) => {
   return { attach, cancel: defer.clear };
 };
 
+const openWithoutSliderSheet = (terminal: Terminal, parent: HTMLElement): void => {
+  terminal.open(parent);
+  [...parent.querySelectorAll("style")].find((style) => style.textContent?.includes(".xterm-slider"))?.remove();
+};
+
 export const createXtermEmulators = (
   probe?: EchoProbe,
   createWebgl: () => RendererAddon = () => new WebglAddon(),
@@ -722,7 +727,7 @@ export const createXtermEmulators = (
     const open = () => {
       if (!opened) {
         remeasureFallback = remeasureOnceIfFallback(terminal, prepareFontChange);
-        terminal.open(element);
+        openWithoutSliderSheet(terminal, element);
         const { element: terminalElement } = terminal;
 
         if (terminalElement) within(() => { attachNativeMenu(terminal, terminalElement); makeEventListener(terminalElement, "wheel", () => { wheel.active = false; }); });
