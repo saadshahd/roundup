@@ -105,4 +105,5 @@ export const copy = {
   gpuTerminalFailed: "The GPU terminal could not start.",
   retryGpuTerminal: sharedCopy.retry,
   useStandardTerminal: "Use standard terminal",
+  saving: sharedCopy.saving,
 } as const;
