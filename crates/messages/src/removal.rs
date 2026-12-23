@@ -30,7 +30,6 @@ impl Messages {
         Ok(dropped)
     }
 
-    /// Drop a `pending` Message no byte of which was written; whether it was dropped.
     pub async fn take_back(&self, ctx: &Ctx, id: u32) -> Result<bool, Error> {
         let _delivery = self.inner.delivery.write().await;
         if !self.store()?.drop_pending(id, Reason::Removed)? {

@@ -22,7 +22,6 @@ pub trait Wiring: Send + Sync {
     async fn coordinate(&self, from: Actor, id: String, text: String)
     -> Result<Delivery, RpcError>;
 
-    /// Drop Message `message` if no byte of it was written; whether it was dropped.
     async fn take_back(&self, message: u32) -> Result<bool, RpcError>;
 
     async fn inbox_listening(&self, id: String) -> bool;

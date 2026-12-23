@@ -108,7 +108,6 @@ impl Shared {
         }
     }
 
-    /// The first prompt's writer of `id`'s `attempt` is done: Messages and Steers wait no more.
     pub(super) fn settle_first_prompt(&self, id: &str, attempt: &str) {
         if let Some(Slot::Running(run)) = self.runs().slot_mut(id)
             && run.attempt() == attempt
@@ -154,7 +153,6 @@ impl Shared {
             written: None,
             retry_enter: true,
         };
-        // U9571e: a note still held is written at the next idle, so the same text would run twice.
         let taken_back = self.wiring.take_back(note).await.unwrap_or_else(|err| {
             log::warn!("agents: the held note of {id} was not taken back: {err}");
             false
