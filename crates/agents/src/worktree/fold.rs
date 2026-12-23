@@ -350,10 +350,13 @@ impl Fold {
 
 fn reverse_applies(repo: &Repository, base: &Tree<'_>, upstream: &Tree<'_>, path: &str) -> bool {
     let mut options = DiffOptions::new();
+    if options.pathspec(path).is_err() {
+        return false;
+    }
     options
-        .pathspec(path)
         .disable_pathspec_match(true)
-        .reverse(true);
+        .reverse(true)
+        .update_index(false);
     let Ok(diff) = repo.diff_tree_to_workdir_with_index(Some(base), Some(&mut options)) else {
         return false;
     };
@@ -373,9 +376,10 @@ fn scan(repo: &Repository, specs: &[String]) -> Result<BTreeMap<String, Entry>, 
         .include_untracked(true)
         .recurse_untracked_dirs(true)
         .include_ignored(false)
-        .renames_head_to_index(true);
+        .renames_head_to_index(true)
+        .update_index(false);
     for spec in specs {
-        options.pathspec(spec);
+        options.pathspec(spec)?;
     }
     options.disable_pathspec_match(!specs.is_empty());
     let statuses = repo.statuses(Some(&mut options))?;
