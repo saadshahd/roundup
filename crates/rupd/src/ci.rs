@@ -1,4 +1,3 @@
-#![allow(clippy::disallowed_methods)]
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
