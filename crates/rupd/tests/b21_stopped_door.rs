@@ -21,6 +21,7 @@ use std::time::Duration;
 
 use contracts::EventData;
 use rpc::Client;
+use rupd::test_support::{until, until_async};
 use serde_json::{Value, json};
 use transcripts::{latest_snapshot, snapshots, transcript, user_turns_with, written};
 
@@ -344,13 +345,10 @@ fn launch(
 const DOOR_PROMPT: &str = "What is this Workstream for?";
 
 async fn wait(ready: impl Fn() -> bool) {
-    tokio::time::timeout(BOUND, async {
-        while !ready() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+    until(BOUND, "Digest comparison completed", || {
+        ready().then_some(())
     })
-    .await
-    .expect("Daemon completed the Digest comparison");
+    .await;
 }
 
 #[tokio::test]
@@ -494,8 +492,10 @@ async fn accounted(run: &Run, after: u64, expected: u32) -> Vec<Value> {
 }
 
 async fn accounted_when(run: &Run, after: u64, enough: impl Fn(u32) -> bool) -> Vec<Value> {
-    tokio::time::timeout(BOUND, async {
-        loop {
+    until_async(
+        BOUND,
+        "every change represented after the fake-clock window",
+        async || {
             let messages: Vec<_> = run
                 .digests()
                 .await
@@ -507,14 +507,10 @@ async fn accounted_when(run: &Run, after: u64, enough: impl Fn(u32) -> bool) -> 
                 .filter(|m| m["status"] != "dropped")
                 .map(weight)
                 .sum();
-            if enough(kept) {
-                return messages;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
+            enough(kept).then_some(messages)
+        },
+    )
     .await
-    .expect("every change represented after the fake-clock window")
 }
 
 #[tokio::test]

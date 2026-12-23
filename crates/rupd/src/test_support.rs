@@ -1,3 +1,5 @@
+use backon::{ConstantBuilder, RetryableWithContext};
+
 pub async fn within<T>(
     what: &str,
     bound: std::time::Duration,
@@ -6,6 +8,34 @@ pub async fn within<T>(
     tokio::time::timeout(bound, wait)
         .await
         .unwrap_or_else(|_| panic!("no {what} within {bound:?}"))
+}
+
+pub async fn until<T>(
+    bound: std::time::Duration,
+    what: &str,
+    mut probe: impl FnMut() -> Option<T>,
+) -> T {
+    until_async(bound, what, async || probe()).await
+}
+
+pub async fn until_async<T>(
+    bound: std::time::Duration,
+    what: &str,
+    probe: impl AsyncFnMut() -> Option<T>,
+) -> T {
+    let every = ConstantBuilder::default()
+        .with_delay(std::time::Duration::from_millis(25))
+        .without_max_times();
+    within(what, bound, async {
+        let (_, found) = attempt::<T, _>.retry(every).context(probe).await;
+        found.expect("attempts have no limit")
+    })
+    .await
+}
+
+async fn attempt<T, P: AsyncFnMut() -> Option<T>>(mut probe: P) -> (P, Result<T, ()>) {
+    let found = probe().await.ok_or(());
+    (probe, found)
 }
 
 pub const REPLY_BOUND: std::time::Duration = std::time::Duration::from_secs(30);

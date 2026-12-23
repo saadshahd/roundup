@@ -1,5 +1,5 @@
-use crate::waiting::{until, until_async};
 use crate::{common, common::QuotaProject, daemon};
+use rupd::test_support::{until, until_async};
 use serde_json::{Value, json};
 mod publication;
 mod quota;

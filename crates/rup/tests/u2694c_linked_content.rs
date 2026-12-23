@@ -6,7 +6,8 @@ use base64::Engine;
 use serde_json::{Value, json};
 
 use doors::conversation_entries;
-use waiting::{turn_done, until, until_async};
+use rupd::test_support::{until, until_async};
+use waiting::turn_done;
 
 #[tokio::test]
 #[ignore = "U2694c outside-check observer: real Claude reads linked content"]

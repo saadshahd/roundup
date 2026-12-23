@@ -4,13 +4,13 @@ async fn u166b_answered(answer: &str) {
     let run = Run::start().await;
     let id = run.note("ship a").await;
     run.record(&[id]).await;
-    until("delivered", async || {
+    until_async(BOUND, "delivered", async || {
         (run.status(id).await.0 == "delivered").then_some(())
     })
     .await;
     run.signal(json!({"hook_event_name":"PermissionRequest","tool_name":"todo_create"}))
         .await;
-    until("the Agent needs the user", async || {
+    until_async(BOUND, "the Agent needs the user", async || {
         (run.rail_status().await == "needs-you").then_some(())
     })
     .await;
@@ -22,7 +22,7 @@ async fn u166b_answered(answer: &str) {
         )
         .await
         .unwrap();
-    until("the answer reaches the Terminal", async || {
+    until_async(BOUND, "the answer reaches the Terminal", async || {
         (run.typed().await > typed).then_some(())
     })
     .await;
@@ -41,7 +41,7 @@ async fn u166b_answered(answer: &str) {
             .unwrap();
     }
     run.signal(json!({"hook_event_name":"Stop"})).await;
-    until("the Workstream is idle", async || {
+    until_async(BOUND, "the Workstream is idle", async || {
         (run.rail_status().await == "idle").then_some(())
     })
     .await;

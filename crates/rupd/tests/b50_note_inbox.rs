@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use contracts::EventData;
 use rpc::Client;
+use rupd::test_support::until_async;
 use serde_json::{Value, json};
 
 const BOUND: Duration = Duration::from_secs(15);
@@ -65,19 +66,6 @@ fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                 );
         },
     )
-}
-
-async fn until<T>(what: &str, mut probe: impl AsyncFnMut() -> Option<T>) -> T {
-    tokio::time::timeout(BOUND, async {
-        loop {
-            if let Some(found) = probe().await {
-                return found;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .unwrap_or_else(|_| panic!("{what}"))
 }
 
 impl Run {
@@ -191,7 +179,7 @@ impl Run {
     }
 
     async fn ready(&self) {
-        until("the fake claude is ready", async || {
+        until_async(BOUND, "the fake claude is ready", async || {
             self.screen().await.contains("READY").then_some(())
         })
         .await;
@@ -230,7 +218,7 @@ impl Run {
     }
 
     async fn unlist_session(&self) -> Vec<(PathBuf, Vec<u8>)> {
-        until("the start-up inbox check", async || {
+        until_async(BOUND, "the start-up inbox check", async || {
             self.rail_inbox().await.map(|_| ())
         })
         .await;
@@ -279,7 +267,7 @@ impl Run {
             )
             .await
             .unwrap();
-        until("the draft reached the Terminal", async || {
+        until_async(BOUND, "the draft reached the Terminal", async || {
             (self.typed().await == before + text.len()).then_some(())
         })
         .await;
@@ -446,7 +434,7 @@ impl Run {
 async fn b50_a_note_goes_over_the_socket_labelled_with_its_sender() {
     let run = Run::start().await;
     let id = run.note("look at the build").await;
-    until("the note is taken up", async || {
+    until_async(BOUND, "the note is taken up", async || {
         (run.entries() == [format!("rup-{id}")]).then_some(())
     })
     .await;
@@ -474,7 +462,7 @@ async fn b2706_a_note_reaches_an_acceptedits_agent_without_approval() {
     .await;
     run.spawn().await;
     let id = run.note("look at the build").await;
-    until("the note is taken up", async || {
+    until_async(BOUND, "the note is taken up", async || {
         (run.entries() == [format!("rup-{id}")]).then_some(())
     })
     .await;
@@ -493,7 +481,7 @@ async fn b50_a_note_is_delivered_when_the_transcript_records_it() {
         let mut run = Run::start().await;
         run.kind = kind;
         let id = run.note("look").await;
-        until("taken up", async || {
+        until_async(BOUND, "taken up", async || {
             (!run.entries().is_empty()).then_some(())
         })
         .await;
@@ -509,7 +497,7 @@ async fn b50_a_note_is_delivered_when_the_transcript_records_it() {
             "a prompt cannot receipt an inbox Message"
         );
         run.record(&[id]).await;
-        until("delivered", async || {
+        until_async(BOUND, "delivered", async || {
             (run.status(id).await.0 == "delivered").then_some(())
         })
         .await;
@@ -526,7 +514,7 @@ async fn u6404b_a_receiver_with_a_background_shell_gets_its_note_after_its_stop(
         .await;
     run.signal(json!({"hook_event_name":"Stop"})).await;
     std::fs::write(run.dir.path().join("bg-shell"), "").unwrap();
-    until("the shell holds the Agent working", async || {
+    until_async(BOUND, "the shell holds the Agent working", async || {
         let node = run.rail_node().await;
         node["status"]["label"]
             .as_str()
@@ -536,9 +524,11 @@ async fn u6404b_a_receiver_with_a_background_shell_gets_its_note_after_its_stop(
     .await;
     let id = run.note("the child finished").await;
     let sent = std::time::Instant::now();
-    until("the note is taken up while the shell runs", async || {
-        (run.entries() == [format!("rup-{id}")]).then_some(())
-    })
+    until_async(
+        BOUND,
+        "the note is taken up while the shell runs",
+        async || (run.entries() == [format!("rup-{id}")]).then_some(()),
+    )
     .await;
     assert!(
         sent.elapsed() < Duration::from_secs(2),
@@ -560,7 +550,7 @@ async fn b3563c_all_senders_use_the_inbox_while_terminal_input_is_unsent() {
             run.kind = kind;
             let body = format!("{sender} {kind}");
             let id = run.note(&body).await;
-            until("the inbox entry", async || {
+            until_async(BOUND, "the inbox entry", async || {
                 (run.entries().len() == sent.len() + 1).then_some(())
             })
             .await;
@@ -591,7 +581,7 @@ async fn b3563c_all_senders_use_the_inbox_while_terminal_input_is_unsent() {
                 "{sender} {kind}: Message bytes were typed"
             );
             run.record(&[id]).await;
-            until("receipt", async || {
+            until_async(BOUND, "receipt", async || {
                 (run.status(id).await.0 == "delivered").then_some(())
             })
             .await;
@@ -604,7 +594,7 @@ async fn b3563c_all_senders_use_the_inbox_while_terminal_input_is_unsent() {
         assert_eq!(run.entries().len(), sent.len());
         run.signal(json!({"hook_event_name":"Stop"})).await;
         sent.extend([first, second]);
-        until("both queued entries", async || {
+        until_async(BOUND, "both queued entries", async || {
             (run.entries()
                 == sent
                     .iter()
@@ -630,7 +620,7 @@ async fn b3563c_receipt_and_restart_preserve_each_message_once() {
         run.identify_sender(sender).await;
         run.kind = kind;
         let id = run.note("once").await;
-        until("the inbox entry", async || {
+        until_async(BOUND, "the inbox entry", async || {
             (run.entries() == [format!("rup-{id}")]).then_some(())
         })
         .await;
@@ -641,7 +631,7 @@ async fn b3563c_receipt_and_restart_preserve_each_message_once() {
         assert_eq!(run.status(id).await, ("pending".into(), None));
         run.record(&[id]).await;
         run.record(&[id]).await;
-        until("delivered", async || {
+        until_async(BOUND, "delivered", async || {
             (run.status(id).await.0 == "delivered").then_some(())
         })
         .await;
@@ -697,7 +687,7 @@ async fn b3563c_unavailable_inbox_keeps_pending_identity_and_reports_the_cause()
         };
         assert!(ids[0] < ids[1], "{case}");
         let cause = if mismatch { "mismatch" } else { "missing" };
-        until("the cause on the Rail", async || {
+        until_async(BOUND, "the cause on the Rail", async || {
             (run.rail_inbox().await.as_deref() == Some(cause)).then_some(())
         })
         .await;
@@ -742,7 +732,7 @@ async fn b3563c_unavailable_inbox_keeps_pending_identity_and_reports_the_cause()
             run.relist_session(&listed);
         }
         run.idle_edge().await;
-        until("both Messages in id order", async || {
+        until_async(BOUND, "both Messages in id order", async || {
             (run.entries() == ids.iter().map(|id| format!("rup-{id}")).collect::<Vec<_>>())
                 .then_some(())
         })
@@ -754,7 +744,7 @@ async fn b3563c_unavailable_inbox_keeps_pending_identity_and_reports_the_cause()
         }
         assert!(run.seen().await.is_empty(), "{case}");
         run.record(&ids).await;
-        until("both receipts", async || {
+        until_async(BOUND, "both receipts", async || {
             (run.status(ids[0]).await.0 == "delivered" && run.status(ids[1]).await.0 == "delivered")
                 .then_some(())
         })
@@ -786,7 +776,7 @@ async fn b50_an_inbox_question_preserves_its_message_and_reply_identity() {
         .await
         .unwrap();
     let id = u32::try_from(sent["id"].as_u64().unwrap()).unwrap();
-    until("question entry", async || {
+    until_async(BOUND, "question entry", async || {
         (!run.entries().is_empty()).then_some(())
     })
     .await;
@@ -805,7 +795,7 @@ async fn b50_an_inbox_question_preserves_its_message_and_reply_identity() {
     assert_eq!(before["replyTo"], earlier["id"]);
     assert_eq!(before["status"], "pending");
     run.record(&[id]).await;
-    until("receipt", async || {
+    until_async(BOUND, "receipt", async || {
         (run.status(id).await.0 == "delivered").then_some(())
     })
     .await;
@@ -847,9 +837,12 @@ async fn b52_restart_preserves_prewrite_and_acknowledged_outcomes() {
             }
             let id = run.note("restart state").await;
             if acknowledged {
-                until("entry", async || (!run.entries().is_empty()).then_some(())).await;
+                until_async(BOUND, "entry", async || {
+                    (!run.entries().is_empty()).then_some(())
+                })
+                .await;
                 run.record(&[id]).await;
-                until("receipt", async || {
+                until_async(BOUND, "receipt", async || {
                     (run.status(id).await.0 == "delivered").then_some(())
                 })
                 .await;
