@@ -12,12 +12,13 @@ use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 
-fn rup(socket: &Path, args: &[&str]) -> Output {
-    std::process::Command::new(env!("CARGO_BIN_EXE_rup"))
+async fn rup(socket: &Path, args: &[&str]) -> Output {
+    tokio::process::Command::new(env!("CARGO_BIN_EXE_rup"))
         .args(args)
         .env("RUPD_SOCKET", socket)
         .env("ROUNDUP_AGENT", "a1")
         .output()
+        .await
         .unwrap()
 }
 
@@ -55,16 +56,11 @@ async fn af26_reports_off_prints_the_reason_then_the_settings_hint() {
         "turn on Automatic reports in Settings, or open an Issue by hand with `gh issue create`";
     let message = "Automatic reports are off in Settings; draft nothing";
     for json_form in [false, true] {
-        let socket = socket.clone();
-        let output = tokio::task::spawn_blocking(move || {
-            let mut args = vec!["feedback", "draft", "probe"];
-            if json_form {
-                args.push("--json");
-            }
-            rup(&socket, &args)
-        })
-        .await
-        .unwrap();
+        let mut args = vec!["feedback", "draft", "probe"];
+        if json_form {
+            args.push("--json");
+        }
+        let output = rup(&socket, &args).await;
         assert_eq!(output.status.code(), Some(1));
         let stderr = String::from_utf8_lossy(&output.stderr);
         if json_form {

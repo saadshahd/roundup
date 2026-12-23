@@ -886,4 +886,5 @@ mod ax11230c;
 mod cw2_scout_role;
 mod hb3_agent_refs;
 mod i12024;
+mod i12067;
 mod json_flag_help;

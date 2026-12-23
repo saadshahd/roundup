@@ -196,6 +196,7 @@ async fn until_reading(git: &Git, from: usize) {
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn c7684c_a_commit_during_the_scan_succeeds() {
     let seen = Git::from_env();
     let f = Fixture::in_git_project("sleep 30", seen.clone());

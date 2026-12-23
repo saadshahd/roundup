@@ -14,7 +14,6 @@ type Deps = {
   toggle: (id: string) => void;
 };
 
-/** U6829b: the row arrows on the clicked row while a click has left focus on the page body; Ark's tree walks only from a focused row. */
 export const strandedRowKeys = (deps: Deps): Parameters<typeof registerKeys>[1] => {
   forgetClick();
   makeEventListener(document, "click", noteClick, true);

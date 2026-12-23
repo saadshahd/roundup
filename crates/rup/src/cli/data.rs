@@ -133,14 +133,7 @@ pub(super) async fn run(args: &[String]) -> ExitCode {
     }
     let client = match connect(&contracts::Actor::user()).await {
         Ok(client) => client,
-        Err(super::Failure::Gone(why) | super::Failure::Usage(why)) => {
-            eprintln!("rup: {why}");
-            return ExitCode::from(FAILED);
-        }
-        Err(super::Failure::Rpc(err)) => {
-            eprintln!("rup: {}", err.message);
-            return ExitCode::from(FAILED);
-        }
+        Err(failure) => return super::side_failure(&failure),
     };
     debug_assert_eq!(contracts::Actor::user().kind, ActorKind::User);
     let reply = tokio::time::timeout(
@@ -151,14 +144,23 @@ pub(super) async fn run(args: &[String]) -> ExitCode {
     let result = match reply {
         Ok(Ok(result)) => result,
         Ok(Err(err)) => {
-            eprintln!("rup: {} ({})", err.message, super::code_name(err.code));
-            eprintln!("nothing was written; fix the cause and run it again");
+            let name = super::code_name(err.code);
+            let hint = "nothing was written; fix the cause and run it again";
+            super::report(
+                &format!("rup: {} ({name})\n{hint}", err.message),
+                name,
+                &err.message,
+                hint,
+            );
             return ExitCode::from(FAILED);
         }
         Err(_) => {
-            eprintln!(
-                "rup: no answer within {} s (UNKNOWN_OUTCOME)",
-                CALL_TIMEOUT.as_secs()
+            let message = format!("no answer within {} s", CALL_TIMEOUT.as_secs());
+            super::report(
+                &format!("rup: {message} (UNKNOWN_OUTCOME)"),
+                "UNKNOWN_OUTCOME",
+                &message,
+                "",
             );
             return ExitCode::from(FAILED);
         }
@@ -186,9 +188,6 @@ pub(super) async fn run(args: &[String]) -> ExitCode {
             }
             ExitCode::from(DONE)
         }
-        Err(err) => {
-            eprintln!("rup: the Daemon's answer is not readable: {err}");
-            ExitCode::from(FAILED)
-        }
+        Err(err) => super::unreadable(&format!("the Daemon's answer is not readable: {err}")),
     }
 }

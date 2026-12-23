@@ -1,0 +1,137 @@
+use std::collections::HashMap;
+use std::convert::Infallible;
+use std::future::Future;
+use std::io;
+use std::path::PathBuf;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, LazyLock, Mutex};
+
+use quick_cache::sync::Cache;
+use tokio::sync::Semaphore;
+
+pub const GIT_READS: usize = 4;
+pub const FOLDS: usize = 3;
+pub const DELETES: usize = 1;
+pub const UNLANED: usize = 504;
+pub const BLOCKING_THREADS: usize = GIT_READS + FOLDS + DELETES + UNLANED;
+
+const RUNNING_KEYS: usize = 256;
+
+pub struct Lane(Arc<Semaphore>);
+
+impl Lane {
+    pub fn new(permits: usize) -> Self {
+        Self(Arc::new(Semaphore::new(permits)))
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the lane module owns the raw spawns"
+    )]
+    pub async fn blocking<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> T {
+        let permit = Arc::clone(&self.0).acquire_owned().await;
+        let ran = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            work()
+        })
+        .await;
+        match ran {
+            Ok(done) => done,
+            Err(err) => std::panic::resume_unwind(err.into_panic()),
+        }
+    }
+}
+
+pub struct Join<V: Clone> {
+    running: Cache<String, V>,
+}
+
+impl<V: Clone> Default for Join<V> {
+    fn default() -> Self {
+        Self {
+            running: Cache::new(RUNNING_KEYS),
+        }
+    }
+}
+
+impl<V: Clone> Join<V> {
+    pub async fn run(&self, key: &str, work: impl Future<Output = V>) -> V {
+        let done = self
+            .running
+            .get_or_insert_async(key, async { Ok::<V, Infallible>(work.await) })
+            .await;
+        self.running.remove(key);
+        match done {
+            Ok(value) => value,
+            Err(never) => match never {},
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Ordered {
+    gates: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+}
+
+impl Ordered {
+    pub async fn run<T>(&self, key: &str, work: impl Future<Output = T>) -> T {
+        let gate = {
+            let mut gates = self.gates.lock().unwrap_or_else(|e| e.into_inner());
+            Arc::clone(gates.entry(key.to_owned()).or_default())
+        };
+        let turn = gate.lock().await;
+        let done = work.await;
+        drop(turn);
+        let mut gates = self.gates.lock().unwrap_or_else(|e| e.into_inner());
+        if Arc::strong_count(&gate) == 2 {
+            gates.remove(key);
+        }
+        done
+    }
+}
+
+pub struct Deletes {
+    queue: Sender<PathBuf>,
+}
+
+impl Deletes {
+    pub fn start(delete: impl Fn(&std::path::Path) -> io::Result<()> + Send + 'static) -> Self {
+        let (queue, deletes) = channel::<PathBuf>();
+        let spawned = std::thread::Builder::new()
+            .name("worktree-delete".into())
+            .spawn(move || {
+                #[cfg(target_vendor = "apple")]
+                if let Err(err) = native::run_in_background() {
+                    log::warn!("agents: folder deletes run at normal priority: {err}");
+                }
+                for aside in deletes {
+                    if let Err(err) = delete(&aside) {
+                        log::warn!("agents: could not delete {}: {err}", aside.display());
+                    }
+                }
+            });
+        if let Err(err) = spawned {
+            log::warn!("agents: could not start the folder deletes: {err}");
+        }
+        Self { queue }
+    }
+
+    pub fn submit(&self, aside: PathBuf) {
+        if let Err(err) = self.queue.send(aside) {
+            log::warn!("agents: could not queue a folder delete: {err}");
+        }
+    }
+}
+
+pub fn deletes() -> &'static Deletes {
+    static DELETE_LANE: LazyLock<Deletes> =
+        LazyLock::new(|| Deletes::start(|aside| std::fs::remove_dir_all(aside)));
+    &DELETE_LANE
+}
+
+#[cfg(test)]
+#[path = "lane_tests.rs"]
+mod tests;

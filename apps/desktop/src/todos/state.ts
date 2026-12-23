@@ -102,9 +102,7 @@ const createRead = <Reply>(read: () => Promise<Reply>, land: (reply: Reply) => v
 
 const rowOf = ({ body: _body, ...row }: Todo): TodoRow => row;
 
-/** Subscribes before its first fetch, so no Event between the two is lost. */
 export const createTodosState = (app: AppSeam, events: Events, project: string): TodosState => {
-  // A reconcile keeps the array, so the signal, not the store, tells an observer of the whole list that a reply landed.
   const [store, setStore] = createStore<{ rows: TodoRow[] }>({ rows: [] });
   const [rows, setRows] = createSignal<TodoRow[] | undefined>(undefined, { equals: false });
   const [facts, setFacts] = createSignal<readonly Handed[] | undefined>(undefined);
@@ -169,7 +167,6 @@ export const createTodosState = (app: AppSeam, events: Events, project: string):
     while (patching.size > 0);
   };
 
-  // `createRead` drops a refetch asked in the same microtask as one it started, so a burst waits one microtask and shares one read that starts after the last of them.
   const reload = async () => {
     setWaiting(true);
     await Promise.resolve();
@@ -189,10 +186,8 @@ export const createTodosState = (app: AppSeam, events: Events, project: string):
     const patched = (async () => {
       await Promise.resolve();
       named.delete(id);
-      // A list read already asked may answer after this row's read; it answers first, so it never overwrites the newer row.
       await list.answered();
 
-      // `reload` waits for every patch, so a patch that falls back to it leaves the set first or it would wait on itself.
       const fallback = () => {
         patching.delete(patched);
 
@@ -288,7 +283,6 @@ export const createTodosState = (app: AppSeam, events: Events, project: string):
   const graph = createMemo(() => blockerGraph(all()));
   const byId = createMemo(() => new Map(all().map((todo) => [todo.id, todo])));
 
-  // One await like `failureOf`, so a caller resumes in the tick it did before (U3720's reveal races the refetch).
   const ask: TodosState["ask"] = async (id, change, call) => {
     try {
       await call();

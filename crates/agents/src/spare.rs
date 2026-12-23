@@ -196,6 +196,7 @@ impl Shared {
         self.release_spare(spare);
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) async fn refresh_remote(&self) {
         let (git, project) = (self.git.clone(), self.project_dir.clone());
         if let Ok(Err(line)) = tokio::task::spawn_blocking(move || git.refresh(&project)).await {
@@ -209,6 +210,7 @@ impl Shared {
         }
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn read_git<T: Send + 'static>(
         &self,
         read: impl FnOnce(&crate::worktree::Git, &Path) -> T + Send + 'static,

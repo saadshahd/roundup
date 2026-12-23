@@ -3,6 +3,7 @@ import type { Panel } from "../../../packages/contracts/generated/extension/Pane
 import { LANES, laneOf } from "./lane.ts";
 import { type Filter, pointsUsed, shows } from "./model.ts";
 import { type Live, menuOf } from "./menu.ts";
+import { pullName, pullPrompt } from "./pull-prompt.ts";
 import type { Access, Failure, Read, Ticket } from "./rest.ts";
 
 export type Linked = { readonly name: string; readonly state: string };
@@ -148,6 +149,14 @@ export const panelOf = (view: View): Panel => {
 	elements.done = { kind: "text", text: `${done} done` };
 	elements["backlog-head"] = { kind: "heading", text: "Backlog" };
 	children.push("done", "backlog-head");
+
+	if (menus.sprinting && read.backlog.length > 0) {
+		elements["pull-name"] = { kind: "input", label: "Name", name: "name", value: pullName };
+		elements["pull-prompt"] = { kind: "input", label: "First prompt", name: "prompt", value: pullPrompt(read) };
+		elements.pull = { kind: "sheet", title: "Ask an Agent to pull", fields: ["pull-name", "pull-prompt"], send: { label: "Start", action: { name: "jira.pull-start", args: {} } } };
+		elements["pull-ask"] = { kind: "button", label: "Ask an Agent to pull", action: { name: "jira.sheet", args: {}, sheet: "pull" } };
+		children.push("pull-ask");
+	}
 
 	let rows = 0;
 

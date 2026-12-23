@@ -292,6 +292,7 @@ impl Agents {
     }
 
     /// FOP5978d and A21: the Worktree or folder the saved conversation continues in is usable.
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn verify_resume_cwd(&self, id: &str, saved_cwd: &str) -> Result<(), RpcError> {
         let worktree = self.shared.worktree_of(id)?;
         match &worktree {
@@ -629,6 +630,7 @@ impl Shared {
         );
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn resume_effect(
         &self,
         phase: &'static str,

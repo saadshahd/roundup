@@ -15,6 +15,7 @@ pub(crate) fn unix_now() -> i64 {
     time::OffsetDateTime::now_utc().unix_timestamp()
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 pub(crate) fn run(
     bin: &OsStr,
     args: &[&str],
@@ -208,6 +209,7 @@ impl Limits {
             .wait_timeout_while(flights, bound, |flights| !flights.is_empty());
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(crate) fn refresh(self: &Arc<Self>, engine: &str) {
         let Some((id, reader)) = self.readers.iter().find(|(id, _)| *id == engine) else {
             return;

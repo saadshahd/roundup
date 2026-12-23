@@ -228,6 +228,7 @@ fn tree(dir: &Path) -> Vec<(PathBuf, u64)> {
 }
 
 #[tokio::test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 async fn ra2_the_agents_target_and_lock_file_are_untouched_and_its_build_runs() {
     let (bin, gate) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let git = tool(&bin, gate.path(), "1.99.0");
