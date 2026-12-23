@@ -9,6 +9,7 @@ fn plain(why: impl std::fmt::Display) -> RpcError {
 }
 
 impl Agents {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn move_to_project(&self, id: &str) -> Result<RailMove, RpcError> {
         let _lifecycle = self.shared.door_lifecycle.read().await;
         let tree = self.shared.tree()?;
@@ -258,6 +259,7 @@ impl Agents {
         Ok(())
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn make_folder(
         &self,
         moved: &RailMove,
@@ -304,6 +306,7 @@ impl Agents {
         Ok(made_one)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn undo_moved_in(&self, made: Made) {
         let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
         let worktrees = made.worktrees;

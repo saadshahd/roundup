@@ -68,6 +68,7 @@ impl Launcher {
         Ok(command)
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub async fn launch_on(
         &self,
         request: &Request<'_>,
@@ -144,6 +145,7 @@ impl Launcher {
         Ok((argv, env, unset))
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn bundle(
         &self,
         folders: Folders<'_>,

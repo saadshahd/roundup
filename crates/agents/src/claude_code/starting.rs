@@ -9,6 +9,12 @@ pub(crate) fn quiet_prompt(lines: &[String]) -> bool {
         && !lines.iter().any(|line| line.contains("esc to interrupt"))
 }
 
+fn prompt_row_drawn(lines: &[String]) -> bool {
+    lines
+        .iter()
+        .any(|line| line.trim_start_matches(['│', ' ']).starts_with(['>', '❯']))
+}
+
 fn is_question(text: &str) -> bool {
     let lower = text.to_lowercase();
     text.contains("New MCP server found in this project")
@@ -96,7 +102,7 @@ impl ClaudeCode {
                 self.source.pending = Some(Pending::Other(question.clone()));
                 self.settle(Kind::NeedsYou, question)
             }
-            (None, true) => self.end_pre_question(),
+            (None, true) if prompt_row_drawn(lines) => self.end_pre_question(),
             _ => None,
         }
     }

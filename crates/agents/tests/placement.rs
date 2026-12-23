@@ -343,6 +343,7 @@ async fn a39_known_workstreams_can_be_routed_or_candidates() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn a39_unplaceable_repeated_spans_return_unclear_promptly() {
     let (sent, received) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
