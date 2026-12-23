@@ -14,7 +14,7 @@ it("tm12176a_the_owner_picker_opens_straight_after_the_drawer_mounts", async () 
   row.focus();
   fireEvent.keyDown(row, { key: "Enter", code: "Enter" });
   const panel = screen.getByRole("complementary", { name: "Drawer" });
-  fireEvent.click(await within(panel).findByRole("button", { name: /Unassigned|alpha/ }));
+  fireEvent.click(within(panel).getByRole("button", { name: /Unassigned|alpha/ }));
 
   fireEvent.click(within(await screen.findByRole("menu", { name: "Owners for #1" })).getByText("alpha"));
 
