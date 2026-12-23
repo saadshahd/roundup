@@ -552,7 +552,7 @@ const writing = (fail: string | null = null): Send & { calls: string[] } => {
 		const url = new URL(to);
 		const move = /^\/rest\/api\/3\/issue\/([^/]+)\/transitions$/.exec(url.pathname);
 
-		if (move !== null && init.method !== "POST") return Response.json({ transitions: statuses.map((status) => ({ id: `t-${status}`, name: `Go ${status}`, to: { name: status } })) });
+		if (move !== null && init.method !== "POST") return Response.json({ transitions: statuses.map((status) => ({ id: `t-${status}`, name: `Go ${status}`, to: { name: status, statusCategory: { key: status === "To Do" ? "new" : status === "Done" ? "done" : "indeterminate" } } })) });
 
 		const call = move !== null ? `move ${move[1]} ${String(JSON.parse(String(init.body)).transition.id).slice(2)}` : url.pathname === "/rest/agile/1.0/sprint/48/issue" && init.method === "POST" ? `add ${JSON.parse(String(init.body)).issues.join(",")}` : null;
 
@@ -831,5 +831,93 @@ describe("JR15", () => {
 		await board.start("A-3", {});
 
 		expect(exec.calls.filter((call) => call.startsWith("move"))).toEqual([]);
+	});
+});
+
+describe("JR26", () => {
+	const onlyDone = (exec: Send & { calls: string[] }): Send => async (to, init) => {
+		const url = new URL(to);
+
+		if (url.pathname.endsWith('/transitions') && init.method !== "POST") return Response.json({ transitions: [{ id: "t-Done", name: "Go Done", to: { name: "Done", statusCategory: { key: "done" } } }] });
+
+		return exec(to, init);
+	};
+
+	it("jr26_the_board_names_a_drop_action", async () => {
+		expect(el(await panelFor(), "board", "columns").drop).toEqual({ name: "jira.drop", args: {} });
+	});
+
+	it("jr26_a_drop_moves_the_ticket_once", async () => {
+		const exec = writing();
+		const { board } = driven(exec);
+
+		await board.select(true);
+		await board.drop("card-A-1", "progress");
+		await board.drop("card-A-1", "review");
+
+		expect(exec.calls.filter((call) => call.startsWith("move"))).toEqual(["move A-1 Doing", "move A-1 Code Review"]);
+	});
+
+	it("jr26_a_drop_arrives_as_the_extensions_click", async () => {
+		type Dollar = Parameters<typeof register>[2];
+
+		type Hook = (dollar: Dollar, frame: { action: string; args: { selected: boolean; card?: string; column?: string } }) => Promise<void>;
+
+		const exec = writing();
+		const $: Dollar = { settings: { get: async () => ({ site: ACCESS.site, email: ACCESS.email, projectKey: ACCESS.projectKey }), secret: async () => ACCESS.apiToken }, store: { get: async () => null, set: async () => ({}) }, rail: { tree: async () => [] }, agents: { spawn: async () => ({ id: "new" }) }, messages: { send: async () => ({}) }, daemon: { ping: async () => ({ project: "/p" }) } };
+		const hooks = new Map<string, Hook>();
+		const on = (event: string, spec: { name: string; label: string } | Hook, hook?: Hook) => ({ hooks: hooks.set(event, hook ?? ("label" in spec ? async () => {} : spec)) });
+
+		vi.stubGlobal("fetch", exec);
+		register(Object.assign(on, { show: async () => {} }), null, $);
+		await hooks.get("action")?.($, { action: "", args: { selected: true } });
+		await hooks.get("click")?.($, { action: "jira.drop", args: { selected: true, card: "card-A-1", column: "progress" } });
+
+		expect(exec.calls.filter((call) => call.startsWith("move"))).toEqual(["move A-1 Doing"]);
+	});
+
+	it("jr26_a_failed_drop_returns_the_card_and_says_failed", async () => {
+		const { board, shown } = driven(writing("move"));
+
+		await board.select(true);
+		await board.drop("card-A-1", "progress");
+
+		const panel = last(shown);
+
+		expect(columnOf(panel, "A-1")).toBe("To do");
+		expect(textOf(panel).join()).toContain("boom: no such transition");
+	});
+
+	it("jr26_a_drop_no_transition_allows_names_the_options", async () => {
+		const { board, shown } = driven(onlyDone(writing()));
+
+		await board.select(true);
+		await board.drop("card-A-1", "progress");
+
+		const panel = last(shown);
+
+		expect(columnOf(panel, "A-1")).toBe("To do");
+		expect(textOf(panel).join()).toContain("A-1 cannot move to In progress; it can move to Done");
+	});
+
+	it("jr26_a_drop_on_the_own_column_sends_nothing", async () => {
+		const exec = writing();
+		const { board } = driven(exec);
+
+		await board.select(true);
+		await board.drop("card-A-1", "todo");
+
+		expect(exec.calls.filter((call) => call.startsWith("move"))).toEqual([]);
+	});
+
+	it("jr26_no_read_of_transitions_before_the_drop", async () => {
+		const asked: string[] = [];
+		const exec = writing();
+		const { board } = driven(async (to, init) => (asked.push(new URL(to).pathname), exec(to, init)));
+
+		await board.select(true);
+		await board.filter("all");
+
+		expect(asked.filter((path) => path.includes("transitions"))).toEqual([]);
 	});
 });

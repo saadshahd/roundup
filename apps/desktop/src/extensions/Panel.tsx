@@ -19,6 +19,7 @@ import type { Glyph } from "@contracts/extension/Glyph";
 import type { Shade } from "@contracts/extension/Shade";
 import { copy } from "./copy";
 import { drawStatechart } from "./Statechart";
+import { Board } from "./Board";
 import { PanelMenu, panelMenu } from "./PanelMenu";
 import { PanelSheet, type Entry, type Sheet } from "./PanelSheet";
 import type { MenuItem } from "@contracts/extension_board/MenuItem";
@@ -214,17 +215,8 @@ const drawCard = (element: Of<"card">, id: string, context: Context): JSX.Elemen
     </span>
   </button>;
 
-const drawColumns = (element: Of<"columns">, _id: string, context: Context): JSX.Element =>
-  <div class="panel-columns">
-    <For each={element.columns}>{column => <section class="panel-column" aria-label={column.title}>
-      <header class="panel-column-head">
-        <Show when={column.glyph}>{shade => <span class="panel-column-glyph" data-shade={shade()} aria-hidden="true" />}</Show>
-        <h3 class="panel-column-title">{column.title}</h3>
-        <span class="panel-column-count">{column.cards.length}</span>
-      </header>
-      <div class="panel-column-cards">{drawAll(column.cards, context)}</div>
-    </section>}</For>
-  </div>;
+const drawColumns = (element: Of<"columns">, id: string, context: Context): JSX.Element =>
+  <Board columns={element.columns} render={context.render} draggable={element.drop != null && !off(context)} draw={card => draw(card, context)} onDrop={(card, column) => { if (element.drop) act(element.drop, id, context, { card, column }); }} />;
 
 const drawLead = (element: Of<"heading">): JSX.Element =>
   element.tone ? <h2 class="panel-lead" data-shade={element.tone}>{element.text}</h2> : <h2 class="panel-title">{numbered(element.text)}</h2>;
