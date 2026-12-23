@@ -9,7 +9,9 @@ use contracts::{Actor, ActorKind};
 use rpc::RpcError;
 use serde_json::Value;
 
-use super::{DONE, FAILED, Failure, Input, Usage, bad_usage, connect};
+use super::{
+    DONE, FAILED, Failure, Input, Usage, bad_usage, connect, report, side_failure, unreadable,
+};
 use crate::mcp::CALL_TIMEOUT;
 
 pub(super) const ACTIONS_HELP: &str = "\
@@ -128,12 +130,22 @@ pub(super) fn caller(agent: Option<String>) -> Actor {
 fn refused(err: &RpcError) -> ExitCode {
     match err.code {
         rpc::code::APP_CLOSED => {
-            eprintln!("rup: the roundup App is not open (APP_CLOSED)");
-            eprintln!("open the roundup App and run `rup actions` again");
+            let hint = "open the roundup App and run `rup actions` again";
+            report(
+                &format!("rup: the roundup App is not open (APP_CLOSED)\n{hint}"),
+                "APP_CLOSED",
+                "the roundup App is not open",
+                hint,
+            );
         }
         rpc::code::FORBIDDEN => {
-            eprintln!("rup: {} (FORBIDDEN)", err.message);
-            eprintln!("run it from your own terminal, outside every Agent's shell");
+            let hint = "run it from your own terminal, outside every Agent's shell";
+            report(
+                &format!("rup: {} (FORBIDDEN)\n{hint}", err.message),
+                "FORBIDDEN",
+                &err.message,
+                hint,
+            );
         }
         code => {
             let name = match code {
@@ -142,8 +154,13 @@ fn refused(err: &RpcError) -> ExitCode {
                 rpc::code::CONFLICT => "CONFLICT",
                 _ => "INTERNAL",
             };
-            eprintln!("rup: {} ({name})", err.message);
-            eprintln!("see the actions with `rup actions`");
+            let hint = "see the actions with `rup actions`";
+            report(
+                &format!("rup: {} ({name})\n{hint}", err.message),
+                name,
+                &err.message,
+                hint,
+            );
         }
     }
     ExitCode::from(FAILED)
@@ -152,10 +169,7 @@ fn refused(err: &RpcError) -> ExitCode {
 pub(super) fn gone(failure: Failure) -> ExitCode {
     match failure {
         Failure::Rpc(err) => refused(&err),
-        Failure::Gone(why) | Failure::Usage(why) => {
-            eprintln!("rup: {why}");
-            ExitCode::from(FAILED)
-        }
+        other => side_failure(&other),
     }
 }
 
@@ -232,10 +246,7 @@ async fn list(parsed: &Parsed) -> ExitCode {
             }
             ExitCode::from(DONE)
         }
-        Err(err) => {
-            eprintln!("rup: the App's list is not readable: {err}");
-            ExitCode::from(FAILED)
-        }
+        Err(err) => unreadable(&format!("the App's list is not readable: {err}")),
     }
 }
 
@@ -357,21 +368,28 @@ async fn act(parsed: &Parsed) -> ExitCode {
         };
         let rows: Vec<ActionRow> = match serde_json::from_value(rows) {
             Ok(rows) => rows,
-            Err(err) => {
-                eprintln!("rup: the App's list is not readable: {err}");
-                return ExitCode::from(FAILED);
-            }
+            Err(err) => return unreadable(&format!("the App's list is not readable: {err}")),
         };
         let Some(row) = rows.iter().find(|row| row.name == name) else {
-            eprintln!("rup: unknown action \"{name}\"");
-            if let Some(near) = closest(&name, &rows) {
-                eprintln!("did you mean \"{near}\"?");
-            }
-            eprintln!("run \"rup actions\"");
+            let message = format!("unknown action \"{name}\"");
+            let near = closest(&name, &rows).map(|near| format!("did you mean \"{near}\"?"));
+            let near = near.as_deref();
+            let plain = [Some(format!("rup: {message}")), near.map(str::to_owned)]
+                .into_iter()
+                .flatten()
+                .chain(["run \"rup actions\"".to_owned()])
+                .collect::<Vec<_>>()
+                .join("\n");
+            let hint = match near {
+                Some(near) => format!("{near} run \"rup actions\""),
+                None => "run \"rup actions\"".to_owned(),
+            };
+            report(&plain, "INVALID_PARAMS", &message, &hint);
             return ExitCode::from(FAILED);
         };
         if let Some(why) = misfit(row, &args) {
-            eprintln!("rup: {why}\nrun \"rup actions\" to see every action's arguments");
+            let hint = "run \"rup actions\" to see every action's arguments";
+            report(&format!("rup: {why}\n{hint}"), "INVALID_PARAMS", &why, hint);
             return ExitCode::from(FAILED);
         }
     }
@@ -402,15 +420,16 @@ pub(super) async fn run_named(
     match serde_json::from_value::<RunResult>(result) {
         Ok(RunResult {
             status: RunStatus::Done,
-        }) => println!("done"),
+            say,
+        }) => println!("{}", say.as_deref().unwrap_or("done")),
         Ok(RunResult {
             status: RunStatus::Awaiting,
+            ..
         }) => {
             println!("awaiting: the confirm or prompt it opened, for you to finish in the App");
         }
         Err(err) => {
-            eprintln!("rup: the App's answer is not readable: {err}");
-            return ExitCode::from(FAILED);
+            return unreadable(&format!("the App's answer is not readable: {err}"));
         }
     }
     ExitCode::from(DONE)

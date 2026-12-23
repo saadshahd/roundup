@@ -11,6 +11,8 @@ import sys
 import tempfile
 import time
 
+FAILED_AND_WROTE = 125
+
 
 def prepare_home(root):
     """Keep installed dependencies explicit while redirecting fallback App data."""
@@ -55,7 +57,7 @@ def inspect(root, code):
             written = True
     if code:
         print(f'Test command failed: {code}', flush=True)
-    return code or int(written)
+    return FAILED_AND_WROTE if code and written else code or int(written)
 
 
 def remove(root):
@@ -94,7 +96,7 @@ def main(args):
                 or (root / '.n8-owned').read_text() != owned['token']):
             raise ValueError('Guard state does not name its owned temporary directory')
         try:
-            return inspect(root, 0 if args[2] == 'success' else 1)
+            return min(inspect(root, 0 if args[2] == 'success' else 1), 1)
         finally:
             remove(root)
             state.unlink()

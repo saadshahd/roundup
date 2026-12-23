@@ -8,9 +8,10 @@ mod idle;
 pub mod marks;
 mod platform;
 mod reap;
+mod sockets;
 pub use cadence::{Cadence, Woken, on_change, on_changes};
+use idle::Idle;
 pub use idle::{Helped, Verdict};
-use idle::{Idle, Socket, State};
 use marks::{Mark, Marks, Proc, read_and_helpers};
 pub use platform::{Notifier, notices};
 use reap::Reaper;
@@ -221,7 +222,7 @@ impl Live {
         if trees.is_empty() {
             return Some(Vec::new());
         }
-        let sockets = tcp_sockets()?;
+        let sockets = sockets::tcp()?;
         let ids: Vec<Pid> = trees
             .iter()
             .flat_map(|tree| tree.procs.iter().map(|(pid, _)| Pid::from_u32(*pid)))
@@ -307,36 +308,6 @@ fn user_of(system: &System, pid: u32) -> String {
         .ok()
         .flatten()
         .map_or_else(|| uid.to_string(), |user| user.name)
-}
-
-fn tcp_sockets() -> Option<Vec<Socket>> {
-    use netstat2::{
-        AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState, get_sockets_info,
-    };
-    let all = get_sockets_info(
-        AddressFamilyFlags::IPV4 | AddressFamilyFlags::IPV6,
-        ProtocolFlags::TCP,
-    )
-    .ok()?;
-    Some(
-        all.into_iter()
-            .filter_map(|socket| {
-                let ProtocolSocketInfo::Tcp(tcp) = socket.protocol_socket_info else {
-                    return None;
-                };
-                let state = match tcp.state {
-                    TcpState::Listen => State::Listen,
-                    TcpState::Established => State::Established,
-                    _ => return None,
-                };
-                Some(Socket {
-                    pids: socket.associated_pids,
-                    port: tcp.local_port,
-                    state,
-                })
-            })
-            .collect(),
-    )
 }
 
 fn answers(socket: &Path) -> bool {

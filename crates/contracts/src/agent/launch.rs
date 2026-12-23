@@ -93,6 +93,11 @@ pub struct SpawnParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub machine: Option<String>,
+    #[schemars(
+        description = "CW4: the folder the child starts in. An Agent that omits it starts the child where it is; the user and Extensions send it."
+    )]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[specta(optional, type = String)]
     pub cwd: String,
     #[schemars(
         description = "HU8: start the Agent in a roundup Worktree on this branch, whatever the Project's Worktrees\nsetting; a later spawn naming the same branch starts in the same Worktree."

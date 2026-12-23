@@ -275,6 +275,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn r10921b_lifecycle_evidence_names_the_daemon_socket_and_probe() {
         let stub = |name: &str, logs_probe: bool| {
             let dir = tempfile::tempdir().unwrap();
@@ -349,6 +350,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     async fn r11183e_fake_vendor_finds_its_launch_log_from_any_directory() {
         let dir = tempfile::tempdir().unwrap();
         let app = dir.path().join("app");

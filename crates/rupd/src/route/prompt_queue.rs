@@ -117,4 +117,58 @@ impl Daemon {
         }
         Err(refused.clone())
     }
+
+    pub(super) fn resent_after_restart(
+        &self,
+        conn: &Conn,
+        after: After,
+        params: &Value,
+    ) -> Result<Option<Result<Value, RpcError>>, RpcError> {
+        let prompt = after == After::PromptQueue;
+        if !prompt && after != After::MessageSend {
+            return Ok(None);
+        }
+        let Some(messages) = self.sender.get() else {
+            return Ok(None);
+        };
+        let window = crate::unread::KEPT.as_millis() as i64;
+        let now = provenance::now_ms();
+        let (to, body) = if prompt {
+            (params.get("id"), params.get("text"))
+        } else {
+            (params.get("to"), params.get("body"))
+        };
+        let kind = if prompt {
+            "note"
+        } else {
+            params.get("kind").and_then(Value::as_str).unwrap_or("note")
+        };
+        let reply_to = params.get("replyTo").and_then(Value::as_u64);
+        let first = messages
+            .history()
+            .map_err(|err| RpcError::internal(err.to_string()))?
+            .into_iter()
+            .find(|m| {
+                m.status == contracts::message::MessageStatus::Pending
+                    && m.at < self.started_ms
+                    && now - m.at < window
+                    && m.from.kind == conn.actor.kind
+                    && m.from.id == conn.actor.id
+                    && Some(m.to.as_str()) == to.and_then(Value::as_str)
+                    && Some(m.body.as_str()) == body.and_then(Value::as_str)
+                    && m.reply_to.map(u64::from) == reply_to
+                    && serde_json::to_value(m.kind).is_ok_and(|saved| saved == kind)
+            });
+        if let Some(first) = first {
+            return Ok(Some(if prompt {
+                Self::waiting(first.id)
+            } else {
+                rpc::reply(&first)
+            }));
+        }
+        if prompt && now - self.started_ms < window {
+            log::warn!("rupd: typed text may repeat: first call unsaved");
+        }
+        Ok(None)
+    }
 }

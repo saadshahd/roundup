@@ -92,6 +92,7 @@ export const CONTRACT = {
     "deliverable.resolve": "6df699e51874607a",
     "engines.read": "b62073652c381d46",
     "engines.setOn": "9dd37760b89ce37b",
+    "engines.setOrder": "710c57b466c7309b",
     "engines.status": "8acebc5c46236eb8",
     "events.subscribe": "de0fefe1c4790852",
     "extension.approve": "f2433829c21e5697",

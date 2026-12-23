@@ -112,7 +112,7 @@ struct Loaded {
 
 impl Loaded {
     fn switch(&self) -> bool {
-        self.bundled || !self.settings.is_empty()
+        true
     }
 }
 
@@ -791,7 +791,10 @@ impl Host {
                     Some(answer) if answer.get("deny").is_some() => Err(RpcError::conflict(
                         answer.field("deny").as_str().unwrap_or("denied").to_owned(),
                     )),
-                    Some(_) => Ok(json!({ "status": "done" })),
+                    Some(answer) => Ok(match answer.get("say").and_then(Value::as_str) {
+                        Some(say) => json!({ "status": "done", "say": say }),
+                        None => json!({ "status": "done" }),
+                    }),
                     None => match ran.failure {
                         Some(failure) => Err(refusal(format!("failed: {failure}"))),
                         None => Ok(json!({ "status": "done" })),

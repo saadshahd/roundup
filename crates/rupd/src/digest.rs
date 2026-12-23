@@ -288,6 +288,26 @@ impl Fold {
         (!self.facts.failed().is_empty()).then_some(FACT_RETRY)
     }
 
+    async fn live_status(
+        &self,
+        reader: &Reader,
+        event: &contracts::agent::StatusEvent,
+    ) -> Option<contracts::agent::StatusEvent> {
+        if event.ended {
+            return None;
+        }
+        let nodes = reader.rail().await.ok()?;
+        let live = nodes
+            .iter()
+            .find(|node| node.id == event.id)?
+            .status()?
+            .clone();
+        (live != event.status).then(|| contracts::agent::StatusEvent {
+            status: live,
+            ..event.clone()
+        })
+    }
+
     pub(crate) async fn apply_event(
         &mut self,
         reader: &Reader,
@@ -339,7 +359,9 @@ impl Fold {
                 settle_doors = self.state.ancestor_doors(&message.to);
             }
             EventData::AgentStatus(status) => {
-                if self.state.fold_agent_status(status) {
+                let live = self.live_status(reader, status).await;
+                let written = live.as_ref().unwrap_or(status);
+                if self.state.fold_agent_status(written) {
                     if let Some(agents) = reader.agents() {
                         if status.status.kind != Kind::Working {
                             self.state

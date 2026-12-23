@@ -32,16 +32,6 @@ impl Agents {
             "not found: terminal {id}; a Terminal id is the terminal_id of rail.tree, not an Agent id"
         );
         let nodes = self.shared.rail().tree().ok();
-        let is_agent = nodes.as_ref().is_some_and(|nodes| {
-            nodes
-                .iter()
-                .any(|node| node.id == id && node.kind() == NodeKind::Agent)
-        });
-        if !is_agent {
-            message.push_str(
-                "; the Terminal may have ended and been removed since rail.tree was read, so read rail.tree again for the current terminal_id of each Agent",
-            );
-        }
         let named = nodes.and_then(|nodes| {
             let node = nodes
                 .into_iter()
@@ -53,6 +43,11 @@ impl Agents {
                     .is_ok_and(|reach| reach.contains(id));
             in_reach.then_some(node)
         });
+        if named.is_none() {
+            message.push_str(
+                "; the Terminal may have ended and been removed since rail.tree was read, so read rail.tree again for the current terminal_id of each Agent",
+            );
+        }
         if let Some(node) = named {
             match node.terminal_id() {
                 Some(terminal) => message.push_str(&format!(

@@ -129,6 +129,13 @@ Source: on 2026-12-22 `agent.interrupt` of Agent 866 answered `-32008` "did not 
 
 Source: on 2026-12-22 `agent.interrupt` of Agent 900 while its `Bash` call had run 277 s answered `-32008` "did not acknowledge the interrupt; Escape written; outcome uncertain; do not retry; running tool call: Bash (started 277s ago)"; the Agent went idle on screen while the Rail kept it `working` with the ended tool call, two queued prompts were never delivered, one `agent.prompt` answered -32006, and only `agent.resume` with mode `normal` cleared it (reports #11890, #11891). Work order: [#11892](https://github.com/saadshahd/roundup/issues/11892). Not here: the child reading the Escape as the user's (#11771) and why the acknowledgement was missed (#11754). Policy: no new RPC, Status kind, error code or contract change; screen interpretation stays in `crates/agents/src/claude_code/`; the read types nothing (P9). Gates: P3, P4, P9, P11.
 
+**H11972 a first Steer refused past `START_DOOR_ACK_BOUND` says nothing was typed.** Refines H11 and H4612a. Given a Door-started Agent whose first Steer arrives after `START_DOOR_ACK_BOUND` has passed since its `SessionStart` (the refusal in `crates/agents/src/steer.rs` that calls `not_accepted` with `typed: false`), when `agent.prompt` is called, then:
+
+- The call fails with `NOT_ACCEPTED` (`-32006`) whose message names the Agent, contains "nothing was typed" and "a resend is safe", and does not contain "may still be submitted". Test: `h11972_a_first_steer_past_the_door_bound_says_nothing_was_typed` in `crates/agents/tests/asks/readiness.rs`, extending the setup of `h4612a_missing_star_fails_without_late_typing`.
+- No byte reaches the Terminal for that Steer (H16). The same test asserts the Terminal byte recorder stays empty.
+
+Source: found by the review of PR #11712, whose scenario does not name this case. Work order: [#11972](https://github.com/saadshahd/roundup/issues/11972). Policy: no new RPC, error code or contract change; the test only asserts the existing message. Gates: P9.
+
 **H11961 approving a `needs-you` Agent leaves its running tool call `Running`.** Refines H11892 and H4702a. Given a `needs-you` Agent with a `Running` `Bash` call and no Interrupt pending (this Daemon wrote no `ESC` and holds no interrupt mark), when the user approves its question so the observed dismissal moves it to `working` or `idle`, then:
 
 - The Agent's tool call stays `Running` on the Rail, and nothing is written to the Terminal. Test: `h11892_approving_a_question_leaves_a_running_tool_call_running` in `crates/agents/tests/scenarios/interrupt.rs`, a fake `claude` with a `Running` `Bash` call and a native question, approved, asserting the call's state is `Running` after the dismissal and no input written.

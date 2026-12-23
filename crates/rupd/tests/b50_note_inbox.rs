@@ -1,12 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
 #![allow(clippy::disallowed_methods)]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
 
 #[path = "support/b5168f_quiet_digest.rs"]
 mod b5168f_quiet_digest;
@@ -17,6 +9,7 @@ mod u166b_native_answer;
 #[path = "support/naming_controls.rs"]
 mod naming_controls;
 
+use crate::rupd_harness;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};

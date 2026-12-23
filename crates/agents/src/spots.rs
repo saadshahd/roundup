@@ -31,6 +31,7 @@ impl Posted {
 }
 
 impl Agents {
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn post_spots(&self, p: PostSpotsParams) -> Result<(), RpcError> {
         let source = p.source.trim().to_owned();
         if source.is_empty() || source.chars().count() > 40 {
@@ -71,6 +72,7 @@ impl Agents {
         Ok(())
     }
 
+    #[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
     pub(super) async fn spots(
         &self,
         id: &str,

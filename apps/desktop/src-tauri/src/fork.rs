@@ -136,6 +136,7 @@ fn command(checkout: &Path, fork: &Path, project: &str) -> Command {
     command
 }
 
+#[expect(clippy::disallowed_methods, reason = "LN11662 exception")]
 fn start(mut command: Command) -> Result<(), RpcError> {
     use std::io::{BufRead, BufReader};
     use std::sync::mpsc;

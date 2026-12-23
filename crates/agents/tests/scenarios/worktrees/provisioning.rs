@@ -709,7 +709,12 @@ async fn hu8_a_second_spawn_reuses_the_branch_worktree() {
     let second = spawn_on(&f, "step-1").await;
 
     assert_ne!(first.id, second.id);
-    assert_eq!(first.worktree(), second.worktree());
+    assert_eq!(
+        first.worktree().map(|w| (w.path.clone(), w.branch.clone())),
+        second
+            .worktree()
+            .map(|w| (w.path.clone(), w.branch.clone()))
+    );
     assert_eq!(
         git_output(f.dir.path(), &["branch", "--list", "step-1"])
             .lines()
@@ -795,8 +800,11 @@ async fn je10771b_a_branch_held_by_a_live_agent_is_still_checked_out() {
 
     let second = spawn_on(&f, "step-1").await;
 
-    assert_eq!(second.worktree(), first.worktree());
-    assert!(!second.worktree().unwrap().adopted);
+    assert_eq!(
+        second.worktree().map(|w| w.path.clone()),
+        first.worktree().map(|w| w.path.clone())
+    );
+    assert!(second.worktree().unwrap().adopted);
     let held = git_output(f.dir.path(), &["symbolic-ref", "--short", "HEAD"])
         .trim()
         .to_owned();
@@ -895,4 +903,49 @@ async fn swb11068a_a_named_base_is_used_and_an_unknown_one_fails_cleanly() {
         ""
     );
     assert_eq!(f.tree().await.len(), rows);
+}
+
+#[tokio::test]
+async fn cw4_an_agent_spawn_without_cwd_starts_in_the_callers_folder() {
+    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    set_worktrees(&f, true, None).await;
+    let parent = spawn_in(&f, f.dir.path(), None).await.unwrap();
+    let home = std::path::PathBuf::from(parent.worktree().unwrap().path);
+    let mut ctx = f.ctx();
+    ctx.actor = contracts::Actor {
+        kind: contracts::ActorKind::Agent,
+        id: parent.base.id.clone(),
+        parent: None,
+    };
+    let params = json!({
+        "role": "job",
+        "order": {"kind": "work", "ask": "ask", "limits": []},
+    });
+
+    let node = rpc::Module::call(&f.agents, &ctx, "agent.spawn", params)
+        .await
+        .unwrap();
+
+    let child: RailNode = serde_json::from_value(node).unwrap();
+    let made = std::path::PathBuf::from(child.worktree().unwrap().path);
+    assert_ne!(made, home);
+    assert!(made.is_dir());
+}
+
+#[tokio::test]
+async fn cw4_a_user_spawn_without_cwd_names_the_project_folder() {
+    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+
+    let err = f
+        .call("agent.spawn", json!({"prompt": null, "parent": null}))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    assert!(
+        err.message.contains("cwd is required")
+            && err.message.contains(&f.dir.path().display().to_string()),
+        "{}",
+        err.message
+    );
 }

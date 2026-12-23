@@ -1,18 +1,7 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/rupd_harness.rs"]
-mod rupd_harness;
-
-#[path = "support/child_run.rs"]
-mod child_run;
-
 #[path = "support/in_process.rs"]
 mod in_process;
 
+use crate::child_run;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use in_process::Served;
 use std::path::Path;

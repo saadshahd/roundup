@@ -1,12 +1,4 @@
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-#[path = "support/in_process.rs"]
-mod in_process;
-
+use crate::in_process;
 use in_process::{KEEPS_WHAT_IT_IS_TOLD, Served};
 
 use rpc::Client;

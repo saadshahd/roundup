@@ -790,6 +790,65 @@ async fn u8030c_every_wait_kind_survives_every_event_kind() {
             "a Message and a Todo after {opening}"
         );
     }
+    trust_prompt_row(&run, &events).await;
+}
+
+async fn trust_prompt_row(run: &Run, events: &[(&str, &str)]) {
+    let marker = run.dir.path().join("trust-prompt");
+    std::fs::write(&marker, "").unwrap();
+    let node = run
+        .user
+        .request(
+            "agent.spawn",
+            json!({"name":"trusting","cwd":run.dir.path(),"prompt":"Do the one thing."}),
+        )
+        .await
+        .unwrap();
+    let id = node["id"].as_str().unwrap().to_owned();
+    let kind = async || {
+        let tree = run.user.request("rail.tree", json!({})).await.unwrap();
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id.as_str())
+            .unwrap()["status"]["kind"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    until("the trust prompt needs-you", async || {
+        (kind().await == "needs-you").then_some(())
+    })
+    .await;
+    let signal = async |payload: Value| {
+        run.user
+            .request(
+                "agent.signal",
+                json!({"id":id,"attempt":node["attempt"],"payload":payload}),
+            )
+            .await
+            .unwrap();
+    };
+    for (event, tool) in
+        events
+            .iter()
+            .chain(&[("SessionStart", ""), ("Stop", ""), ("SessionEnd", "")])
+    {
+        signal(json!({"hook_event_name":event,"tool_name":tool})).await;
+        assert_eq!(kind().await, "needs-you", "{event} after the trust prompt");
+    }
+    run.user
+        .request(
+            "message.send",
+            json!({"to":id,"kind":"note","body":"Any news?"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        kind().await,
+        "needs-you",
+        "a Message after the trust prompt"
+    );
 }
 
 #[tokio::test]
@@ -854,4 +913,77 @@ async fn rq5_the_daemon_shows_the_repl_question() {
         }
     }
     assert!(answered);
+}
+
+#[tokio::test]
+async fn tw2_a_digest_after_a_trust_prompt_wake_says_needs_you() {
+    let (run, lead, _) = {
+        let run = Run::open(1, false).await;
+        std::fs::write(run.dir.path().join("per-agent"), "").unwrap();
+        let group = run
+            .user
+            .request(
+                "rail.createWorkstream",
+                json!({"name":"lead","parent":null}),
+            )
+            .await
+            .unwrap();
+        let node = run
+            .user
+            .request("rail.startDoor", json!({"id":group["id"]}))
+            .await
+            .unwrap();
+        let lead = ready_peer(&run, node).await;
+        (run, lead, ())
+    };
+    std::fs::write(run.dir.path().join("trust-prompt"), "").unwrap();
+    let node = lead
+        .client
+        .request(
+            "agent.spawn",
+            json!({"name":"builder","cwd":run.dir.path(),"role":"job","prompt":"Do the one thing."}),
+        )
+        .await
+        .unwrap();
+    let label = "waiting on a trust prompt for /tmp/extra";
+    until("the trust prompt needs-you", async || {
+        let tree = run.user.request("rail.tree", json!({})).await.unwrap();
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["id"] == node["id"] && n["status"]["label"] == label)
+            .then_some(())
+    })
+    .await;
+    let told = until("the Door is told", async || {
+        let told: Vec<String> = lead
+            .entries()
+            .iter()
+            .filter_map(|e| e["message"]["content"].as_str().map(str::to_owned))
+            .filter(|c| c.contains("builder is"))
+            .collect();
+        told.iter().any(|c| c.contains("needs-you")).then_some(told)
+    })
+    .await;
+    assert!(
+        told.iter()
+            .all(|c| !c.contains("builder is working") && !c.contains("builder is starting")),
+        "{told:?}"
+    );
+    assert!(told.iter().any(|c| c.contains(label)), "{told:?}");
+    let digest = lead
+        .client
+        .request("agent.digest", json!({"id":lead.id}))
+        .await
+        .unwrap();
+    let entry = digest["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "builder")
+        .unwrap();
+    assert_eq!(
+        (entry["kind"].as_str(), entry["label"].as_str()),
+        (Some("needs-you"), Some(label))
+    );
 }

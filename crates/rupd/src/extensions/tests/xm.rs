@@ -169,7 +169,7 @@ async fn xm1_the_all_extensions_tab_lists_each_bundled_and_installed_extension()
     assert_eq!(rows[0].name, "mine");
     assert_eq!(rows[0].source, ExtensionSource::Installed);
     assert_eq!(rows[0].version.as_deref(), Some("0.1.0"));
-    assert!(!rows[0].on);
+    assert!(rows[0].on);
     assert!(rows[0].chosen);
 }
 
@@ -184,7 +184,7 @@ async fn xm12_an_extension_named_ext_is_refused_with_one_problem() {
     let problems = fx.problems_after(Duration::from_millis(500)).await;
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].1.contains("reserved"), "{problems:?}");
-    assert!(fx.daemon.extensions.settings(&fx.daemon, "ext").is_err());
+    assert!(!fx.daemon.extensions.settings(&fx.daemon, "ext").unwrap().on);
 }
 
 fn source(folder: &std::path::Path, version: &str, uses: &[&str], marker: &std::path::Path) {
@@ -850,4 +850,32 @@ async fn xm20_remove_deletes_the_header_values() {
     .await
     .unwrap();
     assert!(host.secrets.note("really/headers").is_none());
+}
+
+#[tokio::test]
+async fn xm28_an_installed_off_extension_without_settings_has_a_page_and_a_switch() {
+    let fx = with(|_| {}).await;
+    let dir = extensions(fx.root.path()).join("needs-me");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("rup-extension.json"),
+        json!({"name": "needs-me", "module": "index.mjs", "permissions": [], "version": "0.1.0", "uses": ["decide"]}).to_string(),
+    )
+    .unwrap();
+    std::fs::write(dir.join("index.mjs"), "export function register() {}").unwrap();
+    let host = &fx.daemon.extensions;
+    loaded(&fx, "needs-me").await;
+    let page = host.settings(&fx.daemon, "needs-me").unwrap();
+    assert!(!page.on);
+    assert!(page.settings.is_empty());
+    let caps = host.capabilities();
+    assert!(caps.iter().any(|row| row.dir == "needs-me" && row.switch));
+    host.set_on(&SetOnParams {
+        dir: "needs-me".into(),
+        on: true,
+    })
+    .unwrap()
+    .await
+    .unwrap();
+    assert!(host.settings(&fx.daemon, "needs-me").unwrap().on);
 }
