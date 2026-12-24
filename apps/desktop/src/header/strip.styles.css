@@ -255,7 +255,7 @@
   animation: next-leave var(--duration-press) var(--easing-out) forwards;
 }
 
-.next-leaving[data-held="true"] { animation: next-done var(--duration-tick) var(--easing-out) forwards; }
+.next-leaving[data-pinned="true"] { animation: next-done var(--duration-tick) var(--easing-out) forwards; }
 
 @keyframes next-leave { to { opacity: 0; transform: translateX(calc(var(--by) * var(--space-2))); } }
 @keyframes next-done { 0%, 70% { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(calc(var(--by) * var(--space-2))); } }

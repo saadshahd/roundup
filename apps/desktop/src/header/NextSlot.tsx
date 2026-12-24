@@ -27,7 +27,7 @@ const Words = (props: { item: QueueItem }) => <>
   <span class="next-weight">{props.item.weight === "quick" ? copy.quick : copy.deep}</span>
 </>;
 
-type Leaving = { item: QueueItem; by: number; held: boolean };
+type Leaving = { item: QueueItem; by: number; pinned: boolean };
 
 export const NextSlot = (
   props: {
@@ -42,7 +42,7 @@ export const NextSlot = (
   const list = () => (props.entries ?? props.queue).map(queueEntryOf);
   const reducedMotion = useContext(ReducedMotionContext);
   const travel = () => untrack(() => reducedMotion?.() ?? false) ? 0 : 1;
-  const [held, setHeld] = createSignal<string | null>(null);
+  const [pinned, setPinned] = createSignal<string | null>(null);
   const [leaving, setLeaving] = createSignal<Leaving | null>(null);
   const [cleared, setCleared] = createSignal(false);
 
@@ -50,7 +50,7 @@ export const NextSlot = (
     const find = (key: string | null) => key === null ? -1 : props.queue.findIndex(item => keyOf(item) === key);
     const current = props.current ? find(keyOf(props.current)) : -1;
 
-    return Math.max(current >= 0 ? current : find(held()), 0);
+    return Math.max(current >= 0 ? current : find(pinned()), 0);
   });
 
   const shown = createMemo(() => props.queue[at()]);
@@ -98,7 +98,7 @@ export const NextSlot = (
 
     setCleared(false);
 
-    if (untrack(held) !== null) setHeld(keyOf(item));
+    if (untrack(pinned) !== null) setPinned(keyOf(item));
 
     if (!ticked && !byPointer()) {
       by = 1;
@@ -107,7 +107,7 @@ export const NextSlot = (
       return;
     }
 
-    setLeaving({ item: before, by, held: ticked });
+    setLeaving({ item: before, by, pinned: ticked });
     timer = setTimeout(() => setLeaving(null), durationMs(ticked ? "--duration-tick" : "--duration-press"));
     by = 1;
   });
@@ -115,8 +115,8 @@ export const NextSlot = (
   createEffect(leaving, (gone, before) => {
     if (!words) return;
 
-    if (gone && !gone.held) play(words, [{ opacity: 0, transform: `translateX(calc(${gone.by * travel()} * var(--space-2)))` }, { opacity: 1, transform: "none" }], "--duration-key");
-    else if (!gone && before?.held) play(words, [{ opacity: 0, transform: `translateX(calc(${travel()} * var(--space-2)))` }, { opacity: 1, transform: "none" }], "--duration-key");
+    if (gone && !gone.pinned) play(words, [{ opacity: 0, transform: `translateX(calc(${gone.by * travel()} * var(--space-2)))` }, { opacity: 1, transform: "none" }], "--duration-key");
+    else if (!gone && before?.pinned) play(words, [{ opacity: 0, transform: `translateX(calc(${travel()} * var(--space-2)))` }, { opacity: 1, transform: "none" }], "--duration-key");
   });
 
   const step = (move: number) => {
@@ -127,7 +127,7 @@ export const NextSlot = (
     props.onPick(target);
   };
 
-  const ticking = () => leaving()?.held === true;
+  const ticking = () => leaving()?.pinned === true;
 
   const finish = () => {
     const item = shown();
@@ -152,10 +152,10 @@ export const NextSlot = (
     return entries.length > 1 && index >= 0 ? copy.place(index + 1, entries.length) : String(entries.length);
   };
 
-  const hold = () => { if (held() === null) setHeld(shownKey()); };
+  const hold = () => { if (pinned() === null) setPinned(shownKey()); };
 
   const release = () => {
-    if (area && !area.matches(":hover") && !area.contains(document.activeElement)) setHeld(null);
+    if (area && !area.matches(":hover") && !area.contains(document.activeElement)) setPinned(null);
   };
 
   return (
@@ -171,7 +171,7 @@ export const NextSlot = (
               <span class="next-words">
                 <span class="next-line" ref={words} data-hidden={ticking() ? "true" : undefined}><Words item={item()} /></span>
                 <Show when={leaving()} keyed>{gone => (
-                  <span class="next-line next-leaving" aria-hidden="true" data-held={gone.held ? "true" : undefined} style={{ "--by": String((gone.held ? -1 : -gone.by) * travel()) }}><Words item={gone.item} /></span>
+                  <span class="next-line next-leaving" aria-hidden="true" data-pinned={gone.pinned ? "true" : undefined} style={{ "--by": String((gone.pinned ? -1 : -gone.by) * travel()) }}><Words item={gone.item} /></span>
                 )}</Show>
               </span>
             </button>
