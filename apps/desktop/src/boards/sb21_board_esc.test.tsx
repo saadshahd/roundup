@@ -92,7 +92,7 @@ it("sb21_esc_ends_one_thing_per_press_pointer_down", async () => {
   await still(fixture);
 });
 
-it("sb21_a_repeating_esc_never_closes_the_board", async () => {
+it("sb21_a_held_esc_never_closes_the_board", async () => {
   const { fixture, canvas } = await open();
 
   keyDown(canvas, "Escape", { repeat: true });
