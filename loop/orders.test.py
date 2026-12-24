@@ -594,6 +594,15 @@ class Delivers(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertFalse(answer)
 
+    def test_l82_a_pr_that_adds_its_scenario_delivers_by_the_tests_that_paragraph_names(self):
+        code = added('crates/x/src/lib.rs', 'fn u86_new() {}')
+        spec = added('scenarios/ui.md', '**U86 added here.** `u86_new`.')
+        self.assertTrue(self.delivers(spec + code, 'U86'))
+        self.assertFalse(self.delivers(spec + added('crates/x/src/lib.rs', 'fn u86_other() {}'), 'U86'))
+        self.assertFalse(self.delivers(code, 'U86'))
+        dropped = added('scenarios/ui.md', '**U84 two tests.** names `u84_two`.')
+        self.assertFalse(self.delivers(dropped + added('crates/x/src/lib.rs', 'fn b() {}'), 'U84'))
+
     def test_l82_a_scenario_naming_tests_needs_each_one_added_or_already_on_the_checkout(self):
         one = added('crates/x/src/lib.rs', 'fn u84_one() {}')
         other = added('crates/x/src/new.rs', 'fn u84_two() {}')
