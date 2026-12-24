@@ -54,6 +54,7 @@ export const createOverload = (projects: Accessor<readonly Loaded[]>, now: Pick<
   const quiet = () => appSettings().overloadQuiet;
   const clock = now.subscribe(() => over() !== undefined && quiet()?.kind === "until");
 
+  createEffect(() => over() ? projects().map(each => each.loads) : [], all => { for (const loads of all) loads.read(); });
   createEffect(() => cleared() && storedSettings().overloadQuiet?.kind === "clears", ended => { if (ended) void saveAppSettings({ overloadQuiet: null }); });
 
   const quieted = createMemo(() => {

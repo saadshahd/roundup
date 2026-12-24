@@ -88,8 +88,10 @@ it("ovl3_with_no_agent_using_much_or_only_fseventsd_it_says_so", async () => {
 it("ovl3_what_shows_does_not_change_while_open_and_a_late_app_reads_agent_loads", async () => {
   const { app } = await openTabs({ api: [agent("a1", "idle", "x")], web: [] }, false, undefined, [], preset => { preset.of(path("api")).handlers["agent.loads"] = () => [{ id: "a1", load: load(3.1) }]; });
 
+  expect(app.of(path("api")).calls.filter(call => call.method === "agent.loads")).toEqual([]);
   say(app, "api", over(192));
   await waitFor(() => expect(mark()).not.toBeNull());
+  await new Promise(done => setTimeout(done, 20));
 
   const menu = await card();
 
@@ -291,6 +293,5 @@ it("ovl7_an_overload_changes_no_badge_queue_toast_or_notification_and_calls_no_a
   await waitFor(() => expect(mark()).not.toBeNull());
   expect(screen.queryAllByRole("alert")).toHaveLength(alerts);
   expect(screen.queryAllByText(copy.overloaded)).toHaveLength(0);
-  expect(app.of(path("api")).calls.slice(before).filter(call => /^(agent|todo|message|terminal)\./.test(call.method) )).toEqual([]);
-  expect(app.of(path("api")).calls.slice(before).filter(call => call.method === "agent.loads")).toEqual([]);
+  expect(app.of(path("api")).calls.slice(before).filter(call => /^(agent|todo|message|terminal)\./.test(call.method)).map(call => call.method)).toEqual(["agent.loads"]);
 });

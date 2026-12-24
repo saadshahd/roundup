@@ -1,8 +1,8 @@
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
-import { clockTime } from "../sharedCopy";
 import { useConnectedProject } from "../state/connectedProject";
 import { quietEnd, quiets, type Loader, type Overload, type Quiet } from "../state/overload";
 import { Icon, type IconName } from "../ink/Icon";
+import { KIND_ICON } from "../ink/kindIcon";
 import { IconButton } from "../ui/IconButton";
 import { Menu } from "../ui/Menu";
 import { Tip } from "../ui/Tip";
@@ -16,7 +16,7 @@ const choices: readonly { quiet: Quiet; icon: IconName; label: string }[] = [
 
 type Shown = { overload: Overload; at: number };
 
-const until = (quiet: Quiet, from: number): string | null => quiet === "clears" ? null : clockTime.format(quietEnd(quiet, from));
+const until = (quiet: Quiet, from: number): string | null => quiet === "clears" ? null : copy.overloadEnd(quietEnd(quiet, from));
 
 const rowOf = (loader: Loader) => `agent:${loader.project}:${loader.id}`;
 
@@ -32,7 +32,7 @@ const Card = (props: Shown) => {
     <Menu.Group>
       <Menu.GroupLabel>{props.overload.loaders.length > 0 ? copy.overloadAgents : copy.overloadNoAgent}</Menu.GroupLabel>
       <For each={props.overload.loaders}>{loader => <Menu.Item value={rowOf(loader)} aria-label={copy.overloadGo(loader.name, elsewhere(loader), loader.cores)}>
-        <Icon name="bot" />
+        <Icon name={KIND_ICON.agent} />
         <span class="overload-name"><span class="overload-agent">{loader.name}</span><Show when={elsewhere(loader)}>{name => <span class="overload-project">{name()}</span>}</Show></span>
         <span class="overload-end">{copy.overloadCores(loader.cores)}</span>
       </Menu.Item>}</For>

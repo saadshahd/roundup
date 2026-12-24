@@ -17,7 +17,14 @@ export const createAgentLoads = (app: Pick<AppSeam, "rpc">, events: Events) => {
     setLoads(draft => { if (load === null) delete draft[id]; else draft[id] = load; });
   }));
 
-  void app.rpc("agent.loads", null).then(first => setLoads(draft => { for (const { id, load } of first) if (load !== null && !pushed.has(id)) draft[id] = load; }), () => {});
+  let asked = false;
 
-  return { of: (id: string): AgentLoad | null => loads[id] ?? null };
+  const read = () => {
+    if (asked) return;
+
+    asked = true;
+    void app.rpc("agent.loads", null).then(first => setLoads(draft => { for (const { id, load } of first) if (load !== null && !pushed.has(id)) draft[id] = load; }), () => {});
+  };
+
+  return { of: (id: string): AgentLoad | null => loads[id] ?? null, read };
 };

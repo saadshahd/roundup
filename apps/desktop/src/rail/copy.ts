@@ -6,7 +6,7 @@ import type { FseventsdBlame } from "@contracts/project/FseventsdBlame";
 import type { LoadLevel } from "@contracts/project/LoadLevel";
 
 import { sizeText } from "../resources/format";
-import { copy as sharedCopy, staleSuffix, type CopyValue } from "../sharedCopy";
+import { clockTime, copy as sharedCopy, staleSuffix, type CopyValue } from "../sharedCopy";
 
 const work = "Work";
 
@@ -216,6 +216,7 @@ export const copy = {
   overloadUntilClear: "Until it clears",
   overloadHour: "For 1 hour",
   overloadMorning: "Until tomorrow",
+  overloadEnd: (at: number) => clockTime.format(at),
   liftedChildren: (n: number) => `${n} moving rows`,
   liftedCount: sharedCopy.plus,
   retryDoor: sharedCopy.retryDoor,
