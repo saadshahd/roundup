@@ -160,7 +160,7 @@ impl Daemon {
                     Some(hold) => (Some(hold), true),
                     None if unreported.is_some() || !preview => (unreported, false),
                     None => {
-                        let note = self.agents.held_unmerged(node, facts).await?;
+                        let note = self.agents.kept_unmerged(node, facts).await?;
                         let stays = matches!(note, Some(ClearRefusal::WorktreeUnchecked));
                         (note, stays)
                     }

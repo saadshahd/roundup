@@ -66,7 +66,7 @@ impl Agents {
         Ok(unmerged_reason(stopped, dirty != 0, ahead != 0))
     }
 
-    pub async fn held_unmerged(
+    pub async fn kept_unmerged(
         &self,
         node: &RailNode,
         facts: ClearFacts,

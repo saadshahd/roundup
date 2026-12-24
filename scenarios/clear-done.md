@@ -22,7 +22,7 @@ Module: `apps/desktop/src/rail/`, `apps/desktop/src/state/undo.ts`, `apps/deskto
 
 **CDC3 what keeps an Agent.** Given the user's call, an Agent that asks, waits, owns an open Todo or still works stays, also when it is a Job with no report; given the Door's call, `unlanded`, `dirty_worktree` and `unreported` still refuse. Tests: `cdc3_a_held_agent_stays_and_the_doors_call_still_refuses_unmerged_work`, SCL11901's and SCL10306's.
 
-**CDC4 the preview reads what the Daemon holds.** Given held Worktree states, the user's preview starts no git process. With none held it reads once, as `agent.worktreeState` does; a failed read keeps the Agent as `worktree_unchecked`. Test: `cdc4_a_preview_of_held_states_starts_no_git_process` in `crates/agents/`.
+**CDC4 the preview reads what the Daemon holds.** Given kept Worktree states, the user's preview starts no git process. With none held it reads once, as `agent.worktreeState` does; a failed read keeps the Agent as `worktree_unchecked`. Test: `cdc4_a_preview_of_kept_states_starts_no_git_process` in `crates/agents/`.
 
 **CDC5 the card opens only with an answer.** Given a read slower than 150 ms, then no card shows, the icon is the App's busy ring with `aria-busy`, and a second press starts no second read; a faster read shows no ring. Test: `cdc5_a_slow_read_shows_the_ring_and_one_press_reads_once`.
 

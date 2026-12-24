@@ -207,8 +207,8 @@ it("cdc6_a_failed_read_shows_its_cause_and_retries_in_place", async () => {
 });
 
 it("cdc7_nothing_to_clear_shows_no_icon_and_no_disabled_button", async () => {
-  const held = (id: string, kind: "wake" | "ask") => ({ ...finished(id), waits: [{ id: "1", kind, name: "x", endable: false }] });
-  const hidden = await mount([workstream("w"), held("a", "wake"), held("b", "ask")]);
+  const waiting = (id: string, kind: "wake" | "ask") => ({ ...finished(id), waits: [{ id: "1", kind, name: "x", endable: false }] });
+  const hidden = await mount([workstream("w"), waiting("a", "wake"), waiting("b", "ask")]);
   expect(icons().length).toBeLessThan(1);
   fireEvent.contextMenu(rowOf("w"));
   expect(hidden.app.menuLabels()).not.toContain("Clear done");

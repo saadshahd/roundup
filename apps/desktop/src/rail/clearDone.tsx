@@ -44,11 +44,11 @@ export const finished = (nodes: readonly RailNode[], workstream: string, known: 
     node.kind === "agent" && isDoor(node) && (node.status?.kind === "idle" || node.status?.kind === "done") && BigInt(node.status.finished) > 0n && known.seen(node.id) ? [node.id] : []);
 
 export const clearable = (nodes: readonly RailNode[], workstream: string, known: Known): string[] => {
-  const held = new Set(known.todos.flatMap(todo => !todo.done && todo.owner?.kind === "agent" ? [todo.owner.id] : []));
+  const staying = new Set(known.todos.flatMap(todo => !todo.done && todo.owner?.kind === "agent" ? [todo.owner.id] : []));
 
-  for (const node of nodes) if (isDoor(node) && node.waits.some(wait => HOLDS.has(wait.kind))) held.add(node.id);
+  for (const node of nodes) if (isDoor(node) && node.waits.some(wait => HOLDS.has(wait.kind))) staying.add(node.id);
 
-  return finished(nodes, workstream, known).filter(id => !held.has(id));
+  return finished(nodes, workstream, known).filter(id => !staying.has(id));
 };
 
 type Preview = { kind: "read"; result: ClearFinished } | { kind: "failed"; cause: string };

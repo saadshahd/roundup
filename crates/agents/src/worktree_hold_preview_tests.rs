@@ -2,7 +2,7 @@
 use super::*;
 
 #[tokio::test(start_paused = true)]
-async fn cdc4_a_preview_of_held_states_starts_no_git_process() {
+async fn cdc4_a_preview_of_kept_states_starts_no_git_process() {
     let fixture = Fixture::new(3, no_pull(), false).await;
     for id in &fixture.ids {
         fixture.agents.worktree_state(id, false).await.unwrap();
@@ -16,7 +16,7 @@ async fn cdc4_a_preview_of_held_states_starts_no_git_process() {
     for node in &nodes {
         fixture
             .agents
-            .held_unmerged(node, crate::ClearFacts::default())
+            .kept_unmerged(node, crate::ClearFacts::default())
             .await
             .unwrap();
     }

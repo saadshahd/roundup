@@ -47,8 +47,11 @@ async fn own_todo(run: &Run, id: &str) {
 }
 
 async fn busy(run: &Run, id: &str) {
-    run.signal(id, json!({"hook_event_name": "UserPromptSubmit", "prompt": "go"}))
-        .await;
+    run.signal(
+        id,
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": "go"}),
+    )
+    .await;
 }
 
 async fn user_call(run: &Run, preview: bool, agents: &[&str]) -> Value {
