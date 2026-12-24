@@ -1,8 +1,8 @@
 name: fix
 run-name: "${{ format('Fix PR #{0}: {1}', inputs.pr || github.event.workflow_run.pull_requests[0].number, inputs.cause || (github.event.workflow_run.name == 'loop' && 'rules' || 'check')) }}"
 
-# L82: a fix run answers one cause on a Builder PR: a failed check or rules run, a reject, a conflict with main, or a
-# draft its run left unfinished. A merge git makes cleanly, or a conflict only in generated files, is committed by a script with no model run, and so is a `rules` failure only on `rules.sh merge-loss` (L120), by restoring main's
+# L82: one cause starts a fix run on a Builder PR: a failed check or rules run, a reject, a conflict with main, or a
+# draft its run left unfinished. The run answers every required check failed on the head; a conflict run only its own. A merge git makes cleanly, or a conflict only in generated files, is committed by a script with no model run, and so is a `rules` failure only on `rules.sh merge-loss` (L120), by restoring main's
 # version of each file it lists. A PR gets
 # three fix runs that worked (two with `CLAUDE_API` set); the fourth cause closes the PR, deletes its branch and hands its Issue the causes. The fix run, on Claude Code or Codex (L23), pushes with the Claude App's token, so its push starts pre, then review, then check, again.
 # A reject answered with no push (a body edit) has `after` rerun its review run, since no `pre` run ends to start one.
