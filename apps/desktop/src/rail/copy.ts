@@ -216,7 +216,7 @@ export const copy = {
   waitsPopover: (agent: string) => `Waits of ${agent}`,
   alreadyEnded: (name: string) => `Already ended: ${name}`,
   wakeTip: (name: string, more: number) => more === 0 ? `Wakes after ${name}` : `Wakes after ${name} and ${more} more`,
-  waitMore: (more: number) => `+${more}`,
+  waitMore: sharedCopy.plus,
   askTip: (name: string) => `Asked ${name}`,
   blockedTip: sharedCopy.blockedBy,
   openFolder: sharedCopy.openFolder,
