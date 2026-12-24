@@ -26,7 +26,7 @@ const HOOK_LOOP_CALLS: usize = 200;
 
 pub type Sample = BTreeMap<String, f64>;
 
-pub const METRICS: [&str; 13] = [
+pub const METRICS: [&str; 14] = [
     "cold_plugin_materialization_ms",
     "cold_start_ms",
     "rss_extra_mb",
@@ -35,6 +35,7 @@ pub const METRICS: [&str; 13] = [
     "rail_tree_10_p95_ms",
     "rail_tree_40_p95_ms",
     "ping_p95_ms",
+    "misspelt_search_p95_ms",
     "write_to_output_p95_ms",
     "terminal_write_p95_ms",
     "hook_loop_ms",
@@ -388,6 +389,96 @@ async fn hook_loop_ms(rupd: &Path, rup: &Path) -> io::Result<f64> {
     crate::launch::finish(dir, &mut child, false, result).await
 }
 
+const SEARCH_TODOS: usize = 3_000;
+const SEARCH_WORDS_PER_TODO: usize = 120;
+const SEARCH_LETTERS: usize = 9;
+const SEARCH_DISCARDED: usize = 10;
+
+fn pseudo_word(state: &mut u64) -> String {
+    let mut word = String::new();
+    for _ in 0..4 + (*state >> 60) as usize % 7 {
+        *state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        word.push(char::from(b'a' + ((*state >> 33) % 26) as u8));
+    }
+    word
+}
+
+async fn misspelt_search_p95(client: &Client, db: &Path, calls: usize) -> io::Result<f64> {
+    Ok(seeded_search_p95s(client, db, calls).await?.1)
+}
+
+async fn seeded_search_p95s(client: &Client, db: &Path, calls: usize) -> io::Result<(f64, f64)> {
+    let mut state = 12298_u64;
+    let mut writer = Connection::open(db).map_err(io::Error::other)?;
+    let seeding = writer.transaction().map_err(io::Error::other)?;
+    for todo in 0..SEARCH_TODOS {
+        let body: Vec<String> = (0..SEARCH_WORDS_PER_TODO)
+            .map(|_| pseudo_word(&mut state))
+            .collect();
+        seeding
+            .execute(
+                "INSERT INTO todos (title, body, created_at, pos) VALUES (?, ?, ?, ?)",
+                rusqlite::params![
+                    format!("seed {todo}"),
+                    body.join(" "),
+                    1_700_000_000 + todo as i64,
+                    todo as i64
+                ],
+            )
+            .map_err(io::Error::other)?;
+    }
+    seeding.commit().map_err(io::Error::other)?;
+
+    let mut matching = Vec::with_capacity(calls);
+    let mut taken = Vec::with_capacity(calls);
+    let mut typed = String::new();
+    for call in 0..calls + SEARCH_DISCARDED {
+        if call % SEARCH_LETTERS == 0 {
+            typed = format!("{}q", pseudo_word(&mut state)).repeat(2);
+        }
+        let query: String = typed.chars().take(4 + call % SEARCH_LETTERS).collect();
+        let started = Instant::now();
+        ask(client, "search.find", json!({ "query": query })).await?;
+        if call >= SEARCH_DISCARDED {
+            taken.push(ms(started.elapsed()));
+        }
+        let started = Instant::now();
+        ask(
+            client,
+            "search.find",
+            json!({ "query": query.replacen('q', "", 0).chars().take(4).collect::<String>() }),
+        )
+        .await?;
+        if call >= SEARCH_DISCARDED {
+            matching.push(ms(started.elapsed()));
+        }
+    }
+    Ok((percentile(matching, 0.95), percentile(taken, 0.95)))
+}
+
+pub async fn search_p95s(rupd: &Path, calls: usize) -> io::Result<(f64, f64)> {
+    let dir = tempfile::tempdir()?;
+    let project = dir.path().join("project");
+    std::fs::create_dir(&project)?;
+    let socket = dir.path().join("rupd.sock");
+    let (mut command, _home) = crate::launch::daemon(rupd, &project)?;
+    let mut child = command
+        .env("RUPD_SOCKET", &socket)
+        .env(
+            "ROUNDUP_DATA_DIR",
+            std::path::absolute(dir.path().join("data"))?,
+        )
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    first_ping(&socket, &mut child).await?;
+    let client = Client::connect(&socket).await?;
+    seeded_search_p95s(&client, &project_db(&dir.path().join("data"))?, calls).await
+}
+
 pub async fn one_run(
     rupd: &Path,
     rup: &Path,
@@ -498,6 +589,13 @@ pub async fn one_run(
                 latencies(&client, "rail.tree", Value::Null, calls).await?,
                 0.95,
             ),
+        );
+    }
+
+    if want("misspelt_search_p95_ms") {
+        sample.insert(
+            "misspelt_search_p95_ms".into(),
+            misspelt_search_p95(&client, &project_db(&dir.path().join("data"))?, calls).await?,
         );
     }
 

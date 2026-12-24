@@ -63,10 +63,27 @@ fn s6b_gh_status_reports_signed_in_from_the_exit_status() {
 #[test]
 fn s6b_gh_status_is_null_without_gh_and_pending_past_the_bound() {
     let empty = tempfile::tempdir().unwrap();
-    let silent = fake_gh("PATH=/usr/bin:/bin exec sleep 2");
+    let held = tempfile::tempdir().unwrap();
+    let pipe = held.path().join("held");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let silent = fake_gh(&format!(
+        "PATH=/usr/bin:/bin exec sleep 2 > '{}'",
+        pipe.display()
+    ));
+    let ends_with_the_sleep = agents::lane::thread("s6b-fifo", move || {
+        std::io::Read::read_to_end(&mut std::fs::File::open(pipe).unwrap(), &mut Vec::new())
+            .unwrap();
+    })
+    .unwrap();
     assert_eq!(gh_status(&[empty.path()]), Value::Null);
     assert_eq!(gh_status(&[silent.path()]), json!({"signedIn": null}));
-    std::thread::sleep(std::time::Duration::from_millis(700));
+    ends_with_the_sleep.join().unwrap();
 }
 
 #[test]

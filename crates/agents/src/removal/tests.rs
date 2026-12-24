@@ -266,6 +266,7 @@ async fn d9_workstream_removal_enters_all_sixteen_stops_before_any_is_released()
         .unwrap()
         .unwrap();
     assert!(shared.rail().tree().unwrap().is_empty());
+    assert!(!shared.rail().commits_wait_for_the_disk());
 }
 #[tokio::test]
 async fn a34_a_failed_stop_waits_for_every_accepted_stop_before_returning() {

@@ -492,7 +492,8 @@ describe("u365h link provider guard", () => {
       "\x1b]8;;file:///x\x1b\\file\x1b]8;;\x1b\\ │ a │ b │ 1/2",
     ];
 
-    const started = performance.now();
+    let reads = 0;
+    let worst = 0;
 
     for (const [index, history] of histories.entries()) {
       const term = new Terminal({ cols: 10, rows: 6, allowProposedApi: true });
@@ -500,11 +501,24 @@ describe("u365h link provider guard", () => {
       await new Promise<void>(done => term.write(history, done));
 
       // SAFETY: pinned xterm 6.1 keeps per-cell OSC 8 state on `_core`.
+      const core = (term as Terminal & { _core: Core })._core;
+      const { lines } = core._bufferService.buffer;
+      const get = lines.get.bind(lines);
+
+      lines.get = row => {
+        reads++;
+
+        return get(row);
+      };
+
       const hyperlinks = trackHyperlinks(term as Terminal & { _core: Core }, () => {});
 
       for (let row = 0; row < term.rows; row++) {
         for (let x = 0; x < term.cols; x++) {
+          const before = reads;
           const link = hyperlinks.at({ x, row });
+
+          worst = Math.max(worst, reads - before);
 
           if (!link) continue;
           const { start, end } = link.range;
@@ -521,7 +535,7 @@ describe("u365h link provider guard", () => {
       expect(vacated.filter(Boolean), `history ${index}`).toEqual([]);
     }
 
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(worst).toBeLessThanOrEqual(5 * 6);
   });
 
   it("u365h_no_shadow_cache_or_second_link_owner", () => {

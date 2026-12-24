@@ -20,6 +20,8 @@ const harness = (initial: "idle" | "lose" | "hold" | "offline") => {
 
     if (method === "rail.deletion") return null;
 
+    if (mode === "lose" && (method === "todo.delete" || method === "pad.delete")) throw new Error("link lost");
+
     if (method === "rail.remove") {
       if (mode === "lose") throw new Error("link lost");
 
@@ -80,10 +82,33 @@ it("u5170b_retry_or_dismiss_unblocks_remove", async () => {
   undo.dismiss();
   flush();
   expect(undo.uncertain()).toBe(false);
-  expect(undo.feedbackFailure()).toContain("is still unconfirmed");
+  expect(undo.feedbackFailure()).toContain("may or may not");
   const before = removes();
   await undo.removeRail("b", "Second", "rail");
   expect(removes()).toBe(before + 1);
+});
+
+it("u12365a_dismissed_unconfirmed_removal_says_what_to_do_and_what_is_lost", async () => {
+  const cases = [
+    { start: (undo: ReturnType<typeof harness>["undo"]) => undo.removeRail("a", "First", "rail"), tokens: ["Remove First", "it may or may not", "Look for it in the Rail", "Remove it again", "The App deleted nothing", "Undo"] },
+    { start: (undo: ReturnType<typeof harness>["undo"]) => undo.removeTodos([3], "todos"), tokens: ["Deleting #3", "it may or may not", "Look for it in the Todo list", "Delete it again", "The App deleted nothing", "Undo"] },
+    { start: (undo: ReturnType<typeof harness>["undo"]) => undo.removeTodos([3, 4], "todos"), tokens: ["Deleting #3, #4", "they may or may not", "Look for them in the Todo list", "Delete them again", "The App deleted nothing", "Undo"] },
+    { start: (undo: ReturnType<typeof harness>["undo"]) => undo.removePads([{ name: "A", incarnation: "i" }, { name: "B", incarnation: "j" }], "pads"), tokens: ["A, B", "they may or may not", "Look for them in the Pads", "Delete them again", "The App deleted nothing", "Undo"] },
+  ];
+
+  for (const { start, tokens } of cases) {
+    const { undo, removes } = harness("lose");
+    await start(undo);
+    undo.dismiss();
+    flush();
+    const line = undo.feedbackFailure() ?? "";
+
+    for (const token of tokens) expect(line).toContain(token);
+
+    const before = removes();
+    await undo.removeRail("b", "Second", "rail");
+    expect(removes()).toBe(before + 1);
+  }
 });
 
 it.each(["todos", "pads", "undo"] as const)("u5170c_gated_actions_never_return_silently_%s", async action => {

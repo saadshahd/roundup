@@ -163,6 +163,7 @@ fn mc59a_every_rust_test_starts_rupd_through_the_harness() {
                 && !text.contains("\"--ci\"")
                 && !text.contains("CARGO_BIN_EXE_perf")
                 && !text.contains("perf::panel_click")
+                && !text.contains("perf::measure::")
         })
         .collect();
     assert!(
