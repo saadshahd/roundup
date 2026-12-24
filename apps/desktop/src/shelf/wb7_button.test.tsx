@@ -6,7 +6,7 @@ import { ShelfToggle } from "./ShelfToggle";
 
 afterEach(cleanup);
 
-const mount = (open: boolean, needs?: number) => {
+const mount = (open: boolean, needs: number) => {
   const [isOpen, setOpen] = createSignal(open);
   const onToggle = vi.fn(() => setOpen(value => !value));
 
