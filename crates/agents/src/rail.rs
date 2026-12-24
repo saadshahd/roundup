@@ -67,6 +67,7 @@ impl Rail {
         let mut db = Connection::open(path)?;
         db.set_transaction_behavior(rusqlite::TransactionBehavior::Immediate);
         db.pragma_update(None, "journal_mode", "WAL")?;
+        db.pragma_update(None, "synchronous", "NORMAL")?;
         crate::schema::open(&mut db, path)?;
         let obsolete: bool = db.query_row(
             "SELECT EXISTS(SELECT 1 FROM nodes WHERE kind NOT IN ('workstream','agent','group') OR (kind='group' AND terminal_id IS NOT NULL) OR (kind='workstream' AND EXISTS (WITH RECURSIVE ancestors(id,parent,kind) AS (SELECT id,parent,kind FROM nodes p WHERE p.id=nodes.parent UNION SELECT p.id,p.parent,p.kind FROM nodes p JOIN ancestors a ON p.id=a.parent) SELECT 1 FROM ancestors WHERE kind<>'group')))",
@@ -87,6 +88,13 @@ impl Rail {
             pr_needs: Default::default(),
             former_names: Default::default(),
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn commits_wait_for_the_disk(&self) -> bool {
+        self.db
+            .pragma_query_value(None, "synchronous", |row| row.get::<_, i64>(0))
+            .is_ok_and(|level| level > 1)
     }
 
     /// OC8734a: rises with each commit to `agents.db`, whoever makes it.
