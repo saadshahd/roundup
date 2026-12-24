@@ -304,8 +304,8 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
     assert_eq!(
         invoke(
             &window,
-            "gpu_terminal_set_reserved_chords",
-            json!({ "terminalId": "t1", "chords": [{ "key": "1", "shift": false, "control": false, "option": true, "command": false }] })
+            "gpu_terminal_set_reserved_keys",
+            json!({ "terminalId": "t1", "keys": { "nextKey": false, "chords": [{ "key": "Digit1", "shift": false, "control": false, "option": true, "command": false }] } })
         ),
         Ok(Value::Null)
     );
@@ -595,13 +595,14 @@ fn gt4b_app_chord_event_reaches_the_webview_shortcut_handler_with_the_pressed_ke
                 },
                 characters: Some(key.to_owned()),
                 characters_ignoring_modifiers: Some(key.to_owned()),
-                is_repeat: false,
+                is_repeat: true,
                 committed_text: None,
                 command_selector: None,
             }),
         );
     }
     let seen = chords.lock().unpoisoned().clone();
+    assert!(seen.iter().all(|ev| ev["repeat"] == true));
     let keys: Vec<_> = seen.iter().map(|ev| ev["key"].clone()).collect();
     assert_eq!(keys, [json!("f"), json!("="), json!("0")]);
     assert!(
