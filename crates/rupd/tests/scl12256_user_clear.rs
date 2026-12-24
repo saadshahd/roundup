@@ -233,3 +233,64 @@ async fn scl12256g_rail_restore_returns_every_agent_the_user_cleared() {
     assert!(s.go.iter().all(|id| rail.contains(id)));
     run.finish().await;
 }
+
+async fn ask_the_door(run: &Run, asker: &str) -> Value {
+    let question = agent_client(run, asker)
+        .await
+        .request(
+            "message.send",
+            json!({"to": run.door, "kind": "question", "body": "which way?"}),
+        )
+        .await
+        .unwrap();
+    rupd::test_support::within("the Rail to show the asker blocked", BOUND, async {
+        while run.node(asker).await["status"]["kind"] != "blocked" {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    question
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scl12349a_an_unanswered_question_to_the_door_keeps_the_agent_on_the_users_call() {
+    let run = Run::start().await;
+    let asker = run.agent("asker").await;
+    ask_the_door(&run, &asker).await;
+    let waiting = [("asker".to_owned(), "waiting".to_owned())];
+    let preview = user_call(&run, true, &[&asker]).await;
+    assert_eq!(reasons(&preview), waiting);
+    let cleared = user_call(&run, false, &[&asker]).await;
+    assert_eq!(reasons(&cleared), waiting);
+    assert!(ids(&cleared, "cleared").is_empty());
+    assert!(run.rail_ids().await.contains(&asker));
+    let door = run
+        .door_client
+        .request(
+            "workstream.clear_finished",
+            json!({"id": run.door, "agents": [asker]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reasons(&door), waiting);
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scl12349b_an_answered_question_to_the_door_holds_nothing() {
+    let run = Run::start().await;
+    let asker = run.agent("asker").await;
+    let question = ask_the_door(&run, &asker).await;
+    run.door_client
+        .request(
+            "message.send",
+            json!({"to": asker, "kind": "note", "body": "left", "replyTo": question["id"]}),
+        )
+        .await
+        .unwrap();
+    run.turn(&asker).await;
+    let preview = user_call(&run, true, &[&asker]).await;
+    assert!(reasons(&preview).is_empty(), "{preview}");
+    assert_eq!(ids(&preview, "cleared"), std::slice::from_ref(&asker));
+    run.finish().await;
+}
