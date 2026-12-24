@@ -87,7 +87,7 @@ it("hu133_no_two_step_labels_overlap", async () => {
   await page.goto(new URL("/harness.html", server.resolvedUrls.local[0]).href);
   await page.waitForFunction(() => window.__fake !== undefined);
   await page.evaluate(show, TRACKS);
-  await page.getByText("hum", { exact: true }).first().click();
+  await page.getByText("Hum", { exact: true }).first().click();
   await page.locator(".panel-steps").nth(TRACKS.length - 1).waitFor();
 
   const found: string[] = [];
