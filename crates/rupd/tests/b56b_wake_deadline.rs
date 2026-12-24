@@ -270,15 +270,33 @@ async fn b56a_within_outside_1_to_1440_is_invalid_params_and_saves_nothing() {
         .await
         .unwrap();
     assert_eq!(r2["fired"], false);
-    for _ in 0..6 {
+    let c = spawn_named(&s.user, s.dir.path(), "gamma", Some(&s.door)).await;
+    let d = spawn_named(&s.user, s.dir.path(), "delta", Some(&s.door)).await;
+    let mut sub = Client::connect(&s.daemon.socket).await.unwrap();
+    sub.request("events.subscribe", Value::Null).await.unwrap();
+    started(&s.user, &mut sub, &[&c, &d]).await;
+    for id in [&c, &d] {
+        drive(&s.user, id, "UserPromptSubmit").await;
+    }
+    let lists: [Vec<&String>; 8] = [
+        vec![&s.b],
+        vec![&c],
+        vec![&d],
+        vec![&s.a, &s.b],
+        vec![&s.a, &c],
+        vec![&s.a, &d],
+        vec![&s.b, &c],
+        vec![&s.b, &d],
+    ];
+    for list in &lists[..7] {
         s.as_w
-            .request("agent.wake", json!({ "ids": [s.a], "within": 10 }))
+            .request("agent.wake", json!({ "ids": list, "within": 10 }))
             .await
             .unwrap();
     }
     let ninth = s
         .as_w
-        .request("agent.wake", json!({ "ids": [s.a], "within": 10 }))
+        .request("agent.wake", json!({ "ids": lists[7], "within": 10 }))
         .await
         .unwrap_err();
     assert_eq!(ninth.code, code::CONFLICT);
