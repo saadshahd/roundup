@@ -233,9 +233,9 @@
 .panel-list [data-busy-button] { display: inline-grid; }
 .panel-add .key-chip { color: var(--grey); font-size: var(--text-caption); }
 
-.panel-wait[data-tracked] { display: grid; grid-template-columns: calc(var(--space-1) * 5.5) minmax(0, 1fr) auto; gap: calc(var(--space-1) * 2.5); height: auto; --wait-pad: calc(var(--space-1) * 1.75); padding: var(--wait-pad) var(--space-2); margin: 0; font-size: var(--text-body); }
+.panel-wait[data-tracked] { display: grid; grid-template-columns: calc(var(--space-1) * 5.5) minmax(0, 1fr) auto; gap: calc(var(--space-1) * 2.5); height: auto; --wait-pad: calc(var(--space-1) * 1.75); padding: var(--wait-pad) var(--space-2); margin: 0; font-size: var(--text-body); border-radius: var(--radius-row); }
 .panel-wait[data-tracked]:hover { background: var(--hover); }
-.panel-wait[data-tracked][aria-selected="true"] { background: var(--selected); border-radius: var(--radius-row); }
+.panel-wait[data-tracked][aria-selected="true"] { background: var(--selected); }
 .panel-wait[data-tracked][aria-selected="true"]::before { content: none; }
 .panel-wait-number { color: var(--meta); font-variant-numeric: tabular-nums; text-align: right; }
 .panel-wait[data-tone="waiting"] .panel-wait-title,

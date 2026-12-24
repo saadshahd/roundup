@@ -221,6 +221,7 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   --button-inline: var(--space-3);
   min-height: calc(var(--space-1) * 7.75);
   padding-block: calc(var(--space-1) * 1.5);
+  font-family: var(--font-ui);
   font-size: var(--text-body);
   --button-surface: var(--button-accent-fill);
   color: var(--button-accent-ink);
@@ -230,8 +231,4 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
 .extension-panel button[data-button="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
   color: var(--button-key-ink);
   background-color: var(--button-surface);
-}
-
-.extension-panel button[data-button="primary"] {
-  font-family: var(--font-ui);
 }
