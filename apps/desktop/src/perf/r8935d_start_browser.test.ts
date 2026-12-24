@@ -7,8 +7,8 @@ import type { Browser } from "playwright";
 import { build, preview } from "vite";
 import { expect, it } from "vitest";
 import { chromePath } from "../testing/chromePage";
-import { judgeStart } from "./startMeasure";
-import type { Repeats, StartReadings } from "./startMeasure";
+import { judgeStart, repeatStart } from "./startMeasure";
+import type { StartReadings } from "./startMeasure";
 import { measureStart } from "./startRun";
 
 const LOADS = 40;
@@ -86,10 +86,9 @@ it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merg
     browser = chrome;
 
     const origins = { base: base.origin, head: head.origin };
-    const first = await timed("first", () => measureStart(chrome, origins, 1));
-    const repeats: Repeats = {};
-
-    for (const stage of ["firstRailRow", "changes"] as const) repeats[stage] = await timed(`repeat ${stage}`, () => measureStart(chrome, origins, LOADS, stage));
+    const first = await timed("first", () => measureStart(chrome, origins, LOADS));
+    const { unconfirmed } = judgeStart(first);
+    const repeats = await timed(`repeat ${unconfirmed.join(" ") || "nothing"}`, () => repeatStart(unconfirmed, (loads, stages) => measureStart(chrome, origins, loads, stages)));
 
     const report = { ...judgeStart(first, repeats), timingsMs };
 

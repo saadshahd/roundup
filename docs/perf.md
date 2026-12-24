@@ -789,3 +789,15 @@ Reference commits: before `0a3a083498` (origin/main); after = origin/main + #101
 | `changes` | 1.0168 | 0.9878 | 0.9878 | 1.0168 |
 
 The highest, 1.0723, is `SAME_COMMIT_HIGHEST`; `r12328b_an_over_limit_stage_fails_only_when_fresh_starts_confirm_it` judges a same-commit pair at that ratio and expects exit 0. No run exceeded 1.10 or needed a repeat.
+
+A repeat measures every over-limit stage in one pass of 20 starts a side. Cost on CI, 2026-12-24, `target/start-measure.json` phases:
+
+| Phase | Time | Run |
+|---|---|---|
+| Install and both builds | 16 to 18 s | [run 51676348838](https://github.com/saadshahd/roundup/actions/runs/51676348838), [run 51679679685](https://github.com/saadshahd/roundup/actions/runs/51679679685) |
+| First measure, 40 starts a side | 295 s on the slowest runner seen | [run 51676348838](https://github.com/saadshahd/roundup/actions/runs/51676348838) |
+| Repeat of the first Rail row alone, 40 starts a side | 139 s | [run 51679679685](https://github.com/saadshahd/roundup/actions/runs/51679679685) |
+| Repeat of Changes alone, 40 starts a side | 165 s | [run 51679679685](https://github.com/saadshahd/roundup/actions/runs/51679679685) |
+
+A start costs about 1.7 s before any surface opens, so four separate repeats cannot fit in 480 s.
+

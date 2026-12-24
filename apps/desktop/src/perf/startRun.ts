@@ -72,24 +72,13 @@ const openSurface = async (page: Page, surface: Surface) => {
   return timeOpen(page, OPEN[surface]);
 };
 
-const spent: Record<string, number> = {};
-
-const lap = (step: string, from: number) => {
-  spent[step] = (spent[step] ?? 0) + performance.now() - from;
-
-  return performance.now();
-};
-
 const measureLoad = async (context: BrowserContext, origin: string, surfaces: readonly Surface[]) => {
-  let at = performance.now();
   const page = await context.newPage();
 
   try {
     await page.goto(new URL(HARNESS, origin).href);
     await page.waitForSelector(".rail-row");
-    at = lap("goto", at);
     await page.waitForLoadState("networkidle");
-    at = lap("networkidle", at);
     await page.waitForSelector("#shelf-tab-pads");
 
     const firstRailRow = await page.evaluate(() => window.__firstRailRow);
@@ -98,10 +87,7 @@ const measureLoad = async (context: BrowserContext, origin: string, surfaces: re
 
     const opens = { pad: 0, todo: 0, changes: 0 };
 
-    for (const surface of surfaces) {
-      opens[surface] = await openSurface(page, surface);
-      at = lap(surface, at);
-    }
+    for (const surface of surfaces) opens[surface] = await openSurface(page, surface);
 
     return { firstRailRow, opens };
   } finally {
@@ -109,8 +95,10 @@ const measureLoad = async (context: BrowserContext, origin: string, surfaces: re
   }
 };
 
-export const measureStart = async (browser: Browser, origins: { base: string; head: string }, loads: number, stage?: Stage): Promise<StartPair> => {
-  const surfaces = stage === undefined ? SURFACES : SURFACES.filter(surface => surface === stage);
+type Origins = { base: string; head: string };
+
+export const measureStart = async (browser: Browser, origins: Origins, loads: number, stages?: readonly Stage[]): Promise<StartPair> => {
+  const surfaces = stages === undefined ? SURFACES : SURFACES.filter(surface => stages.includes(surface));
   const context = await browser.newContext({ viewport: { width: 1512, height: 950 } });
   const empty = (): StartReadings => ({ firstRailRowMs: [], clickToLayoutMs: { pad: [], todo: [], changes: [] } });
   const pair: StartPair = { base: empty(), head: empty() };
@@ -132,10 +120,6 @@ export const measureStart = async (browser: Browser, origins: { base: string; he
   } finally {
     await context.close();
   }
-
-  console.log(`loads ${loads} ${stage ?? "all"} ${JSON.stringify(spent)}`);
-
-  for (const step of Object.keys(spent)) delete spent[step];
 
   return pair;
 };
