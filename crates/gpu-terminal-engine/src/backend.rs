@@ -23,8 +23,9 @@ use crate::link_hit::RowCache;
 use crate::screen_view::ScreenView;
 use crate::shift;
 use crate::turns_ux::SemanticTurnTracker;
-use crate::{EngineError, FrameSnapshot, osc, theme};
-use gpu_renderer::CursorStyle;
+use crate::{EngineError, osc, theme};
+
+mod frame;
 
 const UNKNOWN_MAX_BYTES: usize = 4096;
 const CELL_WIDTH_PX: u32 = 8;
@@ -716,40 +717,6 @@ impl GhosttyBackend {
         self.mutate_terminal()
     }
 
-    pub fn frame(&mut self) -> Result<FrameSnapshot, EngineError> {
-        let theme = theme::renderer_theme(&self.theme);
-        let snapshot = self
-            .bridge
-            .snapshot(self.view.terminal_mut(), &theme, &self.tracker)?;
-        Ok(self.unfocused_cursor_hollow(snapshot))
-    }
-
-    fn unfocused_cursor_hollow(&self, mut snapshot: FrameSnapshot) -> FrameSnapshot {
-        if !self.focused {
-            snapshot.cursor.style = CursorStyle::Hollow;
-        }
-        snapshot
-    }
-
-    pub(crate) fn frame_with(
-        &mut self,
-        bridge: &mut FrameBridge,
-    ) -> Result<FrameSnapshot, EngineError> {
-        let theme = theme::renderer_theme(&self.theme);
-        let snapshot = bridge.snapshot(self.view.terminal_mut(), &theme, &self.tracker)?;
-        Ok(self.unfocused_cursor_hollow(snapshot))
-    }
-
-    pub(crate) fn frame_with_gutter(
-        &mut self,
-        bridge: &mut FrameBridge,
-    ) -> Result<FrameSnapshot, EngineError> {
-        let theme = theme::renderer_theme(&self.theme);
-        let snapshot =
-            bridge.snapshot_with_gutter(self.view.terminal_mut(), &theme, &self.tracker)?;
-        Ok(self.unfocused_cursor_hollow(snapshot))
-    }
-
     pub fn drain_events(&mut self) -> Vec<TerminalEngineEvent> {
         std::mem::take(&mut self.events)
     }
@@ -918,6 +885,8 @@ impl TerminalBackend for GhosttyBackend {
 
 #[cfg(test)]
 mod tests {
+    use gpu_renderer::CursorStyle;
+
     use super::*;
     use crate::{Rgba, Size, ThemePalette};
 
