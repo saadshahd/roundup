@@ -68,6 +68,37 @@ fn qc6_the_spinner_after_the_star_ends_a_main_thread_wait() {
 }
 
 #[test]
+fn qc6_the_spinner_leaves_a_stop_that_has_no_wait() {
+    let now = Arc::new(AtomicI64::new(1000));
+    let clock = Arc::clone(&now);
+    let mut adapter = ClaudeCode::new(move || clock.load(Ordering::SeqCst));
+    adapter.observe(Observation::Signal(
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": "go", "prompt_id": "p1"}),
+    ));
+    adapter.observe(Observation::Signal(
+        json!({"hook_event_name": "Stop", "prompt_id": "p1",
+               "last_assistant_message": "Let me know if anything else breaks."}),
+    ));
+    let asked = adapter
+        .observe(Observation::Judged {
+            turn: "1".into(),
+            started: 1000,
+            question: "Which branch?".into(),
+        })
+        .changed
+        .unwrap();
+    assert_eq!(asked.kind, Kind::NeedsYou);
+    let mut run = Run {
+        adapter,
+        now,
+        kind: asked.kind,
+    };
+    run.title("✳ roundup");
+    run.title("◐ roundup");
+    assert_eq!(run.kind, Kind::NeedsYou);
+}
+
+#[test]
 fn qc6_the_spinner_after_the_star_leaves_a_helpers_wait() {
     let mut run = Run::waiting(helper());
     run.title("✳ roundup");

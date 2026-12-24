@@ -284,9 +284,9 @@ impl ClaudeCode {
         {
             wait.star();
         }
-        if matches!(first, '◐' | '◑')
-            && self.waiting.as_ref().is_some_and(Wait::answered_by_spinner)
-        {
+        let answered = matches!(first, '◐' | '◑')
+            && self.waiting.as_ref().is_some_and(Wait::answered_by_spinner);
+        if answered {
             self.waiting = None;
         }
         if first == '✳' {
@@ -301,7 +301,7 @@ impl ClaudeCode {
             '◐' | '◑' => {
                 self.star_parked_since = None;
                 self.spun_at = Some((self.clock)());
-                if kind == Some(Kind::NeedsYou) && self.waiting.is_some() {
+                if kind == Some(Kind::NeedsYou) && !answered {
                     return None;
                 }
                 self.lapsed_start = false;

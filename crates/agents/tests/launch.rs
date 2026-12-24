@@ -14,7 +14,7 @@ use agents::{Role, claude_code::Launcher};
 use rpc::code;
 use serde_json::{Value, json};
 
-const EVENTS: [&str; 10] = [
+const EVENTS: [&str; 9] = [
     "SessionStart",
     "UserPromptSubmit",
     "PreToolUse",
@@ -23,7 +23,6 @@ const EVENTS: [&str; 10] = [
     "PostToolUseFailure",
     "Stop",
     "StopFailure",
-    "Interrupt",
     "SessionEnd",
 ];
 
@@ -189,6 +188,32 @@ fn a4_an_empty_variable_counts_as_unset() {
         )
     );
     assert!(Launcher::from_vars(vars(&[("HOME", "")]), exe).is_err());
+}
+
+#[test]
+fn qc6_only_a_claude_code_that_knows_interrupt_gets_the_hook() {
+    use std::os::unix::fs::PermissionsExt;
+    let s = setup();
+    let claude = s.root.path().join("claude");
+    for (version, registered) in [("2.1.334", false), ("2.1.335", true), ("2.2.0", true)] {
+        std::fs::write(
+            &claude,
+            format!("#!/bin/sh\necho '{version} (Claude Code)'\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let launcher = Launcher::new(
+            claude.to_str().unwrap(),
+            s.claude_json.clone(),
+            s.rup.clone(),
+            None,
+        );
+        let argv = launcher
+            .prepare(folders(&s.dir), "7", "1", &s.cwd, None, Role::Agent)
+            .unwrap();
+        let hooks = read(Path::new(&argv[2]))["hooks"].clone();
+        assert_eq!(hooks.get("Interrupt").is_some(), registered, "{version}");
+    }
 }
 
 #[test]
