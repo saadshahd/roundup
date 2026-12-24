@@ -24,8 +24,7 @@ construction and event forwarding. This work adds no dispatcher.
 Find's SearchAddon, floating control and query retention remain #3853. When several Terminal owners register Find, projection and activation choose the
 available captured owner rather than stopping at an inactive registration. That
 owner invokes its captured callback once by either entry path. Without an available
-owner, the Project item is omitted under U4278a. An editor's Cmd+F remains unhandled
-by this registry. Building the menu changes no focus and writes no Terminal input.
+owner, the Project item is omitted under U4278a. An editor's Cmd+F opens the Switcher (U5240a). Building the menu changes no focus and writes no Terminal input.
 This is shared integration, not Z3788a implementation or native responder proof.
 
 The Tauri event observer extends an existing parameterized forwarding proof rather
@@ -440,7 +439,7 @@ standard Close Window uses the same native validation and `performClose:`.
 The existing Edit clipboard/undo commands retain their manual availability,
 including Terminal Copy's webview event route.
 
-An enabled Cmd+F registration in the projected Project menu removes responder
+An enabled Option+Cmd+F registration in the projected Project menu removes responder
 Find. The Project accelerator and captured registry route remain its sole owner;
 removal/unavailability restores the responder menu without caching a selection.
 Installation also runs with no open Project. Hint decoration, nested/context
@@ -471,7 +470,7 @@ Native rendered observer, on build `7dbfb657723376d0d1fde1c8837152e550eb3733`:
    the displayed Cmd+F with the key. Each must use that editor's native Find,
    preserving its editing target. An unavailable responder must disable Find.
 2. Focus a Terminal with an existing available Find registration. Open Project:
-   Find must display Cmd+F; Edit must have no competing responder Find. Invoke
+   Find must display Option+Cmd+F; Edit must have no competing responder Find. Invoke
    the menu and chord separately: each opens the registered Terminal Find once,
    with no Terminal input. Leave/remove that owner: it must no longer act.
    #3853 owns that UI; do not infer a delivered Terminal Find UI from this probe.

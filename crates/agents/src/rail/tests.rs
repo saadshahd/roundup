@@ -544,3 +544,10 @@ fn ms4_undelivered_prompts_reads_each_delivery_once() {
         "{steps} SQLite instructions for 2,000 deliveries"
     );
 }
+
+#[test]
+fn a3195_reading_a_clean_queue_writes_nothing() {
+    let (_dir, mut rail) = rail();
+    rail.db.pragma_update(None, "query_only", true).unwrap();
+    assert!(rail.queue_entries().unwrap().is_empty());
+}

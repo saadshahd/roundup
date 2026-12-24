@@ -38,6 +38,7 @@ jobs:
       rust: ${{ steps.plan.outputs.rust }}
       ping: ${{ steps.plan.outputs.ping }}
       web: ${{ steps.plan.outputs.web }}
+      spec: ${{ steps.spec.outputs.spec }}
       first: ${{ steps.plan.outputs.first }}
       install: ${{ steps.plan.outputs.install }}
       web_shards: ${{ steps.shards.outputs.web_shards }}
@@ -97,6 +98,11 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: stable
         run: bash .github/ci/plan.sh
+      - id: spec
+        if: github.event_name == 'pull_request' && steps.kept.outputs.green == ''
+        run: |
+          files=$(python3 loop/affected.py spec "$BASE")
+          echo "spec=${files:+true}" >>"$GITHUB_OUTPUT"
       - if: steps.plan.outputs.count && runner.environment != 'self-hosted'
         uses: ./.github/actions/setup
         with: { rust: 'false' }
@@ -475,7 +481,7 @@ jobs:
 
   daemon:
     needs: plan
-    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.plan.outputs.daemon_hit != 'true' && needs.plan.outputs.kept == '' }}
+    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.plan.outputs.daemon_hit != 'true' && needs.plan.outputs.kept == '' && (needs.plan.outputs.spec != 'true' || needs.plan.outputs.web == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
