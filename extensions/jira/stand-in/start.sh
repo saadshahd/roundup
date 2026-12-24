@@ -7,7 +7,7 @@ trap 'exit 130' INT TERM
 cd "$folder"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Jira stand-in" \
 	-addext "subjectAltName=DNS:localhost" -keyout key.pem -out cert.pem 2>openssl.log || { cat openssl.log >&2; exit 1; }
-node "$here/print.ts" >jira.json
+node --input-type=module --eval 'const { environment } = await import(process.argv[1]); process.stdout.write(JSON.stringify(environment));' "$here/environment.ts" >jira.json
 cat <<EOF
 Jira stand-in: https://localhost:8443
 Start the App from a shell with this variable, so that its Extensions trust the stand-in:

@@ -8,7 +8,7 @@ const SPRINT = 48;
 
 const user = (accountId: string, displayName: string) => ({ self: `${BASE}/rest/api/3/user?accountId=${accountId}`, accountId, accountType: "atlassian", active: true, displayName, timeZone: "Etc/UTC" });
 
-const MO = user("5b10a2844c20165700ede21g", "Mo Stand-In");
+const MO = user("mo-stand-in", "Mo Stand-In");
 
 const OZ = user("5b10ac8d82e05b22cc7d4ef5", "Oz Other");
 
