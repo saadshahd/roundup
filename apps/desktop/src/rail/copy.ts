@@ -191,7 +191,7 @@ export const copy = {
   alreadyEnded: (name: string) => `Already ended: ${name}`,
   wakeTip: (name: string, more: number) => more === 0 ? `Wakes after ${name}` : `Wakes after ${name} and ${more} more`,
   askTip: (name: string) => `Asked ${name}`,
-  blockedTip: (name: string) => `Blocked by ${name}`,
+  blockedTip: sharedCopy.blockedBy,
   openFolder: sharedCopy.openFolder,
   openInEditor: sharedCopy.openInEditor,
   startingDoor: sharedCopy.startingDoor,

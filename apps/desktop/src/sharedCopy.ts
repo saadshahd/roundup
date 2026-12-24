@@ -54,6 +54,7 @@ export const copy = {
   dotted: (first: string, second: string) => `${first} · ${second}`,
   named: (name: string, detail: string) => `${name}, ${detail}`,
   plus: (count: number) => `+${count}`,
+  blockedBy: (what: string | number) => `Blocked by ${what}`,
   dottedAfter: (value: string) => ` · ${value}`,
   move: "Move",
   comment: "Comment",
