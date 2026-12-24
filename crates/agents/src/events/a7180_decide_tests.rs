@@ -432,40 +432,27 @@ async fn ed11b_an_unsure_stop_the_built_in_reads_as_a_report_stays_idle() {
 }
 
 #[tokio::test]
-async fn ed11b_an_unsure_stop_the_built_in_cannot_read_shows_needs_you() {
-    for (built_in, text, label) in [
-        (
-            Err("no network"),
-            "Keep the cache? Let me know.",
-            "asks: Keep the cache?",
-        ),
-        (
-            Err("no network"),
-            "The cache is old. Let me know.",
-            "asks: Let me know.",
-        ),
-        (
-            Ok(Some("{}")),
-            "Keep the cache? Let me know.",
-            "asks: Keep the cache?",
-        ),
+async fn ed11b_an_unsure_stop_the_built_in_cannot_read_stays_idle_and_logs_the_failure() {
+    for (built_in, cause) in [
+        (Err("no network"), "no network"),
+        (Ok(Some("{}")), "answer is no question"),
     ] {
-        let fixture = unsure_stop(built_in, None, text);
-        fixture.until("needs-you").await;
-        assert_eq!(fixture.status()["label"], label);
+        let fixture = unsure_stop(built_in, None, "Keep the cache? Let me know.");
+        let failure = read_log(&fixture.shared.rail_view.data_dir.join("stop-check.log")).await;
+        yield_settled().await;
+        assert_eq!(fixture.status()["kind"], "idle");
+        assert!(failure.contains("stays idle"), "{failure}");
+        assert!(failure.contains(cause), "{failure}");
+        assert!(!failure.contains("cache"), "{failure}");
         assert_eq!(
             unsure_line(&fixture).await,
             "stopJudge rules=error provider=middle confidence=0.45"
         );
-        let failure = stop_check(&fixture).unwrap();
-        assert!(failure.contains("shows needs-you"), "{failure}");
-        assert!(!failure.contains("stays idle"), "{failure}");
-        assert!(!failure.contains("cache"), "{failure}");
     }
 }
 
 #[tokio::test(start_paused = true)]
-async fn ed11b_an_unsure_stop_the_built_in_answers_late_shows_needs_you() {
+async fn ed11b_an_unsure_stop_the_built_in_answers_late_stays_idle_and_logs_the_failure() {
     let gate = Arc::new(Notify::new());
     let fixture = unsure_stop(Ok(None), Some(&gate), "Keep the cache? Let me know.");
     for call in 1..=2 {
@@ -473,12 +460,14 @@ async fn ed11b_an_unsure_stop_the_built_in_answers_late_shows_needs_you() {
         assert_eq!(fixture.status()["kind"], "idle", "{call}");
         tokio::time::advance(Duration::from_secs(21)).await;
     }
-    fixture.until("needs-you").await;
-    assert_eq!(fixture.status()["label"], "asks: Keep the cache?");
     assert_eq!(
         unsure_line(&fixture).await,
         "stopJudge rules=late provider=middle confidence=0.45"
     );
+    yield_settled().await;
+    assert_eq!(fixture.status()["kind"], "idle");
+    let failure = stop_check(&fixture).unwrap();
+    assert!(failure.contains("no answer in"), "{failure}");
 }
 
 #[tokio::test]
