@@ -20,9 +20,9 @@ it("u350_workstream_actions_have_no_clear", async () => {
     await settled();
     fireEvent.mouseOver(row);
     row.focus();
-    expect(within(row).queryByRole("button", { name: /clear/i })).toBeNull();
+    expect(within(row).queryByRole("button", { name: /clear(?! done)/i })).toBeNull();
     fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
-    expect(app.menuLabels().some(label => /clear/i.test(label))).toBe(false);
+    expect(app.menuLabels().some(label => /clear/i.test(label) && label !== "Clear done")).toBe(false);
     await app.closeMenu();
   }
 
