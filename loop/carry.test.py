@@ -113,6 +113,8 @@ class Heads:
 
     def gh(self, *args):
         path = args[1]
+        if '/compare/' in path:
+            raise subprocess.CalledProcessError(1, 'gh')
         if '/commits/' in path:
             sha = path.rsplit('/commits/', 1)[1]
             value = self.commits.get(sha)
@@ -310,6 +312,28 @@ class Carry(unittest.TestCase):
                    commits={HEAD: lint_fix_commit(parent=JUDGED_HEAD)}, runs=VALID_RUN, jobs=COMPLETED_JOBS) as heads:
             self.assertFalse(builder.carried(dict(number=9, headRefOid=HEAD), 'VERDICT:', 'review'))
             self.assertEqual(heads.writes, [])
+
+    def test_l24_a_change_to_tests_alone_keeps_the_review_approval(self):
+        def compared(filename='a.test.ts', patch_text='@@ -1 +1 @@\n-  expect(a).toBe(1)\n+  expect(a).toBe(2)', status='modified',
+                     parents=1, state='ahead'):
+            return dict(status=state, total_commits=1, commits=[dict(parents=[{}] * parents)],
+                        files=[dict(filename=filename, status=status, patch=patch_text)])
+
+        cases = (('a test', compared(), True), ('a fixture', compared('apps/desktop/src/rail/railFixture.tsx'), True),
+                 ('source', compared('apps/desktop/src/rail/model.ts'), False),
+                 ('main merged in', compared(parents=2), False), ('rewritten head', compared(state='diverged'), False),
+                 ('a deleted test', compared(status='removed'), False),
+                 ('a dropped assertion', compared(patch_text='@@ -1 +0,0 @@\n-  expect(a).toBe(1)'), False),
+                 ('a skipped test', compared(patch_text='@@ -1 +1 @@\n+it.skip("a", () => {})'), False))
+        for name, answer, kept in cases:
+            with self.subTest(name), patch.object(carry.orders, 'gh', return_value=answer), \
+                    patch.object(carry.orders, 'marked', return_value=[verdict('VERDICT:', 'approve')]), \
+                    patch.object(carry, 'patch_id', return_value=''), patch.object(carry, 'strip_lint_fixes', return_value=(HEAD, 0)):
+                self.assertEqual(carry.carried_approval(dict(number=9, headRefOid=HEAD), 'VERDICT:')[0], JUDGED_HEAD if kept else '')
+        reject = [verdict('VERDICT:', 'approve'), verdict('VERDICT:', 'reject', created='2026-11-25T10:00:00Z')]
+        with patch.object(carry.orders, 'gh', return_value=compared()), patch.object(carry.orders, 'marked', return_value=reject), \
+                patch.object(carry, 'patch_id', return_value=''):
+            self.assertEqual(carry.carried_approval(dict(number=9, headRefOid=HEAD), 'VERDICT:'), ('', False))
 
 
 if __name__ == '__main__':
