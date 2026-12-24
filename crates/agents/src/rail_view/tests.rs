@@ -423,7 +423,6 @@ fn pv11667c_a_status_event_leaves_after_the_view_holds_its_status() {
 #[test]
 fn rwe1_a_rail_changed_leaves_after_the_view_holds_the_waits_it_announces() {
     let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
-    // The hold reaches the Agents through `me`, which the fixture leaves empty.
     let Ok(mut alone) = Arc::try_unwrap(shared) else {
         panic!("a second holder of Shared");
     };

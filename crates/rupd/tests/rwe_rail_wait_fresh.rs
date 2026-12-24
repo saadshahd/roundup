@@ -83,7 +83,6 @@ async fn quiet(sub: &mut Client) {
     while tokio::time::timeout(QUIET, sub.next_event()).await.is_ok() {}
 }
 
-/// The `rail.changed` count of one change, and what `rail.tree` lists on the first of them.
 async fn rail_changes(run: &Run, sub: &mut Client, id: &str) -> (usize, Vec<String>) {
     let mut seen = 0;
     while seen == 0 {
@@ -320,8 +319,6 @@ async fn other_causes(run: &Run, sub: &mut Client) {
     settled_after(run, sub, &waiter, "background Agent finished", &[]).await;
 }
 
-/// An idle Agent reads `blocked` while it waits, so its Status changes with the list; the App takes
-/// only the Status from `agent.status`.
 async fn idle_status_change(run: &Run, sub: &mut Client) {
     let id = working(run, "idler").await;
     let agent = as_agent(run, &id).await;
@@ -348,7 +345,6 @@ async fn idle_status_change(run: &Run, sub: &mut Client) {
     settled_after(run, sub, &id, "idle unblocked", &[]).await;
 }
 
-/// The next spawned program runs a tool shell that lives until `hold` is written.
 #[allow(clippy::disallowed_methods)]
 async fn background_shell(run: &Run, sub: &mut Client) {
     let hold = run.dir.path().join("hold");

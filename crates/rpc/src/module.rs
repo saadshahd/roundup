@@ -200,8 +200,6 @@ impl Bus {
         self.capacity
     }
 
-    /// RWE1: `hold` takes each `rail.changed` and sends it with `send_now` once `rail.tree` lists
-    /// what it announces; it answers false for one to send at once. The first `hold` stays.
     pub fn hold_rail_changed(&self, hold: impl Fn(&Actor) -> bool + Send + Sync + 'static) {
         let _ = self.shared.rail_hold.set(Box::new(hold));
     }
@@ -215,7 +213,6 @@ impl Bus {
         self.send_now(actor, data);
     }
 
-    /// Sends an Event past the `rail.changed` hold.
     pub fn send_now(&self, actor: Actor, data: EventData) {
         let mut event = Event {
             seq: None,

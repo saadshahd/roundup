@@ -116,8 +116,6 @@ pub(crate) fn listed(entry: Option<&crate::Agent>, slot: Option<&crate::Slot>) -
 }
 
 impl crate::Shared {
-    /// A33: replace the blockers Agents wait on. A running Agent whose reading changes gets a
-    /// new `status_revision` and a Status event.
     pub(crate) fn set_waits(&self, next: std::collections::HashMap<String, u32>) {
         let mut runs = self.runs();
         let mut moved = false;
@@ -128,7 +126,6 @@ impl crate::Shared {
         self.announce_waits(moved);
     }
 
-    /// RC8901h: update the named Agents' open blockers, without cloning or scanning every Agent.
     pub(crate) fn set_changed_waits(&self, changed: &[(String, Option<u32>)]) {
         let mut runs = self.runs();
         let mut moved = false;
@@ -140,8 +137,6 @@ impl crate::Shared {
         self.announce_waits(moved);
     }
 
-    /// RWE1: `agent.status` carries no waits, so a changed list sends `rail.changed` too; `announce`
-    /// holds it until `rail.tree` lists the new waits.
     fn announce_waits(&self, moved: bool) {
         if moved {
             self.announce(crate::Actor::daemon(), crate::EventData::RailChanged);
