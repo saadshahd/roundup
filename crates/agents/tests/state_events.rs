@@ -256,7 +256,6 @@ fn h15_a_replay_with_titles_lets_state_events_drop_nothing() {
     let dropped: Vec<&str> = STATE_EVENTS
         .iter()
         .copied()
-        .filter(|event| *event != "Interrupt")
         .filter(|event| {
             prunable_from_signals(event, &signal_only_runs)
                 && prunable_from_timelines(event, &timelines)
