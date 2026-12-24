@@ -660,6 +660,7 @@ impl Shared {
                     record_attempt: record_attempt.clone(),
                     has_record,
                     retry_enter: record_retry_enter,
+                    now: tokio::time::Instant::now(),
                 };
                 self.on_core(here!(), move |shared| Shared::admit(shared, &want))
                     .await?

@@ -11,6 +11,7 @@ pub(super) struct Admission {
     pub(super) record_attempt: Option<String>,
     pub(super) has_record: bool,
     pub(super) retry_enter: bool,
+    pub(super) now: tokio::time::Instant,
 }
 
 pub(super) type AdmittedWrite = (
@@ -74,9 +75,7 @@ impl Shared {
                 return Err(SteerError::Refused(not_found(&want.name)));
             }
             let started = run.session_started();
-            if started.is_some_and(|started| {
-                tokio::time::Instant::now() >= started + START_DOOR_ACK_BOUND
-            }) {
+            if started.is_some_and(|started| want.now >= started + START_DOOR_ACK_BOUND) {
                 return Err(SteerError::Refused(shared.not_accepted(
                     &want.id,
                     want.name.clone(),
