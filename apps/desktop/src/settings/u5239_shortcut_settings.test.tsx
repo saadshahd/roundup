@@ -111,6 +111,18 @@ it("u5239b_escape_cancels_and_reset_restores_the_default", async () => {
   expect(chord("terminal.new").presses).toEqual(["meta+KeyT"]);
 });
 
+it.each(["terminal.new", "todo.capture"] as const)("u5239b_escape_closes_settings_right_after_reset: %s", async (name) => {
+  await saveAppSettings(name === "todo.capture" ? { quickAdd: "meta+shift+KeyY" } : { shortcuts: { [name]: "alt+meta+KeyJ" }, quickAdd: "alt+meta+KeyT" });
+  const { view } = await mount();
+  const reset = await view.findByRole("button", { name: copy.reset });
+
+  reset.focus();
+  fireEvent.click(reset);
+  await waitFor(() => expect(view.queryByRole("button", { name: copy.reset })).toBeNull());
+  fireEvent.keyDown(document.activeElement!, { key: "Escape", code: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Settings" })).toBeNull());
+});
+
 it("u5239c_a_pressed_key_names_its_action_or_says_free", async () => {
   const { view } = await mount();
 

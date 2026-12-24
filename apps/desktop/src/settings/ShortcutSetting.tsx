@@ -125,16 +125,17 @@ export const ShortcutSettings = (props: { capture?: CapturePort | undefined; app
 const ActionShortcut = (props: { label: string; keys: KeyText; recording: boolean; overridden: boolean; onRecord?: ((event: MouseEvent & { currentTarget: HTMLElement }) => void) | undefined; onReset: () => void }) => {
   const caption = createUniqueId();
   const value = createUniqueId();
+  let button: HTMLButtonElement | undefined;
 
   return <div class="settings-field">
     <div class="settings-caption"><span id={caption} class="settings-field-caption">{props.label}</span></div>
     <div class="settings-shortcut">
       <Show when={props.onRecord} fallback={<span id={value}>{props.keys ? <KeyChip keys={props.keys} /> : <span>{copy.none}</span>}</span>}>
-        <button data-button="quiet" type="button" aria-pressed={props.recording ? "true" : "false"} aria-labelledby={`${caption} ${value}`} onClick={event => props.onRecord?.(event)}>
+        <button ref={button} data-button="quiet" type="button" aria-pressed={props.recording ? "true" : "false"} aria-labelledby={`${caption} ${value}`} onClick={event => props.onRecord?.(event)}>
           <span id={value}><Show when={props.recording} fallback={<KeyChip keys={props.keys} />}><span class="settings-recording-mark" aria-hidden="true">{copy.recordingMark}</span> {copy.recordShortcut}</Show></span>
         </button>
       </Show>
-      <Show when={props.overridden}><IconButton aria-label={copy.reset} onClick={props.onReset}><Icon name="rotate-ccw" /></IconButton></Show>
+      <Show when={props.overridden}><IconButton aria-label={copy.reset} onClick={() => { button?.focus(); props.onReset(); }}><Icon name="rotate-ccw" /></IconButton></Show>
     </div>
   </div>;
 };
@@ -185,7 +186,7 @@ export const ShortcutSetting = (props: { field: keyof typeof ROWS; capture?: Cap
       <button ref={button} aria-describedby={hint} aria-pressed={recording() ? "true" : "false"} aria-invalid={failure() ? "true" : "false"} data-button="quiet" type="button" aria-labelledby={`${caption} ${value}`} onClick={() => { setRecording(true); setFailure(null); }}>
         <span id={value}><Show when={recording()} fallback={press() ? <KeyChip keys={shortcutLabel(press(), appSettings()[key()])} /> : <span>{copy.none}</span>}><span class="settings-recording-mark" aria-hidden="true">{copy.recordingMark}</span> {copy.recordShortcut}</Show></span>
       </button>
-      <Show when={press() !== fallbackOf(props.field)}><IconButton aria-label={copy.reset} onClick={() => save(fallbackOf(props.field))}><Icon name="rotate-ccw" /></IconButton></Show>
+      <Show when={press() !== fallbackOf(props.field)}><IconButton aria-label={copy.reset} onClick={() => { button?.focus(); save(fallbackOf(props.field)); }}><Icon name="rotate-ccw" /></IconButton></Show>
       </div>
       <span id={hint} class="settings-hint">{row().hint}</span>
     </div>
