@@ -91,24 +91,20 @@ impl Evidence {
         q
     }
     pub async fn progress(&self) -> Value {
-        let mut progress = Value::Null;
-        for _ in 0..200 {
-            progress = self
+        daemon::poll_until("arrival observations", async || {
+            let progress = self
                 .client
                 .request("message.progress", self.query())
                 .await
                 .unwrap();
-            if progress["results"]
+            progress["results"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .all(|r| !r["observations"].as_array().unwrap().is_empty())
-            {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-        }
-        progress
+                .then_some(progress)
+        })
+        .await
     }
     pub async fn accept(&self) -> Value {
         let mut q = self.result_id();
