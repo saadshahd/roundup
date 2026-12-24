@@ -35,11 +35,11 @@ impl Daemon {
                     }
                     last = Some(push);
                 }
-                let held = agents::keychain::paused();
+                let paused = agents::keychain::paused();
                 loop {
                     let event = tokio::select! {
                         () = frames.closed() => return,
-                        () = agents::keychain::wait_while_paused(), if held => break,
+                        () = agents::keychain::wait_while_paused(), if paused => break,
                         event = events.next_published() => event,
                     };
                     let Some(event) = event else { return };

@@ -247,7 +247,7 @@ async fn a10240b_a_push_or_gh_command_triggers_a_read() {
 }
 
 #[tokio::test]
-async fn kc12244c_unlock_runs_a_held_check_read_once_within_10s() {
+async fn kc12244c_unlock_runs_a_paused_check_read_once_within_10s() {
     let (bin, project) = gh();
     pull(&bin, "h1", false, "clean");
     runs(&bin, &[("a", "completed", "success")]);

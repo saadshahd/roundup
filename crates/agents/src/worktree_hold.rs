@@ -568,11 +568,11 @@ fn with_github(state: &mut WorktreeState, github: &github_fold::Folded, head: Op
 
 async fn worker(shared: Weak<Shared>, wake: Arc<Notify>) {
     let mut due: Option<tokio::time::Instant> = None;
-    let mut held = false;
+    let mut paused = false;
     loop {
         let repoll = tokio::select! {
             () = wake.notified() => false,
-            () = crate::keychain::wait_while_paused(), if held => false,
+            () = crate::keychain::wait_while_paused(), if paused => false,
             () = tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)), if due.is_some() => true,
         };
         if repoll {
@@ -607,7 +607,7 @@ async fn worker(shared: Weak<Shared>, wake: Arc<Notify>) {
                 .remove(&id);
         }
         holds.ask_pushed_folders();
-        held = shared.start_asks();
+        paused = shared.start_asks();
         if shared.pending_github().is_empty() {
             due = None;
         } else if due.is_none() {

@@ -57,7 +57,7 @@ async fn kc12244c_a_paused_read_polls_no_gh_while_locked() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn kc12244c_many_held_reads_look_once_a_second() {
+async fn kc12244c_many_paused_reads_look_once_a_second() {
     let state = stand_in(true);
     let waiting: Vec<_> = (0..20).map(|_| tokio::spawn(wait_while_paused())).collect();
     tokio::time::sleep(Duration::from_millis(5500)).await;
@@ -66,8 +66,8 @@ async fn kc12244c_many_held_reads_look_once_a_second() {
     }
     assert!(state.looks() <= 6, "{}", state.looks());
     state.set_locked(false);
-    for held in waiting {
-        tokio::time::timeout(Duration::from_secs(10), held)
+    for read in waiting {
+        tokio::time::timeout(Duration::from_secs(10), read)
             .await
             .unwrap()
             .unwrap();

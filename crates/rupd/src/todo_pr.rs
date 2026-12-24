@@ -70,13 +70,13 @@ impl Daemon {
             agents::keychain::wait_while_paused().await;
             WAITING.store(false, Ordering::Relaxed);
             if let Err(err) = daemon.sweep_todo_prs().await {
-                log::warn!("held Todo PR reads failed: {}", err.message);
+                log::warn!("paused Todo PR reads failed: {}", err.message);
             }
         });
     }
 
     pub(crate) async fn todo_check_prs(&self, _conn: &mut Conn) -> Result<Vec<PrCheck>, RpcError> {
-        if !self.todos.prs_to_read()?.is_empty() && agents::keychain::paused() {
+        if agents::keychain::paused() {
             self.sweep_after_unlock();
             return Ok(Vec::new());
         }
@@ -115,6 +115,7 @@ mod tests {
     }
 
     fn setup(body: &str) -> (tempfile::TempDir, tempfile::TempDir, Daemon) {
+        agents::keychain::stand_in(false);
         let bin = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
         FAKE.with(|f| *f.borrow_mut() = Some(fake_gh(bin.path(), body)));

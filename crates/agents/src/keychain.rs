@@ -11,7 +11,7 @@ use tokio::sync::watch;
 const LOOK: Duration = Duration::from_secs(1);
 
 static LOGGED: AtomicBool = AtomicBool::new(false);
-static HELD: Mutex<Option<watch::Receiver<bool>>> = Mutex::new(None);
+static LOOKING: Mutex<Option<watch::Receiver<bool>>> = Mutex::new(None);
 
 #[cfg(any(test, feature = "test-support"))]
 pub use stand_in::{StandIn, stand_in};
@@ -70,11 +70,11 @@ pub(crate) fn token_outside_keychain(env: impl Fn(&str) -> Option<String>, confi
 }
 
 pub fn paused() -> bool {
-    let held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
-    held.as_ref().is_some_and(still_held) || look()
+    let looking = LOOKING.lock().unwrap_or_else(PoisonError::into_inner);
+    looking.as_ref().is_some_and(still_looking) || look()
 }
 
-fn still_held(unlocked: &watch::Receiver<bool>) -> bool {
+fn still_looking(unlocked: &watch::Receiver<bool>) -> bool {
     !*unlocked.borrow() && unlocked.has_changed().is_ok()
 }
 
@@ -99,8 +99,8 @@ pub async fn wait_while_paused() {
 }
 
 fn looker() -> Option<watch::Receiver<bool>> {
-    let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(unlocked) = held.as_ref().filter(|unlocked| still_held(unlocked)) {
+    let mut looking = LOOKING.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(unlocked) = looking.as_ref().filter(|unlocked| still_looking(unlocked)) {
         return Some(unlocked.clone());
     }
     if !look() {
@@ -117,7 +117,7 @@ fn looker() -> Option<watch::Receiver<bool>> {
         }
         let _ = tell.send(true);
     });
-    *held = Some(unlocked.clone());
+    *looking = Some(unlocked.clone());
     Some(unlocked)
 }
 

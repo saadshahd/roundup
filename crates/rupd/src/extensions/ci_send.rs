@@ -44,7 +44,7 @@ impl Host {
                 let CiStop { todo } = params_of(params)?;
                 let sender = sender(daemon)?;
                 sender.owe_stop_of_todo(todo)?;
-                Self::send_owed_unless_held(daemon, &sender).await?;
+                Self::send_owed_unless_paused(daemon, &sender).await?;
                 Ok(Value::Null)
             }
             _ => Err(RpcError::method_not_found(&format!("ci.{function}"))),
@@ -165,7 +165,7 @@ impl Host {
         })
     }
 
-    async fn send_owed_unless_held(daemon: &Daemon, sender: &Sender) -> Result<(), RpcError> {
+    async fn send_owed_unless_paused(daemon: &Daemon, sender: &Sender) -> Result<(), RpcError> {
         if !agents::keychain::paused() {
             return sender.send_owed().await;
         }
@@ -192,7 +192,7 @@ impl Host {
         let stopped = async {
             let sender = sender(daemon)?;
             if sender.owe_stop_of_hold(&hold.to_string())? > 0 {
-                Self::send_owed_unless_held(daemon, &sender).await?;
+                Self::send_owed_unless_paused(daemon, &sender).await?;
             }
             Ok::<(), RpcError>(())
         };

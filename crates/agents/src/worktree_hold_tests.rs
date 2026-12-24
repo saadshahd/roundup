@@ -483,7 +483,7 @@ async fn wf8928g_asks_only_while_a_check_runs_or_auto_merge_is_armed() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn kc12244c_unlock_runs_a_held_fold_read_once_within_10s() {
+async fn kc12244c_unlock_runs_a_paused_fold_read_once_within_10s() {
     let state = crate::keychain::stand_in(false);
     let gh = Gh::new(
         "https://github.com/acme/one/pull/23",
@@ -507,7 +507,7 @@ async fn kc12244c_unlock_runs_a_held_fold_read_once_within_10s() {
     assert_eq!(gh.calls().len(), before);
     state.set_locked(false);
     let unlocked = tokio::time::Instant::now();
-    fixture.until("the held read", || asks(&gh) > read).await;
+    fixture.until("the paused read", || asks(&gh) > read).await;
     assert!(unlocked.elapsed() < Duration::from_secs(10));
     fixture.settle().await;
     assert_eq!(asks(&gh), read + 1);

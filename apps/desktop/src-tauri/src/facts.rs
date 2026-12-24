@@ -402,7 +402,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn kc12244c_the_app_start_read_is_held_and_runs_after_the_unlock() {
+    async fn kc12244c_the_app_start_read_is_paused_and_runs_after_the_unlock() {
         let dir = tempfile::tempdir().unwrap();
         let started = dir.path().join("started");
         executable(
@@ -413,11 +413,11 @@ mod tests {
         config.search_path = dir.path().as_os_str().to_owned();
         let state = agents::keychain::stand_in(true);
         let (told, mut heard) = tokio::sync::oneshot::channel();
-        let held = gh_status(&config, move || {
+        let paused = gh_status(&config, move || {
             let _ = told.send(());
         })
         .await;
-        assert_eq!(held, Some(GhStatus { signed_in: None }));
+        assert_eq!(paused, Some(GhStatus { signed_in: None }));
         tokio::time::sleep(Duration::from_secs(60)).await;
         assert!(heard.try_recv().is_err());
         assert!(!started.exists());
