@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '47 4 * * *'
   workflow_dispatch:
+    inputs:
+      rehearse_broken_hook:
+        description: Break a hook before packing; the PR this opens must say Stopped and stay without auto-merge.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,32 +27,62 @@ jobs:
         with: { persist-credentials: false }
       - name: Compare the pin with moo.md main
         id: moo
+        env:
+          REHEARSE: ${{ inputs.rehearse_broken_hook }}
         run: |
           git clone --quiet https://github.com/saadshahd/moo.md "$RUNNER_TEMP/moo"
           old=$(sed -n 's/^const PIN: &str = "\(.*\)";$/\1/p' crates/agents/assets/plugins/pin.rs)
           new=$(git -C "$RUNNER_TEMP/moo" rev-parse HEAD)
           test -n "$old"
-          echo "old=$old" >>"$GITHUB_OUTPUT"
-          echo "new=$new" >>"$GITHUB_OUTPUT"
-          if [ "$old" = "$new" ]; then echo "The pin is current: $new"; else echo "moved=true" >>"$GITHUB_OUTPUT"; fi
-      - if: steps.moo.outputs.moved
-        uses: ./.github/actions/setup
-        with: { builder: true, node: false, machete: false, nextest: false }
-      - name: Pack, then check the bundle in the real Claude loader
+          branch=moo-update
+          if [ "$REHEARSE" = true ]; then
+            echo 'throw new Error("rehearsal: broken hook");' >>"$RUNNER_TEMP/moo/hunch/hooks/index.tsx"
+            git -C "$RUNNER_TEMP/moo" -c user.name=rehearsal -c user.email=rehearsal@example.invalid commit --quiet -am rehearsal
+            new=$(git -C "$RUNNER_TEMP/moo" rev-parse HEAD)
+            branch=moo-update-rehearsal
+          fi
+          {
+            echo "old=$old"
+            echo "new=$new"
+            echo "branch=$branch"
+            [ "$old" = "$new" ] || echo "moved=true"
+          } >>"$GITHUB_OUTPUT"
+          [ "$old" != "$new" ] || echo "The pin is current: $new"
+      - name: Pack
         if: steps.moo.outputs.moved
         env:
           NEW: ${{ steps.moo.outputs.new }}
+        run: python3 crates/agents/assets/plugins/pack.py --source "$RUNNER_TEMP/moo" --commit "$NEW"
+      # No required check runs the real loader (`q11_real` is ignored there), so this run does, and only its pass arms auto-merge.
+      - name: Install the toolchain and the Claude Code the loop runs
+        id: setup
+        if: steps.moo.outputs.moved
+        continue-on-error: true
+        uses: ./.github/actions/setup
+        with: { builder: true, node: false, machete: false, nextest: false }
+      - name: Check the bundle, then load its hooks in the real Claude loader
+        id: probe
+        if: steps.setup.outcome == 'success'
+        continue-on-error: true
+        shell: bash
         run: |
-          python3 crates/agents/assets/plugins/pack.py --source "$RUNNER_TEMP/moo" --commit "$NEW"
           cargo test -p agents --test plugins
-          ROUNDUP_CLAUDE="$HOME/.local/bin/claude" cargo test -p agents --test plugins q11_real -- --ignored
+          ROUNDUP_CLAUDE="$HOME/.local/bin/claude" cargo test -p agents --test plugins q11_real -- --ignored | tee "$RUNNER_TEMP/probe.log"
+          # A filter that matches nothing exits 0.
+          grep -q '^test result: ok. 1 passed' "$RUNNER_TEMP/probe.log"
       - name: Write the PR body
         if: steps.moo.outputs.moved
         env:
           OLD: ${{ steps.moo.outputs.old }}
           NEW: ${{ steps.moo.outputs.new }}
+          PROBE: ${{ steps.probe.outcome }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           {
+            if [ "$PROBE" != success ]; then
+              echo "Stopped: the real Claude loader did not pass this bundle, so auto-merge is off; merging it could stop every Claude Agent from starting. Read [the run]($RUN), fix the cause, then run moo-update again."
+              echo
+            fi
             echo "Before: roundup's Agents got moo.md's plugins at ${OLD:0:8}. Now: they get them at ${NEW:0:8}."
             echo
             echo "These files run inside every Agent. Read the [moo.md changes](https://github.com/saadshahd/moo.md/compare/$OLD...$NEW) before this merges."
@@ -70,6 +105,15 @@ jobs:
           token=$(python3 -c 'import sys; sys.path.insert(0, "loop"); import engines; print(engines.app_token({"contents": "write", "pull_requests": "write"}))' | tail -n 1)
           echo "::add-mask::$token"
           echo "token=$token" >>"$GITHUB_OUTPUT"
+      # A PR an earlier run armed must not merge what this run is about to push.
+      - name: Turn auto-merge off before the PR changes
+        if: steps.moo.outputs.moved
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BRANCH: ${{ steps.moo.outputs.branch }}
+        run: |
+          armed=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number,autoMergeRequest --jq '.[] | select(.autoMergeRequest) | .number')
+          [ -z "$armed" ] || gh pr merge "$armed" --repo "$GITHUB_REPOSITORY" --disable-auto
       - name: Open or update the one PR
         id: pr
         if: steps.moo.outputs.moved
@@ -77,14 +121,14 @@ jobs:
         with:
           token: ${{ steps.app.outputs.token }}
           base: main
-          branch: moo-update
+          branch: ${{ steps.moo.outputs.branch }}
           delete-branch: true
           add-paths: crates/agents/assets/plugins
           title: 'Q11, Q13: bundle moo.md at ${{ steps.moo.outputs.new }}'
           commit-message: 'Q13: bundle moo.md at ${{ steps.moo.outputs.new }}'
           body-path: ${{ runner.temp }}/body.md
       - name: Merge once the required checks pass
-        if: steps.pr.outputs.pull-request-number
+        if: steps.pr.outputs.pull-request-number && steps.probe.outcome == 'success'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PR: ${{ steps.pr.outputs.pull-request-number }}
@@ -94,3 +138,6 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: gh api -X DELETE /installation/token
+      - name: Fail the run that could not pass the loader
+        if: steps.moo.outputs.moved && steps.probe.outcome != 'success'
+        run: exit 1

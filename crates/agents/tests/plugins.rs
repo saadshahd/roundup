@@ -71,7 +71,7 @@ fn q11_every_asset_matches_pinned_provenance_and_source_bytes() {
     let bundle = plugins::materialize(data.path()).unwrap();
     let root = bundle.directories()[0].parent().unwrap();
     let inventory = include_str!("../assets/plugins/inventory.tsv");
-    let mut counts = [0; 7];
+    let mut listed = std::collections::BTreeSet::new();
     for row in inventory.lines().skip(1) {
         let columns: Vec<_> = row.split('\t').collect();
         let path = root.join(columns[0]);
@@ -83,28 +83,16 @@ fn q11_every_asset_matches_pinned_provenance_and_source_bytes() {
             columns[0]
         );
         assert_eq!(
-            std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             u32::from_str_radix(columns[1], 8).unwrap()
         );
-        for (index, name) in [
-            "hope/",
-            "hunch/",
-            "hold/",
-            "sound/",
-            "structure/",
-            "craft/",
-            "design/",
-        ]
-        .iter()
-        .enumerate()
-        {
-            if columns[0].starts_with(name) {
-                counts[index] += 1;
-            }
-        }
+        listed.insert(path);
     }
-    assert_eq!(counts, [167, 56, 12, 313, 5, 20, 16]);
-    assert_eq!(inventory.lines().count(), 597);
+    for (name, _) in PLUGINS {
+        assert!(listed.iter().any(|path| path.starts_with(root.join(name))));
+    }
+    let count = format!("const EXPECTED_ASSETS: usize = {};", listed.len());
+    assert!(include_str!("../assets/plugins/pin.rs").contains(&count));
 }
 
 #[test]

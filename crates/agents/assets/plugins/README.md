@@ -20,7 +20,7 @@ python3 crates/agents/assets/plugins/pack.py --source /path/to/moo.md --commit <
 The script reads Git objects of one commit. JSON uses sorted Git paths and compact
 UTF-8 encoding; gzip uses level 9 and mtime 0, so one machine packs one commit to
 identical bytes. The `moo-update` workflow runs it daily and opens a PR when
-moo.md main has moved (Q13).
+moo.md main has moved, and arms auto-merge only when the real Claude loader passes (Q13).
 Neither this script nor Git nor a network fetch is used during delivery.
 
 ```text
