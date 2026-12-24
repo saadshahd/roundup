@@ -4,7 +4,7 @@ use contracts::engines::{
     SetEngineOrder,
 };
 
-const WEEK_SECS: i64 = 7 * 24 * 60 * 60;
+const WEEK_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const STALE_SECS: i64 = 5 * 60;
 
 fn plan_of(engine: &str) -> &'static str {
@@ -145,7 +145,7 @@ impl Agents {
 
     pub(super) fn engines_view(&self) -> Result<EnginesStatus, RpcError> {
         let off = self.engines_off()?;
-        let now = self.now();
+        let now = self.now() / 1000;
         let global = limits::global();
         let order = self.engine_order()?;
         let mut offers: Vec<_> = models::list()
@@ -201,21 +201,17 @@ impl Agents {
         }
         let startable = self.startable()?;
         let (pick, wait) = self.pick_of(&startable)?;
-        let sessions = self
-            .shared
-            .wiring
-            .starts_since(now - WEEK_SECS)?
-            .into_iter()
-            .map(|(engine, count)| EngineSessions { engine, count })
-            .collect::<Vec<_>>();
+        let starts = self.shared.wiring.starts_since(self.now() - WEEK_MS).ok();
         let sessions = rows
             .iter()
             .map(|row| EngineSessions {
                 engine: row.engine.clone(),
-                count: sessions
-                    .iter()
-                    .find(|own| own.engine == row.engine)
-                    .map_or(0, |own| own.count),
+                count: starts.as_ref().map(|starts| {
+                    starts
+                        .iter()
+                        .find(|(engine, _)| *engine == row.engine)
+                        .map_or(0, |(_, count)| *count)
+                }),
             })
             .collect();
         Ok(EnginesStatus {
@@ -224,6 +220,7 @@ impl Agents {
             read_at: rows.iter().filter_map(|row| row.read_at).max(),
             engines: rows,
             sessions,
+            counting_since: self.shared.wiring.counting_since().ok().flatten(),
         })
     }
 

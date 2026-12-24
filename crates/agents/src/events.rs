@@ -837,25 +837,14 @@ pub(super) async fn watch(
             }
             event = events.recv() => match event.map(Arc::unwrap_or_clone) {
                 Ok(EventData::TerminalTitle(title)) => Observation::Title(title.title),
-                Ok(EventData::TerminalExited(exited)) => {
-                    if exited.code.is_none()
-                        && let Some(again) = shared.reattach_after_end(&id, &attempt).await
-                    {
-                        events = again;
-                        continue;
-                    }
-                    Observation::Exit { code: exited.code }
-                }
+                Ok(EventData::TerminalExited(exited)) => Observation::Exit { code: exited.code },
                 Ok(_) | Err(RecvError::Lagged(_)) => continue,
                 Err(RecvError::Closed) => return,
             },
             () = sleep_until(tick.unwrap_or_else(Instant::now)), if tick.is_some() => Observation::Tick,
         };
         let exited = matches!(observation, Observation::Exit { .. });
-        let max_age = if matches!(
-            observation,
-            Observation::Tick | Observation::Screen(_) | Observation::Title(_)
-        ) {
+        let max_age = if matches!(observation, Observation::Tick | Observation::Screen(_)) {
             ps_table::MAX_AGE
         } else {
             Duration::ZERO

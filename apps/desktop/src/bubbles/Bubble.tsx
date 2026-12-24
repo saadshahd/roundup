@@ -6,7 +6,6 @@ import { Portal } from "@solidjs/web";
 import { provideFocusTarget } from "../keys/focus";
 import { registerKeys } from "../keys/registry";
 import { createBubbleKeys } from "./bubbleKeys";
-import { Find } from "../terminal/Find";
 import { Panel } from "../ui/Panel";
 import { IconButton } from "../ui/IconButton";
 import { Icon } from "../ink/Icon";
@@ -117,7 +116,7 @@ export const Bubble = (props: {
 
   let restoreResize: (() => void) | undefined;
 
-  const keys = createBubbleKeys({ id, screens: () => props.screens, body: () => body, enabled: () => !props.preparing && !props.readOnly(), refit: refitNextFrame });
+  createBubbleKeys({ id, screens: () => props.screens, body: () => body, enabled: () => !props.preparing && !props.readOnly(), refit: refitNextFrame });
 
   registerKeys({ kind: "app" }, [{ chords: ESCAPE, when: () => props.preparing || restoreResize !== undefined, run: () => { if (props.preparing) void props.close(id()); else restoreResize?.(); } }]);
   onCleanup(() => restoreResize?.());
@@ -228,7 +227,6 @@ export const Bubble = (props: {
               <BubbleControls filled={isFilled(place(), props.extent())} minimise={() => props.toggleMinimised(id())}
                 toggleFill={() => props.setPlace(id(), toggledFill(place(), props.extent()))} close={() => void props.close(id())} />
             </header>
-            <Show when={keys.finding()}><Find query={keys.query()} setQuery={keys.setQuery} find={keys.find} close={keys.close} /></Show>
             <div class={["bubble-body", { "drop-over": dropOver() }]} data-bubble-open={!place().min ? "true" : undefined} tabindex="-1" ref={mount()} />
           </section>
           <For each={ZONES}>{(zone) => (

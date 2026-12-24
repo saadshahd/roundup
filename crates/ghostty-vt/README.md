@@ -36,7 +36,7 @@ the library directory on the loader path.
 | `Effects` | `write_pty`, title/pwd changed, OSC 133 semantic prompt, OSC 7501 program status, unknown sequences (OSC 7503), clipboard write/read, color scheme |
 | `RenderState` | incremental `update`, dirty flags with `clean()`, rows with `RowId`, cells (grapheme text, resolved fg/bg, style flags, wide), cursor, colors/palette, image placements |
 | `TrackedGridRef` | reflow-safe cell markers across scroll/resize/prune |
-| `Search`, `Selection`, `Formatter` | find bar, derive/install selections, serialize to plain/VT/HTML |
+| `Selection`, `Formatter` | derive/install selections, serialize to plain/VT/HTML |
 | `KittyGraphicsRef` | image storage, pixels, placements |
 | `KeyEvent`/`KeyEncoder`, `MouseEvent`/`MouseEncoder`, `Paste` | input encoders and paste framing |
 

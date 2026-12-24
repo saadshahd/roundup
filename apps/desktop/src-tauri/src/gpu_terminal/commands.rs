@@ -538,23 +538,6 @@ pub(crate) fn gpu_terminal_scroll_to_bottom<R: Runtime>(
 }
 
 #[tauri::command(async)]
-pub(crate) fn gpu_terminal_find<R: Runtime>(
-    window: WebviewWindow<R>,
-    state: State<'_, GpuTerminalState>,
-    terminal_id: String,
-    query: String,
-    backwards: bool,
-) -> Result<bool, RpcError> {
-    let handle = state.require_session(&terminal_id)?;
-    let matched = {
-        let mut session = handle.session();
-        session.find(&query, backwards)
-    };
-    schedule_render(&window, state.manager(), state.renders(), &terminal_id);
-    Ok(matched)
-}
-
-#[tauri::command(async)]
 pub(crate) fn gpu_terminal_selection(
     state: State<'_, GpuTerminalState>,
     terminal_id: String,

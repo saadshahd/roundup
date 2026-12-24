@@ -143,7 +143,7 @@ export const EnginesSettings = (props: { app: App; project: string }) => {
     <Disclosure class="settings-engines-fold" label={copy.enginesPicks}>
       <dl class="settings-engines-rules"><div><dt>{copy.enginesRuleMost}</dt><dd>{copy.enginesRuleMostLine}</dd></div><div><dt>{copy.enginesRuleOut}</dt><dd>{copy.enginesRuleOutLine}</dd></div><div><dt>{copy.enginesRuleFree}</dt><dd>{copy.enginesRuleFreeLine}</dd></div><div><dt>{copy.enginesRuleOff}</dt><dd>{copy.enginesRuleOffLine}</dd></div></dl>
     </Disclosure>
-    <Disclosure class="settings-engines-fold" label={copy.enginesLastWeek}>
+    <Disclosure class="settings-engines-fold" label={copy.enginesLastWeekSince(current().counting_since, Date.now())}>
       <ul class="settings-engines-sessions" aria-label={copy.enginesLastWeek}><For each={current().sessions}>{item => <li><span>{labelOf(item.engine)}</span><span>{copy.enginesAgents(item.count)}</span></li>}</For></ul>
     </Disclosure>
   </>}</Show>;

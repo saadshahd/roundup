@@ -20,8 +20,6 @@ export type NativeQueryHost = {
   cachedTurns: TurnRows[];
   cachedPlayLines: PlayLine[];
   lastPlayKey: string;
-  lastFindQuery: string;
-  lastFindMatched: boolean;
   surfaceInput: { cancelScroll: () => void };
   readonly caller: {
     call: <K extends NativeCommand>(command: K, args: NativeCommandMap[K]["args"]) => Promise<NativeCommandMap[K]["result"]>;
@@ -112,22 +110,6 @@ export const buildNativeQueryMethods = (state: NativeQueryHost) => ({
     }
 
     return state.cachedSelection;
-  },
-  find: (query: string, backwards = false): boolean => {
-    if (query === "") return false;
-
-    if (!state.disposed) {
-      void state.caller.call("gpu_terminal_find", { terminalId: state.surfaceId, query, backwards })
-        .then((matched) => {
-          if (!state.disposed) {
-            state.lastFindQuery = query;
-            state.lastFindMatched = matched;
-          }
-        })
-        .catch(logFailureAs(copy.gpuTerminalLog("gpu_terminal_find"), undefined));
-    }
-
-    return state.lastFindQuery === query ? state.lastFindMatched : true;
   },
   turns: (): TurnRows[] => {
     if (!state.disposed) {
