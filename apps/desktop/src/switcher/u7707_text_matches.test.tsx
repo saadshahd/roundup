@@ -14,13 +14,7 @@ const todo = (id: number, title: string): Todo => ({ id, title, body: "", done: 
 
 const pad = (name: string): Pad => ({ incarnation: `i-${name}`, name, text: "", updated_at: 0, revision: 1, home: null, creator: { kind: "user" as const, id: "you", parent: null }, visibility: "shown" as const });
 
-const hit = (kind: SearchHit["kind"], id: string, snippet = "a snippet", ranges: SearchHit["ranges"] = [], opens?: string): SearchHit => {
-  const made: SearchHit = { kind, id, title: `${kind} ${id}`, snippet, ranges };
-
-  if (opens !== undefined) made.opens = opens;
-
-  return made;
-};
+const hit = (kind: SearchHit["kind"], id: string, snippet = "a snippet", ranges: SearchHit["ranges"] = []): SearchHit => ({ kind, id, title: `${kind} ${id}`, snippet, ranges });
 
 const present = <Value,>(value: Value | null | undefined): Value => {
   if (value === null || value === undefined) throw new Error("expected a value");
@@ -43,10 +37,10 @@ const asked = (app: Awaited<ReturnType<typeof mount>>["app"]) => app.calls.filte
 
 const values = (): string[] => [...document.querySelectorAll<HTMLElement>('.switcher [role="option"]')].map(row => present(row.dataset.value));
 
-const found = (...hits: SearchHit[]): Found => ({ hits, more: false });
+const found = (...hits: SearchHit[]): Found => ({ hits, more: false, loose: false });
 
 it("u7707a_text_matches_follow_actions_and_repeat_no_title_row", async () => {
-  const { app } = await mount(() => found(hit("message", "9", "renew the token before friday", [], "a1"), hit("pad", "new notes on renewal"), hit("todo", "1"), hit("todo", "2")));
+  const { app } = await mount(() => found(hit("agent", "a1", "renew the token before friday"), hit("pad", "new notes on renewal"), hit("todo", "1"), hit("todo", "2")));
 
   openSwitcher();
   await typeQuery(" renew ");
@@ -57,7 +51,7 @@ it("u7707a_text_matches_follow_actions_and_repeat_no_title_row", async () => {
 
   expect(all.slice(0, actions === -1 ? texts : actions)).toEqual(expect.arrayContaining(["a1", "todo:1", "pad:i-new notes on renewal"]));
   expect(texts).toBeGreaterThan(Math.max(...all.map((value, at) => value.startsWith("action:") ? at : -1)));
-  expect(all.filter(value => value.startsWith("found:"))).toEqual(["found:message:9", "found:todo:2"]);
+  expect(all.filter(value => value.startsWith("found:"))).toEqual(["found:agent:a1", "found:todo:2"]);
   const group = await within(present(document.querySelector(".switcher"))).findByRole("group", { name: "Text matches" });
 
   expect(within(group).getAllByRole("option")).toHaveLength(2);
@@ -80,13 +74,13 @@ it("u7707a_fewer_than_two_characters_makes_no_call", async () => {
   expect(values().some(value => value.startsWith("found:"))).toBe(false);
 });
 
-it("u7707b_choosing_a_pad_a_todo_or_a_message_opens_it_once", async () => {
-  const { app, connected } = await mount(() => found(hit("pad", "stored pad"), hit("todo", "5"), hit("message", "9", "x", [], "a1")), {});
+it("u7707b_choosing_a_pad_a_todo_or_an_agent_opens_it_once", async () => {
+  const { app, connected } = await mount(() => found(hit("pad", "stored pad"), hit("todo", "5"), hit("agent", "a1", "x")), {});
 
   for (const [value, check] of [
     ["found:pad:stored pad", () => expect(connected.padCentre.current()?.name).toBe("stored pad")],
     ["found:todo:5", () => expect(connected.drawer.surface()).toEqual({ kind: "todo", project: "/p" })],
-    ["found:message:9", () => expect(connected.rail.selected()).toBe("a1")],
+    ["found:agent:a1", () => expect(connected.rail.selected()).toBe("a1")],
   ] as const) {
     openSwitcher();
     await typeQuery("stored");
@@ -101,13 +95,13 @@ it("u7707b_choosing_a_pad_a_todo_or_a_message_opens_it_once", async () => {
   expect(app.calls.some(call => call.method === "terminal.write")).toBe(false);
 });
 
-it("u7707b_a_message_whose_agent_is_gone_opens_nothing", async () => {
-  const { connected } = await mount(() => found(hit("message", "9", "x", [], "gone-agent")), {});
+it("u7707b_an_agent_that_is_gone_opens_nothing", async () => {
+  const { connected } = await mount(() => found(hit("agent", "gone-agent", "x")), {});
 
   openSwitcher();
   await typeQuery("stored");
-  await waitFor(() => expect(values()).toContain("found:message:9"));
-  fireEvent.click(present(document.querySelector('[data-value="found:message:9"]')));
+  await waitFor(() => expect(values()).toContain("found:agent:gone-agent"));
+  fireEvent.click(present(document.querySelector('[data-value="found:agent:gone-agent"]')));
   await screen.findByText("Its Agent is gone");
   expect(field()).not.toBeNull();
   expect(connected.rail.selected()).toBeNull();
@@ -159,19 +153,19 @@ it("u7707c_searching_none_and_failed_states_show_with_retry", async () => {
 });
 
 it("u7707d_ranges_mark_exactly_the_matched_characters", async () => {
-  await mount(() => found(hit("message", "9", "renew 🧭 the token", [{ start: 0, end: 5 }, { start: 9, end: 12 }], "a1")), {});
+  await mount(() => found(hit("agent", "a1", "renew 🧭 the token", [{ start: 0, end: 5 }, { start: 9, end: 12 }])), {});
 
   openSwitcher();
   await typeQuery("renew");
-  await waitFor(() => expect(values()).toContain("found:message:9"));
-  const row = present(document.querySelector<HTMLElement>('[data-value="found:message:9"]'));
+  await waitFor(() => expect(values()).toContain("found:agent:a1"));
+  const row = present(document.querySelector<HTMLElement>('[data-value="found:agent:a1"]'));
 
   expect([...row.querySelectorAll("mark")].map(mark => mark.textContent)).toEqual(["renew", "the"]);
 });
 
 it("u7707d_a_capped_reply_shows_the_narrowing_line", async () => {
   const many = Array.from({ length: 25 }, (_, n) => hit("pad", `p${n}`));
-  const { app } = await mount(() => ({ hits: many, more: true }), {});
+  const { app } = await mount(() => ({ hits: many, more: true, loose: false }), {});
 
   openSwitcher();
   await typeQuery("many");

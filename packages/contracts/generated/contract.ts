@@ -221,6 +221,7 @@ export const CONTRACT = {
     "route.list": "5aac961a9745025c",
     "route.set": "d871b2b8a6257592",
     "search.find": "80321bcbae087d43",
+    "search.removedAgent": "4eba30332eba3cfd",
     "share.accept": "1bf251fd4f653d17",
     "share.copy": "386853e3a112bebf",
     "share.deny": "4aff779f234728b5",

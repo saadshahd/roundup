@@ -35,8 +35,8 @@ export const chooseHit = (hit: SearchHit, on: {
   onFailure: (message: string | null) => void;
   gone: (value: string) => void;
 }): void => {
-  if (hit.kind === "message") {
-    const agent = on.connected.rail.nodes.find(node => node.id === hit.opens);
+  if (hit.kind === "agent") {
+    const agent = on.connected.rail.nodes.find(node => node.id === hit.id);
 
     if (!agent) return on.gone(foundValue(hit));
 
@@ -53,18 +53,10 @@ export const chooseHit = (hit: SearchHit, on: {
   openItem(on.connected, hit.kind, hit.id);
 };
 
-export const messageTitle = (title: string, nodes: readonly { id: string; name: string }[]): string => {
-  const name = (id: string) => nodes.find(node => node.id === id)?.name ?? id;
-  const join = ` ${copy.messageTo} `;
-  const at = title.indexOf(join);
-
-  return at < 0 ? title : `${name(title.slice(0, at))}${join}${name(title.slice(at + join.length))}`;
-};
-
-export const FoundRow = (props: { hit: SearchHit; nodes: readonly { id: string; name: string }[] }) => <span class="switcher-row switcher-found">
+export const FoundRow = (props: { hit: SearchHit }) => <span class="switcher-row switcher-found">
   {props.hit.kind === "pad" ? <Icon name={PAD_ICON} /> : props.hit.kind === "todo" ? <KindGlyph kind="idle" decorative /> : <Icon name="talk" />}
-  <span class="switcher-kind">{props.hit.kind === "todo" ? copy.kindTodo : props.hit.kind === "pad" ? copy.kindPad : copy.kindMessage}</span>
-  <span class="switcher-name">{props.hit.kind === "message" ? messageTitle(props.hit.title, props.nodes) : props.hit.title}</span>
+  <span class="switcher-kind">{props.hit.kind === "todo" ? copy.kindTodo : props.hit.kind === "pad" ? copy.kindPad : copy.kindAgent}</span>
+  <span class="switcher-name">{props.hit.title}</span>
   <span class="switcher-snippet"><Marked text={props.hit.snippet} ranges={props.hit.ranges} /></span>
 </span>;
 

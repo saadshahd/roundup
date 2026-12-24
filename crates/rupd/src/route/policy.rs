@@ -386,6 +386,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("route.list", PLAIN),
     ("route.set", Policy { gate: Gate::RouteSet, ..PLAIN }),
     ("search.find", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
+    ("search.removedAgent", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
     ("share.accept", Policy { actor: Actor::Caller, gate: Gate::Attested, ..PLAIN }),
     ("share.copy", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("share.deny", Policy { actor: Actor::Caller, gate: Gate::Attested, ..PLAIN }),
