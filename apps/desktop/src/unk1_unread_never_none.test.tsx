@@ -23,7 +23,7 @@ const cases: [string, RpcMethodName, (c: ConnectedProject, app: ReturnType<typeo
   ["inbox", "todo.list", () => <Inbox />, /Nothing needs you/],
   ["pads", "pad.list", () => <Pads />, /Nothing waits on you|^0 other/],
   ["reports", "feedback.drafts", () => <ReportsPane agent="a" />, /No reports drafted/],
-  ["machines", "machine.list", (_c, app) => <MachinesSettings app={app as never} project={() => "/p"} />, /Not connected/],
+  ["machines", "machine.list", (_c, app) => <MachinesSettings app={app} project={() => "/p"} />, /Not connected/],
   ["extensions", "extension.list", c => { const e = createExtensionRows(() => c);
 
  return <Tabs.Root><Tabs.List><ExtensionTabs entries={e.entries()} project="p" /></Tabs.List></Tabs.Root>; }, /\(0\)/],

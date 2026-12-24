@@ -99,7 +99,11 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
     return now !== undefined && (now.claude === null || now.claude === UNREAD || now.claude.version === null || now.core === null || now.core === UNREAD);
   };
 
-  const found = () => { const claude = checks()?.claude; return claude === UNREAD ? undefined : claude; };
+  const found = () => {
+    const claude = checks()?.claude;
+
+    return claude === UNREAD ? undefined : claude;
+  };
 
   const failureLine = dismissable(() => props.failure);
   const recentLine = dismissable(() => recent()?.failure);
