@@ -371,13 +371,11 @@ impl GpuTerminalSession {
         self.backend.selection()
     }
 
-    /// True while a drag is held above or below the grid.
     #[must_use]
     pub fn drags_past_edge(&self) -> bool {
         self.backend.drags_past_edge()
     }
 
-    /// Scrolls one row toward a drag held past the grid; `None` when nothing is left to scroll to.
     pub fn scroll_held_drag(&mut self) -> Option<Vec<TerminalEngineEvent>> {
         self.backend
             .scroll_held_drag()

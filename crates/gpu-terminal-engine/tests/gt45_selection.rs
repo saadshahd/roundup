@@ -70,7 +70,6 @@ impl<'t> Pointer<'t> {
     }
 }
 
-/// The cells drawn as selected, as `(row, first column, last column)`.
 fn highlight(terminal: &GpuTerminal) -> Result<Vec<(usize, usize, usize)>, EngineError> {
     let frame = terminal.session().frame()?;
     Ok(frame

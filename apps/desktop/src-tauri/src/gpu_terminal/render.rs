@@ -14,7 +14,6 @@ use super::events::emit_engine_events;
 use super::input::emit_and_draw;
 use super::state::{SessionSnapshot, capture_snapshot_for_events, engine_failure, is_wry_runtime};
 
-/// Ghostty scrolls a held drag by one row this often.
 const DRAG_SCROLL_ROW: Duration = Duration::from_millis(15);
 
 #[derive(Clone, Copy, Debug, Default)]

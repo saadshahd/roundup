@@ -641,7 +641,6 @@ fn paste<R: Runtime>(
     }
 }
 
-/// Sends the events to the App; a `Frame` among them draws a frame instead, which reports itself.
 pub(super) fn emit_and_draw<R: Runtime>(
     window: &WebviewWindow<R>,
     manager: &Arc<GpuTerminalManager>,

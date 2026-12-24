@@ -11,8 +11,6 @@ use crate::events::TerminalEngineEvent;
 
 const LINK_DRAG_THRESHOLD_CSS_PX: f32 = 3.0;
 
-/// libghostty owns the highlighted range and moves it with its text. This holds what it does not:
-/// where the drag started, the button held down, and the text the highlight stands for.
 #[derive(Default)]
 pub(super) struct Selecting {
     press: Option<Press>,
@@ -45,7 +43,6 @@ impl Selecting {
 }
 
 impl GhosttyBackend {
-    /// Every highlight starts and ends here, so Copy and the drawn cells never part.
     pub(super) fn highlight(&mut self, selection: Option<&Selection>) {
         if selection.is_none() && self.selecting.highlighted.is_none() {
             return;
@@ -60,8 +57,6 @@ impl GhosttyBackend {
         self.highlight(None);
     }
 
-    /// Ends a highlight whose text the program erased or replaced. A repaint still open is not
-    /// judged: its text is on its way.
     pub(super) fn end_replaced_highlight(&mut self) {
         if !self.selecting.recheck || self.hold_left().is_some_and(|left| !left.is_zero()) {
             return;
@@ -89,7 +84,6 @@ impl GhosttyBackend {
         self.drain_events()
     }
 
-    /// Blank cells copy nothing, so a drag over them leaves nothing highlighted.
     fn let_go(&mut self) -> Option<Press> {
         if self.selecting.copied().trim().is_empty() {
             self.end_highlight();
@@ -97,7 +91,6 @@ impl GhosttyBackend {
         self.selecting.press.take()
     }
 
-    /// Handles a pointer event that selects text or opens a link; false leaves it to the program.
     pub(super) fn select_with_pointer(
         &mut self,
         action: MouseAction,
@@ -231,7 +224,6 @@ impl GhosttyBackend {
             .flatten()
     }
 
-    /// Which way a held drag points past the grid, up or down.
     fn edge_passed(&self) -> Ordering {
         let Some(press) = self
             .selecting
