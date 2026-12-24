@@ -11,6 +11,7 @@ use rpc::RpcError;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use super::child::Exit;
 use super::{Host, Loaded, record};
 use crate::Daemon;
 
@@ -37,7 +38,7 @@ pub(crate) fn next_wait(backoff: &mut ExponentialBackoff, ran: Duration) -> Dura
 pub(super) enum Phase {
     Starting,
     Running,
-    Waiting { until: Instant, code: Option<i32> },
+    Waiting { until: Instant, exit: Exit },
     Refused { cause: String },
     UserStopped,
 }
@@ -104,13 +105,9 @@ impl Phase {
         match self {
             Self::Starting => (ExtensionState::Starting, "Starting".into()),
             Self::Running => (ExtensionState::Running, "Running".into()),
-            Self::Waiting { until, code } => (
+            Self::Waiting { until, exit } => (
                 ExtensionState::Restarting,
-                format!(
-                    "Restarting in {} s, exited ({})",
-                    seconds(until),
-                    code.map_or_else(|| "killed".into(), |code| code.to_string())
-                ),
+                format!("Restarting in {} s, {exit}", seconds(until)),
             ),
             Self::Refused { cause } => (ExtensionState::Refused, format!("Refused: {cause}")),
             Self::UserStopped => (ExtensionState::Stopped, "Stopped by you".into()),
@@ -187,10 +184,10 @@ impl Host {
         supervision.phase = Phase::UserStopped;
     }
 
-    pub(super) fn after_exit(&self, daemon: &Arc<Daemon>, folder: &str, code: Option<i32>) {
+    pub(super) fn after_exit(&self, daemon: &Arc<Daemon>, folder: &str, exit: Exit) {
         self.wait_for_timer(daemon, folder, |wait| Phase::Waiting {
             until: Instant::now() + wait,
-            code,
+            exit,
         });
     }
 

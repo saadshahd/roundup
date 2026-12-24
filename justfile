@@ -356,6 +356,8 @@ app-bundle channel="source" n="":
     printf '[]\n' > target/app-bundle-inputs/extensions/index.json
     cd apps/desktop/src-tauri
     npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri build --ci --target "$triple" --features custom-protocol,gpu-terminal --bundles app --no-sign --runner ../../../tools/sidecar/cargo-runner.sh --config tauri.bundle.conf.json ${overlay[@]+"${overlay[@]}"}
+    app=$(ls -td ../../../target/"$triple"/release/bundle/macos/*.app | head -1)
+    codesign --verify --strict -R '=anchor apple generic and certificate leaf[subject.OU] = "HX7739G8FX"' "$app/Contents/MacOS/sidecar/node" || { echo "$app: sidecar/node does not carry the signature of the Node.js Foundation (EP35)" >&2; exit 1; }
     if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -n "${APP_BUNDLE_UPDATER:-}" ]; then
         if ! command -v libdeflate-gzip >/dev/null; then
             [ -n "${CI:-}" ] || { echo "app-bundle packs the update with libdeflate: brew install libdeflate" >&2; exit 2; }

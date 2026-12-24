@@ -35,7 +35,12 @@ export function register(on) {
     const code = Number(readFileSync(at("exit-code"), "utf8"));
     setTimeout(() => process.exit(code), 300);
   }
+  if (existsSync(at("killed-at-start"))) process.kill(process.pid, "SIGKILL");
   on("action", { name: "svc.noop", label: "Noop" }, async () => {});
+  on("action", { name: "svc.killed", label: "Killed" }, async () => {
+    process.kill(process.pid, "SIGKILL");
+    await new Promise(() => {});
+  });
 }
 "#;
     std::fs::write(dir.join("index.mjs"), module).unwrap();
@@ -253,5 +258,38 @@ async fn ep15_after_stop_nothing_restarts_it_also_across_a_rupd_restart_until_st
     fx.reads("Running").await;
     fx.restart_daemon();
     fx.until("its start with the Project", |fx| fx.starts() == 3)
+        .await;
+}
+
+#[tokio::test]
+async fn ep36_a_process_killed_during_a_run_is_named_with_its_signal() {
+    let fx = Fx::start(&["service"], &[]).await;
+    fx.reads("Running").await;
+    let refused = fx
+        .daemon()
+        .user()
+        .await
+        .request("action.run", json!({ "name": "svc.killed" }))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.message,
+        "svc.killed of Extension svc failed: its process was killed (signal 9)"
+    );
+    fx.reads("Restarting in 1 s, was killed (signal 9)").await;
+    let log = fx.base.join("home/.roundup/extension-logs/svc.log");
+    assert_eq!(
+        std::fs::read_to_string(log).unwrap(),
+        "roundup: the process was killed (signal 9)\n"
+    );
+}
+
+#[tokio::test]
+async fn ep36_a_process_killed_at_its_start_is_named_with_its_signal() {
+    let fx = Fx::start(&["service"], &[]).await;
+    fx.reads("Running").await;
+    std::fs::write(fx.file("killed-at-start"), "").unwrap();
+    fx.kill();
+    fx.reads("Refused: index.mjs: the process was killed (signal 9) before register finished")
         .await;
 }

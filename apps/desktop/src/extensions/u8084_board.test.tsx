@@ -224,3 +224,16 @@ it("u8086_the_sheet_moves_nothing", async () => {
   expect(columns()).toBe(before);
   expect(screen.queryAllByRole("alert").map(each => each.textContent)).toEqual(screen.queryAllByRole("alert").map(() => ""));
 });
+
+it("jr38_a_field_that_starts_with_lines_keeps_them", async () => {
+  const { app } = await mount(() => board("r1", "Fix the build", "Read the ticket.\nThen plan."));
+  const dialog = await openSheet();
+  const field = within(dialog).getByLabelText("Title");
+
+  expect(field).toHaveProperty("value", "Read the ticket.\nThen plan.");
+  fireEvent.input(field, { target: { value: "Read the ticket.\nThen build." } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+
+  await waitFor(() => expect(clicks(app)).toHaveLength(1));
+  expect(clicks(app)[0]?.params).toEqual({ render: "r1", element: "sheet", inputs: { title: "Read the ticket.\nThen build." } });
+});
