@@ -26,7 +26,7 @@ pub async fn resume_turns(reader: Reader, agents: Arc<agents::Agents>, mut event
         let wait = agents
             .until_next_resume()
             .unwrap_or(Duration::from_secs(3600));
-        let sleep = tokio::time::sleep_until(tokio::time::Instant::now() + wait);
+        let sleep = tokio::time::sleep(wait);
         tokio::pin!(sleep);
         loop {
             tokio::select! {
