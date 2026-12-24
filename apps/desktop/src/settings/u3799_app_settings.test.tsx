@@ -230,7 +230,9 @@ it.skipIf(!captureDir("U3813"))("u3813_u3814_u3815_rendered_project_pages", asyn
 
 it.each([false, true])("u4277a_sections_work_by_pointer_and_keyboard_project_%s", async project => {
   const { seedApp } = await import("../testing/seeds");
-  render(() => <App app={project ? seedApp("empty-project", Date.now()).app : createFakeApp()} reducedMotion={() => true} clock={Date.now} createEmulator={fakeEmulators().factory} />);
+  const app = project ? seedApp("empty-project", Date.now()).app : createFakeApp();
+  app.handlers["extension.list"] = () => [];
+  render(() => <App app={app} reducedMotion={() => true} clock={Date.now} createEmulator={fakeEmulators().factory} />);
 
   if (project) await screen.findByRole("tree", { name: "Rail" });
   else await screen.findByRole("button", { name: /Choose/ });
@@ -238,6 +240,7 @@ it.each([false, true])("u4277a_sections_work_by_pointer_and_keyboard_project_%s"
   const view = await screen.findByRole("region", { name: "Settings" });
 
   const visiblePanel = () => view.querySelector('[role="tabpanel"]:not([hidden])');
+  await waitFor(() => expect(view.querySelectorAll(".settings-category").length).toBe(project ? 6 : 5));
   const tabs = new Map(within(view).getAllByRole("tab").map(tab => [tab.getAttribute("data-value"), tab]));
 
   const pages = project ? ["Agents", "Engines", "Alerts", "Project", "Appearance", "Terminal", "Editor", "Pads", "Shortcuts"] : ["Agents", "Engines", "Alerts", "Appearance", "Terminal", "Editor", "Pads", "Shortcuts"];

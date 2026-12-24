@@ -10,9 +10,7 @@ import { copy } from "./copy";
 import { IconButton } from "../ui/IconButton";
 import { BusyButton } from "../ui/BusyButton";
 import { Icon } from "../ink/Icon";
-import { coreMissing, installFailure, kindOf, machineFailure } from "./machineFailure";
-
-const coreGone: ReadonlySet<string> = new Set(["core_missing", "core_too_old"]);
+import { coreGone, coreMissing, installFailure, machineFailure } from "./machineFailure";
 
 type Page = { machines: Machine[]; version: string; failure: string | null; down: boolean };
 
@@ -33,7 +31,7 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
     } catch (error) {
       if (!(error instanceof Error)) throw error;
 
-      return { machines: [], version: "", failure: machineFailure(error, "list"), down: coreGone.has(kindOf(error.message)) };
+      return { machines: [], version: "", failure: machineFailure(error, "list"), down: coreGone(error) };
     }
   };
 
