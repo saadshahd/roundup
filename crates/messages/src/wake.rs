@@ -17,7 +17,6 @@ const ENTRY_BYTES: usize = 512;
 const OPEN_REQUESTS: u32 = 8;
 const GONE: &str = "wait already ended";
 
-/// The wait a daemon note ends.
 #[derive(Clone, Copy)]
 pub(crate) enum Ending {
     Wake(u32),
@@ -240,7 +239,6 @@ impl Messages {
         self.end_with_note(Ending::Ask(message), to, body).await
     }
 
-    /// Ends the wait and writes its note in one transaction.
     async fn end_with_note(&self, ending: Ending, to: &str, body: String) -> Result<bool, Error> {
         let ctx = Ctx {
             actor: Actor::daemon(),
