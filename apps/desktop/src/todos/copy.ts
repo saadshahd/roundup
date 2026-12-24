@@ -106,7 +106,7 @@ export const copy = {
     { value: "high", label: sharedCopy.high }, { value: "urgent", label: "Urgent" },
   ] as const,
   todoPriority: "Priority",
-  blockedByCount: (count: number) => `Blocked by ${count}`,
+  blockedByCount: sharedCopy.blockedBy,
   blockingCount: (count: number) => `Blocking ${count}`,
   activity: "Activity",
   historyEntries: (count: number) => count === 1 ? "1 change" : `${count} changes`,
