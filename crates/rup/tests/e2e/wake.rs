@@ -261,10 +261,26 @@ async fn b41_refusals_save_nothing() {
             "{refused:?}"
         );
     }
-    for _ in 0..8 {
-        ask(&s.as_w, &[&s.a], false).await.unwrap();
+    let c = named(&s.project, &s.user, "gamma", Some(&s.door)).await;
+    let d = named(&s.project, &s.user, "delta", Some(&s.door)).await;
+    let lists: [Vec<&str>; 9] = [
+        vec![&s.a],
+        vec![&s.b],
+        vec![&c],
+        vec![&d],
+        vec![&s.a, &s.b],
+        vec![&s.a, &c],
+        vec![&s.a, &d],
+        vec![&s.b, &c],
+        vec![&s.b, &d],
+    ];
+    for list in &lists[..8] {
+        ask(&s.as_w, list, false).await.unwrap();
     }
-    assert_eq!(code_of(ask(&s.as_w, &[&s.a], false).await), code::CONFLICT);
+    assert_eq!(
+        code_of(ask(&s.as_w, &lists[8], false).await),
+        code::CONFLICT
+    );
 }
 
 #[tokio::test]
