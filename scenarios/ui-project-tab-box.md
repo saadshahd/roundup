@@ -8,12 +8,12 @@ Webview only: no App command, no Daemon method, no `packages/contracts/` file; U
 
 Seen on `main`: the hover touches the name because the name is a `quiet` button with no inline pad (`--button-inline: 0`, `apps/desktop/src/buttons.css`); the hover covers the name only and the × gets its own square because the tab is two buttons (`header/ProjectTab.tsx`); the × and the `+` sit off the name's line because `.header`, `.strip`, `.tablist` and `.project-tab` align on `baseline` (`header/strip.styles.css`, `apps/desktop/src/styles.css`) and the × is a 24 px `icon` button.
 
-**U440 a Project tab is one box on one centre line.** Given the strip with one, two and eight open Projects (U26 seeds `first-run`, `agents-10`, `tree-40`), light and dark for non-capture observers (captures and critic Check readings use dark only, U3725), at 1280 by 820 and 1280 by 800, then:
+**U440 a Project tab is one box on one centre line.** Given the strip with one, two and eight open Projects (U26 seeds `first-run`, `agents-10`, `tree-40`), light and dark for non-capture observers (captures and critic Check readings use dark only, U3725), at 1280 by 820 and 1280 by 800, then: Ordered by #12286: the box, hover and open fill, mark place and the fade are WB1 (`scenarios/ui-window-bar.md`, which U449 points to); U442 stays.
 
 - **One box.** Each tab is one element with a 1 px `--hairline` border, whose name, Tab mark and × are all inside it, with an inset of a space step on each side, so the name never touches the border. The tab's name and × are not separate hover surfaces. Test: `u440_a_tab_is_one_bordered_box`.
 - **No icon.** A tab holds no folder or editor icon (those are the Rail rows', #1098). Observer: the design critic; a look (rule 10), no test.
 
-**U441 hover and selection colour the whole box.** Given the strip with three Projects, then:
+**U441 hover and selection colour the whole box.** Given the strip with three Projects, then: Ordered by #12286: the box, hover and open fill, mark place and the fade are WB1 (`scenarios/ui-window-bar.md`, which U449 points to); U442 stays.
 
 - **Hover.** Hovering anywhere in a tab, × included, sets `--hover` on the whole unselected box or `--selected-hover` on the whole selected box and keeps the inset; the × keeps its own hover colour inside the box. Test: `u441_hover_colours_the_whole_box`.
 - **Selected.** The open Project's tab has a lighter ground than the others (`--selected`, `--selected-hover` under hover) and stays in full ink; the others stay `--grey` (U179). Every tab border keeps at least 3:1 against the painted header ground (WCAG 1.4.11 component boundary); selected grounds have no 3:1 requirement against the header. Unselected `--grey` text and selected `--text`, including ×, keep at least 4.5:1 against their own painted grounds in light and dark (U4). The border threshold is additional to D5; selection is conveyed by the lighter ground and full ink, not surface contrast against the header. Test: `u441_selected_ground_is_lighter_and_keeps_contrast`.
@@ -84,7 +84,7 @@ Specification observer (policy): `rules` and `check` pass on the specification P
 
 **U442 a hairline runs under the whole header.** Given the App with a Rail and panes, then a 1 px `--hairline` rule runs along the header's bottom edge across its full width, with the tabs' bottoms on it, and it separates the header from the Rail and the panes; with no Project open (U2) it still runs under the `+`. Tests: `u442_a_hairline_runs_under_the_header`, `u442_the_rule_shows_with_no_project`.
 
-**U443 the Tab mark is a small dot after the name.** Replaces U180's characters and U398. Given Projects whose Agents are in Kind `error`, `needs-you`, both, `working` and none, then:
+**U443 the Tab mark is a small dot after the name.** Replaces U180's characters and U398. Given Projects whose Agents are in Kind `error`, `needs-you`, both, `working` and none, then: Ordered by #12286: the box, hover and open fill, mark place and the fade are WB1 (`scenarios/ui-window-bar.md`, which U449 points to); U442 stays.
 
 - **Kept.** `error` over `needs-you`, an exited Daemon as `error` (U185), the count never shown (U180), the accessible names `error` and `needs you`, and the click (U184) all hold. Test: `u443_the_mark_keeps_its_rule_name_and_click`.
 - **Contrast.** The dot keeps 3:1 against the tab's ground, selected or not, in light and dark. Test: `u443_the_dot_keeps_contrast`.
