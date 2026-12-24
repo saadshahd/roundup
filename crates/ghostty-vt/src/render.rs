@@ -274,7 +274,6 @@ impl RowCellsIter {
     }
 }
 
-/// A terminal as it stands inside one of its own callbacks.
 pub struct LiveTerminal<'a> {
     handle: ffi::GhosttyTerminal,
     callback: PhantomData<&'a ()>,

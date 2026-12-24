@@ -16,8 +16,6 @@ impl GhosttyBackend {
         Ok(self.unfocused_cursor_hollow(snapshot))
     }
 
-    /// How long the last finished frame stays on screen while the program is
-    /// in the middle of a repaint; `None` when it is not.
     #[must_use]
     pub fn hold_left(&self) -> Option<Duration> {
         self.bridge.capture().hold_left()

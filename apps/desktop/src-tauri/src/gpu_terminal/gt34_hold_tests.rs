@@ -1,9 +1,10 @@
-use std::thread;
-use std::time::{Duration, Instant};
+use std::sync::mpsc;
+use std::time::Duration;
 
 use serde_json::{Value, json};
-use tauri::Manager;
+use tauri::{Listener, Manager};
 
+use super::events::EVENT_FRAME;
 use super::state::GpuTerminalState;
 use super::tests::{invoke, test_window};
 
@@ -41,9 +42,10 @@ fn gt34_an_unfinished_repaint_draws_after_the_limit_with_no_further_write() {
     assert_eq!(write(b"\x1b[?2026h and stuck"), Ok(Value::Null));
     assert_eq!(glyphs(), shown);
 
-    let started = Instant::now();
-    while glyphs() == shown && started.elapsed() < Duration::from_secs(4) {
-        thread::sleep(Duration::from_millis(20));
-    }
+    let (drawn, next_frame) = mpsc::channel();
+    window.listen(EVENT_FRAME, move |_| {
+        let _ = drawn.send(());
+    });
+    assert_eq!(next_frame.recv_timeout(Duration::from_secs(4)), Ok(()));
     assert!(glyphs() > shown);
 }

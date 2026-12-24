@@ -120,8 +120,6 @@ fn render_one_frame<R: Runtime>(
     }
 }
 
-/// A program that never finishes its repaint sends no write to draw on, so one
-/// timer per Terminal draws when the hold runs out.
 fn redraw_after_hold<R: Runtime>(
     window: &WebviewWindow<R>,
     manager: &Arc<GpuTerminalManager>,
