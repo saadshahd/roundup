@@ -265,6 +265,7 @@ async fn walk(steps: Vec<Step>) -> Told {
         settle().await;
         audit(&run, &mut events, &mut last, &step).await;
     }
+    tokio::time::resume();
     run.daemon.stop_terminals().await.unwrap();
     last
 }
