@@ -72,7 +72,8 @@ pub fn listening(pids: &[u32]) -> Vec<(u32, u16)> {
     entries
         .filter(|entry| entry.state == TcpState::Listen)
         .flat_map(|entry| {
-            owners.get(&entry.inode)
+            owners
+                .get(&entry.inode)
                 .into_iter()
                 .flatten()
                 .map(|pid| (*pid, entry.local_address.port()))
