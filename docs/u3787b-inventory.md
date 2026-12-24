@@ -468,7 +468,7 @@ Native rendered observer, on build `7dbfb657723376d0d1fde1c8837152e550eb3733`:
    the actual App window without becoming a Project-close command. The native
    harness separately checks two-window targeting and no-window availability.
    Check File/Edit at startup with no Project. Menu opening must not move focus.
-4. Exercise Terminal selection Copy, editor cut/paste, configured quick-add and
+3. Exercise Terminal selection Copy, editor cut/paste, configured quick-add and
    a leader-hint Project item. They must retain their existing single action and
    focus; a sequence hint must register no accelerator of its own.
 
