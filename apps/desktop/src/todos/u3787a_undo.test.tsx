@@ -196,6 +196,17 @@ const undoKey = () => {
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "z", code: "KeyZ", metaKey: true });
 };
 
+it("sb21_cmd_z_outside_the_board_still_restores_a_deleted_todo", async () => {
+  const { app, remove } = await mount();
+
+  await remove("/a", 5);
+  await waitFor(() => expect(app.of("/a").calls.filter(call => call.method === "todo.delete").length).toBe(1));
+  await waitFor(() => expect(app.of("/a").calls.filter(call => call.method === "todo.restore").length).toBe(0));
+  document.body.focus();
+  undoKey();
+  await waitFor(() => expect(app.of("/a").calls.filter(call => call.method === "todo.restore").length).toBe(1));
+});
+
 it("u3787a_undo_stays_with_its_project", async () => {
   const { app, remove, connections } = await mount(false, true);
 
