@@ -3,11 +3,15 @@ use std::path::Path;
 #[cfg(target_vendor = "apple")]
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
+
+use tokio::sync::watch;
 
 const LOOK: Duration = Duration::from_secs(1);
 
 static LOGGED: AtomicBool = AtomicBool::new(false);
+static HELD: Mutex<Option<watch::Receiver<bool>>> = Mutex::new(None);
 
 #[cfg(any(test, feature = "test-support"))]
 pub use stand_in::{StandIn, stand_in};
@@ -66,6 +70,15 @@ pub(crate) fn token_outside_keychain(env: impl Fn(&str) -> Option<String>, confi
 }
 
 pub fn paused() -> bool {
+    let held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    held.as_ref().is_some_and(still_held) || look()
+}
+
+fn still_held(unlocked: &watch::Receiver<bool>) -> bool {
+    !*unlocked.borrow() && unlocked.has_changed().is_ok()
+}
+
+fn look() -> bool {
     let paused = locked();
     if paused {
         if !LOGGED.swap(true, Ordering::Relaxed) {
@@ -78,10 +91,34 @@ pub fn paused() -> bool {
 }
 
 pub async fn wait_while_paused() {
-    let mut look = tokio::time::interval_at(tokio::time::Instant::now() + LOOK, LOOK);
-    while paused() {
-        look.tick().await;
+    while let Some(mut unlocked) = looker() {
+        if unlocked.wait_for(|unlocked| *unlocked).await.is_ok() {
+            return;
+        }
     }
+}
+
+fn looker() -> Option<watch::Receiver<bool>> {
+    let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(unlocked) = held.as_ref().filter(|unlocked| still_held(unlocked)) {
+        return Some(unlocked.clone());
+    }
+    if !look() {
+        return None;
+    }
+    let (tell, unlocked) = watch::channel(false);
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval_at(tokio::time::Instant::now() + LOOK, LOOK);
+        loop {
+            every.tick().await;
+            if !look() {
+                break;
+            }
+        }
+        let _ = tell.send(true);
+    });
+    *held = Some(unlocked.clone());
+    Some(unlocked)
 }
 
 #[cfg(any(test, feature = "test-support"))]

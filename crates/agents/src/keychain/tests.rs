@@ -56,6 +56,24 @@ async fn kc12244c_a_paused_read_polls_no_gh_while_locked() {
     waiting.abort();
 }
 
+#[tokio::test(start_paused = true)]
+async fn kc12244c_many_held_reads_look_once_a_second() {
+    let state = stand_in(true);
+    let waiting: Vec<_> = (0..20).map(|_| tokio::spawn(wait_while_paused())).collect();
+    tokio::time::sleep(Duration::from_millis(5500)).await;
+    for _ in 0..20 {
+        assert!(paused());
+    }
+    assert!(state.looks() <= 6, "{}", state.looks());
+    state.set_locked(false);
+    for held in waiting {
+        tokio::time::timeout(Duration::from_secs(10), held)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+}
+
 #[test]
 fn kc12244d_token_in_the_environment_is_not_paused() {
     let dir = tempfile::tempdir().unwrap();

@@ -44,7 +44,7 @@ impl Host {
                 let CiStop { todo } = params_of(params)?;
                 let sender = sender(daemon)?;
                 sender.owe_stop_of_todo(todo)?;
-                sender.send_owed().await?;
+                Self::send_owed_unless_held(daemon, &sender).await?;
                 Ok(Value::Null)
             }
             _ => Err(RpcError::method_not_found(&format!("ci.{function}"))),
@@ -165,8 +165,19 @@ impl Host {
         })
     }
 
+    async fn send_owed_unless_held(daemon: &Daemon, sender: &Sender) -> Result<(), RpcError> {
+        if !agents::keychain::paused() {
+            return sender.send_owed().await;
+        }
+        if let Some(daemon) = daemon.me.get().and_then(std::sync::Weak::upgrade) {
+            Self::run_owed_ci(daemon);
+        }
+        Ok(())
+    }
+
     pub(super) fn run_owed_ci(daemon: Arc<Daemon>) {
         tokio::spawn(async move {
+            agents::keychain::wait_while_paused().await;
             let sent = match sender(&daemon) {
                 Ok(sender) => sender.send_owed().await,
                 Err(err) => Err(err),
@@ -181,7 +192,7 @@ impl Host {
         let stopped = async {
             let sender = sender(daemon)?;
             if sender.owe_stop_of_hold(&hold.to_string())? > 0 {
-                sender.send_owed().await?;
+                Self::send_owed_unless_held(daemon, &sender).await?;
             }
             Ok::<(), RpcError>(())
         };

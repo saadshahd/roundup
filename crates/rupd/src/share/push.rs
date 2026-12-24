@@ -35,9 +35,11 @@ impl Daemon {
                     }
                     last = Some(push);
                 }
+                let held = agents::keychain::paused();
                 loop {
                     let event = tokio::select! {
                         () = frames.closed() => return,
+                        () = agents::keychain::wait_while_paused(), if held => break,
                         event = events.next_published() => event,
                     };
                     let Some(event) = event else { return };

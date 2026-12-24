@@ -1,3 +1,6 @@
+use std::sync::Weak;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use contracts::github::State;
 use contracts::todo::{PrCheck, PrState, TodoId};
 use contracts::{Actor, EventData};
@@ -55,7 +58,32 @@ impl Daemon {
         self.check_todo_pr(id, pr).await
     }
 
+    fn sweep_after_unlock(&self) {
+        static WAITING: AtomicBool = AtomicBool::new(false);
+        let Some(daemon) = self.me.get().and_then(Weak::upgrade) else {
+            return;
+        };
+        if WAITING.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        tokio::spawn(async move {
+            agents::keychain::wait_while_paused().await;
+            WAITING.store(false, Ordering::Relaxed);
+            if let Err(err) = daemon.sweep_todo_prs().await {
+                log::warn!("rupd: held Todo PR reads failed: {}", err.message);
+            }
+        });
+    }
+
     pub(crate) async fn todo_check_prs(&self, _conn: &mut Conn) -> Result<Vec<PrCheck>, RpcError> {
+        if !self.todos.prs_to_read()?.is_empty() && agents::keychain::paused() {
+            self.sweep_after_unlock();
+            return Ok(Vec::new());
+        }
+        self.sweep_todo_prs().await
+    }
+
+    async fn sweep_todo_prs(&self) -> Result<Vec<PrCheck>, RpcError> {
         let mut checks = Vec::new();
         for (id, pr) in self.todos.prs_to_read()? {
             checks.push(match self.check_todo_pr(id, pr).await {

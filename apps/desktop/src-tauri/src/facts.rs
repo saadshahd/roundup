@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 use tokio::io::AsyncReadExt;
@@ -52,6 +53,11 @@ pub async fn gh_status(
     config: &Config,
     on_late: impl FnOnce() + Send + 'static,
 ) -> Option<GhStatus> {
+    if agents::keychain::paused() {
+        find(config, "gh".into()).await?;
+        tell_after_unlock(on_late);
+        return Some(GhStatus { signed_in: None });
+    }
     let (_, signed_in) = probe(
         config,
         "gh".into(),
@@ -72,6 +78,28 @@ pub async fn gh_status(
     )
     .await?;
     Some(GhStatus { signed_in })
+}
+
+fn tell_after_unlock(tell: impl FnOnce() + Send + 'static) {
+    static WAITING: AtomicBool = AtomicBool::new(false);
+    if WAITING.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    tokio::spawn(async move {
+        agents::keychain::wait_while_paused().await;
+        WAITING.store(false, Ordering::Relaxed);
+        tell();
+    });
+}
+
+async fn find(config: &Config, name: std::ffi::OsString) -> Option<PathBuf> {
+    let search_path = config.search_path.clone();
+    agents::lane::unlaned()
+        .joined(move || {
+            which::which_in(name, Some(search_path), std::env::current_dir().ok()?).ok()
+        })
+        .await
+        .ok()?
 }
 
 async fn lookup(
@@ -123,12 +151,8 @@ where
     F: FnOnce(PathBuf, std::ffi::OsString) -> Fut + Send + 'static,
     Fut: std::future::Future<Output = Option<T>> + Send + 'static,
 {
+    let path = find(config, name).await?;
     let search_path = config.search_path.clone();
-    let found = search_path.clone();
-    let path = agents::lane::unlaned()
-        .joined(move || which::which_in(name, Some(found), std::env::current_dir().ok()?).ok())
-        .await
-        .ok()??;
     let (bound, late_bound) = (config.binary_bound, config.binary_late_bound);
     let mut answer = tokio::spawn({
         let path = path.clone();
@@ -358,6 +382,7 @@ mod tests {
 
     #[tokio::test]
     async fn s6c_a_slow_gh_is_pending_not_signed_out() {
+        agents::keychain::stand_in(false);
         let dir = tempfile::tempdir().unwrap();
         executable(&dir.path().join("gh"), "/bin/sleep 0.4; exit 1");
         let mut config = bounded(dir.path(), 100, 3000);
@@ -374,5 +399,40 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn kc12244c_the_app_start_read_is_held_and_runs_after_the_unlock() {
+        let dir = tempfile::tempdir().unwrap();
+        let started = dir.path().join("started");
+        executable(
+            &dir.path().join("gh"),
+            &format!("echo \"$@\" >> '{}'", started.display()),
+        );
+        let mut config = bounded(dir.path(), 5000, 10000);
+        config.search_path = dir.path().as_os_str().to_owned();
+        let state = agents::keychain::stand_in(true);
+        let (told, mut heard) = tokio::sync::oneshot::channel();
+        let held = gh_status(&config, move || {
+            let _ = told.send(());
+        })
+        .await;
+        assert_eq!(held, Some(GhStatus { signed_in: None }));
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert!(heard.try_recv().is_err());
+        assert!(!started.exists());
+        state.set_locked(false);
+        tokio::time::timeout(Duration::from_secs(10), heard)
+            .await
+            .unwrap()
+            .unwrap();
+        tokio::time::resume();
+        assert_eq!(
+            gh_status(&config, || {}).await,
+            Some(GhStatus {
+                signed_in: Some(true)
+            })
+        );
+        assert_eq!(std::fs::read_to_string(started).unwrap(), "auth status\n");
     }
 }
