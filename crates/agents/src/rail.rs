@@ -9,7 +9,6 @@ mod feedback;
 mod later;
 mod lookup;
 mod placement;
-mod pr_needs;
 mod queue;
 mod removal;
 mod report_hint;

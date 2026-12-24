@@ -226,6 +226,17 @@ fn walk(
     }
     let mut emitted = 0;
     while let Some(index) = pending.pop() {
+        impl Rail {
+            pub(crate) fn keep_pr_needs(
+                &mut self,
+                needs: std::collections::BTreeMap<String, (contracts::agent::PrNeed, u32)>,
+            ) -> bool {
+                let changed = needs != self.pr_needs;
+                self.pr_needs = needs;
+                changed
+            }
+        }
+
         #[cfg(test)]
         WALKED.with(|count| count.set(count.get() + 1));
         let source = topology.get(index).ok_or_else(corrupt)?.payload;
