@@ -949,7 +949,6 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     const parkedCalls = ipc.calls
       .slice(beforeParkCalls)
       .filter(call => {
-        // A write's arguments are its raw bytes; only this emulator writes here.
         if (call.cmd === "plugin:gpu-terminal|gpu_terminal_write") return true;
 
         // SAFETY: recorded gpu-terminal IPC payloads carry either `terminalId` or `mouse.terminalId`.
