@@ -19,6 +19,8 @@ fn gh_status(path_dirs: &[&Path]) -> Value {
     let mut config = Config::locate(None, Path::new("/unused/roundup"), dir.path(), 1).unwrap();
     config.data_dir = Some(dir.path().join("data"));
     config.search_path = std::env::join_paths(path_dirs).unwrap();
+    config.binary_bound = std::time::Duration::from_millis(500);
+    config.binary_late_bound = std::time::Duration::from_millis(1000);
     let app = build(mock_builder(), config, None, |_, _| panic!("no launch"))
         .build(mock_context(noop_assets()))
         .unwrap();
@@ -59,11 +61,11 @@ fn s6b_gh_status_reports_signed_in_from_the_exit_status() {
 }
 
 #[test]
-fn s6b_gh_status_is_null_without_gh_or_past_the_bound() {
+fn s6b_gh_status_is_null_without_gh_and_pending_past_the_bound() {
     let empty = tempfile::tempdir().unwrap();
     let silent = fake_gh("while :; do :; done");
     assert_eq!(gh_status(&[empty.path()]), Value::Null);
-    assert_eq!(gh_status(&[silent.path()]), Value::Null);
+    assert_eq!(gh_status(&[silent.path()]), json!({"signedIn": null}));
 }
 
 #[test]

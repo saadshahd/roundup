@@ -14,7 +14,7 @@ import { BusyButton } from "../ui/BusyButton";
 import { CopyButton } from "../ui/CopyButton";
 import { pathLeaf, withHomeAsTilde } from "./projectPath";
 
-const Row = (props: { state: "pass" | "fail" | "optional"; mark: string; name: string; text: string; detail?: string | undefined; fix?: { text?: string; command?: string } | undefined; app: App; onFailure: (message: string) => void }) => (
+const Row = (props: { state: "pass" | "fail" | "optional" | "pending"; mark: string; name: string; text: string; detail?: string | undefined; fix?: { text?: string; command?: string } | undefined; app: App; onFailure: (message: string) => void }) => (
   <li data-state={props.state}>
     <span class="first-run-row"><span>{props.mark}</span> <span>{props.name}</span> <span>{props.text}</span><Show when={props.detail}> <span>{props.detail}</span></Show></span>
     <Show when={props.fix}>{fix => <span class="first-run-fix">
@@ -30,7 +30,7 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
   const recent = createMemo<Awaited<ReturnType<typeof readRecent>> | undefined>(readRecent, { loadingValue: undefined });
   const opencode = createMemo<Awaited<ReturnType<typeof readOpencode>> | undefined>(readOpencode, { loadingValue: undefined });
 
-  const [checks, setChecks] = createSignal<{ claude: { path: string; version: string } | null; core: string | null; gh: boolean | null } | undefined>();
+  const [checks, setChecks] = createSignal<{ claude: { path: string; version: string | null } | null; core: string | null; gh: boolean | "pending" } | undefined>();
   const [running, setRunning] = createSignal(false);
   const [copyFailure, setCopyFailure] = createSignal<string | null>(null);
   const copyLine = dismissable(() => copyFailure());
@@ -45,7 +45,7 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
     const [claude, core, gh] = await Promise.all([
       props.app.claudeBinary().catch(() => null),
       props.app.updates().then(facts => facts.core?.version ?? null).catch(() => null),
-      props.app.ghStatus().then(status => status?.signedIn ?? null).catch(() => null),
+      props.app.ghStatus().then(status => status === null ? false : status.signedIn ?? "pending" as const).catch(() => false),
     ]);
 
     setChecks({ claude, core, gh });
@@ -53,13 +53,20 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
     setRunning(false);
   };
 
-  onSettled(() => void check());
+  onSettled(() => {
+    void check();
+
+    return props.app.onFactsChanged(() => {
+      void check();
+      void refresh(opencode);
+    });
+  });
   makeEventListener(window, "focus", () => void check());
 
   const showChecklist = () => {
     const now = checks();
 
-    return now !== undefined && (now.claude === null || now.core === null);
+    return now !== undefined && (now.claude === null || now.claude.version === null || now.core === null);
   };
 
   const failureLine = dismissable(() => props.failure);
@@ -78,9 +85,9 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
       <Show when={showChecklist() && checks()}>{now => <section aria-labelledby="first-run-welcome">
         <h2 id="first-run-welcome">{copy.welcome}</h2>
         <ul aria-label={copy.checksLabel} class="first-run-checks">
-          <Row state={now().claude ? "pass" : "fail"} mark={now().claude ? "✓" : "✕"} name={copy.claudeName} text={now().claude ? now().claude!.version : copy.notFound} detail={now().claude?.path} fix={now().claude ? undefined : { text: copy.claudeFix }} app={props.app} onFailure={setCopyFailure} />
+          <Row state={!now().claude ? "fail" : now().claude!.version === null ? "pending" : "pass"} mark={!now().claude ? "✕" : now().claude!.version === null ? copy.pendingMark : "✓"} name={copy.claudeName} text={!now().claude ? copy.notFound : now().claude!.version ?? copy.pending} detail={now().claude?.path} fix={now().claude ? undefined : { text: copy.claudeFix }} app={props.app} onFailure={setCopyFailure} />
           <Row state={now().core ? "pass" : "fail"} mark={now().core ? "✓" : "✕"} name={copy.coreName} text={now().core ?? copy.notFound} fix={now().core ? undefined : { command: copy.coreInstallCommand }} app={props.app} onFailure={setCopyFailure} />
-          <Row state={now().gh ? "pass" : "optional"} mark={now().gh ? "✓" : "○"} name={copy.ghName} text={now().gh ? copy.ghSignedIn : copy.ghNotSignedIn} fix={now().gh ? undefined : { text: copy.ghNeeds, command: copy.ghAuthCommand }} app={props.app} onFailure={setCopyFailure} />
+          <Row state={now().gh === "pending" ? "pending" : now().gh ? "pass" : "optional"} mark={now().gh === "pending" ? copy.pendingMark : now().gh ? "✓" : "○"} name={copy.ghName} text={now().gh === "pending" ? copy.pending : now().gh ? copy.ghSignedIn : copy.ghNotSignedIn} fix={now().gh ? undefined : { text: copy.ghNeeds, command: copy.ghAuthCommand }} app={props.app} onFailure={setCopyFailure} />
         </ul>
         <BusyButton kind="quiet" busyLabel={copy.checking} busy={running()} onClick={() => check()}>{copy.checkAgain}</BusyButton>
       </section>}</Show>
@@ -91,8 +98,8 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
         </ul>
       </Show>
       <div class="engine-facts">
-        <Show when={!showChecklist() && checks()?.claude}>{value => <p class="engine-fact">{copy.claudeBinary(value().version, value().path)}</p>}</Show>
-        <Show when={opencode()?.value}>{value => <p class="engine-fact">{copy.opencodeBinary(value().version, value().path)}</p>}</Show>
+        <Show when={!showChecklist() && checks()?.claude}>{value => <Show when={value().version}>{version => <p class="engine-fact">{copy.claudeBinary(version(), value().path)}</p>}</Show>}</Show>
+        <Show when={opencode()?.value?.version}>{version => <p class="engine-fact">{copy.opencodeBinary(version(), opencode()!.value!.path)}</p>}</Show>
       </div>
     </div>
   );
