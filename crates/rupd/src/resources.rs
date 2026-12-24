@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use contracts::project::{AgentLoad, AgentResources};
+use contracts::project::{AgentLoad, AgentResources, MacLoad, ResourcesChangedEvent};
 
 const SHARE: Duration = Duration::from_secs(1);
 const DISK_TTL: Duration = Duration::from_secs(30);
@@ -177,6 +177,7 @@ pub(crate) struct Sampler {
     procs: Arc<dyn ProcTable>,
     seen: Mutex<HashMap<String, Seen>>,
     loads: Mutex<HashMap<String, AgentLoad>>,
+    mac: Mutex<crate::mac_overload::Mac>,
 }
 
 impl Default for Sampler {
@@ -189,6 +190,7 @@ impl Default for Sampler {
             procs: Arc::new(LiveTable::default()),
             seen: Default::default(),
             loads: Default::default(),
+            mac: Default::default(),
         }
     }
 }
@@ -228,6 +230,27 @@ impl Sampler {
             .collect();
         *seen = next;
         moved
+    }
+
+    pub(crate) fn mac_load(&self) -> Option<MacLoad> {
+        self.mac.lock().latest()
+    }
+
+    pub(crate) fn all_loads(&self) -> Vec<ResourcesChangedEvent> {
+        let loads = self.loads.lock();
+        let mut all: Vec<ResourcesChangedEvent> = loads
+            .iter()
+            .map(|(id, load)| ResourcesChangedEvent {
+                id: id.clone(),
+                load: Some(load.clone()),
+            })
+            .collect();
+        all.sort_by(|a, b| a.id.cmp(&b.id));
+        all
+    }
+
+    pub(crate) fn set_mac(&self, one: f64, five: f64, cores: usize) -> Option<MacLoad> {
+        self.mac.lock().set(one, five, cores)
     }
 
     pub(crate) fn load_of(&self, id: &str) -> Option<AgentLoad> {
