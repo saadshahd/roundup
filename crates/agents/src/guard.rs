@@ -180,18 +180,21 @@ impl Live {
             .filter(|p| p.pid != own)
             .collect();
         self.read_environments(&procs);
-        procs
-            .iter()
-            .filter(|p| {
-                let system = &self.system;
-                matches!(
-                    self.marks
-                        .mark(p.pid, p.start, live, || environ_of(system, p.pid)),
-                    Mark::Agent(_)
-                )
-            })
-            .map(|p| p.pid)
-            .collect()
+        let mut roots = Vec::new();
+        for p in &procs {
+            let system = &self.system;
+            let mark = self
+                .marks
+                .mark(p.pid, p.start, live, || environ_of(system, p.pid));
+            let helper = marks::is_helper(p) && mark != Mark::Other;
+            if helper && p.age <= marks::HELPER_AGE_SECS {
+                self.at_init.remove(&p.pid);
+            }
+            if matches!(mark, Mark::Agent(_)) || helper {
+                roots.push(p.pid);
+            }
+        }
+        roots
     }
 
     fn idle_verdict(

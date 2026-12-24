@@ -95,15 +95,24 @@ impl Shared {
             .collect();
         let changed: Vec<(String, Vec<Stray>)> = {
             let mut runs = self.runs();
-            let mut changed = Vec::new();
-            for (id, agent) in runs.iter_mut() {
-                let stray = now.remove(&id.to_string()).unwrap_or_default();
-                if agent.facts.strays != stray {
-                    agent.facts.strays = stray.clone();
-                    changed.push((id.to_string(), stray));
+            let empty: &[Stray] = &[];
+            let any_diff = runs.iter().any(|(id, agent)| {
+                agent.facts.strays.as_slice()
+                    != now.get(&id.to_string()).map_or(empty, Vec::as_slice)
+            });
+            if !any_diff {
+                Vec::new()
+            } else {
+                let mut changed = Vec::new();
+                for (id, agent) in runs.iter_mut() {
+                    let stray = now.remove(&id.to_string()).unwrap_or_default();
+                    if agent.facts.strays != stray {
+                        agent.facts.strays = stray.clone();
+                        changed.push((id.to_string(), stray));
+                    }
                 }
+                changed
             }
-            changed
         };
         for (id, stray) in changed {
             self.bus.emit(

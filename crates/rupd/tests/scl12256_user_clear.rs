@@ -1,4 +1,4 @@
-use crate::clear_door::{Run, reasons};
+use crate::clear_door::{BOUND, Run, reasons};
 use rpc::Client;
 use serde_json::{Value, json};
 
@@ -147,24 +147,30 @@ async fn scl12256d_an_open_wake_or_an_unanswered_question_keeps_the_agent() {
         )
         .await
         .unwrap();
+    rupd::test_support::within("the Rail to show the asker blocked", BOUND, async {
+        while run.node(&asker).await["status"]["kind"] != "blocked" {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
     let preview = user_call(&run, true, &[&waiter, &asker, &target]).await;
     assert_eq!(ids(&preview, "cleared"), std::slice::from_ref(&target));
     assert_eq!(
         reasons(&preview),
         [
             ("waiter".to_owned(), "waiting".to_owned()),
-            ("asker".to_owned(), "asking".to_owned()),
+            ("asker".to_owned(), "waiting".to_owned()),
         ]
     );
     let door = run
         .door_client
         .request(
             "workstream.clear_finished",
-            json!({"id": run.door, "agents": [waiter]}),
+            json!({"id": run.door, "agents": [waiter, asker]}),
         )
         .await
         .unwrap();
-    assert_eq!(reasons(&door)[0].1, "waiting");
+    assert_eq!(reasons(&door), reasons(&preview));
     run.finish().await;
 }
 

@@ -27,6 +27,7 @@ pub(super) struct Holds {
     wake: Arc<Notify>,
     started: std::sync::OnceLock<()>,
     refs: std::sync::OnceLock<Vec<Handle>>,
+    project_watch: std::sync::OnceLock<Handle>,
     unfolded: std::sync::OnceLock<()>,
     opening: Mutex<HashMap<String, Arc<Opening>>>,
     folds: Folds,
@@ -391,6 +392,19 @@ impl Shared {
             with_github(&mut state, &github, head.as_deref());
         }
         Ok(state)
+    }
+
+    pub(super) fn watch_project(&self) {
+        self.worktree_holds.project_watch.get_or_init(|| {
+            let root = self
+                .project_dir
+                .canonicalize()
+                .unwrap_or_else(|_| self.project_dir.clone());
+            let moves = self.git.count_moves(&root);
+            file_stream::shared().register(&root, Scope::Tree, move |_| {
+                moves.fetch_add(1, Ordering::SeqCst);
+            })
+        });
     }
 
     pub(super) fn hold_worktree(

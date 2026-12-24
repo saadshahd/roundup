@@ -88,17 +88,28 @@ impl Shared {
         if writes.paths.is_empty() && writes.shell.is_none() {
             return None;
         }
+        if writes.shell.is_some() {
+            self.watch_project();
+        }
         let (cwd, edits, starts, before, others) = {
             let mut runs = self.runs();
-            let agent = runs.agent_mut(id)?;
-            let Slot::Running(run) = &agent.slot else {
-                return None;
+            let (cwd, edits, starts, take_before) = {
+                let agent = runs.agent(id)?;
+                let Slot::Running(run) = &agent.slot else {
+                    return None;
+                };
+                (
+                    run.cwd().to_owned(),
+                    agent.facts.edits(),
+                    agent.facts.starts.clone(),
+                    writes.shell == Some(Shell::Ended) && agent.facts.before.is_some(),
+                )
             };
-            let cwd = run.cwd().to_owned();
-            let before = (writes.shell == Some(Shell::Ended))
-                .then(|| agent.facts.before.take())
-                .flatten();
-            let (edits, starts) = (agent.facts.edits(), agent.facts.starts.clone());
+            let before = if take_before {
+                runs.agent_mut(id)?.facts.before.take()
+            } else {
+                None
+            };
             let others: HashSet<String> = before
                 .as_ref()
                 .map(|(_, since)| {
