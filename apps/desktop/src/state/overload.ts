@@ -50,10 +50,12 @@ export const createMacLoad = (app: AppSeam, events: Events, daemonExit: Accessor
 export const createOverload = (projects: Accessor<readonly Loaded[]>, now: Pick<ReturnType<typeof createNow>, "subscribe">): Accessor<Overload | null> => {
   const reads = createMemo(() => projects().flatMap(each => each.macLoad() ?? []));
   const over = createMemo(() => reads().find(read => read.overloaded));
+  const listed = createMemo(() => projects().some(({ macLoad, loads }) => macLoad()?.overloaded === true && loads.answered()));
   const cleared = () => reads().length > 0 && !over();
   const quiet = () => appSettings().overloadQuiet;
   const clock = now.subscribe(() => over() !== undefined && quiet()?.kind === "until");
 
+  createEffect(() => over() ? projects().map(each => each.loads) : [], loads => { for (const each of loads) each.readOnce(); });
   createEffect(() => cleared() && storedSettings().overloadQuiet?.kind === "clears", ended => { if (ended) void saveAppSettings({ overloadQuiet: null }); });
 
   const quieted = createMemo(() => {
@@ -65,7 +67,7 @@ export const createOverload = (projects: Accessor<readonly Loaded[]>, now: Pick<
   return createMemo(() => {
     const read = over();
 
-    if (!read || quieted()) return null;
+    if (!read || !listed() || quieted()) return null;
 
     const loaders = projects().flatMap(({ project, rail, loads }) => rail.nodes.flatMap(node => {
       const load = loads.of(node.id);
