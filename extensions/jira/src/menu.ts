@@ -23,7 +23,7 @@ export const nameOf = (ticket: Ticket): string => `${ticket.key} ${words(ticket.
 
 export const branchOf = (ticket: Ticket): string => `${ticket.key.toLowerCase()}-${slugOf(ticket.summary)}`.replace(/-+$/, "");
 
-export const startPrompt = (ticket: Ticket): string => `Deliver Jira ticket ${ticket.key}: ${ticket.summary}\n${ticket.url}\n\nRead it at that link, do the work, and move it when it is done.`;
+export const startPrompt = (ticket: Ticket): string => `Deliver Jira ticket ${ticket.key}: ${ticket.summary}\n${ticket.url}\n\nRead it with rup jira view --key ${ticket.key} and do the work. When it is done, move it with rup jira move --key ${ticket.key} --status <status>.`;
 
 export const sendMessage = (ticket: Ticket): string => `About Jira ticket ${ticket.key}: ${ticket.summary}\n${ticket.url}`;
 
