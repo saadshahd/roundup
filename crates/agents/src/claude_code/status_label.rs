@@ -10,8 +10,7 @@ pub(super) fn hook_status(payload: &Value) -> Option<(Kind, String)> {
     match event {
         "SessionStart" | "Stop" => Some((Kind::Idle, "idle".into())),
         "Interrupt" if payload["agent_id"].is_null() => Some((Kind::Idle, "idle".into())),
-        "Interrupt" => None,
-        "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure"
+        "Interrupt" | "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure"
         | "ElicitationResult" => Some((Kind::Working, "working".into())),
         "PermissionRequest" => Some((Kind::NeedsYou, permission_label(payload))),
         "SpoolSetAside" => Some((Kind::NeedsYou, text("label").unwrap_or_default())),

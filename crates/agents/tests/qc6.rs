@@ -99,6 +99,23 @@ fn qc6_the_spinner_leaves_a_stop_that_has_no_wait() {
 }
 
 #[test]
+fn qc6_a_helpers_interrupt_ends_only_an_open_wait_of_that_helper() {
+    let interrupt = json!({"hook_event_name": "Interrupt", "agent_id": "h1"});
+    let mut run = Run::waiting(helper());
+    let ended = run
+        .adapter
+        .observe(Observation::Signal(interrupt.clone()))
+        .changed
+        .unwrap();
+    assert_eq!(ended.kind, Kind::Working);
+    run.adapter.observe(Observation::Signal(
+        json!({"hook_event_name": "Stop", "prompt_id": "p1"}),
+    ));
+    let after = run.adapter.observe(Observation::Signal(interrupt)).changed;
+    assert!(after.is_none(), "{after:?}");
+}
+
+#[test]
 fn qc6_the_spinner_after_the_star_leaves_a_helpers_wait() {
     let mut run = Run::waiting(helper());
     run.title("✳ roundup");

@@ -402,6 +402,9 @@ impl ClaudeCode {
         {
             return None;
         }
+        if event == Some("Interrupt") && !payload["agent_id"].is_null() && self.waiting.is_none() {
+            return None;
+        }
         if event == Some("SubagentStop") {
             return self.release_hold();
         }
