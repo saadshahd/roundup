@@ -654,5 +654,10 @@
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Uploads the rupd symbol-file release asset through gh; launches no Daemon.",
     "kind": "reference"
+  },
+  "apps/desktop/src/state/rwe2_real_daemon.test.ts": {
+    "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
+    "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
+    "kind": "reference"
   }
 }
