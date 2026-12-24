@@ -450,3 +450,35 @@ fn pv11667c_a_write_that_finds_a_lock_taken_is_still_published() {
         assert_eq!(behind, 0);
     });
 }
+
+#[test]
+fn st4_a_process_launched_for_a_starting_agent_is_that_agents() {
+    const CHILD: &str = "ST4_LAUNCHED_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        std::io::read_to_string(std::io::stdin()).unwrap();
+        return;
+    }
+    let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    shared.mark_starting(&id, contracts::agent::Ordinal::first());
+    let agents = owner_agents(Arc::clone(&shared), dir.path());
+    let mut launched = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "rail_view::tests::st4_a_process_launched_for_a_starting_agent_is_that_agents",
+        ])
+        .env(CHILD, "1")
+        .env("ROUNDUP_AGENT", &id)
+        .env(crate::guard::marks::PROJECT_DATA, dir.path())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let starting = agents.agent_of_peer(launched.id());
+    shared.runs().forget(&id);
+    let gone = agents.agent_of_peer(launched.id());
+    drop(launched.stdin.take());
+    assert!(launched.wait().unwrap().success());
+    assert_eq!(starting, Some(id));
+    assert_eq!(gone, None);
+}
