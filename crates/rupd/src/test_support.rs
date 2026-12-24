@@ -261,6 +261,23 @@ pub fn daemon_with_clock(
     .unwrap()
 }
 
+pub fn daemon_with_gh(
+    project: &Path,
+    data: &Path,
+    launcher: agents::claude_code::Launcher,
+    gh: std::path::PathBuf,
+) -> (Daemon, Watchers) {
+    assert!(data.is_absolute(), "test data directory must be absolute");
+    Daemon::open_stores(project, data, Observers::default(), |own| {
+        own.with_launcher_for_test(launcher).with_gh_for_test(gh)
+    })
+    .unwrap()
+}
+
+pub fn hold_pads(daemon: &Daemon) -> impl Sized + '_ {
+    daemon.pads.hold()
+}
+
 pub fn daemon_with_messages_fault(
     project: &Path,
     data: &Path,
