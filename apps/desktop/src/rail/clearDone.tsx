@@ -158,7 +158,7 @@ const Card = (props: { id: string; clear: ClearDone; primary: (element: HTMLElem
         </div>
       </Show>
     </div>
-    <Show when={failed()}>{cause => <p class="rail-clear-heading" role="alert">{copy.clearPreviewFailed(cause())}</p>}</Show>
+    <Show when={failed()}>{cause => <p class="rail-clear-heading" role="status">{copy.clearPreviewFailed(cause())}</p>}</Show>
     <div class="rail-clear-actions" onKeyDown={press => { if (press.key === "Enter" || press.key === " ") press.stopPropagation(); }}>
       <button type="button" data-button="quiet" onClick={() => { props.clear.close(); setTimeout(() => props.clear.icons.get(props.id)?.focus(), 0); }}>{copy.keep}</button>
       <button type="button" data-button="primary" ref={props.primary} aria-disabled={ready() ? undefined : "true"} onClick={() => { const result = read();
