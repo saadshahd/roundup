@@ -19,6 +19,7 @@ mod manage;
 mod manifest;
 mod node;
 mod panels;
+mod parts;
 mod record;
 mod scope;
 mod secrets;

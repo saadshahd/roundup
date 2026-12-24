@@ -14,7 +14,7 @@ pub const MAX_LABEL: u32 = 200;
 
 pub const MAX_INPUT: u32 = 4000;
 
-pub const COMPONENTS: [&str; 21] = [
+pub const COMPONENTS: [&str; 26] = [
     "stack",
     "heading",
     "text",
@@ -36,6 +36,11 @@ pub const COMPONENTS: [&str; 21] = [
     "columns",
     "card",
     "sheet",
+    "header",
+    "segments",
+    "list",
+    "list-row",
+    "key-hints",
 ];
 
 pub const MAX_EXCERPT: u32 = 4000;
@@ -241,6 +246,18 @@ pub enum Icon {
     #[schemars(description = "EP34")]
     #[serde(rename = "undo-2")]
     Undo2,
+    #[schemars(description = "EP45")]
+    Play,
+    #[schemars(description = "EP45")]
+    ArrowRight,
+    #[schemars(description = "EP45")]
+    ArrowUpToLine,
+    #[schemars(description = "EP45")]
+    ArrowUpRight,
+    #[schemars(description = "EP45")]
+    RefreshCw,
+    #[schemars(description = "EP45")]
+    Sparkles,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -327,62 +344,6 @@ pub struct SentencePart {
     pub mono: Option<bool>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(
-    description = "EP25: one state of a `statechart`: its label, how many times the run entered it, and what pressing it does."
-)]
-pub struct ChartState {
-    #[schemars(length(max = 200))]
-    pub id: String,
-    #[schemars(length(max = 200))]
-    pub label: String,
-    pub visits: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[specta(optional)]
-    pub open: Option<OpenAction>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "EP25: one arrow of a `statechart`, and whether the run took it.")]
-pub struct ChartArrow {
-    #[schemars(length(max = 200))]
-    pub from: String,
-    #[schemars(length(max = 200))]
-    pub to: String,
-    pub taken: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[schemars(description = "EP25: how a `statechart`'s current state reads.")]
-pub enum ChartTone {
-    Accent,
-    Amber,
-    Red,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "HU105: the Agent an open action shows.")]
-pub struct OpenAction {
-    #[schemars(length(max = 200))]
-    pub agent: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "HU7: the Todo and the choice an answer action answers with.")]
-pub struct AnswerAction {
-    pub todo: u32,
-    #[schemars(length(max = 200))]
-    pub choice: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "EP20: the item an ask action opens the Ask bar on.")]
-pub struct AskAction {
-    #[schemars(length(max = 200))]
-    pub item: String,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 #[schemars(
@@ -432,6 +393,13 @@ pub enum Element {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         icon: Option<Icon>,
+        #[schemars(
+            description = "EP43: the one capital letter that presses the button while the panel has the keys."
+        )]
+        #[schemars(length(max = 1))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        key: Option<String>,
     },
     Input {
         #[schemars(length(max = 200))]
@@ -443,6 +411,10 @@ pub enum Element {
         #[specta(optional)]
         #[schemars(length(max = 200))]
         value: Option<String>,
+        #[schemars(description = "EP32: the field holds code, drawn in the mono face.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        mono: Option<bool>,
     },
     #[schemars(
         description = "EP30: titled columns side by side, each a stack of cards; the App counts the cards."
@@ -456,6 +428,13 @@ pub enum Element {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         drop: Option<PanelAction>,
+        #[schemars(
+            description = "EP41: what the columns leave out, as counts in a narrow column beside them."
+        )]
+        #[schemars(length(max = 6))]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[specta(optional)]
+        aside: Vec<Tally>,
     },
     #[schemars(
         description = "EP30: a card of a column: a title of at most two lines and a fixed row of slots."
@@ -469,6 +448,10 @@ pub enum Element {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         menu: Option<Vec<MenuItem>>,
+        #[schemars(description = "EP44: what Space shows of the item.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        peek: Option<Peek>,
     },
     #[schemars(
         description = "EP32: a confirm sheet: a title, the `input` elements it edits and the send action."
@@ -479,6 +462,89 @@ pub enum Element {
         #[schemars(length(max = 12))]
         fields: Vec<String>,
         send: SheetSend,
+    },
+    #[schemars(
+        description = "EP40: one line that never wraps: a mark, a title, a note, then controls after the note and at the line's end. As the first child of the root it stays in place while the panel scrolls."
+    )]
+    Header {
+        #[schemars(description = "One or two letters on a tile, naming the source.")]
+        #[schemars(length(max = 2))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        mark: Option<String>,
+        #[schemars(length(max = 200))]
+        title: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        count: Option<u32>,
+        #[schemars(length(max = 200))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        note: Option<String>,
+        #[schemars(description = "The ids of `segments` and `button` elements after the note.")]
+        #[schemars(length(max = 6))]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[specta(optional)]
+        start: Vec<String>,
+        #[schemars(description = "The ids of `segments` and `button` elements at the line's end.")]
+        #[schemars(length(max = 6))]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[specta(optional)]
+        end: Vec<String>,
+    },
+    #[schemars(description = "EP40: a switch of which one segment is on.")]
+    Segments {
+        #[schemars(length(max = 200))]
+        label: String,
+        #[schemars(description = "The id of the segment that is on.")]
+        #[schemars(length(max = 200))]
+        value: String,
+        #[schemars(description = "EP43: the capital letter that turns the next segment on.")]
+        #[schemars(length(max = 1))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        key: Option<String>,
+        #[schemars(length(max = 6))]
+        segments: Vec<Segment>,
+    },
+    #[schemars(description = "EP42: `list-row` elements one under the other.")]
+    List {
+        #[schemars(length(max = 200))]
+        label: String,
+        children: Vec<String>,
+    },
+    #[schemars(
+        description = "EP42: one line of a `list`: a tick box, an id, a title and slots, each in a column of its own."
+    )]
+    ListRow {
+        #[schemars(length(max = 200))]
+        title: String,
+        #[schemars(description = "The row's id, drawn before the title.")]
+        #[schemars(length(max = 200))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        lead: Option<String>,
+        #[schemars(length(max = 6))]
+        slots: Vec<Slot>,
+        #[schemars(
+            description = "Whether the row is ticked, and what ticking it sends; X ticks it too."
+        )]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        tick: Option<Tick>,
+        #[schemars(description = "EP31: the context menu of the row.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        menu: Option<Vec<MenuItem>>,
+        #[schemars(description = "EP44: what Space shows of the item.")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        peek: Option<Peek>,
+    },
+    #[schemars(description = "EP43: one quiet line at the panel's foot naming the keys that work.")]
+    KeyHints {
+        #[schemars(length(max = 16))]
+        hints: Vec<KeyHint>,
     },
     #[schemars(
         description = "EPC8068a: one wait of the list; its children are the open wait's detail."

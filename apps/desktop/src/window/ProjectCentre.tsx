@@ -11,6 +11,7 @@ import { ProjectSettingsView } from "../rail/ProjectSettings";
 import { ResourceStrip } from "../resources/ResourceStrip";
 import type { ConnectedProject } from "../state/connectedProject";
 import "../extensions/styles.css";
+import "../extensions/parts.css";
 import { registerBubbleCutoutStack } from "../terminal/nativeBubbleCutout";
 import type { createProjectPanes } from "../terminal/ProjectPanes";
 
