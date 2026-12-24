@@ -3,11 +3,19 @@ use contracts::workstream::{QueueEntry, QueueFailure, StartChoice};
 
 impl Rail {
     pub fn queue_entries(&mut self) -> Result<Vec<QueueEntry>, StoreError> {
-        self.db.execute(
-            "DELETE FROM workstream_queue
-             WHERE after_todo IS NULL OR workstream NOT IN (SELECT id FROM nodes)",
+        let stale: bool = self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM workstream_queue
+             WHERE after_todo IS NULL OR workstream NOT IN (SELECT id FROM nodes))",
             [],
+            |row| row.get(0),
         )?;
+        if stale {
+            self.db.execute(
+                "DELETE FROM workstream_queue
+                 WHERE after_todo IS NULL OR workstream NOT IN (SELECT id FROM nodes)",
+                [],
+            )?;
+        }
         Ok(self
             .db
             .prepare(

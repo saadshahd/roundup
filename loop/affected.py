@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""L89: the tests a diff reaches. Usage: loop/affected.py rust|web|boxd|ping|first [base] | shards <count|all>
+"""L89: the tests a diff reaches. Usage: loop/affected.py rust|web|boxd|ping|first|spec [base] | shards <count|all>
 | rust-targets <test id>... | rust-helpers [nextest args] | rust-lane <nextest profile> [base]
 
 Prints `all` when no base is given or the diff since <base> can move any test; else one line per selection: for `rust`
@@ -9,6 +9,7 @@ only that binary, for a diff of test files alone; T7188b), for `web` the files t
 the `ping` selector (CI7295h) only when the diff reaches `mac-clippy`'s ping round trip or its guard observers. The diff
 runs from where HEAD forked from <base> to the working tree, untracked files included, so a Builder's uncommitted change
 counts. The `first` selector (CI7297b) prints the web test files the diff changes, existing ones only, and nothing else.
+The `spec` selector (SPL2) prints every changed path when all lie in `scenarios/`, and nothing otherwise.
 No output: no test reaches the diff. Exit 2: bad usage; a failed git or cargo call exits non-zero.
 
 T7188a: `rust-targets` prints the same lines for test ids: `-p <crate> --test <binary>` (`--lib`, `--bin <name>`) for each target
@@ -150,6 +151,12 @@ def first(changed):
     """CI7297b: the changed web test files that still exist, as repository paths, and no other file."""
     return sorted(path for path in changed if path.startswith(APP + 'src/') and re.search(r'\.test\.tsx?$', path)
                   and (ROOT / path).is_file())
+
+
+def spec(changed):
+    """SPL2: every changed path, when all of them lie in `scenarios/`, else nothing."""
+    from spec_only import only_scenarios
+    return sorted(changed) if only_scenarios(changed) else []
 
 
 def app_scans(changed):
@@ -534,13 +541,13 @@ def main(argv):
             print(args)
         return 0
     selectors = {'rust': lambda changed: rust(changed, metadata(), ROOT), 'web': web, 'boxd': boxd,
-                 'ping': lambda changed: ping(changed, workspace(metadata())), 'first': first}
+                 'ping': lambda changed: ping(changed, workspace(metadata())), 'first': first, 'spec': spec}
     if len(argv) not in (2, 3) or argv[1] not in selectors:
         print(__doc__, file=sys.stderr)
         return 2
     lane, base = argv[1], argv[2] if len(argv) == 3 else ''
     if not base:
-        print('' if lane == 'first' else 'all')
+        print('' if lane in ('first', 'spec') else 'all')
         return 0
     changed = changed_since(base)
     selected = selectors[lane](changed)
