@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use native::gpu_surface::{CursorRect, set_webview_surface_cursor};
 use tauri::{Runtime, WebviewWindow};
+use tokio::time::{Instant, MissedTickBehavior, interval_at};
 
 use crate::Unpoisoned;
 
@@ -228,11 +229,13 @@ pub(super) fn scroll_while_dragged_past_edge<R: Runtime>(
     let renders = Arc::clone(renders);
     let id = terminal_id.to_owned();
     tauri::async_runtime::spawn(async move {
+        let mut every_row = interval_at(Instant::now() + DRAG_SCROLL_ROW, DRAG_SCROLL_ROW);
+        every_row.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
-            tokio::time::sleep(DRAG_SCROLL_ROW).await;
+            every_row.tick().await;
             let scrolled = manager
                 .get(&id)
-                .and_then(|handle| handle.session().scroll_held_drag());
+                .and_then(|handle| handle.session().scroll_past_edge());
             let Some(events) = scrolled else {
                 break;
             };

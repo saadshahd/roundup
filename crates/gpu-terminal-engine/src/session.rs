@@ -376,9 +376,9 @@ impl GpuTerminalSession {
         self.backend.drags_past_edge()
     }
 
-    pub fn scroll_held_drag(&mut self) -> Option<Vec<TerminalEngineEvent>> {
+    pub fn scroll_past_edge(&mut self) -> Option<Vec<TerminalEngineEvent>> {
         self.backend
-            .scroll_held_drag()
+            .scroll_past_edge()
             .then(|| self.backend.drain_events())
     }
 

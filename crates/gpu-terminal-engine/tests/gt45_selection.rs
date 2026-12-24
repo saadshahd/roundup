@@ -280,10 +280,10 @@ fn gt48_a_drag_held_past_the_edge_scrolls_a_row_at_a_time() -> TestResult {
     pointer.send(MouseAction::Motion, (0.0, -2.0))?;
     assert_eq!(copied(&terminal), "r2\nr3\nr4\nr5");
     assert!(terminal.session().drags_past_edge());
-    assert!(terminal.session().scroll_held_drag().is_some());
+    assert!(terminal.session().scroll_past_edge().is_some());
     assert_eq!(copied(&terminal), "r1\nr2\nr3\nr4\nr5");
-    assert!(terminal.session().scroll_held_drag().is_some());
-    assert!(terminal.session().scroll_held_drag().is_none());
+    assert!(terminal.session().scroll_past_edge().is_some());
+    assert!(terminal.session().scroll_past_edge().is_none());
     pointer.send(MouseAction::Release, (0.0, -2.0))?;
     assert!(!terminal.session().drags_past_edge());
     Ok(())

@@ -13,7 +13,7 @@ use super::state::GpuTerminalState;
 use super::tests::{invoke, test_window};
 
 #[test]
-fn gt46_gt48_a_held_drag_scrolls_on_its_own_and_a_key_draws_it_gone() {
+fn gt46_gt48_a_drag_past_the_edge_scrolls_on_its_own_and_a_key_draws_it_gone() {
     let (_app, window) = test_window();
     let state = window.state::<GpuTerminalState>();
     let run =

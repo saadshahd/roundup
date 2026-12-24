@@ -248,7 +248,7 @@ impl GhosttyBackend {
         self.edge_passed().is_ne()
     }
 
-    pub(crate) fn scroll_held_drag(&mut self) -> bool {
+    pub(crate) fn scroll_past_edge(&mut self) -> bool {
         let before = self.view.viewport_y();
         let toward = self.edge_passed() as isize;
         let _ = self
