@@ -1,6 +1,6 @@
 import { plainFailure } from "../app/refusalCopy";
 import "./FirstRun.css";
-import { createMemo, createSignal, For, onSettled, refresh, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, refresh, Show, untrack } from "solid-js";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { registerKeys } from "../keys/registry";
 import { ariaChord, CHORDS } from "../keys/chords";
@@ -23,6 +23,24 @@ const Row = (props: { state: "pass" | "fail" | "optional" | "pending"; mark: str
     </span>}</Show>
   </li>
 );
+
+type RowFacts = Pick<Parameters<typeof Row>[0], "state" | "mark" | "text" | "detail" | "fix">;
+
+const claudeRow = (claude: { path: string; version: string | null } | null): RowFacts => {
+  if (!claude) return { state: "fail", mark: "✕", text: copy.notFound, fix: { text: copy.claudeFix } };
+
+  if (claude.version === null) return { state: "pending", mark: "…", text: copy.pending, detail: claude.path };
+
+  return { state: "pass", mark: "✓", text: claude.version, detail: claude.path };
+};
+
+const ghRow = (gh: boolean | "pending"): RowFacts => {
+  if (gh === "pending") return { state: "pending", mark: "…", text: copy.pending };
+
+  if (gh) return { state: "pass", mark: "✓", text: copy.ghSignedIn };
+
+  return { state: "optional", mark: "○", text: copy.ghNotSignedIn, fix: { text: copy.ghNeeds, command: copy.ghAuthCommand } };
+};
 
 export const ChooseProject = (props: { app: App; failure: string | null; onOpen: (path: string) => void; onChoose: () => void; onRetry?: (() => void) | undefined }) => {
   const readRecent = () => props.app.recentProjects().then(paths => ({ paths, failure: null })).catch((error: Error) => ({ paths: [], failure: plainFailure(error) }));
@@ -56,10 +74,10 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
   onSettled(() => {
     void check();
 
-    return props.app.onFactsChanged(() => {
+    return props.app.onFactsChanged(() => untrack(() => {
       void check();
       void refresh(opencode);
-    });
+    }));
   });
   makeEventListener(window, "focus", () => void check());
 
@@ -85,9 +103,9 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
       <Show when={showChecklist() && checks()}>{now => <section aria-labelledby="first-run-welcome">
         <h2 id="first-run-welcome">{copy.welcome}</h2>
         <ul aria-label={copy.checksLabel} class="first-run-checks">
-          <Row state={!now().claude ? "fail" : now().claude!.version === null ? "pending" : "pass"} mark={!now().claude ? "✕" : now().claude!.version === null ? "…" : "✓"} name={copy.claudeName} text={!now().claude ? copy.notFound : now().claude!.version ?? copy.pending} detail={now().claude?.path} fix={now().claude ? undefined : { text: copy.claudeFix }} app={props.app} onFailure={setCopyFailure} />
+          <Row {...claudeRow(now().claude)} name={copy.claudeName} app={props.app} onFailure={setCopyFailure} />
           <Row state={now().core ? "pass" : "fail"} mark={now().core ? "✓" : "✕"} name={copy.coreName} text={now().core ?? copy.notFound} fix={now().core ? undefined : { command: copy.coreInstallCommand }} app={props.app} onFailure={setCopyFailure} />
-          <Row state={now().gh === "pending" ? "pending" : now().gh ? "pass" : "optional"} mark={now().gh === "pending" ? "…" : now().gh ? "✓" : "○"} name={copy.ghName} text={now().gh === "pending" ? copy.pending : now().gh ? copy.ghSignedIn : copy.ghNotSignedIn} fix={now().gh ? undefined : { text: copy.ghNeeds, command: copy.ghAuthCommand }} app={props.app} onFailure={setCopyFailure} />
+          <Row {...ghRow(now().gh)} name={copy.ghName} app={props.app} onFailure={setCopyFailure} />
         </ul>
         <BusyButton kind="quiet" busyLabel={copy.checking} busy={running()} onClick={() => check()}>{copy.checkAgain}</BusyButton>
       </section>}</Show>

@@ -63,7 +63,7 @@ fn s6b_gh_status_reports_signed_in_from_the_exit_status() {
 #[test]
 fn s6b_gh_status_is_null_without_gh_and_pending_past_the_bound() {
     let empty = tempfile::tempdir().unwrap();
-    let silent = fake_gh("while :; do :; done");
+    let silent = fake_gh("PATH=/usr/bin:/bin exec sleep 2");
     assert_eq!(gh_status(&[empty.path()]), Value::Null);
     assert_eq!(gh_status(&[silent.path()]), json!({"signedIn": null}));
 }
