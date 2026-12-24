@@ -53,6 +53,7 @@ type RootProps<T extends ExternalTarget> = Omit<JSX.HTMLAttributes<HTMLDivElemen
   plain?: boolean;
   horizontal?: boolean;
   ref?: ((element: HTMLDivElement) => void) | undefined;
+  docks?: readonly HTMLElement[] | undefined;
   onDrag?: ((active: boolean) => void) | undefined;
 };
 
@@ -66,14 +67,14 @@ const stopLibrarySlides = (source: Draggable | null, tree: SortableTree | undefi
   for (const draggable of source?.manager?.registry.draggables ?? []) if (isSortable(draggable)) draggable.sortable.transition = null;
 };
 
-const clippingBoxes = (rows: readonly Element[], list: HTMLElement | undefined): Set<HTMLElement> => {
+const clippingBoxes = (rows: readonly Element[], stops: readonly (HTMLElement | undefined)[]): Set<HTMLElement> => {
   const clips = (value: string) => value === "hidden" || value === "clip";
   const boxes = new Set<HTMLElement>();
 
   for (const row of rows) {
     if (row.closest("[inert]")) continue;
 
-    for (let box = row.parentElement; box && box !== list; box = box.parentElement) {
+    for (let box = row.parentElement; box && !stops.includes(box); box = box.parentElement) {
       const { overflowX, overflowY } = getComputedStyle(box);
 
       if ((clips(overflowX) || clips(overflowY)) && ![overflowX, overflowY].some(value => value === "auto" || value === "scroll")) boxes.add(box);
@@ -197,12 +198,12 @@ const posed = <T extends { index: number; shift: number }>(rows: T[], pose: numb
 
 const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
   const reduced = useContext(ReducedMotionContext) ?? (() => matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
-  const rest = omit(props, "ids", "onOrderChange", "tree", "external", "plain", "horizontal", "ref", "onDrag", "children");
+  const rest = omit(props, "ids", "onOrderChange", "tree", "external", "plain", "horizontal", "ref", "docks", "onDrag", "children");
   let over: T | null = null;
   let list: HTMLDivElement | undefined;
   let stopTracking: (() => void) | undefined;
   let stopPointer: (() => void) | undefined;
-  const slots = untrack(() => fixedSlots(props.horizontal ? "x" : "y", () => list, !!props.tree));
+  const slots = untrack(() => fixedSlots(props.horizontal ? "x" : "y", element => !!list?.contains(element) || !!props.docks?.some(dock => dock.contains(element)), !!props.tree));
 
   let commit: { start: number | null; run: () => MoveAnswer; key: string; undo: () => void; clear: () => void } | null = null;
 
@@ -238,7 +239,7 @@ const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
 
   const unclip = (rows: readonly Element[]) => {
     reclip();
-    const boxes = clippingBoxes(rows, list);
+    const boxes = clippingBoxes(rows, [list, ...props.docks ?? []]);
 
     unclipped = [...boxes].map(box => ({ box, overflow: box.style.overflow }));
 

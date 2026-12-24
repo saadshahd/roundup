@@ -1,9 +1,10 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpu_renderer::CursorStyle;
 use gpu_terminal_host::contract::Screen;
 
 use super::GhosttyBackend;
+use crate::cursor_blink::Surroundings;
 use crate::frame_bridge::FrameBridge;
 use crate::{EngineError, FrameSnapshot, theme};
 
@@ -13,7 +14,36 @@ impl GhosttyBackend {
         let snapshot = self
             .bridge
             .snapshot(self.view.terminal_mut(), &theme, &self.tracker)?;
-        Ok(self.unfocused_cursor_hollow(snapshot))
+        let mut snapshot = self.unattended_cursor_hollow(snapshot);
+        self.blink.running = self.attended()
+            && !self.surroundings.reduce_motion
+            && snapshot.cursor.visible
+            && self.bridge.cursor_blinks();
+        if self.blink.running {
+            snapshot.cursor.visible = self.blink.lit(Instant::now());
+        }
+        Ok(snapshot)
+    }
+
+    pub fn set_surroundings(&mut self, surroundings: Surroundings) {
+        if surroundings.window_active && !self.surroundings.window_active {
+            self.blink.restart(Instant::now());
+        }
+        self.surroundings = surroundings;
+    }
+
+    pub fn keep_cursor_lit(&mut self) -> bool {
+        self.blink.restart(Instant::now())
+    }
+
+    #[must_use]
+    pub fn redraw_in(&self) -> Option<Duration> {
+        let blink = self.blink.next_change(Instant::now());
+        self.hold_left().into_iter().chain(blink).min()
+    }
+
+    fn attended(&self) -> bool {
+        self.focused && self.surroundings.window_active
     }
 
     #[must_use]
@@ -33,8 +63,8 @@ impl GhosttyBackend {
         )
     }
 
-    fn unfocused_cursor_hollow(&self, mut snapshot: FrameSnapshot) -> FrameSnapshot {
-        if !self.focused {
+    fn unattended_cursor_hollow(&self, mut snapshot: FrameSnapshot) -> FrameSnapshot {
+        if !self.attended() {
             snapshot.cursor.style = CursorStyle::Hollow;
         }
         snapshot
@@ -46,7 +76,7 @@ impl GhosttyBackend {
     ) -> Result<FrameSnapshot, EngineError> {
         let theme = theme::renderer_theme(&self.theme);
         let snapshot = bridge.snapshot(self.view.terminal_mut(), &theme, &self.tracker)?;
-        Ok(self.unfocused_cursor_hollow(snapshot))
+        Ok(self.unattended_cursor_hollow(snapshot))
     }
 
     pub(crate) fn frame_with_gutter(
@@ -56,6 +86,6 @@ impl GhosttyBackend {
         let theme = theme::renderer_theme(&self.theme);
         let snapshot =
             bridge.snapshot_with_gutter(self.view.terminal_mut(), &theme, &self.tracker)?;
-        Ok(self.unfocused_cursor_hollow(snapshot))
+        Ok(self.unattended_cursor_hollow(snapshot))
     }
 }
