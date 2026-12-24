@@ -8,7 +8,7 @@ const running = "Running";
 
 const failed = "Failed";
 
-const word = { name: "Name", ask: "Ask", terminal: "Terminal", done: "Done", text: "Text", pad: "Pad", todo: "Todo", agent: "Agent", search: "Search", title: "Title", start: "Start", retry: "Retry", copied: "Copied", assign: "Assign", stop: "Stop", error: "Error", bench: "Bench", firstPrompt: "First prompt", newMode: "New Mode", todos: "Todos", pads: "Pads", workstream: "Workstream", githubCi: "GitHub CI", thisMac: "This Mac" } as const;
+export const word = { name: "Name", ask: "Ask", terminal: "Terminal", done: "Done", text: "Text", pad: "Pad", todo: "Todo", agent: "Agent", search: "Search", title: "Title", start: "Start", retry: "Retry", copied: "Copied", assign: "Assign", stop: "Stop", error: "Error", bench: "Bench", firstPrompt: "First prompt", newMode: "New Mode", todos: "Todos", pads: "Pads", workstream: "Workstream", githubCi: "GitHub CI", thisMac: "This Mac" } as const;
 
 
 export const clockTime = new Intl.DateTimeFormat("en-GB", {
@@ -44,8 +44,6 @@ export const copy = {
   githubCi: word.githubCi,
   thisMac: word.thisMac,
   you: "You",
-  agent: word.agent,
-  search: word.search,
   removed: "Removed",
   agents: `${word.agent}s`,
   defaultChoice: "Default",

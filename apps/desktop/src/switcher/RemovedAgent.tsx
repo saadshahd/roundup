@@ -26,7 +26,7 @@ export const RemovedAgent = (props: { id: string; said: number | null }) => {
       <p class="removed-agent-when">{agent.removed_at === undefined ? copy.removed : copy.removedAgo(railAge(agent.removed_at, now()))}</p>
       <p class="removed-agent-words" dir="auto">{agent.ask}</p>
       <Show when={agent.done}>{done => <p class="removed-agent-words" dir="auto">{copy.doneWhen(done())}</p>}</Show>
-      <Show when={message}>{said => <><p class="removed-agent-words" aria-hidden="true">───</p><p class="removed-agent-words" dir="auto">{said().body}</p></>}</Show>
+      <Show when={message}>{said => <><p class="removed-agent-words" aria-hidden="true">{copy.askDivider}</p><p class="removed-agent-words" dir="auto">{said().body}</p></>}</Show>
     </article>
   )}</OpenItem>;
 };

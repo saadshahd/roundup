@@ -28,16 +28,12 @@ const wordOf = (row: Row): string => {
   }
 };
 
-const iconOf = (row: Row): IconName | null => {
-  if (row.kind !== "thing") return ({ gone: "bot", make: "plus", retry: "x" } as const)[row.kind];
+const ICONS = { gone: "bot", make: "plus", retry: "x", node: null, terminal: "terminal", pad: PAD_ICON, action: "right", user: "right" } as const;
 
-  switch (row.thing.kind) {
-    case "node": return null;
-    case "terminal": return "terminal";
-    case "todo": return row.thing.done ? "square-check" : "square";
-    case "pad": return PAD_ICON;
-    case "action": case "user": return "right";
-  }
+const iconOf = (row: Row): IconName | null => {
+  if (row.kind !== "thing") return ICONS[row.kind];
+
+  return row.thing.kind === "todo" ? row.thing.done ? "square-check" : "square" : ICONS[row.thing.kind];
 };
 
 export const keysOf = (action: CapturedAction) => action.value.startsWith("action:leader") ? action.keys : CHORD_ROWS.find(row => row.name === action.name)?.keys ?? action.keys;

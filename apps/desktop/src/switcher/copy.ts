@@ -1,4 +1,4 @@
-import { copy as sharedCopy } from "../sharedCopy";
+import { copy as sharedCopy, word } from "../sharedCopy";
 
 export const copy = {
   copying: sharedCopy.copying,
@@ -16,7 +16,7 @@ export const copy = {
   footerRecord: "Set key",
   pressAKey: sharedCopy.pressAKey,
   switchProject: sharedCopy.switchProject,
-  search: sharedCopy.search,
+  search: word.search,
   discarding: sharedCopy.discarding,
   firstFound: (count: number) => `First ${count}`,
   searchFailed: "Search failed",
@@ -24,8 +24,9 @@ export const copy = {
   ended: "Ended",
   removed: sharedCopy.removed,
   removedAgo: (age: string) => `Removed ${age} ago`,
+  askDivider: "───",
   doneWhen: (done: string) => `Done when: ${done}`,
-  kindAgent: sharedCopy.agent,
+  kindAgent: word.agent,
   kindWorkstream: sharedCopy.workstream,
   kindTerminal: sharedCopy.terminal,
   kindAction: "Action",
