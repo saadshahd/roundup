@@ -21,6 +21,7 @@
   --button-accent-fill: #b23300;
   --extension-mark: #0c66e4;
   --extension-mark-ink: #ffffff;
+  --extension-card-hover: color-mix(in srgb, var(--surface), var(--text) 2%);
   --button-key-ink: #fbe2da;
   --text-selection: var(--button-accent-fill);
   --text-selection-ink: var(--button-accent-ink);
