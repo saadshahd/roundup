@@ -89,7 +89,7 @@ export const createClearDone = (context: Context) => {
 
   const close = () => { reading += 1; setOpen(null); };
 
-  const confirm = async (id: string, result: ClearFinished) => {
+  const run = async (id: string, result: ClearFinished) => {
     const ids = result.cleared.map(item => item.id);
     const lift = context.rail.hide(ids);
     const wasSelected = ids.includes(context.rail.selected() ?? "");
@@ -118,6 +118,8 @@ export const createClearDone = (context: Context) => {
       icons.get(id)?.focus();
     }
   };
+
+  const confirm = (id: string, result: ClearFinished): void => { void run(id, result); };
 
   return { open, offered, request: begin, close, preview, candidates, confirm, icons };
 };
@@ -163,7 +165,7 @@ const Card = (props: { id: string; clear: ClearDone; primary: (element: HTMLElem
       <button type="button" data-button="quiet" onClick={() => { props.clear.close(); setTimeout(() => props.clear.icons.get(props.id)?.focus(), 0); }}>{copy.keep}</button>
       <button type="button" data-button="primary" ref={props.primary} aria-disabled={ready() ? undefined : "true"} onClick={() => { const result = read();
 
- if (result && ready()) { dismiss?.(); void props.clear.confirm(props.id, result); } }}>{copy.clearConfirm(count())}</button>
+ if (result && ready()) { dismiss?.(); props.clear.confirm(props.id, result); } }}>{copy.clearConfirm(count())}</button>
     </div>
   </>;
 };
