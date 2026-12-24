@@ -19,6 +19,7 @@ import type { DrawerState } from "../drawer/drawer";
 import { createPadCentre, type PadCentreState } from "../drawer/padCentreState";
 import { createWorktreeState } from "./worktrees";
 import { createAgentLoads } from "./agentLoads";
+import { createMacLoad } from "./overload";
 import { createChangePlaces } from "./changePlaces";
 import { createLinkSets } from "./linkSets";
 import { createMadeItems } from "./madeItems";
@@ -121,6 +122,7 @@ export type ConnectedProject = ProjectView & {
   rail: RailState;
   removalFailures: ReturnType<typeof createRemovalFailures>;
   loads: ReturnType<typeof createAgentLoads>;
+  macLoad: ReturnType<typeof createMacLoad>;
   panels: Panels;
   held: ReturnType<typeof createHeld>;
   unseen: UnseenState;
@@ -156,7 +158,7 @@ const reads = new Set<RpcMethodName>([
   "todo.unread", "todo.refs", "todo.deletion", "pad.list", "pad.read", "pad.getDeletion",
   "agent.worktreeState", "machine.list", "agent.changedFiles", "agent.callPaths", "agent.ownedChanges", "agent.dir", "agent.remoteMain", "agent.compareFile", "agent.spawnPrompt",
   "agent.links", "agent.made", "agent.instructions", "agent.context", "agent.brief", "agent.skills", "agent.digest", "agent.extras",
-  "project.get", "project.resources", "models.list", "import.list", "project.importDiscover",
+  "project.get", "project.resources", "mac.load", "agent.loads", "models.list", "import.list", "project.importDiscover",
   "message.get", "message.list", "message.reconcileWork",
   "route.list", "ask.list",
   "deliverable.list", "deliverable.get", "deliverable.resolve", "link.read",
@@ -328,7 +330,7 @@ export const connectProject = async (
     return node && isDoor(node) ? node.name : null;
   };
 
-  return { ...projectView, project, drafts, app, events, rail, removalFailures: inChildren(() => createRemovalFailures(events)), loads: inChildren(() => createAgentLoads(events)), panels: inChildren(() => createPanels(app, events)), held, terminalScheme, unseen, queue, continuation, importing, worktrees: createWorktreeState(app, rail, events, daemonExit), links: inChildren(() => createLinkSets(app, events, daemonExit)), made: inChildren(() => createMadeItems(app, events, daemonExit)), owned: inChildren(() => createOwnedChanges(app, events, daemonExit)), changePlaces: createChangePlaces(), machines: createMachines(app, now, daemonExit), phone: inChildren(() => createPhoneView(app, events, daemonExit)), refused: inChildren(() => createRefused(app, events, daemonExit)), drawer: createDrawer(), padCentre: createPadCentre(selectedDoorName, events), asks, routing, settingsView: drafts.settingsView, notes: createNoteQueue(app, events, daemonExit), reducedMotion, now, contractNotice, daemonExit, stopTerminalScheme: () => { stopped = true; stopChildren(); terminalScheme.stop(); } };
+  return { ...projectView, project, drafts, app, events, rail, removalFailures: inChildren(() => createRemovalFailures(events)), loads: inChildren(() => createAgentLoads(app, events)), macLoad: inChildren(() => createMacLoad(app, events, daemonExit)), panels: inChildren(() => createPanels(app, events)), held, terminalScheme, unseen, queue, continuation, importing, worktrees: createWorktreeState(app, rail, events, daemonExit), links: inChildren(() => createLinkSets(app, events, daemonExit)), made: inChildren(() => createMadeItems(app, events, daemonExit)), owned: inChildren(() => createOwnedChanges(app, events, daemonExit)), changePlaces: createChangePlaces(), machines: createMachines(app, now, daemonExit), phone: inChildren(() => createPhoneView(app, events, daemonExit)), refused: inChildren(() => createRefused(app, events, daemonExit)), drawer: createDrawer(), padCentre: createPadCentre(selectedDoorName, events), asks, routing, settingsView: drafts.settingsView, notes: createNoteQueue(app, events, daemonExit), reducedMotion, now, contractNotice, daemonExit, stopTerminalScheme: () => { stopped = true; stopChildren(); terminalScheme.stop(); } };
 };
 
 export const ProjectDraftsContext = createContext<ReturnType<typeof createProjectDrafts> | null>(null);

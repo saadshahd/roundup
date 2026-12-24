@@ -12,6 +12,7 @@ import { ariaChord, CHORDS } from "../keys/chords";
 import { activationSource } from "../keys/registry";
 import { useConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
+import { OverloadNotice } from "./OverloadNotice";
 import { RefusedLine } from "./RefusedLine";
 import { plainFailure } from "../app/refusalCopy";
 import { Menu } from "../ui/Menu";
@@ -170,6 +171,7 @@ export const RailFooter = (props: {
             </Menu.Content>
           </Menu.Root>
           <StateMark text={props.asking() ? copy.askingTheDoor : drafts.list().some(entry => entry.destination.surface.startsWith("rail-") && entry.status === "unknown") ? copy.railDraftUnknown(project.name) : null} />
+          <OverloadNotice side="top" after={() => footer?.querySelector<HTMLElement>('.rail-actions [data-button="add"]')} />
         </div>
       </div>
   );

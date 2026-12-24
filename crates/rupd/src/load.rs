@@ -10,8 +10,9 @@ use contracts::project::{
     AgentLoad, FseventsdBlame, LoadLevel, LoadProgram, ResourcesChangedEvent,
 };
 
-use crate::Daemon;
 use crate::churn::{DirCounts, churn_until};
+use crate::{Conn, Daemon};
+use rpc::RpcError;
 
 const READ_EVERY: Duration = Duration::from_secs(5);
 const HIGH_CORES: f64 = 0.5;
@@ -45,12 +46,17 @@ pub(crate) struct Scanned {
 }
 
 pub(crate) trait Machine: Send {
+    fn read(&mut self) -> Option<(f64, f64)>;
     fn load(&mut self) -> Option<f64>;
     fn cores(&self) -> usize;
     fn scan(&mut self) -> Vec<Scanned>;
     fn footprint(&mut self, pid: u32) -> Option<u64>;
     fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, DirCounts>;
     fn forget(&mut self);
+}
+
+fn cores() -> usize {
+    std::thread::available_parallelism().map_or(1, usize::from)
 }
 
 pub(crate) fn loads(
@@ -368,6 +374,7 @@ struct LiveMachine {
     changed: HashMap<PathBuf, SystemTime>,
     churned: Option<Instant>,
     churn_cache: HashMap<PathBuf, DirCounts>,
+    one: Option<f64>,
 }
 
 impl LiveMachine {
@@ -384,17 +391,24 @@ impl LiveMachine {
             changed: HashMap::new(),
             churned: None,
             churn_cache: HashMap::new(),
+            one: None,
         }
     }
 }
 
 impl Machine for LiveMachine {
+    fn read(&mut self) -> Option<(f64, f64)> {
+        let average = sysinfo::System::load_average();
+        self.one = Some(average.one).filter(|load| *load >= 0.0);
+        self.one.map(|one| (one, average.five.max(0.0)))
+    }
+
     fn load(&mut self) -> Option<f64> {
-        Some(sysinfo::System::load_average().one).filter(|load| *load >= 0.0)
+        self.one
     }
 
     fn cores(&self) -> usize {
-        std::thread::available_parallelism().map_or(1, usize::from)
+        cores()
     }
 
     fn scan(&mut self) -> Vec<Scanned> {
@@ -539,13 +553,23 @@ impl Daemon {
                 };
                 let machine = Arc::clone(&machine);
                 let read = Arc::clone(&daemon);
-                let Ok(now) = tokio::task::spawn_blocking(move || {
-                    loads(&mut *machine.lock(), || read.load_owners())
+                let Ok((averages, now)) = tokio::task::spawn_blocking(move || {
+                    let mut machine = machine.lock();
+                    let averages = machine.read();
+                    (averages, loads(&mut *machine, || read.load_owners()))
                 })
                 .await
                 else {
                     break;
                 };
+                if let Some((one, five)) = averages
+                    && let Some(mac) = daemon.resources.set_mac(one, five, cores())
+                {
+                    daemon.bus.emit(
+                        contracts::Actor::daemon(),
+                        contracts::EventData::MacLoadChanged(mac),
+                    );
+                }
                 for id in daemon.resources.set_loads(now) {
                     daemon
                         .bus
@@ -585,6 +609,22 @@ impl Daemon {
             .collect()
     }
 
+    pub(crate) async fn mac_load(
+        &self,
+        _conn: &mut Conn,
+        _params: (),
+    ) -> Result<Option<contracts::project::MacLoad>, RpcError> {
+        Ok(self.resources.mac_load())
+    }
+
+    pub(crate) async fn agent_loads(
+        &self,
+        _conn: &mut Conn,
+        _params: (),
+    ) -> Result<Vec<ResourcesChangedEvent>, RpcError> {
+        Ok(self.resources.all_loads())
+    }
+
     pub(crate) fn resources_changed(&self, id: String) -> contracts::EventData {
         let load = self.resources.load_of(&id);
         contracts::EventData::AgentResourcesChanged(ResourcesChangedEvent { id, load })
@@ -606,6 +646,10 @@ mod tests {
     }
 
     impl Machine for FakeMachine {
+        fn read(&mut self) -> Option<(f64, f64)> {
+            Some((self.load, self.load))
+        }
+
         fn load(&mut self) -> Option<f64> {
             Some(self.load)
         }
@@ -922,5 +966,24 @@ mod tests {
         assert_eq!(top_memory("MEM\n83G\n"), Some(83 << 30));
         assert_eq!(top_memory("MEM\n512M+\n"), Some(512 << 20));
         assert_eq!(top_memory("MEM\n"), None);
+    }
+
+    #[test]
+    fn ovl1_agent_loads_lists_every_loading_agent() {
+        let sampler = crate::resources::Sampler::default();
+        assert!(sampler.all_loads().is_empty());
+        let load = contracts::project::AgentLoad {
+            level: contracts::project::LoadLevel::High,
+            cores: 0.6,
+            top: Vec::new(),
+            written_bytes_per_sec: 0,
+            fseventsd: None,
+        };
+        sampler.set_loads(HashMap::from([
+            ("b".into(), load.clone()),
+            ("a".into(), load),
+        ]));
+        let ids: Vec<String> = sampler.all_loads().into_iter().map(|e| e.id).collect();
+        assert_eq!(ids, ["a", "b"]);
     }
 }

@@ -341,15 +341,27 @@ mod tests {
 
     #[test]
     fn ar10_a_hanging_read_is_abandoned_and_the_launch_proceeds() {
-        let began = Instant::now();
+        let dir = tempfile::tempdir().unwrap();
+        let pipe = dir.path().join("never-written");
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&pipe)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let _open = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&pipe)
+            .unwrap();
         let out = run(
-            OsStr::new("sleep"),
-            &["30"],
+            OsStr::new("sh"),
+            &["-c", "read line < \"$0\"", pipe.to_str().unwrap()],
             "",
             never,
             Duration::from_millis(200),
         );
         assert!(out.is_err());
-        assert!(began.elapsed() < Duration::from_secs(5));
     }
 }

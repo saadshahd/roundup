@@ -10,7 +10,7 @@ import type { FakeApp } from "../testing/fakeApp";
 
 export const path = (name: string): string => `/Users/me/${name}`;
 
-export const renderTabs = (trees: Record<string, RailNode[]>, keepStorage = false, clock = () => 0, stopped: readonly string[] = []) => {
+export const renderTabs = (trees: Record<string, RailNode[]>, keepStorage = false, clock = () => 0, stopped: readonly string[] = [], preset?: (app: FakeApp) => void) => {
   if (!keepStorage) window.localStorage.clear();
   useBrowserStorage(window.localStorage);
 
@@ -30,13 +30,15 @@ export const renderTabs = (trees: Record<string, RailNode[]>, keepStorage = fals
     daemon.handlers["terminal.list"] = () => [];
   }
 
+  preset?.(app);
+
   const view = render(() => <App app={app} reducedMotion={() => false} clock={clock} createEmulator={fakeEmulators().factory} />);
 
   return { app, view };
 };
 
-export const openTabs = async (trees: Record<string, RailNode[]>, keepStorage = false, clock?: () => number, stopped: readonly string[] = []) => {
-  const opened = renderTabs(trees, keepStorage, clock, stopped);
+export const openTabs = async (trees: Record<string, RailNode[]>, keepStorage = false, clock?: () => number, stopped: readonly string[] = [], preset?: (app: FakeApp) => void) => {
+  const opened = renderTabs(trees, keepStorage, clock, stopped, preset);
 
   await waitFor(() => expect(projectTabs().map((tab) => tab.getAttribute("aria-busy"))).toEqual(Object.keys(trees).map(() => "false")));
 

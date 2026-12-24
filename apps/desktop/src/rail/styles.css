@@ -22,6 +22,19 @@
 
 .rail-actions .state-mark { margin-inline-start: var(--space-3); }
 
+.overload-mark { color: var(--amber); }
+.rail-actions .overload-mark { margin-inline-start: auto; margin-inline-end: 0; }
+.overload-card { width: calc(var(--space-6) * 9); }
+.overload-head { display: grid; gap: var(--space-1); padding: var(--space-2); }
+.overload-head :is(h2, p) { margin: 0; }
+.overload-head h2 { font-size: var(--text-body); font-weight: 500; }
+.overload-head p, .overload-project { color: var(--grey); }
+.overload-name { display: flex; gap: var(--space-2); min-width: 0; white-space: nowrap; }
+.overload-agent { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.overload-project { flex: none; }
+.overload-end { grid-column: 3; color: var(--grey); font-variant-numeric: tabular-nums; }
+.app-menu.overload-card [data-slot="menu-group-label"] { padding: var(--space-1) var(--space-2); color: var(--grey); font-size: var(--text-caption); }
+
 .rail-create-menu[data-pointer] {
   transform-origin: var(--transform-origin);
   transition: opacity var(--duration-reduced) var(--easing-out), transform var(--duration-reduced) var(--easing-out);
