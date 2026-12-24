@@ -144,6 +144,14 @@ impl Shared {
                 _ => return None,
             }
         }
+        let received = self
+            .events
+            .inbox
+            .transcript(id)
+            .is_some_and(|path| crate::claude_code::inbox::enqueued(&path, text));
+        if received {
+            return None;
+        }
         if let Err(err) = self.observe(Actor::daemon(), id, attempt, Observation::Silent) {
             log::warn!("agents: {id} kept its Message-started Status: {err}");
         }

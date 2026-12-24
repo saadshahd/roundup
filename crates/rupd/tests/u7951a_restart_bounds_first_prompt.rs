@@ -233,6 +233,27 @@ fn late_claude(project: &Path) {
     std::fs::write(path, fake).unwrap();
 }
 
+fn quiet_claude(project: &Path) {
+    idle_claude(project);
+    std::fs::write(project.join("first-note-grace-ms"), "600").unwrap();
+    let path = project.join("claude");
+    let mut fake = std::fs::read_to_string(&path).unwrap();
+    for (from, to) in [
+        (
+            "        seen.add(msg['msg_id'])\n",
+            "        seen.add(msg['msg_id'])\n        open(transcript, 'a').write(json.dumps({'type': 'queue-operation', 'operation': 'enqueue', 'content': msg['message']['content']}) + '\\n')\n        time.sleep(1.0)\n        hook('UserPromptSubmit', {'prompt': line})\n        open('submitted-' + agent + '.log', 'a').write(line.replace('\\n', ' ') + '\\n')\n",
+        ),
+        (
+            "hook('SessionStart', {'session_id'",
+            "hook('SessionStart', {'transcript_path': os.path.join(os.getcwd(), 'transcript-' + settings['hooks']['Stop'][0]['hooks'][0]['command'].split()[-1].strip(\"'\") + '.jsonl'), 'session_id'",
+        ),
+    ] {
+        assert_eq!(fake.matches(from).count(), 1, "the fake changed: {from:?}");
+        fake = fake.replace(from, to);
+    }
+    std::fs::write(path, fake).unwrap();
+}
+
 fn deaf_until_its_first_turn(project: &Path) {
     idle_claude(project);
     std::fs::write(project.join("channel-deadline-ms"), "100").unwrap();
@@ -394,6 +415,13 @@ async fn u9571e_a_note_read_after_the_grace_takes_one_turn() {
     let run = child_run::Run::start_with(late_claude).await;
     let node = spawn(&run.user, run.dir.path(), "late", "Do the thing").await;
     tokio::time::sleep(Duration::from_secs(3)).await;
+    one_turn(&run, &node, "Do the thing").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn u9571e_a_quiet_agent_holding_the_note_takes_one_turn() {
+    let run = child_run::Run::start_with(quiet_claude).await;
+    let node = spawn(&run.user, run.dir.path(), "quiet", "Do the thing").await;
     one_turn(&run, &node, "Do the thing").await;
 }
 
