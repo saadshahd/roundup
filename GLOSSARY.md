@@ -523,7 +523,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Code term | User label | Avoid |
 |---|---|---|
 | PR watch (`pr_watch`, `PrWatch`: the Project's record of an open PR, its owner Agent and the last state noted) | none | — |
-| PR need (`RailNode.pr_need`, `PrNeed`: the Rail row's word for a PR that needs its owner) | PR conflicts, PR behind, PR checks failed | — |
+| PR need (`RailNode.pr_need`, `PrNeed`: the Rail row's word for a PR that needs its owner) | Has conflicts, Behind its Base, Checks failed | — |
 | CI loopback (`ci_loopback`, `Attempts`, `Outcome`, `Step`, `PrReader`: a watched PR's finished required checks, the count of failing heads and the conditional reader; three failing heads stop the notes) | PR checks failed | — |
 | Ask (`ask::Ask`, `Asks`, `SendParams`, `PickParams`) | same | — |
 | Ask submission (`AskSubmission`, `submission`) | same | — |
