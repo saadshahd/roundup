@@ -98,7 +98,7 @@ const key = (key: string, extra: KeyboardEventInit = {}) => fireEvent.keyDown(do
 
 it.each(["pointer", "enter"])("u5742c_switcher_choice_focuses_terminal_%s", async choice => {
   const m = await mount();
-  key("p", { metaKey: true, shiftKey: true });
+  key("f", { metaKey: true });
   const field = await screen.findByRole("combobox");
   await waitFor(() => expect(document.activeElement).toBe(field));
   fireEvent.input(field, { target: { value: "ann" } });
@@ -191,7 +191,7 @@ it.each(["click", "enter", "switcher", "native-alert"])("u5742d_choice_readiness
   else if (path === "enter") { row("dee").focus(); key("Enter"); }
   else if (path === "native-alert") m.root.clickStateAlert("dee");
   else {
-    key("p", { metaKey: true, shiftKey: true });
+    key("f", { metaKey: true });
     const field = await screen.findByRole("combobox");
     await waitFor(() => expect(document.activeElement).toBe(field));
     fireEvent.input(field, { target: { value: "dee" } });

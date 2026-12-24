@@ -43,7 +43,7 @@ it("gt4c_find_larger_and_reset_act_from_the_native_surface_focus_target", async 
   const before = writes();
 
 
-  expect(bubbleChord("f", {}, target).defaultPrevented).toBe(true);
+  expect(bubbleChord("f", { altKey: true }, target).defaultPrevented).toBe(true);
 
   const find = await waitFor(() => {
     const input = document.querySelector<HTMLInputElement>('input[aria-label="Find in Terminal"]');

@@ -9,6 +9,10 @@ type Wait = "stop" | "error" | "ask" | "permission";
 
 const KINDS: Wait[] = ["stop", "error", "ask", "permission"];
 
+const ASKS: Wait[] = ["ask", "permission"];
+
+const REPLIES: Wait[] = ["stop", "error"];
+
 const cleared = (wait: Wait) => wait === "stop" || wait === "error";
 
 let revision = 1;
@@ -21,6 +25,12 @@ const waiting = (wait: Wait): RailNode => {
     : { kind: "needs-you" as const, label: wait === "stop" ? "asks: Ship it?" : "Allow it?", since: revision, finished: "0", waiting: { weight: "quick" as const, stop: wait === "stop", ask: wait === "stop" ? "Ship it?" : "Allow it?" } };
 
   return agent("a", status.kind, status.label, { terminal_id: "t-a", attempt: "1", status_revision: String(revision), status });
+};
+
+const resumed = (): RailNode => {
+  revision += 1;
+
+  return agent("a", "working", "resumed", { terminal_id: "t-a", attempt: "1", status_revision: String(revision), status: { kind: "working", label: "resumed", since: revision, finished: "0" } });
 };
 
 const idle = (id: string) => agent(id, "working", "busy", { terminal_id: `t-${id}` });
@@ -172,5 +182,55 @@ describe("qc8 one table proves every wait kind against every event", () => {
     cleanup();
     await mount(true, [item, idle("b")]);
     await settle(!quick, false);
+  });
+
+  it.each(ASKS)("qc8 row answer: %s clears with its card", async (wait) => {
+    const { app } = await mount();
+
+    fireEvent.click(row("a"));
+    await put(app, [waiting(wait), idle("b")]);
+    await settle(true, true);
+
+    await put(app, [resumed(), idle("b")]);
+    await settle(false, false);
+  });
+
+  it.each(ASKS)("qc8 row Esc or No: %s clears with its card, the same status change as row answer", async (wait) => {
+    const { app } = await mount();
+
+    fireEvent.click(row("a"));
+    await put(app, [waiting(wait), idle("b")]);
+    await settle(true, true);
+
+    await put(app, [resumed(), idle("b")]);
+    await settle(false, false);
+    fireEvent.click(row("b"));
+    await settle(false, false);
+  });
+
+  it.each(REPLIES)("qc8 row reply elsewhere: %s clears, the same status change as row answer", async (wait) => {
+    const { app } = await mount();
+
+    fireEvent.click(row("b"));
+    await put(app, [waiting(wait), idle("b")]);
+    await settle(true, false);
+
+    await put(app, [resumed(), idle("b")]);
+    await settle(false, false);
+  });
+
+  it.each(KINDS)("qc8 row stops, fails or asks again: %s after a clear is a new item", async (wait) => {
+    const quick = cleared(wait);
+    const { app } = await mount();
+
+    fireEvent.click(row("a"));
+    await put(app, [waiting(wait), idle("b")]);
+    await settle(!quick, !quick);
+
+    await put(app, [resumed(), idle("b")]);
+    await settle(false, false);
+
+    await put(app, [waiting(wait), idle("b")]);
+    await settle(!quick, !quick);
   });
 });

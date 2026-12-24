@@ -48,7 +48,7 @@ it("z3788a_find_steps_through_matches_and_returns_focus", async () => {
   const emulator = [...emulators.made.values()].find(candidate => candidate.host !== null)!;
   const target = screenTarget();
 
-  expect(press("f", { metaKey: true }, target).defaultPrevented).toBe(true);
+  expect(press("f", { altKey: true, metaKey: true }, target).defaultPrevented).toBe(true);
 
   const input = await waitFor(() => {
     const found = document.querySelector<HTMLInputElement>('input[aria-label="Find in Terminal"]');

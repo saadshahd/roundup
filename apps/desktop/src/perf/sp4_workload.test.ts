@@ -26,9 +26,9 @@ const fakeSwitcher = (values: string[]) => {
   const close = () => document.querySelector(".switcher")?.remove();
 
   const handler = (event: KeyboardEvent) => {
-    keys.push(event.code === "KeyP" && event.metaKey && event.shiftKey ? "open" : event.key);
+    keys.push(event.code === "KeyF" && event.metaKey && !event.shiftKey ? "open" : event.key);
 
-    if (event.code === "KeyP" && event.metaKey && event.shiftKey) {
+    if (event.code === "KeyF" && event.metaKey && !event.shiftKey) {
       document.body.insertAdjacentHTML("beforeend", `<div class="switcher"><input />${values.map((value) => `<div class="app-combobox-item" data-value="${value}"></div>`).join("")}</div>`);
       document.querySelector(".app-combobox-item")?.setAttribute("data-highlighted", "");
     } else if (event.key === "ArrowDown") {
@@ -125,7 +125,7 @@ const appSwitcher = (rows: string[], unshown: string[] = []) => {
   };
 
   const handler = (event: KeyboardEvent) => {
-    if (event.code === "KeyP" && event.metaKey && event.shiftKey) {
+    if (event.code === "KeyF" && event.metaKey && !event.shiftKey) {
       document.body.insertAdjacentHTML("beforeend", `<div class="switcher"><input />${order.map((value) => `<div class="app-combobox-item" data-value="${value}"></div>`).join("")}</div>`);
       document.querySelector<HTMLInputElement>(".switcher input")?.focus();
       (items().find((item) => item.getAttribute("data-value") === picked.at(-1)) ?? items()[0])?.setAttribute("data-highlighted", "");

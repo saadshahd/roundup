@@ -242,9 +242,18 @@ it("wrw6_stop_reaches_the_screen_in_one_frame_with_40_agents", async () => {
   const { row, ended } = await mount([ask], undefined, 40);
   const others = () => within(screen.getByRole("tree", { name: "Rail" })).getAllByText(/^other\d+$/).map(hit => hit.closest("[role=treeitem]"));
   const before = others();
+  const watcher = new MutationObserver(() => {});
 
+  before.forEach(each => each && watcher.observe(each, { subtree: true, childList: true, attributes: true, characterData: true }));
   fireEvent.click(stopOf(row(), "beta"));
   await waitFor(() => expect(ended()).toHaveLength(1));
+  await waitFor(() => expect(row().querySelector(".row-wait")).toBeNull());
+
+  const touched = watcher.takeRecords().length;
+
+  watcher.disconnect();
+  expect(touched).toBe(0);
+  expect(ended()).toHaveLength(1);
   expect(others().map((each, index) => each === before[index])).toEqual(Array(40).fill(true));
 });
 

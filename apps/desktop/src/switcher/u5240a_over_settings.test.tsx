@@ -12,7 +12,7 @@ const openOverSettings = async () => {
   await waitFor(() => expect(rowSelected("a1")).toBe("true"));
   fireEvent.keyDown(window, { key: ",", code: "Comma", metaKey: true });
   await screen.findByRole("region", { name: "Settings" });
-  switcherKey("P", { code: "KeyP", metaKey: true, shiftKey: true });
+  switcherKey("F", { code: "KeyF", metaKey: true });
   await waitFor(() => expect(document.activeElement).toBe(field()));
 };
 

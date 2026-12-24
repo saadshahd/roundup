@@ -28,7 +28,7 @@ const search = async (text: string) => {
 };
 
 const direct = (target: EventTarget = document.body, init: KeyboardEventInit = {}) =>
-  switcherKey("P", { metaKey: true, shiftKey: true, ...init }, target);
+  switcherKey("F", { metaKey: true, ...init }, target);
 
 const waitOpen = async () => {
   await waitFor(() => expect(field()).not.toBeNull());

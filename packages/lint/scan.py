@@ -227,6 +227,7 @@ def main():
     parser.add_argument('--record', action='store_true', help='print current inventory; never authorizes an exception')
     parser.add_argument('--measure', action='store_true', help='comments only: print the lines deleting every comment would shed')
     parser.add_argument('--list', metavar='FOLDER', help='comments only: print every comment under a folder')
+    parser.add_argument('--only', nargs='+', metavar='PATH', help='judge only these paths')
     args = parser.parse_args()
     root = args.root.resolve()
     if args.measure or args.list:
@@ -241,6 +242,8 @@ def main():
         print(json.dumps(actual, indent=2))
         return 0
     debt = load((root / DEBT).read_text())
+    if args.only:
+        actual, debt = ({section: [row for row in rows if row.get('path') in args.only] for section, rows in found.items()} for found in (actual, debt))
     base = run(['git', 'merge-base', 'HEAD', args.base], root).stdout.strip()
     names = run(['git', 'ls-tree', '--name-only', base, DEBT], root).stdout.strip()
     errors = []
