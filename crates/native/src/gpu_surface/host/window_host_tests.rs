@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::sync::{Arc, Mutex};
 
+use gpu_terminal_host::mac_keys::ReservedChord;
 use objc2::runtime::NSObjectProtocol;
 use objc2::{AllocAnyThread, DefinedClass, MainThreadOnly, define_class};
 use objc2_app_kit::{
@@ -10,16 +11,20 @@ use objc2_app_kit::{
 use objc2_foundation::{NSAttributedString, NSRange, NSString};
 
 use super::super::ime_view::NOT_FOUND;
-use super::super::{ImePreedit, MAC_KEYCODE_LEFT_ARROW, SurfaceInputEvent};
+use super::super::{ImePreedit, SurfaceInputEvent};
 use super::*;
 
 #[path = "window_host_ime_tests.rs"]
 pub(crate) mod ime;
+#[path = "window_host_key_tests.rs"]
+pub(crate) mod keys;
 
 #[derive(Default)]
 struct KeyWebviewState {
     chords: Cell<usize>,
 }
+
+const LEFT_ARROW: u16 = 123;
 
 define_class!(
     #[unsafe(super(NSView))]
@@ -61,8 +66,26 @@ fn make_key_event(
     chars_no_mods: &str,
     key_code: u16,
 ) -> Retained<NSEvent> {
-    let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+    key_event(
         NSEventType::KeyDown,
+        window_number,
+        flags,
+        (chars, chars_no_mods),
+        false,
+        key_code,
+    )
+}
+
+fn key_event(
+    kind: NSEventType,
+    window_number: isize,
+    flags: NSEventModifierFlags,
+    (chars, chars_no_mods): (&str, &str),
+    is_repeat: bool,
+    key_code: u16,
+) -> Retained<NSEvent> {
+    let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+        kind,
         NSPoint::ZERO,
         flags,
         0.0,
@@ -70,12 +93,12 @@ fn make_key_event(
         None,
         &NSString::from_str(chars),
         &NSString::from_str(chars_no_mods),
-        false,
+        is_repeat,
         key_code,
     );
     match event {
         Some(e) => e,
-        None => unreachable!("NSEvent::keyEventWithType always succeeds for valid KeyDown"),
+        None => unreachable!("NSEvent::keyEventWithType always succeeds for a key"),
     }
 }
 
@@ -401,13 +424,16 @@ pub(crate) fn gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview() {
         [SurfaceInputEvent::AppChord(key)] if key.key_code == 51 && key.modifiers.shift && key.modifiers.command
     ));
 
-    host.set_reserved_chords(vec![ReservedChord {
-        key: "y".to_owned(),
-        shift: true,
-        control: true,
-        option: false,
-        command: false,
-    }]);
+    host.set_reserved_keys(ReservedKeys {
+        next_key: false,
+        chords: vec![ReservedChord {
+            key: "KeyY".to_owned(),
+            shift: true,
+            control: true,
+            option: false,
+            command: false,
+        }],
+    });
     let ctrl_shift_y = make_key_event(
         window.windowNumber(),
         NSEventModifierFlags::Control | NSEventModifierFlags::Shift,
@@ -463,90 +489,8 @@ pub(super) fn attach_recording_host(
         Err(err) => unreachable!("attach failed: {err}"),
     };
     assert!(host.set_focused(true).unwrap_or(false));
+    take_with(&events, || {});
     (host, webview, events)
-}
-
-pub(crate) fn gt4a_dead_key_marks_then_commits_the_accented_character_once() {
-    let Some(mtm) = MainThreadMarker::new() else {
-        unreachable!("main-thread test harness");
-    };
-    let window = test_window(mtm, 800.0, 600.0);
-    let (host, _webview, events) = attach_recording_host(mtm, &window);
-
-    let key = |code: u16, flags: NSEventModifierFlags, chars: &str, no_mods: &str| {
-        take_with(&events, || {
-            let ev = make_key_event(window.windowNumber(), flags, chars, no_mods, code);
-            host.view.keyDown(&ev);
-        })
-    };
-
-    let marked = key(14, NSEventModifierFlags::Option, "\u{b4}", "e");
-    assert!(host.view.hasMarkedText());
-    assert!(matches!(
-        marked.as_slice(),
-        [SurfaceInputEvent::ImePreedit(preedit)] if preedit.text == "\u{b4}"
-    ));
-    assert!(
-        !marked
-            .iter()
-            .any(|ev| matches!(ev, SurfaceInputEvent::KeyDown(_)))
-    );
-
-    let after = key(14, NSEventModifierFlags::empty(), "e", "e");
-    assert!(!host.view.hasMarkedText());
-    assert_eq!(
-        after
-            .iter()
-            .filter(|ev| matches!(ev, SurfaceInputEvent::TextCommit { text } if text == "\u{e9}"))
-            .count(),
-        1
-    );
-    assert!(
-        !after
-            .iter()
-            .any(|ev| matches!(ev, SurfaceInputEvent::KeyDown(_)))
-    );
-
-    let opt_b = key(11, NSEventModifierFlags::Option, "\u{222b}", "b");
-    assert!(matches!(
-        opt_b.as_slice(),
-        [SurfaceInputEvent::KeyDown(k)] if k.committed_text.as_deref() == Some("\u{222b}")
-    ));
-
-    let opt_left = key(123, NSEventModifierFlags::Option, "\u{f702}", "\u{f702}");
-    assert!(matches!(
-        opt_left.as_slice(),
-        [SurfaceInputEvent::KeyDown(k)] if k.key_code == 123 && k.modifiers.option && k.committed_text.is_none()
-    ));
-}
-
-pub(crate) fn gt4b_cmd_f_equals_and_zero_reach_the_webview_as_one_app_chord_each() {
-    let Some(mtm) = MainThreadMarker::new() else {
-        unreachable!("main-thread test harness");
-    };
-    let window = test_window(mtm, 800.0, 600.0);
-    let (host, webview, events) = attach_recording_host(mtm, &window);
-
-    for (code, key) in [(3_u16, "f"), (24, "="), (29, "0")] {
-        let recorded = take_with(&events, || {
-            let ev = make_key_event(
-                window.windowNumber(),
-                NSEventModifierFlags::Command,
-                key,
-                key,
-                code,
-            );
-            assert!(host.view.performKeyEquivalent(&ev));
-        });
-        assert!(
-            matches!(
-                recorded.as_slice(),
-                [SurfaceInputEvent::AppChord(chord)] if chord.key_code == code && chord.modifiers.command
-            ),
-            "Cmd+{key} is exactly one AppChord and no KeyDown"
-        );
-    }
-    assert_eq!(webview.ivars().chords.get(), 0);
 }
 
 pub(super) fn take_with<T>(
@@ -670,7 +614,7 @@ pub(crate) fn p2_ime_marked_text_cursor_rect_and_focus_handoff() {
         NSEventModifierFlags::Command,
         "",
         "",
-        MAC_KEYCODE_LEFT_ARROW,
+        LEFT_ARROW,
     );
     assert!(
         host.view.performKeyEquivalent(&cmd_left),
@@ -705,7 +649,7 @@ pub(crate) fn p2_ime_marked_text_cursor_rect_and_focus_handoff() {
     );
     assert!(recorded.iter().any(|ev| matches!(
         ev,
-        SurfaceInputEvent::KeyDown(k) if k.key_code == MAC_KEYCODE_LEFT_ARROW
+        SurfaceInputEvent::KeyDown(k) if k.key_code == LEFT_ARROW
     )));
     assert!(recorded.contains(&SurfaceInputEvent::FocusChanged { focused: false }));
 }

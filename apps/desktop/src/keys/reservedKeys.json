@@ -1,0 +1,226 @@
+[
+  {
+    "key": "KeyN",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyN",
+    "shift": true,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyN",
+    "shift": false,
+    "control": false,
+    "option": true,
+    "command": true
+  },
+  {
+    "key": "KeyM",
+    "shift": true,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyT",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyT",
+    "shift": true,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyK",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyP",
+    "shift": true,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyF",
+    "shift": true,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyJ",
+    "shift": true,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyT",
+    "shift": false,
+    "control": false,
+    "option": true,
+    "command": true
+  },
+  {
+    "key": "KeyB",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "Backspace",
+    "shift": true,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyG",
+    "shift": true,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyS",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "Slash",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "Equal",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "Minus",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "Digit0",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyB",
+    "shift": true,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "Digit8",
+    "shift": false,
+    "control": false,
+    "option": true,
+    "command": true
+  },
+  {
+    "key": "Digit7",
+    "shift": false,
+    "control": false,
+    "option": true,
+    "command": true
+  },
+  {
+    "key": "KeyC",
+    "shift": false,
+    "control": false,
+    "option": true,
+    "command": true
+  },
+  {
+    "key": "KeyI",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyE",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyF",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyR",
+    "shift": false,
+    "control": false,
+    "option": true,
+    "command": true
+  },
+  {
+    "key": "KeyZ",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyZ",
+    "shift": true,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "Comma",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "BracketRight",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  },
+  {
+    "key": "KeyO",
+    "shift": false,
+    "control": false,
+    "option": false,
+    "command": true
+  }
+]

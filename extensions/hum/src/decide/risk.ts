@@ -8,6 +8,7 @@ const OWN_PATHS = [".hum/**", "adapters/**", ".github/workflows/**", ".claude/**
 const Change = z
 	.object({
 		paths: z.array(z.string().min(1)).readonly(),
+		files: z.array(z.object({ path: z.string().min(1), added: z.int().nonnegative(), removed: z.int().nonnegative() }).readonly()).readonly().optional(),
 		size: z.int().nonnegative(),
 		loosened: z.boolean(),
 		pinChanged: z.boolean(),

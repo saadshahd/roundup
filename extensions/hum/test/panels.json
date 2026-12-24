@@ -54,18 +54,6 @@
         "kind": "heading",
         "text": "#1 Todo 1"
       },
-      "wait-1-cause": {
-        "kind": "sentence",
-        "parts": [
-          {
-            "text": "Conflict with main in "
-          },
-          {
-            "text": "a.md",
-            "mono": true
-          }
-        ]
-      },
       "wait-1-track": {
         "kind": "step-track",
         "steps": [
@@ -111,13 +99,38 @@
         "tone": "red",
         "label": "stuck"
       },
+      "wait-1-cause": {
+        "kind": "sentence",
+        "parts": [
+          {
+            "text": "Conflict with main in "
+          },
+          {
+            "text": "a.md",
+            "mono": true
+          }
+        ]
+      },
       "wait-1-actions": {
         "kind": "action-bar",
         "default": "wait-1-choice-0",
         "children": [
+          "wait-1-terminal",
           "wait-1-choice-0",
           "wait-1-choice-1"
         ]
+      },
+      "wait-1-terminal": {
+        "kind": "button",
+        "label": "Check Agent",
+        "action": {
+          "name": "open",
+          "args": {},
+          "open": {
+            "agent": "agent-3"
+          }
+        },
+        "icon": "square-terminal"
       },
       "wait-1-choice-0": {
         "kind": "button",
@@ -141,7 +154,8 @@
             "todo": 1,
             "choice": "Stop"
           }
-        }
+        },
+        "icon": "circle-stop"
       },
       "wait-1": {
         "kind": "wait-row",
@@ -151,8 +165,8 @@
         "track": "wait-1-track",
         "children": [
           "wait-1-title",
-          "wait-1-cause",
           "wait-1-track",
+          "wait-1-cause",
           "wait-1-actions"
         ]
       },
@@ -231,7 +245,7 @@
             "todo": 2
           }
         },
-        "icon": "square-stop"
+        "icon": "circle-stop"
       },
       "wait-2": {
         "kind": "wait-row",
@@ -248,22 +262,6 @@
       "wait-3-title": {
         "kind": "heading",
         "text": "#3 Todo 3"
-      },
-      "wait-3-files": {
-        "kind": "sentence",
-        "parts": [
-          {
-            "text": "a.md",
-            "mono": true
-          },
-          {
-            "text": " "
-          },
-          {
-            "text": "b.md",
-            "mono": true
-          }
-        ]
       },
       "wait-3-track": {
         "kind": "step-track",
@@ -311,14 +309,75 @@
         "tone": "amber",
         "label": "you"
       },
+      "wait-3-file-0": {
+        "kind": "sentence",
+        "parts": [
+          {
+            "text": "+1",
+            "tone": "green",
+            "mono": true
+          },
+          {
+            "text": " ",
+            "mono": true
+          },
+          {
+            "text": "a.md",
+            "mono": true
+          }
+        ]
+      },
+      "wait-3-file-1": {
+        "kind": "sentence",
+        "parts": [
+          {
+            "text": "+2",
+            "tone": "green",
+            "mono": true
+          },
+          {
+            "text": " −1 ",
+            "tone": "red",
+            "mono": true
+          },
+          {
+            "text": "b.md",
+            "mono": true
+          }
+        ]
+      },
       "wait-3-actions": {
         "kind": "action-bar",
         "default": "wait-3-approve",
         "children": [
-          "wait-3-approve",
           "wait-3-diff",
-          "wait-3-changes"
+          "wait-3-changes",
+          "wait-3-approve"
         ]
+      },
+      "wait-3-diff": {
+        "kind": "button",
+        "label": "Diff",
+        "action": {
+          "name": "open",
+          "args": {},
+          "open": {
+            "agent": "agent-3"
+          }
+        },
+        "icon": "diff"
+      },
+      "wait-3-changes": {
+        "kind": "button",
+        "label": "Ask for changes",
+        "action": {
+          "name": "ask",
+          "args": {},
+          "ask": {
+            "item": "3"
+          }
+        },
+        "icon": "message-circle"
       },
       "wait-3-approve": {
         "kind": "button",
@@ -332,30 +391,6 @@
           }
         }
       },
-      "wait-3-diff": {
-        "kind": "button",
-        "label": "Diff",
-        "action": {
-          "name": "open",
-          "args": {},
-          "open": {
-            "agent": "agent-3"
-          }
-        },
-        "icon": "file-diff"
-      },
-      "wait-3-changes": {
-        "kind": "button",
-        "label": "Ask for changes",
-        "action": {
-          "name": "ask",
-          "args": {},
-          "ask": {
-            "item": "3"
-          }
-        },
-        "icon": "message-square-diff"
-      },
       "wait-3": {
         "kind": "wait-row",
         "icon": "clock",
@@ -364,8 +399,9 @@
         "track": "wait-3-track",
         "children": [
           "wait-3-title",
-          "wait-3-files",
           "wait-3-track",
+          "wait-3-file-0",
+          "wait-3-file-1",
           "wait-3-actions"
         ]
       },
@@ -406,7 +442,7 @@
       },
       "wait-4-actions": {
         "kind": "action-bar",
-        "default": "wait-4-terminal",
+        "default": "",
         "children": [
           "wait-4-terminal",
           "wait-4-stop"
@@ -433,7 +469,7 @@
             "todo": 4
           }
         },
-        "icon": "square-stop"
+        "icon": "circle-stop"
       },
       "wait-4": {
         "kind": "wait-row",
@@ -487,7 +523,7 @@
       },
       "wait-5-actions": {
         "kind": "action-bar",
-        "default": "wait-5-terminal",
+        "default": "",
         "children": [
           "wait-5-terminal",
           "wait-5-stop"
@@ -514,7 +550,7 @@
             "todo": 5
           }
         },
-        "icon": "square-stop"
+        "icon": "circle-stop"
       },
       "wait-5": {
         "kind": "wait-row",
@@ -526,6 +562,98 @@
           "wait-5-title",
           "wait-5-track",
           "wait-5-actions"
+        ]
+      },
+      "wait-16-title": {
+        "kind": "heading",
+        "text": "#16 Todo 16"
+      },
+      "wait-16-track": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check 1/3",
+          "Review",
+          "Land"
+        ],
+        "at": 3,
+        "passed": [
+          0,
+          1,
+          2
+        ],
+        "actions": [
+          null,
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-1"
+            }
+          },
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-2"
+            }
+          },
+          {
+            "name": "open",
+            "args": {},
+            "open": {
+              "agent": "agent-3"
+            }
+          },
+          null,
+          null
+        ],
+        "tone": "accent",
+        "label": "Agent"
+      },
+      "wait-16-actions": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "wait-16-terminal",
+          "wait-16-stop"
+        ]
+      },
+      "wait-16-terminal": {
+        "kind": "button",
+        "label": "Fix Agent",
+        "action": {
+          "name": "open",
+          "args": {},
+          "open": {
+            "agent": "agent-3"
+          }
+        },
+        "icon": "square-terminal"
+      },
+      "wait-16-stop": {
+        "kind": "button",
+        "label": "Stop",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 16
+          }
+        },
+        "icon": "circle-stop"
+      },
+      "wait-16": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "neutral",
+        "title": "#16 Todo 16",
+        "track": "wait-16-track",
+        "children": [
+          "wait-16-title",
+          "wait-16-track",
+          "wait-16-actions"
         ]
       },
       "wait-6-title": {
@@ -579,7 +707,7 @@
       },
       "wait-6-actions": {
         "kind": "action-bar",
-        "default": "wait-6-output",
+        "default": "",
         "children": [
           "wait-6-output",
           "wait-6-stop"
@@ -595,7 +723,7 @@
             "agent": "agent-3"
           }
         },
-        "icon": "list-checks"
+        "icon": "scroll-text"
       },
       "wait-6-stop": {
         "kind": "button",
@@ -606,7 +734,7 @@
             "todo": 6
           }
         },
-        "icon": "square-stop"
+        "icon": "circle-stop"
       },
       "wait-6": {
         "kind": "wait-row",
@@ -653,24 +781,6 @@
         "tone": "text",
         "label": "hum"
       },
-      "wait-7-actions": {
-        "kind": "action-bar",
-        "default": "wait-7-stop",
-        "children": [
-          "wait-7-stop"
-        ]
-      },
-      "wait-7-stop": {
-        "kind": "button",
-        "label": "Stop",
-        "action": {
-          "name": "hum.stop",
-          "args": {
-            "todo": 7
-          }
-        },
-        "icon": "square-stop"
-      },
       "wait-7": {
         "kind": "wait-row",
         "icon": "clock",
@@ -679,8 +789,7 @@
         "track": "wait-7-track",
         "children": [
           "wait-7-title",
-          "wait-7-track",
-          "wait-7-actions"
+          "wait-7-track"
         ]
       },
       "wait-8-title": {
@@ -695,9 +804,20 @@
         "kind": "action-bar",
         "default": "wait-8-start",
         "children": [
-          "wait-8-start",
-          "wait-8-leave"
+          "wait-8-leave",
+          "wait-8-start"
         ]
+      },
+      "wait-8-leave": {
+        "kind": "button",
+        "label": "Take it out of hum's line",
+        "action": {
+          "name": "hum.stop",
+          "args": {
+            "todo": 8
+          }
+        },
+        "icon": "circle-stop"
       },
       "wait-8-start": {
         "kind": "button",
@@ -711,21 +831,24 @@
           }
         }
       },
-      "wait-8-leave": {
-        "kind": "button",
-        "label": "Take it out of hum's line",
-        "action": {
-          "name": "hum.stop",
-          "args": {
-            "todo": 8
-          }
-        },
-        "icon": "square-stop"
-      },
       "wait-8-chip": {
         "kind": "chip",
         "text": "next",
         "tone": "neutral"
+      },
+      "wait-8-line": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 0,
+        "passed": [],
+        "label": ""
       },
       "wait-8": {
         "kind": "wait-row",
@@ -733,29 +856,11 @@
         "tone": "neutral",
         "title": "#8 Todo 8",
         "chip": "wait-8-chip",
+        "track": "wait-8-line",
         "children": [
           "wait-8-title",
           "wait-8-after",
           "wait-8-actions"
-        ]
-      },
-      "wait-9-title": {
-        "kind": "heading",
-        "text": "#9 Todo 9"
-      },
-      "wait-9-chip": {
-        "kind": "chip",
-        "text": "waits on #8",
-        "tone": "neutral"
-      },
-      "wait-9": {
-        "kind": "wait-row",
-        "icon": "clock",
-        "tone": "neutral",
-        "title": "#9 Todo 9",
-        "chip": "wait-9-chip",
-        "children": [
-          "wait-9-title"
         ]
       },
       "wait-10-title": {
@@ -811,7 +916,7 @@
       },
       "wait-10-actions": {
         "kind": "action-bar",
-        "default": "wait-10-clear",
+        "default": "",
         "children": [
           "wait-10-clear"
         ]
@@ -825,7 +930,7 @@
             "todo": 10
           }
         },
-        "icon": "circle-x"
+        "icon": "x"
       },
       "wait-10": {
         "kind": "wait-row",
@@ -842,19 +947,6 @@
       "wait-11-title": {
         "kind": "heading",
         "text": "#11 Todo 11"
-      },
-      "wait-11-unlanded": {
-        "kind": "sentence",
-        "parts": [
-          {
-            "text": "The worktree holds unlanded changes: ",
-            "tone": "amber"
-          },
-          {
-            "text": "a.md",
-            "mono": true
-          }
-        ]
       },
       "wait-11-track": {
         "kind": "step-track",
@@ -885,9 +977,22 @@
         "tone": "green",
         "label": ""
       },
+      "wait-11-unlanded": {
+        "kind": "sentence",
+        "parts": [
+          {
+            "text": "The worktree holds unlanded changes: ",
+            "tone": "amber"
+          },
+          {
+            "text": "a.md",
+            "mono": true
+          }
+        ]
+      },
       "wait-11-actions": {
         "kind": "action-bar",
-        "default": "wait-11-clear",
+        "default": "",
         "children": [
           "wait-11-clear"
         ]
@@ -901,7 +1006,7 @@
             "todo": 11
           }
         },
-        "icon": "circle-x"
+        "icon": "x"
       },
       "wait-11": {
         "kind": "wait-row",
@@ -911,9 +1016,67 @@
         "track": "wait-11-track",
         "children": [
           "wait-11-title",
-          "wait-11-unlanded",
           "wait-11-track",
+          "wait-11-unlanded",
           "wait-11-actions"
+        ]
+      },
+      "wait-15-title": {
+        "kind": "heading",
+        "text": "#15 Todo 15"
+      },
+      "wait-15-kept": {
+        "kind": "text",
+        "text": "Its branch keeps the work"
+      },
+      "wait-15-actions": {
+        "kind": "action-bar",
+        "default": "",
+        "children": [
+          "wait-15-give-back"
+        ]
+      },
+      "wait-15-give-back": {
+        "kind": "button",
+        "label": "Give it back to hum",
+        "action": {
+          "name": "hum.give-back",
+          "args": {
+            "todo": 15
+          }
+        },
+        "icon": "undo-2"
+      },
+      "wait-15-chip": {
+        "kind": "chip",
+        "text": "stopped",
+        "tone": "neutral"
+      },
+      "wait-15-line": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 0,
+        "passed": [],
+        "label": ""
+      },
+      "wait-15": {
+        "kind": "wait-row",
+        "icon": "clock",
+        "tone": "quiet",
+        "title": "#15 Todo 15",
+        "chip": "wait-15-chip",
+        "track": "wait-15-line",
+        "children": [
+          "wait-15-title",
+          "wait-15-kept",
+          "wait-15-actions"
         ]
       },
       "root": {
@@ -926,12 +1089,13 @@
           "wait-3",
           "wait-4",
           "wait-5",
+          "wait-16",
           "wait-6",
           "wait-7",
           "wait-8",
-          "wait-9",
           "wait-10",
-          "wait-11"
+          "wait-11",
+          "wait-15"
         ]
       }
     }
@@ -961,12 +1125,27 @@
         "text": "queued",
         "tone": "neutral"
       },
+      "wait-12-line": {
+        "kind": "step-track",
+        "steps": [
+          "Talk",
+          "Plan",
+          "Build",
+          "Check",
+          "Review",
+          "Land"
+        ],
+        "at": 0,
+        "passed": [],
+        "label": ""
+      },
       "wait-12": {
         "kind": "wait-row",
         "icon": "clock",
         "tone": "neutral",
         "title": "#12 Todo 12",
         "chip": "wait-12-chip",
+        "track": "wait-12-line",
         "children": [
           "wait-12-title"
         ]
@@ -1144,7 +1323,7 @@
       },
       "wait-14-actions": {
         "kind": "action-bar",
-        "default": "wait-14-terminal",
+        "default": "",
         "children": [
           "wait-14-terminal",
           "wait-14-stop"
@@ -1171,7 +1350,7 @@
             "todo": 14
           }
         },
-        "icon": "square-stop"
+        "icon": "circle-stop"
       },
       "wait-14": {
         "kind": "wait-row",

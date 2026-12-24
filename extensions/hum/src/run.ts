@@ -47,14 +47,18 @@ export const createRuns = (host: Host, library: Library) => {
 	const answered = new Map<number, { run: Run; go: () => Promise<void> }>();
 	const chosen = new Map<number, Kind>();
 	const onCi = new Map<number, { step: string; branch: string }>();
-	const landed = new Set<number>(), through = new Map<number, Run>(), unmoved = new Map<number, Run>(), idle = new Set<number>();
+	const stopped = new Set<number>(), landed = new Set<number>(), through = new Map<number, Run>(), unmoved = new Map<number, Run>(), idle = new Set<number>();
 	let starting = 0;
 
 	const redraw = async (): Promise<void> => {
 		if (host.show === undefined) return;
 
-		const ids = new Set([...landed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...queue]);
-		const rows = await rowsOf(ids, { landed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id));
+		const kept = host.stopped === undefined ? undefined : new Set(await host.stopped());
+
+		if (kept !== undefined) for (const id of stopped) if (!kept.has(id)) stopped.delete(id);
+
+		const ids = new Set([...stopped, ...landed, ...through.keys(), ...runs.keys(), ...parked.keys(), ...unmoved.keys(), ...onCi.keys(), ...kindAsked, ...queue]);
+		const rows = await rowsOf(ids, { stopped, fixCap: shipped.maxFixRuns, landed, runs, parked, unmoved, ended: through, waiting, onCi, queue, open, idle }, host, (id) => (parked.get(id) ?? runs.get(id))?.branch ?? branchOf(id));
 		await host.show(panelOf(rows));
 	};
 
@@ -71,7 +75,7 @@ export const createRuns = (host: Host, library: Library) => {
 		if (run !== undefined) await host.save?.(id, { run: { ...run, kind: nameOf(run.kind) }, ask, landed: landed.has(id) ? true : undefined });
 		else if (ci !== undefined) await host.save?.(id, { ci });
 		else if (kindAsked.has(id)) await host.save?.(id, { kindAsked: true, ask });
-		else await host.save?.(id, landed.has(id) ? { landed: true } : undefined);
+		else await host.save?.(id, landed.has(id) ? { landed: true } : stopped.has(id) ? { stopped: true } : undefined);
 
 		await redraw();
 	};
@@ -408,6 +412,8 @@ export const createRuns = (host: Host, library: Library) => {
 		parked.delete(id);
 		await persist(id);
 		await host.handToUser(id);
+		stopped.add(id);
+		await persist(id);
 		await settle();
 	};
 
@@ -650,6 +656,8 @@ export const createRuns = (host: Host, library: Library) => {
 		restore: async (): Promise<void> => {
 			const ids = (await host.owned?.()) ?? [];
 			const fresh: number[] = [];
+
+			for (const id of (await host.stopped?.()) ?? []) stopped.add(id);
 
 			for (const id of (await host.landed?.()) ?? []) {
 				const saved = await host.load?.(id);
@@ -904,6 +912,15 @@ export const createRuns = (host: Host, library: Library) => {
 
 			await dropped(id);
 			await host.handToUser(id);
+			stopped.add(id);
+			await persist(id);
+		},
+
+		returned: async (id: number): Promise<void> => {
+			stopped.delete(id);
+			await host.save?.(id, undefined);
+			await host.parts?.own(id);
+			await redraw();
 		},
 
 		cleared: async (id: number): Promise<void> => {

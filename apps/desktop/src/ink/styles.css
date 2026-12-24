@@ -238,8 +238,8 @@ p.ink[data-kind="notice"] {
   width: calc(var(--space-6) * 16);
   height: calc(var(--space-6) * 12);
   max-width: none;
-  right: calc(var(--space-6) * -2.5);
-  bottom: calc(var(--space-6) * -1.5);
+  right: var(--doodle-right, calc(var(--space-6) * -2.5));
+  bottom: var(--doodle-bottom, calc(var(--space-6) * -1.5));
   pointer-events: none;
 }
 

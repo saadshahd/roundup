@@ -1,4 +1,5 @@
 use crate::pushes::Payload;
+use crate::wake::Ending;
 use contracts::message::Delivery;
 
 use super::*;
@@ -86,7 +87,7 @@ impl Messages {
         p: SendParams,
         merge: bool,
         mut payload: Payload,
-        wake: Option<u32>,
+        ending: Option<Ending>,
         continuation: Option<&continuation::Continue>,
     ) -> Result<Message, Error> {
         if is_receiver(&ctx.actor, &p.to) {
@@ -96,7 +97,7 @@ impl Messages {
         }
         if ctx.actor == Actor::daemon()
             && p.kind == MessageKind::Note
-            && wake.is_none()
+            && ending.is_none()
             && !matches!(payload, Payload::Digest { .. })
         {
             (self.inner.fault)("daemon_note")?;
@@ -146,8 +147,8 @@ impl Messages {
                     }
                     return Err(Error::invalid_params(text));
                 }
-                if let Some(wake) = wake {
-                    self.fire_inside(store, wake)?;
+                if let Some(ending) = ending {
+                    self.end_inside(store, ending)?;
                 }
                 if let Some(c) = continuation
                     && store.accepted(c)?.is_some()
@@ -155,7 +156,7 @@ impl Messages {
                     return Err(Error::conflict("an action was already accepted"));
                 }
                 if !digest
-                    && wake.is_none()
+                    && ending.is_none()
                     && continuation.is_none()
                     && store.count_open(&p.to)? >= OPEN_BOUND
                 {
@@ -225,7 +226,7 @@ impl Messages {
                     receiver_status.as_ref().map_or((0, 0), binding),
                     &payload,
                 )?;
-                if wake.is_some() {
+                if ending.is_some() {
                     (self.inner.fault)("wake")?;
                 }
                 if let Some(c) = continuation {
