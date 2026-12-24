@@ -91,12 +91,10 @@ run("u7590b_revealed_actions_move_no_mark", async () => {
 
     expect(await page.call<string>(`() => getComputedStyle(document.querySelectorAll('.rail-tree .rail-row')[1].querySelector('.row-age')).visibility`)).toBe("hidden");
 
-    for (const key of ["glyph", "name"] as const) {
+    for (const key of ["glyph", "name", "icons"] as const) {
       expect(Math.abs(hovered[key].left - rest[key].left)).toBeLessThanOrEqual(1);
       expect(Math.abs(hovered[key].width - rest[key].width)).toBeLessThanOrEqual(1);
     }
-
-    expect(Math.abs(hovered.icons.left + hovered.icons.width - (rest.icons.left + rest.icons.width))).toBeLessThanOrEqual(1);
   }
 }, 60_000);
 
