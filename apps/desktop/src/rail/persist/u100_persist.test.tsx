@@ -185,8 +185,9 @@ it("u100_first_tree_is_restored_without_flash_scroll_focus_or_extra_rpc", async 
   expect(document.activeElement).toBe(field);
   await waitFor(() => expect(app.calls.some((call) => call.method === "terminal.snapshot")).toBe(true));
   await waitFor(() => expect(app.calls.some((call) => call.method === "deliverable.list")).toBe(true));
+  await waitFor(() => expect(app.calls.some((call) => call.method === "agent.made")).toBe(true));
   expect(app.calls.map((call) => call.method).filter((method) => method !== "message.reconcileWork" && method !== "agent.ownedChanges" && method !== "agent.printedCommands" && method !== "agent.worktreeState" && method !== "agent.linksHeader" && method !== "message.list").sort()).toEqual([
-    "action.userList", "agent.links", "agent.made", "ask.list", "config.read", "daemon.ping", "deliverable.list", "guard.refused", "machine.list", "pad.list", "phone.hidden", "phone.looking", "rail.tree", "terminal.list", "terminal.resize", "terminal.scheme", "terminal.snapshot", "todo.list", "todo.listHanded", "workstream.queue",
+    "action.userList", "agent.links", "agent.made", "ask.list", "config.read", "daemon.ping", "deliverable.list", "guard.refused", "mac.load", "machine.list", "pad.list", "phone.hidden", "phone.looking", "rail.tree", "terminal.list", "terminal.resize", "terminal.scheme", "terminal.snapshot", "todo.list", "todo.listHanded", "workstream.queue",
   ]);
   field.remove();
 });
