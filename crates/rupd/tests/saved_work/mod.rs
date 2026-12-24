@@ -22,7 +22,6 @@ fn git_out(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-/// A commit the Base lacks, a staged edit, an unstaged edit and a new file.
 pub fn unsaved_work(folder: &Path) {
     std::fs::write(folder.join("kept.txt"), "one").unwrap();
     git(folder, &["add", "kept.txt"]);

@@ -21,7 +21,6 @@ pub struct ClearFacts {
 }
 
 impl Agents {
-    /// CDC3: why the Agent stays, on the user's call and the Door's alike. Reads no Worktree.
     pub fn clear_hold(node: &RailNode, facts: ClearFacts) -> Option<ClearRefusal> {
         if !stopped_by_user(node) {
             let Some(status) = node.status() else {
@@ -40,7 +39,6 @@ impl Agents {
         facts.owns_open_todo.then_some(ClearRefusal::OpenTodo)
     }
 
-    /// SCL10306, SCL11745: what Git finds unmerged in the Agent's Worktree, read now.
     pub async fn unmerged(
         &self,
         node: &RailNode,
@@ -68,8 +66,6 @@ impl Agents {
         Ok(unmerged_reason(stopped, dirty != 0, ahead != 0))
     }
 
-    /// CDC4: the same from the Worktree state the Daemon holds, which starts no process. With
-    /// none held it reads once, as `agent.worktreeState` does.
     pub async fn held_unmerged(
         &self,
         node: &RailNode,
@@ -82,7 +78,6 @@ impl Agents {
         let Some(worktree) = self.shared.worktree_of(&node.id)? else {
             return Ok(None);
         };
-        // A released folder (AF8717e) has no state to hold; its commits answer.
         if worktree.location.is_none() && !worktree.path.exists() {
             return self.unmerged(node, facts).await;
         }

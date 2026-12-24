@@ -155,7 +155,6 @@ impl Daemon {
             let unreported = open_jobs
                 .contains(&node.id)
                 .then_some(ClearRefusal::Unreported);
-            // CDC3: on the user's call unmerged and unreported work goes, with its reason as a note.
             let (reason, stays) = if by_user {
                 match agents::Agents::clear_hold(node, facts) {
                     Some(hold) => (Some(hold), true),
@@ -235,7 +234,6 @@ impl Daemon {
         if !clear_agents.is_empty() {
             let retention = format!("{key}-agents");
             if by_user {
-                // CDC2: the user's clear is a Remove, which saves the work before a folder goes.
                 self.remove_selection(
                     &Actor::user(),
                     RemoveSelectionParams {

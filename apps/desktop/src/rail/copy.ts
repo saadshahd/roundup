@@ -148,9 +148,13 @@ export const copy = {
   markDone: sharedCopy.markDone,
   clearDone: sharedCopy.clearDone,
   clearTitle: (count: number) => `Clear ${count} done?`,
+  /** @prose */
   clearNone: "Nothing to clear yet",
+  /** @prose */
   clearUnread: "Could not read what is done",
+  /** @prose */
   clearNotes,
+  /** @prose */
   clearNoteOther: "Is still in use",
   clearUndo: "⌘Z brings back what you clear, files included.",
   clearStay: "Stay",
