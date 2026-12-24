@@ -10,7 +10,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/rupd/src/start.rs` | 5 s sweep of the helper registry | none: a helper's death has no event |
 | `crates/rupd/src/connection.rs` | 5 s check that the socket file exists | none: a removed socket file has no event to the listener |
 | `crates/rupd/src/idle_end.rs` | 15 s idle end; 5 s Resource push while an Agent works | AgentStatus working wakes the 5 s push; none for idle end (reads memory only) |
-| `crates/rupd/src/load.rs` | 5 s read of the 1-minute load average; the process table only while the Mac is busy (RE10700) | none: load average has no event |
+| `crates/rupd/src/load.rs` | 5 s read of the 1-minute and 5-minute load averages (one `load_average()` call; `mac.loadChanged`, OVL1); the process table only while the Mac is busy (RE10700) | none: load average has no event |
 | `crates/agents/src/spawn.rs` | one 250 ms retry of a branch Agent's start | none: a worktree still settling has no event |
 | `crates/rupd/src/extensions/lease.rs` | 5 s | none: a lease expires by time |
 | `crates/rupd/src/share/guest/open.rs` | 2 s while a knock waits for the owner | none: the owner's answer has no event to the guest |

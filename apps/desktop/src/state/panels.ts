@@ -1,5 +1,6 @@
 import { createSignal, onCleanup, untrack } from "solid-js";
 import type { CurrentPanel } from "@contracts/extension/CurrentPanel";
+import type { Element } from "@contracts/extension/Element";
 import type { Panel } from "@contracts/extension/Panel";
 import type { Events } from "../app/events";
 import type { AppSeam } from "../app/seam";
@@ -8,20 +9,22 @@ const NODE_PREFIX = "ext:";
 
 export const dirOf = (nodeId: string): string => nodeId.startsWith(NODE_PREFIX) ? nodeId.slice(NODE_PREFIX.length) : nodeId;
 
-export const waitsOf = (panel: Panel): string[] => {
+const gather = (panel: Panel, own: (id: string, element: Element) => string[] | undefined): string[] => {
   const walk = (id: string, seen: Set<string>): string[] => {
     const element = panel.elements[id];
 
     if (!element || seen.has(id)) return [];
     seen.add(id);
 
-    if (element.kind === "wait-row") return [id];
-
-    return "children" in element ? element.children.flatMap(child => walk(child, seen)) : [];
+    return own(id, element) ?? ("children" in element ? element.children.flatMap(child => walk(child, seen)) : []);
   };
 
   return walk(panel.root, new Set());
 };
+
+export const waitsOf = (panel: Panel): string[] => gather(panel, (id, element) => element.kind === "wait-row" ? [id] : undefined);
+
+export const itemsOf = (panel: Panel): string[] => gather(panel, (id, element) => element.kind === "columns" ? element.columns.flatMap(column => column.cards) : element.kind === "list-row" ? [id] : undefined);
 
 export const createPanels = (app: Pick<AppSeam, "rpc">, events: Pick<Events, "subscribe">) => {
   const [panels, setPanels] = createSignal<Readonly<Record<string, CurrentPanel>>>({});
@@ -58,7 +61,7 @@ export const createPanels = (app: Pick<AppSeam, "rpc">, events: Pick<Events, "su
     const waits = waitsOf(panel);
     const own = picked()[dir];
 
-    if (own !== undefined && (waits.includes(own) || panel.elements[own]?.kind === "card")) return own;
+    if (own !== undefined && (waits.includes(own) || itemsOf(panel).includes(own))) return own;
 
     const named = waits.find(id => {
       const element = panel.elements[id];
@@ -66,7 +69,7 @@ export const createPanels = (app: Pick<AppSeam, "rpc">, events: Pick<Events, "su
       return element?.kind === "wait-row" && element.selected === true;
     });
 
-    return named ?? waits[0];
+    return named ?? waits[0] ?? itemsOf(panel)[0];
   };
 
   return {
@@ -76,6 +79,7 @@ export const createPanels = (app: Pick<AppSeam, "rpc">, events: Pick<Events, "su
     asking,
     askOn: (mode: string, item: string) => { setAsking({ mode, item }); },
     spendAsk: () => { setAsking(null); },
+    forget: (dir: string) => { setPicked(({ [dir]: _gone, ...rest }) => rest); },
     choose: (dir: string, id: string) => { setPicked(all => ({ ...all, [dir]: id })); },
     move: (dir: string, step: 1 | -1) => {
       const panel = panels()[dir]?.panel;
@@ -84,7 +88,8 @@ export const createPanels = (app: Pick<AppSeam, "rpc">, events: Pick<Events, "su
       if (!panel || at === undefined) return;
 
       const waits = waitsOf(panel);
-      const next = waits[Math.min(waits.length - 1, Math.max(0, waits.indexOf(at) + step))];
+      const rows = waits.includes(at) ? waits : itemsOf(panel);
+      const next = rows[Math.min(rows.length - 1, Math.max(0, rows.indexOf(at) + step))];
 
       if (next !== undefined) setPicked(all => ({ ...all, [dir]: next }));
     },

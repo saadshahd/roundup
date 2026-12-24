@@ -349,7 +349,7 @@ const d3 = (page: Page): Measure => {
 
       if (saturation(colour) > 0.15 && !allowed.some((token) => sameColour(token, colour))) return { [property]: style.getPropertyValue(property) };
 
-      if (calm && !el.closest(".pad-rich-editor .ProseMirror, .settings-machine-dot") && (sameColour(red, colour) || sameColour(amber, colour))) return { [property]: style.getPropertyValue(property), calm: true };
+      if (calm && !el.closest(".pad-rich-editor .ProseMirror, .settings-machine-dot, .overload-mark") && (sameColour(red, colour) || sameColour(amber, colour))) return { [property]: style.getPropertyValue(property), calm: true };
     }
 
     return null;
