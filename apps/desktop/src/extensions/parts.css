@@ -113,7 +113,7 @@
 .app-dialog.panel-sheet [data-slot$="dialog-title"] { font-size: var(--text-body); }
 .app-dialog.panel-sheet [data-slot="field-label"] { margin: var(--space-2) 0 var(--space-1); color: var(--meta); font-size: var(--text-caption); font-weight: 400; }
 .app-dialog.panel-sheet [data-slot="field"] { gap: 0; }
-.app-dialog.panel-sheet .panel-field { box-sizing: border-box; width: calc(100% + var(--hairline-width) * 2); min-height: var(--space-6); margin: calc(var(--hairline-width) * -1); padding: var(--space-2) var(--space-2); border: var(--hairline-width) solid var(--surface); background: var(--ground) padding-box; font-size: var(--text-small); line-height: 1.45; field-sizing: content; }
+.app-dialog.panel-sheet .panel-field { box-sizing: border-box; width: calc(100% + var(--hairline-width) * 2); min-height: var(--space-6); margin: calc(var(--hairline-width) * -1); padding: var(--space-2) var(--space-2); border: var(--hairline-width) solid var(--surface); background: var(--ground); font-size: var(--text-small); line-height: 1.45; field-sizing: content; }
 .app-dialog.panel-sheet .panel-field[data-mono] { font-family: var(--font-mono); font-size: var(--text-small); }
 .app-dialog.panel-sheet .panel-field:focus { border-color: var(--accent); outline: none; }
 .app-dialog.panel-sheet .app-dialog-actions { margin-top: var(--space-3); }
