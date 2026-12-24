@@ -12,7 +12,7 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
 const row = (engine: string, label: string, patch: Partial<EngineRow> = {}): EngineRow => ({ engine, label, plan: "Max", installed: true, on: true, free: false, limits: [], read_at: Math.floor(Date.now() / 1000) - 60, failed: false, ...patch });
 
 const ordered = (): EnginesStatus => ({
-  pick: null, wait: null, read_at: Math.floor(Date.now() / 1000) - 60, sessions: [],
+  pick: null, wait: null, read_at: Math.floor(Date.now() / 1000) - 60, sessions: [], counting_since: null,
   engines: [row("claude-code", "Claude Code"), row("codex", "Codex"), row("opencode", "OpenCode", { free: true })],
 });
 

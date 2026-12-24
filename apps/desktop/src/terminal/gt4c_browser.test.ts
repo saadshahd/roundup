@@ -40,7 +40,7 @@ afterAll(async () => {
   try { await browser("close"); } finally { await server?.close(); rmSync(profile, { recursive: true, force: true }); }
 });
 
-it("gt4c_find_larger_and_reset_act_from_a_focused_xterm_terminal", async () => {
+it("gt4c_larger_and_reset_act_from_a_focused_xterm_terminal", async () => {
   await wait(`!!window.__fake && !!document.querySelector('.rail-row')`);
   await browser("click", ".rail-row");
   await wait(`!!document.querySelector('.pane-screen')`);
@@ -50,11 +50,6 @@ it("gt4c_find_larger_and_reset_act_from_a_focused_xterm_terminal", async () => {
   const writes = `window.__fake.app.calls.filter(c => c.method === 'terminal.write').length`;
   await read(`window.__writes = ${writes}`);
   const stored = `(JSON.parse(localStorage.getItem('roundup:app-settings') ?? '{}').fontSize ?? 'default')`;
-
-  await browser("press", "Alt+Meta+f");
-  await wait(`document.activeElement === document.querySelector('input[aria-label="Find in Terminal"]')`);
-  await browser("press", "Escape");
-  await wait(`!document.querySelector('input[aria-label="Find in Terminal"]')`);
 
   for (let press = 0; press < 3; press++) await browser("press", "Meta+=");
   await wait(`${stored} !== 'default'`);

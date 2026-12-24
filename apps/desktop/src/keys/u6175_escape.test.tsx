@@ -53,11 +53,6 @@ const surfaces: {
     shown: () => document.querySelector(".choice-picker"),
   },
   {
-    name: "Terminal Find",
-    open: () => key("F", { metaKey: true, altKey: true }),
-    shown: () => document.querySelector(".terminal-find"),
-  },
-  {
     name: "New Agent prompt",
     open: () => key("N", { metaKey: true, shiftKey: true }),
     shown: () => document.querySelector(".spawn-prompt-field"),

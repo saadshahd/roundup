@@ -203,9 +203,9 @@ it.each(["rail", "pane", "bubble", "editor", "text"])("u2572c_actions_follow_ope
 
   const expected = ["New Agent", "Agent with prompt", "New Workstream", "New Mode", ...(context === "editor" ? [] : ["New Terminal"]),
     ...(context === "rail" ? ["Rename"] : []), "Remove",
-    "Focus Ask bar", ...(context === "pane" ? ["Larger Terminal text", "Smaller Terminal text", "Reset text size", "Find…", "Run printed command"] : []), ...(["bubble", "editor"].includes(context) ? ["Minimise Bubble", "Close the Bubble"] : [])];
+    "Focus Ask bar", ...(context === "pane" ? ["Larger Terminal text", "Smaller Terminal text", "Reset text size", "Run printed command"] : []), ...(["bubble", "editor"].includes(context) ? ["Minimise Bubble", "Close the Bubble"] : [])];
 
-  const everywhere = [...expected, "Rename", "Larger Terminal text", "Smaller Terminal text", "Reset text size", "Find…", "Run printed command", "Minimise Bubble", "Close the Bubble", "New Terminal"];
+  const everywhere = [...expected, "Rename", "Larger Terminal text", "Smaller Terminal text", "Reset text size", "Run printed command", "Minimise Bubble", "Close the Bubble", "New Terminal"];
 
   expect(await offered([...new Set(everywhere)])).toEqual(expected);
   press("Escape", {}, field()!);

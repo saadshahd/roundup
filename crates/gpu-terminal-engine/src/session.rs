@@ -362,10 +362,6 @@ impl GpuTerminalSession {
         self.backend.drain_events()
     }
 
-    pub fn find(&mut self, query: &str, backwards: bool) -> bool {
-        self.backend.find(query, backwards)
-    }
-
     #[must_use]
     pub fn selection(&self) -> String {
         self.backend.selection()
