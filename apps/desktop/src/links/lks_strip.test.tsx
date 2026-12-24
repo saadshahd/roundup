@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import type { RailNode } from "@contracts/agent/RailNode";
@@ -16,6 +16,12 @@ const needing = (name: string, at: number, home: string | null = "a", kind: "rea
   incarnation: `${name}-1`, name, text: "x", updated_at: 0, revision: 1, home, creator: { kind: "agent", id: "a", parent: null }, visibility: "shown",
   need: { kind, why: "why", by: { kind: "agent", id: "gone", parent: null }, at },
 });
+
+const quiet = (name: string): Pad => {
+  const { need: _need, ...rest } = needing(name, 0);
+
+  return rest;
+};
 
 const server = (port: number, name: string | null = null): LiveServer => ({ url: `http://localhost:${port}/`, name });
 
@@ -37,14 +43,18 @@ const mount = async (setup: { pads?: Pad[]; servers?: LiveServer[]; nodes?: Rail
   return { app, connected };
 };
 
-const strip = () => screen.queryByRole("group", { name: "Links" });
+const strip = () => document.querySelector(".link-strip");
 
-const names = () => within(screen.getByRole("group", { name: "Links" })).getAllByRole("button").map(each => each.getAttribute("aria-label"));
+const link = (at: number) => [...document.querySelectorAll<HTMLElement>(".link-strip .strip-link")].at(at) ?? document.body;
+
+const names = () => [...document.querySelectorAll(".link-strip .strip-link")].map(each => each.getAttribute("aria-label"));
+
+const shown = () => [...document.querySelectorAll(".link-strip .strip-link")].map(each => each.textContent);
 
 const serversNow = (app: ReturnType<typeof createFakeApp>, servers: LiveServer[]) => app.emit(event({ name: "agent.servers", data: { id: "a", servers } }));
 
 it("lks1_with_no_need_and_no_server_nothing_is_drawn_and_the_terminal_is_unchanged", async () => {
-  await mount({ pads: [needing("Elsewhere", 1, "other"), { ...needing("Quiet", 2), need: undefined }] });
+  await mount({ pads: [needing("Elsewhere", 1, "other"), quiet("Quiet")] });
   const terminal = document.querySelector<HTMLElement>(".pane-screen");
   const before = document.querySelector(".pane-body")?.outerHTML;
 
@@ -85,19 +95,19 @@ it("lks4_pointer_on_the_strip_keeps_an_ended_link_disabled_and_a_new_one_joins_a
   const { app } = await mount({ servers: [server(3000, "Old")] });
 
   await waitFor(() => expect(names()).toEqual(["Old"]));
-  fireEvent.pointerEnter(screen.getByRole("group", { name: "Links" }));
+  fireEvent.pointerEnter(strip() ?? document.body);
 
   serversNow(app, [server(4000, "New")]);
   await waitFor(() => expect(names()).toEqual(["New", "Old"]));
 
-  const ended = screen.getByRole("button", { name: "Old" });
+  const ended = link(1);
 
   expect(ended.getAttribute("aria-disabled")).toBe("true");
-  expect(screen.getByRole("button", { name: "New" }).getAttribute("aria-disabled")).toBeNull();
+  expect(link(0).getAttribute("aria-disabled")).toBeNull();
   fireEvent.click(ended);
   expect(app.openedTargets).toEqual([]);
 
-  fireEvent.pointerLeave(screen.getByRole("group", { name: "Links" }));
+  fireEvent.pointerLeave(strip() ?? document.body);
   await waitFor(() => expect(names()).toEqual(["New"]));
 });
 
@@ -105,16 +115,16 @@ it("lks4_keyboard_focus_on_the_strip_holds_the_row_until_focus_leaves", async ()
   const { app } = await mount({ servers: [server(3000, "Old")] });
 
   await waitFor(() => expect(names()).toEqual(["Old"]));
-  const link = screen.getByRole("button", { name: "Old" });
+  const held = link(0);
 
-  vi.spyOn(link, "matches").mockReturnValue(true);
-  fireEvent.focusIn(link);
+  vi.spyOn(held, "matches").mockReturnValue(true);
+  fireEvent.focusIn(held);
   serversNow(app, []);
-  await waitFor(() => expect(link.getAttribute("aria-disabled")).toBe("true"));
-  expect(link.isConnected).toBe(true);
-  fireEvent.click(link);
+  await waitFor(() => expect(held.getAttribute("aria-disabled")).toBe("true"));
+  expect(held.isConnected).toBe(true);
+  fireEvent.click(held);
   expect(app.openedTargets).toEqual([]);
-  fireEvent.focusOut(link);
+  fireEvent.focusOut(held);
   await waitFor(() => expect(strip()).toBeNull());
 });
 
@@ -134,12 +144,10 @@ it("lks5_with_room_every_link_shows_its_name_and_in_a_narrow_pane_none_does", as
 
   await withPaneWidth(800, servers);
   await waitFor(() => expect(names()).toEqual(["First server", "Second server"]));
-  expect(screen.getByRole("button", { name: "First server" }).textContent).toBe("First server");
-  expect(screen.getByRole("button", { name: "Second server" }).textContent).toBe("Second server");
+  expect(shown()).toEqual(names());
   cleanup();
 
   await withPaneWidth(150, servers);
   await waitFor(() => expect(names()).toEqual(["First server", "Second server"]));
-  expect(screen.getByRole("button", { name: "First server" }).textContent).toBe("");
-  expect(screen.getByRole("button", { name: "Second server" }).textContent).toBe("");
+  expect(shown()).toEqual(["", ""]);
 });

@@ -8,7 +8,7 @@ export const heldRow = <T>(before: readonly Held<T>[], now: readonly T[], key: (
   const known = new Set(before.map(each => key(each.item)));
 
   return [
-    ...now.filter(item => !known.has(key(item))).map(item => ({ item, gone: false })),
+    ...now.flatMap(item => (known.has(key(item)) ? [] : [{ item, gone: false }])),
     ...before.map(each => ({ item: live.get(key(each.item)) ?? each.item, gone: !live.has(key(each.item)) })),
   ];
 };

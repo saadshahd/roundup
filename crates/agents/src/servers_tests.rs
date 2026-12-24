@@ -1,7 +1,7 @@
 use super::*;
+use crate::claude_code::servers::Named;
 use contracts::links::LiveServer;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use crate::claude_code::servers::Named;
 
 fn named(port: u16, url: &str) -> Named {
     Named {
@@ -27,10 +27,17 @@ fn lks2_the_last_address_per_port_wins_and_survives_a_restart() {
             named(4000, "http://localhost:4000"),
         ],
     );
-    servers.name(dir.path(), "a1", vec![named(3000, "http://localhost:3000/new?x=1")]);
+    servers.name(
+        dir.path(),
+        "a1",
+        vec![named(3000, "http://localhost:3000/new?x=1")],
+    );
     let listed = servers.listed("a1", &BTreeSet::from([3000, 4000, 5000]));
     let urls: Vec<&str> = listed.iter().map(|s| s.url.as_str()).collect();
-    assert_eq!(urls, ["http://localhost:4000", "http://localhost:3000/new?x=1"]);
+    assert_eq!(
+        urls,
+        ["http://localhost:4000", "http://localhost:3000/new?x=1"]
+    );
 
     let restarted = Servers::default();
     assert_eq!(
@@ -40,7 +47,11 @@ fn lks2_the_last_address_per_port_wins_and_survives_a_restart() {
     assert!(restarted.ports(dir.path(), &live(&["a2"])).is_empty());
 
     restarted.forget(dir.path(), "a1");
-    assert!(Servers::default().ports(dir.path(), &live(&["a1"])).is_empty());
+    assert!(
+        Servers::default()
+            .ports(dir.path(), &live(&["a1"]))
+            .is_empty()
+    );
 }
 
 #[test]

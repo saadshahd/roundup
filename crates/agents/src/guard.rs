@@ -183,6 +183,7 @@ pub struct Live {
 }
 
 impl Live {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         sockets: Vec<OsString>,
         claude_exe: Option<PathBuf>,
@@ -574,6 +575,7 @@ pub fn parked_without_program(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn spawn(
     mut source: impl Source,
     budget: Option<u64>,

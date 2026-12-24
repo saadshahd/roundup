@@ -44,9 +44,18 @@ fn save<T: Serialize>(dir: &Path, id: &str, kind: &str, value: &T) {
 
 impl Servers {
     pub(crate) fn forget(&self, dir: &Path, id: &str) {
-        self.named.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
-        self.read.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
-        self.shown.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        self.named
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id);
+        self.read
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id);
+        self.shown
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id);
         for kind in ["read", "named"] {
             if let Some(file) = agent_file(dir, id, kind) {
                 let _ = std::fs::remove_file(file);
@@ -63,7 +72,11 @@ impl Servers {
             .unwrap_or_default()
     }
 
-    pub(crate) fn ports(&self, dir: &Path, live: &HashSet<String>) -> HashMap<String, HashSet<u16>> {
+    pub(crate) fn ports(
+        &self,
+        dir: &Path,
+        live: &HashSet<String>,
+    ) -> HashMap<String, HashSet<u16>> {
         let mut named = self.named.lock().unwrap_or_else(|e| e.into_inner());
         live.iter()
             .filter_map(|id| {

@@ -244,8 +244,7 @@ mod reads {
     fn rc8901g_every_read_method_is_guarded() {
         let is_read = |name: &str| {
             let last = name.rsplit('.').next().unwrap_or(name);
-            ["list", "listHanded", "read", "tree"].contains(&last)
-                || last.starts_with("waiting_")
+            ["list", "listHanded", "read", "tree"].contains(&last) || last.starts_with("waiting_")
         };
         for (method, reason) in EXEMPT {
             assert!(!reason.is_empty(), "{method} names no reason");

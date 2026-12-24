@@ -45,10 +45,7 @@ pub(super) struct State {
 }
 
 impl State {
-    pub(super) fn new(
-        channel_deadline: Duration,
-        stop_model: Arc<dyn crate::StopModel>,
-    ) -> Self {
+    pub(super) fn new(channel_deadline: Duration, stop_model: Arc<dyn crate::StopModel>) -> Self {
         Self {
             later: Default::default(),
             observed: Default::default(),

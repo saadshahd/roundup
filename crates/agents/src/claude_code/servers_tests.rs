@@ -19,7 +19,10 @@ fn lks2_only_assistant_text_blocks_are_read() {
     ];
     std::fs::write(&path, lines.join("\n") + "\n").unwrap();
     let (text, end) = assistant_text(&path, 0);
-    assert_eq!(addresses(&text), [named(4444, "http://localhost:4444/app", None)]);
+    assert_eq!(
+        addresses(&text),
+        [named(4444, "http://localhost:4444/app", None)]
+    );
     assert_eq!(end, std::fs::metadata(&path).unwrap().len());
 }
 
@@ -28,7 +31,9 @@ fn tr8929c_a_restart_reads_assistant_text_only_after_the_stored_offset() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("record.jsonl");
     let line = |text: &str| {
-        format!("{{\"type\":\"assistant\",\"message\":{{\"content\":[{{\"type\":\"text\",\"text\":\"{text}\"}}]}}}}\n")
+        format!(
+            "{{\"type\":\"assistant\",\"message\":{{\"content\":[{{\"type\":\"text\",\"text\":\"{text}\"}}]}}}}\n"
+        )
     };
     std::fs::write(&path, line("one")).unwrap();
     let (first, offset) = assistant_text(&path, 0);
@@ -50,7 +55,11 @@ fn lks2_loopback_addresses_with_a_port_are_named_and_the_rest_are_not() {
     assert_eq!(
         addresses(text),
         [
-            named(5312, "http://localhost:5312/a?b=1", Some("Links strip draft")),
+            named(
+                5312,
+                "http://localhost:5312/a?b=1",
+                Some("Links strip draft")
+            ),
             named(8443, "https://127.0.0.1:8443/", None),
             named(3000, "http://[::1]:3000/x", None),
             named(9000, "http://localhost:9000", None),
