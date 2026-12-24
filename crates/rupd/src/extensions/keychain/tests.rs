@@ -111,6 +111,16 @@ fn xm21_a_value_too_long_is_refused_and_the_kept_one_stays() {
 }
 
 #[test]
+fn xm21_a_kept_secret_is_replaced_without_a_prompt() {
+    let _quiet = SecKeychain::disable_user_interaction().unwrap();
+    let kept = Throwaway::new("xm21-replaced");
+    let store = Keychain::at(kept.0.clone());
+    store.set(ACCOUNT, "mistyped", "").unwrap();
+    store.set(ACCOUNT, VALUE, "").unwrap();
+    assert_eq!(store.get(ACCOUNT).as_deref(), Some(VALUE));
+}
+
+#[test]
 fn xm25_the_note_is_read_apart_from_the_value_and_replaced_with_it() {
     let _quiet = SecKeychain::disable_user_interaction().unwrap();
     let kept = Throwaway::new("xm25-note");

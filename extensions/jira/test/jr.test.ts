@@ -9,6 +9,7 @@ import type { Said } from "../src/pull.ts";
 import { type Access, createJira, type Jira, type Send } from "../src/rest.ts";
 import type { Element } from "../../../packages/contracts/generated/extension/Element";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
+import { environment } from "../stand-in/environment.ts";
 import { ACCESS, BOARD, columnOf, driven, el, jiraOf, type Kept, last, memory, panelFor, POINTS, type Raw, raw, readOf, readsOf, serve, type Site, SPRINT, textOf, TODOS, writing } from "./site.ts";
 
 afterEach(() => {
@@ -951,5 +952,29 @@ describe("JR29", () => {
 		await expect(b.select(true)).rejects.toThrow("sync throw");
 		expect(JSON.stringify(shown.at(-1))).toContain("Jira could not be read: sync throw");
 		await b.select(false);
+	});
+});
+
+describe("JR40", () => {
+	it("jr40_the_stand_in_answers_every_call_the_extension_makes", async () => {
+		const site = writing();
+		const asked: string[] = [];
+
+		const jira = jiraOf((to, init) => {
+			asked.push(`${(init.method ?? "GET").toLowerCase()} ${new URL(to).pathname}`);
+
+			return site(to, init);
+		});
+
+		await jira.read();
+		await jira.move("A-1", "Doing");
+		await jira.add(["B-1"]);
+		await jira.view("A-1");
+		await jira.comment("A-1", "Seen");
+
+		const answered = environment.routes.map(({ method, endpoint }) => new RegExp(`^${method} /${endpoint.replace(":key", "[^/]+")}$`));
+
+		expect(asked.length).toBeGreaterThan(8);
+		expect(asked.filter((call) => !answered.some((route) => route.test(call)))).toEqual([]);
 	});
 });

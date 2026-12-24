@@ -69,7 +69,7 @@ impl Keychain {
         }
         let file = file.map(|file| format!(" \"{file}\"")).unwrap_or_default();
         let line = format!(
-            "add-generic-password -U -s {SERVICE} -a \"{account}\" -j \"{note}\" -T {TOOL} -w {}{file}\n",
+            "add-generic-password -s {SERVICE} -a \"{account}\" -j \"{note}\" -T {TOOL} -w {}{file}\n",
             STANDARD.encode(value)
         );
         if line.len() > LINE_MAX {
@@ -77,10 +77,7 @@ impl Keychain {
                 "the secret for {account} is too long for the Keychain: keep it under 2,800 bytes"
             ));
         }
-        let kept = self.item("find-generic-password", account, &[])?;
-        if kept.is_some_and(|item| comment(&item.stdout) != note) {
-            self.delete(account)?;
-        }
+        self.delete(account)?;
         let mut tool = command(TOOL)
             .arg("-i")
             .stdin(Stdio::piped())

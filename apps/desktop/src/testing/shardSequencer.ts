@@ -60,7 +60,9 @@ function place(files: readonly string[], measured: Seconds, count: number, seria
   const weight = weigh(measured);
   const shards = Array.from({ length: count }, (): Shard => ({ weights: [], serial: [], files: [] }));
 
-  for (const file of longestFirst(files, measured)) {
+  const pinnedFirst = longestFirst(files, measured).sort((a, b) => Number(isWebkitFile(b)) - Number(isWebkitFile(a)));
+
+  for (const file of pinnedFirst) {
     const finishes = (shard: Shard) => serial.has(file)
       ? shardTime(shard.weights, [...shard.serial, weight(file)])
       : shardTime([...shard.weights, weight(file)], shard.serial);

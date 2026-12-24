@@ -166,6 +166,9 @@ impl Host {
             .or_insert_with(Supervision::new);
         supervision.cancel_timer();
         supervision.phase = Phase::Starting;
+        if let Some(loaded) = state.loaded.get_mut(folder) {
+            loaded.off = false;
+        }
     }
 
     pub(super) fn running(&self, folder: &str) {
@@ -242,9 +245,9 @@ impl Host {
         folder: &'a str,
     ) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
         Box::pin(async move {
-            let path = self.dir.join(folder);
-            if let Some(print) = super::manifest::fingerprint(&path) {
-                self.load(daemon, folder.to_owned(), path, print).await;
+            let named = BTreeSet::from([folder.to_owned()]);
+            for (name, (path, print)) in self.discover_named(&named) {
+                self.load(daemon, name, path, print).await;
             }
         })
     }
