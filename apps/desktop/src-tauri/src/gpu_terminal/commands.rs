@@ -210,7 +210,6 @@ pub(crate) fn gpu_terminal_detach<R: Runtime>(
     Ok(())
 }
 
-/// The output to write is the raw request body; its Terminal is the percent-encoded `terminal-id` header.
 fn written<'a>(request: &'a tauri::ipc::Request<'_>) -> Result<(String, &'a [u8]), RpcError> {
     let invalid = || {
         RpcError::new(
