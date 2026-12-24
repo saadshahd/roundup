@@ -230,7 +230,7 @@
 .queue, .queue [data-button] { font-family: var(--font-ui); }
 
 .queue :is(.next-button, [data-button]):hover:not([aria-disabled="true"]) { --button-surface: var(--hover); }
-.queue [data-button="icon"][aria-disabled="true"] { color: var(--disabled); }
+.queue [data-button="icon"][aria-disabled="true"] { color: var(--disabled); opacity: 0.5; }
 
 .next-button {
   --button-inline: calc(var(--space-3) / 2);
@@ -266,7 +266,6 @@
   min-width: calc(var(--space-6) + var(--space-2));
   justify-content: center;
   --button-inline: var(--space-1);
-  font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
 }
 

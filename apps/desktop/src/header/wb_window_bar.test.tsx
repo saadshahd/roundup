@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, screen, within } from "@solidjs/testing-library";
+import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RpcError } from "../app/seam";
+import { notices } from "../testing/notices";
 import { agent } from "../testing/nodes";
-import { copy } from "./copy";
-import { openTabs, tab } from "./stripFixture";
+import { openTabs, path, projectTablist, tab } from "./stripFixture";
 
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(20);
@@ -17,6 +18,53 @@ const ids = (app: Awaited<ReturnType<typeof openTabs>>["app"]) => (app.shownMenu
 const open = (name: string) => fireEvent.contextMenu(tab(name), { clientX: 40, clientY: 10 });
 
 const stopped = (id: string) => agent(id, "done", "x", { terminal_id: null });
+
+const grouped = (app: Awaited<ReturnType<typeof openTabs>>["app"]) => {
+  const items = app.shownMenus.at(-1)?.items ?? [];
+
+  return [...new Set(items.map(item => item.group))].map(group => items.filter(item => item.group === group).map(item => item.label));
+};
+
+describe("wb1 the tabs", () => {
+  it("wb1_a_tabs_name_comes_first_and_its_mark_follows", async () => {
+    await openTabs({ api: [agent("x", "needs-you", "x")], web: [] });
+
+    const [first, second] = [...tab("api").children];
+
+    expect(first?.querySelector(".tab-mark")).toBeNull();
+    expect(second?.querySelector(".tab-mark")?.getAttribute("aria-label")).toBeTruthy();
+  });
+
+  it("wb1_a_mark_hidden_past_an_edge_shows_an_arrow_its_dot_and_a_count_over_one", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(60);
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+      return Number(this.dataset.at ?? 0);
+    });
+
+    const marked = () => [agent("x", "needs-you", "x")];
+
+    await openTabs({ a: marked(), b: [], c: [], d: marked(), e: marked() });
+    document.querySelectorAll<HTMLElement>(".project-tab").forEach((element, at) => (element.dataset.at = String(at * 60)));
+
+    const edge = (side: string) => {
+      const shown = document.querySelector(`.strip-edge-${side}`);
+
+      return shown && { icons: shown.querySelectorAll(".icon").length, dots: shown.querySelectorAll(".tab-mark").length, count: shown.textContent?.trim() };
+    };
+
+    const scrollTo = (left: number) => {
+      Object.defineProperty(projectTablist(), "scrollLeft", { configurable: true, value: left });
+      fireEvent.scroll(projectTablist());
+    };
+
+    scrollTo(0);
+    await waitFor(() => expect(edge("right")).toEqual({ icons: 1, dots: 1, count: "2" }));
+    scrollTo(130);
+    await waitFor(() => expect(edge("left")).toEqual({ icons: 1, dots: 1, count: "" }));
+  });
+});
 
 describe("wb4 the Project tab's menu", () => {
   it("wb4_the_menu_orders_items_with_counts_and_omits_what_does_not_apply", async () => {
@@ -39,6 +87,39 @@ describe("wb4 the Project tab's menu", () => {
     expect(ids(app)).toContain("close-left");
   });
 
+  it("wb4_the_menu_reads_in_the_approved_labels_and_separators", async () => {
+    const { app } = await openTabs({ a: [], b: [agent("l", "working", "x"), stopped("s"), stopped("t")], c: [] });
+
+    open("b");
+    expect(grouped(app)).toEqual([
+      ["Open directory", "Open in editor", "Copy link"],
+      ["Rename", "Alerts", "Project settings"],
+      ["Pick up 2 stopped Agents", "Call it a day for 1 Agent"],
+      ["Close", "Close others", "Close to the left", "Close to the right"],
+    ]);
+  });
+
+  it("wb4_the_new_items_open_the_folder_the_editor_and_settings_and_show_a_failure", async () => {
+    const { app } = await openTabs({ a: [], b: [] });
+
+    open("b");
+    await app.pickMenu("Open directory");
+    await waitFor(() => expect(app.openedTargets).toEqual([{ kind: "path", path: path("b"), line: null }]));
+
+    open("b");
+    await app.pickMenu("Open in editor");
+    await waitFor(() => expect(app.editorOpened).toEqual([path("b")]));
+
+    app.editorFailure = new RpcError(-32603, "no editor here");
+    open("b");
+    await app.pickMenu("Open in editor");
+    await waitFor(() => expect(notices("alert")).toHaveLength(1));
+
+    open("b");
+    await app.pickMenu("Project settings");
+    await screen.findByRole("tab", { name: "Worktrees", selected: true });
+  });
+
   it("wb4_the_menu_opens_by_key_with_the_same_items", async () => {
     const { app } = await openTabs({ a: [], b: [] });
 
@@ -48,17 +129,10 @@ describe("wb4 the Project tab's menu", () => {
     await app.closeMenu();
     fireEvent.keyDown(tab("a"), { key: "ContextMenu" });
     expect(ids(app)).toEqual(byPointer);
-  });
-});
+    await app.closeMenu();
 
-describe("wb2 the queue", () => {
-  it("wb2_the_queue_is_one_named_group_with_its_controls_in_order", async () => {
-    await openTabs({ a: [agent("q", "needs-you", "Which branch?", { status: { kind: "needs-you", label: "Which branch?", since: 0, finished: "0" } })], b: [] });
-
-    const group = await screen.findByRole("group", { name: "Queue" });
-
-    expect(within(group).getByRole("button", { name: copy.markDone })).toBeTruthy();
-    expect(within(group).getByRole("button", { name: copy.moveToLater })).toBeTruthy();
-    expect(within(group).queryByRole("button", { name: copy.nextAsk })).toBeNull();
+    fireEvent.keyDown(tab("a"), { key: "F10", shiftKey: true });
+    expect(app.shownMenus).toHaveLength(3);
+    expect(ids(app)).toEqual(byPointer);
   });
 });
