@@ -127,6 +127,32 @@ const createHold = (busy: () => boolean, room: (busy: boolean) => number, show: 
   };
 };
 
+const createDeferral = (run: () => void) => {
+  let holding = 0;
+  let stale = false;
+
+  return {
+    request: () => {
+      if (holding > 0) stale = true;
+      else run();
+    },
+    together: (work: () => void) => {
+      holding += 1;
+
+      try {
+        work();
+      } finally {
+        holding -= 1;
+      }
+
+      if (holding === 0 && stale) {
+        stale = false;
+        run();
+      }
+    },
+  };
+};
+
 const placement = (all: readonly Entry[], displayed: ReadonlySet<string>) => {
   const hidden = all.length > MOST_SHOWN ? all.length - (MOST_SHOWN - 1) : 0;
   const cards = hidden > 0 ? all.slice(0, MOST_SHOWN - 1) : all;
@@ -220,8 +246,10 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
 
   const shown = createMemo(() => Math.min(published().length, MOST_SHOWN));
 
+  const placing = createDeferral(() => runWithOwner(owner, placeCards));
+
   function sync() {
-    runWithOwner(owner, placeCards);
+    placing.request();
   }
 
   function placeCards() {
@@ -273,7 +301,7 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
     const waiting = [...kept.values()];
 
     kept.clear();
-    waiting.forEach(admit);
+    placing.together(() => waiting.forEach(admit));
   };
 
   const admit = (candidate: Candidate) => {
