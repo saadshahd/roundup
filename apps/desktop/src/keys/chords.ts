@@ -85,7 +85,6 @@ const CHORD_TABLE = {
   "editor.code-block": { name: "editor.code-block", keys: "⌥⌘C", what: copy.codeBlock, presses: ["alt+meta+KeyC"], inEditor: true },
   "editor.italic": { name: "editor.italic", keys: "⌘I", what: copy.italic, presses: ["meta+KeyI"], inEditor: true },
   "editor.inline-code": { name: "editor.inline-code", keys: "⌘E", what: copy.inlineCode, presses: ["meta+KeyE"], inEditor: true },
-  "terminal.find": { name: "terminal.find", keys: "⌥⌘F", what: copy.find, presses: ["alt+meta+KeyF"], inTerminals: true },
   "terminal.play-marks": { name: "terminal.play-marks", keys: "⌥⌘R", what: copy.terminalPlayMarks, presses: ["alt+meta+KeyR"], inTerminals: true },
   "edit.undo": { name: "edit.undo", keys: "⌘Z", what: copy.undoFocused, presses: ["meta+KeyZ"] },
   "edit.redo": { name: "edit.redo", keys: "⇧⌘Z", what: copy.redoFocused, presses: ["meta+shift+KeyZ"] },

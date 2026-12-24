@@ -42,36 +42,3 @@ it("u3706_disposal_leaves_no_stale_binding", async () => {
   expect(press("c", { metaKey: true }, document.body).defaultPrevented).toBe(false);
   expect(press("=", { metaKey: true }, document.body).defaultPrevented).toBe(false);
 });
-
-it("z3788a_find_steps_through_matches_and_returns_focus", async () => {
-  const { emulators } = await mountFocused();
-  const emulator = [...emulators.made.values()].find(candidate => candidate.host !== null)!;
-  const target = screenTarget();
-
-  expect(press("f", { altKey: true, metaKey: true }, target).defaultPrevented).toBe(true);
-
-  const input = await waitFor(() => {
-    const found = document.querySelector<HTMLInputElement>('input[aria-label="Find in Terminal"]');
-
-    expect(found).not.toBeNull();
-
-    return found!;
-  });
-
-  expect(document.activeElement).toBe(input);
-  flush();
-  fireEvent.input(input, { target: { value: "needle" } });
-  flush();
-  press("Enter", {}, input);
-  press("Enter", { shiftKey: true }, input);
-  expect(emulator.finds).toEqual([["needle", false], ["needle", false], ["needle", true]]);
-
-  emulator.matches = false;
-  press("Enter", {}, input);
-  await waitFor(() => expect(notices("status")).toHaveLength(1));
-
-  press("Escape", {}, input);
-  expect(document.querySelector('input[aria-label="Find in Terminal"]')).toBeNull();
-  expect(document.activeElement).toBe(screenTarget());
-  expect(emulator.written).toEqual([]);
-});

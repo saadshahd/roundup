@@ -77,7 +77,6 @@ export type NativeCommandMap = {
   gpu_terminal_mouse: { args: { mouse: GpuMousePayload }; result: void };
   gpu_terminal_scroll: { args: { terminalId: string; deltaLines: number }; result: void };
   gpu_terminal_scroll_to_bottom: { args: { terminalId: string }; result: void };
-  gpu_terminal_find: { args: { terminalId: string; query: string; backwards: boolean }; result: boolean };
   gpu_terminal_selection: { args: { terminalId: string }; result: string };
   gpu_terminal_serialize: { args: { terminalId: string }; result: SerializedScreen };
   gpu_terminal_turns: { args: { terminalId: string }; result: NativeTurnRow[] };
