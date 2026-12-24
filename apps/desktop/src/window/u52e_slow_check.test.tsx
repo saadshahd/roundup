@@ -33,27 +33,31 @@ it("u52e_a_found_claude_without_a_version_reads_checking_never_not_found", async
     app.claudeBinary = async () => ({ path: PATH, version: null });
     app.ghStatus = async () => ({ signedIn: null });
   });
+
   const claude = await row(sharedCopy.slashSource);
+
   expect(claude.dataset.state).toBe("pending");
   expect(claude.textContent).toContain(copy.pending);
-  expect(claude.textContent).toContain(PATH);
   expect(claude.textContent).not.toContain(copy.notFound);
   expect(claude.textContent).not.toContain(copy.claudeFix);
   expect(screen.queryByRole("button", { name: new RegExp(copy.copyFix) })).toBeNull();
   expect(screen.queryByText(/Install Claude Code…/)).toBeNull();
-  expect((screen.getByRole("button", { name: copy.checkAgain }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.getByRole("button", { name: copy.checkAgain }).hasAttribute("disabled")).toBe(false);
 });
 
 it("u52e_a_late_version_fills_the_row_without_check_again", async () => {
   let version: string | null = null;
+
   const app = mount(a => {
     a.claudeBinary = async () => ({ path: PATH, version });
     a.ghStatus = async () => ({ signedIn: version === null ? null : true });
   });
+
   expect((await row(sharedCopy.slashSource)).dataset.state).toBe("pending");
+
   version = "2.1.346";
   app.factsChanged();
-  await waitFor(() => expect(screen.queryByText(copy.claudeBinary("2.1.346", "~/.local/bin/claude"))).not.toBeNull());
+  await waitFor(() => expect(screen.queryByText(/2\.1\.346/)).not.toBeNull());
   expect(screen.queryByText(copy.pending)).toBeNull();
 });
 

@@ -64,7 +64,6 @@ export const copy = {
   ghName: "gh",
   notFound: "not found",
   pending: "checking",
-  pendingMark: "…",
   ghSignedIn: "signed in",
   ghNotSignedIn: "not signed in (optional)",
   claudeFix: "Install Claude Code, then press Check again.",

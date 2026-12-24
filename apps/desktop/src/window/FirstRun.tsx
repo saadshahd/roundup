@@ -85,9 +85,9 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
       <Show when={showChecklist() && checks()}>{now => <section aria-labelledby="first-run-welcome">
         <h2 id="first-run-welcome">{copy.welcome}</h2>
         <ul aria-label={copy.checksLabel} class="first-run-checks">
-          <Row state={!now().claude ? "fail" : now().claude!.version === null ? "pending" : "pass"} mark={!now().claude ? "✕" : now().claude!.version === null ? copy.pendingMark : "✓"} name={copy.claudeName} text={!now().claude ? copy.notFound : now().claude!.version ?? copy.pending} detail={now().claude?.path} fix={now().claude ? undefined : { text: copy.claudeFix }} app={props.app} onFailure={setCopyFailure} />
+          <Row state={!now().claude ? "fail" : now().claude!.version === null ? "pending" : "pass"} mark={!now().claude ? "✕" : now().claude!.version === null ? "…" : "✓"} name={copy.claudeName} text={!now().claude ? copy.notFound : now().claude!.version ?? copy.pending} detail={now().claude?.path} fix={now().claude ? undefined : { text: copy.claudeFix }} app={props.app} onFailure={setCopyFailure} />
           <Row state={now().core ? "pass" : "fail"} mark={now().core ? "✓" : "✕"} name={copy.coreName} text={now().core ?? copy.notFound} fix={now().core ? undefined : { command: copy.coreInstallCommand }} app={props.app} onFailure={setCopyFailure} />
-          <Row state={now().gh === "pending" ? "pending" : now().gh ? "pass" : "optional"} mark={now().gh === "pending" ? copy.pendingMark : now().gh ? "✓" : "○"} name={copy.ghName} text={now().gh === "pending" ? copy.pending : now().gh ? copy.ghSignedIn : copy.ghNotSignedIn} fix={now().gh ? undefined : { text: copy.ghNeeds, command: copy.ghAuthCommand }} app={props.app} onFailure={setCopyFailure} />
+          <Row state={now().gh === "pending" ? "pending" : now().gh ? "pass" : "optional"} mark={now().gh === "pending" ? "…" : now().gh ? "✓" : "○"} name={copy.ghName} text={now().gh === "pending" ? copy.pending : now().gh ? copy.ghSignedIn : copy.ghNotSignedIn} fix={now().gh ? undefined : { text: copy.ghNeeds, command: copy.ghAuthCommand }} app={props.app} onFailure={setCopyFailure} />
         </ul>
         <BusyButton kind="quiet" busyLabel={copy.checking} busy={running()} onClick={() => check()}>{copy.checkAgain}</BusyButton>
       </section>}</Show>
