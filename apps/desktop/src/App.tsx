@@ -96,6 +96,7 @@ import { Shelf, createShelfTabs, ShelfTabs, ProjectShelfTabs } from "./shelf/She
 import { shelfKeys } from "./shelf/keys";
 import { createEdgePeek } from "./ui/edgePeek";
 import { createWidths } from "./resize/widths";
+import { createOverload } from "./state/overload";
 import { RailStrip } from "./rail/RailStrip";
 import { isDoor } from "./state/doorNode";
 import { logFailure } from "./app/log";
@@ -237,7 +238,7 @@ export const App = (props: {
     viewing: path => projects.active() === path && visible() && focus() === "focused" && !settingsOpen(),
     open: () => projects.tabs().map(tab => tab.project), nodes: path => railOf(path)?.nodes ?? [],
     openIn: (path, workstream) => { railOf(path)?.select(workstream, "open"); projects.select(path); },
-    openShelf: tab => openShelf(tab),
+    openShelf: tab => openShelf(tab), overload: () => overload(),
   });
 
   const connectionOf = (path: string): ConnectedProject | undefined => connectedOf(connections().get(path));
@@ -252,6 +253,7 @@ export const App = (props: {
   });
 
   const now = createNow(() => props.clock(), isWorking, visible);
+  const overload = createOverload(() => connectedEntries(connections()).map(([, open]) => open), now);
   const pollingNow = createMemo<number>((previous) => visible() && isWorking() ? now() : previous ?? untrack(now));
   const [jumpFailure, setJumpFailure] = createSignal<string | null>(null);
   const [windowFailure, setWindowFailure] = createSignal<string | null>(null);

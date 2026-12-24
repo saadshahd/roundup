@@ -65,6 +65,7 @@ const schema = storageSchema("roundup:app-settings", v.object({
   mode: v.fallback(v.picklist(["dark", "light", "system"]), "system"),
   suppressed: v.fallback(v.pipe(v.array(v.unknown()), v.transform(keys => questionKeys.filter(key => keys.includes(key)))), []),
   iconNames: v.fallback(v.picklist(["hide", "once", "always"]), "once"),
+  overloadQuiet: v.fallback(v.nullable(v.variant("kind", [v.object({ kind: v.literal("clears") }), v.object({ kind: v.literal("until"), at: v.number() })])), null),
   tipShows: v.fallback(v.record(v.string(), v.pipe(v.number(), v.integer(), v.minValue(0))), {}),
   stateAlerts: v.fallback(
     v.object({ working: stateRow(none), blocked: stateRow(none), "needs-you": stateRow(needsYou), error: stateRow(error), done: stateRow(done) }),

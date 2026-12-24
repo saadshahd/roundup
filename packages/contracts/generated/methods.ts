@@ -225,6 +225,7 @@ import type { ImportDiscovery as project_ImportDiscovery } from "./project/Impor
 import type { ImportList as project_ImportList } from "./project/ImportList";
 import type { ImportListParams as project_ImportListParams } from "./project/ImportListParams";
 import type { ImportResult as project_ImportResult } from "./project/ImportResult";
+import type { MacLoad as project_MacLoad } from "./project/MacLoad";
 import type { Mcp as project_Mcp } from "./project/Mcp";
 import type { ModelList as project_ModelList } from "./project/ModelList";
 import type { NamingSettings as project_NamingSettings } from "./project/NamingSettings";
@@ -237,6 +238,7 @@ import type { ProjectModels as project_ProjectModels } from "./project/ProjectMo
 import type { ProjectSettings as project_ProjectSettings } from "./project/ProjectSettings";
 import type { RenameParams as project_RenameParams } from "./project/RenameParams";
 import type { ReportingSettings as project_ReportingSettings } from "./project/ReportingSettings";
+import type { ResourcesChangedEvent as project_ResourcesChangedEvent } from "./project/ResourcesChangedEvent";
 import type { SetMachine as project_SetMachine } from "./project/SetMachine";
 import type { SetWorktrees as project_SetWorktrees } from "./project/SetWorktrees";
 import type { StartParams as project_StartParams } from "./project/StartParams";
@@ -596,6 +598,8 @@ export type RpcMethods = {
   "agent.wait_end": { params: agent_WaitEndParams; result: agent_WaitEnded };
   "agent.checkReport": { params: agent_CheckReportParams; result: null };
   "project.resources": { params: agent_NodeId; result: project_AgentResources };
+  "mac.load": { params: null; result: project_MacLoad | null };
+  "agent.loads": { params: null; result: project_ResourcesChangedEvent[] };
   "message.progress": { params: message_ProgressParams; result: message_Progress };
   "message.report": { params: message_ReportParams; result: message_ResultReport };
   "message.acceptResult": { params: message_AcceptResultParams; result: message_ResultAcceptance };
