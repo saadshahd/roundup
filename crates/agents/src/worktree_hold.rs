@@ -705,12 +705,12 @@ impl Shared {
         }
         let asks = std::mem::take(&mut *holds.asks.lock().unwrap_or_else(|e| e.into_inner()));
         for id in asks {
-            let started = !holds
+            let busy = holds
                 .asking
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .contains(&id);
-            if !started {
+            if busy {
                 holds
                     .asks
                     .lock()

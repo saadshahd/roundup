@@ -28,6 +28,7 @@ async fn grc2_each_read_held_back_runs_once_github_answers() {
     }
     std::fs::remove_file(gh.dir.path().join("refuse")).unwrap();
     now.store(220_000, SeqCst);
+    tokio::time::advance(Duration::from_secs(120)).await;
     fixture
         .until("the held reads", || asks(&gh) >= first + 4)
         .await;
