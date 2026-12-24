@@ -37,6 +37,7 @@ struct Intake {
     recovered: AtomicBool,
     doors: Mutex<HashSet<String>>,
     queued_since: Mutex<HashMap<(String, usize), tokio::time::Instant>>,
+    queued_bound: std::sync::atomic::AtomicU64,
     fixed: Mutex<HashMap<String, String>>,
     scopes: Mutex<HashMap<String, tokens::Scope>>,
     attested: Mutex<HashSet<String>>,
@@ -74,6 +75,7 @@ impl Asks {
                 recovered: AtomicBool::new(false),
                 doors: Mutex::new(HashSet::new()),
                 queued_since: Mutex::new(HashMap::new()),
+                queued_bound: std::sync::atomic::AtomicU64::new(QUEUED_BOUND.as_millis() as u64),
                 fixed: Mutex::new(HashMap::new()),
                 scopes: Mutex::new(HashMap::new()),
                 attested: Mutex::new(HashSet::new()),
@@ -87,6 +89,14 @@ impl Asks {
         if let Ok(mut slot) = self.shared.before_store.lock() {
             *slot = Some(Box::new(hook));
         }
+    }
+
+    #[doc(hidden)]
+    pub fn set_queued_bound(&self, bound: Duration) {
+        self.shared.queued_bound.store(
+            bound.as_millis() as u64,
+            std::sync::atomic::Ordering::SeqCst,
+        );
     }
 
     pub fn extension_slot(&self) -> ExtensionSlot {

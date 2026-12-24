@@ -8,10 +8,8 @@ async fn a41_a_queued_part_never_waits_for_ever() {
     f.start(&id).await;
     f.signal(&id, "UserPromptSubmit").await;
     let mut events = f.h.ctx.bus.subscribe();
+    f.h.asks.set_queued_bound(Duration::from_millis(300));
     let ask = f.h.send("@Work later").await;
-    f.changed(&mut events, &ask["id"], "queued").await;
-    tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(301)).await;
     f.changed(&mut events, &ask["id"], "failed").await;
     let reason = f.h.list().await[0]["parts"][0]["reason"].to_string();
     assert!(reason.contains("did not take this in 5 minutes"));
@@ -28,11 +26,9 @@ async fn a41_a_blocked_door_still_takes_the_part_at_idle_inside_the_bound() {
     f.signal(&id, "UserPromptSubmit").await;
     let mut events = f.h.ctx.bus.subscribe();
     let ask = f.h.send("@Work later").await;
-    f.changed(&mut events, &ask["id"], "queued").await;
-    tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(240)).await;
+    f.parked(&ask["id"]).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(f.h.list().await[0]["parts"][0]["state"], "queued");
-    tokio::time::resume();
     f.signal(&id, "Stop").await;
     assert_eq!(f.read().await, paste("later"));
     f.signal(&id, "UserPromptSubmit").await;
@@ -67,13 +63,11 @@ async fn a42_a_failed_queued_part_can_be_retried() {
     f.start(&id).await;
     f.signal(&id, "UserPromptSubmit").await;
     let mut events = f.h.ctx.bus.subscribe();
+    f.h.asks.set_queued_bound(Duration::from_millis(300));
     let ask = f.h.send("@Work later").await;
-    f.changed(&mut events, &ask["id"], "queued").await;
-    tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(301)).await;
     f.changed(&mut events, &ask["id"], "failed").await;
     assert!(f.bytes.try_recv().is_err());
-    tokio::time::resume();
+    f.h.asks.set_queued_bound(Duration::from_secs(300));
     f.h.asks
         .call(
             &f.h.ctx,
@@ -98,9 +92,8 @@ async fn a42_dropping_a_queued_part_types_nothing() {
     let id = f.workstream().await;
     f.start(&id).await;
     f.signal(&id, "UserPromptSubmit").await;
-    let mut events = f.h.ctx.bus.subscribe();
     let ask = f.h.send("@Work later").await;
-    f.changed(&mut events, &ask["id"], "queued").await;
+    f.parked(&ask["id"]).await;
     let dropped =
         f.h.asks
             .call(
