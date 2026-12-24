@@ -88,7 +88,7 @@ Main regression Checks (existing anchors; the U5721 test above is planned):
 
 Specification for #5502. This document adds acceptance only; the dependent implementation Issue owns delivery. Journey: Understand → Intervene → Review (`.agents/data/journey.md`, “What must work”). The menu is a passive way to find Agents while another app is in front. It does not change State alert choices, the Dock badge, the Rail's unread mark or result acceptance.
 
-**U5502 a silent mark lists Agents waiting or ready.** Given roundup running on macOS with any number of open Projects, the following acceptance applies. Every test named here is a planned observer, not a passing implementation claim.
+**U5502 a silent mark lists Agents waiting or ready.** Given roundup running on macOS with any number of open Projects, the following acceptance applies. Every test named here is a planned observer, not a passing implementation claim. Amended by QC4: opening a Waiting Agent clears a stop or an error (an ask or permission stays).
 
 ### Membership and the three looks
 

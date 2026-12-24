@@ -128,6 +128,16 @@ pub(crate) fn program() -> std::ffi::OsString {
     "gh".into()
 }
 
+pub(crate) async fn run_paused(
+    program: &std::ffi::OsStr,
+    dir: &std::path::Path,
+    args: &[&str],
+    stdin: Option<&str>,
+) -> Result<String, RpcError> {
+    agents::keychain::wait_while_paused().await;
+    run(program, dir, args, stdin).await
+}
+
 pub(crate) async fn run(
     program: &std::ffi::OsStr,
     dir: &std::path::Path,
@@ -264,49 +274,47 @@ struct RawCheck {
     context: String,
 }
 
-pub(crate) async fn pr_in(project: &std::path::Path, number: &str) -> Result<Pr, RpcError> {
-    let raw: RawPr =
-        parse(&gh(project, &["pr", "view", number, "--json", PR_FIELDS], None).await?)?;
-    Ok(Pr {
-        number: raw.number,
-        url: raw.url,
-        title: raw.title,
-        body: raw.body,
-        state: state(&raw.state)?,
-        draft: raw.is_draft,
-        auto_merge: raw.auto_merge.is_some_and(|value| !value.is_null()),
-        head: raw.head,
-        merged_at: raw.merged_at.filter(|at| !at.is_empty()),
-    })
-}
-
-pub(crate) async fn issue_in(project: &std::path::Path, number: &str) -> Result<Issue, RpcError> {
-    let raw: RawIssue = parse(
-        &gh(
-            project,
-            &["issue", "view", number, "--json", ISSUE_FIELDS],
-            None,
-        )
-        .await?,
-    )?;
-    Ok(Issue {
-        number: raw.number,
-        url: raw.url,
-        title: raw.title,
-        body: raw.body,
-        state: state(&raw.state)?,
-        labels: raw.labels.into_iter().map(|label| label.name).collect(),
-        state_reason: raw.state_reason.filter(|reason| !reason.is_empty()),
-    })
-}
-
 impl Daemon {
     pub(crate) async fn pr_now(&self, number: &str) -> Result<Pr, RpcError> {
-        pr_in(&self.project, number).await
+        let raw: RawPr = parse(
+            &gh(
+                &self.project,
+                &["pr", "view", number, "--json", PR_FIELDS],
+                None,
+            )
+            .await?,
+        )?;
+        Ok(Pr {
+            number: raw.number,
+            url: raw.url,
+            title: raw.title,
+            body: raw.body,
+            state: state(&raw.state)?,
+            draft: raw.is_draft,
+            auto_merge: raw.auto_merge.is_some_and(|value| !value.is_null()),
+            head: raw.head,
+            merged_at: raw.merged_at.filter(|at| !at.is_empty()),
+        })
     }
 
     async fn issue_now(&self, number: &str) -> Result<Issue, RpcError> {
-        issue_in(&self.project, number).await
+        let raw: RawIssue = parse(
+            &gh(
+                &self.project,
+                &["issue", "view", number, "--json", ISSUE_FIELDS],
+                None,
+            )
+            .await?,
+        )?;
+        Ok(Issue {
+            number: raw.number,
+            url: raw.url,
+            title: raw.title,
+            body: raw.body,
+            state: state(&raw.state)?,
+            labels: raw.labels.into_iter().map(|label| label.name).collect(),
+            state_reason: raw.state_reason.filter(|reason| !reason.is_empty()),
+        })
     }
 
     async fn github_caller(&self, conn: &Conn) -> Result<(), RpcError> {
@@ -758,6 +766,39 @@ pub(crate) mod tests {
         .unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         script
+    }
+
+    #[tokio::test]
+    async fn kc12244d_a_user_call_runs_while_locked() {
+        let bin = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let fake = fake_gh(bin.path(), "echo ok");
+        agents::keychain::stand_in(true);
+        let out = gh_with(&fake, project.path()).await.unwrap();
+        assert_eq!(out.trim(), "ok");
+        assert!(argv(&bin).contains("version"));
+    }
+
+    async fn gh_with(fake: &std::path::Path, dir: &std::path::Path) -> Result<String, RpcError> {
+        run(fake.as_os_str(), dir, &["version"], None).await
+    }
+
+    #[tokio::test]
+    async fn kc12244a_a_paused_run_starts_no_gh_until_the_unlock() {
+        let bin = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let fake = fake_gh(bin.path(), "echo ok");
+        let state = agents::keychain::stand_in(true);
+        let dir = project.path().to_owned();
+        let mut task =
+            tokio::spawn(
+                async move { run_paused(fake.as_os_str(), &dir, &["version"], None).await },
+            );
+        let early = tokio::time::timeout(std::time::Duration::from_millis(1500), &mut task).await;
+        assert!(early.is_err());
+        assert_eq!(argv(&bin), "");
+        state.set_locked(false);
+        assert_eq!(task.await.unwrap().unwrap().trim(), "ok");
     }
 
     #[tokio::test]

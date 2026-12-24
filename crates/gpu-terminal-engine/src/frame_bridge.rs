@@ -1,6 +1,6 @@
 use ghostty_vt::{
     CellRef, CursorStyle as VtCursorStyle, Dirty, ImageFormat, ImagePlacement, PointCoord,
-    PointTag, RenderState, Rgb, StyleColor, Terminal, UnderlineStyle, Wide,
+    PointTag, Rgb, StyleColor, Terminal, UnderlineStyle, Wide,
 };
 use gpu_renderer::{
     CellFlags, CellText, CursorState, CursorStyle, FrameSnapshot, KittyImage, KittyPlacement,
@@ -10,11 +10,12 @@ use gpu_renderer::{
 use unicode_width::UnicodeWidthChar;
 
 use crate::EngineError;
+use crate::render_hold::SettledScreen;
 use crate::turns_ux::SemanticTurnTracker;
 use crate::turns_ux::projection::{VisualProjection, VisualRow, resolve_visual_viewport_top};
 
 pub struct FrameBridge {
-    state: RenderState,
+    capture: SettledScreen,
     cache: Vec<RenderRow>,
     preedit: String,
     content_dirty: bool,
@@ -279,11 +280,15 @@ fn turn_gutter_marks(
 impl FrameBridge {
     pub fn new() -> Result<Self, EngineError> {
         Ok(Self {
-            state: RenderState::new()?,
+            capture: SettledScreen::new()?,
             cache: Vec::new(),
             preedit: String::new(),
             content_dirty: true,
         })
+    }
+
+    pub(crate) fn capture(&self) -> &SettledScreen {
+        &self.capture
     }
 
     pub(crate) fn mark_content_dirty(&mut self) {
@@ -324,12 +329,15 @@ impl FrameBridge {
         tracker: &SemanticTurnTracker,
         include_gutter: bool,
     ) -> Result<FrameSnapshot, EngineError> {
-        self.state.update(terminal)?;
-        let dirty_level = self.state.dirty();
+        let capture = self.capture.clone();
+        let mut captured = capture.lock();
+        let on_hold = captured.refresh(terminal)?;
+        let state = &mut captured.state;
+        let dirty_level = state.dirty();
         let cols = terminal.cols()?;
         let rows = terminal.rows()?;
-        let palette = self.state.colors()?.palette;
-        let cursor = self.state.cursor()?;
+        let palette = state.colors()?.palette;
+        let cursor = state.cursor()?;
         let folded = tracker.has_folded_turns();
 
         let scroll_reuse = !self.content_dirty
@@ -344,7 +352,7 @@ impl FrameBridge {
         let mut fresh: Vec<RenderRow> = Vec::with_capacity(usize::from(rows));
         {
             let cache = &self.cache;
-            self.state.visit_rows(|meta, cells| {
+            state.visit_rows(|meta, cells| {
                 let index = fresh.len();
                 let id = meta.id.bits();
                 if scroll_reuse && id != [0, 0] {
@@ -381,10 +389,11 @@ impl FrameBridge {
                 });
             })?;
         }
-        let placements = self.state.images()?;
-        self.state.clean()?;
+        let placements = state.images()?;
+        state.clean()?;
+        drop(captured);
         self.cache.clone_from(&fresh);
-        self.content_dirty = folded || !self.preedit.is_empty();
+        self.content_dirty = on_hold || folded || !self.preedit.is_empty();
         let (images, kitty_placements) = kitty_frame(terminal, &placements);
         let terminal: &Terminal = terminal;
 

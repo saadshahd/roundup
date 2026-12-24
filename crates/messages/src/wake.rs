@@ -122,6 +122,29 @@ impl Messages {
             .collect())
     }
 
+    pub fn open_waits(&self) -> Result<Vec<(String, Option<String>)>, Error> {
+        let store = lock(&self.inner.store);
+        let mut waits: Vec<(String, Option<String>)> = store
+            .wakes()?
+            .into_iter()
+            .map(|wake| (wake.waiter, None))
+            .collect();
+        let all = store.list()?;
+        for question in all.iter().filter(|m| {
+            m.kind == MessageKind::Question
+                && m.from.kind == contracts::ActorKind::Agent
+                && m.status != contracts::message::MessageStatus::Dropped
+        }) {
+            let answered = all
+                .iter()
+                .any(|a| a.reply_to == Some(question.id) && a.from.id == question.to);
+            if !answered {
+                waits.push((question.from.id.clone(), Some(question.to.clone())));
+            }
+        }
+        Ok(waits)
+    }
+
     pub fn wakes(&self) -> Result<Vec<Wake>, Error> {
         lock(&self.inner.store).wakes()
     }

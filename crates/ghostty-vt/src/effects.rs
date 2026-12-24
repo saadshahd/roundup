@@ -1,5 +1,6 @@
 use ghostty_vt_sys as ffi;
 
+use crate::render::LiveTerminal;
 use crate::types::string;
 
 pub type WritePtyHook = Box<dyn FnMut(&[u8]) + 'static>;
@@ -12,6 +13,7 @@ pub type ClipboardWriteHook =
     Box<dyn FnMut(&ClipboardWrite<'_>) -> (ClipboardWriteResult, bool) + 'static>;
 pub type ClipboardReadHook =
     Box<dyn FnMut(&ClipboardRead<'_>) -> Option<Vec<(String, Vec<u8>)>> + 'static>;
+pub type RenderHoldHook = Box<dyn FnMut(RenderHold<'_>) + 'static>;
 pub type ColorSchemeHook = Box<dyn FnMut() -> Option<ColorScheme> + 'static>;
 
 #[derive(Default)]
@@ -25,6 +27,12 @@ pub struct Effects {
     pub clipboard_write: Option<ClipboardWriteHook>,
     pub clipboard_read: Option<ClipboardReadHook>,
     pub color_scheme: Option<ColorSchemeHook>,
+    pub render_hold: Option<RenderHoldHook>,
+}
+
+pub enum RenderHold<'a> {
+    Began(LiveTerminal<'a>),
+    Ended,
 }
 
 pub(crate) struct EffectState {
@@ -335,6 +343,22 @@ pub(crate) unsafe extern "C" fn on_semantic_prompt(
                 command: unsafe { string(ev.command) },
                 // SAFETY: borrowed strings, valid for the callback.
                 error: unsafe { string(ev.error) },
+            });
+        }
+    });
+}
+
+pub(crate) unsafe extern "C" fn on_render_hold(
+    terminal: ffi::GhosttyTerminal,
+    userdata: *mut std::ffi::c_void,
+    began: bool,
+) {
+    dispatch(userdata, |e| {
+        if let Some(hook) = e.effects.render_hold.as_mut() {
+            hook(if began {
+                RenderHold::Began(LiveTerminal::new(terminal))
+            } else {
+                RenderHold::Ended
             });
         }
     });
