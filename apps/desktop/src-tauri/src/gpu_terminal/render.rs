@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use native::gpu_surface::{CursorRect, set_webview_surface_cursor};
@@ -6,7 +7,7 @@ use tauri::{Runtime, WebviewWindow};
 
 use crate::Unpoisoned;
 
-use gpu_terminal_engine::GpuTerminalManager;
+use gpu_terminal_engine::{GpuTerminalManager, Surroundings};
 
 use super::events::emit_engine_events;
 use super::state::{SessionSnapshot, capture_snapshot_for_events, engine_failure, is_wry_runtime};
@@ -23,6 +24,9 @@ pub(super) struct RenderCoalescer {
     hidden: Mutex<HashSet<String>>,
     resetting: Mutex<HashSet<String>>,
     cursors: Mutex<HashMap<String, CursorRect>>,
+    due_redraws: Mutex<HashSet<String>>,
+    window_inactive: AtomicBool,
+    reduce_motion: AtomicBool,
 }
 
 impl RenderCoalescer {
@@ -54,6 +58,21 @@ impl RenderCoalescer {
         !self.is_hidden(terminal_id) && !self.resetting.lock().unpoisoned().contains(terminal_id)
     }
 
+    pub(super) fn set_window_active(&self, active: bool) {
+        self.window_inactive.store(!active, Ordering::Relaxed);
+    }
+
+    pub(super) fn set_reduce_motion(&self, reduce: bool) {
+        self.reduce_motion.store(reduce, Ordering::Relaxed);
+    }
+
+    fn surroundings(&self) -> Surroundings {
+        Surroundings {
+            window_active: !self.window_inactive.load(Ordering::Relaxed),
+            reduce_motion: self.reduce_motion.load(Ordering::Relaxed),
+        }
+    }
+
     pub(super) fn cursor_changed(&self, terminal_id: &str, next: CursorRect) -> bool {
         let mut cursors = self.cursors.lock().unpoisoned();
         if cursors.get(terminal_id) == Some(&next) {
@@ -68,6 +87,7 @@ impl RenderCoalescer {
         self.hidden.lock().unpoisoned().remove(terminal_id);
         self.resetting.lock().unpoisoned().remove(terminal_id);
         self.cursors.lock().unpoisoned().remove(terminal_id);
+        self.due_redraws.lock().unpoisoned().remove(terminal_id);
     }
 }
 
@@ -90,6 +110,7 @@ fn render_one_frame<R: Runtime>(
         emit_engine_events(window, terminal_id, events, &snapshot);
         return;
     }
+    handle.session().set_surroundings(renders.surroundings());
     #[cfg(target_os = "macos")]
     let rendered = {
         let mut drawing = handle.drawing();
@@ -118,6 +139,64 @@ fn render_one_frame<R: Runtime>(
     }
 }
 
+fn redraw_when_due<R: Runtime>(
+    window: &WebviewWindow<R>,
+    manager: &Arc<GpuTerminalManager>,
+    renders: &Arc<RenderCoalescer>,
+    terminal_id: &str,
+) {
+    if !renders.draws(terminal_id) {
+        return;
+    }
+    let Some(left) = manager
+        .get(terminal_id)
+        .and_then(|handle| handle.session().redraw_in())
+    else {
+        return;
+    };
+    if !renders
+        .due_redraws
+        .lock()
+        .unpoisoned()
+        .insert(terminal_id.to_owned())
+    {
+        return;
+    }
+    let window = window.clone();
+    let manager = Arc::clone(manager);
+    let renders = Arc::clone(renders);
+    let id = terminal_id.to_owned();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(left).await;
+        renders.due_redraws.lock().unpoisoned().remove(&id);
+        schedule_render(&window, &manager, &renders, &id);
+    });
+}
+
+pub(super) fn redraw_all<R: Runtime>(
+    window: &WebviewWindow<R>,
+    manager: &Arc<GpuTerminalManager>,
+    renders: &Arc<RenderCoalescer>,
+) {
+    for terminal_id in manager.ids() {
+        schedule_render(window, manager, renders, &terminal_id);
+    }
+}
+
+pub(super) fn keep_cursor_lit<R: Runtime>(
+    window: &WebviewWindow<R>,
+    manager: &Arc<GpuTerminalManager>,
+    renders: &Arc<RenderCoalescer>,
+    terminal_id: &str,
+) {
+    let was_dark = manager
+        .get(terminal_id)
+        .is_some_and(|handle| handle.session().keep_cursor_lit());
+    if was_dark {
+        schedule_render(window, manager, renders, terminal_id);
+    }
+}
+
 pub(super) fn schedule_render<R: Runtime>(
     window: &WebviewWindow<R>,
     manager: &Arc<GpuTerminalManager>,
@@ -126,6 +205,7 @@ pub(super) fn schedule_render<R: Runtime>(
 ) {
     if !is_wry_runtime::<R>() {
         render_one_frame(window, manager, renders, terminal_id);
+        redraw_when_due(window, manager, renders, terminal_id);
         return;
     }
 
@@ -161,5 +241,6 @@ pub(super) fn schedule_render<R: Runtime>(
                 break;
             }
         }
+        redraw_when_due(&win, &mgr, &coalescer, &id);
     });
 }

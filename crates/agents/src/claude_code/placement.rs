@@ -81,7 +81,6 @@ impl Call {
                 &self.launcher,
                 self.project.as_deref(),
                 super::decide::Ask {
-                    rules: None,
                     system: SYSTEM,
                     schema: &schema(),
                     input: &input,

@@ -22,13 +22,13 @@ const palette = () => themeToPalette(terminalThemeFor());
 const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
 const nativeThemes = () => {
-  const themes: { bg: unknown }[] = [];
+  const themes: { bg: unknown; cursor: unknown }[] = [];
 
   mockWindows("main");
 
   mockIPC((cmd, args) => {
     // SAFETY: the emulator sends set_theme with a theme argument.
-    const sent = args as { theme: { bg: unknown } };
+    const sent = args as { theme: { bg: unknown; cursor: unknown } };
 
     if (cmd === "plugin:gpu-terminal|gpu_terminal_set_theme") themes.push(sent.theme);
 
@@ -70,6 +70,31 @@ it("ta2_a_gpu_terminal_sends_the_new_scheme_on_appearance_change", async () => {
 
     expect(themes).toHaveLength(before + 1);
     expect(themes.at(-1)?.bg).toEqual(palette().bg);
+  }
+
+  emulator.dispose();
+  stop();
+});
+
+it("gt35_a_gpu_terminal_draws_its_cursor_in_the_accent", async () => {
+  const stop = createRoot(dispose => {
+    applyAppAppearance();
+
+    return dispose;
+  });
+
+  const themes = nativeThemes();
+  const emulator = createNativeGpuEmulators()("gt35");
+
+  await emulator.ready;
+  emulator.show(shown(), true);
+
+  for (const [mode, accent] of [["light", { r: 178, g: 51, b: 0, a: 255 }], ["dark", { r: 252, g: 106, b: 62, a: 255 }]] as const) {
+    await saveAppSettings({ mode });
+    flush();
+    await settle();
+
+    expect(themes.at(-1)?.cursor).toEqual(accent);
   }
 
   emulator.dispose();

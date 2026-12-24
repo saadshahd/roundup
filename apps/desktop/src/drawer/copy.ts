@@ -6,7 +6,4 @@ export const copy = {
   drawer: sharedCopy.drawer,
   maximise: sharedCopy.maximise,
   restore: sharedCopy.restore,
-  youAsked: "You asked",
-  whereItIs: "Where it is",
-  done: (count: number) => `${count} done`,
 } as const;

@@ -15,7 +15,6 @@ mod ax11230d;
 mod ay15_restart;
 mod c7684_repeat_scan;
 mod c7704_spots;
-mod card_asks;
 mod common;
 mod cp_call_paths;
 mod cr8718;
