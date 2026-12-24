@@ -50,7 +50,7 @@ it("u3787b_menu_and_key_share_one_action: Terminal Find from key", async () => {
   expect(document.activeElement).toBe(terminal);
   expect(find.calls).toEqual([]);
 
-  fireEvent.keyDown(terminal, { code: "KeyF", key: "f", metaKey: true });
+  fireEvent.keyDown(terminal, { code: "KeyF", key: "f", altKey: true, metaKey: true });
   flush();
 
   expect(find.calls).toEqual([terminal]);
@@ -68,7 +68,7 @@ it.each(["unavailable", "removed", "editor"])("u3787b_scoped_menu_does_not_steal
   if (!(terminal instanceof HTMLElement)) throw new Error("Terminal did not receive focus");
 
   const find = owner(terminal);
-  const captured = captureActions(terminal).find(action => action.keys === "⌘F")!;
+  const captured = captureActions(terminal).find(action => action.keys === "⌥⌘F")!;
 
   if (state === "unavailable") find.setAvailable(false);
   else if (state === "removed") find.remove();
@@ -76,11 +76,11 @@ it.each(["unavailable", "removed", "editor"])("u3787b_scoped_menu_does_not_steal
     const editor = document.createElement("textarea");
     document.body.append(editor);
     editor.focus();
-    expect(fireEvent.keyDown(editor, { code: "KeyF", key: "f", metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(editor, { code: "KeyF", key: "f", altKey: true, metaKey: true })).toBe(true);
   }
 
   flush();
-  openProjectPage("action:chord:⌘F", "/p");
+  openProjectPage("action:chord:⌥⌘F", "/p");
 
   if (state !== "editor") captured.run();
 

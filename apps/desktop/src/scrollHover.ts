@@ -36,62 +36,71 @@ export const showScrollbars = (element: HTMLElement): void => {
   idle.set(element, { timer: setTimeout(hide, IDLE_MS), until });
 };
 
+const originOf = (element: HTMLElement, slot: HTMLElement) => {
+  const parent = slot.offsetParent;
+  const view = element.ownerDocument.defaultView;
+
+  if (!(parent instanceof HTMLElement) || (parent === element.ownerDocument.body && getComputedStyle(parent).position === "static")) return { x: -(view?.scrollX ?? 0), y: -(view?.scrollY ?? 0) };
+
+  const box = parent.getBoundingClientRect();
+
+  return { x: box.left + parent.clientLeft - parent.scrollLeft, y: box.top + parent.clientTop - parent.scrollTop };
+};
+
+const measure = (element: HTMLElement, slot: HTMLElement) => {
+  const rect = element.getBoundingClientRect();
+  const origin = originOf(element, slot);
+
+  return {
+    left: `${rect.left + element.clientLeft - origin.x}px`,
+    top: `${rect.top + element.clientTop - origin.y}px`,
+    width: `${element.clientWidth}px`,
+    height: `${element.clientHeight}px`,
+  };
+};
+
+const place = (areas: readonly (readonly [HTMLElement, HTMLElement])[]) => {
+  const seen = areas.map(([element, slot]) => ({ element, slot, hidden: !element.checkVisibility() || !element.clientWidth || !element.clientHeight }));
+
+  for (const { slot, hidden } of seen) if (slot.hidden !== hidden) slot.hidden = hidden;
+
+  const measured = seen.flatMap(({ element, slot, hidden }) => hidden ? [] : [{ slot, styles: measure(element, slot) }]);
+
+  for (const { slot, styles } of measured) {
+    for (const [name, value] of Object.entries(styles)) {
+      if (slot.style.getPropertyValue(name) !== value) slot.style.setProperty(name, value);
+    }
+  }
+};
+
 export const trackScrollbars = (doc: Document): void => {
   const entries = new Map<HTMLElement, { start: () => Scrollbars; bars: Scrollbars | undefined; slot: HTMLElement; width: number; height: number }>();
   const roots = new Map<Document | ShadowRoot, MutationObserver>();
 
-  const place = (element: HTMLElement, slot: HTMLElement) => {
-    const hidden = !element.checkVisibility() || !element.clientWidth || !element.clientHeight;
-
-    if (slot.hidden !== hidden) slot.hidden = hidden;
-
-    if (hidden) return;
-
-    const rect = element.getBoundingClientRect();
-    const parent = slot.offsetParent;
-    const view = element.ownerDocument.defaultView;
-
-    const origin =
-      parent instanceof HTMLElement && !(parent === element.ownerDocument.body && getComputedStyle(parent).position === "static")
-        ? (() => {
-            const box = parent.getBoundingClientRect();
-
-            return { x: box.left + parent.clientLeft - parent.scrollLeft, y: box.top + parent.clientTop - parent.scrollTop };
-          })()
-        : { x: -(view?.scrollX ?? 0), y: -(view?.scrollY ?? 0) };
-
-    const styles = {
-      left: `${rect.left + element.clientLeft - origin.x}px`,
-      top: `${rect.top + element.clientTop - origin.y}px`,
-      width: `${element.clientWidth}px`,
-      height: `${element.clientHeight}px`,
-    };
-
-    for (const [name, value] of Object.entries(styles)) {
-      if (slot.style.getPropertyValue(name) !== value) slot.style.setProperty(name, value);
-    }
-  };
-
   const resize = new ResizeObserver((records) => {
-    for (const { target } of records) {
-      if (!(target instanceof HTMLElement)) continue;
-      const entry = entries.get(target);
+    const resized = records.flatMap(({ target }) => {
+      const entry = target instanceof HTMLElement ? entries.get(target) : undefined;
 
-      if (entry) {
-        entry.width = target.scrollWidth;
-        entry.height = target.scrollHeight;
-        place(target, entry.slot);
-      }
+      return target instanceof HTMLElement && entry ? [{ target, entry }] : [];
+    });
+
+    for (const { target, entry } of resized) {
+      entry.width = target.scrollWidth;
+      entry.height = target.scrollHeight;
     }
+
+    place(resized.map(({ target, entry }) => [target, entry.slot] as const));
   });
 
-  const discover = (root: ParentNode) => {
+  const scrollAreas = (root: ParentNode) => {
     const candidates = root instanceof HTMLElement ? [root, ...root.querySelectorAll<HTMLElement>("*")] : root.querySelectorAll<HTMLElement>("*");
+    const areas: { element: HTMLElement; x: boolean; y: boolean }[] = [];
+    const shadows: ShadowRoot[] = [];
 
     for (const element of candidates) {
       if (element.closest(".scrollbar-slot, .os-size-observer, .os-trinsic-observer, .xterm")) continue;
 
-      if (element.shadowRoot) observe(element.shadowRoot);
+      if (element.shadowRoot) shadows.push(element.shadowRoot);
 
       if (entries.has(element) || element === doc.body || element === doc.documentElement) continue;
 
@@ -101,6 +110,18 @@ export const trackScrollbars = (doc: Document): void => {
 
       if ((!x && !y) || style.scrollbarWidth === "none") continue;
 
+      areas.push({ element, x, y });
+    }
+
+    return { areas, shadows };
+  };
+
+  const discover = (root: ParentNode) => {
+    const { areas, shadows } = scrollAreas(root);
+
+    for (const shadow of shadows) observe(shadow);
+
+    const mounted = areas.map(({ element, x, y }) => {
       const slot = doc.createElement("div");
 
       slot.className = "scrollbar-slot";
@@ -112,12 +133,17 @@ export const trackScrollbars = (doc: Document): void => {
         scrollbars: { theme: "app-scrollbar", autoHide: "scroll", autoHideDelay: IDLE_MS, autoHideSuspend: false, dragScroll: true, clickScroll: false },
       });
 
-      const bars = element.matches("[role=listbox]") ? undefined : start();
+      return { element, slot, start, lazy: element.matches("[role=listbox]") };
+    });
+
+    for (const { element, slot, start, lazy } of mounted) {
+      const bars = lazy ? undefined : start();
 
       entries.set(element, { start, bars, slot, width: element.scrollWidth, height: element.scrollHeight });
       resize.observe(element);
-      place(element, slot);
     }
+
+    place(mounted.map(({ element, slot }) => [element, slot] as const));
   };
 
   const prune = () => {
@@ -141,11 +167,13 @@ export const trackScrollbars = (doc: Document): void => {
   const flush = (changed: readonly Node[] = []) => {
     prune();
 
-    for (const [element, { slot }] of entries) {
+    const moved = [...entries].flatMap(([element, { slot }]) => {
       const parent = element.parentNode;
 
-      if (!changed.length || (parent && changed.some((node) => parent.contains(node) || node.contains(parent)))) place(element, slot);
-    }
+      return !changed.length || (parent !== null && changed.some((node) => parent.contains(node) || node.contains(parent))) ? [[element, slot] as const] : [];
+    });
+
+    place(moved);
   };
 
   const observe = (root: Document | ShadowRoot) => {

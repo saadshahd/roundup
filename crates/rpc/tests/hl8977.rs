@@ -113,9 +113,13 @@ fn hl8977b_one_info_line_names_the_count() {
 }
 
 #[test]
-fn hl8977c_helpers_start_only_through_the_registry() {
+fn hl8977c_dns_sd_starts_through_the_registry_and_a_core_never_does() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let starts = ["\"dns-sd\",", "Conn::spawn(", concat!("connect_", "local(")];
+    let starts = [
+        ("\"dns-sd\",", true),
+        ("Conn::spawn(", false),
+        (concat!("connect_", "local("), false),
+    ];
     let mut bad = Vec::new();
     for krate in ["terminal", "rupd"] {
         let mut stack = vec![root.join(krate).join("src")];
@@ -134,9 +138,10 @@ fn hl8977c_helpers_start_only_through_the_registry() {
                     .take_while(|l| !l.contains("#[cfg(test)]"))
                     .collect();
                 for (n, line) in lines.iter().enumerate() {
-                    if !starts.iter().any(|start| line.contains(start)) {
+                    let Some((_, helper)) = starts.iter().find(|(start, _)| line.contains(start))
+                    else {
                         continue;
-                    }
+                    };
                     let is_fn = |l: &&str| {
                         l.trim_start().contains("fn ") && l.trim_end().ends_with('{')
                             || l.trim_end().ends_with("-> Result<Self> {")
@@ -147,10 +152,7 @@ fn hl8977c_helpers_start_only_through_the_registry() {
                         .position(is_fn)
                         .map_or(lines.len(), |p| n + 1 + p);
                     let owner = &lines[from..to];
-                    if !owner
-                        .iter()
-                        .any(|l| l.contains("registry.start(") || l.contains("record_core("))
-                    {
+                    if owner.iter().any(|l| l.contains("registry.start(")) != *helper {
                         bad.push(format!("{}:{}", path.display(), n + 1));
                     }
                 }
@@ -159,6 +161,6 @@ fn hl8977c_helpers_start_only_through_the_registry() {
     }
     assert!(
         bad.is_empty(),
-        "helper starts outside the registry: {bad:?}"
+        "a helper outside the registry, or a core in it: {bad:?}"
     );
 }
