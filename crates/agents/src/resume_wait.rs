@@ -41,6 +41,10 @@ impl Resume {
     pub(crate) fn view(&self) -> contracts::agent::ResumeWait {
         contracts::agent::ResumeWait { at: self.at }
     }
+
+    fn is_due(&self, now: i64) -> bool {
+        self.at.is_some_and(|at| at <= now) && !self.running && !self.awaiting
+    }
 }
 
 pub(crate) fn fold(entry: &mut Option<Resume>, status: &Status, now: i64) -> bool {
@@ -108,13 +112,21 @@ impl Shared {
 
 impl Agents {
     pub fn take_due_resumes(&self) -> Vec<String> {
-        let due = take_due(
-            self.shared
-                .runs()
-                .iter_mut()
-                .map(|(id, agent)| (id, &mut agent.facts.resume)),
-            (self.shared.clock)(),
-        );
+        let now = (self.shared.clock)();
+        let due = {
+            let mut runs = self.shared.runs();
+            if !runs
+                .values()
+                .any(|agent| agent.facts.resume.as_ref().is_some_and(|e| e.is_due(now)))
+            {
+                return Vec::new();
+            }
+            take_due(
+                runs.iter_mut()
+                    .map(|(id, agent)| (id, &mut agent.facts.resume)),
+                now,
+            )
+        };
         if !due.is_empty() {
             self.shared
                 .bus
@@ -124,11 +136,14 @@ impl Agents {
     }
 
     pub fn withdraw_resume(&self, id: &str) {
-        let moved = self
-            .shared
-            .runs()
-            .agent_mut(id)
-            .is_some_and(|agent| agent.facts.resume.take().is_some());
+        let moved = {
+            let mut runs = self.shared.runs();
+            if !runs.agent(id).is_some_and(|a| a.facts.resume.is_some()) {
+                return;
+            }
+            runs.agent_mut(id)
+                .is_some_and(|agent| agent.facts.resume.take().is_some())
+        };
         if moved {
             self.shared
                 .bus
@@ -297,5 +312,18 @@ mod tests {
             resuming(&failed, table.get("a").and_then(Option::as_ref)).kind,
             Kind::Error
         );
+    }
+
+    #[tokio::test]
+    async fn no_pending_resume_does_not_bump_revision() {
+        let (dir, _bus, shared) = crate::store::tests::shared_over_temp_dir(Arc::new(|| 0));
+        let id = crate::store::tests::running_agent(&shared, None);
+        let agents = crate::store::tests::owner_agents(Arc::clone(&shared), dir.path());
+        let moved_before = shared.rail_view.moved.load(Ordering::SeqCst);
+        let rev_before = shared.revision();
+        assert!(agents.take_due_resumes().is_empty());
+        agents.withdraw_resume(&id);
+        assert_eq!(shared.rail_view.moved.load(Ordering::SeqCst), moved_before);
+        assert_eq!(shared.revision(), rev_before);
     }
 }
