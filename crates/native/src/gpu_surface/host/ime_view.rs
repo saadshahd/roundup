@@ -57,7 +57,7 @@ pub(super) struct SurfaceIvars {
     pub(super) scale: Cell<f64>,
     ime: RefCell<ImeState>,
     pub(super) reserved_keys: RefCell<ReservedKeys>,
-    held_keys: RefCell<HashMap<u16, KeyOwner>>,
+    pressed_keys: RefCell<HashMap<u16, KeyOwner>>,
 }
 
 define_class!(
@@ -292,7 +292,7 @@ define_class!(
                     }
                     self.emit(SurfaceInputEvent::ImePreedit(ImePreedit::default()));
                 }
-                self.ivars().held_keys.borrow_mut().clear();
+                self.ivars().pressed_keys.borrow_mut().clear();
                 self.emit(SurfaceInputEvent::FocusChanged { focused: false });
             }
             ok
@@ -378,7 +378,7 @@ define_class!(
 
         #[unsafe(method(keyUp:))]
         fn key_up(&self, event: &NSEvent) {
-            let owner = self.ivars().held_keys.borrow_mut().remove(&event.keyCode());
+            let owner = self.ivars().pressed_keys.borrow_mut().remove(&event.keyCode());
             if owner.is_some_and(|owner| owner != KeyOwner::Terminal) {
                 return;
             }
@@ -472,7 +472,7 @@ impl GpuSurfaceView {
             scale: Cell::new(1.0),
             ime: RefCell::new(ImeState::default()),
             reserved_keys: RefCell::new(ReservedKeys::default()),
-            held_keys: RefCell::new(HashMap::new()),
+            pressed_keys: RefCell::new(HashMap::new()),
         });
         // SAFETY: `initWithFrame:` is the designated initializer for `NSView` subclasses.
         let view: Retained<Self> = unsafe { msg_send![super(view), initWithFrame: NSRect::ZERO] };
@@ -519,16 +519,16 @@ impl GpuSurfaceView {
     }
 
     fn owner_of(&self, press: &KeyEvent) -> KeyOwner {
-        let mut held = self.ivars().held_keys.borrow_mut();
+        let mut pressed = self.ivars().pressed_keys.borrow_mut();
         if press.is_repeat
-            && let Some(owner) = held.get(&press.key_code)
+            && let Some(owner) = pressed.get(&press.key_code)
         {
             return *owner;
         }
         let mut reserved = self.ivars().reserved_keys.borrow_mut();
         let owner = press.owner(&reserved);
         reserved.next_key = false;
-        held.insert(press.key_code, owner);
+        pressed.insert(press.key_code, owner);
         owner
     }
 

@@ -98,7 +98,7 @@ it("gt27_gt37_the_surface_gets_the_reserved_keys_at_attach_and_the_next_key_whil
   });
 });
 
-it("gt37_a_shortcut_from_the_surface_acts_once_while_held_and_without_dom_focus", async () => {
+it("gt37_a_shortcut_from_the_surface_acts_once_across_repeats_and_without_dom_focus", async () => {
   setupMockIpc();
   const host = hostAt();
   const act = vi.fn();
@@ -122,13 +122,13 @@ it("gt37_a_shortcut_from_the_surface_acts_once_while_held_and_without_dom_focus"
 });
 
 it("gt38_a_reopened_terminal_takes_the_keyboard_once_its_view_shows", async () => {
-  const held: (() => void)[] = [];
+  const waiting: (() => void)[] = [];
   let hold = false;
 
   const { forCmd } = setupMockIpc((cmd, args) => {
     if (cmd !== "plugin:gpu-terminal|gpu_terminal_set_rect" || !hold || !JSON.stringify(args).includes('"visible":true')) return undefined;
 
-    return new Promise<void>((resolve) => { held.push(resolve); });
+    return new Promise<void>((resolve) => { waiting.push(resolve); });
   });
 
   const focused = () => forCmd("gpu_terminal_focus").filter(({ args }) => JSON.stringify(args).includes('"focused":true')).length;
@@ -144,11 +144,11 @@ it("gt38_a_reopened_terminal_takes_the_keyboard_once_its_view_shows", async () =
     await settle();
     hold = true;
     emulator.show(hostAt(), true);
-    await expect.poll(() => held.length).toBe(1);
+    await expect.poll(() => waiting.length).toBe(1);
     await settle();
     expect(focused()).toBe(1);
     hold = false;
-    held.forEach(release => release());
+    waiting.forEach(release => release());
     await expect.poll(focused).toBe(2);
     emulator.dispose();
     dispose();

@@ -178,6 +178,8 @@ const runIn = (match: (scope: KeyScope) => boolean, event: KeyboardEvent): boole
 
 const runChosen = (chosen: Registration | undefined, event: KeyboardEvent): boolean => !!chosen && runIn((scope) => scope === chosen.scope, event);
 
+const focusOf = (event: KeyboardEvent): Element | null => event.target instanceof Element ? event.target : document.activeElement;
+
 const dispatch = (event: KeyboardEvent): void => {
   if (!(event instanceof KeyboardEvent)) return;
 
@@ -196,7 +198,7 @@ const dispatch = (event: KeyboardEvent): void => {
     return;
   }
 
-  const focus = event.target instanceof Element ? event.target : document.activeElement;
+  const focus = focusOf(event);
 
   const layer = bestOf("layer", focus);
   const modal = registrations.some(({ scope }) => scope.kind === "layer" && scope.modal && scope.active());
@@ -242,7 +244,7 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
     const key: Binding = {
       chords: binding.chords ?? (binding.press ? [binding.press] : "presses" in action ? untrack(() => chordsOf(action, binding.match)) : [action.press]),
       run: (event) => {
-        const captured = binding.capture(event.target instanceof Element ? event.target : document.activeElement);
+        const captured = binding.capture(focusOf(event));
 
         if ((!event.repeat || binding.repeat) && captured.available()) {
           captured.invoke();
@@ -253,7 +255,7 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
       },
     };
 
-    if (scope.kind === "leader") key.when = event => binding.when?.(event) !== false && binding.capture(event.target instanceof Element ? event.target : document.activeElement).available();
+    if (scope.kind === "leader") key.when = event => binding.when?.(event) !== false && binding.capture(focusOf(event)).available();
     else if (binding.when) key.when = binding.when;
 
     return key;
