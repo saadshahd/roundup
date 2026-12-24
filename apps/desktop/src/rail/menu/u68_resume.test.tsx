@@ -22,21 +22,21 @@ const mountRail = async (...args: Parameters<typeof mountFixture>) => {
   return mounted;
 };
 
-const labels = () => (shown.shownMenus.at(-1)?.items ?? []).filter((item) => item.enabled && ["Stop", "Restart", "Remove"].includes(item.label)).map((item) => item.label);
+const labels = () => (shown.shownMenus.at(-1)?.items ?? []).filter((item) => item.enabled && ["Stop", "Restart", "Resume", "Remove"].includes(item.label)).map((item) => item.label);
 
-const resumeIcon = (name: string) => within(rowOf(name)).queryByRole("button", { name: copy.restart });
+const resumeIcon = (name: string) => within(rowOf(name)).queryByRole("button", { name: copy.resume });
 
 const exited = (id: string) => exitedTerminal(id, 0);
 
 const resumable = (id: string, over: Partial<Extract<RailNode, { kind: "agent" }>> = {}) => agent(id, "done", "done", { can_resume: true, has_conversation: true, ...over });
 
 describe("u68 resume from the Rail menu", () => {
-  it("u68_an_exited_resumable_agent_offers_restart_then_remove", async () => {
+  it("u68_an_exited_resumable_agent_offers_resume_then_remove", async () => {
     await mountRail([resumable("a")], [exited("a")]);
 
     openAt("a");
 
-    expect(labels()).toEqual(["Restart", "Remove"]);
+    expect(labels()).toEqual(["Resume", "Remove"]);
   });
 
   it("u68_menu_per_row_kind", async () => {
@@ -54,17 +54,17 @@ describe("u68 resume from the Rail menu", () => {
     );
 
     openAt("live-done");
-    expect(labels()).toEqual(["Restart", "Stop", "Remove"]);
+    expect(labels()).toEqual(["Stop", "Restart", "Remove"]);
     openAt("live-error");
     expect(labels()).toEqual(["Stop", "Remove"]);
     openAt("gone");
     expect(labels()).toEqual(["Remove"]);
     openAt("run");
-    expect(labels()).toEqual(["Restart", "Stop", "Remove"]);
+    expect(labels()).toEqual(["Stop", "Restart", "Remove"]);
     openAt("g");
     expect(labels()).toEqual(["Remove"]);
     openAt("d");
-    expect(labels()).toEqual(["Restart", "Remove"]);
+    expect(labels()).toEqual(["Resume", "Remove"]);
     openAt("t");
     expect(labels()).toEqual(["Stop", "Remove"]);
   });
@@ -73,12 +73,12 @@ describe("u68 resume from the Rail menu", () => {
     const { app } = await mountRail([resumable("a")]);
 
     openAt("a");
-    expect(labels()).toEqual(["Restart", "Stop", "Remove"]);
+    expect(labels()).toEqual(["Stop", "Restart", "Remove"]);
 
     app.emit(event({ name: "terminal.exited", data: { id: "t-a", code: 0 } }));
     await waitFor(() => {
       openAt("a");
-      expect(labels()).toEqual(["Restart", "Remove"]);
+      expect(labels()).toEqual(["Resume", "Remove"]);
     });
   });
 

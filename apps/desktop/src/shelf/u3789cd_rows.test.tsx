@@ -66,11 +66,11 @@ it.each(["pointer", "key"])("u3789d_controls_keep_all_actions_%s", async input =
   };
 
   menu();
-  await app.pickMenu(copy.openFolder);
+  await app.pickMenu("Finder");
   expect(app.openedTargets).toHaveLength(1);
   expect(document.querySelector('.rail-row[data-selected]')?.getAttribute('data-id')).toBe("tokens");
   menu();
-  expect(app.menuLabels()).toEqual(expect.arrayContaining([copy.stop, copy.rename, copy.openInEditor, copy.remove]));
+  expect(app.menuLabels()).toEqual(expect.arrayContaining([copy.stop, copy.rename, "Open in", copy.remove]));
   expect(rpcCalls(app, "agent.stop")).toEqual([]);
   expect(rpcCalls(app, "rail.remove")).toEqual([]);
 });

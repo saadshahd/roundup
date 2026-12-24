@@ -1,5 +1,7 @@
 import { isDoor } from "../state/doorNode";
 import { copy } from "./copy";
+import { copy as sharedCopy } from "../sharedCopy";
+import { copy as railCopy } from "../rail/copy";
 import { open, target } from "./u3789RowsHarness";
 import { questionDialog, answerQuestion } from "./bulkQuestionHarness";
 import { settled } from "../rail/railFixture";
@@ -21,10 +23,10 @@ it.each(["payments", "tokens", "auth"].flatMap(id => [false, true].map(withWorkt
   const node = (await app.rpc("rail.tree", null)).filter(isDoor).find(node => node.id === id)!;
   const directory = node.worktree?.path ?? "/Users/you/harness";
   fireEvent.contextMenu(row);
-  await app.pickMenu(copy.openFolder);
+  await app.pickMenu(railCopy.finder);
   await waitFor(() => expect(app.openedTargets).toEqual([{ kind: "path", path: directory, line: null }]));
   fireEvent.contextMenu(row);
-  await app.pickMenu(copy.openInEditor);
+  await app.pickMenu(sharedCopy.editor);
   await waitFor(() => expect(app.editorOpened).toEqual([directory]));
   expect(document.querySelector('.rail-row[data-selected]')?.getAttribute("data-id")).toBe(id);
 });
@@ -95,12 +97,13 @@ it("u4275b_row_actions_keep_menu_semantics_resume", async () => {
   const tree = await app.rpc("rail.tree", null);
   const node = tree.filter(isDoor).find(node => node.id === "tokens")!;
   node.can_resume = true;
+  node.has_conversation = true;
   app.handlers["agent.resume"] = () => node;
   await app.rpc("agent.stop", {id:"tokens"});
   emit({ actor: {kind:"user",id:"you",parent:null}, name:"rail.changed" });
   const row = document.querySelector('.rail-row[data-id="tokens"]')!;
-  await waitFor(() => expect(row.querySelector('[aria-label="Restart"]')).not.toBeNull());
-  fireEvent.click(row.querySelector('[aria-label="Restart"]')!);
+  await waitFor(() => expect(row.querySelector(`[aria-label="${sharedCopy.resume}"]`)).not.toBeNull());
+  fireEvent.click(row.querySelector(`[aria-label="${sharedCopy.resume}"]`)!);
   await waitFor(() => expect(rpcCalls(app, "agent.resume")).toEqual([{id:"tokens",mode:"normal"}]));
 });
 

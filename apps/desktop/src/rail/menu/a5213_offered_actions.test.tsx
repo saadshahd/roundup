@@ -2,6 +2,7 @@ import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { agent, door, workstream, doorOf } from "../../testing/nodes";
+import { copy } from "../copy";
 import { exitedTerminal, mountRail, railCallsTo, rowOf } from "../railFixture";
 
 afterEach(cleanup);
@@ -25,7 +26,7 @@ describe("a5213 offered means accepted", () => {
 
       app.handlers["agent.resume"] = () => node;
       fireEvent.contextMenu(rowOf("x"), { clientX: 120, clientY: 80 });
-      const offered = (app.shownMenus.at(-1)?.items ?? []).filter((item) => item.enabled && ["Restart", "Start YOLO"].includes(item.label)).map((item) => item.label);
+      const offered = (app.shownMenus.at(-1)?.items ?? []).flatMap((item) => [item, ...(item.children ?? [])]).filter((item) => item.enabled && [copy.restart, copy.skipPermissions].some((label) => label === item.label)).map((item) => item.label);
 
       for (const label of offered) {
         const before = railCallsTo(app, "agent.resume").length;

@@ -83,7 +83,7 @@ it.each(["Terminal tab", "Terminal Bubble"])("u4409a_each_surface_projects_order
 
   expect(app.shownMenus).toHaveLength(1);
   const items = app.shownMenus[0]!.items;
-  expect(items.map(item => [item.id, item.group])).toEqual([["send", "4"], ["copy-link", "4"], ["rename", "5"], ["close", "8"]]);
+  expect(items.map(item => [item.id, item.group])).toEqual([["send", "3"], ["copy-link", "3"], ["rename", "4"], ["close", "5"]]);
   expect(items[0]!.children?.map(item => item.id)).toEqual(["send:a"]);
   await app.closeMenu();
   expect(app.calls.slice(before).filter(call => !["terminal.resize", "terminal.snapshot"].includes(call.method))).toEqual([]);

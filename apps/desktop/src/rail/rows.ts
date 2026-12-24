@@ -26,10 +26,11 @@ export const noteClick = (click: MouseEvent): void => { lastClickInRail = click.
 export type RowActions = {
   folder: () => void;
   editor: () => void;
+  menu: (click: MouseEvent) => void;
 } & (
-  | { kind: "workstream"; restart?: { pending: boolean; run: () => void; menu: (click: MouseEvent) => void } }
+  | { kind: "workstream"; restart?: { pending: boolean; run: () => void }; stop?: () => void }
   | { kind: "group" }
-  | { kind: "agent"; restart?: { pending: boolean; run: () => void; menu: (click: MouseEvent) => void }; stop?: () => void; ci?: boolean; play?: () => void }
+  | { kind: "agent"; restart?: { pending: boolean; run: () => void }; stop?: () => void; ci?: boolean; play?: () => void }
 );
 
 export const keptMarks = (rows: readonly { id: string; parent: string | null }[], marked: (id: string) => boolean) => {

@@ -1,5 +1,4 @@
 import { alertLevel } from "./alertLevel";
-import { createCopyFeedback } from "../ui/CopyButton";
 import { NameField as NameFieldShared } from "../ui/NameField";
 import { RenameMark } from "../ui/RenameShell";
 import { contextMenu, openOnRelease } from "../ui/contextMenu";
@@ -191,18 +190,16 @@ const PrNeed = (props: { node: RailNode }) => {
 };
 
 export const RailRowView = (props: {
-  actions: RowActions; doorAction?: JSX.Element; onRetryRemoval: () => void;
+  actions: RowActions; clearAction?: JSX.Element; doorAction?: JSX.Element; onRetryRemoval: () => void;
   topology: RailTopology; todos: { done: number; total: number }; marks: boolean; selected: boolean;
   row: NodeRow; rootDivider?: boolean; multiple: boolean; tabbable: boolean; branch: boolean;
-  copyWith?: (feedback: ReturnType<typeof createCopyFeedback>) => () => void;
+  note?: string | undefined;
   editing: boolean; onEditing: (editing: boolean) => void; onToggle: () => void; onOpen: (id?: string) => void;
   onRename: (name: string) => Promise<void>; onFailure: (message: string) => void;
   lifted: boolean; folded: boolean; sortRef: (element: HTMLElement | undefined) => void;
   onOpenMenu: (x: number, y: number) => void;
 }) => {
   const connected = useConnectedProject(); createRemovalToast(() => props.row.node.id, () => props.onRetryRemoval());
-  const copied = createCopyFeedback();
-  onSettled(() => props.copyWith?.(copied));
   let element: HTMLDivElement | undefined;
 
   const closeName = (restore = true) => { props.onEditing(false);
@@ -305,7 +302,7 @@ export const RailRowView = (props: {
       if (!(event.target instanceof Element) || event.target.closest("button, input") || props.lifted) return;
       props.onEditing(true);
     },
-    "data-reveal": reveal["data-reveal"],
+    "data-reveal": reveal["data-reveal"], "data-note": props.note ? "" : undefined,
     onPointerEnter: reveal.onPointerEnter,
     onPointerLeave: reveal.onPointerLeave,
     onFocusIn: (event: FocusEvent) => { reveal.onFocusIn(); glyphFocusOn(event, glyphFocus?.onFocusIn); },
@@ -317,7 +314,7 @@ export const RailRowView = (props: {
     onContextMenu: (press: MouseEvent) => openOnRelease(press, (x, y) => props.onOpenMenu(x, y)),
   });
 
-  const name = () => <Show when={props.editing} fallback={<span id={`rail-name-${props.row.node.id}`} class="name" ref={cutName.ref}>{copied.copied() ? copy.copied : props.row.node.name}</span>}>
+  const name = () => <Show when={props.editing} fallback={<span id={`rail-name-${props.row.node.id}`} class="name" ref={cutName.ref}>{props.row.node.name}</span>}>
     <NameField node={props.row.node} onCommit={props.onRename} onFailure={props.onFailure} onCancel={closeName} />
   </Show>;
 
@@ -358,7 +355,7 @@ export const RailRowView = (props: {
         </Show>
         <Show when={isGroup()}><FoldControl class="rail-group-chevron" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       </span>
-      <span class="row-end"><Show when={!waits.inline()}><AgeOrLoad id={props.row.node.id} since={doorStatus()?.since} /></Show><Show when={!isGroup()}><RowIcons actions={props.actions} wait={waits.any() ? <waits.InlineStop /> : undefined}>{props.doorAction}</RowIcons></Show></span>
+      <span class="row-end"><Show when={!waits.inline()}><AgeOrLoad id={props.row.node.id} since={doorStatus()?.since} /></Show><RowIcons actions={props.actions} clearAction={props.clearAction} wait={waits.any() ? <waits.InlineStop /> : undefined}>{props.doorAction}</RowIcons><span class="row-note" role="status">{props.note}</span></span>
     </p>
     <RenameMark object={props.row.node.id} />
   </TreeItem>;
