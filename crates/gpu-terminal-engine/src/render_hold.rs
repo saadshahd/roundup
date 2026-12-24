@@ -59,6 +59,11 @@ impl SettledScreen {
         self.lock().hold_left()
     }
 
+    pub(crate) fn cursor_blinks(&self) -> bool {
+        let cursor = self.lock().state.cursor().ok().flatten();
+        cursor.is_some_and(|cursor| cursor.blinking)
+    }
+
     pub(crate) fn cursor_during_hold(&self) -> Option<Cursor> {
         let captured = self.lock();
         captured.hold_began?;
