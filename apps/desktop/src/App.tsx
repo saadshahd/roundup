@@ -49,7 +49,7 @@ import type { StripTab } from "./header/tab";
 import { dismissable } from "./ink/recovery";
 import { FloatingLine } from "./ink/FloatingLine";
 import { exitText } from "./ink/exitText";
-import { attentionCounts, attentionHolders, queueEntries } from "./rail/attention";
+import { attentionCounts, holdersOf, type AttentionQueueItem } from "./rail/attention";
 import { tabPlaces } from "./header/tabPlaces";
 import { createNextAction } from "./rail/nextAction";
 import { causesOf } from "./header/tab";
@@ -120,18 +120,19 @@ const revealCause = (rail: ConnectedProject["rail"], path: string, id: string) =
 const daemonExitText = ({ code, recovery, cause, reason }: DaemonExit): string | null =>
   reason ? copy.daemonNotResponding : recovery ? null : cause ?? copy.daemonExit(exitText(code === null ? { kind: "signal" } : { kind: "code", code }));
 
-const stripTabOf = (tab: OpenTab, rail: ConnectedProject["rail"] | undefined, base: StripTab["base"], busy: boolean): StripTab => {
+const inProject = (entries: readonly AttentionQueueItem[], path: string) => entries.filter(entry => entry.path === path);
+
+const stripTabOf = (tab: OpenTab, rail: ConnectedProject["rail"] | undefined, entries: readonly AttentionQueueItem[], base: StripTab["base"], busy: boolean): StripTab => {
   const nodes = rail?.nodes ?? [];
-  const terminals = rail?.terminals() ?? [];
 
   return {
     path: tab.project.path,
     name: tab.project.name,
     base,
     exitText: tab.exit ? daemonExitText(tab.exit) : null,
-    causes: causesOf(tab.exit ? tab.notRunning ? "notRunning" : "exited" : null, queueEntries([{ path: tab.project.path, name: tab.project.name, nodes, terminals, dismissed: rail?.dismissed }]), nameOf),
+    causes: causesOf(tab.exit ? tab.notRunning ? "notRunning" : "exited" : null, entries, nameOf),
     busy,
-    ...attentionCounts(attentionHolders(nodes, terminals, rail?.dismissed)),
+    ...attentionCounts(holdersOf(nodes, entries, rail?.dismissed)),
     live: nodes.filter(node => node.kind === "agent" && rail?.exitOf(node) === null).length,
     exited: nodes.filter(node => node.kind === "agent" && rail?.exitOf(node) !== null).length,
     running: nodes.flatMap((node) => (isDoor(node) && node.status && RUNNING.has(node.status.kind) ? [node.name] : [])),
@@ -299,7 +300,7 @@ export const App = (props: {
   }));
 
   const stripTabs = createMemo<StripTab[]>(() =>
-    projects.tabs().map((tab) => stripTabOf(tab, railOf(tab.project.path), projects.base(tab.project.path), connections().get(tab.project.path)?.kind === "connecting")),
+    projects.tabs().map((tab) => stripTabOf(tab, railOf(tab.project.path), inProject(next.entries(), tab.project.path), projects.base(tab.project.path), connections().get(tab.project.path)?.kind === "connecting")),
   );
 
   const activeTab = createMemo(() => projects.tabs().find((tab) => tab.project.path === projects.active()));
@@ -421,7 +422,7 @@ export const App = (props: {
 
   onCleanup(shelfFocus.stop);
 
-  createDockBadge({ app: untrack(() => props.app), rails: () => connectedEntries(connections()).map(([path, connection]) => ({ alerts: projectAlerts.level(path), nodes: attentionHolders(connection.rail.nodes, connection.rail.terminals(), connection.rail.dismissed) })), onFailure: hide });
+  createDockBadge({ app: untrack(() => props.app), rails: () => connectedEntries(connections()).map(([path, connection]) => ({ alerts: projectAlerts.level(path), nodes: holdersOf(connection.rail.nodes, inProject(next.entries(), path), connection.rail.dismissed) })), onFailure: hide });
 
   const panes = createProjectPanes({
     toasts, active: projects.active, connectionOf, createEmulator: (path) => props.createEmulator ?? lazyXtermEmulators(path), observeTerminal: (path, id) => props.observeTerminal?.(path, id),

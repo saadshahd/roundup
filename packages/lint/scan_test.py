@@ -180,6 +180,18 @@ class Lints(unittest.TestCase):
         self.write('text.txt', ('t' + 'eh spelling\n') * 2)
         self.assertIn('text.txt', self.scan('typos', 1))
 
+    def test_spl2_only_judges_the_named_paths_of_a_spec(self):
+        typo = 't' + 'eh'
+        self.write('scenarios/a.md', f'{typo} one\n')
+        self.baseline('typos')
+        self.write('other.txt', f'{typo} two\n')
+        self.scan('typos', 0, '--only', 'scenarios/a.md')
+        self.assertIn('other.txt', self.scan('typos', 1))
+        self.write('scenarios/b.md', f'{typo} three\n')
+        self.assertIn('scenarios/b.md', self.scan('typos', 1, '--only', 'scenarios/a.md', 'scenarios/b.md'))
+        self.write('scenarios/a.md', 'fixed\n')
+        self.assertIn('stale exception', self.scan('typos', 1, '--only', 'scenarios/a.md'))
+
     def test_t3797a_python(self):
         self.write('loop/a_test.py', 'print("correct")\n')
         self.scan('ruff', 0)

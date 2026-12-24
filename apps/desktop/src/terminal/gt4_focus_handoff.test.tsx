@@ -145,7 +145,7 @@ describe("GPUI terminal focus handoff to DOM inputs", () => {
       code: "KeyF",
       shift: false,
       ctrl: false,
-      alt: false,
+      alt: true,
       meta: true,
     });
     flush();
@@ -183,7 +183,7 @@ describe("GPUI terminal focus handoff to DOM inputs", () => {
       code: "KeyF",
       shift: false,
       ctrl: false,
-      alt: false,
+      alt: true,
       meta: true,
     });
     flush();
@@ -208,7 +208,7 @@ describe("GPUI terminal focus handoff to DOM inputs", () => {
       code: "KeyF",
       shift: false,
       ctrl: false,
-      alt: false,
+      alt: true,
       meta: true,
     });
     flush();
@@ -514,7 +514,7 @@ describe("GPUI terminal focus handoff to DOM inputs", () => {
       code: "KeyF",
       shift: false,
       ctrl: false,
-      alt: false,
+      alt: true,
       meta: true,
     });
     flush();
