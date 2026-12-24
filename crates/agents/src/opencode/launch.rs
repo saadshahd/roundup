@@ -387,3 +387,19 @@ pub(crate) fn discard(data: &Path, id: &str) -> std::io::Result<()> {
     };
     discard_dir(&plugin_dir(data, id))
 }
+
+#[cfg(test)]
+mod ev12447_tests {
+    use super::major_version;
+    use crate::launch_files::held_open_engine;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn ev12447b_an_opencode_start_with_a_held_open_wrapper_returns() {
+        let (_dir, path) = held_open_engine();
+        let started = Instant::now();
+        let major = major_version(&path);
+        assert!(started.elapsed() < Duration::from_secs(6));
+        assert_eq!(major, None);
+    }
+}

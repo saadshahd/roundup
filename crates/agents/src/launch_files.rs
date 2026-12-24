@@ -48,6 +48,8 @@ pub(crate) fn discard_dir(dir: &Path) -> std::io::Result<()> {
 
 pub(crate) fn version_output(program: &Path) -> Option<String> {
     use wait_timeout::ChildExt;
+    const BOUND: std::time::Duration = std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + BOUND;
     let mut child = rpc::busy::command(program)
         .arg("--version")
         .stdin(std::process::Stdio::null())
@@ -55,18 +57,22 @@ pub(crate) fn version_output(program: &Path) -> Option<String> {
         .stderr(std::process::Stdio::null())
         .spawn()
         .ok()?;
-    if child
-        .wait_timeout(std::time::Duration::from_secs(5))
-        .ok()?
-        .is_none()
-    {
+    let mut stdout = child.stdout.take()?;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let read = std::io::Read::read_to_string(&mut stdout, &mut text);
+        let _ = sender.send(read.ok().map(|_| text));
+    });
+    let exited = child.wait_timeout(BOUND).ok().flatten().is_some();
+    if !exited {
         let _ = child.kill();
         let _ = child.wait();
         return None;
     }
-    let mut text = String::new();
-    std::io::Read::read_to_string(&mut child.stdout.take()?, &mut text).ok()?;
-    Some(text)
+    receiver
+        .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+        .ok()?
 }
 
 pub(crate) struct Bin {
@@ -177,4 +183,48 @@ fn path_with(rup_dir: &Path, current: Option<OsString>) -> String {
         path.push(next);
     }
     path.to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+pub(crate) fn held_open_engine() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("claude");
+    std::fs::write(&path, "#!/bin/sh\necho 2.1.0\nsleep 30 &\n").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    (dir, path)
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::version_output;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+    use std::time::{Duration, Instant};
+
+    fn engine(dir: &tempfile::TempDir, body: &str) -> PathBuf {
+        let path = dir.path().join("claude");
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    fn returns_unknown_within_bound(path: &std::path::Path) {
+        let started = Instant::now();
+        let version = version_output(path);
+        assert!(started.elapsed() < Duration::from_secs(6));
+        assert!(version.is_none());
+    }
+
+    #[test]
+    fn ev12447a_a_child_holding_stdout_ends_the_check_within_5s_as_unknown() {
+        let (_dir, path) = super::held_open_engine();
+        returns_unknown_within_bound(&path);
+    }
+
+    #[test]
+    fn ev12447c_a_wrapper_that_exits_cleanly_reports_its_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = engine(&dir, "echo 2.1.0");
+        assert_eq!(version_output(&path).as_deref(), Some("2.1.0\n"));
+    }
 }
