@@ -95,6 +95,7 @@ impl crate::agent::Runs for RunsGuard<'_> {
     }
 
     fn put(&mut self, id: &str, slot: Slot) {
+        self.shared.rail_view.launching.note(id, &slot);
         let quiet = match &slot {
             Slot::Running(run) if !run.ended() => run.view().quiet_since,
             _ => None,
@@ -151,6 +152,7 @@ pub(super) struct State {
     pub(super) view: arc_swap::ArcSwapOption<published::RailView>,
     pub(super) published: AtomicU64,
     pub(super) publishing: Mutex<()>,
+    pub(super) launching: peer::Launching,
     queued: Mutex<VecDeque<Queued>>,
     /// RC8901h: earliest `quiet_since` across active working runs, or `i64::MAX` when none.
     pub(super) earliest_quiet: AtomicI64,
@@ -173,6 +175,7 @@ impl State {
             view: arc_swap::ArcSwapOption::empty(),
             published: AtomicU64::new(u64::MAX),
             publishing: Mutex::new(()),
+            launching: Default::default(),
             queued: Default::default(),
             earliest_quiet: AtomicI64::new(i64::MAX),
             quiet: Default::default(),
@@ -707,17 +710,6 @@ impl Agents {
     /// Preserve canonical Rail identities after their nodes leave the live tree.
     pub fn rail_last_id(&self) -> Result<i64, RpcError> {
         Ok(self.shared.rail().last_id()?)
-    }
-
-    /// H21: the Agent a call from process `pid` is by, found by walking its parents to the
-    /// `claude` of a running Agent; `None` for a process that descends from no Agent.
-    pub fn agent_of_peer(&self, pid: u32) -> Option<String> {
-        let claudes: HashMap<u32, String> = self
-            .running_programs()
-            .into_iter()
-            .map(|(id, pid)| (pid, id))
-            .collect();
-        peer::agent_above(pid, &claudes, peer::parent_of)
     }
 
     /// D8: each running Agent with the pid of its program; an Agent that is not running has none.

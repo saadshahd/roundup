@@ -14,6 +14,7 @@ import {
   onCleanup,
   Show,
   untrack,
+  useContext,
 } from "solid-js";
 import { applyRef } from "@solidjs/web";
 import { CHORDS } from "../keys/chords";
@@ -21,7 +22,10 @@ import { provideFocusTarget } from "../keys/focus";
 import { registerKeys } from "../keys/registry";
 import { strandedTabKeys } from "./strandedTabs";
 import { CloseDialog } from "./CloseDialog";
-import { ProjectTab } from "./ProjectTab";
+import { ProjectTab, type TabPlaces } from "./ProjectTab";
+import { Icon } from "../ink/Icon";
+import { ReducedMotionContext } from "../app/reducedMotion";
+import { byPointer, createCloseGap, slideFill } from "./barMotion";
 import { MARKS, markOf, type Mark, type StripTab } from "./tab";
 import "./strip.styles.css";
 
@@ -137,20 +141,14 @@ const sameEdge = (a: Edge | null, b: Edge | null) =>
     a.count === b.count &&
     a.nearest === b.nearest);
 
-type Span = { from: number; to: number; frame: DOMRect };
+type Span = { from: number; to: number };
 
-const placeOf = (element: HTMLElement, span: Span, open: boolean) => {
+const placeOf = (element: HTMLElement, span: Span) => {
   const near = element.offsetLeft;
   const far = near + element.offsetWidth;
 
-  const box = element.getBoundingClientRect();
-  const cutAtStart = near < span.from && far > span.from;
-  const cutAtEnd = near < span.to && far > span.to;
-
   return {
-    startPiece: cutAtStart && !open ? box.right - span.frame.left : null,
-    endPiece: cutAtEnd && !open ? span.frame.right - box.left : null,
-    cut: cutAtStart || cutAtEnd,
+    cut: (near < span.from && far > span.from) || (near < span.to && far > span.to),
     side: far <= span.from ? ("left" as const) : near >= span.to ? ("right" as const) : null,
   };
 };
@@ -161,10 +159,8 @@ const scanTabs = (
   tabs: readonly StripTab[],
   active: string | null,
 ) => {
-  const span: Span = { from: list.scrollLeft, to: list.scrollLeft + list.clientWidth, frame: list.getBoundingClientRect() };
+  const span: Span = { from: list.scrollLeft, to: list.scrollLeft + list.clientWidth };
   const out: Record<"left" | "right", StripTab[]> = { left: [], right: [] };
-  let startPiece = 0;
-  let endPiece = 0;
   let activeCut = false;
 
   for (const tab of tabs) {
@@ -172,21 +168,41 @@ const scanTabs = (
 
     if (!element) continue;
 
-    const placed = placeOf(element, span, tab.path === active);
+    const placed = placeOf(element, span);
 
-    startPiece = placed.startPiece ?? startPiece;
-    endPiece = placed.endPiece ?? endPiece;
     activeCut ||= tab.path === active && placed.cut;
 
     if (placed.side) out[placed.side].push(tab);
   }
 
-  return { startPiece, endPiece, activeCut, out };
+  return { activeCut, hiddenStart: span.from, hiddenEnd: list.scrollWidth - span.to, out };
 };
 
 const provideStripTargets = (list: () => HTMLElement | undefined) => {
   provideFocusTarget("strip.selected", () => list()?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
   provideFocusTarget("strip.add", () => list()?.closest(".strip")?.querySelector<HTMLElement>(".strip-add"));
+};
+
+const createBarMotion = (props: { tabs: StripTab[]; active: string | null }, list: () => HTMLElement | undefined, elements: ReadonlyMap<string, HTMLElement>) => {
+  const reducedMotion = useContext(ReducedMotionContext);
+  const reduced = () => reducedMotion?.() ?? false;
+  const closeGap = createCloseGap(() => untrack(reduced));
+
+  createEffect(() => props.tabs.map(tab => tab.path).join("\n"), () => {
+    const inner = list();
+    const add = inner?.closest<HTMLElement>(".strip")?.querySelector<HTMLElement>(".strip-add");
+
+    if (inner) closeGap(inner, new Map([...elements, ...(add ? [["+", add] as const] : [])]));
+  });
+
+  const fillOf = (path: string | null) => path === null ? null : elements.get(path)?.querySelector(".tab-fill") ?? null;
+
+  createEffect(() => props.active, (path, before) => {
+    const from = fillOf(before ?? null);
+    const to = fillOf(path);
+
+    if (from && to && from !== to && byPointer() && !untrack(reduced)) slideFill(from, to);
+  });
 };
 
 const createOverflow = (props: { tabs: StripTab[]; active: string | null }) => {
@@ -228,7 +244,7 @@ const createOverflow = (props: { tabs: StripTab[]; active: string | null }) => {
       return;
     }
 
-    const { startPiece, endPiece, activeCut, out } = scanTabs(list, elements, props.tabs, props.active);
+    const { activeCut, hiddenStart, hiddenEnd, out } = scanTabs(list, elements, props.tabs, props.active);
     const nextLeft = edgeOf(out.left, false);
     const nextRight = edgeOf(out.right, true);
 
@@ -247,8 +263,8 @@ const createOverflow = (props: { tabs: StripTab[]; active: string | null }) => {
       settling = 2;
     }
 
-    setCutStart(startPiece);
-    setCutEnd(endPiece);
+    setCutStart(Math.max(0, hiddenStart));
+    setCutEnd(Math.max(0, hiddenEnd));
     setLeft(nextLeft);
     setRight(nextRight);
     revealOpen();
@@ -306,6 +322,8 @@ const createOverflow = (props: { tabs: StripTab[]; active: string | null }) => {
 
   createEffect(layoutKey, () => untrack(measure));
 
+  createBarMotion(props, () => list, elements);
+
   createEffect(
     () => props.active,
     (path) => {
@@ -362,14 +380,14 @@ const EdgeSlot = (props: {
           )}
           onClick={() => props.onReveal(hidden().nearest)}
         >
-          {props.side === "left" ? copy.previousProjectsMark : ""}
+          <Show when={props.side === "left"}><Icon name="left" /></Show>
           <span
             class="tab-mark ink"
             data-tone={MARKS[hidden().mark].tone}
             aria-hidden="true"
           />
-          {hidden().count > 1 ? ` ${hidden().count}` : ""}
-          {props.side === "right" ? copy.nextProjectsMark : ""}
+          <Show when={hidden().count > 1}><span class="strip-edge-count">{hidden().count}</span></Show>
+          <Show when={props.side === "right"}><Icon name="right" /></Show>
         </IconButton>
       </div>
     )}
@@ -387,6 +405,7 @@ export const Strip = (props: {
   alerts: ProjectAlertLevels;
   onChoose: () => void;
   onDay: (path: string, call: "callItADay" | "pickUp") => void;
+  places?: (path: string) => TabPlaces;
   app: Pick<AppCalls, "showContextMenu" | "ask" | "writeClipboardText">;
 }) => {
   const { left, right, cutStart, cutEnd, listRef, tabRef, reveal, measure, elementOf } = createOverflow(props);
@@ -402,10 +421,7 @@ export const Strip = (props: {
     next,
   } = createClosing(props);
 
-  const paths = createMemo(() => props.tabs.map((tab) => tab.path), {
-    equals: (a, b) =>
-      a.length === b.length && a.every((path, at) => path === b[at]),
-  });
+  const paths = createMemo(() => props.tabs.map((tab) => tab.path), { equals: (a, b) => a.length === b.length && a.every((path, at) => path === b[at]) });
 
   const otherProject = () => ({
     available: () =>
@@ -510,6 +526,7 @@ export const Strip = (props: {
                                 : undefined,
                           }}
                           app={props.app}
+                          places={props.places?.(path)}
                           onDay={(call) => props.onDay(path, call)}
                           alerts={props.alerts.level(path)}
                           onAlerts={(level) => props.alerts.set(path, level)}
@@ -530,7 +547,7 @@ export const Strip = (props: {
         aria-label={copy.openAFolder}
         onClick={() => props.onChoose()}
       >
-        {copy.addProjectMark}
+        <Icon name="plus" />
       </IconButton>
       <CloseDialog
         app={props.app}

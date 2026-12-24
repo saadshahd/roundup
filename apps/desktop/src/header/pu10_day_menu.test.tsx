@@ -22,21 +22,21 @@ describe("pu10 the Project tab offers Call it a day and Pick up", () => {
     const { app } = await openTabs({ api: [agent("a", "working", "x")], web: [] });
 
     open("api");
-    expect(labels(app)).toEqual(expect.arrayContaining(["Rename", "Alerts", "Close", "Call it a day"]));
-    expect(labels(app)).not.toContain("Pick up");
+    expect(labels(app)).toEqual(expect.arrayContaining(["Rename", "Alerts", "Close", "Call it a day for 1 Agent"]));
+    expect(labels(app)).not.toContain("Pick up 1 stopped Agent");
     await app.closeMenu();
 
     open("web");
-    expect(labels(app)).not.toContain("Call it a day");
-    expect(labels(app)).not.toContain("Pick up");
+    expect(labels(app)).not.toContain("Call it a day for 1 Agent");
+    expect(labels(app)).not.toContain("Pick up 1 stopped Agent");
   });
 
   it("pu10_the_project_tab_offers_pick_up_while_an_exited_agent_is_under_it", async () => {
     const { app } = await openTabs({ api: [stopped("a")], web: [] });
 
     open("api");
-    expect(labels(app)).toContain("Pick up");
-    expect(labels(app)).not.toContain("Call it a day");
+    expect(labels(app)).toContain("Pick up 1 stopped Agent");
+    expect(labels(app)).not.toContain("Call it a day for 1 Agent");
   });
 
   it("pu10_choosing_an_item_sends_one_call", async () => {
@@ -48,11 +48,11 @@ describe("pu10 the Project tab offers Call it a day and Pick up", () => {
     daemon.handlers["agent.pickUp"] = () => ({ started: [], failed: [] });
 
     open("api");
-    await app.pickMenu("Call it a day");
+    await app.pickMenu("Call it a day for 1 Agent");
     await waitFor(() => expect(sent()).toEqual([{ method: "agent.callItADay", params: { scope: "project" } }]));
 
     open("api");
-    await app.pickMenu("Pick up");
+    await app.pickMenu("Pick up 1 stopped Agent");
     await waitFor(() => expect(sent().at(-1)).toEqual({ method: "agent.pickUp", params: { id: null, scope: "project" } }));
     expect(sent()).toHaveLength(2);
     expect(daemon.calls.some(call => /write|input|send/i.test(call.method))).toBe(false);
