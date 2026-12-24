@@ -171,6 +171,7 @@ impl Agents {
             })??;
         let name = self.shared.rail().name_or_gone(id)?;
         self.shared
+            .clone()
             .prompt(
                 id,
                 text,

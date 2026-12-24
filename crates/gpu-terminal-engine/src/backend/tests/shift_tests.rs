@@ -76,76 +76,56 @@ fn gn2_shift_ctrl_letter_keeps_shift_modifier() {
     assert_eq!(out, b"\x1b[97;6u");
 }
 
-fn selected_text(backend: &mut GhosttyBackend) -> String {
-    backend.selection()
-}
-
-fn select_fixture() -> (GhosttyBackend, f32, f32) {
+fn select_fixture() -> GhosttyBackend {
     let mut backend = backend();
     backend.write(b"abcdefghij");
-    let px = backend.padding_px[0] as f32;
-    let py = backend.padding_px[1] as f32;
-    (backend, px, py)
+    backend
 }
 
-fn cell_x(backend: &GhosttyBackend, px: f32, col: usize) -> f32 {
-    px + (col as f32 + 0.5) * backend.geometry.cell_width.max(1) as f32
+fn pointer(backend: &mut GhosttyBackend, action: MouseAction, col: u32, clicks: isize, mods: Mods) {
+    let x = backend.padding_px[0] as f32 + (col as f32 + 0.5) * backend.geometry.cell_width as f32;
+    let y = backend.padding_px[1] as f32 + 1.0;
+    let handled = backend.handle_mouse_event(action, Some(MouseButton::Left), mods, x, y, clicks);
+    assert!(handled.is_ok());
+}
+
+fn click(backend: &mut GhosttyBackend, col: u32, clicks: isize, mods: Mods) {
+    pointer(backend, MouseAction::Press, col, clicks, mods);
+    pointer(backend, MouseAction::Release, col, clicks, mods);
+}
+
+fn drag(backend: &mut GhosttyBackend, from: u32, to: u32) {
+    pointer(backend, MouseAction::Press, from, 1, 0);
+    pointer(backend, MouseAction::Motion, to, 1, 0);
+    pointer(backend, MouseAction::Release, to, 1, 0);
 }
 
 #[test]
 fn gn4_shift_click_extends_selection() {
-    let (mut backend, px, py) = select_fixture();
-    let y = py + 1.0;
-    let x1 = cell_x(&backend, px, 1);
-    backend.begin_selection(x1, y, 1, 0);
-    backend.extend_selection(cell_x(&backend, px, 3), y);
-    backend.end_selection();
-    assert_eq!(selected_text(&mut backend), "bcd");
-    backend.begin_selection(
-        cell_x(&backend, px, 6),
-        y,
-        1,
-        ghostty_vt::GHOSTTY_MODS_SHIFT,
-    );
-    backend.end_selection();
-    assert_eq!(selected_text(&mut backend), "bcdefg");
+    let mut backend = select_fixture();
+    drag(&mut backend, 1, 3);
+    assert_eq!(backend.selection(), "bcd");
+    click(&mut backend, 6, 1, ghostty_vt::GHOSTTY_MODS_SHIFT);
+    assert_eq!(backend.selection(), "bcdefg");
 }
 
 #[test]
 fn gn4_plain_click_starts_new_selection() {
-    let (mut backend, px, py) = select_fixture();
-    let y = py + 1.0;
-    backend.begin_selection(cell_x(&backend, px, 1), y, 1, 0);
-    backend.extend_selection(cell_x(&backend, px, 3), y);
-    backend.end_selection();
-    backend.begin_selection(cell_x(&backend, px, 6), y, 1, 0);
-    assert_eq!(selected_text(&mut backend), "");
-    backend.begin_selection(
-        cell_x(&backend, px, 6),
-        y,
-        1,
-        ghostty_vt::GHOSTTY_MODS_SHIFT,
-    );
-    assert_eq!(selected_text(&mut backend), "");
+    let mut backend = select_fixture();
+    drag(&mut backend, 1, 3);
+    click(&mut backend, 6, 1, 0);
+    assert_eq!(backend.selection(), "");
+    click(&mut backend, 6, 1, ghostty_vt::GHOSTTY_MODS_SHIFT);
+    assert_eq!(backend.selection(), "");
 }
 
 fn click_then_multi_click_then_shift_click(count: isize) -> String {
     let mut backend = backend();
     backend.write(b"ab cd ef gh");
-    let px = backend.padding_px[0] as f32;
-    let y = backend.padding_px[1] as f32 + 1.0;
-    backend.begin_selection(cell_x(&backend, px, 9), y, 1, 0);
-    backend.end_selection();
-    backend.begin_selection(cell_x(&backend, px, 3), y, count, 0);
-    backend.end_selection();
-    backend.begin_selection(
-        cell_x(&backend, px, 6),
-        y,
-        1,
-        ghostty_vt::GHOSTTY_MODS_SHIFT,
-    );
-    backend.end_selection();
-    selected_text(&mut backend)
+    click(&mut backend, 9, 1, 0);
+    click(&mut backend, 3, count, 0);
+    click(&mut backend, 6, 1, ghostty_vt::GHOSTTY_MODS_SHIFT);
+    backend.selection()
 }
 
 #[test]

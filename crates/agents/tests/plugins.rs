@@ -71,7 +71,7 @@ fn q11_every_asset_matches_pinned_provenance_and_source_bytes() {
     let bundle = plugins::materialize(data.path()).unwrap();
     let root = bundle.directories()[0].parent().unwrap();
     let inventory = include_str!("../assets/plugins/inventory.tsv");
-    let mut counts = [0; 7];
+    let mut listed = std::collections::BTreeSet::new();
     for row in inventory.lines().skip(1) {
         let columns: Vec<_> = row.split('\t').collect();
         let path = root.join(columns[0]);
@@ -83,28 +83,16 @@ fn q11_every_asset_matches_pinned_provenance_and_source_bytes() {
             columns[0]
         );
         assert_eq!(
-            std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             u32::from_str_radix(columns[1], 8).unwrap()
         );
-        for (index, name) in [
-            "hope/",
-            "hunch/",
-            "hold/",
-            "sound/",
-            "structure/",
-            "craft/",
-            "design/",
-        ]
-        .iter()
-        .enumerate()
-        {
-            if columns[0].starts_with(name) {
-                counts[index] += 1;
-            }
-        }
+        listed.insert(path);
     }
-    assert_eq!(counts, [167, 56, 12, 313, 5, 20, 16]);
-    assert_eq!(inventory.lines().count(), 597);
+    for (name, _) in PLUGINS {
+        assert!(listed.iter().any(|path| path.starts_with(root.join(name))));
+    }
+    let count = format!("const EXPECTED_ASSETS: usize = {};", listed.len());
+    assert!(include_str!("../assets/plugins/pin.rs").contains(&count));
 }
 
 #[test]
@@ -224,4 +212,58 @@ fn q11_cold_materialization_produces_a_valid_bundle() {
     let data = tempfile::tempdir().unwrap();
     let bundle = plugins::materialize(data.path()).unwrap();
     bundle.validate().unwrap();
+}
+
+#[test]
+fn q13_packing_a_commit_twice_gives_identical_bytes_and_its_versions() {
+    let repo = tempfile::tempdir().unwrap();
+    let write = |path: &str, content: &str| {
+        let path = repo.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    };
+    let git = |args: &[&str]| {
+        let status = std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo.path())
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    for (name, _) in PLUGINS {
+        write(
+            &format!("{name}/.claude-plugin/plugin.json"),
+            &format!(r#"{{"name":"{name}","version":"9.8.7"}}"#),
+        );
+    }
+    git(&["init", "--quiet"]);
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "-m", "plugins"]);
+    write("hope/uncommitted", "never packed");
+
+    let pack = || {
+        let out = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new("python3")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/plugins/pack.py"
+            ))
+            .arg("--source")
+            .arg(repo.path())
+            .arg("--out")
+            .arg(out.path())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        ["moo.json.gz", "moo.sha256", "inventory.tsv", "pin.rs"]
+            .map(|file| std::fs::read(out.path().join(file)).unwrap())
+    };
+    let first = pack();
+    assert_eq!(first, pack());
+    let pin = String::from_utf8(first[3].clone()).unwrap();
+    assert!(pin.contains("const EXPECTED_ASSETS: usize = 7;"));
+    assert!(pin.contains(r#"("hope", "9.8.7")"#));
 }

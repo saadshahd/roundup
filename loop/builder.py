@@ -66,7 +66,7 @@ IDLE = 3 * 3600
 RERUNS = 6
 # A passed `pre` this old with no `review` status means its review run died; younger, the review run may be starting.
 STRANDED = 600
-FAILED = '`{cause}` failed on this head. `gh pr checks {pr}` lists the failed run; `gh run view <id> --log-failed` shows why.'
+FAILED = '`{cause}` failed on this head. `gh pr checks {pr}` lists each failed run; `gh run view <id> --log-failed` shows why. Fix them all.'
 CAUSES = {
     'check': FAILED, 'rules': FAILED,
     'review': 'The review run rejected this head; its findings are the last verdict below. Never answer by undoing the '
@@ -795,10 +795,10 @@ def fix_task(pr, head, cause, run_id=0, output=None):
         else:
             exhaust(current, attempts, verdicts, cause)
         return None
-    findings = [c['body'] for c in {'review': verdicts, 'critic': criticisms}.get(cause, [])][-1:]
-    return '\n\n'.join([f"Fix PR #{pr} on branch `{current['headRefName']}`, head {head}. " +
-                        CAUSES[cause].format(cause=cause, pr=pr), *findings,
-                        'Push to that branch. End as `.agents/builder.md` says: a ready PR with auto-merge armed, or a '
+    notes, causes = {'review': verdicts[-1:], 'critic': criticisms[-1:]}, [cause] if cause == 'conflict' else dict.fromkeys([cause, *checks.failed(current)])
+    parts = [part for c in causes for part in (CAUSES[c].format(cause=c, pr=pr), *(note['body'] for note in notes.get(c, [])))]
+    return '\n\n'.join([f"Fix PR #{pr} on branch `{current['headRefName']}`, head {head}.",
+                        *parts, 'Push to that branch. End as `.agents/builder.md` says: a ready PR with auto-merge armed, or a '
                         'draft with a `Stopped:` line. When the failure lies outside this PR\'s diff (`main` fails it too, '
                         'or it comes from outside the repository, such as an advisory database) and no change inside the '
                         'PR clears it, push nothing and leave a draft whose For Agents section holds a paragraph starting `Parked:` '

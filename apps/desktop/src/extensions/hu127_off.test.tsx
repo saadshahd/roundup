@@ -10,7 +10,7 @@ const stopped: RailNode = { id: "ext:/hum", name: "hum", parent: null, order: 0,
 it("hu127_off_shows_turn_on", async () => {
   const { app } = await mountCentre([stopped], { select: stopped.id, prepare: app => { app.handlers["extension.setOn"] = () => ({ waiting: [] }); } });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Turn on hum" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Turn on Hum" }));
 
   await waitFor(() => expect(app.calls.filter(call => call.method === "extension.setOn")).toHaveLength(1));
 });

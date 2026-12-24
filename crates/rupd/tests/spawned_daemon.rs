@@ -18,6 +18,7 @@ mod a8473f_run_survives_daemon;
 mod amg10_ended_agent_processes;
 mod amg12_earlier_run_processes;
 mod amg3_memory_guard_note;
+mod aw_waits;
 mod b28_messages_failure;
 mod b50_note_inbox;
 mod b54_terminal_read_scope;

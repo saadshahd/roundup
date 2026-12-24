@@ -83,6 +83,16 @@ impl<S: Send + 'static> Core<S> {
         site: &'static str,
         work: impl FnOnce(&mut S) -> T + Send + 'static,
     ) -> T {
+        #[cfg(test)]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "tokio holds a paused clock still only while a blocking task runs"
+        )]
+        let _clock_waits = {
+            let (keep_open, released) = std::sync::mpsc::channel::<()>();
+            tokio::task::spawn_blocking(move || released.recv());
+            keep_open
+        };
         self.wake();
         let (reply, answer) = oneshot::channel();
         let job: Job<S> = (

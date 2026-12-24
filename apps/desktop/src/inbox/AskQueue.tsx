@@ -5,7 +5,7 @@ import { copy } from "./copy";
 import { railAge } from "../shelf/Age";
 import { queueOf, type QueueEntry, type QueueProject } from "./waitingAsks";
 
-export const AskQueue = (props: { projects?: readonly QueueProject[]; entries?: readonly QueueEntry[]; now: () => number; onOpen: (entry: QueueEntry) => void }) => {
+export const AskQueue = (props: { projects?: readonly QueueProject[]; entries?: readonly QueueEntry[]; now: () => number; count?: string; onOpen: (entry: QueueEntry) => void }) => {
   const entries = () => props.entries ?? queueOf(props.projects ?? []);
   const lead = () => entries()[0]?.status.kind ?? "needs-you";
 
@@ -18,8 +18,8 @@ export const AskQueue = (props: { projects?: readonly QueueProject[]; entries?: 
   return <Show when={entries().length > 0}>
     <Menu.Root onAction={open}>
       <Menu.Trigger data-button="quiet" class="ask-queue-count" aria-label={copy.askQueueCount(entries().length)}>
-        <KindGlyph kind={lead()} decorative />
-        <span class="ask-queue-number" aria-hidden="true">{entries().length}</span>
+        <Show when={props.count === undefined || entries().length === 1}><KindGlyph kind={lead()} decorative /></Show>
+        <span class="ask-queue-number" aria-hidden="true">{props.count ?? entries().length}</span>
       </Menu.Trigger>
       <Menu.Content aria-label={copy.askQueue} class="ask-queue">
         <For each={entries()} keyed={entry => entry.key}>{entry => <Menu.Item value={entry().key} class="ask-queue-row">

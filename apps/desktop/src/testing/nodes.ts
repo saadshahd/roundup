@@ -32,6 +32,7 @@ const doorFacts = (id: string): Omit<Of<"agent">, "kind" | "id" | "name" | "pare
   can_resume: false, has_conversation: false, feedback_drafts: 0, yolo: false,
   channel: null,
   stray: [],
+  waits: [],
   model: null,
   effort: null,
   engine: null,

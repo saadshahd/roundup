@@ -44,6 +44,7 @@ mod ci_agent;
 pub mod claude_code;
 mod continue_ci;
 pub mod lane;
+pub mod waits;
 pub use ci_agent::{CiAgent, CiStopSlot, CiStops};
 pub use rail::CiLink;
 pub(crate) mod agy;
@@ -216,6 +217,7 @@ pub struct View {
     pub(crate) commands: Arc<Vec<contracts::agent::SessionCommand>>,
     pub(crate) commands_asked: bool,
     pub(crate) reads_screen: bool,
+    pub(crate) waits: Vec<contracts::agent::Wait>,
 }
 
 pub trait AgentAdapter {
@@ -626,6 +628,13 @@ impl Agents {
 
 #[cfg(feature = "test-support")]
 impl Agents {
+    #[must_use]
+    pub fn with_gh_for_test(self, gh: std::path::PathBuf) -> Self {
+        self.configure(|shared| {
+            shared.github = github_fold::GithubFold::with_gh(gh, Duration::from_secs(10));
+        })
+    }
+
     pub fn drop_hooks_for_test(&self, id: &str) {
         if let Some(Slot::Running(run)) = self.shared.runs().slot_mut(id) {
             let clock = Arc::clone(&self.shared.clock);
