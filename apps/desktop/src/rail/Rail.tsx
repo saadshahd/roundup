@@ -6,7 +6,7 @@ import { createMove, MovePicker } from "./MovePicker";
 import { EmptyRail } from "./EmptyRail";
 import { failureOf } from "../app/failureOf";
 import { captureFocus, provideFocusTarget, returnFocus } from "../keys/focus";
-import { durationMs } from "../ui/reorderMotion";
+import { createNotes } from "./notes";
 import * as v from "valibot";
 import { copy } from "./copy";
 import { createEffect, createMemo, createRoot, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js";
@@ -163,20 +163,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const startLabel = (node: RailNode) => rail.doorRetryable(node.id) ? copy.retryDoor : hasConversation(node) ? copy.resume : copy.startDoor;
   const [dialog, setDialog] = createSignal<RailDialog | null>(null);
-  const [notes, setNotes] = createSignal<ReadonlyMap<string, string>>(new Map(), { ownedWrite: true });
-
-  const noteTimers = new Map<string, ReturnType<typeof setTimeout>>();
-
-  const tell = (id: string, words: string) => {
-    clearTimeout(noteTimers.get(id));
-    setNotes(current => new Map(current).set(id, words));
-    noteTimers.set(id, setTimeout(() => {
-      noteTimers.delete(id);
-      setNotes(current => new Map([...current].filter(([each]) => each !== id)));
-    }, durationMs("--duration-copy")));
-  };
-
-  onCleanup(() => { noteTimers.forEach(timer => clearTimeout(timer)); });
+  const { notes, tell } = createNotes();
 
   const failed = (node: RailNode) => node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node);
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));

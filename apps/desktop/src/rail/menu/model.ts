@@ -82,6 +82,12 @@ const handOff = async ({ app, rail }: Pick<RailMenuDeps, "app" | "rail">, node: 
 
 type CallDeps = Pick<RailMenuDeps, "app" | "rail" | "onFailure" | "acknowledge"> & { tell: NonNullable<RailMenuDeps["tell"]> };
 
+const toggleYolo = (restart: ReturnType<typeof createAgentRestart>["restart"], tell: CallDeps["tell"], node: RailNode) => {
+  const on = !isYolo(node);
+
+  return restart(node, on ? "yolo" : "normal", () => tell(node.id, on ? copy.yoloOn : copy.yoloOff));
+};
+
 const reported = ({ onFailure, acknowledge }: CallDeps, node: RailNode, call: () => Promise<void>) => async () => {
   const failed = await failureOf(call);
 
@@ -346,9 +352,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     return [
       renameEntry(node), ...dayEntries({ app, rail, onFailure, acknowledge, tell }, node),
       { when: (hasConversation(node) && (running || node.kind !== "workstream")) || isMode(node), id: "restart", label: running ? copy.restart : copy.resume, shortcut: isMode(node) ? "R" : undefined, run: () => { if (isMode(node)) restartRow(node.id); else requestRestart(node, exit); } },
-      { when: isYolo(node) ? !isMode(node) && running : running || (isDoor(node) && node.can_resume), id: "yolo", label: copy.skipPermissions, checked: isYolo(node), run: () => { const on = !isYolo(node);
-
- return restart(node, on ? "yolo" : "normal", () => tell(node.id, on ? copy.yoloOn : copy.yoloOff)); } },
+      { when: isYolo(node) ? !isMode(node) && running : running || (isDoor(node) && node.can_resume), id: "yolo", label: copy.skipPermissions, checked: isYolo(node), run: () => toggleYolo(restart, tell, node) },
       { when: canHandOff(node, exit), id: "hand-off", label: copy.handOff, run: () => handOff({ app, rail }, node) },
       { when: running, id: "stop", label: copy.stop, run: () => requestStop(node, exit) },
     ];
