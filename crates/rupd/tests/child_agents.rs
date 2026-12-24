@@ -66,6 +66,7 @@ mod r8883_refused_orders;
 mod rah_replacement_handoff;
 mod rc9601_removal_retry;
 mod rm9814_rail_move;
+mod rp_report_proof;
 mod srr4_job_resume_inbox;
 mod srr_replacement;
 mod sw10496a_rolled_back_spawn_digest;
