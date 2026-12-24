@@ -1,5 +1,5 @@
 import type { App } from "../app/seam";
-import { copy } from "../app/copy";
+import { copy } from "./copy";
 import { plainFailure } from "../app/refusalCopy";
 import { projectKeyOf } from "../projectLink";
 import { goToSetting } from "../settings/place";
