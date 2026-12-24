@@ -481,6 +481,10 @@ impl agents::Wiring for DaemonWiring {
         data::read_engine_starts(&self.naming.lock(), since).map_err(RpcError::internal)
     }
 
+    fn counting_since(&self) -> Result<Option<i64>, RpcError> {
+        data::read_counting_since(&self.naming.lock()).map_err(RpcError::internal)
+    }
+
     fn automatic_reports(&self) -> Result<bool, RpcError> {
         data::read_reporting(&self.naming.lock())
             .map(|settings| settings.automatic_reports)

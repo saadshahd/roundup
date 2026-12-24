@@ -109,12 +109,7 @@ impl Messages {
         }
         let due_at = (self.inner.clock)().saturating_add(i64::from(minutes) * MINUTE_MS);
         let store = lock(&self.inner.store);
-        if store.count_wakes(waiter)? >= OPEN_REQUESTS {
-            return Err(Error::conflict(format!(
-                "{waiter} already has {OPEN_REQUESTS} open wake requests"
-            )));
-        }
-        store.insert_wake(&Wake {
+        let wake = Wake {
             id: 0,
             waiter: waiter.to_string(),
             ids: ids.to_vec(),
@@ -123,7 +118,16 @@ impl Messages {
             seen,
             due_at: Some(due_at),
             created_at: (self.inner.clock)(),
-        })
+        };
+        if let Some(open) = store.open_wake_on(waiter, ids)? {
+            return store.renew_wake(open, &wake);
+        }
+        if store.count_wakes(waiter)? >= OPEN_REQUESTS {
+            return Err(Error::conflict(format!(
+                "{waiter} already has {OPEN_REQUESTS} open wake requests"
+            )));
+        }
+        store.insert_wake(&wake)
     }
 
     pub fn receivers_holding(
@@ -392,23 +396,23 @@ mod tests {
         );
 
         let explicit = messages
-            .save_wake("w", &["c".into()], false, &[], 1, Some(5))
+            .save_wake("w", &["c1".into()], false, &[], 1, Some(5))
             .unwrap();
         assert_eq!(explicit.due_at, Some(10_000 + 5 * MINUTE_MS));
 
         clock.store(25_000, Ordering::SeqCst);
         let default = messages
-            .save_wake("w", &["c".into()], false, &[], 2, None)
+            .save_wake("w", &["c2".into()], false, &[], 2, None)
             .unwrap();
         assert_eq!(default.due_at, Some(25_000 + 60 * MINUTE_MS));
 
         let min = messages
-            .save_wake("w", &["c".into()], false, &[], 3, Some(1))
+            .save_wake("w", &["c3".into()], false, &[], 3, Some(1))
             .unwrap();
         assert_eq!(min.due_at, Some(25_000 + MINUTE_MS));
 
         let max = messages
-            .save_wake("w", &["c".into()], false, &[], 4, Some(1440))
+            .save_wake("w", &["c4".into()], false, &[], 4, Some(1440))
             .unwrap();
         assert_eq!(max.due_at, Some(25_000 + 1440 * MINUTE_MS));
 
@@ -482,6 +486,181 @@ mod tests {
                 .unwrap()
         );
         assert_eq!(messages.store().unwrap().list().unwrap().len(), 1);
+    }
+
+    fn ask(
+        messages: &Messages,
+        waiter: &str,
+        ids: &[&str],
+        any_of: bool,
+        finished: &[&str],
+        within: Option<u32>,
+    ) -> Result<Wake, Error> {
+        let own = |list: &[&str]| list.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+        messages.save_wake(waiter, &own(ids), any_of, &own(finished), 0, within)
+    }
+
+    fn quiet_messages(clock: &Arc<AtomicI64>) -> (tempfile::TempDir, Messages) {
+        let dir = tempfile::tempdir().unwrap();
+        let messages = open_messages(
+            dir.path(),
+            Arc::clone(clock),
+            Arc::new(AtomicBool::new(false)),
+        );
+        (dir, messages)
+    }
+
+    #[test]
+    fn rpw1_a_repeat_keeps_the_id_and_saves_no_second_request() {
+        let (_dir, messages) = quiet_messages(&Arc::new(AtomicI64::new(1_000)));
+        let first = ask(&messages, "w", &["a"], false, &[], None).unwrap();
+        let other = ask(&messages, "w", &["b"], false, &[], None).unwrap();
+        let again = ask(&messages, "w", &["a"], false, &[], None).unwrap();
+        assert_eq!(again.id, first.id);
+        let open = messages.wakes().unwrap();
+        assert_eq!(
+            open.iter().map(|wake| wake.id).collect::<Vec<_>>(),
+            vec![first.id, other.id]
+        );
+    }
+
+    #[test]
+    fn rpw1_the_same_ids_in_another_order_are_the_same_request() {
+        let (_dir, messages) = quiet_messages(&Arc::new(AtomicI64::new(1_000)));
+        let first = ask(&messages, "w", &["a", "b"], false, &[], None).unwrap();
+        let again = ask(&messages, "w", &["b", "a"], false, &[], None).unwrap();
+        assert_eq!(again.id, first.id);
+        assert_eq!(messages.wakes().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn rpw1_two_calls_at_one_moment_leave_one_request() {
+        let (_dir, messages) = quiet_messages(&Arc::new(AtomicI64::new(1_000)));
+        let ids: Vec<u32> = std::thread::scope(|scope| {
+            let calls: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| ask(&messages, "w", &["a"], false, &[], None).unwrap().id))
+                .collect();
+            calls.into_iter().map(|call| call.join().unwrap()).collect()
+        });
+        assert!(ids.iter().all(|id| *id == ids[0]), "{ids:?}");
+        assert_eq!(messages.wakes().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn rpw1_two_waiters_hold_one_request_each() {
+        let (_dir, messages) = quiet_messages(&Arc::new(AtomicI64::new(1_000)));
+        let one = ask(&messages, "w", &["a"], false, &[], None).unwrap();
+        let two = ask(&messages, "x", &["a"], false, &[], None).unwrap();
+        assert_ne!(one.id, two.id);
+        assert_eq!(messages.wakes().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn rpw2_a_sooner_within_on_the_repeat_moves_the_due_time_earlier() {
+        let clock = Arc::new(AtomicI64::new(1_000));
+        let (_dir, messages) = quiet_messages(&clock);
+        let first = ask(&messages, "w", &["a"], false, &[], Some(30)).unwrap();
+        assert_eq!(first.due_at, Some(1_000 + 30 * MINUTE_MS));
+        clock.store(2_000, Ordering::SeqCst);
+        let again = ask(&messages, "w", &["a"], false, &[], Some(5)).unwrap();
+        assert_eq!(again.due_at, Some(2_000 + 5 * MINUTE_MS));
+        assert_eq!(messages.wakes().unwrap()[0].due_at, again.due_at);
+    }
+
+    #[test]
+    fn rpw2_an_omitted_within_is_60_from_the_repeat() {
+        let clock = Arc::new(AtomicI64::new(1_000));
+        let (_dir, messages) = quiet_messages(&clock);
+        ask(&messages, "w", &["a"], false, &[], Some(5)).unwrap();
+        clock.store(9_000, Ordering::SeqCst);
+        let again = ask(&messages, "w", &["a"], false, &[], None).unwrap();
+        assert_eq!(again.due_at, Some(9_000 + 60 * MINUTE_MS));
+    }
+
+    #[test]
+    fn rpw2_the_repeats_any_replaces_the_old_one() {
+        let (_dir, messages) = quiet_messages(&Arc::new(AtomicI64::new(1_000)));
+        let first = ask(&messages, "w", &["a", "b"], true, &[], None).unwrap();
+        assert!(first.any_of);
+        let again = ask(&messages, "w", &["a", "b"], false, &[], None).unwrap();
+        assert!(!again.any_of);
+        let third = ask(&messages, "w", &["a", "b"], true, &[], None).unwrap();
+        assert!(third.any_of);
+        assert_eq!(messages.wakes().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn rpw2_an_agent_that_finished_and_works_again_must_finish_again() {
+        let (_dir, messages) = quiet_messages(&Arc::new(AtomicI64::new(1_000)));
+        let first = ask(&messages, "w", &["a"], false, &["a"], None).unwrap();
+        assert!(first.holds());
+        let again = ask(&messages, "w", &["a"], false, &[], None).unwrap();
+        assert_eq!(again.id, first.id);
+        assert!(again.finished.is_empty());
+        assert!(!again.holds());
+    }
+
+    #[tokio::test]
+    async fn rpw2_a_repeat_whose_condition_holds_fires_once_and_returns_fired_true() {
+        let (_dir, messages) = quiet_messages(&Arc::new(AtomicI64::new(1_000)));
+        let first = ask(&messages, "w", &["a"], false, &[], None).unwrap();
+        let again = ask(&messages, "w", &["a"], false, &["a"], None).unwrap();
+        assert_eq!(again.id, first.id);
+        assert!(again.holds());
+        let body = note_body(&[]);
+        assert!(
+            messages
+                .fire_wake(again.id, "w", vec!["a".into()], body.clone())
+                .await
+                .unwrap()
+        );
+        assert!(messages.wake(again.id).unwrap().is_none());
+        assert!(
+            !messages
+                .fire_wake(again.id, "w", vec!["a".into()], body)
+                .await
+                .unwrap()
+        );
+        assert_eq!(messages.store().unwrap().list().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn rpw3_overlapping_but_different_lists_are_two_requests() {
+        let (_dir, messages) = quiet_messages(&Arc::new(AtomicI64::new(1_000)));
+        let one = ask(&messages, "w", &["a"], false, &[], None).unwrap();
+        let two = ask(&messages, "w", &["a", "b"], false, &[], None).unwrap();
+        assert_ne!(one.id, two.id);
+        assert_eq!(messages.wakes().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn rpw3_a_repeat_at_eight_open_is_accepted_and_a_ninth_list_is_conflict() {
+        let (_dir, messages) = quiet_messages(&Arc::new(AtomicI64::new(1_000)));
+        let names: Vec<String> = (0..9).map(|n| format!("c{n}")).collect();
+        for name in &names[..8] {
+            ask(&messages, "w", &[name], false, &[], None).unwrap();
+        }
+        ask(&messages, "w", &["c3"], false, &[], None).unwrap();
+        assert_eq!(messages.wakes().unwrap().len(), 8);
+        let err = ask(&messages, "w", &[&names[8]], false, &[], None).unwrap_err();
+        assert!(matches!(err, Error::Conflict(_)), "{err}");
+        assert_eq!(messages.wakes().unwrap().len(), 8);
+    }
+
+    #[tokio::test]
+    async fn rpw3_a_repeat_after_a_firing_or_a_stop_is_a_new_request() {
+        let (_dir, messages) = quiet_messages(&Arc::new(AtomicI64::new(1_000)));
+        let first = ask(&messages, "w", &["a"], false, &["a"], None).unwrap();
+        messages
+            .fire_wake(first.id, "w", vec!["a".into()], note_body(&[]))
+            .await
+            .unwrap();
+        let second = ask(&messages, "w", &["a"], false, &[], None).unwrap();
+        assert_ne!(second.id, first.id);
+        assert!(messages.end_wake(second.id, "w", None).await.unwrap());
+        let third = ask(&messages, "w", &["a"], false, &[], None).unwrap();
+        assert_ne!(third.id, second.id);
+        assert_eq!(messages.wakes().unwrap().len(), 1);
     }
 
     #[tokio::test]

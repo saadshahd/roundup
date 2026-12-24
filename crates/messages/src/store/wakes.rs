@@ -16,6 +16,39 @@ impl Store {
             .map_err(Error::internal)
     }
 
+    pub(crate) fn open_wake_on(&self, waiter: &str, ids: &[String]) -> Result<Option<u32>, Error> {
+        let mut wanted = ids.to_vec();
+        wanted.sort();
+        Ok(self
+            .wakes()?
+            .into_iter()
+            .find(|wake| {
+                let mut named = wake.ids.clone();
+                named.sort();
+                wake.waiter == waiter && named == wanted
+            })
+            .map(|wake| wake.id))
+    }
+
+    pub(crate) fn renew_wake(&self, id: u32, wake: &Wake) -> Result<Wake, Error> {
+        self.db
+            .execute(
+                "UPDATE wakes SET any_of = ?2, ids = ?3, finished = ?4, seen = ?5, due_at = ?6, created_at = ?7 WHERE id = ?1",
+                params![
+                    id,
+                    wake.any_of,
+                    list_text(&wake.ids),
+                    list_text(&wake.finished),
+                    wake.seen as i64,
+                    wake.due_at,
+                    wake.created_at
+                ],
+            )
+            .map_err(Error::internal)?;
+        self.wake(id)?
+            .ok_or_else(|| Error::internal("wake request vanished while it was renewed"))
+    }
+
     pub(crate) fn insert_wake(&self, wake: &Wake) -> Result<Wake, Error> {
         self.db
             .execute(

@@ -20,7 +20,7 @@ const row = (engine: string, label: string, patch: Partial<EngineRow> = {}): Eng
 
 const status = (patch: Partial<EnginesStatus> = {}): EnginesStatus => ({
   pick: { engine: "claude-code", label: "Claude Code", why: "91% of its month left, used slower than the month passes." },
-  wait: null, engines: [row("claude-code", "Claude Code")], read_at: now() - 60, sessions: [{ engine: "claude-code", count: 12 }], ...patch,
+  wait: null, engines: [row("claude-code", "Claude Code")], read_at: now() - 60, sessions: [{ engine: "claude-code", count: 12 }], counting_since: null, ...patch,
 });
 
 const mount = async (answer: () => EnginesStatus, setup?: (app: ReturnType<typeof createFakeApp>) => void) => {
@@ -189,11 +189,30 @@ it("u11246f_how_roundup_picks_lists_the_four_rules_and_the_order", async () => {
   page.getByText(copy.enginesRuleMostLine);
 });
 
-it("u11246f_last_7_days_lists_sessions_per_engine", async () => {
+it("u11246f_last_7_days_lists_agents_started_per_engine", async () => {
   const { page } = await mount(() => status({ sessions: [{ engine: "claude-code", count: 12 }, { engine: "opencode", count: 1 }] }));
   fireEvent.click(await page.findByRole("button", { name: "Last 7 days" }));
   const list = await page.findByRole("list", { name: "Last 7 days" });
   expect(within(list).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Claude Code12 agents", "opencode1 agent"]);
+});
+
+it("u11246f_the_title_says_since_when_for_the_first_seven_days", async () => {
+  const since = Date.now() - 2 * 86_400_000;
+  const { page } = await mount(() => status({ counting_since: since }));
+  const day = new Date(since).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  await page.findByRole("button", { name: `Last 7 days · since ${day}` });
+});
+
+it("u11246f_the_title_drops_since_after_seven_days", async () => {
+  const { page } = await mount(() => status({ counting_since: Date.now() - 8 * 86_400_000 }));
+  await page.findByRole("button", { name: "Last 7 days" });
+});
+
+it("u11246f_an_unreadable_count_shows_not_known_and_a_zero_keeps_its_row", async () => {
+  const { page } = await mount(() => status({ sessions: [{ engine: "claude-code", count: 0 }, { engine: "opencode", count: null }] }));
+  fireEvent.click(await page.findByRole("button", { name: "Last 7 days" }));
+  const list = await page.findByRole("list", { name: "Last 7 days" });
+  expect(within(list).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Claude Code0 agents", "opencodeNot known"]);
 });
 
 it("u11246g_the_project_page_has_no_models_group_and_reads_worktrees", async () => {
