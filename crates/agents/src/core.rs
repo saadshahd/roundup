@@ -89,9 +89,9 @@ impl<S: Send + 'static> Core<S> {
             reason = "tokio holds a paused clock still only while a blocking task runs"
         )]
         let _clock_waits = {
-            let (held, released) = std::sync::mpsc::channel::<()>();
+            let (keep_open, released) = std::sync::mpsc::channel::<()>();
             tokio::task::spawn_blocking(move || released.recv());
-            held
+            keep_open
         };
         self.wake();
         let (reply, answer) = oneshot::channel();
