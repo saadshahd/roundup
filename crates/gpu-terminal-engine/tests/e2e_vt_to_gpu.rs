@@ -755,9 +755,14 @@ fn gt11_gt19_sustained_scroll_reuses_rows_clears_hover_and_skips_clamped_noops()
     let _ = terminal.session().scroll_to_bottom();
     let _ = terminal.session().frame()?;
     let sel_y = 6.0 + 1.5 * metrics.cell_height_px;
-    let _ = terminal
-        .session()
-        .begin_selection(12.0 + 2.0 * metrics.cell_width_px, sel_y, 3, 0);
+    let _ = terminal.session().handle_mouse_event(
+        gpu_terminal_engine::MouseAction::Press,
+        Some(gpu_terminal_engine::MouseButton::Left),
+        0,
+        12.0 + 2.0 * metrics.cell_width_px,
+        sel_y,
+        3,
+    )?;
     let with_selection = terminal.session().frame()?;
     assert!(
         with_selection.rows_data[1]
