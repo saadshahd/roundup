@@ -247,7 +247,7 @@ export const copy = {
   shells: (count: number) => count === 1 ? "1 shell" : `${count} shells`,
   runs: (work: string) => `Runs ${work}`,
   alsoRuns: (work: string) => `also runs ${work}`,
-  waitEnded: "Ended",
+  waitEnded: sharedCopy.ended,
   waitsChip: (count: number) => `${count} waits`,
   waitsPopover: (agent: string) => `Waits of ${agent}`,
   alreadyEnded: (name: string) => `Already ended: ${name}`,

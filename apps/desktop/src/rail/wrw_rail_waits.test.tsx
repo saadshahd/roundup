@@ -3,7 +3,7 @@ import { afterEach, expect, it } from "vitest";
 import type { Wait } from "@contracts/agent/Wait";
 import { agent } from "../testing/nodes";
 import { copy } from "./copy";
-import { mountRail, rowOf } from "./railFixture";
+import { mountRail, rowOf, settled } from "./railFixture";
 
 afterEach(cleanup);
 
@@ -18,6 +18,12 @@ const shell = wait("shell:3", "shell", "build.sh", { command: "bash build.sh --r
 const blocker = wait("todo:12", "todo_blocker", "#12");
 
 const live2 = 2;
+
+const beta2 = wait("ask:4", "ask", "beta");
+
+const beta3 = wait("wake:5", "wake", "beta");
+
+const shell4 = wait("shell:4", "shell", "test.sh");
 
 const moreOfWake = 1;
 
@@ -67,7 +73,7 @@ it("wrw1_one_wait_shows_its_name_icon_and_tooltip_in_place_of_the_age", async ()
   expect(row().querySelector(".row-age")).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
 
-  const tips: [Wait, string][] = [[wake, copy.wakeTip("gamma", 1)], [shell, "bash build.sh --release"], [blocker, "Blocked by #12"], [bots, "2 background Agents"]];
+  const tips: [Wait, string][] = [[wake, copy.wakeTip("gamma", 1)], [blocker, "Blocked by #12"]];
 
   for (const [each, text] of tips) {
     cleanup();
@@ -108,20 +114,19 @@ it("wrw2_the_stop_uses_unlink_not_pause", async () => {
   expect(within(row()).getByRole("button", { name: copy.stop }).querySelector("svg.lucide-pause")).not.toBeNull();
 });
 
-it("wrw3_one_wake_and_one_shell_show_a_count_of_two_and_a_popover_with_two_lines_and_one_stop", async () => {
-  const { row } = await mount([wake, shell]);
+it("wrw3_one_wake_and_one_ask_show_a_count_of_two_and_a_popover_with_two_lines", async () => {
+  const { row } = await mount([wake, ask]);
 
   expect(chip(row(), 2).textContent).toBe(String(live2));
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(chip(row(), 2));
   await screen.findByRole("dialog");
   expect(within(popover()).getAllByRole("listitem")).toHaveLength(2);
-  expect(within(popover()).getAllByRole("button", { name: /^Stop waiting/ })).toHaveLength(1);
   expect(within(popover()).getByText(`+${moreOfWake}`)).toBeTruthy();
 });
 
 it("wrw3_the_chip_is_not_the_hidden_agents_count", async () => {
-  const { row } = await mount([wake, shell]);
+  const { row } = await mount([wake, ask]);
 
   expect(chip(row(), 2).getAttribute("role")).toBeNull();
   expect(row().querySelector(".hidden-agents")).toBeNull();
@@ -138,7 +143,7 @@ it("wrw4_tab_reaches_the_stop_or_the_chip_and_enter_and_space_press_it", async (
   await waitFor(() => expect(ended()).toHaveLength(1));
   cleanup();
 
-  const several = await mount([wake, shell]);
+  const several = await mount([wake, ask]);
 
   chip(several.row(), 2).focus();
   expect(document.activeElement).toBe(chip(several.row(), 2));
@@ -156,17 +161,8 @@ it("wrw4_the_popover_opens_on_the_first_stop_and_arrows_move_between_stops", asy
   expect(document.activeElement).toBe(stopOf(popover(), "gamma"));
 });
 
-it("wrw4_two_shells_open_the_popover_with_focus_on_it_and_no_stop", async () => {
-  const { row } = await mount([shell, wait("shell:4", "shell", "test.sh")]);
-
-  fireEvent.click(chip(row(), 2));
-  await screen.findByRole("dialog");
-  await waitFor(() => expect(document.activeElement).toBe(popover()));
-  expect(within(popover()).queryByRole("button", { name: /^Stop waiting/ })).toBeNull();
-});
-
 it("wrw4_escape_closes_the_popover_and_returns_focus_to_the_chip", async () => {
-  const { row } = await mount([wake, shell]);
+  const { row } = await mount([wake, ask]);
 
   fireEvent.click(chip(row(), 2));
   await screen.findByRole("dialog");
@@ -199,15 +195,15 @@ it("wrw5_stopping_the_only_wait_returns_the_age_and_focuses_the_row", async () =
 });
 
 it("wrw5_stopping_one_of_several_keeps_the_popover_and_focuses_the_next_stop", async () => {
-  const { row } = await mount([wake, ask, shell]);
+  const { row } = await mount([wake, ask, blocker]);
 
   fireEvent.click(chip(row(), 3));
   await screen.findByRole("dialog");
   fireEvent.click(stopOf(popover(), "gamma"));
-  await waitFor(() => expect(within(popover()).getAllByRole("listitem")).toHaveLength(2));
+  await waitFor(() => expect(within(popover()).queryByRole("button", { name: copy.stopWaiting("gamma") })).toBeNull());
   expect(document.activeElement).toBe(stopOf(popover(), "beta"));
   fireEvent.click(stopOf(popover(), "beta"));
-  await waitFor(() => expect(within(popover()).getAllByRole("listitem")).toHaveLength(1));
+  await waitFor(() => expect(within(popover()).queryByRole("button", { name: /^Stop waiting/ })).toBeNull());
   expect(document.activeElement).toBe(popover());
 });
 
@@ -217,7 +213,7 @@ it("wrw5_stopping_the_last_line_closes_the_popover_and_focuses_the_row", async (
   fireEvent.click(chip(row(), 2));
   await screen.findByRole("dialog");
   fireEvent.click(stopOf(popover(), "gamma"));
-  await waitFor(() => expect(within(popover()).getAllByRole("listitem")).toHaveLength(1));
+  await waitFor(() => expect(document.activeElement).toBe(stopOf(popover(), "beta")));
   fireEvent.click(stopOf(popover(), "beta"));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(document.activeElement).toBe(row());
@@ -292,4 +288,65 @@ it("wrw8_a_row_with_waits_keeps_pause_play_restart_age_unsent_and_hidden_count",
   expect(row().querySelector('[data-slot="restart"]')).not.toBeNull();
   expect(row().querySelector('[data-slot="run"]')).not.toBeNull();
   expect(row().querySelector('[data-slot="wait"]')).not.toBeNull();
+});
+
+it("wrl1_own_work_is_one_hourglass_with_no_number_and_no_button", async () => {
+  const { row } = await mount([shell, shell4, bots]);
+  const work = `${copy.shells(2)}${copy.comma}${bots.name}`;
+
+  expect(within(row()).getByRole("img", { name: copy.runs(work) }).textContent).toBe("");
+  expect(within(row()).queryByRole("button", { name: /waits$|^Stop waiting/ })).toBeNull();
+  expect(row().querySelector(".row-age")).not.toBeNull();
+});
+
+it("wrl2_the_name_number_and_list_hold_only_named_waits", async () => {
+  const one = await mount([ask, shell]);
+
+  expect(within(one.row()).getByText(ask.name)).toBeTruthy();
+  expect(within(one.row()).getByRole("img", { name: `${copy.askTip(ask.name)}${copy.comma}${copy.alsoRuns(copy.shells(1))}` })).toBeTruthy();
+  expect(within(one.row()).queryByRole("button", { name: /waits$/ })).toBeNull();
+  cleanup();
+
+  const { row } = await mount([wake, ask, shell]);
+
+  fireEvent.click(chip(row(), 2));
+  await screen.findByRole("dialog");
+  expect(within(popover()).getAllByRole("listitem")).toHaveLength(2);
+  expect(within(popover()).getByText(copy.shells(1))).toBeTruthy();
+});
+
+it("wrl3_waits_with_one_name_are_one_line_and_one_stop_ends_each", async () => {
+  const { row, ended } = await mount([ask, beta2, beta3]);
+
+  fireEvent.click(stopOf(row(), "beta"));
+  await waitFor(() => expect(ended().map(call => call.params)).toEqual([ask, beta2, beta3].map(each => ({ id: "a", wait: each.id }))));
+});
+
+it("wrl4_a_wait_that_ends_while_the_list_is_open_keeps_its_place_and_says_ended", async () => {
+  const { row } = await mount([wake, ask]);
+
+  fireEvent.click(chip(row(), 2));
+  await screen.findByRole("dialog");
+  fireEvent.click(stopOf(popover(), "gamma"));
+  await waitFor(() => expect(within(popover()).getByRole("img", { name: copy.waitEnded })).toBeTruthy());
+
+  const [first, second] = within(popover()).getAllByRole("listitem");
+
+  if (!first || !second) throw new Error("two lines are expected");
+
+  expect(within(first).getByText("gamma")).toBeTruthy();
+  expect(within(first).getByRole("img", { name: copy.waitEnded })).toBeTruthy();
+  expect(within(second).getByRole("button", { name: copy.stopWaiting("beta") })).toBeTruthy();
+});
+
+it("wrl5_enter_and_space_on_the_hourglass_do_not_reach_the_row", async () => {
+  const { row, rail } = await mount([wake, ask], undefined, 1);
+
+  rail.select("o0");
+  chip(row(), 2).focus();
+
+  for (const key of ["Enter", " "]) expect(fireEvent.keyDown(chip(row(), 2), { key })).toBe(true);
+
+  await settled();
+  expect(rail.selected()).toBe("o0");
 });

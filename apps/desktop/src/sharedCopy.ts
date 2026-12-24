@@ -212,6 +212,7 @@ export const copy = {
   retryDoor: word.retry,
   startDoor: word.start,
   stop: word.stop,
+  ended: "Ended",
   openFolder: "Open directory",
   openInEditor: "Open in editor",
   startingDoor: (name: string) => `Starting ${name}…`,
