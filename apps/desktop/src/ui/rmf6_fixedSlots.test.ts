@@ -35,7 +35,7 @@ describe("rmf6", () => {
     const manager = new DragDropManager();
     const sorted = [row(modes, "a", 0), row(modes, "b", 1), row(tree, "c", 2)].map((r) => new Sortable(r, manager));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const slots = fixedSlots("y", () => list, false);
+    const slots = fixedSlots("y", element => list.contains(element), false);
     const stop = slots.begin(sorted[0]?.draggable ?? null, { x: 10, y: 10 }, { x: 10, y: 10 }, () => undefined);
     const at = () => [0, 1, 2].map((to) => slots.startAt(0, to));
     const before = at();

@@ -1,7 +1,7 @@
 use std::thread;
 
 use gpu_terminal_engine::{
-    FrameSnapshot, GhosttyBackend, Size, TerminalBackend, default_theme_palette,
+    FrameSnapshot, GhosttyBackend, Size, Surroundings, TerminalBackend, default_theme_palette,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -16,6 +16,10 @@ const REPAINTS: [&str; 3] = [
 fn backend() -> Result<GhosttyBackend, Box<dyn std::error::Error>> {
     let mut backend = GhosttyBackend::new(Size { cols: 20, rows: 6 }, default_theme_palette())?;
     backend.set_focus(true);
+    backend.set_surroundings(Surroundings {
+        window_active: true,
+        reduce_motion: true,
+    });
     backend.write(PROMPT.as_bytes());
     Ok(backend)
 }

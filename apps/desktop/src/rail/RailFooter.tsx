@@ -20,6 +20,8 @@ import { appSettings } from "../settings/preferences";
 import { armStartEngine } from "../settings/startEngine";
 
 export const RailFooter = (props: {
+  modesMount: (element: HTMLElement) => void;
+  modes: boolean;
   laterMount: (element: HTMLElement) => void;
   later: boolean;
   asking: () => boolean;
@@ -117,6 +119,7 @@ export const RailFooter = (props: {
           }}><KindGlyph kind={row.kind} /><span class="held-content"><span>{row.name}</span><span class="held-line">{row.line}</span></span><time datetime={new Date(row.at).toISOString()}>{copy.time(row.at)}</time></button>}</For>
         </Disclosure></Show>
         <RefusedLine />
+        <div class="rail-modes-mount rail-tree app-tree" role={props.modes ? "tree" : undefined} aria-label={props.modes ? copy.modesHead : undefined} ref={props.modesMount} />
         <div class="rail-later-mount rail-tree app-tree" role={props.later ? "tree" : undefined} aria-label={props.later ? copy.laterHead : undefined} ref={props.laterMount} />
         <div class="rail-actions">
           <Menu.Root open={open()} onOpenChange={details => {

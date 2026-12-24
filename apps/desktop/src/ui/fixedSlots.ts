@@ -78,7 +78,7 @@ const measureRows = (shown: readonly { id: UniqueIdentifier; element: Element }[
   return { starts, sizes, size: sizes[0]!, box: new DOMRect(left, top, right - left, bottom - top), ids, elements, scrollers, offsets };
 };
 
-export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined, depth: boolean) => {
+export const fixedSlots = (axis: "x" | "y", holds: (element: Element) => boolean, depth: boolean) => {
   type Lift = { starts: number[]; sizes: number[]; size: number; box: DOMRect; ids: Set<UniqueIdentifier>; elements: Element[]; scrollers: (Element | null)[]; offsets: number[] };
 
   type Row = { id: UniqueIdentifier; index: number; element: Element | undefined };
@@ -96,7 +96,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
   let reading: DepthReading | undefined;
   let steps: { slot: number; lo: number; steps: DepthStep[] } | null = null;
 
-  const listed = (row: Droppable): row is Droppable & Row => isSortable(row) && !!row.element && !!list()?.contains(row.element);
+  const listed = (row: Droppable): row is Droppable & Row => isSortable(row) && !!row.element && holds(row.element);
 
   const rowsOf = (): Row[] => [...dragged?.manager.registry.droppables ?? []].filter(listed);
 
