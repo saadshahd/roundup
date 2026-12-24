@@ -11,7 +11,7 @@ import { DEFAULT_FONT_SIZE } from "./fontSize";
 import { terminalTokens } from "./fonts";
 import type { Printed } from "./links";
 import type { PlayLine } from "./playLines";
-import { terminalThemeFor } from "./theme";
+import { nativeThemeFor } from "./theme";
 import type { TurnRows } from "./turns";
 import { allocateSurfaceId, callNativeNow, createNativeCaller, releaseSurfaceId, sameFontConfig, themeToPalette, ZERO_RECT, type FontConfig, type NativeCaller, type RectState, type SerializedScreen } from "./nativeProtocol";
 import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutFocused, setBubbleCutoutRect } from "./nativeBubbleCutout";
@@ -506,7 +506,7 @@ const startMovingLoop = (state: NativeState): void => {
   state.movingFrame = requestAnimationFrame(tick);
 };
 
-const sendTheme = (state: NativeState): void => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_theme", { terminalId: state.surfaceId, theme: themeToPalette(terminalThemeFor()) }); };
+const sendTheme = (state: NativeState): void => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_theme", { terminalId: state.surfaceId, theme: themeToPalette(nativeThemeFor()) }); };
 
 const sendReservedChords = (state: NativeState, chords: ReservedChord[]): void => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_reserved_chords", { terminalId: state.surfaceId, chords }); };
 

@@ -620,6 +620,12 @@
 }
 
 
+.rail-section-rows { display: contents; }
+.rail-section-rows[data-scroll] { display: block; max-height: calc(var(--space-6) * 6); overflow-y: auto; overscroll-behavior: contain; }
+.rail-modes-mount { flex: none; }
+.rail-modes-mount.app-tree { padding: 0; }
+.rail-modes-mount .rail-section { border-top: var(--hairline-width) solid var(--hairline); }
+.rail-modes-mount .rail-section::before { content: none; }
 .rail-later-mount { flex: none; max-height: calc(var(--space-6) * 6); overflow-y: auto; overscroll-behavior: contain; }
 .rail-later-mount.app-tree { padding: 0; }
 .rail-section.rail-later { background: var(--surface); border-top: var(--hairline-width) solid var(--hairline); }

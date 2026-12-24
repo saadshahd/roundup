@@ -228,6 +228,19 @@ pub enum Icon {
     Clock,
     #[schemars(description = "EP24")]
     Hourglass,
+    #[schemars(description = "EP34")]
+    CircleStop,
+    #[schemars(description = "EP34")]
+    X,
+    #[schemars(description = "EP34")]
+    Diff,
+    #[schemars(description = "EP34")]
+    MessageCircle,
+    #[schemars(description = "EP34")]
+    ScrollText,
+    #[schemars(description = "EP34")]
+    #[serde(rename = "undo-2")]
+    Undo2,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -607,7 +620,7 @@ pub enum Element {
         full: String,
     },
     #[schemars(
-        description = "EPC8068a: the buttons of a wait; `default` names the filled one among the children."
+        description = "EPC8068a: the buttons of a wait; `default` names the filled one among the children, or is empty when none is filled (EP34)."
     )]
     ActionBar {
         default: String,

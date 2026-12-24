@@ -16,6 +16,7 @@ export const readChange = (cwd: string, { loosenedCheck, enginePackage, lockfile
 
 	return {
 		paths: lines.map(([, , path = ""]) => path),
+		files: lines.map(([plus = "0", minus = "0", path = ""]) => ({ path, added: Number(plus) || 0, removed: Number(minus) || 0 })),
 		size: lines.reduce((sum, [plus = "0", minus = "0"]) => sum + (Number(plus) || 0) + (Number(minus) || 0), 0),
 		loosened: matches("+", loosenedCheck.added) || matches("-", loosenedCheck.removed),
 		pinChanged,

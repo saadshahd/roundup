@@ -42,6 +42,7 @@ const observerTable = {
   "src/rail/u6228_rendered.test.ts": ["U6228a"],
   "src/rail/ud10013c_rendered.test.ts": ["UD10013c"],
   "src/rail/u5690c_capture.test.ts": ["U5690c"],
+  "src/rail/rmf_browser.test.ts": ["RMF1"],
   "src/app/u5502_rendered.test.ts": ["U5502", "U5503"],
   "src/pads/u5561a_browser.test.ts": ["U5561a"],
   "src/pads/u5561b_menu_browser.test.ts": {
@@ -309,6 +310,7 @@ const observerTable = {
     "U462",
   ],
   "src/header/u6993_name_gap.test.ts": ["U6993"],
+  "src/extensions/hu136_capture_states_browser.test.ts": ["hum"],
   "src/ui/u3010c_copy_rendered.test.ts": ["U3010c"],
   "src/ui/u3295_capture.test.ts": ["U3295a", "U3295b"],
   "src/ui/u3310_browser.test.ts": ["U3310"],
