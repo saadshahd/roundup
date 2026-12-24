@@ -76,8 +76,9 @@ pub fn held() -> bool {
 }
 
 pub async fn wait_while_held() {
+    let mut look = tokio::time::interval_at(tokio::time::Instant::now() + LOOK, LOOK);
     while held() {
-        tokio::time::sleep(LOOK).await;
+        look.tick().await;
     }
 }
 
