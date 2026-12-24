@@ -266,6 +266,7 @@ async fn kc12244c_unlock_runs_a_held_check_read_once_within_10s() {
     for _ in 0..30 {
         tokio::time::advance(Duration::from_secs(1)).await;
         tokio::task::yield_now().await;
+        std::thread::park_timeout(Duration::from_millis(10));
     }
     assert_eq!(calls(&bin, "api"), 0);
     state.set_locked(false);
