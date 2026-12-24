@@ -49,11 +49,12 @@ impl Fx {
     }
 
     async fn gone_within_five_seconds(&self) -> bool {
+        let mut tick = tokio::time::interval(Duration::from_millis(50));
         for _ in 0..100 {
             if !self.alive() {
                 return true;
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            tick.tick().await;
         }
         false
     }
