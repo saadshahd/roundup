@@ -76,3 +76,9 @@ test("ci7297a_webkit_test_files_run_on_the_first_shard", () => {
 
   expect(files.filter(isWebkitFile)).toContain("src/terminal/u4649b_webkit.test.ts");
 });
+
+test("ci7297a_a_longer_test_file_does_not_share_the_webkit_shard", () => {
+  const measured = { "src/big.test.ts": 100, "src/a_webkit.test.ts": 60, "src/b.test.ts": 10 };
+
+  expect(assignShards(Object.keys(measured), measured, 2)).toEqual([["src/a_webkit.test.ts", "src/b.test.ts"], ["src/big.test.ts"]]);
+});

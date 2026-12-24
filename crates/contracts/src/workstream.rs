@@ -121,6 +121,12 @@ pub struct ClearFinishedParams {
     #[schemars(description = "Todos by number.")]
     #[serde(default)]
     pub todos: Vec<u32>,
+    #[schemars(
+        description = "SCL12256b: true returns what a clear would return and changes nothing."
+    )]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub preview: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -140,6 +146,7 @@ pub enum ClearRefusal {
     OpenTodo,
     BlockerOfOpenTodo,
     NotFinished,
+    Waiting,
     Unreported,
     DirtyWorktree,
     WorktreeUnchecked,

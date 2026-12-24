@@ -24,8 +24,6 @@ mod remote_main;
 pub use remote_main::{FetchedMain, RemoteMain};
 mod alert;
 pub use alert::{AlertLevel, SetAlertLevelParams, SetLaterParams};
-mod card_ask;
-pub use card_ask::{CardAsk, CardAskState};
 mod state;
 pub use state::{FinalText, FinalTextKind, WorkstreamState};
 mod digest;

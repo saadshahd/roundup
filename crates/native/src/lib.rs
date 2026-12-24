@@ -1,3 +1,7 @@
+#[cfg(target_vendor = "apple")]
+mod keychain;
+#[cfg(target_vendor = "apple")]
+pub use keychain::keychain_locked;
 #[cfg(all(feature = "app", target_vendor = "apple"))]
 mod error;
 #[cfg(all(feature = "app", target_vendor = "apple"))]
