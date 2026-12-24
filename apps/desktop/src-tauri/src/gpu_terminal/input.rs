@@ -727,94 +727,16 @@ fn pasted_path(path: &std::path::Path) -> String {
 }
 
 fn app_chord_payload(terminal_id: &str, ev: &NativeKeyEvent) -> Option<AppChordEventPayload> {
-    let (dom_key, dom_code) = macos_keycode_to_dom(ev.key_code);
-    let raw_key = ev
-        .characters_ignoring_modifiers
-        .as_deref()
-        .filter(|s| {
-            !s.is_empty()
-                && !s
-                    .chars()
-                    .any(|c| c.is_control() || ('\u{F700}'..='\u{F8FF}').contains(&c))
-        })
-        .or(dom_key)?;
-    let key = if ev.modifiers.shift {
-        raw_key.to_owned()
-    } else {
-        raw_key.to_lowercase()
-    };
     Some(AppChordEventPayload {
         terminal_id: terminal_id.to_owned(),
-        key,
-        code: dom_code.unwrap_or_default().to_owned(),
+        key: ev.dom_key()?,
+        code: ev.dom_code().unwrap_or_default(),
+        repeat: ev.is_repeat,
         shift: ev.modifiers.shift,
         ctrl: ev.modifiers.control,
         alt: ev.modifiers.option,
         meta: ev.modifiers.command,
     })
-}
-
-fn macos_keycode_to_dom(code: u16) -> (Option<&'static str>, Option<&'static str>) {
-    match code {
-        0 => (Some("a"), Some("KeyA")),
-        1 => (Some("s"), Some("KeyS")),
-        2 => (Some("d"), Some("KeyD")),
-        3 => (Some("f"), Some("KeyF")),
-        4 => (Some("h"), Some("KeyH")),
-        5 => (Some("g"), Some("KeyG")),
-        6 => (Some("z"), Some("KeyZ")),
-        7 => (Some("x"), Some("KeyX")),
-        8 => (Some("c"), Some("KeyC")),
-        9 => (Some("v"), Some("KeyV")),
-        11 => (Some("b"), Some("KeyB")),
-        12 => (Some("q"), Some("KeyQ")),
-        13 => (Some("w"), Some("KeyW")),
-        14 => (Some("e"), Some("KeyE")),
-        15 => (Some("r"), Some("KeyR")),
-        16 => (Some("y"), Some("KeyY")),
-        17 => (Some("t"), Some("KeyT")),
-        18 => (Some("1"), Some("Digit1")),
-        19 => (Some("2"), Some("Digit2")),
-        20 => (Some("3"), Some("Digit3")),
-        21 => (Some("4"), Some("Digit4")),
-        22 => (Some("6"), Some("Digit6")),
-        23 => (Some("5"), Some("Digit5")),
-        24 => (Some("="), Some("Equal")),
-        25 => (Some("9"), Some("Digit9")),
-        26 => (Some("7"), Some("Digit7")),
-        27 => (Some("-"), Some("Minus")),
-        28 => (Some("8"), Some("Digit8")),
-        29 => (Some("0"), Some("Digit0")),
-        30 => (Some("]"), Some("BracketRight")),
-        31 => (Some("o"), Some("KeyO")),
-        32 => (Some("u"), Some("KeyU")),
-        33 => (Some("["), Some("BracketLeft")),
-        34 => (Some("i"), Some("KeyI")),
-        35 => (Some("p"), Some("KeyP")),
-        36 | 52 => (Some("Enter"), Some("Enter")),
-        37 => (Some("l"), Some("KeyL")),
-        38 => (Some("j"), Some("KeyJ")),
-        39 => (Some("'"), Some("Quote")),
-        40 => (Some("k"), Some("KeyK")),
-        41 => (Some(";"), Some("Semicolon")),
-        42 => (Some("\\"), Some("Backslash")),
-        43 => (Some(","), Some("Comma")),
-        44 => (Some("/"), Some("Slash")),
-        45 => (Some("n"), Some("KeyN")),
-        46 => (Some("m"), Some("KeyM")),
-        47 => (Some("."), Some("Period")),
-        48 => (Some("Tab"), Some("Tab")),
-        49 => (Some(" "), Some("Space")),
-        50 => (Some("`"), Some("Backquote")),
-        51 => (Some("Backspace"), Some("Backspace")),
-        53 => (Some("Escape"), Some("Escape")),
-        117 => (Some("Delete"), Some("Delete")),
-        123 => (Some("ArrowLeft"), Some("ArrowLeft")),
-        124 => (Some("ArrowRight"), Some("ArrowRight")),
-        125 => (Some("ArrowDown"), Some("ArrowDown")),
-        126 => (Some("ArrowUp"), Some("ArrowUp")),
-        _ => (None, None),
-    }
 }
 
 pub(super) fn dispatch_pointer_reset<R: Runtime>(

@@ -3,7 +3,7 @@ import { rowKey } from "../ui/RowCollection";
 import { strayKey } from "./stray";
 import { copy } from "./copy";
 import { createSignal, flush, onCleanup, untrack } from "solid-js";
-import { CHORDS, LEADER, chordsOf, defaultKeys, TEXT_FIELDS } from "./chords";
+import { chordsOf, defaultKeys, TEXT_FIELDS } from "./chords";
 import type { ActionValues, Chord, LeaderKey } from "./chords";
 import { matchKeybindingPress, parseKeybinding } from "tinykeys";
 
@@ -196,7 +196,7 @@ const dispatch = (event: KeyboardEvent): void => {
     return;
   }
 
-  const focus = document.activeElement;
+  const focus = event.target instanceof Element ? event.target : document.activeElement;
 
   const layer = bestOf("layer", focus);
   const modal = registrations.some(({ scope }) => scope.kind === "layer" && scope.modal && scope.active());
@@ -253,7 +253,8 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
       },
     };
 
-    key.when = event => binding.when?.(event) !== false && (scope.kind !== "leader" || binding.capture(event.target instanceof Element ? event.target : document.activeElement).available());
+    if (scope.kind === "leader") key.when = event => binding.when?.(event) !== false && binding.capture(event.target instanceof Element ? event.target : document.activeElement).available();
+    else if (binding.when) key.when = binding.when;
 
     return key;
   });
@@ -288,24 +289,26 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
 
 export type ReservedChord = { key: string; shift: boolean; control: boolean; option: boolean; command: boolean };
 
-const PRINTED_KEY = /^(?:Key([A-Z])|Digit([0-9]))$/;
+export type ReservedKeys = { nextKey: boolean; chords: ReservedChord[] };
 
-const reservedChordOf = ([required, , code]: Registration["bindings"][number]["matches"][number]): ReservedChord | undefined => {
-  const down = new Set(required.map((name) => name.toLowerCase()));
-  const printed = PRINTED_KEY.exec(`${code}`);
-  const key = printed?.[1]?.toLowerCase() ?? printed?.[2];
-  const control = down.has("control") || down.has("ctrl");
-  const option = down.has("alt");
+const reservedChordsOf = ([required, optional, key]: Registration["bindings"][number]["matches"][number], guarded: boolean): ReservedChord[] => {
+  const down = new Set(required);
+  const command = down.has("Meta");
 
-  return key === undefined || down.has("meta") || down.has("$mod") || !(control || option) ? undefined : { key, shift: down.has("shift"), control, option, command: false };
+  if (key instanceof RegExp || !command && (guarded || !down.has("Control") && !down.has("Alt"))) return [];
+
+  const chord = { key, shift: down.has("Shift"), control: down.has("Control"), option: down.has("Alt"), command };
+
+  return optional.includes("Shift") ? [chord, { ...chord, shift: true }] : [chord];
 };
 
-export const appChordsWithoutCommand = (): ReservedChord[] => {
+export const reservedKeysAt = (focus: Element): ReservedKeys => {
   layers();
 
-  const chords = registrations.filter(({ scope }) => scope.kind === "app").flatMap(({ bindings }) => bindings.flatMap(({ matches }) => matches.map(reservedChordOf)));
+  const chords = registrations.filter((registration) => isEligible(registration, focus))
+    .flatMap(({ bindings }) => bindings.flatMap(({ matches, when }) => matches.flatMap((chord) => reservedChordsOf(chord, when !== undefined))));
 
-  return [...new Map(chords.flatMap((chord) => chord ? [[JSON.stringify(chord), chord] as const] : [])).values()];
+  return { nextKey: armed(), chords: [...new Map(chords.map((chord) => [JSON.stringify(chord), chord])).values()] };
 };
 
 const captureAll = (focus: Element | null) => {

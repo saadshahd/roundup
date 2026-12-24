@@ -1,8 +1,10 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use gpu_terminal_host::mac_keys::{KeyOwner, ReservedKeys};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObjectProtocol, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -19,8 +21,7 @@ use objc2_quartz_core::{CALayer, CAMetalLayer, CATransaction};
 
 use super::{
     CursorRect, ImePreedit, InputSink, KeyEvent, KeyModifiers, PinchEvent, PointerButton,
-    PointerEvent, PointerKind, ReservedChord, ScrollEvent, SurfaceInputEvent, appkit_point_to_css,
-    is_app_chord, is_webview_first_chord, sanitize_scale,
+    PointerEvent, PointerKind, ScrollEvent, SurfaceInputEvent, appkit_point_to_css, sanitize_scale,
 };
 
 pub(super) const NOT_FOUND: usize = NSNotFound as usize;
@@ -55,7 +56,8 @@ pub(super) struct SurfaceIvars {
     pub(super) opaque: Cell<bool>,
     pub(super) scale: Cell<f64>,
     ime: RefCell<ImeState>,
-    pub(super) reserved_chords: RefCell<Vec<ReservedChord>>,
+    pub(super) reserved_keys: RefCell<ReservedKeys>,
+    held_keys: RefCell<HashMap<u16, KeyOwner>>,
 }
 
 define_class!(
@@ -290,6 +292,7 @@ define_class!(
                     }
                     self.emit(SurfaceInputEvent::ImePreedit(ImePreedit::default()));
                 }
+                self.ivars().held_keys.borrow_mut().clear();
                 self.emit(SurfaceInputEvent::FocusChanged { focused: false });
             }
             ok
@@ -311,6 +314,9 @@ define_class!(
 
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
+            if self.handed_to_app(event) {
+                return;
+            }
             let was_marked = {
                 let mut ime = self.ivars().ime.borrow_mut();
                 let marked = !ime.marked_text.is_empty();
@@ -372,6 +378,10 @@ define_class!(
 
         #[unsafe(method(keyUp:))]
         fn key_up(&self, event: &NSEvent) {
+            let owner = self.ivars().held_keys.borrow_mut().remove(&event.keyCode());
+            if owner.is_some_and(|owner| owner != KeyOwner::Terminal) {
+                return;
+            }
             let payload = key_event_from_ns_event(event, None, None);
             self.emit(SurfaceInputEvent::KeyUp(payload));
         }
@@ -461,7 +471,8 @@ impl GpuSurfaceView {
             opaque: Cell::new(true),
             scale: Cell::new(1.0),
             ime: RefCell::new(ImeState::default()),
-            reserved_chords: RefCell::new(Vec::new()),
+            reserved_keys: RefCell::new(ReservedKeys::default()),
+            held_keys: RefCell::new(HashMap::new()),
         });
         // SAFETY: `initWithFrame:` is the designated initializer for `NSView` subclasses.
         let view: Retained<Self> = unsafe { msg_send![super(view), initWithFrame: NSRect::ZERO] };
@@ -481,36 +492,44 @@ impl GpuSurfaceView {
         if !self.is_first_responder() {
             return false;
         }
-        let modifiers = modifiers_from_flags(event.modifierFlags());
-        let key_code = event.keyCode();
-        let chars_no_mods = event.charactersIgnoringModifiers().map(|s| s.to_string());
-        let app_chord = {
-            let reserved = self.ivars().reserved_chords.borrow();
-            is_app_chord(key_code, chars_no_mods.as_deref(), modifiers, &reserved)
-                || (modifiers.command && modifiers.control)
-        };
-        if app_chord {
-            let webview_first = {
-                let reserved = self.ivars().reserved_chords.borrow();
-                is_webview_first_chord(chars_no_mods.as_deref(), modifiers, &reserved)
-            };
-            if !webview_first
-                && NSApplication::sharedApplication(self.mtm())
-                    .mainMenu()
-                    .is_some_and(|menu| menu.performKeyEquivalent(event))
-            {
-                return true;
-            }
-            let payload = key_event_from_ns_event(event, None, None);
-            self.emit(SurfaceInputEvent::AppChord(payload));
+        if self.handed_to_app(event) {
             return true;
         }
-        if modifiers.command {
-            let payload = key_event_from_ns_event(event, None, None);
-            self.emit(SurfaceInputEvent::KeyDown(payload));
+        let press = key_event_from_ns_event(event, None, None);
+        if press.modifiers.command {
+            self.emit(SurfaceInputEvent::KeyDown(press));
             return true;
         }
         false
+    }
+
+    fn handed_to_app(&self, event: &NSEvent) -> bool {
+        let press = key_event_from_ns_event(event, None, None);
+        match self.owner_of(&press) {
+            KeyOwner::Terminal => return false,
+            KeyOwner::MenuThenApp
+                if NSApplication::sharedApplication(self.mtm())
+                    .mainMenu()
+                    .is_some_and(|menu| menu.performKeyEquivalent(event)) => {}
+            KeyOwner::MenuThenApp | KeyOwner::App => {
+                self.emit(SurfaceInputEvent::AppChord(press));
+            }
+        }
+        true
+    }
+
+    fn owner_of(&self, press: &KeyEvent) -> KeyOwner {
+        let mut held = self.ivars().held_keys.borrow_mut();
+        if press.is_repeat
+            && let Some(owner) = held.get(&press.key_code)
+        {
+            return *owner;
+        }
+        let mut reserved = self.ivars().reserved_keys.borrow_mut();
+        let owner = press.owner(&reserved);
+        reserved.next_key = false;
+        held.insert(press.key_code, owner);
+        owner
     }
 
     pub(super) fn is_first_responder(&self) -> bool {

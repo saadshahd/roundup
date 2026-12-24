@@ -1,7 +1,7 @@
 import type { UnlistenFn } from "../app/tauri";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createEffect, createRoot, getOwner, onCleanup, runWithOwner, untrack, type Owner } from "solid-js";
-import { appChordsWithoutCommand, type ReservedChord } from "../keys/registry";
+import { createReservedKeysFeed, type ReservedKeysFeed } from "./nativeReservedKeys";
 import { logFailureAs } from "../app/log";
 import { copy as appCopy } from "./copy";
 import { layoutMoving } from "../resize/motion";
@@ -74,6 +74,7 @@ type NativeState = {
   readonly element: HTMLDivElement;
   readonly surface: HTMLDivElement;
   readonly sentinel: HTMLDivElement;
+  readonly reservedKeys: ReservedKeysFeed;
   readonly caller: NativeCaller;
   readonly probe: EchoProbe | undefined;
   readonly inputListeners: ((bytes: Uint8Array, userInput?: boolean) => void)[];
@@ -141,6 +142,7 @@ const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string)
     element,
     surface,
     sentinel,
+    reservedKeys: createReservedKeysFeed(sentinel, (keys) => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_reserved_keys", { terminalId: state.surfaceId, keys }); }),
     caller: createNativeCaller(),
     probe,
     inputListeners: [],
@@ -508,8 +510,6 @@ const startMovingLoop = (state: NativeState): void => {
 
 const sendTheme = (state: NativeState): void => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_theme", { terminalId: state.surfaceId, theme: themeToPalette(terminalThemeFor()) }); };
 
-const sendReservedChords = (state: NativeState, chords: ReservedChord[]): void => { if (!state.disposed && state.attached) state.caller.fire("gpu_terminal_set_reserved_chords", { terminalId: state.surfaceId, chords }); };
-
 const sendFont = (state: NativeState, force = false): void => {
   if (state.disposed || !state.attached) return;
 
@@ -645,7 +645,7 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
 
     onCleanup(followAppAppearance(() => sendTheme(state)));
 
-    createEffect(appChordsWithoutCommand, (chords) => sendReservedChords(state, chords));
+    createEffect(state.reservedKeys.read, state.reservedKeys.update);
 
     createEffect(() => {
       const type = terminalType();
@@ -751,7 +751,7 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true, cro
     state.probe?.renderer(true, state.id);
     sendTheme(state);
     sendFont(state, true);
-    sendReservedChords(state, untrack(appChordsWithoutCommand));
+    state.reservedKeys.restart();
   }
 
   syncRectNow(state, true);
