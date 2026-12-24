@@ -233,9 +233,11 @@ fn gt46_a_click_in_the_padding_ends_the_highlight() -> TestResult {
 fn gt47_a_drag_over_blank_rows_leaves_nothing() -> TestResult {
     let terminal = terminal(20, 4)?;
     write(&terminal, b"alpha beta");
-    Pointer::new(&terminal).drag((2.0, 2.0), (12.0, 2.0))?;
-    assert_eq!(copied(&terminal), "");
-    assert_eq!(highlight(&terminal)?, vec![]);
+    for last_row in [2.0, 3.0] {
+        Pointer::new(&terminal).drag((2.0, 2.0), (12.0, last_row))?;
+        assert_eq!(copied(&terminal), "", "{last_row}");
+        assert_eq!(highlight(&terminal)?, vec![], "{last_row}");
+    }
     Ok(())
 }
 
@@ -321,7 +323,12 @@ fn gt49_shift_drag_selects_under_mouse_reporting() -> TestResult {
     write(&terminal, b"alpha beta");
     let mut pointer = Pointer::new(&terminal);
     pointer.mods = keys::GHOSTTY_MODS_SHIFT;
-    pointer.drag((0.0, 0.0), (4.0, 0.0))?;
+    let _ = terminal.session().drain_events();
+    let mut events = pointer.send(MouseAction::Press, (0.0, 0.0))?;
+    events.extend(pointer.send(MouseAction::Motion, (4.0, 0.0))?);
+    events.extend(pointer.send(MouseAction::Release, (4.0, 0.0))?);
+    let reported = |event: &TerminalEngineEvent| matches!(event, TerminalEngineEvent::Input { .. });
+    assert!(!events.iter().any(reported));
     assert_eq!(copied(&terminal), "alpha");
     Ok(())
 }

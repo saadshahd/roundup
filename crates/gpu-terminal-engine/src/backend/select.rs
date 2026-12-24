@@ -74,12 +74,6 @@ impl GhosttyBackend {
         }
     }
 
-    pub(super) fn follow_reflow(&mut self) {
-        if self.selecting.highlighted.is_some() {
-            self.selecting.highlighted = self.highlighted_text();
-        }
-    }
-
     fn highlighted_text(&self) -> Option<String> {
         let terminal = self.view.terminal();
         let selection = terminal.selection().ok().flatten()?;
@@ -97,7 +91,7 @@ impl GhosttyBackend {
 
     /// Blank cells copy nothing, so a drag over them leaves nothing highlighted.
     fn let_go(&mut self) -> Option<Press> {
-        if self.selecting.highlighted.as_deref() == Some("") {
+        if self.selecting.copied().trim().is_empty() {
             self.end_highlight();
         }
         self.selecting.press.take()

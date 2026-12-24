@@ -16,9 +16,7 @@ use crate::Unpoisoned;
 
 use gpu_terminal_engine::{GpuTerminalManager, GpuTerminalSession};
 
-use super::events::{
-    AppChordEventPayload, EVENT_APP_CHORD, EVENT_INPUT, InputEventPayload, emit_engine_events,
-};
+use super::events::{AppChordEventPayload, EVENT_APP_CHORD, emit_engine_events};
 use super::render::{RenderCoalescer, schedule_render, scroll_while_dragged_past_edge};
 use super::state::{capture_snapshot, capture_snapshot_for_events, engine_failure};
 
@@ -505,6 +503,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             };
             let events = handle.session().commit_text(&text);
             emit_and_draw(window, manager, renders, terminal_id, events);
+            super::render::keep_cursor_lit(window, manager, renders, terminal_id);
         }
         SurfaceInputEvent::FocusChanged { focused } => {
             let Some(handle) = manager.get(terminal_id) else {
@@ -535,6 +534,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 Ok(events) => emit_and_draw(window, manager, renders, terminal_id, events),
                 Err(error) => engine_failure("encode gpu-terminal keyDown", &error),
             }
+            super::render::keep_cursor_lit(window, manager, renders, terminal_id);
         }
         SurfaceInputEvent::KeyUp(key_ev) => {
             let Some(handle) = manager.get(terminal_id) else {

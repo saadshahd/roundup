@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::time::Instant;
 
 use ghostty_vt::{
     EXTRAS_ALL, Formatter, Key, KeyAction, KeyEncoder, KeyEvent, Mods, MouseAction, MouseButton,
@@ -15,6 +16,7 @@ use gpu_terminal_host::pictures::Pictures;
 use gpu_terminal_host::scroll_anchor;
 use gpu_terminal_host::turns::SelectRange;
 
+use crate::cursor_blink::{CursorBlink, Surroundings};
 use crate::effects::{self, SchemeFlag, Signal, SignalQueue};
 use crate::events::{LinkHover, TerminalEngineEvent};
 use crate::frame_bridge::FrameBridge;
@@ -55,6 +57,8 @@ pub struct GhosttyBackend {
     mouse: MouseEncoder,
     theme: ThemePalette,
     focused: bool,
+    surroundings: Surroundings,
+    blink: CursorBlink,
     geometry: MouseGeometry,
     dpr: f32,
     padding_px: [u32; 4],
@@ -80,6 +84,7 @@ impl GhosttyBackend {
             UNKNOWN_MAX_BYTES,
         )?;
         theme::apply(&mut terminal, &theme)?;
+        terminal.set_default_cursor_blink(true)?;
         Ok(Self {
             view: ScreenView::new(terminal),
             bridge,
@@ -91,6 +96,11 @@ impl GhosttyBackend {
             mouse: MouseEncoder::new()?,
             theme,
             focused: false,
+            surroundings: Surroundings {
+                window_active: true,
+                reduce_motion: false,
+            },
+            blink: CursorBlink::new(Instant::now()),
             geometry: MouseGeometry {
                 screen_width: u32::from(size.cols.max(1)) * CELL_WIDTH_PX,
                 screen_height: u32::from(size.rows.max(1)) * CELL_HEIGHT_PX,
@@ -543,11 +553,10 @@ impl TerminalBackend for GhosttyBackend {
     }
 
     fn resize(&mut self, size: Size) {
-        self.end_replaced_highlight();
         let _ = self
             .mutate_terminal()
             .resize(size.cols, size.rows, CELL_WIDTH_PX, CELL_HEIGHT_PX);
-        self.follow_reflow();
+        self.selecting.recheck();
         self.settle();
         self.refresh_hover();
         self.emit(TerminalEngineEvent::Frame);
@@ -570,6 +579,7 @@ impl TerminalBackend for GhosttyBackend {
             return;
         }
         self.focused = focused;
+        self.blink.restart(Instant::now());
         let reporting = self
             .view
             .terminal()

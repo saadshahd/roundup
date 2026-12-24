@@ -18,6 +18,8 @@ mod gt24_reset_tests;
 #[cfg(test)]
 mod gt34_hold_tests;
 #[cfg(test)]
+mod gt36_blink_tests;
+#[cfg(test)]
 mod gt45_selection_tests;
 #[cfg(test)]
 mod gt3_visibility_tests;
@@ -117,6 +119,13 @@ pub(super) fn handle_window_event<R, F>(
         native::gpu_surface::SurfaceError,
     >,
 {
+    if let WindowEvent::Focused(active) = event
+        && let Some(window) = app.get_webview_window(label)
+    {
+        let gpu_state = window.state::<state::GpuTerminalState>();
+        gpu_state.renders().set_window_active(*active);
+        render::redraw_all(&window, gpu_state.manager(), gpu_state.renders());
+    }
     let (scale_override, reconfigure_engine) = match event {
         WindowEvent::Focused(true) => (None, true),
         WindowEvent::Resized(_) => (None, false),
@@ -150,6 +159,17 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new(PLUGIN_NAME)
         .setup(|app, _| {
             app.manage(state::GpuTerminalState::default());
+            #[cfg(target_vendor = "apple")]
+            {
+                let app = app.clone();
+                native::watch_reduce_motion(move |reduce| {
+                    let gpu_state = app.state::<state::GpuTerminalState>();
+                    gpu_state.renders().set_reduce_motion(reduce);
+                    for window in app.webview_windows().values() {
+                        render::redraw_all(window, gpu_state.manager(), gpu_state.renders());
+                    }
+                });
+            }
             let mut capability = CapabilityBuilder::new(PLUGIN_NAME).window("*");
             for command in command_list::COMMANDS {
                 let permission = format!("{PLUGIN_NAME}:allow-{}", command.replace('_', "-"));

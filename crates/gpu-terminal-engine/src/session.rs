@@ -14,6 +14,7 @@ use gpu_terminal_host::turns::SelectRange;
 
 use crate::EngineError;
 use crate::backend::{GhosttyBackend, MouseGeometry};
+use crate::cursor_blink::Surroundings;
 use crate::events::TerminalEngineEvent;
 
 const DEFAULT_PADDING_LEFT_CSS: f32 = 6.0;
@@ -545,8 +546,16 @@ impl GpuTerminalSession {
     }
 
     #[must_use]
-    pub fn hold_left(&self) -> Option<Duration> {
-        self.backend.hold_left()
+    pub fn redraw_in(&self) -> Option<Duration> {
+        self.backend.redraw_in()
+    }
+
+    pub fn set_surroundings(&mut self, surroundings: Surroundings) {
+        self.backend.set_surroundings(surroundings);
+    }
+
+    pub fn keep_cursor_lit(&mut self) -> bool {
+        self.backend.keep_cursor_lit()
     }
 
     #[must_use]

@@ -41,9 +41,9 @@ mod gpu_surface_view;
 pub use gpu_surface_view::{attach, detach, pointer_down, set_cursor, set_hidden, set_layout};
 
 #[cfg(all(feature = "app", target_vendor = "apple"))]
-mod transparency;
+mod display_options;
 #[cfg(all(feature = "app", target_vendor = "apple"))]
-pub use transparency::watch_transparency;
+pub use display_options::{watch_reduce_motion, watch_transparency};
 
 #[cfg(all(feature = "app", target_vendor = "apple"))]
 fn diagnostic(operation: &'static str, error: &tauri::Error) {
