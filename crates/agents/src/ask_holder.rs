@@ -258,6 +258,7 @@ mod tests {
             waiting: (kind == contracts::Kind::NeedsYou).then(|| {
                 Box::new(contracts::WaitingRecord {
                     weight,
+                    stop: false,
                     ask: None,
                     keys: None,
                     was_doing: None,

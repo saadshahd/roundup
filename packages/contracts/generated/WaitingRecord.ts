@@ -3,6 +3,7 @@
 import type * as Weight from "./Weight";
 export type WaitingRecord = {
 	weight: Weight.Weight,
+	stop?: boolean,
 	ask?: string | null,
 	keys?: string[] | null,
 	was_doing?: string | null,

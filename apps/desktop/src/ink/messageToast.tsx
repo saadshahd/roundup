@@ -14,6 +14,7 @@ export type Candidate = {
   line: string;
   selected: boolean;
   silent?: boolean;
+  soundOnly?: boolean;
   gone?: () => boolean;
   open: (source: ActivationSource) => Promise<string | null> | string | null;
 };
