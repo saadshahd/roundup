@@ -198,3 +198,15 @@ fn ww7_an_agy_permission_report_records_a_quick_ask_with_y_and_n() {
     let folded = adapter.observe(osc_observation("7501;state=blocked:kind=permission"));
     assert!(folded.changed.unwrap().waiting.unwrap().ask.is_none());
 }
+
+#[test]
+fn qc1_agy_marks_a_stop_read_from_the_screen_apart_from_a_permission() {
+    let mut adapter = fold();
+    let permission = adapter.observe(osc_observation(
+        "7501;state=blocked:kind=permission:msg=QXBwcm92ZSBSdW46IGdpdCBwdXNo",
+    ));
+    assert!(!permission.changed.unwrap().waiting.unwrap().stop);
+    let mut adapter = fold();
+    let stop = adapter.observe(osc_observation("7501;state=blocked:msg=V2hpY2ggYnJhbmNoPw=="));
+    assert!(stop.changed.unwrap().waiting.unwrap().stop);
+}

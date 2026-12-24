@@ -177,6 +177,7 @@ mod tests {
             waiting: weight.map(|weight| {
                 Box::new(WaitingRecord {
                     weight,
+                    stop: false,
                     ask: None,
                     keys: None,
                     was_doing: None,

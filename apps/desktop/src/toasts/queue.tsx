@@ -346,6 +346,12 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
     notify: (candidate) => show(candidate),
     message: (card) => showMessage(toast, messages, texts, card),
     push: (candidate) => {
+      if (candidate.soundOnly) {
+        if (!(inFront() && candidate.selected) && !candidate.silent && !busy()) sound();
+
+        return;
+      }
+
       if (inFront()) {
         if (candidate.selected) return;
 

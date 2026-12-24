@@ -146,13 +146,17 @@ pub(crate) fn moved(current: Option<Kind>, payload: &Value) -> Option<(Kind, Str
     }
 }
 
+fn status_row(line: &str) -> bool {
+    line.starts_with(['○', '◔', '◑', '◕', '●']) && line[line.chars().next().map_or(0, char::len_utf8)..].trim_start().starts_with("Context")
+}
+
 pub(crate) fn screen_asks(lines: &[String]) -> Option<String> {
     let text = lines
         .iter()
         .map(|line| line.trim_end())
         .filter(|line| {
             let line = line.trim_start();
-            !line.is_empty() && !line.starts_with(['│', '╭', '╰', '─', '>', '❯'])
+            !line.is_empty() && !line.starts_with(['│', '╭', '╰', '─', '>', '❯']) && !status_row(line)
         })
         .collect::<Vec<_>>()
         .join("\n");

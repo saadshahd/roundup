@@ -98,9 +98,11 @@ pub enum Weight {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
-#[schemars(description = "WW1: the ask, what the Agent was doing, the answer keys and the Weight.")]
+#[schemars(description = "WW1, QC1: the ask, what the Agent was doing, the answer keys, the Weight, and whether it is a stop (no dialog open) rather than an ask or permission.")]
 pub struct WaitingRecord {
     pub weight: Weight,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

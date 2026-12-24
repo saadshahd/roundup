@@ -279,6 +279,14 @@ impl ClaudeCode {
             return None;
         }
         self.star_showing = first == '✳';
+        if first == '✳'
+            && let Some(wait) = &mut self.waiting
+        {
+            wait.star();
+        }
+        if matches!(first, '◐' | '◑') && self.waiting.as_ref().is_some_and(Wait::answered_by_spinner) {
+            self.waiting = None;
+        }
         if first == '✳' {
             self.spinner_at = None;
             esc = std::mem::take(&mut self.interrupted)
@@ -291,7 +299,7 @@ impl ClaudeCode {
             '◐' | '◑' => {
                 self.star_parked_since = None;
                 self.spun_at = Some((self.clock)());
-                if kind == Some(Kind::NeedsYou) {
+                if kind == Some(Kind::NeedsYou) && self.waiting.is_some() {
                     return None;
                 }
                 self.lapsed_start = false;
@@ -480,7 +488,10 @@ impl ClaudeCode {
                 self.open_tools.remove(id);
             }
             (
-                Some("UserPromptSubmit" | "Stop" | "StopFailure" | "SessionStart" | "SessionEnd"),
+                Some(
+                    "UserPromptSubmit" | "Stop" | "StopFailure" | "SessionStart" | "SessionEnd"
+                    | "Interrupt",
+                ),
                 _,
             ) => self.open_tools.clear(),
             _ => {}
