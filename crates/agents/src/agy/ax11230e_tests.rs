@@ -37,3 +37,19 @@ fn ax11230e_an_agy_stop_that_only_reports_stays_idle() {
 fn ax11230e_the_agy_door_instructions_name_ask_question() {
     assert!(CLI_FALLBACK.contains("`ask_question`"));
 }
+
+#[test]
+fn qc7_an_agy_status_row_under_a_question_is_not_the_label() {
+    let lines = screen(&[
+        "I found two ways to fix the flaky test.",
+        "Which do you want?",
+        "◔ Context 41% · 76k tokens · gemini",
+        "╭──────────────╮",
+        "│ ❯            │",
+        "╰──────────────╯",
+    ]);
+    assert_eq!(
+        screen_asks(&lines).as_deref(),
+        Some("asks: Which do you want?")
+    );
+}

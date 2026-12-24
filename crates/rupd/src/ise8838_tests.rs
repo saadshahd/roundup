@@ -11,7 +11,7 @@ fn launcher(project: &Path) -> agents::claude_code::Launcher {
     let fake = project.join("fake-claude");
     std::fs::write(
         &fake,
-        format!("#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\n\
+        format!("#!/bin/sh\nif [ \"$1\" = --version ]; then echo '2.1.300 (Claude Code)'; exit 0; fi\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\n\
          echo \"$$ $(pwd) $*\" >> {dir}/launches\nsleep 300 &\necho $! >> {dir}/children\nwait\n",
             dir = project.display()),
     )

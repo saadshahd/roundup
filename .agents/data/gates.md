@@ -20,11 +20,22 @@ A verdict is a comment the review workflow posts (L24), or one a person with wri
 
 ```
 VERDICT: approve|reject
+
+<reject only: `summary`, one or two plain sentences on what is wrong for the user>
+
+To fix: <reject only: `fix`, one line>
+
+<details><summary>For Agents</summary>
+
 Head: <full SHA reviewed>
 
 <one finding per line: `rule <n>: <file>:<line> <defect>`, or `NOTE: <text>` in an approve, or in an approve one `FOLLOWUP: <finding>` block for a case the scenarios do not name (L24)>
 
 Reviewed-by-Agent: <id differing from every Author-Agent>
+
+</details>
 ```
+
+The run answers `verdict`, `summary`, `fix` and `findings`; the workflow writes the comment (L127). `summary` and `fix` name no file, code identifier, test, rule or scenario id: those go in `findings`. Both are empty in an approve. A critic comment (`CRITIC:`) has the same shape.
 
 A finding rejects only when an ordinary path reproduces it (or it is in `builder.md`'s always-reject list); one needing an injected failure, a held reply, a second writer, a component removed mid-edit, or code an earlier verdict reviewed unchanged is a `FOLLOWUP:` (L24).

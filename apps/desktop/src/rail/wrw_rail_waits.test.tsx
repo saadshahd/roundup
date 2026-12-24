@@ -240,10 +240,11 @@ it("wrw6_the_line_leaves_before_the_call_answers", async () => {
 
 it("wrw6_stop_reaches_the_screen_in_one_frame_with_40_agents", async () => {
   const { row, ended } = await mount([ask], undefined, 40);
-  const before = Array.from({ length: 40 }, (_, index) => rowOf(`other${index}`));
+  const others = () => within(screen.getByRole("tree", { name: "Rail" })).getAllByText(/^other\d+$/).map(hit => hit.closest("[role=treeitem]"));
+  const before = others();
   const watcher = new MutationObserver(() => {});
 
-  before.forEach(each => watcher.observe(each, { subtree: true, childList: true, attributes: true, characterData: true }));
+  before.forEach(each => each && watcher.observe(each, { subtree: true, childList: true, attributes: true, characterData: true }));
   fireEvent.click(stopOf(row(), "beta"));
   await waitFor(() => expect(ended()).toHaveLength(1));
   await waitFor(() => expect(row().querySelector(".row-wait")).toBeNull());
@@ -253,7 +254,7 @@ it("wrw6_stop_reaches_the_screen_in_one_frame_with_40_agents", async () => {
   watcher.disconnect();
   expect(touched).toBe(0);
   expect(ended()).toHaveLength(1);
-  expect(before.every((each, index) => rowOf(`other${index}`) === each)).toBe(true);
+  expect(others().map((each, index) => each === before[index])).toEqual(Array(40).fill(true));
 });
 
 it("wrw7_an_already_ended_wait_shows_the_notice", async () => {

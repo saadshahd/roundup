@@ -77,7 +77,7 @@ export const attentionCounts = (holders: readonly Holder[]) => {
 };
 
 export const markedBy = (source: RailSource, node: RailNode, folded: boolean, dismissed: Dismissed): RailNode[] =>
-  [node, ...(folded ? descendantsOf(source, node.id) : [])].filter(each => raisesAttention(each) && each.status?.kind === "needs-you" && !dismissed(each));
+  [node, ...(folded ? descendantsOf(source, node.id) : [])].filter(each => raisesAttention(each) && (each.status?.kind === "needs-you" || each.status?.kind === "error") && !dismissed(each));
 
 export const markDoneOf = (rail: { topology(): RailSource; collapsed(): ReadonlySet<string>; dismissed: Dismissed; dismiss(item: RailNode): void }, node: RailNode) => {
   const marked = () => markedBy(rail.topology(), node, rail.collapsed().has(node.id), rail.dismissed);
