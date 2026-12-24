@@ -91,10 +91,20 @@ impl Evidence {
         q
     }
     pub async fn progress(&self) -> Value {
-        self.client
-            .request("message.progress", self.query())
-            .await
-            .unwrap()
+        daemon::poll_until("arrival observations", async || {
+            let progress = self
+                .client
+                .request("message.progress", self.query())
+                .await
+                .unwrap();
+            progress["results"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|r| !r["observations"].as_array().unwrap().is_empty())
+                .then_some(progress)
+        })
+        .await
     }
     pub async fn accept(&self) -> Value {
         let mut q = self.result_id();

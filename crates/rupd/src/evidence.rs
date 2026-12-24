@@ -177,7 +177,30 @@ impl Daemon {
         conn: &mut Conn,
         p: ReportParams,
     ) -> Result<ResultReport, RpcError> {
-        self.result_report(conn, self.holder()?, p).await
+        let messages = self.holder()?;
+        let (report, fresh) = self.result_report(conn, messages, p).await?;
+        if fresh {
+            self.check_on_arrival(conn, &report);
+        }
+        Ok(report)
+    }
+
+    fn check_on_arrival(&self, conn: &Conn, report: &ResultReport) {
+        let Some(me) = self.me.get().and_then(std::sync::Weak::upgrade) else {
+            return;
+        };
+        let conn = conn.clone();
+        let id = ResultId {
+            project: report.request.project.clone(),
+            id: report.request.id.clone(),
+            report: report.report.clone(),
+        };
+        tokio::spawn(async move {
+            let Ok(messages) = me.holder() else { return };
+            if let Err(error) = me.result_verify(&conn, messages, id).await {
+                log::warn!("report check failed: {}", error.message);
+            }
+        });
     }
 
     pub(crate) async fn message_accept_result(
@@ -311,7 +334,7 @@ impl Daemon {
         conn: &Conn,
         messages: &Messages,
         mut p: ReportParams,
-    ) -> Result<ResultReport, RpcError> {
+    ) -> Result<(ResultReport, bool), RpcError> {
         let progress = ProgressParams {
             project: p.project.clone(),
             id: p.id.clone(),
@@ -325,7 +348,7 @@ impl Daemon {
             replay.request = p;
             replay.author = conn.actor.clone();
             replay.attempt = delivery.attempt.clone();
-            return Ok(messages.record_result(replay)?);
+            return Ok((messages.record_result(replay)?, false));
         }
         let index = instructions
             .revisions
@@ -358,7 +381,7 @@ impl Daemon {
             instruction,
             publication,
         })?;
-        Ok(report)
+        Ok((report, true))
     }
 
     async fn named_report(
@@ -476,7 +499,8 @@ impl Daemon {
         report: &ResultReport,
         availability: &Resolution,
     ) -> ResultObservation {
-        if let Resolution::Unavailable { cause } = availability {
+        let output_needed = !matches!(report.request.check, ResultCheck::PadPick { .. });
+        if let (Resolution::Unavailable { cause }, true) = (availability, output_needed) {
             let cause = match cause {
                 UnavailableCause::MissingRevision => "the published revision is missing or removed",
                 UnavailableCause::IntegrityFailure => {
@@ -538,6 +562,17 @@ impl Daemon {
                     }
                     crate::pr_checks::Verdict::Invalidate(cause)
                     | crate::pr_checks::Verdict::Wait(cause) => unknown(cause),
+                }
+            }
+            ResultCheck::PadPick { pad, block } => {
+                let picked = matches!(self.pads.get(pad), Ok(Some(found))
+                    if found.picks.iter().any(|p| p.block == *block && p.who.kind == ActorKind::User));
+                if picked {
+                    ResultObservation::Passed {
+                        revision: format!("{pad}: {block}"),
+                    }
+                } else {
+                    unknown(format!("no pick by the user in {block}"))
                 }
             }
             ResultCheck::Unsupported { source } => {
