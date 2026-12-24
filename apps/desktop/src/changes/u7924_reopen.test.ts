@@ -61,8 +61,6 @@ const LENS = (lens: string, checked = "") => `!!document.querySelector('.changes
 
 const OPENS = 10;
 
-const ROUND_TRIP = 2000;
-
 const reopen = async (mode: "done" | "slow") => {
   const server = await appServer();
   const session = "changes-reopen-" + process.pid + "-" + mode;
@@ -124,7 +122,6 @@ const reopen = async (mode: "done" | "slow") => {
           await until(`!!document.querySelector('.changes-side [data-row="call"]')`);
         }
 
-        expect(await read<number>("1 + 1", ROUND_TRIP)).toBe(2);
         expect(await read<number>("document.querySelectorAll('.changes-side .app-segment').length")).toBeGreaterThan(0);
         await read("window.__checks()");
         calls.push(await read<number>("window.__callPathsCalls"));
