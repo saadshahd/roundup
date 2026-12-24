@@ -12,6 +12,7 @@ import type { ConnectedProject, createProjectDrafts } from "./connectedProject";
 import type { Clock } from "./clock";
 import type { OpenTab } from "./projects";
 import { railStorage } from "./railStorage";
+import type { Overload } from "./overload";
 
 export type Connection =
   | { kind: "connecting" }
@@ -53,6 +54,7 @@ export type ConnectionDeps = {
   open: () => readonly Project[];
   nodes: (path: string) => readonly RailNode[];
   openIn: (path: string, workstream: string) => void;
+  overload: Accessor<Overload | null>;
   openShelf: ShelfRequest;
 };
 
@@ -99,7 +101,7 @@ const createConnection = (path: string, deps: ConnectionDeps): Accessor<Connecti
         await calls.serveActions?.(request => request.method === "link.read" ? answerLinkRead(deps.app, request)
           : isProjectRequest(request)
           ? deps.onOpen(request, captured.signal) : answer(request), () => { captured.abort(); invalidated?.(); });
-      } }, project, deps.reducedMotion, deps.now, () => tab()?.generation === generation ? tab()?.exit ?? null : { code: null, recovery: "connecting" }, railStorage(path), deps.drafts(path), () => deps.viewing(path), deps.clock, { app: deps.app, open: deps.open, nodes: deps.nodes, show: deps.openIn }, deps.openShelf, owner);
+      } }, project, deps.reducedMotion, deps.now, () => tab()?.generation === generation ? tab()?.exit ?? null : { code: null, recovery: "connecting" }, railStorage(path), deps.drafts(path), () => deps.viewing(path), deps.clock, { app: deps.app, open: deps.open, nodes: deps.nodes, show: deps.openIn, overload: deps.overload }, deps.openShelf, owner);
 
       if (tab()?.generation !== generation) {
         open.stopTerminalScheme();

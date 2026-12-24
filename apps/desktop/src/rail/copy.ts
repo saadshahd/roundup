@@ -6,7 +6,7 @@ import type { FseventsdBlame } from "@contracts/project/FseventsdBlame";
 import type { LoadLevel } from "@contracts/project/LoadLevel";
 
 import { sizeText } from "../resources/format";
-import { copy as sharedCopy, staleSuffix, type CopyValue } from "../sharedCopy";
+import { clockTime, copy as sharedCopy, staleSuffix, type CopyValue } from "../sharedCopy";
 
 const work = "Work";
 
@@ -205,6 +205,18 @@ export const copy = {
     ...(load.written_bytes_per_sec > 0 ? [`Writing ${megabytes(load.written_bytes_per_sec)} MB/s.`] : []),
     ...(load.fseventsd ? [fseventsdTip(load.fseventsd)] : []),
   ].join(" "),
+  overloaded: "This Mac is overloaded",
+  /** @prose */
+  overloadWhy: (times: number) => `It has about ${times} times the work its cores can run at once.`,
+  overloadAgents: "Agents using it most",
+  overloadNoAgent: "No Agent here is using it much",
+  overloadCores: (count: number) => cores(count),
+  overloadGo: (name: string, project: string | null, count: number) => `Go to ${name}${project === null ? "" : ` in ${project}`}, ${cores(count)}`,
+  overloadDismiss: sharedCopy.dismissFailure,
+  overloadUntilClear: "Until it clears",
+  overloadHour: "For 1 hour",
+  overloadMorning: "Until tomorrow",
+  overloadEnds: (at: number) => clockTime.format(at),
   liftedChildren: (n: number) => `${n} moving rows`,
   liftedCount: sharedCopy.plus,
   retryDoor: sharedCopy.retryDoor,
