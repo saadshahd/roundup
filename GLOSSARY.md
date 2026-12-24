@@ -78,6 +78,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Terminal catch-up (`CatchUpParams`, `CatchUp`, `terminal.catchUp`, `Terminals::catch_up`) | same | — |
 | Snapshot | same | — |
 | Workstream | same | room, folder |
+| Clear done (`workstream.clear_finished`, the Rail icon and card that clear a Workstream's finished and opened Agents) | Clear done | — |
 | Workstream state (`WorkstreamState`, `RailNode.workstream_state`; apart from the Door's own Status Kind) | same | — |
 | Group (`NodeKind::Group`, `GroupParams`, `rail.group`, `Rail::group`) | same | — |
 | Mode (`agent.createMode`, `agent.setModePrompt`, `agent.restartMode`, `RailNode.mode_prompt`, `CreateModeParams`, `ModePromptParams`, `ModeRestartParams`, `SpawnRole::Mode`: the `agent.spawn` role that starts a Mode beneath a root Agent; `Role::Extension`, `NodeKind::Extension`, `ExtensionNode`, `ExtensionState`: an Extension's Mode, EP12) | same | — |

@@ -210,7 +210,7 @@ it("u5645a_one_topology_serves_rows_and_collection_at_40_and_400", async () => {
       parent: at === 0 ? null : `chain-${at - 1}`, order: at,
     }));
 
-    const expected = [...chain.map(node => node.id), "earlier", "later", "mode", "root-agent"];
+    const expected = [...chain.map(node => node.id), "earlier", "later", "root-agent", "mode"];
 
     const source = [...chain.toReversed(), workstream("later", { order: 8 }),
       agent("root-agent", "working", "x"), mode("mode", "Go"), workstream("earlier", { order: 7 })];
@@ -224,10 +224,10 @@ it("u5645a_one_topology_serves_rows_and_collection_at_40_and_400", async () => {
     for (const id of connected.rail.collapsed()) connected.rail.toggleCollapsed(id);
     flush();
     createRoot(dispose => {
-      const tree = createRailTree(connected, () => new Set(), () => undefined);
+      const tree = createRailTree(connected, () => new Set(), () => []);
       expect(tree.rows().map(row => row.key)).toEqual(expected.map(id => `node:${id}`));
       expect(itemValues(tree.items()).filter(id => !id.startsWith("section:"))).toEqual(expected);
-      expect(tree.sectionRows().map(section => section.id)).toEqual(["workstreams", "modes", "agents"]);
+      expect(tree.sectionRows().map(section => section.id)).toEqual(["workstreams", "agents", "modes"]);
       expect(tree.topology().nodes.every(node => connected.rail.nodes.includes(node))).toBe(true);
       tree.treeRows();
       tree.expanded();

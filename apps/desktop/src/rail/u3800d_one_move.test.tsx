@@ -115,7 +115,7 @@ it("u3800g_items_survive_a_redraw_that_leaves_the_tree_as_it_was", async () => {
   const clock = createRoot(() => createMemo(now));
   const connected = await connectProject(app, { path: "/p", name: "p" }, () => true, clock);
 
-  const { tree, dispose } = createRoot(dispose => ({ tree: createRailTree(connected, () => new Set(), () => undefined), dispose }));
+  const { tree, dispose } = createRoot(dispose => ({ tree: createRailTree(connected, () => new Set(), () => []), dispose }));
   const items = tree.items();
   const expanded = tree.expanded();
   setClock(NOW + 1000);
@@ -134,7 +134,7 @@ it("u3800d_a_redraw_that_shows_a_row_fewer_rebuilds_the_items_at_once", async ()
   const kept: boolean[] = [];
 
   const dispose = createRoot(dispose => {
-    const tree = createRailTree(connected, () => new Set(), () => undefined);
+    const tree = createRailTree(connected, () => new Set(), () => []);
     createEffect(() => tree.rows(), () => { kept.push(itemValues(untrack(tree.items)).includes("F7")); });
 
     return dispose;
@@ -156,7 +156,7 @@ it("dc9841e_a_topology_change_bumps_the_version_and_a_move_in_place_does_not", a
   const [now, setClock] = createSignal(NOW);
   const clock = createRoot(() => createMemo(now));
   const connected = await connectProject(app, { path: "/p", name: "p" }, () => true, clock);
-  const { tree, dispose } = createRoot(dispose => ({ tree: createRailTree(connected, () => new Set(), () => undefined), dispose }));
+  const { tree, dispose } = createRoot(dispose => ({ tree: createRailTree(connected, () => new Set(), () => []), dispose }));
   const items = tree.items();
 
   setClock(NOW + 1000);
