@@ -68,7 +68,7 @@ New terms (Ticket, Sprint, Backlog, Filter) enter `GLOSSARY.md` in the implement
 
 ## Handing a ticket to an Agent
 
-**JR38 a prompt of several lines keeps its lines.** Given a sheet whose field starts with text of several lines, such as a first prompt, when the sheet opens, then the field shows every line and sending keeps them (`jr38_a_field_that_starts_with_lines_keeps_them`); a one-line field stays one line.
+**JR38 a prompt of several lines keeps its lines.** Given a sheet whose field starts with text of several lines, such as a first prompt, when the sheet opens, then the field shows every line, wraps a line wider than itself, scrolls past its height, and sending keeps the lines (`jr38_a_field_that_starts_with_lines_keeps_them`); a one-line field stays one line.
 
 **JR14 Start opens an editable sheet first.** Given `Start an Agent to deliver`, when chosen, then a confirm sheet (EP32) opens filled with the name `<KEY> <first words>`, the branch `<key>-<slug>` and a first prompt that names the ticket and its link, and nothing starts until ⌘↵ sends; Esc cancels and starts nothing (`jr14_the_start_sheet_is_filled`, `jr14_nothing_starts_until_send`). On send, the Agent starts with the edited name, branch and prompt, placed under the Mode (EP13), linked to the ticket (JR8; `jr14_send_starts_the_agent_with_the_edited_values`).
 
