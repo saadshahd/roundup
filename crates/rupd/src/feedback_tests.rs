@@ -397,7 +397,12 @@ async fn af10_a_call_with_a_matching_tool_adds_a_note() {
     let id = mode(&s).await;
     missing_agent(&s, &id, "zz").await;
     let before = drafts(&s).await;
-    let drafted = save(&s, &id, note(&id, "I was fetching it", Some("agent.digest"))).await;
+    let drafted = save(
+        &s,
+        &id,
+        note(&id, "I was fetching it", Some("agent.digest")),
+    )
+    .await;
     assert_eq!(drafted["draft"], before[0]["id"]);
     let after = drafts(&s).await;
     assert_eq!(after.len(), 1);

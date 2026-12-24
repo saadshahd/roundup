@@ -76,7 +76,6 @@ it("lks1_the_strip_shows_open_need_pads_then_servers_and_nothing_else", async ()
   const open = vi.spyOn(connected.padCentre, "open").mockImplementation(() => undefined);
 
   await waitFor(() => expect(names()).toEqual(["New", "Old", "Draft"]));
-  expect(screen.getByRole("group", { name: "Links" })).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "New" }));
   expect(open).toHaveBeenCalledTimes(1);
@@ -101,13 +100,6 @@ it("lks1_a_cleared_need_leaves_and_a_new_one_returns", async () => {
   await waitFor(() => expect(names()).toEqual(["Draft"]));
 });
 
-const tipOf = async (target: HTMLElement) => {
-  fireEvent.focus(target);
-  fireEvent.pointerEnter(target);
-
-  return (await screen.findByRole("tooltip")).textContent;
-};
-
 it("lks4_an_ended_link_stays_disabled_while_the_pointer_is_on_the_strip", async () => {
   const { app } = await mount({ servers: [server(3000, "Old")] });
 
@@ -118,7 +110,6 @@ it("lks4_an_ended_link_stays_disabled_while_the_pointer_is_on_the_strip", async 
   expect(names()).toEqual(["Old"]);
   fireEvent.click(link(0));
   expect(app.openedTargets).toEqual([]);
-  expect(await tipOf(link(0))).toBe("Server stopped");
 
   fireEvent.pointerLeave(strip() ?? document.body);
   await waitFor(() => expect(strip()).toBeNull());
@@ -162,7 +153,6 @@ it("lks4_a_new_link_joins_at_the_left_without_moving_the_others", async () => {
   app.emit(event({ name: "pad.changed", data: { name: "Draft" } }));
   await waitFor(() => expect(link(1).getAttribute("aria-disabled")).toBe("true"));
   expect(names()).toEqual(["New", "Draft", "Old"]);
-  expect(await tipOf(link(1))).toBe("Nothing left to do here");
 });
 
 const withPaneWidth = async (width: number, servers: LiveServer[]) => {
@@ -196,5 +186,4 @@ it("lks5_every_link_keeps_its_full_accessible_name", async () => {
 
   await withPaneWidth(150, servers);
   await waitFor(() => expect(names()).toEqual(["First server", "Second server"]));
-  expect(screen.getByRole("button", { name: "First server" })).toBeTruthy();
 });

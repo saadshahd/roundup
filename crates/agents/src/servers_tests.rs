@@ -124,7 +124,7 @@ fn ports(list: &[u16]) -> BTreeSet<u16> {
 }
 
 #[test]
-fn lks2_a_port_held_by_another_agent_or_program_shows_nothing() {
+fn lks2_a_port_kept_by_another_agent_or_program_shows_nothing() {
     let readings = [
         reading(10, Some("a1"), "node"),
         reading(20, Some("a2"), "node"),
