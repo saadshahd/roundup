@@ -16,7 +16,7 @@ An Extension folder may hold `skills/<name>/SKILL.md` (HU72). Each Agent roundup
 
 ## Shape
 
-- `$` — engine handle for permitted calls: `$.agents`, `$.todos`, `$.pads`, `$.bus`, `$.ui`, `$.store`, `$.clock`.
+- `$` — engine handle for permitted calls: `$.agents`, `$.rail.tree`, `$.messages.send`, `$.todos`, `$.pads`, `$.bus`, `$.ui`, `$.store`, `$.clock`.
 - `e` — `{ name, args }`, the action request as plain data.
 - `next(e)` passes on. `next({...e, changed})` rewrites what later Hooks see. Returning without `next` answers for yourself.
 - Results: `{ done: true }` completes the action; `{ deny: "cause" }` refuses it. A `rup` command may add `say`: `{ done: true, say: "text" }` prints `text` to its caller (JR18).
@@ -37,7 +37,7 @@ export function register(on) {
 
 ## Where Extensions run
 
-Each Extension is a child process of `rupd` running its `module` with the owner's `node`, trusting the system's certificates and using the Daemon's `HTTPS_PROXY` and `NO_PROXY` (JR25), started by the Extension host (`crates/rupd`, `src/extensions/`) after the Daemon serves its socket. Extensions are folders in `~/.roundup/extensions/`; a Project folder never loads code. `rupd` enforces `permissions` (`agents`, `todos`, `pads`, `bus`, `ui`, `store`, `clock`) on the child's calls. The interface only grows: `packages/contracts/generated/extension/` holds every frame, and an Extension or host ignores an event, frame or field it does not know. A load failure ends the new child only and raises one `extension.problem` (a Toast). Acceptance: `scenarios/user-actions.md`.
+Each Extension is a child process of `rupd` running its `module` with the owner's `node`, trusting the system's certificates and using the Daemon's `HTTPS_PROXY` and `NO_PROXY` (JR25), started by the Extension host (`crates/rupd`, `src/extensions/`) after the Daemon serves its socket. Extensions are folders in `~/.roundup/extensions/`; a Project folder never loads code. `rupd` enforces `permissions` (`agents`, `todos`, `pads`, `bus`, `ui`, `store`, `clock`) on the child's calls. `agents` also covers `$.rail.tree` and a `note` to an Agent by `$.messages.send` (JR30). The interface only grows: `packages/contracts/generated/extension/` holds every frame, and an Extension or host ignores an event, frame or field it does not know. A load failure ends the new child only and raises one `extension.problem` (a Toast). Acceptance: `scenarios/user-actions.md`.
 
 ## User actions
 
