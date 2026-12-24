@@ -190,7 +190,7 @@ const PrNeed = (props: { node: RailNode }) => {
 };
 
 export const RailRowView = (props: {
-  actions: RowActions; doorAction?: JSX.Element; onRetryRemoval: () => void;
+  actions: RowActions; clearAction?: JSX.Element; doorAction?: JSX.Element; onRetryRemoval: () => void;
   topology: RailTopology; todos: { done: number; total: number }; marks: boolean; selected: boolean;
   row: NodeRow; rootDivider?: boolean; multiple: boolean; tabbable: boolean; branch: boolean;
   note?: string | undefined;
@@ -355,7 +355,7 @@ export const RailRowView = (props: {
         </Show>
         <Show when={isGroup()}><FoldControl class="rail-group-chevron" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       </span>
-      <span class="row-end"><Show when={!waits.inline()}><AgeOrLoad id={props.row.node.id} since={doorStatus()?.since} /></Show><RowIcons actions={props.actions} wait={waits.any() ? <waits.InlineStop /> : undefined}>{props.doorAction}</RowIcons><span class="row-note" role="status">{props.note}</span></span>
+      <span class="row-end"><Show when={!waits.inline()}><AgeOrLoad id={props.row.node.id} since={doorStatus()?.since} /></Show><RowIcons actions={props.actions} clearAction={props.clearAction} wait={waits.any() ? <waits.InlineStop /> : undefined}>{props.doorAction}</RowIcons><span class="row-note" role="status">{props.note}</span></span>
     </p>
     <RenameMark object={props.row.node.id} />
   </TreeItem>;

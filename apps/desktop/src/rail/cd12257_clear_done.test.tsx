@@ -52,6 +52,7 @@ it("cd12257a_clear_done_shows_only_for_a_finished_and_seen_agent", async () => {
   const { app } = await mount();
   fireEvent.mouseOver(rowOf("w"));
   expect(icons().length).toBeGreaterThan(0);
+  expect(icon()?.closest(".action-slot")?.getAttribute("data-slot")).toBe("restart");
   fireEvent.contextMenu(rowOf("w"));
   expect(app.menuLabels()).toContain("Clear done");
   await app.closeMenu();
