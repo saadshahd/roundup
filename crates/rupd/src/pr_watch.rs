@@ -302,7 +302,9 @@ async fn read(watches: &PrWatches, project: &Path) -> Reads {
         let read = tokio::task::spawn_blocking(move || reader.read(&gh, &dir, u64::from(number)))
             .await
             .unwrap_or(Err(Gap::ReadFailed));
-        if let Err(gap) = &read {
+        if let Err(gap) = &read
+            && *gap != Gap::Held
+        {
             log::debug!("rupd: pr watch read failed: {gap:?}");
         }
         reads.push((number, read));

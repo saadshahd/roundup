@@ -128,6 +128,16 @@ pub(crate) fn program() -> std::ffi::OsString {
     "gh".into()
 }
 
+pub(crate) async fn run_held(
+    program: &std::ffi::OsStr,
+    dir: &std::path::Path,
+    args: &[&str],
+    stdin: Option<&str>,
+) -> Result<String, RpcError> {
+    agents::keychain::wait_while_held().await;
+    run(program, dir, args, stdin).await
+}
+
 pub(crate) async fn run(
     program: &std::ffi::OsStr,
     dir: &std::path::Path,
@@ -758,6 +768,36 @@ pub(crate) mod tests {
         .unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         script
+    }
+
+    #[tokio::test]
+    async fn kc12244d_a_user_call_runs_while_locked() {
+        let bin = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let fake = fake_gh(bin.path(), "echo ok");
+        agents::keychain::stand_in(true);
+        let out = gh_with(&fake, project.path()).await.unwrap();
+        assert_eq!(out.trim(), "ok");
+        assert!(argv(&bin).contains("version"));
+    }
+
+    async fn gh_with(fake: &std::path::Path, dir: &std::path::Path) -> Result<String, RpcError> {
+        run(fake.as_os_str(), dir, &["version"], None).await
+    }
+
+    #[tokio::test]
+    async fn kc12244a_a_held_run_starts_no_gh_until_the_unlock() {
+        let bin = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let fake = fake_gh(bin.path(), "echo ok");
+        let state = agents::keychain::stand_in(true);
+        let dir = project.path().to_owned();
+        let task =
+            tokio::spawn(async move { run_held(fake.as_os_str(), &dir, &["version"], None).await });
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        assert_eq!(argv(&bin), "");
+        state.set_locked(false);
+        assert_eq!(task.await.unwrap().unwrap().trim(), "ok");
     }
 
     #[tokio::test]

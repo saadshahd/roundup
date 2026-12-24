@@ -62,6 +62,7 @@ mod launch_files;
 mod limits;
 mod locks;
 pub use locks::{LockUse, Locks};
+pub mod keychain;
 #[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
 mod model_listing;
 mod models;
