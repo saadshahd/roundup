@@ -323,38 +323,53 @@ fn search<'a>(db: &'a Connection, words: &'a [String], want: usize) -> Search<'a
     }
 }
 
-fn slips(word: &str, known: &str, most: usize) -> usize {
-    let word: Vec<char> = word.chars().collect();
+#[derive(Default)]
+struct Scratch {
+    known: Vec<char>,
+    two: Vec<usize>,
+    one: Vec<usize>,
+    row: Vec<usize>,
+}
+
+fn slips(word: &[char], known: &str, most: usize, scratch: &mut Scratch) -> usize {
     let length = word.len();
-    let width = length + most;
-    let known: Vec<char> = known.chars().take(width).collect();
+    let Scratch {
+        known: chars,
+        two,
+        one,
+        row,
+    } = scratch;
+    chars.clear();
+    chars.extend(known.chars().take(length + most));
+    let known = &chars[..];
     let at = |row: &[usize], j: usize| row.get(j).copied().unwrap_or(usize::MAX / 2);
-    let mut two: Vec<usize> = Vec::new();
-    let mut one: Vec<usize> = (0..=known.len()).collect();
-    let mut row: Vec<usize> = Vec::with_capacity(one.len());
+    two.clear();
+    one.clear();
+    one.extend(0..=known.len());
     for i in 1..=length {
         row.clear();
         row.push(i);
-        let mut least = i.min(at(&one, 0));
+        let mut least = i.min(at(one, 0));
         for j in 1..=known.len() {
             let here = word.get(i - 1);
             let same = usize::from(here != known.get(j - 1));
-            let mut cell = (at(&one, j - 1) + same)
-                .min(at(&one, j) + 1)
-                .min(at(&row, j - 1) + 1);
+            let mut cell = (at(one, j - 1) + same)
+                .min(at(one, j) + 1)
+                .min(at(row, j - 1) + 1);
             if i > 1 && j > 1 && here == known.get(j - 2) && word.get(i - 2) == known.get(j - 1) {
-                cell = cell.min(at(&two, j - 2) + 1);
+                cell = cell.min(at(two, j - 2) + 1);
             }
             row.push(cell);
-            least = least.min(cell).min(at(&one, j));
+            least = least.min(cell).min(at(one, j));
         }
         if least > most {
             return most + 1;
         }
-        two = std::mem::replace(&mut one, std::mem::take(&mut row));
+        std::mem::swap(two, one);
+        std::mem::swap(one, row);
     }
     (length.saturating_sub(most)..=known.len())
-        .map(|j| at(&one, j))
+        .map(|j| at(one, j))
         .min()
         .unwrap_or(usize::MAX)
 }
@@ -365,6 +380,8 @@ fn respelt(db: &Connection, word: &str) -> rusqlite::Result<String> {
         return Ok(word.to_owned());
     };
     let most = if length < LONG_WORD { 1 } else { 2 };
+    let typed: Vec<char> = word.chars().collect();
+    let mut scratch = Scratch::default();
     let mut best: Option<((usize, std::cmp::Reverse<i64>), String)> = None;
     for index in INDEXES {
         db.execute_batch(&format!(
@@ -379,7 +396,7 @@ fn respelt(db: &Connection, word: &str) -> rusqlite::Result<String> {
             if known.chars().count() + most < length {
                 continue;
             }
-            let apart = slips(word, &known, most);
+            let apart = slips(&typed, &known, most, &mut scratch);
             if apart == 0 {
                 return Ok(word.to_owned());
             }
@@ -531,7 +548,8 @@ mod r12298 {
             let word = w(n + (a.as_bytes()[0] as usize % 5));
             let known = w(1 + a.as_bytes()[1] as usize % 12);
             for most in [1, 2] {
-                let x = super::slips(&word, &known, most);
+                let typed: Vec<char> = word.chars().collect();
+                let x = super::slips(&typed, &known, most, &mut Default::default());
                 let y = slips_whole(&word, &known, most);
                 assert_eq!(x.min(most + 1), y.min(most + 1), "{word} {known} {most}");
             }
