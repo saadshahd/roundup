@@ -1,6 +1,6 @@
 use super::*;
 use crate::field::Field;
-use crate::route::policy::{Serial, policy};
+use crate::route::policy::{Entry, Gate, Serial, policy};
 use contracts::agent::{NodeKind, RailNode};
 use contracts::message::Message;
 use contracts::todo::{Handling, History, TodoRow};
@@ -65,7 +65,12 @@ impl Daemon {
         } else {
             None
         };
+        let never_waits = row.gate == Gate::TerminalWrite || row.entry == Entry::Rail;
+        let mark = self.agents.rail_mark();
         let result = self.route_inner(conn, method, params).await;
+        if !never_waits {
+            self.agents.settle_since(mark);
+        }
         if row.observes && result.is_ok() {
             let _notice = if _guard.is_none() {
                 Some(self.auto.gate.lock().await)
