@@ -42,15 +42,6 @@ declare global {
 
 window.__question = questionProbe;
 
-const busy = (ms: number) => {
-  const end = performance.now() + ms;
-
-  while (performance.now() < end);
-};
-
-busy(125);
-document.addEventListener("dblclick", event => { if ((event.target as Element).closest("[data-shelf-row][data-pad]")) busy(14); }, true);
-
 whenIdle(() => void import("../scrollHover").then(({ trackScrollbars }) => trackScrollbars(document)));
 
 const root = document.getElementById("root");

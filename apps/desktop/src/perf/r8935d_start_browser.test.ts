@@ -87,7 +87,7 @@ it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merg
 
     const origins = { base: base.origin, head: head.origin };
     const first = await timed("first", () => measureStart(chrome, origins, LOADS));
-    const unconfirmed = ["firstRailRow", "pad", "todo", "changes"] as const;
+    const { unconfirmed } = judgeStart(first);
     const repeats = await timed(`repeat ${unconfirmed.join(" ") || "nothing"}`, () => repeatStart(unconfirmed, (loads, stages) => measureStart(chrome, origins, loads, stages)));
 
     const report = { ...judgeStart(first, repeats), timingsMs };
