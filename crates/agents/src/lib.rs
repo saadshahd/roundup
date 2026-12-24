@@ -490,7 +490,6 @@ mod import_work;
 mod jobs;
 pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};
 pub use owners::LostChild;
-mod card_asks;
 mod clear;
 mod model_wiring;
 mod offshoot;
@@ -573,27 +572,6 @@ use store::tests;
 impl Agents {
     pub fn claude_program(&self) -> Option<PathBuf> {
         self.launcher.program()
-    }
-
-    pub fn card_asks_changed(&self) -> Arc<tokio::sync::Notify> {
-        self.shared.rail().card_changed()
-    }
-
-    pub fn open_card_numbers(&self) -> Vec<u32> {
-        self.shared
-            .rail()
-            .open_card_numbers()
-            .map(|set| set.into_iter().collect())
-            .unwrap_or_default()
-    }
-
-    pub fn keep_card_reads(&self, reads: std::collections::BTreeMap<u32, bool>) {
-        if self.shared.rail().keep_reads(reads) {
-            self.shared.bus.emit(
-                contracts::Actor::daemon(),
-                contracts::EventData::RailChanged,
-            );
-        }
     }
 
     pub fn worktree_prs(&self) -> Vec<(String, u64)> {

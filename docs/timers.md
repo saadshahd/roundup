@@ -14,7 +14,6 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/agents/src/spawn.rs` | one 250 ms retry of a branch Agent's start | none: a worktree still settling has no event |
 | `crates/rupd/src/extensions/lease.rs` | 5 s | none: a lease expires by time |
 | `crates/rupd/src/share/guest/open.rs` | 2 s while a knock waits for the owner | none: the owner's answer has no event to the guest |
-| `crates/rupd/src/card_asks.rs` | 10 min while an open Card ask names a `#N`; a round when a list changes | a change to any Agent's Card ask list; none for GitHub (`gh` sends no event) |
 | `crates/rupd/src/machines.rs` | 60 s | none: a Machine's reachability has no event |
 | `crates/rupd/src/hot.rs` | 5 s read, 3 s sample | none: runs only while a profile is requested |
 | `crates/rupd/src/digest.rs` | 30 s repair; one wait to the end of a Door's quiet period | a Rail, Todo, Pad or Message delivery event |
