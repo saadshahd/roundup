@@ -67,7 +67,7 @@ it("wrw1_one_wait_shows_its_name_icon_and_tooltip_in_place_of_the_age", async ()
   expect(row().querySelector(".row-age")).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
 
-  const tips: [Wait, string][] = [[wake, copy.wakeTip("gamma", 1)], [shell, "bash build.sh --release"], [blocker, copy.blockedTip("#12")], [bots, "2 background Agents"]];
+  const tips: [Wait, string][] = [[wake, copy.wakeTip("gamma", 1)], [shell, "bash build.sh --release"], [blocker, "Blocked by #12"], [bots, "2 background Agents"]];
 
   for (const [each, text] of tips) {
     cleanup();
