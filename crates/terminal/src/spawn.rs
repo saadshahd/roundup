@@ -347,7 +347,7 @@ impl Terminals {
         let link = Arc::new(Mutex::new(Link {
             conn: Arc::clone(&conn),
             tx: stream.sender(),
-            held: params.machine.is_none().then(Vec::new),
+            unsent: params.machine.is_none().then(Vec::new),
         }));
         let writer: Box<dyn Write + Send> = Box::new(host::StreamWriter(Arc::clone(&link)));
         let writer = match &self.input_writer {

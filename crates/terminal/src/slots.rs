@@ -205,7 +205,7 @@ pub(crate) mod tests {
             link: Arc::new(Mutex::new(Link {
                 conn,
                 tx: stream.sender(),
-                held: None,
+                unsent: None,
             })),
             core_id: "t".to_owned(),
             machine: None,

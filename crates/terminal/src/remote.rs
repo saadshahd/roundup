@@ -14,13 +14,13 @@ type Connect = dyn Fn(String) -> Pin<Box<dyn Future<Output = herdr::Result<herdr
 pub(super) struct Link {
     pub(super) conn: Arc<herdr::Conn>,
     pub(super) tx: herdr::Sender,
-    pub(super) held: Option<Vec<u8>>,
+    pub(super) unsent: Option<Vec<u8>>,
 }
 
 impl Link {
     pub(super) fn send(&mut self, bytes: &[u8]) {
-        match &mut self.held {
-            Some(held) if self.conn.is_closed() => held.extend_from_slice(bytes),
+        match &mut self.unsent {
+            Some(unsent) if self.conn.is_closed() => unsent.extend_from_slice(bytes),
             _ => self.tx.send(bytes),
         }
     }
@@ -28,8 +28,8 @@ impl Link {
     fn live(&mut self, conn: Arc<herdr::Conn>, tx: herdr::Sender) {
         self.conn = conn;
         self.tx = tx;
-        if let Some(held) = self.held.as_mut().filter(|held| !held.is_empty()) {
-            self.tx.send(&std::mem::take(held));
+        if let Some(unsent) = self.unsent.as_mut().filter(|unsent| !unsent.is_empty()) {
+            self.tx.send(&std::mem::take(unsent));
         }
     }
 }
