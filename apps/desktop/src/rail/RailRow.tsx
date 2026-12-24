@@ -6,10 +6,9 @@ import { isDoor } from "../state/doorNode";
 import { useConnectedProject } from "../state/connectedProject";
 import "../keys/styles.css";
 import { copy } from "./copy";
-import { logFailureAs } from "../app/log";
 import { reportsSurface } from "../reports/reportsSurface";
 import { BusyButton } from "../ui/BusyButton";
-import { Show, createEffect, createMemo, lazy, onSettled } from "solid-js";
+import { Show, createEffect, createMemo, lazy } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { IconButton } from "../ui/IconButton";
 import { TreeItem } from "@ui-sdk/solid/tree";
@@ -37,40 +36,12 @@ import { ChangesIcon } from "../changes/ChangesIcon";
 import { activationSource } from "../keys/registry";
 import { createRowReveal } from "../ui/rowReveal";
 import { UnsentNotes } from "./UnsentNotes";
+import { PrMark } from "./PrMark";
 import { createRowWaits } from "./rowWaits";
 
 const NameField = (props: { node: RailNode; onCommit: (name: string) => Promise<void>; onFailure: (message: string) => void; onCancel: (restore?: boolean) => void }) =>
   <NameFieldShared object={props.node.id} name={props.node.name} surface="rail-name" plain
     commit={text => props.onCommit(text)} close={props.onCancel} fail={message => { if (message !== null) props.onFailure(copy.failed(copy.rename, message)); }} />;
-
-const WorktreeChips = (props: { id: string }) => {
-  const connected = useConnectedProject();
-  const read = () => connected.worktrees.read(props.id);
-
-  const facts = () => {
-    const current = read();
-
-    return current?.failure === null ? current.state : null;
-  };
-
-  const now = useDisplayNow(() => facts()?.ci?.stale === true || facts()?.pr?.stale === true);
-
-  const aged = (fact: { stale: boolean; read_at?: number | undefined }) =>
-    fact.stale && fact.read_at !== undefined ? copy.worktreeAge(railAge(fact.read_at * 1000, now())) : "";
-
-  return <span class="worktree-chips row-secondary" data-no-drag="">
-        <Show when={facts()?.ci}>{ci => <Tip kind="changing" text={copy.worktreeReadAgo(aged(ci()).trim())} disabled={!ci().stale}>{trigger => <span {...trigger()} class="worktree-chip" role="img" data-state={ci().state} data-stale={String(ci().stale)} aria-label={copy.worktreeCiText(ci().state, ci().stale, true) + aged(ci())}>{copy.worktreeCiGlyph(ci().state)} {copy.ci}<Show when={ci().stale}><span class="worktree-stale">{copy.worktreeStale}</span></Show></span>}</Tip>}</Show>
-        <Show when={facts()?.pr}>{pr => {
-          const label = () => [copy.worktreePrState(pr().number, pr().stale) + aged(pr()), ...(pr().draft === undefined ? [] : [copy.worktreePrKind(pr().draft!)])];
-          const body = () => <>{copy.worktreePrText(pr().number, false)}<Show when={pr().draft !== undefined}> {copy.worktreePrKind(pr().draft!)}</Show><Show when={pr().stale}><span class="worktree-stale">{copy.worktreeStale}</span></Show></>;
-          const state = () => copy.worktreePrChip(pr().draft);
-
-          return <Tip kind="changing" text={copy.worktreeReadAgo(aged(pr()).trim())} disabled={!pr().stale}>{trigger => <Show when={pr().url} fallback={<span {...trigger()} class="worktree-chip" role="img" data-state={state()} data-stale={String(pr().stale)} aria-label={label().join(copy.comma)}>{body()}</span>}>{url =>
-            <button {...trigger()} {...ownKeys} type="button" class="worktree-chip worktree-chip-open" data-state={state()} data-stale={String(pr().stale)} aria-label={[...label(), copy.worktreePrOpens].join(copy.comma)}
-              onClick={event => { event.stopPropagation(); connected.app.openTarget({ kind: "url", url: url() }).catch(logFailureAs(copy.openPrLog, undefined)); }}>{body()}</button>}</Show>}</Tip>;
-        }}</Show>
-  </span>;
-};
 
 const MachineIcon = (props: { node: RailNode }) => {
   const connected = useConnectedProject();
@@ -135,6 +106,9 @@ const AgeOrLoad = (props: { id: string; since: number | undefined }) => {
     <span {...trigger()} class="row-age row-load" data-level={load().level} role="img" aria-label={copy.loadTip(load())}>{copy.loadLevel[load().level]}</span>}</Tip>}</Show>;
 };
 
+const UnreadDot = (props: { unread: boolean }) =>
+  <Show when={props.unread}><span class="unread-dot" data-state="" role="img" aria-label={copy.unreadResult} /></Show>;
+
 const FoldedCount = (props: { folded: boolean; topology: RailTopology; id: string; hidden: number | undefined }) => {
   const lifted = () => props.folded ? descendantsOf(props.topology, props.id).length : 0;
 
@@ -180,13 +154,6 @@ const InboxFullBadge = (props: { id: string }) => {
   createEffect(() => props.id, id => { connected.notes.load(id); });
 
   return <Show when={connected.notes.full(props.id)}><span class="inbox-full-mark row-secondary" data-inbox-full="true">{copy.inboxFull}</span></Show>;
-};
-
-const PrNeed = (props: { node: RailNode }) => {
-  const need = () => (props.node.kind === "agent" ? props.node.pr_need : undefined);
-  const number = () => (props.node.kind === "agent" ? props.node.pr_number : undefined);
-
-  return <Show when={need()}>{value => <Tip kind="changing" text={copy.worktreePrState(number() ?? 0, false)} disabled={!number()}>{trigger => <span {...trigger()} class="pr-need" tabindex="0" data-need={value()}>{copy.prNeed[value()]}</span>}</Tip>}</Show>;
 };
 
 export const RailRowView = (props: {
@@ -251,12 +218,18 @@ export const RailRowView = (props: {
       failure || ""].filter(Boolean);
   };
 
+  const alerts = () => {
+    const own = level();
+
+    return own === "quiet" || own === "all" ? copy.alertsAt(copy.alertLevels[own]) : "";
+  };
+
   const glyphText = () => {
     const shown = kind() ?? "idle";
     const status = doorStatus();
     const cause = errorCause(status, connected.rail.dismissed(props.row.node));
 
-    return [LABELS[shown], cause ?? (statusLabel().toLowerCase() !== LABELS[shown].toLowerCase() ? statusLabel() : ""), ...reasons()].filter(Boolean).join(copy.comma);
+    return [LABELS[shown], cause ?? (statusLabel().toLowerCase() !== LABELS[shown].toLowerCase() ? statusLabel() : ""), alerts(), ...reasons()].filter(Boolean).join(copy.comma);
   };
 
   const resumeAct = (event: MouseEvent) => {
@@ -336,11 +309,8 @@ export const RailRowView = (props: {
     <p class="line">
       <Show when={folds()}><FoldControl class="rail-chevron row-control" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       <StateDot kind={kind() ?? "idle"} text={glyphText()} markable={markable()} onMark={markDone} onFocusHandlers={focus => { glyphFocus = focus; }} />
-      <span class="name-group">{name()}<Show when={!workstream() && worktree()}><WorktreeChips id={props.row.node.id} /></Show></span>
-      <PrNeed node={props.row.node} />
-      <Show when={level() !== "default" && level()}>{level => <span class="alert-level" data-state="alert-level">{level()}</span>}</Show>
-      <FoldedCount folded={props.folded} topology={props.topology} id={props.row.node.id} hidden={props.row.collapsed?.agents.length} />
-      <Show when={unread()}><span class="unread-dot row-secondary" data-state="" role="img" aria-label={copy.unreadResult} /></Show><Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>
+      <span class="name-group">{name()}</span>
+      <Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>
       <Show when={queuedBadge()}>{badge => <span class="light queue-badge row-secondary">{badge()}</span>}</Show>
       <Show when={!isGroup()}><MachineIcon node={props.row.node} /></Show>
       <Show when={props.row.node.kind === "agent"}><PhoneMark id={props.row.node.id} /></Show>
@@ -349,13 +319,18 @@ export const RailRowView = (props: {
       <ContinueButton node={props.row.node} onFailure={props.onFailure} />
       <waits.Inline />
       <span class="row-tail">
+        <Show when={props.folded || props.row.collapsed?.agents.length} fallback={<UnreadDot unread={unread()} />}>
+          <span class="action-slot" data-slot="unread"><UnreadDot unread={unread()} /></span>
+          <span class="action-slot" data-slot="count"><FoldedCount folded={props.folded} topology={props.topology} id={props.row.node.id} hidden={props.row.collapsed?.agents.length} /></span>
+        </Show>
         <Show when={!isGroup()}>
           <waits.Chip /><ReportMark node={props.row.node} /><Show when={!isContainer()}><span class="action-slot" data-slot="todos"><PadsControl todos={props.todos} agent={props.row.node.id} /></span></Show><Show when={workstream()}><span class="action-slot" data-slot="needs"><PadNeedMark workstream={props.row.node.id} /></span></Show>
           <span class="action-slot" data-slot="changes"><Show when={!isContainer()}><ChangesIcon id={props.row.node.id} /></Show></span>
+          <Show when={props.row.node.kind === "agent" && !isMode(props.row.node)}><span class="action-slot" data-slot="pr"><PrMark node={props.row.node} /></span></Show>
         </Show>
         <Show when={isGroup()}><FoldControl class="rail-group-chevron" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       </span>
-      <span class="row-end"><Show when={!waits.inline()}><AgeOrLoad id={props.row.node.id} since={doorStatus()?.since} /></Show><RowIcons actions={props.actions} clearAction={props.clearAction} wait={waits.any() ? <waits.InlineStop /> : undefined}>{props.doorAction}</RowIcons><span class="row-note" role="status">{props.note}</span></span>
+      <span class="row-end" data-wait={waits.any() ? "" : undefined}><Show when={!waits.inline()}><AgeOrLoad id={props.row.node.id} since={doorStatus()?.since} /></Show><RowIcons actions={props.actions} clearAction={props.clearAction} wait={waits.any() ? <waits.InlineStop /> : undefined}>{props.doorAction}</RowIcons><span class="row-note" role="status">{props.note}</span></span>
     </p>
     <RenameMark object={props.row.node.id} />
   </TreeItem>;
