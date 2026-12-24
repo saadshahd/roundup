@@ -72,6 +72,8 @@ mod observers;
 pub(crate) mod oc8734_tests;
 mod open;
 mod output;
+#[cfg(test)]
+mod own_write_tests;
 mod owner_told;
 mod phone;
 #[cfg(test)]

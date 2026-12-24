@@ -12,6 +12,8 @@ pub const MAX_NOTE: u32 = 80;
 
 pub const MAX_LABEL: u32 = 200;
 
+pub const MAX_INPUT: u32 = 4000;
+
 pub const COMPONENTS: [&str; 21] = [
     "stack",
     "heading",

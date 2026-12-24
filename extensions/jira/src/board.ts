@@ -3,7 +3,7 @@ import { LANES, laneOf } from "./lane.ts";
 import type { Filter } from "./model.ts";
 import { branchOf, nameOf, sendMessage, startPrompt } from "./menu.ts";
 import { pullName, pullPrompt } from "./pull-prompt.ts";
-import { type Linked, lineOf, panelOf, type View } from "./panel.ts";
+import { type Linked, lineOf, panelOf, READING, type View } from "./panel.ts";
 import type { Jira, Read, Reply, Ticket } from "./rest.ts";
 
 const EVERY_MS = 60_000;
@@ -168,6 +168,8 @@ export const createBoard = (host: Host) => {
 			}
 
 			timer = setInterval(() => void refresh(), EVERY_MS);
+
+			if (last === undefined) await host.show(READING).catch(() => undefined);
 
 			const failed = await refresh();
 
