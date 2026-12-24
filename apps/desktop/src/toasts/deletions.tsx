@@ -6,7 +6,12 @@ import { UndoBody } from "./UndoBody";
 
 type Deleted = Extract<HistoryChange, { kind: "deleted" }>;
 
-const line = ({ noun, names: [only, ...rest] }: Deleted) => (only && !rest.length ? copy.deletedOne(only) : copy.deletedMany(rest.length + 1, copy[noun]));
+const line = (change: Deleted) => {
+  if (change.noun === "agents") return change.kept ? copy.clearedKept(change.names.length, change.kept) : copy.cleared(change.names.length);
+  const [only, ...rest] = change.names;
+
+  return only && !rest.length ? copy.deletedOne(only) : copy.deletedMany(rest.length + 1, copy[change.noun]);
+};
 
 export const watchDeletions = (undo: Pick<ReturnType<typeof createTodoUndo>, "watch" | "undo">, queue: Pick<ToastQueue, "message" | "toast">, id: string): (() => void) => {
   let close = () => {};
