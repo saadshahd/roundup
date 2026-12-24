@@ -7,6 +7,7 @@ mod global_search;
 mod link_hit;
 mod manager;
 pub mod osc;
+mod render_hold;
 pub mod screen_view;
 mod screenshot;
 mod session;

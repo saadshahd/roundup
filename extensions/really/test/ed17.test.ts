@@ -21,6 +21,17 @@ describe("ED17 the value report reads decide.log per decision point", () => {
     expect(stop?.baseRate).toBeCloseTo(2 / 3);
   });
 
+  it("ed17_an_unsure_stop_with_its_score_counts_as_unread", () => {
+    const [stop] = value(
+      parseLog(
+        `${log}\n2026-12-18T10:09:00Z stopJudge rules=asks provider=middle confidence=0.45`,
+      ),
+    );
+
+    expect(stop).toMatchObject({ lines: 5, unread: 0.4 });
+    expect(stop?.agreement).toBeCloseTo(2 / 3);
+  });
+
   it("ed17_permission_advice_agrees_with_the_users_answer_against_its_base_rate", () => {
     const [, advice] = value(parseLog(log));
     expect(advice).toMatchObject({

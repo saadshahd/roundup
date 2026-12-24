@@ -131,7 +131,7 @@ impl Terminal {
 
         let e = &self.effects.effects;
         type Trampoline = *const std::ffi::c_void;
-        let sets: [(ffi::GhosttyTerminalOption, Trampoline); 8] = [
+        let sets: [(ffi::GhosttyTerminalOption, Trampoline); 9] = [
             (
                 ffi::GHOSTTY_TERMINAL_OPT_WRITE_PTY,
                 hook_ptr!(
@@ -213,6 +213,13 @@ impl Terminal {
                     )
                 ),
             ),
+            (
+                ffi::GHOSTTY_TERMINAL_OPT_RENDER_HOLD,
+                hook_ptr!(
+                    crate::effects::on_render_hold,
+                    unsafe extern "C" fn(ffi::GhosttyTerminal, *mut std::ffi::c_void, bool)
+                ),
+            ),
         ];
         let present = [
             e.write_pty.is_some(),
@@ -223,6 +230,7 @@ impl Terminal {
             e.unknown_sequence.is_some(),
             e.clipboard_write.is_some(),
             e.clipboard_read.is_some(),
+            e.render_hold.is_some(),
         ];
         for ((option, f), installed) in sets.into_iter().zip(present) {
             let value = if installed { f } else { ptr::null() };
