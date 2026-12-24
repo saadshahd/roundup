@@ -39,7 +39,7 @@ export const NextSlot = (
     onTerminal?: (path: string, terminal: TerminalInfo) => void;
   } & AskMoves,
 ) => {
-  const list = () => (props.entries ?? props.queue).map(queueEntryOf);
+  const list = createMemo(() => (props.entries ?? props.queue).map(queueEntryOf));
   const reducedMotion = useContext(ReducedMotionContext);
   const travel = () => untrack(() => reducedMotion?.() ?? false) ? 0 : 1;
   const [pinned, setPinned] = createSignal<string | null>(null);
