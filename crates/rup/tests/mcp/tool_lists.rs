@@ -180,6 +180,26 @@ async fn u3789a_mcp_and_cli_rename_keep_the_guarded_creation() {
 }
 
 #[tokio::test]
+async fn aw4_wait_end_is_offered_as_a_tool_and_a_command() {
+    let project = super::start_daemon();
+    let shim = super::spawn_shim(&project.socket, "a1").await;
+    let tools = shim.client.list_all_tools().await.unwrap();
+    assert!(tools.iter().any(|t| t.name == "agent_wait_end"));
+    let help = tokio::process::Command::new(env!("CARGO_BIN_EXE_rup"))
+        .args(["agent", "wait-end", "--help"])
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        help.status.success(),
+        "{}",
+        String::from_utf8_lossy(&help.stderr)
+    );
+    assert!(String::from_utf8_lossy(&help.stdout).contains("wait-end"));
+    assert!(agents::WORKSTREAM_GUIDANCE.contains("`agent_wait_end`"));
+}
+
+#[tokio::test]
 async fn a32_removed_tools_are_unavailable() {
     let project = super::start_daemon();
     let user = super::client_as(&project.socket, contracts::Actor::user()).await;

@@ -15,7 +15,14 @@ pub const MAX_WITHIN_MIN: u32 = 1440;
 const MINUTE_MS: i64 = 60_000;
 const ENTRY_BYTES: usize = 512;
 const OPEN_REQUESTS: u32 = 8;
-const GONE: &str = "wake request already fired";
+const GONE: &str = "wait already ended";
+
+/// The wait a daemon note ends.
+#[derive(Clone, Copy)]
+pub(crate) enum Ending {
+    Wake(u32),
+    Ask(u32),
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wake {
@@ -198,7 +205,14 @@ impl Messages {
             urgent: None,
         };
         match self
-            .send_message_with(&ctx, params, false, Payload::Wake { ids }, Some(wake), None)
+            .send_message_with(
+                &ctx,
+                params,
+                false,
+                Payload::Wake { ids },
+                Some(Ending::Wake(wake)),
+                None,
+            )
             .await
         {
             Ok(_) => Ok(true),
@@ -211,6 +225,23 @@ impl Messages {
         let Some(body) = body else {
             return lock(&self.inner.store).delete_wake(wake);
         };
+        self.end_with_note(Ending::Wake(wake), to, body).await
+    }
+
+    pub async fn end_ask(
+        &self,
+        message: u32,
+        to: &str,
+        body: Option<String>,
+    ) -> Result<bool, Error> {
+        let Some(body) = body else {
+            return lock(&self.inner.store).end_ask(message);
+        };
+        self.end_with_note(Ending::Ask(message), to, body).await
+    }
+
+    /// Ends the wait and writes its note in one transaction.
+    async fn end_with_note(&self, ending: Ending, to: &str, body: String) -> Result<bool, Error> {
         let ctx = Ctx {
             actor: Actor::daemon(),
             bus: self.inner.bus.clone(),
@@ -224,41 +255,13 @@ impl Messages {
             urgent: None,
         };
         match self
-            .send_message_with(&ctx, params, false, Payload::Note, Some(wake), None)
+            .send_message_with(&ctx, params, false, Payload::Note, Some(ending), None)
             .await
         {
             Ok(_) => Ok(true),
             Err(err) if err.to_string() == GONE => Ok(false),
             Err(err) => Err(err),
         }
-    }
-
-    pub async fn end_ask(
-        &self,
-        message: u32,
-        to: &str,
-        body: Option<String>,
-    ) -> Result<bool, Error> {
-        if !lock(&self.inner.store).end_ask(message)? {
-            return Ok(false);
-        }
-        if let Some(body) = body {
-            let ctx = Ctx {
-                actor: Actor::daemon(),
-                bus: self.inner.bus.clone(),
-                touches: std::sync::Arc::clone(&self.inner.touches),
-            };
-            let params = SendParams {
-                to: to.to_owned(),
-                kind: MessageKind::Note,
-                body,
-                reply_to: None,
-                urgent: None,
-            };
-            self.send_message(&ctx, params, false, Payload::Note)
-                .await?;
-        }
-        Ok(true)
     }
 
     pub fn ended_asks(&self) -> Result<Vec<u32>, Error> {
@@ -288,8 +291,16 @@ impl Messages {
             .map(drop)
     }
 
-    pub(crate) fn fire_inside(&self, store: &crate::store::Store, wake: u32) -> Result<(), Error> {
-        if store.delete_wake(wake)? {
+    pub(crate) fn end_inside(
+        &self,
+        store: &crate::store::Store,
+        ending: Ending,
+    ) -> Result<(), Error> {
+        let ended = match ending {
+            Ending::Wake(wake) => store.delete_wake(wake)?,
+            Ending::Ask(message) => store.end_ask(message)?,
+        };
+        if ended {
             Ok(())
         } else {
             Err(Error::conflict(GONE))
@@ -472,6 +483,26 @@ mod tests {
                 .await
                 .unwrap()
         );
+        assert_eq!(messages.store().unwrap().list().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn aw3_a_failed_note_leaves_the_ask_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let fail = Arc::new(AtomicBool::new(true));
+        let messages = open_messages(
+            dir.path(),
+            Arc::new(AtomicI64::new(1_000)),
+            Arc::clone(&fail),
+        );
+        let note = || Some("stopped".to_owned());
+
+        messages.end_ask(7, "w", note()).await.unwrap_err();
+        assert!(messages.ended_asks().unwrap().is_empty());
+
+        fail.store(false, Ordering::SeqCst);
+        assert!(messages.end_ask(7, "w", note()).await.unwrap());
+        assert!(!messages.end_ask(7, "w", note()).await.unwrap());
         assert_eq!(messages.store().unwrap().list().unwrap().len(), 1);
     }
 }

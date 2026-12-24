@@ -12,7 +12,12 @@ use contracts::agent::WaitKind;
 fn aw1_each_wait_kind_is_named_as_the_table_says() {
     let wake = waits::wake(3, "alpha", 0, 10);
     assert_eq!(
-        (wake.id.as_str(), wake.kind, wake.name.as_str(), wake.endable),
+        (
+            wake.id.as_str(),
+            wake.kind,
+            wake.name.as_str(),
+            wake.endable
+        ),
         ("wake:3", WaitKind::Wake, "alpha", true)
     );
     assert_eq!(waits::wake(3, "alpha", 2, 10).name, "alpha +2");
@@ -28,7 +33,10 @@ fn aw1_each_wait_kind_is_named_as_the_table_says() {
         (script.kind, script.name.as_str(), script.endable),
         (WaitKind::Shell, "build.sh", false)
     );
-    assert_eq!(script.command.as_deref(), Some("bash scripts/build.sh --fast"));
+    assert_eq!(
+        script.command.as_deref(),
+        Some("bash scripts/build.sh --fast")
+    );
     let plain = waits::shell(1, "sleep 60", 31);
     assert_eq!(plain.name, "shell");
     assert_eq!(plain.command.as_deref(), Some("sleep 60"));
