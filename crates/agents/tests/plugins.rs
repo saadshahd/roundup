@@ -225,3 +225,57 @@ fn q11_cold_materialization_produces_a_valid_bundle() {
     let bundle = plugins::materialize(data.path()).unwrap();
     bundle.validate().unwrap();
 }
+
+#[test]
+fn q13_packing_a_commit_twice_gives_identical_bytes_and_its_versions() {
+    let repo = tempfile::tempdir().unwrap();
+    let write = |path: &str, content: &str| {
+        let path = repo.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    };
+    let git = |args: &[&str]| {
+        let status = std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo.path())
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    for (name, _) in PLUGINS {
+        write(
+            &format!("{name}/.claude-plugin/plugin.json"),
+            &format!(r#"{{"name":"{name}","version":"9.8.7"}}"#),
+        );
+    }
+    git(&["init", "--quiet"]);
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "-m", "plugins"]);
+    write("hope/uncommitted", "never packed");
+
+    let pack = || {
+        let out = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new("python3")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/assets/plugins/pack.py"
+            ))
+            .arg("--source")
+            .arg(repo.path())
+            .arg("--out")
+            .arg(out.path())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        ["moo.json.gz", "moo.sha256", "inventory.tsv", "pin.rs"]
+            .map(|file| std::fs::read(out.path().join(file)).unwrap())
+    };
+    let first = pack();
+    assert_eq!(first, pack());
+    let pin = String::from_utf8(first[3].clone()).unwrap();
+    assert!(pin.contains("const EXPECTED_ASSETS: usize = 7;"));
+    assert!(pin.contains(r#"("hope", "9.8.7")"#));
+}

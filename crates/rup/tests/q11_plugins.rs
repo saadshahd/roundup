@@ -83,19 +83,10 @@ async fn q11_plugins_survive_real_daemon_launch_and_resume() {
             .filter(|pair| pair[0] == "--plugin-dir")
             .map(|pair| std::path::Path::new(pair[1].as_str().unwrap()))
             .collect();
-        let bundled = [
-            ("hope", "15.3.0"),
-            ("hunch", "0.48.0"),
-            ("hold", "5.2.0"),
-            ("sound", "0.15.0"),
-            ("structure", "0.2.0"),
-            ("craft", "0.6.0"),
-            ("design", "0.3.0"),
-            ("roundup", "1.0.0"),
-        ];
-        let wanted = &bundled;
+        let mut wanted = agents::plugins::PLUGINS.to_vec();
+        wanted.push(("roundup", "1.0.0"));
         assert_eq!(paths.len(), wanted.len());
-        for (path, &(name, version)) in paths.iter().zip(wanted) {
+        for (path, &(name, version)) in paths.iter().zip(&wanted) {
             let manifest: Value = serde_json::from_slice(
                 &std::fs::read(path.join(".claude-plugin/plugin.json")).unwrap(),
             )
@@ -110,10 +101,10 @@ async fn q11_plugins_survive_real_daemon_launch_and_resume() {
         ("initial_door", &["hope:intent"][..]),
         (
             "initial_child",
-            &["hope:intent", "hunch:fly", "hold:grasp"][..],
+            &["hope:intent", "hunch:fly", "hold:learn"][..],
         ),
         ("resume_1", &["hope:intent"][..]),
-        ("resume_2", &["hope:intent", "hunch:fly", "hold:grasp"][..]),
+        ("resume_2", &["hope:intent", "hunch:fly", "hold:learn"][..]),
     ] {
         for (index, skill) in skills.iter().enumerate() {
             let call = format!("toolu_q11_{phase}_{index}");

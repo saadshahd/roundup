@@ -1,0 +1,96 @@
+name: moo-update
+# Q13: once a day, open or update one PR that pins the bundled plugins to moo.md main.
+on:
+  schedule:
+    - cron: '47 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: moo-update
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - name: Compare the pin with moo.md main
+        id: moo
+        run: |
+          git clone --quiet https://github.com/saadshahd/moo.md "$RUNNER_TEMP/moo"
+          old=$(sed -n 's/^const PIN: &str = "\(.*\)";$/\1/p' crates/agents/assets/plugins/pin.rs)
+          new=$(git -C "$RUNNER_TEMP/moo" rev-parse HEAD)
+          test -n "$old"
+          echo "old=$old" >>"$GITHUB_OUTPUT"
+          echo "new=$new" >>"$GITHUB_OUTPUT"
+          if [ "$old" = "$new" ]; then echo "The pin is current: $new"; else echo "moved=true" >>"$GITHUB_OUTPUT"; fi
+      - if: steps.moo.outputs.moved
+        uses: ./.github/actions/setup
+        with: { builder: true, node: false, machete: false, nextest: false }
+      - name: Pack, then check the bundle in the real Claude loader
+        if: steps.moo.outputs.moved
+        env:
+          NEW: ${{ steps.moo.outputs.new }}
+        run: |
+          python3 crates/agents/assets/plugins/pack.py --source "$RUNNER_TEMP/moo" --commit "$NEW"
+          cargo test -p agents --test plugins
+          ROUNDUP_CLAUDE="$HOME/.local/bin/claude" cargo test -p agents --test plugins q11_real -- --ignored
+      - name: Write the PR body
+        if: steps.moo.outputs.moved
+        env:
+          OLD: ${{ steps.moo.outputs.old }}
+          NEW: ${{ steps.moo.outputs.new }}
+        run: |
+          {
+            echo "Before: roundup's Agents got moo.md's plugins at ${OLD:0:8}. Now: they get them at ${NEW:0:8}."
+            echo
+            echo "These files run inside every Agent. Read the [moo.md changes](https://github.com/saadshahd/moo.md/compare/$OLD...$NEW) before this merges."
+            echo
+            echo '<details><summary>For Agents</summary>'
+            echo
+            # A fence keeps a commit subject from mentioning a person or closing an Issue.
+            echo '~~~~text'
+            git -C "$RUNNER_TEMP/moo" log --oneline --max-count=200 "$OLD..$NEW"
+            echo '~~~~'
+            echo
+            echo '</details>'
+          } >"$RUNNER_TEMP/body.md"
+          loop/rules.sh pr-body "$RUNNER_TEMP/body.md"
+      # A GITHUB_TOKEN's PR starts no workflow, so it would never be checked: the loop's App token does (L23).
+      - name: Get an App token
+        id: app
+        if: steps.moo.outputs.moved
+        run: |
+          token=$(python3 -c 'import sys; sys.path.insert(0, "loop"); import engines; print(engines.app_token({"contents": "write", "pull_requests": "write"}))' | tail -n 1)
+          echo "::add-mask::$token"
+          echo "token=$token" >>"$GITHUB_OUTPUT"
+      - name: Open or update the one PR
+        id: pr
+        if: steps.moo.outputs.moved
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          token: ${{ steps.app.outputs.token }}
+          base: main
+          branch: moo-update
+          delete-branch: true
+          add-paths: crates/agents/assets/plugins
+          title: 'Q11, Q13: bundle moo.md at ${{ steps.moo.outputs.new }}'
+          commit-message: 'Q13: bundle moo.md at ${{ steps.moo.outputs.new }}'
+          body-path: ${{ runner.temp }}/body.md
+      - name: Merge once the required checks pass
+        if: steps.pr.outputs.pull-request-number
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ steps.pr.outputs.pull-request-number }}
+        run: gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --merge
+      - name: Revoke the App token
+        if: always() && steps.app.outputs.token
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: gh api -X DELETE /installation/token
