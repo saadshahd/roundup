@@ -16,7 +16,7 @@
 
 .tablist {
   isolation: isolate;
-  gap: var(--space-1);
+  gap: calc(var(--space-1) / 2);
   position: relative;
   display: flex;
   height: 100%;
@@ -216,7 +216,7 @@
   box-sizing: border-box;
   width: 100%;
   height: calc(var(--space-5) + var(--space-1));
-  padding-inline: var(--space-1);
+  padding-inline: calc(var(--space-1) / 2);
   border-radius: var(--radius-control);
   background-color: var(--bar-fill);
   color: var(--grey);
@@ -233,16 +233,16 @@
 .queue [data-button="icon"][aria-disabled="true"] { color: var(--disabled); opacity: 0.5; }
 
 .next-button {
-  --button-inline: var(--space-2);
+  --button-inline: calc(var(--space-3) / 2);
   display: flex;
   flex: 1 1 0;
   min-width: 0;
   align-items: center;
-  gap: var(--space-2);
+  gap: calc(var(--space-3) / 2);
 }
 
 .next-words { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; }
-.next-line { display: flex; gap: var(--space-2); min-width: 0; }
+.next-line { display: flex; gap: calc(var(--space-3) / 2); min-width: 0; }
 .next-line[data-hidden="true"] { opacity: 0; }
 .next-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: 500; }
 .next-ask { flex: 1 999 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -273,8 +273,8 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--space-2);
-  padding-inline: var(--space-2);
+  gap: calc(var(--space-3) / 2);
+  padding-inline: calc(var(--space-3) / 2);
 }
 
 .queue[data-cleared="true"] { animation: queue-gone var(--duration-copy) var(--easing-out) forwards; }
